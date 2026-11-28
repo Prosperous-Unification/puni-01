@@ -122,7 +122,7 @@ export const puniGraph = DiBag.createBuilder()
       lifetime: 'scoped:one-per-container',
     }),
     workflowCatalog: DiBag.providerWithLifetime({
-      provider: (): WorkflowCatalog => ({ list: () => [] }),
+      provider: (): WorkflowCatalog => ({ list: () => Promise.resolve([]) }),
       lifetime: 'scoped:one-per-container',
     }),
   })
@@ -170,20 +170,30 @@ export type PuniContainer = ReturnType<typeof createPuniContainer>;
 const catalogs = new WeakMap<PuniContainer, WorkflowCatalog>();
 
 /**
- * The workflows `container` runs: every workflow puni ships, bound to its engine and to the
- * `puni.*` SDK over `container`. Binding checks that the SDK has the shape each workflow calls.
+ * The workflows `container` runs for a call: every workflow puni ships, then every workflow the
+ * governed repository of the call's workspace declares, each bound to the engine and to the
+ * `puni.*` SDK over `container`. Binding a shipped workflow checks the SDK has the shape it calls.
  */
 function catalogOf(container: PuniContainer): WorkflowCatalog {
   let catalog = catalogs.get(container);
   if (catalog === undefined) {
     const engine = container.resolve('workflowEngine');
     const puni = createPuniSdk(puniHostOf(container));
-    const workflows = [
+    const shipped = [
       catalogWorkflow(engine, initRepo, puni),
       catalogWorkflow(engine, findings, puni),
       catalogWorkflow(engine, assessment, puni),
     ];
-    catalog = { list: () => workflows };
+    catalog = {
+      list: (env) =>
+        Promise.resolve().then(() => [
+          ...shipped,
+          ...container
+            .resolve('workflowRepositoryWorkflows')
+            .load(env)
+            .map((definition) => catalogWorkflow(engine, definition, puni)),
+        ]),
+    };
     catalogs.set(container, catalog);
   }
   return catalog;

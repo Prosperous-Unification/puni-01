@@ -41,6 +41,11 @@ export interface RuleReading {
   readonly projectSources: readonly ProjectSource[];
   readonly sources: SourceRegistry;
   readonly records: RecordsCatalog;
+  /**
+   * How the working tree's workflow modules load: what the module at an absolute path exports by
+   * default. Absent where the files are not on disk, as a staged or commit view's are not.
+   */
+  readonly workflowModules?: { load(path: string): unknown } | undefined;
 }
 
 /** One place a rule does not hold; `remedy` replaces the rule's own for this breach alone. */

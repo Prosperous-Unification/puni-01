@@ -5,6 +5,7 @@ import { createBunProcessRunner } from './bun-process-runner.repository';
 import { createNodeFileSystem } from './node-file-system.repository';
 import { createSystemClock } from './system-clock.repository';
 
+import { createWorkflowModules } from './workflow-modules.repository';
 import { createWorkingTreeDigest } from './working-tree-digest.repository';
 
 /** One instance for the whole container tree, shared by every call's child container. */
@@ -34,6 +35,10 @@ export const nodeHostModule = DiBag.createBuilder()
       provider: createWorkingTreeDigest,
       lifetime: shared,
     }),
+    workflowModules: DiBag.providerWithLifetime({
+      provider: createWorkflowModules,
+      lifetime: shared,
+    }),
   })
   .buildModule({
     exportedServiceKeys: [
@@ -42,6 +47,7 @@ export const nodeHostModule = DiBag.createBuilder()
       'git',
       'processRunner',
       'secretProviders',
+      'workflowModules',
       'workingTreeDigest',
     ],
     moduleLabel: 'puni-shared-adapters',

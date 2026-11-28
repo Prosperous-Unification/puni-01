@@ -12,6 +12,7 @@ export type {
   WorkflowEngine,
   WorkflowExports,
   WorkflowInput,
+  WorkflowModules,
   WorkflowRequirements,
   WorkflowStart,
   WorkflowState,
@@ -19,5 +20,6 @@ export type {
   WorkflowTask,
 } from './contract';
 export { catalogWorkflow } from './catalog';
+export { judgeGraph, readWorkflowDefinition } from './definition';
 export { WorkflowRefused, WorkflowStateFailed } from './failures';
 export { workflowModule } from './module';

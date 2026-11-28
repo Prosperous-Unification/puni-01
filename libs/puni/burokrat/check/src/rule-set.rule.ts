@@ -9,6 +9,7 @@ import {
   type RuleLevel,
 } from './finding';
 import { forbidFileHeaders } from './rules/code.rule';
+import { requireValidWorkflows } from './rules/workflows.rule';
 import {
   agentsExists,
   agentsKeepRules,
@@ -106,6 +107,7 @@ export const codeRules: readonly LeveledRule[] = [
     requireReadFirst,
     requireScope,
     requireSection,
+    requireValidWorkflows,
   ].map(at('repository')),
   ...[
     forbidDates,

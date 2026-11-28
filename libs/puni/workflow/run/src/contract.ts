@@ -1,7 +1,8 @@
 import type { Commands } from '@puni-monorepo/shared-command';
-import type { Services } from '@puni-monorepo/shared-service';
+import type { Env, Services } from '@puni-monorepo/shared-service';
 import type {
   WorkflowAnswer,
+  WorkflowDefinition,
   WorkflowCatalog,
   WorkflowEngine,
   WorkflowInput,
@@ -55,6 +56,22 @@ export type NextInput = Omit<NextRequest, 'kind'>;
 /** A `workflow submit` call's input. */
 export type SubmitInput = Omit<SubmitRequest, 'kind'>;
 
+/** The workflows a system-state repository declares, read from its checkout. */
+export interface RepositoryWorkflowFiles {
+  /**
+   * The workflows of the repository at `root`, one per `.ts` file of its `puni-workflows`, none
+   * when it has no such directory. A file that is not a module of a valid workflow, or that cannot
+   * be loaded, is refused naming it and what is wrong, as `burokrat check`'s `workflows.valid`
+   * judges it.
+   */
+  load(root: string): readonly WorkflowDefinition<unknown>[];
+}
+
+/** The workflows the governed repository of a call's workspace declares. */
+export interface RepositoryWorkflows {
+  load(env: Env): readonly WorkflowDefinition<unknown>[];
+}
+
 /** A reply file, read as the JSON value it holds. */
 export interface ReplyFiles {
   read(path: string): unknown;
@@ -98,5 +115,7 @@ export interface WorkflowRunRequirements {
 
 /** What the workflow module exports: the services of its leaves, by command path. */
 export interface WorkflowRunExports {
+  /** The workflows the governed repository of a call's workspace declares, for the catalog. */
+  readonly workflowRepositoryWorkflows: RepositoryWorkflows;
   readonly workflowRunServices: Services<WorkflowRunLeaves>;
 }

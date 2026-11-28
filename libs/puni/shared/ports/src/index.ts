@@ -20,3 +20,4 @@ export type {
 export type { AttachedOutcome, ProcessOutcome, ProcessRunner } from './process-runner.port';
 export type { WorkingTreeDigest } from './working-tree-digest.port';
 export type { ResolvedSecret, SecretLease, SecretProvider, SecretRef } from './secret-store.port';
+export type { WorkflowModules } from './workflow-modules.port';

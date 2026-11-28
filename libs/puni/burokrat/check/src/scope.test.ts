@@ -109,6 +109,7 @@ const seeds: readonly (readonly [string, () => void])[] = [
       symlinkSync('package.json', join(root, 'CLAUDE.md'));
       rmSync(join(root, 'README.md'));
       writeRepositoryFile(root, 'notes.txt', `see ${recordsName}\n`);
+      writeRepositoryFile(root, 'puni-workflows/notes.md', '# notes\n');
       writeRepositoryFile(root, 'wiki/ops/page.md', page('On 2031-04-05, see [gone](gone.md).\n'));
       writeRepositoryFile(
         root,
@@ -273,6 +274,7 @@ describe.each([2, latestRulesEpoch])(
           'secrets.addresses',
           'code.header',
           'entries.kind',
+          ...(at < 5 ? [] : ['workflows.valid']),
         ].sort(),
       );
       expect(broken).toEqual(

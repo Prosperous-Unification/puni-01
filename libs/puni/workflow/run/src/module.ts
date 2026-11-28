@@ -1,15 +1,21 @@
 import { DiBag } from 'di-bag';
 import { createReplyFiles } from './reply-files.resource';
-import { createWorkflowRunServices } from './workflow-run.feature';
+import { createRepositoryWorkflowFiles } from './repository-workflows.resource';
+import { createRepositoryWorkflows, createWorkflowRunServices } from './workflow-run.feature';
 
 /**
  * The services of `puni workflow list`, `run`, `next` and `submit`; the host supplies its
- * workflow catalog, the workflow engine and the file system.
+ * workflow catalog, the workflow engine, the checkout registry, the file system and the workflow
+ * modules. It also offers the workflows of a call's repository, for the host's catalog.
  */
 export const workflowRunModule = DiBag.createBuilder()
-  .withServices({ replyFiles: createReplyFiles })
+  .withServices({
+    replyFiles: createReplyFiles,
+    repositoryWorkflowFiles: createRepositoryWorkflowFiles,
+  })
+  .withServices({ workflowRepositoryWorkflows: createRepositoryWorkflows })
   .withServices({ workflowRunServices: createWorkflowRunServices })
   .buildModule({
-    exportedServiceKeys: ['workflowRunServices'],
+    exportedServiceKeys: ['workflowRepositoryWorkflows', 'workflowRunServices'],
     moduleLabel: 'puni-workflow-run',
   });
