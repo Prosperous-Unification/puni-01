@@ -70,67 +70,67 @@ describe('check --commits', () => {
     git('tag', 'base');
   });
 
-  test('a credential one commit adds and the next removes: the tree passes, the range names the commit', () => {
+  test('a credential one commit adds and the next removes: the tree passes, the range names the commit', async () => {
     const added = addThenRemove('apps/one/src/env.ts', githubToken);
-    expect(host.runCheck({}, root).code).toBe(0);
-    expect(host.runCheck({ commits: 'base..HEAD' }, root)).toEqual({
+    expect((await host.runCheck({}, root)).code).toBe(0);
+    expect(await host.runCheck({ commits: 'base..HEAD' }, root)).toEqual({
       code: 1,
       stdout: `secrets.plaintext ${added}:apps/one/src/env.ts: line 2 holds what looks like a GitHub token; fix: ${inCommit(credentialRemedy, added)}\nfail: system-state, commits base..HEAD, 2 commits, 2 rules, 1 finding.\n`,
       stderr: '',
     });
   });
 
-  test('an address one commit adds and the next removes: the range names the commit', () => {
+  test('an address one commit adds and the next removes: the range names the commit', async () => {
     const added = addThenRemove('apps/one/hosts.txt', `host ${forbiddenAddress}`);
-    expect(host.runCheck({}, root).code).toBe(0);
-    expect(host.runCheck({ commits: 'base..HEAD' }, root).stdout).toBe(
+    expect((await host.runCheck({}, root)).code).toBe(0);
+    expect((await host.runCheck({ commits: 'base..HEAD' }, root)).stdout).toBe(
       `secrets.addresses ${added}:apps/one/hosts.txt: line 2 holds an IPv4 address; fix: ${inCommit(addressRemedy, added)}\nfail: system-state, commits base..HEAD, 2 commits, 2 rules, 1 finding.\n`,
     );
   });
 
-  test('a credential in a commit message is a finding in that commit', () => {
+  test('a credential in a commit message is a finding in that commit', async () => {
     const hash = commit(`deploy\n\nused ${githubToken} for it`);
-    expect(host.runCheck({}, root).code).toBe(0);
-    expect(host.runCheck({ commits: 'base..HEAD' }, root).stdout).toBe(
+    expect((await host.runCheck({}, root)).code).toBe(0);
+    expect((await host.runCheck({ commits: 'base..HEAD' }, root)).stdout).toBe(
       `secrets.plaintext ${hash}:(commit message): line 3 holds what looks like a GitHub token; fix: ${inCommit(credentialRemedy, hash)}\nfail: system-state, commits base..HEAD, 1 commit, 2 rules, 1 finding.\n`,
     );
   });
 
-  test('only added lines are judged, at their line numbers in the commit', () => {
+  test('only added lines are judged, at their line numbers in the commit', async () => {
     writeRepositoryFile(root, 'apps/one/notes.txt', 'one\ntwo\n');
     commit('notes');
     git('tag', 'later');
     writeRepositoryFile(root, 'apps/one/notes.txt', `one\n${githubToken}\ntwo\n`);
     const added = commit('insert');
-    expect(host.runCheck({ commits: 'later..HEAD' }, root).stdout).toStartWith(
+    expect((await host.runCheck({ commits: 'later..HEAD' }, root)).stdout).toStartWith(
       `secrets.plaintext ${added}:apps/one/notes.txt: line 2 holds what looks like a GitHub token;`,
     );
   });
 
-  test('near misses pass: a documentation address, short and placeholder token-like values', () => {
+  test('near misses pass: a documentation address, short and placeholder token-like values', async () => {
     writeRepositoryFile(
       root,
       'apps/one/near.ts',
       `${['host 192.0.2.7', 'peer 127.0.0.1', ...credentialLookalikes].join('\n')}\n`,
     );
     commit(`near misses\n\n${credentialLookalikes.join('\n')}`);
-    expect(host.runCheck({ commits: 'base..HEAD' }, root)).toEqual({
+    expect(await host.runCheck({ commits: 'base..HEAD' }, root)).toEqual({
       code: 0,
       stdout: 'ok: system-state, commits base..HEAD, 1 commit, 2 rules, no findings.\n',
       stderr: '',
     });
   });
 
-  test('an empty range passes', () => {
-    expect(host.runCheck({ commits: 'HEAD..HEAD' }, root).stdout).toBe(
+  test('an empty range passes', async () => {
+    expect((await host.runCheck({ commits: 'HEAD..HEAD' }, root)).stdout).toBe(
       'ok: system-state, commits HEAD..HEAD, 0 commits, 2 rules, no findings.\n',
     );
   });
 
   test.each(['HEAD', 'base...HEAD', '..HEAD', 'base..', 'a..b..c', '^base..HEAD', 'base..^HEAD'])(
     '%s is no range: refused with exit 2',
-    (range) => {
-      expect(host.runCheck({ commits: range }, root)).toEqual({
+    async (range) => {
+      expect(await host.runCheck({ commits: range }, root)).toEqual({
         code: 2,
         stdout: '',
         stderr: `error: --commits ${JSON.stringify(range)} is not a range <base>..<head> of two revisions\n`,
@@ -138,8 +138,8 @@ describe('check --commits', () => {
     },
   );
 
-  test('an end naming no commit is refused with exit 2, naming it', () => {
-    expect(host.runCheck({ commits: 'base..no-such-branch' }, root)).toEqual({
+  test('an end naming no commit is refused with exit 2, naming it', async () => {
+    expect(await host.runCheck({ commits: 'base..no-such-branch' }, root)).toEqual({
       code: 2,
       stdout: '',
       stderr:
@@ -147,95 +147,94 @@ describe('check --commits', () => {
     });
   });
 
-  test('--commits with another scoping option is refused', () => {
-    expect(host.runCheck({ commits: 'base..HEAD', staged: true }, root)).toEqual({
+  test('--commits with another scoping option is refused', async () => {
+    expect(await host.runCheck({ commits: 'base..HEAD', staged: true }, root)).toEqual({
       code: 2,
       stdout: '',
       stderr: 'error: --staged and --commits each choose what to judge; give at most one\n',
     });
   });
 
-  test('a git that cannot list the commits is the one repository.git finding, not a pass', () => {
+  test('a git that cannot list the commits is the one repository.git finding, not a pass', async () => {
     rmSync(join(root, '.git'), { recursive: true });
-    const run = host.runCheck({ commits: 'base..HEAD' }, root);
+    const run = await host.runCheck({ commits: 'base..HEAD' }, root);
     expect(run.code).toBe(1);
     expect(run.stdout).toStartWith('repository.git .: ');
   });
 
-  test('with --merged the remedy opens a removal pull request and rewrites nothing', () => {
+  test('with --merged the remedy opens a removal pull request and rewrites nothing', async () => {
     const added = addThenRemove('apps/one/src/env.ts', githubToken);
-    expect(host.runCheck({ commits: 'base..HEAD', merged: true }, root).stdout).toBe(
+    expect((await host.runCheck({ commits: 'base..HEAD', merged: true }, root)).stdout).toBe(
       `secrets.plaintext ${added}:apps/one/src/env.ts: line 2 holds what looks like a GitHub token; fix: ${credentialRemedy}; ${added} is merged, so it is public and stays in history: rotate any credential it exposed, and open a pull request that removes it\nfail: system-state, commits base..HEAD, 2 commits, 2 rules, 1 finding.\n`,
     );
   });
 
-  test('--merged without --commits is refused', () => {
-    expect(host.runCheck({ merged: true }, root)).toEqual({
+  test('--merged without --commits is refused', async () => {
+    expect(await host.runCheck({ merged: true }, root)).toEqual({
       code: 2,
       stdout: '',
       stderr: 'error: --merged describes the range of --commits; give it with --commits\n',
     });
   });
 
-  test('a file named like the message entry cannot stand in for the message', () => {
+  test('a file named like the message entry cannot stand in for the message', async () => {
     writeRepositoryFile(root, '(commit message)', 'nothing here\n');
     const hash = commit(`deploy\n\nused ${githubToken} for it`);
-    expect(host.runCheck({ commits: 'base..HEAD' }, root).stdout).toStartWith(
+    expect((await host.runCheck({ commits: 'base..HEAD' }, root)).stdout).toStartWith(
       `secrets.plaintext ${hash}:(commit message): line 3 holds what looks like a GitHub token;`,
     );
   });
 
-  test('a credential or an address in a file name is a finding in the paths entry, naming no path', () => {
+  test('a credential or an address in a file name is a finding in the paths entry, naming no path', async () => {
     writeRepositoryFile(root, `apps/one/${githubToken}.txt`, 'x\n');
     writeRepositoryFile(root, `apps/one/${forbiddenAddress}.txt`, 'x\n');
     const hash = commit('names');
-    const findings = host
-      .runCheck({ commits: 'base..HEAD' }, root)
-      .stdout.split('\n')
+    const findings = (await host.runCheck({ commits: 'base..HEAD' }, root)).stdout
+      .split('\n')
       .filter((line) => line.startsWith('secrets.'))
       .map((line) => line.split('; fix:')[0]);
     expect(findings).toEqual([
       `secrets.addresses ${hash}:(paths): line 1 holds an IPv4 address`,
       `secrets.plaintext ${hash}:(paths): line 2 holds what looks like a GitHub token`,
     ]);
-    const tree = host.runCheck({}, root).stdout;
+    const tree = (await host.runCheck({}, root)).stdout;
     expect(tree).toContain('secrets.addresses (paths): line ');
     expect(tree).toContain('secrets.plaintext (paths): line ');
   });
 
-  test('a line holding a NUL hides no later line of the file, in either scan', () => {
+  test('a line holding a NUL hides no later line of the file, in either scan', async () => {
     writeRepositoryFile(root, 'apps/one/mixed.bin', `\0binary\x01\0\n${githubToken}\n`);
     const hash = commit('mixed');
-    expect(host.runCheck({ commits: 'base..HEAD' }, root).stdout).toStartWith(
+    expect((await host.runCheck({ commits: 'base..HEAD' }, root)).stdout).toStartWith(
       `secrets.plaintext ${hash}:apps/one/mixed.bin: line 2 holds what looks like a GitHub token;`,
     );
-    expect(host.runCheck({}, root).stdout).toStartWith(
+    expect((await host.runCheck({}, root)).stdout).toStartWith(
       'secrets.plaintext apps/one/mixed.bin: line 2 holds what looks like a GitHub token;',
     );
   });
 
-  test('a UTF-16 file is decoded and judged, in either scan', () => {
+  test('a UTF-16 file is decoded and judged, in either scan', async () => {
     const utf16 = Buffer.concat([
       Buffer.from([0xff, 0xfe]),
       Buffer.from(`notes\n${githubToken}\n`, 'utf16le'),
     ]);
     writeFileSync(join(root, 'apps/one/notes.txt'), utf16);
     const hash = commit('utf-16');
-    expect(host.runCheck({ commits: 'base..HEAD' }, root).stdout).toStartWith(
+    expect((await host.runCheck({ commits: 'base..HEAD' }, root)).stdout).toStartWith(
       `secrets.plaintext ${hash}:apps/one/notes.txt: line 2 holds what looks like a GitHub token;`,
     );
-    expect(host.runCheck({}, root).stdout).toStartWith(
+    expect((await host.runCheck({}, root)).stdout).toStartWith(
       'secrets.plaintext apps/one/notes.txt: line 2 holds what looks like a GitHub token;',
     );
   });
 
-  test('a binary attribute committed after the credential exempts nothing', () => {
+  test('a binary attribute committed after the credential exempts nothing', async () => {
     writeRepositoryFile(root, 'apps/one/key.dat', `${githubToken}\n`);
     const added = commit('add');
     writeRepositoryFile(root, '.gitattributes', '*.dat binary\n');
     rmSync(join(root, 'apps/one/key.dat'));
     commit('mark binary, remove');
-    expect(host.runCheck({ commits: 'base..HEAD' }, root).stdout).toStartWith(
+    expect((await host.runCheck({ commits: 'base..HEAD' }, root)).stdout).toStartWith(
       `secrets.plaintext ${added}:apps/one/key.dat: line 1 holds what looks like a GitHub token;`,
     );
   });

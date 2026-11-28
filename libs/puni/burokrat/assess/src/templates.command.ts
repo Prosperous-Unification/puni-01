@@ -1,8 +1,8 @@
 import { constant, message, object, option } from '@optique/core';
-import { explainDefect, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import { explainDefect } from '@puni-monorepo/shared-checkout';
 import type { Command } from '@puni-monorepo/shared-command';
-import { ReviewTemplateFailed, type ReviewTemplates } from '@puni-monorepo/shared-records';
-import type { TemplatesRequest } from './contract';
+import { ReviewTemplateFailed } from '@puni-monorepo/shared-records';
+import type { AssessCallRequirements, AssessExports, TemplatesRequest } from './contract';
 
 /** `templates [--json]`: available assessment criteria maps and their versions. */
 export const templatesParser = object({
@@ -12,17 +12,17 @@ export const templatesParser = object({
 
 /** Lists the available templates, or reports an unreadable repository or catalog and exits 1. */
 export function createTemplatesCommand({
-  checkoutRegistry,
-  reviewTemplates,
-}: {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly reviewTemplates: ReviewTemplates;
-}): Command<TemplatesRequest> {
+  burokratAssessTemplatesService,
+  serviceEnv,
+}: AssessCallRequirements &
+  Pick<AssessExports, 'burokratAssessTemplatesService'>): Command<TemplatesRequest> {
   return {
-    run(request, io) {
+    async run(request, io) {
       try {
-        const state = checkoutRegistry.resolve(checkoutRegistry.locate(io.cwd), 'system-state');
-        const templates = reviewTemplates.list(state.root);
+        const { output: templates } = await burokratAssessTemplatesService.run({
+          input: {},
+          env: serviceEnv,
+        });
         io.stdout(
           request.json
             ? `${JSON.stringify(templates)}\n`

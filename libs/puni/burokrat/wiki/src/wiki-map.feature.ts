@@ -10,7 +10,8 @@ import {
   renderRootMap,
   renderSectionMap,
 } from '@puni-monorepo/shared-checkout';
-import type { WikiMapOutcome, WikiMapPrinter, WikiRequirements } from './contract';
+import { type Service, serviceOf } from '@puni-monorepo/shared-service';
+import type { WikiMapInput, WikiMapOutcome, WikiMapPrinter, WikiRequirements } from './contract';
 
 /**
  * The {@link WikiMapPrinter}: against the system-state repository found from `cwd` it reads the
@@ -79,4 +80,15 @@ export function createWikiMapPrinter({
       }
     },
   };
+}
+
+/** The service `burokrat wiki map` runs: it prints the map of the call's workspace. */
+export function createWikiMapService({
+  wikiMapPrinter,
+}: {
+  readonly wikiMapPrinter: WikiMapPrinter;
+}): Service<WikiMapInput, WikiMapOutcome> {
+  return serviceOf('burokrat wiki map', (root, input: WikiMapInput) =>
+    wikiMapPrinter.print(root, input.partition),
+  );
 }

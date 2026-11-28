@@ -1,6 +1,10 @@
 import { DiBag } from 'di-bag';
 import { createCheckCommand } from './check.command';
-import { createLatestRules, createRepositoryCheck } from './repository-check.feature';
+import {
+  createCheckService,
+  createLatestRules,
+  createRepositoryCheck,
+} from './repository-check.feature';
 import { checkRules } from './rule-set.rule';
 
 /**
@@ -10,8 +14,9 @@ import { checkRules } from './rule-set.rule';
 export const burokratCheckModule = DiBag.createBuilder()
   .withServices({ checkRules: () => checkRules })
   .withServices({ repositoryCheck: createRepositoryCheck, latestRules: createLatestRules })
+  .withServices({ burokratCheckService: createCheckService })
   .withServices({ burokratCheckCommand: createCheckCommand })
   .buildModule({
-    exportedServiceKeys: ['burokratCheckCommand', 'latestRules'],
+    exportedServiceKeys: ['burokratCheckCommand', 'burokratCheckService', 'latestRules'],
     moduleLabel: 'puni-burokrat-check',
   });

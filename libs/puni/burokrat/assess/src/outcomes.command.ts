@@ -1,6 +1,11 @@
 import { constant, message, multiple, object, option, optional, string } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { OutcomeAssessment, OutcomeBreakdown, OutcomesRequest } from './contract';
+import type {
+  AssessCallRequirements,
+  AssessExports,
+  OutcomeBreakdown,
+  OutcomesRequest,
+} from './contract';
 
 /**
  * `outcomes --since INSTANT --until INSTANT [--rate-card PATH] [--claude-projects DIR]...
@@ -74,13 +79,17 @@ function formatSummary(breakdown: OutcomeBreakdown): string {
  * included, prints one `error:` line and returns 1.
  */
 export function createOutcomesCommand({
-  outcomeAssessment,
-}: {
-  outcomeAssessment: OutcomeAssessment;
-}): Command<OutcomesRequest> {
+  burokratAssessOutcomesService,
+  serviceEnv,
+}: AssessCallRequirements &
+  Pick<AssessExports, 'burokratAssessOutcomesService'>): Command<OutcomesRequest> {
   return {
-    run(request, io) {
-      const outcome = outcomeAssessment.assess(io.cwd, request);
+    async run(request, io) {
+      const { since, until, rateCard, claudeProjects, codexSessions } = request;
+      const { output: outcome } = await burokratAssessOutcomesService.run({
+        input: { since, until, rateCard, claudeProjects, codexSessions },
+        env: serviceEnv,
+      });
       switch (outcome.kind) {
         case 'assessed':
           io.stdout(

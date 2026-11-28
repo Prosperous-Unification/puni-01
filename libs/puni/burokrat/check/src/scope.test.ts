@@ -71,8 +71,12 @@ interface Run {
   readonly errors: string;
 }
 
-function runIn(project?: string, repo?: RepositoryType, crossProjectLinks?: boolean): Run {
-  const { code, stdout, stderr } = host.runCheck({ project, repo, crossProjectLinks }, root);
+async function runIn(
+  project?: string,
+  repo?: RepositoryType,
+  crossProjectLinks?: boolean,
+): Promise<Run> {
+  const { code, stdout, stderr } = await host.runCheck({ project, repo, crossProjectLinks }, root);
   const lines = stdout.split('\n').filter((line) => line !== '' && !line.startsWith('newer: '));
   return { code, findings: lines.slice(0, -1), summary: lines.at(-1) ?? '', errors: stderr };
 }
@@ -208,31 +212,34 @@ describe.each([2, latestRulesEpoch])(
       root = makeTwoProjectRepository();
     });
 
-    test.each(seeds)('%s', (_name, seed) => {
+    test.each(seeds)('%s', async (_name, seed) => {
       seed();
-      const whole = runIn();
-      const union = [
-        ...projectNames.flatMap((name) => runIn(name).findings),
-        ...runIn(undefined, undefined, true).findings,
-      ].sort();
+      const whole = await runIn();
+      const parts = await Promise.all([
+        ...projectNames.map((name) => runIn(name)),
+        runIn(undefined, undefined, true),
+      ]);
+      const union = parts.flatMap((part) => part.findings).sort();
       expect(whole.code).toBe(1);
       expect(union).toEqual([...whole.findings].sort());
     });
 
-    test('each part finds something the others do not', () => {
+    test('each part finds something the others do not', async () => {
       for (const [, seed] of seeds) seed();
-      const cross = runIn(undefined, undefined, true).findings;
-      const projects = projectNames.flatMap((name) => runIn(name).findings);
+      const cross = (await runIn(undefined, undefined, true)).findings;
+      const projects = (await Promise.all(projectNames.map((name) => runIn(name)))).flatMap(
+        (part) => part.findings,
+      );
       expect(cross.length).toBeGreaterThan(0);
       expect(cross.filter((line) => projects.includes(line))).toEqual([]);
     });
 
-    test('the seeds break every code rule', () => {
+    test('the seeds break every code rule', async () => {
       const broken = new Set<string>();
       for (const [, seed] of seeds) {
         root = makeTwoProjectRepository();
         seed();
-        for (const line of runIn().findings) broken.add(line.split(' ')[0] ?? '');
+        for (const line of (await runIn()).findings) broken.add(line.split(' ')[0] ?? '');
       }
       expect([...broken].sort()).toEqual(
         [
@@ -310,9 +317,9 @@ describe('project ownership', () => {
     expect(listProjects().map((project) => project.name)).toEqual(['workspace', 'one', 'two']);
   });
 
-  test('two projects with one name are a repository.projects finding', () => {
+  test('two projects with one name are a repository.projects finding', async () => {
     writeProject(root, 'libs/three', 'two', {});
-    const run = runIn('two');
+    const run = await runIn('two');
     expect(run.code).toBe(1);
     expect(run.findings).toEqual([
       'repository.projects libs/two/project.json: project two is named by both libs/three/project.json and libs/two/project.json; fix: rename the project in libs/two/project.json; every project name is unique',
@@ -321,23 +328,23 @@ describe('project ownership', () => {
 });
 
 describe('check --project', () => {
-  test('names the project and runs only project-level rules outside the root', () => {
+  test('names the project and runs only project-level rules outside the root', async () => {
     const pinned = codeRules.filter(({ rule }) => appliesAt(rule, pin));
     const projectRules = pinned.filter(({ level }) => level === 'project').length;
     const rootRules = pinned.length;
-    expect(runIn('two')).toEqual({
+    expect(await runIn('two')).toEqual({
       code: 0,
       findings: [],
       summary: `ok: system-state, project two, ${String(projectRules)} rules, no findings.`,
       errors: '',
     });
-    expect(runIn('workspace').summary).toBe(
+    expect((await runIn('workspace')).summary).toBe(
       `ok: system-state, project workspace, ${String(rootRules)} rules, no findings.`,
     );
   });
 
-  test('an unknown project is refused with one error line and exit 2', () => {
-    expect(runIn('nope')).toEqual({
+  test('an unknown project is refused with one error line and exit 2', async () => {
+    expect(await runIn('nope')).toEqual({
       code: 2,
       findings: [],
       summary: '',
@@ -345,8 +352,8 @@ describe('check --project', () => {
     });
   });
 
-  test('--project with --repo system-records is refused with exit 2', () => {
-    expect(runIn('workspace', 'system-records')).toEqual({
+  test('--project with --repo system-records is refused with exit 2', async () => {
+    expect(await runIn('workspace', 'system-records')).toEqual({
       code: 2,
       findings: [],
       summary: '',
@@ -355,8 +362,8 @@ describe('check --project', () => {
     });
   });
 
-  test('--cross-project-links runs the reference rules over every file', () => {
-    expect(runIn(undefined, undefined, true)).toEqual({
+  test('--cross-project-links runs the reference rules over every file', async () => {
+    expect(await runIn(undefined, undefined, true)).toEqual({
       code: 0,
       findings: [],
       summary: `ok: system-state, cross-project links, ${String(crossProjectRules.filter((rule) => appliesAt(rule, pin)).length)} rules, no findings.`,
@@ -364,11 +371,11 @@ describe('check --project', () => {
     });
   });
 
-  test('--cross-project-links with --repo system-records or --project is refused with exit 2', () => {
-    expect(runIn(undefined, 'system-records', true).errors).toBe(
+  test('--cross-project-links with --repo system-records or --project is refused with exit 2', async () => {
+    expect((await runIn(undefined, 'system-records', true)).errors).toBe(
       'error: --cross-project-links needs the system-state repository; system-records is judged whole\n',
     );
-    expect(runIn('two', undefined, true)).toEqual({
+    expect(await runIn('two', undefined, true)).toEqual({
       code: 2,
       findings: [],
       summary: '',
@@ -377,41 +384,41 @@ describe('check --project', () => {
     });
   });
 
-  test('a link from one project to a missing file of another fails only the cross-project check', () => {
+  test('a link from one project to a missing file of another fails only the cross-project check', async () => {
     writeRepositoryFile(
       root,
       'libs/two/guide.md',
       '---\npuni-doc-type: product\n---\n\nSee [one](../../apps/one/gone.md).\n',
     );
-    expect(runIn('two').code).toBe(0);
-    expect(runIn(undefined, undefined, true).findings).toEqual([
+    expect((await runIn('two')).code).toBe(0);
+    expect((await runIn(undefined, undefined, true)).findings).toEqual([
       'links.resolve libs/two/guide.md: links to missing ../../apps/one/gone.md; fix: point the link at a path that exists, or remove it',
     ]);
   });
 
-  test('--repo system-state is the default spelled out', () => {
-    expect(runIn('two', 'system-state')).toEqual(runIn('two'));
+  test('--repo system-state is the default spelled out', async () => {
+    expect(await runIn('two', 'system-state')).toEqual(await runIn('two'));
   });
 
-  test('without a root project --project is a repository.projects finding', () => {
+  test('without a root project --project is a repository.projects finding', async () => {
     rmSync(join(root, 'project.json'));
-    expect(runIn('two').findings).toEqual([
+    expect((await runIn('two')).findings).toEqual([
       'repository.projects project.json: is missing: --project needs a root project that owns every file no other project owns; fix: add a project.json at the root naming the root project',
     ]);
   });
 
-  test('a file staged or not gives the same per-project result', () => {
+  test('a file staged or not gives the same per-project result', async () => {
     writeRepositoryFile(root, 'libs/two/notes.md', 'On 2031-04-05.\n');
-    const untracked = runIn('two');
+    const untracked = await runIn('two');
     runGit(root, ['add', '-A']);
     expect(untracked.code).toBe(1);
-    expect(runIn('two')).toEqual(untracked);
+    expect(await runIn('two')).toEqual(untracked);
   });
 
-  test('git failing is the one repository.git finding, not a pass', () => {
+  test('git failing is the one repository.git finding, not a pass', async () => {
     writeFileSync(join(root, 'puni.json'), formatRegistry('system-state', fixtureRemotes, 1));
     rmSync(join(root, '.git'), { recursive: true });
-    const run = runIn('two');
+    const run = await runIn('two');
     expect(run.code).toBe(1);
     expect(run.findings).toHaveLength(1);
     expect(run.findings[0]).toStartWith('repository.git .: git ls-files exited 128');
@@ -419,36 +426,36 @@ describe('check --project', () => {
 });
 
 describe('check --staged', () => {
-  test('judges the staged text for secrets, not the working tree', () => {
+  test('judges the staged text for secrets, not the working tree', async () => {
     const sample = credentialSamples[2]?.[1] ?? '';
     writeRepositoryFile(root, 'libs/two/src/env.ts', `${sample}\n`);
     runGit(root, ['add', 'libs/two/src/env.ts']);
     writeRepositoryFile(root, 'libs/two/src/env.ts', 'export {};\n');
-    const run = host.runCheck({ staged: true }, root);
+    const run = await host.runCheck({ staged: true }, root);
     expect(run.code).toBe(1);
     expect(run.stdout).toBe(
       'secrets.plaintext libs/two/src/env.ts: line 1 holds what looks like a GitHub token; fix: remove the credential from the file, rotate it, and read it from the environment or a secret store\nfail: system-state, staged files, 2 rules, 1 finding.\n',
     );
-    expect(host.runCheck({}, root).code).toBe(0);
+    expect((await host.runCheck({}, root)).code).toBe(0);
   });
 
-  test('judges a staged address too', () => {
+  test('judges a staged address too', async () => {
     writeRepositoryFile(root, 'libs/two/hosts.txt', `host ${forbiddenAddress}\n`);
     runGit(root, ['add', 'libs/two/hosts.txt']);
-    expect(host.runCheck({ staged: true }, root).stdout).toBe(
+    expect((await host.runCheck({ staged: true }, root)).stdout).toBe(
       "secrets.addresses libs/two/hosts.txt: line 1 holds an IPv4 address; fix: move the address to the operator's SSH configuration or the records repository and name the host by its SSH alias; a test uses 192.0.2.0/24\nfail: system-state, staged files, 2 rules, 1 finding.\n",
     );
   });
 
-  test('a clean index passes with the two secret rules', () => {
-    expect(host.runCheck({ staged: true }, root).stdout).toBe(
+  test('a clean index passes with the two secret rules', async () => {
+    expect((await host.runCheck({ staged: true }, root)).stdout).toBe(
       'ok: system-state, staged files, 2 rules, no findings.\n',
     );
   });
 });
 
 describe('an index with unmerged entries', () => {
-  test('is the one repository.git finding, never a pass', () => {
+  test('is the one repository.git finding, never a pass', async () => {
     const git = (...args: string[]): void => {
       runGit(root, ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args]);
     };
@@ -462,7 +469,7 @@ describe('an index with unmerged entries', () => {
     throws(() => {
       git('merge', '-q', 'side');
     }, FixtureGitFailed);
-    const run = runIn();
+    const run = await runIn();
     expect(run.code).toBe(1);
     expect(run.findings).toEqual([
       'repository.git .: the git index has unmerged entries: README.md; fix: make `git ls-files` succeed in the repository: resolve what git reports, such as unmerged entries, then rerun',

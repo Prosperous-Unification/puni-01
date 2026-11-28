@@ -9,7 +9,13 @@ import { type NxExports, nxModule } from '@puni-monorepo/shared-nx';
 import { type TypescriptExports, typescriptModule } from '@puni-monorepo/shared-typescript';
 import type { CommandBrief, CommandExitCode } from '@puni-monorepo/shared-command';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import { type MemoryHost, nodeHostModule } from '@puni-monorepo/shared-testing';
+import {
+  type MemoryHost,
+  nodeHostModule,
+  testEnv,
+  testEnvServices,
+} from '@puni-monorepo/shared-testing';
+import type { Env } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
 import { createCheckCommand } from './check.command';
 import type { CheckRequest } from './contract';
@@ -20,7 +26,11 @@ import {
   type ReferenceReach,
   type Rule,
 } from './finding';
-import { createLatestRules, createRepositoryCheck } from './repository-check.feature';
+import {
+  createCheckService,
+  createLatestRules,
+  createRepositoryCheck,
+} from './repository-check.feature';
 import { fixtureAgentsRulesDigest, fixtureCommands } from './repository-pair.test-host';
 import { checkRules } from './rule-set.rule';
 import { pinAgentsRules } from './rules/entry.rule';
@@ -98,12 +108,19 @@ export function openCheckHost(
     })
     .withServices({ checkRules: () => rules })
     .withServices({ repositoryCheck: createRepositoryCheck, latestRules: createLatestRules })
+    .withServices(testEnvServices)
+    .withServices({ burokratCheckService: createCheckService })
     .withServices({ burokratCheckCommand: createCheckCommand })
     .buildContainer();
-  const container =
+  const independent =
     memory === undefined
-      ? machine
+      ? undefined
       : machine.createIndependentContainer(['fileSystem', 'git', 'processRunner'], memory);
+  const container = independent ?? machine;
+  const openCall = (env: Env) =>
+    independent === undefined
+      ? machine.createChildContainer(['serviceEnv'], { serviceEnv: () => env })
+      : independent.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
   return {
     container,
     /**
@@ -135,12 +152,13 @@ export function openCheckHost(
         records: container.resolve('recordsCatalog'),
       });
     },
-    /** Runs `puni burokrat check` with `request` from `cwd`. */
-    runCheck(request: CheckRequest, cwd: string): CheckRun {
+    /** Runs `puni burokrat check` with `request` from `cwd`, in a call rooted there. */
+    async runCheck(request: CheckRequest, cwd: string): Promise<CheckRun> {
       let stdout = '';
       let stderr = '';
-      const code = settledExitCode(
-        container.resolve('burokratCheckCommand').run(request, {
+      const call = openCall(testEnv(cwd));
+      try {
+        const code = await call.resolve('burokratCheckCommand').run(request, {
           cwd,
           stdout: (text) => {
             stdout += text;
@@ -148,21 +166,17 @@ export function openCheckHost(
           stderr: (text) => {
             stderr += text;
           },
-        }),
-      );
-      return { code, stdout, stderr };
+        });
+        return { code, stdout, stderr };
+      } finally {
+        await call.close();
+      }
     },
     async close() {
       if (container !== machine) await container.close();
       await machine.close();
     },
   };
-}
-
-/** The exit code of a command that answers synchronously; one that answers later is refused. */
-export function settledExitCode(code: number | Promise<number>): number {
-  if (typeof code !== 'number') throw new Error('the check answered asynchronously; await it');
-  return code;
 }
 
 /** A finding as a test compares it, without its remedy. */

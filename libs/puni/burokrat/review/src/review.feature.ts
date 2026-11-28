@@ -6,12 +6,19 @@ import {
   RecordValueRefused,
 } from '@puni-monorepo/shared-records';
 import type {
+  FiledReview,
+  FileInput,
+  NextInput,
   PooledFinding,
   ReviewJournal,
   ReviewRequirements,
   ReviewSource,
+  ReviewTask,
   ReviewWorkflow,
+  StartInput,
+  SubmitInput,
 } from './contract';
+import { type Service, serviceOf } from '@puni-monorepo/shared-service';
 import { refuseReview } from './failures';
 import { readReviewRequest } from './review-input';
 import { advanceReview, openReview } from './review-progress';
@@ -112,4 +119,49 @@ export function createReviewWorkflow({
       }
     },
   };
+}
+
+/** What a review service needs: the review workflow it runs. */
+interface ReviewServiceRequirements {
+  readonly reviewWorkflow: ReviewWorkflow;
+}
+
+/**
+ * The service `burokrat review start` runs. Like every review service it is named by its command
+ * path and works from the call's workspace root, where relative request, journal and result
+ * paths are read; a refusal or defective input is thrown as the review's named failure.
+ */
+export function createReviewStartService({
+  reviewWorkflow,
+}: ReviewServiceRequirements): Service<StartInput, ReviewTask> {
+  return serviceOf('burokrat review start', (root, input: StartInput) =>
+    reviewWorkflow.start(root, { kind: 'review start', ...input }),
+  );
+}
+
+/** The service `burokrat review next` runs, as {@link createReviewStartService} says. */
+export function createReviewNextService({
+  reviewWorkflow,
+}: ReviewServiceRequirements): Service<NextInput, ReviewTask> {
+  return serviceOf('burokrat review next', (root, input: NextInput) =>
+    reviewWorkflow.next(root, { kind: 'review next', ...input }),
+  );
+}
+
+/** The service `burokrat review submit` runs, as {@link createReviewStartService} says. */
+export function createReviewSubmitService({
+  reviewWorkflow,
+}: ReviewServiceRequirements): Service<SubmitInput, ReviewTask> {
+  return serviceOf('burokrat review submit', (root, input: SubmitInput) =>
+    reviewWorkflow.submit(root, { kind: 'review submit', ...input }),
+  );
+}
+
+/** The service `burokrat review file` runs, as {@link createReviewStartService} says. */
+export function createReviewFileService({
+  reviewWorkflow,
+}: ReviewServiceRequirements): Service<FileInput, FiledReview> {
+  return serviceOf('burokrat review file', (root, input: FileInput) =>
+    reviewWorkflow.file(root, { kind: 'review file', ...input }),
+  );
 }

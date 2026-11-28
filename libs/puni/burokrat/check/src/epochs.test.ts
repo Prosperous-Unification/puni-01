@@ -230,16 +230,22 @@ const modes: readonly (readonly [string, CheckRequest, string, string])[] = [
 ];
 
 describe('check at a rules pin', () => {
-  test.each(modes)('%s at pin 1 applies no later rule and names them', (_mode, request, out) => {
-    expect(host.runCheck(request, state)).toEqual({ code: 0, stdout: out, stderr: '' });
-  });
+  test.each(modes)(
+    '%s at pin 1 applies no later rule and names them',
+    async (_mode, request, out) => {
+      expect(await host.runCheck(request, state)).toEqual({ code: 0, stdout: out, stderr: '' });
+    },
+  );
 
-  test.each(modes)('%s at pin 2 applies them, with nothing newer', (_mode, request, _ok, out) => {
-    pin(2);
-    expect(host.runCheck(request, state)).toEqual({ code: 1, stdout: out, stderr: '' });
-  });
+  test.each(modes)(
+    '%s at pin 2 applies them, with nothing newer',
+    async (_mode, request, _ok, out) => {
+      pin(2);
+      expect(await host.runCheck(request, state)).toEqual({ code: 1, stdout: out, stderr: '' });
+    },
+  );
 
-  test('--commits at pin 1 applies no later secret rule and names it; at pin 2 it applies', () => {
+  test('--commits at pin 1 applies no later secret rule and names it; at pin 2 it applies', async () => {
     git(state, 'reset', '-q', 'later.md');
     git(state, 'add', '-A');
     git(state, 'reset', '-q', 'later.md');
@@ -247,42 +253,42 @@ describe('check at a rules pin', () => {
     git(state, 'add', 'later.md');
     git(state, 'commit', '-q', '-m', 'later');
     const hash = git(state, 'rev-parse', '--short', 'HEAD');
-    expect(host.runCheck({ commits: 'HEAD~1..HEAD' }, state)).toEqual({
+    expect(await host.runCheck({ commits: 'HEAD~1..HEAD' }, state)).toEqual({
       code: 0,
       stdout: `ok: system-state, commits HEAD~1..HEAD, 1 commit, 2 rules, no findings.\n${newer('demo.staged')}`,
       stderr: '',
     });
     pin(2);
-    expect(host.runCheck({ commits: 'HEAD~1..HEAD' }, state)).toEqual({
+    expect(await host.runCheck({ commits: 'HEAD~1..HEAD' }, state)).toEqual({
       code: 1,
       stdout: `demo.staged ${hash}:later.md: exists; fix: remove later.md; ${hash} is pushed, so it is public: rotate any credential it exposed, and before merge rewrite the branch so that no commit holds it (\`git rebase -i HEAD~1\`, edit ${hash}, \`git push --force-with-lease\`)\nfail: system-state, commits HEAD~1..HEAD, 1 commit, 3 rules, 1 finding.\n`,
       stderr: '',
     });
   });
 
-  test('a retired rule applies before its until and is neither applied nor newer after', () => {
+  test('a retired rule applies before its until and is neither applied nor newer after', async () => {
     writeFileSync(join(state, 'retired.md'), 'x\n');
-    expect(host.runCheck({}, state).stdout).toStartWith(
+    expect((await host.runCheck({}, state)).stdout).toStartWith(
       `demo.retired retired.md: exists; fix: remove retired.md\nfail: system-state, ${n(stateAt(1) + 1)} rules, 1 finding.\n`,
     );
     pin(2);
-    expect(host.runCheck({}, state).stdout).not.toContain('demo.retired');
+    expect((await host.runCheck({}, state)).stdout).not.toContain('demo.retired');
   });
 
-  test('at pin 2 the epoch-1 rules text is an agents.rules finding naming the upgrade', () => {
+  test('at pin 2 the epoch-1 rules text is an agents.rules finding naming the upgrade', async () => {
     pin(2);
     const agents = join(state, 'AGENTS.md');
     writeFileSync(agents, readFileSync(agents, 'utf8').replace(secondRules, fixtureAgentsRules));
-    expect(host.runCheck({}, state).stdout).toContain(
+    expect((await host.runCheck({}, state)).stdout).toContain(
       `agents.rules AGENTS.md: rules section digests to ${digestRulesSection(fixtureAgentsRules)}, not ${digestRulesSection(secondRules)}, the rules in force at epoch 2; fix: restore`,
     );
   });
 
   test.each([{}, { repo: 'system-records' } as const])(
     'a pin past the latest epoch is refused naming both epochs and the version, exit 2: %j',
-    (request) => {
+    async (request) => {
       pin(3);
-      expect(host.runCheck(request, state)).toEqual({
+      expect(await host.runCheck(request, state)).toEqual({
         code: 2,
         stdout: '',
         stderr: `error: puni.json pins rules epoch 3, but puni ${fixtureVersion} knows rules only up to epoch 2; upgrade puni\n`,

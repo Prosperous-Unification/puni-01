@@ -7,6 +7,8 @@ import {
   fixtureRemotes,
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
+  testEnv,
+  testEnvServices,
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
@@ -19,16 +21,18 @@ let root = '';
 const container = DiBag.createBuilder()
   .withInstalledModules([nodeHostModule, checkoutModule, nxModule, burokratWikiModule])
   .withServices({ projectSources: ({ nxProjectSource }: NxExports) => [nxProjectSource] })
+  .withServices(testEnvServices)
   .buildContainer();
 
 afterAll(async () => {
   await container.close();
 });
 
-function runMap(partition?: string, cwd = root) {
+async function runMap(partition?: string, cwd = root) {
   let stdout = '';
   let stderr = '';
-  const code = container.resolve('burokratWikiMapCommand').run(
+  const call = container.createChildContainer(['serviceEnv'], { serviceEnv: () => testEnv(cwd) });
+  const code = await call.resolve('burokratWikiMapCommand').run(
     { kind: 'wiki map', partition },
     {
       cwd,
@@ -40,6 +44,7 @@ function runMap(partition?: string, cwd = root) {
       },
     },
   );
+  await call.close();
   return { code, stdout, stderr };
 }
 
@@ -57,9 +62,9 @@ beforeEach(() => {
 });
 
 describe('the wiki map command', () => {
-  test('from a nested directory it prints the root of the map and writes nothing', () => {
+  test('from a nested directory it prints the root of the map and writes nothing', async () => {
     const before = listTree(root);
-    expect(runMap(undefined, join(root, 'apps/one/src'))).toEqual({
+    expect(await runMap(undefined, join(root, 'apps/one/src'))).toEqual({
       code: 0,
       stdout: [
         '# Wiki map',
@@ -78,8 +83,8 @@ describe('the wiki map command', () => {
     expect(listTree(root)).toEqual(before);
   });
 
-  test('a partition prints its projects, linking each file to read first from the root', () => {
-    expect(runMap('app')).toEqual({
+  test('a partition prints its projects, linking each file to read first from the root', async () => {
+    expect(await runMap('app')).toEqual({
       code: 0,
       stdout: [
         '# Wiki map: app',
@@ -95,12 +100,14 @@ describe('the wiki map command', () => {
     });
   });
 
-  test('a repository whose package.json has a puni script prints its commands through bun run', () => {
+  test('a repository whose package.json has a puni script prints its commands through bun run', async () => {
     writeRepositoryFile(root, 'package.json', JSON.stringify({ scripts: { puni: 'bun x.ts' } }));
-    expect(runMap().stdout).toContain('- changing the app: `bun run puni burokrat wiki map app`\n');
+    expect((await runMap()).stdout).toContain(
+      '- changing the app: `bun run puni burokrat wiki map app`\n',
+    );
   });
 
-  test('a partition the map does not show is refused with exit 2, naming those it does', () => {
+  test('a partition the map does not show is refused with exit 2, naming those it does', async () => {
     writeProject(
       root,
       'libs/ops',
@@ -113,13 +120,13 @@ describe('the wiki map command', () => {
       'puni.json',
       formatFixtureRegistry({ app: 'changing the app', dash: 'operating' }),
     );
-    expect(runMap('nope')).toEqual({
+    expect(await runMap('nope')).toEqual({
       code: 2,
       stdout: '',
       stderr:
         'error: the map has no section or partition "nope"; its sections: none; its partitions: app, dash\n',
     });
-    expect(runMap('')).toEqual({
+    expect(await runMap('')).toEqual({
       code: 2,
       stdout: '',
       stderr:
@@ -127,28 +134,28 @@ describe('the wiki map command', () => {
     });
   });
 
-  test('a section directory prints that section; sections and partitions share the argument', () => {
+  test('a section directory prints that section; sections and partitions share the argument', async () => {
     writeRepositoryFile(
       root,
       'wiki/how-to/deploy.md',
       '---\ntitle: Deploy\nread-when: deploying\n---\n',
     );
-    expect(runMap('how-to')).toEqual({
+    expect(await runMap('how-to')).toEqual({
       code: 0,
       stdout:
         '# Wiki map: how-to\n\nA task that spans the repository, as ordered steps.\n\n## Read when\n\n- deploying: [Deploy](wiki/how-to/deploy.md)\n',
       stderr: '',
     });
-    expect(runMap('concepts').stderr).toBe(
+    expect((await runMap('concepts')).stderr).toBe(
       'error: the map has no section or partition "concepts"; its sections: how-to; its partitions: app\n',
     );
   });
 
-  test('a map with no partitions names none', () => {
+  test('a map with no partitions names none', async () => {
     rmSync(join(root, 'apps'), { recursive: true });
     mkdirSync(join(root, 'apps'));
     writeRepositoryFile(root, 'puni.json', formatFixtureRegistry({}));
-    expect(runMap('app')).toEqual({
+    expect(await runMap('app')).toEqual({
       code: 2,
       stdout: '',
       stderr:
@@ -156,9 +163,9 @@ describe('the wiki map command', () => {
     });
   });
 
-  test('purposes index.purpose refuses are one error line naming each, exit 1', () => {
+  test('purposes index.purpose refuses are one error line naming each, exit 1', async () => {
     writeRepositoryFile(root, 'puni.json', formatRegistry('system-state', fixtureRemotes, 1));
-    expect(runMap()).toEqual({
+    expect(await runMap()).toEqual({
       code: 1,
       stdout: '',
       stderr:
@@ -169,7 +176,7 @@ describe('the wiki map command', () => {
       'puni.json',
       formatFixtureRegistry({ app: 'The app.', gone: 'changing nothing' }),
     );
-    expect(runMap('app')).toEqual({
+    expect(await runMap('app')).toEqual({
       code: 1,
       stdout: '',
       stderr:
@@ -177,26 +184,26 @@ describe('the wiki map command', () => {
     });
   });
 
-  test('defective sources print one error line naming each defect and its remedy, exit 1', () => {
+  test('defective sources print one error line naming each defect and its remedy, exit 1', async () => {
     writeProject(root, 'libs/two', 'two', {});
     writeRepositoryFile(root, 'wiki/deploy.md', '# Deploy\n');
-    expect(runMap()).toEqual({
+    expect(await runMap()).toEqual({
       code: 1,
       stdout: '',
       stderr: `error: libs/two/project.json: project two has no metadata.readWhen; fix: ${readWhenRemedy}; libs/two/project.json: project two metadata.readFirst is missing; fix: ${readFirstRemedy}; wiki/deploy.md: does not begin with front matter; fix: ${readWhenRemedy}\n`,
     });
   });
 
-  test('no puni.json prints one error line and exits 1', () => {
+  test('no puni.json prints one error line and exits 1', async () => {
     rmSync(join(root, 'puni.json'));
-    const run = runMap();
+    const run = await runMap();
     expect(run.code).toBe(1);
     expect(run.stderr).toMatch(/^error: no puni\.json in [^\n]+\n$/u);
   });
 
-  test('a puni.json declaring another repository type is refused with one error line and exit 1', () => {
+  test('a puni.json declaring another repository type is refused with one error line and exit 1', async () => {
     writeRepositoryFile(root, 'puni.json', formatRegistry('system-records', fixtureRemotes, 1));
-    expect(runMap()).toEqual({
+    expect(await runMap()).toEqual({
       code: 1,
       stdout: '',
       stderr: `error: wiki map needs the system-state repository; ${join(root, 'puni.json')} declares this-repo-type system-records\n`,
@@ -217,18 +224,21 @@ describe('the wiki map command', () => {
         writeFileSync(join(root, '.git/index'), 'not an index');
       },
     ],
-  ])('a git that cannot list the checkout (%s) is one error line, exit 1', (_name, breakGit) => {
-    breakGit();
-    const run = runMap();
-    expect([run.code, run.stdout]).toEqual([1, '']);
-    expect(run.stderr).toMatch(/^error: git ls-files exited 128: [^\n]+\n$/u);
-  });
+  ])(
+    'a git that cannot list the checkout (%s) is one error line, exit 1',
+    async (_name, breakGit) => {
+      breakGit();
+      const run = await runMap();
+      expect([run.code, run.stdout]).toEqual([1, '']);
+      expect(run.stderr).toMatch(/^error: git ls-files exited 128: [^\n]+\n$/u);
+    },
+  );
 
-  test('a page that cannot be read is one error line naming it, exit 1', () => {
+  test('a page that cannot be read is one error line naming it, exit 1', async () => {
     const page = join(root, 'wiki/gate.md');
     chmodSync(page, 0o000);
     try {
-      expect(runMap()).toEqual({
+      expect(await runMap()).toEqual({
         code: 1,
         stdout: '',
         stderr: `error: cannot read wiki/gate.md: EACCES: permission denied, open '${page}'\n`,

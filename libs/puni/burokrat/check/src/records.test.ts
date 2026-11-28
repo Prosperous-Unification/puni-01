@@ -503,32 +503,32 @@ describe('supersession cycles', () => {
 });
 
 describe('the check command on a records repository', () => {
-  function runIn(
+  async function runIn(
     cwd: string,
     request: CheckRequest = { repo: 'system-records' },
-  ): { code: number; printed: string } {
-    const run = host.runCheck(request, cwd);
+  ): Promise<{ code: number; printed: string }> {
+    const run = await host.runCheck(request, cwd);
     if (run.stderr !== '') throw new Error(`unexpected stderr: ${run.stderr}`);
     return { code: run.code, printed: run.stdout };
   }
 
-  test('--repo system-records from the system-state repository applies the records rule set', () => {
-    expect(runIn(join(stateRoot(), 'apps'))).toEqual({
+  test('--repo system-records from the system-state repository applies the records rule set', async () => {
+    expect(await runIn(join(stateRoot(), 'apps'))).toEqual({
       code: 0,
       printed: `ok: system-records, ${String(recordsAtPin)} rules, no findings.\n${newerRecords}`,
     });
   });
 
-  test('a records repository holding its own puni.json is judged as system-records with no option', () => {
+  test('a records repository holding its own puni.json is judged as system-records with no option', async () => {
     writeRepositoryFile(root, 'puni.json', formatRegistry('system-records', fixtureRemotes, 1));
-    expect(runIn(join(root, 'nav/plans'), {})).toEqual({
+    expect(await runIn(join(root, 'nav/plans'), {})).toEqual({
       code: 0,
       printed: `ok: system-records, ${String(recordsAtPin)} rules, no findings.\n${newerRecords}`,
     });
   });
 
-  test('standing in the records checkout without puni.json is repository.root with the hint', () => {
-    expect(runIn(root, {})).toEqual({
+  test('standing in the records checkout without puni.json is repository.root with the hint', async () => {
+    expect(await runIn(root, {})).toEqual({
       code: 1,
       printed: `repository.root .: no puni.json in ${root} or any directory above it; run puni from the system-state repository, which holds puni.json; fix: run puni from the system-state repository or a directory in it\nfail: no repository, 1 finding.\n`,
     });
@@ -548,22 +548,22 @@ describe('the check command on a records repository', () => {
         writeRepositoryFile(dirname(root), 'demo-records', 'not a checkout');
       },
     ],
-  ])('a records checkout %s is one repository.checkout finding, exit 1', (_name, breach) => {
+  ])('a records checkout %s is one repository.checkout finding, exit 1', async (_name, breach) => {
     breach();
-    expect(runIn(stateRoot())).toEqual({
+    expect(await runIn(stateRoot())).toEqual({
       code: 1,
       printed: `repository.checkout .: the system-records repository is not checked out at ${root}; clone https://github.com/acme/demo-records there; fix: clone it: git clone https://github.com/acme/demo-records ${root}\nfail: system-records, 1 finding.\n`,
     });
   });
 
-  test('code-only rules do not apply: no README, index or package.json is needed', () => {
+  test('code-only rules do not apply: no README, index or package.json is needed', async () => {
     writeRepositoryFile(root, 'dash/2031-04-05.md', 'dated and free form');
-    expect(runIn(stateRoot()).code).toBe(0);
+    expect((await runIn(stateRoot())).code).toBe(0);
   });
 
-  test('a broken AGENTS.md link is a finding', () => {
+  test('a broken AGENTS.md link is a finding', async () => {
     writeRepositoryFile(root, 'AGENTS.md', 'See [gone](bur/gone.md).\n');
-    expect(runIn(stateRoot())).toEqual({
+    expect(await runIn(stateRoot())).toEqual({
       code: 1,
       printed: `links.resolve AGENTS.md: links to missing bur/gone.md; fix: point the link at a path that exists, or remove it\nfail: system-records, ${String(recordsAtPin)} rules, 1 finding.\n${newerRecords}`,
     });

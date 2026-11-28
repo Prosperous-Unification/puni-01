@@ -1,3 +1,4 @@
+import type { Env, Service } from '@puni-monorepo/shared-service';
 import type { Command, CommandCatalog, ProgramSource } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFilesResource,
@@ -78,9 +79,16 @@ export interface CheckRequirements {
   readonly programSource: ProgramSource;
 }
 
+/** What the check command needs beside its service: the call's env. */
+export interface CheckCallRequirements {
+  readonly serviceEnv: Env;
+}
+
 /** What the check module exports. */
 export interface CheckExports {
   readonly burokratCheckCommand: Command<CheckRequest>;
+  /** The service `burokrat check` runs, as the SDK calls it: the verdict as data. */
+  readonly burokratCheckService: Service<CheckRequest, CheckVerdict>;
   /** The judgement `puni burokrat repo upgrade` raises a repository's pin by. */
   readonly latestRules: LatestRules;
 }

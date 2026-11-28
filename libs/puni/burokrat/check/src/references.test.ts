@@ -14,6 +14,7 @@ import {
 import {
   removeScratchDirectoriesAfterEach,
   removeScratchPath,
+  testEnv,
   runGit,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
@@ -316,15 +317,14 @@ describe('docs.spans', () => {
     ]);
   });
 
-  test('a stale typed reference is one finding of the whole check', () => {
+  test('a stale typed reference is one finding of the whole check', async () => {
     writeRepositoryFile(
       root,
       'wiki/one.md',
       '---\npuni-doc-type: wiki-page\ntitle: One\nread-when: reading one\n---\n\n# One\n\n[`oldName`](../src/cart.ts#oldName) and [`oldOther`](../src/cart.ts#renderCart).\n',
     );
-    const lines = host
-      .runCheck({}, root)
-      .stdout.split('\n')
+    const lines = (await host.runCheck({}, root)).stdout
+      .split('\n')
       .filter((line) => line.includes('wiki/one.md'))
       .map((line) => line.split(';')[0]);
     expect(lines).toEqual([
@@ -594,7 +594,7 @@ describe('sources.read', () => {
     );
   });
 
-  test('the check command prints a broken reader as one error, judging nothing', () => {
+  test('the check command prints a broken reader as one error, judging nothing', async () => {
     const broken = new SourceReaderBroken({
       details: {
         reader: 'TypeScript',
@@ -602,15 +602,12 @@ describe('sources.read', () => {
       },
     });
     const command = createCheckCommand({
-      repositoryCheck: {
-        check: () => {
-          throw broken;
-        },
-      },
+      burokratCheckService: { name: 'burokrat check', run: () => Promise.reject(broken) },
+      serviceEnv: testEnv(root),
     });
     let stdout = '';
     let stderr = '';
-    const code = command.run(
+    const code = await command.run(
       {},
       {
         cwd: root,
@@ -745,7 +742,7 @@ describe('isGeneratedFile', () => {
 });
 
 describe('the epoch contract', () => {
-  test('what epoch 3 refuses still passes at pin 2, and is named as newer there', () => {
+  test('what epoch 3 refuses still passes at pin 2, and is named as newer there', async () => {
     writeRepositoryFile(
       root,
       'libs/x/src/use.ts',
@@ -757,7 +754,7 @@ describe('the epoch contract', () => {
       '---\ntitle: Use\nread-when: using the cart\n---\n\n# Use\n\nCall `renderCart` from [`Cart`](../src/cart.ts#Gone).\n',
     );
     writeEpochFiles(root, 2);
-    const atTwo = host.runCheck({}, root);
+    const atTwo = await host.runCheck({}, root);
     expect([atTwo.code, atTwo.stderr, atTwo.stdout.split('\n')[0]]).toEqual([
       0,
       '',
@@ -765,9 +762,8 @@ describe('the epoch contract', () => {
     ]);
     writeEpochFiles(root, 3);
     expect(
-      host
-        .runCheck({}, root)
-        .stdout.split('\n')
+      (await host.runCheck({}, root)).stdout
+        .split('\n')
         .map((line) => line.split(' ')[0])
         .filter((id) => id !== '' && id !== 'fail:' && id !== 'newer:'),
     ).toEqual([
@@ -783,7 +779,7 @@ describe('the epoch contract', () => {
    * Writes a page of stale names, paths, commands and links, in its prose, its front matter and
    * an HTML comment, and returns the docs and links findings of a whole check at a pin.
    */
-  const writeStalePage = (): ((pin: number) => string[]) => {
+  const writeStalePage = (): ((pin: number) => Promise<string[]>) => {
     writeRepositoryFile(
       root,
       'wiki/stale.md',
@@ -807,11 +803,10 @@ describe('the epoch contract', () => {
         '```',
       ].join('\n'),
     );
-    return (pin) => {
+    return async (pin) => {
       writeEpochFiles(root, pin);
-      return host
-        .runCheck({}, root)
-        .stdout.split('\n')
+      return (await host.runCheck({}, root)).stdout
+        .split('\n')
         .filter((line) => /^(?:docs|links)\.[\w-]+ wiki\/stale\.md:/u.test(line));
     };
   };
@@ -827,20 +822,23 @@ describe('the epoch contract', () => {
       return name === undefined || !later.some((other) => other.includes(` ${name} `));
     });
 
-  test.each([3, 4])('a page of stale names fails at pin %d wherever it fails at pin 2', (pin) => {
-    const findings = writeStalePage();
-    const atTwo = findings(2);
-    const later = findings(pin);
-    for (const stale of [
-      'gone-front',
-      'nope-front',
-      'goneFrontSymbol',
-      'gone-comment',
-      'nope-comment',
-    ]) {
-      expect([stale, atTwo.some((line) => line.includes(stale))]).toEqual([stale, true]);
-    }
-    expect(lost(atTwo, later)).toEqual([]);
-    expect(later.length).toBeGreaterThanOrEqual(atTwo.length);
-  });
+  test.each([3, 4])(
+    'a page of stale names fails at pin %d wherever it fails at pin 2',
+    async (pin) => {
+      const findings = writeStalePage();
+      const atTwo = await findings(2);
+      const later = await findings(pin);
+      for (const stale of [
+        'gone-front',
+        'nope-front',
+        'goneFrontSymbol',
+        'gone-comment',
+        'nope-comment',
+      ]) {
+        expect([stale, atTwo.some((line) => line.includes(stale))]).toEqual([stale, true]);
+      }
+      expect(lost(atTwo, later)).toEqual([]);
+      expect(later.length).toBeGreaterThanOrEqual(atTwo.length);
+    },
+  );
 });

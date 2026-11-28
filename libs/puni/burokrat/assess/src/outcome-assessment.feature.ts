@@ -1,9 +1,12 @@
 import { posix } from 'node:path';
 import { explainDefect, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import { type Service, serviceOf } from '@puni-monorepo/shared-service';
 import type {
   AcceptedOutcomesResource,
+  AssessmentOutcome,
   HarnessLogsResource,
   OutcomeAssessment,
+  OutcomesInput,
   RateCardResource,
 } from './contract';
 import { buildBreakdown } from './breakdown';
@@ -81,4 +84,15 @@ export function createOutcomeAssessment({
       }
     },
   };
+}
+
+/** The service `burokrat assess outcomes` runs: it assesses the period for the call's workspace. */
+export function createOutcomesService({
+  outcomeAssessment,
+}: {
+  readonly outcomeAssessment: OutcomeAssessment;
+}): Service<OutcomesInput, AssessmentOutcome> {
+  return serviceOf('burokrat assess outcomes', (root, input: OutcomesInput) =>
+    outcomeAssessment.assess(root, { kind: 'assess outcomes', json: false, ...input }),
+  );
 }
