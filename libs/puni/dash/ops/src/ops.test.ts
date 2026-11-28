@@ -1,17 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
-import type { Io } from '@puni-monorepo/shared-command';
 import {
   closeAfterEach,
   fixtureRemotes,
   type MemoryHost,
   memoryHost,
   type MemoryTree,
-  testEnv,
-  testEnvServices,
+  runTestLeaf,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { K3sRequest, SshRequest } from './contract';
+import { opsCommands } from './group';
 import { dashOpsModule } from './module';
 
 const track = closeAfterEach();
@@ -47,39 +45,28 @@ function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {})
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, dashOpsModule])
       .withServices(host.services)
-      .withServices(testEnvServices)
       .buildContainer(),
   );
-  const run = async (
-    command: 'dashOpsSshCommand' | 'dashOpsK3sCommand',
-    request: SshRequest | K3sRequest,
-    cwd = state,
-  ): Promise<Run> => {
-    let stderr = '';
-    const io: Io = {
-      cwd,
-      stdout: () => undefined,
-      stderr: (text) => {
-        stderr += text;
-      },
-    };
-    const call = container.createChildContainer(['serviceEnv'], { serviceEnv: () => testEnv(cwd) });
-    try {
-      const code =
-        command === 'dashOpsSshCommand' && request.kind === 'ops ssh'
-          ? await call.resolve('dashOpsSshCommand').run(request, io)
-          : request.kind === 'ops k3s'
-            ? await call.resolve('dashOpsK3sCommand').run(request, io)
-            : 2;
-      return { code, stderr, attached: host.attachedRuns };
-    } finally {
-      await call.close();
-    }
-  };
+  const tables = () => ({ commands: opsCommands, services: container.resolve('dashOpsServices') });
   return {
-    ssh: (node: string, command: readonly string[] = [], cwd?: string) =>
-      run('dashOpsSshCommand', { kind: 'ops ssh', node, command }, cwd),
-    k3s: (args: readonly string[]) => run('dashOpsK3sCommand', { kind: 'ops k3s', args }),
+    ssh: async (node: string, command: readonly string[] = [], cwd = state): Promise<Run> => {
+      const { code, stderr } = await runTestLeaf(
+        tables(),
+        'dash ops ssh',
+        { kind: 'dash ops ssh', node, command },
+        cwd,
+      );
+      return { code, stderr, attached: host.attachedRuns };
+    },
+    k3s: async (args: readonly string[]): Promise<Run> => {
+      const { code, stderr } = await runTestLeaf(
+        tables(),
+        'dash ops k3s',
+        { kind: 'dash ops k3s', args },
+        state,
+      );
+      return { code, stderr, attached: host.attachedRuns };
+    },
   };
 }
 

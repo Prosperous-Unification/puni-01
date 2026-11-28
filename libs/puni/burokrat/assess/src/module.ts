@@ -1,13 +1,14 @@
 import { DiBag } from 'di-bag';
 import { createAcceptedOutcomes } from './accepted-outcomes.resource';
+import { createAssessServices } from './assess-services.feature';
 import { createHarnessLogs } from './harness-logs.resource';
-import { createOutcomeAssessment, createOutcomesService } from './outcome-assessment.feature';
-import { createOutcomesCommand } from './outcomes.command';
+import { createOutcomeAssessment } from './outcome-assessment.feature';
 import { createRateCards } from './rate-card.resource';
-import { createTemplatesCommand } from './templates.command';
-import { createTemplatesService } from './templates.feature';
 
-/** `puni burokrat assess`; the host supplies `checkoutRegistry`, `fileSystem`, `git` and the env. */
+/**
+ * The services of `puni burokrat assess`; the host supplies `checkoutRegistry`,
+ * `reviewTemplates`, `fileSystem` and `git`.
+ */
 export const burokratAssessModule = DiBag.createBuilder()
   .withServices({
     rateCards: createRateCards,
@@ -15,20 +16,8 @@ export const burokratAssessModule = DiBag.createBuilder()
     harnessLogs: createHarnessLogs,
   })
   .withServices({ outcomeAssessment: createOutcomeAssessment })
-  .withServices({
-    burokratAssessOutcomesService: createOutcomesService,
-    burokratAssessTemplatesService: createTemplatesService,
-  })
-  .withServices({
-    burokratAssessOutcomesCommand: createOutcomesCommand,
-    burokratAssessTemplatesCommand: createTemplatesCommand,
-  })
+  .withServices({ burokratAssessServices: createAssessServices })
   .buildModule({
-    exportedServiceKeys: [
-      'burokratAssessOutcomesCommand',
-      'burokratAssessOutcomesService',
-      'burokratAssessTemplatesCommand',
-      'burokratAssessTemplatesService',
-    ],
+    exportedServiceKeys: ['burokratAssessServices'],
     moduleLabel: 'puni-burokrat-assess',
   });

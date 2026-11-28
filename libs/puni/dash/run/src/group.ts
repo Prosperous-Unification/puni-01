@@ -1,6 +1,7 @@
 import { command, map, message, optional } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { runLogParser } from './run-log.command';
+import type { RunCommands } from './contract';
+import { runLogCommand, runLogParser } from './run-log.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['run'] };
 
@@ -16,3 +17,8 @@ export const runParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the run group, by command path. */
+export const runCommands: RunCommands = {
+  'dash run log': runLogCommand,
+};

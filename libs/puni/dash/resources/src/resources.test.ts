@@ -9,13 +9,11 @@ import {
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
   runGit,
-  testEnv,
-  testEnvServices,
+  runTestLeaf,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import type { Command } from '@puni-monorepo/shared-command';
 import { DiBag } from 'di-bag';
-import { resourcesParser } from './group';
+import { resourcesCommands, resourcesParser } from './group';
 import { dashResourcesModule } from './module';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -29,52 +27,28 @@ function gitOutput(root: string, args: readonly string[]): string {
     .trim();
 }
 
-/** The resources commands of a call rooted at the directory it is given. */
+/** The tables of the resources group: its commands and its services. */
 function open() {
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([nodeHostModule, checkoutModule, dashResourcesModule])
-      .withServices(testEnvServices)
       .buildContainer(),
   );
-  return (cwd: string) => {
-    const call = container.createChildContainer(['serviceEnv'], { serviceEnv: () => testEnv(cwd) });
-    return {
-      dashResourcesCreateCommand: call.resolve('dashResourcesCreateCommand'),
-      dashResourcesListCommand: call.resolve('dashResourcesListCommand'),
-      dashResourcesExecCommand: call.resolve('dashResourcesExecCommand'),
-      dashResourcesRemoveCommand: call.resolve('dashResourcesRemoveCommand'),
-    };
-  };
-}
-
-async function runCommand<Request>(command: Command<Request>, request: Request, cwd: string) {
-  let stdout = '';
-  let stderr = '';
-  const code = await command.run(request, {
-    cwd,
-    stdout: (text) => {
-      stdout += text;
-    },
-    stderr: (text) => {
-      stderr += text;
-    },
-  });
-  return { code, stdout, stderr };
+  return { commands: resourcesCommands, services: container.resolve('dashResourcesServices') };
 }
 
 describe('resourcesParser', () => {
   test.each([
     ['', { kind: 'help', path: ['resources'] }],
-    ['create --name probe', { kind: 'resources create', name: 'probe', from: 'HEAD' }],
-    ['create --name probe --from v1', { kind: 'resources create', name: 'probe', from: 'v1' }],
-    ['list', { kind: 'resources list' }],
+    ['create --name probe', { kind: 'dash resources create', name: 'probe', from: 'HEAD' }],
+    ['create --name probe --from v1', { kind: 'dash resources create', name: 'probe', from: 'v1' }],
+    ['list', { kind: 'dash resources list' }],
     [
       'exec probe -- git status --short',
-      { kind: 'resources exec', name: 'probe', command: ['git', 'status', '--short'] },
+      { kind: 'dash resources exec', name: 'probe', command: ['git', 'status', '--short'] },
     ],
-    ['remove probe', { kind: 'resources remove', name: 'probe', force: false }],
-    ['remove probe --force', { kind: 'resources remove', name: 'probe', force: true }],
+    ['remove probe', { kind: 'dash resources remove', name: 'probe', force: false }],
+    ['remove probe --force', { kind: 'dash resources remove', name: 'probe', force: true }],
   ] as const)('%j parses', (line, value) => {
     expect(parse(resourcesParser, line === '' ? [] : line.split(' '))).toEqual({
       success: true,
@@ -93,7 +67,7 @@ describe('resourcesParser', () => {
 describe('dash resources over a temporary system-state repository', () => {
   let parent = '';
   let state = '';
-  let commands: ReturnType<typeof open>;
+  let tables: ReturnType<typeof open>;
   const probe = () => join(state, '.worktrees/probe');
 
   beforeEach(() => {
@@ -104,27 +78,30 @@ describe('dash resources over a temporary system-state repository', () => {
     runGit(parent, ['init', '-q', '-b', 'main', state]);
     runGit(state, ['add', '-A']);
     runGit(state, [...identity, 'commit', '-qm', 'state']);
-    commands = open();
+    tables = open();
   });
 
   const create = (name = 'probe', from = 'HEAD') =>
-    runCommand(
-      commands(state).dashResourcesCreateCommand,
-      { kind: 'resources create', name, from },
+    runTestLeaf(
+      tables,
+      'dash resources create',
+      { kind: 'dash resources create', name, from },
       state,
     );
   const list = (cwd = state) =>
-    runCommand(commands(cwd).dashResourcesListCommand, { kind: 'resources list' }, cwd);
+    runTestLeaf(tables, 'dash resources list', { kind: 'dash resources list' }, cwd);
   const exec = (command: readonly string[], name = 'probe') =>
-    runCommand(
-      commands(state).dashResourcesExecCommand,
-      { kind: 'resources exec', name, command },
+    runTestLeaf(
+      tables,
+      'dash resources exec',
+      { kind: 'dash resources exec', name, command },
       state,
     );
   const remove = (force = false, name = 'probe') =>
-    runCommand(
-      commands(state).dashResourcesRemoveCommand,
-      { kind: 'resources remove', name, force },
+    runTestLeaf(
+      tables,
+      'dash resources remove',
+      { kind: 'dash resources remove', name, force },
       state,
     );
 

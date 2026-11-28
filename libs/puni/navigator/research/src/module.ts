@@ -1,14 +1,10 @@
 import { DiBag } from 'di-bag';
-import { createResearchAddCommand } from './research-add.command';
-import { createResearchAddService } from './research-add.feature';
+import { createResearchServices } from './research-services.feature';
 
-/** `puni navigator research add`; the records module supplies the record filing, the host the call's env. */
+/** The services of `puni navigator research add`; the records module supplies the record filing. */
 export const navigatorResearchModule = DiBag.createBuilder()
-  .withServices({
-    navigatorResearchAddService: createResearchAddService,
-  })
-  .withServices({ navigatorResearchAddCommand: createResearchAddCommand })
+  .withServices({ navigatorResearchServices: createResearchServices })
   .buildModule({
-    exportedServiceKeys: ['navigatorResearchAddCommand', 'navigatorResearchAddService'],
+    exportedServiceKeys: ['navigatorResearchServices'],
     moduleLabel: 'puni-navigator-research',
   });

@@ -1,23 +1,28 @@
-import type { Command } from '@puni-monorepo/shared-command';
+import type { Commands } from '@puni-monorepo/shared-command';
 import type {
+  RecordAddLeafTypes,
   RecordAddRequest,
-  RecordAddService,
   RecordFiling,
 } from '@puni-monorepo/shared-records';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { Services } from '@puni-monorepo/shared-service';
 
 /** A parsed `adr add` request: the record's title, topics and summary, and its body file. */
-export type AdrAddRequest = RecordAddRequest<'adr add'>;
+export type AdrAddRequest = RecordAddRequest<'burokrat adr add'>;
 
 /** What the adr module needs from its host. */
 export interface AdrRequirements {
   readonly recordFiling: RecordFiling;
-  readonly serviceEnv: Env;
 }
 
-/** What the adr module exports. */
+/** The leaves of the adr group, by command path. */
+export interface AdrLeaves {
+  readonly 'burokrat adr add': RecordAddLeafTypes<'burokrat adr add'>;
+}
+
+/** The commands of the adr group, as the command line runs them. */
+export type AdrCommands = Commands<AdrLeaves>;
+
+/** What the adr module exports: the services of its leaves, by command path. */
 export interface AdrExports {
-  readonly burokratAdrAddCommand: Command<AdrAddRequest>;
-  /** The service `burokrat adr add` runs, as the SDK calls it. */
-  readonly burokratAdrAddService: RecordAddService;
+  readonly burokratAdrServices: Services<AdrLeaves>;
 }

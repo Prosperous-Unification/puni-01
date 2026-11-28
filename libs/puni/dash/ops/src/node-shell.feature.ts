@@ -4,15 +4,12 @@ import {
   explainDefect,
   type RepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import { type Service, serviceOf } from '@puni-monorepo/shared-service';
 import type {
-  K3sInput,
   NodeInventoryResource,
   NodeShell,
   NodeShellOutcome,
   OpsNode,
   RemoteShellResource,
-  SshInput,
 } from './contract';
 import { NodeUnknown, opsDefects } from './failures';
 import { k3sServerRole } from './nodes';
@@ -62,26 +59,4 @@ export function createNodeShell({
         ...args,
       ]),
   };
-}
-
-/** The service `dash ops ssh` runs: it opens the node's shell from the call's workspace. */
-export function createSshService({
-  nodeShell,
-}: {
-  readonly nodeShell: NodeShell;
-}): Service<SshInput, NodeShellOutcome> {
-  return serviceOf('dash ops ssh', (root, input: SshInput) =>
-    nodeShell.open(root, input.node, input.command),
-  );
-}
-
-/** The service `dash ops k3s` runs: it runs `kubectl` on the k3s node from the call's workspace. */
-export function createK3sService({
-  nodeShell,
-}: {
-  readonly nodeShell: NodeShell;
-}): Service<K3sInput, NodeShellOutcome> {
-  return serviceOf('dash ops k3s', (root, input: K3sInput) =>
-    nodeShell.runKubectl(root, input.args),
-  );
 }

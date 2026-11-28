@@ -1,6 +1,7 @@
 import { command, map, message, optional } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { planAddParser } from './plan-add.command';
+import type { PlanCommands } from './contract';
+import { planAddCommand, planAddParser } from './plan-add.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['plan'] };
 
@@ -16,3 +17,8 @@ export const planParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the plan group, by command path. */
+export const planCommands: PlanCommands = {
+  'navigator plan add': planAddCommand,
+};

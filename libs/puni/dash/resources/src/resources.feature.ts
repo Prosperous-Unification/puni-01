@@ -1,14 +1,5 @@
 import { explainDefect, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
-import { serviceOf } from '@puni-monorepo/shared-service';
-import type {
-  CreateInput,
-  ExecInput,
-  RemoveInput,
-  ResourceWorktreesResource,
-  Resources,
-  ResourcesOutcome,
-  ResourcesServices,
-} from './contract';
+import type { ResourceWorktreesResource, Resources, ResourcesOutcome } from './contract';
 import {
   ResourceExists,
   ResourceGitFailed,
@@ -65,46 +56,4 @@ export function createResources({
     remove: (cwd, name, force) =>
       inMain(cwd, (main) => resourceWorktrees.remove(main, name, force)),
   };
-}
-
-/** What a resources service needs: the resources capability it runs. */
-interface ResourcesServiceRequirements {
-  readonly resources: Resources;
-}
-
-/**
- * The service `dash resources create` runs. Like every resources service it is named by its
- * command path and finds the system-state repository from the call's workspace root.
- */
-export function createCreateService({
-  resources,
-}: ResourcesServiceRequirements): ResourcesServices['dashResourcesCreateService'] {
-  return serviceOf('dash resources create', (root, input: CreateInput) =>
-    resources.create(root, input.name, input.from),
-  );
-}
-
-/** The service `dash resources list` runs, as {@link createCreateService} says. */
-export function createListService({
-  resources,
-}: ResourcesServiceRequirements): ResourcesServices['dashResourcesListService'] {
-  return serviceOf('dash resources list', (root) => resources.list(root));
-}
-
-/** The service `dash resources exec` runs, attached to this terminal. */
-export function createExecService({
-  resources,
-}: ResourcesServiceRequirements): ResourcesServices['dashResourcesExecService'] {
-  return serviceOf('dash resources exec', (root, input: ExecInput) =>
-    resources.exec(root, input.name, input.command),
-  );
-}
-
-/** The service `dash resources remove` runs, as {@link createCreateService} says. */
-export function createRemoveService({
-  resources,
-}: ResourcesServiceRequirements): ResourcesServices['dashResourcesRemoveService'] {
-  return serviceOf('dash resources remove', (root, input: RemoveInput) =>
-    resources.remove(root, input.name, input.force),
-  );
 }

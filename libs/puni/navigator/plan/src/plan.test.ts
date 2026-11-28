@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
+import { CallRefused } from '@puni-monorepo/shared-service';
 import {
   closeAfterEach,
+  runTestLeaf,
   testEnv,
-  testEnvServices,
   fixtureRemotes,
   type MemoryHostOptions,
   type MemoryTree,
@@ -12,6 +13,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PlanAddRequest } from './contract';
+import { planCommands } from './group';
 import { navigatorPlanModule } from './module';
 
 const track = closeAfterEach();
@@ -26,7 +28,7 @@ const pair: MemoryTree = {
 };
 
 const request: PlanAddRequest = {
-  kind: 'plan add',
+  kind: 'navigator plan add',
   title: 'First plan',
   topics: 'ops,k3s',
   summary: 'The first plan.',
@@ -41,37 +43,23 @@ function open(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, navigatorPlanModule])
       .withServices(host.services)
-      .withServices(testEnvServices)
       .buildContainer(),
   );
-  const run = async (changes: Partial<PlanAddRequest> = {}, cwd = state) => {
-    let stdout = '';
-    let stderr = '';
-    const call = container.createChildContainer(['serviceEnv'], {
-      serviceEnv: () => testEnv(cwd),
-    });
-    const code = await call.resolve('navigatorPlanAddCommand').run(
+  const services = () => container.resolve('navigatorPlanServices');
+  const run = (changes: Partial<PlanAddRequest> = {}, cwd = state) =>
+    runTestLeaf(
+      { commands: planCommands, services: services() },
+      'navigator plan add',
       { ...request, ...changes },
-      {
-        cwd,
-        stdout: (text) => {
-          stdout += text;
-        },
-        stderr: (text) => {
-          stderr += text;
-        },
-      },
+      cwd,
     );
-    await call.close();
-    return { code, stdout, stderr };
-  };
-  return { host, run, container };
+  return { host, run, services };
 }
 
 describe('the navigator plan add service', () => {
-  test('files from the workspace root of its env and answers with the outcome as data', async () => {
-    const { host, container } = open({ ...pair, [`${state}/notes/body.md`]: 'Steps.\n' });
-    const service = container.resolve('navigatorPlanAddService');
+  test('files from the workspace root of its env and answers the filed path', async () => {
+    const { host, services } = open({ ...pair, [`${state}/notes/body.md`]: 'Steps.\n' });
+    const service = services()['navigator plan add'];
 
     const answer = await service.run({
       input: {
@@ -84,18 +72,22 @@ describe('the navigator plan add service', () => {
     });
 
     expect(service.name).toBe('navigator plan add');
-    expect(answer).toEqual({ output: { kind: 'filed', path: filed } });
+    expect(answer).toEqual({ output: { path: filed } });
     expect(host.nodes.get(`${records}/${filed}`)).toEndWith('---\n\nSteps.\n');
   });
 
-  test('answers a refusal as data, not as a failure', async () => {
-    const { container } = open();
+  test('throws a refusal as CallRefused', async () => {
+    const { services } = open();
 
-    const answer = await container
-      .resolve('navigatorPlanAddService')
-      .run({ input: { title: '', topics: 'ops', summary: 'x' }, env: testEnv(state) });
+    const service = services()['navigator plan add'];
+    const caught: unknown = await service
+      .run({ input: { title: '', topics: 'ops', summary: 'x' }, env: testEnv(state) })
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
 
-    expect(answer.output.kind).toBe('refused');
+    expect(caught).toBeInstanceOf(CallRefused);
   });
 });
 

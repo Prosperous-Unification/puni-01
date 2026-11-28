@@ -17,46 +17,40 @@ with no library yet starts at [adding a group](add-a-group.md).
 The first leaf of a group with none also adds what step 3 of
 [adding a group](add-a-group.md#steps) lists for a group with leaves, and step 5 there.
 
-1. `contract.ts`: the request type `{ readonly kind: '<sub-group> <leaf>'; … }`, any new
-   capability, and the command key in the `…Exports` interface: `<role><Group><Leaf>Command`.
-2. `<leaf>.command.ts`: export `<leaf>Parser`, an Optique parser yielding the request, and
-   `create<Leaf>Command`, a factory destructuring what it uses and returning a [`Command`](../../libs/puni/shared/command/src/command.ts#Command) whose
-   `run(request, io)` writes through `io` and returns the exit code, or a promise of it. JSDoc
+1. `contract.ts`: the request type `{ readonly kind: '<group> <sub-group> <leaf>'; … }`, its kind
+   the leaf's command path, and the leaf's entry in the group's `…Leaves`: its request, its
+   service's input and its output, which is success data only.
+2. `<leaf>.command.ts`: export `<leaf>Parser`, an Optique parser yielding the request, and the
+   leaf's [`Command`](../../libs/puni/shared/command/src/command.ts#Command): `input` turns the
+   request into the service's input, `print` writes the output and answers the exit code. JSDoc
    says every outcome.
-3. The work goes in a `.feature.ts`, failures in `failures.ts`, with the leaf's service, built by
-   [`serviceOf`](../../libs/puni/shared/service/src/service.ts#serviceOf); the command only formats. A
-   leaf that files a record builds on `@puni-monorepo/shared-records`, as `plan add` does.
+3. The work goes in a `.feature.ts`, failures in `failures.ts`; the leaf's service joins the
+   group's services factory, named by its path. A refusal is
+   [`refuseCall`](../../libs/puni/shared/service/src/failures.ts#refuseCall) (exit 2), a defect
+   [`defectCall`](../../libs/puni/shared/service/src/failures.ts#defectCall) (exit 1). A leaf that
+   files a record builds on `@puni-monorepo/shared-records`, as `plan add` does.
 4. `group.ts`: add `command('<leaf>', <leaf>Parser, { brief })` to the sub-group's `or(…)`, adding
-   the `or` if it held one leaf; the first leaf replaces the `constant` parser with
-   `map(optional(command(…)), (leaf) => leaf ?? helpRequest)`, as `libs/puni/navigator/plan`
-   does. The brief, one sentence in Optique's `message` template, is the leaf's line in help. If the new leaf makes the group's brief untrue, rewrite it; if it makes the
-   library's `readWhen` or `readFirst` untrue, rewrite them as
-   [documentation](../concepts/documentation.md#how-an-agent-finds-it) says.
-5. `module.ts`: register each service and add the command and service keys to `exportedServiceKeys`, as
-   [dependency injection](../concepts/dependency-injection.md) says. `module.check.ts`: supply
-   any new requirement.
+   the `or` if it held one leaf, as `libs/puni/navigator/plan` does, and the command to the
+   group's commands table. The brief, one sentence in Optique's `message` template, is the leaf's
+   line in help. If the new leaf makes the group's brief, `readWhen` or `readFirst` untrue,
+   rewrite them as [documentation](../concepts/documentation.md#how-an-agent-finds-it) says.
+5. `module.check.ts`: supply any new requirement.
 
 ## In the app
 
-In `apps/puni/cli/src`:
-
-6. `root-parser.ts`: what the JSDoc of [`puniParser`](../../apps/puni/cli/src/root-parser.ts#puniParser) asks of a new leaf, its kind being its
-   words after the program, as `'dash ops ssh'` and `'burokrat check'` are.
-7. `main.ts`: the kind's case in the `switch` of [`runPuni`](../../apps/puni/cli/src/main.ts#runPuni),
-   as every case is.
-8. `sdk.ts`: the leaf's service in [`createPuniSdk`](../../apps/puni/cli/src/sdk.ts#createPuniSdk), at
-   its command path.
+6. `apps/puni/cli/src/sdk.ts`: the leaf in [`createPuniSdk`](../../apps/puni/cli/src/sdk.ts#createPuniSdk),
+   `bind('<path>')` at its path. Dispatch and the services table come from the group's tables.
 
 ## Tests
 
 Each seam as [writing a test](write-a-test.md) says:
 
-9. The library test, beside the group's existing one, covering every outcome of the leaf.
-10. `apps/puni/cli/src/group-parsers.test.ts`: the leaf's lines parse; bad ones are refused.
-11. The tests pinning the tree: `root-parser.test.ts` (`--help lists`, [`listCommands`](../../libs/puni/shared/command/src/command-catalog.ts#listCommands)),
-    `composition.test.ts` (`exportedKeys`, sorted), `sdk.test.ts` and `main.test.ts` (the
-    `failing` container, which provides every command key).
-12. A run of the leaf over real repositories, in process: its group's `*-commands.test.ts` in
+7. The library test, beside the group's existing one, covering every outcome of the leaf through
+   [`runTestLeaf`](../../libs/puni/shared/testing/src/run-leaf.ts#runTestLeaf).
+8. `apps/puni/cli/src/group-parsers.test.ts`: the leaf's lines parse; bad ones are refused.
+9. `root-parser.test.ts`, which pins `--help` and
+   [`listCommands`](../../libs/puni/shared/command/src/command-catalog.ts#listCommands).
+10. A run of the leaf over real repositories, in process: its group's `*-commands.test.ts` in
     `apps/puni/cli/src`, through [`openInProcessPuni`](../../apps/puni/cli/src/in-process.test-host.ts#openInProcessPuni). Spawn the entrypoint only for what a
     process alone shows, as `ops-entrypoint.test.ts` does for a child attached to the terminal.
 

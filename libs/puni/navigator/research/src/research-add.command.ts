@@ -1,26 +1,12 @@
-import type { Command } from '@puni-monorepo/shared-command';
-import {
-  createRecordAddCommand,
-  type RecordAddService,
-  recordAddParser,
-} from '@puni-monorepo/shared-records';
-import type { Env } from '@puni-monorepo/shared-service';
+import { recordAddCommand, recordAddParser } from '@puni-monorepo/shared-records';
+import type { ResearchCommands } from './contract';
 import { researchAdd } from './research-add';
-import type { ResearchAddRequest } from './contract';
 
 /** One research to file, with the options of `recordAddParser`. */
 export const researchAddParser = recordAddParser(researchAdd);
 
 /**
- * The `research add` command: files the record in `nav/research/` of the records repository as
- * `createRecordAddCommand` of `@puni-monorepo/shared-records` says, every outcome and exit code included.
+ * The `research add` command: its service files the record in `nav/research/` of the records repository,
+ * and it prints as `recordAddCommand` of `@puni-monorepo/shared-records` says.
  */
-export function createResearchAddCommand({
-  navigatorResearchAddService,
-  serviceEnv,
-}: {
-  readonly navigatorResearchAddService: RecordAddService;
-  readonly serviceEnv: Env;
-}): Command<ResearchAddRequest> {
-  return createRecordAddCommand(navigatorResearchAddService, serviceEnv);
-}
+export const researchAddCommand: ResearchCommands['navigator research add'] = recordAddCommand;

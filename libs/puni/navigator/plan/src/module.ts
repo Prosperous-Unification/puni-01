@@ -1,12 +1,10 @@
 import { DiBag } from 'di-bag';
-import { createPlanAddCommand } from './plan-add.command';
-import { createPlanAddService } from './plan-add.feature';
+import { createPlanServices } from './plan-services.feature';
 
-/** `puni navigator plan add`; the records module supplies the record filing, the host the call's env. */
+/** The services of `puni navigator plan add`; the records module supplies the record filing. */
 export const navigatorPlanModule = DiBag.createBuilder()
-  .withServices({ navigatorPlanAddService: createPlanAddService })
-  .withServices({ navigatorPlanAddCommand: createPlanAddCommand })
+  .withServices({ navigatorPlanServices: createPlanServices })
   .buildModule({
-    exportedServiceKeys: ['navigatorPlanAddCommand', 'navigatorPlanAddService'],
+    exportedServiceKeys: ['navigatorPlanServices'],
     moduleLabel: 'puni-navigator-plan',
   });

@@ -1,5 +1,5 @@
-import type { Env, Service } from '@puni-monorepo/shared-service';
-import type { Command, CommandCatalog, ProgramSource } from '@puni-monorepo/shared-command';
+import type { Services } from '@puni-monorepo/shared-service';
+import type { CommandCatalog, Commands, ProgramSource } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFilesResource,
   LatestRules,
@@ -18,6 +18,7 @@ import type { RecordsCatalog } from '@puni-monorepo/shared-records';
  * commits of a range `<base>..<head>` add.
  */
 export interface CheckRequest {
+  readonly kind: 'burokrat check';
   readonly repo?: RepositoryType | undefined;
   readonly project?: string | undefined;
   readonly crossProjectLinks?: boolean | undefined;
@@ -26,6 +27,9 @@ export interface CheckRequest {
   /** Whether the `commits` range is merged history, which is never rewritten. */
   readonly merged?: boolean | undefined;
 }
+
+/** A `check` call's input: the request's choices of what to judge. */
+export type CheckInput = Omit<CheckRequest, 'kind'>;
 
 /** The rules a check left unapplied: the repository's pin, and the ids of the later rules. */
 export interface NewerRules {
@@ -63,7 +67,7 @@ export interface RepositoryCheck {
    * @throws MergedNeedsCommits when `merged` is given without `commits`.
    * @throws RevisionUnknown when an end of `commits` names no commit.
    */
-  check(request: CheckRequest, cwd: string): CheckVerdict;
+  check(request: CheckInput, cwd: string): CheckVerdict;
 }
 
 /** What the check module needs from its host. */
@@ -79,16 +83,21 @@ export interface CheckRequirements {
   readonly programSource: ProgramSource;
 }
 
-/** What the check command needs beside its service: the call's env. */
-export interface CheckCallRequirements {
-  readonly serviceEnv: Env;
+/** The leaves of the check group, by command path. */
+export interface CheckLeaves {
+  readonly 'burokrat check': {
+    readonly request: CheckRequest;
+    readonly input: CheckInput;
+    readonly output: CheckVerdict;
+  };
 }
 
-/** What the check module exports. */
+/** The commands of the check group, as the command line runs them. */
+export type CheckCommands = Commands<CheckLeaves>;
+
+/** What the check module exports: the services of its leaves, by command path, and its rules. */
 export interface CheckExports {
-  readonly burokratCheckCommand: Command<CheckRequest>;
-  /** The service `burokrat check` runs, as the SDK calls it: the verdict as data. */
-  readonly burokratCheckService: Service<CheckRequest, CheckVerdict>;
+  readonly burokratCheckServices: Services<CheckLeaves>;
   /** The judgement `puni burokrat repo upgrade` raises a repository's pin by. */
   readonly latestRules: LatestRules;
 }

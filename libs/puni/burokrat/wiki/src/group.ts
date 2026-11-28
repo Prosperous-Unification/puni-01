@@ -1,6 +1,7 @@
 import { command, map, message, optional } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { wikiMapParser } from './wiki-map.command';
+import type { WikiCommands } from './contract';
+import { wikiMapCommand, wikiMapParser } from './wiki-map.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['wiki'] };
 
@@ -16,3 +17,8 @@ export const wikiParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the wiki group, by command path. */
+export const wikiCommands: WikiCommands = {
+  'burokrat wiki map': wikiMapCommand,
+};

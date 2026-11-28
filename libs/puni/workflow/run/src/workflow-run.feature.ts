@@ -1,12 +1,14 @@
 import { resolve } from 'node:path';
-import type { Env } from '@puni-monorepo/shared-service';
+import { defectCall, type Env, refuseCall, type Services } from '@puni-monorepo/shared-service';
 import {
   type CatalogedWorkflow,
   type WorkflowCatalog,
   type WorkflowEngine,
   WorkflowRefused,
+  WorkflowStateFailed,
 } from '@puni-monorepo/shared-workflow';
-import type { ReplyFiles, WorkflowServices } from './contract';
+import type { ReplyFiles, WorkflowRunLeaves } from './contract';
+import { ReplyFileUnreadable } from './failures';
 
 /** The workflow of `catalog` named `name`, refused naming every one it has when there is none. */
 function findWorkflow(catalog: WorkflowCatalog, name: string): CatalogedWorkflow {
@@ -39,84 +41,80 @@ function workflowOfRun(
   return findWorkflow(catalog, engine.workflowOf(env, state));
 }
 
-/** What a workflow service needs. */
-interface WorkflowServiceRequirements {
-  readonly workflowCatalog: WorkflowCatalog;
-}
-
-/** The service `workflow list` runs: every workflow of the host, its description and inputs. */
-export function createListService({
-  workflowCatalog,
-}: WorkflowServiceRequirements): WorkflowServices['workflowListService'] {
-  return {
-    name: 'workflow list',
-    run: () =>
-      Promise.resolve({
-        output: workflowCatalog
-          .list()
-          .map(({ name, description, inputs }) => ({ name, description, inputs })),
-      }),
-  };
+/**
+ * What `work` answers; a refused workflow, input, state path or step is thrown as `CallRefused`,
+ * a state or reply file that cannot be read as `CallDefective`. Anything else propagates.
+ */
+async function answering<Output>(
+  work: () => Promise<Output>,
+): Promise<{ readonly output: Output }> {
+  try {
+    return { output: await work() };
+  } catch (caught) {
+    if (caught instanceof WorkflowRefused) return refuseCall(caught.message, caught);
+    if (caught instanceof WorkflowStateFailed || caught instanceof ReplyFileUnreadable) {
+      return defectCall(caught.message, caught);
+    }
+    throw caught;
+  }
 }
 
 /**
- * The service `workflow run` runs: it starts a run of the workflow its input names, its state
- * file relative to the call's workspace root, and answers where the run stands. An unknown
- * workflow is refused naming every one there is.
+ * The services of the workflow group. `workflow list` answers every workflow of the host, its
+ * description and inputs. `workflow run` starts a run of the workflow its input names, its state
+ * file relative to the call's workspace root, and answers where the run stands; an unknown
+ * workflow is refused naming every one there is. `workflow next` continues the run its state file
+ * holds. `workflow submit` reads the reply file, relative to the call's workspace root, and
+ * submits it for the task of the run its state file holds. Each answer, a failed task or a refused
+ * reply included, is output; the failures {@link answering} names are thrown.
  */
-export function createRunService({
-  workflowCatalog,
-}: WorkflowServiceRequirements): WorkflowServices['workflowRunService'] {
-  return {
-    name: 'workflow run',
-    run: async ({ input, env }) => ({
-      output: await findWorkflow(workflowCatalog, input.name).start({
-        inputs: input.inputs,
-        env,
-        state: input.state,
-      }),
-    }),
-  };
-}
-
-/** The service `workflow next` runs: it continues the run its state file holds. */
-export function createNextService({
-  workflowCatalog,
-  workflowEngine,
-}: WorkflowServiceRequirements & {
-  readonly workflowEngine: WorkflowEngine;
-}): WorkflowServices['workflowNextService'] {
-  return {
-    name: 'workflow next',
-    run: async ({ input, env }) => ({
-      output: await workflowOfRun(workflowCatalog, workflowEngine, env, input.state).next(
-        env,
-        input.state,
-      ),
-    }),
-  };
-}
-
-/**
- * The service `workflow submit` runs: it reads the reply file, relative to the call's workspace
- * root, and submits it for the task of the run its state file holds.
- */
-export function createSubmitService({
+export function createWorkflowRunServices({
   workflowCatalog,
   workflowEngine,
   replyFiles,
-}: WorkflowServiceRequirements & {
+}: {
+  readonly workflowCatalog: WorkflowCatalog;
   readonly workflowEngine: WorkflowEngine;
   readonly replyFiles: ReplyFiles;
-}): WorkflowServices['workflowSubmitService'] {
+}): Services<WorkflowRunLeaves> {
   return {
-    name: 'workflow submit',
-    run: async ({ input, env }) => {
-      const workflow = workflowOfRun(workflowCatalog, workflowEngine, env, input.state);
-      const reply = replyFiles.read(resolve(env.workspace.root, input.replyFile));
-      return {
-        output: await workflow.submit(env, { state: input.state, task: input.task, reply }),
-      };
+    'workflow list': {
+      name: 'workflow list',
+      run: () =>
+        answering(() =>
+          Promise.resolve(
+            workflowCatalog
+              .list()
+              .map(({ name, description, inputs }) => ({ name, description, inputs })),
+          ),
+        ),
+    },
+    'workflow run': {
+      name: 'workflow run',
+      run: async ({ input, env }) =>
+        answering(() =>
+          findWorkflow(workflowCatalog, input.name).start({
+            inputs: input.inputs,
+            env,
+            state: input.state,
+          }),
+        ),
+    },
+    'workflow next': {
+      name: 'workflow next',
+      run: async ({ input, env }) =>
+        answering(() =>
+          workflowOfRun(workflowCatalog, workflowEngine, env, input.state).next(env, input.state),
+        ),
+    },
+    'workflow submit': {
+      name: 'workflow submit',
+      run: async ({ input, env }) =>
+        answering(() => {
+          const workflow = workflowOfRun(workflowCatalog, workflowEngine, env, input.state);
+          const reply = replyFiles.read(resolve(env.workspace.root, input.replyFile));
+          return workflow.submit(env, { state: input.state, task: input.task, reply });
+        }),
     },
   };
 }

@@ -1,0 +1,58 @@
+import {
+  FileUnreadable,
+  ProjectUnknown,
+  RevisionUnknown,
+  RulesPinAhead,
+  SourceReaderBroken,
+  SourceReadingFailed,
+} from '@puni-monorepo/shared-checkout';
+import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
+import type { CheckLeaves, RepositoryCheck } from './contract';
+import {
+  CommitRangeRefused,
+  MergedNeedsCommits,
+  ProjectScopeRefused,
+  ScopeOptionsConflict,
+} from './failures';
+
+/**
+ * The services of the check group: `burokrat check` judges the repository the call's workspace
+ * root stands in and answers the verdict. A `project` that names no project, a scoping option for
+ * a repository other than `system-state`, two scoping options, a `--commits` that is no range or
+ * names no commit, `--merged` without it, or a pin later than every rule this puni knows is
+ * thrown as `CallRefused`: nothing was judged. A file the check needs that cannot be read, a
+ * source reader that cannot read at all, or one failing on a file, as `CallDefective`.
+ */
+export function createCheckServices({
+  repositoryCheck,
+}: {
+  readonly repositoryCheck: RepositoryCheck;
+}): Services<CheckLeaves> {
+  return {
+    'burokrat check': serviceOf('burokrat check', (root, input) => {
+      try {
+        return repositoryCheck.check(input, root);
+      } catch (caught) {
+        if (
+          caught instanceof FileUnreadable ||
+          caught instanceof SourceReaderBroken ||
+          caught instanceof SourceReadingFailed
+        ) {
+          return defectCall(caught.message, caught);
+        }
+        if (
+          caught instanceof RulesPinAhead ||
+          caught instanceof ProjectUnknown ||
+          caught instanceof ProjectScopeRefused ||
+          caught instanceof ScopeOptionsConflict ||
+          caught instanceof CommitRangeRefused ||
+          caught instanceof MergedNeedsCommits ||
+          caught instanceof RevisionUnknown
+        ) {
+          return refuseCall(caught.message, caught);
+        }
+        throw caught;
+      }
+    }),
+  };
+}

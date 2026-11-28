@@ -1,3 +1,3 @@
-export type { ResearchExports } from './contract';
-export { researchParser } from './group';
+export type { ResearchExports, ResearchLeaves } from './contract';
+export { researchCommands, researchParser } from './group';
 export { navigatorResearchModule } from './module';

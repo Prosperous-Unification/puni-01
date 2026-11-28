@@ -1,6 +1,7 @@
 import { command, map, message, optional } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { researchAddParser } from './research-add.command';
+import type { ResearchCommands } from './contract';
+import { researchAddCommand, researchAddParser } from './research-add.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['research'] };
 
@@ -16,3 +17,8 @@ export const researchParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the research group, by command path. */
+export const researchCommands: ResearchCommands = {
+  'navigator research add': researchAddCommand,
+};

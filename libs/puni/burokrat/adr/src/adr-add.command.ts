@@ -1,26 +1,12 @@
-import type { Command } from '@puni-monorepo/shared-command';
-import {
-  createRecordAddCommand,
-  type RecordAddService,
-  recordAddParser,
-} from '@puni-monorepo/shared-records';
-import type { Env } from '@puni-monorepo/shared-service';
+import { recordAddCommand, recordAddParser } from '@puni-monorepo/shared-records';
+import type { AdrCommands } from './contract';
 import { adrAdd } from './adr-add';
-import type { AdrAddRequest } from './contract';
 
 /** One decision to file, with the options of `recordAddParser`. */
 export const adrAddParser = recordAddParser(adrAdd);
 
 /**
- * The `adr add` command: files the record in `bur/adr/` of the records repository as
- * `createRecordAddCommand` of `@puni-monorepo/shared-records` says, every outcome and exit code included.
+ * The `adr add` command: its service files the record in `bur/adr/` of the records repository,
+ * and it prints as `recordAddCommand` of `@puni-monorepo/shared-records` says.
  */
-export function createAdrAddCommand({
-  burokratAdrAddService,
-  serviceEnv,
-}: {
-  readonly burokratAdrAddService: RecordAddService;
-  readonly serviceEnv: Env;
-}): Command<AdrAddRequest> {
-  return createRecordAddCommand(burokratAdrAddService, serviceEnv);
-}
+export const adrAddCommand: AdrCommands['burokrat adr add'] = recordAddCommand;

@@ -11,7 +11,7 @@ import {
   fixtureVersion,
   openCheckHost,
 } from './check.test-host';
-import type { CheckRequest } from './contract';
+import type { CheckInput } from './contract';
 import {
   appliesAt,
   type CheckRules,
@@ -190,7 +190,7 @@ const newer = (ids: string) =>
   `newer: puni.json pins rules epoch 1; later epochs add or change: ${ids}; run puni burokrat repo upgrade\n`;
 const later = (id: string) => `${id} later.md: exists; fix: remove later.md`;
 
-const modes: readonly (readonly [string, CheckRequest, string, string])[] = [
+const modes: readonly (readonly [string, CheckInput, string, string])[] = [
   [
     'whole',
     {},

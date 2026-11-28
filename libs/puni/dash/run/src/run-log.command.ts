@@ -1,26 +1,12 @@
-import type { Command } from '@puni-monorepo/shared-command';
-import {
-  createRecordAddCommand,
-  type RecordAddService,
-  recordAddParser,
-} from '@puni-monorepo/shared-records';
-import type { Env } from '@puni-monorepo/shared-service';
+import { recordAddCommand, recordAddParser } from '@puni-monorepo/shared-records';
+import type { RunCommands } from './contract';
 import { runLog } from './run-log';
-import type { RunLogRequest } from './contract';
 
 /** `log`: one run to record, with the options of `recordAddParser`. */
 export const runLogParser = recordAddParser(runLog);
 
 /**
- * The `run log` command: files the run in `bur/assessments/` of the records repository as
- * `createRecordAddCommand` of `@puni-monorepo/shared-records` says, every outcome and exit code included.
+ * The `run log` command: its service files the run in `bur/assessments/` of the records repository,
+ * and it prints as `recordAddCommand` of `@puni-monorepo/shared-records` says.
  */
-export function createRunLogCommand({
-  dashRunLogService,
-  serviceEnv,
-}: {
-  readonly dashRunLogService: RecordAddService;
-  readonly serviceEnv: Env;
-}): Command<RunLogRequest> {
-  return createRecordAddCommand(dashRunLogService, serviceEnv);
-}
+export const runLogCommand: RunCommands['dash run log'] = recordAddCommand;

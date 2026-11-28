@@ -7,12 +7,12 @@ import {
   fixtureRemotes,
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
-  testEnv,
-  testEnvServices,
+  runTestLeaf,
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
+import { wikiCommands } from './group';
 import { burokratWikiModule } from './module';
 import { formatFixtureRegistry, makeRepository } from './wiki.test-host';
 
@@ -21,31 +21,19 @@ let root = '';
 const container = DiBag.createBuilder()
   .withInstalledModules([nodeHostModule, checkoutModule, nxModule, burokratWikiModule])
   .withServices({ projectSources: ({ nxProjectSource }: NxExports) => [nxProjectSource] })
-  .withServices(testEnvServices)
   .buildContainer();
 
 afterAll(async () => {
   await container.close();
 });
 
-async function runMap(partition?: string, cwd = root) {
-  let stdout = '';
-  let stderr = '';
-  const call = container.createChildContainer(['serviceEnv'], { serviceEnv: () => testEnv(cwd) });
-  const code = await call.resolve('burokratWikiMapCommand').run(
-    { kind: 'wiki map', partition },
-    {
-      cwd,
-      stdout: (text) => {
-        stdout += text;
-      },
-      stderr: (text) => {
-        stderr += text;
-      },
-    },
+function runMap(partition?: string, cwd = root) {
+  return runTestLeaf(
+    { commands: wikiCommands, services: container.resolve('burokratWikiServices') },
+    'burokrat wiki map',
+    { kind: 'burokrat wiki map', partition },
+    cwd,
   );
-  await call.close();
-  return { code, stdout, stderr };
 }
 
 /** Every path below `directory`, recursively, `.git` left out. */

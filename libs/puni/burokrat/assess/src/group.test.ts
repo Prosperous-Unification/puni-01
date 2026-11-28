@@ -25,7 +25,7 @@ describe('assessParser', () => {
     expect(parse(assessParser, line.split(' '))).toEqual({
       success: true,
       value: {
-        kind: 'assess outcomes',
+        kind: 'burokrat assess outcomes',
         since: '2026-11-22T00:00:00Z',
         until: '2026-11-24T00:00:00Z',
         ...rest,

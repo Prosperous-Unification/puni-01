@@ -1,16 +1,16 @@
-import type { Env, Service } from '@puni-monorepo/shared-service';
+import type { Services } from '@puni-monorepo/shared-service';
 import type {
   CheckoutFilesResource,
   LatestRules,
   RepositoryRegistryResource,
   RepositoryType,
 } from '@puni-monorepo/shared-checkout';
-import type { Command, ProgramSource } from '@puni-monorepo/shared-command';
+import type { Commands, ProgramSource } from '@puni-monorepo/shared-command';
 import type { Finding } from '@puni-monorepo/shared-failures';
 
 /** A parsed `repo init` request: the new system's name and, if given, its GitHub owner. */
 export interface RepoInitRequest {
-  readonly kind: 'repo init';
+  readonly kind: 'burokrat repo init';
   readonly name: string;
   readonly owner?: string | undefined;
 }
@@ -47,7 +47,7 @@ export interface RepositoryPairSetup {
 
 /** A parsed `repo upgrade` request: it takes no options. */
 export interface RepoUpgradeRequest {
-  readonly kind: 'repo upgrade';
+  readonly kind: 'burokrat repo upgrade';
 }
 
 /**
@@ -80,21 +80,41 @@ export interface RepoRequirements {
   readonly checkoutFiles: CheckoutFilesResource;
   readonly programSource: ProgramSource;
   readonly latestRules: LatestRules;
-  readonly serviceEnv: Env;
 }
 
-/** What the repo module exports. */
-export interface RepoExports {
-  readonly burokratRepoInitCommand: Command<RepoInitRequest>;
-  readonly burokratRepoUpgradeCommand: Command<RepoUpgradeRequest>;
-  /** The service `burokrat repo init` runs, as the SDK calls it. */
-  readonly burokratRepoInitService: Service<RepoInitInput, RepoInitOutcome>;
-  /** The service `burokrat repo upgrade` runs, as the SDK calls it. */
-  readonly burokratRepoUpgradeService: Service<RepoUpgradeInput, RepoUpgradeOutcome>;
+/** The pair `repo init` created: each repository's root, URL and whether it held `.git`. */
+export interface CreatedPair {
+  readonly state: CreatedRepository;
+  readonly records: CreatedRepository;
 }
+
+/** What `repo upgrade` found and did, when it was neither refused nor defective. */
+export type RepoUpgraded = Exclude<RepoUpgradeOutcome, { readonly kind: 'refused' | 'defective' }>;
 
 /** A `repo init` call's input: the repository name, and its owner when not the default. */
 export type RepoInitInput = Omit<RepoInitRequest, 'kind'>;
 
 /** A `repo upgrade` call's input, which holds nothing: the call's workspace says where. */
 export type RepoUpgradeInput = Readonly<Record<string, never>>;
+
+/** The leaves of the repo group, by command path. */
+export interface RepoLeaves {
+  readonly 'burokrat repo init': {
+    readonly request: RepoInitRequest;
+    readonly input: RepoInitInput;
+    readonly output: CreatedPair;
+  };
+  readonly 'burokrat repo upgrade': {
+    readonly request: RepoUpgradeRequest;
+    readonly input: RepoUpgradeInput;
+    readonly output: RepoUpgraded;
+  };
+}
+
+/** The commands of the repo group, as the command line runs them. */
+export type RepoCommands = Commands<RepoLeaves>;
+
+/** What the repo module exports: the services of its leaves, by command path. */
+export interface RepoExports {
+  readonly burokratRepoServices: Services<RepoLeaves>;
+}

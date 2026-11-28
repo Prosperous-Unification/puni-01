@@ -1,3 +1,4 @@
+import type { LeafTypes } from '@puni-monorepo/shared-service';
 /** What a command may touch outside its request. */
 export interface Io {
   /**
@@ -22,9 +23,21 @@ export type CommandExitCode = number;
 export const unexpectedFailureExitCode = 3;
 
 /**
- * One `puni` leaf command: it runs a parsed request against `io` and returns its exit code, or a
- * promise of it when the work it hands to a service is asynchronous.
+ * How the command line runs one leaf: `input` turns its parsed request into its service's input,
+ * and `print` writes the service's output through `io` and answers the exit code, 0 unless the
+ * output is a failed judgement (1) or a pass-through command's own code. The service itself runs
+ * between the two, in a call `runPuni` opens; its refusals and defects are printed there.
  */
-export interface Command<Request> {
-  run(request: Request, io: Io): CommandExitCode | Promise<CommandExitCode>;
+export interface Command<Request, Input, Output> {
+  input(request: Request): Input;
+  print(output: Output, io: Io, request: Request): CommandExitCode;
 }
+
+/** The commands of a group's leaves, by command path, each typed from its {@link LeafTypes}. */
+export type Commands<Leaves extends { readonly [Path in keyof Leaves]: LeafTypes }> = {
+  readonly [Path in keyof Leaves]: Command<
+    Leaves[Path]['request'],
+    Leaves[Path]['input'],
+    Leaves[Path]['output']
+  >;
+};

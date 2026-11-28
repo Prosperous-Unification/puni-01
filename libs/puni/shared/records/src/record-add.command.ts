@@ -1,7 +1,6 @@
 import { constant, object, option, optional, string, text } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { Env } from '@puni-monorepo/shared-service';
-import type { RecordAddLeaf, RecordAddRequest, RecordAddService } from './contract';
+import type { RecordAddInput, RecordAddLeaf, RecordAddRequest, RecordFiled } from './contract';
 
 /** What a body made without a body file holds, for the `--body-file` help. */
 function describeDefaultBody(sections: readonly string[]): string {
@@ -49,33 +48,19 @@ export function recordAddParser<Kind extends string>(leaf: RecordAddLeaf<Kind>) 
 }
 
 /**
- * The `add` command of one leaf, over that leaf's {@link RecordAddService} and the call's env:
- * it files the record in the records repository, prints the new record's path
- * relative to that repository and returns 0; it commits nothing. A refused value, title, existing
- * record, body file or superseded record prints one `error: ` line and returns 2; a defective
- * repository or an unreadable body file one `error: ` line and 1.
+ * The `add` command every leaf shares: its service files the record in the records repository and
+ * commits nothing; this prints the new record's path relative to that repository and returns 0.
  */
-export function createRecordAddCommand<Kind extends string>(
-  service: RecordAddService,
-  env: Env,
-): Command<RecordAddRequest<Kind>> {
-  return {
-    async run({ title, topics, summary, bodyFile, supersedes }, io) {
-      const { output } = await service.run({
-        input: { title, topics, summary, bodyFile, supersedes },
-        env,
-      });
-      switch (output.kind) {
-        case 'filed':
-          io.stdout(`${output.path}\n`);
-          return 0;
-        case 'refused':
-          io.stderr(`error: ${output.reason}\n`);
-          return 2;
-        case 'defective':
-          io.stderr(`error: ${output.reason}\n`);
-          return 1;
-      }
-    },
-  };
-}
+export const recordAddCommand: Command<RecordAddRequest<string>, RecordAddInput, RecordFiled> = {
+  input: ({ title, topics, summary, bodyFile, supersedes }) => ({
+    title,
+    topics,
+    summary,
+    bodyFile,
+    supersedes,
+  }),
+  print({ path }, io) {
+    io.stdout(`${path}\n`);
+    return 0;
+  },
+};

@@ -1,9 +1,9 @@
-import type { Env, Service } from '@puni-monorepo/shared-service';
+import type { Services } from '@puni-monorepo/shared-service';
 import type {
   CheckoutFilesResource,
   RepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import type { Command } from '@puni-monorepo/shared-command';
+import type { Commands } from '@puni-monorepo/shared-command';
 import type {
   RecordsCatalog,
   ReviewCandidate,
@@ -14,27 +14,27 @@ import type {
 
 /** Request and destination journal of a new review. */
 export interface StartRequest {
-  readonly kind: 'review start';
+  readonly kind: 'burokrat review start';
   readonly request: string;
   readonly state: string;
 }
 
 /** Read the current review task. */
 export interface NextRequest {
-  readonly kind: 'review next';
+  readonly kind: 'burokrat review next';
   readonly state: string;
 }
 
 /** A structured response to the current review task. */
 export interface SubmitRequest {
-  readonly kind: 'review submit';
+  readonly kind: 'burokrat review submit';
   readonly state: string;
   readonly responseFile: string;
 }
 
 /** Metadata for a completed review to be filed. */
 export interface FileRequest {
-  readonly kind: 'review file';
+  readonly kind: 'burokrat review file';
   readonly state: string;
   readonly title: string;
   readonly topics: string;
@@ -132,23 +132,34 @@ export interface FiledReview {
   readonly findings: ReviewRecord['findings'];
 }
 
-/** The services of the review leaves, as the SDK calls them. */
-export interface ReviewServices {
-  readonly burokratReviewStartService: Service<StartInput, ReviewTask>;
-  readonly burokratReviewNextService: Service<NextInput, ReviewTask>;
-  readonly burokratReviewSubmitService: Service<SubmitInput, ReviewTask>;
-  readonly burokratReviewFileService: Service<FileInput, FiledReview>;
+/** The leaves of the review group, by command path. */
+export interface ReviewLeaves {
+  readonly 'burokrat review start': {
+    readonly request: StartRequest;
+    readonly input: StartInput;
+    readonly output: ReviewTask;
+  };
+  readonly 'burokrat review next': {
+    readonly request: NextRequest;
+    readonly input: NextInput;
+    readonly output: ReviewTask;
+  };
+  readonly 'burokrat review submit': {
+    readonly request: SubmitRequest;
+    readonly input: SubmitInput;
+    readonly output: ReviewTask;
+  };
+  readonly 'burokrat review file': {
+    readonly request: FileRequest;
+    readonly input: FileInput;
+    readonly output: FiledReview;
+  };
 }
 
-/** What a review command needs beside its service: the call's env. */
-export interface ReviewCallRequirements {
-  readonly serviceEnv: Env;
-}
+/** The commands of the review group, as the command line runs them. */
+export type ReviewCommands = Commands<ReviewLeaves>;
 
-/** Command handlers and services exported by this group. */
-export interface ReviewExports extends ReviewServices {
-  readonly burokratReviewStartCommand: Command<StartRequest>;
-  readonly burokratReviewNextCommand: Command<NextRequest>;
-  readonly burokratReviewSubmitCommand: Command<SubmitRequest>;
-  readonly burokratReviewFileCommand: Command<FileRequest>;
+/** What the review module exports: the services of its leaves, by command path. */
+export interface ReviewExports {
+  readonly burokratReviewServices: Services<ReviewLeaves>;
 }

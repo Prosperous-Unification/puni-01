@@ -2,14 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
-  testEnv,
-  testEnvServices,
+  runTestLeaf,
   fixtureRemotes,
   type MemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { SkillsInstallRequest } from './contract';
+import { skillsCommands } from './group';
 import { burokratSkillsModule } from './module';
 
 const track = closeAfterEach();
@@ -30,30 +30,16 @@ function open(tree: MemoryTree = {}) {
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, burokratSkillsModule])
       .withServices(host.services)
-      .withServices(testEnvServices)
       .buildContainer(),
   );
   return {
-    async run(platform?: SkillsInstallRequest['platform'], cwd = `${root}/sub`) {
-      let stdout = '';
-      let stderr = '';
-      const call = container.createChildContainer(['serviceEnv'], {
-        serviceEnv: () => testEnv(cwd),
-      });
-      const code = await call.resolve('burokratSkillsInstallCommand').run(
-        { kind: 'skills install', platform },
-        {
-          cwd,
-          stdout: (text) => {
-            stdout += text;
-          },
-          stderr: (text) => {
-            stderr += text;
-          },
-        },
+    run(platform?: SkillsInstallRequest['platform'], cwd = `${root}/sub`) {
+      return runTestLeaf(
+        { commands: skillsCommands, services: container.resolve('burokratSkillsServices') },
+        'burokrat skills install',
+        { kind: 'burokrat skills install', platform },
+        cwd,
       );
-      await call.close();
-      return { code, stdout, stderr };
     },
     get(path: string) {
       return host.nodes.get(`${root}/${path}`);

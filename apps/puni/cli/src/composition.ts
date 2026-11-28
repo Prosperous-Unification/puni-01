@@ -24,11 +24,46 @@ import {
 import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import { type Env, envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';
+import {
+  type Env,
+  envOutsideCall,
+  type Services,
+  serviceModule,
+} from '@puni-monorepo/shared-service';
 import { type WorkflowCatalog, workflowModule } from '@puni-monorepo/shared-workflow';
 import { workflowRunModule } from '@puni-monorepo/workflow-run';
 import { DiBag } from 'di-bag';
+import type { PuniLeaves } from './main';
+import type { PlanExports } from '@puni-monorepo/navigator-plan';
+import type { ResearchExports } from '@puni-monorepo/navigator-research';
+import type { OpsExports } from '@puni-monorepo/dash-ops';
+import type { RunExports } from '@puni-monorepo/dash-run';
+import type { ResourcesExports } from '@puni-monorepo/dash-resources';
+import type { CheckExports } from '@puni-monorepo/burokrat-check';
+import type { WikiExports } from '@puni-monorepo/burokrat-wiki';
+import type { RepoExports } from '@puni-monorepo/burokrat-repo';
+import type { AdrExports } from '@puni-monorepo/burokrat-adr';
+import type { AssessExports } from '@puni-monorepo/burokrat-assess';
+import type { ReviewExports } from '@puni-monorepo/burokrat-review';
+import type { SkillsExports } from '@puni-monorepo/burokrat-skills';
+import type { WorkflowRunExports } from '@puni-monorepo/workflow-run';
+
 import { puniProgram } from './root-parser';
+
+/** The services tables of every group, as `puniServices` merges them. */
+type PuniServiceTables = PlanExports &
+  ResearchExports &
+  OpsExports &
+  RunExports &
+  ResourcesExports &
+  CheckExports &
+  WikiExports &
+  RepoExports &
+  AdrExports &
+  AssessExports &
+  ReviewExports &
+  SkillsExports &
+  WorkflowRunExports;
 
 /**
  * The one `puni` graph: every module, and the host services they require over this machine.
@@ -81,6 +116,37 @@ export const puniGraph = DiBag.createBuilder()
       lifetime: 'scoped:one-per-container',
     }),
     workflowCatalog: (): WorkflowCatalog => ({ list: () => [] }),
+  })
+  .withServices({
+    puniServices: ({
+      navigatorPlanServices,
+      navigatorResearchServices,
+      dashOpsServices,
+      dashRunServices,
+      dashResourcesServices,
+      burokratCheckServices,
+      burokratWikiServices,
+      burokratRepoServices,
+      burokratAdrServices,
+      burokratAssessServices,
+      burokratReviewServices,
+      burokratSkillsServices,
+      workflowRunServices,
+    }: PuniServiceTables): Services<PuniLeaves> => ({
+      ...navigatorPlanServices,
+      ...navigatorResearchServices,
+      ...dashOpsServices,
+      ...dashRunServices,
+      ...dashResourcesServices,
+      ...burokratCheckServices,
+      ...burokratWikiServices,
+      ...burokratRepoServices,
+      ...burokratAdrServices,
+      ...burokratAssessServices,
+      ...burokratReviewServices,
+      ...burokratSkillsServices,
+      ...workflowRunServices,
+    }),
   });
 
 /** A fresh container of {@link puniGraph}; its owner closes it. */
@@ -94,4 +160,13 @@ export type PuniContainer = ReturnType<typeof createPuniContainer>;
 /** The container of one call in `container`: a child holding `env`, which its opener closes. */
 export function openPuniCall(container: PuniContainer, env: Env) {
   return container.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
+}
+
+/** The host leaves of `container` run in: a call per leaf, the host's clock and puni's version. */
+export function puniHostOf(container: PuniContainer) {
+  return {
+    openCall: (env: Env) => openPuniCall(container, env),
+    clock: container.resolve('clock'),
+    puniVersion: puniProgram.version,
+  };
 }

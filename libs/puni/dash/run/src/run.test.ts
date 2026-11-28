@@ -4,8 +4,7 @@ import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
-  testEnv,
-  testEnvServices,
+  runTestLeaf,
   fixtureRemotes,
   type MemoryHostOptions,
   type MemoryTree,
@@ -13,7 +12,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { RunLogRequest } from './contract';
-import { runParser } from './group';
+import { runCommands, runParser } from './group';
 import { dashRunModule } from './module';
 
 const track = closeAfterEach();
@@ -28,7 +27,7 @@ const pair: MemoryTree = {
 };
 
 const request: RunLogRequest = {
-  kind: 'run log',
+  kind: 'dash run log',
   title: 'Nightly build',
   topics: 'build,ci',
   summary: 'The build passed in four minutes.',
@@ -43,30 +42,15 @@ function open(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, dashRunModule])
       .withServices(host.services)
-      .withServices(testEnvServices)
       .buildContainer(),
   );
-  const run = async (changes: Partial<RunLogRequest> = {}) => {
-    let stdout = '';
-    let stderr = '';
-    const call = container.createChildContainer(['serviceEnv'], {
-      serviceEnv: () => testEnv('/w/demo'),
-    });
-    const code = await call.resolve('dashRunLogCommand').run(
+  const run = (changes: Partial<RunLogRequest> = {}) =>
+    runTestLeaf(
+      { commands: runCommands, services: container.resolve('dashRunServices') },
+      'dash run log',
       { ...request, ...changes },
-      {
-        cwd: state,
-        stdout: (text) => {
-          stdout += text;
-        },
-        stderr: (text) => {
-          stderr += text;
-        },
-      },
+      state,
     );
-    await call.close();
-    return { code, stdout, stderr };
-  };
   return { host, run };
 }
 

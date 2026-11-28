@@ -3,8 +3,7 @@ import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
-  testEnv,
-  testEnvServices,
+  runTestLeaf,
   fixtureRemotes,
   type MemoryHostOptions,
   type MemoryTree,
@@ -12,6 +11,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { AdrAddRequest } from './contract';
+import { adrCommands } from './group';
 import { burokratAdrModule } from './module';
 
 const track = closeAfterEach();
@@ -26,7 +26,7 @@ const pair: MemoryTree = {
 };
 
 const request: AdrAddRequest = {
-  kind: 'adr add',
+  kind: 'burokrat adr add',
   title: 'First note',
   topics: 'ops,k3s',
   summary: 'The first one.',
@@ -41,30 +41,15 @@ function open(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, burokratAdrModule])
       .withServices(host.services)
-      .withServices(testEnvServices)
       .buildContainer(),
   );
-  const run = async (changes: Partial<AdrAddRequest> = {}, cwd = state) => {
-    let stdout = '';
-    let stderr = '';
-    const call = container.createChildContainer(['serviceEnv'], {
-      serviceEnv: () => testEnv(cwd),
-    });
-    const code = await call.resolve('burokratAdrAddCommand').run(
+  const run = (changes: Partial<AdrAddRequest> = {}, cwd = state) =>
+    runTestLeaf(
+      { commands: adrCommands, services: container.resolve('burokratAdrServices') },
+      'burokrat adr add',
       { ...request, ...changes },
-      {
-        cwd,
-        stdout: (text) => {
-          stdout += text;
-        },
-        stderr: (text) => {
-          stderr += text;
-        },
-      },
+      cwd,
     );
-    await call.close();
-    return { code, stdout, stderr };
-  };
   return { host, run };
 }
 

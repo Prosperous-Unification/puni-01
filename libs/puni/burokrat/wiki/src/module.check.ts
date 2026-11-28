@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { WikiCallRequirements, WikiRequirements } from './contract';
+import type { WikiRequirements } from './contract';
 import { burokratWikiModule } from './module';
 
-declare const requirements: WikiRequirements & WikiCallRequirements;
+declare const requirements: WikiRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([burokratWikiModule])
@@ -10,9 +10,5 @@ DiBag.createBuilder()
     checkoutRegistry: () => requirements.checkoutRegistry,
     checkoutFiles: () => requirements.checkoutFiles,
     projectSources: () => requirements.projectSources,
-    serviceEnv: DiBag.providerWithLifetime({
-      provider: () => requirements.serviceEnv,
-      lifetime: 'scoped:one-per-container',
-    }),
   })
   .verifyGraphAtCompileTime() satisfies void;

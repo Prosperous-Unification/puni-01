@@ -1,8 +1,8 @@
 export type {
   ListedWorkflow,
   WorkflowRunExports,
+  WorkflowRunLeaves,
   WorkflowRunRequirements,
-  WorkflowServices,
 } from './contract';
-export { workflowParser } from './group';
+export { workflowParser, workflowRunCommands } from './group';
 export { workflowRunModule } from './module';

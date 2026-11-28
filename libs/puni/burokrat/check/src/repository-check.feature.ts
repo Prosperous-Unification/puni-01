@@ -14,14 +14,7 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import type { Finding } from '@puni-monorepo/shared-failures';
 import { digestRulesSection, rulesDigestAt } from './agents-rules';
-import { type Service, serviceOf } from '@puni-monorepo/shared-service';
-import type {
-  CheckRequest,
-  CheckRequirements,
-  CheckVerdict,
-  NewerRules,
-  RepositoryCheck,
-} from './contract';
+import type { CheckInput, CheckRequirements, NewerRules, RepositoryCheck } from './contract';
 import {
   appliesAt,
   applyRule,
@@ -113,7 +106,7 @@ function locateInCommit(
   };
 }
 
-function selectMode(request: CheckRequest, type: RepositoryType): CheckMode {
+function selectMode(request: CheckInput, type: RepositoryType): CheckMode {
   const modes: (readonly [string, CheckMode])[] = [];
   if (request.project !== undefined) {
     modes.push(['--project', { kind: 'project', name: request.project }]);
@@ -340,19 +333,4 @@ export function createLatestRules(services: CheckServices): LatestRules {
       return digestRulesSection(section) === rulesDigestAt(checkRules.agentsRulesDigests, at);
     },
   };
-}
-
-/**
- * The service `burokrat check` runs: it judges the repository found from the call's workspace
- * root and answers the verdict. A refusal or unreadable input is thrown as {@link RepositoryCheck}
- * says.
- */
-export function createCheckService({
-  repositoryCheck,
-}: {
-  readonly repositoryCheck: RepositoryCheck;
-}): Service<CheckRequest, CheckVerdict> {
-  return serviceOf('burokrat check', (root, input: CheckRequest) =>
-    repositoryCheck.check(input, root),
-  );
 }

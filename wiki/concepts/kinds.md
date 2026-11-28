@@ -10,10 +10,10 @@ Every source file but a test has one kind: its suffix, or a wiring name at a lib
 root. The kind says what the file is for; [eslint.config.js](../../eslint.config.js) holds what
 each kind may import (`forbiddenKinds`, `forbiddenByWiring`) and refuses the rest under `lint`.
 
-- **command** (`.command.ts`): one leaf's Optique parser, and a handler from the parsed request to
-  a feature call, output and an exit code; or the output and exit codes its group's leaves share;
-  or, in `libs/puni/shared/records`, the parser and handler factories every leaf that files a
-  record is built from.
+- **command** (`.command.ts`): one leaf's Optique parser and its command: `input` from the parsed
+  request to its service's input, `print` from the service's output to text and an exit code; or
+  the output its group's leaves share; or, in `libs/puni/shared/records`, what every leaf that
+  files a record is built from.
 - **feature** (`.feature.ts`): one capability a user asks for, returning a modelled outcome.
 - **rule** (`.rule.ts`): one judgement, from a reading to findings.
 - **resource** (`.resource.ts`): the invariants of one aggregate.
@@ -26,10 +26,11 @@ each kind may import (`forbiddenKinds`, `forbiddenByWiring`) and refuses the res
 - **domain**: any other name; pure code importing no kind and no runtime.
 
 The kinds form three layers, as a server's do. The **CLI** layer is the commands: they normalize
-flags into an input and format what comes back as text and an exit code. The **service** layer is
-the features: a feature that is a service takes one bag, `{ input, env }`, and answers
-`{ output }`, data rather than text, as
-[`Service`](../../libs/puni/shared/service/src/service.ts#Service) says; calling it adds `meta`. The **repository** layer is the ports and the repositories behind them: every source
+flags into an input and format what comes back as text and an exit code, and
+[`runLeaf`](../../libs/puni/shared/command/src/run-leaf.ts#runLeaf) runs every leaf between the
+two, so refusals and defects print one way. The **service** layer is the features: each group's
+services take one bag, `{ input, env }`, and answer `{ output }`, success data rather than text, as
+[`Service`](../../libs/puni/shared/service/src/service.ts#Service) says; calling one adds `meta`. The **repository** layer is the ports and the repositories behind them: every source
 outside the process, chosen by the host.
 
 The direction is command → feature → rule → resource → port. A command sees its feature only as a

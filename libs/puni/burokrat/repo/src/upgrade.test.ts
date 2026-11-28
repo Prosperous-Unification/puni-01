@@ -9,13 +9,13 @@ import {
 import type { Finding } from '@puni-monorepo/shared-failures';
 import {
   closeAfterEach,
-  testEnv,
-  testEnvServices,
+  runTestLeaf,
   fixtureRemotes,
   type MemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
+import { repoCommands } from './group';
 import { burokratRepoModule } from './module';
 
 const track = closeAfterEach();
@@ -80,34 +80,19 @@ function open({
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, burokratRepoModule])
       .withServices(host.services)
-      .withServices(testEnvServices)
       .withServices({
         programSource: () => ({ directory: `${source}/apps/puni/cli/src`, version: '9.8.7' }),
         latestRules: () => latestRules,
       })
       .buildContainer(),
   );
-  const run = async () => {
-    let stdout = '';
-    let stderr = '';
-    const call = container.createChildContainer(['serviceEnv'], {
-      serviceEnv: () => testEnv(`${here}/deep`),
-    });
-    const code = await call.resolve('burokratRepoUpgradeCommand').run(
-      { kind: 'repo upgrade' },
-      {
-        cwd: `${here}/deep`,
-        stdout: (text) => {
-          stdout += text;
-        },
-        stderr: (text) => {
-          stderr += text;
-        },
-      },
+  const run = () =>
+    runTestLeaf(
+      { commands: repoCommands, services: container.resolve('burokratRepoServices') },
+      'burokrat repo upgrade',
+      { kind: 'burokrat repo upgrade' },
+      `${here}/deep`,
     );
-    await call.close();
-    return { code, stdout, stderr };
-  };
   const file = (path: string, root = here) => host.nodes.get(`${root}/${path}`);
   return { host, run, file, judged };
 }

@@ -6,14 +6,15 @@ import { readWhenRemedy } from '@puni-monorepo/shared-checkout';
 import { readFirstRemedy, scopeRemedy } from '@puni-monorepo/shared-nx';
 import { readInvocation as readProgramInvocation } from '@puni-monorepo/shared-command';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
-import { type Env, envOutsideCall } from '@puni-monorepo/shared-service';
+import { type Env, envOutsideCall, type Services } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
-import { createPuniContainer, openPuniCall, type PuniContainer } from './composition';
+import { createPuniContainer, type PuniContainer, puniHostOf } from './composition';
 import {
   type CliEnv,
   type CommandSelection,
   localCliEnv,
-  type OpenCall,
+  type PuniHost,
+  type PuniLeaves,
   runProcess,
   runPuni,
 } from './main';
@@ -61,7 +62,7 @@ async function runIn(
         errors += text;
       },
     },
-    (env) => openPuniCall(container, env),
+    puniHostOf(container),
   );
   return { code, printed, errors };
 }
@@ -159,7 +160,7 @@ describe('runPuni tells what the line selected', () => {
     await runPuni(
       args,
       { cwd: '/', stdout: () => undefined, stderr: () => undefined },
-      (env) => openPuniCall(container, env),
+      puniHostOf(container),
       (selection) => {
         selections.push(selection);
       },
@@ -172,49 +173,20 @@ describe('runProcess', () => {
   test('a command failure and a rejected disposer are reported together, the command first', async () => {
     const commandFailure = new Error('the command failed');
     const closeFailure = new Error('the disposer failed');
+    const failingServices = {
+      'burokrat check': { name: 'burokrat check', run: () => Promise.reject(commandFailure) },
+    } as unknown as Services<PuniLeaves>;
     const failing = DiBag.createBuilder()
       .withServices({
         serviceEnv: DiBag.providerWithLifetime({
           provider: envOutsideCall,
           lifetime: 'scoped:one-per-container',
         }),
-        burokratCheckCommand: DiBag.providerWithDisposal({
-          provider: () => ({
-            run: (): never => {
-              throw commandFailure;
-            },
-          }),
+        clock: () => ({ now: () => new Date(0) }),
+        puniServices: DiBag.providerWithDisposal({
+          provider: () => failingServices,
           disposeService: () => Promise.reject(closeFailure),
         }),
-        burokratWikiMapCommand: () => ({ run: () => 0 }),
-        navigatorPlanAddCommand: () => ({ run: () => 0 }),
-        navigatorResearchAddCommand: () => ({ run: () => 0 }),
-        burokratRepoInitCommand: () => ({ run: () => 0 }),
-        burokratRepoUpgradeCommand: () => ({ run: () => 0 }),
-        latestRules: () => ({
-          epoch: 1,
-          judge: () => ({ 'system-state': [], 'system-records': [] }),
-          holdsRulesOf: () => true,
-        }),
-        burokratAdrAddCommand: () => ({ run: () => 0 }),
-        burokratAssessOutcomesCommand: () => ({ run: () => 0 }),
-        burokratAssessTemplatesCommand: () => ({ run: () => 0 }),
-        burokratReviewFileCommand: () => ({ run: () => 0 }),
-        burokratReviewNextCommand: () => ({ run: () => 0 }),
-        burokratReviewStartCommand: () => ({ run: () => 0 }),
-        burokratReviewSubmitCommand: () => ({ run: () => 0 }),
-        burokratSkillsInstallCommand: () => ({ run: () => 0 }),
-        dashOpsSshCommand: () => ({ run: () => 0 }),
-        dashOpsK3sCommand: () => ({ run: () => 0 }),
-        dashRunLogCommand: () => ({ run: () => 0 }),
-        dashResourcesCreateCommand: () => ({ run: () => 0 }),
-        dashResourcesListCommand: () => ({ run: () => 0 }),
-        dashResourcesExecCommand: () => ({ run: () => 0 }),
-        dashResourcesRemoveCommand: () => ({ run: () => 0 }),
-        workflowListCommand: () => ({ run: () => 0 }),
-        workflowRunCommand: () => ({ run: () => 0 }),
-        workflowNextCommand: () => ({ run: () => 0 }),
-        workflowSubmitCommand: () => ({ run: () => 0 }),
       })
       .buildContainer();
     const argv = process.argv;
@@ -223,8 +195,12 @@ describe('runProcess', () => {
     try {
       await rejects(
         runProcess(() => undefined, {
-          openCall: (env) =>
-            failing.createChildContainer(['serviceEnv'], { serviceEnv: () => env }),
+          host: {
+            openCall: (env) =>
+              failing.createChildContainer(['serviceEnv'], { serviceEnv: () => env }),
+            clock: failing.resolve('clock'),
+            puniVersion: '0.0.0',
+          },
           close: () => failing.close(),
         }),
         (caught: unknown) =>
@@ -244,17 +220,25 @@ describe('runPuni runs each leaf in its own call', () => {
   function spyCalls() {
     const opened: Env[] = [];
     let closed = 0;
-    const openCall: OpenCall = (env) => {
-      opened.push(env);
-      return {
-        resolve: () => ({ run: () => 7 }),
-        close: () => {
-          closed += 1;
-          return Promise.resolve();
-        },
-      };
+    const verdict = { findings: [], summary: 'system-state, 1 rule', newer: undefined };
+    const services = {
+      'burokrat check': { name: 'burokrat check', run: () => Promise.resolve({ output: verdict }) },
+    } as unknown as Services<PuniLeaves>;
+    const host: PuniHost = {
+      openCall: (env) => {
+        opened.push(env);
+        return {
+          resolve: () => services,
+          close: () => {
+            closed += 1;
+            return Promise.resolve();
+          },
+        };
+      },
+      clock: { now: () => new Date(0) },
+      puniVersion: '0.0.0',
     };
-    return { openCall, opened, closed: () => closed };
+    return { host, opened, closed: () => closed };
   }
   const quiet = { stdout: () => undefined, stderr: () => undefined };
   function restore(key: 'PUNI_HOST_ID' | 'PUNI_ACTOR', value: string | undefined) {
@@ -273,12 +257,12 @@ describe('runPuni runs each leaf in its own call', () => {
     const code = await runPuni(
       ['burokrat', 'check'],
       { cwd: '/work', ...quiet },
-      calls.openCall,
+      calls.host,
       () => undefined,
       cliEnv,
     );
 
-    expect(code).toBe(7);
+    expect(code).toBe(0);
     expect(calls.opened).toEqual([{ ...cliEnv, workspace: { root: '/work' } }]);
     expect(calls.closed()).toBe(1);
   });
@@ -286,7 +270,7 @@ describe('runPuni runs each leaf in its own call', () => {
   test('opens no call for help, a version or a refused line', async () => {
     const calls = spyCalls();
     for (const args of [['burokrat'], ['--version'], ['nope']]) {
-      await runPuni(args, { cwd: '/work', ...quiet }, calls.openCall);
+      await runPuni(args, { cwd: '/work', ...quiet }, calls.host);
     }
     expect(calls.opened).toEqual([]);
   });

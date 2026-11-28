@@ -1,8 +1,8 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { outcomesParser } from './outcomes.command';
-
-import { templatesParser } from './templates.command';
+import type { AssessCommands } from './contract';
+import { outcomesCommand, outcomesParser } from './outcomes.command';
+import { templatesCommand, templatesParser } from './templates.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['assess'] };
 
@@ -23,3 +23,9 @@ export const assessParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the assess group, by command path. */
+export const assessCommands: AssessCommands = {
+  'burokrat assess templates': templatesCommand,
+  'burokrat assess outcomes': outcomesCommand,
+};

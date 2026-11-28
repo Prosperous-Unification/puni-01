@@ -7,18 +7,17 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import { type NxExports, nxModule } from '@puni-monorepo/shared-nx';
 import { type TypescriptExports, typescriptModule } from '@puni-monorepo/shared-typescript';
-import type { CommandBrief, CommandExitCode } from '@puni-monorepo/shared-command';
+import type { CommandBrief } from '@puni-monorepo/shared-command';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import {
+  type LeafRun,
   type MemoryHost,
   nodeHostModule,
-  testEnv,
-  testEnvServices,
+  runTestLeaf,
 } from '@puni-monorepo/shared-testing';
-import type { Env } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
-import { createCheckCommand } from './check.command';
-import type { CheckRequest } from './contract';
+import { createCheckServices } from './check-services.feature';
+import type { CheckInput } from './contract';
 import {
   applyRule,
   type CheckRules,
@@ -26,11 +25,8 @@ import {
   type ReferenceReach,
   type Rule,
 } from './finding';
-import {
-  createCheckService,
-  createLatestRules,
-  createRepositoryCheck,
-} from './repository-check.feature';
+import { checkCommands } from './group';
+import { createLatestRules, createRepositoryCheck } from './repository-check.feature';
 import { fixtureAgentsRulesDigest, fixtureCommands } from './repository-pair.test-host';
 import { checkRules } from './rule-set.rule';
 import { pinAgentsRules } from './rules/entry.rule';
@@ -71,11 +67,7 @@ function findAgentsRule(): Rule {
 export const fixtureAgentsKeepRules: Rule = findAgentsRule();
 
 /** One run of the check command: its exit code and what it printed. */
-export interface CheckRun {
-  readonly code: CommandExitCode;
-  readonly stdout: string;
-  readonly stderr: string;
-}
+export type CheckRun = LeafRun;
 
 /** The version the check host's program source names. */
 export const fixtureVersion = '9.8.7';
@@ -108,19 +100,13 @@ export function openCheckHost(
     })
     .withServices({ checkRules: () => rules })
     .withServices({ repositoryCheck: createRepositoryCheck, latestRules: createLatestRules })
-    .withServices(testEnvServices)
-    .withServices({ burokratCheckService: createCheckService })
-    .withServices({ burokratCheckCommand: createCheckCommand })
+    .withServices({ burokratCheckServices: createCheckServices })
     .buildContainer();
   const independent =
     memory === undefined
       ? undefined
       : machine.createIndependentContainer(['fileSystem', 'git', 'processRunner'], memory);
   const container = independent ?? machine;
-  const openCall = (env: Env) =>
-    independent === undefined
-      ? machine.createChildContainer(['serviceEnv'], { serviceEnv: () => env })
-      : independent.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
   return {
     container,
     /**
@@ -152,25 +138,14 @@ export function openCheckHost(
         records: container.resolve('recordsCatalog'),
       });
     },
-    /** Runs `puni burokrat check` with `request` from `cwd`, in a call rooted there. */
-    async runCheck(request: CheckRequest, cwd: string): Promise<CheckRun> {
-      let stdout = '';
-      let stderr = '';
-      const call = openCall(testEnv(cwd));
-      try {
-        const code = await call.resolve('burokratCheckCommand').run(request, {
-          cwd,
-          stdout: (text) => {
-            stdout += text;
-          },
-          stderr: (text) => {
-            stderr += text;
-          },
-        });
-        return { code, stdout, stderr };
-      } finally {
-        await call.close();
-      }
+    /** Runs `puni burokrat check` with the options of `request` from `cwd`, in a call rooted there. */
+    runCheck(request: CheckInput, cwd: string): Promise<CheckRun> {
+      return runTestLeaf(
+        { commands: checkCommands, services: container.resolve('burokratCheckServices') },
+        'burokrat check',
+        { kind: 'burokrat check', ...request },
+        cwd,
+      );
     },
     async close() {
       if (container !== machine) await container.close();
