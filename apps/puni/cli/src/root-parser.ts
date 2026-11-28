@@ -29,6 +29,7 @@ import { planParser } from '@puni-monorepo/navigator-plan';
 import { progressParser as navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
 import type { CliProgram, HelpRequest } from '@puni-monorepo/shared-command';
+import { workflowParser } from '@puni-monorepo/workflow-run';
 import cliPackage from '../package.json' with { type: 'json' };
 
 const groupHelp: HelpRequest = { kind: 'help', path: [] };
@@ -115,14 +116,14 @@ export const burokratParser = map(
 );
 
 /**
- * Every `puni` command line: one `command` per role group. A new command goes to the role its
- * result belongs to: Navigator decides (its result is a decision about what to do), Dash does
+ * Every `puni` command line: one `command` per role group, and `workflow` beside them, whose runs
+ * span the roles. A new command goes to the role its result belongs to: Navigator decides (its result is a decision about what to do), Dash does
  * (an effect on the system or a node), Burokrat judges (a verdict on whether work was done
  * right). A command whose result is two of these is two commands. Aliases select their group at
  * runtime and in completion but never appear in usage or help, which name only the canonical
  * group. A new leaf also needs a `Leaf` member whose kind is its words after the program, an
- * entry in {@link handlerKeys}, a case in its role's `select…Leaf`, and a case in `runPuni` in
- * `main.ts`.
+ * entry in {@link handlerKeys}, a case in its group's `select…Leaf`, a case in `runPuni` in
+ * `main.ts`, and its entry in the SDK of `sdk.ts`.
  */
 export const puniParser = or(
   command('navigator', object({ group: constant('navigator'), request: navigatorParser }), {
@@ -136,6 +137,10 @@ export const puniParser = or(
   command('burokrat', object({ group: constant('burokrat'), request: burokratParser }), {
     aliases: ['bur', 'b'],
     brief: message`Judge: decide whether it was done right.`,
+  }),
+  command('workflow', object({ group: constant('workflow'), request: workflowParser }), {
+    aliases: ['w'],
+    brief: message`Run workflows: tasks across the roles, paused for agents.`,
   }),
 );
 
@@ -156,6 +161,7 @@ type GroupRequest<Name extends Group> = Extract<PuniCommand, { group: Name }>['r
 type BurokratRequest = GroupRequest<'burokrat'>;
 type DashRequest = GroupRequest<'dash'>;
 type NavigatorRequest = GroupRequest<'navigator'>;
+type WorkflowRequest = GroupRequest<'workflow'>;
 
 /** A parsed command reduced to the one thing to do: print a help page, or run one leaf. */
 export type Leaf =
@@ -243,6 +249,13 @@ export type Leaf =
   | {
       readonly kind: 'burokrat assess outcomes';
       readonly request: Extract<BurokratRequest, { kind: 'assess outcomes' }>;
+    }
+  | { readonly kind: 'workflow list'; readonly request: Extract<WorkflowRequest, { kind: 'list' }> }
+  | { readonly kind: 'workflow run'; readonly request: Extract<WorkflowRequest, { kind: 'run' }> }
+  | { readonly kind: 'workflow next'; readonly request: Extract<WorkflowRequest, { kind: 'next' }> }
+  | {
+      readonly kind: 'workflow submit';
+      readonly request: Extract<WorkflowRequest, { kind: 'submit' }>;
     };
 
 /** The container key of the command service that runs each leaf kind. */
@@ -268,6 +281,10 @@ export const handlerKeys = {
   'burokrat review submit': 'burokratReviewSubmitCommand',
   'burokrat review file': 'burokratReviewFileCommand',
   'burokrat assess outcomes': 'burokratAssessOutcomesCommand',
+  'workflow list': 'workflowListCommand',
+  'workflow run': 'workflowRunCommand',
+  'workflow next': 'workflowNextCommand',
+  'workflow submit': 'workflowSubmitCommand',
 } as const satisfies Record<Exclude<Leaf['kind'], 'help'>, string>;
 
 function selectNavigatorLeaf(request: NavigatorRequest): Leaf {
@@ -333,6 +350,21 @@ function selectBurokratLeaf(request: BurokratRequest): Leaf {
   }
 }
 
+function selectWorkflowLeaf(request: WorkflowRequest): Leaf {
+  switch (request.kind) {
+    case 'help':
+      return { kind: 'help', path: ['workflow', ...request.path] };
+    case 'list':
+      return { kind: 'workflow list', request };
+    case 'run':
+      return { kind: 'workflow run', request };
+    case 'next':
+      return { kind: 'workflow next', request };
+    case 'submit':
+      return { kind: 'workflow submit', request };
+  }
+}
+
 /** The leaf `command` names; a bare group or sub-group is the help of its full path. */
 export function selectLeaf(command: PuniCommand): Leaf {
   switch (command.group) {
@@ -342,5 +374,7 @@ export function selectLeaf(command: PuniCommand): Leaf {
       return selectDashLeaf(command.request);
     case 'burokrat':
       return selectBurokratLeaf(command.request);
+    case 'workflow':
+      return selectWorkflowLeaf(command.request);
   }
 }

@@ -32,3 +32,73 @@ export interface Env {
   readonly secrets: Readonly<Record<string, SecretRef>>;
   readonly run?: RunContext | undefined;
 }
+
+/** Whether `value` is a plain JSON object. */
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The strings of `value` by key, or `undefined` when it is not an object of strings. */
+function readStrings(value: unknown): Record<string, string> | undefined {
+  if (!isRecord(value)) return undefined;
+  const strings: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry !== 'string') return undefined;
+    strings[key] = entry;
+  }
+  return strings;
+}
+
+/** The secret reference `value` holds, or `undefined`. */
+function readSecretRef(value: unknown): SecretRef | undefined {
+  if (!isRecord(value)) return undefined;
+  const { provider, path, field, version } = value;
+  if (typeof provider !== 'string' || typeof path !== 'string') return undefined;
+  if (field !== undefined && typeof field !== 'string') return undefined;
+  if (version !== undefined && typeof version !== 'number') return undefined;
+  return { provider, path, field, version };
+}
+
+/**
+ * The {@link Env} `value` holds, as a state file or a task sent to another host carries one, or
+ * `undefined` when any part of it is not an env's. Every field of {@link Env} is read here, so a
+ * field added to it is added here too; the round-trip test of a full env fails until it is.
+ */
+export function parseEnv(value: unknown): Env | undefined {
+  if (!isRecord(value)) return undefined;
+  const { host, workspace, actor, secrets, run } = value;
+  if (!isRecord(host) || !isRecord(workspace) || !isRecord(actor) || !isRecord(secrets)) {
+    return undefined;
+  }
+  const labels = readStrings(host['labels']);
+  const { id, platform } = host;
+  const { root } = workspace;
+  const { kind, id: actorId } = actor;
+  if (typeof id !== 'string' || typeof platform !== 'string' || labels === undefined) {
+    return undefined;
+  }
+  if (typeof root !== 'string' || typeof actorId !== 'string') return undefined;
+  if (kind !== 'person' && kind !== 'agent' && kind !== 'worker') return undefined;
+  const refs: Record<string, SecretRef> = {};
+  for (const [name, entry] of Object.entries(secrets)) {
+    const ref = readSecretRef(entry);
+    if (ref === undefined) return undefined;
+    refs[name] = ref;
+  }
+  let runContext: Env['run'];
+  if (run !== undefined) {
+    if (!isRecord(run)) return undefined;
+    const { workflow, task, attempt } = run;
+    if (typeof workflow !== 'string' || typeof task !== 'string' || typeof attempt !== 'number') {
+      return undefined;
+    }
+    runContext = { workflow, task, attempt };
+  }
+  return {
+    host: { id, platform, labels },
+    workspace: { root },
+    actor: { kind, id: actorId },
+    secrets: refs,
+    run: runContext,
+  };
+}

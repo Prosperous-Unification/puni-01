@@ -1,11 +1,13 @@
 export type {
   AgentTask,
-  AgentTaskContext,
   AgentTicket,
-  ResultJudgement,
+  CatalogedWorkflow,
+  ReplyJudgement,
   RunTask,
   TaskContext,
+  TaskFailure,
   WorkflowAnswer,
+  WorkflowCatalog,
   WorkflowDefinition,
   WorkflowEngine,
   WorkflowExports,
@@ -13,7 +15,9 @@ export type {
   WorkflowRequirements,
   WorkflowStart,
   WorkflowState,
+  WorkflowSubmission,
   WorkflowTask,
 } from './contract';
+export { catalogWorkflow } from './catalog';
 export { WorkflowRefused, WorkflowStateFailed } from './failures';
 export { workflowModule } from './module';

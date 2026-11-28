@@ -69,6 +69,12 @@ export function createPuniSdk(container: PuniContainer) {
         file: bind((call) => call.resolve('burokratReviewFileService')),
       },
     },
+    workflow: {
+      list: bind((call) => call.resolve('workflowListService')),
+      run: bind((call) => call.resolve('workflowRunService')),
+      next: bind((call) => call.resolve('workflowNextService')),
+      submit: bind((call) => call.resolve('workflowSubmitService')),
+    },
   };
 }
 

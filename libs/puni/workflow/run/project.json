@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-workflow-run",
+  "projectType": "library",
+  "tags": ["scope:workflow", "type:group"],
+  "metadata": {
+    "readWhen": "changing how puni workflow lists, starts, continues or takes an agent reply for a workflow run",
+    "readFirst": "src/workflow-run.feature.ts"
+  },
+  "sourceRoot": "libs/puni/workflow/run/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

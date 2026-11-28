@@ -1,6 +1,9 @@
 /** What a command may touch outside its request. */
 export interface Io {
-  /** The directory commands that look for the repository start from. */
+  /**
+   * The directory the command line was run from. A leaf's work reads its call's env instead,
+   * whose workspace root `runPuni` makes this directory.
+   */
   readonly cwd: string;
   stdout(text: string): void;
   stderr(text: string): void;

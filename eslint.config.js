@@ -149,7 +149,13 @@ function moduleBoundaries({ testing }) {
       'error',
       {
         depConstraints: [
-          ...['scope:navigator', 'scope:dash', 'scope:burokrat', 'scope:shared'].map((tag) => ({
+          ...[
+            'scope:navigator',
+            'scope:dash',
+            'scope:burokrat',
+            'scope:workflow',
+            'scope:shared',
+          ].map((tag) => ({
             sourceTag: tag,
             onlyDependOnLibsWithTags: ['scope:shared'],
           })),

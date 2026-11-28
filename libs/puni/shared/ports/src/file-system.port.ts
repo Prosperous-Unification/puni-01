@@ -54,11 +54,19 @@ export interface FileSystem {
   /** The entries of the directory at `path`. */
   list(path: string): readonly DirectoryEntry[];
   /**
-   * Writes `text` to the file at `path`, whose directory exists.
+   * Writes `text` to the file at `path`, whose directory exists, atomically: a reader sees the
+   * old text or the new, never a part.
    *
    * @throws when `path` is not absolute.
    */
   write(path: string, text: string): void;
+  /**
+   * Removes the file at `path`; a directory is not removed.
+   *
+   * @throws the runtime's error, `ENOENT`, when nothing is at `path`.
+   * @throws when `path` is not absolute.
+   */
+  remove(path: string): void;
   /**
    * Atomically publishes a new file at `path`, whose directory exists.
    *

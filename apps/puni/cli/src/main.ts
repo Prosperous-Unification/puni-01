@@ -17,6 +17,7 @@ import type { ResourcesExports } from '@puni-monorepo/dash-resources';
 import type { RunExports } from '@puni-monorepo/dash-run';
 import type { PlanExports } from '@puni-monorepo/navigator-plan';
 import type { ResearchExports } from '@puni-monorepo/navigator-research';
+import type { WorkflowRunExports } from '@puni-monorepo/workflow-run';
 import type { Env } from '@puni-monorepo/shared-service';
 import { createPuniContainer, openPuniCall } from './composition';
 import { handlerKeys, type Leaf, puniProgram, selectLeaf } from './root-parser';
@@ -33,7 +34,8 @@ export type CommandExports = PlanExports &
   AdrExports &
   AssessExports &
   ReviewExports &
-  SkillsExports;
+  SkillsExports &
+  WorkflowRunExports;
 
 /** The key of a leaf's command service. */
 type CommandKey = (typeof handlerKeys)[keyof typeof handlerKeys];
@@ -226,6 +228,22 @@ export async function runPuni(
         call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
       );
     case 'burokrat assess outcomes':
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
+    case 'workflow list':
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
+    case 'workflow run':
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
+    case 'workflow next':
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
+    case 'workflow submit':
       return inCall(openCall, env, (call) =>
         call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
       );

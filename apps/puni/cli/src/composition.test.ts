@@ -70,6 +70,16 @@ const exportedKeys = [
   'serviceSecrets',
   'sourceReaders',
   'typescriptSourceReaders',
+  'workflowCatalog',
+  'workflowEngine',
+  'workflowListCommand',
+  'workflowListService',
+  'workflowNextCommand',
+  'workflowNextService',
+  'workflowRunCommand',
+  'workflowRunService',
+  'workflowSubmitCommand',
+  'workflowSubmitService',
   'workingTreeDigest',
 ] as const;
 
@@ -95,7 +105,7 @@ async function runIn(openCall: OpenCall, cwd: string, args: readonly string[]) {
 }
 
 describe('the services of the leaves', () => {
-  test('each is named by the command path of its leaf', async () => {
+  test('every leaf has one, named by its command path', async () => {
     const container = track(createPuniContainer());
     const call = container.createChildContainer(['serviceEnv'], {
       serviceEnv: (): Env => ({
@@ -106,13 +116,14 @@ describe('the services of the leaves', () => {
       }),
     });
     try {
-      const named = Object.entries(handlerKeys).flatMap(([path, commandKey]) => {
+      const named = Object.entries(handlerKeys).map(([path, commandKey]) => {
         const serviceKey = commandKey.replace(/Command$/u, 'Service');
-        return (exportedKeys as readonly string[]).includes(serviceKey)
-          ? [[path, (call.resolve(serviceKey as never) as { name: string }).name]]
-          : [];
+        expect([path, (exportedKeys as readonly string[]).includes(serviceKey)]).toEqual([
+          path,
+          true,
+        ]);
+        return [path, (call.resolve(serviceKey as never) as { name: string }).name] as const;
       });
-      expect(named.length).toBeGreaterThan(0);
       for (const [path, name] of named) expect(name).toBe(path);
     } finally {
       await call.close();
