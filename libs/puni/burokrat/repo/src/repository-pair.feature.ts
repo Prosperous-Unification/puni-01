@@ -5,7 +5,14 @@ import {
   formatRegistry,
   githubUrlPattern,
 } from '@puni-monorepo/shared-checkout';
-import type { RepoInitRequest, RepositoryPairSetup, RepoRequirements } from './contract';
+import { type Service, serviceOf } from '@puni-monorepo/shared-service';
+import type {
+  RepoInitInput,
+  RepoInitOutcome,
+  RepoInitRequest,
+  RepositoryPairSetup,
+  RepoRequirements,
+} from './contract';
 import { RemoteNameRefused, SourceRulesMissing, SourceRulesStale } from './failures';
 import { readSourceCheckout } from './source-checkout';
 import { fillTemplate, newGitignore, templates } from './templates';
@@ -60,7 +67,7 @@ export function createRepositoryPairSetup({
   checkoutFiles,
   programSource,
   latestRules,
-}: RepoRequirements): RepositoryPairSetup {
+}: Omit<RepoRequirements, 'serviceEnv'>): RepositoryPairSetup {
   const create = (cwd: string, request: RepoInitRequest) => {
     const source = readSourceCheckout({
       checkoutRegistry,
@@ -115,4 +122,15 @@ export function createRepositoryPairSetup({
       }
     },
   };
+}
+
+/** The service `burokrat repo init` runs: it creates the pair from the call's workspace root. */
+export function createRepoInitService({
+  repositoryPairSetup,
+}: {
+  readonly repositoryPairSetup: RepositoryPairSetup;
+}): Service<RepoInitInput, RepoInitOutcome> {
+  return serviceOf('burokrat repo init', (root, input: RepoInitInput) =>
+    repositoryPairSetup.init(root, { kind: 'repo init', ...input }),
+  );
 }

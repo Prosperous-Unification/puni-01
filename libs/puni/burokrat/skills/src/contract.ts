@@ -1,3 +1,4 @@
+import type { Env, Service } from '@puni-monorepo/shared-service';
 import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type { Command } from '@puni-monorepo/shared-command';
 
@@ -30,9 +31,16 @@ export interface SkillFiles {
 /** What the skills module needs to locate the target checkout. */
 export interface SkillsRequirements {
   readonly checkoutRegistry: RepositoryRegistryResource;
+  readonly serviceEnv: Env;
 }
+
+/** What the skills module exports. */
+/** A `skills install` call's input: the one harness to install for, or none for all. */
+export type SkillsInstallInput = Omit<SkillsInstallRequest, 'kind'>;
 
 /** What the skills module exports. */
 export interface SkillsExports {
   readonly burokratSkillsInstallCommand: Command<SkillsInstallRequest>;
+  /** The service `burokrat skills install` runs, as the SDK calls it. */
+  readonly burokratSkillsInstallService: Service<SkillsInstallInput, SkillsInstallOutcome>;
 }

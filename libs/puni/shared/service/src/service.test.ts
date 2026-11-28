@@ -3,7 +3,7 @@ import { rejects, throws } from 'node:assert/strict';
 import { DiBag } from 'di-bag';
 import type { Env } from './env';
 import { EnvOutsideCall } from './failures';
-import { callService, envOutsideCall, type Service, type ServiceHost } from './service';
+import { callService, envOutsideCall, type Service, type ServiceHost, serviceOf } from './service';
 
 /** A container as untyped code sees it. */
 interface LooseContainer {
@@ -178,5 +178,17 @@ describe('the env lifetime', () => {
     const call = graph.createChildContainer(['serviceEnv'], { serviceEnv: () => envAt('/work/a') });
 
     throws(() => call.resolve('leaky'), /DI_BAG_LIFETIME_DEPENDENCY/u);
+  });
+});
+
+describe('serviceOf', () => {
+  test('serviceOf runs its work from the workspace root of the call', async () => {
+    const service = serviceOf('test root', (root: string, input: { readonly name: string }) => ({
+      at: `${root}/${input.name}`,
+    }));
+
+    const answer = await service.run({ input: { name: 'shop' }, env: envAt('/work') });
+
+    expect([service.name, answer]).toEqual(['test root', { output: { at: '/work/shop' } }]);
   });
 });

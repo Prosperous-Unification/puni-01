@@ -1,6 +1,12 @@
 import { constant, message, object, option, optional, string } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { CreatedRepository, RepoInitRequest, RepositoryPairSetup } from './contract';
+import type { Env, Service } from '@puni-monorepo/shared-service';
+import type {
+  CreatedRepository,
+  RepoInitRequest,
+  RepoInitInput,
+  RepoInitOutcome,
+} from './contract';
 
 /** `init --name NAME [--owner OWNER]`: the governed pair to create here and beside here. */
 export const initParser = object({
@@ -34,13 +40,18 @@ function listNextSteps(repository: CreatedRepository): string[] {
  * cannot be read one `error: ` line and 1.
  */
 export function createRepoInitCommand({
-  repositoryPairSetup,
+  burokratRepoInitService,
+  serviceEnv,
 }: {
-  repositoryPairSetup: RepositoryPairSetup;
+  readonly burokratRepoInitService: Service<RepoInitInput, RepoInitOutcome>;
+  readonly serviceEnv: Env;
 }): Command<RepoInitRequest> {
   return {
-    run(request, io) {
-      const outcome = repositoryPairSetup.init(io.cwd, request);
+    async run(request, io) {
+      const { output: outcome } = await burokratRepoInitService.run({
+        input: { name: request.name, owner: request.owner },
+        env: serviceEnv,
+      });
       switch (outcome.kind) {
         case 'created': {
           const { state, records } = outcome;

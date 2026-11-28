@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
+  testEnv,
+  testEnvServices,
   fixtureRemotes,
   type MemoryTree,
   memoryHost,
@@ -28,14 +30,17 @@ function open(tree: MemoryTree = {}) {
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, burokratSkillsModule])
       .withServices(host.services)
+      .withServices(testEnvServices)
       .buildContainer(),
   );
-  const command = container.resolve('burokratSkillsInstallCommand');
   return {
-    run(platform?: SkillsInstallRequest['platform'], cwd = `${root}/sub`) {
+    async run(platform?: SkillsInstallRequest['platform'], cwd = `${root}/sub`) {
       let stdout = '';
       let stderr = '';
-      const code = command.run(
+      const call = container.createChildContainer(['serviceEnv'], {
+        serviceEnv: () => testEnv(cwd),
+      });
+      const code = await call.resolve('burokratSkillsInstallCommand').run(
         { kind: 'skills install', platform },
         {
           cwd,
@@ -47,6 +52,7 @@ function open(tree: MemoryTree = {}) {
           },
         },
       );
+      await call.close();
       return { code, stdout, stderr };
     },
     get(path: string) {
@@ -56,9 +62,9 @@ function open(tree: MemoryTree = {}) {
 }
 
 describe('skills install', () => {
-  test('installs every skill at the repository root in both discovery directories by default', () => {
+  test('installs every skill at the repository root in both discovery directories by default', async () => {
     const repo = open();
-    const run = repo.run();
+    const run = await repo.run();
     expect(run.code).toBe(0);
     expect(run.stderr).toBe('');
     expect(run.stdout).toContain(findings);
@@ -74,34 +80,34 @@ describe('skills install', () => {
 
   test.each(['codex', 'gemini', 'copilot', 'cursor'] as const)(
     'installs only in .agents for %s',
-    (platform) => {
+    async (platform) => {
       const repo = open();
-      expect(repo.run(platform).code).toBe(0);
+      expect((await repo.run(platform)).code).toBe(0);
       expect(repo.get(findings)).toBeDefined();
       expect(repo.get(assessment)).toBeDefined();
       expect(repo.get(claudeFindings)).toBeUndefined();
     },
   );
 
-  test('installs only in .claude for Claude Code', () => {
+  test('installs only in .claude for Claude Code', async () => {
     const repo = open();
-    expect(repo.run('claude').code).toBe(0);
+    expect((await repo.run('claude')).code).toBe(0);
     expect(repo.get(claudeFindings)).toBeDefined();
     expect(repo.get(claudeAssessment)).toBeDefined();
     expect(repo.get(findings)).toBeUndefined();
   });
 
-  test('can be rerun and reports that nothing needed to be installed', () => {
+  test('can be rerun and reports that nothing needed to be installed', async () => {
     const repo = open();
-    expect(repo.run().code).toBe(0);
+    expect((await repo.run()).code).toBe(0);
     const prior = repo.get(findings);
-    expect(repo.run()).toEqual({ code: 0, stdout: 'PUNI skills are current.\n', stderr: '' });
+    expect(await repo.run()).toEqual({ code: 0, stdout: 'PUNI skills are current.\n', stderr: '' });
     expect(repo.get(findings)).toBe(prior);
   });
 
-  test('reports an edited skill without partially installing elsewhere', () => {
+  test('reports an edited skill without partially installing elsewhere', async () => {
     const repo = open({ [`${root}/${claudeAssessment}`]: 'local edit' });
-    const run = repo.run();
+    const run = await repo.run();
     expect(run.code).toBe(1);
     expect(run.stdout).toBe('');
     expect(run.stderr).toContain(claudeAssessment);
@@ -112,10 +118,10 @@ describe('skills install', () => {
 
   test.each(['.agents', '.agents/skills/puni-findings', findings])(
     'refuses to install through a symlink at %s',
-    (path) => {
+    async (path) => {
       const target = { symlink: '/work/other' };
       const repo = open({ [`${root}/${path}`]: target });
-      const run = repo.run();
+      const run = await repo.run();
       expect(run.code).toBe(1);
       expect(run.stderr).toContain(path);
       expect(repo.get(path)).toEqual(target);
@@ -123,20 +129,20 @@ describe('skills install', () => {
     },
   );
 
-  test('names a file blocking a destination directory and writes nothing', () => {
+  test('names a file blocking a destination directory and writes nothing', async () => {
     const repo = open({ [`${root}/.claude/skills`]: 'file' });
-    const run = repo.run();
+    const run = await repo.run();
     expect(run.code).toBe(1);
     expect(run.stderr).toContain('.claude/skills');
     expect(repo.get(findings)).toBeUndefined();
   });
 
-  test('requires a governed system-state repository', () => {
+  test('requires a governed system-state repository', async () => {
     const records = open({
       [`${root}/puni.json`]: formatRegistry('system-records', fixtureRemotes, 1),
     });
-    expect(records.run().stderr).toContain('system-state');
+    expect((await records.run()).stderr).toContain('system-state');
     expect(records.get(findings)).toBeUndefined();
-    expect(open().run(undefined, '/outside').stderr).toContain('puni.json');
+    expect((await open().run(undefined, '/outside')).stderr).toContain('puni.json');
   });
 });

@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { checkoutModule, formatRegistry, readRulesSection } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
+  testEnv,
+  testEnvServices,
   fixtureRemotes,
   type MemoryTree,
   memoryHost,
@@ -27,6 +29,7 @@ function open(tree: MemoryTree = { ...sourceTree, [here]: { directory: true } })
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, burokratRepoModule])
       .withServices(host.services)
+      .withServices(testEnvServices)
       .withServices({
         programSource: () => ({ directory: `${source}/apps/puni/cli/src`, version: '9.8.7' }),
         latestRules: () => ({
@@ -37,10 +40,13 @@ function open(tree: MemoryTree = { ...sourceTree, [here]: { directory: true } })
       })
       .buildContainer(),
   );
-  const run = (changes: Partial<RepoInitRequest> = {}) => {
+  const run = async (changes: Partial<RepoInitRequest> = {}) => {
     let stdout = '';
     let stderr = '';
-    const code = container.resolve('burokratRepoInitCommand').run(
+    const call = container.createChildContainer(['serviceEnv'], {
+      serviceEnv: () => testEnv(here),
+    });
+    const code = await call.resolve('burokratRepoInitCommand').run(
       { kind: 'repo init', name: 'shop', ...changes },
       {
         cwd: here,
@@ -52,8 +58,10 @@ function open(tree: MemoryTree = { ...sourceTree, [here]: { directory: true } })
         },
       },
     );
+    await call.close();
     return { code, stdout, stderr };
   };
+  const service = () => container.resolve('burokratRepoInitService');
   const created = () =>
     [...host.nodes]
       .filter(
@@ -62,13 +70,29 @@ function open(tree: MemoryTree = { ...sourceTree, [here]: { directory: true } })
       )
       .map(([path]) => path)
       .sort();
-  return { host, run, created };
+  return { host, run, created, service };
 }
 
+describe('the burokrat repo init service', () => {
+  test('creates the pair in the workspace root of its env and answers the outcome as data', async () => {
+    const { service } = open();
+    const repoInit = service();
+
+    const { output } = await repoInit.run({ input: { name: 'shop' }, env: testEnv(here) });
+
+    expect(repoInit.name).toBe('burokrat repo init');
+    expect(output).toMatchObject({
+      kind: 'created',
+      state: { root: here, url: 'https://github.com/acme/shop' },
+      records: { root: records, url: 'https://github.com/acme/shop-records' },
+    });
+  });
+});
+
 describe('burokrat repo init', () => {
-  test('creates the system-state repository here and its records beside it, and says what is next', () => {
+  test('creates the system-state repository here and its records beside it, and says what is next', async () => {
     const { host, run, created } = open();
-    expect(run()).toEqual({
+    expect(await run()).toEqual({
       code: 0,
       stdout: [
         `created system-state ${here}`,
@@ -130,9 +154,9 @@ describe('burokrat repo init', () => {
     }
   });
 
-  test('a directory git already initialised needs no git init; --owner names the owner', () => {
+  test('a directory git already initialised needs no git init; --owner names the owner', async () => {
     const { run } = open({ ...sourceTree, [`${here}/.git/HEAD`]: 'ref: refs/heads/main\n' });
-    const { code, stdout } = run({ owner: 'other' });
+    const { code, stdout } = await run({ owner: 'other' });
     expect(code).toBe(0);
     expect(stdout).toContain('next: create https://github.com/other/shop and ');
     expect(stdout).not.toContain(`git -C ${here} init`);
@@ -172,21 +196,21 @@ describe('burokrat repo init', () => {
     ],
   ] as const)(
     '%s is refused with one error line and exit 2, writing nothing',
-    (_name, tree, changes, stderr) => {
+    async (_name, tree, changes, stderr) => {
       const { host, run } = open(tree);
       const before = new Map(host.nodes);
-      expect(run(changes)).toEqual({ code: 2, stdout: '', stderr });
+      expect(await run(changes)).toEqual({ code: 2, stdout: '', stderr });
       expect(host.nodes).toEqual(before);
     },
   );
 
-  test('a source AGENTS.md without its rules is defective: exit 1, nothing written', () => {
+  test('a source AGENTS.md without its rules is defective: exit 1, nothing written', async () => {
     const { created, run } = open({
       ...sourceTree,
       [`${source}/AGENTS.md`]: '# demo\n',
       [here]: { directory: true },
     });
-    expect(run()).toEqual({
+    expect(await run()).toEqual({
       code: 1,
       stdout: '',
       stderr: `error: ${source}/AGENTS.md has no ## Rules section to copy; fix: run puni from a checkout whose AGENTS.md holds its rules\n`,
@@ -194,13 +218,13 @@ describe('burokrat repo init', () => {
     expect(created()).toEqual([]);
   });
 
-  test('a source holding the rules of an older epoch is refused: exit 2, nothing written', () => {
+  test('a source holding the rules of an older epoch is refused: exit 2, nothing written', async () => {
     const { created, run } = open({
       ...sourceTree,
       [`${source}/AGENTS.md`]: '# demo\n\n## Rules\n\n1. Older.\n',
       [here]: { directory: true },
     });
-    expect(run()).toEqual({
+    expect(await run()).toEqual({
       code: 2,
       stdout: '',
       stderr: `error: the checkout puni runs from holds the rules of an older epoch than 3 in ${source}/AGENTS.md; run puni from a checkout that holds the rules of epoch 3\n`,
@@ -208,9 +232,9 @@ describe('burokrat repo init', () => {
     expect(created()).toEqual([]);
   });
 
-  test('a source with no puni.json is defective: exit 1', () => {
+  test('a source with no puni.json is defective: exit 1', async () => {
     const { run } = open({ [`${source}/AGENTS.md`]: rules, [here]: { directory: true } });
-    const outcome = run();
+    const outcome = await run();
     expect([outcome.code, outcome.stdout]).toEqual([1, '']);
     expect(outcome.stderr).toStartWith(
       `error: no puni.json in ${source}/apps/puni/cli/src or any directory above it; `,

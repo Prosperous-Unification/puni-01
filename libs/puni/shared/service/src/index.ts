@@ -19,4 +19,5 @@ export {
   type ServiceCall,
   type ServiceHost,
   type ServiceResult,
+  serviceOf,
 } from './service';

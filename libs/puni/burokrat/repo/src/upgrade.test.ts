@@ -9,6 +9,8 @@ import {
 import type { Finding } from '@puni-monorepo/shared-failures';
 import {
   closeAfterEach,
+  testEnv,
+  testEnvServices,
   fixtureRemotes,
   type MemoryTree,
   memoryHost,
@@ -78,16 +80,20 @@ function open({
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, burokratRepoModule])
       .withServices(host.services)
+      .withServices(testEnvServices)
       .withServices({
         programSource: () => ({ directory: `${source}/apps/puni/cli/src`, version: '9.8.7' }),
         latestRules: () => latestRules,
       })
       .buildContainer(),
   );
-  const run = () => {
+  const run = async () => {
     let stdout = '';
     let stderr = '';
-    const code = container.resolve('burokratRepoUpgradeCommand').run(
+    const call = container.createChildContainer(['serviceEnv'], {
+      serviceEnv: () => testEnv(`${here}/deep`),
+    });
+    const code = await call.resolve('burokratRepoUpgradeCommand').run(
       { kind: 'repo upgrade' },
       {
         cwd: `${here}/deep`,
@@ -99,6 +105,7 @@ function open({
         },
       },
     );
+    await call.close();
     return { code, stdout, stderr };
   };
   const file = (path: string, root = here) => host.nodes.get(`${root}/${path}`);
@@ -106,9 +113,9 @@ function open({
 }
 
 describe('burokrat repo upgrade', () => {
-  test('with no findings at the latest epoch it rewrites the rules, repins puni.json and says so', () => {
+  test('with no findings at the latest epoch it rewrites the rules, repins puni.json and says so', async () => {
     const { run, file, judged } = open();
-    expect(run()).toEqual({ code: 0, stdout: 'upgraded: rules epoch 1 -> 2\n', stderr: '' });
+    expect(await run()).toEqual({ code: 0, stdout: 'upgraded: rules epoch 1 -> 2\n', stderr: '' });
     expect(judged).toEqual([
       {
         cwd: `${here}/deep`,
@@ -119,13 +126,13 @@ describe('burokrat repo upgrade', () => {
     expect(file('AGENTS.md')).toBe(agents(latestText));
   });
 
-  test('a source section that ends its file goes mid-file with one blank line before the next heading', () => {
+  test('a source section that ends its file goes mid-file with one blank line before the next heading', async () => {
     const { run, file } = open({ target: agents(`${oldText}\n\n\n`, '## Later\n\nkept\n') });
-    expect(run().code).toBe(0);
+    expect((await run()).code).toBe(0);
     expect(file('AGENTS.md')).toBe(agents(`${latestText}\n`, '## Later\n\nkept\n'));
   });
 
-  test('with findings in either repository it prints each, changes nothing and exits 1', () => {
+  test('with findings in either repository it prints each, changes nothing and exits 1', async () => {
     const { host, run } = open({
       findings: {
         'system-state': [later('demo.a'), later('demo.b')],
@@ -133,7 +140,7 @@ describe('burokrat repo upgrade', () => {
       },
     });
     const before = new Map(host.nodes);
-    expect(run()).toEqual({
+    expect(await run()).toEqual({
       code: 1,
       stdout: [
         'demo.a later.md: exists; fix: remove later.md',
@@ -149,20 +156,20 @@ describe('burokrat repo upgrade', () => {
     expect(host.nodes).toEqual(before);
   });
 
-  test('findings only in the records repository still refuse the upgrade', () => {
+  test('findings only in the records repository still refuse the upgrade', async () => {
     const { run, file } = open({
       findings: { 'system-state': [], 'system-records': [later('demo.c')] },
     });
-    expect(run().stdout).toBe(
+    expect((await run()).stdout).toBe(
       'demo.c later.md: exists; fix: remove later.md\nfail: system-records at rules epoch 2, 1 finding.\npuni.json stays at rules epoch 1.\n',
     );
     expect(file('puni.json')).toBe(registry(1));
   });
 
-  test('at the latest epoch it says so, judges nothing and exits 0', () => {
+  test('at the latest epoch it says so, judges nothing and exits 0', async () => {
     const { host, run, judged } = open({ pin: 2 });
     const before = new Map(host.nodes);
-    expect(run()).toEqual({
+    expect(await run()).toEqual({
       code: 0,
       stdout: 'ok: rules epoch 2 is already the latest this puni knows\n',
       stderr: '',
@@ -181,12 +188,15 @@ describe('burokrat repo upgrade', () => {
       { tree: { [`${source}/AGENTS.md`]: agents(oldText) } },
       `error: the checkout puni runs from holds the rules of an older epoch than 2 in ${source}/AGENTS.md; run puni from a checkout that holds the rules of epoch 2\n`,
     ],
-  ] as const)('%s is refused: exit 2, nothing judged or written', (_name, options, stderr) => {
-    const { host, run, judged } = open(options);
-    const before = new Map(host.nodes);
-    expect(run()).toEqual({ code: 2, stdout: '', stderr });
-    expect([judged, host.nodes]).toEqual([[], before]);
-  });
+  ] as const)(
+    '%s is refused: exit 2, nothing judged or written',
+    async (_name, options, stderr) => {
+      const { host, run, judged } = open(options);
+      const before = new Map(host.nodes);
+      expect(await run()).toEqual({ code: 2, stdout: '', stderr });
+      expect([judged, host.nodes]).toEqual([[], before]);
+    },
+  );
 
   test.each([
     [
@@ -201,15 +211,15 @@ describe('burokrat repo upgrade', () => {
     ],
   ] as const)(
     '%s is defective before judging: exit 1, nothing written',
-    (_name, options, stderr) => {
+    async (_name, options, stderr) => {
       const { host, run, judged } = open(options);
       const before = new Map(host.nodes);
-      expect(run()).toEqual({ code: 1, stdout: '', stderr });
+      expect(await run()).toEqual({ code: 1, stdout: '', stderr });
       expect([judged, host.nodes]).toEqual([[], before]);
     },
   );
 
-  test('raised to epoch 4 it opens each entry file declaring no type with its front matter', () => {
+  test('raised to epoch 4 it opens each entry file declaring no type with its front matter', async () => {
     const readme = '---\ntitle: Shop\n---\n\n# shop\n';
     const { run, file, judged } = open({
       pin: 3,
@@ -220,7 +230,7 @@ describe('burokrat repo upgrade', () => {
         [`${records}/.git`]: { directory: true },
       },
     });
-    expect(run()).toEqual({ code: 0, stdout: 'upgraded: rules epoch 3 -> 4\n', stderr: '' });
+    expect(await run()).toEqual({ code: 0, stdout: 'upgraded: rules epoch 3 -> 4\n', stderr: '' });
     const declared = {
       'system-state': {
         'AGENTS.md': `---\npuni-doc-type: agents\n---\n\n${agents(latestText)}`,
@@ -236,7 +246,7 @@ describe('burokrat repo upgrade', () => {
     ]);
   });
 
-  test('raised to epoch 4 it leaves an entry file that declares a type, and a missing one, alone', () => {
+  test('raised to epoch 4 it leaves an entry file that declares a type, and a missing one, alone', async () => {
     const typed = `---\npuni-doc-type: agents\n---\n\n${agents(oldText)}`;
     const { run, file, judged } = open({
       pin: 3,
@@ -244,7 +254,7 @@ describe('burokrat repo upgrade', () => {
       target: typed,
       tree: { [`${records}/AGENTS.md`]: '---\npuni-doc-type: agents\n---\n\n# r\n' },
     });
-    expect(run().code).toBe(0);
+    expect((await run()).code).toBe(0);
     expect(judged.map(({ texts }) => texts)).toEqual([
       {
         'system-state': { 'AGENTS.md': `---\npuni-doc-type: agents\n---\n\n${agents(latestText)}` },
@@ -257,26 +267,26 @@ describe('burokrat repo upgrade', () => {
     ]);
   });
 
-  test('raised to epoch 4 with no records checkout beside it, it declares the state files and judges', () => {
+  test('raised to epoch 4 with no records checkout beside it, it declares the state files and judges', async () => {
     const { run, judged } = open({
       pin: 3,
       epoch: 4,
       findings: { 'system-state': [], 'system-records': [later('repository.checkout')] },
     });
-    expect(run().code).toBe(1);
+    expect((await run()).code).toBe(1);
     expect(judged.map(({ texts }) => texts['system-records'])).toEqual([{}]);
   });
 
-  test('raised from 1 to 2 it declares no type: types start at epoch 4', () => {
+  test('raised from 1 to 2 it declares no type: types start at epoch 4', async () => {
     const { run, file } = open({ tree: { [`${here}/README.md`]: '# shop\n' } });
-    expect(run().code).toBe(0);
+    expect((await run()).code).toBe(0);
     expect(file('README.md')).toBe('# shop\n');
   });
 
-  test('no puni.json above the directory is defective: exit 1', () => {
+  test('no puni.json above the directory is defective: exit 1', async () => {
     const { host, run } = open();
     host.nodes.delete(`${here}/puni.json`);
-    const outcome = run();
+    const outcome = await run();
     expect([outcome.code, outcome.stdout]).toEqual([1, '']);
     expect(outcome.stderr).toStartWith(
       `error: no puni.json in ${here}/deep or any directory above it; `,
