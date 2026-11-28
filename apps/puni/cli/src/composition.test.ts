@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { throws } from 'node:assert/strict';
+import { rejects, throws } from 'node:assert/strict';
 import { DiBag } from 'di-bag';
 import { closeAfterEach, memoryHost } from '@puni-monorepo/shared-testing';
 import { type Env, EnvOutsideCall } from '@puni-monorepo/shared-service';
 import { createPuniContainer } from './composition';
-import { type CommandContainer, runPuni } from './main';
+import { type OpenCall, runPuni } from './main';
 
 const exportedKeys = [
   'burokratAdrAddCommand',
@@ -53,10 +53,10 @@ const exportedKeys = [
 
 const track = closeAfterEach();
 
-function runIn(container: CommandContainer, cwd: string, args: readonly string[]) {
+async function runIn(openCall: OpenCall, cwd: string, args: readonly string[]) {
   let stdout = '';
   let stderr = '';
-  const code = runPuni(
+  const code = await runPuni(
     args,
     {
       cwd,
@@ -67,7 +67,7 @@ function runIn(container: CommandContainer, cwd: string, args: readonly string[]
         stderr += text;
       },
     },
-    container,
+    openCall,
   );
   return { code, stdout, stderr };
 }
@@ -108,7 +108,7 @@ describe('the puni container', () => {
     }
   });
 
-  test('runs a command over a memory host put in place of the machine', () => {
+  test('runs a command over a memory host put in place of the machine', async () => {
     const host = memoryHost({ '/work/notes.md': 'no registry here' });
     const container = track(
       track(createPuniContainer()).createIndependentContainer(
@@ -116,7 +116,9 @@ describe('the puni container', () => {
         host.providers,
       ),
     );
-    expect(runIn(container, '/work', ['burokrat', 'check'])).toEqual({
+    const openCall: OpenCall = (env) =>
+      container.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
+    expect(await runIn(openCall, '/work', ['burokrat', 'check'])).toEqual({
       code: 1,
       stdout:
         'repository.root .: no puni.json in /work or any directory above it; run puni from the system-state repository, which holds puni.json; fix: run puni from the system-state repository or a directory in it\nfail: no repository, 1 finding.\n',
@@ -124,7 +126,7 @@ describe('the puni container', () => {
     });
   });
 
-  test('an unexpected failure inside a command propagates unchanged', () => {
+  test('an unexpected failure inside a command propagates unchanged', async () => {
     const failure = new Error('disk on fire');
     const host = memoryHost({ '/work/puni.json': '{}' });
     const container = track(
@@ -140,9 +142,8 @@ describe('the puni container', () => {
         }),
       }),
     );
-    throws(
-      () => runIn(container, '/work', ['burokrat', 'check']),
-      (caught) => caught === failure,
-    );
+    const openCall: OpenCall = (env) =>
+      container.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
+    await rejects(runIn(openCall, '/work', ['burokrat', 'check']), (caught) => caught === failure);
   });
 });

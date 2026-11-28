@@ -46,7 +46,7 @@ function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {})
       .withServices(host.services)
       .buildContainer(),
   );
-  const run = (execute: (io: Io) => number, cwd = state): Run => {
+  const run = (execute: (io: Io) => number | Promise<number>, cwd = state): Run => {
     let stderr = '';
     const io: Io = {
       cwd,
@@ -56,6 +56,7 @@ function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {})
       },
     };
     const code = execute(io);
+    if (typeof code !== 'number') throw new Error('ops answered asynchronously; await it');
     return { code, stderr, attached: host.attachedRuns };
   };
   return {

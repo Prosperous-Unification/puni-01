@@ -21,7 +21,8 @@ The first leaf of a group with none also adds what step 3 of
    capability, and the command key in the `…Exports` interface: `<role><Group><Leaf>Command`.
 2. `<leaf>.command.ts`: export `<leaf>Parser`, an Optique parser yielding the request, and
    `create<Leaf>Command`, a factory destructuring what it uses and returning a [`Command`](../../libs/puni/shared/command/src/command.ts#Command) whose
-   `run(request, io)` writes through `io` and returns the exit code. JSDoc says every outcome.
+   `run(request, io)` writes through `io` and returns the exit code, or a promise of it. JSDoc
+   says every outcome.
 3. The work goes in a `.feature.ts` with its rules and resources, failures in `failures.ts`. A leaf
    that only prints needs none; a leaf that files a record builds on `@puni-monorepo/shared-records`, as
    `plan add` does.
@@ -41,7 +42,8 @@ In `apps/puni/cli/src`:
 
 6. `root-parser.ts`: what the JSDoc of [`puniParser`](../../apps/puni/cli/src/root-parser.ts#puniParser) asks of a new leaf, its kind being its
    words after the program, as `'dash ops ssh'` and `'burokrat check'` are.
-7. `main.ts`: the kind's case in the `switch` of [`runPuni`](../../apps/puni/cli/src/main.ts#runPuni).
+7. `main.ts`: the kind's case in the `switch` of [`runPuni`](../../apps/puni/cli/src/main.ts#runPuni),
+   resolving the command from the leaf's own call container, as every case does.
 
 ## Tests
 

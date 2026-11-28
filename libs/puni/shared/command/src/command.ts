@@ -18,7 +18,10 @@ export type CommandExitCode = number;
 /** The exit code of an unexpected failure, which is reported and never a command's own. */
 export const unexpectedFailureExitCode = 3;
 
-/** One `puni` leaf command: it runs a parsed request against `io` and returns its exit code. */
+/**
+ * One `puni` leaf command: it runs a parsed request against `io` and returns its exit code, or a
+ * promise of it when the work it hands to a service is asynchronous.
+ */
 export interface Command<Request> {
-  run(request: Request, io: Io): CommandExitCode;
+  run(request: Request, io: Io): CommandExitCode | Promise<CommandExitCode>;
 }

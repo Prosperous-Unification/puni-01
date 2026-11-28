@@ -96,8 +96,8 @@ describe('burokrat assess outcomes in process, over a repository with a merge', 
       cwd,
     );
 
-  test('prints the summary at the shipped list prices and exits 0', () => {
-    expect(assess(state)).toEqual({
+  test('prints the summary at the shipped list prices and exits 0', async () => {
+    expect(await assess(state)).toEqual({
       code: 0,
       stderr: '',
       stdout: [
@@ -118,8 +118,8 @@ describe('burokrat assess outcomes in process, over a repository with a merge', 
     });
   });
 
-  test('--json prints the whole breakdown, the merge read from git', () => {
-    const run = assess(state, '--json');
+  test('--json prints the whole breakdown, the merge read from git', async () => {
+    const run = await assess(state, '--json');
     expect([run.code, run.stderr]).toEqual([0, '']);
     const breakdown: unknown = JSON.parse(run.stdout);
     expect(breakdown).toMatchObject({
@@ -138,8 +138,8 @@ describe('burokrat assess outcomes in process, over a repository with a merge', 
     });
   });
 
-  test('a period that is none exits 2; no repository exits 1, each with one error line', () => {
-    const refused = runPuni(
+  test('a period that is none exits 2; no repository exits 1, each with one error line', async () => {
+    const refused = await runPuni(
       [
         'b',
         'assess',
@@ -157,7 +157,7 @@ describe('burokrat assess outcomes in process, over a repository with a merge', 
       stderr:
         'error: the period is refused: 2026-11-21T00:00:00Z is not after 2026-11-22T00:00:00Z\n',
     });
-    const nowhere = assess(logs);
+    const nowhere = await assess(logs);
     expect([nowhere.code, nowhere.stdout]).toEqual([1, '']);
     expect(nowhere.stderr).toStartWith(`error: no puni.json in ${logs} or any directory above it`);
   });

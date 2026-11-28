@@ -44,8 +44,11 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     mkdirSync(state);
   });
 
-  test('creates a pair that both checks pass once each is a git repository', () => {
-    const init = runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state);
+  test('creates a pair that both checks pass once each is a git repository', async () => {
+    const init = await runPuni(
+      ['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'],
+      state,
+    );
     expect([init.code, init.stderr]).toEqual([0, '']);
     expect(init.stdout).toStartWith(
       `created system-state ${state}\ncreated system-records ${records}\nnext: create https://github.com/acme/shop and https://github.com/acme/shop-records (private) on GitHub, then:\n`,
@@ -61,26 +64,27 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     }
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
-    expect(runPuni(['burokrat', 'check'], state)).toEqual({
+    expect(await runPuni(['burokrat', 'check'], state)).toEqual({
       code: 0,
       stdout: 'ok: system-state, 33 rules, no findings.\n',
       stderr: '',
     });
-    expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
+    expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
       stdout: 'ok: system-records, 14 rules, no findings.\n',
       stderr: '',
     });
   });
 
-  test('a new pair is pinned at the latest rules: upgrade has nothing to do; a later pin is refused', () => {
+  test('a new pair is pinned at the latest rules: upgrade has nothing to do; a later pin is refused', async () => {
     expect(
-      runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state).code,
+      (await runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state))
+        .code,
     ).toBe(0);
     runGit(state, ['init', '-q']);
     const pinned = readFileSync(join(state, 'puni.json'), 'utf8');
     const { rules } = JSON.parse(pinned) as { rules: number };
-    expect(runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
+    expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
       stdout: `ok: rules epoch ${String(rules)} is already the latest this puni knows\n`,
       stderr: '',
@@ -91,7 +95,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     );
     const refusal = `error: puni.json pins rules epoch 99, but puni ${cliPackage.version} knows rules only up to epoch ${String(rules)}; upgrade puni\n`;
     for (const args of [['check'], ['repo', 'upgrade']]) {
-      expect(runPuni(['burokrat', ...args], state)).toEqual({
+      expect(await runPuni(['burokrat', ...args], state)).toEqual({
         code: 2,
         stdout: '',
         stderr: refusal,
@@ -99,19 +103,19 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     }
   });
 
-  test('the owner defaults to the owner of the checkout puni runs from', () => {
+  test('the owner defaults to the owner of the checkout puni runs from', async () => {
     const owner = JSON.parse(readFileSync(join(checkout, 'puni.json'), 'utf8')) as {
       'all-repos': { remote: { url: string } }[];
     };
     const url = owner['all-repos'][0]?.remote.url ?? '';
-    const init = runPuni(['burokrat', 'repo', 'init', '--name', 'shop'], state);
+    const init = await runPuni(['burokrat', 'repo', 'init', '--name', 'shop'], state);
     expect(init.code).toBe(0);
     expect(init.stdout).toContain(`next: create ${url.replace(/[^/]+$/u, 'shop')} and `);
   });
 
-  test('a directory holding anything but .git is refused, exit 2, and nothing is created', () => {
+  test('a directory holding anything but .git is refused, exit 2, and nothing is created', async () => {
     writeFileSync(join(state, 'notes.md'), 'mine\n');
-    expect(runPuni(['burokrat', 'repo', 'init', '--name', 'shop'], state)).toEqual({
+    expect(await runPuni(['burokrat', 'repo', 'init', '--name', 'shop'], state)).toEqual({
       code: 2,
       stdout: '',
       stderr: `error: ${state} holds notes.md; a new repository starts in an empty directory, where only .git may exist\n`,
@@ -120,10 +124,10 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(readdirSync(state)).toEqual(['notes.md']);
   });
 
-  test('an existing records directory is refused, exit 2, and the empty directory stays empty', () => {
+  test('an existing records directory is refused, exit 2, and the empty directory stays empty', async () => {
     mkdirSync(records);
     runGit(state, ['init', '-q']);
-    expect(runPuni(['burokrat', 'repo', 'init', '--name', 'shop'], state)).toEqual({
+    expect(await runPuni(['burokrat', 'repo', 'init', '--name', 'shop'], state)).toEqual({
       code: 2,
       stdout: '',
       stderr: `error: ${records} already exists; a new repository goes where nothing is\n`,
