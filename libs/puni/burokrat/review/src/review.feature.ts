@@ -66,7 +66,9 @@ export function createReviewWorkflow({
       const found = checkoutRegistry.locate(cwd);
       const { root } = checkoutRegistry.resolve(found, 'system-state');
       const { workingTree, ...settings } = readReviewRequest(
-        reviewJournal.readInput(resolve(cwd, request.request)),
+        'requested' in request
+          ? request.requested
+          : reviewJournal.readInput(resolve(cwd, request.request)),
         root,
         reviewTemplates,
       );
@@ -153,7 +155,7 @@ export function createReviewServices({
 }): Services<ReviewLeaves> {
   return {
     'burokrat review start': serviceOf('burokrat review start', (root, input) =>
-      answer(() => reviewWorkflow.start(root, { kind: 'burokrat review start', ...input })),
+      answer(() => reviewWorkflow.start(root, input)),
     ),
     'burokrat review next': serviceOf('burokrat review next', (root, input) =>
       answer(() => reviewWorkflow.next(root, { kind: 'burokrat review next', ...input })),
