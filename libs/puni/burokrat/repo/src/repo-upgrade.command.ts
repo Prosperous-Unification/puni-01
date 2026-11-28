@@ -1,8 +1,9 @@
 import { constant, object } from '@optique/core';
 import { repositoryTypes } from '@puni-monorepo/shared-checkout';
 import type { Command } from '@puni-monorepo/shared-command';
+import type { Env, Service } from '@puni-monorepo/shared-service';
 import { formatFinding } from '@puni-monorepo/shared-failures';
-import type { RepoUpgradeRequest, RulesPinUpgrade } from './contract';
+import type { RepoUpgradeRequest, RepoUpgradeInput, RepoUpgradeOutcome } from './contract';
 
 /** `upgrade`: takes no options. */
 export const upgradeParser = object({ kind: constant('repo upgrade') });
@@ -18,13 +19,18 @@ export const upgradeParser = object({ kind: constant('repo upgrade') });
  * read, one `error: ` line and 1.
  */
 export function createRepoUpgradeCommand({
-  rulesPinUpgrade,
+  burokratRepoUpgradeService,
+  serviceEnv,
 }: {
-  rulesPinUpgrade: RulesPinUpgrade;
+  readonly burokratRepoUpgradeService: Service<RepoUpgradeInput, RepoUpgradeOutcome>;
+  readonly serviceEnv: Env;
 }): Command<RepoUpgradeRequest> {
   return {
-    run(_request, io) {
-      const outcome = rulesPinUpgrade.upgrade(io.cwd);
+    async run(_request, io) {
+      const { output: outcome } = await burokratRepoUpgradeService.run({
+        input: {},
+        env: serviceEnv,
+      });
       switch (outcome.kind) {
         case 'upgraded':
           io.stdout(`upgraded: rules epoch ${String(outcome.from)} -> ${String(outcome.to)}\n`);

@@ -11,7 +11,13 @@ import {
   requirePinReached,
   RulesPinAhead,
 } from '@puni-monorepo/shared-checkout';
-import type { RepoRequirements, RulesPinUpgrade } from './contract';
+import { type Service, serviceOf } from '@puni-monorepo/shared-service';
+import type {
+  RepoRequirements,
+  RepoUpgradeInput,
+  RepoUpgradeOutcome,
+  RulesPinUpgrade,
+} from './contract';
 import { RulesSectionMissing, SourceRulesMissing, SourceRulesStale } from './failures';
 import { readSourceCheckout } from './source-checkout';
 
@@ -63,7 +69,7 @@ export function createRulesPinUpgrade({
   checkoutFiles,
   programSource,
   latestRules,
-}: RepoRequirements): RulesPinUpgrade {
+}: Omit<RepoRequirements, 'serviceEnv'>): RulesPinUpgrade {
   /** The records checkout of the project of `found`, or `undefined` when it is not beside it. */
   const openRecords = (found: Repository): CheckoutFiles | undefined => {
     try {
@@ -130,4 +136,13 @@ export function createRulesPinUpgrade({
       }
     },
   };
+}
+
+/** The service `burokrat repo upgrade` runs: it raises the pin of the call's workspace. */
+export function createRepoUpgradeService({
+  rulesPinUpgrade,
+}: {
+  readonly rulesPinUpgrade: RulesPinUpgrade;
+}): Service<RepoUpgradeInput, RepoUpgradeOutcome> {
+  return serviceOf('burokrat repo upgrade', (root) => rulesPinUpgrade.upgrade(root));
 }

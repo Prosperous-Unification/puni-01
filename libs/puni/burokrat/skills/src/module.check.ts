@@ -10,5 +10,9 @@ DiBag.createBuilder()
   .withServices({
     checkoutRegistry: () => requirements.checkoutRegistry,
     fileSystem: () => requirements.fileSystem,
+    serviceEnv: DiBag.providerWithLifetime({
+      provider: () => requirements.serviceEnv,
+      lifetime: 'scoped:one-per-container',
+    }),
   })
   .verifyGraphAtCompileTime() satisfies void;

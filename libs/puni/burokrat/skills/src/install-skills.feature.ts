@@ -1,11 +1,20 @@
 import { explainDefect } from '@puni-monorepo/shared-checkout';
-import type { SkillFiles, SkillsInstaller, SkillsRequirements } from './contract';
+import { type Service, serviceOf } from '@puni-monorepo/shared-service';
+import type {
+  SkillFiles,
+  SkillsInstaller,
+  SkillsInstallInput,
+  SkillsInstallOutcome,
+  SkillsRequirements,
+} from './contract';
 
 /** Installs the bundled skills in the current system-state repository, reporting checkout defects. */
 export function createSkillsInstaller({
   checkoutRegistry,
   skillFiles,
-}: SkillsRequirements & { readonly skillFiles: SkillFiles }): SkillsInstaller {
+}: Pick<SkillsRequirements, 'checkoutRegistry'> & {
+  readonly skillFiles: SkillFiles;
+}): SkillsInstaller {
   return (cwd, platform) => {
     try {
       const repository = checkoutRegistry.locate(cwd);
@@ -22,4 +31,15 @@ export function createSkillsInstaller({
       return { kind: 'refused', reason };
     }
   };
+}
+
+/** The service `burokrat skills install` runs: it installs into the call's workspace. */
+export function createSkillsInstallService({
+  skillsInstaller,
+}: {
+  readonly skillsInstaller: SkillsInstaller;
+}): Service<SkillsInstallInput, SkillsInstallOutcome> {
+  return serviceOf('burokrat skills install', (root, input: SkillsInstallInput) =>
+    skillsInstaller(root, input.platform),
+  );
 }

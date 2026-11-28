@@ -104,3 +104,17 @@ export async function callService<Services, Input, Output>(
 export function envOutsideCall(): Env {
   throw new EnvOutsideCall({ details: {} });
 }
+
+/**
+ * The {@link Service} named `name` over a capability that works from a workspace root: each call
+ * runs `work` with its env's workspace root and its input, and answers with what it returns.
+ */
+export function serviceOf<Input, Output>(
+  name: string,
+  work: (root: string, input: Input) => Output,
+): Service<Input, Output> {
+  return {
+    name,
+    run: ({ input, env }) => Promise.resolve({ output: work(env.workspace.root, input) }),
+  };
+}

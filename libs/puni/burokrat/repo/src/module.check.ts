@@ -11,5 +11,9 @@ DiBag.createBuilder()
     checkoutFiles: () => requirements.checkoutFiles,
     programSource: () => requirements.programSource,
     latestRules: () => requirements.latestRules,
+    serviceEnv: DiBag.providerWithLifetime({
+      provider: () => requirements.serviceEnv,
+      lifetime: 'scoped:one-per-container',
+    }),
   })
   .verifyGraphAtCompileTime() satisfies void;

@@ -1,3 +1,4 @@
+import type { Env, Service } from '@puni-monorepo/shared-service';
 import type {
   CheckoutFilesResource,
   LatestRules,
@@ -79,10 +80,21 @@ export interface RepoRequirements {
   readonly checkoutFiles: CheckoutFilesResource;
   readonly programSource: ProgramSource;
   readonly latestRules: LatestRules;
+  readonly serviceEnv: Env;
 }
 
 /** What the repo module exports. */
 export interface RepoExports {
   readonly burokratRepoInitCommand: Command<RepoInitRequest>;
   readonly burokratRepoUpgradeCommand: Command<RepoUpgradeRequest>;
+  /** The service `burokrat repo init` runs, as the SDK calls it. */
+  readonly burokratRepoInitService: Service<RepoInitInput, RepoInitOutcome>;
+  /** The service `burokrat repo upgrade` runs, as the SDK calls it. */
+  readonly burokratRepoUpgradeService: Service<RepoUpgradeInput, RepoUpgradeOutcome>;
 }
+
+/** A `repo init` call's input: the repository name, and its owner when not the default. */
+export type RepoInitInput = Omit<RepoInitRequest, 'kind'>;
+
+/** A `repo upgrade` call's input, which holds nothing: the call's workspace says where. */
+export type RepoUpgradeInput = Readonly<Record<string, never>>;
