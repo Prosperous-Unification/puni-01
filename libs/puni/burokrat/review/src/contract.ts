@@ -81,7 +81,7 @@ export interface ReviewProgress {
 /** Review operations the command handlers can call. */
 export interface ReviewWorkflow {
   /** Starts a review and returns the first task. */
-  start(cwd: string, request: StartRequest): ReviewTask;
+  start(cwd: string, request: StartInput): ReviewTask;
   /** Reads the current task without advancing the review. */
   next(cwd: string, request: NextRequest): ReviewTask;
   /** Accepts a response and returns the next task. */
@@ -118,8 +118,14 @@ export interface ReviewRequirements {
   readonly reviewTemplates: ReviewTemplates;
 }
 
-/** A `review start` call's input: the request file and the journal to create. */
-export type StartInput = Omit<StartRequest, 'kind'>;
+/**
+ * A `review start` call's input: the journal to create, and the review request, either in the
+ * file at `request`, as the command line gives it, or as the JSON value `requested`, as a
+ * workflow builds it.
+ */
+export type StartInput =
+  | { readonly state: string; readonly request: string }
+  | { readonly state: string; readonly requested: unknown };
 /** A `review next` call's input: the journal to read. */
 export type NextInput = Omit<NextRequest, 'kind'>;
 /**

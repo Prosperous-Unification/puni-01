@@ -361,3 +361,58 @@ test('the findings workflow runs the same review through puni workflow, to a fil
     },
   });
 });
+
+test('the assessment workflow assesses against the bundled code-quality@1 and files a record naming it', async () => {
+  const run = join(dirname(root), 'assessment-run.json');
+  const reply = (value: unknown) =>
+    puni.run(
+      [
+        'workflow',
+        'submit',
+        '--state',
+        run,
+        '--task',
+        'review',
+        '--result',
+        input('reply.json', value),
+      ],
+      root,
+    );
+
+  const started = await puni.run(
+    [
+      'workflow',
+      'run',
+      'assessment',
+      '--state',
+      run,
+      '--input',
+      'template=code-quality@1',
+      '--input',
+      'subject=The CLI',
+      '--input',
+      'instruction=Assess the code.',
+      '--input',
+      `journal=${state}`,
+      '--input',
+      'title=Code quality',
+      '--input',
+      'topics=review',
+      '--input',
+      'summary=Assess the CLI.',
+    ],
+    root,
+  );
+  expect(JSON.parse(started.stdout)).toMatchObject({
+    status: 'needs_agent',
+    tasks: [{ input: { kind: 'discover', template: { id: 'code-quality', version: '1' } } }],
+  });
+  await reply({ kind: 'discover', run: 1, candidates: [] });
+  const done = await reply({ kind: 'discover', run: 2, candidates: [] });
+
+  expect([done.code, done.stderr]).toEqual([0, '']);
+  const { outputs } = JSON.parse(done.stdout) as { outputs: { file: { path: string } } };
+  const record = readFileSync(join(records, outputs.file.path), 'utf8');
+  expect(record).toContain('code-quality');
+  expect(record).toMatch(/version: ['"]?1/u);
+});
