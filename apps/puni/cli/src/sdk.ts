@@ -1,5 +1,4 @@
 import { callService, type ServiceCall, type ServiceResult } from '@puni-monorepo/shared-service';
-import { createPuniContainer, puniHostOf } from './composition';
 import type { LeafPath, PuniHost, PuniLeaves } from './main';
 
 /** One SDK call: the service's bag in, its output and the call's meta out. */
@@ -67,9 +66,3 @@ export function createPuniSdk(host: PuniHost) {
 
 /** The `puni.*` SDK, as {@link createPuniSdk} builds it. */
 export type PuniSdk = ReturnType<typeof createPuniSdk>;
-
-/** The `puni.*` SDK over a graph of its own, and a way to close that graph once done. */
-export function openPuniSdk(): { readonly puni: PuniSdk; close(): Promise<void> } {
-  const container = createPuniContainer();
-  return { puni: createPuniSdk(puniHostOf(container)), close: () => container.close() };
-}
