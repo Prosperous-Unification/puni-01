@@ -43,7 +43,9 @@ const exportedKeys = [
   'recordFiling',
   'recordsCatalog',
   'reviewTemplates',
+  'secretProviders',
   'serviceEnv',
+  'serviceSecrets',
   'sourceReaders',
   'typescriptSourceReaders',
   'workingTreeDigest',
@@ -80,11 +82,13 @@ describe('the puni container', () => {
       .sort();
     expect(listed).toEqual([...exportedKeys]);
     for (const key of exportedKeys) {
-      if (key !== 'serviceEnv') expect(container.resolve(key)).toBeDefined();
+      if (key !== 'serviceEnv' && key !== 'serviceSecrets') {
+        expect(container.resolve(key)).toBeDefined();
+      }
     }
   });
 
-  test('holds an env only in a call container, which shares the host services', async () => {
+  test('holds an env and its secrets only in a call container, which shares the host services', async () => {
     const container = track(createPuniContainer());
     const env: Env = {
       host: { id: 'laptop', platform: 'linux', labels: {} },
@@ -97,6 +101,8 @@ describe('the puni container', () => {
     try {
       expect(call.resolve('serviceEnv')).toBe(env);
       expect(call.resolve('fileSystem')).toBe(container.resolve('fileSystem'));
+      expect(call.resolve('secretProviders').map((provider) => provider.name)).toEqual(['env']);
+      expect(call.resolve('serviceSecrets')).toBeDefined();
     } finally {
       await call.close();
     }

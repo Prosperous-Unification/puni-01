@@ -1,0 +1,119 @@
+import { describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
+import { DiBag } from 'di-bag';
+import type { CallSecrets, SecretLease, SecretProvider } from './contract';
+import type { Env } from './env';
+import { SecretNotDeclared, SecretProviderUnknown } from './failures';
+import { serviceModule } from './module';
+import { callService, envOutsideCall, type Service, type ServiceHost } from './service';
+
+const env: Env = {
+  host: { id: 'laptop', platform: 'linux', labels: {} },
+  workspace: { root: '/work' },
+  actor: { kind: 'person', id: 'owner' },
+  secrets: {
+    github: { provider: 'env', path: 'GITHUB_TOKEN' },
+    database: { provider: 'vault', path: 'db/creds', field: 'password' },
+    elsewhere: { provider: 'keychain', path: 'puni' },
+  },
+};
+
+/** A host whose `read` service reads the secret named by its input through the call's secrets. */
+function buildHost(providers: readonly SecretProvider[]) {
+  const graph = DiBag.createBuilder()
+    .withInstalledModules([serviceModule])
+    .withServices({
+      serviceEnv: DiBag.providerWithLifetime({
+        provider: envOutsideCall,
+        lifetime: 'scoped:one-per-container',
+      }),
+      secretProviders: DiBag.providerWithLifetime({
+        provider: () => providers,
+        lifetime: 'singleton:one-per-container-tree',
+      }),
+    })
+    .withServices({
+      read: ({ serviceSecrets }: { serviceSecrets: CallSecrets }): Service<string, string> => ({
+        name: 'test read',
+        run: async ({ input }) => ({ output: await serviceSecrets.get(input) }),
+      }),
+    })
+    .buildContainer();
+  const host: ServiceHost<{ read: Service<string, string> }> = {
+    openCall: (callEnv) =>
+      graph.createChildContainer(['serviceEnv'], { serviceEnv: () => callEnv }),
+    clock: { now: () => new Date('2026-11-28T10:00:00.000Z') },
+    puniVersion: '0.1.0',
+  };
+  return (name: string) => callService(host, (call) => call.resolve('read'), { input: name, env });
+}
+
+const fromEnvironment: SecretProvider = {
+  name: 'env',
+  resolve: (ref) => Promise.resolve({ value: `value of ${ref.path}` }),
+};
+
+describe('the secrets of a call', () => {
+  test('resolve a declared secret through the provider its reference names', async () => {
+    const read = buildHost([fromEnvironment]);
+
+    expect((await read('github')).output).toBe('value of GITHUB_TOKEN');
+  });
+
+  test('never put a value in the meta or the env of the call', async () => {
+    const read = buildHost([fromEnvironment]);
+
+    const { output, meta } = await read('github');
+
+    expect(JSON.stringify({ meta, env })).not.toContain(output);
+  });
+
+  test('refuse a name the env does not declare, naming it', async () => {
+    const read = buildHost([fromEnvironment]);
+
+    await rejects(
+      read('npm'),
+      (caught) => caught instanceof SecretNotDeclared && /secret npm/u.test(caught.message),
+    );
+  });
+
+  test('refuse a provider the host does not install, naming it and those installed', async () => {
+    const read = buildHost([fromEnvironment]);
+
+    await rejects(
+      read('elsewhere'),
+      (caught) =>
+        caught instanceof SecretProviderUnknown &&
+        /provider keychain/u.test(caught.message) &&
+        /installed: env/u.test(caught.message),
+    );
+  });
+
+  test("propagate a provider's own failure", async () => {
+    const failure = new Error('sealed');
+    const read = buildHost([{ name: 'env', resolve: () => Promise.reject(failure) }]);
+
+    await rejects(read('github'), (caught) => caught === failure);
+  });
+
+  test('release every lease when the call ends, through the provider that issued it', async () => {
+    const released: SecretLease[] = [];
+    const lease = { id: 'lease-1', expiresAt: '2026-11-28T11:00:00.000Z' };
+    const read = buildHost([
+      fromEnvironment,
+      {
+        name: 'vault',
+        resolve: () => Promise.resolve({ value: 'hunter2', lease }),
+        release: (held) => {
+          released.push(held);
+          return Promise.resolve();
+        },
+      },
+    ]);
+
+    const { output } = await read('database');
+
+    expect(output).toBe('hunter2');
+    expect(released).toEqual([lease]);
+  });
+});
