@@ -131,21 +131,50 @@ function isAllowedAddress(octets: readonly number[]): boolean {
 /** Four dotted numbers, not inside a longer dotted run or a word. */
 const dottedQuad = /(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?!\w|\.\d)/gu;
 
-/** Whether `line` holds an IPv4 address literal that may not be written down. */
-export function holdsAddress(line: string): boolean {
+/**
+ * Whether an address is in a private range: `10/8`, `172.16/12`, `192.168/16`, or
+ * `100.64/10`, the shared range a tailnet gives its devices.
+ */
+export function isPrivateAddress(octets: readonly number[]): boolean {
+  const [first = -1, second = -1] = octets;
+  return (
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168) ||
+    (first === 100 && second >= 64 && second <= 127)
+  );
+}
+
+/**
+ * Whether `line` holds an IPv4 address literal that may not be written down, `admitted` naming
+ * the further addresses that may.
+ */
+function holdsAddressBeyond(
+  line: string,
+  admitted: (octets: readonly number[]) => boolean,
+): boolean {
   return [...line.matchAll(dottedQuad)].some((match) => {
     const octets = match.slice(1, 5).map(Number);
-    return octets.every((octet) => octet <= 255) && !isAllowedAddress(octets);
+    return octets.every((octet) => octet <= 255) && !isAllowedAddress(octets) && !admitted(octets);
   });
+}
+
+/** Whether `line` holds an IPv4 address literal that may not be written down. */
+export function holdsAddress(line: string): boolean {
+  return holdsAddressBeyond(line, () => false);
 }
 
 /**
  * No visible file or symlink target the scope owns, read as `listTextLines` reads them, nor a
  * path of one, holds an IPv4 address literal, except loopback (`127.0.0.0/8`), `0.0.0.0`, `255.255.255.255` and the
- * documentation ranges `192.0.2.0/24`, `198.51.100.0/24` and `203.0.113.0/24`. The
- * finding names the line, never the address. `remedy` says where the address belongs instead.
+ * documentation ranges `192.0.2.0/24`, `198.51.100.0/24` and `203.0.113.0/24`, and except what
+ * `admits` passes for the file's path. The finding names the line, never the address. `remedy`
+ * says where the address belongs instead.
  */
-function forbidAddresses(remedy: string): Rule {
+function forbidAddresses(
+  remedy: string,
+  admits: (path: string, octets: readonly number[]) => boolean = () => false,
+): Rule {
   return {
     id: 'secrets.addresses',
     since: 1,
@@ -153,7 +182,7 @@ function forbidAddresses(remedy: string): Rule {
     judge({ files, scope }) {
       return listTextLines(files, scope).flatMap(({ path, lines }) =>
         lines.flatMap((line, index): Breach[] =>
-          holdsAddress(line)
+          holdsAddressBeyond(line, (octets) => admits(path, octets))
             ? [{ path, message: `line ${String(index + 1)} holds an IPv4 address` }]
             : [],
         ),
@@ -167,10 +196,16 @@ export const forbidStateAddresses = forbidAddresses(
   "move the address to the operator's SSH configuration or the records repository and name the host by its SSH alias; a test uses 192.0.2.0/24",
 );
 
+/** The directory of a records repository that holds what running operations needs now. */
+export const recordsOperationsDirectory = 'dash/';
+
 /**
- * No address in a records repository, by `forbidAddresses`: the operator's SSH configuration is
- * the one place left for it.
+ * No address in a records repository, by `forbidAddresses`, but a private-range one
+ * ({@link isPrivateAddress}) in a file under {@link recordsOperationsDirectory}: the servers'
+ * private facts live there, beside the inventory that names them. A public address belongs in
+ * the operator's SSH configuration only; `nav/` and `bur/` hold none, and no file name holds one.
  */
 export const forbidRecordsAddresses = forbidAddresses(
-  "move the address to the operator's SSH configuration and name the host by its SSH alias",
+  "move a public address to the operator's SSH configuration and name the host by its SSH alias; a private-range address may stay only in a file under dash/",
+  (path, octets) => path.startsWith(recordsOperationsDirectory) && isPrivateAddress(octets),
 );

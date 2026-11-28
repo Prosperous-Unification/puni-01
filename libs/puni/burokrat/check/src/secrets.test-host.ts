@@ -69,5 +69,8 @@ export const configuredLookalikes: readonly string[] = [
   'tokenizer: whitespace-and-punctuation',
 ];
 
-/** An IPv4 address no file may hold, built when the tests run. */
+/**
+ * A private-range IPv4 address, built when the tests run: no system-state file may hold it, and a
+ * records repository only in a file under `dash/`.
+ */
 export const forbiddenAddress = [10, 20, 30, 40].join('.');
