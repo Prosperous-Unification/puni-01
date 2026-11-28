@@ -21,7 +21,8 @@ import type { Env } from '@puni-monorepo/shared-service';
 import { createPuniContainer, openPuniCall } from './composition';
 import { handlerKeys, type Leaf, puniProgram, selectLeaf } from './root-parser';
 
-type CommandExports = PlanExports &
+/** Everything the groups export: their commands and their services, by key. */
+export type CommandExports = PlanExports &
   ResearchExports &
   OpsExports &
   RunExports &
