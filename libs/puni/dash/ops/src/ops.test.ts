@@ -5,10 +5,13 @@ import {
   closeAfterEach,
   fixtureRemotes,
   type MemoryHost,
-  type MemoryTree,
   memoryHost,
+  type MemoryTree,
+  testEnv,
+  testEnvServices,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
+import type { K3sRequest, SshRequest } from './contract';
 import { dashOpsModule } from './module';
 
 const track = closeAfterEach();
@@ -44,9 +47,14 @@ function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {})
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, dashOpsModule])
       .withServices(host.services)
+      .withServices(testEnvServices)
       .buildContainer(),
   );
-  const run = (execute: (io: Io) => number | Promise<number>, cwd = state): Run => {
+  const run = async (
+    command: 'dashOpsSshCommand' | 'dashOpsK3sCommand',
+    request: SshRequest | K3sRequest,
+    cwd = state,
+  ): Promise<Run> => {
     let stderr = '';
     const io: Io = {
       cwd,
@@ -55,36 +63,43 @@ function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {})
         stderr += text;
       },
     };
-    const code = execute(io);
-    if (typeof code !== 'number') throw new Error('ops answered asynchronously; await it');
-    return { code, stderr, attached: host.attachedRuns };
+    const call = container.createChildContainer(['serviceEnv'], { serviceEnv: () => testEnv(cwd) });
+    try {
+      const code =
+        command === 'dashOpsSshCommand' && request.kind === 'ops ssh'
+          ? await call.resolve('dashOpsSshCommand').run(request, io)
+          : request.kind === 'ops k3s'
+            ? await call.resolve('dashOpsK3sCommand').run(request, io)
+            : 2;
+      return { code, stderr, attached: host.attachedRuns };
+    } finally {
+      await call.close();
+    }
   };
   return {
     ssh: (node: string, command: readonly string[] = [], cwd?: string) =>
-      run(
-        (io) => container.resolve('dashOpsSshCommand').run({ kind: 'ops ssh', node, command }, io),
-        cwd,
-      ),
-    k3s: (args: readonly string[]) =>
-      run((io) => container.resolve('dashOpsK3sCommand').run({ kind: 'ops k3s', args }, io)),
+      run('dashOpsSshCommand', { kind: 'ops ssh', node, command }, cwd),
+    k3s: (args: readonly string[]) => run('dashOpsK3sCommand', { kind: 'ops k3s', args }),
   };
 }
 
 const valid = JSON.stringify(nodes);
 
 describe('ops ssh', () => {
-  test('a node with no command is an interactive ssh to its alias, from a nested directory', () => {
-    expect(open(pair(valid), { 'ssh alpha-alias': 0 }).ssh('alpha', [], `${state}/sub`)).toEqual({
+  test('a node with no command is an interactive ssh to its alias, from a nested directory', async () => {
+    expect(
+      await open(pair(valid), { 'ssh alpha-alias': 0 }).ssh('alpha', [], `${state}/sub`),
+    ).toEqual({
       code: 0,
       stderr: '',
       attached: [['ssh', 'alpha-alias']],
     });
   });
 
-  test('a command is passed after --, each argument quoted', () => {
+  test('a command is passed after --, each argument quoted', async () => {
     const vector = ['ssh', 'beta.example', '--', "'sh'", "'-c'", "'exit 7'"];
     expect(
-      open(pair(valid), { [vector.join(' ')]: 7 }).ssh('beta-2', ['sh', '-c', 'exit 7']),
+      await open(pair(valid), { [vector.join(' ')]: 7 }).ssh('beta-2', ['sh', '-c', 'exit 7']),
     ).toEqual({
       code: 7,
       stderr: '',
@@ -92,28 +107,28 @@ describe('ops ssh', () => {
     });
   });
 
-  test.each([0, 1, 127, 255])('the remote exit code %i is returned unchanged', (exitCode) => {
+  test.each([0, 1, 127, 255])('the remote exit code %i is returned unchanged', async (exitCode) => {
     const vector = ['ssh', 'alpha-alias', '--', "'true'"];
-    expect(open(pair(valid), { [vector.join(' ')]: exitCode }).ssh('alpha', ['true']).code).toBe(
-      exitCode,
-    );
+    expect(
+      (await open(pair(valid), { [vector.join(' ')]: exitCode }).ssh('alpha', ['true'])).code,
+    ).toBe(exitCode);
   });
 
-  test('an ssh that cannot start is one error line and exit 1', () => {
-    expect(open(pair(valid)).ssh('alpha')).toEqual({
+  test('an ssh that cannot start is one error line and exit 1', async () => {
+    expect(await open(pair(valid)).ssh('alpha')).toEqual({
       code: 1,
       stderr: 'error: ssh could not start: ssh alpha-alias is not in the memory host\n',
       attached: [['ssh', 'alpha-alias']],
     });
   });
 
-  test('an unknown node is refused with exit 2, listing the known names', () => {
-    expect(open(pair(valid)).ssh('nope')).toEqual({
+  test('an unknown node is refused with exit 2, listing the known names', async () => {
+    expect(await open(pair(valid)).ssh('nope')).toEqual({
       code: 2,
       stderr: 'error: no node named nope; the nodes are alpha, beta-2\n',
       attached: [],
     });
-    expect(open(pair('{"nodes": []}')).ssh('nope').stderr).toBe(
+    expect((await open(pair('{"nodes": []}')).ssh('nope')).stderr).toBe(
       'error: no node named nope; the inventory holds no nodes\n',
     );
   });
@@ -168,8 +183,8 @@ describe('the node inventory', () => {
       JSON.stringify({ nodes: [nodes.nodes[0], nodes.nodes[0]] }),
       'nodes[1].name alpha repeats nodes[0].name; every name is unique',
     ],
-  ] as const)('%s is defective: %s', (text, problem) => {
-    const run = open(pair(text)).ssh('alpha');
+  ] as const)('%s is async defective: %s', async (text, problem) => {
+    const run = await open(pair(text)).ssh('alpha');
     expect([run.code, run.attached]).toEqual([1, []]);
     const prefix = `error: ${inventory} `;
     expect(run.stderr.startsWith(prefix) && run.stderr.endsWith(`; ${fix}\n`)).toBe(true);
@@ -178,24 +193,24 @@ describe('the node inventory', () => {
     else expect(said).toMatch(problem);
   });
 
-  test('a missing inventory is one error line saying how to add it, exit 1', () => {
-    expect(open(pair()).ssh('alpha')).toEqual({
+  test('a missing inventory is one error line saying how to add it, exit 1', async () => {
+    expect(await open(pair()).ssh('alpha')).toEqual({
       code: 1,
       stderr: `error: ${inventory} is missing; fix: add dash/ops/nodes.json to the records repository: {"nodes": [{"name": "<node>", "ssh": "<alias from your SSH configuration>", "roles": ["k3s-server"]}]}\n`,
       attached: [],
     });
   });
 
-  test('an inventory that cannot be read is one error line naming it, exit 1', () => {
-    expect(open({ ...pair(), [inventory]: { directory: true } }).ssh('alpha')).toEqual({
+  test('an inventory that cannot be read is one error line naming it, exit 1', async () => {
+    expect(await open({ ...pair(), [inventory]: { directory: true } }).ssh('alpha')).toEqual({
       code: 1,
       stderr: `error: cannot read dash/ops/nodes.json: EISDIR: ${inventory}\n`,
       attached: [],
     });
   });
 
-  test('a missing records checkout is one error line saying where to clone it, exit 1', () => {
-    const run = open({
+  test('a missing records checkout is one error line saying where to clone it, exit 1', async () => {
+    const run = await open({
       [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
     }).ssh('alpha');
     expect(run).toEqual({
@@ -206,15 +221,15 @@ describe('the node inventory', () => {
     });
   });
 
-  test('no puni.json is one error line, exit 1', () => {
-    const run = open({}).ssh('alpha', [], '/w');
+  test('no puni.json is one error line, exit 1', async () => {
+    const run = await open({}).ssh('alpha', [], '/w');
     expect([run.code, run.attached]).toEqual([1, []]);
     expect(run.stderr).toStartWith('error: no puni.json in /w ');
   });
 });
 
 describe('ops k3s', () => {
-  test('runs k3s kubectl with the arguments on the k3s server, quoted', () => {
+  test('runs k3s kubectl with the arguments on the k3s server, quoted', async () => {
     const vector = [
       'ssh',
       'alpha-alias',
@@ -227,7 +242,7 @@ describe('ops k3s', () => {
       "'kube-system'",
     ];
     expect(
-      open(pair(valid), { [vector.join(' ')]: 0 }).k3s(['get', 'pods', '-n', 'kube-system']),
+      await open(pair(valid), { [vector.join(' ')]: 0 }).k3s(['get', 'pods', '-n', 'kube-system']),
     ).toEqual({
       code: 0,
       stderr: '',
@@ -238,14 +253,14 @@ describe('ops k3s', () => {
   test.each([
     [[], 'no node'],
     [['alpha', 'beta-2'], '2 nodes (alpha, beta-2)'],
-  ] as const)('servers %j: one error line and exit 1', (servers, holders) => {
+  ] as const)('servers %async j: one error line and exit 1', async (servers, holders) => {
     const text = JSON.stringify({
       nodes: nodes.nodes.map((entry) => ({
         ...entry,
         roles: (servers as readonly string[]).includes(entry.name) ? ['k3s-server'] : [],
       })),
     });
-    expect(open(pair(text)).k3s(['get', 'nodes'])).toEqual({
+    expect(await open(pair(text)).k3s(['get', 'nodes'])).toEqual({
       code: 1,
       stderr: `error: ${inventory} gives the role k3s-server to ${holders}; exactly one node must hold it; fix: give the role k3s-server to exactly one node in dash/ops/nodes.json\n`,
       attached: [],

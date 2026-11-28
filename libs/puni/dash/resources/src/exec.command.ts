@@ -1,6 +1,6 @@
 import { argument, map, message, passThrough, seq, string } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { ExecRequest, Resources } from './contract';
+import type { ExecRequest, ResourcesCallRequirements, ResourcesServices } from './contract';
 import { exitWithResourcesOutcome } from './resources-outcome.command';
 
 /**
@@ -25,13 +25,26 @@ export const execParser = map(
  * resource or no command prints one `error:` line and returns 2; a command that cannot start, a
  * missing checkout or a git failure one `error:` line and 1.
  */
-export function createExecCommand({ resources }: { resources: Resources }): Command<ExecRequest> {
+export function createExecCommand({
+  dashResourcesExecService,
+  serviceEnv,
+}: ResourcesCallRequirements &
+  Pick<ResourcesServices, 'dashResourcesExecService'>): Command<ExecRequest> {
   return {
-    run: (request, io) =>
-      exitWithResourcesOutcome(resources.exec(io.cwd, request.name, request.command), io, (ran) => {
-        if (ran.kind === 'exited') return ran.exitCode;
-        io.stderr(`error: ${request.command[0] ?? ''} could not start: ${ran.reason}\n`);
-        return 1;
-      }),
+    run: async (request, io) =>
+      exitWithResourcesOutcome(
+        (
+          await dashResourcesExecService.run({
+            input: { name: request.name, command: request.command },
+            env: serviceEnv,
+          })
+        ).output,
+        io,
+        (ran) => {
+          if (ran.kind === 'exited') return ran.exitCode;
+          io.stderr(`error: ${request.command[0] ?? ''} could not start: ${ran.reason}\n`);
+          return 1;
+        },
+      ),
   };
 }

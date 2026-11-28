@@ -1,3 +1,4 @@
+import type { Env, Service } from '@puni-monorepo/shared-service';
 import type { Command } from '@puni-monorepo/shared-command';
 import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 
@@ -120,8 +121,33 @@ export interface ResourcesRequirements {
   readonly checkoutRegistry: RepositoryRegistryResource;
 }
 
+/** A `resources create` call's input: the new resource's name and the commit it starts at. */
+export type CreateInput = Omit<CreateRequest, 'kind'>;
+/** A `resources list` call's input, which holds nothing: the call's workspace says where. */
+export type ListInput = Readonly<Record<string, never>>;
+/** A `resources exec` call's input: the resource, and the command to run in it. */
+export type ExecInput = Omit<ExecRequest, 'kind'>;
+/** A `resources remove` call's input: the resource, and whether to discard what would be lost. */
+export type RemoveInput = Omit<RemoveRequest, 'kind'>;
+
+/** The services of the resources leaves, as the SDK calls them. */
+export interface ResourcesServices {
+  readonly dashResourcesCreateService: Service<CreateInput, ResourcesOutcome<ResourceWorktree>>;
+  readonly dashResourcesListService: Service<
+    ListInput,
+    ResourcesOutcome<readonly ResourceWorktree[]>
+  >;
+  readonly dashResourcesExecService: Service<ExecInput, ResourcesOutcome<ResourceRunOutcome>>;
+  readonly dashResourcesRemoveService: Service<RemoveInput, ResourcesOutcome<ResourceWorktree>>;
+}
+
+/** What a resources command needs beside its service: the call's env. */
+export interface ResourcesCallRequirements {
+  readonly serviceEnv: Env;
+}
+
 /** What the resources module exports. */
-export interface ResourcesExports {
+export interface ResourcesExports extends ResourcesServices {
   readonly dashResourcesCreateCommand: Command<CreateRequest>;
   readonly dashResourcesListCommand: Command<ListRequest>;
   readonly dashResourcesExecCommand: Command<ExecRequest>;

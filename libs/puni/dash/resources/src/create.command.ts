@@ -1,6 +1,6 @@
 import { map, message, object, option, string, withDefault } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { CreateRequest, Resources } from './contract';
+import type { CreateRequest, ResourcesCallRequirements, ResourcesServices } from './contract';
 import { exitWithResourcesOutcome } from './resources-outcome.command';
 
 /** `create --name NAME [--from REF]`: the resource to create and the commit it starts at. */
@@ -23,15 +23,24 @@ export const createParser = map(
  * missing checkout or a git failure, an unknown REF included, one `error:` line and 1.
  */
 export function createCreateCommand({
-  resources,
-}: {
-  resources: Resources;
-}): Command<CreateRequest> {
+  dashResourcesCreateService,
+  serviceEnv,
+}: ResourcesCallRequirements &
+  Pick<ResourcesServices, 'dashResourcesCreateService'>): Command<CreateRequest> {
   return {
-    run: (request, io) =>
-      exitWithResourcesOutcome(resources.create(io.cwd, request.name, request.from), io, (made) => {
-        io.stdout(`${made.path}\n`);
-        return 0;
-      }),
+    run: async (request, io) =>
+      exitWithResourcesOutcome(
+        (
+          await dashResourcesCreateService.run({
+            input: { name: request.name, from: request.from },
+            env: serviceEnv,
+          })
+        ).output,
+        io,
+        (made) => {
+          io.stdout(`${made.path}\n`);
+          return 0;
+        },
+      ),
   };
 }

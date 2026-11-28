@@ -1,6 +1,6 @@
 import { argument, map, message, object, option, string } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { RemoveRequest, Resources } from './contract';
+import type { RemoveRequest, ResourcesCallRequirements, ResourcesServices } from './contract';
 import { exitWithResourcesOutcome } from './resources-outcome.command';
 
 /** `remove NAME [--force]`: the resource to remove, and whether to discard what it holds. */
@@ -22,14 +22,19 @@ export const removeParser = map(
  * prints one `error:` line and returns 1.
  */
 export function createRemoveCommand({
-  resources,
-}: {
-  resources: Resources;
-}): Command<RemoveRequest> {
+  dashResourcesRemoveService,
+  serviceEnv,
+}: ResourcesCallRequirements &
+  Pick<ResourcesServices, 'dashResourcesRemoveService'>): Command<RemoveRequest> {
   return {
-    run: (request, io) =>
+    run: async (request, io) =>
       exitWithResourcesOutcome(
-        resources.remove(io.cwd, request.name, request.force),
+        (
+          await dashResourcesRemoveService.run({
+            input: { name: request.name, force: request.force },
+            env: serviceEnv,
+          })
+        ).output,
         io,
         (removed) => {
           io.stdout(`removed ${removed.name}\n`);
