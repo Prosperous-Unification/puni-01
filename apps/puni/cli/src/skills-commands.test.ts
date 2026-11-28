@@ -25,8 +25,8 @@ beforeEach(() => {
   root = makeStateRepository(scratchDirectories);
 });
 
-test('installs the bundled skills for both project discovery directories', () => {
-  const installed = puni.run(['burokrat', 'skills', 'install'], root);
+test('installs the bundled skills for both project discovery directories', async () => {
+  const installed = await puni.run(['burokrat', 'skills', 'install'], root);
   expect([installed.code, installed.stderr]).toEqual([0, '']);
   for (const skill of ['puni-findings', 'puni-assessment', 'puni-plan']) {
     const portablePath = `.agents/skills/${skill}/SKILL.md`;
@@ -38,28 +38,33 @@ test('installs the bundled skills for both project discovery directories', () =>
     expect(installed.stdout).toContain(portablePath);
     expect(installed.stdout).toContain(claudePath);
   }
-  expect(puni.run(['burokrat', 'skills', 'install'], root)).toEqual({
+  expect(await puni.run(['burokrat', 'skills', 'install'], root)).toEqual({
     code: 0,
     stdout: 'PUNI skills are current.\n',
     stderr: '',
   });
 });
 
-test('selects a harness and refuses to replace an edited skill', () => {
-  const onlyClaude = puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
+test('selects a harness and refuses to replace an edited skill', async () => {
+  const onlyClaude = await puni.run(
+    ['burokrat', 'skills', 'install', '--platform', 'claude'],
+    root,
+  );
   expect([onlyClaude.code, onlyClaude.stderr]).toEqual([0, '']);
 
   const path = '.claude/skills/puni-findings/SKILL.md';
   writeFileSync(join(root, path), 'authored locally\n');
-  const conflicted = puni.run(['burokrat', 'skills', 'install'], root);
+  const conflicted = await puni.run(['burokrat', 'skills', 'install'], root);
   expect(conflicted.code).toBe(1);
   expect(conflicted.stderr).toContain(path);
   expect(readFileSync(join(root, path), 'utf8')).toBe('authored locally\n');
   expect(existsSync(join(root, '.agents'))).toBe(false);
 });
 
-test('every puni command an installed skill names is a leaf of the command tree, or below one', () => {
-  expect(puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root).code).toBe(0);
+test('every puni command an installed skill names is a leaf of the command tree, or below one', async () => {
+  expect(
+    (await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root)).code,
+  ).toBe(0);
   const paths = listCommands(puniProgram).map(({ path }) => path);
   const leaves = paths.filter((path) => !paths.some((other) => other.startsWith(`${path} `)));
   const named: string[] = [];

@@ -6,9 +6,17 @@ import { readWhenRemedy } from '@puni-monorepo/shared-checkout';
 import { readFirstRemedy, scopeRemedy } from '@puni-monorepo/shared-nx';
 import { readInvocation as readProgramInvocation } from '@puni-monorepo/shared-command';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
+import { type Env, envOutsideCall } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
-import { createPuniContainer, type PuniContainer } from './composition';
-import { type CommandSelection, runProcess, runPuni } from './main';
+import { createPuniContainer, openPuniCall, type PuniContainer } from './composition';
+import {
+  type CliEnv,
+  type CommandSelection,
+  localCliEnv,
+  type OpenCall,
+  runProcess,
+  runPuni,
+} from './main';
 import { makeStateRepository } from './repository.test-host';
 import { puniProgram } from './root-parser';
 
@@ -36,33 +44,33 @@ function collect(run: (stdout: (text: string) => void) => unknown): string {
   return printed;
 }
 
-function runIn(
+async function runIn(
   cwd: string,
   args: readonly string[],
-): { code: number; printed: string; errors: string } {
-  let code = 0;
+): Promise<{ code: number; printed: string; errors: string }> {
+  let printed = '';
   let errors = '';
-  const printed = collect((stdout) => {
-    code = runPuni(
-      args,
-      {
-        cwd,
-        stdout,
-        stderr: (text) => {
-          errors += text;
-        },
+  const code = await runPuni(
+    args,
+    {
+      cwd,
+      stdout: (text) => {
+        printed += text;
       },
-      container,
-    );
-  });
+      stderr: (text) => {
+        errors += text;
+      },
+    },
+    (env) => openPuniCall(container, env),
+  );
   return { code, printed, errors };
 }
 
 describe('runPuni', () => {
   test.each(['navigator', 'dash'] as const)(
     'a bare %s prints its group help and exits 0',
-    (group) => {
-      expect(runIn('.', [group])).toEqual({
+    async (group) => {
+      expect(await runIn('.', [group])).toEqual({
         code: 0,
         printed: collect((stdout) => readInvocation([group, '--help'], stdout)),
         errors: '',
@@ -91,47 +99,47 @@ describe('runPuni', () => {
     'burokrat assess',
     'burokrat review',
     'burokrat skills',
-  ])('a bare %s prints its help and exits 0', (line) => {
+  ])('a bare %s prints its help and exits 0', async (line) => {
     const path = line.split(' ');
-    expect(runIn('.', path)).toEqual({
+    expect(await runIn('.', path)).toEqual({
       code: 0,
       printed: collect((stdout) => readInvocation([...path, '--help'], stdout)),
       errors: '',
     });
   });
 
-  test('wiki map reads the projects through the composed Nx project source, and no command', () => {
+  test('wiki map reads the projects through the composed Nx project source, and no command', async () => {
     const root = makeStateRepository(scratchDirectories);
-    const map = runIn(root, ['burokrat', 'wiki', 'map']);
+    const map = await runIn(root, ['burokrat', 'wiki', 'map']);
     expect(map).toMatchObject({ code: 0, errors: '' });
     expect(map.printed).toContain('- changing the app: `puni burokrat wiki map app`\n');
     expect(map.printed).not.toContain('puni burokrat check');
-    expect(runIn(root, ['burokrat', 'wiki', 'map', 'app']).printed).toContain(
+    expect((await runIn(root, ['burokrat', 'wiki', 'map', 'app'])).printed).toContain(
       '- changing one: [one](apps/one/src/index.ts)\n',
     );
   });
 
-  test('wiki map refuses defective inputs with one error line and exit 1', () => {
+  test('wiki map refuses defective inputs with one error line and exit 1', async () => {
     const root = makeStateRepository(scratchDirectories);
     writeFileSync(join(root, 'apps/one/project.json'), JSON.stringify({ name: 'one' }));
-    expect(runIn(root, ['burokrat', 'wiki', 'map'])).toEqual({
+    expect(await runIn(root, ['burokrat', 'wiki', 'map'])).toEqual({
       code: 1,
       printed: '',
       errors: `error: apps/one/project.json: project one has no metadata.readWhen; fix: ${readWhenRemedy}; apps/one/project.json: project one metadata.readFirst is missing; fix: ${readFirstRemedy}; apps/one/project.json: project one has no scope:<name> tag; fix: ${scopeRemedy}\n`,
     });
   });
 
-  test('check judges with the live command tree and exits 1 on findings', () => {
+  test('check judges with the live command tree and exits 1 on findings', async () => {
     const root = makeStateRepository(scratchDirectories);
-    const run = runIn(root, ['burokrat', 'check']);
+    const run = await runIn(root, ['burokrat', 'check']);
     expect(run.code).toBe(1);
     expect(run.printed).toContain('agents.exists AGENTS.md: is missing; fix: ');
   });
 
-  test('check --project naming no project exits 2 with one error line', () => {
+  test('check --project naming no project exits 2 with one error line', async () => {
     const root = makeStateRepository(scratchDirectories);
     writeFileSync(join(root, 'project.json'), JSON.stringify({ name: 'workspace' }));
-    expect(runIn(root, ['burokrat', 'check', '--project', 'nope'])).toEqual({
+    expect(await runIn(root, ['burokrat', 'check', '--project', 'nope'])).toEqual({
       code: 2,
       printed: '',
       errors: 'error: no project named nope; the projects are workspace, one\n',
@@ -145,12 +153,12 @@ describe('runPuni tells what the line selected', () => {
     [['burokrat'], 'help'],
     [['--version'], 'printed'],
     [['nope'], 'refused'],
-  ] as const)('%j selects %s', (args, expected) => {
+  ] as const)('%j selects %s', async (args, expected) => {
     const selections: CommandSelection[] = [];
-    runPuni(
+    await runPuni(
       args,
       { cwd: '/', stdout: () => undefined, stderr: () => undefined },
-      container,
+      (env) => openPuniCall(container, env),
       (selection) => {
         selections.push(selection);
       },
@@ -165,6 +173,10 @@ describe('runProcess', () => {
     const closeFailure = new Error('the disposer failed');
     const failing = DiBag.createBuilder()
       .withServices({
+        serviceEnv: DiBag.providerWithLifetime({
+          provider: envOutsideCall,
+          lifetime: 'scoped:one-per-container',
+        }),
         burokratCheckCommand: DiBag.providerWithDisposal({
           provider: () => ({
             run: (): never => {
@@ -205,7 +217,11 @@ describe('runProcess', () => {
     process.argv = [...argv.slice(0, 2), 'burokrat', 'check'];
     try {
       await rejects(
-        runProcess(() => undefined, failing),
+        runProcess(() => undefined, {
+          openCall: (env) =>
+            failing.createChildContainer(['serviceEnv'], { serviceEnv: () => env }),
+          close: () => failing.close(),
+        }),
         (caught: unknown) =>
           caught instanceof AggregateError &&
           caught.errors[0] === commandFailure &&
@@ -215,6 +231,77 @@ describe('runProcess', () => {
     } finally {
       process.argv = argv;
       process.exitCode = exitCode;
+    }
+  });
+});
+
+describe('runPuni runs each leaf in its own call', () => {
+  function spyCalls() {
+    const opened: Env[] = [];
+    let closed = 0;
+    const openCall: OpenCall = (env) => {
+      opened.push(env);
+      return {
+        resolve: () => ({ run: () => 7 }) as never,
+        close: () => {
+          closed += 1;
+          return Promise.resolve();
+        },
+      };
+    };
+    return { openCall, opened, closed: () => closed };
+  }
+  const quiet = { stdout: () => undefined, stderr: () => undefined };
+  function restore(key: 'PUNI_HOST_ID' | 'PUNI_ACTOR', value: string | undefined) {
+    if (value === undefined) Reflect.deleteProperty(process.env, key);
+    else process.env[key] = value;
+  }
+
+  test('opens one call whose env is rooted at the working directory, then closes it', async () => {
+    const calls = spyCalls();
+    const cliEnv: CliEnv = {
+      host: { id: 'ci', platform: 'linux', labels: {} },
+      actor: { kind: 'agent', id: 'reviewer' },
+      secrets: {},
+    };
+
+    const code = await runPuni(
+      ['burokrat', 'check'],
+      { cwd: '/work', ...quiet },
+      calls.openCall,
+      () => undefined,
+      cliEnv,
+    );
+
+    expect(code).toBe(7);
+    expect(calls.opened).toEqual([{ ...cliEnv, workspace: { root: '/work' } }]);
+    expect(calls.closed()).toBe(1);
+  });
+
+  test('opens no call for help, a version or a refused line', async () => {
+    const calls = spyCalls();
+    for (const args of [['burokrat'], ['--version'], ['nope']]) {
+      await runPuni(args, { cwd: '/work', ...quiet }, calls.openCall);
+    }
+    expect(calls.opened).toEqual([]);
+  });
+
+  test('names the host and actor local unless PUNI_HOST_ID or PUNI_ACTOR names them', () => {
+    const saved = { host: process.env['PUNI_HOST_ID'], actor: process.env['PUNI_ACTOR'] };
+    try {
+      restore('PUNI_HOST_ID', undefined);
+      restore('PUNI_ACTOR', undefined);
+      expect(localCliEnv()).toMatchObject({
+        host: { id: 'local' },
+        actor: { kind: 'person', id: 'local' },
+        secrets: {},
+      });
+      process.env['PUNI_HOST_ID'] = 'runner-3';
+      process.env['PUNI_ACTOR'] = 'ci';
+      expect(localCliEnv()).toMatchObject({ host: { id: 'runner-3' }, actor: { id: 'ci' } });
+    } finally {
+      restore('PUNI_HOST_ID', saved.host);
+      restore('PUNI_ACTOR', saved.actor);
     }
   });
 });

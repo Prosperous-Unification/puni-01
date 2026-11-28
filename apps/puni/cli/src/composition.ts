@@ -24,7 +24,7 @@ import {
 import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import { envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';
+import { type Env, envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
 import { puniProgram } from './root-parser';
 
@@ -79,3 +79,8 @@ export function createPuniContainer() {
 
 /** A container of {@link puniGraph}. */
 export type PuniContainer = ReturnType<typeof createPuniContainer>;
+
+/** The container of one call in `container`: a child holding `env`, which its opener closes. */
+export function openPuniCall(container: PuniContainer, env: Env) {
+  return container.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
+}

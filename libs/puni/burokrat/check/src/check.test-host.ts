@@ -139,15 +139,17 @@ export function openCheckHost(
     runCheck(request: CheckRequest, cwd: string): CheckRun {
       let stdout = '';
       let stderr = '';
-      const code = container.resolve('burokratCheckCommand').run(request, {
-        cwd,
-        stdout: (text) => {
-          stdout += text;
-        },
-        stderr: (text) => {
-          stderr += text;
-        },
-      });
+      const code = settledExitCode(
+        container.resolve('burokratCheckCommand').run(request, {
+          cwd,
+          stdout: (text) => {
+            stdout += text;
+          },
+          stderr: (text) => {
+            stderr += text;
+          },
+        }),
+      );
       return { code, stdout, stderr };
     },
     async close() {
@@ -155,6 +157,12 @@ export function openCheckHost(
       await machine.close();
     },
   };
+}
+
+/** The exit code of a command that answers synchronously; one that answers later is refused. */
+export function settledExitCode(code: number | Promise<number>): number {
+  if (typeof code !== 'number') throw new Error('the check answered asynchronously; await it');
+  return code;
 }
 
 /** A finding as a test compares it, without its remedy. */

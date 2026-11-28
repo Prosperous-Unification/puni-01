@@ -17,7 +17,8 @@ import type { ResourcesExports } from '@puni-monorepo/dash-resources';
 import type { RunExports } from '@puni-monorepo/dash-run';
 import type { PlanExports } from '@puni-monorepo/navigator-plan';
 import type { ResearchExports } from '@puni-monorepo/navigator-research';
-import { createPuniContainer } from './composition';
+import type { Env } from '@puni-monorepo/shared-service';
+import { createPuniContainer, openPuniCall } from './composition';
 import { handlerKeys, type Leaf, puniProgram, selectLeaf } from './root-parser';
 
 type CommandExports = PlanExports &
@@ -38,6 +39,60 @@ export interface CommandContainer {
   resolve<Key extends keyof CommandExports>(key: Key): CommandExports[Key];
 }
 
+/** One call's container, which its opener closes once the command it holds has run. */
+export interface CallContainer extends CommandContainer {
+  close(): Promise<void>;
+}
+
+/** Opens the container of one call, holding `env`: a child of the graph's container. */
+export type OpenCall = (env: Env) => CallContainer;
+
+/** The env of a command line run here, but for its workspace root: the working directory. */
+export type CliEnv = Omit<Env, 'workspace'>;
+
+/**
+ * The env of a command line on this machine. The host and the actor are named `local` unless
+ * `PUNI_HOST_ID` or `PUNI_ACTOR` names them, so nothing a call records carries this machine's
+ * hostname or its user's name; it declares no secrets.
+ */
+export function localCliEnv(): CliEnv {
+  return {
+    host: { id: process.env['PUNI_HOST_ID'] ?? 'local', platform: process.platform, labels: {} },
+    actor: { kind: 'person', id: process.env['PUNI_ACTOR'] ?? 'local' },
+    secrets: {},
+  };
+}
+
+/**
+ * Runs `command` in a call opened by `openCall` and closes the call whether it answered or threw.
+ * A command's failure propagates once the call is closed; when closing fails as well, both are
+ * thrown as an `AggregateError`, the command's failure first.
+ */
+async function inCall(
+  openCall: OpenCall,
+  env: Env,
+  command: (call: CallContainer) => CommandExitCode | Promise<CommandExitCode>,
+): Promise<CommandExitCode> {
+  const call = openCall(env);
+  let code: CommandExitCode;
+  try {
+    code = await command(call);
+  } catch (failure) {
+    await call.close().catch((closing: unknown) => {
+      throw new AggregateError(
+        [failure, closing],
+        'the command failed, then its call did not close',
+        {
+          cause: closing,
+        },
+      );
+    });
+    throw failure;
+  }
+  await call.close();
+  return code;
+}
+
 /**
  * What a command line selected, as a failure report records it in place of the arguments, which
  * may hold anything: a leaf's kind, `help`, `printed` for help, version or completion Optique
@@ -46,19 +101,22 @@ export interface CommandContainer {
 export type CommandSelection = Leaf['kind'] | 'printed' | 'refused';
 
 /**
- * Runs one `puni` command line against `container` and returns its exit code: 0 on success, 1
+ * Runs one `puni` command line and answers with its exit code. A leaf runs in its own call: a
+ * container `openCall` opens with the env of `cliEnv` rooted at `io.cwd`, closed once the leaf
+ * has run. The exit code is 0 on success, 1
  * when a judgement failed or the repository's inputs are defective, 2 when the command line is
  * refused or names something the repository does not have; a pass-through command returns its
  * remote command's own exit code once it started it. A bare group or sub-group prints its own
  * help. `select` hears what the line selected before anything runs. Anything unexpected
  * propagates.
  */
-export function runPuni(
+export async function runPuni(
   args: readonly string[],
   io: Io,
-  container: CommandContainer,
+  openCall: OpenCall,
   select: (selection: CommandSelection) => void = () => undefined,
-): CommandExitCode {
+  cliEnv: CliEnv = localCliEnv(),
+): Promise<CommandExitCode> {
   let invocation;
   try {
     invocation = readInvocation(puniProgram, args, (text) => {
@@ -76,6 +134,7 @@ export function runPuni(
   }
   const leaf = selectLeaf(invocation.command);
   select(leaf.kind);
+  const env: Env = { ...cliEnv, workspace: { root: io.cwd } };
   switch (leaf.kind) {
     case 'help':
       printHelp(puniProgram, leaf.path, (text) => {
@@ -83,48 +142,99 @@ export function runPuni(
       });
       return 0;
     case 'navigator plan add':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'navigator research add':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'dash ops ssh':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'dash ops k3s':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'dash run log':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'dash resources create':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'dash resources list':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'dash resources exec':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'dash resources remove':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat check':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat wiki map':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat repo init':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat repo upgrade':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat adr add':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat assess templates':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat skills install':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat review start':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat review next':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat review submit':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat review file':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
     case 'burokrat assess outcomes':
-      return container.resolve(handlerKeys[leaf.kind]).run(leaf.request, io);
+      return inCall(openCall, env, (call) =>
+        call.resolve(handlerKeys[leaf.kind]).run(leaf.request, io),
+      );
   }
+}
+
+/** The real graph of this process, and a way to open one call in it. */
+function openPuniProcess() {
+  const container = createPuniContainer();
+  return {
+    openCall: (env: Env) => openPuniCall(container, env),
+    close: () => container.close(),
+  };
 }
 
 /** Optique hands over help pages with their final newline but the version without one. */
@@ -133,19 +243,19 @@ function writeLine(text: string): void {
 }
 
 /**
- * Runs `puni` for this process: its arguments, working directory and streams, against
- * `container`, telling `select` what the line selected. Sets `process.exitCode`, never exits,
- * and closes the container before it returns or rethrows. When the command throws and closing
+ * Runs `puni` for this process: its arguments, working directory and streams, in calls `puni`
+ * opens, telling `select` what the line selected. Sets `process.exitCode`, never exits, and
+ * closes `puni` before it returns or rethrows. When the command throws and closing
  * then fails too, it throws an `AggregateError` of the command's failure, then the close
  * failure; a close failure alone is thrown as it is.
  */
 export async function runProcess(
   select: (selection: CommandSelection) => void,
-  container: CommandContainer & { close(): Promise<void> } = createPuniContainer(),
+  puni: { readonly openCall: OpenCall; close(): Promise<void> } = openPuniProcess(),
 ): Promise<void> {
   let failure: { readonly caught: unknown } | undefined;
   try {
-    process.exitCode = runPuni(
+    process.exitCode = await runPuni(
       process.argv.slice(2),
       {
         cwd: process.cwd(),
@@ -154,14 +264,14 @@ export async function runProcess(
           process.stderr.write(text);
         },
       },
-      container,
+      puni.openCall,
       select,
     );
   } catch (caught) {
     failure = { caught };
   }
   try {
-    await container.close();
+    await puni.close();
   } catch (closing) {
     if (failure === undefined) throw closing;
     throw new AggregateError(

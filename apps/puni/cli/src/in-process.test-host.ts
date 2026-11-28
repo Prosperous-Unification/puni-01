@@ -1,4 +1,4 @@
-import { createPuniContainer } from './composition';
+import { createPuniContainer, openPuniCall } from './composition';
 import { runPuni } from './main';
 
 /** How one command line ended: its exit code and everything it printed on each stream. */
@@ -15,7 +15,7 @@ export interface InProcessPuni {
    * output collected. A child a command attaches to this terminal writes to the test's own
    * streams, so its output is not collected; a spawned run proves that.
    */
-  run(args: readonly string[], cwd: string): PuniRun;
+  run(args: readonly string[], cwd: string): Promise<PuniRun>;
   /** Closes the container. */
   close(): Promise<void>;
 }
@@ -24,10 +24,10 @@ export interface InProcessPuni {
 export function openInProcessPuni(): InProcessPuni {
   const container = createPuniContainer();
   return {
-    run(args, cwd) {
+    async run(args, cwd) {
       let stdout = '';
       let stderr = '';
-      const code = runPuni(
+      const code = await runPuni(
         args,
         {
           cwd,
@@ -38,7 +38,7 @@ export function openInProcessPuni(): InProcessPuni {
             stderr += text;
           },
         },
-        container,
+        (env) => openPuniCall(container, env),
       );
       return { code, stdout, stderr };
     },

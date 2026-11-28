@@ -52,28 +52,28 @@ describe.each([
     runGit(records, ['init', '-q']);
   });
 
-  test(`files a record of kind ${kind} that check --repo system-records passes, and refuses to overwrite it`, () => {
+  test(`files a record of kind ${kind} that check --repo system-records passes, and refuses to overwrite it`, async () => {
     const today = new Date().toISOString().slice(0, 10);
     const path = `${directory}/${today}-first-note.md`;
     const add = [...line.split(' '), ...options];
-    expect(runPuni(add, state)).toEqual({ code: 0, stdout: `${path}\n`, stderr: '' });
+    expect(await runPuni(add, state)).toEqual({ code: 0, stdout: `${path}\n`, stderr: '' });
     const head = Bun.spawnSync(['git', 'rev-parse', '--short', 'HEAD'], { cwd: state });
     expect(readFileSync(join(records, path), 'utf8')).toBe(
       `---\npuni-doc-type: record\nkind: ${kind}\ntitle: First note\ndate: ${today}\ncommit: ${head.stdout.toString().trim()}\ntopics: ops, k3s\nsummary: Start small.\n---\n\n${body}`,
     );
-    expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
+    expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
       stdout: 'ok: system-records, 14 rules, no findings.\n',
       stderr: '',
     });
-    expect(runPuni(add, state)).toEqual({
+    expect(await runPuni(add, state)).toEqual({
       code: 2,
       stdout: '',
       stderr: `error: ${path} already exists in the records repository; a record is never overwritten, so give another title or wait a day\n`,
     });
   });
 
-  test('bad topics are refused in one line, exit 2', () => {
+  test('bad topics are refused in one line, exit 2', async () => {
     const add = [
       ...line.split(' '),
       ...options.slice(0, 2),
@@ -81,14 +81,14 @@ describe.each([
       'Ops',
       ...options.slice(4),
     ];
-    const run = runPuni(add, state);
+    const run = await runPuni(add, state);
     expect([run.code, run.stdout]).toEqual([2, '']);
     expect(run.stderr).toStartWith('error: topics has invalid entries ["Ops"]; ');
   });
 });
 
 describe('navigator plan add --supersedes in process, demo beside demo-records', () => {
-  test('a second plan supersedes the first, check --repo system-records passes, a third is refused', () => {
+  test('a second plan supersedes the first, check --repo system-records passes, a third is refused', async () => {
     const state = makeStateRepository(scratchDirectories);
     runGit(state, ['add', '-A']);
     runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
@@ -105,8 +105,8 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
       ...['--supersedes', supersedes],
     ];
 
-    expect(runPuni(['navigator', 'plan', 'add', ...options], state).code).toBe(0);
-    expect(runPuni(add('Second note', first), state)).toEqual({
+    expect((await runPuni(['navigator', 'plan', 'add', ...options], state)).code).toBe(0);
+    expect(await runPuni(add('Second note', first), state)).toEqual({
       code: 0,
       stdout: `${second}\n`,
       stderr: '',
@@ -115,12 +115,12 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
     expect(readFileSync(join(records, first), 'utf8')).toContain(
       `\nsuperseded-by: ${second}\n---\n`,
     );
-    expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
+    expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
       stdout: 'ok: system-records, 14 rules, no findings.\n',
       stderr: '',
     });
-    expect(runPuni(add('Third note', first), state)).toEqual({
+    expect(await runPuni(add('Third note', first), state)).toEqual({
       code: 2,
       stdout: '',
       stderr: `error: supersedes ${first} is already superseded by ${second}\n`,

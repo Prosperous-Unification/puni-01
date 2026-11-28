@@ -31,29 +31,31 @@ describe('dash resources in process, in a committed demo repository', () => {
     runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
   });
 
-  test('create, list, exec in the worktree with its exit code passed through, refused and forced remove', () => {
+  test('create, list, exec in the worktree with its exit code passed through, refused and forced remove', async () => {
     const probe = join(state, '.worktrees/probe');
-    expect(runPuni(['dash', 'resources', 'create', '--name', 'probe'], state)).toEqual({
+    expect(await runPuni(['dash', 'resources', 'create', '--name', 'probe'], state)).toEqual({
       code: 0,
       stdout: `${probe}\n`,
       stderr: '',
     });
-    expect(runPuni(['d', 'resources', 'list'], state)).toEqual({
+    expect(await runPuni(['d', 'resources', 'list'], state)).toEqual({
       code: 0,
       stdout: 'probe resources/probe clean\n',
       stderr: '',
     });
     writeFileSync(join(probe, 'draft.md'), 'work');
     expect(
-      runPuni(['d', 'resources', 'exec', 'probe', '--', 'test', '-e', 'draft.md'], state),
+      await runPuni(['d', 'resources', 'exec', 'probe', '--', 'test', '-e', 'draft.md'], state),
     ).toEqual({ code: 0, stdout: '', stderr: '' });
-    expect(runPuni(['d', 'resources', 'exec', 'probe', 'sh', '-c', 'exit 5'], state).code).toBe(5);
-    expect(runPuni(['d', 'resources', 'remove', 'probe'], state)).toEqual({
+    expect(
+      (await runPuni(['d', 'resources', 'exec', 'probe', 'sh', '-c', 'exit 5'], state)).code,
+    ).toBe(5);
+    expect(await runPuni(['d', 'resources', 'remove', 'probe'], state)).toEqual({
       code: 2,
       stdout: '',
       stderr: `error: resource probe is not removed: ${probe} has uncommitted changes; keep that work first, or pass --force to discard it\n`,
     });
-    expect(runPuni(['d', 'resources', 'remove', 'probe', '--force'], state)).toEqual({
+    expect(await runPuni(['d', 'resources', 'remove', 'probe', '--force'], state)).toEqual({
       code: 0,
       stdout: 'removed probe\n',
       stderr: '',
@@ -61,8 +63,8 @@ describe('dash resources in process, in a committed demo repository', () => {
     expect(existsSync(probe)).toBe(false);
   });
 
-  test('remove --help says --force is the destructive path', () => {
-    const help = runPuni(['d', 'resources', 'remove', '--help'], state);
+  test('remove --help says --force is the destructive path', async () => {
+    const help = await runPuni(['d', 'resources', 'remove', '--help'], state);
     expect(help.code).toBe(0);
     expect(help.stdout).toContain('--force');
     expect(help.stdout).toContain('Destructive');
