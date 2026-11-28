@@ -1,3 +1,4 @@
+import type { Env, Service } from '@puni-monorepo/shared-service';
 import type { Command } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFiles,
@@ -84,8 +85,23 @@ export interface OpsRequirements {
   readonly checkoutFiles: CheckoutFilesResource;
 }
 
+/** An `ops ssh` call's input: the node, and the command to run there or none for a shell. */
+export type SshInput = Omit<SshRequest, 'kind'>;
+
+/** An `ops k3s` call's input: the `kubectl` arguments. */
+export type K3sInput = Omit<K3sRequest, 'kind'>;
+
+/** What an ops command needs beside its service: the call's env. */
+export interface OpsCallRequirements {
+  readonly serviceEnv: Env;
+}
+
 /** What the ops module exports. */
 export interface OpsExports {
   readonly dashOpsSshCommand: Command<SshRequest>;
   readonly dashOpsK3sCommand: Command<K3sRequest>;
+  /** The service `dash ops ssh` runs, attached to this terminal, as the SDK calls it. */
+  readonly dashOpsSshService: Service<SshInput, NodeShellOutcome>;
+  /** The service `dash ops k3s` runs, attached to this terminal, as the SDK calls it. */
+  readonly dashOpsK3sService: Service<K3sInput, NodeShellOutcome>;
 }

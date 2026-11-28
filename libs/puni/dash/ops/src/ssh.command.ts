@@ -1,6 +1,6 @@
 import { argument, map, message, passThrough, seq, string } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { NodeShell, SshRequest } from './contract';
+import type { OpsCallRequirements, OpsExports, SshRequest } from './contract';
 import { exitWithShellOutcome } from './shell-outcome.command';
 
 /**
@@ -25,9 +25,14 @@ export const sshParser = map(
  * The `ops ssh` command: runs the command on the node, or opens a shell there, attached to this
  * terminal, and returns the remote exit code; see `exitWithShellOutcome` for the rest.
  */
-export function createSshCommand({ nodeShell }: { nodeShell: NodeShell }): Command<SshRequest> {
+export function createSshCommand({
+  dashOpsSshService,
+  serviceEnv,
+}: OpsCallRequirements & Pick<OpsExports, 'dashOpsSshService'>): Command<SshRequest> {
   return {
-    run: (request, io) =>
-      exitWithShellOutcome(nodeShell.open(io.cwd, request.node, request.command), io),
+    async run({ node, command }, io) {
+      const { output } = await dashOpsSshService.run({ input: { node, command }, env: serviceEnv });
+      return exitWithShellOutcome(output, io);
+    },
   };
 }

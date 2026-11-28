@@ -1,6 +1,6 @@
 import { argument, map, message, passThrough, seq, string } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { K3sRequest, NodeShell } from './contract';
+import type { K3sRequest, OpsCallRequirements, OpsExports } from './contract';
 import { exitWithShellOutcome } from './shell-outcome.command';
 
 /**
@@ -24,8 +24,14 @@ export const k3sParser = map(
  * `k3s-server`, attached to this terminal, and returns the remote exit code; see
  * `exitWithShellOutcome` for the rest.
  */
-export function createK3sCommand({ nodeShell }: { nodeShell: NodeShell }): Command<K3sRequest> {
+export function createK3sCommand({
+  dashOpsK3sService,
+  serviceEnv,
+}: OpsCallRequirements & Pick<OpsExports, 'dashOpsK3sService'>): Command<K3sRequest> {
   return {
-    run: (request, io) => exitWithShellOutcome(nodeShell.runKubectl(io.cwd, request.args), io),
+    async run({ args }, io) {
+      const { output } = await dashOpsK3sService.run({ input: { args }, env: serviceEnv });
+      return exitWithShellOutcome(output, io);
+    },
   };
 }
