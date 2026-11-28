@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-workflow-builtins",
+  "projectType": "library",
+  "tags": ["scope:workflow", "type:group"],
+  "metadata": {
+    "readWhen": "changing or adding a workflow puni ships, such as init-repo",
+    "readFirst": "src/index.ts"
+  },
+  "sourceRoot": "libs/puni/workflow/builtins/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

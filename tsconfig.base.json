@@ -26,6 +26,7 @@
       "@puni-monorepo/shared-failures": ["./libs/puni/shared/failures/src/index.ts"],
       "@puni-monorepo/shared-service": ["./libs/puni/shared/service/src/index.ts"],
       "@puni-monorepo/shared-workflow": ["./libs/puni/shared/workflow/src/index.ts"],
+      "@puni-monorepo/workflow-builtins": ["./libs/puni/workflow/builtins/src/index.ts"],
       "@puni-monorepo/workflow-run": ["./libs/puni/workflow/run/src/index.ts"],
       "@puni-monorepo/shared-ports": ["./libs/puni/shared/ports/src/index.ts"],
       "@puni-monorepo/shared-adapters": ["./libs/puni/shared/adapters/src/index.ts"],

@@ -30,7 +30,12 @@ import {
   type Services,
   serviceModule,
 } from '@puni-monorepo/shared-service';
-import { type WorkflowCatalog, workflowModule } from '@puni-monorepo/shared-workflow';
+import { initRepo } from '@puni-monorepo/workflow-builtins';
+import {
+  catalogWorkflow,
+  type WorkflowCatalog,
+  workflowModule,
+} from '@puni-monorepo/shared-workflow';
 import { workflowRunModule } from '@puni-monorepo/workflow-run';
 import { DiBag } from 'di-bag';
 import type { PuniLeaves } from './main';
@@ -49,6 +54,7 @@ import type { SkillsExports } from '@puni-monorepo/burokrat-skills';
 import type { WorkflowRunExports } from '@puni-monorepo/workflow-run';
 
 import { puniProgram } from './root-parser';
+import { createPuniSdk, type PuniSdk } from './sdk';
 
 /** The services tables of every group, as `puniServices` merges them. */
 type PuniServiceTables = PlanExports &
@@ -115,7 +121,10 @@ export const puniGraph = DiBag.createBuilder()
       provider: envOutsideCall,
       lifetime: 'scoped:one-per-container',
     }),
-    workflowCatalog: (): WorkflowCatalog => ({ list: () => [] }),
+    workflowCatalog: DiBag.providerWithLifetime({
+      provider: (): WorkflowCatalog => ({ list: () => [] }),
+      lifetime: 'scoped:one-per-container',
+    }),
   })
   .withServices({
     puniServices: ({
@@ -157,9 +166,40 @@ export function createPuniContainer() {
 /** A container of {@link puniGraph}. */
 export type PuniContainer = ReturnType<typeof createPuniContainer>;
 
-/** The container of one call in `container`: a child holding `env`, which its opener closes. */
+/** The workflows each container runs, bound once to its engine and its own `puni.*` SDK. */
+const catalogs = new WeakMap<PuniContainer, WorkflowCatalog>();
+
+/**
+ * The workflows `container` runs: every workflow puni ships, bound to its engine and to the
+ * `puni.*` SDK over `container`. Binding checks that the SDK has the shape each workflow calls.
+ */
+function catalogOf(container: PuniContainer): WorkflowCatalog {
+  let catalog = catalogs.get(container);
+  if (catalog === undefined) {
+    const engine = container.resolve('workflowEngine');
+    const puni = createPuniSdk(puniHostOf(container));
+    const workflows = [catalogWorkflow(engine, initRepo, puni)];
+    catalog = { list: () => workflows };
+    catalogs.set(container, catalog);
+  }
+  return catalog;
+}
+
+/**
+ * The container of one call in `container`: a child holding `env` and the workflows the
+ * container runs, which its opener closes.
+ */
 export function openPuniCall(container: PuniContainer, env: Env) {
-  return container.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
+  return container.createChildContainer(['serviceEnv', 'workflowCatalog'], {
+    serviceEnv: () => env,
+    workflowCatalog: () => catalogOf(container),
+  });
+}
+
+/** The `puni.*` SDK over a graph of its own, and a way to close that graph once done. */
+export function openPuniSdk(): { readonly puni: PuniSdk; close(): Promise<void> } {
+  const container = createPuniContainer();
+  return { puni: createPuniSdk(puniHostOf(container)), close: () => container.close() };
 }
 
 /** The host leaves of `container` run in: a call per leaf, the host's clock and puni's version. */

@@ -6,7 +6,8 @@ import type { Env } from '@puni-monorepo/shared-service';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
 import { puniCommands } from './main';
-import { openPuniSdk, type PuniSdk } from './sdk';
+import { openPuniSdk } from './composition';
+import type { PuniSdk } from './sdk';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
