@@ -1,3 +1,4 @@
+import type { Env, Service } from '@puni-monorepo/shared-service';
 import type { Command } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFilesResource,
@@ -45,6 +46,17 @@ export interface WikiRequirements {
 }
 
 /** What the wiki module exports. */
+/** A `wiki map` call's input: the section or partition to print, or none for the root. */
+export type WikiMapInput = Omit<WikiMapRequest, 'kind'>;
+
+/** What the wiki map command needs beside its service: the call's env. */
+export interface WikiCallRequirements {
+  readonly serviceEnv: Env;
+}
+
+/** What the wiki module exports. */
 export interface WikiExports {
   readonly burokratWikiMapCommand: Command<WikiMapRequest>;
+  /** The service `burokrat wiki map` runs, as the SDK calls it. */
+  readonly burokratWikiMapService: Service<WikiMapInput, WikiMapOutcome>;
 }

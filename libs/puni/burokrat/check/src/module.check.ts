@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { CheckRequirements } from './contract';
+import type { CheckCallRequirements, CheckRequirements } from './contract';
 import { burokratCheckModule } from './module';
 
-declare const requirements: CheckRequirements;
+declare const requirements: CheckRequirements & CheckCallRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([burokratCheckModule])
@@ -15,5 +15,9 @@ DiBag.createBuilder()
     recordsCatalog: () => requirements.recordsCatalog,
     commandCatalog: () => requirements.commandCatalog,
     programSource: () => requirements.programSource,
+    serviceEnv: DiBag.providerWithLifetime({
+      provider: () => requirements.serviceEnv,
+      lifetime: 'scoped:one-per-container',
+    }),
   })
   .verifyGraphAtCompileTime() satisfies void;

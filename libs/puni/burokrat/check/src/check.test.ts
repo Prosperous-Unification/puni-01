@@ -1815,26 +1815,26 @@ describe('rule boundaries', () => {
 });
 
 describe('the check command', () => {
-  function runIn(cwd: string): { code: number; printed: string } {
-    const run = host.runCheck({}, cwd);
+  async function runIn(cwd: string): Promise<{ code: number; printed: string }> {
+    const run = await host.runCheck({}, cwd);
     if (run.stderr !== '') throw new Error(`unexpected stderr: ${run.stderr}`);
     return { code: run.code, printed: run.stdout };
   }
 
-  test('a clean repository prints one ok line and exits 0', () => {
-    expect(runIn(root)).toEqual({
+  test('a clean repository prints one ok line and exits 0', async () => {
+    expect(await runIn(root)).toEqual({
       code: 0,
       printed: `ok: system-state, ${String(pinnedCodeRules.length)} rules, no findings.\n`,
     });
   });
 
-  test('findings print sorted, then a summary, and exit 1', () => {
+  test('findings print sorted, then a summary, and exit 1', async () => {
     rmSync(join(root, 'README.md'));
     writeFileSync(
       join(root, 'AGENTS.md'),
       `---\npuni-doc-type: agents\n---\n\n# demo\n\n${fixtureAgentsRules}`,
     );
-    expect(runIn(root)).toEqual({
+    expect(await runIn(root)).toEqual({
       code: 1,
       printed: [
         'agents.index AGENTS.md: does not name puni burokrat wiki map; fix: replace `wiki/index/index.md` in AGENTS.md with `puni burokrat wiki map`; where it names neither, add the line: - Unsure where something lives? `puni burokrat wiki map` prints the map from a task to the file to read first.',
@@ -1847,18 +1847,18 @@ describe('the check command', () => {
     });
   });
 
-  test('no puni.json is a repository.root finding', () => {
+  test('no puni.json is a repository.root finding', async () => {
     rmSync(join(root, 'puni.json'));
-    const run = runIn(root);
+    const run = await runIn(root);
     expect(run.code).toBe(1);
     expect(run.printed).toMatch(
       /^repository\.root \.: no puni\.json in [^\n]+; fix: run puni from the system-state repository or a directory in it\nfail: no repository, 1 finding\.\n$/u,
     );
   });
 
-  test('an invalid puni.json is a repository.config finding', () => {
+  test('an invalid puni.json is a repository.config finding', async () => {
     writeRepositoryFile(root, 'puni.json', JSON.stringify({ 'all-repos': [] }));
-    const run = runIn(root);
+    const run = await runIn(root);
     expect(run.code).toBe(1);
     expect(run.printed).toBe(
       `repository.config puni.json: ${join(root, 'puni.json')} all-repos is []; expected a non-empty array; fix: correct puni.json as the message says: this-repo-type, rules (the rules epoch), all-repos listing every type once, and optionally map (each partition path to its purpose) and keys starting x-\nfail: no repository, 1 finding.\n`,
@@ -1870,8 +1870,8 @@ describe('a link target the file system cannot describe is missing, not a crash'
   const finding = (path: string, target: string) =>
     `links.resolve ${path}: links to missing ${target}; fix: point the link at a path that exists, or remove it`;
 
-  function runCheck(request = {}): { code: number; stdout: string } {
-    const run = host.runCheck(request, root);
+  async function runCheck(request = {}): Promise<{ code: number; stdout: string }> {
+    const run = await host.runCheck(request, root);
     expect(run.stderr).toBe('');
     return { code: run.code, stdout: run.stdout };
   }
@@ -1895,11 +1895,11 @@ describe('a link target the file system cannot describe is missing, not a crash'
         return 'locked/inside.md';
       },
     ],
-  ])('a README.md link %s', (_name, makeTarget) => {
+  ])('a README.md link %s', async (_name, makeTarget) => {
     const target = makeTarget();
     appendFileSync(join(root, 'README.md'), `[a](${target})\n`);
     try {
-      const run = runCheck();
+      const run = await runCheck();
       expect(run.code).toBe(1);
       expect(run.stdout.split('\n')).toContain(finding('README.md', target));
     } finally {
@@ -1907,13 +1907,13 @@ describe('a link target the file system cannot describe is missing, not a crash'
     }
   });
 
-  test('a project-scoped link below a file is a finding of its project', () => {
+  test('a project-scoped link below a file is a finding of its project', async () => {
     writeRepositoryFile(
       root,
       'apps/one/notes.md',
       '---\npuni-doc-type: product\n---\n\n[a](src/index.ts/child)\n',
     );
-    const run = runCheck({ project: 'one' });
+    const run = await runCheck({ project: 'one' });
     expect(run.code).toBe(1);
     expect(run.stdout).toStartWith(`${finding('apps/one/notes.md', 'src/index.ts/child')}\n`);
   });
@@ -1934,9 +1934,9 @@ describe('a git that cannot list the checkout', () => {
         writeFileSync(join(root, '.git/index'), 'not an index');
       },
     ],
-  ])('%s is one repository.git finding at the root', (_name, breakGit) => {
+  ])('%s is one repository.git finding at the root', async (_name, breakGit) => {
     breakGit();
-    const run = host.runCheck({}, root);
+    const run = await host.runCheck({}, root);
     expect(run.code).toBe(1);
     expect(run.stderr).toBe('');
     const lines = run.stdout.split('\n');
@@ -1949,20 +1949,20 @@ describe('a git that cannot list the checkout', () => {
 });
 
 describe('a file the check needs that cannot be read', () => {
-  test('a directory where AGENTS.md belongs is one error line and exit 1', () => {
+  test('a directory where AGENTS.md belongs is one error line and exit 1', async () => {
     rmSync(join(root, 'AGENTS.md'));
     mkdirSync(join(root, 'AGENTS.md'));
-    expect(host.runCheck({}, root)).toEqual({
+    expect(await host.runCheck({}, root)).toEqual({
       code: 1,
       stdout: '',
       stderr: `error: cannot read AGENTS.md: EISDIR: illegal operation on a directory, read\n`,
     });
   });
 
-  test('a puni.json without read permission is one error line naming it, exit 1', () => {
+  test('a puni.json without read permission is one error line naming it, exit 1', async () => {
     chmodSync(join(root, 'puni.json'), 0o000);
     try {
-      expect(host.runCheck({}, root)).toEqual({
+      expect(await host.runCheck({}, root)).toEqual({
         code: 1,
         stdout: '',
         stderr: `error: cannot read ${join(root, 'puni.json')}: EACCES: permission denied, open '${join(root, 'puni.json')}'\n`,

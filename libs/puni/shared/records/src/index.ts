@@ -10,6 +10,7 @@ export type {
   RecordsCatalog,
   RecordsExports,
   RecordShape,
+  ReviewTemplateReference,
   ReviewTemplates,
 } from './contract';
 export { createRecordAddCommand, recordAddParser } from './record-add.command';

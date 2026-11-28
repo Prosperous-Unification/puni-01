@@ -1,6 +1,6 @@
 import { constant, message, object, option, string } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { FileRequest, ReviewWorkflow } from './contract';
+import type { FileRequest, ReviewCallRequirements, ReviewServices } from './contract';
 import { reportReview } from './output.command';
 
 /** `file --state FILE --title TEXT --topics LIST --summary TEXT`: file the reviewed result. */
@@ -22,14 +22,18 @@ export const reviewFileParser = object({
 
 /** Files the review, printing its path and findings by descending impact, or reports a failure. */
 export function createReviewFileCommand({
-  reviewWorkflow,
-}: {
-  readonly reviewWorkflow: ReviewWorkflow;
-}): Command<FileRequest> {
+  burokratReviewFileService,
+  serviceEnv,
+}: ReviewCallRequirements &
+  Pick<ReviewServices, 'burokratReviewFileService'>): Command<FileRequest> {
   return {
-    run(request, io) {
-      return reportReview(io, () => {
-        const { path, findings } = reviewWorkflow.file(io.cwd, request);
+    run({ state, title, topics, summary }, io) {
+      return reportReview(io, async () => {
+        const { output } = await burokratReviewFileService.run({
+          input: { state, title, topics, summary },
+          env: serviceEnv,
+        });
+        const { path, findings } = output;
         const lines = findings.map(
           ({ id, impact, title }) => `${String(impact)}/10 ${id} ${title.replace(/\s+/gu, ' ')}`,
         );

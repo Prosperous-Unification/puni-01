@@ -1,3 +1,4 @@
+import type { Env, Service } from '@puni-monorepo/shared-service';
 import type {
   CheckoutFilesResource,
   RepositoryRegistryResource,
@@ -86,10 +87,7 @@ export interface ReviewWorkflow {
   /** Accepts a response and returns the next task. */
   submit(cwd: string, request: SubmitRequest): ReviewTask;
   /** Files the completed review and returns the saved path and ranked findings. */
-  file(
-    cwd: string,
-    request: FileRequest,
-  ): { readonly path: string; readonly findings: ReviewRecord['findings'] };
+  file(cwd: string, request: FileRequest): FiledReview;
 }
 
 /** The journal stores validated events with create-only writes. */
@@ -120,8 +118,35 @@ export interface ReviewRequirements {
   readonly reviewTemplates: ReviewTemplates;
 }
 
-/** Command handlers exported by this group. */
-export interface ReviewExports {
+/** A `review start` call's input: the request file and the journal to create. */
+export type StartInput = Omit<StartRequest, 'kind'>;
+/** A `review next` call's input: the journal to read. */
+export type NextInput = Omit<NextRequest, 'kind'>;
+/** A `review submit` call's input: the journal and the file holding the result. */
+export type SubmitInput = Omit<SubmitRequest, 'kind'>;
+/** A `review file` call's input: the journal and the record's title, topics and summary. */
+export type FileInput = Omit<FileRequest, 'kind'>;
+/** What `review file` answers: the saved record's path and its findings by descending impact. */
+export interface FiledReview {
+  readonly path: string;
+  readonly findings: ReviewRecord['findings'];
+}
+
+/** The services of the review leaves, as the SDK calls them. */
+export interface ReviewServices {
+  readonly burokratReviewStartService: Service<StartInput, ReviewTask>;
+  readonly burokratReviewNextService: Service<NextInput, ReviewTask>;
+  readonly burokratReviewSubmitService: Service<SubmitInput, ReviewTask>;
+  readonly burokratReviewFileService: Service<FileInput, FiledReview>;
+}
+
+/** What a review command needs beside its service: the call's env. */
+export interface ReviewCallRequirements {
+  readonly serviceEnv: Env;
+}
+
+/** Command handlers and services exported by this group. */
+export interface ReviewExports extends ReviewServices {
   readonly burokratReviewStartCommand: Command<StartRequest>;
   readonly burokratReviewNextCommand: Command<NextRequest>;
   readonly burokratReviewSubmitCommand: Command<SubmitRequest>;

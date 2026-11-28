@@ -10,7 +10,7 @@ import {
 } from '@puni-monorepo/burokrat-check';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import { nodeHostModule } from '@puni-monorepo/shared-testing';
+import { nodeHostModule, testEnvServices } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 
 const root = new URL('../', import.meta.url).pathname;
@@ -26,6 +26,7 @@ const container = DiBag.createBuilder()
     projectSources: () => [],
     sourceReaders: () => [],
   })
+  .withServices(testEnvServices)
   .buildContainer();
 
 afterAll(async () => {

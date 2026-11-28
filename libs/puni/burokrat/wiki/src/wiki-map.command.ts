@@ -1,6 +1,6 @@
 import { argument, constant, message, object, optional, string } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { WikiMapPrinter, WikiMapRequest } from './contract';
+import type { WikiCallRequirements, WikiExports, WikiMapRequest } from './contract';
 
 /** `wiki map [PARTITION]`: prints the root of the map, or one wiki section or partition of it. */
 export const wikiMapParser = object({
@@ -19,13 +19,15 @@ export const wikiMapParser = object({
  * map cannot be printed prints one `error: ` line to `stderr` and returns 1.
  */
 export function createWikiMapCommand({
-  wikiMapPrinter,
-}: {
-  wikiMapPrinter: WikiMapPrinter;
-}): Command<WikiMapRequest> {
+  burokratWikiMapService,
+  serviceEnv,
+}: WikiCallRequirements & Pick<WikiExports, 'burokratWikiMapService'>): Command<WikiMapRequest> {
   return {
-    run(request, io) {
-      const outcome = wikiMapPrinter.print(io.cwd, request.partition);
+    async run(request, io) {
+      const { output: outcome } = await burokratWikiMapService.run({
+        input: { partition: request.partition },
+        env: serviceEnv,
+      });
       switch (outcome.kind) {
         case 'printed':
           io.stdout(outcome.text);

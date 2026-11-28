@@ -1,5 +1,6 @@
 import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
-import type { ReviewTemplates } from '@puni-monorepo/shared-records';
+import type { ReviewTemplateReference, ReviewTemplates } from '@puni-monorepo/shared-records';
+import type { Env, Service } from '@puni-monorepo/shared-service';
 import type { Command } from '@puni-monorepo/shared-command';
 
 /**
@@ -245,8 +246,26 @@ export interface TemplatesRequest {
   readonly json: boolean;
 }
 
+/** An `assess outcomes` call's input: the period, rate card and logs; printing is the CLI's. */
+export type OutcomesInput = Omit<OutcomesRequest, 'kind' | 'json'>;
+
+/** An `assess templates` call's input, which holds nothing: the call's workspace says where. */
+export type TemplatesInput = Readonly<Record<string, never>>;
+
+/** What an assess command needs beside its service: the call's env. */
+export interface AssessCallRequirements {
+  readonly serviceEnv: Env;
+}
+
 /** What the assess module exports. */
 export interface AssessExports {
   readonly burokratAssessTemplatesCommand: Command<TemplatesRequest>;
   readonly burokratAssessOutcomesCommand: Command<OutcomesRequest>;
+  /** The service `burokrat assess templates` runs: the template versions of the workspace. */
+  readonly burokratAssessTemplatesService: Service<
+    TemplatesInput,
+    readonly ReviewTemplateReference[]
+  >;
+  /** The service `burokrat assess outcomes` runs: the period's cost per accepted outcome. */
+  readonly burokratAssessOutcomesService: Service<OutcomesInput, AssessmentOutcome>;
 }

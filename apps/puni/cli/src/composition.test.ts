@@ -5,24 +5,33 @@ import { closeAfterEach, memoryHost } from '@puni-monorepo/shared-testing';
 import { type Env, EnvOutsideCall } from '@puni-monorepo/shared-service';
 import { createPuniContainer } from './composition';
 import { type OpenCall, runPuni } from './main';
+import { handlerKeys } from './root-parser';
 
 const exportedKeys = [
   'burokratAdrAddCommand',
   'burokratAdrAddService',
   'burokratAssessOutcomesCommand',
+  'burokratAssessOutcomesService',
   'burokratAssessTemplatesCommand',
+  'burokratAssessTemplatesService',
   'burokratCheckCommand',
+  'burokratCheckService',
   'burokratRepoInitCommand',
   'burokratRepoInitService',
   'burokratRepoUpgradeCommand',
   'burokratRepoUpgradeService',
   'burokratReviewFileCommand',
+  'burokratReviewFileService',
   'burokratReviewNextCommand',
+  'burokratReviewNextService',
   'burokratReviewStartCommand',
+  'burokratReviewStartService',
   'burokratReviewSubmitCommand',
+  'burokratReviewSubmitService',
   'burokratSkillsInstallCommand',
   'burokratSkillsInstallService',
   'burokratWikiMapCommand',
+  'burokratWikiMapService',
   'checkoutFiles',
   'checkoutProjectScope',
   'checkoutRegistry',
@@ -78,6 +87,32 @@ async function runIn(openCall: OpenCall, cwd: string, args: readonly string[]) {
   );
   return { code, stdout, stderr };
 }
+
+describe('the services of the leaves', () => {
+  test('each is named by the command path of its leaf', async () => {
+    const container = track(createPuniContainer());
+    const call = container.createChildContainer(['serviceEnv'], {
+      serviceEnv: (): Env => ({
+        host: { id: 'local', platform: 'linux', labels: {} },
+        workspace: { root: '/work' },
+        actor: { kind: 'person', id: 'local' },
+        secrets: {},
+      }),
+    });
+    try {
+      const named = Object.entries(handlerKeys).flatMap(([path, commandKey]) => {
+        const serviceKey = commandKey.replace(/Command$/u, 'Service');
+        return (exportedKeys as readonly string[]).includes(serviceKey)
+          ? [[path, (call.resolve(serviceKey as never) as { name: string }).name]]
+          : [];
+      });
+      expect(named.length).toBeGreaterThan(0);
+      for (const [path, name] of named) expect(name).toBe(path);
+    } finally {
+      await call.close();
+    }
+  });
+});
 
 describe('the puni container', () => {
   test('resolves every exported key in a call, which are exactly these', async () => {

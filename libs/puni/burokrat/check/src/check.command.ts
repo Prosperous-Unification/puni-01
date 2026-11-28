@@ -10,7 +10,7 @@ import {
   RulesPinAhead,
   rulesUpgradeCommand,
 } from '@puni-monorepo/shared-checkout';
-import type { CheckRequest, NewerRules, RepositoryCheck } from './contract';
+import type { CheckCallRequirements, CheckExports, CheckRequest, NewerRules } from './contract';
 import {
   CommitRangeRefused,
   MergedNeedsCommits,
@@ -75,15 +75,14 @@ function formatNewer({ pin, ids }: NewerRules): string {
  * it can.
  */
 export function createCheckCommand({
-  repositoryCheck,
-}: {
-  repositoryCheck: RepositoryCheck;
-}): Command<CheckRequest> {
+  burokratCheckService,
+  serviceEnv,
+}: CheckCallRequirements & Pick<CheckExports, 'burokratCheckService'>): Command<CheckRequest> {
   return {
-    run(request, io) {
+    async run(request, io) {
       let verdict;
       try {
-        verdict = repositoryCheck.check(request, io.cwd);
+        ({ output: verdict } = await burokratCheckService.run({ input: request, env: serviceEnv }));
       } catch (caught) {
         if (
           caught instanceof FileUnreadable ||
