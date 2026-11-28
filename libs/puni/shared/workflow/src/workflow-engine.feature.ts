@@ -2,10 +2,6 @@ import { isAbsolute, resolve } from 'node:path';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { Env } from '@puni-monorepo/shared-service';
 import { Ajv, type ValidateFunction } from 'ajv';
-import {
-  discoverValidateAndCaptureDag,
-  materializeMultiEntryDagInputFromRecordCatalog,
-} from 'configurable-tree-traversal';
 import type {
   AgentTask,
   AgentTicket,
@@ -17,12 +13,8 @@ import type {
   WorkflowStates,
   WorkflowTask,
 } from './contract';
+import { judgeGraph, own, prepareGraph } from './definition';
 import { refuseWorkflow } from './failures';
-
-/** The value `record` holds under `key` itself, never one it inherits, such as `constructor`. */
-function own<Value>(record: Readonly<Record<string, Value>>, key: string): Value | undefined {
-  return Object.hasOwn(record, key) ? record[key] : undefined;
-}
 
 /** Whether `task` is handed to an agent rather than run by the workflow. */
 function isAgentTask<Sdk>(task: WorkflowTask<Sdk>): task is AgentTask<Sdk> {
@@ -45,35 +37,13 @@ function digestGraph<Sdk>(definition: WorkflowDefinition<Sdk>): string {
 
 /**
  * The validated task graph of `definition`. A task needing one the workflow does not have, or
- * tasks needing each other in a cycle, is refused naming them.
+ * tasks needing each other in a cycle, is refused naming them, as {@link judgeGraph} says.
  */
-function prepareGraph<Sdk>(definition: WorkflowDefinition<Sdk>) {
-  const ids = Object.keys(definition.tasks);
-  for (const [id, task] of Object.entries(definition.tasks)) {
-    const unknown = (task.needs ?? []).filter((need) => !ids.includes(need));
-    if (unknown.length > 0) {
-      refuseWorkflow(
-        `the workflow ${definition.name} task ${id} needs ${unknown.join(', ')}, which it has no task for`,
-      );
-    }
-  }
-  const prepared = discoverValidateAndCaptureDag(
-    materializeMultiEntryDagInputFromRecordCatalog(ids, {
-      selectVertexId: (id) => id,
-      selectWorkPrerequisiteVertexIds: (id) => own(definition.tasks, id)?.needs ?? [],
-    }),
-  );
-  if (prepared.kind === 'invalid') {
-    const blocked = prepared.issues.flatMap((issue) =>
-      issue.kind === 'milestoneDependencyStall'
-        ? issue.diagnostics.blockedVertexPrerequisiteReports.flatMap((report) =>
-            'vertexId' in report && typeof report.vertexId === 'string' ? [report.vertexId] : [],
-          )
-        : [],
-    );
-    refuseWorkflow(
-      `the workflow ${definition.name} has tasks that need each other in a cycle: ${[...new Set(blocked)].join(', ')}; a task may need only tasks that do not need it`,
-    );
+function topologyOf<Sdk>(definition: WorkflowDefinition<Sdk>) {
+  const problem = judgeGraph(definition);
+  const prepared = prepareGraph(definition);
+  if (problem !== undefined || prepared.kind === 'invalid') {
+    refuseWorkflow(problem ?? `the workflow ${definition.name} has an invalid graph`);
   }
   return prepared.validatedTopology;
 }
@@ -156,7 +126,7 @@ export function createWorkflowEngine({
   }
 
   /** The tasks ready in the run `state` holds, found without running any. */
-  function readyTasks(topology: ReturnType<typeof prepareGraph>, state: WorkflowState): string[] {
+  function readyTasks(topology: ReturnType<typeof topologyOf>, state: WorkflowState): string[] {
     const boundary = topology
       .createExternalWorkSession({
         acceptedCompletedWorkVertexIds: new Set(Object.keys(state.outputs)),
@@ -200,7 +170,7 @@ export function createWorkflowEngine({
     path: string,
     begun: WorkflowState,
   ): Promise<WorkflowAnswer> {
-    const topology = prepareGraph(definition);
+    const topology = topologyOf(definition);
     let state = begun;
     for (;;) {
       const ready = readyTasks(topology, state);
@@ -259,7 +229,7 @@ export function createWorkflowEngine({
     workflowOf: (env, statePath) =>
       workflowStates.read(resolve(workspaceOf(env), statePath)).workflow,
     async start(definition, puni, { inputs, env, state: statePath }) {
-      prepareGraph(definition);
+      topologyOf(definition);
       judgeInputs(definition, inputs);
       const path = resolve(workspaceOf(env), statePath);
       const state: WorkflowState = {
@@ -293,7 +263,7 @@ export function createWorkflowEngine({
         if (Object.hasOwn(state.outputs, task)) {
           refuseWorkflow(`the task ${task} of this run already has its reply`);
         }
-        const ready = readyTasks(prepareGraph(definition), state);
+        const ready = readyTasks(topologyOf(definition), state);
         if (!ready.includes(task)) {
           refuseWorkflow(
             `the task ${task} is not waiting for a reply: a task it needs is not done`,

@@ -1,4 +1,6 @@
 import type { FileSystem } from '@puni-monorepo/shared-ports';
+
+export type { WorkflowModules } from '@puni-monorepo/shared-ports';
 import type { Env } from '@puni-monorepo/shared-service';
 
 /** A workflow input: what it is for, and whether a run may leave it out. */
@@ -187,9 +189,12 @@ export interface CatalogedWorkflow {
   submit(env: Env, submission: WorkflowSubmission): Promise<WorkflowAnswer>;
 }
 
-/** The workflows a host can run, in the order it lists them, each name once. */
+/**
+ * The workflows a host can run for a call in `env`, in the order it lists them, each name once:
+ * those it ships, and those the governed repository of the env's workspace declares.
+ */
 export interface WorkflowCatalog {
-  list(): readonly CatalogedWorkflow[];
+  list(env: Env): Promise<readonly CatalogedWorkflow[]>;
 }
 
 /** What the workflow module needs from its host. */

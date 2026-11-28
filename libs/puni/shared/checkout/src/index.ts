@@ -34,6 +34,7 @@ export {
   CommitsUnlistable,
   FileUnreadable,
   ProjectUnknown,
+  RegistryMissing,
   RevisionUnknown,
   RulesPinAhead,
   SourceReaderBroken,

@@ -60,6 +60,7 @@ import {
   requireSection,
 } from './rules/index.rule';
 import { resolveLinks, resolveReadLinks } from './rules/links.rule';
+import { requireValidWorkflows } from './rules/workflows.rule';
 import {
   judgeDocSymbols,
   judgeReadDocSymbols,
@@ -614,6 +615,34 @@ const negatives: readonly (readonly [string, Rule, () => void, Expected, SourceR
       path: 'libs/two/project.json',
       message: 'project two has no scope:<name> tag',
       remedy: scopeRemedy,
+    },
+  ],
+  [
+    'a workflow needing a task it does not have',
+    requireValidWorkflows,
+    () => {
+      writeRepositoryFile(
+        root,
+        'puni-workflows/broken.ts',
+        "export default { name: 'broken', description: 'Broken.', inputs: {}, tasks: { a: { needs: ['b'], run: () => Promise.resolve(null) } } };\n",
+      );
+    },
+    {
+      rule: 'workflows.valid',
+      path: 'puni-workflows/broken.ts',
+      message: 'the workflow broken task a needs b, which it has no task for',
+    },
+  ],
+  [
+    'a file in puni-workflows that is no module',
+    requireValidWorkflows,
+    () => {
+      writeRepositoryFile(root, 'puni-workflows/notes.md', '# notes\n');
+    },
+    {
+      rule: 'workflows.valid',
+      path: 'puni-workflows/notes.md',
+      message: 'is not a workflow module: puni-workflows holds .ts files only',
     },
   ],
   [

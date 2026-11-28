@@ -161,6 +161,7 @@ function readWhole(
   { commandCatalog, projectSources, sourceReaders, recordsCatalog }: CheckServices,
   files: CheckoutFiles,
   registry: RepositoryRegistry,
+  workflowModules?: RuleReading['workflowModules'],
 ): RuleReading {
   return {
     files,
@@ -171,6 +172,7 @@ function readWhole(
     projectSources,
     sources: openSourceRegistry(sourceReaders),
     records: recordsCatalog,
+    workflowModules,
   };
 }
 
@@ -287,7 +289,12 @@ export function createRepositoryCheck(services: CheckServices): RepositoryCheck 
         const { scope, references, rules: all, label } = plan(mode, type, files);
         const rules = pinned(all);
         summary = `${type}, ${label}${countRules(rules)}`;
-        const reading: RuleReading = { ...readWhole(services, files, registry), scope, references };
+        const modules = mode.kind === 'staged' ? undefined : services.workflowModules;
+        const reading: RuleReading = {
+          ...readWhole(services, files, registry, modules),
+          scope,
+          references,
+        };
         return rules.flatMap((rule) => applyRule(rule, reading));
       });
       return { summary, findings: sortFindings(findings), newer };

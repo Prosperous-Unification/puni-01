@@ -20,7 +20,7 @@ export function makeStateRepository(scratchDirectories: ScratchDirectoryOwner): 
   writeRepositoryFile(
     root,
     'puni.json',
-    formatRegistry('system-state', fixtureRemotes, 4, purposes),
+    formatRegistry('system-state', fixtureRemotes, 5, purposes),
   );
   writeProject(root, 'apps/one', 'one', { readWhen: 'changing one', readFirst: 'src/index.ts' });
   writeRepositoryFile(root, 'libs/.gitkeep', '');

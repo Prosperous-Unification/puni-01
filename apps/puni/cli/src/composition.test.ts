@@ -42,6 +42,8 @@ const exportedKeys = [
   'typescriptSourceReaders',
   'workflowCatalog',
   'workflowEngine',
+  'workflowModules',
+  'workflowRepositoryWorkflows',
   'workflowRunServices',
   'workingTreeDigest',
 ] as const;

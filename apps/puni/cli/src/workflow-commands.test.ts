@@ -1,8 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
+import {
+  removeScratchDirectoriesAfterEach,
+  runGit,
+  writeRepositoryFile,
+} from '@puni-monorepo/shared-testing';
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
+import { makeStateRepository } from './repository.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
@@ -91,5 +96,43 @@ describe('puni workflow in process, over the real composition', () => {
     expect(run.code).toBe(1);
     expect(JSON.parse(run.stdout)).toMatchObject({ status: 'failed', task: 'check', attempt: 1 });
     expect((JSON.parse(run.stdout) as { reason: string }).reason).toStartWith('the check failed: ');
+  });
+
+  test('a repository declares its own workflows in puni-workflows, listed and run beside those puni ships', async () => {
+    const root = makeStateRepository(scratchDirectories);
+    writeRepositoryFile(
+      root,
+      'puni-workflows/hello.ts',
+      "export default { name: 'hello', description: 'Say hello.', inputs: { who: { description: 'Whom.' } }, tasks: { greet: { run: ({ inputs }) => Promise.resolve(`hello ${inputs.who}`) } } };\n",
+    );
+
+    const listed = await puni.run(['workflow', 'list'], root);
+    const run = await puni.run(
+      ['workflow', 'run', 'hello', '--state', '../hello.json', '--input', 'who=Ada'],
+      root,
+    );
+
+    expect(listed.stdout).toContain('hello: Say hello.\n');
+    expect(listed.stdout).toContain('init-repo: ');
+    expect([run.code, JSON.parse(run.stdout)]).toEqual([
+      0,
+      { status: 'done', outputs: { greet: 'hello Ada' } },
+    ]);
+  });
+
+  test('a workflow file of the repository that is not a valid workflow is refused by name', async () => {
+    const root = makeStateRepository(scratchDirectories);
+    writeRepositoryFile(
+      root,
+      'puni-workflows/loop.ts',
+      "export default { name: 'loop', description: 'Loops.', inputs: {}, tasks: { a: { needs: ['b'], run: () => Promise.resolve(1) }, b: { needs: ['a'], run: () => Promise.resolve(2) } } };\n",
+    );
+
+    expect(await puni.run(['workflow', 'list'], root)).toMatchObject({
+      code: 2,
+      stdout: '',
+      stderr:
+        'error: puni-workflows/loop.ts the workflow loop has tasks that need each other in a cycle: a, b; a task may need only tasks that do not need it\n',
+    });
   });
 });

@@ -1,3 +1,4 @@
+import { RegistryMissing, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { resolve } from 'node:path';
 import { defectCall, type Env, refuseCall, type Services } from '@puni-monorepo/shared-service';
 import {
@@ -7,12 +8,21 @@ import {
   WorkflowRefused,
   WorkflowStateFailed,
 } from '@puni-monorepo/shared-workflow';
-import type { ReplyFiles, WorkflowRunLeaves } from './contract';
+import type {
+  ReplyFiles,
+  RepositoryWorkflowFiles,
+  RepositoryWorkflows,
+  WorkflowRunLeaves,
+} from './contract';
 import { ReplyFileUnreadable } from './failures';
 
 /** The workflow of `catalog` named `name`, refused naming every one it has when there is none. */
-function findWorkflow(catalog: WorkflowCatalog, name: string): CatalogedWorkflow {
-  const workflows = catalog.list();
+async function findWorkflow(
+  catalog: WorkflowCatalog,
+  env: Env,
+  name: string,
+): Promise<CatalogedWorkflow> {
+  const workflows = await catalog.list(env);
   const named = workflows.filter((workflow) => workflow.name === name);
   if (named.length > 1) {
     throw new WorkflowRefused({
@@ -37,8 +47,8 @@ function workflowOfRun(
   engine: WorkflowEngine,
   env: Env,
   state: string,
-): CatalogedWorkflow {
-  return findWorkflow(catalog, engine.workflowOf(env, state));
+): Promise<CatalogedWorkflow> {
+  return findWorkflow(catalog, env, engine.workflowOf(env, state));
 }
 
 /**
@@ -80,20 +90,20 @@ export function createWorkflowRunServices({
   return {
     'workflow list': {
       name: 'workflow list',
-      run: () =>
-        answering(() =>
-          Promise.resolve(
-            workflowCatalog
-              .list()
-              .map(({ name, description, inputs }) => ({ name, description, inputs })),
-          ),
+      run: ({ env }) =>
+        answering(async () =>
+          (await workflowCatalog.list(env)).map(({ name, description, inputs }) => ({
+            name,
+            description,
+            inputs,
+          })),
         ),
     },
     'workflow run': {
       name: 'workflow run',
       run: async ({ input, env }) =>
-        answering(() =>
-          findWorkflow(workflowCatalog, input.name).start({
+        answering(async () =>
+          (await findWorkflow(workflowCatalog, env, input.name)).start({
             inputs: input.inputs,
             env,
             state: input.state,
@@ -103,18 +113,46 @@ export function createWorkflowRunServices({
     'workflow next': {
       name: 'workflow next',
       run: async ({ input, env }) =>
-        answering(() =>
-          workflowOfRun(workflowCatalog, workflowEngine, env, input.state).next(env, input.state),
+        answering(async () =>
+          (await workflowOfRun(workflowCatalog, workflowEngine, env, input.state)).next(
+            env,
+            input.state,
+          ),
         ),
     },
     'workflow submit': {
       name: 'workflow submit',
       run: async ({ input, env }) =>
-        answering(() => {
-          const workflow = workflowOfRun(workflowCatalog, workflowEngine, env, input.state);
+        answering(async () => {
+          const workflow = await workflowOfRun(workflowCatalog, workflowEngine, env, input.state);
           const reply = replyFiles.read(resolve(env.workspace.root, input.replyFile));
           return workflow.submit(env, { state: input.state, task: input.task, reply });
         }),
+    },
+  };
+}
+
+/**
+ * The workflows the governed repository of a call's workspace declares, as
+ * {@link RepositoryWorkflowFiles} reads them; none outside a governed repository.
+ */
+export function createRepositoryWorkflows({
+  checkoutRegistry,
+  repositoryWorkflowFiles,
+}: {
+  readonly checkoutRegistry: RepositoryRegistryResource;
+  readonly repositoryWorkflowFiles: RepositoryWorkflowFiles;
+}): RepositoryWorkflows {
+  return {
+    load(env) {
+      let found;
+      try {
+        found = checkoutRegistry.locate(env.workspace.root);
+      } catch (caught) {
+        if (caught instanceof RegistryMissing) return [];
+        throw caught;
+      }
+      return repositoryWorkflowFiles.load(checkoutRegistry.resolve(found, 'system-state').root);
     },
   };
 }

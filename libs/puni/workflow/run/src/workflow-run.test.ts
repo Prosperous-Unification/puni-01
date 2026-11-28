@@ -7,6 +7,7 @@ import {
   type WorkflowEngine,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
+import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import { DiBag } from 'di-bag';
 import type { ListRequest, NextRequest, RunRequest, SubmitRequest } from './contract';
 import { workflowParser, workflowRunCommands } from './group';
@@ -47,12 +48,16 @@ function open(
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule, workflowRunModule])
-      .withServices({ fileSystem: host.services.fileSystem })
+      .withInstalledModules([checkoutModule])
+      .withServices(host.services)
+      .withServices({ workflowModules: () => ({ load: () => undefined }) })
       .withServices({
         workflowCatalog: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) => ({
           list: () =>
-            Array.from({ length: copies }, () =>
-              catalogWorkflow(workflowEngine, greet, { greet: greeter }),
+            Promise.resolve(
+              Array.from({ length: copies }, () =>
+                catalogWorkflow(workflowEngine, greet, { greet: greeter }),
+              ),
             ),
         }),
       })

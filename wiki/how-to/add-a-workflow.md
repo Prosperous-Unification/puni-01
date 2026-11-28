@@ -22,3 +22,10 @@ asking again for a loop of agent steps. The engine runs it, as its
    checks the SDK has the shape the workflow names.
 4. A test that runs it through `puni workflow` in process, as `workflow-commands.test.ts` does for
    `init-repo`.
+
+## A repository's own workflow
+
+A governed repository declares its own workflows in `puni-workflows/<name>.ts`, each exporting a
+workflow by default; `puni workflow list` shows them beside those puni ships, its tasks calling
+the same SDK, and `burokrat check` refuses a file that is not a valid workflow
+(`workflows.valid`, from rules epoch 5). They are trusted as the repository's own code.
