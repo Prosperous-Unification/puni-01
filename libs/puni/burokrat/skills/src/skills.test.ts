@@ -61,6 +61,9 @@ describe('skills install', () => {
     expect(repo.get(claudeAssessment)).toBe(repo.get(assessment));
     expect(repo.get(plan)).toMatch(/^---\nname: puni-plan\n/u);
     expect(repo.get(claudePlan)).toBe(repo.get(plan));
+    expect(repo.get('.agents/skills/puni-workflow/SKILL.md')).toMatch(
+      /^---\nname: puni-workflow\n/u,
+    );
     expect(repo.get(`sub/${findings}`)).toBeUndefined();
   });
 

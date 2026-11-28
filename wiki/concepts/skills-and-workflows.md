@@ -1,0 +1,18 @@
+---
+puni-doc-type: wiki-page
+title: Skills and workflows
+read-when: deciding whether a procedure belongs in a skill or a workflow, or writing either
+---
+
+# Skills and workflows
+
+A **workflow** holds control: which steps run, in what order, which an agent does, and the
+instructions, input and reply schema of each agent step. The engine runs it and judges each
+reply, so the order is enforced and a step's prompt sits beside the schema its reply must meet.
+How one is written is [adding a workflow](../how-to/add-a-workflow.md).
+
+A **skill** helps a person's session use puni: when to reach for a workflow, what to gather from
+the user before starting it, and how to report what it answers. `puni-workflow` teaches the
+loop of `run`, `needs_agent`, `submit` and `next` once; a skill for one workflow says only what is
+its own. A skill holds no step prompt: a paragraph a workflow carries lives there alone, and the
+skills test fails when an installed skill repeats one.

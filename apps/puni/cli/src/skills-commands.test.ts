@@ -28,7 +28,7 @@ beforeEach(() => {
 test('installs the bundled skills for both project discovery directories', async () => {
   const installed = await puni.run(['burokrat', 'skills', 'install'], root);
   expect([installed.code, installed.stderr]).toEqual([0, '']);
-  for (const skill of ['puni-findings', 'puni-assessment', 'puni-plan']) {
+  for (const skill of ['puni-findings', 'puni-assessment', 'puni-plan', 'puni-workflow']) {
     const portablePath = `.agents/skills/${skill}/SKILL.md`;
     const claudePath = `.claude/skills/${skill}/SKILL.md`;
     const text = readFileSync(join(root, portablePath), 'utf8');
@@ -78,4 +78,26 @@ test('every puni command an installed skill names is a leaf of the command tree,
   expect(
     named.filter((words) => !leaves.some((leaf) => `${words} `.startsWith(`${leaf} `))),
   ).toEqual([]);
+});
+
+test('no installed skill holds a step prompt a workflow carries: each paragraph has one home', async () => {
+  await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
+  const checkout = new URL('../../../../', import.meta.url).pathname;
+  const steps = readFileSync(
+    join(checkout, 'libs/puni/workflow/builtins/src/findings-review.md'),
+    'utf8',
+  );
+  const paragraphs = steps
+    .split(/\n{2,}/u)
+    .map((paragraph) => paragraph.replace(/\s+/gu, ' ').trim())
+    .filter((paragraph) => paragraph.length > 80);
+  expect(paragraphs.length).toBeGreaterThan(5);
+  for (const skill of readdirSync(join(root, '.claude/skills'))) {
+    const text = readFileSync(join(root, '.claude/skills', skill, 'SKILL.md'), 'utf8').replace(
+      /\s+/gu,
+      ' ',
+    );
+    for (const paragraph of paragraphs)
+      expect([skill, text.includes(paragraph)]).toEqual([skill, false]);
+  }
 });
