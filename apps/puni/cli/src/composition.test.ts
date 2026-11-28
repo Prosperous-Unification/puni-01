@@ -8,6 +8,7 @@ import { type OpenCall, runPuni } from './main';
 
 const exportedKeys = [
   'burokratAdrAddCommand',
+  'burokratAdrAddService',
   'burokratAssessOutcomesCommand',
   'burokratAssessTemplatesCommand',
   'burokratCheckCommand',
@@ -31,11 +32,14 @@ const exportedKeys = [
   'dashResourcesListCommand',
   'dashResourcesRemoveCommand',
   'dashRunLogCommand',
+  'dashRunLogService',
   'fileSystem',
   'git',
   'latestRules',
   'navigatorPlanAddCommand',
+  'navigatorPlanAddService',
   'navigatorResearchAddCommand',
+  'navigatorResearchAddService',
   'nxProjectSource',
   'processRunner',
   'programSource',
@@ -73,7 +77,7 @@ async function runIn(openCall: OpenCall, cwd: string, args: readonly string[]) {
 }
 
 describe('the puni container', () => {
-  test('resolves every exported key, which are exactly these', () => {
+  test('resolves every exported key in a call, which are exactly these', async () => {
     const container = track(createPuniContainer());
     const listed = container
       .graphSnapshot()
@@ -81,10 +85,18 @@ describe('the puni container', () => {
       .filter((key) => typeof key === 'string')
       .sort();
     expect(listed).toEqual([...exportedKeys]);
-    for (const key of exportedKeys) {
-      if (key !== 'serviceEnv' && key !== 'serviceSecrets') {
-        expect(container.resolve(key)).toBeDefined();
-      }
+    const call = container.createChildContainer(['serviceEnv'], {
+      serviceEnv: (): Env => ({
+        host: { id: 'local', platform: 'linux', labels: {} },
+        workspace: { root: '/work' },
+        actor: { kind: 'person', id: 'local' },
+        secrets: {},
+      }),
+    });
+    try {
+      for (const key of exportedKeys) expect(call.resolve(key)).toBeDefined();
+    } finally {
+      await call.close();
     }
   });
 

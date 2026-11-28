@@ -1,5 +1,8 @@
 export type {
+  RecordAddInput,
+  RecordAddLeaf,
   RecordAddRequest,
+  RecordAddService,
   RecordDraft,
   RecordFile,
   RecordFiling,
@@ -9,7 +12,7 @@ export type {
   RecordShape,
   ReviewTemplates,
 } from './contract';
-export { createRecordAddCommand, type RecordAddLeaf, recordAddParser } from './record-add.command';
+export { createRecordAddCommand, recordAddParser } from './record-add.command';
 export {
   BodyFileMissing,
   RecordBodyRefused,

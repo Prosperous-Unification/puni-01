@@ -1,17 +1,12 @@
+import type { Command } from '@puni-monorepo/shared-command';
 import {
   createRecordAddCommand,
-  type RecordAddLeaf,
+  type RecordAddService,
   recordAddParser,
 } from '@puni-monorepo/shared-records';
-
-/** `plan add`: a `plan` record, its body by default only a heading of its title. */
-const planAdd: RecordAddLeaf<'plan add'> = {
-  request: 'plan add',
-  kind: 'plan',
-  sections: [],
-  noun: 'plan',
-  summarises: 'What the plan decides',
-};
+import type { Env } from '@puni-monorepo/shared-service';
+import { planAdd } from './plan-add';
+import type { PlanAddRequest } from './contract';
 
 /** One plan to file, with the options of `recordAddParser`. */
 export const planAddParser = recordAddParser(planAdd);
@@ -20,4 +15,12 @@ export const planAddParser = recordAddParser(planAdd);
  * The `plan add` command: files the plan in `nav/plans/` of the records repository as
  * `createRecordAddCommand` of `@puni-monorepo/shared-records` says, every outcome and exit code included.
  */
-export const createPlanAddCommand = createRecordAddCommand(planAdd);
+export function createPlanAddCommand({
+  navigatorPlanAddService,
+  serviceEnv,
+}: {
+  readonly navigatorPlanAddService: RecordAddService;
+  readonly serviceEnv: Env;
+}): Command<PlanAddRequest> {
+  return createRecordAddCommand(navigatorPlanAddService, serviceEnv);
+}

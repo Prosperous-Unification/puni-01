@@ -1,20 +1,12 @@
+import type { Command } from '@puni-monorepo/shared-command';
 import {
   createRecordAddCommand,
-  type RecordAddLeaf,
+  type RecordAddService,
   recordAddParser,
 } from '@puni-monorepo/shared-records';
-
-/**
- * `run log`: an `assessment` record, because a run's outcome is a measured result; its body by
- * default empty Command, Outcome and Evidence sections.
- */
-const runLog: RecordAddLeaf<'run log'> = {
-  request: 'run log',
-  kind: 'assessment',
-  sections: ['Command', 'Outcome', 'Evidence'],
-  noun: 'run',
-  summarises: 'What the run measured',
-};
+import type { Env } from '@puni-monorepo/shared-service';
+import { runLog } from './run-log';
+import type { RunLogRequest } from './contract';
 
 /** `log`: one run to record, with the options of `recordAddParser`. */
 export const runLogParser = recordAddParser(runLog);
@@ -23,4 +15,12 @@ export const runLogParser = recordAddParser(runLog);
  * The `run log` command: files the run in `bur/assessments/` of the records repository as
  * `createRecordAddCommand` of `@puni-monorepo/shared-records` says, every outcome and exit code included.
  */
-export const createRunLogCommand = createRecordAddCommand(runLog);
+export function createRunLogCommand({
+  dashRunLogService,
+  serviceEnv,
+}: {
+  readonly dashRunLogService: RecordAddService;
+  readonly serviceEnv: Env;
+}): Command<RunLogRequest> {
+  return createRecordAddCommand(dashRunLogService, serviceEnv);
+}

@@ -1,3 +1,4 @@
+import type { Service } from '@puni-monorepo/shared-service';
 import type { ReviewCriterion } from './review-record';
 import type {
   CheckoutFiles,
@@ -83,6 +84,24 @@ export interface RecordAddRequest<Kind extends string> {
   readonly supersedes?: string | undefined;
 }
 
+/**
+ * One `<group> add` leaf: the request `kind` its parser yields, the {@link RecordShape} it files,
+ * and the words its help is made of.
+ */
+export interface RecordAddLeaf<Kind extends string> extends RecordShape {
+  readonly request: Kind;
+  /** What the record is called in help: `plan` gives "The plan's title". */
+  readonly noun: string;
+  /** What the summary says, completing "<what>, on one line, at most 30 words.". */
+  readonly summarises: string;
+}
+
+/** A `<group> add` call's input: the options of its request, without the `kind` a parser adds. */
+export type RecordAddInput = Omit<RecordAddRequest<string>, 'kind'>;
+
+/** The service of one `<group> add` leaf: it files the record its input describes. */
+export type RecordAddService = Service<RecordAddInput, RecordFilingOutcome>;
+
 /** What a new record is, apart from what the command line gives it. */
 export interface RecordShape {
   readonly kind: RecordKind;
@@ -106,6 +125,12 @@ export interface RecordFiling {
    * `cwd`.
    */
   file(cwd: string, shape: RecordShape, request: RecordAddRequest<string>): RecordFilingOutcome;
+  /**
+   * The {@link RecordAddService} of `leaf`, named `name`, its command path: it files the record
+   * its input describes from the call's workspace root, where a relative body file is read from
+   * too, and answers with the filing's outcome.
+   */
+  service(leaf: RecordAddLeaf<string>, name: string): RecordAddService;
 }
 
 /** What the records module needs from its host. */
