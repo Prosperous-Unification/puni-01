@@ -140,8 +140,35 @@ export interface WorkflowEngine {
     definition: WorkflowDefinition<Sdk>,
     puni: Sdk,
     env: Env,
-    submission: { readonly state: string; readonly task: string; readonly reply: unknown },
+    submission: WorkflowSubmission,
   ): Promise<WorkflowAnswer>;
+  /** The name of the workflow whose run the state at `state` holds. */
+  workflowOf(env: Env, state: string): string;
+}
+
+/** An agent's reply to one task of a run. */
+export interface WorkflowSubmission {
+  readonly state: string;
+  readonly task: string;
+  readonly reply: unknown;
+}
+
+/**
+ * A workflow bound to the engine and the SDK it runs over: its name, description and inputs, and
+ * the three steps of a run without the definition or the SDK to pass.
+ */
+export interface CatalogedWorkflow {
+  readonly name: string;
+  readonly description: string;
+  readonly inputs: Readonly<Record<string, WorkflowInput>>;
+  start(start: WorkflowStart): Promise<WorkflowAnswer>;
+  next(env: Env, state: string): Promise<WorkflowAnswer>;
+  submit(env: Env, submission: WorkflowSubmission): Promise<WorkflowAnswer>;
+}
+
+/** The workflows a host can run, in the order it lists them. */
+export interface WorkflowCatalog {
+  list(): readonly CatalogedWorkflow[];
 }
 
 /** What the workflow module needs from its host. */

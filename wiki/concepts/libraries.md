@@ -8,7 +8,7 @@ read-when: deciding which library new code belongs in, or what one library may i
 
 Every project is an Nx project whose `scope:<name>` tag is its lint boundary and, unless
 `metadata.index` says otherwise, its partition of the map `bun run puni burokrat wiki map`
-prints. Four shapes:
+prints. Five shapes:
 
 - **app**: `apps/puni/cli` (`scope:app`). It only wires: it parses the command line, composes the
   graph and dispatches to commands, so it holds only the files
@@ -22,6 +22,10 @@ prints. Four shapes:
   `type:group`); the roles are navigator, dash and burokrat. Every planned group has its library;
   one with no leaves yet holds only `group.ts`, whose parser accepts the bare group as a help
   request, and `index.ts`.
+- **workflow**: `libs/puni/workflow/<group>` (`scope:workflow`, `type:group`): what runs across the
+  roles, beside them on the command line as `puni workflow`. It is shaped as a group and imports only
+  shared libraries; a workflow reaches the groups' work only through the `puni.*` SDK the app gives
+  it.
 
 A library imports another only through its `@puni-monorepo/*` alias in `tsconfig.base.json`. Groups and
 shared libraries import only shared libraries, never the adapters; the testing library is

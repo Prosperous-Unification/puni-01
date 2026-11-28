@@ -99,6 +99,7 @@ describe('runPuni', () => {
     'burokrat assess',
     'burokrat review',
     'burokrat skills',
+    'workflow',
   ])('a bare %s prints its help and exits 0', async (line) => {
     const path = line.split(' ');
     expect(await runIn('.', path)).toEqual({
@@ -210,6 +211,10 @@ describe('runProcess', () => {
         dashResourcesListCommand: () => ({ run: () => 0 }),
         dashResourcesExecCommand: () => ({ run: () => 0 }),
         dashResourcesRemoveCommand: () => ({ run: () => 0 }),
+        workflowListCommand: () => ({ run: () => 0 }),
+        workflowRunCommand: () => ({ run: () => 0 }),
+        workflowNextCommand: () => ({ run: () => 0 }),
+        workflowSubmitCommand: () => ({ run: () => 0 }),
       })
       .buildContainer();
     const argv = process.argv;

@@ -70,6 +70,16 @@ const exportedKeys = [
   'serviceSecrets',
   'sourceReaders',
   'typescriptSourceReaders',
+  'workflowCatalog',
+  'workflowEngine',
+  'workflowListCommand',
+  'workflowListService',
+  'workflowNextCommand',
+  'workflowNextService',
+  'workflowRunCommand',
+  'workflowRunService',
+  'workflowSubmitCommand',
+  'workflowSubmitService',
   'workingTreeDigest',
 ] as const;
 

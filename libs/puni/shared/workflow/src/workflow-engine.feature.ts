@@ -180,6 +180,8 @@ export function createWorkflowEngine({
   }
 
   return {
+    workflowOf: (env, statePath) =>
+      workflowStates.read(resolve(env.workspace.root, statePath)).workflow,
     async start(definition, puni, { inputs, env, state: statePath }) {
       prepareGraph(definition);
       judgeInputs(definition, inputs);

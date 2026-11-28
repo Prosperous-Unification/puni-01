@@ -178,12 +178,12 @@ describe('readInvocation', () => {
   });
 
   test.each(['--help', 'help', ''])(
-    'root help `puni %s` lists exactly the three groups',
+    'root help `puni %s` lists exactly the three role groups and workflow',
     (line) => {
       const groups = readListedNames(readPrinted(line.split(' ').filter(Boolean))).filter(
         (name) => !['help', 'completion', '--help', '--version'].includes(name),
       );
-      expect(groups).toEqual(['navigator', 'dash', 'burokrat']);
+      expect(groups).toEqual(['navigator', 'dash', 'burokrat', 'workflow']);
     },
   );
 
@@ -192,6 +192,9 @@ describe('readInvocation', () => {
     expect(help).toMatch(/^ {2}navigator +Plan: decide what to do\.$/mu);
     expect(help).toMatch(/^ {2}dash +Execute and operate: do it\.$/mu);
     expect(help).toMatch(/^ {2}burokrat +Judge: decide whether it was done right\.$/mu);
+    expect(help).toMatch(
+      /^ {2}workflow +Run workflows: tasks across the roles, paused for agents\.$/mu,
+    );
   });
 
   test('--version prints the package version', () => {
@@ -344,6 +347,14 @@ describe('listCommands', () => {
         brief: 'Say what the agent work of a period cost per accepted outcome.',
       },
       { path: 'puni burokrat assess templates', brief: 'List versioned assessment criteria maps.' },
+      {
+        path: 'puni workflow',
+        brief: 'Run workflows: tasks across the roles, paused for agents.',
+      },
+      { path: 'puni workflow list', brief: 'List the workflows this puni can run.' },
+      { path: 'puni workflow run', brief: 'Start a run of a workflow.' },
+      { path: 'puni workflow next', brief: 'Continue a run as far as it can go.' },
+      { path: 'puni workflow submit', brief: 'Give an agent task of a run its reply.' },
     ]);
   });
 });

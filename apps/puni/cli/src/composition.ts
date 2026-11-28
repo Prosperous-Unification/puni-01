@@ -25,6 +25,8 @@ import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import { type Env, envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';
+import { type WorkflowCatalog, workflowModule } from '@puni-monorepo/shared-workflow';
+import { workflowRunModule } from '@puni-monorepo/workflow-run';
 import { DiBag } from 'di-bag';
 import { puniProgram } from './root-parser';
 
@@ -39,7 +41,14 @@ import { puniProgram } from './root-parser';
  */
 export const puniGraph = DiBag.createBuilder()
   .withInstalledModules([nodeHostModule])
-  .withInstalledModules([checkoutModule, recordsModule, nxModule, typescriptModule, serviceModule])
+  .withInstalledModules([
+    checkoutModule,
+    recordsModule,
+    nxModule,
+    typescriptModule,
+    serviceModule,
+    workflowModule,
+  ])
   .withInstalledModules([
     navigatorPlanModule,
     navigatorResearchModule,
@@ -53,6 +62,7 @@ export const puniGraph = DiBag.createBuilder()
     burokratAssessModule,
     burokratReviewModule,
     burokratSkillsModule,
+    workflowRunModule,
   ])
   .withServices({
     commandCatalog: (): CommandCatalog => ({ list: () => listCommands(puniProgram) }),
@@ -70,6 +80,7 @@ export const puniGraph = DiBag.createBuilder()
       provider: envOutsideCall,
       lifetime: 'scoped:one-per-container',
     }),
+    workflowCatalog: (): WorkflowCatalog => ({ list: () => [] }),
   });
 
 /** A fresh container of {@link puniGraph}; its owner closes it. */
