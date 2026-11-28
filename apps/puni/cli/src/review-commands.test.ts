@@ -271,3 +271,93 @@ test('a supplied run cap or working tree setting must have its declared type', a
     'error: workingTree must be true or false\n',
   );
 });
+
+test('the findings workflow runs the same review through puni workflow, to a filed record', async () => {
+  const run = join(dirname(root), 'findings-run.json');
+  const reply = async (value: unknown) => {
+    const answered = await puni.run(
+      [
+        'workflow',
+        'submit',
+        '--state',
+        run,
+        '--task',
+        'review',
+        '--result',
+        input('reply.json', value),
+      ],
+      root,
+    );
+    return { ...answered, answer: JSON.parse(answered.stdout) as Record<string, unknown> };
+  };
+  const higher = {
+    ...candidate,
+    title: 'Name the failed command',
+    improvement: 'Print the failed subcommand.',
+  };
+
+  const started = await puni.run(
+    [
+      'workflow',
+      'run',
+      'findings',
+      '--state',
+      run,
+      '--input',
+      `request=${input('request.json', adHoc)}`,
+      '--input',
+      `journal=${state}`,
+      '--input',
+      'title=Diagnostic review',
+      '--input',
+      'topics=review',
+      '--input',
+      'summary=Check diagnostics.',
+    ],
+    root,
+  );
+  expect([started.code, started.stderr]).toEqual([0, '']);
+  expect(JSON.parse(started.stdout)).toMatchObject({
+    status: 'needs_agent',
+    tasks: [{ task: 'review', input: { kind: 'discover', run: 1, ...adHoc } }],
+  });
+  expect(
+    (JSON.parse(started.stdout) as { tasks: { instructions: string }[] }).tasks[0]?.instructions,
+  ).toStartWith('# Findings review step');
+  expect((await reply({ kind: 'discover', run: 1, candidates: [candidate] })).answer).toMatchObject(
+    {
+      tasks: [{ input: { kind: 'compare' } }],
+    },
+  );
+  await reply({ kind: 'compare', run: 1, duplicates: [] });
+  await reply({
+    kind: 'discover',
+    run: 2,
+    candidates: [{ ...candidate, title: 'Timeout messages lack context' }, higher],
+  });
+  await reply({ kind: 'compare', run: 2, duplicates: [{ candidate: 1, of: 'f-1' }] });
+  await reply({ kind: 'discover', run: 3, candidates: [higher] });
+  await reply({ kind: 'compare', run: 3, duplicates: [{ candidate: 1, of: 'f-2' }] });
+  const refused = await reply({
+    kind: 'score',
+    scores: [{ id: 'f-1', impact: 2, rationale: 'Improves infrequent timeouts.' }],
+  });
+  expect(refused.code).toBe(1);
+  expect(refused.answer).toMatchObject({ status: 'needs_agent', refused: { task: 'review' } });
+  const done = await reply({
+    kind: 'score',
+    scores: [
+      { id: 'f-1', impact: 2, rationale: 'Improves infrequent timeouts.' },
+      { id: 'f-2', impact: 9, rationale: 'Makes common failures actionable.' },
+    ],
+  });
+
+  expect([done.code, done.stderr]).toEqual([0, '']);
+  expect(done.answer).toMatchObject({
+    status: 'done',
+    outputs: {
+      file: { path: expect.stringMatching(/^bur\/findings\//u) as unknown },
+      check: { summary: expect.stringMatching(/^system-records, /u) as unknown },
+    },
+  });
+});

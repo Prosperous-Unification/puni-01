@@ -80,7 +80,10 @@ export function createReviewWorkflow({
     },
     submit(cwd, request) {
       const { input, progress, pool, path, index } = reopen(cwd, request.state);
-      const response = reviewJournal.readInput(resolve(cwd, request.responseFile));
+      const response =
+        'response' in request
+          ? request.response
+          : reviewJournal.readInput(resolve(cwd, request.responseFile));
       const next = advanceReview(input, progress, pool, response);
       reviewJournal.append(path, index, response);
       return next.progress.task;
@@ -156,7 +159,7 @@ export function createReviewServices({
       answer(() => reviewWorkflow.next(root, { kind: 'burokrat review next', ...input })),
     ),
     'burokrat review submit': serviceOf('burokrat review submit', (root, input) =>
-      answer(() => reviewWorkflow.submit(root, { kind: 'burokrat review submit', ...input })),
+      answer(() => reviewWorkflow.submit(root, input)),
     ),
     'burokrat review file': serviceOf('burokrat review file', (root, input) =>
       answer(() => reviewWorkflow.file(root, { kind: 'burokrat review file', ...input })),

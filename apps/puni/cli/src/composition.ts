@@ -30,7 +30,7 @@ import {
   type Services,
   serviceModule,
 } from '@puni-monorepo/shared-service';
-import { initRepo } from '@puni-monorepo/workflow-builtins';
+import { findings, initRepo } from '@puni-monorepo/workflow-builtins';
 import {
   catalogWorkflow,
   type WorkflowCatalog,
@@ -178,7 +178,10 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
   if (catalog === undefined) {
     const engine = container.resolve('workflowEngine');
     const puni = createPuniSdk(puniHostOf(container));
-    const workflows = [catalogWorkflow(engine, initRepo, puni)];
+    const workflows = [
+      catalogWorkflow(engine, initRepo, puni),
+      catalogWorkflow(engine, findings, puni),
+    ];
     catalog = { list: () => workflows };
     catalogs.set(container, catalog);
   }
