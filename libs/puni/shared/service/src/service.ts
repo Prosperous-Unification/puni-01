@@ -115,6 +115,23 @@ export function serviceOf<Input, Output>(
 ): Service<Input, Output> {
   return {
     name,
-    run: ({ input, env }) => Promise.resolve({ output: work(env.workspace.root, input) }),
+    run: ({ input, env }) =>
+      Promise.resolve().then(() => ({ output: work(env.workspace.root, input) })),
   };
 }
+
+/**
+ * A leaf's three types: the request its parser yields, whose `kind` is its command path, the
+ * input of its service, and that service's output. A group declares one entry per leaf, keyed
+ * by the path, and every table of the group is typed from it.
+ */
+export interface LeafTypes {
+  readonly request: { readonly kind: string };
+  readonly input: unknown;
+  readonly output: unknown;
+}
+
+/** The services of a group's leaves, by command path, each typed from its {@link LeafTypes}. */
+export type Services<Leaves extends { readonly [Path in keyof Leaves]: LeafTypes }> = {
+  readonly [Path in keyof Leaves]: Service<Leaves[Path]['input'], Leaves[Path]['output']>;
+};

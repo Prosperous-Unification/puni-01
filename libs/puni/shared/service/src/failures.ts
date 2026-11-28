@@ -23,3 +23,31 @@ export const SecretProviderUnknown = defineException({
   message: ({ name, provider, installed }: { name: string; provider: string; installed: string }) =>
     `the secret ${name} names the provider ${provider}, which this host does not install; installed: ${installed}`,
 });
+
+/**
+ * A call refused for what it asked: an option, name or state the repository does not take. The
+ * CLI prints its reason as one `error: ` line and exits 2.
+ */
+export const CallRefused = defineException({
+  tag: 'puni/shared-service/CallRefused',
+  message: ({ reason }: { readonly reason: string }) => reason,
+});
+
+/**
+ * A call that could not do what it asked because an input is defective or unreadable: a
+ * repository, a file, a tool. The CLI prints its reason as one `error: ` line and exits 1.
+ */
+export const CallDefective = defineException({
+  tag: 'puni/shared-service/CallDefective',
+  message: ({ reason }: { readonly reason: string }) => reason,
+});
+
+/** Throws {@link CallRefused} with `reason`, keeping `cause` when there is one. */
+export function refuseCall(reason: string, cause?: unknown): never {
+  throw new CallRefused({ details: { reason }, cause });
+}
+
+/** Throws {@link CallDefective} with `reason`, keeping `cause` when there is one. */
+export function defectCall(reason: string, cause?: unknown): never {
+  throw new CallDefective({ details: { reason }, cause });
+}

@@ -1,7 +1,8 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { initParser } from './repo-init.command';
-import { upgradeParser } from './repo-upgrade.command';
+import type { RepoCommands } from './contract';
+import { initParser, repoInitCommand } from './repo-init.command';
+import { repoUpgradeCommand, upgradeParser } from './repo-upgrade.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['repo'] };
 
@@ -22,3 +23,9 @@ export const repoParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the repo group, by command path. */
+export const repoCommands: RepoCommands = {
+  'burokrat repo init': repoInitCommand,
+  'burokrat repo upgrade': repoUpgradeCommand,
+};

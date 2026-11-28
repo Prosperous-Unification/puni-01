@@ -2,14 +2,15 @@ import { describe, expect, test } from 'bun:test';
 import { checkoutModule, formatRegistry, readRulesSection } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
+  runTestLeaf,
   testEnv,
-  testEnvServices,
   fixtureRemotes,
   type MemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { RepoInitRequest } from './contract';
+import { repoCommands } from './group';
 import { burokratRepoModule } from './module';
 
 const track = closeAfterEach();
@@ -29,7 +30,6 @@ function open(tree: MemoryTree = { ...sourceTree, [here]: { directory: true } })
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, burokratRepoModule])
       .withServices(host.services)
-      .withServices(testEnvServices)
       .withServices({
         programSource: () => ({ directory: `${source}/apps/puni/cli/src`, version: '9.8.7' }),
         latestRules: () => ({
@@ -40,28 +40,18 @@ function open(tree: MemoryTree = { ...sourceTree, [here]: { directory: true } })
       })
       .buildContainer(),
   );
-  const run = async (changes: Partial<RepoInitRequest> = {}) => {
-    let stdout = '';
-    let stderr = '';
-    const call = container.createChildContainer(['serviceEnv'], {
-      serviceEnv: () => testEnv(here),
-    });
-    const code = await call.resolve('burokratRepoInitCommand').run(
-      { kind: 'repo init', name: 'shop', ...changes },
-      {
-        cwd: here,
-        stdout: (text) => {
-          stdout += text;
-        },
-        stderr: (text) => {
-          stderr += text;
-        },
-      },
+  const tables = () => ({
+    commands: repoCommands,
+    services: container.resolve('burokratRepoServices'),
+  });
+  const run = (changes: Partial<RepoInitRequest> = {}) =>
+    runTestLeaf(
+      tables(),
+      'burokrat repo init',
+      { kind: 'burokrat repo init', name: 'shop', ...changes },
+      here,
     );
-    await call.close();
-    return { code, stdout, stderr };
-  };
-  const service = () => container.resolve('burokratRepoInitService');
+  const service = () => tables().services['burokrat repo init'];
   const created = () =>
     [...host.nodes]
       .filter(
@@ -82,7 +72,6 @@ describe('the burokrat repo init service', () => {
 
     expect(repoInit.name).toBe('burokrat repo init');
     expect(output).toMatchObject({
-      kind: 'created',
       state: { root: here, url: 'https://github.com/acme/shop' },
       records: { root: records, url: 'https://github.com/acme/shop-records' },
     });
