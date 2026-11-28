@@ -1,10 +1,10 @@
-import type { Env, Service } from '@puni-monorepo/shared-service';
-import type { Command } from '@puni-monorepo/shared-command';
+import type { Services } from '@puni-monorepo/shared-service';
+import type { Commands } from '@puni-monorepo/shared-command';
 import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 
 /** A parsed `resources create` request: the new resource's name and the commit it starts at. */
 export interface CreateRequest {
-  readonly kind: 'resources create';
+  readonly kind: 'dash resources create';
   readonly name: string;
   /** A commit, branch or other ref of the system-state repository. */
   readonly from: string;
@@ -12,19 +12,19 @@ export interface CreateRequest {
 
 /** A parsed `resources list` request. */
 export interface ListRequest {
-  readonly kind: 'resources list';
+  readonly kind: 'dash resources list';
 }
 
 /** A parsed `resources exec` request: the resource, and the command to run in it. */
 export interface ExecRequest {
-  readonly kind: 'resources exec';
+  readonly kind: 'dash resources exec';
   readonly name: string;
   readonly command: readonly string[];
 }
 
 /** A parsed `resources remove` request; `force` discards changes and unmerged commits. */
 export interface RemoveRequest {
-  readonly kind: 'resources remove';
+  readonly kind: 'dash resources remove';
   readonly name: string;
   readonly force: boolean;
 }
@@ -130,26 +130,37 @@ export type ExecInput = Omit<ExecRequest, 'kind'>;
 /** A `resources remove` call's input: the resource, and whether to discard what would be lost. */
 export type RemoveInput = Omit<RemoveRequest, 'kind'>;
 
-/** The services of the resources leaves, as the SDK calls them. */
-export interface ResourcesServices {
-  readonly dashResourcesCreateService: Service<CreateInput, ResourcesOutcome<ResourceWorktree>>;
-  readonly dashResourcesListService: Service<
-    ListInput,
-    ResourcesOutcome<readonly ResourceWorktree[]>
-  >;
-  readonly dashResourcesExecService: Service<ExecInput, ResourcesOutcome<ResourceRunOutcome>>;
-  readonly dashResourcesRemoveService: Service<RemoveInput, ResourcesOutcome<ResourceWorktree>>;
+/** How a command run in a resource ended once it started: its exit code. */
+export type ResourceRunExited = Extract<ResourceRunOutcome, { readonly kind: 'exited' }>;
+
+/** The leaves of the resources group, by command path. */
+export interface ResourcesLeaves {
+  readonly 'dash resources create': {
+    readonly request: CreateRequest;
+    readonly input: CreateInput;
+    readonly output: ResourceWorktree;
+  };
+  readonly 'dash resources list': {
+    readonly request: ListRequest;
+    readonly input: ListInput;
+    readonly output: readonly ResourceWorktree[];
+  };
+  readonly 'dash resources exec': {
+    readonly request: ExecRequest;
+    readonly input: ExecInput;
+    readonly output: ResourceRunExited;
+  };
+  readonly 'dash resources remove': {
+    readonly request: RemoveRequest;
+    readonly input: RemoveInput;
+    readonly output: ResourceWorktree;
+  };
 }
 
-/** What a resources command needs beside its service: the call's env. */
-export interface ResourcesCallRequirements {
-  readonly serviceEnv: Env;
-}
+/** The commands of the resources group, as the command line runs them. */
+export type ResourcesCommands = Commands<ResourcesLeaves>;
 
-/** What the resources module exports. */
-export interface ResourcesExports extends ResourcesServices {
-  readonly dashResourcesCreateCommand: Command<CreateRequest>;
-  readonly dashResourcesListCommand: Command<ListRequest>;
-  readonly dashResourcesExecCommand: Command<ExecRequest>;
-  readonly dashResourcesRemoveCommand: Command<RemoveRequest>;
+/** What the resources module exports: the services of its leaves, by command path. */
+export interface ResourcesExports {
+  readonly dashResourcesServices: Services<ResourcesLeaves>;
 }

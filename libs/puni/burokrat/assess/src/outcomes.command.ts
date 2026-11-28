@@ -1,18 +1,12 @@
 import { constant, message, multiple, object, option, optional, string } from '@optique/core';
-import type { Command } from '@puni-monorepo/shared-command';
-import type {
-  AssessCallRequirements,
-  AssessExports,
-  OutcomeBreakdown,
-  OutcomesRequest,
-} from './contract';
+import type { AssessCommands, OutcomeBreakdown } from './contract';
 
 /**
  * `outcomes --since INSTANT --until INSTANT [--rate-card PATH] [--claude-projects DIR]...
  * [--codex-sessions DIR]... [--json]`: the period to assess and where its inputs are.
  */
 export const outcomesParser = object({
-  kind: constant('assess outcomes'),
+  kind: constant('burokrat assess outcomes'),
   since: option('--since', string({ metavar: 'INSTANT' }), {
     description: message`The start of the period, included, in UTC, such as 2026-11-22T00:00:00Z.`,
   }),
@@ -74,37 +68,18 @@ function formatSummary(breakdown: OutcomeBreakdown): string {
  * The `assess outcomes` command: prints the summary of what the agent work of the period cost per
  * accepted outcome (the outcomes, the priced cost, the cost per outcome, the attributed cost and
  * its share, the remainder by reason, the unpriced rows and the unreadable lines skipped), or
- * with `json` the whole breakdown as JSON, and returns 0. A period that is none prints one
- * `error:` line and returns 2; an input that cannot be read or is malformed, the repository
- * included, prints one `error:` line and returns 1.
+ * with `json` the whole breakdown as JSON, and returns 0.
  */
-export function createOutcomesCommand({
-  burokratAssessOutcomesService,
-  serviceEnv,
-}: AssessCallRequirements &
-  Pick<AssessExports, 'burokratAssessOutcomesService'>): Command<OutcomesRequest> {
-  return {
-    async run(request, io) {
-      const { since, until, rateCard, claudeProjects, codexSessions } = request;
-      const { output: outcome } = await burokratAssessOutcomesService.run({
-        input: { since, until, rateCard, claudeProjects, codexSessions },
-        env: serviceEnv,
-      });
-      switch (outcome.kind) {
-        case 'assessed':
-          io.stdout(
-            request.json
-              ? `${JSON.stringify(outcome.breakdown, null, 2)}\n`
-              : formatSummary(outcome.breakdown),
-          );
-          return 0;
-        case 'refused':
-          io.stderr(`error: ${outcome.reason}\n`);
-          return 2;
-        case 'failed':
-          io.stderr(`error: ${outcome.reason}\n`);
-          return 1;
-      }
-    },
-  };
-}
+export const outcomesCommand: AssessCommands['burokrat assess outcomes'] = {
+  input: ({ since, until, rateCard, claudeProjects, codexSessions }) => ({
+    since,
+    until,
+    rateCard,
+    claudeProjects,
+    codexSessions,
+  }),
+  print(breakdown, io, request) {
+    io.stdout(request.json ? `${JSON.stringify(breakdown, null, 2)}\n` : formatSummary(breakdown));
+    return 0;
+  },
+};

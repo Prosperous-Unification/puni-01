@@ -1,9 +1,10 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { createParser } from './create.command';
-import { execParser } from './exec.command';
-import { listParser } from './list.command';
-import { removeParser } from './remove.command';
+import type { ResourcesCommands } from './contract';
+import { createCommand, createParser } from './create.command';
+import { execCommand, execParser } from './exec.command';
+import { listCommand, listParser } from './list.command';
+import { removeCommand, removeParser } from './remove.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['resources'] };
 
@@ -30,3 +31,11 @@ export const resourcesParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the resources group, by command path. */
+export const resourcesCommands: ResourcesCommands = {
+  'dash resources create': createCommand,
+  'dash resources list': listCommand,
+  'dash resources exec': execCommand,
+  'dash resources remove': removeCommand,
+};

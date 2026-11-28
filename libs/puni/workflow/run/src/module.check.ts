@@ -14,9 +14,5 @@ DiBag.createBuilder()
       provider: () => requirements.workflowCatalog,
       lifetime: 'scoped:one-per-container',
     }),
-    serviceEnv: DiBag.providerWithLifetime({
-      provider: () => requirements.serviceEnv,
-      lifetime: 'scoped:one-per-container',
-    }),
   })
   .verifyGraphAtCompileTime() satisfies void;

@@ -1,3 +1,3 @@
-export type { AssessExports } from './contract';
-export { assessParser } from './group';
+export type { AssessExports, AssessLeaves } from './contract';
+export { assessCommands, assessParser } from './group';
 export { burokratAssessModule } from './module';

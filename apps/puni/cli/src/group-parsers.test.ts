@@ -17,7 +17,7 @@ describe('burokratParser', () => {
   test('wiki map takes an empty argument, for the command to refuse by name', () => {
     expect(parse(burokratParser, ['wiki', 'map', ''])).toEqual({
       success: true,
-      value: { kind: 'wiki map', partition: '' },
+      value: { kind: 'burokrat wiki map', partition: '' },
     });
   });
 
@@ -32,28 +32,28 @@ describe('burokratParser', () => {
   );
 
   test.each([
-    ['wiki map', { kind: 'wiki map', partition: undefined }],
-    ['wiki map dash/ops', { kind: 'wiki map', partition: 'dash/ops' }],
-    ['skills install --platform claude', { kind: 'skills install', platform: 'claude' }],
+    ['wiki map', { kind: 'burokrat wiki map', partition: undefined }],
+    ['wiki map dash/ops', { kind: 'burokrat wiki map', partition: 'dash/ops' }],
+    ['skills install --platform claude', { kind: 'burokrat skills install', platform: 'claude' }],
     [
       'review start --request r.json --state s.json',
-      { kind: 'review start', request: 'r.json', state: 's.json' },
+      { kind: 'burokrat review start', request: 'r.json', state: 's.json' },
     ],
-    ['review next --state s.json', { kind: 'review next', state: 's.json' }],
+    ['review next --state s.json', { kind: 'burokrat review next', state: 's.json' }],
     [
       'review submit --state s.json --result r.json',
-      { kind: 'review submit', state: 's.json', responseFile: 'r.json' },
+      { kind: 'burokrat review submit', state: 's.json', responseFile: 'r.json' },
     ],
     [
       'review file --state s.json --title T --topics a --summary S',
-      { kind: 'review file', state: 's.json', title: 'T', topics: 'a', summary: 'S' },
+      { kind: 'burokrat review file', state: 's.json', title: 'T', topics: 'a', summary: 'S' },
     ],
-    ['assess templates --json', { kind: 'assess templates', json: true }],
+    ['assess templates --json', { kind: 'burokrat assess templates', json: true }],
 
     [
       'check',
       {
-        kind: 'check',
+        kind: 'burokrat check',
         repo: undefined,
         project: undefined,
         crossProjectLinks: false,
@@ -65,7 +65,7 @@ describe('burokratParser', () => {
     [
       'check --project puni-dash',
       {
-        kind: 'check',
+        kind: 'burokrat check',
         repo: undefined,
         project: 'puni-dash',
         crossProjectLinks: false,
@@ -77,7 +77,7 @@ describe('burokratParser', () => {
     [
       'check --repo system-records',
       {
-        kind: 'check',
+        kind: 'burokrat check',
         repo: 'system-records',
         project: undefined,
         crossProjectLinks: false,
@@ -89,7 +89,7 @@ describe('burokratParser', () => {
     [
       'check --commits main..HEAD',
       {
-        kind: 'check',
+        kind: 'burokrat check',
         repo: undefined,
         project: undefined,
         crossProjectLinks: false,
@@ -98,13 +98,16 @@ describe('burokratParser', () => {
         merged: false,
       },
     ],
-    ['repo init --name shop', { kind: 'repo init', name: 'shop', owner: undefined }],
-    ['repo init --owner acme --name shop', { kind: 'repo init', name: 'shop', owner: 'acme' }],
-    ['repo upgrade', { kind: 'repo upgrade' }],
+    ['repo init --name shop', { kind: 'burokrat repo init', name: 'shop', owner: undefined }],
+    [
+      'repo init --owner acme --name shop',
+      { kind: 'burokrat repo init', name: 'shop', owner: 'acme' },
+    ],
+    ['repo upgrade', { kind: 'burokrat repo upgrade' }],
     [
       'adr add --title T --topics a,b --summary S',
       {
-        kind: 'adr add',
+        kind: 'burokrat adr add',
         title: 'T',
         topics: 'a,b',
         summary: 'S',
@@ -115,7 +118,7 @@ describe('burokratParser', () => {
     [
       'adr add --summary S --body-file b.md --topics a --title T',
       {
-        kind: 'adr add',
+        kind: 'burokrat adr add',
         title: 'T',
         topics: 'a',
         summary: 'S',
@@ -126,7 +129,7 @@ describe('burokratParser', () => {
     [
       'assess outcomes --since 2026-11-22T00:00:00Z --until 2026-11-24T00:00:00Z --json',
       {
-        kind: 'assess outcomes',
+        kind: 'burokrat assess outcomes',
         since: '2026-11-22T00:00:00Z',
         until: '2026-11-24T00:00:00Z',
         rateCard: undefined,
@@ -181,7 +184,7 @@ describe('navigatorParser', () => {
     [
       'plan add --title T --topics a,b --summary S',
       {
-        kind: 'plan add',
+        kind: 'navigator plan add',
         title: 'T',
         topics: 'a,b',
         summary: 'S',
@@ -192,7 +195,7 @@ describe('navigatorParser', () => {
     [
       'plan add --summary S --body-file b.md --topics a --title T',
       {
-        kind: 'plan add',
+        kind: 'navigator plan add',
         title: 'T',
         topics: 'a',
         summary: 'S',
@@ -203,7 +206,7 @@ describe('navigatorParser', () => {
     [
       'plan add --title T --topics a --summary S --supersedes nav/plans/x.md',
       {
-        kind: 'plan add',
+        kind: 'navigator plan add',
         title: 'T',
         topics: 'a',
         summary: 'S',
@@ -214,7 +217,7 @@ describe('navigatorParser', () => {
     [
       'research add --title T --topics a --summary S --body-file b.md',
       {
-        kind: 'research add',
+        kind: 'navigator research add',
         title: 'T',
         topics: 'a',
         summary: 'S',
@@ -251,23 +254,23 @@ describe('dashParser', () => {
     ...(
       ['run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'] as const
     ).map((group) => [group, { kind: 'help', path: [group] }] as const),
-    ['ops ssh n1', { kind: 'ops ssh', node: 'n1', command: [] }],
-    ['ops ssh n1 -- hostname', { kind: 'ops ssh', node: 'n1', command: ['hostname'] }],
+    ['ops ssh n1', { kind: 'dash ops ssh', node: 'n1', command: [] }],
+    ['ops ssh n1 -- hostname', { kind: 'dash ops ssh', node: 'n1', command: ['hostname'] }],
     [
       'ops ssh n1 sh -c true -- x',
-      { kind: 'ops ssh', node: 'n1', command: ['sh', '-c', 'true', '--', 'x'] },
+      { kind: 'dash ops ssh', node: 'n1', command: ['sh', '-c', 'true', '--', 'x'] },
     ],
-    ['ops ssh n1 -- -v --help', { kind: 'ops ssh', node: 'n1', command: ['-v', '--help'] }],
+    ['ops ssh n1 -- -v --help', { kind: 'dash ops ssh', node: 'n1', command: ['-v', '--help'] }],
     [
       'ops k3s get pods -n kube-system -o wide',
-      { kind: 'ops k3s', args: ['get', 'pods', '-n', 'kube-system', '-o', 'wide'] },
+      { kind: 'dash ops k3s', args: ['get', 'pods', '-n', 'kube-system', '-o', 'wide'] },
     ],
-    ['ops k3s get --help', { kind: 'ops k3s', args: ['get', '--help'] }],
-    ['ops k3s -- -n x get', { kind: 'ops k3s', args: ['-n', 'x', 'get'] }],
+    ['ops k3s get --help', { kind: 'dash ops k3s', args: ['get', '--help'] }],
+    ['ops k3s -- -n x get', { kind: 'dash ops k3s', args: ['-n', 'x', 'get'] }],
     [
       'run log --title T --topics a,b --summary S',
       {
-        kind: 'run log',
+        kind: 'dash run log',
         title: 'T',
         topics: 'a,b',
         summary: 'S',
@@ -275,15 +278,18 @@ describe('dashParser', () => {
         supersedes: undefined,
       },
     ],
-    ['resources create --name p', { kind: 'resources create', name: 'p', from: 'HEAD' }],
-    ['resources create --from v1 --name p', { kind: 'resources create', name: 'p', from: 'v1' }],
-    ['resources list', { kind: 'resources list' }],
+    ['resources create --name p', { kind: 'dash resources create', name: 'p', from: 'HEAD' }],
+    [
+      'resources create --from v1 --name p',
+      { kind: 'dash resources create', name: 'p', from: 'v1' },
+    ],
+    ['resources list', { kind: 'dash resources list' }],
     [
       'resources exec p -- git status --short',
-      { kind: 'resources exec', name: 'p', command: ['git', 'status', '--short'] },
+      { kind: 'dash resources exec', name: 'p', command: ['git', 'status', '--short'] },
     ],
-    ['resources remove p', { kind: 'resources remove', name: 'p', force: false }],
-    ['resources remove p --force', { kind: 'resources remove', name: 'p', force: true }],
+    ['resources remove p', { kind: 'dash resources remove', name: 'p', force: false }],
+    ['resources remove p --force', { kind: 'dash resources remove', name: 'p', force: true }],
   ] as const)('%j parses to %j', (line, value) => {
     expect(parse(dashParser, line.split(' ').filter(Boolean))).toEqual({ success: true, value });
   });

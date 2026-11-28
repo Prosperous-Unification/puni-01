@@ -1,5 +1,5 @@
-import type { Command } from '@puni-monorepo/shared-command';
-import type { Env, Service } from '@puni-monorepo/shared-service';
+import type { Commands } from '@puni-monorepo/shared-command';
+import type { Services } from '@puni-monorepo/shared-service';
 import type {
   WorkflowAnswer,
   WorkflowCatalog,
@@ -9,13 +9,13 @@ import type {
 
 /** A parsed `workflow list` request; `json` prints the workflows as JSON. */
 export interface ListRequest {
-  readonly kind: 'list';
+  readonly kind: 'workflow list';
   readonly json: boolean;
 }
 
 /** A parsed `workflow run` request: the workflow, its state file, and its inputs as `NAME=VALUE`. */
 export interface RunRequest {
-  readonly kind: 'run';
+  readonly kind: 'workflow run';
   readonly name: string;
   readonly state: string;
   readonly inputs: readonly string[];
@@ -23,13 +23,13 @@ export interface RunRequest {
 
 /** A parsed `workflow next` request: the state file of the run to continue. */
 export interface NextRequest {
-  readonly kind: 'next';
+  readonly kind: 'workflow next';
   readonly state: string;
 }
 
 /** A parsed `workflow submit` request: the run, the agent task, and the file holding the reply. */
 export interface SubmitRequest {
-  readonly kind: 'submit';
+  readonly kind: 'workflow submit';
   readonly state: string;
   readonly task: string;
   readonly replyFile: string;
@@ -60,29 +60,43 @@ export interface ReplyFiles {
   read(path: string): unknown;
 }
 
-/** The services of the workflow leaves, as the SDK calls them. */
-export interface WorkflowServices {
-  readonly workflowListService: Service<ListInput, readonly ListedWorkflow[]>;
-  readonly workflowRunService: Service<RunInput, WorkflowAnswer>;
-  readonly workflowNextService: Service<NextInput, WorkflowAnswer>;
-  readonly workflowSubmitService: Service<SubmitInput, WorkflowAnswer>;
+/** The leaves of the workflow group, by command path. */
+export interface WorkflowRunLeaves {
+  readonly 'workflow list': {
+    readonly request: ListRequest;
+    readonly input: ListInput;
+    readonly output: readonly ListedWorkflow[];
+  };
+  readonly 'workflow run': {
+    readonly request: RunRequest;
+    readonly input: RunInput;
+    readonly output: WorkflowAnswer;
+  };
+  readonly 'workflow next': {
+    readonly request: NextRequest;
+    readonly input: NextInput;
+    readonly output: WorkflowAnswer;
+  };
+  readonly 'workflow submit': {
+    readonly request: SubmitRequest;
+    readonly input: SubmitInput;
+    readonly output: WorkflowAnswer;
+  };
 }
 
+/** The commands of the workflow group, as the command line runs them. */
+export type WorkflowRunCommands = Commands<WorkflowRunLeaves>;
+
 /**
- * What the workflow module needs: the workflows of this host bound to its SDK, the engine that
- * reads which workflow a state file runs, and the call's env; the reply files resource needs the
- * host's file system.
+ * What the workflow module needs: the workflows of this host bound to its SDK and the engine that
+ * reads which workflow a state file runs; the reply files resource needs the host's file system.
  */
 export interface WorkflowRunRequirements {
   readonly workflowCatalog: WorkflowCatalog;
   readonly workflowEngine: WorkflowEngine;
-  readonly serviceEnv: Env;
 }
 
-/** What the workflow module exports: the four commands and their services. */
-export interface WorkflowRunExports extends WorkflowServices {
-  readonly workflowListCommand: Command<ListRequest>;
-  readonly workflowRunCommand: Command<RunRequest>;
-  readonly workflowNextCommand: Command<NextRequest>;
-  readonly workflowSubmitCommand: Command<SubmitRequest>;
+/** What the workflow module exports: the services of its leaves, by command path. */
+export interface WorkflowRunExports {
+  readonly workflowRunServices: Services<WorkflowRunLeaves>;
 }

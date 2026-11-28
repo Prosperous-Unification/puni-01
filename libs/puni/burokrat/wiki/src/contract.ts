@@ -1,5 +1,5 @@
-import type { Env, Service } from '@puni-monorepo/shared-service';
-import type { Command } from '@puni-monorepo/shared-command';
+import type { Services } from '@puni-monorepo/shared-service';
+import type { Commands } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFilesResource,
   ProjectSource,
@@ -11,7 +11,7 @@ import type {
  * partition it names.
  */
 export interface WikiMapRequest {
-  readonly kind: 'wiki map';
+  readonly kind: 'burokrat wiki map';
   readonly partition?: string | undefined;
 }
 
@@ -45,18 +45,27 @@ export interface WikiRequirements {
   readonly projectSources: readonly ProjectSource[];
 }
 
-/** What the wiki module exports. */
 /** A `wiki map` call's input: the section or partition to print, or none for the root. */
 export type WikiMapInput = Omit<WikiMapRequest, 'kind'>;
 
-/** What the wiki map command needs beside its service: the call's env. */
-export interface WikiCallRequirements {
-  readonly serviceEnv: Env;
+/** The map `wiki map` printed: its text. */
+export interface WikiMapPrinted {
+  readonly text: string;
 }
 
-/** What the wiki module exports. */
+/** The leaves of the wiki group, by command path. */
+export interface WikiLeaves {
+  readonly 'burokrat wiki map': {
+    readonly request: WikiMapRequest;
+    readonly input: WikiMapInput;
+    readonly output: WikiMapPrinted;
+  };
+}
+
+/** The commands of the wiki group, as the command line runs them. */
+export type WikiCommands = Commands<WikiLeaves>;
+
+/** What the wiki module exports: the services of its leaves, by command path. */
 export interface WikiExports {
-  readonly burokratWikiMapCommand: Command<WikiMapRequest>;
-  /** The service `burokrat wiki map` runs, as the SDK calls it. */
-  readonly burokratWikiMapService: Service<WikiMapInput, WikiMapOutcome>;
+  readonly burokratWikiServices: Services<WikiLeaves>;
 }

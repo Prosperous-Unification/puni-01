@@ -4,64 +4,34 @@ import { DiBag } from 'di-bag';
 import { closeAfterEach, memoryHost } from '@puni-monorepo/shared-testing';
 import { type Env, EnvOutsideCall } from '@puni-monorepo/shared-service';
 import { createPuniContainer } from './composition';
-import { type OpenCall, runPuni } from './main';
-import { handlerKeys } from './root-parser';
+import { type LeafPath, type PuniHost, puniCommands, runPuni } from './main';
 
 const exportedKeys = [
-  'burokratAdrAddCommand',
-  'burokratAdrAddService',
-  'burokratAssessOutcomesCommand',
-  'burokratAssessOutcomesService',
-  'burokratAssessTemplatesCommand',
-  'burokratAssessTemplatesService',
-  'burokratCheckCommand',
-  'burokratCheckService',
-  'burokratRepoInitCommand',
-  'burokratRepoInitService',
-  'burokratRepoUpgradeCommand',
-  'burokratRepoUpgradeService',
-  'burokratReviewFileCommand',
-  'burokratReviewFileService',
-  'burokratReviewNextCommand',
-  'burokratReviewNextService',
-  'burokratReviewStartCommand',
-  'burokratReviewStartService',
-  'burokratReviewSubmitCommand',
-  'burokratReviewSubmitService',
-  'burokratSkillsInstallCommand',
-  'burokratSkillsInstallService',
-  'burokratWikiMapCommand',
-  'burokratWikiMapService',
+  'burokratAdrServices',
+  'burokratAssessServices',
+  'burokratCheckServices',
+  'burokratRepoServices',
+  'burokratReviewServices',
+  'burokratSkillsServices',
+  'burokratWikiServices',
   'checkoutFiles',
   'checkoutProjectScope',
   'checkoutRegistry',
   'clock',
   'commandCatalog',
-  'dashOpsK3sCommand',
-  'dashOpsK3sService',
-  'dashOpsSshCommand',
-  'dashOpsSshService',
-  'dashResourcesCreateCommand',
-  'dashResourcesCreateService',
-  'dashResourcesExecCommand',
-  'dashResourcesExecService',
-  'dashResourcesListCommand',
-  'dashResourcesListService',
-  'dashResourcesRemoveCommand',
-  'dashResourcesRemoveService',
-  'dashRunLogCommand',
-  'dashRunLogService',
+  'dashOpsServices',
+  'dashResourcesServices',
+  'dashRunServices',
   'fileSystem',
   'git',
   'latestRules',
-  'navigatorPlanAddCommand',
-  'navigatorPlanAddService',
-  'navigatorResearchAddCommand',
-  'navigatorResearchAddService',
+  'navigatorPlanServices',
+  'navigatorResearchServices',
   'nxProjectSource',
   'processRunner',
   'programSource',
   'projectSources',
+  'puniServices',
   'recordFiling',
   'recordsCatalog',
   'reviewTemplates',
@@ -72,20 +42,13 @@ const exportedKeys = [
   'typescriptSourceReaders',
   'workflowCatalog',
   'workflowEngine',
-  'workflowListCommand',
-  'workflowListService',
-  'workflowNextCommand',
-  'workflowNextService',
-  'workflowRunCommand',
-  'workflowRunService',
-  'workflowSubmitCommand',
-  'workflowSubmitService',
+  'workflowRunServices',
   'workingTreeDigest',
 ] as const;
 
 const track = closeAfterEach();
 
-async function runIn(openCall: OpenCall, cwd: string, args: readonly string[]) {
+async function runIn(host: PuniHost, cwd: string, args: readonly string[]) {
   let stdout = '';
   let stderr = '';
   const code = await runPuni(
@@ -99,7 +62,7 @@ async function runIn(openCall: OpenCall, cwd: string, args: readonly string[]) {
         stderr += text;
       },
     },
-    openCall,
+    host,
   );
   return { code, stdout, stderr };
 }
@@ -116,14 +79,12 @@ describe('the services of the leaves', () => {
       }),
     });
     try {
-      const named = Object.entries(handlerKeys).map(([path, commandKey]) => {
-        const serviceKey = commandKey.replace(/Command$/u, 'Service');
-        expect([path, (exportedKeys as readonly string[]).includes(serviceKey)]).toEqual([
-          path,
-          true,
-        ]);
-        return [path, (call.resolve(serviceKey as never) as { name: string }).name] as const;
-      });
+      const services = call.resolve('puniServices');
+      const named = Object.keys(puniCommands).map((path) => [
+        path,
+        services[path as LeafPath].name,
+      ]);
+      expect(Object.keys(services).sort()).toEqual(Object.keys(puniCommands).sort());
       for (const [path, name] of named) expect(name).toBe(path);
     } finally {
       await call.close();
@@ -183,9 +144,12 @@ describe('the puni container', () => {
         host.providers,
       ),
     );
-    const openCall: OpenCall = (env) =>
-      container.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
-    expect(await runIn(openCall, '/work', ['burokrat', 'check'])).toEqual({
+    const puniHost: PuniHost = {
+      openCall: (env) => container.createChildContainer(['serviceEnv'], { serviceEnv: () => env }),
+      clock: container.resolve('clock'),
+      puniVersion: '0.0.0',
+    };
+    expect(await runIn(puniHost, '/work', ['burokrat', 'check'])).toEqual({
       code: 1,
       stdout:
         'repository.root .: no puni.json in /work or any directory above it; run puni from the system-state repository, which holds puni.json; fix: run puni from the system-state repository or a directory in it\nfail: no repository, 1 finding.\n',
@@ -209,8 +173,11 @@ describe('the puni container', () => {
         }),
       }),
     );
-    const openCall: OpenCall = (env) =>
-      container.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
-    await rejects(runIn(openCall, '/work', ['burokrat', 'check']), (caught) => caught === failure);
+    const puniHost: PuniHost = {
+      openCall: (env) => container.createChildContainer(['serviceEnv'], { serviceEnv: () => env }),
+      clock: container.resolve('clock'),
+      puniVersion: '0.0.0',
+    };
+    await rejects(runIn(puniHost, '/work', ['burokrat', 'check']), (caught) => caught === failure);
   });
 });

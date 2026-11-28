@@ -1,12 +1,10 @@
 import { DiBag } from 'di-bag';
-import { createRunLogCommand } from './run-log.command';
-import { createRunLogService } from './run-log.feature';
+import { createRunServices } from './run-services.feature';
 
-/** `puni dash run log`; the records module supplies the record filing, the host the call's env. */
+/** The services of `puni dash run log`; the records module supplies the record filing. */
 export const dashRunModule = DiBag.createBuilder()
-  .withServices({ dashRunLogService: createRunLogService })
-  .withServices({ dashRunLogCommand: createRunLogCommand })
+  .withServices({ dashRunServices: createRunServices })
   .buildModule({
-    exportedServiceKeys: ['dashRunLogCommand', 'dashRunLogService'],
+    exportedServiceKeys: ['dashRunServices'],
     moduleLabel: 'puni-dash-run',
   });

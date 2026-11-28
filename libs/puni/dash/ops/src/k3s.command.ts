@@ -1,7 +1,5 @@
 import { argument, map, message, passThrough, seq, string } from '@optique/core';
-import type { Command } from '@puni-monorepo/shared-command';
-import type { K3sRequest, OpsCallRequirements, OpsExports } from './contract';
-import { exitWithShellOutcome } from './shell-outcome.command';
+import type { K3sRequest, OpsCommands } from './contract';
 
 /**
  * `k3s KUBECTL_ARGS...`: at least one argument, then every later token, flags included, passed
@@ -16,22 +14,14 @@ export const k3sParser = map(
     }),
     passThrough({ format: 'greedy', description: message`The rest of kubectl's arguments.` }),
   ),
-  ([first, rest]): K3sRequest => ({ kind: 'ops k3s', args: [first, ...rest] }),
+  ([first, rest]): K3sRequest => ({ kind: 'dash ops k3s', args: [first, ...rest] }),
 );
 
 /**
- * The `ops k3s` command: runs `k3s kubectl` with the arguments on the node holding the role
- * `k3s-server`, attached to this terminal, and returns the remote exit code; see
- * `exitWithShellOutcome` for the rest.
+ * The `ops k3s` command: the service runs `k3s kubectl` with the arguments on the node holding
+ * the role `k3s-server`, attached to this terminal; this returns the remote exit code unchanged.
  */
-export function createK3sCommand({
-  dashOpsK3sService,
-  serviceEnv,
-}: OpsCallRequirements & Pick<OpsExports, 'dashOpsK3sService'>): Command<K3sRequest> {
-  return {
-    async run({ args }, io) {
-      const { output } = await dashOpsK3sService.run({ input: { args }, env: serviceEnv });
-      return exitWithShellOutcome(output, io);
-    },
-  };
-}
+export const k3sCommand: OpsCommands['dash ops k3s'] = {
+  input: ({ args }) => ({ args }),
+  print: ({ exitCode }) => exitCode,
+};

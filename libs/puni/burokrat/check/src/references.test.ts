@@ -14,13 +14,14 @@ import {
 import {
   removeScratchDirectoriesAfterEach,
   removeScratchPath,
-  testEnv,
   runGit,
+  runTestLeaf,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { createCheckCommand } from './check.command';
+import { createCheckServices } from './check-services.feature';
 import { type CheckHost, dropRemedies, openCheckHost } from './check.test-host';
 import { appliesAt, type Rule } from './finding';
+import { checkCommands } from './group';
 import { isGeneratedFile, readAttributes } from './generated-files';
 import { makeRepository, writeEpochFiles } from './repository-pair.test-host';
 import { codeRules, latestRulesEpoch } from './rule-set.rule';
@@ -601,23 +602,18 @@ describe('sources.read', () => {
         problem: 'the typescript package is not installed beside puni',
       },
     });
-    const command = createCheckCommand({
-      burokratCheckService: { name: 'burokrat check', run: () => Promise.reject(broken) },
-      serviceEnv: testEnv(root),
-    });
-    let stdout = '';
-    let stderr = '';
-    const code = await command.run(
-      {},
-      {
-        cwd: root,
-        stdout: (text) => {
-          stdout += text;
-        },
-        stderr: (text) => {
-          stderr += text;
+    const services = createCheckServices({
+      repositoryCheck: {
+        check: () => {
+          throw broken;
         },
       },
+    });
+    const { code, stdout, stderr } = await runTestLeaf(
+      { commands: checkCommands, services },
+      'burokrat check',
+      { kind: 'burokrat check' },
+      root,
     );
     expect([code, stdout, stderr]).toEqual([
       1,

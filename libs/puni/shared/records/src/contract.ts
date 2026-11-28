@@ -99,8 +99,23 @@ export interface RecordAddLeaf<Kind extends string> extends RecordShape {
 /** A `<group> add` call's input: the options of its request, without the `kind` a parser adds. */
 export type RecordAddInput = Omit<RecordAddRequest<string>, 'kind'>;
 
-/** The service of one `<group> add` leaf: it files the record its input describes. */
-export type RecordAddService = Service<RecordAddInput, RecordFilingOutcome>;
+/** What a `<group> add` call answers: the filed record's path relative to the records checkout. */
+export interface RecordFiled {
+  readonly path: string;
+}
+
+/**
+ * The service of one `<group> add` leaf: it files the record its input describes and answers its
+ * path; a refusal is thrown as `CallRefused`, a defect as `CallDefective`.
+ */
+export type RecordAddService = Service<RecordAddInput, RecordFiled>;
+
+/** The three types of a `<group> add` leaf whose request is of kind `Kind`, its command path. */
+export interface RecordAddLeafTypes<Kind extends string> {
+  readonly request: RecordAddRequest<Kind>;
+  readonly input: RecordAddInput;
+  readonly output: RecordFiled;
+}
 
 /** What a new record is, apart from what the command line gives it. */
 export interface RecordShape {
@@ -126,11 +141,12 @@ export interface RecordFiling {
    */
   file(cwd: string, shape: RecordShape, request: RecordAddRequest<string>): RecordFilingOutcome;
   /**
-   * The {@link RecordAddService} of `leaf`, named `name`, its command path: it files the record
-   * its input describes from the call's workspace root, where a relative body file is read from
-   * too, and answers with the filing's outcome.
+   * The {@link RecordAddService} of `leaf`, named `leaf.request`, its command path: it files the
+   * record its input describes from the call's workspace root, where a relative body file is read
+   * from too, and answers the filed path; a `refused` filing is thrown as `CallRefused`, a
+   * `defective` one as `CallDefective`.
    */
-  service(leaf: RecordAddLeaf<string>, name: string): RecordAddService;
+  service(leaf: RecordAddLeaf<string>): RecordAddService;
 }
 
 /** What the records module needs from its host. */

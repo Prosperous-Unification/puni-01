@@ -121,9 +121,9 @@ export const burokratParser = map(
  * (an effect on the system or a node), Burokrat judges (a verdict on whether work was done
  * right). A command whose result is two of these is two commands. Aliases select their group at
  * runtime and in completion but never appear in usage or help, which name only the canonical
- * group. A new leaf also needs a `Leaf` member whose kind is its words after the program, an
- * entry in {@link handlerKeys}, a case in its group's `select…Leaf`, a case in `runPuni` in
- * `main.ts`, and its entry in the SDK of `sdk.ts`.
+ * group. A leaf's request names its command path as its `kind`; a new leaf also needs its
+ * group's commands and services in `main.ts` and `composition.ts` when the group is new, and its
+ * entry in the SDK of `sdk.ts`.
  */
 export const puniParser = or(
   command('navigator', object({ group: constant('navigator'), request: navigatorParser }), {
@@ -158,223 +158,20 @@ export const puniProgram: CliProgram<PuniCommand> = {
 };
 
 type GroupRequest<Name extends Group> = Extract<PuniCommand, { group: Name }>['request'];
-type BurokratRequest = GroupRequest<'burokrat'>;
-type DashRequest = GroupRequest<'dash'>;
-type NavigatorRequest = GroupRequest<'navigator'>;
-type WorkflowRequest = GroupRequest<'workflow'>;
 
-/** A parsed command reduced to the one thing to do: print a help page, or run one leaf. */
-export type Leaf =
-  | HelpRequest
-  | {
-      readonly kind: 'navigator plan add';
-      readonly request: Extract<NavigatorRequest, { kind: 'plan add' }>;
-    }
-  | {
-      readonly kind: 'navigator research add';
-      readonly request: Extract<NavigatorRequest, { kind: 'research add' }>;
-    }
-  | {
-      readonly kind: 'dash ops ssh';
-      readonly request: Extract<DashRequest, { kind: 'ops ssh' }>;
-    }
-  | {
-      readonly kind: 'dash ops k3s';
-      readonly request: Extract<DashRequest, { kind: 'ops k3s' }>;
-    }
-  | {
-      readonly kind: 'dash run log';
-      readonly request: Extract<DashRequest, { kind: 'run log' }>;
-    }
-  | {
-      readonly kind: 'dash resources create';
-      readonly request: Extract<DashRequest, { kind: 'resources create' }>;
-    }
-  | {
-      readonly kind: 'dash resources list';
-      readonly request: Extract<DashRequest, { kind: 'resources list' }>;
-    }
-  | {
-      readonly kind: 'dash resources exec';
-      readonly request: Extract<DashRequest, { kind: 'resources exec' }>;
-    }
-  | {
-      readonly kind: 'dash resources remove';
-      readonly request: Extract<DashRequest, { kind: 'resources remove' }>;
-    }
-  | {
-      readonly kind: 'burokrat check';
-      readonly request: Extract<BurokratRequest, { kind: 'check' }>;
-    }
-  | {
-      readonly kind: 'burokrat wiki map';
-      readonly request: Extract<BurokratRequest, { kind: 'wiki map' }>;
-    }
-  | {
-      readonly kind: 'burokrat repo init';
-      readonly request: Extract<BurokratRequest, { kind: 'repo init' }>;
-    }
-  | {
-      readonly kind: 'burokrat repo upgrade';
-      readonly request: Extract<BurokratRequest, { kind: 'repo upgrade' }>;
-    }
-  | {
-      readonly kind: 'burokrat adr add';
-      readonly request: Extract<BurokratRequest, { kind: 'adr add' }>;
-    }
-  | {
-      readonly kind: 'burokrat assess templates';
-      readonly request: Extract<BurokratRequest, { kind: 'assess templates' }>;
-    }
-  | {
-      readonly kind: 'burokrat skills install';
-      readonly request: Extract<BurokratRequest, { kind: 'skills install' }>;
-    }
-  | {
-      readonly kind: 'burokrat review start';
-      readonly request: Extract<BurokratRequest, { kind: 'review start' }>;
-    }
-  | {
-      readonly kind: 'burokrat review next';
-      readonly request: Extract<BurokratRequest, { kind: 'review next' }>;
-    }
-  | {
-      readonly kind: 'burokrat review submit';
-      readonly request: Extract<BurokratRequest, { kind: 'review submit' }>;
-    }
-  | {
-      readonly kind: 'burokrat review file';
-      readonly request: Extract<BurokratRequest, { kind: 'review file' }>;
-    }
-  | {
-      readonly kind: 'burokrat assess outcomes';
-      readonly request: Extract<BurokratRequest, { kind: 'assess outcomes' }>;
-    }
-  | { readonly kind: 'workflow list'; readonly request: Extract<WorkflowRequest, { kind: 'list' }> }
-  | { readonly kind: 'workflow run'; readonly request: Extract<WorkflowRequest, { kind: 'run' }> }
-  | { readonly kind: 'workflow next'; readonly request: Extract<WorkflowRequest, { kind: 'next' }> }
-  | {
-      readonly kind: 'workflow submit';
-      readonly request: Extract<WorkflowRequest, { kind: 'submit' }>;
-    };
+/**
+ * A parsed command reduced to the one thing to do: print a help page, or run one leaf, whose
+ * request's `kind` is its command path.
+ */
+export type Leaf = HelpRequest | Exclude<GroupRequest<Group>, HelpRequest>;
 
-/** The container key of the command service that runs each leaf kind. */
-export const handlerKeys = {
-  'navigator plan add': 'navigatorPlanAddCommand',
-  'navigator research add': 'navigatorResearchAddCommand',
-  'dash ops ssh': 'dashOpsSshCommand',
-  'dash ops k3s': 'dashOpsK3sCommand',
-  'dash run log': 'dashRunLogCommand',
-  'dash resources create': 'dashResourcesCreateCommand',
-  'dash resources list': 'dashResourcesListCommand',
-  'dash resources exec': 'dashResourcesExecCommand',
-  'dash resources remove': 'dashResourcesRemoveCommand',
-  'burokrat check': 'burokratCheckCommand',
-  'burokrat wiki map': 'burokratWikiMapCommand',
-  'burokrat repo init': 'burokratRepoInitCommand',
-  'burokrat repo upgrade': 'burokratRepoUpgradeCommand',
-  'burokrat adr add': 'burokratAdrAddCommand',
-  'burokrat assess templates': 'burokratAssessTemplatesCommand',
-  'burokrat skills install': 'burokratSkillsInstallCommand',
-  'burokrat review start': 'burokratReviewStartCommand',
-  'burokrat review next': 'burokratReviewNextCommand',
-  'burokrat review submit': 'burokratReviewSubmitCommand',
-  'burokrat review file': 'burokratReviewFileCommand',
-  'burokrat assess outcomes': 'burokratAssessOutcomesCommand',
-  'workflow list': 'workflowListCommand',
-  'workflow run': 'workflowRunCommand',
-  'workflow next': 'workflowNextCommand',
-  'workflow submit': 'workflowSubmitCommand',
-} as const satisfies Record<Exclude<Leaf['kind'], 'help'>, string>;
-
-function selectNavigatorLeaf(request: NavigatorRequest): Leaf {
-  switch (request.kind) {
-    case 'help':
-      return { kind: 'help', path: ['navigator', ...request.path] };
-    case 'plan add':
-      return { kind: 'navigator plan add', request };
-    case 'research add':
-      return { kind: 'navigator research add', request };
-  }
-}
-
-function selectDashLeaf(request: DashRequest): Leaf {
-  switch (request.kind) {
-    case 'help':
-      return { kind: 'help', path: ['dash', ...request.path] };
-    case 'ops ssh':
-      return { kind: 'dash ops ssh', request };
-    case 'ops k3s':
-      return { kind: 'dash ops k3s', request };
-    case 'run log':
-      return { kind: 'dash run log', request };
-    case 'resources create':
-      return { kind: 'dash resources create', request };
-    case 'resources list':
-      return { kind: 'dash resources list', request };
-    case 'resources exec':
-      return { kind: 'dash resources exec', request };
-    case 'resources remove':
-      return { kind: 'dash resources remove', request };
-  }
-}
-
-function selectBurokratLeaf(request: BurokratRequest): Leaf {
-  switch (request.kind) {
-    case 'help':
-      return { kind: 'help', path: ['burokrat', ...request.path] };
-    case 'check':
-      return { kind: 'burokrat check', request };
-    case 'wiki map':
-      return { kind: 'burokrat wiki map', request };
-    case 'repo init':
-      return { kind: 'burokrat repo init', request };
-    case 'repo upgrade':
-      return { kind: 'burokrat repo upgrade', request };
-    case 'adr add':
-      return { kind: 'burokrat adr add', request };
-    case 'assess templates':
-      return { kind: 'burokrat assess templates', request };
-    case 'skills install':
-      return { kind: 'burokrat skills install', request };
-    case 'review start':
-      return { kind: 'burokrat review start', request };
-    case 'review next':
-      return { kind: 'burokrat review next', request };
-    case 'review submit':
-      return { kind: 'burokrat review submit', request };
-    case 'review file':
-      return { kind: 'burokrat review file', request };
-    case 'assess outcomes':
-      return { kind: 'burokrat assess outcomes', request };
-  }
-}
-
-function selectWorkflowLeaf(request: WorkflowRequest): Leaf {
-  switch (request.kind) {
-    case 'help':
-      return { kind: 'help', path: ['workflow', ...request.path] };
-    case 'list':
-      return { kind: 'workflow list', request };
-    case 'run':
-      return { kind: 'workflow run', request };
-    case 'next':
-      return { kind: 'workflow next', request };
-    case 'submit':
-      return { kind: 'workflow submit', request };
-  }
-}
-
-/** The leaf `command` names; a bare group or sub-group is the help of its full path. */
+/**
+ * The leaf a command line names, or the help of the bare group or sub-group it names, by its
+ * full path.
+ */
 export function selectLeaf(command: PuniCommand): Leaf {
-  switch (command.group) {
-    case 'navigator':
-      return selectNavigatorLeaf(command.request);
-    case 'dash':
-      return selectDashLeaf(command.request);
-    case 'burokrat':
-      return selectBurokratLeaf(command.request);
-    case 'workflow':
-      return selectWorkflowLeaf(command.request);
-  }
+  const { request } = command;
+  return request.kind === 'help'
+    ? { kind: 'help', path: [command.group, ...request.path] }
+    : request;
 }

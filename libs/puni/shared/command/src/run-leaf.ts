@@ -1,4 +1,3 @@
-import { explainDefect } from '@puni-monorepo/shared-checkout';
 import {
   CallDefective,
   CallRefused,
@@ -12,14 +11,16 @@ import type { Command, CommandExitCode, Io } from './command';
  * Runs one leaf from the command line: `command` turns `request` into its service's input,
  * `call` runs the service, and `command` prints its output and answers the exit code. A
  * {@link CallRefused} prints its reason as one `error: ` line and answers 2; a
- * {@link CallDefective}, or a failure the checkout explains as a defect of the repository, one
- * `error: ` line and 1. Anything else propagates, an unexpected failure.
+ * {@link CallDefective}, or a failure `explain` gives a reason for (the app passes the checkout's
+ * `explainDefect`, naming a defective repository), one `error: ` line and 1. Anything else
+ * propagates, an unexpected failure.
  */
 export async function runLeaf<Request, Input, Output>(
   command: Command<Request, Input, Output>,
   call: (input: Input) => Promise<ServiceResult<Output> | { readonly output: Output }>,
   request: Request,
   io: Io,
+  explain: (cause: unknown) => string | undefined = () => undefined,
 ): Promise<CommandExitCode> {
   let output: Output;
   try {
@@ -29,7 +30,7 @@ export async function runLeaf<Request, Input, Output>(
       io.stderr(`error: ${cause.message}\n`);
       return 2;
     }
-    const reason = cause instanceof CallDefective ? cause.message : explainDefect(cause);
+    const reason = cause instanceof CallDefective ? cause.message : explain(cause);
     if (reason === undefined) throw cause;
     io.stderr(`error: ${reason}\n`);
     return 1;
@@ -44,6 +45,7 @@ export function runLeafDirectly<Request, Input, Output>(
   env: Env,
   request: Request,
   io: Io,
+  explain?: (cause: unknown) => string | undefined,
 ): Promise<CommandExitCode> {
-  return runLeaf(command, (input) => service.run({ input, env }), request, io);
+  return runLeaf(command, (input) => service.run({ input, env }), request, io, explain);
 }

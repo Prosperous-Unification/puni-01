@@ -1,9 +1,10 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { listParser } from './list.command';
-import { nextParser } from './next.command';
-import { runParser } from './run.command';
-import { submitParser } from './submit.command';
+import type { WorkflowRunCommands } from './contract';
+import { listParser, workflowListCommand } from './list.command';
+import { nextParser, workflowNextCommand } from './next.command';
+import { runParser, workflowRunCommand } from './run.command';
+import { submitParser, workflowSubmitCommand } from './submit.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: [] };
 
@@ -22,3 +23,11 @@ export const workflowParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the workflow group, by command path. */
+export const workflowRunCommands: WorkflowRunCommands = {
+  'workflow list': workflowListCommand,
+  'workflow run': workflowRunCommand,
+  'workflow next': workflowNextCommand,
+  'workflow submit': workflowSubmitCommand,
+};

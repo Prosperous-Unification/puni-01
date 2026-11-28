@@ -61,12 +61,12 @@ describe('readInvocation', () => {
   });
 
   test.each([
-    ['b wiki map', { kind: 'wiki map', partition: undefined }],
-    ['b wiki map dash', { kind: 'wiki map', partition: 'dash' }],
+    ['b wiki map', { kind: 'burokrat wiki map', partition: undefined }],
+    ['b wiki map dash', { kind: 'burokrat wiki map', partition: 'dash' }],
     [
       'bur check',
       {
-        kind: 'check',
+        kind: 'burokrat check',
         repo: undefined,
         project: undefined,
         crossProjectLinks: false,
@@ -78,7 +78,7 @@ describe('readInvocation', () => {
     [
       'b check --project puni-dash',
       {
-        kind: 'check',
+        kind: 'burokrat check',
         repo: undefined,
         project: 'puni-dash',
         crossProjectLinks: false,
@@ -90,7 +90,7 @@ describe('readInvocation', () => {
     [
       'b check --repo system-records',
       {
-        kind: 'check',
+        kind: 'burokrat check',
         repo: 'system-records',
         project: undefined,
         crossProjectLinks: false,
@@ -107,13 +107,17 @@ describe('readInvocation', () => {
   });
 
   test.each([
-    ['d ops ssh n1 -- hostname', 'dash', { kind: 'ops ssh', node: 'n1', command: ['hostname'] }],
-    ['d ops k3s get nodes', 'dash', { kind: 'ops k3s', args: ['get', 'nodes'] }],
+    [
+      'd ops ssh n1 -- hostname',
+      'dash',
+      { kind: 'dash ops ssh', node: 'n1', command: ['hostname'] },
+    ],
+    ['d ops k3s get nodes', 'dash', { kind: 'dash ops k3s', args: ['get', 'nodes'] }],
     [
       'n plan add --title T --topics a --summary S',
       'navigator',
       {
-        kind: 'plan add',
+        kind: 'navigator plan add',
         title: 'T',
         topics: 'a',
         summary: 'S',

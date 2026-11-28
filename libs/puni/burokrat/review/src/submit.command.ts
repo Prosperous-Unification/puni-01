@@ -1,11 +1,10 @@
 import { constant, message, object, option, string } from '@optique/core';
-import type { Command } from '@puni-monorepo/shared-command';
-import type { ReviewCallRequirements, ReviewServices, SubmitRequest } from './contract';
+import type { ReviewCommands } from './contract';
 import { taskCommand } from './output.command';
 
 /** `submit --state FILE --result FILE`: accept an agent response and return the next task as JSON. */
 export const reviewSubmitParser = object({
-  kind: constant('review submit'),
+  kind: constant('burokrat review submit'),
   state: option('--state', string({ metavar: 'FILE' }), {
     description: message`Read and advance the review journal at this path.`,
   }),
@@ -14,14 +13,7 @@ export const reviewSubmitParser = object({
   }),
 });
 
-/** Advances the review or reports its refusal or input defect. */
-export function createReviewSubmitCommand({
-  burokratReviewSubmitService,
-  serviceEnv,
-}: ReviewCallRequirements &
-  Pick<ReviewServices, 'burokratReviewSubmitService'>): Command<SubmitRequest> {
-  return taskCommand(burokratReviewSubmitService, serviceEnv, ({ state, responseFile }) => ({
-    state,
-    responseFile,
-  }));
-}
+/** Advances the review and prints its next task. */
+export const reviewSubmitCommand: ReviewCommands['burokrat review submit'] = taskCommand(
+  ({ state, responseFile }) => ({ state, responseFile }),
+);

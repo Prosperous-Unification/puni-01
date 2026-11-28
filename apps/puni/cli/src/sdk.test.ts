@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import type { Env } from '@puni-monorepo/shared-service';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
-import { handlerKeys } from './root-parser';
+import { puniCommands } from './main';
 import { openPuniSdk, type PuniSdk } from './sdk';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -42,7 +42,7 @@ function listPaths(tree: object, prefix: readonly string[] = []): string[] {
 
 describe('the puni SDK', () => {
   test('has one function for every leaf command, at its command path', () => {
-    expect(listPaths(sdk.puni).sort()).toEqual(Object.keys(handlerKeys).sort());
+    expect(listPaths(sdk.puni).sort()).toEqual(Object.keys(puniCommands).sort());
   });
 
   test('burokrat.repo.init creates the pair in the env workspace and answers it with meta', async () => {
@@ -57,7 +57,6 @@ describe('the puni SDK', () => {
     });
 
     expect(output).toMatchObject({
-      kind: 'created',
       state: { root: state, url: 'https://github.com/acme/shop' },
       records: { root: join(parent, 'shop-records'), url: 'https://github.com/acme/shop-records' },
     });

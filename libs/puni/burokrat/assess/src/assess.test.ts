@@ -9,11 +9,11 @@ import {
   memoryHost,
   type MemoryHostOptions,
   type MemoryTree,
-  testEnv,
-  testEnvServices,
+  runTestLeaf,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { OutcomeBreakdown, OutcomesRequest } from './contract';
+import { assessCommands } from './group';
 import { burokratAssessModule } from './module';
 
 const track = closeAfterEach();
@@ -212,7 +212,7 @@ const options: MemoryHostOptions = {
 };
 
 const request: OutcomesRequest = {
-  kind: 'assess outcomes',
+  kind: 'burokrat assess outcomes',
   ...period,
   rateCard: 'card.json',
   claudeProjects: [],
@@ -229,26 +229,14 @@ async function assess(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, burokratAssessModule])
       .withServices(memoryHost(fixture, hostOptions).services)
-      .withServices(testEnvServices)
       .buildContainer(),
   );
-  let stdout = '';
-  let stderr = '';
-  const call = container.createChildContainer(['serviceEnv'], { serviceEnv: () => testEnv(state) });
-  const code = await call.resolve('burokratAssessOutcomesCommand').run(
+  return runTestLeaf(
+    { commands: assessCommands, services: container.resolve('burokratAssessServices') },
+    'burokrat assess outcomes',
     { ...request, ...changes },
-    {
-      cwd: state,
-      stdout: (text) => {
-        stdout += text;
-      },
-      stderr: (text) => {
-        stderr += text;
-      },
-    },
+    state,
   );
-  await call.close();
-  return { code, stdout, stderr };
 }
 
 async function readBreakdown(

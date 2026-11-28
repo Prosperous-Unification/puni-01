@@ -1,12 +1,10 @@
 import { DiBag } from 'di-bag';
-import { createAdrAddCommand } from './adr-add.command';
-import { createAdrAddService } from './adr-add.feature';
+import { createAdrServices } from './adr-services.feature';
 
-/** `puni burokrat adr add`; the records module supplies the record filing, the host the call's env. */
+/** The services of `puni burokrat adr add`; the records module supplies the record filing. */
 export const burokratAdrModule = DiBag.createBuilder()
-  .withServices({ burokratAdrAddService: createAdrAddService })
-  .withServices({ burokratAdrAddCommand: createAdrAddCommand })
+  .withServices({ burokratAdrServices: createAdrServices })
   .buildModule({
-    exportedServiceKeys: ['burokratAdrAddCommand', 'burokratAdrAddService'],
+    exportedServiceKeys: ['burokratAdrServices'],
     moduleLabel: 'puni-burokrat-adr',
   });

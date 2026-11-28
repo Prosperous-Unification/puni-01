@@ -1,11 +1,9 @@
 import { constant, message, object, option, string } from '@optique/core';
-import type { Command } from '@puni-monorepo/shared-command';
-import type { FileRequest, ReviewCallRequirements, ReviewServices } from './contract';
-import { reportReview } from './output.command';
+import type { ReviewCommands } from './contract';
 
 /** `file --state FILE --title TEXT --topics LIST --summary TEXT`: file the reviewed result. */
 export const reviewFileParser = object({
-  kind: constant('review file'),
+  kind: constant('burokrat review file'),
   state: option('--state', string({ metavar: 'FILE' }), {
     description: message`Read the completed review journal at this path.`,
   }),
@@ -20,25 +18,14 @@ export const reviewFileParser = object({
   }),
 });
 
-/** Files the review, printing its path and findings by descending impact, or reports a failure. */
-export function createReviewFileCommand({
-  burokratReviewFileService,
-  serviceEnv,
-}: ReviewCallRequirements &
-  Pick<ReviewServices, 'burokratReviewFileService'>): Command<FileRequest> {
-  return {
-    run({ state, title, topics, summary }, io) {
-      return reportReview(io, async () => {
-        const { output } = await burokratReviewFileService.run({
-          input: { state, title, topics, summary },
-          env: serviceEnv,
-        });
-        const { path, findings } = output;
-        const lines = findings.map(
-          ({ id, impact, title }) => `${String(impact)}/10 ${id} ${title.replace(/\s+/gu, ' ')}`,
-        );
-        return [path, ...(lines.length === 0 ? ['No findings.'] : lines)].join('\n');
-      });
-    },
-  };
-}
+/** Files the review, printing its path and findings by descending impact. */
+export const reviewFileCommand: ReviewCommands['burokrat review file'] = {
+  input: ({ state, title, topics, summary }) => ({ state, title, topics, summary }),
+  print({ path, findings }, io) {
+    const lines = findings.map(
+      ({ id, impact, title }) => `${String(impact)}/10 ${id} ${title.replace(/\s+/gu, ' ')}`,
+    );
+    io.stdout(`${[path, ...(lines.length === 0 ? ['No findings.'] : lines)].join('\n')}\n`);
+    return 0;
+  },
+};

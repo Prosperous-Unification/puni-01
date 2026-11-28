@@ -1,12 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { parse } from '@optique/core';
-import type { Io } from '@puni-monorepo/shared-command';
-import {
-  closeAfterEach,
-  memoryHost,
-  testEnv,
-  testEnvServices,
-} from '@puni-monorepo/shared-testing';
+import { closeAfterEach, memoryHost, runTestLeaf } from '@puni-monorepo/shared-testing';
 import {
   catalogWorkflow,
   type WorkflowDefinition,
@@ -15,7 +9,7 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
 import type { ListRequest, NextRequest, RunRequest, SubmitRequest } from './contract';
-import { workflowParser } from './group';
+import { workflowParser, workflowRunCommands } from './group';
 import { workflowRunModule } from './module';
 
 const track = closeAfterEach();
@@ -54,7 +48,6 @@ function open(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule, workflowRunModule])
       .withServices({ fileSystem: host.services.fileSystem })
-      .withServices(testEnvServices)
       .withServices({
         workflowCatalog: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) => ({
           list: () =>
@@ -65,39 +58,15 @@ function open(
       })
       .buildContainer(),
   );
-  const openCall = () =>
-    container.createChildContainer(['serviceEnv'], { serviceEnv: () => testEnv('/work') });
-  async function inCall(
-    command: (call: ReturnType<typeof openCall>, io: Io) => number | Promise<number>,
-  ) {
-    let stdout = '';
-    let stderr = '';
-    const call = openCall();
-    const io: Io = {
-      cwd: '/work',
-      stdout: (text) => {
-        stdout += text;
-      },
-      stderr: (text) => {
-        stderr += text;
-      },
-    };
-    try {
-      const code = await command(call, io);
-      return { code, stdout, stderr };
-    } finally {
-      await call.close();
-    }
-  }
+  const tables = () => ({
+    commands: workflowRunCommands,
+    services: container.resolve('workflowRunServices'),
+  });
   const run = {
-    list: (request: ListRequest) =>
-      inCall((call, io) => call.resolve('workflowListCommand').run(request, io)),
-    run: (request: RunRequest) =>
-      inCall((call, io) => call.resolve('workflowRunCommand').run(request, io)),
-    next: (request: NextRequest) =>
-      inCall((call, io) => call.resolve('workflowNextCommand').run(request, io)),
-    submit: (request: SubmitRequest) =>
-      inCall((call, io) => call.resolve('workflowSubmitCommand').run(request, io)),
+    list: (request: ListRequest) => runTestLeaf(tables(), 'workflow list', request, '/work'),
+    run: (request: RunRequest) => runTestLeaf(tables(), 'workflow run', request, '/work'),
+    next: (request: NextRequest) => runTestLeaf(tables(), 'workflow next', request, '/work'),
+    submit: (request: SubmitRequest) => runTestLeaf(tables(), 'workflow submit', request, '/work'),
   };
   return { run, host };
 }
@@ -105,16 +74,16 @@ function open(
 describe('workflowParser', () => {
   test.each([
     ['', { kind: 'help', path: [] }],
-    ['list', { kind: 'list', json: false }],
-    ['list --json', { kind: 'list', json: true }],
+    ['list', { kind: 'workflow list', json: false }],
+    ['list --json', { kind: 'workflow list', json: true }],
     [
       'run greet --state run.json --input name=Ada --input note=x=y',
-      { kind: 'run', name: 'greet', state: 'run.json', inputs: ['name=Ada', 'note=x=y'] },
+      { kind: 'workflow run', name: 'greet', state: 'run.json', inputs: ['name=Ada', 'note=x=y'] },
     ],
-    ['next --state run.json', { kind: 'next', state: 'run.json' }],
+    ['next --state run.json', { kind: 'workflow next', state: 'run.json' }],
     [
       'submit --state run.json --task review --result reply.json',
-      { kind: 'submit', state: 'run.json', task: 'review', replyFile: 'reply.json' },
+      { kind: 'workflow submit', state: 'run.json', task: 'review', replyFile: 'reply.json' },
     ],
   ] as const)('%j parses', (line, value) => {
     expect(parse(workflowParser, line === '' ? [] : line.split(' '))).toEqual({
@@ -135,12 +104,12 @@ describe('puni workflow', () => {
   test('list names each workflow with its description, or as JSON with its inputs', async () => {
     const { run } = open();
 
-    expect(await run.list({ kind: 'list', json: false })).toEqual({
+    expect(await run.list({ kind: 'workflow list', json: false })).toEqual({
       code: 0,
       stdout: 'greet: Greet someone, then have an agent review the greeting.\n',
       stderr: '',
     });
-    const listed = await run.list({ kind: 'list', json: true });
+    const listed = await run.list({ kind: 'workflow list', json: true });
     expect(JSON.parse(listed.stdout)).toEqual([
       {
         name: 'greet',
@@ -157,7 +126,7 @@ describe('puni workflow', () => {
     });
 
     const started = await run.run({
-      kind: 'run',
+      kind: 'workflow run',
       name: 'greet',
       state: 'run.json',
       inputs: ['name=Ada'],
@@ -167,10 +136,10 @@ describe('puni workflow', () => {
       status: 'needs_agent',
       tasks: [{ task: 'review', input: { greeting: 'hello Ada' } }],
     });
-    const again = await run.next({ kind: 'next', state: 'run.json' });
+    const again = await run.next({ kind: 'workflow next', state: 'run.json' });
     expect(JSON.parse(again.stdout)).toEqual(JSON.parse(started.stdout));
     const refused = await run.submit({
-      kind: 'submit',
+      kind: 'workflow submit',
       state: 'run.json',
       task: 'review',
       replyFile: 'wrong.json',
@@ -184,7 +153,7 @@ describe('puni workflow', () => {
       },
     });
     const done = await run.submit({
-      kind: 'submit',
+      kind: 'workflow submit',
       state: 'run.json',
       task: 'review',
       replyFile: 'reply.json',
@@ -206,7 +175,7 @@ describe('puni workflow', () => {
   ])('run %j is refused with one error line and exit 2', async (changes, stderr) => {
     const { run } = open();
 
-    expect(await run.run({ kind: 'run', state: 'run.json', ...changes })).toEqual({
+    expect(await run.run({ kind: 'workflow run', state: 'run.json', ...changes })).toEqual({
       code: 2,
       stdout: '',
       stderr,
@@ -216,15 +185,15 @@ describe('puni workflow', () => {
   test('a state or reply file that cannot be read is one error line and exit 1', async () => {
     const { run } = open({ '/work/bad.json': 'not json' });
     await run.run({
-      kind: 'run',
+      kind: 'workflow run',
       name: 'greet',
       state: 'run.json',
       inputs: ['name=Ada'],
     });
 
-    const missing = await run.next({ kind: 'next', state: 'gone.json' });
+    const missing = await run.next({ kind: 'workflow next', state: 'gone.json' });
     const unreadable = await run.submit({
-      kind: 'submit',
+      kind: 'workflow submit',
       state: 'run.json',
       task: 'review',
       replyFile: 'bad.json',
@@ -240,7 +209,7 @@ describe('puni workflow', () => {
     const { run } = open({}, () => Promise.reject(new Error('no greeting today')));
 
     const failed = await run.run({
-      kind: 'run',
+      kind: 'workflow run',
       name: 'greet',
       state: 'run.json',
       inputs: ['name=Ada'],
@@ -259,7 +228,12 @@ describe('puni workflow', () => {
     const { run } = open({}, undefined, 2);
 
     expect(
-      await run.run({ kind: 'run', name: 'greet', state: 'run.json', inputs: ['name=Ada'] }),
+      await run.run({
+        kind: 'workflow run',
+        name: 'greet',
+        state: 'run.json',
+        inputs: ['name=Ada'],
+      }),
     ).toEqual({
       code: 2,
       stdout: '',

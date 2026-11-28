@@ -1,14 +1,14 @@
 import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type { ReviewTemplateReference, ReviewTemplates } from '@puni-monorepo/shared-records';
-import type { Env, Service } from '@puni-monorepo/shared-service';
-import type { Command } from '@puni-monorepo/shared-command';
+import type { Services } from '@puni-monorepo/shared-service';
+import type { Commands } from '@puni-monorepo/shared-command';
 
 /**
  * A parsed `assess outcomes` request: the period as the command line spelled it, the rate card
  * and log directories when given, and whether to print the whole breakdown as JSON.
  */
 export interface OutcomesRequest {
-  readonly kind: 'assess outcomes';
+  readonly kind: 'burokrat assess outcomes';
   readonly since: string;
   readonly until: string;
   readonly rateCard?: string | undefined;
@@ -242,7 +242,7 @@ export interface AssessRequirements {
 
 /** The template list command, optionally printed as JSON. */
 export interface TemplatesRequest {
-  readonly kind: 'assess templates';
+  readonly kind: 'burokrat assess templates';
   readonly json: boolean;
 }
 
@@ -252,20 +252,24 @@ export type OutcomesInput = Omit<OutcomesRequest, 'kind' | 'json'>;
 /** An `assess templates` call's input, which holds nothing: the call's workspace says where. */
 export type TemplatesInput = Readonly<Record<string, never>>;
 
-/** What an assess command needs beside its service: the call's env. */
-export interface AssessCallRequirements {
-  readonly serviceEnv: Env;
+/** The leaves of the assess group, by command path. */
+export interface AssessLeaves {
+  readonly 'burokrat assess templates': {
+    readonly request: TemplatesRequest;
+    readonly input: TemplatesInput;
+    readonly output: readonly ReviewTemplateReference[];
+  };
+  readonly 'burokrat assess outcomes': {
+    readonly request: OutcomesRequest;
+    readonly input: OutcomesInput;
+    readonly output: OutcomeBreakdown;
+  };
 }
 
-/** What the assess module exports. */
+/** The commands of the assess group, as the command line runs them. */
+export type AssessCommands = Commands<AssessLeaves>;
+
+/** What the assess module exports: the services of its leaves, by command path. */
 export interface AssessExports {
-  readonly burokratAssessTemplatesCommand: Command<TemplatesRequest>;
-  readonly burokratAssessOutcomesCommand: Command<OutcomesRequest>;
-  /** The service `burokrat assess templates` runs: the template versions of the workspace. */
-  readonly burokratAssessTemplatesService: Service<
-    TemplatesInput,
-    readonly ReviewTemplateReference[]
-  >;
-  /** The service `burokrat assess outcomes` runs: the period's cost per accepted outcome. */
-  readonly burokratAssessOutcomesService: Service<OutcomesInput, AssessmentOutcome>;
+  readonly burokratAssessServices: Services<AssessLeaves>;
 }

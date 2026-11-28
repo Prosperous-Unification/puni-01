@@ -3,8 +3,7 @@ import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
-  testEnv,
-  testEnvServices,
+  runTestLeaf,
   fixtureRemotes,
   type MemoryHostOptions,
   type MemoryTree,
@@ -12,6 +11,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { ResearchAddRequest } from './contract';
+import { researchCommands } from './group';
 import { navigatorResearchModule } from './module';
 
 const track = closeAfterEach();
@@ -26,7 +26,7 @@ const pair: MemoryTree = {
 };
 
 const request: ResearchAddRequest = {
-  kind: 'research add',
+  kind: 'navigator research add',
   title: 'First note',
   topics: 'ops,k3s',
   summary: 'The first one.',
@@ -41,30 +41,15 @@ function open(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, navigatorResearchModule])
       .withServices(host.services)
-      .withServices(testEnvServices)
       .buildContainer(),
   );
-  const run = async (changes: Partial<ResearchAddRequest> = {}, cwd = state) => {
-    let stdout = '';
-    let stderr = '';
-    const call = container.createChildContainer(['serviceEnv'], {
-      serviceEnv: () => testEnv(cwd),
-    });
-    const code = await call.resolve('navigatorResearchAddCommand').run(
+  const run = (changes: Partial<ResearchAddRequest> = {}, cwd = state) =>
+    runTestLeaf(
+      { commands: researchCommands, services: container.resolve('navigatorResearchServices') },
+      'navigator research add',
       { ...request, ...changes },
-      {
-        cwd,
-        stdout: (text) => {
-          stdout += text;
-        },
-        stderr: (text) => {
-          stderr += text;
-        },
-      },
+      cwd,
     );
-    await call.close();
-    return { code, stdout, stderr };
-  };
   return { host, run };
 }
 

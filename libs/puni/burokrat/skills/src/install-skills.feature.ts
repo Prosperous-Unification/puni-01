@@ -1,12 +1,6 @@
 import { explainDefect } from '@puni-monorepo/shared-checkout';
-import { type Service, serviceOf } from '@puni-monorepo/shared-service';
-import type {
-  SkillFiles,
-  SkillsInstaller,
-  SkillsInstallInput,
-  SkillsInstallOutcome,
-  SkillsRequirements,
-} from './contract';
+import { defectCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
+import type { SkillFiles, SkillsInstaller, SkillsLeaves, SkillsRequirements } from './contract';
 
 /** Installs the bundled skills in the current system-state repository, reporting checkout defects. */
 export function createSkillsInstaller({
@@ -33,13 +27,21 @@ export function createSkillsInstaller({
   };
 }
 
-/** The service `burokrat skills install` runs: it installs into the call's workspace. */
-export function createSkillsInstallService({
+/**
+ * The services of the skills group: `burokrat skills install` installs into the call's workspace
+ * and answers what it created; a refused installation is thrown as `CallDefective`, as the
+ * command has always failed it with exit 1.
+ */
+export function createSkillsServices({
   skillsInstaller,
 }: {
   readonly skillsInstaller: SkillsInstaller;
-}): Service<SkillsInstallInput, SkillsInstallOutcome> {
-  return serviceOf('burokrat skills install', (root, input: SkillsInstallInput) =>
-    skillsInstaller(root, input.platform),
-  );
+}): Services<SkillsLeaves> {
+  return {
+    'burokrat skills install': serviceOf('burokrat skills install', (root, input) => {
+      const outcome = skillsInstaller(root, input.platform);
+      if (outcome.kind === 'refused') return defectCall(outcome.reason);
+      return outcome;
+    }),
+  };
 }

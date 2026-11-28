@@ -10,8 +10,8 @@ import {
   renderRootMap,
   renderSectionMap,
 } from '@puni-monorepo/shared-checkout';
-import { type Service, serviceOf } from '@puni-monorepo/shared-service';
-import type { WikiMapInput, WikiMapOutcome, WikiMapPrinter, WikiRequirements } from './contract';
+import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
+import type { WikiLeaves, WikiMapOutcome, WikiMapPrinter, WikiRequirements } from './contract';
 
 /**
  * The {@link WikiMapPrinter}: against the system-state repository found from `cwd` it reads the
@@ -82,13 +82,34 @@ export function createWikiMapPrinter({
   };
 }
 
-/** The service `burokrat wiki map` runs: it prints the map of the call's workspace. */
-export function createWikiMapService({
+/** The names of an `unknown` map argument's choices, or `none`. */
+function listNames(names: readonly string[]): string {
+  return names.length === 0 ? 'none' : names.join(', ');
+}
+
+/**
+ * The services of the wiki group: `burokrat wiki map` prints the map of the call's workspace and
+ * answers its text. An argument naming no section or partition the map shows is thrown as
+ * `CallRefused` naming every one it does; a map that cannot be printed as `CallDefective`.
+ */
+export function createWikiServices({
   wikiMapPrinter,
 }: {
   readonly wikiMapPrinter: WikiMapPrinter;
-}): Service<WikiMapInput, WikiMapOutcome> {
-  return serviceOf('burokrat wiki map', (root, input: WikiMapInput) =>
-    wikiMapPrinter.print(root, input.partition),
-  );
+}): Services<WikiLeaves> {
+  return {
+    'burokrat wiki map': serviceOf('burokrat wiki map', (root, input) => {
+      const outcome = wikiMapPrinter.print(root, input.partition);
+      switch (outcome.kind) {
+        case 'printed':
+          return { text: outcome.text };
+        case 'unknown':
+          return refuseCall(
+            `the map has no section or partition ${JSON.stringify(outcome.argument)}; its sections: ${listNames(outcome.sections)}; its partitions: ${listNames(outcome.partitions)}`,
+          );
+        case 'refused':
+          return defectCall(outcome.reason);
+      }
+    }),
+  };
 }

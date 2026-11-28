@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
+import { defectCall, refuseCall, serviceOf } from '@puni-monorepo/shared-service';
 import type { RecordFiling, RecordsCatalog, RecordsRequirements } from './contract';
 import {
   BodyFileMissing,
@@ -63,13 +64,18 @@ export function createRecordFiling({
         return { kind: 'defective', reason };
       }
     },
-    service: (leaf, name) => ({
-      name,
-      run: ({ input, env }) =>
-        Promise.resolve({
-          output: filing.file(env.workspace.root, leaf, { kind: leaf.request, ...input }),
-        }),
-    }),
+    service: (leaf) =>
+      serviceOf(leaf.request, (root, input) => {
+        const outcome = filing.file(root, leaf, { kind: leaf.request, ...input });
+        switch (outcome.kind) {
+          case 'filed':
+            return { path: outcome.path };
+          case 'refused':
+            return refuseCall(outcome.reason);
+          case 'defective':
+            return defectCall(outcome.reason);
+        }
+      }),
   };
   return filing;
 }

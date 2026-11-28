@@ -1,3 +1,3 @@
-export type { OpsExports } from './contract';
-export { opsParser } from './group';
+export type { OpsExports, OpsLeaves } from './contract';
+export { opsCommands, opsParser } from './group';
 export { dashOpsModule } from './module';

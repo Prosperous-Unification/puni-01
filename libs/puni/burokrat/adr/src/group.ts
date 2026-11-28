@@ -1,6 +1,7 @@
 import { command, map, message, optional } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { adrAddParser } from './adr-add.command';
+import type { AdrCommands } from './contract';
+import { adrAddCommand, adrAddParser } from './adr-add.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['adr'] };
 
@@ -16,3 +17,8 @@ export const adrParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the adr group, by command path. */
+export const adrCommands: AdrCommands = {
+  'burokrat adr add': adrAddCommand,
+};

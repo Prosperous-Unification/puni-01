@@ -11,7 +11,7 @@ import {
   requirePinReached,
   RulesPinAhead,
 } from '@puni-monorepo/shared-checkout';
-import type { RepoRequirements, RepoUpgradeOutcome, RulesPinUpgrade } from './contract';
+import type { RepoRequirements, RulesPinUpgrade } from './contract';
 import { RulesSectionMissing, SourceRulesMissing, SourceRulesStale } from './failures';
 import { readSourceCheckout } from './source-checkout';
 

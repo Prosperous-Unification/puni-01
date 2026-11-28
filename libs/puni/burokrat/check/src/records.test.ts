@@ -21,7 +21,7 @@ import {
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { type CheckHost, dropRemedies, type Judged, openCheckHost } from './check.test-host';
-import type { CheckRequest } from './contract';
+import type { CheckInput } from './contract';
 import { appliesAt, type Rule } from './finding';
 import { recordsRules } from './rule-set.rule';
 import {
@@ -505,7 +505,7 @@ describe('supersession cycles', () => {
 describe('the check command on a records repository', () => {
   async function runIn(
     cwd: string,
-    request: CheckRequest = { repo: 'system-records' },
+    request: CheckInput = { repo: 'system-records' },
   ): Promise<{ code: number; printed: string }> {
     const run = await host.runCheck(request, cwd);
     if (run.stderr !== '') throw new Error(`unexpected stderr: ${run.stderr}`);

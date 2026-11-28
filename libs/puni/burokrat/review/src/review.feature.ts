@@ -1,25 +1,22 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { CheckoutPathRefused } from '@puni-monorepo/shared-checkout';
 import {
   formatReviewBody,
   RecordExists,
   RecordTitleUnsluggable,
   RecordValueRefused,
+  ReviewTemplateFailed,
 } from '@puni-monorepo/shared-records';
+import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
 import type {
-  FiledReview,
-  FileInput,
-  NextInput,
   PooledFinding,
   ReviewJournal,
+  ReviewLeaves,
   ReviewRequirements,
   ReviewSource,
-  ReviewTask,
   ReviewWorkflow,
-  StartInput,
-  SubmitInput,
 } from './contract';
-import { type Service, serviceOf } from '@puni-monorepo/shared-service';
-import { refuseReview } from './failures';
+import { refuseReview, ReviewInputFailed, ReviewRefused } from './failures';
 import { readReviewRequest } from './review-input';
 import { advanceReview, openReview } from './review-progress';
 
@@ -121,47 +118,48 @@ export function createReviewWorkflow({
   };
 }
 
-/** What a review service needs: the review workflow it runs. */
-interface ReviewServiceRequirements {
-  readonly reviewWorkflow: ReviewWorkflow;
+/**
+ * Runs `work`, answering its result: a refused review is thrown as `CallRefused`, a journal,
+ * source, template or checkout path that cannot be used as `CallDefective`.
+ */
+function answer<Output>(work: () => Output): Output {
+  try {
+    return work();
+  } catch (cause) {
+    if (cause instanceof ReviewRefused) return refuseCall(cause.message, cause);
+    if (
+      cause instanceof ReviewInputFailed ||
+      cause instanceof ReviewTemplateFailed ||
+      cause instanceof CheckoutPathRefused
+    ) {
+      return defectCall(cause.message, cause);
+    }
+    throw cause;
+  }
 }
 
 /**
- * The service `burokrat review start` runs. Like every review service it is named by its command
- * path and works from the call's workspace root, where relative request, journal and result
- * paths are read; a refusal or defective input is thrown as the review's named failure.
+ * The services of the review group. Each is named by its command path and works from the call's
+ * workspace root, where relative request, journal and result paths are read; a refusal is thrown
+ * as `CallRefused`, a defective input as `CallDefective`.
  */
-export function createReviewStartService({
+export function createReviewServices({
   reviewWorkflow,
-}: ReviewServiceRequirements): Service<StartInput, ReviewTask> {
-  return serviceOf('burokrat review start', (root, input: StartInput) =>
-    reviewWorkflow.start(root, { kind: 'review start', ...input }),
-  );
-}
-
-/** The service `burokrat review next` runs, as {@link createReviewStartService} says. */
-export function createReviewNextService({
-  reviewWorkflow,
-}: ReviewServiceRequirements): Service<NextInput, ReviewTask> {
-  return serviceOf('burokrat review next', (root, input: NextInput) =>
-    reviewWorkflow.next(root, { kind: 'review next', ...input }),
-  );
-}
-
-/** The service `burokrat review submit` runs, as {@link createReviewStartService} says. */
-export function createReviewSubmitService({
-  reviewWorkflow,
-}: ReviewServiceRequirements): Service<SubmitInput, ReviewTask> {
-  return serviceOf('burokrat review submit', (root, input: SubmitInput) =>
-    reviewWorkflow.submit(root, { kind: 'review submit', ...input }),
-  );
-}
-
-/** The service `burokrat review file` runs, as {@link createReviewStartService} says. */
-export function createReviewFileService({
-  reviewWorkflow,
-}: ReviewServiceRequirements): Service<FileInput, FiledReview> {
-  return serviceOf('burokrat review file', (root, input: FileInput) =>
-    reviewWorkflow.file(root, { kind: 'review file', ...input }),
-  );
+}: {
+  readonly reviewWorkflow: ReviewWorkflow;
+}): Services<ReviewLeaves> {
+  return {
+    'burokrat review start': serviceOf('burokrat review start', (root, input) =>
+      answer(() => reviewWorkflow.start(root, { kind: 'burokrat review start', ...input })),
+    ),
+    'burokrat review next': serviceOf('burokrat review next', (root, input) =>
+      answer(() => reviewWorkflow.next(root, { kind: 'burokrat review next', ...input })),
+    ),
+    'burokrat review submit': serviceOf('burokrat review submit', (root, input) =>
+      answer(() => reviewWorkflow.submit(root, { kind: 'burokrat review submit', ...input })),
+    ),
+    'burokrat review file': serviceOf('burokrat review file', (root, input) =>
+      answer(() => reviewWorkflow.file(root, { kind: 'burokrat review file', ...input })),
+    ),
+  };
 }

@@ -1,7 +1,8 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { k3sParser } from './k3s.command';
-import { sshParser } from './ssh.command';
+import type { OpsCommands } from './contract';
+import { k3sCommand, k3sParser } from './k3s.command';
+import { sshCommand, sshParser } from './ssh.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['ops'] };
 
@@ -22,3 +23,9 @@ export const opsParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the ops group, by command path. */
+export const opsCommands: OpsCommands = {
+  'dash ops ssh': sshCommand,
+  'dash ops k3s': k3sCommand,
+};

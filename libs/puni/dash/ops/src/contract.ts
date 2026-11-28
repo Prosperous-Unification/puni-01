@@ -1,5 +1,5 @@
-import type { Env, Service } from '@puni-monorepo/shared-service';
-import type { Command } from '@puni-monorepo/shared-command';
+import type { Services } from '@puni-monorepo/shared-service';
+import type { Commands } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFiles,
   CheckoutFilesResource,
@@ -8,14 +8,14 @@ import type {
 
 /** A parsed `ops ssh` request: the node, and the command to run there, none for a shell. */
 export interface SshRequest {
-  readonly kind: 'ops ssh';
+  readonly kind: 'dash ops ssh';
   readonly node: string;
   readonly command: readonly string[];
 }
 
 /** A parsed `ops k3s` request: the arguments `k3s kubectl` is given, at least one. */
 export interface K3sRequest {
-  readonly kind: 'ops k3s';
+  readonly kind: 'dash ops k3s';
   readonly args: readonly string[];
 }
 
@@ -91,17 +91,27 @@ export type SshInput = Omit<SshRequest, 'kind'>;
 /** An `ops k3s` call's input: the `kubectl` arguments. */
 export type K3sInput = Omit<K3sRequest, 'kind'>;
 
-/** What an ops command needs beside its service: the call's env. */
-export interface OpsCallRequirements {
-  readonly serviceEnv: Env;
+/** How a remote command ended once `ssh` started: the exit code it returned. */
+export type RemoteShellExited = Extract<RemoteShellOutcome, { readonly kind: 'exited' }>;
+
+/** The leaves of the ops group, by command path. */
+export interface OpsLeaves {
+  readonly 'dash ops ssh': {
+    readonly request: SshRequest;
+    readonly input: SshInput;
+    readonly output: RemoteShellExited;
+  };
+  readonly 'dash ops k3s': {
+    readonly request: K3sRequest;
+    readonly input: K3sInput;
+    readonly output: RemoteShellExited;
+  };
 }
 
-/** What the ops module exports. */
+/** The commands of the ops group, as the command line runs them. */
+export type OpsCommands = Commands<OpsLeaves>;
+
+/** What the ops module exports: the services of its leaves, by command path. */
 export interface OpsExports {
-  readonly dashOpsSshCommand: Command<SshRequest>;
-  readonly dashOpsK3sCommand: Command<K3sRequest>;
-  /** The service `dash ops ssh` runs, attached to this terminal, as the SDK calls it. */
-  readonly dashOpsSshService: Service<SshInput, NodeShellOutcome>;
-  /** The service `dash ops k3s` runs, attached to this terminal, as the SDK calls it. */
-  readonly dashOpsK3sService: Service<K3sInput, NodeShellOutcome>;
+  readonly dashOpsServices: Services<OpsLeaves>;
 }

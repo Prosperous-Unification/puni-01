@@ -1,4 +1,4 @@
-import { createPuniContainer, openPuniCall } from './composition';
+import { createPuniContainer, puniHostOf } from './composition';
 import { runPuni } from './main';
 
 /** How one command line ended: its exit code and everything it printed on each stream. */
@@ -38,7 +38,7 @@ export function openInProcessPuni(): InProcessPuni {
             stderr += text;
           },
         },
-        (env) => openPuniCall(container, env),
+        puniHostOf(container),
       );
       return { code, stdout, stderr };
     },

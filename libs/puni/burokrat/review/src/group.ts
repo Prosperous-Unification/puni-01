@@ -1,9 +1,10 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
-import { reviewFileParser } from './file.command';
-import { reviewNextParser } from './next.command';
-import { reviewStartParser } from './start.command';
-import { reviewSubmitParser } from './submit.command';
+import type { ReviewCommands } from './contract';
+import { reviewFileCommand, reviewFileParser } from './file.command';
+import { reviewNextCommand, reviewNextParser } from './next.command';
+import { reviewStartCommand, reviewStartParser } from './start.command';
+import { reviewSubmitCommand, reviewSubmitParser } from './submit.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['review'] };
 
@@ -25,3 +26,11 @@ export const reviewParser = map(
   ),
   (leaf) => leaf ?? helpRequest,
 );
+
+/** The commands of the review group, by command path. */
+export const reviewCommands: ReviewCommands = {
+  'burokrat review start': reviewStartCommand,
+  'burokrat review next': reviewNextCommand,
+  'burokrat review submit': reviewSubmitCommand,
+  'burokrat review file': reviewFileCommand,
+};

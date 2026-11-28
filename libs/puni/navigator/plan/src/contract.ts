@@ -1,23 +1,28 @@
-import type { Command } from '@puni-monorepo/shared-command';
+import type { Commands } from '@puni-monorepo/shared-command';
 import type {
+  RecordAddLeafTypes,
   RecordAddRequest,
-  RecordAddService,
   RecordFiling,
 } from '@puni-monorepo/shared-records';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { Services } from '@puni-monorepo/shared-service';
 
 /** A parsed `plan add` request: the plan's title, topics and summary, and its body file. */
-export type PlanAddRequest = RecordAddRequest<'plan add'>;
+export type PlanAddRequest = RecordAddRequest<'navigator plan add'>;
 
 /** What the plan module needs from its host. */
 export interface PlanRequirements {
   readonly recordFiling: RecordFiling;
-  readonly serviceEnv: Env;
 }
 
-/** What the plan module exports. */
+/** The leaves of the plan group, by command path. */
+export interface PlanLeaves {
+  readonly 'navigator plan add': RecordAddLeafTypes<'navigator plan add'>;
+}
+
+/** The commands of the plan group, as the command line runs them. */
+export type PlanCommands = Commands<PlanLeaves>;
+
+/** What the plan module exports: the services of its leaves, by command path. */
 export interface PlanExports {
-  readonly navigatorPlanAddCommand: Command<PlanAddRequest>;
-  /** The service `navigator plan add` runs, as the SDK calls it. */
-  readonly navigatorPlanAddService: RecordAddService;
+  readonly navigatorPlanServices: Services<PlanLeaves>;
 }
