@@ -1,4 +1,4 @@
-import { argument, map, message, passThrough, seq, string } from '@optique/core';
+import { argument, map, message, object, passThrough, string } from '@optique/core';
 import type { K3sRequest, OpsCommands } from './contract';
 
 /**
@@ -8,13 +8,13 @@ import type { K3sRequest, OpsCommands } from './contract';
  * (`k3s -- -n kube-system get pods`).
  */
 export const k3sParser = map(
-  seq(
-    argument(string({ metavar: 'KUBECTL_ARG' }), {
+  object({
+    first: argument(string({ metavar: 'KUBECTL_ARG' }), {
       description: message`The first argument of kubectl, such as get.`,
     }),
-    passThrough({ format: 'greedy', description: message`The rest of kubectl's arguments.` }),
-  ),
-  ([first, rest]): K3sRequest => ({ kind: 'dash ops k3s', args: [first, ...rest] }),
+    rest: passThrough({ format: 'greedy', description: message`The rest of kubectl's arguments.` }),
+  }),
+  ({ first, rest }): K3sRequest => ({ kind: 'dash ops k3s', args: [first, ...rest] }),
 );
 
 /**

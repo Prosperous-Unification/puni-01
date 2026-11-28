@@ -1,4 +1,4 @@
-import { argument, map, message, passThrough, seq, string } from '@optique/core';
+import { argument, map, message, object, passThrough, string } from '@optique/core';
 import type { ExecRequest, ResourcesCommands } from './contract';
 
 /**
@@ -7,14 +7,18 @@ import type { ExecRequest, ResourcesCommands } from './contract';
  * starting with `-`.
  */
 export const execParser = map(
-  seq(
-    argument(string({ metavar: 'NAME' }), { description: message`The resource to run in.` }),
-    passThrough({
+  object({
+    name: argument(string({ metavar: 'NAME' }), { description: message`The resource to run in.` }),
+    command: passThrough({
       format: 'greedy',
       description: message`The command to run, with its arguments.`,
     }),
-  ),
-  ([name, command]): ExecRequest => ({ kind: 'dash resources exec', name, command }),
+  }),
+  ({ name, command }): ExecRequest => ({
+    kind: 'dash resources exec',
+    name,
+    command: command[0] === '--' ? command.slice(1) : command,
+  }),
 );
 
 /**

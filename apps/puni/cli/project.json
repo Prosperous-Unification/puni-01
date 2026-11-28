@@ -10,7 +10,7 @@
   "sourceRoot": "apps/puni/cli/src",
   "targets": {
     "test": {
-      "dependsOn": ["build"]
+      "dependsOn": ["build", "package"]
     },
     "lint": {},
     "typecheck": {},
@@ -21,6 +21,17 @@
         "command": "bun build apps/puni/cli/src/entrypoint.ts --target bun --packages external --outfile dist/apps/puni/cli/puni.js"
       }
     },
-    "puni-bur-check": {}
+    "puni-bur-check": {},
+    "package": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/package"],
+      "options": {
+        "commands": [
+          "bunx tsc -p apps/puni/cli/tsconfig.package.json",
+          "bun apps/puni/cli/src/package.ts"
+        ],
+        "parallel": false
+      }
+    }
   }
 }
