@@ -5,7 +5,7 @@ import {
   removeScratchDirectoriesAfterEach,
   runGit,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
 import { makeStateRepository } from './repository.test-host';
 

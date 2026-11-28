@@ -3,7 +3,7 @@ import { throws } from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fixtureRemotes } from '@puni/shared-testing';
+import { fixtureRemotes } from '@puni-monorepo/shared-testing';
 import { RegistryInvalid } from './failures';
 import { formatJson } from './json-format';
 import { formatRegistry, parseRegistry, repinRegistry } from './registry';

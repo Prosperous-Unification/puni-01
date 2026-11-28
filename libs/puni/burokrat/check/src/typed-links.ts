@@ -1,4 +1,4 @@
-import type { MarkdownLink } from '@puni/shared-checkout';
+import type { MarkdownLink } from '@puni-monorepo/shared-checkout';
 import type { RuleReading } from './finding';
 import { resolveTarget } from './links';
 

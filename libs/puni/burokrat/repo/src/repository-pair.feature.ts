@@ -4,7 +4,7 @@ import {
   explainDefect,
   formatRegistry,
   githubUrlPattern,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type { RepoInitRequest, RepositoryPairSetup, RepoRequirements } from './contract';
 import { RemoteNameRefused, SourceRulesMissing, SourceRulesStale } from './failures';
 import { readSourceCheckout } from './source-checkout';

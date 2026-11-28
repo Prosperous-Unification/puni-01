@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { countWords, leavesRoot } from '@puni/shared-checkout';
+import { countWords, leavesRoot } from '@puni-monorepo/shared-checkout';
 import type { RecordFile } from './contract';
 import { RecordDirectoryInvalid } from './failures';
 import {

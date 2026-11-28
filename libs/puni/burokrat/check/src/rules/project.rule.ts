@@ -5,7 +5,7 @@ import {
   nameProject,
   parseJson,
   readProjectFiles,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type { Breach, Rule } from '../finding';
 
 /** The JSON object at `path`, or `undefined` when it is absent or not a JSON object. */

@@ -1,5 +1,5 @@
 import { command, map, message, optional } from '@optique/core';
-import type { HelpRequest } from '@puni/shared-command';
+import type { HelpRequest } from '@puni-monorepo/shared-command';
 import { adrAddParser } from './adr-add.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['adr'] };

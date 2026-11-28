@@ -1,4 +1,4 @@
-import type { ProcessRunner } from '@puni/shared-ports';
+import type { ProcessRunner } from '@puni-monorepo/shared-ports';
 import type { RemoteShellResource } from './contract';
 import { quoteForPosixShell } from './nodes';
 

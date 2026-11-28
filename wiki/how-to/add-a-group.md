@@ -19,7 +19,7 @@ a planned group with none, such as `libs/puni/dash/mcp`, for one without.
    [documentation](../concepts/documentation.md#how-an-agent-finds-it) says. While the group
    has no leaves, `readWhen` says what it is for ("adding a command that …") and `readFirst` is
    its `group.ts`.
-2. `tsconfig.base.json`: the alias `@puni/<role>-<group>` for its `index.ts` in `paths`.
+2. `tsconfig.base.json`: the alias `@puni-monorepo/<role>-<group>` for its `index.ts` in `paths`.
 3. Its source: `group.ts` exporting `<group>Parser` (a group that is itself the leaf exports its
    command's parser instead) and `index.ts`, exporting only the `…Exports` type, the parser and
    the module. A group with no leaves yet has only these two, its parser `constant` of the help

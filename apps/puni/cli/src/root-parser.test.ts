@@ -4,8 +4,8 @@ import {
   listCommands,
   readInvocation as readProgramInvocation,
   UsageRefused,
-} from '@puni/shared-command';
-import { rulesUpgradeCommand } from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-command';
+import { rulesUpgradeCommand } from '@puni-monorepo/shared-checkout';
 import { type Group, puniProgram } from './root-parser';
 
 function readInvocation(args: readonly string[], stdout: (text: string) => void) {

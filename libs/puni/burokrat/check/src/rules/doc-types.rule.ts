@@ -8,7 +8,7 @@ import {
   listPlacedTypes,
   readDocType,
   type RepositoryType,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type { Breach, Rule } from '../finding';
 
 /** How to declare a type: the front matter that opens the file, or the line added to it. */

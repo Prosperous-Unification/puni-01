@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createBunGit, createBunProcessRunner } from '@puni/shared-adapters';
-import type { Git, GitMerge } from '@puni/shared-ports';
+import { createBunGit, createBunProcessRunner } from '@puni-monorepo/shared-adapters';
+import type { Git, GitMerge } from '@puni-monorepo/shared-ports';
 import { memoryHost } from './memory-host';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 

@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { removeScratchDirectoriesAfterEach, writeRepositoryFile } from '@puni/shared-testing';
+import {
+  removeScratchDirectoriesAfterEach,
+  writeRepositoryFile,
+} from '@puni-monorepo/shared-testing';
 import { type CheckHost, dropRemedies, openCheckHost } from './check.test-host';
 import type { Rule } from './finding';
 import { listAnchors, slugHeading } from './links';

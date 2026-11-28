@@ -28,7 +28,7 @@ own tests are the model.
   environment. Spawn with `CLAUDECODE` and `AGENT` set to `0`, because Bun changes its output under
   agents. `bundle.test.ts` does the same for the built bundle.
 - **A real repository pair**, when the behaviour needs a git that a memory host cannot model:
-  [`writeProject`](../../libs/puni/shared/testing/src/repository-files.ts#writeProject), [`writeRepositoryFile`](../../libs/puni/shared/testing/src/repository-files.ts#writeRepositoryFile) and [`runGit`](../../libs/puni/shared/testing/src/repository-files.ts#runGit) of `@puni/shared-testing`, in a directory
+  [`writeProject`](../../libs/puni/shared/testing/src/repository-files.ts#writeProject), [`writeRepositoryFile`](../../libs/puni/shared/testing/src/repository-files.ts#writeRepositoryFile) and [`runGit`](../../libs/puni/shared/testing/src/repository-files.ts#runGit) of `@puni-monorepo/shared-testing`, in a directory
   from [`removeScratchDirectoriesAfterEach`](../../libs/puni/shared/testing/src/scratch-directories.ts#removeScratchDirectoriesAfterEach), which removes only what it created.
 
 A port's contract is one suite every implementation passes: the `*-contract.test.ts` files of

@@ -1,13 +1,13 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { formatRegistry } from '@puni/shared-checkout';
+import { formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   fixtureRemotes,
   runGit,
   type ScratchDirectoryOwner,
   writeProject,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 
 /** The `puni.json` of a fixture repository whose map gives `map` as the partitions' purposes. */
 export function formatFixtureRegistry(map: Readonly<Record<string, string>>): string {

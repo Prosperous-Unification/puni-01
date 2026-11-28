@@ -1,4 +1,4 @@
-import type { CommandBrief } from '@puni/shared-command';
+import type { CommandBrief } from '@puni-monorepo/shared-command';
 import { posix } from 'node:path';
 import {
   isRecord,
@@ -7,7 +7,7 @@ import {
   readMarkdown,
   readProjectFiles,
   repositoryScope,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import { type Breach, reachesReference, type Rule, type RuleReading } from '../finding';
 import {
   type DocSelection,

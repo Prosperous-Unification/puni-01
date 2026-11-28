@@ -9,7 +9,7 @@ import {
   formatRegistry,
   ownsPath,
   type RepositoryType,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import {
   FixtureGitFailed,
   fixtureRemotes,
@@ -17,7 +17,7 @@ import {
   runGit,
   writeProject,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { agentsWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
 import { type CheckHost, openCheckHost } from './check.test-host';
 import { appliesAt } from './finding';

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { checkoutModule, formatRegistry } from '@puni/shared-checkout';
-import { recordsModule } from '@puni/shared-records';
-import type { GitMerge } from '@puni/shared-ports';
+import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import { recordsModule } from '@puni-monorepo/shared-records';
+import type { GitMerge } from '@puni-monorepo/shared-ports';
 import {
   closeAfterEach,
   fixtureRemotes,
@@ -9,7 +9,7 @@ import {
   type MemoryHostOptions,
   type MemoryTree,
   memoryHost,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { OutcomeBreakdown, OutcomesRequest } from './contract';
 import { burokratAssessModule } from './module';

@@ -1,6 +1,6 @@
-import type { Command, Io } from '@puni/shared-command';
-import { CheckoutPathRefused, explainDefect } from '@puni/shared-checkout';
-import { ReviewTemplateFailed } from '@puni/shared-records';
+import type { Command, Io } from '@puni-monorepo/shared-command';
+import { CheckoutPathRefused, explainDefect } from '@puni-monorepo/shared-checkout';
+import { ReviewTemplateFailed } from '@puni-monorepo/shared-records';
 import type { ReviewTask } from './contract';
 import { ReviewInputFailed, ReviewRefused } from './failures';
 

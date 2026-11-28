@@ -1,4 +1,4 @@
-import type { RepositoryType } from '@puni/shared-checkout';
+import type { RepositoryType } from '@puni-monorepo/shared-checkout';
 import { agentsRulesDigests } from './agents-rules';
 import {
   type CheckRules,

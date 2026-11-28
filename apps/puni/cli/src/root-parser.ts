@@ -8,27 +8,27 @@ import {
   optional,
   or,
 } from '@optique/core';
-import { adrParser } from '@puni/burokrat-adr';
-import { assessParser } from '@puni/burokrat-assess';
-import { changeParser } from '@puni/burokrat-change';
-import { checkParser } from '@puni/burokrat-check';
-import { repoParser } from '@puni/burokrat-repo';
-import { reviewParser } from '@puni/burokrat-review';
-import { skillsParser } from '@puni/burokrat-skills';
-import { wikiParser } from '@puni/burokrat-wiki';
-import { admissionParser } from '@puni/dash-admission';
-import { authorityParser } from '@puni/dash-authority';
-import { mcpParser } from '@puni/dash-mcp';
-import { opsParser } from '@puni/dash-ops';
-import { poolParser } from '@puni/dash-pool';
-import { progressParser as dashProgressParser } from '@puni/dash-progress';
-import { releaseParser } from '@puni/dash-release';
-import { resourcesParser } from '@puni/dash-resources';
-import { runParser } from '@puni/dash-run';
-import { planParser } from '@puni/navigator-plan';
-import { progressParser as navigatorProgressParser } from '@puni/navigator-progress';
-import { researchParser } from '@puni/navigator-research';
-import type { CliProgram, HelpRequest } from '@puni/shared-command';
+import { adrParser } from '@puni-monorepo/burokrat-adr';
+import { assessParser } from '@puni-monorepo/burokrat-assess';
+import { changeParser } from '@puni-monorepo/burokrat-change';
+import { checkParser } from '@puni-monorepo/burokrat-check';
+import { repoParser } from '@puni-monorepo/burokrat-repo';
+import { reviewParser } from '@puni-monorepo/burokrat-review';
+import { skillsParser } from '@puni-monorepo/burokrat-skills';
+import { wikiParser } from '@puni-monorepo/burokrat-wiki';
+import { admissionParser } from '@puni-monorepo/dash-admission';
+import { authorityParser } from '@puni-monorepo/dash-authority';
+import { mcpParser } from '@puni-monorepo/dash-mcp';
+import { opsParser } from '@puni-monorepo/dash-ops';
+import { poolParser } from '@puni-monorepo/dash-pool';
+import { progressParser as dashProgressParser } from '@puni-monorepo/dash-progress';
+import { releaseParser } from '@puni-monorepo/dash-release';
+import { resourcesParser } from '@puni-monorepo/dash-resources';
+import { runParser } from '@puni-monorepo/dash-run';
+import { planParser } from '@puni-monorepo/navigator-plan';
+import { progressParser as navigatorProgressParser } from '@puni-monorepo/navigator-progress';
+import { researchParser } from '@puni-monorepo/navigator-research';
+import type { CliProgram, HelpRequest } from '@puni-monorepo/shared-command';
 import cliPackage from '../package.json' with { type: 'json' };
 
 const groupHelp: HelpRequest = { kind: 'help', path: [] };

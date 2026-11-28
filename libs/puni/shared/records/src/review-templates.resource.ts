@@ -1,7 +1,7 @@
 import { join } from 'node:path';
-import { compareBytes, isRecord, parseJson, requireOnlyKeys } from '@puni/shared-checkout';
-import { describeCause } from '@puni/shared-failures';
-import type { FileSystem } from '@puni/shared-ports';
+import { compareBytes, isRecord, parseJson, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type { FileSystem } from '@puni-monorepo/shared-ports';
 import type { ReviewTemplate, ReviewTemplateReference, ReviewTemplates } from './contract';
 import { ReviewTemplateFailed } from './failures';
 import { parseReviewCriteria } from './review-record';

@@ -1,15 +1,15 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkoutModule, formatRegistry, readWhenRemedy } from '@puni/shared-checkout';
-import { type NxExports, nxModule, readFirstRemedy } from '@puni/shared-nx';
+import { checkoutModule, formatRegistry, readWhenRemedy } from '@puni-monorepo/shared-checkout';
+import { type NxExports, nxModule, readFirstRemedy } from '@puni-monorepo/shared-nx';
 import {
   fixtureRemotes,
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
   writeProject,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { burokratWikiModule } from './module';
 import { formatFixtureRegistry, makeRepository } from './wiki.test-host';

@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { explainDefect, type RepositoryRegistryResource } from '@puni/shared-checkout';
+import { explainDefect, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
   AcceptedOutcomesResource,
   HarnessLogsResource,

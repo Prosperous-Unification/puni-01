@@ -6,7 +6,7 @@ import {
   readRulesSection,
   type RepositoryType,
   rulesUpgradeCommand,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import { agentsWordBudget, readmeWordBudget } from '../budgets';
 import { agentsRulesDigests, digestRulesSection } from '../agents-rules';
 import type { Breach, Rule, RuleReading } from '../finding';
@@ -132,7 +132,7 @@ export const agentsKeepRules: readonly Rule[] = pinAgentsRules(agentsRulesDigest
 
 /**
  * `AGENTS.md` of a `type` repository holds only the headings puni seeds it with: one `# ` title,
- * and `## ` sections only of `agentsSections` of `@puni/shared-checkout`, each once. Any other
+ * and `## ` sections only of `agentsSections` of `@puni-monorepo/shared-checkout`, each once. Any other
  * heading of level 1 or 2, setext included, is a breach naming it; a missing file is
  * `agents.exists`'s. Text inside an allowed section is not judged.
  */

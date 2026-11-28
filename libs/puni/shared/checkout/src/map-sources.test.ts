@@ -9,7 +9,7 @@ import {
   removeScratchDirectoriesAfterEach,
   runGit,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { CheckoutFiles, ProjectSource } from './contract';
 import { CheckoutUnlistable } from './failures';

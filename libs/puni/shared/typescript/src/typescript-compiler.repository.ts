@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative } from 'node:path';
-import { type MissingTypes, SourceReaderBroken } from '@puni/shared-checkout';
+import { type MissingTypes, SourceReaderBroken } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
 import type { RepositoryDeclarations, TypescriptCompiler } from './contract';
 

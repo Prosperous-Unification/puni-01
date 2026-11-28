@@ -1,6 +1,6 @@
 import { constants } from 'node:os';
-import { describeCause } from '@puni/shared-failures';
-import type { ProcessRunner } from '@puni/shared-ports';
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type { ProcessRunner } from '@puni-monorepo/shared-ports';
 import { SignalUnknown } from './failures';
 
 /**

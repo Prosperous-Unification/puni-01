@@ -1,4 +1,4 @@
-import type { MissingTypes, SourceReader } from '@puni/shared-checkout';
+import type { MissingTypes, SourceReader } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
 
 /**

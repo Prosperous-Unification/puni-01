@@ -1,6 +1,6 @@
-import type { RepositoryRegistryResource } from '@puni/shared-checkout';
-import type { ReviewTemplates } from '@puni/shared-records';
-import type { Command } from '@puni/shared-command';
+import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import type { ReviewTemplates } from '@puni-monorepo/shared-records';
+import type { Command } from '@puni-monorepo/shared-command';
 
 /**
  * A parsed `assess outcomes` request: the period as the command line spelled it, the rate card

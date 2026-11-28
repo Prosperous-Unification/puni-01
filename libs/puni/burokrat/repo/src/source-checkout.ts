@@ -4,8 +4,8 @@ import {
   type LatestRules,
   readRulesSection,
   type RepositoryRegistryResource,
-} from '@puni/shared-checkout';
-import type { ProgramSource } from '@puni/shared-command';
+} from '@puni-monorepo/shared-checkout';
+import type { ProgramSource } from '@puni-monorepo/shared-command';
 import { SourceRulesMissing, SourceRulesStale } from './failures';
 
 /** What a new or upgraded repository takes from the checkout `puni` runs from. */

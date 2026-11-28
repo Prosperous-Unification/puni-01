@@ -1,5 +1,5 @@
 import { choice, constant, message, object, option, optional } from '@optique/core';
-import type { Command } from '@puni/shared-command';
+import type { Command } from '@puni-monorepo/shared-command';
 import { type SkillsInstaller, type SkillsInstallRequest, skillsPlatforms } from './contract';
 
 /** Parses an installation for all harnesses or one selected with `--platform`. */

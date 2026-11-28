@@ -10,13 +10,13 @@ import {
   type SourceReading,
   SourceReadingFailed,
   SourceUnreadable,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import {
   removeScratchDirectoriesAfterEach,
   removeScratchPath,
   runGit,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { createCheckCommand } from './check.command';
 import { type CheckHost, dropRemedies, openCheckHost } from './check.test-host';
 import { appliesAt, type Rule } from './finding';

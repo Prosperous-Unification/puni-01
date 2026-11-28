@@ -1,4 +1,4 @@
-import { describeCause } from '@puni/shared-failures';
+import { describeCause } from '@puni-monorepo/shared-failures';
 import { FileUnreadable } from './failures';
 
 /**

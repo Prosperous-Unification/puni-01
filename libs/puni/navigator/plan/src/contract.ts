@@ -1,5 +1,5 @@
-import type { Command } from '@puni/shared-command';
-import type { RecordAddRequest, RecordFiling } from '@puni/shared-records';
+import type { Command } from '@puni-monorepo/shared-command';
+import type { RecordAddRequest, RecordFiling } from '@puni-monorepo/shared-records';
 
 /** A parsed `plan add` request: the plan's title, topics and summary, and its body file. */
 export type PlanAddRequest = RecordAddRequest<'plan add'>;

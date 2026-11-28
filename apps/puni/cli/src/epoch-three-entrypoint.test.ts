@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readRulesSection } from '@puni/shared-checkout';
-import { removeScratchDirectoriesAfterEach } from '@puni/shared-testing';
+import { readRulesSection } from '@puni-monorepo/shared-checkout';
+import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { epochThreeAdded, makeEpochThreePair } from './epoch-three.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();

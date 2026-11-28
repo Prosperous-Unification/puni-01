@@ -3,9 +3,9 @@ import type {
   LatestRules,
   RepositoryRegistryResource,
   RepositoryType,
-} from '@puni/shared-checkout';
-import type { Command, ProgramSource } from '@puni/shared-command';
-import type { Finding } from '@puni/shared-failures';
+} from '@puni-monorepo/shared-checkout';
+import type { Command, ProgramSource } from '@puni-monorepo/shared-command';
+import type { Finding } from '@puni-monorepo/shared-failures';
 
 /** A parsed `repo init` request: the new system's name and, if given, its GitHub owner. */
 export interface RepoInitRequest {

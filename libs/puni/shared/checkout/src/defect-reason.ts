@@ -1,4 +1,4 @@
-import { type DefectRemedy, findDefect, type Finding } from '@puni/shared-failures';
+import { type DefectRemedy, findDefect, type Finding } from '@puni-monorepo/shared-failures';
 import { checkoutDefects, FileUnreadable } from './failures';
 
 /** The finding `caught` stands for when it is a defect of the checkout or of `remedies`. */

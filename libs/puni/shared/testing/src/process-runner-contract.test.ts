@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createBunProcessRunner } from '@puni/shared-adapters';
-import type { ProcessRunner } from '@puni/shared-ports';
+import { createBunProcessRunner } from '@puni-monorepo/shared-adapters';
+import type { ProcessRunner } from '@puni-monorepo/shared-ports';
 import { createMemoryProcessRunner } from './memory-host';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 

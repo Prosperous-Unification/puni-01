@@ -15,7 +15,7 @@ import type {
   GitWorktrees,
   ProcessOutcome,
   ProcessRunner,
-} from '@puni/shared-ports';
+} from '@puni-monorepo/shared-ports';
 
 type GitRun = { readonly stdout: string } | { readonly failure: string };
 

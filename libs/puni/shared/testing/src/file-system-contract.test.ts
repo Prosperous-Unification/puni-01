@@ -11,8 +11,8 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createNodeFileSystem } from '@puni/shared-adapters';
-import type { FileSystem } from '@puni/shared-ports';
+import { createNodeFileSystem } from '@puni-monorepo/shared-adapters';
+import type { FileSystem } from '@puni-monorepo/shared-ports';
 import { createMemoryFileSystem, type MemoryTree } from './memory-host';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 

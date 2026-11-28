@@ -58,7 +58,7 @@ const unsuffixedModuleImport = {
 
 const intoLibraryFiles = {
   group: ['**/src/**', '**/src'],
-  message: 'import another library through its @puni/* alias, never its files',
+  message: 'import another library through its @puni-monorepo/* alias, never its files',
 };
 const testFiles = {
   regex: '\\.test(-host)?(\\.[cm]?[jt]s)?$',
@@ -72,19 +72,19 @@ const runtime = {
   message: 'only .repository.ts files and the app reach the runtime; path is allowed',
 };
 const hostLibraries = {
-  group: ['@puni/shared-adapters', '@puni/shared-testing'],
+  group: ['@puni-monorepo/shared-adapters', '@puni-monorepo/shared-testing'],
   message: 'adapters are supplied by the app composition, testing helpers only to tests',
 };
 const groupLibraries = {
-  regex: '^@puni/(?!shared-)',
+  regex: '^@puni-monorepo/(?!shared-)',
   message: 'a library imports only shared libraries; groups are composed by the app',
 };
 const testingLibraryImport = {
-  group: ['@puni/shared-testing'],
+  group: ['@puni-monorepo/shared-testing'],
   message: 'testing helpers are only for tests',
 };
 const ports = {
-  group: ['@puni/shared-ports'],
+  group: ['@puni-monorepo/shared-ports'],
   message:
     'ports are seen only by .resource.ts, .repository.ts, .port.ts, a shared contract.ts and tests',
 };

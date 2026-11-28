@@ -1,5 +1,5 @@
 import { constant, object, option, optional, string, text } from '@optique/core';
-import type { Command } from '@puni/shared-command';
+import type { Command } from '@puni-monorepo/shared-command';
 import type { RecordAddRequest, RecordFiling, RecordShape } from './contract';
 
 /**

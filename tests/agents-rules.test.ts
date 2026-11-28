@@ -7,10 +7,10 @@ import {
   digestRulesSection,
   readRulesSection,
   rulesDigestAt,
-} from '@puni/burokrat-check';
-import { checkoutModule } from '@puni/shared-checkout';
-import { recordsModule } from '@puni/shared-records';
-import { nodeHostModule } from '@puni/shared-testing';
+} from '@puni-monorepo/burokrat-check';
+import { checkoutModule } from '@puni-monorepo/shared-checkout';
+import { recordsModule } from '@puni-monorepo/shared-records';
+import { nodeHostModule } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 
 const root = new URL('../', import.meta.url).pathname;

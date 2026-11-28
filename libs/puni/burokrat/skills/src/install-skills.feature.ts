@@ -1,4 +1,4 @@
-import { explainDefect } from '@puni/shared-checkout';
+import { explainDefect } from '@puni-monorepo/shared-checkout';
 import type { SkillFiles, SkillsInstaller, SkillsRequirements } from './contract';
 
 /** Installs the bundled skills in the current system-state repository, reporting checkout defects. */

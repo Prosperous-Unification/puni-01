@@ -1,4 +1,4 @@
-import { remedyDefect } from '@puni/shared-failures';
+import { remedyDefect } from '@puni-monorepo/shared-failures';
 import { defineException } from 'application-exception';
 
 /** No `puni.json` at or above the directory a command started from. */

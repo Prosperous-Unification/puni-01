@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { type CheckoutEntry, compareBytes, parseFrontMatter } from '@puni/shared-checkout';
+import { type CheckoutEntry, compareBytes, parseFrontMatter } from '@puni-monorepo/shared-checkout';
 import {
   discoverValidateAndCaptureDag,
   materializeMultiEntryDagInputFromRecordCatalog,
@@ -17,7 +17,7 @@ import {
   recordNamePattern,
   recordsTopLevel,
   requiredRecordKeys,
-} from '@puni/shared-records';
+} from '@puni-monorepo/shared-records';
 import type { Breach, Rule, RuleReading } from '../finding';
 
 /** Runs `judge` over the visible record files. */

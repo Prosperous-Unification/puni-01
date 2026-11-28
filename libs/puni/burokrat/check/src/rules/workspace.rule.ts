@@ -4,7 +4,7 @@ import {
   nameRepository,
   parseJson,
   readMarkdown,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type { Breach, Rule, RuleReading } from '../finding';
 import { listInlineCode } from '../docs';
 import { readAsBefore } from '../links';

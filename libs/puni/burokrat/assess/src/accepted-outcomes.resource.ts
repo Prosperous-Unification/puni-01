@@ -1,4 +1,4 @@
-import type { Git, GitMerge } from '@puni/shared-ports';
+import type { Git, GitMerge } from '@puni-monorepo/shared-ports';
 import type { AcceptedOutcome, AcceptedOutcomesResource } from './contract';
 import { OutcomesUnreadable } from './failures';
 import { readMergeSubject } from './merge-subject';

@@ -1,4 +1,4 @@
-import { describeValue, isRecord, requireOnlyKeys } from '@puni/shared-checkout';
+import { describeValue, isRecord, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
 import type { ModelPrices, RateCard, RateCardEntry } from './contract';
 import { RateCardMalformed } from './failures';
 

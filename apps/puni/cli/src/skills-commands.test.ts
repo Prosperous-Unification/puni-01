@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readDocType } from '@puni/shared-checkout';
-import { removeScratchDirectoriesAfterEach } from '@puni/shared-testing';
-import { listCommands } from '@puni/shared-command';
+import { readDocType } from '@puni-monorepo/shared-checkout';
+import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
+import { listCommands } from '@puni-monorepo/shared-command';
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
 import { puniProgram } from './root-parser';
 import { makeStateRepository } from './repository.test-host';

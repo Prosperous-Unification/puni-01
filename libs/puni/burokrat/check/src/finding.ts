@@ -1,4 +1,4 @@
-import type { CommandBrief } from '@puni/shared-command';
+import type { CommandBrief } from '@puni-monorepo/shared-command';
 import {
   type CheckoutFiles,
   type CheckScope,
@@ -8,11 +8,11 @@ import {
   type RepositoryRegistry,
   type RepositoryType,
   type SourceRegistry,
-} from '@puni/shared-checkout';
-import type { Finding } from '@puni/shared-failures';
-import type { RecordsCatalog } from '@puni/shared-records';
+} from '@puni-monorepo/shared-checkout';
+import type { Finding } from '@puni-monorepo/shared-failures';
+import type { RecordsCatalog } from '@puni-monorepo/shared-records';
 
-export { type Finding, formatFinding } from '@puni/shared-failures';
+export { type Finding, formatFinding } from '@puni-monorepo/shared-failures';
 
 /**
  * Which references from a file to another path (Markdown links, backticked paths) a run judges:

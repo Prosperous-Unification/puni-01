@@ -1,5 +1,5 @@
-import { isRecord, requireOnlyKeys } from '@puni/shared-checkout';
-import { parseReviewCriteria, type ReviewTemplates } from '@puni/shared-records';
+import { isRecord, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
+import { parseReviewCriteria, type ReviewTemplates } from '@puni-monorepo/shared-records';
 import type { ReviewInput } from './contract';
 import { refuseReview } from './failures';
 

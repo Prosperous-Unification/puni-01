@@ -1,11 +1,11 @@
-import { isRecord, requireOnlyKeys } from '@puni/shared-checkout';
+import { isRecord, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
 import {
   parseReviewCandidate,
   parseReviewRecord,
   reviewStopReason,
   type ReviewCandidate,
   type ReviewRecord,
-} from '@puni/shared-records';
+} from '@puni-monorepo/shared-records';
 import type { PooledFinding, ReviewInput, ReviewProgress, ReviewTask } from './contract';
 import { refuseReview } from './failures';
 import { reviewText } from './review-input';

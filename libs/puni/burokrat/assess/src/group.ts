@@ -1,5 +1,5 @@
 import { command, map, message, optional, or } from '@optique/core';
-import type { HelpRequest } from '@puni/shared-command';
+import type { HelpRequest } from '@puni-monorepo/shared-command';
 import { outcomesParser } from './outcomes.command';
 
 import { templatesParser } from './templates.command';

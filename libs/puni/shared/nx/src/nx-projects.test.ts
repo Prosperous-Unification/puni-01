@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { checkoutModule, readWhenRemedy } from '@puni/shared-checkout';
+import { checkoutModule, readWhenRemedy } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
   type MemoryTree,
@@ -10,7 +10,7 @@ import {
   runGit,
   writeProject,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { nxModule } from './module';
 import { metadataIndexEpoch } from './nx-projects.resource';

@@ -1,5 +1,5 @@
 import { argument, map, message, passThrough, seq, string } from '@optique/core';
-import type { Command } from '@puni/shared-command';
+import type { Command } from '@puni-monorepo/shared-command';
 import type { K3sRequest, NodeShell } from './contract';
 import { exitWithShellOutcome } from './shell-outcome.command';
 

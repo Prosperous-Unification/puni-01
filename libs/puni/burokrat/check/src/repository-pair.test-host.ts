@@ -1,13 +1,13 @@
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import type { CommandBrief } from '@puni/shared-command';
+import type { CommandBrief } from '@puni-monorepo/shared-command';
 import {
   declareDocType,
   type DocTypeName,
   docTypesEpoch,
   formatRegistry,
-} from '@puni/shared-checkout';
-import { recordDirectories, recordKinds } from '@puni/shared-records';
+} from '@puni-monorepo/shared-checkout';
+import { recordDirectories, recordKinds } from '@puni-monorepo/shared-records';
 import {
   fixtureRemotes,
   removeScratchPath,
@@ -15,7 +15,7 @@ import {
   type ScratchDirectoryOwner,
   writeProject,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { digestRulesSection } from './agents-rules';
 
 /** The command tree fixture repositories are judged with. */

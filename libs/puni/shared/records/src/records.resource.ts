@@ -6,8 +6,8 @@ import {
   recordDirectories,
   recordKinds,
   repositoryScope,
-} from '@puni/shared-checkout';
-import { describeCause } from '@puni/shared-failures';
+} from '@puni-monorepo/shared-checkout';
+import { describeCause } from '@puni-monorepo/shared-failures';
 import type { RecordDraft, RecordsCatalog, RecordsRequirements } from './contract';
 import {
   BodyFileMissing,

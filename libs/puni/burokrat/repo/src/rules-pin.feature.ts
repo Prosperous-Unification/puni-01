@@ -10,7 +10,7 @@ import {
   replaceRulesSection,
   requirePinReached,
   RulesPinAhead,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type { RepoRequirements, RulesPinUpgrade } from './contract';
 import { RulesSectionMissing, SourceRulesMissing, SourceRulesStale } from './failures';
 import { readSourceCheckout } from './source-checkout';

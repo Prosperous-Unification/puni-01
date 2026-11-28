@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
-import type { CheckoutFiles, CheckScope } from '@puni/shared-checkout';
-import { configuredCredential, credentialShapes } from '@puni/shared-failures';
+import type { CheckoutFiles, CheckScope } from '@puni-monorepo/shared-checkout';
+import { configuredCredential, credentialShapes } from '@puni-monorepo/shared-failures';
 import type { Breach, Rule } from '../finding';
 
 /** The extensions of the configuration files `configuredCredential` is judged in. */
@@ -88,7 +88,7 @@ export function holdsCredential(line: string): boolean {
 /**
  * No visible file or symlink target the scope owns, read as `listTextLines` reads them, nor a
  * path of one, holds text shaped like a credential, by
- * `credentialShapes` of `@puni/shared-failures`, nor a configuration file (`.yml`, `.yaml`,
+ * `credentialShapes` of `@puni-monorepo/shared-failures`, nor a configuration file (`.yml`, `.yaml`,
  * `.env`, `.toml`, `.json`, `.ini`, `.env.<name>`) a credential assigned a bare value, by
  * `configuredCredential`. The finding names the line and the shape, never the text.
  */

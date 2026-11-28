@@ -3,7 +3,7 @@ import {
   type SourceReading,
   SourceReadingFailed,
   SourceUnreadable,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type { RuleReading } from './finding';
 
 /**

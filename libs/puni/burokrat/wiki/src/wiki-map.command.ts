@@ -1,5 +1,5 @@
 import { argument, constant, message, object, optional, string } from '@optique/core';
-import type { Command } from '@puni/shared-command';
+import type { Command } from '@puni-monorepo/shared-command';
 import type { WikiMapPrinter, WikiMapRequest } from './contract';
 
 /** `wiki map [PARTITION]`: prints the root of the map, or one wiki section or partition of it. */

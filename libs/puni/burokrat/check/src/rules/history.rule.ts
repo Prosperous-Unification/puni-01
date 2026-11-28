@@ -1,4 +1,4 @@
-import { nameRepository } from '@puni/shared-checkout';
+import { nameRepository } from '@puni-monorepo/shared-checkout';
 import { isTypedDocumentation } from '../docs';
 import type { Breach, Rule, RuleReading } from '../finding';
 

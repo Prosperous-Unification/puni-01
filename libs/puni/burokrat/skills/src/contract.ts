@@ -1,5 +1,5 @@
-import type { RepositoryRegistryResource } from '@puni/shared-checkout';
-import type { Command } from '@puni/shared-command';
+import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import type { Command } from '@puni-monorepo/shared-command';
 
 /** The agent harnesses whose project skill directories this command can select. */
 export const skillsPlatforms = ['codex', 'claude', 'gemini', 'copilot', 'cursor'] as const;

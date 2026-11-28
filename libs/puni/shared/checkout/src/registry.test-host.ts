@@ -4,7 +4,7 @@ import {
   fixtureRemotes,
   type ScratchDirectoryOwner,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { formatRegistry } from './registry';
 
 /** Two checkouts side by side: `demo` holding `puni.json`, and the directory `demo-records`. */

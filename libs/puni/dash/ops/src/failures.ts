@@ -1,4 +1,4 @@
-import { remedyDefect } from '@puni/shared-failures';
+import { remedyDefect } from '@puni-monorepo/shared-failures';
 import { defineException } from 'application-exception';
 import { nodeInventoryPath } from './nodes';
 

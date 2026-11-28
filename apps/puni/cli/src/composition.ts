@@ -1,21 +1,29 @@
-import { burokratAdrModule } from '@puni/burokrat-adr';
-import { burokratAssessModule } from '@puni/burokrat-assess';
-import { burokratCheckModule } from '@puni/burokrat-check';
-import { burokratRepoModule } from '@puni/burokrat-repo';
-import { burokratReviewModule } from '@puni/burokrat-review';
-import { burokratSkillsModule } from '@puni/burokrat-skills';
-import { burokratWikiModule } from '@puni/burokrat-wiki';
-import { dashOpsModule } from '@puni/dash-ops';
-import { dashResourcesModule } from '@puni/dash-resources';
-import { dashRunModule } from '@puni/dash-run';
-import { navigatorPlanModule } from '@puni/navigator-plan';
-import { navigatorResearchModule } from '@puni/navigator-research';
-import { nodeHostModule } from '@puni/shared-adapters';
-import { checkoutModule, type ProjectSource, type SourceReader } from '@puni/shared-checkout';
-import { type CommandCatalog, listCommands, type ProgramSource } from '@puni/shared-command';
-import { nxModule } from '@puni/shared-nx';
-import { typescriptModule } from '@puni/shared-typescript';
-import { recordsModule } from '@puni/shared-records';
+import { burokratAdrModule } from '@puni-monorepo/burokrat-adr';
+import { burokratAssessModule } from '@puni-monorepo/burokrat-assess';
+import { burokratCheckModule } from '@puni-monorepo/burokrat-check';
+import { burokratRepoModule } from '@puni-monorepo/burokrat-repo';
+import { burokratReviewModule } from '@puni-monorepo/burokrat-review';
+import { burokratSkillsModule } from '@puni-monorepo/burokrat-skills';
+import { burokratWikiModule } from '@puni-monorepo/burokrat-wiki';
+import { dashOpsModule } from '@puni-monorepo/dash-ops';
+import { dashResourcesModule } from '@puni-monorepo/dash-resources';
+import { dashRunModule } from '@puni-monorepo/dash-run';
+import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
+import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
+import { nodeHostModule } from '@puni-monorepo/shared-adapters';
+import {
+  checkoutModule,
+  type ProjectSource,
+  type SourceReader,
+} from '@puni-monorepo/shared-checkout';
+import {
+  type CommandCatalog,
+  listCommands,
+  type ProgramSource,
+} from '@puni-monorepo/shared-command';
+import { nxModule } from '@puni-monorepo/shared-nx';
+import { typescriptModule } from '@puni-monorepo/shared-typescript';
+import { recordsModule } from '@puni-monorepo/shared-records';
 import { DiBag } from 'di-bag';
 import { puniProgram } from './root-parser';
 

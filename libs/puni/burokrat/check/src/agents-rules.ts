@@ -1,4 +1,4 @@
-export { readRulesSection } from '@puni/shared-checkout';
+export { readRulesSection } from '@puni-monorepo/shared-checkout';
 
 /**
  * The digest, by {@link digestRulesSection}, of the `AGENTS.md` rules section in force from each

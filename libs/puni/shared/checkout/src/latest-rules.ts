@@ -1,4 +1,4 @@
-import type { Finding } from '@puni/shared-failures';
+import type { Finding } from '@puni-monorepo/shared-failures';
 import { RulesPinAhead } from './failures';
 import type { RepositoryRegistry, RepositoryType } from './registry';
 

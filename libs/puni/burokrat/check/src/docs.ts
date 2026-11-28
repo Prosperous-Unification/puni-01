@@ -7,7 +7,7 @@ import {
   isMarkdown,
   leavesRoot,
   readDocType,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 
 /**
  * Whether the file at `path` is documentation the docs rules judge by its path, as they do

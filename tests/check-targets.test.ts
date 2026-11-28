@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { removeScratchDirectoriesAfterEach } from '@puni/shared-testing';
+import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 

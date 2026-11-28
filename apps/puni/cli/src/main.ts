@@ -4,19 +4,19 @@ import {
   printHelp,
   readInvocation,
   UsageRefused,
-} from '@puni/shared-command';
-import type { AdrExports } from '@puni/burokrat-adr';
-import type { AssessExports } from '@puni/burokrat-assess';
-import type { CheckExports } from '@puni/burokrat-check';
-import type { SkillsExports } from '@puni/burokrat-skills';
-import type { ReviewExports } from '@puni/burokrat-review';
-import type { RepoExports } from '@puni/burokrat-repo';
-import type { WikiExports } from '@puni/burokrat-wiki';
-import type { OpsExports } from '@puni/dash-ops';
-import type { ResourcesExports } from '@puni/dash-resources';
-import type { RunExports } from '@puni/dash-run';
-import type { PlanExports } from '@puni/navigator-plan';
-import type { ResearchExports } from '@puni/navigator-research';
+} from '@puni-monorepo/shared-command';
+import type { AdrExports } from '@puni-monorepo/burokrat-adr';
+import type { AssessExports } from '@puni-monorepo/burokrat-assess';
+import type { CheckExports } from '@puni-monorepo/burokrat-check';
+import type { SkillsExports } from '@puni-monorepo/burokrat-skills';
+import type { ReviewExports } from '@puni-monorepo/burokrat-review';
+import type { RepoExports } from '@puni-monorepo/burokrat-repo';
+import type { WikiExports } from '@puni-monorepo/burokrat-wiki';
+import type { OpsExports } from '@puni-monorepo/dash-ops';
+import type { ResourcesExports } from '@puni-monorepo/dash-resources';
+import type { RunExports } from '@puni-monorepo/dash-run';
+import type { PlanExports } from '@puni-monorepo/navigator-plan';
+import type { ResearchExports } from '@puni-monorepo/navigator-research';
 import { createPuniContainer } from './composition';
 import { handlerKeys, type Leaf, puniProgram, selectLeaf } from './root-parser';
 

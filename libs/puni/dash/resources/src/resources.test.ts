@@ -2,7 +2,7 @@ import { parse } from '@optique/core';
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkoutModule, formatRegistry } from '@puni/shared-checkout';
+import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
   fixtureRemotes,
@@ -10,8 +10,8 @@ import {
   removeScratchDirectoriesAfterEach,
   runGit,
   writeRepositoryFile,
-} from '@puni/shared-testing';
-import type { Command } from '@puni/shared-command';
+} from '@puni-monorepo/shared-testing';
+import type { Command } from '@puni-monorepo/shared-command';
 import { DiBag } from 'di-bag';
 import type { ResourcesExports } from './contract';
 import { resourcesParser } from './group';

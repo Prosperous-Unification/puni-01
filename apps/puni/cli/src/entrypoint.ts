@@ -2,8 +2,8 @@
 import { lstatSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
-import { unexpectedFailureExitCode } from '@puni/shared-command';
-import { describeCause, reportFailure } from '@puni/shared-failures';
+import { unexpectedFailureExitCode } from '@puni-monorepo/shared-command';
+import { describeCause, reportFailure } from '@puni-monorepo/shared-failures';
 
 /** What the command line selected, recorded in a report instead of the arguments. */
 let selected = 'unparsed';

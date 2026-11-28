@@ -1,5 +1,5 @@
-import { describeCause } from '@puni/shared-failures';
-import type { ProcessRunner, WorkingTreeDigest } from '@puni/shared-ports';
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type { ProcessRunner, WorkingTreeDigest } from '@puni-monorepo/shared-ports';
 import type { ReviewSource } from './contract';
 import { ReviewInputFailed } from './failures';
 

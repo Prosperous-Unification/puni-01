@@ -16,15 +16,15 @@ import {
   repositoryScope,
   type SourceRegistry,
   SourceUnreadable,
-} from '@puni/shared-checkout';
-import { nxPlacementHint, readFirstRemedy, scopeRemedy } from '@puni/shared-nx';
+} from '@puni-monorepo/shared-checkout';
+import { nxPlacementHint, readFirstRemedy, scopeRemedy } from '@puni-monorepo/shared-nx';
 import {
   fixtureRemotes,
   removeScratchDirectoriesAfterEach,
   runGit,
   writeProject,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { agentsWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
 import { digestRulesSection } from './agents-rules';
 import {
@@ -1745,7 +1745,7 @@ describe('rule boundaries', () => {
   test('globs, placeholders, flags, URLs and paths above the root are not paths', () => {
     appendFileSync(
       join(root, 'README.md'),
-      '`src/*.ts` `nav/<slug>.md` `--out=dist/x.js` `https://x.dev/a.md` `../demo-records/a.md` `@puni/shared-x` `a/b`\n',
+      '`src/*.ts` `nav/<slug>.md` `--out=dist/x.js` `https://x.dev/a.md` `../demo-records/a.md` `@puni-monorepo/shared-x` `a/b`\n',
     );
     expect(judge(judgeTypedDocPaths)).toEqual([]);
   });

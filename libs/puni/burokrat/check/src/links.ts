@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { leavesRoot, type MarkdownOptions, readMarkdown } from '@puni/shared-checkout';
+import { leavesRoot, type MarkdownOptions, readMarkdown } from '@puni-monorepo/shared-checkout';
 import { splitFences } from './docs';
 
 /**

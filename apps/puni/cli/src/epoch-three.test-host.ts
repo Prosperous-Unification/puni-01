@@ -1,6 +1,10 @@
 import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { runGit, type ScratchDirectoryOwner, writeRepositoryFile } from '@puni/shared-testing';
+import {
+  runGit,
+  type ScratchDirectoryOwner,
+  writeRepositoryFile,
+} from '@puni-monorepo/shared-testing';
 
 /**
  * The system-state files `puni burokrat repo init` wrote at rules epoch 3, for the name `demo`
