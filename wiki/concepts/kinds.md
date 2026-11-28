@@ -25,6 +25,13 @@ each kind may import (`forbiddenKinds`, `forbiddenByWiring`) and refuses the res
   registers escapes the kind rules.
 - **domain**: any other name; pure code importing no kind and no runtime.
 
+The kinds form three layers, as a server's do. The **CLI** layer is the commands: they normalize
+flags into an input and format what comes back as text and an exit code. The **service** layer is
+the features: a feature that is a service takes one bag, `{ input, env }`, and answers
+`{ output }`, data rather than text, as
+[`Service`](../../libs/puni/shared/service/src/service.ts#Service) says; calling it adds `meta`. The **repository** layer is the ports and the repositories behind them: every source
+outside the process, chosen by the host.
+
 The direction is command → feature → rule → resource → port. A command sees its feature only as a
 `contract.ts` type; `module.ts` joins them. Only repositories and the app reach the runtime,
 ambient time and the console included: library code that needs the time declares `clock: Clock`

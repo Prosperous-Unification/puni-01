@@ -24,6 +24,7 @@
     "paths": {
       "@puni-monorepo/shared-command": ["./libs/puni/shared/command/src/index.ts"],
       "@puni-monorepo/shared-failures": ["./libs/puni/shared/failures/src/index.ts"],
+      "@puni-monorepo/shared-service": ["./libs/puni/shared/service/src/index.ts"],
       "@puni-monorepo/shared-ports": ["./libs/puni/shared/ports/src/index.ts"],
       "@puni-monorepo/shared-adapters": ["./libs/puni/shared/adapters/src/index.ts"],
       "@puni-monorepo/shared-checkout": ["./libs/puni/shared/checkout/src/index.ts"],
