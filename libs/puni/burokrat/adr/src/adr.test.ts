@@ -3,6 +3,8 @@ import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
+  testEnv,
+  testEnvServices,
   fixtureRemotes,
   type MemoryHostOptions,
   type MemoryTree,
@@ -39,12 +41,16 @@ function open(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, burokratAdrModule])
       .withServices(host.services)
+      .withServices(testEnvServices)
       .buildContainer(),
   );
-  const run = (changes: Partial<AdrAddRequest> = {}, cwd = state) => {
+  const run = async (changes: Partial<AdrAddRequest> = {}, cwd = state) => {
     let stdout = '';
     let stderr = '';
-    const code = container.resolve('burokratAdrAddCommand').run(
+    const call = container.createChildContainer(['serviceEnv'], {
+      serviceEnv: () => testEnv(cwd),
+    });
+    const code = await call.resolve('burokratAdrAddCommand').run(
       { ...request, ...changes },
       {
         cwd,
@@ -56,29 +62,30 @@ function open(
         },
       },
     );
+    await call.close();
     return { code, stdout, stderr };
   };
   return { host, run };
 }
 
 describe('burokrat adr add', () => {
-  test('files a adr record against the state HEAD, prints its path and exits 0', () => {
+  test('files a adr record against the state HEAD, prints its path and exits 0', async () => {
     const { host, run } = open();
-    expect(run()).toEqual({ code: 0, stdout: `${filed}\n`, stderr: '' });
+    expect(await run()).toEqual({ code: 0, stdout: `${filed}\n`, stderr: '' });
     expect(host.nodes.get(`${records}/${filed}`)).toBe(
       '---\npuni-doc-type: record\nkind: adr\ntitle: First note\ndate: 2031-04-05\ncommit: abc1234\ntopics: ops, k3s\nsummary: The first one.\n---\n\n# First note\n\n## Decision\n\n## Why\n\n## Options rejected\n',
     );
   });
 
-  test('the body file, found from the directory the command started in, replaces the default', () => {
+  test('the body file, found from the directory the command started in, replaces the default', async () => {
     const { host, run } = open({ ...pair, [`${state}/notes/body.md`]: 'Found.\n' });
-    expect(run({ bodyFile: 'body.md' }, `${state}/notes`).code).toBe(0);
+    expect((await run({ bodyFile: 'body.md' }, `${state}/notes`)).code).toBe(0);
     expect(host.nodes.get(`${records}/${filed}`)).toEndWith('---\n\nFound.\n');
   });
 
-  test('bad topics are refused with one error line and exit 2, filing nothing', () => {
+  test('bad topics are refused with one error line and exit 2, filing nothing', async () => {
     const { host, run } = open();
-    expect(run({ topics: 'Ops' })).toEqual({
+    expect(await run({ topics: 'Ops' })).toEqual({
       code: 2,
       stdout: '',
       stderr:
@@ -87,9 +94,9 @@ describe('burokrat adr add', () => {
     expect(host.nodes.has(`${records}/${filed}`)).toBe(false);
   });
 
-  test('an existing record is refused with exit 2 and kept', () => {
+  test('an existing record is refused with exit 2 and kept', async () => {
     const { host, run } = open({ ...pair, [`${records}/${filed}`]: 'kept' });
-    expect(run()).toEqual({
+    expect(await run()).toEqual({
       code: 2,
       stdout: '',
       stderr: `error: ${filed} already exists in the records repository; a record is never overwritten, so give another title or wait a day\n`,
@@ -97,8 +104,8 @@ describe('burokrat adr add', () => {
     expect(host.nodes.get(`${records}/${filed}`)).toBe('kept');
   });
 
-  test('a state repository with no commit is defective: one error line, exit 1', () => {
-    expect(open(pair, {}).run()).toEqual({
+  test('a state repository with no commit is defective: one error line, exit 1', async () => {
+    expect(await open(pair, {}).run()).toEqual({
       code: 1,
       stdout: '',
       stderr: `error: the HEAD commit of ${state} cannot be read: ${state} has no commit; fix: commit in ${state} so that HEAD names a commit, then rerun\n`,

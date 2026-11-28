@@ -34,9 +34,12 @@ type CommandExports = PlanExports &
   ReviewExports &
   SkillsExports;
 
+/** The key of a leaf's command service. */
+type CommandKey = (typeof handlerKeys)[keyof typeof handlerKeys];
+
 /** What `runPuni` needs of a container: the command services by their keys. */
 export interface CommandContainer {
-  resolve<Key extends keyof CommandExports>(key: Key): CommandExports[Key];
+  resolve<Key extends CommandKey>(key: Key): CommandExports[Key];
 }
 
 /** One call's container, which its opener closes once the command it holds has run. */

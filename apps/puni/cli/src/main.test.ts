@@ -242,7 +242,7 @@ describe('runPuni runs each leaf in its own call', () => {
     const openCall: OpenCall = (env) => {
       opened.push(env);
       return {
-        resolve: () => ({ run: () => 7 }) as never,
+        resolve: () => ({ run: () => 7 }),
         close: () => {
           closed += 1;
           return Promise.resolve();

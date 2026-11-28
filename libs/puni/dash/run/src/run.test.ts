@@ -4,6 +4,8 @@ import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
+  testEnv,
+  testEnvServices,
   fixtureRemotes,
   type MemoryHostOptions,
   type MemoryTree,
@@ -41,12 +43,16 @@ function open(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, dashRunModule])
       .withServices(host.services)
+      .withServices(testEnvServices)
       .buildContainer(),
   );
-  const run = (changes: Partial<RunLogRequest> = {}) => {
+  const run = async (changes: Partial<RunLogRequest> = {}) => {
     let stdout = '';
     let stderr = '';
-    const code = container.resolve('dashRunLogCommand').run(
+    const call = container.createChildContainer(['serviceEnv'], {
+      serviceEnv: () => testEnv('/w/demo'),
+    });
+    const code = await call.resolve('dashRunLogCommand').run(
       { ...request, ...changes },
       {
         cwd: state,
@@ -58,6 +64,7 @@ function open(
         },
       },
     );
+    await call.close();
     return { code, stdout, stderr };
   };
   return { host, run };
@@ -77,24 +84,24 @@ describe('runParser', () => {
 });
 
 describe('dash run log', () => {
-  test('files an assessment with Command, Outcome and Evidence sections, prints its path, exits 0', () => {
+  test('files an assessment with Command, Outcome and Evidence sections, prints its path, exits 0', async () => {
     const { host, run } = open();
-    expect(run()).toEqual({ code: 0, stdout: `${filed}\n`, stderr: '' });
+    expect(await run()).toEqual({ code: 0, stdout: `${filed}\n`, stderr: '' });
     expect(host.nodes.get(`${records}/${filed}`)).toBe(
       '---\npuni-doc-type: record\nkind: assessment\ntitle: Nightly build\ndate: 2031-04-05\ncommit: abc1234\ntopics: build, ci\nsummary: The build passed in four minutes.\n---\n\n# Nightly build\n\n## Command\n\n## Outcome\n\n## Evidence\n',
     );
   });
 
-  test('a bad topic is refused with one error line and exit 2', () => {
+  test('a bad topic is refused with one error line and exit 2', async () => {
     const { host, run } = open();
-    const refused = run({ topics: 'Build' });
+    const refused = await run({ topics: 'Build' });
     expect([refused.code, refused.stdout]).toEqual([2, '']);
     expect(refused.stderr).toStartWith('error: topics has invalid entries ["Build"]; ');
     expect(host.nodes.has(`${records}/${filed}`)).toBe(false);
   });
 
-  test('a state repository with no commit is defective: one error line, exit 1', () => {
-    const defective = open(pair, {}).run();
+  test('a state repository with no commit is defective: one error line, exit 1', async () => {
+    const defective = await open(pair, {}).run();
     expect([defective.code, defective.stdout]).toEqual([1, '']);
     expect(defective.stderr).toStartWith(`error: the HEAD commit of ${state} cannot be read: `);
   });

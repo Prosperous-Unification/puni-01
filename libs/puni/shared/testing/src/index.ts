@@ -1,3 +1,4 @@
+export { testEnv, testEnvServices } from './call-env';
 export { closeAfterEach } from './containers';
 export { FixtureGitFailed } from './failures';
 export {

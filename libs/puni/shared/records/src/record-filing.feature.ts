@@ -38,7 +38,7 @@ export function createRecordFiling({
 }: Pick<RecordsRequirements, 'checkoutRegistry' | 'checkoutFiles'> & {
   readonly recordsCatalog: RecordsCatalog;
 }): RecordFiling {
-  return {
+  const filing: RecordFiling = {
     file(cwd, shape, request) {
       try {
         const found = checkoutRegistry.locate(cwd);
@@ -63,5 +63,13 @@ export function createRecordFiling({
         return { kind: 'defective', reason };
       }
     },
+    service: (leaf, name) => ({
+      name,
+      run: ({ input, env }) =>
+        Promise.resolve({
+          output: filing.file(env.workspace.root, leaf, { kind: leaf.request, ...input }),
+        }),
+    }),
   };
+  return filing;
 }

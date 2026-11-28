@@ -1,17 +1,12 @@
+import type { Command } from '@puni-monorepo/shared-command';
 import {
   createRecordAddCommand,
-  type RecordAddLeaf,
+  type RecordAddService,
   recordAddParser,
 } from '@puni-monorepo/shared-records';
-
-/** `adr add`: an `adr` record, its body by default a heading of its title and the empty sections every decision fills. */
-const adrAdd: RecordAddLeaf<'adr add'> = {
-  request: 'adr add',
-  kind: 'adr',
-  sections: ['Decision', 'Why', 'Options rejected'],
-  noun: 'decision',
-  summarises: 'What was decided',
-};
+import type { Env } from '@puni-monorepo/shared-service';
+import { adrAdd } from './adr-add';
+import type { AdrAddRequest } from './contract';
 
 /** One decision to file, with the options of `recordAddParser`. */
 export const adrAddParser = recordAddParser(adrAdd);
@@ -20,4 +15,12 @@ export const adrAddParser = recordAddParser(adrAdd);
  * The `adr add` command: files the record in `bur/adr/` of the records repository as
  * `createRecordAddCommand` of `@puni-monorepo/shared-records` says, every outcome and exit code included.
  */
-export const createAdrAddCommand = createRecordAddCommand(adrAdd);
+export function createAdrAddCommand({
+  burokratAdrAddService,
+  serviceEnv,
+}: {
+  readonly burokratAdrAddService: RecordAddService;
+  readonly serviceEnv: Env;
+}): Command<AdrAddRequest> {
+  return createRecordAddCommand(burokratAdrAddService, serviceEnv);
+}

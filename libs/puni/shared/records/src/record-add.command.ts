@@ -1,18 +1,7 @@
 import { constant, object, option, optional, string, text } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
-import type { RecordAddRequest, RecordFiling, RecordShape } from './contract';
-
-/**
- * One `<group> add` leaf: the request `kind` its parser yields, the {@link RecordShape} it files,
- * and the words its help is made of.
- */
-export interface RecordAddLeaf<Kind extends string> extends RecordShape {
-  readonly request: Kind;
-  /** What the record is called in help: `plan` gives "The plan's title". */
-  readonly noun: string;
-  /** What the summary says, completing "<what>, on one line, at most 30 words.". */
-  readonly summarises: string;
-}
+import type { Env } from '@puni-monorepo/shared-service';
+import type { RecordAddLeaf, RecordAddRequest, RecordAddService } from './contract';
 
 /** What a body made without a body file holds, for the `--body-file` help. */
 function describeDefaultBody(sections: readonly string[]): string {
@@ -60,26 +49,33 @@ export function recordAddParser<Kind extends string>(leaf: RecordAddLeaf<Kind>) 
 }
 
 /**
- * The factory of the `add` command of `leaf`: it files the record in the records repository,
- * prints the new record's path relative to that repository and returns 0; it commits nothing. A
- * refused value, title, existing record, body file or superseded record prints one `error: ` line and returns 2; a
- * defective repository or an unreadable body file one `error: ` line and 1.
+ * The `add` command of one leaf, over that leaf's {@link RecordAddService} and the call's env:
+ * it files the record in the records repository, prints the new record's path
+ * relative to that repository and returns 0; it commits nothing. A refused value, title, existing
+ * record, body file or superseded record prints one `error: ` line and returns 2; a defective
+ * repository or an unreadable body file one `error: ` line and 1.
  */
-export function createRecordAddCommand<Kind extends string>(leaf: RecordAddLeaf<Kind>) {
-  return ({ recordFiling }: { recordFiling: RecordFiling }): Command<RecordAddRequest<Kind>> => ({
-    run(request, io) {
-      const outcome = recordFiling.file(io.cwd, leaf, request);
-      switch (outcome.kind) {
+export function createRecordAddCommand<Kind extends string>(
+  service: RecordAddService,
+  env: Env,
+): Command<RecordAddRequest<Kind>> {
+  return {
+    async run({ title, topics, summary, bodyFile, supersedes }, io) {
+      const { output } = await service.run({
+        input: { title, topics, summary, bodyFile, supersedes },
+        env,
+      });
+      switch (output.kind) {
         case 'filed':
-          io.stdout(`${outcome.path}\n`);
+          io.stdout(`${output.path}\n`);
           return 0;
         case 'refused':
-          io.stderr(`error: ${outcome.reason}\n`);
+          io.stderr(`error: ${output.reason}\n`);
           return 2;
         case 'defective':
-          io.stderr(`error: ${outcome.reason}\n`);
+          io.stderr(`error: ${output.reason}\n`);
           return 1;
       }
     },
-  });
+  };
 }
