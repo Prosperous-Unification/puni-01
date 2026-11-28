@@ -20,7 +20,7 @@ function listVisible(directory: string): string[] {
 const isTest = (path: string) => /\.test(-host)?\.ts$/u.test(path);
 
 describe('where code may live', () => {
-  test('the app holds only its five wiring files besides tests', () => {
+  test('the app holds only its six wiring files besides tests', () => {
     const source = listVisible('apps/puni/cli/src').filter((path) => !isTest(path));
     expect(source.map((path) => path.replace('apps/puni/cli/src/', '')).sort()).toEqual([
       'composition.check.ts',
@@ -28,6 +28,7 @@ describe('where code may live', () => {
       'entrypoint.ts',
       'main.ts',
       'root-parser.ts',
+      'sdk.ts',
     ]);
   });
 
