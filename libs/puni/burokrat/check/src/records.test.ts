@@ -650,10 +650,52 @@ const breaches: readonly (readonly [Rule, () => void])[] = [
   [
     forbidRecordsAddresses,
     () => {
-      writeRepositoryFile(root, 'dash/ops/nodes.json', `{"address": "${forbiddenAddress}"}\n`);
+      writeRepositoryFile(root, 'nav/hosts.md', `host ${forbiddenAddress}\n`);
     },
   ],
 ];
+
+describe('secrets.addresses in a records repository', () => {
+  const finding = (path: string): Judged[] => [
+    { rule: 'secrets.addresses', path, message: 'line 1 holds an IPv4 address' },
+  ];
+
+  test.each([
+    ['10/8', [10, 0, 0, 1]],
+    ['the top of 172.16/12', [172, 31, 255, 254]],
+    ['the bottom of 172.16/12', [172, 16, 0, 1]],
+    ['192.168/16', [192, 168, 1, 1]],
+    ['the bottom of the tailnet range', [100, 64, 0, 1]],
+    ['the top of the tailnet range', [100, 127, 255, 254]],
+  ])('a private address in %s may stay in a file under dash/', (_name, octets) => {
+    writeRepositoryFile(root, 'dash/ops/nodes.json', `{"address": "${octets.join('.')}"}\n`);
+    expect(judge(forbidRecordsAddresses)).toEqual([]);
+  });
+
+  test.each([
+    ['a public address', [8, 8, 4, 4]],
+    ['one just below 172.16/12', [172, 15, 255, 1]],
+    ['one just above 172.16/12', [172, 32, 0, 1]],
+    ['one just below the tailnet range', [100, 63, 255, 1]],
+    ['one just above the tailnet range', [100, 128, 0, 1]],
+  ])('%s under dash/ is found', (_name, octets) => {
+    writeRepositoryFile(root, 'dash/ops/nodes.json', `{"address": "${octets.join('.')}"}\n`);
+    expect(judge(forbidRecordsAddresses)).toEqual(finding('dash/ops/nodes.json'));
+  });
+
+  test.each(['nav/plans/hosts.md', 'bur/assessments/hosts.md', 'hosts.md', 'dashboard/hosts.md'])(
+    'a private address in %s is found',
+    (path) => {
+      writeRepositoryFile(root, path, `host ${forbiddenAddress}\n`);
+      expect(judge(forbidRecordsAddresses)).toEqual(finding(path));
+    },
+  );
+
+  test('a private address in the name of a file under dash/ is found', () => {
+    writeRepositoryFile(root, `dash/ops/${forbiddenAddress}.json`, '{}\n');
+    expect(judge(forbidRecordsAddresses).map(({ path }) => path)).toEqual(['(paths)']);
+  });
+});
 
 describe('every records rule has a breach it finds, and a remedy', () => {
   test('the breaches cover the records rule set exactly', () => {
