@@ -7,12 +7,12 @@ import {
   SourceReaderBroken,
   SourceReaderFailed,
   SourceUnreadable,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
   removeScratchDirectoriesAfterEach,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { typescriptModule } from './module';
 import type { TypescriptCompiler } from './contract';

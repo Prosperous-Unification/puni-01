@@ -1,5 +1,5 @@
 import { join, posix } from 'node:path';
-import type { FileSystem } from '@puni/shared-ports';
+import type { FileSystem } from '@puni-monorepo/shared-ports';
 import assessment from './bundled/puni-assessment/SKILL.md' with { type: 'text' };
 import findings from './bundled/puni-findings/SKILL.md' with { type: 'text' };
 import plan from './bundled/puni-plan/SKILL.md' with { type: 'text' };

@@ -1,7 +1,7 @@
 import { constant, object } from '@optique/core';
-import { repositoryTypes } from '@puni/shared-checkout';
-import type { Command } from '@puni/shared-command';
-import { formatFinding } from '@puni/shared-failures';
+import { repositoryTypes } from '@puni-monorepo/shared-checkout';
+import type { Command } from '@puni-monorepo/shared-command';
+import { formatFinding } from '@puni-monorepo/shared-failures';
 import type { RepoUpgradeRequest, RulesPinUpgrade } from './contract';
 
 /** `upgrade`: takes no options. */

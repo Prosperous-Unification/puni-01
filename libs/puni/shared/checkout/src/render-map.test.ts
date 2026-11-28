@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import { closeAfterEach, type MemoryTree, memoryHost } from '@puni/shared-testing';
+import { closeAfterEach, type MemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { MapPage, MapProject } from './map-sources';
 import { checkoutModule } from './module';

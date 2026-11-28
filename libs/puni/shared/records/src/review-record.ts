@@ -1,4 +1,4 @@
-import { isRecord } from '@puni/shared-checkout';
+import { isRecord } from '@puni-monorepo/shared-checkout';
 import { slugPattern } from './records-schema';
 
 /** A criterion describing what the review should achieve. */

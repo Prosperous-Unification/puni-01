@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { checkoutModule, formatRegistry } from '@puni/shared-checkout';
-import type { Io } from '@puni/shared-command';
+import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import type { Io } from '@puni-monorepo/shared-command';
 import {
   closeAfterEach,
   fixtureRemotes,
   type MemoryHost,
   type MemoryTree,
   memoryHost,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { dashOpsModule } from './module';
 

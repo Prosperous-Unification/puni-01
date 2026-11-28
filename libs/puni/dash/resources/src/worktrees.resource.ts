@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import type { Git, GitWorktree, ProcessRunner } from '@puni/shared-ports';
+import type { Git, GitWorktree, ProcessRunner } from '@puni-monorepo/shared-ports';
 import type { ResourceWorktree, ResourceWorktreesResource } from './contract';
 import {
   ResourceExists,

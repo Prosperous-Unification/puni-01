@@ -1,4 +1,4 @@
-import { docTypeKey, type RecordKind } from '@puni/shared-checkout';
+import { docTypeKey, type RecordKind } from '@puni-monorepo/shared-checkout';
 
 /**
  * The file-name slug of a record titled `title`: lower-cased, every run of anything but ASCII

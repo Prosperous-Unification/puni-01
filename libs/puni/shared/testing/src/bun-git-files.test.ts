@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createBunGit, createBunProcessRunner } from '@puni/shared-adapters';
+import { createBunGit, createBunProcessRunner } from '@puni-monorepo/shared-adapters';
 import { removeScratchDirectoriesAfterEach } from './scratch-directories';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();

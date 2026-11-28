@@ -4,7 +4,7 @@ import {
   SourceReaderFailed,
   type SourceReading,
   SourceUnreadable,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
 import type { TypescriptCompiler } from './contract';
 import { type Compiler, declare, listReexports, listTopLevel } from './declarations';

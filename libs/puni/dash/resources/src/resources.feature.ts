@@ -1,4 +1,4 @@
-import { explainDefect, type RepositoryRegistryResource } from '@puni/shared-checkout';
+import { explainDefect, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type { Resources, ResourcesOutcome, ResourceWorktreesResource } from './contract';
 import {
   ResourceExists,

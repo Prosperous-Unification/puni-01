@@ -14,7 +14,7 @@ import {
   readWhenRemedy,
   repositoryScope,
   type SourceDefect,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import {
   invalidJsonRemedy,
   missingDirectoryRemedy,

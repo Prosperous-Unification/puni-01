@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import { CheckoutUnlistable, checkoutModule } from '@puni/shared-checkout';
-import { closeAfterEach, type MemoryTree, memoryHost } from '@puni/shared-testing';
+import { CheckoutUnlistable, checkoutModule } from '@puni-monorepo/shared-checkout';
+import { closeAfterEach, type MemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { formatReviewBody } from './index';
 import { recordsModule } from './module';

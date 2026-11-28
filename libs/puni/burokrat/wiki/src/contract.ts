@@ -1,9 +1,9 @@
-import type { Command } from '@puni/shared-command';
+import type { Command } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFilesResource,
   ProjectSource,
   RepositoryRegistryResource,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 
 /**
  * A parsed `wiki map` request: print the root of the map, or with `partition` the wiki section or

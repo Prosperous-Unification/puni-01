@@ -4,12 +4,12 @@ import {
   openSourceRegistry,
   repositoryScope,
   type SourceRegistry,
-} from '@puni/shared-checkout';
-import { type NxExports, nxModule } from '@puni/shared-nx';
-import { type TypescriptExports, typescriptModule } from '@puni/shared-typescript';
-import type { CommandBrief, CommandExitCode } from '@puni/shared-command';
-import { recordsModule } from '@puni/shared-records';
-import { type MemoryHost, nodeHostModule } from '@puni/shared-testing';
+} from '@puni-monorepo/shared-checkout';
+import { type NxExports, nxModule } from '@puni-monorepo/shared-nx';
+import { type TypescriptExports, typescriptModule } from '@puni-monorepo/shared-typescript';
+import type { CommandBrief, CommandExitCode } from '@puni-monorepo/shared-command';
+import { recordsModule } from '@puni-monorepo/shared-records';
+import { type MemoryHost, nodeHostModule } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { createCheckCommand } from './check.command';
 import type { CheckRequest } from './contract';

@@ -1,7 +1,7 @@
 import { constant, message, object, option } from '@optique/core';
-import { explainDefect, type RepositoryRegistryResource } from '@puni/shared-checkout';
-import type { Command } from '@puni/shared-command';
-import { ReviewTemplateFailed, type ReviewTemplates } from '@puni/shared-records';
+import { explainDefect, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import type { Command } from '@puni-monorepo/shared-command';
+import { ReviewTemplateFailed, type ReviewTemplates } from '@puni-monorepo/shared-records';
 import type { TemplatesRequest } from './contract';
 
 /** `templates [--json]`: available assessment criteria maps and their versions. */

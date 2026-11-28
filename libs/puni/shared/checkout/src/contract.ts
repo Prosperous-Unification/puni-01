@@ -1,9 +1,15 @@
-import type { FileSystem, Git, GitIndexEntry, PathKind } from '@puni/shared-ports';
+import type { FileSystem, Git, GitIndexEntry, PathKind } from '@puni-monorepo/shared-ports';
 import type { ProjectReading } from './map-sources';
 import type { CheckScope, Project, ProjectScope } from './ownership';
 import type { Repository, RepositoryType } from './registry';
 
-export type { FileSystem, Git, GitIndexEntry, GitListing, PathKind } from '@puni/shared-ports';
+export type {
+  FileSystem,
+  Git,
+  GitIndexEntry,
+  GitListing,
+  PathKind,
+} from '@puni-monorepo/shared-ports';
 
 /** What the checkout module needs from its host. */
 export interface CheckoutRequirements {

@@ -1,4 +1,4 @@
-import { describeValue, isRecord } from '@puni/shared-checkout';
+import { describeValue, isRecord } from '@puni-monorepo/shared-checkout';
 import type {
   Harness,
   HarnessUsage,

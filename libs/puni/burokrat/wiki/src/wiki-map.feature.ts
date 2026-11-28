@@ -9,7 +9,7 @@ import {
   renderPartitionMap,
   renderRootMap,
   renderSectionMap,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type { WikiMapOutcome, WikiMapPrinter, WikiRequirements } from './contract';
 
 /**

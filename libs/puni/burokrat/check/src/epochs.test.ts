@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { repositoryScope, type UpgradeTexts } from '@puni/shared-checkout';
-import { removeScratchDirectoriesAfterEach } from '@puni/shared-testing';
+import { repositoryScope, type UpgradeTexts } from '@puni-monorepo/shared-checkout';
+import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { digestRulesSection, rulesDigestAt } from './agents-rules';
 import {
   type CheckHost,

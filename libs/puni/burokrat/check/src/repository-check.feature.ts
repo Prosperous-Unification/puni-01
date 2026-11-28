@@ -11,8 +11,8 @@ import {
   repositoryScope,
   requirePinReached,
   type UpgradeTexts,
-} from '@puni/shared-checkout';
-import type { Finding } from '@puni/shared-failures';
+} from '@puni-monorepo/shared-checkout';
+import type { Finding } from '@puni-monorepo/shared-failures';
 import { digestRulesSection, rulesDigestAt } from './agents-rules';
 import type { CheckRequest, CheckRequirements, NewerRules, RepositoryCheck } from './contract';
 import {

@@ -23,7 +23,7 @@ prints. Four shapes:
   one with no leaves yet holds only `group.ts`, whose parser accepts the bare group as a help
   request, and `index.ts`.
 
-A library imports another only through its `@puni/*` alias in `tsconfig.base.json`. Groups and
+A library imports another only through its `@puni-monorepo/*` alias in `tsconfig.base.json`. Groups and
 shared libraries import only shared libraries, never the adapters; the testing library is
 imported only from tests; groups meet only in the app. `moduleBoundaries` in
 [eslint.config.js](../../eslint.config.js) states this, and the Nx `lint` target judges it.

@@ -6,7 +6,7 @@ import {
   readMarkdown,
   repositoryScope,
   type SourceReader,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 
 /** How the typed-reference rules read Markdown: front matter and HTML comments hold nothing. */
 const skipHidden: MarkdownOptions = { frontMatter: 'skip', comments: 'skip' };

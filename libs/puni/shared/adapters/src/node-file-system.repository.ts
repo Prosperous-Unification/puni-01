@@ -17,7 +17,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import type { DirectoryEntry, FileSystem, PathKind } from '@puni/shared-ports';
+import type { DirectoryEntry, FileSystem, PathKind } from '@puni-monorepo/shared-ports';
 import { PathNotAbsolute } from './failures';
 
 interface Described {

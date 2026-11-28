@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readSync, readlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { ProcessRunner, WorkingTreeDigest } from '@puni/shared-ports';
+import type { ProcessRunner, WorkingTreeDigest } from '@puni-monorepo/shared-ports';
 
 function hashFile(path: string, buffer: Buffer): string {
   const hash = createHash('sha256');

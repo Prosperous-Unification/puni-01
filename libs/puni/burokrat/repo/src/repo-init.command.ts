@@ -1,5 +1,5 @@
 import { constant, message, object, option, optional, string } from '@optique/core';
-import type { Command } from '@puni/shared-command';
+import type { Command } from '@puni-monorepo/shared-command';
 import type { CreatedRepository, RepoInitRequest, RepositoryPairSetup } from './contract';
 
 /** `init --name NAME [--owner OWNER]`: the governed pair to create here and beside here. */

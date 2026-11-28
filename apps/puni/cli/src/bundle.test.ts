@@ -5,7 +5,7 @@ import {
   removeScratchDirectoriesAfterEach,
   runGit,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();

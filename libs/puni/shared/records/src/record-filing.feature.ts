@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { explainDefect } from '@puni/shared-checkout';
+import { explainDefect } from '@puni-monorepo/shared-checkout';
 import type { RecordFiling, RecordsCatalog, RecordsRequirements } from './contract';
 import {
   BodyFileMissing,

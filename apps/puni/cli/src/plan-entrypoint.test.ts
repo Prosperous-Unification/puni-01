@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { removeScratchDirectoriesAfterEach, runGit } from '@puni/shared-testing';
+import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { makeStateRepository } from './repository.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();

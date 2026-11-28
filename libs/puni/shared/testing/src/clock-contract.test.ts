@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createSystemClock } from '@puni/shared-adapters';
+import { createSystemClock } from '@puni-monorepo/shared-adapters';
 import { fixedInstant, memoryHost } from './memory-host';
 
 describe('the Clock contract', () => {

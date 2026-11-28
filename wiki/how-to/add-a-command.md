@@ -23,7 +23,7 @@ The first leaf of a group with none also adds what step 3 of
    `create<Leaf>Command`, a factory destructuring what it uses and returning a [`Command`](../../libs/puni/shared/command/src/command.ts#Command) whose
    `run(request, io)` writes through `io` and returns the exit code. JSDoc says every outcome.
 3. The work goes in a `.feature.ts` with its rules and resources, failures in `failures.ts`. A leaf
-   that only prints needs none; a leaf that files a record builds on `@puni/shared-records`, as
+   that only prints needs none; a leaf that files a record builds on `@puni-monorepo/shared-records`, as
    `plan add` does.
 4. `group.ts`: add `command('<leaf>', <leaf>Parser, { brief })` to the sub-group's `or(…)`, adding
    the `or` if it held one leaf; the first leaf replaces the `constant` parser with

@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
-import { describeCause } from '@puni/shared-failures';
-import type { FileSystem } from '@puni/shared-ports';
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type { FileSystem } from '@puni-monorepo/shared-ports';
 import type { HarnessLogsResource, HarnessLogSources, LogLine } from './contract';
 import { HarnessLogUnreadable } from './failures';
 import { readInstant } from './period';

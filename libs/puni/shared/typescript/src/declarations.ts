@@ -1,4 +1,4 @@
-import type { SourceDeclaration } from '@puni/shared-checkout';
+import type { SourceDeclaration } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
 import { inherit } from './inheritance';
 import { listImportNames, listTypedefs } from './jsdoc-tags';

@@ -5,8 +5,8 @@ import {
   checkoutModule,
   FileUnreadable,
   parseFrontMatter,
-} from '@puni/shared-checkout';
-import { closeAfterEach, type MemoryTree, memoryHost } from '@puni/shared-testing';
+} from '@puni-monorepo/shared-checkout';
+import { closeAfterEach, type MemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { RecordDraft } from './contract';
 import {

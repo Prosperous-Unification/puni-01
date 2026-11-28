@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { leavesRoot, repositoryScope } from '@puni/shared-checkout';
+import { leavesRoot, repositoryScope } from '@puni-monorepo/shared-checkout';
 import { type Breach, reachesReference, type Rule } from '../finding';
 import { holdsAddress, holdsCredential } from './secrets.rule';
 

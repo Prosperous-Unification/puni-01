@@ -1,6 +1,6 @@
-import { parseJson } from '@puni/shared-checkout';
-import { describeCause } from '@puni/shared-failures';
-import type { FileSystem } from '@puni/shared-ports';
+import { parseJson } from '@puni-monorepo/shared-checkout';
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type { FileSystem } from '@puni-monorepo/shared-ports';
 import type { RateCardResource } from './contract';
 import { RateCardMalformed, RateCardUnreadable } from './failures';
 import { readRateCard } from './rate-card';

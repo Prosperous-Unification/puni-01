@@ -1,4 +1,4 @@
-import { parseJson, type RecordKind } from '@puni/shared-checkout';
+import { parseJson, type RecordKind } from '@puni-monorepo/shared-checkout';
 import { parseReviewRecord, type ReviewRecord } from './review-record';
 
 /** A labeled bullet holding text on one line, with control characters escaped. */

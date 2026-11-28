@@ -169,7 +169,7 @@ const refused: readonly (readonly [string, string, string, string])[] = [
   [
     'a group contract.ts re-exporting the ports',
     `${check}/contract.ts`,
-    "export type { FileSystem } from '@puni/shared-ports';",
+    "export type { FileSystem } from '@puni-monorepo/shared-ports';",
     'no-restricted-imports',
   ],
   [
@@ -193,19 +193,19 @@ const refused: readonly (readonly [string, string, string, string])[] = [
   [
     'a shared library importing a group library',
     'libs/puni/shared/checkout/src/sneak.ts',
-    "import { a } from '@puni/burokrat-check';",
+    "import { a } from '@puni-monorepo/burokrat-check';",
     'no-restricted-imports',
   ],
   [
     'a feature importing a sibling group library',
     `${check}/x.feature.ts`,
-    "import { a } from '@puni/burokrat-wiki';",
+    "import { a } from '@puni-monorepo/burokrat-wiki';",
     'no-restricted-imports',
   ],
   [
     'the app importing the testing library',
     'apps/puni/cli/src/main.ts',
-    "import { a } from '@puni/shared-testing';",
+    "import { a } from '@puni-monorepo/shared-testing';",
     'no-restricted-imports',
   ],
   [
@@ -217,13 +217,13 @@ const refused: readonly (readonly [string, string, string, string])[] = [
   [
     'a feature importing the adapters',
     `${check}/x.feature.ts`,
-    "import { a } from '@puni/shared-adapters';",
+    "import { a } from '@puni-monorepo/shared-adapters';",
     'no-restricted-imports',
   ],
   [
     'a feature importing the ports',
     `${check}/x.feature.ts`,
-    "import type { A } from '@puni/shared-ports';",
+    "import type { A } from '@puni-monorepo/shared-ports';",
     'no-restricted-imports',
   ],
   [
@@ -247,7 +247,7 @@ const refused: readonly (readonly [string, string, string, string])[] = [
   [
     'a rule importing the ports',
     `${check}/rules/x.rule.ts`,
-    "import type { A } from '@puni/shared-ports';",
+    "import type { A } from '@puni-monorepo/shared-ports';",
     'no-restricted-imports',
   ],
   [
@@ -308,7 +308,7 @@ const refused: readonly (readonly [string, string, string, string])[] = [
   [
     'module.ts importing the ports',
     `${check}/module.ts`,
-    "import type { A } from '@puni/shared-ports';",
+    "import type { A } from '@puni-monorepo/shared-ports';",
     'no-restricted-imports',
   ],
   [
@@ -338,7 +338,7 @@ const refused: readonly (readonly [string, string, string, string])[] = [
   [
     'an alias import of another library’s files',
     'apps/puni/cli/src/main.ts',
-    "import { a } from '@puni/burokrat-check/src/y';",
+    "import { a } from '@puni-monorepo/burokrat-check/src/y';",
     'no-restricted-imports',
   ],
   [
@@ -406,17 +406,17 @@ const allowed: readonly (readonly [string, string, string])[] = [
   [
     'a feature importing a rule, domain and a library',
     `${check}/x.feature.ts`,
-    "import { a } from './y.rule';\nimport { b } from './z';\nimport { c } from '@puni/shared-checkout';",
+    "import { a } from './y.rule';\nimport { b } from './z';\nimport { c } from '@puni-monorepo/shared-checkout';",
   ],
   [
     'a resource importing the ports',
     `${check}/x.resource.ts`,
-    "import type { A } from '@puni/shared-ports';",
+    "import type { A } from '@puni-monorepo/shared-ports';",
   ],
   [
     'a shared contract.ts importing the ports',
     'libs/puni/shared/checkout/src/contract.ts',
-    "import type { A } from '@puni/shared-ports';",
+    "import type { A } from '@puni-monorepo/shared-ports';",
   ],
   [
     'a repository reaching the runtime',
@@ -431,12 +431,12 @@ const allowed: readonly (readonly [string, string, string])[] = [
   [
     'the app reaching the runtime and the adapters',
     'apps/puni/cli/src/main.ts',
-    "import { a } from 'node:fs';\nimport { b } from '@puni/shared-adapters';\nexport const c = process.cwd();",
+    "import { a } from 'node:fs';\nimport { b } from '@puni-monorepo/shared-adapters';\nexport const c = process.cwd();",
   ],
   [
     'a test reaching the runtime and the testing library',
     `${check}/x.test.ts`,
-    "import { a } from 'node:fs';\nimport { b } from '@puni/shared-testing';\nexport const c = process.cwd();",
+    "import { a } from 'node:fs';\nimport { b } from '@puni-monorepo/shared-testing';\nexport const c = process.cwd();",
   ],
   [
     'the adapters index re-exporting a repository',

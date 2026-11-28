@@ -5,8 +5,8 @@ import type {
   FrontMatter,
   RecordKind,
   RepositoryRegistryResource,
-} from '@puni/shared-checkout';
-import type { Clock, FileSystem } from '@puni/shared-ports';
+} from '@puni-monorepo/shared-checkout';
+import type { Clock, FileSystem } from '@puni-monorepo/shared-ports';
 
 /** A regular file directly inside a kind directory, by repository path, with the kind it holds. */
 export interface RecordFile {

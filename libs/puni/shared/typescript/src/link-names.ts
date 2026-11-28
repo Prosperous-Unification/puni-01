@@ -1,5 +1,5 @@
 import type ts from 'typescript';
-import type { Augmentation } from '@puni/shared-checkout';
+import type { Augmentation } from '@puni-monorepo/shared-checkout';
 import type { Expandos } from './expandos';
 import {
   bindingNames,

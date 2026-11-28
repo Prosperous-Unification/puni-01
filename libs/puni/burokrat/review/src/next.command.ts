@@ -1,5 +1,5 @@
 import { constant, message, object, option, string } from '@optique/core';
-import type { Command } from '@puni/shared-command';
+import type { Command } from '@puni-monorepo/shared-command';
 import type { NextRequest, ReviewWorkflow } from './contract';
 import { taskCommand } from './output.command';
 

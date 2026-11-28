@@ -9,8 +9,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { readRulesSection } from '@puni/shared-checkout';
-import { removeScratchDirectoriesAfterEach, runGit } from '@puni/shared-testing';
+import { readRulesSection } from '@puni-monorepo/shared-checkout';
+import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
 

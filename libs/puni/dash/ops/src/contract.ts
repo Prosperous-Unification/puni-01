@@ -1,9 +1,9 @@
-import type { Command } from '@puni/shared-command';
+import type { Command } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFiles,
   CheckoutFilesResource,
   RepositoryRegistryResource,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 
 /** A parsed `ops ssh` request: the node, and the command to run there, none for a shell. */
 export interface SshRequest {

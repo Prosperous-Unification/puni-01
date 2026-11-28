@@ -1,6 +1,6 @@
-import { isRecord, parseJson } from '@puni/shared-checkout';
-import { describeCause } from '@puni/shared-failures';
-import type { FileSystem } from '@puni/shared-ports';
+import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type { FileSystem } from '@puni-monorepo/shared-ports';
 import type { ReviewJournal } from './contract';
 import { refuseReview, ReviewInputFailed } from './failures';
 import { readReviewInput } from './review-input';

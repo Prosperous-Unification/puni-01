@@ -1,12 +1,15 @@
-import type { CheckoutFilesResource, RepositoryRegistryResource } from '@puni/shared-checkout';
-import type { Command } from '@puni/shared-command';
+import type {
+  CheckoutFilesResource,
+  RepositoryRegistryResource,
+} from '@puni-monorepo/shared-checkout';
+import type { Command } from '@puni-monorepo/shared-command';
 import type {
   RecordsCatalog,
   ReviewCandidate,
   ReviewCriterion,
   ReviewRecord,
   ReviewTemplates,
-} from '@puni/shared-records';
+} from '@puni-monorepo/shared-records';
 
 /** Request and destination journal of a new review. */
 export interface StartRequest {

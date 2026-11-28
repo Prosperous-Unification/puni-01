@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import { closeAfterEach, memoryHost } from '@puni/shared-testing';
+import { closeAfterEach, memoryHost } from '@puni-monorepo/shared-testing';
 import { createPuniContainer } from './composition';
 import { type CommandContainer, runPuni } from './main';
 

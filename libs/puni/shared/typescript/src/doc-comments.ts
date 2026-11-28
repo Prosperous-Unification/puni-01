@@ -1,4 +1,4 @@
-import { type DocComment, readMarkdown } from '@puni/shared-checkout';
+import { type DocComment, readMarkdown } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
 import type { Compiler } from './declarations';
 

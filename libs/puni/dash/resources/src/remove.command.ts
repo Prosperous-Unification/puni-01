@@ -1,5 +1,5 @@
 import { argument, map, message, object, option, string } from '@optique/core';
-import type { Command } from '@puni/shared-command';
+import type { Command } from '@puni-monorepo/shared-command';
 import type { RemoveRequest, Resources } from './contract';
 import { exitWithResourcesOutcome } from './resources-outcome.command';
 

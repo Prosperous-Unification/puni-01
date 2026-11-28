@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { throws } from 'node:assert/strict';
 import { appendFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { CheckoutUnlistable, formatRegistry } from '@puni/shared-checkout';
+import { CheckoutUnlistable, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   formatReviewBody,
   isReviewRecordKind,
@@ -13,13 +13,13 @@ import {
   recordSummaryWordBudget,
   recordTopicLimit,
   requiredRecordKeys,
-} from '@puni/shared-records';
+} from '@puni-monorepo/shared-records';
 import {
   fixtureRemotes,
   removeScratchDirectoriesAfterEach,
   runGit,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { type CheckHost, dropRemedies, type Judged, openCheckHost } from './check.test-host';
 import type { CheckRequest } from './contract';
 import { appliesAt, type Rule } from './finding';

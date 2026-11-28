@@ -1,12 +1,12 @@
 import { join } from 'node:path';
-import { formatRegistry } from '@puni/shared-checkout';
+import { formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   fixtureRemotes,
   runGit,
   type ScratchDirectoryOwner,
   writeProject,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 
 /**
  * A fresh system-state git repository `demo` in a directory `scratchDirectories` creates, nothing

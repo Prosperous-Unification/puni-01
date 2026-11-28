@@ -1,5 +1,5 @@
-import type { Command } from '@puni/shared-command';
-import type { RepositoryRegistryResource } from '@puni/shared-checkout';
+import type { Command } from '@puni-monorepo/shared-command';
+import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 
 /** A parsed `resources create` request: the new resource's name and the commit it starts at. */
 export interface CreateRequest {

@@ -1,5 +1,5 @@
 import { constant } from '@optique/core';
-import type { HelpRequest } from '@puni/shared-command';
+import type { HelpRequest } from '@puni-monorepo/shared-command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['pool'] };
 

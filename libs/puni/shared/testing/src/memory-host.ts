@@ -19,7 +19,7 @@ import type {
   PathKind,
   ProcessOutcome,
   ProcessRunner,
-} from '@puni/shared-ports';
+} from '@puni-monorepo/shared-ports';
 
 /** One node of a memory tree: a file's text, a symlink's target, or an empty directory. */
 export type MemoryNode = string | { readonly symlink: string } | { readonly directory: true };

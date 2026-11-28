@@ -1,5 +1,5 @@
 import { command, map, message, optional, or } from '@optique/core';
-import type { HelpRequest } from '@puni/shared-command';
+import type { HelpRequest } from '@puni-monorepo/shared-command';
 import { k3sParser } from './k3s.command';
 import { sshParser } from './ssh.command';
 

@@ -1,13 +1,13 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { findDefect, type Finding } from '@puni/shared-failures';
+import { findDefect, type Finding } from '@puni-monorepo/shared-failures';
 import {
   fixtureRemotes,
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
   writeRepositoryFile,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { checkoutDefects } from './failures';
 import { checkoutModule } from './module';

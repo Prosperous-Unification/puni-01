@@ -3,7 +3,7 @@ import {
   type CheckoutFilesResource,
   explainDefect,
   type RepositoryRegistryResource,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type {
   NodeInventoryResource,
   NodeShell,

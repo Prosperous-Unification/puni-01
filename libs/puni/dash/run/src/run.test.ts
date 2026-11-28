@@ -1,14 +1,14 @@
 import { parse } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
-import { checkoutModule, formatRegistry } from '@puni/shared-checkout';
-import { recordsModule } from '@puni/shared-records';
+import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
   fixtureRemotes,
   type MemoryHostOptions,
   type MemoryTree,
   memoryHost,
-} from '@puni/shared-testing';
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { RunLogRequest } from './contract';
 import { runParser } from './group';

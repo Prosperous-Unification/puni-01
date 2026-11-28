@@ -1,4 +1,4 @@
-import type { CommandExitCode, Io } from '@puni/shared-command';
+import type { CommandExitCode, Io } from '@puni-monorepo/shared-command';
 import type { ResourcesOutcome } from './contract';
 
 /**

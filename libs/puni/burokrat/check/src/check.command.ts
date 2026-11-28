@@ -1,5 +1,5 @@
 import { choice, constant, message, object, option, optional, string } from '@optique/core';
-import type { Command } from '@puni/shared-command';
+import type { Command } from '@puni-monorepo/shared-command';
 import {
   FileUnreadable,
   SourceReaderBroken,
@@ -9,7 +9,7 @@ import {
   repositoryTypes,
   RulesPinAhead,
   rulesUpgradeCommand,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type { CheckRequest, NewerRules, RepositoryCheck } from './contract';
 import {
   CommitRangeRefused,

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { removeScratchDirectoriesAfterEach } from '@puni/shared-testing';
+import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 const entrypoint = new URL('./entrypoint.ts', import.meta.url).pathname;

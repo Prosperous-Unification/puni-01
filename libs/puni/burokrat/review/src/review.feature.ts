@@ -4,7 +4,7 @@ import {
   RecordExists,
   RecordTitleUnsluggable,
   RecordValueRefused,
-} from '@puni/shared-records';
+} from '@puni-monorepo/shared-records';
 import type {
   PooledFinding,
   ReviewJournal,

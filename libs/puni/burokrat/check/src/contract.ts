@@ -1,4 +1,4 @@
-import type { Command, CommandCatalog, ProgramSource } from '@puni/shared-command';
+import type { Command, CommandCatalog, ProgramSource } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFilesResource,
   LatestRules,
@@ -7,9 +7,9 @@ import type {
   RepositoryRegistryResource,
   RepositoryType,
   SourceReader,
-} from '@puni/shared-checkout';
-import type { Finding } from '@puni/shared-failures';
-import type { RecordsCatalog } from '@puni/shared-records';
+} from '@puni-monorepo/shared-checkout';
+import type { Finding } from '@puni-monorepo/shared-failures';
+import type { RecordsCatalog } from '@puni-monorepo/shared-records';
 
 /**
  * A parsed `check` request: the repository type to judge, and at most one choice of what in it to

@@ -5,9 +5,14 @@ import {
   type LatestRules,
   type RepositoryType,
   type UpgradeTexts,
-} from '@puni/shared-checkout';
-import type { Finding } from '@puni/shared-failures';
-import { closeAfterEach, fixtureRemotes, type MemoryTree, memoryHost } from '@puni/shared-testing';
+} from '@puni-monorepo/shared-checkout';
+import type { Finding } from '@puni-monorepo/shared-failures';
+import {
+  closeAfterEach,
+  fixtureRemotes,
+  type MemoryTree,
+  memoryHost,
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { burokratRepoModule } from './module';
 

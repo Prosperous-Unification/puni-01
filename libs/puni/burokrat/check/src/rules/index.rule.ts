@@ -14,7 +14,7 @@ import {
   renderMapLevels,
   sectionRemedy,
   type SourceDefect,
-} from '@puni/shared-checkout';
+} from '@puni-monorepo/shared-checkout';
 import type { Breach, Rule, RuleReading } from '../finding';
 
 function readSources({ files, projectSources, registry }: RuleReading): MapSources {

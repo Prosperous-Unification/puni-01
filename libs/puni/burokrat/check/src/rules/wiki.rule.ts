@@ -1,4 +1,4 @@
-import { countWords, readMarkdown, repositoryScope } from '@puni/shared-checkout';
+import { countWords, readMarkdown, repositoryScope } from '@puni-monorepo/shared-checkout';
 import { pageWordBudget } from '../budgets';
 import {
   type DocSelection,

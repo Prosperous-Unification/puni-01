@@ -8,7 +8,7 @@ export {
   memoryHost,
   type MemoryTree,
 } from './memory-host';
-export { nodeHostModule } from '@puni/shared-adapters';
+export { nodeHostModule } from '@puni-monorepo/shared-adapters';
 export { fixtureRemotes, runGit, writeProject, writeRepositoryFile } from './repository-files';
 export {
   removeScratchDirectoriesAfterAll,

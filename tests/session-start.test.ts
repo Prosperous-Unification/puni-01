@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { cpSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { removeScratchDirectoriesAfterEach } from '@puni/shared-testing';
+import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 
 const root = new URL('../', import.meta.url).pathname;
 

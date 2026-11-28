@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { formatRegistry } from '@puni/shared-checkout';
-import { closeAfterEach, fixtureRemotes, type MemoryTree, memoryHost } from '@puni/shared-testing';
+import { formatRegistry } from '@puni-monorepo/shared-checkout';
+import {
+  closeAfterEach,
+  fixtureRemotes,
+  type MemoryTree,
+  memoryHost,
+} from '@puni-monorepo/shared-testing';
 import {
   type CheckHost,
   fixtureCheckRules,

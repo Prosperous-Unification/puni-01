@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { closeAfterEach, fixtureRemotes, type MemoryTree, memoryHost } from '@puni/shared-testing';
+import {
+  closeAfterEach,
+  fixtureRemotes,
+  type MemoryTree,
+  memoryHost,
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import {
   CheckoutPathRefused,

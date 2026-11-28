@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { type CheckoutFiles, repositoryScope } from '@puni/shared-checkout';
+import { type CheckoutFiles, repositoryScope } from '@puni-monorepo/shared-checkout';
 
 /** One `.gitattributes` file of a checkout: the directory it stands in, and its text. */
 export interface AttributesFile {

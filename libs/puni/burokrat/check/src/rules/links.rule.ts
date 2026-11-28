@@ -1,4 +1,4 @@
-import type { CheckoutFiles } from '@puni/shared-checkout';
+import type { CheckoutFiles } from '@puni-monorepo/shared-checkout';
 import { type Breach, reachesReference, type Rule, type RuleReading } from '../finding';
 import {
   type LinkTarget,
