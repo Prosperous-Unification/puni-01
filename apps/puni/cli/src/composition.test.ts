@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
+import { DiBag } from 'di-bag';
 import { closeAfterEach, memoryHost } from '@puni-monorepo/shared-testing';
+import { type Env, EnvOutsideCall } from '@puni-monorepo/shared-service';
 import { createPuniContainer } from './composition';
 import { type CommandContainer, runPuni } from './main';
 
@@ -41,6 +43,7 @@ const exportedKeys = [
   'recordFiling',
   'recordsCatalog',
   'reviewTemplates',
+  'serviceEnv',
   'sourceReaders',
   'typescriptSourceReaders',
   'workingTreeDigest',
@@ -76,7 +79,27 @@ describe('the puni container', () => {
       .filter((key) => typeof key === 'string')
       .sort();
     expect(listed).toEqual([...exportedKeys]);
-    for (const key of exportedKeys) expect(container.resolve(key)).toBeDefined();
+    for (const key of exportedKeys) {
+      if (key !== 'serviceEnv') expect(container.resolve(key)).toBeDefined();
+    }
+  });
+
+  test('holds an env only in a call container, which shares the host services', async () => {
+    const container = track(createPuniContainer());
+    const env: Env = {
+      host: { id: 'laptop', platform: 'linux', labels: {} },
+      workspace: { root: '/work' },
+      actor: { kind: 'person', id: 'owner' },
+      secrets: {},
+    };
+    throws(() => container.resolve('serviceEnv'), EnvOutsideCall);
+    const call = container.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
+    try {
+      expect(call.resolve('serviceEnv')).toBe(env);
+      expect(call.resolve('fileSystem')).toBe(container.resolve('fileSystem'));
+    } finally {
+      await call.close();
+    }
   });
 
   test('runs a command over a memory host put in place of the machine', () => {
@@ -84,7 +107,7 @@ describe('the puni container', () => {
     const container = track(
       track(createPuniContainer()).createIndependentContainer(
         ['fileSystem', 'git', 'processRunner', 'clock'],
-        host.services,
+        host.providers,
       ),
     );
     expect(runIn(container, '/work', ['burokrat', 'check'])).toEqual({
@@ -100,11 +123,14 @@ describe('the puni container', () => {
     const host = memoryHost({ '/work/puni.json': '{}' });
     const container = track(
       track(createPuniContainer()).createIndependentContainer(['fileSystem'], {
-        fileSystem: () => ({
-          ...host.services.fileSystem(),
-          stat: () => {
-            throw failure;
-          },
+        fileSystem: DiBag.providerWithLifetime({
+          provider: () => ({
+            ...host.services.fileSystem(),
+            stat: () => {
+              throw failure;
+            },
+          }),
+          lifetime: 'singleton:one-per-container-tree',
         }),
       }),
     );

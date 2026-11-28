@@ -19,6 +19,20 @@ and ends in `verifyGraphAtCompileTime() satisfies void`;
 - `module.ts` registers each service in a `withServices` after those it uses, and lists the keys
   it exports.
 
+## Lifetimes
+
+A provider is scoped, one per container, unless it says otherwise. The host services are
+`singleton:one-per-container-tree`, one instance shared by every container below the root. The
+env is `scoped:one-per-container` and exists only in the child container that
+[`callService`](../../libs/puni/shared/service/src/service.ts#callService) opens for one call,
+which it replaces with that call's env and closes when the call ends, disposing what the call
+acquired. Anywhere else the env throws
+[`EnvOutsideCall`](../../libs/puni/shared/service/src/failures.ts#EnvOutsideCall). A singleton never depends on the env
+or on anything bound to it: `di-bag` refuses that graph when it is built. A test that puts memory
+host services in place of the machine's uses `memoryHost(…).providers`, which are singletons too.
+
+## The graph
+
 [composition.ts](../../apps/puni/cli/src/composition.ts) is the one graph: host services, shared
 modules, then group modules, resolved lazily. `composition.check.ts` verifies it at compile time;
 `composition.test.ts` resolves every exported key. How a test installs a module is

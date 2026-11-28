@@ -18,7 +18,7 @@ import { claudeLinksAgents, readmeWords } from './rules/entry.rule';
 const track = closeAfterEach();
 
 function openMemoryHost(tree: MemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
-  return track(openCheckHost(memoryHost(tree, options).services));
+  return track(openCheckHost(memoryHost(tree, options).providers));
 }
 
 const registry = formatRegistry('system-state', fixtureRemotes, 1);

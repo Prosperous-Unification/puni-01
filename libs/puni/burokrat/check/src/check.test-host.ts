@@ -78,7 +78,7 @@ export const fixtureVersion = '9.8.7';
  * or over the memory host services `memory` put in its place. Its owner closes it.
  */
 export function openCheckHost(
-  memory?: MemoryHost['services'],
+  memory?: MemoryHost['providers'],
   commands: readonly CommandBrief[] = fixtureCommands,
   rules: CheckRules = fixtureRules,
 ) {

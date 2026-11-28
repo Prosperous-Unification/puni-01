@@ -24,6 +24,7 @@ import {
 import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { recordsModule } from '@puni-monorepo/shared-records';
+import { envOutsideCall } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
 import { puniProgram } from './root-parser';
 
@@ -33,7 +34,8 @@ import { puniProgram } from './root-parser';
  * repository's projects through `projectSources`, one project source per build tool puni knows:
  * Nx; the check reads source files through `sourceReaders`, the source readers puni knows: those
  * of TypeScript and JavaScript. The program source is the directory of this file, or of the bundle built from it, both
- * inside the checkout `puni` runs from, and the program's version.
+ * inside the checkout `puni` runs from, and the program's version. The env is a call's own: only
+ * the child container a service call opens holds one.
  */
 export const puniGraph = DiBag.createBuilder()
   .withInstalledModules([nodeHostModule])
@@ -63,6 +65,10 @@ export const puniGraph = DiBag.createBuilder()
     programSource: (): ProgramSource => ({
       directory: import.meta.dir,
       version: puniProgram.version,
+    }),
+    serviceEnv: DiBag.providerWithLifetime({
+      provider: envOutsideCall,
+      lifetime: 'scoped:one-per-container',
     }),
   });
 

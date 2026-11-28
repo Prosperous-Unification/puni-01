@@ -1,4 +1,5 @@
 import { dirname, posix } from 'node:path';
+import { DiBag } from 'di-bag';
 import type {
   AttachedOutcome,
   Clock,
@@ -366,7 +367,8 @@ export function createMemoryProcessRunner(
 
 /**
  * The host services a module needs, all in memory over `tree`: providers for `fileSystem`,
- * `git`, `processRunner` and a fixed `clock`, to pass to `withServices`. `fileSystem` is shared,
+ * `git`, `processRunner` and a fixed `clock`, to pass to `withServices`, and the same as
+ * singletons in `providers`, to put in place of the machine's in a container. `fileSystem` is shared,
  * so writes are visible to git and to the test through {@link MemoryHost.nodes}; every attached
  * run is in {@link MemoryHost.attachedRuns}.
  */
@@ -382,17 +384,30 @@ export function memoryHost(tree: MemoryTree, options: MemoryHostOptions = {}) {
   const processRunner = createMemoryProcessRunner(options.processes, options.attached);
   const now = options.now ?? fixedInstant;
   const clock: Clock = { now: () => new Date(now) };
+  const services = {
+    fileSystem: (): FileSystem => fileSystem,
+    git: (): Git => git,
+    processRunner: (): ProcessRunner => processRunner,
+    clock: (): Clock => clock,
+  };
   return {
     nodes: fileSystem.nodes,
     attachedRuns: processRunner.attachedRuns,
-    services: {
-      fileSystem: (): FileSystem => fileSystem,
-      git: (): Git => git,
-      processRunner: (): ProcessRunner => processRunner,
-      clock: (): Clock => clock,
+    services,
+    providers: {
+      fileSystem: DiBag.providerWithLifetime({ provider: services.fileSystem, lifetime: shared }),
+      git: DiBag.providerWithLifetime({ provider: services.git, lifetime: shared }),
+      processRunner: DiBag.providerWithLifetime({
+        provider: services.processRunner,
+        lifetime: shared,
+      }),
+      clock: DiBag.providerWithLifetime({ provider: services.clock, lifetime: shared }),
     },
   };
 }
+
+/** The lifetime of the machine's host services, which the memory host's providers match. */
+const shared = 'singleton:one-per-container-tree';
 
 /** What {@link memoryHost} returns. */
 export type MemoryHost = ReturnType<typeof memoryHost>;
