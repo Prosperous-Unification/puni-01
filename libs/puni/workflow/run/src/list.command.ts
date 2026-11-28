@@ -21,10 +21,12 @@ export function createListCommand({
     run: (request, io) =>
       reportWorkflow(io, async () => {
         const { output } = await workflowListService.run({ input: {}, env: serviceEnv });
-        if (request.json) return JSON.stringify(output);
-        return output.length === 0
-          ? 'no workflows'
-          : output.map(({ name, description }) => `${name}: ${description}`).join('\n');
+        const text = request.json
+          ? JSON.stringify(output)
+          : output.length === 0
+            ? 'no workflows'
+            : output.map(({ name, description }) => `${name}: ${description}`).join('\n');
+        return { text, code: 0 };
       }),
   };
 }

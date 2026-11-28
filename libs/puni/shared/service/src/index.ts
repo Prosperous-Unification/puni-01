@@ -7,7 +7,7 @@ export type {
   ServiceExports,
   ServiceRequirements,
 } from './contract';
-export type { Actor, Env, RunContext } from './env';
+export { type Actor, type Env, parseEnv, type RunContext } from './env';
 export { EnvOutsideCall, SecretNotDeclared, SecretProviderUnknown } from './failures';
 export { serviceModule } from './module';
 export {

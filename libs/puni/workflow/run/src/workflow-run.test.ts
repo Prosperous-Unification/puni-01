@@ -33,18 +33,22 @@ const greet: WorkflowDefinition<{ readonly greet: (name: string) => Promise<stri
         instructions: 'Say whether the greeting is kind.',
         input: ({ outputs }) => ({ greeting: outputs['hello'] }),
         reply: {
-          schema: { type: 'object', required: ['kind'] },
-          judge: (value) =>
-            typeof value === 'object' && value !== null && 'kind' in value
-              ? { accepted: true, value }
-              : { accepted: false, reason: 'the reply does not say kind' },
+          schema: {
+            type: 'object',
+            properties: { kind: { type: 'boolean' } },
+            required: ['kind'],
+          },
         },
       },
     },
   },
 };
 
-function open(files: Record<string, string> = {}) {
+function open(
+  files: Record<string, string> = {},
+  greeter = (name: string) => Promise.resolve(`hello ${name}`),
+  copies = 1,
+) {
   const host = memoryHost({ '/work': { directory: true }, ...files });
   const container = track(
     DiBag.createBuilder()
@@ -53,11 +57,10 @@ function open(files: Record<string, string> = {}) {
       .withServices(testEnvServices)
       .withServices({
         workflowCatalog: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) => ({
-          list: () => [
-            catalogWorkflow(workflowEngine, greet, {
-              greet: (name: string) => Promise.resolve(`hello ${name}`),
-            }),
-          ],
+          list: () =>
+            Array.from({ length: copies }, () =>
+              catalogWorkflow(workflowEngine, greet, { greet: greeter }),
+            ),
         }),
       })
       .buildContainer(),
@@ -110,7 +113,7 @@ describe('workflowParser', () => {
     ],
     ['next --state run.json', { kind: 'next', state: 'run.json' }],
     [
-      'submit --state run.json --task review --reply reply.json',
+      'submit --state run.json --task review --result reply.json',
       { kind: 'submit', state: 'run.json', task: 'review', replyFile: 'reply.json' },
     ],
   ] as const)('%j parses', (line, value) => {
@@ -172,9 +175,13 @@ describe('puni workflow', () => {
       task: 'review',
       replyFile: 'wrong.json',
     });
+    expect(refused.code).toBe(1);
     expect(JSON.parse(refused.stdout)).toMatchObject({
       status: 'needs_agent',
-      refused: { task: 'review', reason: 'the reply does not say kind' },
+      refused: {
+        task: 'review',
+        reason: "the reply does not meet its schema: data must have required property 'kind'",
+      },
     });
     const done = await run.submit({
       kind: 'submit',
@@ -227,5 +234,36 @@ describe('puni workflow', () => {
     expect(missing.stderr).toStartWith('error: cannot read the workflow state /work/gone.json: ');
     expect(unreadable.code).toBe(1);
     expect(unreadable.stderr).toStartWith('error: the reply /work/bad.json ');
+  });
+
+  test('a task that fails prints the failed answer and exits 1', async () => {
+    const { run } = open({}, () => Promise.reject(new Error('no greeting today')));
+
+    const failed = await run.run({
+      kind: 'run',
+      name: 'greet',
+      state: 'run.json',
+      inputs: ['name=Ada'],
+    });
+
+    expect(failed.code).toBe(1);
+    expect(JSON.parse(failed.stdout)).toEqual({
+      status: 'failed',
+      task: 'hello',
+      attempt: 1,
+      reason: 'no greeting today',
+    });
+  });
+
+  test('a workflow the host lists twice is refused by name', async () => {
+    const { run } = open({}, undefined, 2);
+
+    expect(
+      await run.run({ kind: 'run', name: 'greet', state: 'run.json', inputs: ['name=Ada'] }),
+    ).toEqual({
+      code: 2,
+      stdout: '',
+      stderr: 'error: the host lists the workflow greet 2 times; each name is one workflow\n',
+    });
   });
 });

@@ -175,6 +175,22 @@ describe.each(subjects)('the FileSystem contract: %s', (_name, open) => {
     expect(fileSystem.readText(at('x/y/z.md'))).toBe('z');
   });
 
+  test('replaces a file whole, leaving no staging file, and removes a file', () => {
+    const path = at('replaced.txt');
+    fileSystem.write(path, 'first');
+    fileSystem.write(path, 'second');
+    expect(fileSystem.readText(path)).toBe('second');
+    expect(fileSystem.list(root).some(({ name }) => name.startsWith('.puni-write-'))).toBe(false);
+    fileSystem.remove(path);
+    expect(fileSystem.exists(path)).toBe(false);
+    throws(
+      () => {
+        fileSystem.remove(path);
+      },
+      { code: 'ENOENT' },
+    );
+  });
+
   test('creates a new file without replacing anything already there', () => {
     const path = at('new.txt');
     fileSystem.writeNew(path, 'first');
@@ -221,6 +237,9 @@ describe.each(subjects)('the FileSystem contract: %s', (_name, open) => {
       },
       () => {
         fileSystem.makeLink(probe, at('a.md'));
+      },
+      () => {
+        fileSystem.remove(probe);
       },
     ];
     try {

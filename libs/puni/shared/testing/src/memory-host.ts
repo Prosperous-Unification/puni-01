@@ -191,6 +191,11 @@ export function createMemoryFileSystem(
     write(path, text) {
       nodes.set(requireAbsolute(path), text);
     },
+    remove(path) {
+      if (kindAt(requireAbsolute(path)) === 'absent') throw new MemoryFileError('ENOENT', path);
+      if (kindAt(path) === 'directory') throw new MemoryFileError('EISDIR', path);
+      nodes.delete(path);
+    },
     writeNew(path, text) {
       if (kindAt(requireAbsolute(path)) !== 'absent') throw new MemoryFileError('EEXIST', path);
       if (kindAt(follow(dirname(path))) !== 'directory') throw new MemoryFileError('ENOENT', path);

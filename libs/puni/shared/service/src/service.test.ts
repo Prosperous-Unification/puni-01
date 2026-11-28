@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects, throws } from 'node:assert/strict';
 import { DiBag } from 'di-bag';
-import type { Env } from './env';
+import { type Env, parseEnv } from './env';
 import { EnvOutsideCall } from './failures';
 import { callService, envOutsideCall, type Service, type ServiceHost, serviceOf } from './service';
 
@@ -190,5 +190,24 @@ describe('serviceOf', () => {
     const answer = await service.run({ input: { name: 'shop' }, env: envAt('/work') });
 
     expect([service.name, answer]).toEqual(['test root', { output: { at: '/work/shop' } }]);
+  });
+});
+
+describe('parseEnv', () => {
+  test('reads back every field of a full env, and refuses one with a part of the wrong kind', () => {
+    const full: Env = {
+      host: { id: 'runner-3', platform: 'linux', labels: { pool: 'ci' } },
+      workspace: { root: '/work' },
+      actor: { kind: 'worker', id: 'w-1' },
+      secrets: {
+        github: { provider: 'env', path: 'GITHUB_TOKEN' },
+        database: { provider: 'openbao', path: 'kv/db', field: 'password', version: 3 },
+      },
+      run: { workflow: 'init-repo', task: 'init', attempt: 2 },
+    };
+
+    expect(parseEnv(JSON.parse(JSON.stringify(full)))).toEqual(full);
+    expect(parseEnv({ ...full, actor: { kind: 'robot', id: 'x' } })).toBeUndefined();
+    expect(parseEnv({ ...full, secrets: { github: { provider: 'env' } } })).toBeUndefined();
   });
 });

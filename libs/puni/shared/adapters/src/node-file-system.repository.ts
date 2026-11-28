@@ -6,13 +6,15 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
-  readdirSync,
-  readSync,
   readFileSync,
+  readSync,
+  readdirSync,
   readlinkSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -124,7 +126,17 @@ export function createNodeFileSystem(): FileSystem {
         kind: kindOf(entry),
       })),
     write(path, text) {
-      writeFileSync(requireAbsolute(path), text);
+      const staging = mkdtempSync(join(dirname(requireAbsolute(path)), '.puni-write-'));
+      const temporary = join(staging, 'text');
+      try {
+        writeFileSync(temporary, text);
+        renameSync(temporary, path);
+      } finally {
+        rmSync(staging, { recursive: true, force: true });
+      }
+    },
+    remove(path) {
+      unlinkSync(requireAbsolute(path));
     },
     writeNew,
     makeDirectory(path) {

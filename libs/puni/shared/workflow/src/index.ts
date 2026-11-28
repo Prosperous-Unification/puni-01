@@ -1,11 +1,11 @@
 export type {
   AgentTask,
-  AgentTaskContext,
   AgentTicket,
   CatalogedWorkflow,
-  ResultJudgement,
+  ReplyJudgement,
   RunTask,
   TaskContext,
+  TaskFailure,
   WorkflowAnswer,
   WorkflowCatalog,
   WorkflowDefinition,

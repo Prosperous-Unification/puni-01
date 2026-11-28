@@ -19,17 +19,20 @@ export interface TaskContext<Sdk> {
   readonly env: Env;
 }
 
-/** What an agent task's context holds: everything a {@link TaskContext} does but the SDK. */
-export type AgentTaskContext = Omit<TaskContext<never>, 'puni'>;
-
-/** How an agent's result is judged: accepted as its value, or refused with a reason. */
-export type ResultJudgement =
-  | { readonly accepted: true; readonly value: unknown }
-  | { readonly accepted: false; readonly reason: string };
+/**
+ * What a judge makes of an agent's reply: `accepted`, the task's output being `value`; `refused`,
+ * the task still waiting, with the reason the agent is shown; or `again`, the reply taken as one
+ * step and the task handed out once more with `input`, as a loop of agent steps is.
+ */
+export type ReplyJudgement =
+  | { readonly kind: 'accepted'; readonly value: unknown }
+  | { readonly kind: 'refused'; readonly reason: string }
+  | { readonly kind: 'again'; readonly input: unknown };
 
 /**
- * A task the workflow runs itself: `run` calls the SDK and answers the task's output. It runs
- * again when its run is resumed before its output was accepted, so it must be safe to repeat.
+ * A task the workflow runs itself: `run` calls the SDK and answers the task's output, which must
+ * be JSON. It runs again when its run is resumed before its output was accepted, so it must be
+ * safe to repeat.
  */
 export interface RunTask<Sdk> {
   readonly needs?: readonly string[] | undefined;
@@ -37,24 +40,25 @@ export interface RunTask<Sdk> {
 }
 
 /**
- * A task handed to an agent: the workflow pauses at it until an agent submits a result that
- * `reply.judge` accepts. `instructions` are the agent's whole prompt for the task, `input` the
- * data it works on, and `reply.schema` the JSON Schema the reply is asked to meet.
+ * A task handed to an agent: the workflow pauses at it until a reply is accepted. `instructions`
+ * are the agent's whole prompt for the task and `input` the data it works on. A reply must meet
+ * the JSON Schema `reply.schema`; one that does is then judged by `reply.judge`, which may call
+ * the SDK, and is accepted as it is when there is no judge.
  */
-export interface AgentTask {
+export interface AgentTask<Sdk> {
   readonly needs?: readonly string[] | undefined;
   readonly agent: {
     readonly instructions: string;
-    readonly input: (context: AgentTaskContext) => unknown;
+    readonly input: (context: TaskContext<Sdk>) => unknown;
     readonly reply: {
       readonly schema: Readonly<Record<string, unknown>>;
-      readonly judge: (value: unknown) => ResultJudgement;
+      readonly judge?: (reply: unknown, context: TaskContext<Sdk>) => Promise<ReplyJudgement>;
     };
   };
 }
 
 /** One task of a workflow. */
-export type WorkflowTask<Sdk> = RunTask<Sdk> | AgentTask;
+export type WorkflowTask<Sdk> = RunTask<Sdk> | AgentTask<Sdk>;
 
 /**
  * A workflow: its name, what it does, its inputs by name, and its tasks by id, each needing the
@@ -68,21 +72,31 @@ export interface WorkflowDefinition<Sdk> {
   readonly tasks: Readonly<Record<string, WorkflowTask<Sdk>>>;
 }
 
+/** A task that failed: the attempt, and what failed, as the run's answer and its state say. */
+export interface TaskFailure {
+  readonly attempt: number;
+  readonly reason: string;
+}
+
 /**
- * A run of a workflow as its state file holds it: the workflow's name, the inputs, the env the
- * run started in (secret references only, never values), every accepted task's output by id,
- * and the attempts made at each task.
+ * A run of a workflow as its state file holds it: the workflow's name and the digest of the graph
+ * the run started on, the inputs, the env the run started in (secret references only, never
+ * values), every accepted task's output by id, the attempts made at each task, the input an agent
+ * task is handed out again with, and the last failure of each task still to run.
  */
 export interface WorkflowState {
   readonly version: 1;
   readonly workflow: string;
+  readonly graph: string;
   readonly inputs: Readonly<Record<string, string>>;
   readonly env: Env;
   readonly outputs: Readonly<Record<string, unknown>>;
   readonly attempts: Readonly<Record<string, number>>;
+  readonly again: Readonly<Record<string, unknown>>;
+  readonly failures: Readonly<Record<string, TaskFailure>>;
 }
 
-/** An agent task waiting for its result, as `needs_agent` hands it out. */
+/** An agent task waiting for its reply, as `needs_agent` hands it out. */
 export interface AgentTicket {
   readonly task: string;
   readonly instructions: string;
@@ -91,8 +105,9 @@ export interface AgentTicket {
 }
 
 /**
- * Where a run stands after a step: `done`, every task's output by id; or `needs_agent`, the agent
- * tasks now ready, with `refused` naming a submitted result that was not accepted and why.
+ * Where a run stands after a step: `done`, every task's output by id; `needs_agent`, the agent
+ * tasks now ready, with `refused` naming a submitted reply that was not accepted and why; or
+ * `failed`, the task that threw, its attempt and why, the next step running it again.
  */
 export type WorkflowAnswer =
   | { readonly status: 'done'; readonly outputs: Readonly<Record<string, unknown>> }
@@ -100,7 +115,8 @@ export type WorkflowAnswer =
       readonly status: 'needs_agent';
       readonly tasks: readonly AgentTicket[];
       readonly refused?: { readonly task: string; readonly reason: string } | undefined;
-    };
+    }
+  | ({ readonly status: 'failed'; readonly task: string } & TaskFailure);
 
 /** The state files of runs, by absolute path. */
 export interface WorkflowStates {
@@ -108,8 +124,13 @@ export interface WorkflowStates {
   create(path: string, state: WorkflowState): void;
   /** Reads the state at `path`. */
   read(path: string): WorkflowState;
-  /** Replaces the state at `path`. */
+  /** Replaces the state at `path`, whole. */
   write(path: string, state: WorkflowState): void;
+  /**
+   * Runs `step` holding the run's lock, a file beside its state, so two steps of one run never
+   * interleave; a lock already held is refused naming its file.
+   */
+  locked<Value>(path: string, step: () => Promise<Value>): Promise<Value>;
 }
 
 /** How a run is started: its inputs, the env it runs in, and where its state file goes. */
@@ -119,10 +140,17 @@ export interface WorkflowStart {
   readonly state: string;
 }
 
+/** An agent's reply to one task of a run. */
+export interface WorkflowSubmission {
+  readonly state: string;
+  readonly task: string;
+  readonly reply: unknown;
+}
+
 /**
  * Runs workflows over an SDK: starts a run, continues one from its state file, and takes an
  * agent's reply for one of its tasks. Each answers where the run then stands. A relative state
- * path is read from the env's workspace root.
+ * path is read from the env's workspace root, which must be absolute.
  */
 export interface WorkflowEngine {
   start<Sdk>(
@@ -146,13 +174,6 @@ export interface WorkflowEngine {
   workflowOf(env: Env, state: string): string;
 }
 
-/** An agent's reply to one task of a run. */
-export interface WorkflowSubmission {
-  readonly state: string;
-  readonly task: string;
-  readonly reply: unknown;
-}
-
 /**
  * A workflow bound to the engine and the SDK it runs over: its name, description and inputs, and
  * the three steps of a run without the definition or the SDK to pass.
@@ -166,7 +187,7 @@ export interface CatalogedWorkflow {
   submit(env: Env, submission: WorkflowSubmission): Promise<WorkflowAnswer>;
 }
 
-/** The workflows a host can run, in the order it lists them. */
+/** The workflows a host can run, in the order it lists them, each name once. */
 export interface WorkflowCatalog {
   list(): readonly CatalogedWorkflow[];
 }

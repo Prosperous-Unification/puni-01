@@ -11,7 +11,15 @@ import type { ReplyFiles, WorkflowServices } from './contract';
 /** The workflow of `catalog` named `name`, refused naming every one it has when there is none. */
 function findWorkflow(catalog: WorkflowCatalog, name: string): CatalogedWorkflow {
   const workflows = catalog.list();
-  const found = workflows.find((workflow) => workflow.name === name);
+  const named = workflows.filter((workflow) => workflow.name === name);
+  if (named.length > 1) {
+    throw new WorkflowRefused({
+      details: {
+        reason: `the host lists the workflow ${name} ${String(named.length)} times; each name is one workflow`,
+      },
+    });
+  }
+  const [found] = named;
   if (found === undefined) {
     const known = workflows.map((workflow) => workflow.name).join(', ') || 'none';
     throw new WorkflowRefused({

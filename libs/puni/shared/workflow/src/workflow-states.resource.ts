@@ -1,7 +1,7 @@
 import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { Env, SecretRef } from '@puni-monorepo/shared-service';
-import type { WorkflowRequirements, WorkflowState, WorkflowStates } from './contract';
+import { parseEnv } from '@puni-monorepo/shared-service';
+import type { TaskFailure, WorkflowRequirements, WorkflowState, WorkflowStates } from './contract';
 import { refuseWorkflow, WorkflowStateFailed } from './failures';
 
 /** Throws {@link WorkflowStateFailed} for the state at `path`, saying what is wrong with it. */
@@ -31,60 +31,24 @@ function readNumbers(value: unknown): Record<string, number> | undefined {
   return numbers;
 }
 
-/** The secret reference `value` holds, or `undefined`. */
-function readSecretRef(value: unknown): SecretRef | undefined {
+/** The failures of `value` by task, or `undefined` when it is not an object of failures. */
+function readFailures(value: unknown): Record<string, TaskFailure> | undefined {
   if (!isRecord(value)) return undefined;
-  const { provider, path, field, version } = value;
-  if (typeof provider !== 'string' || typeof path !== 'string') return undefined;
-  if (field !== undefined && typeof field !== 'string') return undefined;
-  if (version !== undefined && typeof version !== 'number') return undefined;
-  return { provider, path, field, version };
-}
-
-/** The env `value` holds, or `undefined` when any part of it is not an env's. */
-function readEnv(value: unknown): Env | undefined {
-  if (!isRecord(value)) return undefined;
-  const { host, workspace, actor, secrets, run } = value;
-  if (!isRecord(host) || !isRecord(workspace) || !isRecord(actor) || !isRecord(secrets)) {
-    return undefined;
+  const failures: Record<string, TaskFailure> = {};
+  for (const [task, entry] of Object.entries(value)) {
+    if (!isRecord(entry)) return undefined;
+    const { attempt, reason } = entry;
+    if (typeof attempt !== 'number' || typeof reason !== 'string') return undefined;
+    failures[task] = { attempt, reason };
   }
-  const labels = readStrings(host['labels']);
-  const { id, platform } = host;
-  const { root } = workspace;
-  const { kind, id: actorId } = actor;
-  if (typeof id !== 'string' || typeof platform !== 'string' || labels === undefined) {
-    return undefined;
-  }
-  if (typeof root !== 'string' || typeof actorId !== 'string') return undefined;
-  if (kind !== 'person' && kind !== 'agent' && kind !== 'worker') return undefined;
-  const refs: Record<string, SecretRef> = {};
-  for (const [name, entry] of Object.entries(secrets)) {
-    const ref = readSecretRef(entry);
-    if (ref === undefined) return undefined;
-    refs[name] = ref;
-  }
-  let runContext: Env['run'];
-  if (run !== undefined) {
-    if (!isRecord(run)) return undefined;
-    const { workflow, task, attempt } = run;
-    if (typeof workflow !== 'string' || typeof task !== 'string' || typeof attempt !== 'number') {
-      return undefined;
-    }
-    runContext = { workflow, task, attempt };
-  }
-  return {
-    host: { id, platform, labels },
-    workspace: { root },
-    actor: { kind, id: actorId },
-    secrets: refs,
-    run: runContext,
-  };
+  return failures;
 }
 
 /**
- * The {@link WorkflowStates} on the host's file system: one JSON file per run. A state that cannot
- * be read or written, or that is not a version 1 workflow state, is {@link WorkflowStateFailed};
- * creating one where a file exists is refused, so two runs never share a state file.
+ * The {@link WorkflowStates} on the host's file system: one JSON file per run, replaced whole on
+ * each write, and a `.lock` file beside it while a step runs. A state that cannot be read or
+ * written, or that is not a version 1 workflow state, is {@link WorkflowStateFailed}; creating one
+ * where a file exists, or stepping a run whose lock is held, is refused.
  */
 export function createWorkflowStates({ fileSystem }: WorkflowRequirements): WorkflowStates {
   function writeWith(path: string, write: () => void): void {
@@ -112,6 +76,27 @@ export function createWorkflowStates({ fileSystem }: WorkflowRequirements): Work
         fileSystem.write(path, text(state));
       });
     },
+    async locked(path, step) {
+      const lock = `${path}.lock`;
+      try {
+        fileSystem.writeNew(lock, '');
+      } catch (cause) {
+        if (fileSystem.exists(lock)) {
+          refuseWorkflow(
+            `another step of the run ${path} holds its lock ${lock}; wait for it, or remove ${lock} if no step is running`,
+          );
+        }
+        throw new WorkflowStateFailed({
+          details: { reason: `cannot lock the workflow state ${path}: ${describeCause(cause)}` },
+          cause,
+        });
+      }
+      try {
+        return await step();
+      } finally {
+        fileSystem.remove(lock);
+      }
+    },
     read(path) {
       let raw: string;
       try {
@@ -126,16 +111,20 @@ export function createWorkflowStates({ fileSystem }: WorkflowRequirements): Work
       if ('problem' in parsed) malformed(path, parsed.problem);
       const { value } = parsed;
       if (!isRecord(value) || value['version'] !== 1) malformed(path, 'is not a version 1 state');
-      const { workflow, outputs } = value;
+      const { workflow, graph, outputs, again } = value;
       const inputs = readStrings(value['inputs']);
       const attempts = readNumbers(value['attempts']);
-      const env = readEnv(value['env']);
+      const failures = readFailures(value['failures']);
+      const env = parseEnv(value['env']);
       if (typeof workflow !== 'string') malformed(path, 'names no workflow');
+      if (typeof graph !== 'string') malformed(path, 'has no graph digest');
       if (inputs === undefined) malformed(path, 'has inputs that are not strings by name');
       if (attempts === undefined) malformed(path, 'has attempts that are not numbers by task');
+      if (failures === undefined) malformed(path, 'has failures that are not attempts and reasons');
       if (env === undefined) malformed(path, 'has no valid env');
       if (!isRecord(outputs)) malformed(path, 'has no outputs by task');
-      return { version: 1, workflow, inputs, env, outputs, attempts };
+      if (!isRecord(again)) malformed(path, 'has no inputs to hand out again by task');
+      return { version: 1, workflow, graph, inputs, env, outputs, attempts, again, failures };
     },
   };
 }

@@ -2,7 +2,7 @@ import { constant, message, object, option, string } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
 import type { Env } from '@puni-monorepo/shared-service';
 import type { NextRequest, WorkflowServices } from './contract';
-import { reportWorkflow } from './output.command';
+import { reportAnswer } from './output.command';
 
 /** `next --state FILE`: continue a run, running every task it can. */
 export const nextParser = object({
@@ -12,7 +12,7 @@ export const nextParser = object({
   }),
 });
 
-/** Continues the run and prints where it stands as JSON, as {@link reportWorkflow} says. */
+/** Continues the run and prints where it stands as JSON, as {@link reportAnswer} says. */
 export function createNextCommand({
   workflowNextService,
   serviceEnv,
@@ -21,12 +21,12 @@ export function createNextCommand({
 }): Command<NextRequest> {
   return {
     run: (request, io) =>
-      reportWorkflow(io, async () => {
+      reportAnswer(io, async () => {
         const { output } = await workflowNextService.run({
           input: { state: request.state },
           env: serviceEnv,
         });
-        return JSON.stringify(output);
+        return output;
       }),
   };
 }

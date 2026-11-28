@@ -3,7 +3,7 @@ import type { Command } from '@puni-monorepo/shared-command';
 import type { Env } from '@puni-monorepo/shared-service';
 import { WorkflowRefused } from '@puni-monorepo/shared-workflow';
 import type { RunRequest, WorkflowServices } from './contract';
-import { reportWorkflow } from './output.command';
+import { reportAnswer } from './output.command';
 
 /** `run NAME --state FILE [--input NAME=VALUE]...`: start a run of a workflow. */
 export const runParser = object({
@@ -32,7 +32,7 @@ function readInputs(options: readonly string[]): Record<string, string> {
         details: { reason: `--input ${option} is not NAME=VALUE` },
       });
     }
-    if (name in inputs) {
+    if (Object.hasOwn(inputs, name)) {
       throw new WorkflowRefused({ details: { reason: `--input ${name} is given twice` } });
     }
     inputs[name] = option.slice(at + 1);
@@ -40,7 +40,7 @@ function readInputs(options: readonly string[]): Record<string, string> {
   return inputs;
 }
 
-/** Starts the run and prints where it stands as JSON, as {@link reportWorkflow} says. */
+/** Starts the run and prints where it stands as JSON, as {@link reportAnswer} says. */
 export function createRunCommand({
   workflowRunService,
   serviceEnv,
@@ -49,12 +49,12 @@ export function createRunCommand({
 }): Command<RunRequest> {
   return {
     run: (request, io) =>
-      reportWorkflow(io, async () => {
+      reportAnswer(io, async () => {
         const { output } = await workflowRunService.run({
           input: { name: request.name, state: request.state, inputs: readInputs(request.inputs) },
           env: serviceEnv,
         });
-        return JSON.stringify(output);
+        return output;
       }),
   };
 }
