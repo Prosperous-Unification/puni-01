@@ -1,5 +1,15 @@
-export type { Actor, Env, RunContext, SecretRef } from './env';
-export { EnvOutsideCall } from './failures';
+export type {
+  CallSecrets,
+  ResolvedSecret,
+  SecretLease,
+  SecretProvider,
+  SecretRef,
+  ServiceExports,
+  ServiceRequirements,
+} from './contract';
+export type { Actor, Env, RunContext } from './env';
+export { EnvOutsideCall, SecretNotDeclared, SecretProviderUnknown } from './failures';
+export { serviceModule } from './module';
 export {
   type CallContainer,
   callService,

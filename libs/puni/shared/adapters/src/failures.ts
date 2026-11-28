@@ -16,3 +16,17 @@ export const PathNotAbsolute = defineException({
   message: ({ path }: { path: string }) =>
     `${path} is not an absolute path; the file system changes only absolute paths`,
 });
+
+/** An environment variable a secret reference names that this process's environment does not set. */
+export const EnvSecretMissing = defineException({
+  tag: 'puni/shared-adapters/EnvSecretMissing',
+  message: ({ variable }: { variable: string }) =>
+    `the secret ${variable} is not set in this environment; set ${variable}, or name another provider`,
+});
+
+/** A reference to an environment variable that asks for a field or a version, which variables lack. */
+export const EnvSecretRefRefused = defineException({
+  tag: 'puni/shared-adapters/EnvSecretRefRefused',
+  message: ({ variable }: { variable: string }) =>
+    `the secret ${variable} names a field or a version, which an environment variable does not have`,
+});

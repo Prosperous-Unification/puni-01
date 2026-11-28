@@ -24,7 +24,7 @@ import {
 import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import { envOutsideCall } from '@puni-monorepo/shared-service';
+import { envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
 import { puniProgram } from './root-parser';
 
@@ -39,7 +39,7 @@ import { puniProgram } from './root-parser';
  */
 export const puniGraph = DiBag.createBuilder()
   .withInstalledModules([nodeHostModule])
-  .withInstalledModules([checkoutModule, recordsModule, nxModule, typescriptModule])
+  .withInstalledModules([checkoutModule, recordsModule, nxModule, typescriptModule, serviceModule])
   .withInstalledModules([
     navigatorPlanModule,
     navigatorResearchModule,
