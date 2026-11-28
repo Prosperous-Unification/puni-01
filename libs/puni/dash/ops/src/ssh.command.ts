@@ -1,4 +1,4 @@
-import { argument, map, message, passThrough, seq, string } from '@optique/core';
+import { argument, map, message, object, passThrough, string } from '@optique/core';
 import type { OpsCommands, SshRequest } from './contract';
 
 /**
@@ -7,16 +7,20 @@ import type { OpsCommands, SshRequest } from './contract';
  * with `-`. `ssh --help` prints its help; after the node, `--help` belongs to the command.
  */
 export const sshParser = map(
-  seq(
-    argument(string({ metavar: 'NODE' }), {
+  object({
+    node: argument(string({ metavar: 'NODE' }), {
       description: message`The node, by its name in the records repository's dash/ops/nodes.json.`,
     }),
-    passThrough({
+    command: passThrough({
       format: 'greedy',
       description: message`The command to run on the node; with none, an interactive shell.`,
     }),
-  ),
-  ([node, command]): SshRequest => ({ kind: 'dash ops ssh', node, command }),
+  }),
+  ({ node, command }): SshRequest => ({
+    kind: 'dash ops ssh',
+    node,
+    command: command[0] === '--' ? command.slice(1) : command,
+  }),
 );
 
 /**

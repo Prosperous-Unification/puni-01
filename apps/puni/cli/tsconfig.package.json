@@ -1,0 +1,11 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "noEmit": false,
+    "rootDir": "../../..",
+    "outDir": "../../../dist/package/types"
+  },
+  "files": ["src/package-sdk.ts", "src/package-workflow.ts"]
+}
