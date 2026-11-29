@@ -98,7 +98,7 @@ async function layOutPackage(): Promise<void> {
         name: '@puni-01/puni',
         version: cli['version'],
         type: 'module',
-        bin: { puni: './entrypoint.js' },
+        bin: { puni: 'entrypoint.js' },
         exports: { './sdk': entry('sdk'), './workflow': entry('workflow') },
         dependencies: workspace['dependencies'],
       },
