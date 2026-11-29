@@ -6,7 +6,8 @@ import { SecretNotDeclared, SecretProviderUnknown } from './failures';
  * `secretProviders` by the provider each reference names. A name the env does not declare is
  * {@link SecretNotDeclared}; a provider the host does not install is {@link SecretProviderUnknown};
  * a provider's own failure propagates. A value is never kept: each `get` asks the provider again.
- * Every lease issued is held until `release` revokes it, each through the provider that issued it.
+ * Every lease issued is held until `release` revokes it, each through the provider that issued it;
+ * `release` tries every lease, keeps those whose revoking failed, and throws every failure.
  */
 export function createCallSecrets({
   serviceEnv,
@@ -33,11 +34,21 @@ export function createCallSecrets({
     },
     async release() {
       const held = leases.splice(0);
-      await Promise.all(
-        held.map(({ provider, lease }) =>
-          provider.release === undefined ? Promise.resolve() : provider.release(lease),
-        ),
+      const settled = await Promise.allSettled(
+        held.map(({ provider, lease }) => Promise.resolve().then(() => provider.release?.(lease))),
       );
+      const failures = settled.flatMap((outcome, index) =>
+        outcome.status === 'rejected'
+          ? [{ held: held[index], reason: outcome.reason as unknown }]
+          : [],
+      );
+      for (const { held: kept } of failures) if (kept !== undefined) leases.push(kept);
+      if (failures.length > 0) {
+        throw new AggregateError(
+          failures.map(({ reason }) => reason),
+          `${String(failures.length)} of ${String(held.length)} secret leases were not released; they are kept for the next release`,
+        );
+      }
     },
   };
 }

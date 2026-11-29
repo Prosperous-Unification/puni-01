@@ -4,6 +4,7 @@ import { DiBag } from 'di-bag';
 import type { CallSecrets, SecretLease, SecretProvider } from './contract';
 import type { Env } from './env';
 import { SecretNotDeclared, SecretProviderUnknown } from './failures';
+import { createCallSecrets } from './call-secrets.resource';
 import { serviceModule } from './module';
 import { callService, envOutsideCall, type Service, type ServiceHost } from './service';
 
@@ -115,5 +116,64 @@ describe('the secrets of a call', () => {
 
     expect(output).toBe('hunter2');
     expect(released).toEqual([lease]);
+  });
+});
+
+describe('releasing the leases of a call', () => {
+  test('tries every lease, keeps those that failed for the next release, and throws every failure', async () => {
+    const released: string[] = [];
+    let refuse = true;
+    const provider = (name: string): SecretProvider => ({
+      name,
+      resolve: (ref) =>
+        Promise.resolve({ value: ref.path, lease: { id: `${name}:${ref.path}`, expiresAt: '' } }),
+      release: (lease) => {
+        if (name === 'sync' && refuse) throw new Error('sync refused');
+        if (name === 'async' && refuse) return Promise.reject(new Error('async refused'));
+        released.push(lease.id);
+        return Promise.resolve();
+      },
+    });
+    const secrets = createCallSecrets({
+      serviceEnv: {
+        ...env,
+        secrets: {
+          a: { provider: 'sync', path: 'a' },
+          b: { provider: 'async', path: 'b' },
+          c: { provider: 'fine', path: 'c' },
+        },
+      },
+      secretProviders: [provider('sync'), provider('async'), provider('fine')],
+    });
+    for (const name of ['a', 'b', 'c']) await secrets.get(name);
+
+    await rejects(
+      secrets.release(),
+      (caught: unknown) =>
+        caught instanceof AggregateError &&
+        caught.errors.length === 2 &&
+        /2 of 3 secret leases were not released/u.test(caught.message),
+    );
+    expect(released).toEqual(['fine:c']);
+    refuse = false;
+    await secrets.release();
+
+    expect(released.sort()).toEqual(['async:b', 'fine:c', 'sync:a']);
+  });
+
+  test('a call that answered keeps its answer when its leases then fail to release', async () => {
+    const read = buildHost([
+      fromEnvironment,
+      {
+        name: 'vault',
+        resolve: () => Promise.resolve({ value: 'hunter2', lease: { id: 'l', expiresAt: '' } }),
+        release: () => Promise.reject(new Error('vault sealed')),
+      },
+    ]);
+
+    const { output, meta } = await read('database');
+
+    expect(output).toBe('hunter2');
+    expect(meta.warnings?.[0]).toStartWith("the call's container did not close: ");
   });
 });
