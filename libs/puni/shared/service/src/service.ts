@@ -1,3 +1,4 @@
+import { describeCause } from '@puni-monorepo/shared-failures';
 import type { Env } from './env';
 import { EnvOutsideCall } from './failures';
 
@@ -19,6 +20,8 @@ export interface Meta {
   readonly finishedAt: string;
   readonly host: string;
   readonly run?: Env['run'];
+  /** What went wrong around a call that still answered, such as its container not closing. */
+  readonly warnings?: readonly string[] | undefined;
 }
 
 /** A call's result: the service's output and the call's {@link Meta}. */
@@ -60,6 +63,8 @@ export interface ServiceHost<Services> {
  * service answered or threw, which disposes everything the call acquired. Answers with the output
  * and the call's {@link Meta}; a service's failure propagates once the container is closed, and
  * when closing fails as well, both are thrown as an `AggregateError`, the service's failure first.
+ * A call that answered keeps its answer when its container then fails to close, the failure
+ * named in `meta.warnings`, so work that succeeded is never reported as failed.
  */
 export async function callService<Services, Input, Output>(
   host: ServiceHost<Services>,
@@ -82,7 +87,10 @@ export async function callService<Services, Input, Output>(
     });
     throw failure;
   }
-  await container.close();
+  const warnings: string[] = [];
+  await container.close().catch((closeFailure: unknown) => {
+    warnings.push(`the call's container did not close: ${describeCause(closeFailure)}`);
+  });
   return {
     output: answer.output,
     meta: {
@@ -92,6 +100,7 @@ export async function callService<Services, Input, Output>(
       finishedAt: host.clock.now().toISOString(),
       host: call.env.host.id,
       ...(call.env.run === undefined ? {} : { run: call.env.run }),
+      ...(warnings.length === 0 ? {} : { warnings }),
     },
   };
 }
