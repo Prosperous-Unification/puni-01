@@ -1,6 +1,12 @@
-import type { Clock, FileSystem } from '@puni-monorepo/shared-ports';
+import type { Clock, FileSystem, WbsCommand, WbsStep } from '@puni-monorepo/shared-ports';
 
-export type { WorkflowModules } from '@puni-monorepo/shared-ports';
+export type {
+  WbsCommand,
+  WbsPlans,
+  WbsServer,
+  WbsStep,
+  WorkflowModules,
+} from '@puni-monorepo/shared-ports';
 import type { Actor, Env } from '@puni-monorepo/shared-service';
 
 /** A workflow input: what it is for, and whether a run may leave it out. */
@@ -101,11 +107,13 @@ export interface TaskFailure {
 
 /**
  * What a run is about in the platform's work breakdown structure: the project, at the revision
- * whose steps the run was started against, and the leaf work item whose steps its tasks do.
+ * whose steps the run was started against; the work package of that project holding the work
+ * item; and the leaf work item whose steps its tasks do.
  */
 export interface RunSubject {
   readonly projectId: string;
   readonly projectRevision: number;
+  readonly workPackageId: string;
   readonly workItemId: string;
 }
 
@@ -133,12 +141,23 @@ export interface TaskAttempt {
 }
 
 /**
+ * What a run has posted to the WBS of one task: how many of its attempts' starts and ends, whether
+ * it last posted the step node blocked, and whether it marked the node done.
+ */
+export interface WbsSyncMark {
+  readonly started: number;
+  readonly ended: number;
+  readonly blocked: boolean;
+  readonly done: boolean;
+}
+
+/**
  * A run of a workflow as its state file holds it: its `runId`, minted when it starts; the
  * workflow's name, the digest of the graph the run started on and the {@link
  * WorkflowDescription.digest} of the definition; the {@link RunSubject} when it has one; when
  * and by whom it started; the inputs; the env the run started in (secret references only, never
  * values); every accepted task's output by id; every attempt at each task; and the input a task
- * is handed out again with.
+ * is handed out again with; and, once it has synced to the WBS, what it posted there by task.
  */
 export interface WorkflowState {
   readonly version: 2;
@@ -154,6 +173,27 @@ export interface WorkflowState {
   readonly outputs: Readonly<Record<string, unknown>>;
   readonly attempts: Readonly<Record<string, readonly TaskAttempt[]>>;
   readonly again: Readonly<Record<string, unknown>>;
+  readonly wbsSync?: Readonly<Record<string, WbsSyncMark>> | undefined;
+}
+
+/**
+ * The work package a run's subject names, on one WBS server: its steps, and applying a batch of
+ * plan commands to it, whole or not at all.
+ */
+export interface WbsTarget {
+  readSteps(workPackageId: string): Promise<readonly WbsStep[]>;
+  applyCommands(workPackageId: string, commands: readonly WbsCommand[]): Promise<void>;
+}
+
+/**
+ * What a sync posted: the run, the work package and work item of its subject, and the commands
+ * it applied as one batch, none when the WBS already had everything.
+ */
+export interface WbsSyncReport {
+  readonly runId: string;
+  readonly workPackageId: string;
+  readonly workItemId: string;
+  readonly commands: readonly WbsCommand[];
 }
 
 /**
@@ -324,6 +364,18 @@ export interface WorkflowEngine {
   ): Promise<WorkflowAnswer>;
   /** The run the state at `state` holds, as a work breakdown structure reads it; it changes nothing. */
   report<Sdk>(definition: WorkflowDefinition<Sdk>, env: Env, state: string): WorkflowRunReport;
+  /**
+   * Posts to `target` what the run at `state` has done on its subject's step nodes since its last
+   * sync, as `planWbsSync` of `wbs-sync.ts` plans it, then records what it posted, so a repeat posts nothing
+   * twice. A run without a subject, or a step code the work package does not have, is refused;
+   * a WBS that cannot be read or refuses the batch is `WbsSyncFailed`, nothing recorded.
+   */
+  syncToWbs<Sdk>(
+    definition: WorkflowDefinition<Sdk>,
+    env: Env,
+    state: string,
+    target: WbsTarget,
+  ): Promise<WbsSyncReport>;
   /** The name of the workflow whose run the state at `state` holds. */
   workflowOf(env: Env, state: string): string;
 }
@@ -341,6 +393,7 @@ export interface CatalogedWorkflow {
   next(env: Env, state: string): Promise<WorkflowAnswer>;
   submit(env: Env, submission: WorkflowSubmission): Promise<WorkflowAnswer>;
   report(env: Env, state: string): WorkflowRunReport;
+  syncToWbs(env: Env, state: string, target: WbsTarget): Promise<WbsSyncReport>;
   describe(): WorkflowDescription;
 }
 

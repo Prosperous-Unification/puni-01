@@ -3,6 +3,7 @@ import type {
   AttemptOutcome,
   RunSubject,
   TaskAttempt,
+  TaskReading,
   WorkflowAnswer,
   WorkflowState,
 } from './contract';
@@ -12,8 +13,9 @@ import { refuseWorkflow } from './failures';
 /** Refuses `subject` unless its ids are nonempty and its revision a whole number from 0. */
 export function judgeSubject(subject: RunSubject | undefined): void {
   if (subject === undefined) return;
-  if (subject.projectId.trim() === '' || subject.workItemId.trim() === '') {
-    refuseWorkflow('a run subject needs a project id and a work item id');
+  const ids = [subject.projectId, subject.workPackageId, subject.workItemId];
+  if (ids.some((id) => id.trim() === '')) {
+    refuseWorkflow('a run subject needs a project id, a work package id and a work item id');
   }
   if (!Number.isSafeInteger(subject.projectRevision) || subject.projectRevision < 0) {
     refuseWorkflow(
@@ -62,3 +64,13 @@ export function answerFor(
 type DistributiveOmit<Value, Key extends PropertyKey> = Value extends unknown
   ? Omit<Value, Key>
   : never;
+
+/** What task `id` of the run `state` holds reads as, as {@link TaskReading} says. */
+export function readingOf(state: WorkflowState, id: string, ready: readonly string[]): TaskReading {
+  if (Object.hasOwn(state.outputs, id)) return 'done';
+  const last = attemptsAt(state, id).at(-1);
+  if (last !== undefined && last.outcome === undefined) return 'in_progress';
+  if (last?.outcome === 'blocked') return 'blocked';
+  if (last?.outcome === 'failed') return 'failed';
+  return ready.includes(id) ? 'ready' : 'waiting';
+}

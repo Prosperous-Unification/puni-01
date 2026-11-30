@@ -15,8 +15,8 @@ import type { WorkflowRunCommands } from './contract';
 import { printAnswer } from './output.command';
 
 /**
- * `run NAME --state FILE [--input NAME=VALUE]... [--project ID --project-revision N --work-item
- * ID]`: start a run of a workflow, doing a work item's steps when given the subject.
+ * `run NAME --state FILE [--input NAME=VALUE]... [--project ID --project-revision N
+ * --work-package ID --work-item ID]`: start a run of a workflow, doing a work item's steps when given the subject.
  */
 export const runParser = object({
   kind: constant('workflow run'),
@@ -41,6 +41,11 @@ export const runParser = object({
       description: message`The revision of the project whose steps the run does.`,
     }),
   ),
+  workPackage: optional(
+    option('--work-package', string({ metavar: 'ID' }), {
+      description: message`The work package of the project that holds the work item.`,
+    }),
+  ),
   workItem: optional(
     option('--work-item', string({ metavar: 'ID' }), {
       description: message`The leaf work item whose steps the run does.`,
@@ -49,23 +54,29 @@ export const runParser = object({
 });
 
 /**
- * The subject `--project`, `--project-revision` and `--work-item` give, or `undefined` when none
- * is given; some but not all of them is thrown as `CallRefused`.
+ * The subject `--project`, `--project-revision`, `--work-package` and `--work-item` give, or
+ * `undefined` when none is given; some but not all of them is thrown as `CallRefused`.
  */
-function readSubject(
-  project: string | undefined,
-  projectRevision: number | undefined,
-  workItem: string | undefined,
-): RunSubject | undefined {
-  if (project === undefined && projectRevision === undefined && workItem === undefined) {
-    return undefined;
-  }
-  if (project === undefined || projectRevision === undefined || workItem === undefined) {
+function readSubject(given: {
+  readonly project: string | undefined;
+  readonly projectRevision: number | undefined;
+  readonly workPackage: string | undefined;
+  readonly workItem: string | undefined;
+}): RunSubject | undefined {
+  const { project, projectRevision, workPackage, workItem } = given;
+  const parts = [project, projectRevision, workPackage, workItem];
+  if (parts.every((part) => part === undefined)) return undefined;
+  if (
+    project === undefined ||
+    projectRevision === undefined ||
+    workPackage === undefined ||
+    workItem === undefined
+  ) {
     return refuseCall(
-      '--project, --project-revision and --work-item are given together or not at all',
+      '--project, --project-revision, --work-package and --work-item are given together or not at all',
     );
   }
-  return { projectId: project, projectRevision, workItemId: workItem };
+  return { projectId: project, projectRevision, workPackageId: workPackage, workItemId: workItem };
 }
 
 /**
@@ -90,8 +101,8 @@ function readInputs(options: readonly string[]): Record<string, string> {
 
 /** Starts the run and prints where it stands as JSON, as {@link printAnswer} says. */
 export const workflowRunCommand: WorkflowRunCommands['workflow run'] = {
-  input: ({ name, state, inputs, project, projectRevision, workItem }) => {
-    const subject = readSubject(project, projectRevision, workItem);
+  input: ({ name, state, inputs, project, projectRevision, workPackage, workItem }) => {
+    const subject = readSubject({ project, projectRevision, workPackage, workItem });
     return {
       name,
       state,

@@ -30,3 +30,10 @@ export const EnvSecretRefRefused = defineException({
   message: ({ variable }: { variable: string }) =>
     `the secret ${variable} names a field or a version, which an environment variable does not have`,
 });
+
+/** A WBS server that refused a request or could not be reached, naming the request and why. */
+export const WbsRequestFailed = defineException({
+  tag: 'puni/shared-adapters/WbsRequestFailed',
+  message: ({ request, reason }: { request: string; reason: string }) =>
+    `the WBS refused or failed ${request}: ${reason}`,
+});

@@ -1,10 +1,19 @@
 import { RegistryMissing, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { resolve } from 'node:path';
-import { defectCall, type Env, refuseCall, type Services } from '@puni-monorepo/shared-service';
+import {
+  type CallSecrets,
+  defectCall,
+  type Env,
+  refuseCall,
+  SecretNotDeclared,
+  type Services,
+} from '@puni-monorepo/shared-service';
 import {
   type CatalogedWorkflow,
   matchSteps,
   readStepManifest,
+  type WbsPlans,
+  WbsSyncFailed,
   type WorkflowCatalog,
   type WorkflowEngine,
   WorkflowRefused,
@@ -64,7 +73,11 @@ async function answering<Output>(
     return { output: await work() };
   } catch (caught) {
     if (caught instanceof WorkflowRefused) return refuseCall(caught.message, caught);
-    if (caught instanceof WorkflowStateFailed || caught instanceof JsonFileUnreadable) {
+    if (
+      caught instanceof WorkflowStateFailed ||
+      caught instanceof JsonFileUnreadable ||
+      caught instanceof WbsSyncFailed
+    ) {
       return defectCall(caught.message, caught);
     }
     throw caught;
@@ -79,7 +92,9 @@ async function answering<Output>(
  * holds. `workflow submit` reads the reply file, relative to the call's workspace root, and
  * submits it for the task of the run its state file holds. `workflow status` reports the run its
  * state file holds without changing it, `workflow describe` answers a workflow as data, and
- * `workflow match` matches its steps to those a step manifest file resolves. Each
+ * `workflow match` matches its steps to those a step manifest file resolves, and `workflow sync`
+ * posts what a run has done to its subject's work package through a WBS server's MCP endpoint,
+ * its API key the call's secret `wbs`. Each
  * answer, a failed or blocked task or a refused reply included, is output; the failures
  * {@link answering} names are thrown.
  */
@@ -87,11 +102,26 @@ export function createWorkflowRunServices({
   workflowCatalog,
   workflowEngine,
   jsonFiles,
+  wbsPlans,
+  serviceSecrets,
 }: {
   readonly workflowCatalog: WorkflowCatalog;
   readonly workflowEngine: WorkflowEngine;
   readonly jsonFiles: JsonFiles;
+  readonly wbsPlans: WbsPlans;
+  readonly serviceSecrets: CallSecrets;
 }): Services<WorkflowRunLeaves> {
+  /** The WBS API key the call's env declares as the secret `wbs`, refused naming how to declare it. */
+  const wbsApiKey = async () => {
+    try {
+      return await serviceSecrets.get('wbs');
+    } catch (caught) {
+      if (!(caught instanceof SecretNotDeclared)) throw caught;
+      return refuseCall(
+        'the call declares no WBS API key as the secret wbs; on the command line, set PUNI_WBS_API_KEY',
+      );
+    }
+  };
   return {
     'workflow list': {
       name: 'workflow list',
@@ -137,6 +167,19 @@ export function createWorkflowRunServices({
             task: input.task,
             attempt: input.attempt,
             reply,
+          });
+        }),
+    },
+    'workflow sync': {
+      name: 'workflow sync',
+      run: async ({ input, env }) =>
+        answering(async () => {
+          const workflow = await workflowOfRun(workflowCatalog, workflowEngine, env, input.state);
+          const server = { mcpUrl: input.mcpUrl, apiKey: await wbsApiKey() };
+          return workflow.syncToWbs(env, input.state, {
+            readSteps: (workPackageId) => wbsPlans.readSteps(server, workPackageId),
+            applyCommands: (workPackageId, commands) =>
+              wbsPlans.applyCommands(server, workPackageId, commands),
           });
         }),
     },

@@ -18,6 +18,8 @@ DiBag.createBuilder()
     workflowModules: () => requirements.workflowModules,
     checkoutRegistry: () => requirements.checkoutRegistry,
     workflowEngine: () => requirements.workflowEngine,
+    wbsPlans: () => requirements.wbsPlans,
+    serviceSecrets: () => requirements.serviceSecrets,
     workflowCatalog: DiBag.providerWithLifetime({
       provider: () => requirements.workflowCatalog,
       lifetime: 'scoped:one-per-container',

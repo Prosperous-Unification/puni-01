@@ -7,8 +7,9 @@ read-when: making a workflow do a work item type's steps, or reading a run into 
 # Workflows and the WBS
 
 A workflow can be the step model of a work item type in the platform's work breakdown structure
-(WBS). puni keeps its own run state and prints it as JSON in the platform's terms; it writes
-nothing to the platform.
+(WBS). puni keeps its own run state, prints it as JSON in the platform's terms, and posts it to
+the run's work item through a WBS server's MCP endpoint, the platform's only door for machines,
+with `puni workflow sync`.
 
 ## What maps to what
 
@@ -43,8 +44,13 @@ needs is blocked; `failed` has no node reading of its own.
   workflow's steps against the step manifest the platform exports: the codes a leaf resolves
   that no task does, those a task does that it does not, and whether the steps chain in step
   order, the only step graph the platform holds. It exits 1 unless they match.
-- `puni workflow run NAME --state FILE --project ID --project-revision N --work-item ID` starts
-  a run for a work item.
+- `puni workflow run NAME --state FILE --project ID --project-revision N --work-package ID
+--work-item ID` starts a run for a work item.
+- `puni workflow sync --state FILE --wbs-mcp-url URL` posts to the work package what the run's
+  step tasks did since the last sync, as
+  [`planWbsSync`](../../libs/puni/shared/workflow/src/wbs-sync.ts#planWbsSync) says. It signs in
+  with the API key of an agent person, read from `PUNI_WBS_API_KEY`; the platform numbers and
+  admits each attempt.
 - `puni workflow status --state FILE` prints a
   [`WorkflowRunReport`](../../libs/puni/shared/workflow/src/contract.ts#WorkflowRunReport): the
   run's id, subject and definition digest, and each task's reading and attempts. It changes

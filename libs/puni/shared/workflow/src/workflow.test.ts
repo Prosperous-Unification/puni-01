@@ -3,7 +3,7 @@ import { rejects, throws } from 'node:assert/strict';
 import type { Env } from '@puni-monorepo/shared-service';
 import { closeAfterEach, memoryHost, testEnv } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { TaskContext, WorkflowDefinition } from './contract';
+import type { RunSubject, TaskContext, WorkflowDefinition } from './contract';
 import { blockTask, WorkflowRefused, WorkflowStateFailed } from './failures';
 import { workflowModule } from './module';
 
@@ -366,7 +366,12 @@ describe('the workflow engine keeps what a WBS needs of a run', () => {
   test('a run has an id, its subject, and when and by whom it started, and tasks see the id', async () => {
     const { engine, env, state } = open();
     const seen: unknown[] = [];
-    const subject = { projectId: 'shop', projectRevision: 4, workItemId: 'wi-7' };
+    const subject = {
+      projectId: 'shop',
+      projectRevision: 4,
+      workPackageId: 'wp-1',
+      workItemId: 'wi-7',
+    };
     const tracing: WorkflowDefinition<Sdk> = {
       name: 'tracing',
       description: 'Record the run context.',
@@ -395,16 +400,17 @@ describe('the workflow engine keeps what a WBS needs of a run', () => {
   test('a subject without its ids, or with a revision that is not a whole number, is refused', async () => {
     const { engine, env } = open();
     const sdk = fakeSdk().puni;
-    const start = (subject: { projectId: string; projectRevision: number; workItemId: string }) =>
+    const start = (subject: RunSubject) =>
       engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.json', subject });
 
     await rejects(
-      start({ projectId: '', projectRevision: 1, workItemId: 'w' }),
+      start({ projectId: '', projectRevision: 1, workPackageId: 'wp', workItemId: 'w' }),
       (caught: unknown) =>
-        caught instanceof WorkflowRefused && /needs a project id/u.test(caught.message),
+        caught instanceof WorkflowRefused &&
+        /needs a project id, a work package id and a work item id/u.test(caught.message),
     );
     await rejects(
-      start({ projectId: 'p', projectRevision: 1.5, workItemId: 'w' }),
+      start({ projectId: 'p', projectRevision: 1.5, workPackageId: 'wp', workItemId: 'w' }),
       (caught: unknown) =>
         caught instanceof WorkflowRefused &&
         /revision 1.5 is not a whole number/u.test(caught.message),

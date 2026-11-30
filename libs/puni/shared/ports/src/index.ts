@@ -21,3 +21,4 @@ export type { AttachedOutcome, ProcessOutcome, ProcessRunner } from './process-r
 export type { WorkingTreeDigest } from './working-tree-digest.port';
 export type { ResolvedSecret, SecretLease, SecretProvider, SecretRef } from './secret-store.port';
 export type { WorkflowModules } from './workflow-modules.port';
+export type { WbsCommand, WbsPlans, WbsServer, WbsStep } from './wbs-plans.port';

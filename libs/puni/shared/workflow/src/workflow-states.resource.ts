@@ -5,6 +5,7 @@ import type {
   AttemptOutcome,
   RunSubject,
   TaskAttempt,
+  WbsSyncMark,
   WorkflowRequirements,
   WorkflowState,
   WorkflowStates,
@@ -84,16 +85,31 @@ function readAttempts(value: unknown): Record<string, TaskAttempt[]> | undefined
   return Object.fromEntries(entries);
 }
 
+/** The sync marks of `value` by task, or `undefined` when it is not an object of them. */
+function readSyncMarks(value: unknown): Record<string, WbsSyncMark> | undefined {
+  if (!isRecord(value)) return undefined;
+  const entries: [string, WbsSyncMark][] = [];
+  for (const [task, mark] of Object.entries(value)) {
+    if (!isRecord(mark)) return undefined;
+    const { started, ended, blocked, done } = mark;
+    if (typeof started !== 'number' || typeof ended !== 'number') return undefined;
+    if (typeof blocked !== 'boolean' || typeof done !== 'boolean') return undefined;
+    entries.push([task, { started, ended, blocked, done }]);
+  }
+  return Object.fromEntries(entries);
+}
+
 /** The subject `value` holds, or `undefined` when it is not one. */
 function readSubject(value: unknown): RunSubject | undefined {
   if (!isRecord(value)) return undefined;
-  const { projectId, projectRevision, workItemId } = value;
+  const { projectId, projectRevision, workPackageId, workItemId } = value;
   if (typeof projectId !== 'string' || typeof workItemId !== 'string') return undefined;
-  if (projectId === '' || workItemId === '') return undefined;
+  if (typeof workPackageId !== 'string') return undefined;
+  if (projectId === '' || workPackageId === '' || workItemId === '') return undefined;
   return typeof projectRevision === 'number' &&
     Number.isSafeInteger(projectRevision) &&
     projectRevision >= 0
-    ? { projectId, projectRevision, workItemId }
+    ? { projectId, projectRevision, workPackageId, workItemId }
     : undefined;
 }
 
@@ -176,6 +192,10 @@ export function createWorkflowStates({ fileSystem }: WorkflowRequirements): Work
       const startedBy = readActor(value['startedBy']);
       const subject = value['subject'] === undefined ? undefined : readSubject(value['subject']);
       const env = parseEnv(value['env']);
+      const wbsSync = value['wbsSync'] === undefined ? undefined : readSyncMarks(value['wbsSync']);
+      if (value['wbsSync'] !== undefined && wbsSync === undefined) {
+        malformed(path, 'has WBS sync marks that are not counts and flags by task');
+      }
       if (typeof runId !== 'string' || runId === '') malformed(path, 'has no run id');
       if (typeof workflow !== 'string') malformed(path, 'names no workflow');
       if (typeof graph !== 'string') malformed(path, 'has no graph digest');
@@ -183,7 +203,10 @@ export function createWorkflowStates({ fileSystem }: WorkflowRequirements): Work
       if (typeof startedAt !== 'string') malformed(path, 'has no start instant');
       if (startedBy === undefined) malformed(path, 'names no actor who started it');
       if (value['subject'] !== undefined && subject === undefined) {
-        malformed(path, 'has a subject that is not a project, its revision and a work item');
+        malformed(
+          path,
+          'has a subject that is not a project, its revision, a work package and a work item',
+        );
       }
       if (inputs === undefined) malformed(path, 'has inputs that are not strings by name');
       if (attempts === undefined)
@@ -208,6 +231,7 @@ export function createWorkflowStates({ fileSystem }: WorkflowRequirements): Work
         outputs,
         attempts,
         again,
+        ...(wbsSync === undefined ? {} : { wbsSync }),
       };
     },
   };

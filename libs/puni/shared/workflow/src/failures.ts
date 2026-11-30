@@ -21,6 +21,12 @@ export function refuseWorkflow(reason: string): never {
   throw new WorkflowRefused({ details: { reason } });
 }
 
+/** A WBS that could not be read, or refused a sync's batch: nothing of the sync is recorded. */
+export const WbsSyncFailed = defineException({
+  tag: 'puni/shared-workflow/WbsSyncFailed',
+  message: ({ reason }: { readonly reason: string }) => reason,
+});
+
 /**
  * A task that cannot go on until someone outside its run acts, such as a check with findings for
  * a person to fix: its attempt ends `blocked`, not `failed`, and the next step tries it again.

@@ -1,8 +1,10 @@
 import type { Commands } from '@puni-monorepo/shared-command';
-import type { Env, Services } from '@puni-monorepo/shared-service';
+import type { CallSecrets, Env, Services } from '@puni-monorepo/shared-service';
 import type {
   RunSubject,
   StepMatch,
+  WbsPlans,
+  WbsSyncReport,
   WorkflowAnswer,
   WorkflowDefinition,
   WorkflowCatalog,
@@ -20,7 +22,8 @@ export interface ListRequest {
 
 /**
  * A parsed `workflow run` request: the workflow, its state file, its inputs as `NAME=VALUE`, and
- * the project, its revision and the work item of its subject, given all together or not at all.
+ * the project, its revision, the work package and the work item of its subject, given all
+ * together or not at all.
  */
 export interface RunRequest {
   readonly kind: 'workflow run';
@@ -29,6 +32,7 @@ export interface RunRequest {
   readonly inputs: readonly string[];
   readonly project?: string | undefined;
   readonly projectRevision?: number | undefined;
+  readonly workPackage?: string | undefined;
   readonly workItem?: string | undefined;
 }
 
@@ -48,6 +52,16 @@ export interface SubmitRequest {
   readonly task: string;
   readonly attempt?: number | undefined;
   readonly replyFile: string;
+}
+
+/**
+ * A parsed `workflow sync` request: the state file of the run to sync, and the MCP endpoint of
+ * the WBS server its subject's work package is on.
+ */
+export interface SyncRequest {
+  readonly kind: 'workflow sync';
+  readonly state: string;
+  readonly mcpUrl: string;
 }
 
 /** A parsed `workflow status` request: the state file of the run to report. */
@@ -93,6 +107,8 @@ export interface RunInput {
 export type NextInput = Omit<NextRequest, 'kind'>;
 /** A `workflow submit` call's input. */
 export type SubmitInput = Omit<SubmitRequest, 'kind'>;
+/** A `workflow sync` call's input. */
+export type SyncInput = Omit<SyncRequest, 'kind'>;
 /** A `workflow status` call's input. */
 export type StatusInput = Omit<StatusRequest, 'kind'>;
 /** A `workflow describe` call's input. */
@@ -143,6 +159,11 @@ export interface WorkflowRunLeaves {
     readonly input: SubmitInput;
     readonly output: WorkflowAnswer;
   };
+  readonly 'workflow sync': {
+    readonly request: SyncRequest;
+    readonly input: SyncInput;
+    readonly output: WbsSyncReport;
+  };
   readonly 'workflow status': {
     readonly request: StatusRequest;
     readonly input: StatusInput;
@@ -164,12 +185,15 @@ export interface WorkflowRunLeaves {
 export type WorkflowRunCommands = Commands<WorkflowRunLeaves>;
 
 /**
- * What the workflow module needs: the workflows of this host bound to its SDK and the engine that
- * reads which workflow a state file runs; the JSON files resource needs the host's file system.
+ * What the workflow module needs: the workflows of this host bound to its SDK, the engine that
+ * reads which workflow a state file runs, the plans of WBS servers and the call's secrets, which
+ * hold the WBS API key as `wbs`; the JSON files resource needs the host's file system.
  */
 export interface WorkflowRunRequirements {
   readonly workflowCatalog: WorkflowCatalog;
   readonly workflowEngine: WorkflowEngine;
+  readonly wbsPlans: WbsPlans;
+  readonly serviceSecrets: CallSecrets;
 }
 
 /** What the workflow module exports: the services of its leaves, by command path. */
