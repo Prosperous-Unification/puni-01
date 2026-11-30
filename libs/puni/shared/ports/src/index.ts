@@ -22,4 +22,10 @@ export type { WorkingTreeDigest } from './working-tree-digest.port';
 export type { ResolvedSecret, SecretLease, SecretProvider, SecretRef } from './secret-store.port';
 export type { WorkflowModules } from './workflow-modules.port';
 export type { WbsCommand, WbsPlans, WbsServer, WbsStep } from './wbs-plans.port';
-export type { RunStore, RunStoreLocation, RunStores } from './run-stores.port';
+export type {
+  RunRecords,
+  RunStore,
+  RunStoreLocation,
+  RunStores,
+  StoredRunRecord,
+} from './run-stores.port';

@@ -1,5 +1,8 @@
 export type {
   AgentTask,
+  GraphEngineRequirements,
+  GraphRunRecord,
+  GraphWorkflowEngine,
   AgentTicket,
   AttemptOutcome,
   CatalogedWorkflow,
@@ -38,7 +41,7 @@ export type {
   WorkflowSubmission,
   WorkflowTask,
 } from './contract';
-export { catalogWorkflow } from './catalog';
+export { catalogGraphWorkflow, catalogWorkflow } from './catalog';
 export { isStepCode, judgeGraph, readWorkflowDefinition } from './definition';
 export { describeWorkflow } from './description';
 export { matchSteps, readStepManifest, type StepManifest, type StepMatch } from './step-manifest';
@@ -66,6 +69,7 @@ export {
   type TaskTurn,
 } from './graph-tasks';
 export {
+  type CompiledWorkflowGraph,
   describeGraphWorkflow,
   type GraphWorkflow,
   readGraph,

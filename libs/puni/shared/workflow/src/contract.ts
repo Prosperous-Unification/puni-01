@@ -1,6 +1,14 @@
-import type { Clock, FileSystem, WbsCommand, WbsStep } from '@puni-monorepo/shared-ports';
+import type {
+  Clock,
+  FileSystem,
+  RunStores,
+  WbsCommand,
+  WbsStep,
+} from '@puni-monorepo/shared-ports';
+import type { GraphWorkflow } from './graph-description';
 
 export type {
+  RunStores,
   WbsCommand,
   WbsPlans,
   WbsServer,
@@ -404,7 +412,7 @@ export interface CatalogedWorkflow {
   start(start: WorkflowStart): Promise<WorkflowAnswer>;
   next(env: Env, state: string): Promise<WorkflowAnswer>;
   submit(env: Env, submission: WorkflowSubmission): Promise<WorkflowAnswer>;
-  report(env: Env, state: string): WorkflowRunReport;
+  report(env: Env, state: string): Promise<WorkflowRunReport>;
   syncToWbs(env: Env, state: string, target: WbsTarget): Promise<WbsSyncReport>;
   describe(): WorkflowDescription;
 }
@@ -426,4 +434,68 @@ export interface WorkflowRequirements {
 /** What the workflow module exports. */
 export interface WorkflowExports {
   readonly workflowEngine: WorkflowEngine;
+}
+
+/**
+ * A run of a workflow on LangGraph as puni records it beside LangGraph's checkpoints, which hold
+ * the run's state: its id, which is LangGraph's thread id; the workflow's name and the
+ * WorkflowDescription digest the run is pinned to; the subject; when and by whom it started; the
+ * inputs; the env it started in; every attempt at each task, by task id; the tasks paused at a
+ * hand-out, whose attempts stay open; and what it has posted to the WBS.
+ */
+export interface GraphRunRecord {
+  readonly version: 3;
+  readonly runId: string;
+  readonly workflow: string;
+  readonly definitionDigest: string;
+  readonly subject?: RunSubject | undefined;
+  readonly startedAt: string;
+  readonly startedBy: Actor;
+  readonly inputs: Readonly<Record<string, string>>;
+  readonly env: Env;
+  readonly attempts: Readonly<Record<string, readonly TaskAttempt[]>>;
+  readonly paused: readonly string[];
+  readonly wbsSync?: Readonly<Record<string, WbsSyncMark>> | undefined;
+}
+
+/**
+ * Runs workflows on LangGraph over the SDK they call, as {@link WorkflowEngine} runs the older
+ * ones: each call names the run by its store, `state`, a SQLite file relative to the env's
+ * workspace root, which keeps one run.
+ */
+export interface GraphWorkflowEngine {
+  start<Sdk>(workflow: GraphWorkflow<Sdk>, sdk: Sdk, start: WorkflowStart): Promise<WorkflowAnswer>;
+  next<Sdk>(
+    workflow: GraphWorkflow<Sdk>,
+    sdk: Sdk,
+    env: Env,
+    state: string,
+  ): Promise<WorkflowAnswer>;
+  submit<Sdk>(
+    workflow: GraphWorkflow<Sdk>,
+    sdk: Sdk,
+    env: Env,
+    submission: WorkflowSubmission,
+  ): Promise<WorkflowAnswer>;
+  report<Sdk>(
+    workflow: GraphWorkflow<Sdk>,
+    sdk: Sdk,
+    env: Env,
+    state: string,
+  ): Promise<WorkflowRunReport>;
+  syncToWbs<Sdk>(
+    workflow: GraphWorkflow<Sdk>,
+    sdk: Sdk,
+    env: Env,
+    state: string,
+    target: WbsTarget,
+  ): Promise<WbsSyncReport>;
+  /** The name of the workflow whose run the store at `state` keeps. */
+  workflowOf(env: Env, state: string): Promise<string>;
+}
+
+/** What the LangGraph engine needs from its host: where runs are kept, and its clock. */
+export interface GraphEngineRequirements {
+  readonly runStores: RunStores;
+  readonly clock: Clock;
 }

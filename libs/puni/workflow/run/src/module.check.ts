@@ -17,7 +17,7 @@ DiBag.createBuilder()
     fileSystem: () => requirements.fileSystem,
     workflowModules: () => requirements.workflowModules,
     checkoutRegistry: () => requirements.checkoutRegistry,
-    workflowEngine: () => requirements.workflowEngine,
+    workflowRunLocator: () => requirements.workflowRunLocator,
     wbsPlans: () => requirements.wbsPlans,
     serviceSecrets: () => requirements.serviceSecrets,
     workflowCatalog: DiBag.providerWithLifetime({

@@ -24,6 +24,7 @@ const exportedKeys = [
   'dashRunServices',
   'fileSystem',
   'git',
+  'graphWorkflowEngine',
   'latestRules',
   'navigatorPlanServices',
   'navigatorResearchServices',
@@ -46,6 +47,7 @@ const exportedKeys = [
   'workflowEngine',
   'workflowModules',
   'workflowRepositoryWorkflows',
+  'workflowRunLocator',
   'workflowRunServices',
   'workingTreeDigest',
 ] as const;

@@ -93,6 +93,7 @@ function open(
       .withServices(host.services)
       .withServices({
         workflowModules: () => ({ load: () => undefined }),
+        runStores: () => ({ open: () => Promise.reject(new Error('no run stores in this test')) }),
         wbsPlans: () => wbs.plans,
         serviceSecrets: () => ({
           get: (name: string) =>
@@ -103,6 +104,8 @@ function open(
         }),
       })
       .withServices({
+        workflowRunLocator: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) =>
+          workflowEngine,
         workflowCatalog: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) => ({
           list: () =>
             Promise.resolve(

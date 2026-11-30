@@ -14,9 +14,14 @@ export interface TaskTurn {
 
 /**
  * The channels every puni workflow's state holds beside its own, spread into its
- * `Annotation.Root`: each handed-out task's {@link TaskTurn} by task id.
+ * `Annotation.Root`: the run's inputs by name, which the engine sets when the run starts, and each
+ * handed-out task's {@link TaskTurn} by task id.
  */
 export const puniChannels = {
+  puniInputs: Annotation<Readonly<Record<string, string>>>({
+    reducer: (_current, update) => update,
+    default: () => ({}),
+  }),
   puniTurns: Annotation<Readonly<Record<string, TaskTurn>>>({
     reducer: (current, update) => ({ ...current, ...update }),
     default: () => ({}),
@@ -25,6 +30,7 @@ export const puniChannels = {
 
 /** The state a puni task reads: its workflow's own, and {@link puniChannels}. */
 export interface PuniState {
+  readonly puniInputs: Readonly<Record<string, string>>;
   readonly puniTurns: Readonly<Record<string, TaskTurn>>;
 }
 

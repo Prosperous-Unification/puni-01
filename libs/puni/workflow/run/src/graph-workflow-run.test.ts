@@ -1,0 +1,227 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { checkoutModule } from '@puni-monorepo/shared-checkout';
+import {
+  closeAfterEach,
+  hostRunStores,
+  memoryHost,
+  runTestLeaf,
+} from '@puni-monorepo/shared-testing';
+import {
+  agentTask,
+  catalogGraphWorkflow,
+  type GraphWorkflow,
+  type GraphWorkflowEngine,
+  puniChannels,
+  runTask,
+  workflowModule,
+} from '@puni-monorepo/shared-workflow';
+import { DiBag } from 'di-bag';
+import { workflowRunCommands } from './group';
+import { workflowRunModule } from './module';
+
+const track = closeAfterEach();
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+const State = Annotation.Root({
+  ...puniChannels,
+  greeting: Annotation<string>({ reducer: (_, next) => next, default: () => '' }),
+  kind: Annotation<boolean>({ reducer: (_, next) => next, default: () => false }),
+});
+type Shape = typeof State.State;
+type Update = typeof State.Update;
+
+/** A greeting a run task makes, then a person's review of it, as a workflow on LangGraph. */
+const greet: GraphWorkflow<null> = {
+  name: 'greet',
+  description: 'Greet someone, then have a person review the greeting.',
+  inputs: { name: { description: 'Whom to greet.' } },
+  build: () =>
+    new StateGraph(State)
+      .addNode(
+        ...runTask<Shape, Update>('hello', {
+          step: { code: 'dev', title: 'Dev' },
+          run: (state) => Promise.resolve({ greeting: `hello ${state.puniInputs['name'] ?? ''}` }),
+        }),
+      )
+      .addNode(
+        ...agentTask<Shape, Update>('review', {
+          performer: 'person',
+          step: { code: 'qa', title: 'QA' },
+          instructions: 'Say whether the greeting is kind.',
+          input: (state) => ({ greeting: state.greeting }),
+          reply: {
+            schema: {
+              type: 'object',
+              properties: { kind: { type: 'boolean' } },
+              required: ['kind'],
+            },
+            judge: (reply) =>
+              Promise.resolve(
+                typeof reply === 'object' &&
+                  reply !== null &&
+                  'kind' in reply &&
+                  reply.kind === true
+                  ? { kind: 'accepted', update: { kind: true } }
+                  : { kind: 'refused', reason: 'only a kind greeting passes' },
+              ),
+          },
+          then: END,
+        }),
+      )
+      .addEdge(START, 'hello')
+      .addEdge('hello', 'review'),
+};
+
+/** The workflow commands over the LangGraph engine and a catalog holding `greet`, in a real directory. */
+function open() {
+  const root = mkdtempSync(join(tmpdir(), 'puni-graph-run-'));
+  roots.push(root);
+  const host = memoryHost({});
+  const container = track(
+    DiBag.createBuilder()
+      .withInstalledModules([workflowModule, workflowRunModule])
+      .withInstalledModules([checkoutModule])
+      .withServices(host.services)
+      .withServices({
+        runStores: () => hostRunStores(),
+        workflowModules: () => ({ load: () => undefined }),
+        wbsPlans: () => ({
+          readSteps: () =>
+            Promise.resolve([
+              { id: 's-dev', code: 'dev' },
+              { id: 's-qa', code: 'qa' },
+            ]),
+          applyCommands: () => Promise.resolve(),
+        }),
+        serviceSecrets: () => ({
+          get: () => Promise.resolve('key'),
+          release: () => Promise.resolve(),
+        }),
+      })
+      .withServices({
+        workflowCatalog: ({
+          graphWorkflowEngine,
+        }: {
+          graphWorkflowEngine: GraphWorkflowEngine;
+        }) => ({
+          list: () => Promise.resolve([catalogGraphWorkflow(graphWorkflowEngine, greet, null)]),
+        }),
+        workflowRunLocator: ({
+          graphWorkflowEngine,
+        }: {
+          graphWorkflowEngine: GraphWorkflowEngine;
+        }) => graphWorkflowEngine,
+      })
+      .buildContainer(),
+  );
+  const tables = () => ({
+    commands: workflowRunCommands,
+    services: container.resolve('workflowRunServices'),
+  });
+  const leaf = <Path extends keyof typeof workflowRunCommands>(
+    path: Path,
+    request: Parameters<(typeof workflowRunCommands)[Path]['input']>[0],
+  ) => runTestLeaf(tables(), path, request, root);
+  const reply = (name: string, value: unknown) => {
+    host.services.fileSystem().write(join(root, name), JSON.stringify(value));
+  };
+  return { leaf, reply, root };
+}
+
+describe('puni workflow over the LangGraph engine', () => {
+  test('runs, refuses, accepts, reports, describes and syncs a workflow on LangGraph', async () => {
+    const { leaf, reply } = open();
+    reply('unkind.json', { kind: false });
+    reply('kind.json', { kind: true });
+    const subject = { project: 'p', projectRevision: 1, workPackage: 'wp', workItem: 'wi' };
+
+    const started = await leaf('workflow run', {
+      kind: 'workflow run',
+      name: 'greet',
+      state: 'run.sqlite',
+      inputs: ['name=Ada'],
+      ...subject,
+    });
+    const refused = await leaf('workflow submit', {
+      kind: 'workflow submit',
+      state: 'run.sqlite',
+      task: 'review',
+      attempt: 1,
+      replyFile: 'unkind.json',
+    });
+    const done = await leaf('workflow submit', {
+      kind: 'workflow submit',
+      state: 'run.sqlite',
+      task: 'review',
+      attempt: 2,
+      replyFile: 'kind.json',
+    });
+    const status = await leaf('workflow status', { kind: 'workflow status', state: 'run.sqlite' });
+    const described = await leaf('workflow describe', { kind: 'workflow describe', name: 'greet' });
+    const synced = await leaf('workflow sync', {
+      kind: 'workflow sync',
+      state: 'run.sqlite',
+      mcpUrl: 'https://wbs.example/mcp',
+    });
+
+    expect([started.code, JSON.parse(started.stdout)]).toMatchObject([
+      0,
+      {
+        status: 'needs_agent',
+        tasks: [
+          { task: 'review', attempt: 1, performer: 'person', input: { greeting: 'hello Ada' } },
+        ],
+      },
+    ]);
+    expect([refused.code, JSON.parse(refused.stdout)]).toMatchObject([
+      1,
+      { status: 'needs_agent', refused: { task: 'review', reason: 'only a kind greeting passes' } },
+    ]);
+    expect([done.code, JSON.parse(done.stdout)]).toMatchObject([
+      0,
+      { status: 'done', outputs: { greeting: 'hello Ada', kind: true } },
+    ]);
+    expect(JSON.parse(status.stdout)).toMatchObject({
+      workflow: 'greet',
+      subject: { projectId: 'p', workPackageId: 'wp', workItemId: 'wi' },
+      tasks: [
+        { task: 'hello', reading: 'done' },
+        {
+          task: 'review',
+          reading: 'done',
+          attempts: [{ outcome: 'failed' }, { outcome: 'succeeded' }],
+        },
+      ],
+    });
+    expect(JSON.parse(described.stdout)).toMatchObject({
+      name: 'greet',
+      steps: [
+        { code: 'dev', after: [] },
+        { code: 'qa', after: ['dev'] },
+      ],
+    });
+    expect(JSON.parse(synced.stdout)).toMatchObject({ workPackageId: 'wp', workItemId: 'wi' });
+    const commands = (
+      JSON.parse(synced.stdout) as { commands: { kind: string; outcome?: string }[] }
+    ).commands;
+    expect(
+      commands.map(({ kind, outcome }) => (outcome === undefined ? kind : `${kind}:${outcome}`)),
+    ).toEqual([
+      'startAttempt',
+      'endAttempt:succeeded',
+      'setProgress',
+      'startAttempt',
+      'endAttempt:failed',
+      'startAttempt',
+      'endAttempt:succeeded',
+      'setProgress',
+    ]);
+  });
+});

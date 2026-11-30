@@ -301,8 +301,14 @@ export function createWorkflowEngine({
       const path = resolve(workspaceOf(env), statePath);
       return workflowStates.locked(path, async () => {
         const state = readRun(definition, path);
-        const synced = await syncRun(definition, state, path, target);
-        if (synced.state !== state) workflowStates.write(path, synced.state);
+        const steps = Object.fromEntries(
+          Object.entries(definition.tasks).flatMap(([id, task]) =>
+            task.step === undefined ? [] : [[id, task.step] as const],
+          ),
+        );
+        const synced = await syncRun(steps, state, path, target);
+        if (synced.marks !== undefined)
+          workflowStates.write(path, { ...state, wbsSync: synced.marks });
         return synced.report;
       });
     },

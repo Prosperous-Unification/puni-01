@@ -36,6 +36,7 @@ import { assessment, findings, initRepo } from '@puni-monorepo/workflow-builtins
 import {
   catalogWorkflow,
   type WorkflowCatalog,
+  type WorkflowEngine,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { workflowRunModule } from '@puni-monorepo/workflow-run';
@@ -125,6 +126,7 @@ export const puniGraph = DiBag.createBuilder()
       provider: envOutsideCall,
       lifetime: 'scoped:one-per-container',
     }),
+    workflowRunLocator: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) => workflowEngine,
     workflowCatalog: DiBag.providerWithLifetime({
       provider: (): WorkflowCatalog => ({ list: () => Promise.resolve([]) }),
       lifetime: 'scoped:one-per-container',

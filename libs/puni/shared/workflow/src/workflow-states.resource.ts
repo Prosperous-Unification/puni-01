@@ -1,116 +1,13 @@
 import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import { type Actor, parseEnv } from '@puni-monorepo/shared-service';
-import type {
-  AttemptOutcome,
-  RunSubject,
-  TaskAttempt,
-  WbsSyncMark,
-  WorkflowRequirements,
-  WorkflowState,
-  WorkflowStates,
-} from './contract';
+import { parseEnv } from '@puni-monorepo/shared-service';
+import type { WorkflowRequirements, WorkflowState, WorkflowStates } from './contract';
 import { refuseWorkflow, WorkflowStateFailed } from './failures';
+import { readActor, readAttempts, readStrings, readSubject, readSyncMarks } from './run-readers';
 
 /** Throws {@link WorkflowStateFailed} for the state at `path`, saying what is wrong with it. */
 function malformed(path: string, problem: string): never {
   throw new WorkflowStateFailed({ details: { reason: `the workflow state ${path} ${problem}` } });
-}
-
-/** The strings of `value` by key, or `undefined` when it is not an object of strings. */
-function readStrings(value: unknown): Record<string, string> | undefined {
-  if (!isRecord(value)) return undefined;
-  const strings: Record<string, string> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (typeof entry !== 'string') return undefined;
-    strings[key] = entry;
-  }
-  return strings;
-}
-
-/** The actor `value` holds, or `undefined` when it is not one. */
-function readActor(value: unknown): Actor | undefined {
-  if (!isRecord(value)) return undefined;
-  const { kind, id } = value;
-  if (kind !== 'person' && kind !== 'agent' && kind !== 'worker') return undefined;
-  return typeof id === 'string' ? { kind, id } : undefined;
-}
-
-const outcomes: readonly AttemptOutcome[] = ['succeeded', 'continued', 'failed', 'blocked'];
-
-/** The attempt `value` holds, or `undefined` when it is not one. */
-function readAttempt(value: unknown): TaskAttempt | undefined {
-  if (!isRecord(value)) return undefined;
-  const { number, startedAt, endedAt, outcome, reason } = value;
-  const actor = readActor(value['actor']);
-  const endedBy = value['endedBy'] === undefined ? undefined : readActor(value['endedBy']);
-  if (value['endedBy'] !== undefined && endedBy === undefined) return undefined;
-  if (typeof number !== 'number' || typeof startedAt !== 'string' || actor === undefined) {
-    return undefined;
-  }
-  if (endedAt !== undefined && typeof endedAt !== 'string') return undefined;
-  if (reason !== undefined && typeof reason !== 'string') return undefined;
-  const ending = outcomes.find((known) => known === outcome);
-  if (outcome !== undefined && ending === undefined) return undefined;
-  return {
-    number,
-    startedAt,
-    actor,
-    ...(endedAt === undefined ? {} : { endedAt }),
-    ...(endedBy === undefined ? {} : { endedBy }),
-    ...(ending === undefined ? {} : { outcome: ending }),
-    ...(reason === undefined ? {} : { reason }),
-  };
-}
-
-/**
- * The attempts of `value` by task, or `undefined` when it is not an object of attempt lists each
- * numbered from 1 in order, with none but the last still open.
- */
-function readAttempts(value: unknown): Record<string, TaskAttempt[]> | undefined {
-  if (!isRecord(value)) return undefined;
-  const entries: [string, TaskAttempt[]][] = [];
-  for (const [task, entry] of Object.entries(value)) {
-    if (!Array.isArray(entry)) return undefined;
-    const read = entry.map(readAttempt);
-    const valid = read.filter((attempt) => attempt !== undefined);
-    if (valid.length !== read.length) return undefined;
-    const ordered = valid.every(
-      (attempt, at) =>
-        attempt.number === at + 1 && (attempt.outcome !== undefined || at === valid.length - 1),
-    );
-    if (!ordered) return undefined;
-    entries.push([task, valid]);
-  }
-  return Object.fromEntries(entries);
-}
-
-/** The sync marks of `value` by task, or `undefined` when it is not an object of them. */
-function readSyncMarks(value: unknown): Record<string, WbsSyncMark> | undefined {
-  if (!isRecord(value)) return undefined;
-  const entries: [string, WbsSyncMark][] = [];
-  for (const [task, mark] of Object.entries(value)) {
-    if (!isRecord(mark)) return undefined;
-    const { started, ended, blocked, done } = mark;
-    if (typeof started !== 'number' || typeof ended !== 'number') return undefined;
-    if (typeof blocked !== 'boolean' || typeof done !== 'boolean') return undefined;
-    entries.push([task, { started, ended, blocked, done }]);
-  }
-  return Object.fromEntries(entries);
-}
-
-/** The subject `value` holds, or `undefined` when it is not one. */
-function readSubject(value: unknown): RunSubject | undefined {
-  if (!isRecord(value)) return undefined;
-  const { projectId, projectRevision, workPackageId, workItemId } = value;
-  if (typeof projectId !== 'string' || typeof workItemId !== 'string') return undefined;
-  if (typeof workPackageId !== 'string') return undefined;
-  if (projectId === '' || workPackageId === '' || workItemId === '') return undefined;
-  return typeof projectRevision === 'number' &&
-    Number.isSafeInteger(projectRevision) &&
-    projectRevision >= 0
-    ? { projectId, projectRevision, workPackageId, workItemId }
-    : undefined;
 }
 
 /**

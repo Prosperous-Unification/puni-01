@@ -39,12 +39,14 @@
     "caught-object-report-json": "15.0.0",
     "configurable-tree-traversal": "0.13.0",
     "di-bag": "0.5.2",
+    "pg": "8.23.1",
     "typescript": "npm:@typescript/typescript6@6.0.2"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@eslint/js": "10.0.1",
     "@nx/eslint-plugin": "24.0.6",
+    "@types/pg": "8.23.1",
     "@typescript/native": "npm:typescript@7.0.2",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
