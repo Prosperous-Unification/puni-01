@@ -1,5 +1,5 @@
-import { createRunStores } from '@puni-monorepo/shared-adapters';
-import type { RunStores } from '@puni-monorepo/shared-ports';
+import { createNodeFileSystem, createRunStores } from '@puni-monorepo/shared-adapters';
+import type { FileSystem, RunStores } from '@puni-monorepo/shared-ports';
 
 /**
  * The run stores of this host, as the app opens them: a test of a workflow on LangGraph keeps its
@@ -7,4 +7,9 @@ import type { RunStores } from '@puni-monorepo/shared-ports';
  */
 export function hostRunStores(): RunStores {
   return createRunStores();
+}
+
+/** This host's file system, for a test whose runs live in real files that a memory host cannot see. */
+export function hostFileSystem(): FileSystem {
+  return createNodeFileSystem();
 }

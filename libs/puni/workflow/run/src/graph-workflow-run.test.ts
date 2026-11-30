@@ -6,6 +6,7 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
+  hostFileSystem,
   hostRunStores,
   memoryHost,
   runTestLeaf,
@@ -88,7 +89,7 @@ function open() {
     DiBag.createBuilder()
       .withInstalledModules([workflowModule, workflowRunModule])
       .withInstalledModules([checkoutModule])
-      .withServices(host.services)
+      .withServices({ ...host.services, fileSystem: hostFileSystem })
       .withServices({
         runStores: () => hostRunStores(),
         workflowModules: () => ({ load: () => undefined }),
@@ -113,11 +114,6 @@ function open() {
         }) => ({
           list: () => Promise.resolve([catalogGraphWorkflow(graphWorkflowEngine, greet, null)]),
         }),
-        workflowRunLocator: ({
-          graphWorkflowEngine,
-        }: {
-          graphWorkflowEngine: GraphWorkflowEngine;
-        }) => graphWorkflowEngine,
       })
       .buildContainer(),
   );
@@ -130,7 +126,7 @@ function open() {
     request: Parameters<(typeof workflowRunCommands)[Path]['input']>[0],
   ) => runTestLeaf(tables(), path, request, root);
   const reply = (name: string, value: unknown) => {
-    host.services.fileSystem().write(join(root, name), JSON.stringify(value));
+    hostFileSystem().write(join(root, name), JSON.stringify(value));
   };
   return { leaf, reply, root };
 }

@@ -34,9 +34,9 @@ import {
 } from '@puni-monorepo/shared-service';
 import { assessment, findings, initRepo } from '@puni-monorepo/workflow-builtins';
 import {
+  catalogGraphWorkflow,
   catalogWorkflow,
   type WorkflowCatalog,
-  type WorkflowEngine,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { workflowRunModule } from '@puni-monorepo/workflow-run';
@@ -126,7 +126,6 @@ export const puniGraph = DiBag.createBuilder()
       provider: envOutsideCall,
       lifetime: 'scoped:one-per-container',
     }),
-    workflowRunLocator: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) => workflowEngine,
     workflowCatalog: DiBag.providerWithLifetime({
       provider: (): WorkflowCatalog => ({ list: () => Promise.resolve([]) }),
       lifetime: 'scoped:one-per-container',
@@ -200,11 +199,12 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
   let catalog = catalogs.get(container);
   if (catalog === undefined) {
     const engine = container.resolve('workflowEngine');
+    const graphEngine = container.resolve('graphWorkflowEngine');
     const puni = createPuniSdk(puniHostOf(container));
     const shipped = [
-      catalogWorkflow(engine, initRepo, puni),
-      catalogWorkflow(engine, findings, puni),
-      catalogWorkflow(engine, assessment, puni),
+      catalogGraphWorkflow(graphEngine, initRepo, puni),
+      catalogGraphWorkflow(graphEngine, findings, puni),
+      catalogGraphWorkflow(graphEngine, assessment, puni),
     ];
     catalog = {
       list: (env) =>

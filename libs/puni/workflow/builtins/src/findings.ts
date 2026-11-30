@@ -1,5 +1,12 @@
 import { CallRefused, type ServiceCall } from '@puni-monorepo/shared-service';
-import { blockTask, type WorkflowDefinition } from '@puni-monorepo/shared-workflow';
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import {
+  agentTask,
+  blockTask,
+  type GraphWorkflow,
+  puniChannels,
+  runTask,
+} from '@puni-monorepo/shared-workflow';
 import reviewStep from './findings-review.md' with { type: 'text' };
 
 /** The review step's instructions as an agent reads them: the file without its front matter. */
@@ -51,6 +58,21 @@ const recordInputs = {
   summary: { description: 'The one-line summary of the findings record.' },
 };
 
+/** A channel holding the last value written to it, `undefined` until then. */
+const latest = <Value>() =>
+  Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
+
+/** A review workflow's state: puni's channels, the review's first task, whether it completed, the filed record and the check's summary. */
+const ReviewState = Annotation.Root({
+  ...puniChannels,
+  firstReviewTask: latest<ReviewTask>(),
+  reviewComplete: latest<true>(),
+  filed: latest<{ readonly path: string; readonly findings: readonly unknown[] }>(),
+  checkSummary: latest<string>(),
+});
+type Shape = typeof ReviewState.State;
+type Update = typeof ReviewState.Update;
+
 /**
  * A workflow running a findings review as `puni burokrat review` runs one, with the review's
  * steps handed to an agent one at a time. It starts the review from the request `requestOf`
@@ -62,81 +84,93 @@ const recordInputs = {
 function reviewWorkflow(options: {
   readonly name: string;
   readonly description: string;
-  readonly inputs: WorkflowDefinition<FindingsSdk>['inputs'];
+  readonly inputs: GraphWorkflow<FindingsSdk>['inputs'];
   readonly requestOf: (
     inputs: Readonly<Record<string, string>>,
   ) => { readonly request: string } | { readonly requested: unknown };
-}): WorkflowDefinition<FindingsSdk> {
+}): GraphWorkflow<FindingsSdk> {
   return {
     name: options.name,
     description: options.description,
     inputs: { ...options.inputs, ...recordInputs },
-    tasks: {
-      start: {
-        run: async ({ puni, inputs, env }) =>
-          (
-            await puni.burokrat.review.start({
-              input: { ...options.requestOf(inputs), state: inputs['journal'] ?? '' },
-              env,
-            })
-          ).output,
-      },
-      review: {
-        needs: ['start'],
-        agent: {
-          instructions,
-          input: ({ outputs }) => outputs['start'],
-          reply: {
-            schema: {
-              type: 'object',
-              properties: { kind: { enum: ['discover', 'compare', 'score'] } },
-              required: ['kind'],
+    build: (puni) =>
+      new StateGraph(ReviewState)
+        .addNode(
+          ...runTask<Shape, Update>('start', {
+            run: async ({ puniInputs }, env) => {
+              const { output } = await puni.burokrat.review.start({
+                input: { ...options.requestOf(puniInputs), state: puniInputs['journal'] ?? '' },
+                env,
+              });
+              return { firstReviewTask: output };
             },
-            judge: async (reply, { puni, inputs, env }) => {
-              try {
-                const { output: next } = await puni.burokrat.review.submit({
-                  input: { state: inputs['journal'] ?? '', response: reply },
-                  env,
-                });
-                return next.kind === 'complete'
-                  ? { kind: 'accepted', value: { complete: true } }
-                  : { kind: 'again', input: next };
-              } catch (cause) {
-                if (cause instanceof CallRefused) return { kind: 'refused', reason: cause.message };
-                throw cause;
-              }
-            },
-          },
-        },
-      },
-      file: {
-        needs: ['review'],
-        run: async ({ puni, inputs, env }) =>
-          (
-            await puni.burokrat.review.file({
-              input: {
-                state: inputs['journal'] ?? '',
-                title: inputs['title'] ?? '',
-                topics: inputs['topics'] ?? '',
-                summary: inputs['summary'] ?? '',
+          }),
+        )
+        .addNode(
+          ...agentTask<Shape, Update>('review', {
+            instructions,
+            input: (state) => state.firstReviewTask,
+            reply: {
+              schema: {
+                type: 'object',
+                properties: { kind: { enum: ['discover', 'compare', 'score'] } },
+                required: ['kind'],
               },
-              env,
-            })
-          ).output,
-      },
-      check: {
-        needs: ['file'],
-        run: async ({ puni, env }) => {
-          const { output } = await puni.burokrat.check({ input: { repo: 'system-records' }, env });
-          if (output.findings.length > 0) {
-            blockTask(
-              `the records check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
-            );
-          }
-          return { summary: output.summary };
-        },
-      },
-    },
+              judge: async (reply, { puniInputs }, env) => {
+                try {
+                  const { output: next } = await puni.burokrat.review.submit({
+                    input: { state: puniInputs['journal'] ?? '', response: reply },
+                    env,
+                  });
+                  return next.kind === 'complete'
+                    ? { kind: 'accepted', update: { reviewComplete: true } }
+                    : { kind: 'again', nextInput: next };
+                } catch (cause) {
+                  if (cause instanceof CallRefused)
+                    return { kind: 'refused', reason: cause.message };
+                  throw cause;
+                }
+              },
+            },
+            then: 'file',
+          }),
+        )
+        .addNode(
+          ...runTask<Shape, Update>('file', {
+            run: async ({ puniInputs }, env) => {
+              const { output } = await puni.burokrat.review.file({
+                input: {
+                  state: puniInputs['journal'] ?? '',
+                  title: puniInputs['title'] ?? '',
+                  topics: puniInputs['topics'] ?? '',
+                  summary: puniInputs['summary'] ?? '',
+                },
+                env,
+              });
+              return { filed: output };
+            },
+          }),
+        )
+        .addNode(
+          ...runTask<Shape, Update>('check', {
+            run: async (_state, env) => {
+              const { output } = await puni.burokrat.check({
+                input: { repo: 'system-records' },
+                env,
+              });
+              if (output.findings.length > 0) {
+                blockTask(
+                  `the records check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
+                );
+              }
+              return { checkSummary: output.summary };
+            },
+          }),
+        )
+        .addEdge(START, 'start')
+        .addEdge('start', 'review')
+        .addEdge('file', 'check')
+        .addEdge('check', END),
   };
 }
 

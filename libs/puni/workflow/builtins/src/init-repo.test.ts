@@ -1,10 +1,22 @@
-import { describe, expect, test } from 'bun:test';
-import { closeAfterEach, memoryHost, testEnv } from '@puni-monorepo/shared-testing';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  closeAfterEach,
+  hostFileSystem,
+  hostRunStores,
+  testEnv,
+} from '@puni-monorepo/shared-testing';
 import { workflowModule } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
 import { initRepo, type InitRepoSdk } from './init-repo';
 
 const track = closeAfterEach();
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
 
 /** A stand-in SDK recording each call's path and workspace, its check finding `findings`. */
 function fakeSdk(findings: readonly unknown[] = []) {
@@ -40,42 +52,52 @@ function fakeSdk(findings: readonly unknown[] = []) {
   return { puni, calls };
 }
 
+/** The LangGraph engine, and the empty `shop` directory a run starts in, its store beside it. */
 function openEngine() {
-  const host = memoryHost({ '/w': { directory: true }, '/w/shop': { directory: true } });
-  return track(
+  const root = mkdtempSync(join(tmpdir(), 'puni-init-repo-'));
+  roots.push(root);
+  const shop = join(root, 'shop');
+  mkdirSync(shop);
+  const engine = track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule])
       .withServices({
-        fileSystem: host.services.fileSystem,
-        clock: host.services.clock,
-        runStores: () => ({ open: () => Promise.reject(new Error('no run stores in this test')) }),
+        fileSystem: hostFileSystem,
+        clock: () => ({ now: () => new Date(Date.UTC(2031, 0, 1)) }),
+        runStores: hostRunStores,
       })
       .buildContainer(),
-  ).resolve('workflowEngine');
+  ).resolve('graphWorkflowEngine');
+  return { engine, shop };
 }
 
 describe('init-repo', () => {
   test('inits, installs the skills, then checks, all in the workspace, to done', async () => {
     const { puni, calls } = fakeSdk();
 
-    const answer = await openEngine().start(initRepo, puni, {
+    const { engine, shop } = openEngine();
+
+    const answer = await engine.start(initRepo, puni, {
       inputs: { name: 'shop' },
-      env: testEnv('/w/shop'),
-      state: '../init.json',
+      env: testEnv(shop),
+      state: '../init.sqlite',
     });
 
     expect(calls).toEqual([
-      'repo init shop/- at /w/shop',
-      'skills install at /w/shop',
-      'check at /w/shop',
+      `repo init shop/- at ${shop}`,
+      `skills install at ${shop}`,
+      `check at ${shop}`,
     ]);
     expect(answer).toEqual({
       runId: expect.any(String) as string,
       status: 'done',
       outputs: {
-        init: { state: 'https://github.com/o/shop', records: 'https://github.com/o/shop-records' },
-        skills: { installed: ['.claude/skills/puni-plan/SKILL.md'] },
-        check: { summary: 'system-state, 33 rules' },
+        repositories: {
+          state: 'https://github.com/o/shop',
+          records: 'https://github.com/o/shop-records',
+        },
+        installedSkills: ['.claude/skills/puni-plan/SKILL.md'],
+        checkSummary: 'system-state, 33 rules',
       },
     });
   });
@@ -83,10 +105,12 @@ describe('init-repo', () => {
   test('a check with findings blocks the run for a person to fix, naming its summary', async () => {
     const { puni } = fakeSdk([{ rule: 'x' }, { rule: 'y' }]);
 
-    const answer = await openEngine().start(initRepo, puni, {
+    const { engine, shop } = openEngine();
+
+    const answer = await engine.start(initRepo, puni, {
       inputs: { name: 'shop', owner: 'acme' },
-      env: testEnv('/w/shop'),
-      state: '../init.json',
+      env: testEnv(shop),
+      state: '../init.sqlite',
     });
 
     expect(answer).toEqual({
