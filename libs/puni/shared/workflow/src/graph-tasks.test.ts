@@ -1,0 +1,214 @@
+import { describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
+import {
+  Annotation,
+  Command,
+  END,
+  interrupt,
+  MemorySaver,
+  START,
+  StateGraph,
+} from '@langchain/langgraph';
+import { testEnv } from '@puni-monorepo/shared-testing';
+import {
+  agentTask,
+  envKey,
+  type GraphTicket,
+  puniChannels,
+  type ReplyVerdict,
+  runTask,
+  subgraphTask,
+} from './graph-tasks';
+
+const State = Annotation.Root({
+  ...puniChannels,
+  log: Annotation<string[]>({ reducer: (left, right) => [...left, ...right], default: () => [] }),
+  verdict: Annotation<string>({ reducer: (_, next) => next, default: () => '' }),
+});
+type Shape = typeof State.State;
+type Update = typeof State.Update;
+
+/**
+ * init (run, logs its env's actor) → review (handed to a person, judged by `judge`) → report.
+ * Counts how often the judge runs.
+ */
+function open(judge: (reply: unknown, state: Shape) => ReplyVerdict<Update>) {
+  const judged: unknown[] = [];
+  const graph = new StateGraph(State)
+    .addNode(
+      ...runTask<Shape, Update>('init', {
+        step: { code: 'dev', title: 'Dev' },
+        run: (_state, env) => Promise.resolve({ log: [`init by ${env.actor.id}`] }),
+      }),
+    )
+    .addNode(
+      ...agentTask<Shape, Update>('review', {
+        performer: 'person',
+        step: { code: 'qa', title: 'QA' },
+        instructions: 'Say whether it passed.',
+        input: (state) => ({ made: state.log }),
+        reply: {
+          schema: {
+            type: 'object',
+            properties: { passed: { type: 'boolean' } },
+            required: ['passed'],
+          },
+          judge: (reply, state) => {
+            judged.push(reply);
+            return Promise.resolve(judge(reply, state));
+          },
+        },
+        then: 'report',
+      }),
+    )
+    .addNode(
+      ...runTask<Shape, Update>('report', { run: () => Promise.resolve({ log: ['report'] }) }),
+    )
+    .addEdge(START, 'init')
+    .addEdge('init', 'review')
+    .addEdge('report', END)
+    .compile({ checkpointer: new MemorySaver() });
+  const config = {
+    configurable: {
+      thread_id: 'run-1',
+      [envKey]: testEnv('/w', { actor: { kind: 'person', id: 'ada' } }),
+    },
+  };
+  const ticket = async () => {
+    const state = await graph.getState(config);
+    return state.tasks.flatMap((task) =>
+      task.interrupts.map((pause) => pause.value as GraphTicket),
+    )[0];
+  };
+  const resume = (reply: unknown) => graph.invoke(new Command({ resume: reply }), config);
+  return { graph, config, ticket, resume, judged };
+}
+
+const passOrFail = (reply: unknown): ReplyVerdict<Update> =>
+  typeof reply === 'object' && reply !== null && 'passed' in reply && reply.passed === true
+    ? { kind: 'accepted', update: { verdict: 'passed' } }
+    : { kind: 'refused', reason: 'it must pass' };
+
+describe('puni tasks on LangGraph', () => {
+  test('a run task reads the step env; a handed-out task pauses the run with its ticket', async () => {
+    const { graph, config, ticket } = open(passOrFail);
+
+    await graph.invoke({}, config);
+
+    expect(await ticket()).toEqual({
+      task: 'review',
+      performer: 'person',
+      step: { code: 'qa', title: 'QA' },
+      instructions: 'Say whether it passed.',
+      input: { made: ['init by ada'] },
+      replySchema: {
+        type: 'object',
+        properties: { passed: { type: 'boolean' } },
+        required: ['passed'],
+      },
+    });
+  });
+
+  test('a reply missing its schema, or refused by the judge, hands the task out again with why', async () => {
+    const { graph, config, ticket, resume, judged } = open(passOrFail);
+    await graph.invoke({}, config);
+
+    await resume({ passed: 'yes' });
+    const shapeless = await ticket();
+    await resume({ passed: false });
+    const refused = await ticket();
+
+    expect(shapeless?.refusal).toContain(
+      'the reply does not meet its schema: data/passed must be boolean',
+    );
+    expect(refused?.refusal).toBe('it must pass');
+    expect(judged).toEqual([{ passed: false }]);
+  });
+
+  test('an accepted reply ends the task with the update and goes on once, the judge once per reply', async () => {
+    const { graph, config, resume, judged } = open(passOrFail);
+    await graph.invoke({}, config);
+
+    const done = await resume({ passed: true });
+
+    expect(done.verdict).toBe('passed');
+    expect(done.log).toEqual(['init by ada', 'report']);
+    expect(judged).toEqual([{ passed: true }]);
+    expect((await graph.getState(config)).next).toEqual([]);
+  });
+
+  test('a reply the judge takes as a round hands the task out again with the next input', async () => {
+    const { graph, config, ticket, resume } = open((reply) =>
+      reply !== null && typeof reply === 'object' && 'passed' in reply && reply.passed === true
+        ? { kind: 'accepted', update: { verdict: 'passed' } }
+        : { kind: 'again', nextInput: { round: 2 } },
+    );
+    await graph.invoke({}, config);
+
+    await resume({ passed: false });
+
+    expect(await ticket()).toMatchObject({ input: { round: 2 } });
+    expect((await ticket())?.refusal).toBeUndefined();
+  });
+
+  test('the compiled graph holds each task kind and step, and where a handed-out task may go', async () => {
+    const { graph } = open(passOrFail);
+    const drawn = await graph.getGraphAsync();
+
+    expect(drawn.nodes['init']?.metadata).toEqual({
+      puni: { kind: 'run', step: { code: 'dev', title: 'Dev' } },
+    });
+    expect(drawn.nodes['review']?.metadata).toMatchObject({
+      puni: { kind: 'agent', performer: 'person' },
+    });
+    expect(
+      drawn.edges.map((edge) => `${edge.source}->${edge.target}${edge.conditional ? '?' : ''}`),
+    ).toEqual(expect.arrayContaining(['review->review?', 'review->report?']) as string[]);
+  });
+
+  test('a node run outside puni has no env and is refused naming the key', async () => {
+    const { graph } = open(passOrFail);
+
+    await rejects(graph.invoke({}, { configurable: { thread_id: 'bare' } }), {
+      message: `the node ran without a puni env in configurable.${envKey}; run it through puni's engine`,
+    });
+  });
+
+  test('a subgraph with its own schema hands back one update, and a pause inside it resumes', async () => {
+    const Child = Annotation.Root({
+      topic: Annotation<string>({ reducer: (_, next) => next, default: () => '' }),
+      answer: Annotation<unknown>({ reducer: (_, next) => next, default: () => null }),
+    });
+    const child = new StateGraph(Child)
+      .addNode('ask', (state) => ({ answer: interrupt({ about: state.topic }) }))
+      .addEdge(START, 'ask')
+      .addEdge('ask', END)
+      .compile();
+    const graph = new StateGraph(State)
+      .addNode(
+        ...runTask<Shape, Update>('first', { run: () => Promise.resolve({ log: ['first'] }) }),
+      )
+      .addNode(
+        ...subgraphTask<Shape, Update, { topic: string }, typeof Child.State>('sub', {
+          graph: child,
+          input: (state) => ({ topic: state.log.join(',') }),
+          output: (done) => ({ log: [`sub got ${JSON.stringify(done.answer)}`] }),
+        }),
+      )
+      .addEdge(START, 'first')
+      .addEdge('first', 'sub')
+      .addEdge('sub', END)
+      .compile({ checkpointer: new MemorySaver() });
+    const config = { configurable: { thread_id: 'sub-1', [envKey]: testEnv('/w') } };
+
+    await graph.invoke({}, config);
+    const paused = await graph.getState(config);
+    const done = await graph.invoke(new Command({ resume: 'yes' }), config);
+
+    expect(paused.next).toEqual(['sub']);
+    expect(done.log).toEqual(['first', 'sub got "yes"']);
+    expect((await graph.getGraphAsync()).nodes['sub']?.metadata).toEqual({
+      puni: { kind: 'subgraph' },
+    });
+  });
+});
