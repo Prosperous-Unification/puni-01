@@ -16,6 +16,8 @@ import {
   type ProjectSource,
   type SourceReader,
 } from '@puni-monorepo/shared-checkout';
+import shippedAgents from './shipped/AGENTS.md' with { type: 'text' };
+import shippedRegistry from './shipped/puni.json' with { type: 'json' };
 import {
   type CommandCatalog,
   listCommands,
@@ -76,8 +78,9 @@ type PuniServiceTables = PlanExports &
  * Resolution is lazy, so a run builds only the services of its command. The map reads a
  * repository's projects through `projectSources`, one project source per build tool puni knows:
  * Nx; the check reads source files through `sourceReaders`, the source readers puni knows: those
- * of TypeScript and JavaScript. The program source is the directory of this file, or of the bundle built from it, both
- * inside the checkout `puni` runs from, and the program's version. The env is a call's own: only
+ * of TypeScript and JavaScript. The program source is the program's version and the `AGENTS.md`
+ * and owner of the repository it was built from, bundled with it so an installed `puni` reads no
+ * checkout of its own. The env is a call's own: only
  * the child container a service call opens holds one.
  */
 export const puniGraph = DiBag.createBuilder()
@@ -114,8 +117,9 @@ export const puniGraph = DiBag.createBuilder()
       typescriptSourceReaders: readonly SourceReader[];
     }) => typescriptSourceReaders,
     programSource: (): ProgramSource => ({
-      directory: import.meta.dir,
       version: puniProgram.version,
+      agents: shippedAgents,
+      owner: shippedOwner(),
     }),
     serviceEnv: DiBag.providerWithLifetime({
       provider: envOutsideCall,
@@ -165,6 +169,22 @@ export function createPuniContainer() {
 
 /** A container of {@link puniGraph}. */
 export type PuniContainer = ReturnType<typeof createPuniContainer>;
+
+/**
+ * The GitHub owner of the system-state repository `puni` was built from, as the `puni.json` it
+ * bundles names it: the default owner of a repository pair it sets up.
+ *
+ * @throws Error when that `puni.json` names no system-state remote with an owner, a defect of the
+ * build.
+ */
+function shippedOwner(): string {
+  const remote = shippedRegistry['all-repos'].find((repo) => repo.type === 'system-state')?.remote;
+  const owner = remote?.url.split('/').at(-2);
+  if (owner === undefined || owner === '') {
+    throw new Error('the puni.json puni ships names no system-state remote with an owner');
+  }
+  return owner;
+}
 
 /** The workflows each container runs, bound once to its engine and its own `puni.*` SDK. */
 const catalogs = new WeakMap<PuniContainer, WorkflowCatalog>();

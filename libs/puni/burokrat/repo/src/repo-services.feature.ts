@@ -5,7 +5,7 @@ import type { RepoLeaves, RepositoryPairSetup, RulesPinUpgrade } from './contrac
  * The services of the repo group: `burokrat repo init` creates the pair from the call's workspace
  * root and answers it; `burokrat repo upgrade` raises that workspace's pin and answers what it
  * found. A refused name, owner, directory or pin is thrown as `CallRefused`, a defective
- * repository or source checkout as `CallDefective`.
+ * repository or shipped `AGENTS.md` as `CallDefective`.
  */
 export function createRepoServices({
   repositoryPairSetup,

@@ -4,7 +4,6 @@ import {
   closeAfterEach,
   runTestLeaf,
   testEnv,
-  fixtureRemotes,
   type MemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
@@ -15,23 +14,20 @@ import { burokratRepoModule } from './module';
 
 const track = closeAfterEach();
 
-const source = '/opt/demo';
 const rules = '## Rules\n\n1. **Keep it.** Exactly as it is.\n';
-const sourceTree: MemoryTree = {
-  [`${source}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
-  [`${source}/AGENTS.md`]: `# demo\n\n## Working here\n\n- Anything.\n\n${rules}`,
-};
+/** The `AGENTS.md` the program under test ships. */
+const shippedAgents = `# demo\n\n## Working here\n\n- Anything.\n\n${rules}`;
 const here = '/w/shop';
 const records = '/w/shop-records';
 
-function open(tree: MemoryTree = { ...sourceTree, [here]: { directory: true } }) {
+function open(tree: MemoryTree = { [here]: { directory: true } }, agents = shippedAgents) {
   const host = memoryHost(tree);
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, burokratRepoModule])
       .withServices(host.services)
       .withServices({
-        programSource: () => ({ directory: `${source}/apps/puni/cli/src`, version: '9.8.7' }),
+        programSource: () => ({ version: '9.8.7', agents, owner: 'acme' }),
         latestRules: () => ({
           epoch: 3,
           judge: () => ({ 'system-state': [], 'system-records': [] }),
@@ -54,10 +50,7 @@ function open(tree: MemoryTree = { ...sourceTree, [here]: { directory: true } })
   const service = () => tables().services['burokrat repo init'];
   const created = () =>
     [...host.nodes]
-      .filter(
-        ([path, node]) =>
-          !path.startsWith(`${source}/`) && !(typeof node === 'object' && 'directory' in node),
-      )
+      .filter(([, node]) => !(typeof node === 'object' && 'directory' in node))
       .map(([path]) => path)
       .sort();
   return { host, run, created, service };
@@ -144,7 +137,7 @@ describe('burokrat repo init', () => {
   });
 
   test('a directory git already initialised needs no git init; --owner names the owner', async () => {
-    const { run } = open({ ...sourceTree, [`${here}/.git/HEAD`]: 'ref: refs/heads/main\n' });
+    const { run } = open({ [`${here}/.git/HEAD`]: 'ref: refs/heads/main\n' });
     const { code, stdout } = await run({ owner: 'other' });
     expect(code).toBe(0);
     expect(stdout).toContain('next: create https://github.com/other/shop and ');
@@ -155,31 +148,31 @@ describe('burokrat repo init', () => {
   test.each([
     [
       'a file in the directory',
-      { ...sourceTree, [`${here}/notes.md`]: 'x' },
+      { [`${here}/notes.md`]: 'x' },
       {},
       `error: ${here} holds notes.md; a new repository starts in an empty directory, where only .git may exist\n`,
     ],
     [
       'an existing records directory',
-      { ...sourceTree, [here]: { directory: true }, [records]: { directory: true } },
+      { [here]: { directory: true }, [records]: { directory: true } },
       {},
       `error: ${records} already exists; a new repository goes where nothing is\n`,
     ],
     [
       'a name GitHub refuses',
-      { ...sourceTree, [here]: { directory: true } },
+      { [here]: { directory: true } },
       { name: '../x' },
       'error: --name "../x" is refused; expected letters, digits, ".", "_" and "-", not starting with "." nor ending in ".git"\n',
     ],
     [
       'a name ending in .git',
-      { ...sourceTree, [here]: { directory: true } },
+      { [here]: { directory: true } },
       { name: 'shop.git' },
       'error: --name "shop.git" is refused; expected letters, digits, ".", "_" and "-", not starting with "." nor ending in ".git"\n',
     ],
     [
       'an owner GitHub refuses',
-      { ...sourceTree, [here]: { directory: true } },
+      { [here]: { directory: true } },
       { owner: 'a/b' },
       'error: --owner "a/b" is refused; expected letters, digits and hyphens\n',
     ],
@@ -193,40 +186,32 @@ describe('burokrat repo init', () => {
     },
   );
 
-  test('a source AGENTS.md without its rules is defective: exit 1, nothing written', async () => {
-    const { created, run } = open({
-      ...sourceTree,
-      [`${source}/AGENTS.md`]: '# demo\n',
-      [here]: { directory: true },
-    });
+  test('a shipped AGENTS.md without its rules is defective: exit 1, nothing written', async () => {
+    const { created, run } = open({ [here]: { directory: true } }, '# demo\n');
     expect(await run()).toEqual({
       code: 1,
       stdout: '',
-      stderr: `error: ${source}/AGENTS.md has no ## Rules section to copy; fix: run puni from a checkout whose AGENTS.md holds its rules\n`,
+      stderr: `error: the AGENTS.md puni 9.8.7 ships has no ## Rules section to copy; fix: build puni from a checkout whose AGENTS.md holds its rules\n`,
     });
     expect(created()).toEqual([]);
   });
 
-  test('a source holding the rules of an older epoch is refused: exit 2, nothing written', async () => {
-    const { created, run } = open({
-      ...sourceTree,
-      [`${source}/AGENTS.md`]: '# demo\n\n## Rules\n\n1. Older.\n',
-      [here]: { directory: true },
-    });
-    expect(await run()).toEqual({
-      code: 2,
-      stdout: '',
-      stderr: `error: the checkout puni runs from holds the rules of an older epoch than 3 in ${source}/AGENTS.md; run puni from a checkout that holds the rules of epoch 3\n`,
-    });
-    expect(created()).toEqual([]);
-  });
-
-  test('a source with no puni.json is defective: exit 1', async () => {
-    const { run } = open({ [`${source}/AGENTS.md`]: rules, [here]: { directory: true } });
-    const outcome = await run();
-    expect([outcome.code, outcome.stdout]).toEqual([1, '']);
-    expect(outcome.stderr).toStartWith(
-      `error: no puni.json in ${source}/apps/puni/cli/src or any directory above it; `,
+  test('a shipped AGENTS.md of an older epoch is defective: exit 1, nothing written', async () => {
+    const { created, run } = open(
+      { [here]: { directory: true } },
+      '# demo\n\n## Rules\n\n1. Older.\n',
     );
+    expect(await run()).toEqual({
+      code: 1,
+      stdout: '',
+      stderr: `error: the AGENTS.md puni 9.8.7 ships holds the rules of an older epoch than 3; build puni from a checkout that holds the rules of epoch 3\n`,
+    });
+    expect(created()).toEqual([]);
+  });
+
+  test('it reads nothing of a puni checkout: the host holds only the directory it sets up', async () => {
+    const { created, run } = open({ [here]: { directory: true } });
+    expect((await run()).code).toBe(0);
+    expect(created()).toContain(`${here}/AGENTS.md`);
   });
 });

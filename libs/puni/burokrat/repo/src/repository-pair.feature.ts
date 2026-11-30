@@ -42,32 +42,24 @@ function nameRemotes(name: string, owner: string) {
 }
 
 /**
- * The {@link RepositoryPairSetup}. The checkout `puni` runs from (the system-state repository of
- * the nearest `puni.json` above `programSource.directory`) gives the rules section, copied byte
- * for byte from its `AGENTS.md`, and the default owner, that of its own system-state remote.
+ * The {@link RepositoryPairSetup}. The program itself gives the rules section, copied byte for
+ * byte from the `AGENTS.md` it ships, and the default owner, that of the repository it was built
+ * from, so an installed `puni` needs no checkout of its own.
  * `cwd` must be an empty directory but for `.git`, and `../<name>-records` must not exist; both
  * are judged before anything is written. The state side gets `puni.json` registering both
  * repositories and pinning the latest rules epoch, `AGENTS.md`, the `CLAUDE.md` link, `README.md`
  * and `.gitignore`; the records side `AGENTS.md`, the
  * `CLAUDE.md` link and `.gitignore`. Nothing runs git or reaches the network. A refused name or
- * owner, a directory that is not where a new repository may go, or a source checkout holding the
- * rules of an older epoch than the latest, is `refused`; a source
- * checkout that cannot be found or read, or whose `AGENTS.md` has no rules section, is
- * `defective`. Anything else propagates.
+ * owner, or a directory that is not where a new repository may go, is `refused`; a shipped
+ * `AGENTS.md` without the latest epoch's rules is `defective`. Anything else propagates.
  */
 export function createRepositoryPairSetup({
-  checkoutRegistry,
   checkoutFiles,
   programSource,
   latestRules,
 }: RepoRequirements): RepositoryPairSetup {
   const create = (cwd: string, request: RepoInitRequest) => {
-    const source = readSourceCheckout({
-      checkoutRegistry,
-      checkoutFiles,
-      programSource,
-      latestRules,
-    });
+    const source = readSourceCheckout({ programSource, latestRules });
     const remotes = nameRemotes(request.name, request.owner ?? source.owner);
     const recordsRoot = join(dirname(cwd), `${request.name}-records`);
     const state = checkoutFiles.create(cwd, 'system-state', 'empty-directory');
@@ -96,17 +88,15 @@ export function createRepositoryPairSetup({
       try {
         return create(cwd, request);
       } catch (caught) {
-        if (
-          caught instanceof RemoteNameRefused ||
-          caught instanceof CheckoutRootRefused ||
-          caught instanceof SourceRulesStale
-        ) {
+        if (caught instanceof RemoteNameRefused || caught instanceof CheckoutRootRefused) {
           return { kind: 'refused', reason: caught.message };
         }
+        if (caught instanceof SourceRulesStale)
+          return { kind: 'defective', reason: caught.message };
         if (caught instanceof SourceRulesMissing) {
           return {
             kind: 'defective',
-            reason: `${caught.message}; fix: run puni from a checkout whose AGENTS.md holds its rules`,
+            reason: `${caught.message}; fix: build puni from a checkout whose AGENTS.md holds its rules`,
           };
         }
         const reason = explainDefect(caught);

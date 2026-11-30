@@ -45,7 +45,7 @@ function declareEntryTypes(
 /**
  * The {@link RulesPinUpgrade}. The repository is the system-state one of the nearest `puni.json`
  * at or above `cwd`; the latest epoch is `latestRules.epoch`, and the rules section in force
- * there is that of the checkout `puni` runs from, as `repo init` copies it. A pin at the latest
+ * there is that of the `AGENTS.md` `puni` ships, as `repo init` copies it. A pin at the latest
  * is `current`, and one past it `refused`. Otherwise every repository of the project is judged
  * by `latestRules` as the upgrade would leave it: with findings it is `failing` and nothing is
  * written; with none, the `AGENTS.md` rules section is rewritten with the one in force, then
@@ -53,10 +53,9 @@ function declareEntryTypes(
  * Raising a pin below {@link docTypesEpoch} to it or later also opens each entry file of either
  * repository that declares no document type (`AGENTS.md`, and the system-state `README.md`)
  * with the front matter of its type, as `repo init` now seeds them, judged so and written with
- * the rest; any other Markdown file declaring none is a finding of the judgement. A
- * source checkout holding an older epoch's rules is `refused`. A repository or source checkout
- * that cannot be found or read, or an `AGENTS.md` of either with no rules section, is
- * `defective`. Anything else propagates.
+ * the rest; any other Markdown file declaring none is a finding of the judgement. A repository
+ * that cannot be found or read, an `AGENTS.md` of it with no rules section, or a shipped
+ * `AGENTS.md` without the latest epoch's rules, is `defective`. Anything else propagates.
  */
 export function createRulesPinUpgrade({
   checkoutRegistry,
@@ -82,12 +81,7 @@ export function createRulesPinUpgrade({
     requirePinReached(registry, to, programSource.version);
     if (from === to) return { kind: 'current', epoch: to } as const;
     const files = checkoutFiles.open(root, 'system-state');
-    const { rules } = readSourceCheckout({
-      checkoutRegistry,
-      checkoutFiles,
-      programSource,
-      latestRules,
-    });
+    const { rules } = readSourceCheckout({ programSource, latestRules });
     const agents = replaceRulesSection(files.readText('AGENTS.md'), rules);
     if (agents === undefined) {
       throw new RulesSectionMissing({ details: { file: join(root, 'AGENTS.md') } });
@@ -118,10 +112,14 @@ export function createRulesPinUpgrade({
       try {
         return upgrade(cwd);
       } catch (caught) {
-        if (caught instanceof RulesPinAhead || caught instanceof SourceRulesStale) {
+        if (caught instanceof RulesPinAhead) {
           return { kind: 'refused', reason: caught.message };
         }
-        if (caught instanceof SourceRulesMissing || caught instanceof RulesSectionMissing) {
+        if (
+          caught instanceof SourceRulesMissing ||
+          caught instanceof SourceRulesStale ||
+          caught instanceof RulesSectionMissing
+        ) {
           return { kind: 'defective', reason: caught.message };
         }
         const reason = explainDefect(caught);

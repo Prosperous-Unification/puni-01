@@ -94,7 +94,7 @@ export function openCheckHost(
     ])
     .withServices({
       commandCatalog: () => ({ list: () => commands }),
-      programSource: () => ({ directory: '/nowhere', version: fixtureVersion }),
+      programSource: () => ({ version: fixtureVersion, agents: '', owner: 'acme' }),
       projectSources: ({ nxProjectSource }: NxExports) => [nxProjectSource],
       sourceReaders: ({ typescriptSourceReaders }: TypescriptExports) => typescriptSourceReaders,
     })
