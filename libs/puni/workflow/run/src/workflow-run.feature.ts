@@ -15,7 +15,6 @@ import {
   type WbsPlans,
   WbsSyncFailed,
   type WorkflowCatalog,
-  type WorkflowEngine,
   WorkflowRefused,
   WorkflowStateFailed,
 } from '@puni-monorepo/shared-workflow';
@@ -23,6 +22,7 @@ import type {
   JsonFiles,
   RepositoryWorkflowFiles,
   RepositoryWorkflows,
+  RunLocator,
   WorkflowRunLeaves,
 } from './contract';
 import { JsonFileUnreadable } from './failures';
@@ -53,13 +53,13 @@ async function findWorkflow(
 }
 
 /** The workflow whose run the state at `state` holds. */
-function workflowOfRun(
+async function workflowOfRun(
   catalog: WorkflowCatalog,
-  engine: WorkflowEngine,
+  engine: RunLocator,
   env: Env,
   state: string,
 ): Promise<CatalogedWorkflow> {
-  return findWorkflow(catalog, env, engine.workflowOf(env, state));
+  return findWorkflow(catalog, env, await engine.workflowOf(env, state));
 }
 
 /**
@@ -100,13 +100,13 @@ async function answering<Output>(
  */
 export function createWorkflowRunServices({
   workflowCatalog,
-  workflowEngine,
+  workflowRunLocator,
   jsonFiles,
   wbsPlans,
   serviceSecrets,
 }: {
   readonly workflowCatalog: WorkflowCatalog;
-  readonly workflowEngine: WorkflowEngine;
+  readonly workflowRunLocator: RunLocator;
   readonly jsonFiles: JsonFiles;
   readonly wbsPlans: WbsPlans;
   readonly serviceSecrets: CallSecrets;
@@ -150,7 +150,7 @@ export function createWorkflowRunServices({
       name: 'workflow next',
       run: async ({ input, env }) =>
         answering(async () =>
-          (await workflowOfRun(workflowCatalog, workflowEngine, env, input.state)).next(
+          (await workflowOfRun(workflowCatalog, workflowRunLocator, env, input.state)).next(
             env,
             input.state,
           ),
@@ -160,7 +160,12 @@ export function createWorkflowRunServices({
       name: 'workflow submit',
       run: async ({ input, env }) =>
         answering(async () => {
-          const workflow = await workflowOfRun(workflowCatalog, workflowEngine, env, input.state);
+          const workflow = await workflowOfRun(
+            workflowCatalog,
+            workflowRunLocator,
+            env,
+            input.state,
+          );
           const reply = jsonFiles.read(resolve(env.workspace.root, input.replyFile), 'the reply');
           return workflow.submit(env, {
             state: input.state,
@@ -174,7 +179,12 @@ export function createWorkflowRunServices({
       name: 'workflow sync',
       run: async ({ input, env }) =>
         answering(async () => {
-          const workflow = await workflowOfRun(workflowCatalog, workflowEngine, env, input.state);
+          const workflow = await workflowOfRun(
+            workflowCatalog,
+            workflowRunLocator,
+            env,
+            input.state,
+          );
           const server = { mcpUrl: input.mcpUrl, apiKey: await wbsApiKey() };
           return workflow.syncToWbs(env, input.state, {
             readSteps: (workPackageId) => wbsPlans.readSteps(server, workPackageId),
@@ -187,7 +197,7 @@ export function createWorkflowRunServices({
       name: 'workflow status',
       run: async ({ input, env }) =>
         answering(async () =>
-          (await workflowOfRun(workflowCatalog, workflowEngine, env, input.state)).report(
+          (await workflowOfRun(workflowCatalog, workflowRunLocator, env, input.state)).report(
             env,
             input.state,
           ),

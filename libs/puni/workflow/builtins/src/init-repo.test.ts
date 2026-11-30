@@ -45,7 +45,11 @@ function openEngine() {
   return track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule])
-      .withServices({ fileSystem: host.services.fileSystem, clock: host.services.clock })
+      .withServices({
+        fileSystem: host.services.fileSystem,
+        clock: host.services.clock,
+        runStores: () => ({ open: () => Promise.reject(new Error('no run stores in this test')) }),
+      })
       .buildContainer(),
   ).resolve('workflowEngine');
 }

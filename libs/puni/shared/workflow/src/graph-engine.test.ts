@@ -1,0 +1,388 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import type { Env } from '@puni-monorepo/shared-service';
+import { hostRunStores, testEnv } from '@puni-monorepo/shared-testing';
+import type { GraphWorkflow } from './graph-description';
+import { createGraphWorkflowEngine } from './graph-engine.feature';
+import { agentTask, puniChannels, type ReplyVerdict, runTask } from './graph-tasks';
+import { blockTask, WorkflowRefused } from './failures';
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+const State = Annotation.Root({
+  ...puniChannels,
+  log: Annotation<string[]>({ reducer: (left, right) => [...left, ...right], default: () => [] }),
+  verdict: Annotation<string>({ reducer: (_, next) => next, default: () => '' }),
+});
+type Shape = typeof State.State;
+type Update = typeof State.Update;
+
+/** A stand-in SDK: each call recorded with its env's actor, `failOnce` failing the next. */
+function fakeSdk() {
+  const calls: string[] = [];
+  let failNext = false;
+  return {
+    calls,
+    failOnce: () => {
+      failNext = true;
+    },
+    say: (what: string, env: Env) => {
+      if (failNext) {
+        failNext = false;
+        return Promise.reject(new Error(`${what} failed`));
+      }
+      calls.push(`${what} by ${env.actor.id}`);
+      return Promise.resolve(what);
+    },
+  };
+}
+type Sdk = ReturnType<typeof fakeSdk>;
+
+const verdictOf = (reply: unknown): ReplyVerdict<Update> => {
+  const verdict =
+    typeof reply === 'object' && reply !== null && 'verdict' in reply ? String(reply.verdict) : '';
+  if (verdict === 'banned') return { kind: 'refused', reason: 'the verdict banned is not allowed' };
+  if (verdict === 'again') return { kind: 'again', nextInput: { round: 2 } };
+  return { kind: 'accepted', update: { verdict } };
+};
+
+/** init, then check and a person's review side by side, then report. */
+const shipping: GraphWorkflow<Sdk> = {
+  name: 'shipping',
+  description: 'Init, then check and review, then report.',
+  inputs: { name: { description: 'The name.' } },
+  build: (sdk) =>
+    new StateGraph(State)
+      .addNode(
+        ...runTask<Shape, Update>('init', {
+          step: { code: 'dev', title: 'Dev' },
+          run: async (state, env) => ({
+            log: [await sdk.say(`init ${state.puniInputs['name'] ?? ''}`, env)],
+          }),
+        }),
+      )
+      .addNode(
+        ...runTask<Shape, Update>('check', {
+          run: async (_s, env) => ({ log: [await sdk.say('check', env)] }),
+        }),
+      )
+      .addNode(
+        ...agentTask<Shape, Update>('review', {
+          performer: 'person',
+          step: { code: 'qa', title: 'QA' },
+          instructions: 'Review what init made.',
+          input: (state) => ({ made: state.log }),
+          reply: {
+            schema: {
+              type: 'object',
+              properties: { verdict: { type: 'string' } },
+              required: ['verdict'],
+            },
+            judge: (reply) => Promise.resolve(verdictOf(reply)),
+          },
+          then: 'report',
+        }),
+      )
+      .addNode(
+        ...runTask<Shape, Update>('report', {
+          run: async (state, env) => ({ log: [await sdk.say(`report ${state.verdict}`, env)] }),
+        }),
+      )
+      .addEdge(START, 'init')
+      .addEdge('init', 'check')
+      .addEdge('init', 'review')
+      .addEdge('report', END),
+};
+
+function open() {
+  const root = mkdtempSync(join(tmpdir(), 'puni-graph-engine-'));
+  directories.push(root);
+  let tick = 0;
+  const engine = createGraphWorkflowEngine({
+    runStores: hostRunStores(),
+    clock: { now: () => new Date(Date.UTC(2031, 0, 1, 0, 0, tick++)) },
+  });
+  const as = (id: string) => testEnv(root, { actor: { kind: 'person', id } });
+  return { engine, env: as('ada'), as, sdk: fakeSdk() };
+}
+
+const refusal = (pattern: RegExp) => (caught: unknown) =>
+  caught instanceof WorkflowRefused && pattern.test(caught.message);
+
+describe('the LangGraph engine', () => {
+  test('runs ready tasks, the independent ones in one step, then pauses at a hand-out', async () => {
+    const { engine, env, sdk } = open();
+
+    const answer = await engine.start(shipping, sdk, {
+      inputs: { name: 'shop' },
+      env,
+      state: 'run.sqlite',
+    });
+
+    expect(sdk.calls).toEqual(['init shop by ada', 'check by ada']);
+    expect(answer).toEqual({
+      runId: expect.any(String) as string,
+      status: 'needs_agent',
+      tasks: [
+        {
+          task: 'review',
+          attempt: 1,
+          performer: 'person',
+          step: { code: 'qa', title: 'QA' },
+          instructions: 'Review what init made.',
+          input: { made: ['init shop'] },
+          replySchema: {
+            type: 'object',
+            properties: { verdict: { type: 'string' } },
+            required: ['verdict'],
+          },
+        },
+      ],
+    });
+  });
+
+  test('a refused reply ends its attempt failed and hands the task out again; an accepted one finishes the run', async () => {
+    const { engine, env, as, sdk } = open();
+    await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
+
+    const refused = await engine.submit(shipping, sdk, as('bob'), {
+      state: 'run.sqlite',
+      task: 'review',
+      attempt: 1,
+      reply: { verdict: 'banned' },
+    });
+    const done = await engine.submit(shipping, sdk, as('cy'), {
+      state: 'run.sqlite',
+      task: 'review',
+      attempt: 2,
+      reply: { verdict: 'ok' },
+    });
+    const report = await engine.report(shipping, sdk, env, 'run.sqlite');
+
+    expect(refused).toMatchObject({
+      status: 'needs_agent',
+      tasks: [{ task: 'review', attempt: 2 }],
+      refused: { task: 'review', reason: 'the verdict banned is not allowed' },
+    });
+    expect(done).toMatchObject({
+      status: 'done',
+      outputs: { verdict: 'ok', log: ['init shop', 'check', 'report ok'] },
+    });
+    expect(report.tasks.map(({ task, reading }) => [task, reading])).toEqual([
+      ['init', 'done'],
+      ['check', 'done'],
+      ['review', 'done'],
+      ['report', 'done'],
+    ]);
+    expect(
+      report.tasks[2]?.attempts.map(({ number, outcome, actor, endedBy }) => [
+        number,
+        outcome,
+        actor.id,
+        endedBy?.id,
+      ]),
+    ).toEqual([
+      [1, 'failed', 'ada', 'bob'],
+      [2, 'succeeded', 'bob', 'cy'],
+    ]);
+  });
+
+  test('a reply the judge takes as a round ends its attempt continued and hands it out with the next input', async () => {
+    const { engine, env, sdk } = open();
+    await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
+
+    const again = await engine.submit(shipping, sdk, env, {
+      state: 'run.sqlite',
+      task: 'review',
+      reply: { verdict: 'again' },
+    });
+    const report = await engine.report(shipping, sdk, env, 'run.sqlite');
+
+    expect(again).toMatchObject({
+      status: 'needs_agent',
+      tasks: [{ attempt: 2, input: { round: 2 } }],
+    });
+    expect(report.tasks[2]?.attempts.map((attempt) => attempt.outcome)).toEqual([
+      'continued',
+      undefined,
+    ]);
+  });
+
+  test('a failing task ends its attempt failed, and the next step runs it again', async () => {
+    const { engine, env, sdk } = open();
+    sdk.failOnce();
+
+    const failed = await engine.start(shipping, sdk, {
+      inputs: { name: 'shop' },
+      env,
+      state: 'run.sqlite',
+    });
+    const resumed = await engine.next(shipping, sdk, env, 'run.sqlite');
+    const report = await engine.report(shipping, sdk, env, 'run.sqlite');
+
+    expect(failed).toMatchObject({
+      status: 'failed',
+      task: 'init',
+      attempt: 1,
+      reason: 'init shop failed',
+    });
+    expect(resumed).toMatchObject({ status: 'needs_agent' });
+    expect(report.tasks[0]?.attempts.map((attempt) => attempt.outcome)).toEqual([
+      'failed',
+      'succeeded',
+    ]);
+  });
+
+  test('a task that blocks ends its attempt blocked, and the next step tries it again', async () => {
+    const { engine, env, sdk } = open();
+    let cleared = false;
+    const gated: GraphWorkflow<Sdk> = {
+      name: 'gated',
+      description: 'A check a person clears.',
+      inputs: {},
+      build: () =>
+        new StateGraph(State)
+          .addNode(
+            ...runTask<Shape, Update>('check', {
+              run: () =>
+                cleared ? Promise.resolve({ log: ['clean'] }) : blockTask('a person must sign'),
+            }),
+          )
+          .addEdge(START, 'check')
+          .addEdge('check', END),
+    };
+
+    const blocked = await engine.start(gated, sdk, { inputs: {}, env, state: 'run.sqlite' });
+    const reading = (await engine.report(gated, sdk, env, 'run.sqlite')).tasks[0]?.reading;
+    cleared = true;
+    const done = await engine.next(gated, sdk, env, 'run.sqlite');
+
+    expect(blocked).toMatchObject({
+      status: 'blocked',
+      task: 'check',
+      attempt: 1,
+      reason: 'a person must sign',
+    });
+    expect(reading).toBe('blocked');
+    expect(done).toMatchObject({ status: 'done', outputs: { log: ['clean'] } });
+  });
+
+  test('keeps the run identity, subject and starter, and syncs its steps to the WBS once', async () => {
+    const { engine, env, sdk } = open();
+    const subject = { projectId: 'p', projectRevision: 1, workPackageId: 'wp', workItemId: 'wi' };
+    await engine.start(shipping, sdk, {
+      inputs: { name: 'shop' },
+      env,
+      state: 'run.sqlite',
+      subject,
+    });
+    await engine.submit(shipping, sdk, env, {
+      state: 'run.sqlite',
+      task: 'review',
+      reply: { verdict: 'ok' },
+    });
+    const batches: unknown[][] = [];
+    const target = {
+      readSteps: () =>
+        Promise.resolve([
+          { id: 's-dev', code: 'dev' },
+          { id: 's-qa', code: 'qa' },
+        ]),
+      applyCommands: (_wp: string, commands: readonly unknown[]) => {
+        batches.push([...commands]);
+        return Promise.resolve();
+      },
+    };
+
+    const first = await engine.syncToWbs(shipping, sdk, env, 'run.sqlite', target);
+    const second = await engine.syncToWbs(shipping, sdk, env, 'run.sqlite', target);
+    const report = await engine.report(shipping, sdk, env, 'run.sqlite');
+
+    expect(report).toMatchObject({ subject, startedBy: { id: 'ada' }, workflow: 'shipping' });
+    expect(first.commands.map((command) => command.kind)).toEqual([
+      'startAttempt',
+      'endAttempt',
+      'setProgress',
+      'startAttempt',
+      'endAttempt',
+      'setProgress',
+    ]);
+    expect([second.commands, batches.length]).toEqual([[], 1]);
+    expect(await engine.workflowOf(env, 'run.sqlite')).toBe('shipping');
+  });
+});
+
+describe('the LangGraph engine refuses', () => {
+  test('a second run in one store, and a step of another workflow', async () => {
+    const { engine, env, sdk } = open();
+    await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
+
+    await rejects(
+      engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' }),
+      refusal(/already keeps a run/u),
+    );
+    await rejects(
+      engine.next({ ...shipping, name: 'other' }, sdk, env, 'run.sqlite'),
+      refusal(/is a run of shipping, not other/u),
+    );
+  });
+
+  test('a run whose workflow changed since it started', async () => {
+    const { engine, env, sdk } = open();
+    await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
+
+    await rejects(
+      engine.next({ ...shipping, description: 'Changed.' }, sdk, env, 'run.sqlite'),
+      refusal(/changed since the run kept in .* started/u),
+    );
+  });
+
+  test('a stale reply, a task not waiting, and missing inputs', async () => {
+    const { engine, env, sdk } = open();
+    await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
+
+    await rejects(
+      engine.submit(shipping, sdk, env, {
+        state: 'run.sqlite',
+        task: 'review',
+        attempt: 7,
+        reply: { verdict: 'ok' },
+      }),
+      refusal(/attempt 7 of the task review, but attempt 1 is open; it is stale/u),
+    );
+    await rejects(
+      engine.submit(shipping, sdk, env, { state: 'run.sqlite', task: 'check', reply: {} }),
+      refusal(/the task check of this run is not waiting for a reply/u),
+    );
+    await rejects(
+      engine.start(shipping, sdk, { inputs: {}, env, state: 'new.sqlite' }),
+      refusal(/needs the input name/u),
+    );
+  });
+
+  test('a step while another holds the run', async () => {
+    const { engine, env, sdk } = open();
+    const runStores = hostRunStores();
+    await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
+    const store = await runStores.open({
+      kind: 'sqlite',
+      path: join(env.workspace.root, 'run.sqlite'),
+    });
+    const [runId = ''] = await store.records.list();
+    await store.records.lease(runId, 'another step', Date.UTC(2031, 0, 1), Date.UTC(2031, 0, 2));
+
+    await rejects(
+      engine.next(shipping, sdk, env, 'run.sqlite'),
+      refusal(/another step holds the run .* until 2031-01-02/u),
+    );
+    await store.close();
+  });
+});

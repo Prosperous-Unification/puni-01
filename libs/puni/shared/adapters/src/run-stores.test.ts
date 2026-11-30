@@ -79,4 +79,56 @@ describe('the run stores of this host', () => {
         !caught.message.includes('not-a-secret'),
     );
   });
+
+  test('keeps run records at revisions, refusing a stale replace and a second create', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'puni-run-stores-'));
+    directories.push(directory);
+    const store = await createRunStores().open({
+      kind: 'sqlite',
+      path: join(directory, 'runs.sqlite'),
+    });
+    const { records } = store;
+
+    await records.create('run-b', { step: 0 });
+    await records.create('run-a', { step: 0 });
+    await rejects(records.create('run-a', {}), {
+      message: 'the store already holds the run run-a',
+    });
+    await records.replace('run-a', { step: 1 }, 1);
+    await rejects(records.replace('run-a', { step: 9 }, 1), {
+      message: 'the run run-a is at revision 2, not 1: another step changed it',
+    });
+
+    expect(await records.list()).toEqual(['run-a', 'run-b']);
+    expect(await records.read('run-a')).toEqual({ record: { step: 1 }, revision: 2 });
+    expect(await records.read('none')).toBeUndefined();
+    await store.close();
+  });
+
+  test('lends a run to one holder until its lease expires or is given back', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'puni-run-stores-'));
+    directories.push(directory);
+    const store = await createRunStores().open({
+      kind: 'sqlite',
+      path: join(directory, 'runs.sqlite'),
+    });
+    const { records } = store;
+    await records.create('run', {});
+
+    expect(await records.lease('run', 'step-1', 1_000, 2_000)).toBeUndefined();
+    expect(await records.lease('run', 'step-2', 1_500, 2_500)).toEqual({
+      heldBy: 'step-1',
+      until: 2_000,
+    });
+    expect(await records.lease('run', 'step-2', 2_001, 3_000)).toBeUndefined();
+    await records.release('run', 'step-1');
+    expect(await records.lease('run', 'step-3', 2_100, 3_100)).toEqual({
+      heldBy: 'step-2',
+      until: 3_000,
+    });
+    await records.release('run', 'step-2');
+    expect(await records.lease('run', 'step-3', 2_200, 3_200)).toBeUndefined();
+    await rejects(records.lease('none', 'step', 0, 1), { message: 'the store holds no run none' });
+    await store.close();
+  });
 });

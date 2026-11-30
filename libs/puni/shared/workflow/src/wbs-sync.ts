@@ -6,7 +6,6 @@ import type {
   WbsSyncMark,
   WbsSyncReport,
   WbsTarget,
-  WorkflowDefinition,
   WorkflowState,
 } from './contract';
 import { own } from './definition';
@@ -74,7 +73,7 @@ function planAttempt(
  * the node then stated blocked; and, once the task is done, the node marked done.
  */
 export function planWbsSync(
-  state: WorkflowState,
+  state: Pick<WorkflowState, 'runId' | 'attempts' | 'outputs' | 'wbsSync'>,
   workItemId: string,
   steps: Readonly<Record<string, TaskStep>>,
   stepIdOf: (code: string) => string,
@@ -116,27 +115,31 @@ async function fromWbs<Value>(what: string, work: () => Promise<Value>): Promise
   }
 }
 
+/** What a sync reads of a run: its id and subject, its attempts and finished tasks, and its marks. */
+export type SyncSource = Pick<
+  WorkflowState,
+  'runId' | 'subject' | 'attempts' | 'outputs' | 'wbsSync'
+>;
+
 /**
- * Posts to `target` what the run `state` holds has done since its last sync, as
- * {@link planWbsSync} plans it, and answers what it posted with the state to record: `state`
- * itself when nothing was posted. A run without a subject, or a step code its work package lacks,
- * is refused naming the run at `path`; a WBS failure is {@link WbsSyncFailed}.
+ * Posts to `target` what the run `source` describes has done since its last sync, its step tasks
+ * `steps` by task id, as {@link planWbsSync} plans it, and answers what it posted with the marks
+ * to record, `undefined` when nothing was posted. A run without a subject, or a step code its
+ * work package lacks, is refused naming the run at `path`; a WBS failure is {@link WbsSyncFailed}.
  */
-export async function syncRun<Sdk>(
-  definition: WorkflowDefinition<Sdk>,
-  state: WorkflowState,
+export async function syncRun(
+  steps: Readonly<Record<string, TaskStep>>,
+  source: SyncSource,
   path: string,
   target: WbsTarget,
-): Promise<{ readonly state: WorkflowState; readonly report: WbsSyncReport }> {
-  const { subject } = state;
+): Promise<{
+  readonly marks: Readonly<Record<string, WbsSyncMark>> | undefined;
+  readonly report: WbsSyncReport;
+}> {
+  const { subject } = source;
   if (subject === undefined) {
     return refuseWorkflow(`the run ${path} has no subject, so no WBS work item to sync to`);
   }
-  const steps = Object.fromEntries(
-    Object.entries(definition.tasks).flatMap(([id, task]) =>
-      task.step === undefined ? [] : [[id, task.step] as const],
-    ),
-  );
   const known = await fromWbs('cannot read the steps of the work package', () =>
     target.readSteps(subject.workPackageId),
   );
@@ -149,16 +152,16 @@ export async function syncRun<Sdk>(
       `the work package ${subject.workPackageId} has no step ${missing.map((step) => step.code).join(', ')}`,
     );
   }
-  const plan = planWbsSync(state, subject.workItemId, steps, (code) => ids.get(code) ?? code);
+  const plan = planWbsSync(source, subject.workItemId, steps, (code) => ids.get(code) ?? code);
   const report = {
-    runId: state.runId,
+    runId: source.runId,
     workPackageId: subject.workPackageId,
     workItemId: subject.workItemId,
     commands: plan.commands,
   };
-  if (plan.commands.length === 0) return { state, report };
+  if (plan.commands.length === 0) return { marks: undefined, report };
   await fromWbs('the WBS refused the sync', () =>
     target.applyCommands(subject.workPackageId, plan.commands),
   );
-  return { state: { ...state, wbsSync: { ...state.wbsSync, ...plan.marks } }, report };
+  return { marks: { ...source.wbsSync, ...plan.marks }, report };
 }

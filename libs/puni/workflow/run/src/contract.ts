@@ -9,7 +9,6 @@ import type {
   WorkflowDefinition,
   WorkflowCatalog,
   WorkflowDescription,
-  WorkflowEngine,
   WorkflowInput,
   WorkflowRunReport,
 } from '@puni-monorepo/shared-workflow';
@@ -185,13 +184,21 @@ export interface WorkflowRunLeaves {
 export type WorkflowRunCommands = Commands<WorkflowRunLeaves>;
 
 /**
+ * What finds the workflow of a run from its state: the old engine answers at once, the LangGraph
+ * engine after reading its store.
+ */
+export interface RunLocator {
+  workflowOf(env: Env, state: string): string | Promise<string>;
+}
+
+/**
  * What the workflow module needs: the workflows of this host bound to its SDK, the engine that
  * reads which workflow a state file runs, the plans of WBS servers and the call's secrets, which
  * hold the WBS API key as `wbs`; the JSON files resource needs the host's file system.
  */
 export interface WorkflowRunRequirements {
   readonly workflowCatalog: WorkflowCatalog;
-  readonly workflowEngine: WorkflowEngine;
+  readonly workflowRunLocator: RunLocator;
   readonly wbsPlans: WbsPlans;
   readonly serviceSecrets: CallSecrets;
 }

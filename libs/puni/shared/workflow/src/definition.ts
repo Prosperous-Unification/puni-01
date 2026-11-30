@@ -157,8 +157,8 @@ export function readWorkflowDefinition(
 }
 
 /** The inputs of a new run of `definition`: every one it requires, and none it does not know. */
-export function judgeInputs<Sdk>(
-  definition: WorkflowDefinition<Sdk>,
+export function judgeInputs(
+  definition: Pick<WorkflowDefinition<unknown>, 'name' | 'inputs'>,
   inputs: Readonly<Record<string, string>>,
 ): void {
   const known = Object.keys(definition.inputs);

@@ -1,3 +1,4 @@
+import type { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
 import type {
   DescribedRoute,
   DescribedStep,
@@ -36,6 +37,30 @@ export interface WorkflowGraph {
     >
   >;
   readonly waitingEdges: ReadonlySet<readonly [readonly string[], string]>;
+  /** The graph compiled to run with LangGraph's `checkpointer`. */
+  compile(options: { readonly checkpointer: BaseCheckpointSaver }): CompiledWorkflowGraph;
+}
+
+/** What the engine calls on a compiled graph: streaming a step's task events, and reading its state. */
+export interface CompiledWorkflowGraph {
+  stream(
+    input: unknown,
+    options: {
+      readonly configurable: Readonly<Record<string, unknown>>;
+      readonly streamMode: 'tasks';
+    },
+  ): Promise<AsyncIterable<unknown>>;
+  getState(config: { readonly configurable: Readonly<Record<string, unknown>> }): Promise<{
+    readonly values: unknown;
+    readonly next: readonly string[];
+    readonly tasks: readonly {
+      readonly name: string;
+      readonly interrupts: readonly {
+        readonly id?: string | undefined;
+        readonly value?: unknown;
+      }[];
+    }[];
+  }>;
 }
 
 /**
@@ -374,6 +399,7 @@ function isWorkflowGraph(value: unknown): value is WorkflowGraph {
     isObject(value['nodes']) &&
     value['edges'] instanceof Set &&
     isObject(value['branches']) &&
-    value['waitingEdges'] instanceof Set
+    value['waitingEdges'] instanceof Set &&
+    typeof value['compile'] === 'function'
   );
 }
