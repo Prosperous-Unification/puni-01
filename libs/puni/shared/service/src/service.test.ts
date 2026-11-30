@@ -70,7 +70,7 @@ function buildHost(behaviour: (root: string) => Promise<{ output: { root: string
 describe('callService', () => {
   test('answers with the output and the meta of the call', async () => {
     const { host } = buildHost((root) => Promise.resolve({ output: { root } }));
-    const run = { workflow: 'init-repo', task: 'init', attempt: 1 };
+    const run = { runId: 'run-1', workflow: 'init-repo', task: 'init', attempt: 1 };
 
     const answer = await callService(host, (call) => call.resolve('echo'), {
       input: null,
@@ -203,7 +203,7 @@ describe('parseEnv', () => {
         github: { provider: 'env', path: 'GITHUB_TOKEN' },
         database: { provider: 'openbao', path: 'kv/db', field: 'password', version: 3 },
       },
-      run: { workflow: 'init-repo', task: 'init', attempt: 2 },
+      run: { runId: 'run-1', workflow: 'init-repo', task: 'init', attempt: 2 },
     };
 
     expect(parseEnv(JSON.parse(JSON.stringify(full)))).toEqual(full);

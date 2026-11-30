@@ -1,9 +1,23 @@
-import { argument, constant, message, multiple, object, option, string } from '@optique/core';
+import {
+  argument,
+  constant,
+  integer,
+  message,
+  multiple,
+  object,
+  option,
+  optional,
+  string,
+} from '@optique/core';
+import type { RunSubject } from '@puni-monorepo/shared-workflow';
 import { refuseCall } from '@puni-monorepo/shared-service';
 import type { WorkflowRunCommands } from './contract';
 import { printAnswer } from './output.command';
 
-/** `run NAME --state FILE [--input NAME=VALUE]...`: start a run of a workflow. */
+/**
+ * `run NAME --state FILE [--input NAME=VALUE]... [--project ID --project-revision N --work-item
+ * ID]`: start a run of a workflow, doing a work item's steps when given the subject.
+ */
 export const runParser = object({
   kind: constant('workflow run'),
   name: argument(string({ metavar: 'NAME' }), {
@@ -17,7 +31,42 @@ export const runParser = object({
       description: message`Give the workflow the input NAME; repeat for each input.`,
     }),
   ),
+  project: optional(
+    option('--project', string({ metavar: 'ID' }), {
+      description: message`Run for a work item of this WBS project; give the revision and item too.`,
+    }),
+  ),
+  projectRevision: optional(
+    option('--project-revision', integer({ metavar: 'N', min: 0 }), {
+      description: message`The revision of the project whose steps the run does.`,
+    }),
+  ),
+  workItem: optional(
+    option('--work-item', string({ metavar: 'ID' }), {
+      description: message`The leaf work item whose steps the run does.`,
+    }),
+  ),
 });
+
+/**
+ * The subject `--project`, `--project-revision` and `--work-item` give, or `undefined` when none
+ * is given; some but not all of them is thrown as `CallRefused`.
+ */
+function readSubject(
+  project: string | undefined,
+  projectRevision: number | undefined,
+  workItem: string | undefined,
+): RunSubject | undefined {
+  if (project === undefined && projectRevision === undefined && workItem === undefined) {
+    return undefined;
+  }
+  if (project === undefined || projectRevision === undefined || workItem === undefined) {
+    return refuseCall(
+      '--project, --project-revision and --work-item are given together or not at all',
+    );
+  }
+  return { projectId: project, projectRevision, workItemId: workItem };
+}
 
 /**
  * The inputs of `--input NAME=VALUE` options by name; a malformed or repeated one is thrown as
@@ -41,6 +90,14 @@ function readInputs(options: readonly string[]): Record<string, string> {
 
 /** Starts the run and prints where it stands as JSON, as {@link printAnswer} says. */
 export const workflowRunCommand: WorkflowRunCommands['workflow run'] = {
-  input: ({ name, state, inputs }) => ({ name, state, inputs: readInputs(inputs) }),
+  input: ({ name, state, inputs, project, projectRevision, workItem }) => {
+    const subject = readSubject(project, projectRevision, workItem);
+    return {
+      name,
+      state,
+      inputs: readInputs(inputs),
+      ...(subject === undefined ? {} : { subject }),
+    };
+  },
   print: printAnswer,
 };

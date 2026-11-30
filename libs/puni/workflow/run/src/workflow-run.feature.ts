@@ -3,18 +3,20 @@ import { resolve } from 'node:path';
 import { defectCall, type Env, refuseCall, type Services } from '@puni-monorepo/shared-service';
 import {
   type CatalogedWorkflow,
+  matchSteps,
+  readStepManifest,
   type WorkflowCatalog,
   type WorkflowEngine,
   WorkflowRefused,
   WorkflowStateFailed,
 } from '@puni-monorepo/shared-workflow';
 import type {
-  ReplyFiles,
+  JsonFiles,
   RepositoryWorkflowFiles,
   RepositoryWorkflows,
   WorkflowRunLeaves,
 } from './contract';
-import { ReplyFileUnreadable } from './failures';
+import { JsonFileUnreadable } from './failures';
 
 /** The workflow of `catalog` named `name`, refused naming every one it has when there is none. */
 async function findWorkflow(
@@ -62,7 +64,7 @@ async function answering<Output>(
     return { output: await work() };
   } catch (caught) {
     if (caught instanceof WorkflowRefused) return refuseCall(caught.message, caught);
-    if (caught instanceof WorkflowStateFailed || caught instanceof ReplyFileUnreadable) {
+    if (caught instanceof WorkflowStateFailed || caught instanceof JsonFileUnreadable) {
       return defectCall(caught.message, caught);
     }
     throw caught;
@@ -75,17 +77,20 @@ async function answering<Output>(
  * file relative to the call's workspace root, and answers where the run stands; an unknown
  * workflow is refused naming every one there is. `workflow next` continues the run its state file
  * holds. `workflow submit` reads the reply file, relative to the call's workspace root, and
- * submits it for the task of the run its state file holds. Each answer, a failed task or a refused
- * reply included, is output; the failures {@link answering} names are thrown.
+ * submits it for the task of the run its state file holds. `workflow status` reports the run its
+ * state file holds without changing it, `workflow describe` answers a workflow as data, and
+ * `workflow match` matches its steps to those a step manifest file resolves. Each
+ * answer, a failed or blocked task or a refused reply included, is output; the failures
+ * {@link answering} names are thrown.
  */
 export function createWorkflowRunServices({
   workflowCatalog,
   workflowEngine,
-  replyFiles,
+  jsonFiles,
 }: {
   readonly workflowCatalog: WorkflowCatalog;
   readonly workflowEngine: WorkflowEngine;
-  readonly replyFiles: ReplyFiles;
+  readonly jsonFiles: JsonFiles;
 }): Services<WorkflowRunLeaves> {
   return {
     'workflow list': {
@@ -107,6 +112,7 @@ export function createWorkflowRunServices({
             inputs: input.inputs,
             env,
             state: input.state,
+            subject: input.subject,
           }),
         ),
     },
@@ -125,8 +131,43 @@ export function createWorkflowRunServices({
       run: async ({ input, env }) =>
         answering(async () => {
           const workflow = await workflowOfRun(workflowCatalog, workflowEngine, env, input.state);
-          const reply = replyFiles.read(resolve(env.workspace.root, input.replyFile));
-          return workflow.submit(env, { state: input.state, task: input.task, reply });
+          const reply = jsonFiles.read(resolve(env.workspace.root, input.replyFile), 'the reply');
+          return workflow.submit(env, {
+            state: input.state,
+            task: input.task,
+            attempt: input.attempt,
+            reply,
+          });
+        }),
+    },
+    'workflow status': {
+      name: 'workflow status',
+      run: async ({ input, env }) =>
+        answering(async () =>
+          (await workflowOfRun(workflowCatalog, workflowEngine, env, input.state)).report(
+            env,
+            input.state,
+          ),
+        ),
+    },
+    'workflow describe': {
+      name: 'workflow describe',
+      run: async ({ input, env }) =>
+        answering(async () => (await findWorkflow(workflowCatalog, env, input.name)).describe()),
+    },
+    'workflow match': {
+      name: 'workflow match',
+      run: async ({ input, env }) =>
+        answering(async () => {
+          const workflow = await findWorkflow(workflowCatalog, env, input.name);
+          const path = resolve(env.workspace.root, input.stepManifest);
+          const read = readStepManifest(jsonFiles.read(path, 'the step manifest'));
+          if ('problem' in read) {
+            throw new WorkflowRefused({
+              details: { reason: `the step manifest ${path} ${read.problem}` },
+            });
+          }
+          return matchSteps(workflow.describe(), read.manifest, input.workItemType);
         }),
     },
   };

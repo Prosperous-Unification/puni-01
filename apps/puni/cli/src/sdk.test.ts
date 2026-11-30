@@ -50,7 +50,10 @@ describe('the puni SDK', () => {
     const parent = scratchDirectories.createDirectory('puni-sdk-');
     const state = join(parent, 'shop');
     mkdirSync(state);
-    const env = { ...envAt(state), run: { workflow: 'init-repo', task: 'init', attempt: 1 } };
+    const env = {
+      ...envAt(state),
+      run: { runId: 'run-1', workflow: 'init-repo', task: 'init', attempt: 1 },
+    };
 
     const { output, meta } = await sdk.puni.burokrat.repo.init({
       input: { name: 'shop', owner: 'acme' },

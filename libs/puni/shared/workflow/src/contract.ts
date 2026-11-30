@@ -1,7 +1,7 @@
-import type { FileSystem } from '@puni-monorepo/shared-ports';
+import type { Clock, FileSystem } from '@puni-monorepo/shared-ports';
 
 export type { WorkflowModules } from '@puni-monorepo/shared-ports';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { Actor, Env } from '@puni-monorepo/shared-service';
 
 /** A workflow input: what it is for, and whether a run may leave it out. */
 export interface WorkflowInput {
@@ -32,24 +32,43 @@ export type ReplyJudgement =
   | { readonly kind: 'again'; readonly input: unknown };
 
 /**
- * A task the workflow runs itself: `run` calls the SDK and answers the task's output, which must
- * be JSON. It runs again when its run is resumed before its output was accepted, so it must be
- * safe to repeat.
+ * The step of a work breakdown structure a task does, as the platform's step catalogue names it:
+ * its `code`, a lower-case letter then lower-case letters, digits or hyphens, never `s<digits>`
+ * or `s<digits>-…`, which the platform keeps for ordinal references; and the `title` people read.
+ * A task without one is the workflow's own plumbing, which no work item shows.
  */
-export interface RunTask<Sdk> {
-  readonly needs?: readonly string[] | undefined;
-  readonly run: (context: TaskContext<Sdk>) => Promise<unknown>;
+export interface TaskStep {
+  readonly code: string;
+  readonly title: string;
 }
 
 /**
- * A task handed to an agent: the workflow pauses at it until a reply is accepted. `instructions`
- * are the agent's whole prompt for the task and `input` the data it works on. A reply must meet
- * the JSON Schema `reply.schema`; one that does is then judged by `reply.judge`, which may call
- * the SDK, and is accepted as it is when there is no judge.
+ * A task the workflow runs itself: `run` calls the SDK and answers the task's output, which must
+ * be JSON. It runs again when its run is resumed before its output was accepted, so it must be
+ * safe to repeat. A task that cannot go on until someone outside the run acts, such as a check
+ * with findings, throws through `blockTask` of `failures.ts` rather than failing.
+ */
+export interface RunTask<Sdk> {
+  readonly needs?: readonly string[] | undefined;
+  readonly step?: TaskStep | undefined;
+  readonly run: (context: TaskContext<Sdk>) => Promise<unknown>;
+}
+
+/** Who does an agent task's work when it is handed out: an agent, or a person. */
+export type TaskPerformer = 'agent' | 'person';
+
+/**
+ * A task handed out of the run: the workflow pauses at it until a reply is accepted.
+ * `performer` says who does it, an agent unless it says a person. `instructions` are the
+ * performer's whole prompt for the task and `input` the data it works on. A reply must meet the
+ * JSON Schema `reply.schema`; one that does is then judged by `reply.judge`, which may call the
+ * SDK, and is accepted as it is when there is no judge.
  */
 export interface AgentTask<Sdk> {
   readonly needs?: readonly string[] | undefined;
+  readonly step?: TaskStep | undefined;
   readonly agent: {
+    readonly performer?: TaskPerformer | undefined;
     readonly instructions: string;
     readonly input: (context: TaskContext<Sdk>) => unknown;
     readonly reply: {
@@ -74,51 +93,171 @@ export interface WorkflowDefinition<Sdk> {
   readonly tasks: Readonly<Record<string, WorkflowTask<Sdk>>>;
 }
 
-/** A task that failed: the attempt, and what failed, as the run's answer and its state say. */
+/** A task that failed or was blocked: the attempt, and why, as the run's answer says. */
 export interface TaskFailure {
   readonly attempt: number;
   readonly reason: string;
 }
 
 /**
- * A run of a workflow as its state file holds it: the workflow's name and the digest of the graph
- * the run started on, the inputs, the env the run started in (secret references only, never
- * values), every accepted task's output by id, the attempts made at each task, the input an agent
- * task is handed out again with, and the last failure of each task still to run.
+ * What a run is about in the platform's work breakdown structure: the project, at the revision
+ * whose steps the run was started against, and the leaf work item whose steps its tasks do.
+ */
+export interface RunSubject {
+  readonly projectId: string;
+  readonly projectRevision: number;
+  readonly workItemId: string;
+}
+
+/**
+ * How an attempt ended: `succeeded`, its output accepted; `continued`, a reply taken as one round
+ * of a task handed out again; `failed`, it threw or its reply was refused; `blocked`, it stopped
+ * at an impediment someone outside the run must clear. Absent while the attempt runs.
+ */
+export type AttemptOutcome = 'succeeded' | 'continued' | 'failed' | 'blocked';
+
+/**
+ * One attempt at a task, never pruned: its number counted from 1, the instants it started and
+ * ended (ISO 8601), how it ended, who started it, and why it failed or was blocked. A run task's
+ * attempt starts when it runs; a handed-out task's when it is first handed out.
+ */
+export interface TaskAttempt {
+  readonly number: number;
+  readonly startedAt: string;
+  readonly endedAt?: string | undefined;
+  readonly outcome?: AttemptOutcome | undefined;
+  readonly actor: Actor;
+  readonly reason?: string | undefined;
+}
+
+/**
+ * A run of a workflow as its state file holds it: its `runId`, minted when it starts; the
+ * workflow's name, the digest of the graph the run started on and the {@link
+ * WorkflowDescription.digest} of the definition; the {@link RunSubject} when it has one; when
+ * and by whom it started; the inputs; the env the run started in (secret references only, never
+ * values); every accepted task's output by id; every attempt at each task; and the input a task
+ * is handed out again with.
  */
 export interface WorkflowState {
-  readonly version: 1;
+  readonly version: 2;
+  readonly runId: string;
   readonly workflow: string;
   readonly graph: string;
+  readonly definitionDigest: string;
+  readonly subject?: RunSubject | undefined;
+  readonly startedAt: string;
+  readonly startedBy: Actor;
   readonly inputs: Readonly<Record<string, string>>;
   readonly env: Env;
   readonly outputs: Readonly<Record<string, unknown>>;
-  readonly attempts: Readonly<Record<string, number>>;
+  readonly attempts: Readonly<Record<string, readonly TaskAttempt[]>>;
   readonly again: Readonly<Record<string, unknown>>;
-  readonly failures: Readonly<Record<string, TaskFailure>>;
 }
 
-/** An agent task waiting for its reply, as `needs_agent` hands it out. */
+/**
+ * A handed-out task waiting for its reply, as `needs_agent` hands it out: the task, the attempt
+ * a reply answers, who performs it, the step it does when it does one, and its instructions,
+ * input and reply schema.
+ */
 export interface AgentTicket {
   readonly task: string;
+  readonly attempt: number;
+  readonly performer: TaskPerformer;
+  readonly step?: TaskStep | undefined;
   readonly instructions: string;
   readonly input: unknown;
   readonly replySchema: Readonly<Record<string, unknown>>;
 }
 
 /**
- * Where a run stands after a step: `done`, every task's output by id; `needs_agent`, the agent
- * tasks now ready, with `refused` naming a submitted reply that was not accepted and why; or
- * `failed`, the task that threw, its attempt and why, the next step running it again.
+ * Where a run stands after a step, with the run's id: `done`, every task's output by id;
+ * `needs_agent`, the handed-out tasks now ready, with `refused` naming a submitted reply that was
+ * not accepted and why; `failed`, the task that threw, its attempt and why, the next step running
+ * it again; or `blocked`, the task that stopped at an impediment, its attempt and why, the next
+ * step trying it again once the impediment is cleared.
  */
-export type WorkflowAnswer =
+export type WorkflowAnswer = { readonly runId: string } & (
   | { readonly status: 'done'; readonly outputs: Readonly<Record<string, unknown>> }
   | {
       readonly status: 'needs_agent';
       readonly tasks: readonly AgentTicket[];
       readonly refused?: { readonly task: string; readonly reason: string } | undefined;
     }
-  | ({ readonly status: 'failed'; readonly task: string } & TaskFailure);
+  | ({ readonly status: 'failed'; readonly task: string } & TaskFailure)
+  | ({ readonly status: 'blocked'; readonly task: string } & TaskFailure)
+);
+
+/**
+ * What a task of a run reads as, derived from the run on every read and never stored: `done`, its
+ * output accepted; `in_progress`, handed out with its attempt open; `blocked` or `failed`, as its
+ * last attempt ended; `ready`, every task it needs done; otherwise `waiting`.
+ */
+export type TaskReading = 'waiting' | 'ready' | 'in_progress' | 'blocked' | 'failed' | 'done';
+
+/** One task of a run as {@link WorkflowRunReport} reports it. */
+export interface TaskReport {
+  readonly task: string;
+  readonly step?: TaskStep | undefined;
+  readonly reading: TaskReading;
+  readonly attempts: readonly TaskAttempt[];
+}
+
+/**
+ * A run as a work breakdown structure reads it, without changing it: its id, workflow and
+ * definition digest, its subject, when and by whom it started, and each task in the order of
+ * {@link WorkflowDescription.tasks}, with what it reads as and every attempt at it.
+ */
+export interface WorkflowRunReport {
+  readonly runId: string;
+  readonly workflow: string;
+  readonly definitionDigest: string;
+  readonly subject?: RunSubject | undefined;
+  readonly startedAt: string;
+  readonly startedBy: Actor;
+  readonly tasks: readonly TaskReport[];
+}
+
+/**
+ * One task of a workflow as {@link WorkflowDescription} describes it: its id, whether the
+ * workflow runs it or hands it out and to whom, the tasks it needs, its step, and, for a
+ * handed-out task, the SHA-256 of its instructions and its reply schema.
+ */
+export interface DescribedTask {
+  readonly id: string;
+  readonly kind: 'run' | 'agent';
+  readonly performer?: TaskPerformer | undefined;
+  readonly needs: readonly string[];
+  readonly step?: TaskStep | undefined;
+  readonly instructionsSha256?: string | undefined;
+  readonly replySchema?: Readonly<Record<string, unknown>> | undefined;
+}
+
+/**
+ * One step of a workflow as a work breakdown structure takes it: its code and title, the task
+ * that does it, and the codes of the steps it comes after, the nearest steps among the tasks it
+ * needs, directly or through tasks that do no step.
+ */
+export interface DescribedStep {
+  readonly code: string;
+  readonly title: string;
+  readonly task: string;
+  readonly after: readonly string[];
+}
+
+/**
+ * A workflow as data, read without running any task: its name, description and inputs, its tasks
+ * in an order where each comes after those it needs (ties by id), its steps in the same order,
+ * and `digest`, the SHA-256 of all of it but the digest, which changes with any task, need,
+ * step, instruction or schema.
+ */
+export interface WorkflowDescription {
+  readonly name: string;
+  readonly description: string;
+  readonly inputs: Readonly<Record<string, WorkflowInput>>;
+  readonly tasks: readonly DescribedTask[];
+  readonly steps: readonly DescribedStep[];
+  readonly digest: string;
+}
 
 /** The state files of runs, by absolute path. */
 export interface WorkflowStates {
@@ -135,17 +274,25 @@ export interface WorkflowStates {
   locked<Value>(path: string, step: () => Promise<Value>): Promise<Value>;
 }
 
-/** How a run is started: its inputs, the env it runs in, and where its state file goes. */
+/**
+ * How a run is started: its inputs, the env it runs in, where its state file goes, and the
+ * {@link RunSubject} it does the steps of, when it does a work item's.
+ */
 export interface WorkflowStart {
   readonly inputs: Readonly<Record<string, string>>;
   readonly env: Env;
   readonly state: string;
+  readonly subject?: RunSubject | undefined;
 }
 
-/** An agent's reply to one task of a run. */
+/**
+ * A reply to one handed-out task of a run. With `attempt`, a reply to any other attempt than the
+ * one now open is refused as stale.
+ */
 export interface WorkflowSubmission {
   readonly state: string;
   readonly task: string;
+  readonly attempt?: number | undefined;
   readonly reply: unknown;
 }
 
@@ -172,13 +319,16 @@ export interface WorkflowEngine {
     env: Env,
     submission: WorkflowSubmission,
   ): Promise<WorkflowAnswer>;
+  /** The run the state at `state` holds, as a work breakdown structure reads it; it changes nothing. */
+  report<Sdk>(definition: WorkflowDefinition<Sdk>, env: Env, state: string): WorkflowRunReport;
   /** The name of the workflow whose run the state at `state` holds. */
   workflowOf(env: Env, state: string): string;
 }
 
 /**
- * A workflow bound to the engine and the SDK it runs over: its name, description and inputs, and
- * the three steps of a run without the definition or the SDK to pass.
+ * A workflow bound to the engine and the SDK it runs over: its name, description and inputs, the
+ * three steps of a run and its report without the definition or the SDK to pass, and the
+ * workflow as data.
  */
 export interface CatalogedWorkflow {
   readonly name: string;
@@ -187,6 +337,8 @@ export interface CatalogedWorkflow {
   start(start: WorkflowStart): Promise<WorkflowAnswer>;
   next(env: Env, state: string): Promise<WorkflowAnswer>;
   submit(env: Env, submission: WorkflowSubmission): Promise<WorkflowAnswer>;
+  report(env: Env, state: string): WorkflowRunReport;
+  describe(): WorkflowDescription;
 }
 
 /**
@@ -197,9 +349,10 @@ export interface WorkflowCatalog {
   list(env: Env): Promise<readonly CatalogedWorkflow[]>;
 }
 
-/** What the workflow module needs from its host. */
+/** What the workflow module needs from its host: its file system, and its clock for attempts. */
 export interface WorkflowRequirements {
   readonly fileSystem: FileSystem;
+  readonly clock: Clock;
 }
 
 /** What the workflow module exports. */

@@ -1,4 +1,5 @@
 import type { CatalogedWorkflow, WorkflowDefinition, WorkflowEngine } from './contract';
+import { describeWorkflow } from './description';
 
 /** `definition` bound to `engine` and the SDK `puni` it runs over. */
 export function catalogWorkflow<Sdk>(
@@ -13,5 +14,7 @@ export function catalogWorkflow<Sdk>(
     start: (start) => engine.start(definition, puni, start),
     next: (env, state) => engine.next(definition, puni, env, state),
     submit: (env, submission) => engine.submit(definition, puni, env, submission),
+    report: (env, state) => engine.report(definition, env, state),
+    describe: () => describeWorkflow(definition),
   };
 }

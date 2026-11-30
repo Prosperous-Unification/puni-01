@@ -15,7 +15,10 @@ asking again for a loop of agent steps. The engine runs it, as its
 1. `libs/puni/workflow/builtins/src/<name>.ts`: the definition, typed over an interface naming
    only the part of the SDK it calls, as
    [`InitRepoSdk`](../../libs/puni/workflow/builtins/src/init-repo.ts#InitRepoSdk) does. A task's
-   output is JSON; a task that throws fails its run, which `next` retries.
+   output is JSON; a task that throws fails its run, which `next` retries, and one that waits
+   on a person calls [`blockTask`](../../libs/puni/shared/workflow/src/failures.ts#blockTask). A task that is a WBS step names it in `step`, as
+   [workflows and the WBS](../concepts/workflows-and-the-wbs.md) says; an agent task a person
+   does says `performer: 'person'`.
 2. `index.ts` of that library: export it.
 3. `apps/puni/cli/src/composition.ts`: bind it in `catalogOf` with
    [`catalogWorkflow`](../../libs/puni/shared/workflow/src/catalog.ts#catalogWorkflow); the compiler

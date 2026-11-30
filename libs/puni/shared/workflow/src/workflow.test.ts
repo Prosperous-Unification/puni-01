@@ -4,7 +4,7 @@ import type { Env } from '@puni-monorepo/shared-service';
 import { closeAfterEach, memoryHost, testEnv } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { WorkflowDefinition } from './contract';
-import { WorkflowRefused, WorkflowStateFailed } from './failures';
+import { blockTask, WorkflowRefused, WorkflowStateFailed } from './failures';
 import { workflowModule } from './module';
 
 const track = closeAfterEach();
@@ -77,7 +77,7 @@ function open(tree: Record<string, string> = {}) {
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule])
-      .withServices({ fileSystem: host.services.fileSystem })
+      .withServices({ fileSystem: host.services.fileSystem, clock: host.services.clock })
       .buildContainer(),
   );
   const state = (): unknown => {
@@ -100,10 +100,13 @@ describe('the workflow engine', () => {
 
     expect(sdk.calls).toEqual(['init shop@1', 'check@1']);
     expect(answer).toEqual({
+      runId: expect.any(String) as string,
       status: 'needs_agent',
       tasks: [
         {
           task: 'review',
+          attempt: 1,
+          performer: 'agent',
           instructions: 'Review what init made.',
           input: { made: 'init shop' },
           replySchema: {
@@ -127,11 +130,10 @@ describe('the workflow engine', () => {
     expect(sdk.calls).toEqual(['init shop@1', 'check@1']);
   });
 
-  test('refuses a reply that misses its schema, and one its judge refuses, changing nothing', async () => {
+  test('refuses a reply that misses its schema, and one its judge refuses, each ending its attempt failed', async () => {
     const { engine, env, state } = open();
     const sdk = fakeSdk();
     await engine.start(shipping, sdk.puni, { inputs: { name: 'shop' }, env, state: 'run.json' });
-    const before = state();
 
     const shapeless = await engine.submit(shipping, sdk.puni, env, {
       state: 'run.json',
@@ -149,9 +151,23 @@ describe('the workflow engine', () => {
       'the reply does not meet its schema: data/verdict must be string',
     );
     expect(banned).toMatchObject({
+      tasks: [{ task: 'review', attempt: 3 }],
       refused: { task: 'review', reason: 'the verdict banned is not allowed' },
     });
-    expect(state()).toEqual(before);
+    expect(state()).toMatchObject({
+      outputs: { init: 'init shop', check: 'check' },
+      attempts: {
+        review: [
+          {
+            number: 1,
+            outcome: 'failed',
+            reason: expect.stringContaining('meet its schema') as string,
+          },
+          { number: 2, outcome: 'failed', reason: 'the verdict banned is not allowed' },
+          { number: 3 },
+        ],
+      },
+    });
   });
 
   test('an accepted reply lets the tasks after it run to done', async () => {
@@ -166,6 +182,7 @@ describe('the workflow engine', () => {
     });
 
     expect(answer).toEqual({
+      runId: expect.any(String) as string,
       status: 'done',
       outputs: {
         init: 'init shop',
@@ -215,7 +232,11 @@ describe('the workflow engine', () => {
     });
 
     expect(second).toMatchObject({ status: 'needs_agent', tasks: [{ input: { seen: 1 } }] });
-    expect(done).toEqual({ status: 'done', outputs: { count: 'three' } });
+    expect(done).toEqual({
+      runId: expect.any(String) as string,
+      status: 'done',
+      outputs: { count: 'three' },
+    });
   });
 
   test('a failing task ends the step as failed, recorded, and runs again on the next step', async () => {
@@ -229,18 +250,26 @@ describe('the workflow engine', () => {
       state: 'run.json',
     });
     expect(failed).toEqual({
+      runId: expect.any(String) as string,
       status: 'failed',
       task: 'init',
       attempt: 1,
       reason: 'init shop failed',
     });
     expect(state()).toMatchObject({
-      failures: { init: { attempt: 1, reason: 'init shop failed' } },
+      attempts: { init: [{ number: 1, outcome: 'failed', reason: 'init shop failed' }] },
     });
     await engine.next(shipping, sdk.puni, env, 'run.json');
 
     expect(sdk.calls).toEqual(['init shop@2', 'check@1']);
-    expect(state()).toMatchObject({ failures: {} });
+    expect(state()).toMatchObject({
+      attempts: {
+        init: [
+          { number: 1, outcome: 'failed' },
+          { number: 2, outcome: 'succeeded' },
+        ],
+      },
+    });
   });
 
   test('outputs are what the state keeps of them, in the step that made them too', async () => {
@@ -262,6 +291,7 @@ describe('the workflow engine', () => {
     });
 
     expect(answer).toEqual({
+      runId: expect.any(String) as string,
       status: 'done',
       outputs: {
         make: { when: '1970-01-01T00:00:00.000Z' },
@@ -303,7 +333,11 @@ describe('the workflow engine', () => {
     });
 
     expect(next).toMatchObject({ status: 'needs_agent', tasks: [{ task: 'constructor' }] });
-    expect(done).toEqual({ status: 'done', outputs: { toString: 'ran', constructor: 'ok' } });
+    expect(done).toEqual({
+      runId: expect.any(String) as string,
+      status: 'done',
+      outputs: { toString: 'ran', constructor: 'ok' },
+    });
   });
 
   test('the state file holds the env the run started in, secrets as their references', async () => {
@@ -318,10 +352,279 @@ describe('the workflow engine', () => {
     });
 
     expect(state()).toMatchObject({
-      version: 1,
+      version: 2,
       workflow: 'shipping',
       env: { secrets: { github: { provider: 'env', path: 'GITHUB_TOKEN' } } },
     });
+  });
+});
+
+describe('the workflow engine keeps what a WBS needs of a run', () => {
+  const at = '2031-04-05T23:30:00.000Z';
+  const person = { kind: 'person', id: 'test' } as const;
+
+  test('a run has an id, its subject, and when and by whom it started, and tasks see the id', async () => {
+    const { engine, env, state } = open();
+    const seen: unknown[] = [];
+    const subject = { projectId: 'shop', projectRevision: 4, workItemId: 'wi-7' };
+    const tracing: WorkflowDefinition<Sdk> = {
+      name: 'tracing',
+      description: 'Record the run context.',
+      inputs: {},
+      tasks: { trace: { run: ({ env: called }) => Promise.resolve(seen.push(called.run)) } },
+    };
+
+    const answer = await engine.start(tracing, fakeSdk().puni, {
+      inputs: {},
+      env,
+      state: 'run.json',
+      subject,
+    });
+
+    const runId = answer.runId;
+    expect(runId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u);
+    expect(seen).toEqual([{ runId, workflow: 'tracing', task: 'trace', attempt: 1 }]);
+    expect(state()).toMatchObject({ runId, subject, startedAt: at, startedBy: person });
+    expect(state()).toMatchObject({
+      attempts: {
+        trace: [{ number: 1, startedAt: at, endedAt: at, outcome: 'succeeded', actor: person }],
+      },
+    });
+  });
+
+  test('a subject without its ids, or with a revision that is not a whole number, is refused', async () => {
+    const { engine, env } = open();
+    const sdk = fakeSdk().puni;
+    const start = (subject: { projectId: string; projectRevision: number; workItemId: string }) =>
+      engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.json', subject });
+
+    await rejects(
+      start({ projectId: '', projectRevision: 1, workItemId: 'w' }),
+      (caught: unknown) =>
+        caught instanceof WorkflowRefused && /needs a project id/u.test(caught.message),
+    );
+    await rejects(
+      start({ projectId: 'p', projectRevision: 1.5, workItemId: 'w' }),
+      (caught: unknown) =>
+        caught instanceof WorkflowRefused &&
+        /revision 1.5 is not a whole number/u.test(caught.message),
+    );
+  });
+
+  test('a task that blocks ends its attempt blocked, and the next step tries it again', async () => {
+    const { engine, env } = open();
+    let fixed = false;
+    const gated: WorkflowDefinition<Sdk> = {
+      name: 'gated',
+      description: 'A check a person must clear.',
+      inputs: {},
+      tasks: {
+        check: {
+          step: { code: 'check', title: 'Check' },
+          run: () => (fixed ? Promise.resolve('clean') : blockTask('the check found 2 findings')),
+        },
+      },
+    };
+    const sdk = fakeSdk().puni;
+
+    const blocked = await engine.start(gated, sdk, { inputs: {}, env, state: 'run.json' });
+    const reading = engine.report(gated, env, 'run.json').tasks[0]?.reading;
+    fixed = true;
+    const done = await engine.next(gated, sdk, env, 'run.json');
+
+    expect(blocked).toMatchObject({
+      status: 'blocked',
+      task: 'check',
+      attempt: 1,
+      reason: 'the check found 2 findings',
+    });
+    expect(reading).toBe('blocked');
+    expect(done).toMatchObject({ status: 'done', outputs: { check: 'clean' } });
+    expect(engine.report(gated, env, 'run.json').tasks).toEqual([
+      {
+        task: 'check',
+        step: { code: 'check', title: 'Check' },
+        reading: 'done',
+        attempts: [
+          {
+            number: 1,
+            startedAt: at,
+            endedAt: at,
+            outcome: 'blocked',
+            actor: person,
+            reason: 'the check found 2 findings',
+          },
+          { number: 2, startedAt: at, endedAt: at, outcome: 'succeeded', actor: person },
+        ],
+      },
+    ]);
+  });
+
+  test('a blocked task thrown by another copy of puni is known by its tag', async () => {
+    const { engine, env } = open();
+    const foreign = Object.assign(new Error('a person must sign'), {
+      _tag: 'puni/shared-workflow/TaskBlocked',
+    });
+    const signing: WorkflowDefinition<Sdk> = {
+      name: 'signing',
+      description: 'Wait for a signature.',
+      inputs: {},
+      tasks: { sign: { run: () => Promise.reject(foreign) } },
+    };
+
+    const answer = await engine.start(signing, fakeSdk().puni, {
+      inputs: {},
+      env,
+      state: 'run.json',
+    });
+
+    expect(answer).toMatchObject({ status: 'blocked', task: 'sign', reason: 'a person must sign' });
+  });
+
+  test('a run task whose step stopped while it ran ends that attempt failed and runs again', async () => {
+    const { engine, env, host, state } = open();
+    const sdk = fakeSdk();
+    await engine.start(shipping, sdk.puni, { inputs: { name: 'shop' }, env, state: 'run.json' });
+    const halted = state() as {
+      attempts: Record<string, unknown[]>;
+      outputs: Record<string, unknown>;
+    };
+    const outputs = Object.fromEntries(
+      Object.entries(halted.outputs).filter(([task]) => task !== 'check'),
+    );
+    host.services.fileSystem().write(
+      '/work/run.json',
+      JSON.stringify({
+        ...halted,
+        outputs,
+        attempts: { ...halted.attempts, check: [{ number: 1, startedAt: at, actor: person }] },
+      }),
+    );
+
+    await engine.next(shipping, sdk.puni, env, 'run.json');
+
+    expect(state()).toMatchObject({
+      attempts: {
+        check: [
+          { number: 1, outcome: 'failed', reason: 'the step running it stopped before it ended' },
+          { number: 2, outcome: 'succeeded' },
+        ],
+      },
+    });
+  });
+
+  test('each round of a task handed out again is its own attempt, numbered as the judge sees it', async () => {
+    const { engine, env, state } = open();
+    const judged: unknown[] = [];
+    const counting: WorkflowDefinition<Sdk> = {
+      name: 'counting',
+      description: 'Ask twice.',
+      inputs: {},
+      tasks: {
+        count: {
+          agent: {
+            performer: 'person',
+            instructions: 'Give a number.',
+            input: () => null,
+            reply: {
+              schema: { type: 'number' },
+              judge: (reply, { env: called }) => {
+                judged.push(called.run?.attempt);
+                return Promise.resolve(
+                  reply === 2
+                    ? { kind: 'accepted', value: reply }
+                    : { kind: 'again', input: { seen: reply } },
+                );
+              },
+            },
+          },
+        },
+      },
+    };
+    const sdk = fakeSdk().puni;
+    const first = await engine.start(counting, sdk, { inputs: {}, env, state: 'run.json' });
+    const second = await engine.submit(counting, sdk, env, {
+      state: 'run.json',
+      task: 'count',
+      attempt: 1,
+      reply: 1,
+    });
+    await rejects(
+      engine.submit(counting, sdk, env, { state: 'run.json', task: 'count', attempt: 1, reply: 2 }),
+      (caught: unknown) =>
+        caught instanceof WorkflowRefused &&
+        /attempt 1 of the task count, but attempt 2 is open; it is stale/u.test(caught.message),
+    );
+    await engine.submit(counting, sdk, env, {
+      state: 'run.json',
+      task: 'count',
+      attempt: 2,
+      reply: 2,
+    });
+
+    expect(first).toMatchObject({ tasks: [{ task: 'count', attempt: 1, performer: 'person' }] });
+    expect(second).toMatchObject({ tasks: [{ attempt: 2, input: { seen: 1 } }] });
+    expect(judged).toEqual([1, 2]);
+    expect(state()).toMatchObject({
+      attempts: { count: [{ outcome: 'continued' }, { outcome: 'succeeded' }] },
+    });
+  });
+
+  test('a judge that throws ends the attempt failed and answers so, rather than escaping', async () => {
+    const { engine, env } = open();
+    const throwing: WorkflowDefinition<Sdk> = {
+      name: 'throwing',
+      description: 'A judge that breaks.',
+      inputs: {},
+      tasks: {
+        ask: {
+          agent: {
+            instructions: 'Reply.',
+            input: () => null,
+            reply: { schema: {}, judge: () => Promise.reject(new Error('the journal is gone')) },
+          },
+        },
+      },
+    };
+    const sdk = fakeSdk().puni;
+    await engine.start(throwing, sdk, { inputs: {}, env, state: 'run.json' });
+
+    const answer = await engine.submit(throwing, sdk, env, {
+      state: 'run.json',
+      task: 'ask',
+      reply: 'x',
+    });
+
+    expect(answer).toMatchObject({
+      status: 'failed',
+      task: 'ask',
+      attempt: 1,
+      reason: 'the journal is gone',
+    });
+    expect(engine.report(throwing, env, 'run.json').tasks[0]?.reading).toBe('failed');
+  });
+
+  test('the report reads each task of a run in the description order, changing nothing', async () => {
+    const { engine, env, state } = open();
+    const sdk = fakeSdk().puni;
+    await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.json' });
+    const before = state();
+
+    const report = engine.report(shipping, env, 'run.json');
+
+    expect(report).toMatchObject({
+      workflow: 'shipping',
+      startedAt: at,
+      startedBy: person,
+      tasks: [
+        { task: 'init', reading: 'done' },
+        { task: 'check', reading: 'done' },
+        { task: 'review', reading: 'in_progress', attempts: [{ number: 1, startedAt: at }] },
+        { task: 'report', reading: 'waiting', attempts: [] },
+      ],
+    });
+    expect(report.definitionDigest).toMatch(/^[0-9a-f]{64}$/u);
+    expect(state()).toEqual(before);
   });
 });
 
@@ -438,8 +741,9 @@ describe('the workflow engine refuses', () => {
 
   test('a state file of another workflow, and files that are not states, naming what is wrong', async () => {
     const { engine, env } = open({
-      '/work/v2.json': '{"version": 2}\n',
-      '/work/graphless.json': JSON.stringify({ version: 1, workflow: 'shipping' }),
+      '/work/v1.json': '{"version": 1}\n',
+      '/work/v3.json': '{"version": 3}\n',
+      '/work/graphless.json': JSON.stringify({ version: 2, runId: 'r', workflow: 'shipping' }),
     });
     const sdk = fakeSdk().puni;
     await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.json' });
@@ -449,7 +753,8 @@ describe('the workflow engine refuses', () => {
       refusal(/is a run of shipping, not other/u),
     );
     for (const [file, problem] of [
-      ['v2.json', /is not a version 1 state/u],
+      ['v1.json', /is a run of an earlier puni, version 1; finish it with that puni/u],
+      ['v3.json', /is not a version 2 state/u],
       ['graphless.json', /has no graph digest/u],
       ['gone.json', /cannot read the workflow state \/work\/gone\.json/u],
     ] as const) {

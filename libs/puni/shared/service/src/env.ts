@@ -6,8 +6,12 @@ export interface Actor {
   readonly id: string;
 }
 
-/** The workflow task a call runs for, and which attempt at it this is, counted from 1. */
+/**
+ * The workflow run and task a call runs for, and which attempt at the task this is, counted
+ * from 1.
+ */
 export interface RunContext {
+  readonly runId: string;
   readonly workflow: string;
   readonly task: string;
   readonly attempt: number;
@@ -88,11 +92,12 @@ export function parseEnv(value: unknown): Env | undefined {
   let runContext: Env['run'];
   if (run !== undefined) {
     if (!isRecord(run)) return undefined;
-    const { workflow, task, attempt } = run;
-    if (typeof workflow !== 'string' || typeof task !== 'string' || typeof attempt !== 'number') {
+    const { runId, workflow, task, attempt } = run;
+    if (typeof runId !== 'string' || typeof workflow !== 'string' || typeof task !== 'string') {
       return undefined;
     }
-    runContext = { workflow, task, attempt };
+    if (typeof attempt !== 'number') return undefined;
+    runContext = { runId, workflow, task, attempt };
   }
   return {
     host: { id, platform, labels },

@@ -6,5 +6,5 @@ declare const requirements: WorkflowRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([workflowModule])
-  .withServices({ fileSystem: () => requirements.fileSystem })
+  .withServices({ fileSystem: () => requirements.fileSystem, clock: () => requirements.clock })
   .verifyGraphAtCompileTime() satisfies void;

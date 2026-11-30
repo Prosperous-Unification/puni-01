@@ -17,20 +17,47 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Whether `code` can be a platform step code: a lower-case letter, then lower-case letters,
+ * digits or hyphens, and not `s<digits>` or `s<digits>-…`, which the platform keeps for ordinal
+ * references.
+ */
+export function isStepCode(code: string): boolean {
+  return /^[a-z][a-z0-9-]*$/u.test(code) && !/^s[0-9]+(-|$)/u.test(code);
+}
+
+/** What is wrong with `step` as the step of task `id`, or `undefined` when nothing is. */
+function judgeStep(id: string, step: unknown): string | undefined {
+  if (step === undefined) return undefined;
+  if (!isObject(step)) return `task ${id} has a step that is not an object`;
+  const { code, title } = step;
+  if (typeof code !== 'string' || !isStepCode(code)) {
+    return `task ${id} has the step code ${String(code)}, which is not a lower-case letter then lower-case letters, digits or hyphens, or is an ordinal s<digits>`;
+  }
+  if (typeof title !== 'string' || title.trim() === '')
+    return `task ${id} has a step without a title`;
+  return undefined;
+}
+
 /** What is wrong with `task` as a task of a workflow, or `undefined` when nothing is. */
 function judgeTask(id: string, task: unknown): string | undefined {
   if (!isObject(task)) return `task ${id} is not an object`;
-  const { needs, run, agent } = task;
+  const { needs, run, agent, step } = task;
   if (
     needs !== undefined &&
     !(Array.isArray(needs) && needs.every((need) => typeof need === 'string'))
   ) {
     return `task ${id} has needs that are not task ids`;
   }
+  const stepProblem = judgeStep(id, step);
+  if (stepProblem !== undefined) return stepProblem;
   if (typeof run === 'function')
     return agent === undefined ? undefined : `task ${id} both runs and asks an agent`;
   if (!isObject(agent)) return `task ${id} neither runs nor asks an agent`;
-  const { instructions, input, reply } = agent;
+  const { performer, instructions, input, reply } = agent;
+  if (performer !== undefined && performer !== 'agent' && performer !== 'person') {
+    return `task ${id} has the performer ${JSON.stringify(performer)}, not agent or person`;
+  }
   if (typeof instructions !== 'string') return `task ${id} has no instructions for its agent`;
   if (typeof input !== 'function') return `task ${id} has no input for its agent`;
   if (!isObject(reply) || !isObject(reply['schema'])) return `task ${id} has no reply schema`;
@@ -87,9 +114,18 @@ function judgeShape(value: unknown): string | undefined {
     return `workflow ${name} has inputs without a description each`;
   }
   if (!isObject(tasks)) return `workflow ${name} has no tasks`;
+  const stepTasks = new Map<string, string>();
   for (const [id, task] of Object.entries(tasks)) {
     const problem = judgeTask(id, task);
     if (problem !== undefined) return `workflow ${name} ${problem}`;
+    const step = isObject(task) ? task['step'] : undefined;
+    if (!isObject(step) || typeof step['code'] !== 'string') continue;
+    const code = step['code'];
+    const other = stepTasks.get(code);
+    if (other !== undefined) {
+      return `workflow ${name} tasks ${other} and ${id} both do the step ${code}; a step is done by one task`;
+    }
+    stepTasks.set(code, id);
   }
   return undefined;
 }

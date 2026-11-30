@@ -60,6 +60,9 @@ export function createPuniSdk(host: PuniHost) {
       run: bind('workflow run'),
       next: bind('workflow next'),
       submit: bind('workflow submit'),
+      status: bind('workflow status'),
+      describe: bind('workflow describe'),
+      match: bind('workflow match'),
     },
   };
 }

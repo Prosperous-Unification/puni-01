@@ -1,7 +1,14 @@
 import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import { parseEnv } from '@puni-monorepo/shared-service';
-import type { TaskFailure, WorkflowRequirements, WorkflowState, WorkflowStates } from './contract';
+import { type Actor, parseEnv } from '@puni-monorepo/shared-service';
+import type {
+  AttemptOutcome,
+  RunSubject,
+  TaskAttempt,
+  WorkflowRequirements,
+  WorkflowState,
+  WorkflowStates,
+} from './contract';
 import { refuseWorkflow, WorkflowStateFailed } from './failures';
 
 /** Throws {@link WorkflowStateFailed} for the state at `path`, saying what is wrong with it. */
@@ -20,34 +27,66 @@ function readStrings(value: unknown): Record<string, string> | undefined {
   return strings;
 }
 
-/** The numbers of `value` by key, or `undefined` when it is not an object of numbers. */
-function readNumbers(value: unknown): Record<string, number> | undefined {
+/** The actor `value` holds, or `undefined` when it is not one. */
+function readActor(value: unknown): Actor | undefined {
   if (!isRecord(value)) return undefined;
-  const numbers: Record<string, number> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (typeof entry !== 'number') return undefined;
-    numbers[key] = entry;
-  }
-  return numbers;
+  const { kind, id } = value;
+  if (kind !== 'person' && kind !== 'agent' && kind !== 'worker') return undefined;
+  return typeof id === 'string' ? { kind, id } : undefined;
 }
 
-/** The failures of `value` by task, or `undefined` when it is not an object of failures. */
-function readFailures(value: unknown): Record<string, TaskFailure> | undefined {
+const outcomes: readonly AttemptOutcome[] = ['succeeded', 'continued', 'failed', 'blocked'];
+
+/** The attempt `value` holds, or `undefined` when it is not one. */
+function readAttempt(value: unknown): TaskAttempt | undefined {
   if (!isRecord(value)) return undefined;
-  const failures: Record<string, TaskFailure> = {};
-  for (const [task, entry] of Object.entries(value)) {
-    if (!isRecord(entry)) return undefined;
-    const { attempt, reason } = entry;
-    if (typeof attempt !== 'number' || typeof reason !== 'string') return undefined;
-    failures[task] = { attempt, reason };
+  const { number, startedAt, endedAt, outcome, reason } = value;
+  const actor = readActor(value['actor']);
+  if (typeof number !== 'number' || typeof startedAt !== 'string' || actor === undefined) {
+    return undefined;
   }
-  return failures;
+  if (endedAt !== undefined && typeof endedAt !== 'string') return undefined;
+  if (reason !== undefined && typeof reason !== 'string') return undefined;
+  const ending = outcomes.find((known) => known === outcome);
+  if (outcome !== undefined && ending === undefined) return undefined;
+  return {
+    number,
+    startedAt,
+    actor,
+    ...(endedAt === undefined ? {} : { endedAt }),
+    ...(ending === undefined ? {} : { outcome: ending }),
+    ...(reason === undefined ? {} : { reason }),
+  };
+}
+
+/** The attempts of `value` by task, or `undefined` when it is not an object of attempt lists. */
+function readAttempts(value: unknown): Record<string, TaskAttempt[]> | undefined {
+  if (!isRecord(value)) return undefined;
+  const attempts: Record<string, TaskAttempt[]> = {};
+  for (const [task, entry] of Object.entries(value)) {
+    if (!Array.isArray(entry)) return undefined;
+    const read = entry.map(readAttempt);
+    const valid = read.filter((attempt) => attempt !== undefined);
+    if (valid.length !== read.length) return undefined;
+    attempts[task] = valid;
+  }
+  return attempts;
+}
+
+/** The subject `value` holds, or `undefined` when it is not one. */
+function readSubject(value: unknown): RunSubject | undefined {
+  if (!isRecord(value)) return undefined;
+  const { projectId, projectRevision, workItemId } = value;
+  if (typeof projectId !== 'string' || typeof workItemId !== 'string') return undefined;
+  return typeof projectRevision === 'number'
+    ? { projectId, projectRevision, workItemId }
+    : undefined;
 }
 
 /**
  * The {@link WorkflowStates} on the host's file system: one JSON file per run, replaced whole on
  * each write, and a `.lock` file beside it while a step runs. A state that cannot be read or
- * written, or that is not a version 1 workflow state, is {@link WorkflowStateFailed}; creating one
+ * written, or that is not a version 2 workflow state, is {@link WorkflowStateFailed}; creating one
  * where a file exists, or stepping a run whose lock is held, is refused.
  */
 export function createWorkflowStates({ fileSystem }: WorkflowRequirements): WorkflowStates {
@@ -110,21 +149,49 @@ export function createWorkflowStates({ fileSystem }: WorkflowRequirements): Work
       const parsed = parseJson(raw);
       if ('problem' in parsed) malformed(path, parsed.problem);
       const { value } = parsed;
-      if (!isRecord(value) || value['version'] !== 1) malformed(path, 'is not a version 1 state');
-      const { workflow, graph, outputs, again } = value;
+      if (isRecord(value) && value['version'] === 1) {
+        malformed(
+          path,
+          'is a run of an earlier puni, version 1; finish it with that puni or start a new run',
+        );
+      }
+      if (!isRecord(value) || value['version'] !== 2) malformed(path, 'is not a version 2 state');
+      const { runId, workflow, graph, definitionDigest, startedAt, outputs, again } = value;
       const inputs = readStrings(value['inputs']);
-      const attempts = readNumbers(value['attempts']);
-      const failures = readFailures(value['failures']);
+      const attempts = readAttempts(value['attempts']);
+      const startedBy = readActor(value['startedBy']);
+      const subject = value['subject'] === undefined ? undefined : readSubject(value['subject']);
       const env = parseEnv(value['env']);
+      if (typeof runId !== 'string') malformed(path, 'has no run id');
       if (typeof workflow !== 'string') malformed(path, 'names no workflow');
       if (typeof graph !== 'string') malformed(path, 'has no graph digest');
+      if (typeof definitionDigest !== 'string') malformed(path, 'has no definition digest');
+      if (typeof startedAt !== 'string') malformed(path, 'has no start instant');
+      if (startedBy === undefined) malformed(path, 'names no actor who started it');
+      if (value['subject'] !== undefined && subject === undefined) {
+        malformed(path, 'has a subject that is not a project, its revision and a work item');
+      }
       if (inputs === undefined) malformed(path, 'has inputs that are not strings by name');
-      if (attempts === undefined) malformed(path, 'has attempts that are not numbers by task');
-      if (failures === undefined) malformed(path, 'has failures that are not attempts and reasons');
+      if (attempts === undefined)
+        malformed(path, 'has attempts that are not attempt lists by task');
       if (env === undefined) malformed(path, 'has no valid env');
       if (!isRecord(outputs)) malformed(path, 'has no outputs by task');
       if (!isRecord(again)) malformed(path, 'has no inputs to hand out again by task');
-      return { version: 1, workflow, graph, inputs, env, outputs, attempts, again, failures };
+      return {
+        version: 2,
+        runId,
+        workflow,
+        graph,
+        definitionDigest,
+        ...(subject === undefined ? {} : { subject }),
+        startedAt,
+        startedBy,
+        inputs,
+        env,
+        outputs,
+        attempts,
+        again,
+      };
     },
   };
 }

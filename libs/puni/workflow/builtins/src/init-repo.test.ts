@@ -45,7 +45,7 @@ function openEngine() {
   return track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule])
-      .withServices({ fileSystem: host.services.fileSystem })
+      .withServices({ fileSystem: host.services.fileSystem, clock: host.services.clock })
       .buildContainer(),
   ).resolve('workflowEngine');
 }
@@ -66,6 +66,7 @@ describe('init-repo', () => {
       'check at /w/shop',
     ]);
     expect(answer).toEqual({
+      runId: expect.any(String) as string,
       status: 'done',
       outputs: {
         init: { state: 'https://github.com/o/shop', records: 'https://github.com/o/shop-records' },
@@ -75,7 +76,7 @@ describe('init-repo', () => {
     });
   });
 
-  test('a check with findings fails the run, naming its summary', async () => {
+  test('a check with findings blocks the run for a person to fix, naming its summary', async () => {
     const { puni } = fakeSdk([{ rule: 'x' }, { rule: 'y' }]);
 
     const answer = await openEngine().start(initRepo, puni, {
@@ -85,10 +86,11 @@ describe('init-repo', () => {
     });
 
     expect(answer).toEqual({
-      status: 'failed',
+      runId: expect.any(String) as string,
+      status: 'blocked',
       task: 'check',
       attempt: 1,
-      reason: 'the check failed: system-state, 33 rules, 2 findings',
+      reason: 'the check found findings: system-state, 33 rules, 2 findings',
     });
   });
 });
