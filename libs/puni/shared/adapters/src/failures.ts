@@ -37,3 +37,10 @@ export const WbsRequestFailed = defineException({
   message: ({ request, reason }: { request: string; reason: string }) =>
     `the WBS refused or failed ${request}: ${reason}`,
 });
+
+/** A run store that cannot be opened, named without the password a PostgreSQL URL carries. */
+export const RunStoreUnopened = defineException({
+  tag: 'puni/shared-adapters/RunStoreUnopened',
+  message: ({ store, reason }: { store: string; reason: string }) =>
+    `cannot open the run store ${store}: ${reason}`,
+});
