@@ -79,6 +79,7 @@ describe('the @puni-01/puni package, packed and installed in a project of its ow
       join(project, 'puni.json'),
       formatRegistry('system-state', fixtureRemotes, 5, new Map()),
     );
+    writeFileSync(join(project, '.gitignore'), 'node_modules/\n');
     expect(run(['git', 'init', '-q'], project).code).toBe(0);
     const ran = run(
       [
