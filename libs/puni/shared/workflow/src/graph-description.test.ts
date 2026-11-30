@@ -161,6 +161,23 @@ describe('a workflow on LangGraph that puni cannot read is refused', () => {
     );
   });
 
+  test('a step code the platform cannot hold, and a step without a title', () => {
+    const stepped = (code: string, title: string) => () =>
+      new StateGraph(State)
+        .addNode(
+          ...runTask<Shape, Update>('a', { step: { code, title }, run: () => Promise.resolve({}) }),
+        )
+        .addEdge(START, 'a');
+
+    expect(refusal(stepped('s1', 'One'))).toBe(
+      'workflow odd: the task a has the step code s1, which is not a lower-case letter then lower-case letters, digits or hyphens, at most 32 in all, or is an ordinal s<digits>',
+    );
+    expect(refusal(stepped('Dev', 'Dev'))).toContain('the task a has the step code Dev');
+    expect(refusal(stepped('dev', ' '))).toBe(
+      'workflow odd: the task a has a step without a title',
+    );
+  });
+
   test('a build that uses the SDK, a build that is no graph, and a shape that is no workflow', () => {
     expect(
       refusal((sdk: unknown) => {

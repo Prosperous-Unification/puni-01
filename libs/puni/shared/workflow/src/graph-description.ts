@@ -6,9 +6,20 @@ import type {
   WorkflowDescription,
   WorkflowInput,
 } from './contract';
-import { canonicalJson } from './description';
 import type { GraphTaskMetadata } from './graph-tasks';
+import { isStepCode } from './definition';
 import { sha256 } from './sha256';
+
+/** `value` as JSON with every object's keys sorted, so equal values have equal text. */
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, member: unknown) =>
+    typeof member === 'object' && member !== null && !Array.isArray(member)
+      ? Object.fromEntries(
+          Object.entries(member).sort(([left], [right]) => (left < right ? -1 : 1)),
+        )
+      : member,
+  );
+}
 
 /** LangGraph's names for where a run starts and ends. */
 const start = '__start__';
@@ -118,7 +129,8 @@ interface ReadGraph {
  * The tasks and routes of `graph`, or what is wrong with it: a node no puni factory made; a
  * conditional branch without declared targets, which no description could list; a static edge
  * or branch out of a handed-out task, which LangGraph would follow on each of its rounds; or a
- * route to a node the graph does not have.
+ * route to a node the graph does not have; or a step whose code the platform cannot hold, or
+ * that has no title.
  */
 export function readGraph(graph: WorkflowGraph): ReadGraph | { readonly problem: string } {
   const tasks = new Map<string, GraphTaskMetadata>();
@@ -126,6 +138,15 @@ export function readGraph(graph: WorkflowGraph): ReadGraph | { readonly problem:
     const metadata = taskMetadataOf(node.metadata);
     if (metadata === undefined) {
       return { problem: `the node ${id} was not made by runTask, agentTask or subgraphTask` };
+    }
+    const { step } = metadata;
+    if (step !== undefined && !isStepCode(step.code)) {
+      return {
+        problem: `the task ${id} has the step code ${step.code}, which is not a lower-case letter then lower-case letters, digits or hyphens, at most 32 in all, or is an ordinal s<digits>`,
+      };
+    }
+    if (step !== undefined && step.title.trim() === '') {
+      return { problem: `the task ${id} has a step without a title` };
     }
     tasks.set(id, metadata);
   }
