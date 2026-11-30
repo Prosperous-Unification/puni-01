@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { repositoryScope } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import { readWorkflowDefinition } from '@puni-monorepo/shared-workflow';
+import { readGraphWorkflow } from '@puni-monorepo/shared-workflow';
 import type { Breach, Rule, RuleReading } from '../finding';
 
 /** Where a system-state repository declares its own workflows. */
@@ -23,15 +23,16 @@ function judgeWorkflows({ files, workflowModules }: RuleReading): Breach[] {
       } catch (cause) {
         return [{ path, message: `cannot be loaded: ${describeCause(cause)}` }];
       }
-      const read = readWorkflowDefinition(value);
+      const read = readGraphWorkflow(value);
       return 'problem' in read ? [{ path, message: read.problem }] : [];
     });
 }
 
 /**
- * Every file of `puni-workflows/` is a TypeScript module whose default export is a valid
- * workflow: its shape, then a graph whose needs name tasks it has and form no cycle. Judged on
- * the working tree only, where the modules can be loaded.
+ * Every file of `puni-workflows/` is a TypeScript module whose default export is a workflow on
+ * LangGraph puni can read: its name, description and inputs, and a `build` making a `StateGraph`
+ * of nodes made by puni's task factories, as `readGraphWorkflow` judges it. Judged on the working
+ * tree only, where the modules can be loaded.
  */
 export const requireValidWorkflows: Rule = {
   id: 'workflows.valid',

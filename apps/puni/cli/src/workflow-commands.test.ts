@@ -106,23 +106,39 @@ describe('puni workflow in process, over the real composition', () => {
     writeRepositoryFile(
       root,
       'puni-workflows/hello.ts',
-      "export default { name: 'hello', description: 'Say hello.', inputs: { who: { description: 'Whom.' } }, tasks: { greet: { run: ({ inputs }) => Promise.resolve(`hello ${inputs.who}`) } } };\n",
+      [
+        "import { Annotation, END, START, StateGraph, puniChannels, runTask } from '@puni-01/puni/workflow';",
+        "const State = Annotation.Root({ ...puniChannels, greeting: Annotation<string>({ reducer: (_, next) => next, default: () => '' }) });",
+        'export default {',
+        "  name: 'hello',",
+        "  description: 'Say hello.',",
+        "  inputs: { who: { description: 'Whom.' } },",
+        '  build: () =>',
+        '    new StateGraph(State)',
+        "      .addNode(...runTask('greet', { run: (state) => Promise.resolve({ greeting: `hello ${state.puniInputs.who}` }) }))",
+        "      .addEdge(START, 'greet')",
+        "      .addEdge('greet', END),",
+        '};',
+        '',
+      ].join('\n'),
     );
 
+    const checked = await puni.run(['burokrat', 'check'], root);
     const listed = await puni.run(['workflow', 'list'], root);
     const run = await puni.run(
-      ['workflow', 'run', 'hello', '--state', '../hello.json', '--input', 'who=Ada'],
+      ['workflow', 'run', 'hello', '--state', '../hello.sqlite', '--input', 'who=Ada'],
       root,
     );
 
-    const status = await puni.run(['workflow', 'status', '--state', '../hello.json'], root);
+    const status = await puni.run(['workflow', 'status', '--state', '../hello.sqlite'], root);
     const described = await puni.run(['workflow', 'describe', 'hello'], root);
 
+    expect(`${checked.stdout}${checked.stderr}`).not.toContain('workflows.valid');
     expect(listed.stdout).toContain('hello: Say hello.\n');
     expect(listed.stdout).toContain('init-repo: ');
     expect([run.code, JSON.parse(run.stdout)]).toEqual([
       0,
-      { runId: expect.any(String) as unknown, status: 'done', outputs: { greet: 'hello Ada' } },
+      { runId: expect.any(String) as unknown, status: 'done', outputs: { greeting: 'hello Ada' } },
     ]);
     expect([status.code, JSON.parse(status.stdout)]).toMatchObject([
       0,
@@ -141,15 +157,20 @@ describe('puni workflow in process, over the real composition', () => {
     const root = makeStateRepository(scratchDirectories);
     writeRepositoryFile(
       root,
-      'puni-workflows/loop.ts',
-      "export default { name: 'loop', description: 'Loops.', inputs: {}, tasks: { a: { needs: ['b'], run: () => Promise.resolve(1) }, b: { needs: ['a'], run: () => Promise.resolve(2) } } };\n",
+      'puni-workflows/raw.ts',
+      [
+        "import { Annotation, START, StateGraph, puniChannels } from '@puni-01/puni/workflow';",
+        'const State = Annotation.Root({ ...puniChannels });',
+        "export default { name: 'raw', description: 'Raw.', inputs: {}, build: () => new StateGraph(State).addNode('raw', () => ({})).addEdge(START, 'raw') };",
+        '',
+      ].join('\n'),
     );
 
     expect(await puni.run(['workflow', 'list'], root)).toMatchObject({
       code: 2,
       stdout: '',
       stderr:
-        'error: puni-workflows/loop.ts the workflow loop has tasks that need each other in a cycle: a, b; a task may need only tasks that do not need it\n',
+        'error: puni-workflows/raw.ts workflow raw: the node raw was not made by runTask, agentTask or subgraphTask\n',
     });
   });
 });

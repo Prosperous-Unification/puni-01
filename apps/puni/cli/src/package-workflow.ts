@@ -1,19 +1,32 @@
 /**
  * What a governed repository writes its own workflows with, as `@puni-01/puni/workflow`: a
- * workflow over the `puni.*` SDK, its tasks and the steps they do, what an agent's reply is
- * judged to be, and `blockTask` to end a task's attempt as blocked.
+ * LangGraph `StateGraph` over puni's channels, its nodes made by `runTask`, `agentTask` and
+ * `subgraphTask`, what a judge makes of an agent's reply, `blockTask` to end a task's attempt as
+ * blocked, and the `puni.*` SDK its tasks call. puni serves the same values to the modules it
+ * loads, so a workflow builds on the LangGraph puni runs.
  */
-export { blockTask } from '@puni-monorepo/shared-workflow';
+export {
+  agentTask,
+  Annotation,
+  blockTask,
+  Command,
+  END,
+  puniChannels,
+  runTask,
+  Send,
+  START,
+  StateGraph,
+  subgraphTask,
+} from '@puni-monorepo/shared-workflow';
 export type {
-  AgentTask,
-  ReplyJudgement,
-  RunTask,
-  TaskContext,
+  GraphTask,
+  GraphTicket,
+  GraphWorkflow,
+  PuniState,
+  ReplyVerdict,
   TaskPerformer,
   TaskStep,
-  WorkflowDefinition,
   WorkflowInput,
-  WorkflowTask,
 } from '@puni-monorepo/shared-workflow';
 export type {
   Env,

@@ -35,7 +35,8 @@ import {
 import { assessment, findings, initRepo } from '@puni-monorepo/workflow-builtins';
 import {
   catalogGraphWorkflow,
-  catalogWorkflow,
+  workflowAuthoring,
+  workflowAuthoringSpecifier,
   type WorkflowCatalog,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
@@ -163,8 +164,35 @@ export const puniGraph = DiBag.createBuilder()
     }),
   });
 
-/** A fresh container of {@link puniGraph}; its owner closes it. */
+/** Whether this process serves `@puni-01/puni/workflow` to the modules it loads. */
+let served = false;
+
+/**
+ * Serves `@puni-01/puni/workflow` ({@link workflowAuthoringSpecifier}) to every module this process
+ * loads from then on, as puni's own authoring API: a repository's workflow module, wherever it
+ * lives and whatever it installs, builds its graph on the LangGraph this puni runs. Idempotent.
+ */
+export function serveWorkflowAuthoring(): void {
+  if (served) return;
+  served = true;
+  Bun.plugin({
+    name: 'puni-workflow-authoring',
+    setup(build) {
+      build.module(workflowAuthoringSpecifier, () => ({
+        exports: { ...workflowAuthoring },
+        loader: 'object',
+      }));
+    },
+  });
+}
+
+/**
+ * A fresh container of {@link puniGraph}; its owner closes it. From then on the modules this
+ * process loads get `@puni-01/puni/workflow` from this puni, as a repository's workflows and
+ * `burokrat check` load them.
+ */
 export function createPuniContainer() {
+  serveWorkflowAuthoring();
   return puniGraph.buildContainer();
 }
 
@@ -198,7 +226,6 @@ const catalogs = new WeakMap<PuniContainer, WorkflowCatalog>();
 function catalogOf(container: PuniContainer): WorkflowCatalog {
   let catalog = catalogs.get(container);
   if (catalog === undefined) {
-    const engine = container.resolve('workflowEngine');
     const graphEngine = container.resolve('graphWorkflowEngine');
     const puni = createPuniSdk(puniHostOf(container));
     const shipped = [
@@ -213,7 +240,7 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
           ...container
             .resolve('workflowRepositoryWorkflows')
             .load(env)
-            .map((definition) => catalogWorkflow(engine, definition, puni)),
+            .map((workflow) => catalogGraphWorkflow(graphEngine, workflow, puni)),
         ]),
     };
     catalogs.set(container, catalog);

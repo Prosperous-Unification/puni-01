@@ -6,7 +6,7 @@ import type {
   WbsPlans,
   WbsSyncReport,
   WorkflowAnswer,
-  WorkflowDefinition,
+  GraphWorkflow,
   WorkflowCatalog,
   WorkflowDescription,
   WorkflowInput,
@@ -123,12 +123,12 @@ export interface RepositoryWorkflowFiles {
    * be loaded, is refused naming it and what is wrong, as `burokrat check`'s `workflows.valid`
    * judges it.
    */
-  load(root: string): readonly WorkflowDefinition<unknown>[];
+  load(root: string): readonly GraphWorkflow<unknown>[];
 }
 
 /** The workflows the governed repository of a call's workspace declares. */
 export interface RepositoryWorkflows {
-  load(env: Env): readonly WorkflowDefinition<unknown>[];
+  load(env: Env): readonly GraphWorkflow<unknown>[];
 }
 
 /** JSON files a call reads, each as the value it holds; `role` names the file in a refusal. */

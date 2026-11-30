@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { removeScratchDirectoriesAfterAll } from '@puni-monorepo/shared-testing';
+import { formatRegistry } from '@puni-monorepo/shared-checkout';
+import { fixtureRemotes, removeScratchDirectoriesAfterAll } from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
 
 const scratchDirectories = removeScratchDirectoriesAfterAll();
@@ -17,7 +18,7 @@ describe('the @puni-01/puni package, packed and installed in a project of its ow
   const project = scratchDirectories.createDirectory('puni-package-');
   const packed = scratchDirectories.createDirectory('puni-tarball-');
 
-  test('packs, installs, runs its bin, serves the SDK and types a workflow', () => {
+  test('packs, installs, runs its bin, serves the SDK, and types and runs a repository workflow on LangGraph', () => {
     const pack = run(
       ['bun', 'pm', 'pack', '--destination', packed],
       join(checkout, 'dist/package'),
@@ -49,22 +50,53 @@ describe('the @puni-01/puni package, packed and installed in a project of its ow
       expect.arrayContaining(['init-repo', 'findings']) as unknown,
     );
 
+    mkdirSync(join(project, 'puni-workflows'));
     writeFileSync(
-      join(project, 'hello.ts'),
+      join(project, 'puni-workflows/hello.ts'),
       [
-        "import type { PuniSdk, WorkflowDefinition } from '@puni-01/puni/workflow';",
-        'const hello: WorkflowDefinition<PuniSdk> = {',
+        "import { Annotation, END, START, StateGraph, puniChannels, runTask, type GraphWorkflow, type PuniSdk } from '@puni-01/puni/workflow';",
+        'const State = Annotation.Root({',
+        '  ...puniChannels,',
+        "  summary: Annotation<string>({ reducer: (_, next) => next, default: () => '' }),",
+        '});',
+        'const hello: GraphWorkflow<PuniSdk> = {',
         "  name: 'hello',",
         "  description: 'Check the repository.',",
         '  inputs: {},',
-        '  tasks: {',
-        '    check: { run: async ({ puni, env }) => (await puni.burokrat.check({ input: {}, env })).output.summary },',
-        '  },',
+        '  build: (puni) =>',
+        '    new StateGraph(State)',
+        "      .addNode(...runTask<typeof State.State, typeof State.Update>('check', {",
+        '        run: async (_state, env) => ({ summary: (await puni.burokrat.check({ input: {}, env })).output.summary }),',
+        '      }))',
+        "      .addEdge(START, 'check')",
+        "      .addEdge('check', END),",
         '};',
         'export default hello;',
         '',
       ].join('\n'),
     );
+    writeFileSync(
+      join(project, 'puni.json'),
+      formatRegistry('system-state', fixtureRemotes, 5, new Map()),
+    );
+    expect(run(['git', 'init', '-q'], project).code).toBe(0);
+    const ran = run(
+      [
+        join(project, 'node_modules/.bin/puni'),
+        'workflow',
+        'run',
+        'hello',
+        '--state',
+        '../hello.sqlite',
+      ],
+      project,
+    );
+    expect([ran.code, ran.stderr]).toEqual([0, '']);
+    expect(JSON.parse(ran.stdout)).toMatchObject({
+      status: 'done',
+      outputs: { summary: expect.stringMatching(/^system-state, /u) as unknown },
+    });
+
     writeFileSync(
       join(project, 'tsconfig.json'),
       JSON.stringify({
@@ -77,13 +109,13 @@ describe('the @puni-01/puni package, packed and installed in a project of its ow
           skipLibCheck: true,
           types: ['bun-types'],
         },
-        files: ['hello.ts'],
+        files: ['puni-workflows/hello.ts'],
       }),
     );
     const typed = run([join(checkout, 'node_modules/.bin/tsc'), '-p', 'tsconfig.json'], project);
     expect([typed.code, typed.stdout]).toEqual([0, '']);
     writeFileSync(
-      join(project, 'hello.ts'),
+      join(project, 'puni-workflows/hello.ts'),
       "import type { PuniSdk } from '@puni-01/puni/workflow';\ndeclare const puni: PuniSdk;\nvoid puni.burokrat.nope;\n",
     );
     const mistyped = run([join(checkout, 'node_modules/.bin/tsc'), '-p', 'tsconfig.json'], project);
