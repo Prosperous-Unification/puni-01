@@ -624,13 +624,13 @@ const negatives: readonly (readonly [string, Rule, () => void, Expected, SourceR
       writeRepositoryFile(
         root,
         'puni-workflows/broken.ts',
-        "export default { name: 'broken', description: 'Broken.', inputs: {}, tasks: { a: { needs: ['b'], run: () => Promise.resolve(null) } } };\n",
+        "export default { name: 'broken', description: 'Broken.', inputs: {} };\n",
       );
     },
     {
       rule: 'workflows.valid',
       path: 'puni-workflows/broken.ts',
-      message: 'the workflow broken task a needs b, which it has no task for',
+      message: 'workflow broken has no build function',
     },
   ],
   [

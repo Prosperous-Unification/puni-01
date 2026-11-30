@@ -403,3 +403,9 @@ function isWorkflowGraph(value: unknown): value is WorkflowGraph {
     typeof value['compile'] === 'function'
   );
 }
+
+/**
+ * The specifier a repository's workflow module imports puni's authoring API by: puni serves it
+ * from its own copy, as `workflowAuthoring`, to every module it loads.
+ */
+export const workflowAuthoringSpecifier = '@puni-01/puni/workflow';

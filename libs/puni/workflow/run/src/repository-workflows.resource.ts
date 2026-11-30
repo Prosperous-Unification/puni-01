@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { FileSystem, WorkflowModules } from '@puni-monorepo/shared-ports';
-import { readWorkflowDefinition, WorkflowRefused } from '@puni-monorepo/shared-workflow';
+import { readGraphWorkflow, WorkflowRefused } from '@puni-monorepo/shared-workflow';
 import type { RepositoryWorkflowFiles } from './contract';
 
 /** Where a system-state repository declares its own workflows. */
@@ -34,8 +34,8 @@ export function createRepositoryWorkflowFiles({
         } catch (cause) {
           return refuse(name, `cannot be loaded: ${describeCause(cause)}`);
         }
-        const read = readWorkflowDefinition(value);
-        return 'problem' in read ? refuse(name, read.problem) : read.definition;
+        const read = readGraphWorkflow(value);
+        return 'problem' in read ? refuse(name, read.problem) : read.workflow;
       });
     },
   };

@@ -75,4 +75,7 @@ export {
   readGraph,
   readGraphWorkflow,
   type WorkflowGraph,
+  workflowAuthoringSpecifier,
 } from './graph-description';
+export { Annotation, Command, END, Send, START, StateGraph } from './authoring';
+export * as workflowAuthoring from './authoring';
