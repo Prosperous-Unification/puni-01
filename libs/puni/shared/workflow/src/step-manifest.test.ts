@@ -1,22 +1,54 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import type { WorkflowDefinition } from './contract';
-import { describeWorkflow } from './description';
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import type { WorkflowDescription } from './contract';
+import { describeGraphWorkflow, type GraphWorkflow, type WorkflowGraph } from './graph-description';
+import { puniChannels, runTask } from './graph-tasks';
 import { matchSteps, readStepManifest, type StepManifest } from './step-manifest';
 
-const run = () => Promise.resolve(null);
+const State = Annotation.Root({ ...puniChannels });
+type Shape = typeof State.State;
+type Update = typeof State.Update;
+
+/** A run task `id`, doing the step `code` when it has one. */
+const task = (id: string, code?: string) =>
+  runTask<Shape, Update>(id, {
+    ...(code === undefined ? {} : { step: { code, title: code } }),
+    run: () => Promise.resolve({}),
+  });
+
+/** The description of the workflow `build` makes, refused loudly when puni cannot read it. */
+function described(build: () => WorkflowGraph): WorkflowDescription {
+  const workflow: GraphWorkflow<null> = {
+    name: 'change',
+    description: 'Develop and test a change.',
+    inputs: {},
+    build,
+  };
+  const read = describeGraphWorkflow(workflow, null);
+  if ('problem' in read) throw new Error(read.problem);
+  return read.description;
+}
+
+/** Three tasks one after another, each `[id, code?]`. */
+const line = (
+  first: readonly [string, string?],
+  second: readonly [string, string?],
+  third: readonly [string, string?],
+) =>
+  described(() =>
+    new StateGraph(State)
+      .addNode(...task(...first))
+      .addNode(...task(...second))
+      .addNode(...task(...third))
+      .addEdge(START, first[0])
+      .addEdge(first[0], second[0])
+      .addEdge(second[0], third[0])
+      .addEdge(third[0], END),
+  );
 
 /** A change done as dev then qa, with plumbing between them that does no step. */
-const change: WorkflowDefinition<unknown> = {
-  name: 'change',
-  description: 'Develop and test a change.',
-  inputs: {},
-  tasks: {
-    dev: { step: { code: 'dev', title: 'Develop' }, run },
-    build: { needs: ['dev'], run },
-    qa: { needs: ['build'], step: { code: 'qa', title: 'Test' }, run },
-  },
-};
+const change = line(['dev', 'dev'], ['build'], ['qa', 'qa']);
 
 /** As the platform exports it: each type's list is its whole resolved list, in step order. */
 const manifest: StepManifest = {
@@ -32,7 +64,7 @@ const manifest: StepManifest = {
 
 describe('matching a workflow to the steps a WBS leaf resolves', () => {
   test('a type whose leaf resolves the same codes, chained in step order, matches', () => {
-    expect(matchSteps(describeWorkflow(change), manifest, 'feature')).toEqual({
+    expect(matchSteps(change, manifest, 'feature')).toEqual({
       matches: true,
       projectId: 'shop',
       projectRevision: 4,
@@ -45,26 +77,14 @@ describe('matching a workflow to the steps a WBS leaf resolves', () => {
   });
 
   test("a type's own step may come before every-type ones; the order is the type's list", () => {
-    const step = (code: string, needs: string[] = []) => ({
-      needs,
-      step: { code, title: code },
-      run,
-    });
-    const chain = (codes: string[]) => ({
-      ...change,
-      tasks: Object.fromEntries(
-        codes.map((code, at) => [code, step(code, at === 0 ? [] : [codes[at - 1] ?? ''])]),
-      ),
-    });
-
     expect(
-      matchSteps(describeWorkflow(chain(['research', 'dev', 'qa'])), manifest, 'spike'),
+      matchSteps(line(['research', 'research'], ['dev', 'dev'], ['qa', 'qa']), manifest, 'spike'),
     ).toMatchObject({
       matches: true,
       resolvedCodes: ['research', 'dev', 'qa'],
     });
     expect(
-      matchSteps(describeWorkflow(chain(['dev', 'qa', 'research'])), manifest, 'spike'),
+      matchSteps(line(['dev', 'dev'], ['qa', 'qa'], ['research', 'research']), manifest, 'spike'),
     ).toMatchObject({
       matches: false,
       isChainInStepOrder: false,
@@ -72,13 +92,13 @@ describe('matching a workflow to the steps a WBS leaf resolves', () => {
   });
 
   test('missing and unknown codes, and an untyped leaf resolving the default codes alone', () => {
-    expect(matchSteps(describeWorkflow(change), manifest, 'docs')).toMatchObject({
+    expect(matchSteps(change, manifest, 'docs')).toMatchObject({
       matches: false,
       resolvedCodes: ['dev', 'review'],
       missingCodes: ['review'],
       unknownCodes: ['qa'],
     });
-    expect(matchSteps(describeWorkflow(change), manifest)).toMatchObject({
+    expect(matchSteps(change, manifest)).toMatchObject({
       matches: false,
       resolvedCodes: ['dev'],
       unknownCodes: ['qa'],
@@ -86,30 +106,30 @@ describe('matching a workflow to the steps a WBS leaf resolves', () => {
   });
 
   test('a type the manifest does not list is refused, naming those it does', () => {
-    throws(() => matchSteps(describeWorkflow(change), manifest, 'featur'), {
+    throws(() => matchSteps(change, manifest, 'featur'), {
       message:
         'the step manifest of project shop has no work item type featur; its types: feature, docs, spike',
     });
   });
 
   test('steps that branch, or follow another order, are not the chain the platform holds', () => {
-    const branching: WorkflowDefinition<unknown> = {
-      ...change,
-      tasks: {
-        dev: { step: { code: 'dev', title: 'Develop' }, run },
-        qa: { step: { code: 'qa', title: 'Test' }, run },
-      },
-    };
-    const reversed: WorkflowDefinition<unknown> = {
-      ...change,
-      tasks: {
-        qa: { step: { code: 'qa', title: 'Test' }, run },
-        dev: { needs: ['qa'], step: { code: 'dev', title: 'Develop' }, run },
-      },
-    };
+    const branching = described(() =>
+      new StateGraph(State)
+        .addNode(...task('dev', 'dev'))
+        .addNode(...task('qa', 'qa'))
+        .addEdge(START, 'dev')
+        .addEdge(START, 'qa'),
+    );
+    const reversed = described(() =>
+      new StateGraph(State)
+        .addNode(...task('qa', 'qa'))
+        .addNode(...task('dev', 'dev'))
+        .addEdge(START, 'qa')
+        .addEdge('qa', 'dev'),
+    );
 
     for (const workflow of [branching, reversed]) {
-      expect(matchSteps(describeWorkflow(workflow), manifest, 'feature')).toMatchObject({
+      expect(matchSteps(workflow, manifest, 'feature')).toMatchObject({
         matches: false,
         missingCodes: [],
         unknownCodes: [],

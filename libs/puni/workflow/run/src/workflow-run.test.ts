@@ -1,56 +1,91 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { parse } from '@optique/core';
-import { closeAfterEach, memoryHost, runTestLeaf } from '@puni-monorepo/shared-testing';
+import {
+  closeAfterEach,
+  hostFileSystem,
+  hostRunStores,
+  memoryHost,
+  runTestLeaf,
+} from '@puni-monorepo/shared-testing';
 import { SecretNotDeclared } from '@puni-monorepo/shared-service';
 import {
-  catalogWorkflow,
+  agentTask,
+  catalogGraphWorkflow,
+  type GraphWorkflow,
+  type GraphWorkflowEngine,
+  puniChannels,
+  runTask,
   type WbsCommand,
   type WbsServer,
   type WbsStep,
-  type WorkflowDefinition,
-  type WorkflowEngine,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import { DiBag } from 'di-bag';
-import type {
-  DescribeRequest,
-  ListRequest,
-  MatchRequest,
-  NextRequest,
-  RunRequest,
-  StatusRequest,
-  SubmitRequest,
-  SyncRequest,
-} from './contract';
 import { workflowParser, workflowRunCommands } from './group';
 import { workflowRunModule } from './module';
 
 const track = closeAfterEach();
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
 
-/** A greeting, then an agent's review of it. */
-const greet: WorkflowDefinition<{ readonly greet: (name: string) => Promise<string> }> = {
+const State = Annotation.Root({
+  ...puniChannels,
+  greeting: Annotation<string>({ reducer: (_, next) => next, default: () => '' }),
+  kind: Annotation<boolean>({ reducer: (_, next) => next, default: () => false }),
+});
+type Shape = typeof State.State;
+type Update = typeof State.Update;
+interface Greeter {
+  readonly greet: (name: string) => Promise<string>;
+}
+
+/** A greeting, then an agent's review of it, as a workflow on LangGraph. */
+const greet: GraphWorkflow<Greeter> = {
   name: 'greet',
   description: 'Greet someone, then have an agent review the greeting.',
   inputs: { name: { description: 'Whom to greet.' } },
-  tasks: {
-    hello: { run: ({ puni, inputs }) => puni.greet(inputs['name'] ?? '') },
-    review: {
-      needs: ['hello'],
-      step: { code: 'review', title: 'Review the greeting' },
-      agent: {
-        instructions: 'Say whether the greeting is kind.',
-        input: ({ outputs }) => ({ greeting: outputs['hello'] }),
-        reply: {
-          schema: {
-            type: 'object',
-            properties: { kind: { type: 'boolean' } },
-            required: ['kind'],
+  build: (sdk) =>
+    new StateGraph(State)
+      .addNode(
+        ...runTask<Shape, Update>('hello', {
+          run: async (state) => ({ greeting: await sdk.greet(state.puniInputs['name'] ?? '') }),
+        }),
+      )
+      .addNode(
+        ...agentTask<Shape, Update>('review', {
+          step: { code: 'review', title: 'Review the greeting' },
+          instructions: 'Say whether the greeting is kind.',
+          input: (state) => ({ greeting: state.greeting }),
+          reply: {
+            schema: {
+              type: 'object',
+              properties: { kind: { type: 'boolean' } },
+              required: ['kind'],
+            },
+            judge: (reply) =>
+              Promise.resolve({
+                kind: 'accepted',
+                update: {
+                  kind:
+                    typeof reply === 'object' &&
+                    reply !== null &&
+                    'kind' in reply &&
+                    reply.kind === true,
+                },
+              }),
           },
-        },
-      },
-    },
-  },
+          then: END,
+        }),
+      )
+      .addEdge(START, 'hello')
+      .addEdge('hello', 'review'),
 };
 
 /** A stand-in WBS: the steps it lists, every batch it was sent, and a refusal to answer with. */
@@ -78,6 +113,10 @@ function fakeWbs(steps: readonly WbsStep[] = [{ id: 'step-7', code: 'review' }])
   };
 }
 
+/**
+ * The workflow commands over the LangGraph engine and a catalog listing `greet` `copies` times, in
+ * a real temporary directory holding `files`.
+ */
 function open(
   files: Record<string, string> = {},
   greeter = (name: string) => Promise.resolve(`hello ${name}`),
@@ -85,15 +124,18 @@ function open(
   wbs = fakeWbs(),
   token: string | null = 'secret-token',
 ) {
-  const host = memoryHost({ '/work': { directory: true }, ...files });
+  const root = mkdtempSync(join(tmpdir(), 'puni-workflow-run-'));
+  roots.push(root);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(root, name), text);
+  const host = memoryHost({});
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule, workflowRunModule])
       .withInstalledModules([checkoutModule])
-      .withServices(host.services)
+      .withServices({ ...host.services, fileSystem: hostFileSystem })
       .withServices({
+        runStores: () => hostRunStores(),
         workflowModules: () => ({ load: () => undefined }),
-        runStores: () => ({ open: () => Promise.reject(new Error('no run stores in this test')) }),
         wbsPlans: () => wbs.plans,
         serviceSecrets: () => ({
           get: (name: string) =>
@@ -104,11 +146,15 @@ function open(
         }),
       })
       .withServices({
-        workflowCatalog: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) => ({
+        workflowCatalog: ({
+          graphWorkflowEngine,
+        }: {
+          graphWorkflowEngine: GraphWorkflowEngine;
+        }) => ({
           list: () =>
             Promise.resolve(
               Array.from({ length: copies }, () =>
-                catalogWorkflow(workflowEngine, greet, { greet: greeter }),
+                catalogGraphWorkflow(graphWorkflowEngine, greet, { greet: greeter }),
               ),
             ),
         }),
@@ -119,19 +165,22 @@ function open(
     commands: workflowRunCommands,
     services: container.resolve('workflowRunServices'),
   });
-  const run = {
-    list: (request: ListRequest) => runTestLeaf(tables(), 'workflow list', request, '/work'),
-    run: (request: RunRequest) => runTestLeaf(tables(), 'workflow run', request, '/work'),
-    next: (request: NextRequest) => runTestLeaf(tables(), 'workflow next', request, '/work'),
-    submit: (request: SubmitRequest) => runTestLeaf(tables(), 'workflow submit', request, '/work'),
-    status: (request: StatusRequest) => runTestLeaf(tables(), 'workflow status', request, '/work'),
-    describe: (request: DescribeRequest) =>
-      runTestLeaf(tables(), 'workflow describe', request, '/work'),
-    sync: (request: SyncRequest) => runTestLeaf(tables(), 'workflow sync', request, '/work'),
-    match: (request: MatchRequest) => runTestLeaf(tables(), 'workflow match', request, '/work'),
-  };
-  return { run, host };
+  const leaf = <Path extends keyof typeof workflowRunCommands>(
+    path: Path,
+    request: Parameters<(typeof workflowRunCommands)[Path]['input']>[0],
+  ) => runTestLeaf(tables(), path, request, root);
+  /** The bytes of the file `name` under the root, to show a command left it as it was. */
+  const bytes = (name: string) => readFileSync(join(root, name));
+  return { leaf, bytes, root };
 }
+
+const subject = { project: 'shop', projectRevision: 4, workPackage: 'wp-1', workItem: 'wi-7' };
+const startAda = {
+  kind: 'workflow run',
+  name: 'greet',
+  state: 'run.sqlite',
+  inputs: ['name=Ada'],
+} as const;
 
 describe('workflowParser', () => {
   test.each([
@@ -226,14 +275,14 @@ describe('workflowParser', () => {
 
 describe('puni workflow', () => {
   test('list names each workflow with its description, or as JSON with its inputs', async () => {
-    const { run } = open();
+    const { leaf } = open();
 
-    expect(await run.list({ kind: 'workflow list', json: false })).toEqual({
+    expect(await leaf('workflow list', { kind: 'workflow list', json: false })).toEqual({
       code: 0,
       stdout: 'greet: Greet someone, then have an agent review the greeting.\n',
       stderr: '',
     });
-    const listed = await run.list({ kind: 'workflow list', json: true });
+    const listed = await leaf('workflow list', { kind: 'workflow list', json: true });
     expect(JSON.parse(listed.stdout)).toEqual([
       {
         name: 'greet',
@@ -244,27 +293,19 @@ describe('puni workflow', () => {
   });
 
   test('run, next and submit carry a run from start to done, printing each answer as JSON', async () => {
-    const { run } = open({
-      '/work/wrong.json': '{"nice": true}\n',
-      '/work/reply.json': '{"kind": true}\n',
-    });
+    const { leaf } = open({ 'wrong.json': '{"nice": true}\n', 'reply.json': '{"kind": true}\n' });
 
-    const started = await run.run({
-      kind: 'workflow run',
-      name: 'greet',
-      state: 'run.json',
-      inputs: ['name=Ada'],
-    });
+    const started = await leaf('workflow run', startAda);
     expect([started.code, started.stderr]).toEqual([0, '']);
     expect(JSON.parse(started.stdout)).toMatchObject({
       status: 'needs_agent',
-      tasks: [{ task: 'review', input: { greeting: 'hello Ada' } }],
+      tasks: [{ task: 'review', attempt: 1, input: { greeting: 'hello Ada' } }],
     });
-    const again = await run.next({ kind: 'workflow next', state: 'run.json' });
+    const again = await leaf('workflow next', { kind: 'workflow next', state: 'run.sqlite' });
     expect(JSON.parse(again.stdout)).toEqual(JSON.parse(started.stdout));
-    const refused = await run.submit({
+    const refused = await leaf('workflow submit', {
       kind: 'workflow submit',
-      state: 'run.json',
+      state: 'run.sqlite',
       task: 'review',
       replyFile: 'wrong.json',
     });
@@ -276,34 +317,25 @@ describe('puni workflow', () => {
         reason: "the reply does not meet its schema: data must have required property 'kind'",
       },
     });
-    const done = await run.submit({
+    const done = await leaf('workflow submit', {
       kind: 'workflow submit',
-      state: 'run.json',
+      state: 'run.sqlite',
       task: 'review',
       replyFile: 'reply.json',
     });
     expect(JSON.parse(done.stdout)).toEqual({
-      runId: expect.any(String) as string,
+      runId: expect.any(String) as unknown,
       status: 'done',
-      outputs: { hello: 'hello Ada', review: { kind: true } },
+      outputs: { greeting: 'hello Ada', kind: true },
     });
   });
 
   test('a run for a work item reports its subject, its steps and every attempt, changing nothing', async () => {
-    const { run, host } = open();
-    await run.run({
-      kind: 'workflow run',
-      name: 'greet',
-      state: 'run.json',
-      inputs: ['name=Ada'],
-      project: 'shop',
-      projectRevision: 4,
-      workPackage: 'wp-1',
-      workItem: 'wi-7',
-    });
-    const before = host.nodes.get('/work/run.json');
+    const { leaf, bytes } = open();
+    await leaf('workflow run', { ...startAda, ...subject });
+    const before = bytes('run.sqlite');
 
-    const status = await run.status({ kind: 'workflow status', state: 'run.json' });
+    const status = await leaf('workflow status', { kind: 'workflow status', state: 'run.sqlite' });
 
     expect([status.code, status.stderr]).toEqual([0, '']);
     expect(JSON.parse(status.stdout)).toMatchObject({
@@ -319,53 +351,39 @@ describe('puni workflow', () => {
         },
       ],
     });
-    expect(host.nodes.get('/work/run.json')).toBe(before);
+    expect(bytes('run.sqlite')).toEqual(before);
   });
 
   test('a subject given in part is refused with one error line and exit 2', async () => {
-    const { run } = open();
+    const { leaf, root } = open();
 
-    expect(
-      await run.run({
-        kind: 'workflow run',
-        name: 'greet',
-        state: 'run.json',
-        inputs: ['name=Ada'],
-        project: 'shop',
-      }),
-    ).toEqual({
+    expect(await leaf('workflow run', { ...startAda, project: 'shop' })).toEqual({
       code: 2,
       stdout: '',
       stderr:
         'error: --project, --project-revision, --work-package and --work-item are given together or not at all\n',
     });
+    expect(existsSync(join(root, 'run.sqlite'))).toBe(false);
   });
 
   test('sync posts the run to its WBS work item once: attempt start and end, then done', async () => {
     const wbs = fakeWbs();
-    const { run } = open({ '/work/reply.json': '{"kind": true}\n' }, undefined, 1, wbs);
-    const subject = { project: 'shop', projectRevision: 4, workPackage: 'wp-1', workItem: 'wi-7' };
-    await run.run({
-      kind: 'workflow run',
-      name: 'greet',
-      state: 'run.json',
-      inputs: ['name=Ada'],
-      ...subject,
-    });
-    await run.submit({
+    const { leaf } = open({ 'reply.json': '{"kind": true}\n' }, undefined, 1, wbs);
+    await leaf('workflow run', { ...startAda, ...subject });
+    await leaf('workflow submit', {
       kind: 'workflow submit',
-      state: 'run.json',
+      state: 'run.sqlite',
       task: 'review',
       replyFile: 'reply.json',
     });
     const sync = {
       kind: 'workflow sync',
-      state: 'run.json',
+      state: 'run.sqlite',
       mcpUrl: 'https://wbs.example/mcp',
     } as const;
 
-    const first = await run.sync(sync);
-    const again = await run.sync(sync);
+    const first = await leaf('workflow sync', sync);
+    const again = await leaf('workflow sync', sync);
 
     expect([first.code, first.stderr]).toEqual([0, '']);
     const node = { workItemId: 'wi-7', stepId: 'step-7' };
@@ -393,59 +411,53 @@ describe('puni workflow', () => {
       'a run without a subject',
       { subject: false },
       2,
-      'error: the run /work/run.json has no subject, so no WBS work item to sync to\n',
+      'the run {root}/run.sqlite has no subject, so no WBS work item to sync to',
     ],
     [
       'no WBS API key',
       { token: null },
       2,
-      'error: the call declares no WBS API key as the secret wbs; on the command line, set PUNI_WBS_API_KEY\n',
+      'the call declares no WBS API key as the secret wbs; on the command line, set PUNI_WBS_API_KEY',
     ],
     [
       'a step the work package lacks',
       { steps: [{ id: 'step-1', code: 'dev' }] },
       2,
-      'error: the work package wp-1 has no step review\n',
+      'the work package wp-1 has no step review',
     ],
     [
       'a WBS that refuses the batch',
       { refusal: '409 attempt_running' },
       1,
-      'error: the WBS refused the sync: 409 attempt_running\n',
+      'the WBS refused the sync: 409 attempt_running',
     ],
   ] as const)(
     'sync with %s prints one error line, posts and records nothing',
-    async (_name, options, code, stderr) => {
+    async (_name, options, code, message) => {
       const wbs = fakeWbs('steps' in options ? options.steps : undefined);
       if ('refusal' in options) wbs.refuse(options.refusal);
-      const { run, host } = open(
+      const { leaf, bytes, root } = open(
         {},
         undefined,
         1,
         wbs,
         'token' in options ? options.token : 'secret-token',
       );
-      const subject =
-        'subject' in options
-          ? {}
-          : { project: 'shop', projectRevision: 4, workPackage: 'wp-1', workItem: 'wi-7' };
-      await run.run({
-        kind: 'workflow run',
-        name: 'greet',
-        state: 'run.json',
-        inputs: ['name=Ada'],
-        ...subject,
-      });
-      const before = host.nodes.get('/work/run.json');
+      await leaf('workflow run', { ...startAda, ...('subject' in options ? {} : subject) });
+      const before = bytes('run.sqlite');
 
-      const synced = await run.sync({
+      const synced = await leaf('workflow sync', {
         kind: 'workflow sync',
-        state: 'run.json',
+        state: 'run.sqlite',
         mcpUrl: 'https://wbs.example/mcp',
       });
 
-      expect(synced).toEqual({ code, stdout: '', stderr });
-      expect([wbs.batches, host.nodes.get('/work/run.json')]).toEqual([[], before]);
+      expect(synced).toEqual({
+        code,
+        stdout: '',
+        stderr: `error: ${message.replace('{root}', root)}\n`,
+      });
+      expect([wbs.batches, bytes('run.sqlite')]).toEqual([[], before]);
     },
   );
 
@@ -457,13 +469,13 @@ describe('puni workflow', () => {
         default: codes,
         types: [],
       });
-    const { run } = open({
-      '/work/review.json': steps(['review']),
-      '/work/qa.json': steps(['review', 'qa']),
-      '/work/bad.json': '{"version": 2}',
+    const { leaf, root } = open({
+      'review.json': steps(['review']),
+      'qa.json': steps(['review', 'qa']),
+      'bad.json': '{"version": 2}',
     });
     const match = (stepManifest: string) =>
-      run.match({ kind: 'workflow match', name: 'greet', stepManifest });
+      leaf('workflow match', { kind: 'workflow match', name: 'greet', stepManifest });
 
     const matching = await match('review.json');
     const missing = await match('qa.json');
@@ -480,14 +492,14 @@ describe('puni workflow', () => {
     expect(malformed).toEqual({
       code: 2,
       stdout: '',
-      stderr: 'error: the step manifest /work/bad.json is not a version 1 step manifest\n',
+      stderr: `error: the step manifest ${root}/bad.json is not a version 1 step manifest\n`,
     });
   });
 
   test('describe prints a workflow as data, its steps in order', async () => {
-    const { run } = open();
+    const { leaf } = open();
 
-    const described = await run.describe({ kind: 'workflow describe', name: 'greet' });
+    const described = await leaf('workflow describe', { kind: 'workflow describe', name: 'greet' });
 
     expect([described.code, described.stderr]).toEqual([0, '']);
     expect(JSON.parse(described.stdout)).toMatchObject({
@@ -497,7 +509,7 @@ describe('puni workflow', () => {
         { id: 'review', kind: 'agent', performer: 'agent', needs: ['hello'] },
       ],
       steps: [{ code: 'review', title: 'Review the greeting', task: 'review', after: [] }],
-      digest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
+      digest: expect.stringMatching(/^[0-9a-f]{64}$/u) as unknown,
     });
   });
 
@@ -510,51 +522,48 @@ describe('puni workflow', () => {
     [{ name: 'greet', inputs: ['name=a', 'name=b'] }, 'error: --input name is given twice\n'],
     [{ name: 'greet', inputs: [] }, 'error: the workflow greet needs the input name\n'],
   ])('run %j is refused with one error line and exit 2', async (changes, stderr) => {
-    const { run } = open();
+    const { leaf } = open();
 
-    expect(await run.run({ kind: 'workflow run', state: 'run.json', ...changes })).toEqual({
-      code: 2,
-      stdout: '',
-      stderr,
-    });
+    expect(
+      await leaf('workflow run', { kind: 'workflow run', state: 'run.sqlite', ...changes }),
+    ).toEqual({ code: 2, stdout: '', stderr });
   });
 
-  test('a state or reply file that cannot be read is one error line and exit 1', async () => {
-    const { run } = open({ '/work/bad.json': 'not json' });
-    await run.run({
-      kind: 'workflow run',
-      name: 'greet',
-      state: 'run.json',
-      inputs: ['name=Ada'],
-    });
+  test('a missing run, a state file of the earlier engine and an unreadable reply are each one error line', async () => {
+    const { leaf, root } = open({ 'old.json': '{"workflow": "greet"}\n', 'bad.json': 'not json' });
+    await leaf('workflow run', startAda);
 
-    const missing = await run.next({ kind: 'workflow next', state: 'gone.json' });
-    const unreadable = await run.submit({
+    const missing = await leaf('workflow next', { kind: 'workflow next', state: 'gone.sqlite' });
+    const earlier = await leaf('workflow next', { kind: 'workflow next', state: 'old.json' });
+    const unreadable = await leaf('workflow submit', {
       kind: 'workflow submit',
-      state: 'run.json',
+      state: 'run.sqlite',
       task: 'review',
       replyFile: 'bad.json',
     });
 
-    expect(missing.code).toBe(1);
-    expect(missing.stderr).toStartWith('error: cannot read the workflow state /work/gone.json: ');
+    expect(missing).toEqual({
+      code: 2,
+      stdout: '',
+      stderr: `error: there is no run at ${root}/gone.sqlite; start one with workflow run\n`,
+    });
+    expect(earlier).toEqual({
+      code: 2,
+      stdout: '',
+      stderr: `error: ${root}/old.json is not a run store: it holds a run of puni's earlier workflow engine, which this puni does not continue; start a new run with workflow run\n`,
+    });
     expect(unreadable.code).toBe(1);
-    expect(unreadable.stderr).toStartWith('error: the reply /work/bad.json ');
+    expect(unreadable.stderr).toStartWith(`error: the reply ${root}/bad.json `);
   });
 
   test('a task that fails prints the failed answer and exits 1', async () => {
-    const { run } = open({}, () => Promise.reject(new Error('no greeting today')));
+    const { leaf } = open({}, () => Promise.reject(new Error('no greeting today')));
 
-    const failed = await run.run({
-      kind: 'workflow run',
-      name: 'greet',
-      state: 'run.json',
-      inputs: ['name=Ada'],
-    });
+    const failed = await leaf('workflow run', startAda);
 
     expect(failed.code).toBe(1);
     expect(JSON.parse(failed.stdout)).toEqual({
-      runId: expect.any(String) as string,
+      runId: expect.any(String) as unknown,
       status: 'failed',
       task: 'hello',
       attempt: 1,
@@ -563,16 +572,9 @@ describe('puni workflow', () => {
   });
 
   test('a workflow the host lists twice is refused by name', async () => {
-    const { run } = open({}, undefined, 2);
+    const { leaf } = open({}, undefined, 2);
 
-    expect(
-      await run.run({
-        kind: 'workflow run',
-        name: 'greet',
-        state: 'run.json',
-        inputs: ['name=Ada'],
-      }),
-    ).toEqual({
+    expect(await leaf('workflow run', startAda)).toEqual({
       code: 2,
       stdout: '',
       stderr: 'error: the host lists the workflow greet 2 times; each name is one workflow\n',

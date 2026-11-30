@@ -6,7 +6,7 @@ import type {
   WbsSyncMark,
   WbsSyncReport,
   WbsTarget,
-  WorkflowState,
+  RunSubject,
 } from './contract';
 import { own } from './definition';
 import { refuseWorkflow, WbsSyncFailed } from './failures';
@@ -73,7 +73,7 @@ function planAttempt(
  * the node then stated blocked; and, once the task is done, the node marked done.
  */
 export function planWbsSync(
-  state: Pick<WorkflowState, 'runId' | 'attempts' | 'outputs' | 'wbsSync'>,
+  state: Omit<SyncSource, 'subject'>,
   workItemId: string,
   steps: Readonly<Record<string, TaskStep>>,
   stepIdOf: (code: string) => string,
@@ -96,7 +96,7 @@ export function planWbsSync(
       commands.push(...planned.commands);
       mark = planned.mark;
     }
-    if (Object.hasOwn(state.outputs, task) && !mark.done) {
+    if (state.finishedTasks.includes(task) && !mark.done) {
       if (mark.blocked) commands.push({ kind: 'setStepBlocked', ...node, isBlocked: false });
       commands.push({ kind: 'setProgress', ...node, state: 'done' });
       mark = { ...mark, blocked: false, done: true };
@@ -116,10 +116,13 @@ async function fromWbs<Value>(what: string, work: () => Promise<Value>): Promise
 }
 
 /** What a sync reads of a run: its id and subject, its attempts and finished tasks, and its marks. */
-export type SyncSource = Pick<
-  WorkflowState,
-  'runId' | 'subject' | 'attempts' | 'outputs' | 'wbsSync'
->;
+export interface SyncSource {
+  readonly runId: string;
+  readonly subject?: RunSubject | undefined;
+  readonly attempts: Readonly<Record<string, readonly TaskAttempt[]>>;
+  readonly finishedTasks: readonly string[];
+  readonly wbsSync?: Readonly<Record<string, WbsSyncMark>> | undefined;
+}
 
 /**
  * Posts to `target` what the run `source` describes has done since its last sync, its step tasks

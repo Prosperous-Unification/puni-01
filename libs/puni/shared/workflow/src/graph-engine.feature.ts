@@ -376,14 +376,10 @@ export function createGraphWorkflowEngine({
             workflow,
             description.digest,
           );
-          const finished = Object.fromEntries(
-            Object.keys(steps).flatMap((task) =>
-              attemptsAt(record.attempts, task).at(-1)?.outcome === 'succeeded'
-                ? [[task, true]]
-                : [],
-            ),
+          const finishedTasks = Object.keys(steps).filter(
+            (task) => attemptsAt(record.attempts, task).at(-1)?.outcome === 'succeeded',
           );
-          const synced = await syncRun(steps, { ...record, outputs: finished }, path, target);
+          const synced = await syncRun(steps, { ...record, finishedTasks }, path, target);
           if (synced.marks !== undefined) {
             await store.records.replace(runId, { ...record, wbsSync: synced.marks }, revision);
           }

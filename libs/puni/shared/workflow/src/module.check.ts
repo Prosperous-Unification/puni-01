@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { GraphEngineRequirements, WorkflowRequirements } from './contract';
+import type { WorkflowRequirements } from './contract';
 import { workflowModule } from './module';
 
-declare const requirements: WorkflowRequirements & GraphEngineRequirements;
+declare const requirements: WorkflowRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([workflowModule])
