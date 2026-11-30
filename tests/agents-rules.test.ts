@@ -22,7 +22,7 @@ const container = DiBag.createBuilder()
   .withInstalledModules([nodeHostModule, checkoutModule, recordsModule, burokratCheckModule])
   .withServices({
     commandCatalog: () => ({ list: () => [] }),
-    programSource: () => ({ directory: root, version: 'test' }),
+    programSource: () => ({ version: 'test', agents: '', owner: 'test' }),
     projectSources: () => [],
     sourceReaders: () => [],
   })

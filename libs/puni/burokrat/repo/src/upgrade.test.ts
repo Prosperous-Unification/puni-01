@@ -20,7 +20,6 @@ import { burokratRepoModule } from './module';
 
 const track = closeAfterEach();
 
-const source = '/opt/puni';
 const latestText = '## Rules\n\n1. **Keep it.** The latest rules.\n';
 const oldText = '## Rules\n\n1. **Keep it.** The first rules.\n';
 const here = '/w/shop';
@@ -44,19 +43,21 @@ const records = '/w/demo-records';
 /**
  * A repository at `/w/shop` pinned at `pin`, its `AGENTS.md` holding `target`, upgraded by
  * latest rules of `epoch` (2 unless given) that find `findings` and whose rules text is
- * `latestText`.
+ * `latestText`, by a puni shipping the `AGENTS.md` `shipped`.
  */
 function open({
   pin = 1,
   epoch = 2,
   findings = { 'system-state': [], 'system-records': [] },
   target = agents(oldText),
+  shipped = agents(latestText),
   tree = {},
 }: {
   pin?: number;
   epoch?: number;
   findings?: Judged;
   target?: string;
+  shipped?: string;
   tree?: MemoryTree;
 } = {}) {
   const judged: { cwd: string; texts: UpgradeTexts }[] = [];
@@ -69,8 +70,6 @@ function open({
     holdsRulesOf: (section, at) => section === latestText && at === epoch,
   };
   const host = memoryHost({
-    [`${source}/puni.json`]: formatRegistry('system-state', fixtureRemotes, epoch),
-    [`${source}/AGENTS.md`]: agents(latestText),
     [`${here}/puni.json`]: registry(pin),
     [`${here}/AGENTS.md`]: target,
     [`${here}/deep`]: { directory: true },
@@ -81,7 +80,7 @@ function open({
       .withInstalledModules([checkoutModule, burokratRepoModule])
       .withServices(host.services)
       .withServices({
-        programSource: () => ({ directory: `${source}/apps/puni/cli/src`, version: '9.8.7' }),
+        programSource: () => ({ version: '9.8.7', agents: shipped, owner: 'acme' }),
         latestRules: () => latestRules,
       })
       .buildContainer(),
@@ -168,11 +167,6 @@ describe('burokrat repo upgrade', () => {
       { pin: 5 },
       'error: puni.json pins rules epoch 5, but puni 9.8.7 knows rules only up to epoch 2; upgrade puni\n',
     ],
-    [
-      'a source holding the rules of an older epoch',
-      { tree: { [`${source}/AGENTS.md`]: agents(oldText) } },
-      `error: the checkout puni runs from holds the rules of an older epoch than 2 in ${source}/AGENTS.md; run puni from a checkout that holds the rules of epoch 2\n`,
-    ],
   ] as const)(
     '%s is refused: exit 2, nothing judged or written',
     async (_name, options, stderr) => {
@@ -185,9 +179,14 @@ describe('burokrat repo upgrade', () => {
 
   test.each([
     [
-      'a source AGENTS.md without its rules',
-      { tree: { [`${source}/AGENTS.md`]: '# puni\n' } },
-      `error: ${source}/AGENTS.md has no ## Rules section to copy\n`,
+      'a shipped AGENTS.md without its rules',
+      { shipped: '# puni\n' },
+      'error: the AGENTS.md puni 9.8.7 ships has no ## Rules section to copy\n',
+    ],
+    [
+      'a shipped AGENTS.md of an older epoch',
+      { shipped: agents(oldText) },
+      'error: the AGENTS.md puni 9.8.7 ships holds the rules of an older epoch than 2; build puni from a checkout that holds the rules of epoch 2\n',
     ],
     [
       'an AGENTS.md here without its rules',

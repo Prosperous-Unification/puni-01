@@ -32,6 +32,9 @@ describe('where code may live', () => {
       'package.ts',
       'root-parser.ts',
       'sdk.ts',
+      'shipped/AGENTS.d.md.ts',
+      'shipped/AGENTS.md',
+      'shipped/puni.json',
     ]);
   });
 

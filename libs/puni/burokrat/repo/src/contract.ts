@@ -25,7 +25,7 @@ export interface CreatedRepository {
 
 /**
  * What `repo init` did: the governed pair it created, a `refused` command line, or a
- * `defective` source checkout, each with its one-line reason.
+ * `defective` shipped `AGENTS.md`, each with its one-line reason.
  */
 export type RepoInitOutcome =
   | {
@@ -53,8 +53,8 @@ export interface RepoUpgradeRequest {
 /**
  * What `repo upgrade` did: raised the pin `from` one epoch `to` the latest, found the pin
  * already `current`, found a repository of the project `failing` the latest rules (the findings
- * of each) and changed nothing, or a `refused` pin or source checkout, or a `defective`
- * repository, each with its one-line reason.
+ * of each) and changed nothing, or a `refused` pin, or a `defective` repository or shipped
+ * `AGENTS.md`, each with its one-line reason.
  */
 export type RepoUpgradeOutcome =
   | { readonly kind: 'upgraded'; readonly from: number; readonly to: number }
