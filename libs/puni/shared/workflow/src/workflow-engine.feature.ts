@@ -6,7 +6,6 @@ import type {
   AgentTask,
   AgentTicket,
   TaskContext,
-  TaskReading,
   WorkflowAnswer,
   WorkflowDefinition,
   WorkflowEngine,
@@ -16,15 +15,17 @@ import type {
   WorkflowStates,
   WorkflowTask,
 } from './contract';
-import { judgeGraph, own, prepareGraph } from './definition';
+import { judgeGraph, judgeInputs, own, prepareGraph } from './definition';
 import { describeWorkflow } from './description';
 import { isTaskBlocked, refuseWorkflow } from './failures';
+import { syncRun } from './wbs-sync';
 import {
   answerFor,
   attemptsAt,
   ended,
   judgeSubject,
   openAttempt,
+  readingOf,
   withAttempt,
 } from './run-attempts';
 
@@ -61,26 +62,6 @@ function topologyOf<Sdk>(definition: WorkflowDefinition<Sdk>) {
     refuseWorkflow(problem ?? `the workflow ${definition.name} has an invalid graph`);
   }
   return prepared.validatedTopology;
-}
-
-/** The inputs of a new run of `definition`: every one it requires, and none it does not know. */
-function judgeInputs<Sdk>(
-  definition: WorkflowDefinition<Sdk>,
-  inputs: Readonly<Record<string, string>>,
-): void {
-  const known = Object.keys(definition.inputs);
-  const unknown = Object.keys(inputs).filter((name) => !known.includes(name));
-  if (unknown.length > 0) {
-    refuseWorkflow(
-      `the workflow ${definition.name} has no input ${unknown.join(', ')}; its inputs: ${known.join(', ') || 'none'}`,
-    );
-  }
-  const missing = known.filter(
-    (name) => own(definition.inputs, name)?.optional !== true && own(inputs, name) === undefined,
-  );
-  if (missing.length > 0) {
-    refuseWorkflow(`the workflow ${definition.name} needs the input ${missing.join(', ')}`);
-  }
 }
 
 /** The workspace root of `env`, refused unless absolute, so no path resolves against the process. */
@@ -315,17 +296,16 @@ export function createWorkflowEngine({
     return state;
   }
 
-  /** What task `id` of the run `state` holds reads as, as {@link TaskReading} says. */
-  function readingOf(state: WorkflowState, id: string, ready: readonly string[]): TaskReading {
-    if (Object.hasOwn(state.outputs, id)) return 'done';
-    const last = attemptsAt(state, id).at(-1);
-    if (last !== undefined && last.outcome === undefined) return 'in_progress';
-    if (last?.outcome === 'blocked') return 'blocked';
-    if (last?.outcome === 'failed') return 'failed';
-    return ready.includes(id) ? 'ready' : 'waiting';
-  }
-
   return {
+    async syncToWbs(definition, env, statePath, target) {
+      const path = resolve(workspaceOf(env), statePath);
+      return workflowStates.locked(path, async () => {
+        const state = readRun(definition, path);
+        const synced = await syncRun(definition, state, path, target);
+        if (synced.state !== state) workflowStates.write(path, synced.state);
+        return synced.report;
+      });
+    },
     workflowOf: (env, statePath) =>
       workflowStates.read(resolve(workspaceOf(env), statePath)).workflow,
     report(definition, env, statePath): WorkflowRunReport {

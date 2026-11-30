@@ -359,6 +359,7 @@ describe('listCommands', () => {
       { path: 'puni workflow run', brief: 'Start a run of a workflow.' },
       { path: 'puni workflow next', brief: 'Continue a run as far as it can go.' },
       { path: 'puni workflow submit', brief: 'Give an agent task of a run its reply.' },
+      { path: 'puni workflow sync', brief: 'Post what a run has done to its WBS work item.' },
       {
         path: 'puni workflow status',
         brief: "Report a run's tasks and attempts, changing nothing.",

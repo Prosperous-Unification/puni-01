@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { parse } from '@optique/core';
 import { closeAfterEach, memoryHost, runTestLeaf } from '@puni-monorepo/shared-testing';
+import { SecretNotDeclared } from '@puni-monorepo/shared-service';
 import {
   catalogWorkflow,
+  type WbsCommand,
+  type WbsServer,
+  type WbsStep,
   type WorkflowDefinition,
   type WorkflowEngine,
   workflowModule,
@@ -17,6 +21,7 @@ import type {
   RunRequest,
   StatusRequest,
   SubmitRequest,
+  SyncRequest,
 } from './contract';
 import { workflowParser, workflowRunCommands } from './group';
 import { workflowRunModule } from './module';
@@ -48,10 +53,37 @@ const greet: WorkflowDefinition<{ readonly greet: (name: string) => Promise<stri
   },
 };
 
+/** A stand-in WBS: the steps it lists, every batch it was sent, and a refusal to answer with. */
+function fakeWbs(steps: readonly WbsStep[] = [{ id: 'step-7', code: 'review' }]) {
+  const batches: { server: WbsServer; workPackageId: string; commands: readonly WbsCommand[] }[] =
+    [];
+  let refusal: string | undefined;
+  return {
+    batches,
+    refuse: (reason: string) => {
+      refusal = reason;
+    },
+    plans: {
+      readSteps: () => Promise.resolve(steps),
+      applyCommands: (
+        server: WbsServer,
+        workPackageId: string,
+        commands: readonly WbsCommand[],
+      ) => {
+        if (refusal !== undefined) return Promise.reject(new Error(refusal));
+        batches.push({ server, workPackageId, commands });
+        return Promise.resolve();
+      },
+    },
+  };
+}
+
 function open(
   files: Record<string, string> = {},
   greeter = (name: string) => Promise.resolve(`hello ${name}`),
   copies = 1,
+  wbs = fakeWbs(),
+  token: string | null = 'secret-token',
 ) {
   const host = memoryHost({ '/work': { directory: true }, ...files });
   const container = track(
@@ -59,7 +91,17 @@ function open(
       .withInstalledModules([workflowModule, workflowRunModule])
       .withInstalledModules([checkoutModule])
       .withServices(host.services)
-      .withServices({ workflowModules: () => ({ load: () => undefined }) })
+      .withServices({
+        workflowModules: () => ({ load: () => undefined }),
+        wbsPlans: () => wbs.plans,
+        serviceSecrets: () => ({
+          get: (name: string) =>
+            token === null
+              ? Promise.reject(new SecretNotDeclared({ details: { name } }))
+              : Promise.resolve(token),
+          release: () => Promise.resolve(),
+        }),
+      })
       .withServices({
         workflowCatalog: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) => ({
           list: () =>
@@ -84,6 +126,7 @@ function open(
     status: (request: StatusRequest) => runTestLeaf(tables(), 'workflow status', request, '/work'),
     describe: (request: DescribeRequest) =>
       runTestLeaf(tables(), 'workflow describe', request, '/work'),
+    sync: (request: SyncRequest) => runTestLeaf(tables(), 'workflow sync', request, '/work'),
     match: (request: MatchRequest) => runTestLeaf(tables(), 'workflow match', request, '/work'),
   };
   return { run, host };
@@ -103,11 +146,12 @@ describe('workflowParser', () => {
         inputs: ['name=Ada', 'note=x=y'],
         project: undefined,
         projectRevision: undefined,
+        workPackage: undefined,
         workItem: undefined,
       },
     ],
     [
-      'run greet --state run.json --project shop --project-revision 4 --work-item wi-7',
+      'run greet --state run.json --project shop --project-revision 4 --work-package wp-1 --work-item wi-7',
       {
         kind: 'workflow run',
         name: 'greet',
@@ -115,6 +159,7 @@ describe('workflowParser', () => {
         inputs: [],
         project: 'shop',
         projectRevision: 4,
+        workPackage: 'wp-1',
         workItem: 'wi-7',
       },
     ],
@@ -142,6 +187,10 @@ describe('workflowParser', () => {
     ['status --state run.json', { kind: 'workflow status', state: 'run.json' }],
     ['describe greet', { kind: 'workflow describe', name: 'greet' }],
     [
+      'sync --state run.json --wbs-mcp-url https://wbs.example/mcp',
+      { kind: 'workflow sync', state: 'run.json', mcpUrl: 'https://wbs.example/mcp' },
+    ],
+    [
       'match greet --step-manifest steps.json --work-item-type feature',
       {
         kind: 'workflow match',
@@ -167,6 +216,7 @@ describe('workflowParser', () => {
     'status',
     'describe',
     'match greet',
+    'sync --state run.json',
     'stray',
   ])('%s is refused', (line) => {
     expect(parse(workflowParser, line.split(' ')).success).toBe(false);
@@ -247,6 +297,7 @@ describe('puni workflow', () => {
       inputs: ['name=Ada'],
       project: 'shop',
       projectRevision: 4,
+      workPackage: 'wp-1',
       workItem: 'wi-7',
     });
     const before = host.nodes.get('/work/run.json');
@@ -256,7 +307,7 @@ describe('puni workflow', () => {
     expect([status.code, status.stderr]).toEqual([0, '']);
     expect(JSON.parse(status.stdout)).toMatchObject({
       workflow: 'greet',
-      subject: { projectId: 'shop', projectRevision: 4, workItemId: 'wi-7' },
+      subject: { projectId: 'shop', projectRevision: 4, workPackageId: 'wp-1', workItemId: 'wi-7' },
       tasks: [
         { task: 'hello', reading: 'done', attempts: [{ number: 1, outcome: 'succeeded' }] },
         {
@@ -285,9 +336,117 @@ describe('puni workflow', () => {
       code: 2,
       stdout: '',
       stderr:
-        'error: --project, --project-revision and --work-item are given together or not at all\n',
+        'error: --project, --project-revision, --work-package and --work-item are given together or not at all\n',
     });
   });
+
+  test('sync posts the run to its WBS work item once: attempt start and end, then done', async () => {
+    const wbs = fakeWbs();
+    const { run } = open({ '/work/reply.json': '{"kind": true}\n' }, undefined, 1, wbs);
+    const subject = { project: 'shop', projectRevision: 4, workPackage: 'wp-1', workItem: 'wi-7' };
+    await run.run({
+      kind: 'workflow run',
+      name: 'greet',
+      state: 'run.json',
+      inputs: ['name=Ada'],
+      ...subject,
+    });
+    await run.submit({
+      kind: 'workflow submit',
+      state: 'run.json',
+      task: 'review',
+      replyFile: 'reply.json',
+    });
+    const sync = {
+      kind: 'workflow sync',
+      state: 'run.json',
+      mcpUrl: 'https://wbs.example/mcp',
+    } as const;
+
+    const first = await run.sync(sync);
+    const again = await run.sync(sync);
+
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    const node = { workItemId: 'wi-7', stepId: 'step-7' };
+    expect(wbs.batches).toEqual([
+      {
+        server: { mcpUrl: 'https://wbs.example/mcp', apiKey: 'secret-token' },
+        workPackageId: 'wp-1',
+        commands: [
+          {
+            kind: 'startAttempt',
+            ...node,
+            at: expect.any(Number) as number,
+            reference: expect.stringMatching(/^puni run .+ task review attempt 1$/u) as string,
+          },
+          { kind: 'endAttempt', ...node, outcome: 'succeeded', at: expect.any(Number) as number },
+          { kind: 'setProgress', ...node, state: 'done' },
+        ],
+      },
+    ]);
+    expect(JSON.parse(again.stdout)).toMatchObject({ workPackageId: 'wp-1', commands: [] });
+  });
+
+  test.each([
+    [
+      'a run without a subject',
+      { subject: false },
+      2,
+      'error: the run /work/run.json has no subject, so no WBS work item to sync to\n',
+    ],
+    [
+      'no WBS API key',
+      { token: null },
+      2,
+      'error: the call declares no WBS API key as the secret wbs; on the command line, set PUNI_WBS_API_KEY\n',
+    ],
+    [
+      'a step the work package lacks',
+      { steps: [{ id: 'step-1', code: 'dev' }] },
+      2,
+      'error: the work package wp-1 has no step review\n',
+    ],
+    [
+      'a WBS that refuses the batch',
+      { refusal: '409 attempt_running' },
+      1,
+      'error: the WBS refused the sync: 409 attempt_running\n',
+    ],
+  ] as const)(
+    'sync with %s prints one error line, posts and records nothing',
+    async (_name, options, code, stderr) => {
+      const wbs = fakeWbs('steps' in options ? options.steps : undefined);
+      if ('refusal' in options) wbs.refuse(options.refusal);
+      const { run, host } = open(
+        {},
+        undefined,
+        1,
+        wbs,
+        'token' in options ? options.token : 'secret-token',
+      );
+      const subject =
+        'subject' in options
+          ? {}
+          : { project: 'shop', projectRevision: 4, workPackage: 'wp-1', workItem: 'wi-7' };
+      await run.run({
+        kind: 'workflow run',
+        name: 'greet',
+        state: 'run.json',
+        inputs: ['name=Ada'],
+        ...subject,
+      });
+      const before = host.nodes.get('/work/run.json');
+
+      const synced = await run.sync({
+        kind: 'workflow sync',
+        state: 'run.json',
+        mcpUrl: 'https://wbs.example/mcp',
+      });
+
+      expect(synced).toEqual({ code, stdout: '', stderr });
+      expect([wbs.batches, host.nodes.get('/work/run.json')]).toEqual([[], before]);
+    },
+  );
 
   test('match prints how the steps match a step manifest, exit 1 when they do not', async () => {
     const steps = (codes: string[]) =>

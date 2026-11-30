@@ -13,8 +13,8 @@ checkout. `puni workflow list` names the workflows and `puni workflow list --jso
 
 Keep the run's state file outside the checkout, in a private temporary directory, for the whole
 run. Start with `puni workflow run NAME --state STATE --input NAME=VALUE`, one `--input` per input
-the workflow lists; add `--project ID --project-revision N --work-item ID` when the user names the
-WBS work item the run is for. Every step prints the run's answer as JSON, with its `runId`.
+the workflow lists; add `--project ID --project-revision N --work-package ID --work-item ID` when
+the user names the WBS work item the run is for. Every step prints the run's answer as JSON, with its `runId`.
 
 - **`done`.** Report the outputs the user asked for. The run is over.
 - **`needs_agent`.** Each ticket in `tasks` names a `task`, its `attempt`, its `performer`, its
@@ -31,6 +31,8 @@ WBS work item the run is for. Every step prints the run's answer as JSON, with i
 - **`blocked`.** A task waits on someone outside the run; `reason` says on what. Report it to
   the user, and once they say it is cleared, run `puni workflow next --state STATE`.
 
+For a run with a work item, run `puni workflow sync --state STATE --wbs-mcp-url URL` after each
+step, with the user's WBS API key in `PUNI_WBS_API_KEY`; it posts what the WBS does not have yet.
 `puni workflow status --state STATE` reports each task and its attempts without changing the
 run; `puni workflow next --state STATE` resumes it in a new session, running any task that is
 ready. Exit 1 marks a refused reply or a failed or blocked task; exit 2 a refused command line or

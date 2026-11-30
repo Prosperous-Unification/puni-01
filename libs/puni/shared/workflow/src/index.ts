@@ -15,6 +15,13 @@ export type {
   TaskReading,
   TaskReport,
   TaskStep,
+  WbsCommand,
+  WbsPlans,
+  WbsServer,
+  WbsStep,
+  WbsSyncMark,
+  WbsSyncReport,
+  WbsTarget,
   WorkflowAnswer,
   WorkflowCatalog,
   WorkflowDefinition,
@@ -34,5 +41,12 @@ export { catalogWorkflow } from './catalog';
 export { isStepCode, judgeGraph, readWorkflowDefinition } from './definition';
 export { describeWorkflow } from './description';
 export { matchSteps, readStepManifest, type StepManifest, type StepMatch } from './step-manifest';
-export { blockTask, TaskBlocked, WorkflowRefused, WorkflowStateFailed } from './failures';
+export {
+  blockTask,
+  TaskBlocked,
+  WbsSyncFailed,
+  WorkflowRefused,
+  WorkflowStateFailed,
+} from './failures';
+export { planWbsSync } from './wbs-sync';
 export { workflowModule } from './module';

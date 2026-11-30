@@ -7,13 +7,14 @@ import { matchParser, workflowMatchCommand } from './match.command';
 import { nextParser, workflowNextCommand } from './next.command';
 import { runParser, workflowRunCommand } from './run.command';
 import { statusParser, workflowStatusCommand } from './status.command';
+import { syncParser, workflowSyncCommand } from './sync.command';
 import { submitParser, workflowSubmitCommand } from './submit.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: [] };
 
 /**
  * The `workflow` group, parsed after its name: `list`, `describe`, `match`, `run`, `next`,
- * `submit` and `status`. A bare
+ * `submit`, `sync` and `status`. A bare
  * `workflow` yields a request to print the group's help.
  */
 export const workflowParser = map(
@@ -23,6 +24,9 @@ export const workflowParser = map(
       command('run', runParser, { brief: message`Start a run of a workflow.` }),
       command('next', nextParser, { brief: message`Continue a run as far as it can go.` }),
       command('submit', submitParser, { brief: message`Give an agent task of a run its reply.` }),
+      command('sync', syncParser, {
+        brief: message`Post what a run has done to its WBS work item.`,
+      }),
       command('status', statusParser, {
         brief: message`Report a run's tasks and attempts, changing nothing.`,
       }),
@@ -43,6 +47,7 @@ export const workflowRunCommands: WorkflowRunCommands = {
   'workflow run': workflowRunCommand,
   'workflow next': workflowNextCommand,
   'workflow submit': workflowSubmitCommand,
+  'workflow sync': workflowSyncCommand,
   'workflow status': workflowStatusCommand,
   'workflow describe': workflowDescribeCommand,
   'workflow match': workflowMatchCommand,

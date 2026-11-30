@@ -40,6 +40,7 @@ const exportedKeys = [
   'serviceSecrets',
   'sourceReaders',
   'typescriptSourceReaders',
+  'wbsPlans',
   'workflowCatalog',
   'workflowEngine',
   'workflowModules',

@@ -1,0 +1,164 @@
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type {
+  TaskAttempt,
+  TaskStep,
+  WbsCommand,
+  WbsSyncMark,
+  WbsSyncReport,
+  WbsTarget,
+  WorkflowDefinition,
+  WorkflowState,
+} from './contract';
+import { own } from './definition';
+import { refuseWorkflow, WbsSyncFailed } from './failures';
+
+/** An attempt outcome as the platform's attempt outcome reads it. */
+const platformOutcomes = {
+  succeeded: 'succeeded',
+  continued: 'succeeded',
+  failed: 'failed',
+  blocked: 'cancelled',
+} as const;
+
+/** `instant`, an ISO 8601 string the run recorded, as epoch milliseconds. */
+function epochOf(instant: string): number {
+  return Date.parse(instant);
+}
+
+/** The commands one attempt of task `task` adds after `mark`, and the mark after them. */
+function planAttempt(
+  node: { readonly workItemId: string; readonly stepId: string },
+  label: string,
+  attempt: TaskAttempt,
+  mark: WbsSyncMark,
+): { readonly commands: WbsCommand[]; readonly mark: WbsSyncMark } {
+  const commands: WbsCommand[] = [];
+  let next = mark;
+  if (attempt.number > next.started) {
+    if (next.blocked) commands.push({ kind: 'setStepBlocked', ...node, isBlocked: false });
+    commands.push({
+      kind: 'startAttempt',
+      ...node,
+      at: epochOf(attempt.startedAt),
+      reference: `${label} attempt ${String(attempt.number)}`,
+    });
+    next = { ...next, started: attempt.number, blocked: false };
+  }
+  if (
+    attempt.outcome !== undefined &&
+    attempt.endedAt !== undefined &&
+    attempt.number > next.ended
+  ) {
+    commands.push({
+      kind: 'endAttempt',
+      ...node,
+      outcome: platformOutcomes[attempt.outcome],
+      at: epochOf(attempt.endedAt),
+      ...(attempt.reason === undefined ? {} : { note: attempt.reason }),
+    });
+    next = { ...next, ended: attempt.number };
+    if (attempt.outcome === 'blocked') {
+      commands.push({ kind: 'setStepBlocked', ...node, isBlocked: true });
+      next = { ...next, blocked: true };
+    }
+  }
+  return { commands, mark: next };
+}
+
+/**
+ * The plan commands that bring the step nodes of the run `state` holds up to date in the WBS,
+ * and what the run will then have posted, by task. Only tasks that do a step take part, each on
+ * the node of its subject's work item and the step id `stepIdOf` gives its code. For each attempt
+ * not yet posted: its start, clearing a blockage posted before it; its end, if it ended, its
+ * outcome read as the platform's (`continued` as `succeeded`, `blocked` as `cancelled`), with
+ * the node then stated blocked; and, once the task is done, the node marked done.
+ */
+export function planWbsSync(
+  state: WorkflowState,
+  workItemId: string,
+  steps: Readonly<Record<string, TaskStep>>,
+  stepIdOf: (code: string) => string,
+): { readonly commands: readonly WbsCommand[]; readonly marks: Record<string, WbsSyncMark> } {
+  const commands: WbsCommand[] = [];
+  const marks: [string, WbsSyncMark][] = [];
+  for (const [task, step] of Object.entries(steps)) {
+    const node = { workItemId, stepId: stepIdOf(step.code) };
+    const label = `puni run ${state.runId} task ${task}`;
+    let mark: WbsSyncMark = (state.wbsSync === undefined
+      ? undefined
+      : own(state.wbsSync, task)) ?? {
+      started: 0,
+      ended: 0,
+      blocked: false,
+      done: false,
+    };
+    for (const attempt of own(state.attempts, task) ?? []) {
+      const planned = planAttempt(node, label, attempt, mark);
+      commands.push(...planned.commands);
+      mark = planned.mark;
+    }
+    if (Object.hasOwn(state.outputs, task) && !mark.done) {
+      if (mark.blocked) commands.push({ kind: 'setStepBlocked', ...node, isBlocked: false });
+      commands.push({ kind: 'setProgress', ...node, state: 'done' });
+      mark = { ...mark, blocked: false, done: true };
+    }
+    marks.push([task, mark]);
+  }
+  return { commands, marks: Object.fromEntries(marks) };
+}
+
+/** What `work` answers, a failure of the WBS thrown as {@link WbsSyncFailed} naming `what`. */
+async function fromWbs<Value>(what: string, work: () => Promise<Value>): Promise<Value> {
+  try {
+    return await work();
+  } catch (cause) {
+    throw new WbsSyncFailed({ details: { reason: `${what}: ${describeCause(cause)}` }, cause });
+  }
+}
+
+/**
+ * Posts to `target` what the run `state` holds has done since its last sync, as
+ * {@link planWbsSync} plans it, and answers what it posted with the state to record: `state`
+ * itself when nothing was posted. A run without a subject, or a step code its work package lacks,
+ * is refused naming the run at `path`; a WBS failure is {@link WbsSyncFailed}.
+ */
+export async function syncRun<Sdk>(
+  definition: WorkflowDefinition<Sdk>,
+  state: WorkflowState,
+  path: string,
+  target: WbsTarget,
+): Promise<{ readonly state: WorkflowState; readonly report: WbsSyncReport }> {
+  const { subject } = state;
+  if (subject === undefined) {
+    return refuseWorkflow(`the run ${path} has no subject, so no WBS work item to sync to`);
+  }
+  const steps = Object.fromEntries(
+    Object.entries(definition.tasks).flatMap(([id, task]) =>
+      task.step === undefined ? [] : [[id, task.step] as const],
+    ),
+  );
+  const known = await fromWbs('cannot read the steps of the work package', () =>
+    target.readSteps(subject.workPackageId),
+  );
+  const ids = new Map(
+    known.flatMap((step) => (step.code === null ? [] : [[step.code, step.id] as const])),
+  );
+  const missing = Object.values(steps).filter((step) => !ids.has(step.code));
+  if (missing.length > 0) {
+    refuseWorkflow(
+      `the work package ${subject.workPackageId} has no step ${missing.map((step) => step.code).join(', ')}`,
+    );
+  }
+  const plan = planWbsSync(state, subject.workItemId, steps, (code) => ids.get(code) ?? code);
+  const report = {
+    runId: state.runId,
+    workPackageId: subject.workPackageId,
+    workItemId: subject.workItemId,
+    commands: plan.commands,
+  };
+  if (plan.commands.length === 0) return { state, report };
+  await fromWbs('the WBS refused the sync', () =>
+    target.applyCommands(subject.workPackageId, plan.commands),
+  );
+  return { state: { ...state, wbsSync: { ...state.wbsSync, ...plan.marks } }, report };
+}

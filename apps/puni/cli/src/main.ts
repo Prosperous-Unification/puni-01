@@ -84,13 +84,17 @@ export type CliEnv = Omit<Env, 'workspace'>;
 /**
  * The env of a command line on this machine. The host and the actor are named `local` unless
  * `PUNI_HOST_ID` or `PUNI_ACTOR` names them, so nothing a call records carries this machine's
- * hostname or its user's name; it declares no secrets.
+ * hostname or its user's name. It declares one secret, by reference only: the WBS API key `wbs`, as
+ * the variable `PUNI_WBS_API_KEY`, when that variable is set.
  */
 export function localCliEnv(): CliEnv {
   return {
     host: { id: process.env['PUNI_HOST_ID'] ?? 'local', platform: process.platform, labels: {} },
     actor: { kind: 'person', id: process.env['PUNI_ACTOR'] ?? 'local' },
-    secrets: {},
+    secrets:
+      process.env['PUNI_WBS_API_KEY'] === undefined
+        ? {}
+        : { wbs: { provider: 'env', path: 'PUNI_WBS_API_KEY' } },
   };
 }
 

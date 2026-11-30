@@ -3,6 +3,7 @@ import {
   materializeMultiEntryDagInputFromRecordCatalog,
 } from 'configurable-tree-traversal';
 import type { WorkflowDefinition } from './contract';
+import { refuseWorkflow } from './failures';
 
 /** The value `record` holds under `key` itself, never one it inherits, such as `constructor`. */
 export function own<Value>(
@@ -153,4 +154,24 @@ export function readWorkflowDefinition(
   if (!isWorkflowShaped(value)) return { problem: judgeShape(value) ?? 'is not a workflow' };
   const graph = judgeGraph(value);
   return graph === undefined ? { definition: value } : { problem: graph };
+}
+
+/** The inputs of a new run of `definition`: every one it requires, and none it does not know. */
+export function judgeInputs<Sdk>(
+  definition: WorkflowDefinition<Sdk>,
+  inputs: Readonly<Record<string, string>>,
+): void {
+  const known = Object.keys(definition.inputs);
+  const unknown = Object.keys(inputs).filter((name) => !known.includes(name));
+  if (unknown.length > 0) {
+    refuseWorkflow(
+      `the workflow ${definition.name} has no input ${unknown.join(', ')}; its inputs: ${known.join(', ') || 'none'}`,
+    );
+  }
+  const missing = known.filter(
+    (name) => own(definition.inputs, name)?.optional !== true && own(inputs, name) === undefined,
+  );
+  if (missing.length > 0) {
+    refuseWorkflow(`the workflow ${definition.name} needs the input ${missing.join(', ')}`);
+  }
 }
