@@ -359,6 +359,18 @@ describe('listCommands', () => {
       { path: 'puni workflow run', brief: 'Start a run of a workflow.' },
       { path: 'puni workflow next', brief: 'Continue a run as far as it can go.' },
       { path: 'puni workflow submit', brief: 'Give an agent task of a run its reply.' },
+      {
+        path: 'puni workflow status',
+        brief: "Report a run's tasks and attempts, changing nothing.",
+      },
+      {
+        path: 'puni workflow describe',
+        brief: 'Describe a workflow as data: its tasks and WBS steps.',
+      },
+      {
+        path: 'puni workflow match',
+        brief: "Match a workflow's steps to a WBS step manifest.",
+      },
     ]);
   });
 });

@@ -1,0 +1,37 @@
+import { parseJson } from '@puni-monorepo/shared-checkout';
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type { FileSystem } from '@puni-monorepo/shared-ports';
+import type { JsonFiles } from './contract';
+import { JsonFileUnreadable } from './failures';
+
+/** What the JSON files a call reads need of the host. */
+export interface JsonFilesRequirements {
+  readonly fileSystem: FileSystem;
+}
+
+/**
+ * The JSON files a call reads, such as a reply or a step manifest, on the host's file system; one
+ * that cannot be read or parsed is {@link JsonFileUnreadable}, naming the file by its role.
+ */
+export function createJsonFiles({ fileSystem }: JsonFilesRequirements): JsonFiles {
+  return {
+    read(path, role) {
+      let text: string;
+      try {
+        text = fileSystem.readText(path);
+      } catch (cause) {
+        throw new JsonFileUnreadable({
+          details: { reason: `cannot read ${role} ${path}: ${describeCause(cause)}` },
+          cause,
+        });
+      }
+      const parsed = parseJson(text);
+      if ('problem' in parsed) {
+        throw new JsonFileUnreadable({
+          details: { reason: `${role} ${path} ${parsed.problem}` },
+        });
+      }
+      return parsed.value;
+    },
+  };
+}

@@ -20,3 +20,25 @@ export const WorkflowStateFailed = defineException({
 export function refuseWorkflow(reason: string): never {
   throw new WorkflowRefused({ details: { reason } });
 }
+
+/**
+ * A task that cannot go on until someone outside its run acts, such as a check with findings for
+ * a person to fix: its attempt ends `blocked`, not `failed`, and the next step tries it again.
+ */
+export const TaskBlocked = defineException({
+  tag: 'puni/shared-workflow/TaskBlocked',
+  message: ({ reason }: { readonly reason: string }) => reason,
+});
+
+/**
+ * Whether `cause` is {@link TaskBlocked}, by its tag, so one thrown by a repository workflow's own
+ * copy of puni's package is known too.
+ */
+export function isTaskBlocked(cause: unknown): boolean {
+  return cause instanceof Error && '_tag' in cause && cause._tag === TaskBlocked.tag;
+}
+
+/** Ends the task's attempt as blocked, saying by what: throws {@link TaskBlocked} with `reason`. */
+export function blockTask(reason: string): never {
+  throw new TaskBlocked({ details: { reason } });
+}

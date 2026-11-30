@@ -1,5 +1,5 @@
 import type { ServiceCall } from '@puni-monorepo/shared-service';
-import type { WorkflowDefinition } from '@puni-monorepo/shared-workflow';
+import { blockTask, type WorkflowDefinition } from '@puni-monorepo/shared-workflow';
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
 type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
@@ -35,7 +35,7 @@ export interface InitRepoSdk {
 /**
  * `init-repo`: creates a governed repository pair in the workspace, installs the PUNI skills in
  * it, and checks it. Run it from the empty directory the system-state repository goes in, with
- * a state file outside it, such as `--state ../init.json`. A check with findings fails its task,
+ * a state file outside it, such as `--state ../init.json`. A check with findings blocks its task,
  * naming the summary; fix what it names and run `next` to check again.
  */
 export const initRepo: WorkflowDefinition<InitRepoSdk> = {
@@ -67,8 +67,8 @@ export const initRepo: WorkflowDefinition<InitRepoSdk> = {
       run: async ({ puni, env }) => {
         const { output } = await puni.burokrat.check({ input: {}, env });
         if (output.findings.length > 0) {
-          throw new Error(
-            `the check failed: ${output.summary}, ${String(output.findings.length)} findings`,
+          blockTask(
+            `the check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
           );
         }
         return { summary: output.summary };

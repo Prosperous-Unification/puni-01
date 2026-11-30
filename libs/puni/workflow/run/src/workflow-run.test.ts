@@ -9,7 +9,15 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import { DiBag } from 'di-bag';
-import type { ListRequest, NextRequest, RunRequest, SubmitRequest } from './contract';
+import type {
+  DescribeRequest,
+  ListRequest,
+  MatchRequest,
+  NextRequest,
+  RunRequest,
+  StatusRequest,
+  SubmitRequest,
+} from './contract';
 import { workflowParser, workflowRunCommands } from './group';
 import { workflowRunModule } from './module';
 
@@ -24,6 +32,7 @@ const greet: WorkflowDefinition<{ readonly greet: (name: string) => Promise<stri
     hello: { run: ({ puni, inputs }) => puni.greet(inputs['name'] ?? '') },
     review: {
       needs: ['hello'],
+      step: { code: 'review', title: 'Review the greeting' },
       agent: {
         instructions: 'Say whether the greeting is kind.',
         input: ({ outputs }) => ({ greeting: outputs['hello'] }),
@@ -72,6 +81,10 @@ function open(
     run: (request: RunRequest) => runTestLeaf(tables(), 'workflow run', request, '/work'),
     next: (request: NextRequest) => runTestLeaf(tables(), 'workflow next', request, '/work'),
     submit: (request: SubmitRequest) => runTestLeaf(tables(), 'workflow submit', request, '/work'),
+    status: (request: StatusRequest) => runTestLeaf(tables(), 'workflow status', request, '/work'),
+    describe: (request: DescribeRequest) =>
+      runTestLeaf(tables(), 'workflow describe', request, '/work'),
+    match: (request: MatchRequest) => runTestLeaf(tables(), 'workflow match', request, '/work'),
   };
   return { run, host };
 }
@@ -83,12 +96,59 @@ describe('workflowParser', () => {
     ['list --json', { kind: 'workflow list', json: true }],
     [
       'run greet --state run.json --input name=Ada --input note=x=y',
-      { kind: 'workflow run', name: 'greet', state: 'run.json', inputs: ['name=Ada', 'note=x=y'] },
+      {
+        kind: 'workflow run',
+        name: 'greet',
+        state: 'run.json',
+        inputs: ['name=Ada', 'note=x=y'],
+        project: undefined,
+        projectRevision: undefined,
+        workItem: undefined,
+      },
+    ],
+    [
+      'run greet --state run.json --project shop --project-revision 4 --work-item wi-7',
+      {
+        kind: 'workflow run',
+        name: 'greet',
+        state: 'run.json',
+        inputs: [],
+        project: 'shop',
+        projectRevision: 4,
+        workItem: 'wi-7',
+      },
     ],
     ['next --state run.json', { kind: 'workflow next', state: 'run.json' }],
     [
       'submit --state run.json --task review --result reply.json',
-      { kind: 'workflow submit', state: 'run.json', task: 'review', replyFile: 'reply.json' },
+      {
+        kind: 'workflow submit',
+        state: 'run.json',
+        task: 'review',
+        attempt: undefined,
+        replyFile: 'reply.json',
+      },
+    ],
+    [
+      'submit --state run.json --task review --attempt 2 --result reply.json',
+      {
+        kind: 'workflow submit',
+        state: 'run.json',
+        task: 'review',
+        attempt: 2,
+        replyFile: 'reply.json',
+      },
+    ],
+    ['status --state run.json', { kind: 'workflow status', state: 'run.json' }],
+    ['describe greet', { kind: 'workflow describe', name: 'greet' }],
+    [
+      'match greet --step-manifest steps.json --work-item-type feature',
+      {
+        kind: 'workflow match',
+        name: 'greet',
+        stepManifest: 'steps.json',
+        workItemType: 'feature',
+      },
     ],
   ] as const)('%j parses', (line, value) => {
     expect(parse(workflowParser, line === '' ? [] : line.split(' '))).toEqual({
@@ -97,12 +157,20 @@ describe('workflowParser', () => {
     });
   });
 
-  test.each(['run', 'run greet', 'next', 'submit --state s --task t', 'stray'])(
-    '%s is refused',
-    (line) => {
-      expect(parse(workflowParser, line.split(' ')).success).toBe(false);
-    },
-  );
+  test.each([
+    'run',
+    'run greet',
+    'run greet --state s --project-revision -1',
+    'next',
+    'submit --state s --task t',
+    'submit --state s --task t --attempt 0 --result r',
+    'status',
+    'describe',
+    'match greet',
+    'stray',
+  ])('%s is refused', (line) => {
+    expect(parse(workflowParser, line.split(' ')).success).toBe(false);
+  });
 });
 
 describe('puni workflow', () => {
@@ -164,8 +232,112 @@ describe('puni workflow', () => {
       replyFile: 'reply.json',
     });
     expect(JSON.parse(done.stdout)).toEqual({
+      runId: expect.any(String) as string,
       status: 'done',
       outputs: { hello: 'hello Ada', review: { kind: true } },
+    });
+  });
+
+  test('a run for a work item reports its subject, its steps and every attempt, changing nothing', async () => {
+    const { run, host } = open();
+    await run.run({
+      kind: 'workflow run',
+      name: 'greet',
+      state: 'run.json',
+      inputs: ['name=Ada'],
+      project: 'shop',
+      projectRevision: 4,
+      workItem: 'wi-7',
+    });
+    const before = host.nodes.get('/work/run.json');
+
+    const status = await run.status({ kind: 'workflow status', state: 'run.json' });
+
+    expect([status.code, status.stderr]).toEqual([0, '']);
+    expect(JSON.parse(status.stdout)).toMatchObject({
+      workflow: 'greet',
+      subject: { projectId: 'shop', projectRevision: 4, workItemId: 'wi-7' },
+      tasks: [
+        { task: 'hello', reading: 'done', attempts: [{ number: 1, outcome: 'succeeded' }] },
+        {
+          task: 'review',
+          step: { code: 'review', title: 'Review the greeting' },
+          reading: 'in_progress',
+          attempts: [{ number: 1 }],
+        },
+      ],
+    });
+    expect(host.nodes.get('/work/run.json')).toBe(before);
+  });
+
+  test('a subject given in part is refused with one error line and exit 2', async () => {
+    const { run } = open();
+
+    expect(
+      await run.run({
+        kind: 'workflow run',
+        name: 'greet',
+        state: 'run.json',
+        inputs: ['name=Ada'],
+        project: 'shop',
+      }),
+    ).toEqual({
+      code: 2,
+      stdout: '',
+      stderr:
+        'error: --project, --project-revision and --work-item are given together or not at all\n',
+    });
+  });
+
+  test('match prints how the steps match a step manifest, exit 1 when they do not', async () => {
+    const steps = (codes: string[]) =>
+      JSON.stringify({
+        version: 1,
+        project: { id: 'shop', revision: 4 },
+        default: codes,
+        types: [],
+      });
+    const { run } = open({
+      '/work/review.json': steps(['review']),
+      '/work/qa.json': steps(['review', 'qa']),
+      '/work/bad.json': '{"version": 2}',
+    });
+    const match = (stepManifest: string) =>
+      run.match({ kind: 'workflow match', name: 'greet', stepManifest });
+
+    const matching = await match('review.json');
+    const missing = await match('qa.json');
+    const malformed = await match('bad.json');
+
+    expect([matching.code, JSON.parse(matching.stdout)]).toMatchObject([
+      0,
+      { matches: true, resolvedCodes: ['review'] },
+    ]);
+    expect([missing.code, JSON.parse(missing.stdout)]).toMatchObject([
+      1,
+      { matches: false, missingCodes: ['qa'] },
+    ]);
+    expect(malformed).toEqual({
+      code: 2,
+      stdout: '',
+      stderr: 'error: the step manifest /work/bad.json is not a version 1 step manifest\n',
+    });
+  });
+
+  test('describe prints a workflow as data, its steps in order', async () => {
+    const { run } = open();
+
+    const described = await run.describe({ kind: 'workflow describe', name: 'greet' });
+
+    expect([described.code, described.stderr]).toEqual([0, '']);
+    expect(JSON.parse(described.stdout)).toMatchObject({
+      name: 'greet',
+      tasks: [
+        { id: 'hello', kind: 'run', needs: [] },
+        { id: 'review', kind: 'agent', performer: 'agent', needs: ['hello'] },
+      ],
+      steps: [{ code: 'review', title: 'Review the greeting', task: 'review', after: [] }],
+      digest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
     });
   });
 
@@ -222,6 +394,7 @@ describe('puni workflow', () => {
 
     expect(failed.code).toBe(1);
     expect(JSON.parse(failed.stdout)).toEqual({
+      runId: expect.any(String) as string,
       status: 'failed',
       task: 'hello',
       attempt: 1,

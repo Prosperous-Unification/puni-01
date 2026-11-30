@@ -1,5 +1,5 @@
 import { CallRefused, type ServiceCall } from '@puni-monorepo/shared-service';
-import type { WorkflowDefinition } from '@puni-monorepo/shared-workflow';
+import { blockTask, type WorkflowDefinition } from '@puni-monorepo/shared-workflow';
 import reviewStep from './findings-review.md' with { type: 'text' };
 
 /** The review step's instructions as an agent reads them: the file without its front matter. */
@@ -57,7 +57,7 @@ const recordInputs = {
  * makes of the run's inputs, its journal at `journal`; then the `review` agent task is handed
  * each discovery, compare and score task in turn, its replies submitted to the review, a refused
  * one naming why; then it files the scored findings in the records repository and checks that
- * repository.
+ * repository, a check with findings blocking the run until they are fixed.
  */
 function reviewWorkflow(options: {
   readonly name: string;
@@ -129,8 +129,8 @@ function reviewWorkflow(options: {
         run: async ({ puni, env }) => {
           const { output } = await puni.burokrat.check({ input: { repo: 'system-records' }, env });
           if (output.findings.length > 0) {
-            throw new Error(
-              `the records check failed: ${output.summary}, ${String(output.findings.length)} findings`,
+            blockTask(
+              `the records check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
             );
           }
           return { summary: output.summary };

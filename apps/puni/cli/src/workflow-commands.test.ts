@@ -57,6 +57,7 @@ describe('puni workflow in process, over the real composition', () => {
 
     expect([run.code, run.stderr]).toEqual([0, '']);
     expect(JSON.parse(run.stdout)).toEqual({
+      runId: expect.any(String) as unknown,
       status: 'done',
       outputs: {
         init: {
@@ -94,8 +95,10 @@ describe('puni workflow in process, over the real composition', () => {
     );
 
     expect(run.code).toBe(1);
-    expect(JSON.parse(run.stdout)).toMatchObject({ status: 'failed', task: 'check', attempt: 1 });
-    expect((JSON.parse(run.stdout) as { reason: string }).reason).toStartWith('the check failed: ');
+    expect(JSON.parse(run.stdout)).toMatchObject({ status: 'blocked', task: 'check', attempt: 1 });
+    expect((JSON.parse(run.stdout) as { reason: string }).reason).toStartWith(
+      'the check found findings: ',
+    );
   });
 
   test('a repository declares its own workflows in puni-workflows, listed and run beside those puni ships', async () => {
@@ -112,11 +115,25 @@ describe('puni workflow in process, over the real composition', () => {
       root,
     );
 
+    const status = await puni.run(['workflow', 'status', '--state', '../hello.json'], root);
+    const described = await puni.run(['workflow', 'describe', 'hello'], root);
+
     expect(listed.stdout).toContain('hello: Say hello.\n');
     expect(listed.stdout).toContain('init-repo: ');
     expect([run.code, JSON.parse(run.stdout)]).toEqual([
       0,
-      { status: 'done', outputs: { greet: 'hello Ada' } },
+      { runId: expect.any(String) as unknown, status: 'done', outputs: { greet: 'hello Ada' } },
+    ]);
+    expect([status.code, JSON.parse(status.stdout)]).toMatchObject([
+      0,
+      {
+        runId: (JSON.parse(run.stdout) as { runId: string }).runId,
+        tasks: [{ task: 'greet', reading: 'done', attempts: [{ outcome: 'succeeded' }] }],
+      },
+    ]);
+    expect([described.code, JSON.parse(described.stdout)]).toMatchObject([
+      0,
+      { name: 'hello', tasks: [{ id: 'greet', kind: 'run' }], steps: [] },
     ]);
   });
 

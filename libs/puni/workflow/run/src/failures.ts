@@ -1,7 +1,7 @@
 import { defineException } from 'application-exception';
 
-/** A reply file that cannot be read, or that does not hold JSON. */
-export const ReplyFileUnreadable = defineException({
-  tag: 'puni/workflow-run/ReplyFileUnreadable',
+/** A JSON file a call reads, such as a reply, that cannot be read or does not hold JSON. */
+export const JsonFileUnreadable = defineException({
+  tag: 'puni/workflow-run/JsonFileUnreadable',
   message: ({ reason }: { readonly reason: string }) => reason,
 });

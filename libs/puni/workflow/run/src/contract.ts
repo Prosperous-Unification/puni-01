@@ -1,11 +1,15 @@
 import type { Commands } from '@puni-monorepo/shared-command';
 import type { Env, Services } from '@puni-monorepo/shared-service';
 import type {
+  RunSubject,
+  StepMatch,
   WorkflowAnswer,
   WorkflowDefinition,
   WorkflowCatalog,
+  WorkflowDescription,
   WorkflowEngine,
   WorkflowInput,
+  WorkflowRunReport,
 } from '@puni-monorepo/shared-workflow';
 
 /** A parsed `workflow list` request; `json` prints the workflows as JSON. */
@@ -14,12 +18,18 @@ export interface ListRequest {
   readonly json: boolean;
 }
 
-/** A parsed `workflow run` request: the workflow, its state file, and its inputs as `NAME=VALUE`. */
+/**
+ * A parsed `workflow run` request: the workflow, its state file, its inputs as `NAME=VALUE`, and
+ * the project, its revision and the work item of its subject, given all together or not at all.
+ */
 export interface RunRequest {
   readonly kind: 'workflow run';
   readonly name: string;
   readonly state: string;
   readonly inputs: readonly string[];
+  readonly project?: string | undefined;
+  readonly projectRevision?: number | undefined;
+  readonly workItem?: string | undefined;
 }
 
 /** A parsed `workflow next` request: the state file of the run to continue. */
@@ -28,12 +38,39 @@ export interface NextRequest {
   readonly state: string;
 }
 
-/** A parsed `workflow submit` request: the run, the agent task, and the file holding the reply. */
+/**
+ * A parsed `workflow submit` request: the run, the agent task, the attempt the reply answers when
+ * given, and the file holding the reply.
+ */
 export interface SubmitRequest {
   readonly kind: 'workflow submit';
   readonly state: string;
   readonly task: string;
+  readonly attempt?: number | undefined;
   readonly replyFile: string;
+}
+
+/** A parsed `workflow status` request: the state file of the run to report. */
+export interface StatusRequest {
+  readonly kind: 'workflow status';
+  readonly state: string;
+}
+
+/**
+ * A parsed `workflow match` request: the workflow, the step manifest file the platform
+ * exported, and the work item type whose leaves it matches, an untyped leaf when not given.
+ */
+export interface MatchRequest {
+  readonly kind: 'workflow match';
+  readonly name: string;
+  readonly stepManifest: string;
+  readonly workItemType?: string | undefined;
+}
+
+/** A parsed `workflow describe` request: the workflow to describe as data. */
+export interface DescribeRequest {
+  readonly kind: 'workflow describe';
+  readonly name: string;
 }
 
 /** A workflow as `workflow list` shows it. */
@@ -45,16 +82,23 @@ export interface ListedWorkflow {
 
 /** A `workflow list` call's input, which holds nothing. */
 export type ListInput = Readonly<Record<string, never>>;
-/** A `workflow run` call's input: the workflow, its state file, and its inputs by name. */
+/** A `workflow run` call's input: the workflow, its state file, its inputs by name, and its subject. */
 export interface RunInput {
   readonly name: string;
   readonly state: string;
   readonly inputs: Readonly<Record<string, string>>;
+  readonly subject?: RunSubject | undefined;
 }
 /** A `workflow next` call's input. */
 export type NextInput = Omit<NextRequest, 'kind'>;
 /** A `workflow submit` call's input. */
 export type SubmitInput = Omit<SubmitRequest, 'kind'>;
+/** A `workflow status` call's input. */
+export type StatusInput = Omit<StatusRequest, 'kind'>;
+/** A `workflow describe` call's input. */
+export type DescribeInput = Omit<DescribeRequest, 'kind'>;
+/** A `workflow match` call's input. */
+export type MatchInput = Omit<MatchRequest, 'kind'>;
 
 /** The workflows a system-state repository declares, read from its checkout. */
 export interface RepositoryWorkflowFiles {
@@ -72,9 +116,9 @@ export interface RepositoryWorkflows {
   load(env: Env): readonly WorkflowDefinition<unknown>[];
 }
 
-/** A reply file, read as the JSON value it holds. */
-export interface ReplyFiles {
-  read(path: string): unknown;
+/** JSON files a call reads, each as the value it holds; `role` names the file in a refusal. */
+export interface JsonFiles {
+  read(path: string, role: string): unknown;
 }
 
 /** The leaves of the workflow group, by command path. */
@@ -99,6 +143,21 @@ export interface WorkflowRunLeaves {
     readonly input: SubmitInput;
     readonly output: WorkflowAnswer;
   };
+  readonly 'workflow status': {
+    readonly request: StatusRequest;
+    readonly input: StatusInput;
+    readonly output: WorkflowRunReport;
+  };
+  readonly 'workflow describe': {
+    readonly request: DescribeRequest;
+    readonly input: DescribeInput;
+    readonly output: WorkflowDescription;
+  };
+  readonly 'workflow match': {
+    readonly request: MatchRequest;
+    readonly input: MatchInput;
+    readonly output: StepMatch;
+  };
 }
 
 /** The commands of the workflow group, as the command line runs them. */
@@ -106,7 +165,7 @@ export type WorkflowRunCommands = Commands<WorkflowRunLeaves>;
 
 /**
  * What the workflow module needs: the workflows of this host bound to its SDK and the engine that
- * reads which workflow a state file runs; the reply files resource needs the host's file system.
+ * reads which workflow a state file runs; the JSON files resource needs the host's file system.
  */
 export interface WorkflowRunRequirements {
   readonly workflowCatalog: WorkflowCatalog;

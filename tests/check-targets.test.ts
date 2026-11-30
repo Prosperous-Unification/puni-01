@@ -444,7 +444,7 @@ describe('the fast lint step', () => {
       cache: true,
       executor: 'nx:run-commands',
       inputs: ['{workspaceRoot}/**/*'],
-      options: { command: 'bunx eslint .' },
+      options: { command: 'NODE_OPTIONS=--max-old-space-size=8192 bunx eslint .' },
     });
   });
 
