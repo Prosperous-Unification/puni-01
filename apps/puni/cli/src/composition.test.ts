@@ -35,6 +35,7 @@ const exportedKeys = [
   'recordFiling',
   'recordsCatalog',
   'reviewTemplates',
+  'runStores',
   'secretProviders',
   'serviceEnv',
   'serviceSecrets',

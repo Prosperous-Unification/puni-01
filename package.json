@@ -25,6 +25,10 @@
     "fix": "bun fmt"
   },
   "dependencies": {
+    "@langchain/core": "1.5.1",
+    "@langchain/langgraph": "1.7.5",
+    "@langchain/langgraph-checkpoint": "1.2.3",
+    "@langchain/langgraph-checkpoint-postgres": "1.1.4",
     "@modelcontextprotocol/sdk": "1.31.0",
     "@optique/core": "1.4.0",
     "@optique/run": "1.4.0",
