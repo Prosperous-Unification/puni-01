@@ -18,4 +18,4 @@ export {
   removeScratchPath,
   type ScratchDirectoryOwner,
 } from './scratch-directories';
-export { hostRunStores } from './run-stores';
+export { hostFileSystem, hostRunStores } from './run-stores';

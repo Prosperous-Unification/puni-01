@@ -273,7 +273,7 @@ test('a supplied run cap or working tree setting must have its declared type', a
 });
 
 test('the findings workflow runs the same review through puni workflow, to a filed record', async () => {
-  const run = join(dirname(root), 'findings-run.json');
+  const run = join(dirname(root), 'findings-run.sqlite');
   const reply = async (value: unknown) => {
     const answered = await puni.run(
       [
@@ -356,14 +356,14 @@ test('the findings workflow runs the same review through puni workflow, to a fil
   expect(done.answer).toMatchObject({
     status: 'done',
     outputs: {
-      file: { path: expect.stringMatching(/^bur\/findings\//u) as unknown },
-      check: { summary: expect.stringMatching(/^system-records, /u) as unknown },
+      filed: { path: expect.stringMatching(/^bur\/findings\//u) as unknown },
+      checkSummary: expect.stringMatching(/^system-records, /u) as unknown,
     },
   });
 });
 
 test('the assessment workflow assesses against the bundled code-quality@1 and files a record naming it', async () => {
-  const run = join(dirname(root), 'assessment-run.json');
+  const run = join(dirname(root), 'assessment-run.sqlite');
   const reply = (value: unknown) =>
     puni.run(
       [
@@ -411,8 +411,8 @@ test('the assessment workflow assesses against the bundled code-quality@1 and fi
   const done = await reply({ kind: 'discover', run: 2, candidates: [] });
 
   expect([done.code, done.stderr]).toEqual([0, '']);
-  const { outputs } = JSON.parse(done.stdout) as { outputs: { file: { path: string } } };
-  const record = readFileSync(join(records, outputs.file.path), 'utf8');
+  const { outputs } = JSON.parse(done.stdout) as { outputs: { filed: { path: string } } };
+  const record = readFileSync(join(records, outputs.filed.path), 'utf8');
   expect(record).toContain('code-quality');
   expect(record).toMatch(/version: ['"]?1/u);
 });

@@ -1,5 +1,11 @@
 import type { ServiceCall } from '@puni-monorepo/shared-service';
-import { blockTask, type WorkflowDefinition } from '@puni-monorepo/shared-workflow';
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import {
+  blockTask,
+  type GraphWorkflow,
+  puniChannels,
+  runTask,
+} from '@puni-monorepo/shared-workflow';
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
 type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
@@ -32,47 +38,69 @@ export interface InitRepoSdk {
   };
 }
 
+/** A channel holding the last value written to it, `undefined` until then. */
+const latest = <Value>() =>
+  Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
+
+/** `init-repo`'s state: puni's channels, the repositories it made, the skills it installed and the check's summary. */
+const InitRepoState = Annotation.Root({
+  ...puniChannels,
+  repositories: latest<{ readonly state: string; readonly records: string }>(),
+  installedSkills: latest<readonly string[]>(),
+  checkSummary: latest<string>(),
+});
+type Shape = typeof InitRepoState.State;
+type Update = typeof InitRepoState.Update;
+
 /**
  * `init-repo`: creates a governed repository pair in the workspace, installs the PUNI skills in
  * it, and checks it. Run it from the empty directory the system-state repository goes in, with
- * a state file outside it, such as `--state ../init.json`. A check with findings blocks its task,
- * naming the summary; fix what it names and run `next` to check again.
+ * a state file outside it, such as `--state ../init.sqlite`. A check with findings blocks its
+ * task, naming the summary; fix what it names and run `next` to check again.
  */
-export const initRepo: WorkflowDefinition<InitRepoSdk> = {
+export const initRepo: GraphWorkflow<InitRepoSdk> = {
   name: 'init-repo',
   description: 'Create a governed repository pair here, install the PUNI skills, and check it.',
   inputs: {
     name: { description: "The system's name: its repository, and beside it NAME-records." },
     owner: { description: "The GitHub owner of both (default: puni's own).", optional: true },
   },
-  tasks: {
-    init: {
-      run: async ({ puni, inputs, env }) => {
-        const { output } = await puni.burokrat.repo.init({
-          input: { name: inputs['name'] ?? '', owner: inputs['owner'] },
-          env,
-        });
-        return { state: output.state.url, records: output.records.url };
-      },
-    },
-    skills: {
-      needs: ['init'],
-      run: async ({ puni, env }) => {
-        const { output } = await puni.burokrat.skills.install({ input: {}, env });
-        return { installed: output.created };
-      },
-    },
-    check: {
-      needs: ['skills'],
-      run: async ({ puni, env }) => {
-        const { output } = await puni.burokrat.check({ input: {}, env });
-        if (output.findings.length > 0) {
-          blockTask(
-            `the check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
-          );
-        }
-        return { summary: output.summary };
-      },
-    },
-  },
+  build: (puni) =>
+    new StateGraph(InitRepoState)
+      .addNode(
+        ...runTask<Shape, Update>('init', {
+          run: async (state, env) => {
+            const { output } = await puni.burokrat.repo.init({
+              input: { name: state.puniInputs['name'] ?? '', owner: state.puniInputs['owner'] },
+              env,
+            });
+            return { repositories: { state: output.state.url, records: output.records.url } };
+          },
+        }),
+      )
+      .addNode(
+        ...runTask<Shape, Update>('skills', {
+          run: async (_state, env) => {
+            const { output } = await puni.burokrat.skills.install({ input: {}, env });
+            return { installedSkills: output.created };
+          },
+        }),
+      )
+      .addNode(
+        ...runTask<Shape, Update>('check', {
+          run: async (_state, env) => {
+            const { output } = await puni.burokrat.check({ input: {}, env });
+            if (output.findings.length > 0) {
+              blockTask(
+                `the check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
+              );
+            }
+            return { checkSummary: output.summary };
+          },
+        }),
+      )
+      .addEdge(START, 'init')
+      .addEdge('init', 'skills')
+      .addEdge('skills', 'check')
+      .addEdge('check', END),
 };

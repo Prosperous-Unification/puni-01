@@ -46,7 +46,7 @@ describe('puni workflow in process, over the real composition', () => {
         'run',
         'init-repo',
         '--state',
-        '../init.json',
+        '../init.sqlite',
         '--input',
         'name=shop',
         '--input',
@@ -60,18 +60,18 @@ describe('puni workflow in process, over the real composition', () => {
       runId: expect.any(String) as unknown,
       status: 'done',
       outputs: {
-        init: {
+        repositories: {
           state: 'https://github.com/acme/shop',
           records: 'https://github.com/acme/shop-records',
         },
-        skills: {
-          installed: expect.arrayContaining(['.claude/skills/puni-findings/SKILL.md']) as unknown,
-        },
-        check: { summary: expect.stringMatching(/^system-state, \d+ rules$/u) as unknown },
+        installedSkills: expect.arrayContaining([
+          '.claude/skills/puni-findings/SKILL.md',
+        ]) as unknown,
+        checkSummary: expect.stringMatching(/^system-state, \d+ rules$/u) as unknown,
       },
     });
     expect(existsSync(join(parent, 'shop-records', 'AGENTS.md'))).toBe(true);
-    expect(existsSync(join(parent, 'init.json'))).toBe(true);
+    expect(existsSync(join(parent, 'init.sqlite'))).toBe(true);
   });
 
   test('init-repo answers failed, naming the summary, when the check finds something', async () => {
@@ -85,7 +85,7 @@ describe('puni workflow in process, over the real composition', () => {
         'run',
         'init-repo',
         '--state',
-        '../init.json',
+        '../init.sqlite',
         '--input',
         'name=shop',
         '--input',

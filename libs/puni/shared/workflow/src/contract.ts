@@ -8,6 +8,7 @@ import type {
 import type { GraphWorkflow } from './graph-description';
 
 export type {
+  FileSystem,
   RunStores,
   WbsCommand,
   WbsPlans,

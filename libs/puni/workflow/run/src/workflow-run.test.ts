@@ -104,8 +104,6 @@ function open(
         }),
       })
       .withServices({
-        workflowRunLocator: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) =>
-          workflowEngine,
         workflowCatalog: ({ workflowEngine }: { workflowEngine: WorkflowEngine }) => ({
           list: () =>
             Promise.resolve(
