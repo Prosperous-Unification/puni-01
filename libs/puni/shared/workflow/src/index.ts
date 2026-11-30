@@ -3,6 +3,7 @@ export type {
   AgentTicket,
   AttemptOutcome,
   CatalogedWorkflow,
+  DescribedRoute,
   DescribedStep,
   DescribedTask,
   ReplyJudgement,
@@ -64,3 +65,10 @@ export {
   subgraphTask,
   type TaskTurn,
 } from './graph-tasks';
+export {
+  describeGraphWorkflow,
+  type GraphWorkflow,
+  readGraph,
+  readGraphWorkflow,
+  type WorkflowGraph,
+} from './graph-description';

@@ -1,0 +1,189 @@
+import { describe, expect, test } from 'bun:test';
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import type { DescribedRoute } from './contract';
+import { describeGraphWorkflow, type GraphWorkflow, readGraphWorkflow } from './graph-description';
+import { agentTask, puniChannels, type ReplyVerdict, runTask } from './graph-tasks';
+import { matchSteps } from './step-manifest';
+
+const State = Annotation.Root({
+  ...puniChannels,
+  log: Annotation<string[]>({ reducer: (left, right) => [...left, ...right], default: () => [] }),
+});
+type Shape = typeof State.State;
+type Update = typeof State.Update;
+const accept = (): Promise<ReplyVerdict<Update>> =>
+  Promise.resolve({ kind: 'accepted', update: {} });
+const run = (id: string, code?: string) =>
+  runTask<Shape, Update>(id, {
+    ...(code === undefined ? {} : { step: { code, title: code } }),
+    run: () => Promise.resolve({}),
+  });
+const ask = (id: string, then: string, code?: string, instructions = 'Test it.') =>
+  agentTask<Shape, Update>(id, {
+    ...(code === undefined ? {} : { step: { code, title: code } }),
+    instructions,
+    input: () => null,
+    reply: { schema: { type: 'object' }, judge: accept },
+    then,
+  });
+
+/** dev → build (plumbing) → qa (handed out, routes itself to ship) → ship. */
+function change(instructions = 'Test it.'): GraphWorkflow<null> {
+  return {
+    name: 'change',
+    description: 'Develop, build, test and ship a change.',
+    inputs: {},
+    build: () =>
+      new StateGraph(State)
+        .addNode(...run('dev', 'dev'))
+        .addNode(...run('build'))
+        .addNode(...ask('qa', 'ship', 'qa', instructions))
+        .addNode(...run('ship', 'ship'))
+        .addEdge(START, 'dev')
+        .addEdge('dev', 'build')
+        .addEdge('build', 'qa')
+        .addEdge('ship', END),
+  };
+}
+
+const described = (workflow: GraphWorkflow<null>) => {
+  const read = describeGraphWorkflow(workflow, null);
+  if ('problem' in read) throw new Error(read.problem);
+  return read.description;
+};
+
+describe('a workflow on LangGraph described as data', () => {
+  test('lists tasks in the order a run reaches them, with steps, needs and routes', () => {
+    const description = described(change());
+
+    expect(description.tasks.map(({ id, kind, needs }) => [id, kind, needs])).toEqual([
+      ['dev', 'run', []],
+      ['build', 'run', ['dev']],
+      ['qa', 'agent', ['build']],
+      ['ship', 'run', ['qa']],
+    ]);
+    expect(description.steps).toEqual([
+      { code: 'dev', title: 'dev', task: 'dev', after: [] },
+      { code: 'qa', title: 'qa', task: 'qa', after: ['dev'] },
+      { code: 'ship', title: 'ship', task: 'ship', after: ['qa'] },
+    ]);
+    expect(description.routes).toEqual(
+      expect.arrayContaining([
+        { from: 'build', to: 'qa', conditional: false },
+        { from: 'qa', to: 'qa', conditional: true },
+        { from: 'qa', to: 'ship', conditional: true },
+      ]) as DescribedRoute[],
+    );
+  });
+
+  test('has a digest that changes with an instruction', () => {
+    expect(described(change()).digest).toMatch(/^[0-9a-f]{64}$/u);
+    expect(described(change()).digest).toBe(described(change()).digest);
+    expect(described(change('Look.')).digest).not.toBe(described(change()).digest);
+  });
+
+  test('matches a step manifest that chains its steps in order', () => {
+    const manifest = {
+      version: 1,
+      project: { id: 'p', revision: 1 },
+      default: ['dev', 'qa', 'ship'],
+      types: [],
+    } as const;
+
+    expect(matchSteps(described(change()), manifest)).toMatchObject({
+      matches: true,
+      isChainInStepOrder: true,
+    });
+  });
+
+  test('a step reached both directly and through another step comes after the nearest only', () => {
+    const workflow: GraphWorkflow<null> = {
+      name: 'shortcut',
+      description: 'Ship needs dev and qa.',
+      inputs: {},
+      build: () =>
+        new StateGraph(State)
+          .addNode(...run('dev', 'dev'))
+          .addNode(...run('qa', 'qa'))
+          .addNode(...run('ship', 'ship'))
+          .addEdge(START, 'dev')
+          .addEdge('dev', 'qa')
+          .addEdge(['dev', 'qa'], 'ship')
+          .addEdge('ship', END),
+    };
+
+    expect(described(workflow).steps.map(({ code, after }) => [code, after])).toEqual([
+      ['dev', []],
+      ['qa', ['dev']],
+      ['ship', ['qa']],
+    ]);
+  });
+});
+
+describe('a workflow on LangGraph that puni cannot read is refused', () => {
+  const refusal = (build: (sdk: unknown) => unknown) => {
+    const read = readGraphWorkflow({ name: 'odd', description: 'Odd.', inputs: {}, build });
+    return 'problem' in read ? read.problem : 'read';
+  };
+
+  test('a node no puni factory made', () => {
+    expect(
+      refusal(() => new StateGraph(State).addNode('raw', () => ({})).addEdge(START, 'raw')),
+    ).toBe('workflow odd: the node raw was not made by runTask, agentTask or subgraphTask');
+  });
+
+  test('a conditional branch that declares no targets', () => {
+    expect(
+      refusal(() =>
+        new StateGraph(State)
+          .addNode(...run('a'))
+          .addNode(...run('b'))
+          .addEdge(START, 'a')
+          .addConditionalEdges('a', () => 'b'),
+      ),
+    ).toBe(
+      'workflow odd: the branch condition out of a declares no targets; give addConditionalEdges the nodes it may go to',
+    );
+  });
+
+  test('a static edge out of a handed-out task', () => {
+    expect(
+      refusal(() =>
+        new StateGraph(State)
+          .addNode(...ask('qa', 'ship'))
+          .addNode(...run('ship'))
+          .addNode(...run('other'))
+          .addEdge(START, 'qa')
+          .addEdge('qa', 'other'),
+      ),
+    ).toBe(
+      'workflow odd: the handed-out task qa has an edge or branch to other; it routes itself, so name other in its then',
+    );
+  });
+
+  test('a build that uses the SDK, a build that is no graph, and a shape that is no workflow', () => {
+    expect(
+      refusal((sdk: unknown) => {
+        Reflect.get(sdk as object, 'call');
+        return new StateGraph(State);
+      }),
+    ).toBe(
+      'workflow odd cannot be built: the workflow used the SDK (call) while its graph was built',
+    );
+    expect(refusal(() => ({}))).toBe(
+      'workflow odd cannot be built: workflow odd built no StateGraph',
+    );
+    expect(readGraphWorkflow({ name: 'Odd' })).toEqual({
+      problem: 'has no name of lower-case words joined by hyphens',
+    });
+    expect(readGraphWorkflow({ name: 'odd', description: 'x', inputs: {} })).toEqual({
+      problem: 'workflow odd has no build function',
+    });
+  });
+
+  test('a well-made module is read as a workflow', () => {
+    expect(
+      readGraphWorkflow({ ...change(), inputs: { who: { description: 'Whom.' } } }),
+    ).toHaveProperty('workflow');
+  });
+});

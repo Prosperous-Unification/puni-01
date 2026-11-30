@@ -267,7 +267,7 @@ export interface WorkflowRunReport {
  */
 export interface DescribedTask {
   readonly id: string;
-  readonly kind: 'run' | 'agent';
+  readonly kind: 'run' | 'agent' | 'subgraph';
   readonly performer?: TaskPerformer | undefined;
   readonly needs: readonly string[];
   readonly step?: TaskStep | undefined;
@@ -299,7 +299,19 @@ export interface WorkflowDescription {
   readonly inputs: Readonly<Record<string, WorkflowInput>>;
   readonly tasks: readonly DescribedTask[];
   readonly steps: readonly DescribedStep[];
+  readonly routes?: readonly DescribedRoute[] | undefined;
   readonly digest: string;
+}
+
+/**
+ * One way a workflow on LangGraph goes from one task to another: `from` and `to` are task ids,
+ * LangGraph's `__start__` or `__end__`; `conditional` when a branch or a task's own `Command`
+ * chooses it, rather than a static edge or a join.
+ */
+export interface DescribedRoute {
+  readonly from: string;
+  readonly to: string;
+  readonly conditional: boolean;
 }
 
 /** The state files of runs, by absolute path. */
