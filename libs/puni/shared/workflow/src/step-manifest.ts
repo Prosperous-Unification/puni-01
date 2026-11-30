@@ -1,10 +1,11 @@
 import type { WorkflowDescription } from './contract';
+import { refuseWorkflow } from './failures';
 
 /**
  * The steps a project of the platform's WBS resolves, as it exports them at one revision: the
- * codes every work item gets, `default`, and the codes each work item type adds, each list in the
- * project's step order. A type's leaf resolves `default` and its type's codes; an untyped leaf
- * resolves `default` alone.
+ * codes an untyped leaf resolves, `default`, and, for every work item type the project owns, the
+ * whole list a leaf of that type resolves, every-type steps included. Each list is in the
+ * project's step order, which may interleave a type's own steps with every-type ones.
  */
 export interface StepManifest {
   readonly version: 1;
@@ -39,68 +40,101 @@ function isStrings(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
 }
 
+/** Whether no string of `values` repeats. */
+function isUnique(values: readonly string[]): boolean {
+  return new Set(values).size === values.length;
+}
+
 /** Whether `value` is an object that is not an array. */
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** The type `value` holds, or what is wrong with it. */
+function readType(
+  value: unknown,
+): { readonly type: StepManifest['types'][number] } | { readonly problem: string } {
+  if (!isObject(value)) return { problem: 'has a type that is not an object' };
+  const { workItemTypeId, codes } = value;
+  if (typeof workItemTypeId !== 'string' || workItemTypeId === '') {
+    return { problem: 'has a type without a work item type id' };
+  }
+  if (!isStrings(codes) || !isUnique(codes)) {
+    return { problem: `has codes of the type ${workItemTypeId} that are not distinct strings` };
+  }
+  return { type: { workItemTypeId, codes } };
+}
+
 /**
  * The step manifest `value` holds, or what is wrong with it: not version 1, a project without an
- * id or a whole revision from 0, or code lists that are not strings.
+ * id or a whole revision from 0, code lists that are not distinct strings, a type without an id,
+ * or a type listed twice.
  */
 export function readStepManifest(
   value: unknown,
 ): { readonly manifest: StepManifest } | { readonly problem: string } {
-  if (!isObject(value) || value['version'] !== 1)
+  if (!isObject(value) || value['version'] !== 1) {
     return { problem: 'is not a version 1 step manifest' };
+  }
   const { project, types } = value;
+  const defaults = value['default'];
   if (
     !isObject(project) ||
     typeof project['id'] !== 'string' ||
+    project['id'] === '' ||
     typeof project['revision'] !== 'number' ||
     !Number.isSafeInteger(project['revision']) ||
     project['revision'] < 0
   ) {
     return { problem: 'has no project id and whole revision from 0' };
   }
-  if (!isStrings(value['default'])) return { problem: 'has default codes that are not strings' };
+  if (!isStrings(defaults) || !isUnique(defaults)) {
+    return { problem: 'has default codes that are not distinct strings' };
+  }
   if (!Array.isArray(types)) return { problem: 'has no types' };
   const read: StepManifest['types'][number][] = [];
-  for (const type of types) {
-    if (
-      !isObject(type) ||
-      typeof type['workItemTypeId'] !== 'string' ||
-      !isStrings(type['codes'])
-    ) {
-      return { problem: 'has a type that is not a work item type id and its codes' };
+  for (const entry of types) {
+    const checked = readType(entry);
+    if ('problem' in checked) return checked;
+    if (read.some((earlier) => earlier.workItemTypeId === checked.type.workItemTypeId)) {
+      return { problem: `lists the type ${checked.type.workItemTypeId} twice` };
     }
-    read.push({ workItemTypeId: type['workItemTypeId'], codes: type['codes'] });
+    read.push(checked.type);
   }
   return {
     manifest: {
       version: 1,
       project: { id: project['id'], revision: project['revision'] },
-      default: value['default'],
+      default: defaults,
       types: read,
     },
   };
 }
 
+/** The codes a leaf of `workItemTypeId`, or an untyped leaf, resolves in `manifest`. */
+function resolveCodes(manifest: StepManifest, workItemTypeId: string | undefined) {
+  if (workItemTypeId === undefined) return manifest.default;
+  const typed = manifest.types.find((type) => type.workItemTypeId === workItemTypeId);
+  if (typed === undefined) {
+    const known = manifest.types.map((type) => type.workItemTypeId).join(', ') || 'none';
+    refuseWorkflow(
+      `the step manifest of project ${manifest.project.id} has no work item type ${workItemTypeId}; its types: ${known}`,
+    );
+  }
+  return typed.codes;
+}
+
 /**
  * How the steps of `description` match those a leaf of `workItemTypeId`, or an untyped leaf when
  * it is `undefined`, resolves in `manifest`, as {@link StepMatch} says. A type the manifest does
- * not list resolves `default` alone, as the platform resolves it.
+ * not list is refused, naming those it does, as the platform refuses an unmapped type.
  */
 export function matchSteps(
   description: WorkflowDescription,
   manifest: StepManifest,
   workItemTypeId?: string,
 ): StepMatch {
-  const typed =
-    workItemTypeId === undefined
-      ? []
-      : (manifest.types.find((type) => type.workItemTypeId === workItemTypeId)?.codes ?? []);
-  const resolvedCodes = [...new Set([...manifest.default, ...typed])];
+  const resolvedCodes = resolveCodes(manifest, workItemTypeId);
   const done = description.steps.map((step) => step.code);
   const missingCodes = resolvedCodes.filter((code) => !done.includes(code));
   const unknownCodes = done.filter((code) => !resolvedCodes.includes(code));

@@ -1,3 +1,4 @@
+import type { Actor } from '@puni-monorepo/shared-service';
 import type {
   AttemptOutcome,
   RunSubject,
@@ -38,14 +39,15 @@ export function withAttempt(state: WorkflowState, id: string, attempt: TaskAttem
   return { ...state, attempts: { ...state.attempts, [id]: [...kept, attempt] } };
 }
 
-/** `attempt` ended at `endedAt` as `outcome`, with `reason` when there is one. */
+/** `attempt` ended by `endedBy` at `endedAt` as `outcome`, with `reason` when there is one. */
 export function ended(
   attempt: TaskAttempt,
+  endedBy: Actor,
   endedAt: string,
   outcome: AttemptOutcome,
   reason?: string,
 ): TaskAttempt {
-  return { ...attempt, endedAt, outcome, ...(reason === undefined ? {} : { reason }) };
+  return { ...attempt, endedAt, endedBy, outcome, ...(reason === undefined ? {} : { reason }) };
 }
 
 /** The answer `answer` for the run `state` holds, its id added. */

@@ -7,8 +7,8 @@ read-when: making a workflow do a work item type's steps, or reading a run into 
 # Workflows and the WBS
 
 A workflow can be the step model of a work item type in the platform's work breakdown structure
-(WBS). puni keeps its own run state; the platform reads it through the JSON that `puni workflow`
-prints, and writes its own records from it. Neither side imports the other.
+(WBS). puni keeps its own run state and prints it as JSON in the platform's terms; it writes
+nothing to the platform.
 
 ## What maps to what
 
@@ -21,12 +21,16 @@ prints, and writes its own records from it. Neither side imports the other.
 | `runId`                                                                                           | A workflow run's identity                          |
 | The subject's work item and a step's code                                                         | A step node                                        |
 | [`TaskAttempt`](../../libs/puni/shared/workflow/src/contract.ts#TaskAttempt)                      | An attempt at that step node                       |
-| [`TaskReading`](../../libs/puni/shared/workflow/src/contract.ts#TaskReading)                      | A node reading                                     |
 | [`TaskPerformer`](../../libs/puni/shared/workflow/src/contract.ts#TaskPerformer) `person`         | A human activity class                             |
 
-An attempt's outcome reads as an attempt outcome does: `succeeded` and `continued` (one round of
-a task handed out again) are `succeeded`; `failed` is `failed`; `blocked` is `cancelled` with a
-step blockage stating its reason, which the task's next successful attempt clears.
+An attempt outcome of `succeeded` or `continued` (one round of a task handed out again) is the
+platform's `succeeded`, and `failed` its `failed`. A `blocked` attempt is a step blockage, which
+the platform keeps apart from attempt outcomes.
+
+A [`TaskReading`](../../libs/puni/shared/workflow/src/contract.ts#TaskReading) names a node
+reading in other words: `done` and `blocked` are the same; `in_progress` is in progress;
+`ready` is the platform's waiting; `waiting` is its unknown, or blocked by proxy when a task it
+needs is blocked; `failed` has no node reading of its own.
 
 ## The commands
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { throws } from 'node:assert/strict';
 import type { WorkflowDefinition } from './contract';
 import { describeWorkflow } from './description';
 import { matchSteps, readStepManifest, type StepManifest } from './step-manifest';
@@ -17,13 +18,15 @@ const change: WorkflowDefinition<unknown> = {
   },
 };
 
+/** As the platform exports it: each type's list is its whole resolved list, in step order. */
 const manifest: StepManifest = {
   version: 1,
   project: { id: 'shop', revision: 4 },
   default: ['dev'],
   types: [
-    { workItemTypeId: 'feature', codes: ['qa'] },
-    { workItemTypeId: 'docs', codes: ['review'] },
+    { workItemTypeId: 'feature', codes: ['dev', 'qa'] },
+    { workItemTypeId: 'docs', codes: ['dev', 'review'] },
+    { workItemTypeId: 'spike', codes: ['research', 'dev', 'qa'] },
   ],
 };
 
@@ -41,6 +44,33 @@ describe('matching a workflow to the steps a WBS leaf resolves', () => {
     });
   });
 
+  test("a type's own step may come before every-type ones; the order is the type's list", () => {
+    const step = (code: string, needs: string[] = []) => ({
+      needs,
+      step: { code, title: code },
+      run,
+    });
+    const chain = (codes: string[]) => ({
+      ...change,
+      tasks: Object.fromEntries(
+        codes.map((code, at) => [code, step(code, at === 0 ? [] : [codes[at - 1] ?? ''])]),
+      ),
+    });
+
+    expect(
+      matchSteps(describeWorkflow(chain(['research', 'dev', 'qa'])), manifest, 'spike'),
+    ).toMatchObject({
+      matches: true,
+      resolvedCodes: ['research', 'dev', 'qa'],
+    });
+    expect(
+      matchSteps(describeWorkflow(chain(['dev', 'qa', 'research'])), manifest, 'spike'),
+    ).toMatchObject({
+      matches: false,
+      isChainInStepOrder: false,
+    });
+  });
+
   test('missing and unknown codes, and an untyped leaf resolving the default codes alone', () => {
     expect(matchSteps(describeWorkflow(change), manifest, 'docs')).toMatchObject({
       matches: false,
@@ -52,6 +82,13 @@ describe('matching a workflow to the steps a WBS leaf resolves', () => {
       matches: false,
       resolvedCodes: ['dev'],
       unknownCodes: ['qa'],
+    });
+  });
+
+  test('a type the manifest does not list is refused, naming those it does', () => {
+    throws(() => matchSteps(describeWorkflow(change), manifest, 'featur'), {
+      message:
+        'the step manifest of project shop has no work item type featur; its types: feature, docs, spike',
     });
   });
 
@@ -81,19 +118,30 @@ describe('matching a workflow to the steps a WBS leaf resolves', () => {
     }
   });
 
-  test('a file that is not a version 1 step manifest is named for what is wrong', () => {
+  test('a file that is not a step manifest the platform could export is named for what is wrong', () => {
     expect(readStepManifest(manifest)).toEqual({ manifest });
-    expect(readStepManifest({ ...manifest, version: 2 })).toEqual({
-      problem: 'is not a version 1 step manifest',
-    });
-    expect(readStepManifest({ ...manifest, project: { id: 'shop', revision: -1 } })).toEqual({
-      problem: 'has no project id and whole revision from 0',
-    });
-    expect(readStepManifest({ ...manifest, default: [1] })).toEqual({
-      problem: 'has default codes that are not strings',
-    });
-    expect(readStepManifest({ ...manifest, types: [{ codes: [] }] })).toEqual({
-      problem: 'has a type that is not a work item type id and its codes',
-    });
+    for (const [changes, problem] of [
+      [{ version: 2 }, 'is not a version 1 step manifest'],
+      [{ project: { id: 'shop', revision: -1 } }, 'has no project id and whole revision from 0'],
+      [{ project: { id: '', revision: 1 } }, 'has no project id and whole revision from 0'],
+      [{ default: [1] }, 'has default codes that are not distinct strings'],
+      [{ default: ['dev', 'dev'] }, 'has default codes that are not distinct strings'],
+      [{ types: [{ codes: [] }] }, 'has a type without a work item type id'],
+      [
+        { types: [{ workItemTypeId: 'x', codes: ['a', 'a'] }] },
+        'has codes of the type x that are not distinct strings',
+      ],
+      [
+        {
+          types: [
+            { workItemTypeId: 'x', codes: [] },
+            { workItemTypeId: 'x', codes: [] },
+          ],
+        },
+        'lists the type x twice',
+      ],
+    ] as const) {
+      expect(readStepManifest({ ...manifest, ...changes })).toEqual({ problem });
+    }
   });
 });

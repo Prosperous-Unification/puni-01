@@ -38,11 +38,14 @@ function asJson(value: unknown): unknown {
   return value === undefined ? null : (JSON.parse(JSON.stringify(value)) as unknown);
 }
 
-/** The graph of `definition` as one string: each task id with its needs, in a fixed order. */
+/**
+ * The graph of `definition` as one string: each task id with its needs and the code of the step
+ * it does, in a fixed order, so a run's attempts never move to another step.
+ */
 function digestGraph<Sdk>(definition: WorkflowDefinition<Sdk>): string {
   return JSON.stringify(
     Object.entries(definition.tasks)
-      .map(([id, task]) => [id, [...(task.needs ?? [])].sort()] as const)
+      .map(([id, task]) => [id, [...(task.needs ?? [])].sort(), task.step?.code ?? null] as const)
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   );
 }
@@ -206,26 +209,33 @@ export function createWorkflowEngine({
    * `state` with the open attempt at task `id` ended as `cause` says, `blocked` when it is
    * `TaskBlocked` and `failed` otherwise, and the answer that says so.
    */
-  function endInFailure(state: WorkflowState, id: string, cause: unknown) {
+  function endInFailure(state: WorkflowState, id: string, cause: unknown, actor: Env['actor']) {
     const open = openAttempt(state, id);
     const reason = describeCause(cause);
     const outcome = isTaskBlocked(cause) ? 'blocked' : 'failed';
     const number = open?.number ?? attemptsAt(state, id).length;
     const next =
-      open === undefined ? state : withAttempt(state, id, ended(open, now(), outcome, reason));
+      open === undefined
+        ? state
+        : withAttempt(state, id, ended(open, actor, now(), outcome, reason));
     return {
       state: next,
       answer: answerFor(next, { status: outcome, task: id, attempt: number, reason }),
     };
   }
 
-  /** Runs every ready run task, then answers where the run stands. */
+  /**
+   * Runs every ready run task, then answers where the run stands. Unless `retryBlocked`, a run
+   * task whose last attempt was blocked is left until a step that retries it, so a reply to
+   * another task does not try it again.
+   */
   async function advance<Sdk>(
     definition: WorkflowDefinition<Sdk>,
     puni: Sdk,
     step: Env,
     path: string,
     begun: WorkflowState,
+    retryBlocked: boolean,
   ): Promise<WorkflowAnswer> {
     const topology = topologyOf(definition);
     let state = begun;
@@ -235,7 +245,8 @@ export function createWorkflowEngine({
       let runnable: { readonly id: string; readonly task: WorkflowTask<Sdk> } | undefined;
       for (const id of ready) {
         const task = own(definition.tasks, id);
-        if (task !== undefined && !isAgentTask(task)) {
+        const blocked = attemptsAt(state, id).at(-1)?.outcome === 'blocked';
+        if (task !== undefined && !isAgentTask(task) && (retryBlocked || !blocked)) {
           runnable = { id, task };
           break;
         }
@@ -243,6 +254,16 @@ export function createWorkflowEngine({
       if (runnable === undefined || isAgentTask(runnable.task)) {
         const handed = await handOut(definition, puni, step, state, ready);
         workflowStates.write(path, handed.state);
+        const blocked = ready.find((id) => attemptsAt(state, id).at(-1)?.outcome === 'blocked');
+        const last = blocked === undefined ? undefined : attemptsAt(state, blocked).at(-1);
+        if (handed.tickets.length === 0 && blocked !== undefined && last !== undefined) {
+          return answerFor(handed.state, {
+            status: 'blocked',
+            task: blocked,
+            attempt: last.number,
+            reason: last.reason ?? 'blocked',
+          });
+        }
         return answerFor(handed.state, { status: 'needs_agent', tasks: handed.tickets });
       }
       const { id, task } = runnable;
@@ -251,7 +272,13 @@ export function createWorkflowEngine({
         state = withAttempt(
           state,
           id,
-          ended(stopped, now(), 'failed', 'the step running it stopped before it ended'),
+          ended(
+            stopped,
+            step.actor,
+            now(),
+            'failed',
+            'the step running it stopped before it ended',
+          ),
         );
       }
       state = beginAttempt(state, id, step);
@@ -260,12 +287,13 @@ export function createWorkflowEngine({
       try {
         output = asJson(await task.run(contextOf(definition, puni, step, state, id)));
       } catch (cause) {
-        const failure = endInFailure(state, id, cause);
+        const failure = endInFailure(state, id, cause, step.actor);
         workflowStates.write(path, failure.state);
         return failure.answer;
       }
       const running = openAttempt(state, id);
-      if (running !== undefined) state = withAttempt(state, id, ended(running, now(), 'succeeded'));
+      if (running !== undefined)
+        state = withAttempt(state, id, ended(running, step.actor, now(), 'succeeded'));
       state = { ...state, outputs: { ...state.outputs, [id]: output } };
       workflowStates.write(path, state);
     }
@@ -281,7 +309,7 @@ export function createWorkflowEngine({
     }
     if (state.graph !== digestGraph(definition)) {
       refuseWorkflow(
-        `the workflow ${definition.name} changed its tasks or their needs since the run ${path} started; start a new run`,
+        `the workflow ${definition.name} changed its tasks, their needs or the steps they do since the run ${path} started; start a new run`,
       );
     }
     return state;
@@ -340,12 +368,12 @@ export function createWorkflowEngine({
         again: {},
       };
       workflowStates.create(path, state);
-      return workflowStates.locked(path, () => advance(definition, puni, env, path, state));
+      return workflowStates.locked(path, () => advance(definition, puni, env, path, state, true));
     },
     async next(definition, puni, env, statePath) {
       const path = resolve(workspaceOf(env), statePath);
       return workflowStates.locked(path, () =>
-        advance(definition, puni, env, path, readRun(definition, path)),
+        advance(definition, puni, env, path, readRun(definition, path), true),
       );
     },
     async submit(definition, puni, env, { state: statePath, task, attempt, reply }) {
@@ -385,12 +413,17 @@ export function createWorkflowEngine({
                 ? ({ kind: 'accepted', value: reply } as const)
                 : await judge(reply, contextOf(definition, puni, env, state, task));
         } catch (cause) {
-          const failure = endInFailure(state, task, cause);
+          const failure = endInFailure(state, task, cause, env.actor);
           workflowStates.write(path, failure.state);
           return failure.answer;
         }
         if (judgement.kind === 'refused') {
-          state = withAttempt(state, task, ended(open, now(), 'failed', judgement.reason));
+          state = withAttempt(
+            state,
+            task,
+            ended(open, env.actor, now(), 'failed', judgement.reason),
+          );
+          workflowStates.write(path, state);
           const handed = await handOut(definition, puni, env, state, ready);
           workflowStates.write(path, handed.state);
           return answerFor(handed.state, {
@@ -405,16 +438,16 @@ export function createWorkflowEngine({
         const next: WorkflowState =
           judgement.kind === 'again'
             ? {
-                ...withAttempt(state, task, ended(open, now(), 'continued')),
+                ...withAttempt(state, task, ended(open, env.actor, now(), 'continued')),
                 again: { ...again, [task]: asJson(judgement.input) },
               }
             : {
-                ...withAttempt(state, task, ended(open, now(), 'succeeded')),
+                ...withAttempt(state, task, ended(open, env.actor, now(), 'succeeded')),
                 again,
                 outputs: { ...state.outputs, [task]: asJson(judgement.value) },
               };
         workflowStates.write(path, next);
-        return advance(definition, puni, env, path, next);
+        return advance(definition, puni, env, path, next, false);
       });
     },
   };

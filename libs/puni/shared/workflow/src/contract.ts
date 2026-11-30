@@ -118,8 +118,9 @@ export type AttemptOutcome = 'succeeded' | 'continued' | 'failed' | 'blocked';
 
 /**
  * One attempt at a task, never pruned: its number counted from 1, the instants it started and
- * ended (ISO 8601), how it ended, who started it, and why it failed or was blocked. A run task's
- * attempt starts when it runs; a handed-out task's when it is first handed out.
+ * ended (ISO 8601), how it ended, who started it, who ended it, and why it failed or was blocked.
+ * A run task's attempt starts when it runs; a handed-out task's when it is first handed out, and
+ * it ends with a reply, `endedBy` the reply's submitter.
  */
 export interface TaskAttempt {
   readonly number: number;
@@ -127,6 +128,7 @@ export interface TaskAttempt {
   readonly endedAt?: string | undefined;
   readonly outcome?: AttemptOutcome | undefined;
   readonly actor: Actor;
+  readonly endedBy?: Actor | undefined;
   readonly reason?: string | undefined;
 }
 
@@ -189,8 +191,9 @@ export type WorkflowAnswer = { readonly runId: string } & (
 
 /**
  * What a task of a run reads as, derived from the run on every read and never stored: `done`, its
- * output accepted; `in_progress`, handed out with its attempt open; `blocked` or `failed`, as its
- * last attempt ended; `ready`, every task it needs done; otherwise `waiting`.
+ * output accepted; `in_progress`, an attempt open; `blocked` or `failed`, as its last attempt
+ * ended; `ready`, every task it needs done; otherwise `waiting`, a task it needs not done. The
+ * platform's node reading `waiting` is this `ready`.
  */
 export type TaskReading = 'waiting' | 'ready' | 'in_progress' | 'blocked' | 'failed' | 'done';
 
@@ -234,8 +237,8 @@ export interface DescribedTask {
 
 /**
  * One step of a workflow as a work breakdown structure takes it: its code and title, the task
- * that does it, and the codes of the steps it comes after, the nearest steps among the tasks it
- * needs, directly or through tasks that do no step.
+ * that does it, and the codes of the steps it comes after: the steps among the tasks it needs,
+ * directly or through tasks that do no step, less any that another of them comes after.
  */
 export interface DescribedStep {
   readonly code: string;

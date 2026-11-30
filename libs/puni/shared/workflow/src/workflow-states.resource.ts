@@ -42,6 +42,8 @@ function readAttempt(value: unknown): TaskAttempt | undefined {
   if (!isRecord(value)) return undefined;
   const { number, startedAt, endedAt, outcome, reason } = value;
   const actor = readActor(value['actor']);
+  const endedBy = value['endedBy'] === undefined ? undefined : readActor(value['endedBy']);
+  if (value['endedBy'] !== undefined && endedBy === undefined) return undefined;
   if (typeof number !== 'number' || typeof startedAt !== 'string' || actor === undefined) {
     return undefined;
   }
@@ -54,23 +56,32 @@ function readAttempt(value: unknown): TaskAttempt | undefined {
     startedAt,
     actor,
     ...(endedAt === undefined ? {} : { endedAt }),
+    ...(endedBy === undefined ? {} : { endedBy }),
     ...(ending === undefined ? {} : { outcome: ending }),
     ...(reason === undefined ? {} : { reason }),
   };
 }
 
-/** The attempts of `value` by task, or `undefined` when it is not an object of attempt lists. */
+/**
+ * The attempts of `value` by task, or `undefined` when it is not an object of attempt lists each
+ * numbered from 1 in order, with none but the last still open.
+ */
 function readAttempts(value: unknown): Record<string, TaskAttempt[]> | undefined {
   if (!isRecord(value)) return undefined;
-  const attempts: Record<string, TaskAttempt[]> = {};
+  const entries: [string, TaskAttempt[]][] = [];
   for (const [task, entry] of Object.entries(value)) {
     if (!Array.isArray(entry)) return undefined;
     const read = entry.map(readAttempt);
     const valid = read.filter((attempt) => attempt !== undefined);
     if (valid.length !== read.length) return undefined;
-    attempts[task] = valid;
+    const ordered = valid.every(
+      (attempt, at) =>
+        attempt.number === at + 1 && (attempt.outcome !== undefined || at === valid.length - 1),
+    );
+    if (!ordered) return undefined;
+    entries.push([task, valid]);
   }
-  return attempts;
+  return Object.fromEntries(entries);
 }
 
 /** The subject `value` holds, or `undefined` when it is not one. */
@@ -78,7 +89,10 @@ function readSubject(value: unknown): RunSubject | undefined {
   if (!isRecord(value)) return undefined;
   const { projectId, projectRevision, workItemId } = value;
   if (typeof projectId !== 'string' || typeof workItemId !== 'string') return undefined;
-  return typeof projectRevision === 'number'
+  if (projectId === '' || workItemId === '') return undefined;
+  return typeof projectRevision === 'number' &&
+    Number.isSafeInteger(projectRevision) &&
+    projectRevision >= 0
     ? { projectId, projectRevision, workItemId }
     : undefined;
 }
@@ -162,7 +176,7 @@ export function createWorkflowStates({ fileSystem }: WorkflowRequirements): Work
       const startedBy = readActor(value['startedBy']);
       const subject = value['subject'] === undefined ? undefined : readSubject(value['subject']);
       const env = parseEnv(value['env']);
-      if (typeof runId !== 'string') malformed(path, 'has no run id');
+      if (typeof runId !== 'string' || runId === '') malformed(path, 'has no run id');
       if (typeof workflow !== 'string') malformed(path, 'names no workflow');
       if (typeof graph !== 'string') malformed(path, 'has no graph digest');
       if (typeof definitionDigest !== 'string') malformed(path, 'has no definition digest');
@@ -173,7 +187,10 @@ export function createWorkflowStates({ fileSystem }: WorkflowRequirements): Work
       }
       if (inputs === undefined) malformed(path, 'has inputs that are not strings by name');
       if (attempts === undefined)
-        malformed(path, 'has attempts that are not attempt lists by task');
+        malformed(
+          path,
+          'has attempts that are not attempt lists by task, numbered from 1, only the last open',
+        );
       if (env === undefined) malformed(path, 'has no valid env');
       if (!isRecord(outputs)) malformed(path, 'has no outputs by task');
       if (!isRecord(again)) malformed(path, 'has no inputs to hand out again by task');

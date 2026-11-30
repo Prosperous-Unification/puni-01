@@ -17,13 +17,20 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** The longest step code the platform holds. */
+const stepCodeMaxLength = 32;
+
 /**
  * Whether `code` can be a platform step code: a lower-case letter, then lower-case letters,
- * digits or hyphens, and not `s<digits>` or `s<digits>-…`, which the platform keeps for ordinal
- * references.
+ * digits or hyphens, at most {@link stepCodeMaxLength} in all, and not `s<digits>` or
+ * `s<digits>-…`, which the platform keeps for ordinal references.
  */
 export function isStepCode(code: string): boolean {
-  return /^[a-z][a-z0-9-]*$/u.test(code) && !/^s[0-9]+(-|$)/u.test(code);
+  return (
+    code.length <= stepCodeMaxLength &&
+    /^[a-z][a-z0-9-]*$/u.test(code) &&
+    !/^s[0-9]+(-|$)/u.test(code)
+  );
 }
 
 /** What is wrong with `step` as the step of task `id`, or `undefined` when nothing is. */
@@ -32,7 +39,7 @@ function judgeStep(id: string, step: unknown): string | undefined {
   if (!isObject(step)) return `task ${id} has a step that is not an object`;
   const { code, title } = step;
   if (typeof code !== 'string' || !isStepCode(code)) {
-    return `task ${id} has the step code ${String(code)}, which is not a lower-case letter then lower-case letters, digits or hyphens, or is an ordinal s<digits>`;
+    return `task ${id} has the step code ${String(code)}, which is not a lower-case letter then lower-case letters, digits or hyphens, at most 32 in all, or is an ordinal s<digits>`;
   }
   if (typeof title !== 'string' || title.trim() === '')
     return `task ${id} has a step without a title`;

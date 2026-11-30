@@ -77,6 +77,26 @@ describe('a workflow described as data', () => {
   });
 });
 
+describe('the steps a step comes after', () => {
+  test('are the nearest only: a need on an earlier step another need already follows is dropped', () => {
+    const redundant: WorkflowDefinition<unknown> = {
+      ...change,
+      tasks: {
+        a: { step: { code: 'dev', title: 'Dev' }, run },
+        fetch: { needs: ['a'], run },
+        b: { needs: ['fetch'], step: { code: 'qa', title: 'QA' }, run },
+        c: { needs: ['a', 'b'], step: { code: 'ship', title: 'Ship' }, run },
+      },
+    };
+
+    expect(describeWorkflow(redundant).steps.map(({ code, after }) => [code, after])).toEqual([
+      ['dev', []],
+      ['qa', ['dev']],
+      ['ship', ['qa']],
+    ]);
+  });
+});
+
 describe('a workflow whose steps cannot be WBS steps is refused', () => {
   const withStep = (code: unknown, title: unknown = 'A step') => ({
     ...change,
@@ -84,12 +104,13 @@ describe('a workflow whose steps cannot be WBS steps is refused', () => {
   });
 
   test('a step code the platform cannot hold, naming it', () => {
-    for (const code of ['Build', '1st', 's1', 's2-dev', 'a b', 7]) {
+    for (const code of ['Build', '1st', 's1', 's2-dev', 'a b', 7, 'x'.repeat(33)]) {
       expect(readWorkflowDefinition(withStep(code))).toEqual({
         problem: expect.stringContaining(`task only has the step code ${String(code)}`) as string,
       });
     }
     expect(readWorkflowDefinition(withStep('s-dev'))).toHaveProperty('definition');
+    expect(readWorkflowDefinition(withStep('x'.repeat(32)))).toHaveProperty('definition');
   });
 
   test('a step without a title, a performer that is not agent or person, and a step done twice', () => {
