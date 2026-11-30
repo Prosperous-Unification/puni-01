@@ -491,6 +491,37 @@ describe('supersession cycles', () => {
     ]);
   });
 
+  test('two separate rings are two cycles, each named on its own, in path order', () => {
+    const fourth = 'nav/plans/2031-04-08-fourth-plan.md';
+    const pair = (newer: string, older: string) => {
+      writeRecord(
+        root,
+        newer,
+        describeRecord(newer, { supersedes: older, 'superseded-by': older }),
+      );
+      writeRecord(
+        root,
+        older,
+        describeRecord(older, { supersedes: newer, 'superseded-by': newer }),
+      );
+    };
+    pair(third, fourth);
+    pair(supersedingRecord, supersededRecord);
+
+    expect(judge(judgeSupersession)).toEqual([
+      {
+        rule: 'records.supersession',
+        path: supersededRecord,
+        message: `is in a supersession cycle: ${supersededRecord} → ${supersedingRecord}`,
+      },
+      {
+        rule: 'records.supersession',
+        path: third,
+        message: `is in a supersession cycle: ${third} → ${fourth}`,
+      },
+    ]);
+  });
+
   test('a chain of three is no cycle', () => {
     writeRecord(
       root,
