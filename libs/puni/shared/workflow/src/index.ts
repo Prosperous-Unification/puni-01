@@ -50,3 +50,17 @@ export {
 } from './failures';
 export { planWbsSync } from './wbs-sync';
 export { workflowModule } from './module';
+export {
+  agentTask,
+  envKey,
+  envOf,
+  type GraphTask,
+  type GraphTaskMetadata,
+  type GraphTicket,
+  type PuniState,
+  puniChannels,
+  type ReplyVerdict,
+  runTask,
+  subgraphTask,
+  type TaskTurn,
+} from './graph-tasks';
