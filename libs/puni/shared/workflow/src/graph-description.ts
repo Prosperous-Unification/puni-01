@@ -1,0 +1,379 @@
+import type {
+  DescribedRoute,
+  DescribedStep,
+  DescribedTask,
+  WorkflowDescription,
+  WorkflowInput,
+} from './contract';
+import { canonicalJson } from './description';
+import type { GraphTaskMetadata } from './graph-tasks';
+import { sha256 } from './sha256';
+
+/** LangGraph's names for where a run starts and ends. */
+const start = '__start__';
+const end = '__end__';
+
+/**
+ * What puni reads of a LangGraph `StateGraph` before it is compiled: its nodes with their
+ * metadata and declared `ends`, its static edges, its conditional branches with their declared
+ * targets, and its joins.
+ */
+export interface WorkflowGraph {
+  readonly nodes: Readonly<
+    Record<
+      string,
+      {
+        readonly metadata?: Readonly<Record<string, unknown>> | undefined;
+        readonly ends?: readonly string[] | undefined;
+      }
+    >
+  >;
+  readonly edges: ReadonlySet<readonly [string, string]>;
+  readonly branches: Readonly<
+    Record<
+      string,
+      Readonly<Record<string, { readonly ends?: Readonly<Record<string, string>> | undefined }>>
+    >
+  >;
+  readonly waitingEdges: ReadonlySet<readonly [readonly string[], string]>;
+}
+
+/**
+ * A workflow on LangGraph: its name, description and inputs, and `build`, which wires its graph of
+ * puni tasks over the SDK the tasks call and answers it uncompiled; the engine compiles it with
+ * the store its runs are kept in. `build` must not call the SDK.
+ */
+export interface GraphWorkflow<Sdk, Graph extends WorkflowGraph = WorkflowGraph> {
+  readonly name: string;
+  readonly description: string;
+  readonly inputs: Readonly<Record<string, WorkflowInput>>;
+  build(sdk: Sdk): Graph;
+}
+
+/** Whether `value` is an object that is not an array. */
+function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The {@link GraphTaskMetadata} `value` holds, or `undefined` when it holds none. */
+function taskMetadataOf(value: unknown): GraphTaskMetadata | undefined {
+  if (!isObject(value) || !isObject(value['puni'])) return undefined;
+  const puni = value['puni'];
+  const step = puni['step'];
+  const stepPart =
+    isObject(step) && typeof step['code'] === 'string' && typeof step['title'] === 'string'
+      ? { step: { code: step['code'], title: step['title'] } }
+      : {};
+  if (puni['kind'] === 'run' || puni['kind'] === 'subgraph')
+    return { kind: puni['kind'], ...stepPart };
+  if (
+    puni['kind'] === 'agent' &&
+    (puni['performer'] === 'agent' || puni['performer'] === 'person') &&
+    typeof puni['instructions'] === 'string' &&
+    isObject(puni['replySchema'])
+  ) {
+    return {
+      kind: 'agent',
+      performer: puni['performer'],
+      ...stepPart,
+      instructions: puni['instructions'],
+      replySchema: puni['replySchema'],
+    };
+  }
+  return undefined;
+}
+
+/** A graph whose tasks and routes have been read, as {@link readGraph} reads them. */
+interface ReadGraph {
+  readonly tasks: ReadonlyMap<string, GraphTaskMetadata>;
+  readonly routes: readonly DescribedRoute[];
+}
+
+/**
+ * The tasks and routes of `graph`, or what is wrong with it: a node no puni factory made; a
+ * conditional branch without declared targets, which no description could list; a static edge
+ * or branch out of a handed-out task, which LangGraph would follow on each of its rounds; or a
+ * route to a node the graph does not have.
+ */
+export function readGraph(graph: WorkflowGraph): ReadGraph | { readonly problem: string } {
+  const tasks = new Map<string, GraphTaskMetadata>();
+  for (const [id, node] of Object.entries(graph.nodes)) {
+    const metadata = taskMetadataOf(node.metadata);
+    if (metadata === undefined) {
+      return { problem: `the node ${id} was not made by runTask, agentTask or subgraphTask` };
+    }
+    tasks.set(id, metadata);
+  }
+  const routes: DescribedRoute[] = [];
+  for (const [from, to] of graph.edges) routes.push({ from, to, conditional: false });
+  for (const [sources, to] of graph.waitingEdges) {
+    for (const from of sources) routes.push({ from, to, conditional: false });
+  }
+  for (const [from, branches] of Object.entries(graph.branches)) {
+    for (const [name, branch] of Object.entries(branches)) {
+      if (branch.ends === undefined) {
+        return {
+          problem: `the branch ${name} out of ${from} declares no targets; give addConditionalEdges the nodes it may go to`,
+        };
+      }
+      for (const to of new Set(Object.values(branch.ends)))
+        routes.push({ from, to, conditional: true });
+    }
+  }
+  for (const [from, node] of Object.entries(graph.nodes)) {
+    for (const to of node.ends ?? []) routes.push({ from, to, conditional: true });
+  }
+  for (const route of routes) {
+    for (const id of [route.from, route.to]) {
+      if (id !== start && id !== end && !tasks.has(id)) {
+        return {
+          problem: `a route from ${route.from} goes to ${route.to}, which the graph has no node for`,
+        };
+      }
+    }
+    const from = tasks.get(route.from);
+    if (
+      from?.kind === 'agent' &&
+      !(route.conditional && graph.nodes[route.from]?.ends?.includes(route.to) === true)
+    ) {
+      return {
+        problem: `the handed-out task ${route.from} has an edge or branch to ${route.to}; it routes itself, so name ${route.to} in its then`,
+      };
+    }
+  }
+  return { tasks, routes: dedupe(routes) };
+}
+
+/** `routes` with each `from`, `to` and `conditional` once, sorted. */
+function dedupe(routes: readonly DescribedRoute[]): DescribedRoute[] {
+  const seen = new Map(
+    routes.map((route) => [
+      `${route.from}\u0000${route.to}\u0000${String(route.conditional)}`,
+      route,
+    ]),
+  );
+  return [...seen.entries()]
+    .sort(([left], [right]) => (left < right ? -1 : 1))
+    .map(([, route]) => route);
+}
+
+/** The tasks of `read` in the order a run reaches them from its start, ties by id. */
+function orderTasks(read: ReadGraph): string[] {
+  const order: string[] = [];
+  let frontier = [start];
+  const seen = new Set(frontier);
+  while (frontier.length > 0) {
+    const next = [
+      ...new Set(
+        read.routes
+          .filter(
+            (route) => frontier.includes(route.from) && !seen.has(route.to) && route.to !== end,
+          )
+          .map((route) => route.to),
+      ),
+    ].sort();
+    for (const id of next) seen.add(id);
+    order.push(...next);
+    frontier = next;
+  }
+  const unreached = [...read.tasks.keys()].filter((id) => !seen.has(id)).sort();
+  return [...order, ...unreached];
+}
+
+/** The ids of the tasks with a route into `id`, itself and the run's start aside. */
+function predecessorsOf(read: ReadGraph, id: string): string[] {
+  return [
+    ...new Set(
+      read.routes
+        .filter((route) => route.to === id && route.from !== id && route.from !== start)
+        .map((route) => route.from),
+    ),
+  ].sort();
+}
+
+/**
+ * The step codes the task `id` comes after: walking back along routes from it, the first task on
+ * each path that does a step, through tasks that do none.
+ */
+function stepsBefore(read: ReadGraph, id: string): string[] {
+  const codes = new Set<string>();
+  const seen = new Set([id]);
+  const pending = predecessorsOf(read, id);
+  for (let task = pending.pop(); task !== undefined; task = pending.pop()) {
+    if (seen.has(task)) continue;
+    seen.add(task);
+    const code = read.tasks.get(task)?.step?.code;
+    if (code !== undefined) codes.add(code);
+    else pending.push(...predecessorsOf(read, task));
+  }
+  return [...codes];
+}
+
+/** Every step code the task `id` comes after, however far back. */
+function allStepsBefore(read: ReadGraph, id: string): Set<string> {
+  const codes = new Set<string>();
+  const seen = new Set([id]);
+  const pending = predecessorsOf(read, id);
+  for (let task = pending.pop(); task !== undefined; task = pending.pop()) {
+    if (seen.has(task)) continue;
+    seen.add(task);
+    const code = read.tasks.get(task)?.step?.code;
+    if (code !== undefined) codes.add(code);
+    pending.push(...predecessorsOf(read, task));
+  }
+  return codes;
+}
+
+/**
+ * The steps the task `id` comes after, less any one another of them comes after, unless that one
+ * also comes after it, as on a loop.
+ */
+function nearestStepsBefore(read: ReadGraph, id: string): string[] {
+  const direct = stepsBefore(read, id);
+  const taskOf = new Map(
+    [...read.tasks].flatMap(([task, metadata]) =>
+      metadata.step === undefined ? [] : [[metadata.step.code, task] as const],
+    ),
+  );
+  const before = new Map(
+    direct.map((code) => [code, allStepsBefore(read, taskOf.get(code) ?? '')]),
+  );
+  return direct.filter(
+    (code) =>
+      !direct.some(
+        (other) =>
+          other !== code &&
+          before.get(other)?.has(code) === true &&
+          before.get(code)?.has(other) !== true,
+      ),
+  );
+}
+
+/**
+ * `workflow` as data, as {@link WorkflowDescription} says, its graph built over `sdk` and read by
+ * {@link readGraph}, which may refuse it; no task runs. Tasks come in the order a run reaches them,
+ * each with the tasks routing into it as `needs`; each step comes after the nearest steps before
+ * it; `routes` lists every way between tasks; the digest covers all of it.
+ */
+export function describeGraphWorkflow<Sdk>(
+  workflow: GraphWorkflow<Sdk>,
+  sdk: Sdk,
+): { readonly description: WorkflowDescription } | { readonly problem: string } {
+  const read = readGraph(workflow.build(sdk));
+  if ('problem' in read) return { problem: `workflow ${workflow.name}: ${read.problem}` };
+  const order = orderTasks(read);
+  const tasks = order.flatMap((id): DescribedTask[] => {
+    const metadata = read.tasks.get(id);
+    if (metadata === undefined) return [];
+    const needs = predecessorsOf(read, id);
+    const step = metadata.step === undefined ? {} : { step: metadata.step };
+    if (metadata.kind !== 'agent') return [{ id, kind: metadata.kind, needs, ...step }];
+    return [
+      {
+        id,
+        kind: 'agent',
+        performer: metadata.performer,
+        needs,
+        ...step,
+        instructionsSha256: sha256(metadata.instructions),
+        replySchema: metadata.replySchema,
+      },
+    ];
+  });
+  const stepOrder = tasks.flatMap((task) => (task.step === undefined ? [] : [task.step.code]));
+  const steps = tasks.flatMap((task): DescribedStep[] =>
+    task.step === undefined
+      ? []
+      : [
+          {
+            code: task.step.code,
+            title: task.step.title,
+            task: task.id,
+            after: nearestStepsBefore(read, task.id).sort(
+              (left, right) => stepOrder.indexOf(left) - stepOrder.indexOf(right),
+            ),
+          },
+        ],
+  );
+  const described = {
+    name: workflow.name,
+    description: workflow.description,
+    inputs: workflow.inputs,
+    tasks,
+    steps,
+    routes: read.routes,
+  };
+  return { description: { ...described, digest: sha256(canonicalJson(described)) } };
+}
+
+/** An SDK that refuses every use, which a graph is built over to be read without running. */
+const refusingSdk: unknown = new Proxy(
+  {},
+  {
+    get(_target, member) {
+      throw new Error(`the workflow used the SDK (${String(member)}) while its graph was built`);
+    },
+  },
+);
+
+/**
+ * The workflow on LangGraph `value` declares, as a module of a repository's `puni-workflows`
+ * exports it by default, or what is wrong with it: its shape (a name of lower-case words joined
+ * by hyphens, a description, inputs each with a description, and `build`), then its graph, built
+ * over an SDK that refuses every use and read by {@link readGraph}.
+ */
+export function readGraphWorkflow(
+  value: unknown,
+): { readonly workflow: GraphWorkflow<unknown> } | { readonly problem: string } {
+  if (!isObject(value)) return { problem: 'exports no workflow by default' };
+  const { name, description, inputs, build } = value;
+  if (typeof name !== 'string' || !/^[a-z][a-z0-9-]*$/u.test(name)) {
+    return { problem: 'has no name of lower-case words joined by hyphens' };
+  }
+  if (typeof description !== 'string') return { problem: `workflow ${name} has no description` };
+  const described = (input: unknown) => isObject(input) && typeof input['description'] === 'string';
+  if (!isObject(inputs) || !Object.values(inputs).every(described)) {
+    return { problem: `workflow ${name} has inputs without a description each` };
+  }
+  if (typeof build !== 'function') return { problem: `workflow ${name} has no build function` };
+  const workflow: GraphWorkflow<unknown> = {
+    name,
+    description,
+    inputs: Object.fromEntries(
+      Object.entries(inputs).flatMap(([input, declared]) =>
+        isObject(declared) && typeof declared['description'] === 'string'
+          ? [
+              [
+                input,
+                { description: declared['description'], optional: declared['optional'] === true },
+              ],
+            ]
+          : [],
+      ),
+    ),
+    build: (sdk) => {
+      const graph: unknown = Reflect.apply(build, value, [sdk]);
+      if (!isWorkflowGraph(graph)) throw new Error(`workflow ${name} built no StateGraph`);
+      return graph;
+    },
+  };
+  try {
+    const read = describeGraphWorkflow(workflow, refusingSdk);
+    return 'problem' in read ? read : { workflow };
+  } catch (cause) {
+    return {
+      problem: `workflow ${name} cannot be built: ${cause instanceof Error ? cause.message : String(cause)}`,
+    };
+  }
+}
+
+/** Whether `value` has the members of a {@link WorkflowGraph}. */
+function isWorkflowGraph(value: unknown): value is WorkflowGraph {
+  return (
+    isObject(value) &&
+    isObject(value['nodes']) &&
+    value['edges'] instanceof Set &&
+    isObject(value['branches']) &&
+    value['waitingEdges'] instanceof Set
+  );
+}
