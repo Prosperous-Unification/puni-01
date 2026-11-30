@@ -12,8 +12,7 @@ const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 /**
  * The file the `build` target writes: the app's own code in one file, its packages left to
- * `node_modules` (`--packages external`), because configurable-tree-traversal's ESM entry requires
- * its CommonJS file at run time. The `test` target depends on `build`, so under Nx this is the
+ * `node_modules` (`--packages external`), where the installed package's dependencies supply them. The `test` target depends on `build`, so under Nx this is the
  * bundle of the source under test; run alone, the test refuses a missing bundle.
  */
 const bundle = new URL('../../../../dist/apps/puni/cli/puni.js', import.meta.url).pathname;
