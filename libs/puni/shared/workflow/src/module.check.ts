@@ -10,6 +10,10 @@ DiBag.createBuilder()
     fileSystem: () => requirements.fileSystem,
     clock: () => requirements.clock,
     timers: () => requirements.timers,
+    hostConfiguration: () => requirements.hostConfiguration,
+    ambientEnvironment: () => requirements.ambientEnvironment,
+    secretProviders: () => requirements.secretProviders,
+    agentAdapters: () => requirements.agentAdapters,
     runStores: () => requirements.runStores,
   })
   .verifyGraphAtCompileTime() satisfies void;

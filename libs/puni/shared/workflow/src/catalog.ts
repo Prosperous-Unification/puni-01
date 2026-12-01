@@ -16,8 +16,8 @@ export function catalogGraphWorkflow<Sdk>(
     description: workflow.description,
     inputs: workflow.inputs,
     start: (start) => engine.start(workflow, puni, start),
-    next: (env, state) => engine.next(workflow, puni, env, state),
-    submit: (env, submission) => engine.submit(workflow, puni, env, submission),
+    next: (env, state, options) => engine.next(workflow, puni, env, state, options),
+    submit: (env, submission, options) => engine.submit(workflow, puni, env, submission, options),
     report: (env, state) => engine.report(workflow, puni, env, state),
     syncToWbs: (env, state, target) => engine.syncToWbs(workflow, puni, env, state, target),
     describe: () => {

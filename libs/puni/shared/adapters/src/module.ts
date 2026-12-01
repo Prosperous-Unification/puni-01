@@ -5,6 +5,7 @@ import { createBunProcessRunner } from './bun-process-runner.repository';
 import { createNodeFileSystem } from './node-file-system.repository';
 import { createSystemClock } from './system-clock.repository';
 import { createSystemTimers } from './system-timers.repository';
+import { createAmbientEnvironment, createHostConfiguration } from './host-configuration.repository';
 
 import { createRunStores } from './run-stores.repository';
 import { createWbsPlans } from './wbs-plans.repository';
@@ -29,6 +30,14 @@ export const nodeHostModule = DiBag.createBuilder()
     }),
     clock: DiBag.providerWithLifetime({ provider: createSystemClock, lifetime: shared }),
     timers: DiBag.providerWithLifetime({ provider: createSystemTimers, lifetime: shared }),
+    hostConfiguration: DiBag.providerWithLifetime({
+      provider: createHostConfiguration,
+      lifetime: shared,
+    }),
+    ambientEnvironment: DiBag.providerWithLifetime({
+      provider: createAmbientEnvironment,
+      lifetime: shared,
+    }),
     secretProviders: DiBag.providerWithLifetime({
       provider: createHostSecretProviders,
       lifetime: shared,
@@ -49,9 +58,11 @@ export const nodeHostModule = DiBag.createBuilder()
   })
   .buildModule({
     exportedServiceKeys: [
+      'ambientEnvironment',
       'clock',
       'fileSystem',
       'git',
+      'hostConfiguration',
       'processRunner',
       'runStores',
       'secretProviders',

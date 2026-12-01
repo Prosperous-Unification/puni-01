@@ -1,18 +1,15 @@
 import { isAbsolute, resolve } from 'node:path';
 import { Command } from '@langchain/langgraph';
-import { isRecord } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { Env } from '@puni-monorepo/shared-service';
 import type {
-  AgentTicket,
   GraphEngineRequirements,
   GraphRunRecord,
   GraphWorkflowEngine,
   RunStore,
-  TaskAttempt,
+  StepOptions,
   TaskReading,
   TaskStep,
-  WorkflowAnswer,
 } from './contract';
 import { judgeInputs } from './definition';
 import {
@@ -20,16 +17,13 @@ import {
   describeGraphWorkflow,
   type GraphWorkflow,
 } from './graph-description';
-import { envKey } from './graph-tasks';
 import { refuseWorkflow, WorkflowStateFailed } from './failures';
 import { judgeSubject } from './run-attempts';
-import { recordTaskEvents } from './graph-attempts';
+import { noProfiles, type ProfilesFile, readProfilesFile } from './agent-profiles';
+import { advanceStep, attemptsAt, configOf } from './graph-step';
 import { isTicket, malformed, readRecord } from './graph-run-record';
 import { holdingLease, type StepLease } from './graph-lease';
 import { syncRun } from './wbs-sync';
-
-/** The channels puni adds to every workflow's state, left out of a finished run's outputs. */
-const puniChannelNames = new Set(['puniInputs', 'puniTurns']);
 
 /** The workspace root of `env`, refused unless absolute. */
 function workspaceOf(env: Env): string {
@@ -37,11 +31,6 @@ function workspaceOf(env: Env): string {
     refuseWorkflow(`the env's workspace root ${env.workspace.root} is not an absolute path`);
   }
   return env.workspace.root;
-}
-
-/** The attempts of `attempts` at `task`, oldest first. */
-function attemptsAt(attempts: Readonly<Record<string, readonly TaskAttempt[]>>, task: string) {
-  return Object.hasOwn(attempts, task) ? (attempts[task] ?? []) : [];
 }
 
 /**
@@ -58,6 +47,10 @@ export function createGraphWorkflowEngine({
   runStores,
   clock,
   timers,
+  hostConfiguration,
+  ambientEnvironment,
+  secretProviders,
+  agentAdapters,
 }: GraphEngineRequirements): GraphWorkflowEngine {
   const now = () => clock.now().toISOString();
 
@@ -132,82 +125,63 @@ export function createGraphWorkflowEngine({
     return { description: read.description, steps };
   }
 
-  /** The configuration of a step of run `runId` in `env`. */
-  const configOf = (runId: string, env: Env) => ({
-    configurable: { thread_id: runId, [envKey]: env },
-  });
-
   /**
-   * Runs one step of `graph` from `input`, recording each task's attempts in `record` as its events
-   * come, writes the record at `revision`, and answers where the run stands.
+   * The profiles file of this host, read once per step; a run that performs with profiles from a
+   * file that cannot be read is refused naming why.
    */
+  async function profilesFor(record: GraphRunRecord): Promise<ProfilesFile> {
+    let raw: unknown;
+    try {
+      raw = await hostConfiguration.read('profiles');
+    } catch (cause) {
+      if (record.profileChoice === undefined) return noProfiles;
+      return refuseWorkflow(`the host's profiles cannot be read: ${describeCause(cause)}`);
+    }
+    const read = readProfilesFile(raw);
+    if ('value' in read) return read.value;
+    if (record.profileChoice === undefined) return noProfiles;
+    return refuseWorkflow(`the host's profiles file cannot be used: ${read.problem}`);
+  }
+
+  /** `record` with the profiles `options` choose from this step on, the change kept, by `env`'s actor. */
+  function choosing(record: GraphRunRecord, env: Env, options: StepOptions): GraphRunRecord {
+    if (options.profileChoice === undefined) return record;
+    return {
+      ...record,
+      profileChoice: options.profileChoice ?? undefined,
+      profileChanges: [
+        ...(record.profileChanges ?? []),
+        { at: now(), by: env.actor, choice: options.profileChoice },
+      ],
+    };
+  }
+
+  /** Runs one step of `graph` from `input`, as {@link advanceStep} says. */
   async function advance(
     graph: CompiledWorkflowGraph,
     store: RunStore,
-    step: Env,
+    env: Env,
     record: GraphRunRecord,
     revision: number,
     input: unknown,
-    lost: AbortSignal,
-  ): Promise<{ readonly answer: WorkflowAnswer; readonly record: GraphRunRecord }> {
-    const recorder = recordTaskEvents(record, step.actor, now);
-    const config = configOf(record.runId, step);
-    try {
-      const events = await graph.stream(input, { ...config, streamMode: 'tasks', signal: lost });
-      for await (const event of events) recorder.take(event);
-    } catch (cause) {
-      if (lost.aborted || recorder.failure() === undefined) throw cause;
-    }
-    if (lost.aborted) throw lost.reason;
-    const { attempts, paused } = recorder.standing();
-    const failure = recorder.failure();
-    const next: GraphRunRecord = { ...record, attempts, paused };
-    await store.records.replace(record.runId, next, revision);
-    if (failure !== undefined) {
-      const { task, attempt, reason, blocked } = failure;
-      return {
-        record: next,
-        answer: {
-          runId: record.runId,
-          status: blocked ? 'blocked' : 'failed',
-          task,
-          attempt,
-          reason,
-        },
-      };
-    }
-    const state = await graph.getState(config);
-    if (state.next.length === 0) {
-      const values = isRecord(state.values) ? state.values : {};
-      return {
-        record: next,
-        answer: {
-          runId: record.runId,
-          status: 'done',
-          outputs: Object.fromEntries(
-            Object.entries(values).filter(([key]) => !puniChannelNames.has(key)),
-          ),
-        },
-      };
-    }
-    const tasks = state.tasks.flatMap((task) =>
-      task.interrupts.flatMap((pause): AgentTicket[] => {
-        if (!isTicket(pause.value)) return [];
-        const ticket = pause.value;
-        return [
-          {
-            task: ticket.task,
-            attempt: attemptsAt(attempts, task.name).at(-1)?.number ?? 1,
-            performer: ticket.performer,
-            ...(ticket.step === undefined ? {} : { step: ticket.step }),
-            instructions: ticket.instructions,
-            input: ticket.input,
-            replySchema: ticket.replySchema,
-          },
-        ];
-      }),
+    lease: StepLease,
+    options: StepOptions,
+  ) {
+    return advanceStep(
+      { ambientEnvironment, secretProviders, agentAdapters, now },
+      {
+        graph,
+        store,
+        env,
+        record,
+        revision,
+        input,
+        holder: lease.holder,
+        lost: lease.lost,
+        profiles: await profilesFor(record),
+        options,
+      },
     );
-    return { record: next, answer: { runId: record.runId, status: 'needs_agent', tasks } };
   }
 
   /** The graph of `workflow` over `sdk`, compiled with `store`'s checkpointer. */
@@ -215,7 +189,7 @@ export function createGraphWorkflowEngine({
     workflow.build(sdk).compile({ checkpointer: store.checkpointer });
 
   return {
-    async start(workflow, sdk, { inputs, env, state, subject }) {
+    async start(workflow, sdk, { inputs, env, state, subject, ...options }) {
       const { description } = describe(workflow, sdk);
       judgeInputs(workflow, inputs);
       judgeSubject(subject);
@@ -223,55 +197,52 @@ export function createGraphWorkflowEngine({
         if ((await store.records.list()).length > 0) {
           refuseWorkflow(`${path} already keeps a run; give a new path to start a run`);
         }
-        const record: GraphRunRecord = {
-          version: 3,
-          runId: crypto.randomUUID(),
-          workflow: workflow.name,
-          definitionDigest: description.digest,
-          ...(subject === undefined ? {} : { subject }),
-          startedAt: now(),
-          startedBy: env.actor,
-          inputs,
+        const record: GraphRunRecord = choosing(
+          {
+            version: 4,
+            runId: crypto.randomUUID(),
+            workflow: workflow.name,
+            definitionDigest: description.digest,
+            ...(subject === undefined ? {} : { subject }),
+            startedAt: now(),
+            startedBy: env.actor,
+            inputs,
+            env,
+            attempts: {},
+            paused: [],
+          },
           env,
-          attempts: {},
-          paused: [],
-        };
+          options,
+        );
         await store.records.create(record.runId, record);
-        return leased(store, record.runId, async ({ lost }) => {
+        return leased(store, record.runId, async (lease) => {
           const graph = compiled(workflow, sdk, store);
-          return (await advance(graph, store, env, record, 1, { puniInputs: inputs }, lost)).answer;
+          const input = { puniInputs: inputs };
+          return (await advance(graph, store, env, record, 1, input, lease, options)).answer;
         });
       });
     },
-    async next(workflow, sdk, env, state) {
+    async next(workflow, sdk, env, state, options = {}) {
       const { description } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        return leased(store, runId, async ({ lost }) => {
-          const { record, revision } = await recordOf(
-            store,
-            path,
-            runId,
-            workflow,
-            description.digest,
-          );
+        return leased(store, runId, async (lease) => {
+          const read = await recordOf(store, path, runId, workflow, description.digest);
+          const record = choosing(read.record, env, options);
           const graph = compiled(workflow, sdk, store);
-          return (await advance(graph, store, env, record, revision, null, lost)).answer;
+          return (await advance(graph, store, env, record, read.revision, null, lease, options))
+            .answer;
         });
       });
     },
-    async submit(workflow, sdk, env, { state, task, attempt, reply }) {
+    async submit(workflow, sdk, env, { state, task, attempt, reply }, options = {}) {
       const { description } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        return leased(store, runId, async ({ lost }) => {
-          const { record, revision } = await recordOf(
-            store,
-            path,
-            runId,
-            workflow,
-            description.digest,
-          );
+        return leased(store, runId, async (lease) => {
+          const read = await recordOf(store, path, runId, workflow, description.digest);
+          const { revision } = read;
+          const record = choosing(read.record, env, options);
           const graph = compiled(workflow, sdk, store);
           const standing = await graph.getState(configOf(runId, env));
           const waiting = standing.tasks.flatMap((graphTask) =>
@@ -297,7 +268,8 @@ export function createGraphWorkflowEngine({
             record,
             revision,
             new Command({ resume: { [pending.pauseId]: reply } }),
-            lost,
+            lease,
+            options,
           );
           const ended = attemptsAt(stepped.record.attempts, pending.graphTask).find(
             (candidate) => candidate.number === open?.number,

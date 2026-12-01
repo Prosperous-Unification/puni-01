@@ -1,6 +1,52 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import type { Actor } from '@puni-monorepo/shared-service';
-import type { AttemptOutcome, RunSubject, TaskAttempt, WbsSyncMark } from './contract';
+import { type Impediment, isImpediment, isProfileName, type ProfileChoice } from './agent-port';
+import { namesOf } from './agent-profiles';
+import type {
+  AttemptOutcome,
+  ProfileChange,
+  RoundPointer,
+  RunSubject,
+  TaskAttempt,
+  WbsSyncMark,
+} from './contract';
+
+/** The profile choice `value` holds, or `undefined` when it is not one. */
+export function readProfileChoice(value: unknown): ProfileChoice | undefined {
+  if (!isRecord(value)) return undefined;
+  const { profile } = value;
+  const byHint = namesOf(value['byHint'] ?? {});
+  if (!isProfileName(profile) || byHint === undefined) return undefined;
+  return { profile, byHint };
+}
+
+/** The profile changes `value` holds, or `undefined` when it is not a list of them. */
+export function readProfileChanges(value: unknown): ProfileChange[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const changes: ProfileChange[] = [];
+  for (const change of value) {
+    if (!isRecord(change) || typeof change['at'] !== 'string') return undefined;
+    const by = readActor(change['by']);
+    const choice = change['choice'] === null ? null : readProfileChoice(change['choice']);
+    if (by === undefined || choice === undefined) return undefined;
+    changes.push({ at: change['at'], by, choice });
+  }
+  return changes;
+}
+
+/** The round pointer `value` holds, or `undefined` when it is not one. */
+function readRoundPointer(value: unknown): RoundPointer | undefined {
+  if (!isRecord(value)) return undefined;
+  const { executionKey, tryNumber } = value;
+  return typeof executionKey === 'string' && typeof tryNumber === 'number'
+    ? { executionKey, tryNumber }
+    : undefined;
+}
+
+/** The impediment `value` holds, read by its kind, or `undefined` when it names none. */
+function readImpediment(value: unknown): Impediment | undefined {
+  return isImpediment(value) ? value : undefined;
+}
 
 /** The strings of `value` by key, or `undefined` when it is not an object of strings. */
 export function readStrings(value: unknown): Record<string, string> | undefined {
@@ -35,6 +81,11 @@ export function readAttempt(value: unknown): TaskAttempt | undefined {
   }
   if (endedAt !== undefined && typeof endedAt !== 'string') return undefined;
   if (reason !== undefined && typeof reason !== 'string') return undefined;
+  const round = value['round'] === undefined ? undefined : readRoundPointer(value['round']);
+  if (value['round'] !== undefined && round === undefined) return undefined;
+  const impediment =
+    value['impediment'] === undefined ? undefined : readImpediment(value['impediment']);
+  if (value['impediment'] !== undefined && impediment === undefined) return undefined;
   const ending = outcomes.find((known) => known === outcome);
   if (outcome !== undefined && ending === undefined) return undefined;
   return {
@@ -45,6 +96,8 @@ export function readAttempt(value: unknown): TaskAttempt | undefined {
     ...(endedBy === undefined ? {} : { endedBy }),
     ...(ending === undefined ? {} : { outcome: ending }),
     ...(reason === undefined ? {} : { reason }),
+    ...(round === undefined ? {} : { round }),
+    ...(impediment === undefined ? {} : { impediment }),
   };
 }
 

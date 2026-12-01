@@ -9,6 +9,7 @@ import {
   hostFileSystem,
   hostRunStores,
   memoryHost,
+  performingProviders,
   runTestLeaf,
 } from '@puni-monorepo/shared-testing';
 import { SecretNotDeclared } from '@puni-monorepo/shared-service';
@@ -135,6 +136,7 @@ function open(
       .withServices({ ...host.services, fileSystem: hostFileSystem })
       .withServices({
         runStores: () => hostRunStores(),
+        ...performingProviders(),
         workflowModules: () => ({ load: () => undefined }),
         wbsPlans: () => wbs.plans,
         serviceSecrets: () => ({
@@ -198,6 +200,8 @@ describe('workflowParser', () => {
         projectRevision: undefined,
         workPackage: undefined,
         workItem: undefined,
+        profile: undefined,
+        profileFor: [],
       },
     ],
     [
@@ -211,9 +215,45 @@ describe('workflowParser', () => {
         projectRevision: 4,
         workPackage: 'wp-1',
         workItem: 'wi-7',
+        profile: undefined,
+        profileFor: [],
       },
     ],
-    ['next --state run.json', { kind: 'workflow next', state: 'run.json' }],
+    [
+      'run greet --state run.json --profile writer --profile-for deep=thinker',
+      {
+        kind: 'workflow run',
+        name: 'greet',
+        state: 'run.json',
+        inputs: [],
+        project: undefined,
+        projectRevision: undefined,
+        workPackage: undefined,
+        workItem: undefined,
+        profile: 'writer',
+        profileFor: ['deep=thinker'],
+      },
+    ],
+    [
+      'next --state run.json',
+      {
+        kind: 'workflow next',
+        state: 'run.json',
+        profile: undefined,
+        profileFor: [],
+        noProfile: false,
+      },
+    ],
+    [
+      'next --state run.json --no-profile',
+      {
+        kind: 'workflow next',
+        state: 'run.json',
+        profile: undefined,
+        profileFor: [],
+        noProfile: true,
+      },
+    ],
     [
       'submit --state run.json --task review --result reply.json',
       {

@@ -1,6 +1,7 @@
 import type { Commands } from '@puni-monorepo/shared-command';
 import type { CallSecrets, Env, Services } from '@puni-monorepo/shared-service';
 import type {
+  ProfileChoice,
   RunSubject,
   StepMatch,
   WbsPlans,
@@ -33,12 +34,20 @@ export interface RunRequest {
   readonly projectRevision?: number | undefined;
   readonly workPackage?: string | undefined;
   readonly workItem?: string | undefined;
+  readonly profile?: string | undefined;
+  readonly profileFor?: readonly string[] | undefined;
 }
 
-/** A parsed `workflow next` request: the state file of the run to continue. */
+/**
+ * A parsed `workflow next` request: the state file of the run to continue, and the profiles it
+ * performs its agent tasks with from now on, or none, when given.
+ */
 export interface NextRequest {
   readonly kind: 'workflow next';
   readonly state: string;
+  readonly profile?: string | undefined;
+  readonly profileFor?: readonly string[] | undefined;
+  readonly noProfile?: boolean | undefined;
 }
 
 /**
@@ -95,15 +104,25 @@ export interface ListedWorkflow {
 
 /** A `workflow list` call's input, which holds nothing. */
 export type ListInput = Readonly<Record<string, never>>;
-/** A `workflow run` call's input: the workflow, its state file, its inputs by name, and its subject. */
+/**
+ * A `workflow run` call's input: the workflow, its state file, its inputs by name, its subject,
+ * and the profiles it performs its agent tasks with, when it performs any.
+ */
 export interface RunInput {
   readonly name: string;
   readonly state: string;
   readonly inputs: Readonly<Record<string, string>>;
   readonly subject?: RunSubject | undefined;
+  readonly profileChoice?: ProfileChoice | undefined;
 }
-/** A `workflow next` call's input. */
-export type NextInput = Omit<NextRequest, 'kind'>;
+/**
+ * A `workflow next` call's input: the run's state file, and the profiles it performs with from
+ * now on, `null` for none, when it changes them.
+ */
+export interface NextInput {
+  readonly state: string;
+  readonly profileChoice?: ProfileChoice | null | undefined;
+}
 /** A `workflow submit` call's input. */
 export type SubmitInput = Omit<SubmitRequest, 'kind'>;
 /** A `workflow sync` call's input. */

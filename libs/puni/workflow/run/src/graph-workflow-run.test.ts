@@ -9,6 +9,7 @@ import {
   hostFileSystem,
   hostRunStores,
   memoryHost,
+  performingProviders,
   runTestLeaf,
 } from '@puni-monorepo/shared-testing';
 import {
@@ -92,6 +93,7 @@ function open() {
       .withServices({ ...host.services, fileSystem: hostFileSystem })
       .withServices({
         runStores: () => hostRunStores(),
+        ...performingProviders(),
         workflowModules: () => ({ load: () => undefined }),
         wbsPlans: () => ({
           readSteps: () =>
@@ -132,6 +134,54 @@ function open() {
 }
 
 describe('puni workflow over the LangGraph engine', () => {
+  test('a run keeps the profiles it was given; next drops them, and a hint needs a profile', async () => {
+    const { leaf, root } = open();
+    const recorded = async () => {
+      const store = await hostRunStores().open({ kind: 'sqlite', path: join(root, 'run.sqlite') });
+      const [runId = ''] = await store.records.list();
+      const stored = await store.records.read(runId);
+      await store.close();
+      return stored?.record;
+    };
+
+    const started = await leaf('workflow run', {
+      kind: 'workflow run',
+      name: 'greet',
+      state: 'run.sqlite',
+      inputs: ['name=Ada'],
+      profile: 'writer',
+      profileFor: ['deep=thinker'],
+    });
+    const chosen = await recorded();
+    const dropped = await leaf('workflow next', {
+      kind: 'workflow next',
+      state: 'run.sqlite',
+      noProfile: true,
+    });
+    const refused = await leaf('workflow next', {
+      kind: 'workflow next',
+      state: 'run.sqlite',
+      profileFor: ['deep=thinker'],
+    });
+
+    expect(started.code).toBe(0);
+    expect(chosen).toMatchObject({
+      profileChoice: { profile: 'writer', byHint: { deep: 'thinker' } },
+    });
+    expect(dropped.code).toBe(0);
+    expect(await recorded()).toMatchObject({
+      profileChanges: [
+        { choice: { profile: 'writer', byHint: { deep: 'thinker' } } },
+        { choice: null },
+      ],
+    });
+    expect(await recorded()).not.toHaveProperty('profileChoice');
+    expect([refused.code, refused.stderr]).toEqual([
+      2,
+      'error: --profile-for is given with --profile only\n',
+    ]);
+  });
+
   test('runs, refuses, accepts, reports, describes and syncs a workflow on LangGraph', async () => {
     const { leaf, reply } = open();
     reply('unkind.json', { kind: false });

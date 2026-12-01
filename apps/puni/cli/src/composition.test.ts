@@ -7,6 +7,8 @@ import { createPuniContainer } from './composition';
 import { type LeafPath, type PuniHost, puniCommands, runPuni } from './main';
 
 const exportedKeys = [
+  'agentAdapters',
+  'ambientEnvironment',
   'burokratAdrServices',
   'burokratAssessServices',
   'burokratCheckServices',
@@ -25,6 +27,7 @@ const exportedKeys = [
   'fileSystem',
   'git',
   'graphWorkflowEngine',
+  'hostConfiguration',
   'latestRules',
   'navigatorPlanServices',
   'navigatorResearchServices',

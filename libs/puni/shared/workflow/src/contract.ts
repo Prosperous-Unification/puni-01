@@ -1,16 +1,22 @@
 import type {
+  AmbientEnvironment,
   Clock,
+  HostConfiguration,
+  SecretProvider,
   Timers,
   FileSystem,
   RunStores,
   WbsCommand,
   WbsStep,
 } from '@puni-monorepo/shared-ports';
+import type { AgentAdapterEntry, Impediment, ProfileChoice } from './agent-port';
 import type { GraphWorkflow } from './graph-description';
 
 export type {
   Clock,
   FileSystem,
+  JournalledRound,
+  RoundJournal,
   RunRecords,
   RunStore,
   RunStores,
@@ -72,7 +78,9 @@ export type AttemptOutcome = 'succeeded' | 'continued' | 'failed' | 'blocked';
  * One attempt at a task, never pruned: its number counted from 1, the instants it started and
  * ended (ISO 8601), how it ended, who started it, who ended it, and why it failed or was blocked.
  * A run task's attempt starts when it runs; a handed-out task's when it is first handed out, and
- * it ends with a reply, `endedBy` the reply's submitter.
+ * it ends with a reply, `endedBy` the reply's submitter. A performed attempt names its round in
+ * the run's round journal, where who performed it with which profile, login and model is kept; a
+ * blocked one names its impediment when one stopped it.
  */
 export interface TaskAttempt {
   readonly number: number;
@@ -82,6 +90,22 @@ export interface TaskAttempt {
   readonly actor: Actor;
   readonly endedBy?: Actor | undefined;
   readonly reason?: string | undefined;
+  readonly round?: RoundPointer | undefined;
+  readonly impediment?: Impediment | undefined;
+}
+
+/** A try at a round in a run's round journal: the round's execution key and the try's number. */
+export interface RoundPointer {
+  readonly executionKey: string;
+  readonly tryNumber: number;
+}
+
+/** A task stopped at an impediment while the run went on: its attempt, why, and what stops it. */
+export interface BlockedTask {
+  readonly task: string;
+  readonly attempt: number;
+  readonly reason: string;
+  readonly impediment: Impediment;
 }
 
 /**
@@ -117,8 +141,9 @@ export interface WbsSyncReport {
 
 /**
  * A handed-out task waiting for its reply, as `needs_agent` hands it out: the task, the attempt
- * a reply answers, who performs it, the step it does when it does one, and its instructions,
- * input and reply schema.
+ * a reply answers, who performs it, the step it does when it does one, its instructions, input
+ * and reply schema, why its last reply was refused, and the directory the run works in when it
+ * works in one of its own.
  */
 export interface AgentTicket {
   readonly task: string;
@@ -128,6 +153,8 @@ export interface AgentTicket {
   readonly instructions: string;
   readonly input: unknown;
   readonly replySchema: Readonly<Record<string, unknown>>;
+  readonly refusal?: string | undefined;
+  readonly workspace?: string | undefined;
 }
 
 /**
@@ -143,9 +170,15 @@ export type WorkflowAnswer = { readonly runId: string } & (
       readonly status: 'needs_agent';
       readonly tasks: readonly AgentTicket[];
       readonly refused?: { readonly task: string; readonly reason: string } | undefined;
+      readonly blocked?: readonly BlockedTask[] | undefined;
     }
   | ({ readonly status: 'failed'; readonly task: string } & TaskFailure)
-  | ({ readonly status: 'blocked'; readonly task: string } & TaskFailure)
+  | ({
+      readonly status: 'blocked';
+      readonly task: string;
+      readonly impediment?: Impediment | undefined;
+      readonly blocked?: readonly BlockedTask[] | undefined;
+    } & TaskFailure)
 );
 
 /**
@@ -237,7 +270,7 @@ export interface DescribedRoute {
  * How a run is started: its inputs, the env it runs in, where its state file goes, and the
  * {@link RunSubject} it does the steps of, when it does a work item's.
  */
-export interface WorkflowStart {
+export interface WorkflowStart extends StepOptions {
   readonly inputs: Readonly<Record<string, string>>;
   readonly env: Env;
   readonly state: string;
@@ -265,8 +298,8 @@ export interface CatalogedWorkflow {
   readonly description: string;
   readonly inputs: Readonly<Record<string, WorkflowInput>>;
   start(start: WorkflowStart): Promise<WorkflowAnswer>;
-  next(env: Env, state: string): Promise<WorkflowAnswer>;
-  submit(env: Env, submission: WorkflowSubmission): Promise<WorkflowAnswer>;
+  next(env: Env, state: string, options?: StepOptions): Promise<WorkflowAnswer>;
+  submit(env: Env, submission: WorkflowSubmission, options?: StepOptions): Promise<WorkflowAnswer>;
   report(env: Env, state: string): Promise<WorkflowRunReport>;
   syncToWbs(env: Env, state: string, target: WbsTarget): Promise<WbsSyncReport>;
   describe(): WorkflowDescription;
@@ -285,10 +318,12 @@ export interface WorkflowCatalog {
  * the run's state: its id, which is LangGraph's thread id; the workflow's name and the
  * WorkflowDescription digest the run is pinned to; the subject; when and by whom it started; the
  * inputs; the env it started in; every attempt at each task, by task id; the tasks paused at a
- * hand-out, whose attempts stay open; and what it has posted to the WBS.
+ * hand-out, whose attempts stay open; what it has posted to the WBS; and the profiles it performs
+ * its agent tasks with, with every change of them, when it chose any. Version 3 is a record from
+ * before profiles, read as one that chose none.
  */
 export interface GraphRunRecord {
-  readonly version: 3;
+  readonly version: 4;
   readonly runId: string;
   readonly workflow: string;
   readonly definitionDigest: string;
@@ -300,6 +335,34 @@ export interface GraphRunRecord {
   readonly attempts: Readonly<Record<string, readonly TaskAttempt[]>>;
   readonly paused: readonly string[];
   readonly wbsSync?: Readonly<Record<string, WbsSyncMark>> | undefined;
+  readonly profileChoice?: ProfileChoice | undefined;
+  readonly profileChanges?: readonly ProfileChange[] | undefined;
+}
+
+/** A change of the profiles a run performs with: when, by whom, and the choice made, `null` for none. */
+export interface ProfileChange {
+  readonly at: string;
+  readonly by: Actor;
+  readonly choice: ProfileChoice | null;
+}
+
+/**
+ * What a step of a run may change of it, beside running: the profiles it performs its agent tasks
+ * with from this step on, `null` to hand every task out; where it reports what its performed
+ * rounds do while they run; and a signal its caller stops it with, which leaves a round it was
+ * performing for the next step to adopt and keeps nothing else of the step.
+ */
+export interface StepOptions {
+  readonly profileChoice?: ProfileChoice | null | undefined;
+  readonly observe?: ((progress: RoundReport) => void) | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+/** What a performed round reported while it ran, for the task it performs. */
+export interface RoundReport {
+  readonly task: string;
+  readonly kind: string;
+  readonly text?: string | undefined;
 }
 
 /**
@@ -313,12 +376,14 @@ export interface GraphWorkflowEngine {
     sdk: Sdk,
     env: Env,
     state: string,
+    options?: StepOptions,
   ): Promise<WorkflowAnswer>;
   submit<Sdk>(
     workflow: GraphWorkflow<Sdk>,
     sdk: Sdk,
     env: Env,
     submission: WorkflowSubmission,
+    options?: StepOptions,
   ): Promise<WorkflowAnswer>;
   report<Sdk>(
     workflow: GraphWorkflow<Sdk>,
@@ -338,13 +403,20 @@ export interface GraphWorkflowEngine {
 }
 
 /**
- * What the LangGraph engine needs from its host: where runs are kept, its clock, and the timers
- * that renew a step's lease while it runs.
+ * What the LangGraph engine needs from its host: where runs are kept, its clock, the timers that
+ * renew a step's lease while it runs, and what a performed agent task needs: the host's
+ * configuration, where its profiles are; its ambient variables, which agents' logins are observed
+ * in; the secret providers a profile's credential is resolved through; and the agent adapters the
+ * host installs.
  */
 export interface GraphEngineRequirements {
   readonly runStores: RunStores;
   readonly clock: Clock;
   readonly timers: Timers;
+  readonly hostConfiguration: HostConfiguration;
+  readonly ambientEnvironment: AmbientEnvironment;
+  readonly secretProviders: readonly SecretProvider[];
+  readonly agentAdapters: readonly AgentAdapterEntry[];
 }
 
 /**
