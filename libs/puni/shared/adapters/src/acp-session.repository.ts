@@ -1,0 +1,401 @@
+import {
+  type AuthMethod,
+  type ClientContext,
+  client,
+  type InitializeResponse,
+  methods,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  type RequestPermissionRequest,
+  type RequestPermissionResponse,
+  RequestError,
+  type SessionConfigOption,
+} from '@agentclientprotocol/sdk';
+import type {
+  AgentRound,
+  AgentSpec,
+  ObservedLogin,
+  RoundOutcome,
+  SessionHandle,
+  ToolPermissions,
+} from '@puni-monorepo/shared-ports';
+import { agentEnvironment, isRecord, roundPrompt } from './agent-processes.repository';
+
+/**
+ * A profile's agent reached over ACP: `agent` names it, and `command` with `args` starts it as an
+ * ACP agent over stdio, such as `bunx @agentclientprotocol/claude-agent-acp`; `mode`, when given,
+ * is the value of the session's `mode` option it works in.
+ */
+export interface AcpSpec extends AgentSpec {
+  readonly command: string;
+  readonly args?: readonly string[] | undefined;
+  readonly mode?: string | undefined;
+}
+
+/** The JSON-RPC code an ACP agent answers with when it has no login: `Authentication required`. */
+const authenticationRequired = -32000;
+
+/** How long an agent is given to end its turn after `session/cancel` before it is killed. */
+const cancelGraceMs = 3000;
+
+/** The tool permission each ACP tool kind is decided by; a kind not here is denied. */
+const permissionOfKind: ReadonlyMap<string, keyof ToolPermissions> = new Map([
+  ['read', 'read'],
+  ['search', 'read'],
+  ['edit', 'edit'],
+  ['delete', 'edit'],
+  ['move', 'edit'],
+  ['execute', 'execute'],
+  ['fetch', 'fetch'],
+]);
+
+/**
+ * The answer to an agent's permission request under `tools`: the request's tool kind decides,
+ * a kind with no permission (`think`, `other`, `switch_mode`, none) is denied, and the run never
+ * waits on a person for it. An allowed kind is answered by the agent's allow-once option, a
+ * denied one by its reject-once option, and `cancelled` when the agent offers neither kind.
+ */
+export function permissionAnswer(
+  request: Pick<RequestPermissionRequest, 'toolCall' | 'options'>,
+  tools: ToolPermissions,
+): { readonly allowed: boolean; readonly response: RequestPermissionResponse } {
+  const permission = permissionOfKind.get(request.toolCall.kind ?? '');
+  const allowed = permission !== undefined && tools[permission] === 'allowed';
+  const wanted = allowed ? ['allow_once', 'allow_always'] : ['reject_once', 'reject_always'];
+  const option = wanted
+    .map((kind) => request.options.find((candidate) => candidate.kind === kind))
+    .find((candidate) => candidate !== undefined);
+  return {
+    allowed,
+    response:
+      option === undefined
+        ? { outcome: { outcome: 'cancelled' } }
+        : { outcome: { outcome: 'selected', optionId: option.optionId } },
+  };
+}
+
+/**
+ * The reply in an agent's final `text`: the last fenced `json` block, or else the whole of
+ * `last`, the text after its last tool call, when it parses as JSON.
+ */
+export function replyIn(text: string, last: string): { readonly reply: unknown } | undefined {
+  const blocks = [...text.matchAll(/```json[^\S\n]*\n([\s\S]*?)```/gu)];
+  for (const candidate of [blocks.at(-1)?.[1], last]) {
+    if (candidate === undefined || candidate.trim() === '') continue;
+    try {
+      return { reply: JSON.parse(candidate) };
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
+/** Whether `value` names a session: a string that is not empty. */
+function isSessionHandle(value: unknown): value is SessionHandle {
+  return typeof value === 'string' && value !== '';
+}
+
+/** Whether an auth method is one puni may pass an API key to: not a terminal, and keyed. */
+function takesApiKey(method: AuthMethod): boolean {
+  const wire: unknown = method;
+  if (isRecord(wire) && wire['type'] === 'terminal') return false;
+  return /api[-_]?key/iu.test(method.id) || (isRecord(method._meta) && 'api-key' in method._meta);
+}
+
+/** Every value a select option offers, its groups flattened. */
+function valuesOf(option: SessionConfigOption): string[] {
+  if (option.type !== 'select') return [];
+  return option.options.flatMap((entry) =>
+    'group' in entry ? entry.options.map((inner) => inner.value) : [entry.value],
+  );
+}
+
+/** Whether `signal` has stopped the round, read when asked, not when the round began. */
+function stopped(signal: AbortSignal): boolean {
+  return signal.aborted;
+}
+
+/** A round ends here with `outcome`: the conversation stops at once. */
+class RoundEnded extends Error {
+  readonly outcome: RoundOutcome;
+
+  constructor(outcome: RoundOutcome) {
+    super(`the round ended ${outcome.kind}`);
+    this.outcome = outcome;
+  }
+}
+
+/** The process group of `pid` is stopped: asked to end, then killed if it has not. */
+async function stopGroup(pid: number, exited: Promise<number>): Promise<void> {
+  const signalGroup = (signal: NodeJS.Signals) => {
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      // The group has ended already.
+    }
+  };
+  signalGroup('SIGTERM');
+  const ended = await Promise.race([exited.then(() => true), Bun.sleep(2000).then(() => false)]);
+  if (!ended) signalGroup('SIGKILL');
+}
+
+/**
+ * Performs `round` with the ACP agent its profile names: starts the agent in its own process
+ * group in the run's workspace with an allow-listed environment; initializes offering no
+ * terminal, file system or terminal login, so the agent works with its own tools; authenticates
+ * with an API key only when the profile's credential is a secret; resumes or loads the round's
+ * session when the agent can, and opens a new one carrying the whole task when it cannot; sets
+ * model, effort and mode through the session's config options found by category; prompts once,
+ * streaming the agent's text as progress and answering its permission requests by the profile's
+ * tool permissions; cancels the turn when `signal` aborts; and stops the agent's process group
+ * at the end, since some agents do not exit when their input closes.
+ */
+export async function performAcpRound(
+  round: AgentRound<AcpSpec>,
+  signal: AbortSignal,
+): Promise<RoundOutcome> {
+  if (signal.aborted) return { kind: 'cancelled' };
+  const { profile } = round;
+  const { agent, command, args = [] } = profile.agent;
+  const name = `acp ${agent}`;
+  if (profile.endpoint.kind === 'gateway') {
+    return { kind: 'failed', reason: `${name} has no gateway endpoint; ACP names none` };
+  }
+  const secret = await round.credential();
+  let child;
+  try {
+    child = Bun.spawn([command, ...args], {
+      cwd: round.workspace.directory,
+      env: agentEnvironment(round.ambient, [], round.workspace.environment, {}),
+      stdin: 'pipe',
+      stdout: 'pipe',
+      stderr: 'pipe',
+      detached: true,
+    });
+  } catch {
+    return { kind: 'blocked', by: { kind: 'agentCommand', command } };
+  }
+  const { pid, stdin, stdout, stderr, exited } = child;
+  await round.rememberProcess(pid);
+  let stderrTail = '';
+  void (async () => {
+    const decoder = new TextDecoder();
+    for await (const chunk of stderr) {
+      stderrTail = (stderrTail + decoder.decode(chunk, { stream: true })).slice(-1000);
+    }
+  })();
+  const output = new WritableStream<Uint8Array>({
+    write(chunk) {
+      try {
+        void stdin.write(chunk);
+        void stdin.flush();
+      } catch {
+        // The agent has ended; the connection sees its output close.
+      }
+    },
+    close() {
+      void stdin.end();
+    },
+  });
+
+  const turn = { sessionId: '', prompting: false, text: '', last: '' };
+  let killer: ReturnType<typeof setTimeout> | undefined;
+  let context: ClientContext | undefined;
+  const onAbort = () => {
+    if (context === undefined || !turn.prompting) {
+      void stopGroup(pid, exited);
+      return;
+    }
+    void context
+      .notify(methods.agent.session.cancel, { sessionId: turn.sessionId })
+      .catch(() => undefined);
+    killer = setTimeout(() => {
+      void stopGroup(pid, exited);
+    }, cancelGraceMs);
+  };
+  signal.addEventListener('abort', onAbort, { once: true });
+
+  const app = client({ name: 'puni' })
+    .onRequest(methods.client.session.requestPermission, ({ params }) => {
+      const { allowed, response } = permissionAnswer(params, profile.permissions.tools);
+      round.reportProgress({
+        kind: 'permission',
+        text: `${allowed ? 'allowed' : 'denied'} ${params.toolCall.kind ?? 'unknown'}: ${params.toolCall.title ?? ''}`,
+      });
+      return response;
+    })
+    .onNotification(methods.client.session.update, ({ params }) => {
+      if (!turn.prompting || params.sessionId !== turn.sessionId) return;
+      const { update } = params;
+      if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
+        turn.text += update.content.text;
+        turn.last += update.content.text;
+        round.reportProgress({ kind: 'text', text: update.content.text });
+      }
+      if (update.sessionUpdate === 'tool_call') {
+        turn.last = '';
+        round.reportProgress({ kind: 'tool', text: update.title });
+      }
+    });
+
+  const receiptOf = (response: unknown) => {
+    const usage = isRecord(response) && isRecord(response['usage']) ? response['usage'] : {};
+    return {
+      model: profile.model.model,
+      login: { billing: 'unknown', method: `acp:${agent}` } satisfies ObservedLogin,
+      usage: {
+        ...(typeof usage['inputTokens'] === 'number' ? { inputTokens: usage['inputTokens'] } : {}),
+        ...(typeof usage['outputTokens'] === 'number'
+          ? { outputTokens: usage['outputTokens'] }
+          : {}),
+      },
+    };
+  };
+
+  /** The session's option of `category` is set to `value`, from `options` as they stand. */
+  const choose = async (
+    ctx: ClientContext,
+    options: readonly SessionConfigOption[],
+    category: string,
+    value: string,
+  ): Promise<readonly SessionConfigOption[]> => {
+    const option = options.find((candidate) => candidate.category === category);
+    if (option === undefined) {
+      throw new RoundEnded({
+        kind: 'failed',
+        reason: `${name} offers no ${category} option to set ${value} with`,
+      });
+    }
+    const values = valuesOf(option);
+    if (!values.includes(value)) {
+      throw new RoundEnded({
+        kind: 'failed',
+        reason: `${name} has no ${category} ${value}; it offers ${values.join(', ')}`,
+      });
+    }
+    if (option.type === 'select' && option.currentValue === value) return options;
+    const set = await ctx.request(methods.agent.session.setConfigOption, {
+      sessionId: turn.sessionId,
+      configId: option.id,
+      value,
+    });
+    return set.configOptions;
+  };
+
+  /** Opens the round's session: the one it continues where the agent can, else a new one. */
+  const open = async (ctx: ClientContext, init: InitializeResponse) => {
+    const cwd = round.workspace.directory;
+    if (round.conversation.kind === 'continuing') {
+      const sessionId = round.conversation.session;
+      const capabilities = init.agentCapabilities;
+      try {
+        if (isRecord(capabilities?.sessionCapabilities?.resume)) {
+          const resumed = await ctx.request(methods.agent.session.resume, { sessionId, cwd });
+          return { sessionId, options: resumed.configOptions ?? [], fresh: false };
+        }
+        if (capabilities?.loadSession === true) {
+          const loaded = await ctx.request(methods.agent.session.load, {
+            sessionId,
+            cwd,
+            mcpServers: [],
+          });
+          return { sessionId, options: loaded.configOptions ?? [], fresh: false };
+        }
+      } catch (cause) {
+        if (cause instanceof RequestError && cause.code === authenticationRequired) throw cause;
+      }
+    }
+    const opened = await ctx.request(methods.agent.session.new, { cwd, mcpServers: [] });
+    if (!isSessionHandle(opened.sessionId)) {
+      throw new RoundEnded({ kind: 'failed', reason: `${name} named no session` });
+    }
+    await round.rememberSession(opened.sessionId);
+    return { sessionId: opened.sessionId, options: opened.configOptions ?? [], fresh: true };
+  };
+
+  const converse = async (ctx: ClientContext): Promise<RoundOutcome> => {
+    context = ctx;
+    const init = await ctx.request(methods.agent.initialize, {
+      protocolVersion: PROTOCOL_VERSION,
+      clientCapabilities: {
+        fs: { readTextFile: false, writeTextFile: false },
+        terminal: false,
+        auth: { terminal: false },
+      },
+    });
+    if (profile.credential.source === 'secret') {
+      const method = (init.authMethods ?? []).find(takesApiKey);
+      if (method === undefined || secret === undefined) {
+        return {
+          kind: 'blocked',
+          by: {
+            kind: 'login',
+            expected: `an API key method of ${name}`,
+            found:
+              (init.authMethods ?? []).map((candidate) => candidate.id).join(', ') || undefined,
+            how: `use a host login for ${name}, or an agent that takes an API key over ACP`,
+          },
+        };
+      }
+      await ctx.request(methods.agent.authenticate, {
+        methodId: method.id,
+        _meta: { 'api-key': secret },
+      });
+    }
+    const session = await open(ctx, init);
+    turn.sessionId = session.sessionId;
+    const { model, effort } = profile.model;
+    let options = await choose(ctx, session.options, 'model', model);
+    if (effort !== undefined) options = await choose(ctx, options, 'thought_level', effort);
+    if (profile.agent.mode !== undefined) await choose(ctx, options, 'mode', profile.agent.mode);
+    const prompt =
+      session.fresh && round.ask.kind !== 'task'
+        ? `${roundPrompt({ ...round, ask: { kind: 'task' } })}\n\n${roundPrompt(round)}`
+        : roundPrompt(round);
+    if (signal.aborted) return { kind: 'cancelled' };
+    turn.prompting = true;
+    const response = await ctx.request(methods.agent.session.prompt, {
+      sessionId: turn.sessionId,
+      prompt: [
+        {
+          type: 'text',
+          text: `${prompt}\n\nEnd your final message with that JSON value in a fenced json block.`,
+        },
+      ],
+    });
+    turn.prompting = false;
+    if (stopped(signal) || response.stopReason === 'cancelled') return { kind: 'cancelled' };
+    const receipt = receiptOf(response);
+    const found = replyIn(turn.text, turn.last);
+    if (found === undefined) return { kind: 'unreadable', text: turn.text, receipt };
+    return { kind: 'replied', reply: found.reply, receipt };
+  };
+
+  try {
+    return await app.connectWith(ndJsonStream(output, stdout), converse);
+  } catch (cause) {
+    if (cause instanceof RoundEnded) return cause.outcome;
+    if (stopped(signal)) return { kind: 'cancelled' };
+    if (cause instanceof RequestError && cause.code === authenticationRequired) {
+      return {
+        kind: 'blocked',
+        by: {
+          kind: 'login',
+          expected: `a login of ${name}`,
+          found: undefined,
+          how: `sign in to ${agent} on this host, or give the profile an API key secret`,
+        },
+      };
+    }
+    const message = cause instanceof Error ? cause.message : String(cause);
+    return {
+      kind: 'failed',
+      reason: `${name}: ${message}${stderrTail.trim() === '' ? '' : `; its stderr ends: ${stderrTail.trim()}`}`,
+    };
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+    clearTimeout(killer);
+    await stopGroup(pid, exited);
+  }
+}
