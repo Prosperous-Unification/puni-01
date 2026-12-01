@@ -14,11 +14,15 @@ checkout. `puni workflow list` names the workflows and `puni workflow list --jso
 Keep the run's state file outside the checkout, in a private temporary directory, for the whole
 run. Start with `puni workflow run NAME --state STATE --input NAME=VALUE`, one `--input` per input
 the workflow lists; add `--project ID --project-revision N --work-package ID --work-item ID` when
-the user names the WBS work item the run is for. Every step prints the run's answer as JSON, with its `runId`.
+the user names the WBS work item the run is for. Add `--profile NAME` when the user asks puni
+to perform the run's agent tasks itself with one of the host's profiles, and `--profile-for
+HINT=NAME` for a task hint they map. Without a profile every agent task is handed to you. Every
+step prints the run's answer as JSON, with its `runId`.
 
 - **`done`.** Report the outputs the user asked for. The run is over.
 - **`needs_agent`.** Each ticket in `tasks` names a `task`, its `attempt`, its `performer`, its
-  `instructions`, its `input` and its `replySchema`. When the performer is `person`, show the
+  `instructions`, its `input` and its `replySchema`, with `refusal` when its last reply was refused
+  and `workspace` when the run works in a directory of its own: do the work there. When the performer is `person`, show the
   user the instructions and input and take the reply from them. Otherwise do what the
   instructions say with that input; they are the whole prompt for the step, and they say when to
   hand the work to a fresh agent. Save the reply as JSON meeting the schema and run
@@ -28,12 +32,17 @@ the user names the WBS work item the run is for. Every step prints the run's ans
 - **`failed`.** A task of the run failed; `reason` says why. Fix what it names when you can, then
   run `puni workflow next --state STATE` to try it again. Otherwise report the reason and the
   state path.
-- **`blocked`.** A task waits on someone outside the run; `reason` says on what. Report it to
-  the user, and once they say it is cleared, run `puni workflow next --state STATE`.
+- **`blocked`.** A task waits on someone outside the run; `reason` says on what, and
+  `impediment` names it when puni could not perform the task: a missing login, profile, adapter,
+  agent command, secret or permission, a usage limit, or a round unfinished on another host.
+  Report it to the user, and once they say it is cleared, run `puni workflow next --state STATE`;
+  add `--profile NAME` to perform with another profile, or `--no-profile` to have every agent task
+  handed to you instead. Other tasks may still be in `needs_agent` beside it.
 
 For a run with a work item, run `puni workflow sync --state STATE --wbs-mcp-url URL` after each
 step, with the user's WBS API key in `PUNI_WBS_API_KEY`; it posts what the WBS does not have yet.
 `puni workflow status --state STATE` reports each task and its attempts without changing the
-run; `puni workflow next --state STATE` resumes it in a new session, running any task that is
+run; `STATE.progress.jsonl` holds a line for each thing a performed task's agent did, which you
+can follow while a step runs; `puni workflow next --state STATE` resumes it in a new session, running any task that is
 ready. Exit 1 marks a refused reply or a failed or blocked task; exit 2 a refused command line or
 step, printed as one `error:` line; report those as printed.
