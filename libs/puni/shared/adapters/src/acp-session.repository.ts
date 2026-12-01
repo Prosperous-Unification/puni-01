@@ -6,8 +6,6 @@ import {
   methods,
   ndJsonStream,
   PROTOCOL_VERSION,
-  type RequestPermissionRequest,
-  type RequestPermissionResponse,
   RequestError,
   type SessionConfigOption,
 } from '@agentclientprotocol/sdk';
@@ -17,7 +15,6 @@ import type {
   ObservedLogin,
   RoundOutcome,
   SessionHandle,
-  ToolPermissions,
 } from '@puni-monorepo/shared-ports';
 import {
   agentEnvironment,
@@ -25,6 +22,7 @@ import {
   isRecord,
   roundPrompt,
 } from './agent-processes.repository';
+import { permissionAnswer, ToolGuard } from './acp-tool-guard.repository';
 
 /**
  * A profile's agent reached over ACP: `agent` names it, and `command` with `args` starts it as an
@@ -42,42 +40,6 @@ const authenticationRequired = -32000;
 
 /** How long an agent is given to end its turn after `session/cancel` before it is killed. */
 const cancelGraceMs = 3000;
-
-/** The tool permission each ACP tool kind is decided by; a kind not here is denied. */
-const permissionOfKind: ReadonlyMap<string, keyof ToolPermissions> = new Map([
-  ['read', 'read'],
-  ['search', 'read'],
-  ['edit', 'edit'],
-  ['delete', 'edit'],
-  ['move', 'edit'],
-  ['execute', 'execute'],
-  ['fetch', 'fetch'],
-]);
-
-/**
- * The answer to an agent's permission request under `tools`: the request's tool kind decides,
- * a kind with no permission (`think`, `other`, `switch_mode`, none) is denied, and the run never
- * waits on a person for it. An allowed kind is answered by the agent's allow-once option, a
- * denied one by its reject-once option, and `cancelled` when the agent offers neither kind.
- */
-export function permissionAnswer(
-  request: Pick<RequestPermissionRequest, 'toolCall' | 'options'>,
-  tools: ToolPermissions,
-): { readonly allowed: boolean; readonly response: RequestPermissionResponse } {
-  const permission = permissionOfKind.get(request.toolCall.kind ?? '');
-  const allowed = permission !== undefined && tools[permission] === 'allowed';
-  const wanted = allowed ? ['allow_once', 'allow_always'] : ['reject_once', 'reject_always'];
-  const option = wanted
-    .map((kind) => request.options.find((candidate) => candidate.kind === kind))
-    .find((candidate) => candidate !== undefined);
-  return {
-    allowed,
-    response:
-      option === undefined
-        ? { outcome: { outcome: 'cancelled' } }
-        : { outcome: { outcome: 'selected', optionId: option.optionId } },
-  };
-}
 
 /**
  * The reply in an agent's final `text`: the last fenced `json` block, or else the whole of
@@ -153,7 +115,9 @@ async function stopGroup(pid: number, exited: Promise<number>): Promise<void> {
  * session when the agent can, and opens a new one carrying the whole task when it cannot; sets
  * model, effort and mode through the session's config options found by category; prompts once,
  * streaming the agent's text as progress and answering its permission requests by the profile's
- * tool permissions; cancels the turn when `signal` aborts; and stops the agent's process group
+ * tool permissions; fails the round, cancelling its turn, when the agent completes a forbidden
+ * tool puni did not allow (see {@link ToolGuard}), and names the denial when the agent ends its
+ * turn on one; cancels the turn when `signal` aborts; and stops the agent's process group
  * at the end, since some agents do not exit when their input closes.
  */
 export async function performAcpRound(
@@ -210,6 +174,7 @@ export async function performAcpRound(
   });
 
   const turn = { sessionId: '', prompting: false, text: '', last: '' };
+  const guard = new ToolGuard(profile.permissions.tools);
   let killer: ReturnType<typeof setTimeout> | undefined;
   let context: ClientContext | undefined;
   const onAbort = () => {
@@ -229,9 +194,11 @@ export async function performAcpRound(
   const app = client({ name: 'puni' })
     .onRequest(methods.client.session.requestPermission, ({ params }) => {
       const { allowed, response } = permissionAnswer(params, profile.permissions.tools);
+      const label = `${params.toolCall.kind ?? 'unknown'}: ${params.toolCall.title ?? ''}`;
+      guard.answered(params.toolCall.toolCallId, allowed, label);
       round.reportProgress({
         kind: 'permission',
-        text: `${allowed ? 'allowed' : 'denied'} ${params.toolCall.kind ?? 'unknown'}: ${params.toolCall.title ?? ''}`,
+        text: `${allowed ? 'allowed' : 'denied'} ${label}`,
       });
       return response;
     })
@@ -246,6 +213,15 @@ export async function performAcpRound(
       if (update.sessionUpdate === 'tool_call') {
         turn.last = '';
         round.reportProgress({ kind: 'tool', text: update.title });
+      }
+      if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+        const breach = guard.reported(update);
+        if (breach !== undefined) {
+          round.reportProgress({ kind: 'permission', text: `breach: ${breach}` });
+          void context
+            ?.notify(methods.agent.session.cancel, { sessionId: turn.sessionId })
+            .catch(() => undefined);
+        }
       }
     });
 
@@ -376,7 +352,17 @@ export async function performAcpRound(
       ],
     });
     turn.prompting = false;
-    if (stopped(signal) || response.stopReason === 'cancelled') return { kind: 'cancelled' };
+    if (guard.breach !== undefined) return { kind: 'failed', reason: `${name} ${guard.breach}` };
+    if (stopped(signal)) return { kind: 'cancelled' };
+    if (response.stopReason === 'cancelled') {
+      return {
+        kind: 'failed',
+        reason:
+          guard.denied.length === 0
+            ? `${name} cancelled its turn itself`
+            : `${name} ended its turn when puni denied ${guard.denied.join('; ')}`,
+      };
+    }
     const receipt = receiptOf(response);
     const found = replyIn(turn.text, turn.last);
     if (found === undefined) return { kind: 'unreadable', text: turn.text, receipt };

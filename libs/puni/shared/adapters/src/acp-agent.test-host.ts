@@ -14,7 +14,10 @@ import {
  * call to as a JSON line, `argv[3]` how it behaves: `reply` (a fenced JSON reply), `text` (no
  * JSON), `permission` (asks for `argv[4]`'s comma-separated tool kinds first), `slow` (streams
  * until cancelled), `authNew` and `authPrompt` (no login at session/new or at prompt), `load`
- * (advertises session/load). Like codex-acp, it does not exit when its input closes.
+ * (advertises session/load), `unasked` (completes a tool call of each of `argv[4]`'s kinds without
+ * asking, as codex-acp's default mode edits), `stopOnDenial` (asks for an edit offering no
+ * decline, and ends its turn cancelled when refused, as codex-acp does). Like codex-acp, it does
+ * not exit when its input closes.
  */
 const [logPath = '', behaviour = 'reply', kinds = ''] = process.argv.slice(2);
 const log = (entry: unknown) => {
@@ -118,6 +121,44 @@ const connection = agent({ name: 'fake-acp' })
           ],
         });
         log({ permission: kind, answer: answer.outcome });
+      }
+    }
+    if (behaviour === 'unasked') {
+      for (const kind of kinds.split(',')) {
+        await client.notify(methods.client.session.update, {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: 'tool_call',
+            toolCallId: `unasked-${kind}`,
+            kind: kind as ToolKind,
+            title: `use ${kind}`,
+            status: 'pending',
+          },
+        });
+        await client.notify(methods.client.session.update, {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: 'tool_call_update',
+            toolCallId: `unasked-${kind}`,
+            status: 'completed',
+          },
+        });
+      }
+      const stop = await Promise.race([cancelled.promise.then(() => true), Bun.sleep(500)]);
+      if (stop === true) return { stopReason: 'cancelled' };
+    }
+    if (behaviour === 'stopOnDenial') {
+      const answer = await client.request(methods.client.session.requestPermission, {
+        sessionId: params.sessionId,
+        toolCall: { toolCallId: 'edit-1', kind: 'edit', title: 'Edit files' },
+        options: [
+          { optionId: 'allow_once', name: 'Yes, proceed', kind: 'allow_once' },
+          { optionId: 'cancel', name: 'No, and tell me what to do', kind: 'reject_once' },
+        ],
+      });
+      log({ permission: 'edit', answer: answer.outcome });
+      if (answer.outcome.outcome === 'selected' && answer.outcome.optionId === 'cancel') {
+        return { stopReason: 'cancelled' };
       }
     }
     await say(

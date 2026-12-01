@@ -170,6 +170,41 @@ describe('the ACP agent client', () => {
     expect(remembered.progress).toContainEqual({ kind: 'tool', text: 'use edit' });
   });
 
+  test('a forbidden tool the agent completes without asking fails the round, its turn cancelled', async () => {
+    const fake = fakeAgent('unasked', 'edit,execute');
+    const { round, remembered } = roundOf(profileOf(fake.spec));
+
+    expect(await agent.performRound(round, go())).toEqual({
+      kind: 'failed',
+      reason:
+        'acp fake used execute (use execute) without puni allowing it, though the profile forbids execute; give the profile a mode in which the agent asks before using execute',
+    });
+    expect(fake.calls()).toContainEqual({ cancel: true });
+    expect(remembered.progress.filter((progress) => progress.kind === 'permission')).toHaveLength(
+      1,
+    );
+  });
+
+  test('allowed tools completed without asking leave the round to reply', async () => {
+    const fake = fakeAgent('unasked', 'read,edit');
+    const { round } = roundOf(profileOf(fake.spec));
+
+    expect(await agent.performRound(round, go())).toMatchObject({ kind: 'replied' });
+    expect(fake.calls()).not.toContainEqual({ cancel: true });
+  });
+
+  test('an agent that ends its turn on a denial fails the round naming the denial', async () => {
+    const fake = fakeAgent('stopOnDenial');
+    const profile = profileOf(fake.spec);
+    const tools = { ...profile.permissions.tools, edit: 'forbidden' } as const;
+    const { round } = roundOf({ ...profile, permissions: { ...profile.permissions, tools } });
+
+    expect(await agent.performRound(round, go())).toEqual({
+      kind: 'failed',
+      reason: 'acp fake ended its turn when puni denied edit: Edit files',
+    });
+  });
+
   test('text with no JSON is unreadable, the text kept', async () => {
     const fake = fakeAgent('text');
     const { round } = roundOf(profileOf(fake.spec));
