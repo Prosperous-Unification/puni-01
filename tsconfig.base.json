@@ -30,6 +30,9 @@
       "@puni-monorepo/workflow-run": ["./libs/puni/workflow/run/src/index.ts"],
       "@puni-monorepo/shared-ports": ["./libs/puni/shared/ports/src/index.ts"],
       "@puni-monorepo/shared-adapters": ["./libs/puni/shared/adapters/src/index.ts"],
+      "@puni-monorepo/shared-adapters/api-agents": [
+        "./libs/puni/shared/adapters/src/api-chat-agent.repository.ts"
+      ],
       "@puni-monorepo/shared-checkout": ["./libs/puni/shared/checkout/src/index.ts"],
       "@puni-monorepo/shared-nx": ["./libs/puni/shared/nx/src/index.ts"],
       "@puni-monorepo/shared-typescript": ["./libs/puni/shared/typescript/src/index.ts"],

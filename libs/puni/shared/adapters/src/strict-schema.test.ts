@@ -1,0 +1,108 @@
+import { describe, expect, test } from 'bun:test';
+import { strictReplySchema, withoutStrictNulls } from './strict-schema';
+
+const tea = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    note: { type: 'string', nullable: true },
+    origin: { type: 'string', enum: ['china', 'japan'] },
+    steeps: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { seconds: { type: 'number' }, temperature: { type: 'number' } },
+        required: ['seconds'],
+      },
+    },
+    leaf: { $ref: '#/$defs/leaf' },
+  },
+  required: ['name', 'steeps'],
+  $defs: {
+    leaf: { type: 'object', properties: { grade: { type: 'string' } }, required: ['grade'] },
+  },
+};
+
+describe('the strict form of a reply schema', () => {
+  test('closes every object, requires every property, and makes the optional ones nullable', () => {
+    expect(strictReplySchema(tea)).toEqual({
+      schema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          note: { type: ['string', 'null'] },
+          origin: { type: ['string', 'null'], enum: ['china', 'japan', null] },
+          steeps: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                seconds: { type: 'number' },
+                temperature: { type: ['number', 'null'] },
+              },
+              required: ['seconds', 'temperature'],
+              additionalProperties: false,
+            },
+          },
+          leaf: { anyOf: [{ $ref: '#/$defs/leaf' }, { type: 'null' }] },
+        },
+        required: ['name', 'note', 'origin', 'steeps', 'leaf'],
+        additionalProperties: false,
+        $defs: {
+          leaf: {
+            type: 'object',
+            properties: { grade: { type: 'string' } },
+            required: ['grade'],
+            additionalProperties: false,
+          },
+        },
+      },
+    });
+  });
+
+  test('a schema a strict schema cannot hold has no strict form, and says why', () => {
+    expect(strictReplySchema({ type: 'string' })).toEqual({
+      problem: 'the reply schema is not an object',
+    });
+    expect(strictReplySchema({ type: 'object', additionalProperties: { type: 'string' } })).toEqual(
+      {
+        problem:
+          'the reply schema is an object open to any property, which a strict schema cannot hold',
+      },
+    );
+    expect(
+      strictReplySchema({
+        type: 'object',
+        properties: { either: { allOf: [{ type: 'string' }] } },
+      }),
+    ).toEqual({
+      problem: 'the reply schema.properties.either uses allOf, which a strict schema cannot hold',
+    });
+  });
+
+  test("removes the nulls a strict reply gives for optional properties, keeping a required property's", () => {
+    const schema = {
+      ...tea,
+      properties: { ...tea.properties, kept: { type: ['string', 'null'] } },
+      required: [...tea.required, 'kept'],
+    };
+    expect(
+      withoutStrictNulls(
+        {
+          name: 'sencha',
+          note: null,
+          origin: null,
+          steeps: [{ seconds: 60, temperature: null }],
+          leaf: { grade: 'first flush' },
+          kept: null,
+        },
+        schema,
+      ),
+    ).toEqual({
+      name: 'sencha',
+      steeps: [{ seconds: 60 }],
+      leaf: { grade: 'first flush' },
+      kept: null,
+    });
+  });
+});

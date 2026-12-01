@@ -16,6 +16,7 @@ import {
   createCodexCliAgent,
   nodeHostModule,
 } from '@puni-monorepo/shared-adapters';
+import { apiAgentNames, createApiChatAgent } from '@puni-monorepo/shared-adapters/api-agents';
 import {
   checkoutModule,
   type ProjectSource,
@@ -142,6 +143,11 @@ export const puniGraph = DiBag.createBuilder()
     }),
     agentAdapters: (): readonly AgentAdapterEntry[] => [
       { strategy: 'cli', agent: 'claude', load: () => Promise.resolve(createClaudeCliAgent()) },
+      ...apiAgentNames.map((agent) => ({
+        strategy: 'api',
+        agent,
+        load: () => Promise.resolve(createApiChatAgent(agent)),
+      })),
       ...acpAgents.map((agent) => ({
         strategy: 'acp',
         agent,
