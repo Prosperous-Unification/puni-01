@@ -13,6 +13,7 @@ import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
 import {
   createAcpAgent,
   createClaudeCliAgent,
+  createCodexCliAgent,
   nodeHostModule,
 } from '@puni-monorepo/shared-adapters';
 import {
@@ -146,6 +147,7 @@ export const puniGraph = DiBag.createBuilder()
         agent,
         load: () => Promise.resolve(createAcpAgent(agent)),
       })),
+      { strategy: 'cli', agent: 'codex', load: () => Promise.resolve(createCodexCliAgent()) },
     ],
     workflowCatalog: DiBag.providerWithLifetime({
       provider: (): WorkflowCatalog => ({ list: () => Promise.resolve([]) }),

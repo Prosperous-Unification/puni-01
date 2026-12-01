@@ -301,7 +301,7 @@ const compilerImports = {
 };
 
 export default tseslint.config(
-  { ignores: ['dist/', '.nx/', 'node_modules/', '.worktrees/'] },
+  { ignores: ['dist/', '.nx/', 'node_modules/', '.worktrees/', '.claude/worktrees/'] },
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,

@@ -13,6 +13,7 @@ export { createRunSandboxes } from './run-sandboxes.repository';
 export { type ClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
 export { createAcpAgent } from './acp-agent.repository';
 export type { AcpSpec } from './acp-session.repository';
+export { type CodexCliSpec, createCodexCliAgent } from './codex-cli-agent.repository';
 export {
   createPerformanceLog,
   createProcessStopper,
