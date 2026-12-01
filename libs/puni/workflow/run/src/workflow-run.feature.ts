@@ -12,6 +12,7 @@ import {
   type CatalogedWorkflow,
   matchSteps,
   readStepManifest,
+  type RoundReport,
   type WbsPlans,
   WbsSyncFailed,
   type WorkflowCatalog,
@@ -85,6 +86,18 @@ async function answering<Output>(
 }
 
 /**
+ * Where a step of the run at `state` reports what its performed rounds do while they run: a line
+ * of JSON each, appended to `<state>.progress.jsonl` beside the state file, which a person follows
+ * as the run goes.
+ */
+function progressOf(jsonFiles: JsonFiles, env: Env, state: string) {
+  const path = resolve(env.workspace.root, `${state}.progress.jsonl`);
+  return (progress: RoundReport): void => {
+    jsonFiles.appendLine(path, progress);
+  };
+}
+
+/**
  * The services of the workflow group. `workflow list` answers every workflow of the host, its
  * description and inputs. `workflow run` starts a run of the workflow its input names, its state
  * file relative to the call's workspace root, and answers where the run stands; an unknown
@@ -145,6 +158,7 @@ export function createWorkflowRunServices({
             subject: input.subject,
             profileChoice: input.profileChoice,
             sandbox: input.sandbox,
+            observe: progressOf(jsonFiles, env, input.state),
           }),
         ),
     },
@@ -155,7 +169,10 @@ export function createWorkflowRunServices({
           (await workflowOfRun(workflowCatalog, workflowRunLocator, env, input.state)).next(
             env,
             input.state,
-            input.profileChoice === undefined ? {} : { profileChoice: input.profileChoice },
+            {
+              ...(input.profileChoice === undefined ? {} : { profileChoice: input.profileChoice }),
+              observe: progressOf(jsonFiles, env, input.state),
+            },
           ),
         ),
     },
@@ -170,12 +187,11 @@ export function createWorkflowRunServices({
             input.state,
           );
           const reply = jsonFiles.read(resolve(env.workspace.root, input.replyFile), 'the reply');
-          return workflow.submit(env, {
-            state: input.state,
-            task: input.task,
-            attempt: input.attempt,
-            reply,
-          });
+          return workflow.submit(
+            env,
+            { state: input.state, task: input.task, attempt: input.attempt, reply },
+            { observe: progressOf(jsonFiles, env, input.state) },
+          );
         }),
     },
     'workflow sync': {

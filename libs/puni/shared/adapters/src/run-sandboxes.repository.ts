@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { hostStateDirectory } from './round-slots.repository';
 import type {
   OpenedPullRequest,
   PushedRef,
@@ -89,9 +90,10 @@ function tipsOf(directory: string, remote: string): Readonly<Record<string, stri
 }
 
 /**
- * The {@link RunSandboxes} of this host, over git. A worktree of run `runId` lives in the
- * repository's own git directory, under `puni/worktrees/<runId>`, on the branch
- * `puni/runs/<runId>`, with hooks under `puni/hooks` that pass through to the repository's own.
+ * The {@link RunSandboxes} of this host, over git. A worktree of run `runId` lives in the host's
+ * puni state directory, under `worktrees/<runId>`, outside any git directory, whose files an agent
+ * may refuse to write; it is on the branch `puni/runs/<runId>`, with hooks under `puni/hooks` in
+ * the repository's git directory that pass through to the repository's own.
  * Remotes are read with `git ls-remote`, never prompting; a remote that cannot be read is left
  * out, and its pushes are not seen. Pull requests are asked of GitHub through `gh`, when it is on
  * this host.
@@ -110,7 +112,7 @@ export function createRunSandboxes(): RunSandboxes {
           ),
         );
       }
-      const directory = join(common.stdout, 'puni', 'worktrees', runId);
+      const directory = join(hostStateDirectory(process.env), 'worktrees', runId);
       const branch = `puni/runs/${runId}`;
       const hooks = join(common.stdout, 'puni', 'hooks');
       const configured = git(root, ['config', 'core.hooksPath']);
