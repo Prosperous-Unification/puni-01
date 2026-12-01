@@ -4,6 +4,7 @@ import { createHostSecretProviders } from './env-secret-provider.repository';
 import { createBunProcessRunner } from './bun-process-runner.repository';
 import { createNodeFileSystem } from './node-file-system.repository';
 import { createSystemClock } from './system-clock.repository';
+import { createSystemTimers } from './system-timers.repository';
 
 import { createRunStores } from './run-stores.repository';
 import { createWbsPlans } from './wbs-plans.repository';
@@ -14,7 +15,7 @@ import { createWorkingTreeDigest } from './working-tree-digest.repository';
 const shared = 'singleton:one-per-container-tree';
 
 /**
- * The host services of this machine, `fileSystem`, `processRunner`, `git`, `clock`, the
+ * The host services of this machine, `fileSystem`, `processRunner`, `git`, `clock`, `timers`, the
  * `secretProviders` it resolves secrets from, the `wbsPlans` of WBS servers and the `runStores`
  * workflow runs are kept in, as one module. Each is a singleton: a call's child container shares them, since none depends on a
  * call's env.
@@ -27,6 +28,7 @@ export const nodeHostModule = DiBag.createBuilder()
       lifetime: shared,
     }),
     clock: DiBag.providerWithLifetime({ provider: createSystemClock, lifetime: shared }),
+    timers: DiBag.providerWithLifetime({ provider: createSystemTimers, lifetime: shared }),
     secretProviders: DiBag.providerWithLifetime({
       provider: createHostSecretProviders,
       lifetime: shared,
@@ -53,6 +55,7 @@ export const nodeHostModule = DiBag.createBuilder()
       'processRunner',
       'runStores',
       'secretProviders',
+      'timers',
       'wbsPlans',
       'workflowModules',
       'workingTreeDigest',

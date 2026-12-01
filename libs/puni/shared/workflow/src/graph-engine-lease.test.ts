@@ -1,0 +1,188 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { hostRunStores, manualTimers, testEnv } from '@puni-monorepo/shared-testing';
+import type { GraphWorkflow } from './graph-description';
+import { createGraphWorkflowEngine } from './graph-engine.feature';
+import { puniChannels, runTask } from './graph-tasks';
+import { WorkflowRefused } from './failures';
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+const State = Annotation.Root({
+  ...puniChannels,
+  done: Annotation<boolean>({ reducer: (_, next) => next, default: () => false }),
+});
+type Shape = typeof State.State;
+type Update = typeof State.Update;
+
+const minute = 60 * 1000;
+
+/** A workflow of one long task, which ends when the test opens its gate or its signal aborts. */
+function longTask(gate: Promise<void>, started: () => void): GraphWorkflow<object> {
+  return {
+    name: 'long',
+    description: 'One long task.',
+    inputs: {},
+    build: () =>
+      new StateGraph(State)
+        .addNode(
+          ...runTask<Shape, Update>('work', {
+            run: async () => {
+              started();
+              await gate;
+              return { done: true };
+            },
+          }),
+        )
+        .addEdge(START, 'work')
+        .addEdge('work', END),
+  };
+}
+
+/** The message of the refusal `step` ends in, handled from the start, or `undefined` when it does not. */
+function refusalOf(step: Promise<unknown>): Promise<string | undefined> {
+  return step.then(
+    () => undefined,
+    (caught: unknown) => {
+      if (caught instanceof WorkflowRefused) return caught.message;
+      throw caught;
+    },
+  );
+}
+
+/** Lets the promises a beat started settle. */
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 20; turn += 1) await Bun.sleep(0);
+}
+
+function open() {
+  const root = mkdtempSync(join(tmpdir(), 'puni-graph-lease-'));
+  directories.push(root);
+  let now = Date.UTC(2031, 0, 1);
+  const timers = manualTimers();
+  const engine = createGraphWorkflowEngine({
+    runStores: hostRunStores(),
+    clock: { now: () => new Date(now) },
+    timers: timers.timers,
+  });
+  let opened: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    opened = resolve;
+  });
+  let markStarted: () => void = () => undefined;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  return {
+    engine,
+    timers,
+    env: testEnv(root),
+    workflow: longTask(gate, markStarted),
+    started,
+    open: opened,
+    pass: (ms: number) => {
+      now += ms;
+    },
+    now: () => now,
+    store: () => hostRunStores().open({ kind: 'sqlite', path: join(root, 'run.sqlite') }),
+  };
+}
+
+describe('the lease of a running step', () => {
+  test('is renewed while a task runs past the lease, and given back when the step ends', async () => {
+    const run = open();
+    const answer = run.engine.start(
+      run.workflow,
+      {},
+      { inputs: {}, env: run.env, state: 'run.sqlite' },
+    );
+    await run.started;
+
+    for (let beat = 0; beat < 9; beat += 1) {
+      run.pass(5 * minute);
+      run.timers.beat();
+      await settle();
+    }
+    const store = await run.store();
+    const [runId = ''] = await store.records.list();
+    expect(await store.records.lease(runId, 'another step', run.now(), run.now() + minute)).toEqual(
+      {
+        heldBy: expect.any(String) as unknown as string,
+        until: run.now() + 15 * minute,
+      },
+    );
+
+    run.open();
+    expect(await answer).toMatchObject({ status: 'done', outputs: { done: true } });
+    expect(run.timers.running()).toBe(0);
+    expect(await store.records.lease(runId, 'another step', run.now(), run.now() + minute)).toBe(
+      undefined,
+    );
+    await store.close();
+  });
+
+  test('lost to another step, stops the step and keeps nothing of it', async () => {
+    const run = open();
+    const answer = refusalOf(
+      run.engine.start(run.workflow, {}, { inputs: {}, env: run.env, state: 'run.sqlite' }),
+    );
+    await run.started;
+    const store = await run.store();
+    const [runId = ''] = await store.records.list();
+    const before = await store.records.read(runId);
+
+    run.pass(16 * minute);
+    expect(
+      await store.records.lease(runId, 'another step', run.now(), run.now() + 15 * minute),
+    ).toBe(undefined);
+    run.timers.beat();
+    await settle();
+
+    expect(await answer).toMatch(
+      /the step lost the run .*: its lease could not be renewed before/u,
+    );
+    run.open();
+    expect(await store.records.read(runId)).toEqual(before);
+    expect(await store.records.renew(runId, 'another step', run.now(), run.now() + minute)).toBe(
+      true,
+    );
+    expect(run.timers.running()).toBe(0);
+    await store.close();
+  });
+
+  test('whose renewal answers that another step took it, stops the step', async () => {
+    const run = open();
+    const answer = refusalOf(
+      run.engine.start(run.workflow, {}, { inputs: {}, env: run.env, state: 'run.sqlite' }),
+    );
+    await run.started;
+    const store = await run.store();
+    const [runId = ''] = await store.records.list();
+    await store.records.release(runId, (await holderOf(store, runId)) ?? '');
+    await store.records.lease(runId, 'another step', run.now(), run.now() + 15 * minute);
+
+    run.pass(5 * minute);
+    run.timers.beat();
+    await settle();
+
+    expect(await answer).toMatch(/the step lost the run .*: another step took its lease/u);
+    run.open();
+    await store.close();
+  });
+});
+
+/** The holder of run `runId`'s lease, read as another step would be refused naming it. */
+async function holderOf(
+  store: Awaited<ReturnType<ReturnType<typeof hostRunStores>['open']>>,
+  runId: string,
+): Promise<string | undefined> {
+  const taken = await store.records.lease(runId, 'probe', 0, 0);
+  return taken?.heldBy;
+}

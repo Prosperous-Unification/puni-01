@@ -1,5 +1,6 @@
 import { dirname, posix } from 'node:path';
 import { DiBag } from 'di-bag';
+import { manualTimers } from './timers';
 import type {
   AttachedOutcome,
   Clock,
@@ -18,6 +19,7 @@ import type {
   GitText,
   GitWorktree,
   PathKind,
+  Timers,
   ProcessOutcome,
   ProcessRunner,
 } from '@puni-monorepo/shared-ports';
@@ -389,14 +391,17 @@ export function memoryHost(tree: MemoryTree, options: MemoryHostOptions = {}) {
   const processRunner = createMemoryProcessRunner(options.processes, options.attached);
   const now = options.now ?? fixedInstant;
   const clock: Clock = { now: () => new Date(now) };
+  const timers = manualTimers();
   const services = {
     fileSystem: (): FileSystem => fileSystem,
     git: (): Git => git,
     processRunner: (): ProcessRunner => processRunner,
     clock: (): Clock => clock,
+    timers: (): Timers => timers.timers,
   };
   return {
     nodes: fileSystem.nodes,
+    timers,
     attachedRuns: processRunner.attachedRuns,
     services,
     providers: {
@@ -407,6 +412,7 @@ export function memoryHost(tree: MemoryTree, options: MemoryHostOptions = {}) {
         lifetime: shared,
       }),
       clock: DiBag.providerWithLifetime({ provider: services.clock, lifetime: shared }),
+      timers: DiBag.providerWithLifetime({ provider: services.timers, lifetime: shared }),
     },
   };
 }
