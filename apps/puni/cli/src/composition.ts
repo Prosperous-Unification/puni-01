@@ -10,7 +10,11 @@ import { dashResourcesModule } from '@puni-monorepo/dash-resources';
 import { dashRunModule } from '@puni-monorepo/dash-run';
 import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
-import { createClaudeCliAgent, nodeHostModule } from '@puni-monorepo/shared-adapters';
+import {
+  createClaudeCliAgent,
+  createCodexCliAgent,
+  nodeHostModule,
+} from '@puni-monorepo/shared-adapters';
 import {
   checkoutModule,
   type ProjectSource,
@@ -130,6 +134,7 @@ export const puniGraph = DiBag.createBuilder()
     }),
     agentAdapters: (): readonly AgentAdapterEntry[] => [
       { strategy: 'cli', agent: 'claude', load: () => Promise.resolve(createClaudeCliAgent()) },
+      { strategy: 'cli', agent: 'codex', load: () => Promise.resolve(createCodexCliAgent()) },
     ],
     workflowCatalog: DiBag.providerWithLifetime({
       provider: (): WorkflowCatalog => ({ list: () => Promise.resolve([]) }),

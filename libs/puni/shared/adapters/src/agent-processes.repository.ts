@@ -83,3 +83,62 @@ export function sessionNamed(id: string): SessionHandle {
 export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+/**
+ * A strict form of `schema`, as an agent that accepts strict schemas only needs it, and how to
+ * turn a reply to it back into a reply to `schema`; or why it has none. Every object closes its
+ * properties and requires them all, an optional one may then be `null`, which `relax` drops.
+ */
+export function strictSchema(
+  schema: Readonly<Record<string, unknown>>,
+):
+  | { readonly strict: Record<string, unknown>; relax(value: unknown): unknown }
+  | { readonly problem: string } {
+  if (schema['type'] !== 'object' || !isRecord(schema['properties'])) {
+    return {
+      problem: 'the reply schema is not an object with properties, so no strict form of it exists',
+    };
+  }
+  return { strict: strictOf(schema), relax: (value) => relaxed(schema, value) };
+}
+
+/** The strict form of `schema` and every schema inside it. */
+function strictOf(schema: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  if (schema['type'] === 'array' && isRecord(schema['items'])) {
+    return { ...schema, items: strictOf(schema['items']) };
+  }
+  const { properties } = schema;
+  if (schema['type'] !== 'object' || !isRecord(properties)) return { ...schema };
+  const required = Array.isArray(schema['required']) ? schema['required'] : [];
+  const strictProperties: Record<string, unknown> = {};
+  for (const [name, property] of Object.entries(properties)) {
+    const strict = isRecord(property) ? strictOf(property) : property;
+    strictProperties[name] = required.includes(name)
+      ? strict
+      : { anyOf: [strict, { type: 'null' }] };
+  }
+  return {
+    ...schema,
+    properties: strictProperties,
+    required: Object.keys(properties),
+    additionalProperties: false,
+  };
+}
+
+/** `value`, a reply to the strict form of `schema`, with the `null` of each optional property dropped. */
+function relaxed(schema: Readonly<Record<string, unknown>>, value: unknown): unknown {
+  if (schema['type'] === 'array' && isRecord(schema['items']) && Array.isArray(value)) {
+    const items = schema['items'];
+    return value.map((element: unknown) => relaxed(items, element));
+  }
+  const { properties } = schema;
+  if (!isRecord(properties) || !isRecord(value)) return value;
+  const required = Array.isArray(schema['required']) ? schema['required'] : [];
+  const kept: Record<string, unknown> = {};
+  for (const [name, member] of Object.entries(value)) {
+    if (member === null && !required.includes(name)) continue;
+    const property = properties[name];
+    kept[name] = isRecord(property) ? relaxed(property, member) : member;
+  }
+  return kept;
+}
