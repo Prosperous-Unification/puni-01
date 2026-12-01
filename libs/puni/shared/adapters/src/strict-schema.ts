@@ -1,0 +1,201 @@
+/** A JSON schema, as a task's reply is checked against. */
+type Schema = Readonly<Record<string, unknown>>;
+
+/** Keywords a strict schema cannot hold, so a schema using one has no strict form. */
+const unstrictKeywords = [
+  'allOf',
+  'not',
+  'if',
+  'then',
+  'else',
+  'patternProperties',
+  'dependentRequired',
+  'dependentSchemas',
+  'unevaluatedProperties',
+  'unevaluatedItems',
+  'propertyNames',
+  'prefixItems',
+];
+
+/** Keywords {@link strictNode} rebuilds rather than copies. */
+const rebuilt = new Set([
+  'nullable',
+  'required',
+  'properties',
+  'additionalProperties',
+  'items',
+  'anyOf',
+  'oneOf',
+  '$defs',
+  'definitions',
+]);
+
+/** Whether `value` is a plain JSON object. */
+function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether `value` is a JSON array. */
+function isList(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
+/** The names `schema` requires, none when it names none. */
+function requiredOf(schema: Schema): readonly unknown[] {
+  const { required } = schema;
+  return isList(required) ? required : [];
+}
+
+/** Whether `schema` describes an object. */
+function describesObject(schema: Schema): boolean {
+  const { type } = schema;
+  return (
+    type === 'object' || (isList(type) && type.includes('object')) || isObject(schema['properties'])
+  );
+}
+
+/** `schema` that also admits `null`. */
+function nullable(schema: Schema): Schema {
+  const { type, anyOf } = schema;
+  const withNull = (values: readonly unknown[]) =>
+    values.includes(null) ? values : [...values, null];
+  const values = schema['enum'];
+  const enumOf = isList(values) ? { enum: withNull(values) } : {};
+  if (typeof type === 'string') {
+    return type === 'null' ? schema : { ...schema, type: [type, 'null'], ...enumOf };
+  }
+  if (isList(type)) {
+    return { ...schema, type: type.includes('null') ? type : [...type, 'null'], ...enumOf };
+  }
+  if (isList(anyOf)) return { ...schema, anyOf: [...anyOf, { type: 'null' }] };
+  return { anyOf: [schema, { type: 'null' }] };
+}
+
+/** Each schema of the record `value` at `path`, derived strict, or the first problem. */
+function strictMap(value: unknown, path: string): Record<string, Schema> | string {
+  if (!isObject(value)) return `${path} is not a map of schemas`;
+  const derived: Record<string, Schema> = {};
+  for (const [name, schema] of Object.entries(value)) {
+    const strict = strictNode(schema, `${path}.${name}`);
+    if (typeof strict === 'string') return strict;
+    derived[name] = strict;
+  }
+  return derived;
+}
+
+/** The strict form of the schema `node` at `path`, or why it has none. */
+function strictNode(node: unknown, path: string): Schema | string {
+  if (!isObject(node)) return `${path} is not a schema object`;
+  const unstrict = unstrictKeywords.find((keyword) => keyword in node);
+  if (unstrict !== undefined) return `${path} uses ${unstrict}, which a strict schema cannot hold`;
+  const derived: Record<string, unknown> = {};
+  for (const [keyword, value] of Object.entries(node)) {
+    if (!rebuilt.has(keyword)) derived[keyword] = value;
+  }
+  if (describesObject(node)) {
+    const { properties, additionalProperties } = node;
+    if (additionalProperties !== undefined && additionalProperties !== false) {
+      return `${path} is an object open to any property, which a strict schema cannot hold`;
+    }
+    if (!isObject(properties)) {
+      return `${path} is an object naming no properties, which a strict schema cannot hold`;
+    }
+    const required = requiredOf(node);
+    const strictProperties = strictMap(properties, `${path}.properties`);
+    if (typeof strictProperties === 'string') return strictProperties;
+    for (const [name, schema] of Object.entries(strictProperties)) {
+      strictProperties[name] = required.includes(name) ? schema : nullable(schema);
+    }
+    derived['properties'] = strictProperties;
+    derived['required'] = Object.keys(strictProperties);
+    derived['additionalProperties'] = false;
+  }
+  if (node['items'] !== undefined) {
+    const items = strictNode(node['items'], `${path}.items`);
+    if (typeof items === 'string') return items;
+    derived['items'] = items;
+  }
+  const branches = node['anyOf'] ?? node['oneOf'];
+  if (branches !== undefined) {
+    if (!isList(branches)) return `${path} has branches that are not a list`;
+    const strictBranches: Schema[] = [];
+    for (const [index, branch] of branches.entries()) {
+      const strict = strictNode(branch, `${path}.anyOf.${String(index)}`);
+      if (typeof strict === 'string') return strict;
+      strictBranches.push(strict);
+    }
+    derived['anyOf'] = strictBranches;
+  }
+  for (const keyword of ['$defs', 'definitions']) {
+    if (node[keyword] === undefined) continue;
+    const definitions = strictMap(node[keyword], `${path}.${keyword}`);
+    if (typeof definitions === 'string') return definitions;
+    derived[keyword] = definitions;
+  }
+  return node['nullable'] === true ? nullable(derived) : derived;
+}
+
+/**
+ * The strict form of a reply schema, as OpenAI's strict structured output holds a reply to: every
+ * object closed (`additionalProperties: false`) and requiring every property, a property the
+ * schema leaves optional admitting `null` instead, `oneOf` as `anyOf`, and ajv's `nullable` as a
+ * `null` type. A schema whose root is not an object, or that uses what a strict schema cannot
+ * hold (an object open to any property, `allOf`, `not`, conditionals, tuples), has no strict form,
+ * and the answer says why.
+ */
+export function strictReplySchema(
+  schema: Schema,
+): { readonly schema: Schema } | { readonly problem: string } {
+  if (!describesObject(schema)) return { problem: 'the reply schema is not an object' };
+  const strict = strictNode(schema, 'the reply schema');
+  return typeof strict === 'string' ? { problem: strict } : { schema: strict };
+}
+
+/** The schema `schema` points to with `$ref`, resolved within `root`, or `schema` itself. */
+function resolved(schema: Schema, root: Schema): Schema {
+  const reference = schema['$ref'];
+  if (typeof reference !== 'string' || !reference.startsWith('#/')) return schema;
+  let target: unknown = root;
+  for (const step of reference.slice(2).split('/')) {
+    target = isObject(target) ? target[step] : undefined;
+  }
+  return isObject(target) ? target : schema;
+}
+
+/** `value` with the nulls a strict reply gave for properties `schema` leaves optional removed. */
+function strippedBy(value: unknown, schema: Schema, root: Schema): unknown {
+  const at = resolved(schema, root);
+  if (isList(value)) {
+    const items = at['items'];
+    return isObject(items) ? value.map((entry) => strippedBy(entry, items, root)) : value;
+  }
+  if (!isObject(value)) return value;
+  const branches = at['anyOf'] ?? at['oneOf'];
+  if (isList(branches)) {
+    const keys = Object.keys(value);
+    const fits = branches.find((branch) => {
+      if (!isObject(branch)) return false;
+      const properties = resolved(branch, root)['properties'];
+      return isObject(properties) && keys.every((key) => key in properties);
+    });
+    return isObject(fits) ? strippedBy(value, fits, root) : value;
+  }
+  const properties = isObject(at['properties']) ? at['properties'] : {};
+  const required = requiredOf(at);
+  const kept: Record<string, unknown> = {};
+  for (const [name, entry] of Object.entries(value)) {
+    if (entry === null && !required.includes(name)) continue;
+    const property = properties[name];
+    kept[name] = isObject(property) ? strippedBy(entry, property, root) : entry;
+  }
+  return kept;
+}
+
+/**
+ * A reply given under {@link strictReplySchema}'s form of `schema` as `schema` itself has it: each
+ * `null` given for a property `schema` leaves optional is removed, so the reply passes the task's
+ * own check. A `null` for a property `schema` requires stays.
+ */
+export function withoutStrictNulls(reply: unknown, schema: Schema): unknown {
+  return strippedBy(reply, schema, schema);
+}
