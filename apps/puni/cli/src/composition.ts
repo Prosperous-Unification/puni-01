@@ -10,7 +10,11 @@ import { dashResourcesModule } from '@puni-monorepo/dash-resources';
 import { dashRunModule } from '@puni-monorepo/dash-run';
 import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
-import { createClaudeCliAgent, nodeHostModule } from '@puni-monorepo/shared-adapters';
+import {
+  createAcpAgent,
+  createClaudeCliAgent,
+  nodeHostModule,
+} from '@puni-monorepo/shared-adapters';
 import {
   checkoutModule,
   type ProjectSource,
@@ -60,6 +64,13 @@ import type { WorkflowRunExports } from '@puni-monorepo/workflow-run';
 
 import { puniProgram } from './root-parser';
 import { createPuniSdk, type PuniSdk } from './sdk';
+
+/**
+ * The agent names the ACP client is registered under, one entry each under `acp`: the client is
+ * the same for every agent, and the name only says which agent a profile's command starts. An
+ * agent not named here is added by naming it.
+ */
+const acpAgents = ['claude', 'codex', 'gemini'];
 
 /** The services tables of every group, as `puniServices` merges them. */
 type PuniServiceTables = PlanExports &
@@ -130,6 +141,11 @@ export const puniGraph = DiBag.createBuilder()
     }),
     agentAdapters: (): readonly AgentAdapterEntry[] => [
       { strategy: 'cli', agent: 'claude', load: () => Promise.resolve(createClaudeCliAgent()) },
+      ...acpAgents.map((agent) => ({
+        strategy: 'acp',
+        agent,
+        load: () => Promise.resolve(createAcpAgent(agent)),
+      })),
     ],
     workflowCatalog: DiBag.providerWithLifetime({
       provider: (): WorkflowCatalog => ({ list: () => Promise.resolve([]) }),

@@ -11,6 +11,8 @@ export {
 } from './host-configuration.repository';
 export { createRunSandboxes } from './run-sandboxes.repository';
 export { type ClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
+export { createAcpAgent } from './acp-agent.repository';
+export type { AcpSpec } from './acp-session.repository';
 export {
   createPerformanceLog,
   createProcessStopper,
