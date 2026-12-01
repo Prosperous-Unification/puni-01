@@ -11,10 +11,13 @@ whoever drives `puni workflow`, unless the run has a profile. With one, puni per
 through the profile's agent, then checks and judges the reply as it would a handed-in one.
 [Writing agent profiles](write-agent-profiles.md) says how a host names its profiles.
 
-| Strategy and agent | Reaches                           | Login                                       |
-| ------------------ | --------------------------------- | ------------------------------------------- |
-| `cli` / `claude`   | the host's `claude` CLI, headless | the host's Claude Code login, or a secret   |
-| `cli` / `codex`    | the host's `codex exec`           | the host's Codex login, or a secret API key |
+| Strategy and agent                                | Reaches                                                       | Login                                                                         |
+| ------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `cli` / `claude`                                  | the host's `claude` CLI, headless                             | the host's Claude Code login, or a secret                                     |
+| `cli` / `codex`                                   | the host's `codex exec`                                       | the host's Codex login, or a secret API key                                   |
+| `acp` / `claude`, `codex`, `gemini`               | an Agent Client Protocol agent the profile's `command` starts | the agent's own login on the host, or a secret API key                        |
+| `api` / `anthropic`, `openai`, `openaiCompatible` | the provider's API through a LangChain chat model             | a secret API key or bearer token; a gateway's base URL for `openaiCompatible` |
+| `api` / `bedrock`, `vertex`                       | the cloud's model service                                     | the host's identity in that cloud (`aws`, `gcp`)                              |
 
 ## Running
 
