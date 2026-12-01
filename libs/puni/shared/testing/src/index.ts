@@ -19,3 +19,4 @@ export {
   type ScratchDirectoryOwner,
 } from './scratch-directories';
 export { hostFileSystem, hostRunStores } from './run-stores';
+export { manualTimers } from './timers';

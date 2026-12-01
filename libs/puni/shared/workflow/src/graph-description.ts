@@ -52,13 +52,17 @@ export interface WorkflowGraph {
   compile(options: { readonly checkpointer: BaseCheckpointSaver }): CompiledWorkflowGraph;
 }
 
-/** What the engine calls on a compiled graph: streaming a step's task events, and reading its state. */
+/**
+ * What the engine calls on a compiled graph: streaming a step's task events, stopped when `signal`
+ * aborts, and reading its state.
+ */
 export interface CompiledWorkflowGraph {
   stream(
     input: unknown,
     options: {
       readonly configurable: Readonly<Record<string, unknown>>;
       readonly streamMode: 'tasks';
+      readonly signal?: AbortSignal;
     },
   ): Promise<AsyncIterable<unknown>>;
   getState(config: { readonly configurable: Readonly<Record<string, unknown>> }): Promise<{

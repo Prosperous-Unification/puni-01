@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import type { Env } from '@puni-monorepo/shared-service';
-import { hostRunStores, testEnv } from '@puni-monorepo/shared-testing';
+import { hostRunStores, manualTimers, testEnv } from '@puni-monorepo/shared-testing';
 import type { GraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { agentTask, puniChannels, type ReplyVerdict, runTask } from './graph-tasks';
@@ -109,6 +109,7 @@ function open() {
   const engine = createGraphWorkflowEngine({
     runStores: hostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1, 0, 0, tick++)) },
+    timers: manualTimers().timers,
   });
   const as = (id: string) => testEnv(root, { actor: { kind: 'person', id } });
   return { engine, env: as('ada'), as, sdk: fakeSdk() };

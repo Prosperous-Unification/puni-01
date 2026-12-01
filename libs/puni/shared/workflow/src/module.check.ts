@@ -9,6 +9,7 @@ DiBag.createBuilder()
   .withServices({
     fileSystem: () => requirements.fileSystem,
     clock: () => requirements.clock,
+    timers: () => requirements.timers,
     runStores: () => requirements.runStores,
   })
   .verifyGraphAtCompileTime() satisfies void;

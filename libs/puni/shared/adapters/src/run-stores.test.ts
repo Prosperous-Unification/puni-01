@@ -131,4 +131,64 @@ describe('the run stores of this host', () => {
     await rejects(records.lease('none', 'step', 0, 1), { message: 'the store holds no run none' });
     await store.close();
   });
+
+  test('renews a lease only for the holder that still holds it', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'puni-run-stores-'));
+    directories.push(directory);
+    const store = await createRunStores().open({
+      kind: 'sqlite',
+      path: join(directory, 'runs.sqlite'),
+    });
+    const { records } = store;
+    await records.create('run', {});
+
+    expect(await records.lease('run', 'step-1', 1_000, 2_000)).toBeUndefined();
+    expect(await records.renew('run', 'step-1', 1_500, 3_000)).toBe(true);
+    expect(await records.lease('run', 'step-2', 2_500, 3_500)).toEqual({
+      heldBy: 'step-1',
+      until: 3_000,
+    });
+    expect(await records.lease('run', 'step-2', 3_001, 4_000)).toBeUndefined();
+    expect(await records.renew('run', 'step-1', 3_100, 5_000)).toBe(false);
+    expect(await records.renew('none', 'step-1', 3_100, 5_000)).toBe(false);
+    await store.close();
+  });
+
+  test('journals tries at a round only while the writer holds the lease', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'puni-run-stores-'));
+    directories.push(directory);
+    const path = join(directory, 'runs.sqlite');
+    const store = await createRunStores().open({ kind: 'sqlite', path });
+    const { records, journal } = store;
+    await records.create('run', {});
+
+    expect(await journal.begin('run', 'key-1', 1, { decision: 'perform' }, 'step-1')).toBe(false);
+    await records.lease('run', 'step-1', 1_000, 2_000);
+    expect(await journal.begin('run', 'key-1', 1, { decision: 'perform' }, 'step-1')).toBe(true);
+    expect(await journal.begin('run', 'key-1', 1, { decision: 'handOut' }, 'step-1')).toBe(false);
+    expect(await journal.write('run', 'key-1', 1, { session: 's' }, false, 'step-2')).toBe(false);
+    expect(await journal.write('run', 'key-1', 1, { session: 's' }, false, 'step-1')).toBe(true);
+    expect(await journal.write('run', 'key-1', 1, { outcome: 'failed' }, true, 'step-1')).toBe(
+      true,
+    );
+    expect(await journal.write('run', 'key-1', 1, { outcome: 'replied' }, true, 'step-1')).toBe(
+      false,
+    );
+    expect(await journal.begin('run', 'key-1', 2, { decision: 'perform' }, 'step-1')).toBe(true);
+    expect(await journal.begin('run', 'key-0', 1, { decision: 'handOut' }, 'step-1')).toBe(true);
+    await store.close();
+
+    const reopened = await createRunStores().open({ kind: 'sqlite', path });
+    expect(await reopened.journal.tries('run', 'key-1')).toEqual([
+      { executionKey: 'key-1', tryNumber: 1, entry: { outcome: 'failed' }, finished: true },
+      { executionKey: 'key-1', tryNumber: 2, entry: { decision: 'perform' }, finished: false },
+    ]);
+    expect((await reopened.journal.list('run')).map((round) => round.executionKey)).toEqual([
+      'key-1',
+      'key-1',
+      'key-0',
+    ]);
+    expect(await reopened.journal.tries('other', 'key-1')).toEqual([]);
+    await reopened.close();
+  });
 });

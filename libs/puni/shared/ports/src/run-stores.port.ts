@@ -41,17 +41,73 @@ export interface RunRecords {
     now: number,
     until: number,
   ): Promise<{ readonly heldBy: string; readonly until: number } | undefined>;
+  /**
+   * Extends `holder`'s lease of run `runId` to `until`, `now` being the instant it is asked at
+   * (both epoch milliseconds), answering whether `holder` still held it.
+   * Unlike {@link lease}, it never takes back a lease that lapsed: a holder that lost its lease to
+   * another step learns so here and stops.
+   */
+  renew(runId: string, holder: string, now: number, until: number): Promise<boolean>;
   /** Gives back `holder`'s lease of run `runId`, if it still holds it. */
   release(runId: string, holder: string): Promise<void>;
 }
 
 /**
- * An open run store: LangGraph's checkpointer over it, puni's records of its runs, and a way to
- * close it once done.
+ * One try at one round of a task, as {@link RoundJournal} keeps it: the round's execution key,
+ * the try's number at that key counted from 1, its entry as JSON, and whether it has finished.
+ */
+export interface JournalledRound {
+  readonly executionKey: string;
+  readonly tryNumber: number;
+  readonly entry: unknown;
+  readonly finished: boolean;
+}
+
+/**
+ * The journal of the rounds a run's tasks were performed in, beside its record, by run id: a row
+ * per try at a round's execution key, written before the round is performed and finished after,
+ * so a replayed round finds what was decided and done. Every write is made only while the writer
+ * holds the run's lease, checked in the same statement. A finished row is never written again.
+ */
+export interface RoundJournal {
+  /** The tries at `executionKey` of run `runId`, oldest first. */
+  tries(runId: string, executionKey: string): Promise<readonly JournalledRound[]>;
+  /** Every try of run `runId`, in the order they began. */
+  list(runId: string): Promise<readonly JournalledRound[]>;
+  /**
+   * Adds try `tryNumber` at `executionKey` of run `runId` holding `entry`, answering whether it
+   * did: not when `holder` does not hold the run's lease, or that try is already there.
+   */
+  begin(
+    runId: string,
+    executionKey: string,
+    tryNumber: number,
+    entry: unknown,
+    holder: string,
+  ): Promise<boolean>;
+  /**
+   * Replaces the entry of the unfinished try `tryNumber` at `executionKey` of run `runId`,
+   * finishing it when `finished`, answering whether it did: not when `holder` does not hold the
+   * run's lease, or the try is finished or absent.
+   */
+  write(
+    runId: string,
+    executionKey: string,
+    tryNumber: number,
+    entry: unknown,
+    finished: boolean,
+    holder: string,
+  ): Promise<boolean>;
+}
+
+/**
+ * An open run store: LangGraph's checkpointer over it, puni's records of its runs, the journal
+ * of their performed rounds, and a way to close it once done.
  */
 export interface RunStore {
   readonly checkpointer: BaseCheckpointSaver;
   readonly records: RunRecords;
+  readonly journal: RoundJournal;
   close(): Promise<void>;
 }
 

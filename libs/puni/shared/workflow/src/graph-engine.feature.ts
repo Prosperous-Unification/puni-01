@@ -8,6 +8,7 @@ import type {
   GraphEngineRequirements,
   GraphRunRecord,
   GraphWorkflowEngine,
+  RunStore,
   TaskAttempt,
   TaskReading,
   TaskStep,
@@ -24,10 +25,8 @@ import { refuseWorkflow, WorkflowStateFailed } from './failures';
 import { judgeSubject } from './run-attempts';
 import { recordTaskEvents } from './graph-attempts';
 import { isTicket, malformed, readRecord } from './graph-run-record';
+import { holdingLease, type StepLease } from './graph-lease';
 import { syncRun } from './wbs-sync';
-
-/** How long one step holds its run's lease before another step may take it. */
-const leaseMs = 15 * 60 * 1000;
 
 /** The channels puni adds to every workflow's state, left out of a finished run's outputs. */
 const puniChannelNames = new Set(['puniInputs', 'puniTurns']);
@@ -58,6 +57,7 @@ function attemptsAt(attempts: Readonly<Record<string, readonly TaskAttempt[]>>, 
 export function createGraphWorkflowEngine({
   runStores,
   clock,
+  timers,
 }: GraphEngineRequirements): GraphWorkflowEngine {
   const now = () => clock.now().toISOString();
 
@@ -65,7 +65,7 @@ export function createGraphWorkflowEngine({
   async function withStore<Value>(
     env: Env,
     state: string,
-    work: (store: Awaited<ReturnType<typeof runStores.open>>, path: string) => Promise<Value>,
+    work: (store: RunStore, path: string) => Promise<Value>,
   ): Promise<Value> {
     const path = resolve(workspaceOf(env), state);
     let store;
@@ -82,10 +82,7 @@ export function createGraphWorkflowEngine({
   }
 
   /** The one run the store at `path` keeps, refused when it keeps none. */
-  async function runIdOf(
-    store: Awaited<ReturnType<typeof runStores.open>>,
-    path: string,
-  ): Promise<string> {
+  async function runIdOf(store: RunStore, path: string): Promise<string> {
     const [runId, ...more] = await store.records.list();
     if (runId === undefined)
       return refuseWorkflow(`${path} keeps no run; start one with workflow run`);
@@ -93,30 +90,16 @@ export function createGraphWorkflowEngine({
     return runId;
   }
 
-  /** Runs `work` holding run `runId`'s lease; a lease another step holds is refused naming it. */
-  async function leased<Value>(
-    store: Awaited<ReturnType<typeof runStores.open>>,
+  /** Runs `work` holding run `runId`'s lease in `store`, as {@link holdingLease} says. */
+  const leased = <Value>(
+    store: RunStore,
     runId: string,
-    work: () => Promise<Value>,
-  ): Promise<Value> {
-    const holder = crypto.randomUUID();
-    const at = clock.now().getTime();
-    const taken = await store.records.lease(runId, holder, at, at + leaseMs);
-    if (taken !== undefined) {
-      refuseWorkflow(
-        `another step holds the run ${runId} until ${new Date(taken.until).toISOString()}; wait for it`,
-      );
-    }
-    try {
-      return await work();
-    } finally {
-      await store.records.release(runId, holder);
-    }
-  }
+    work: (lease: StepLease) => Promise<Value>,
+  ): Promise<Value> => holdingLease({ records: store.records, clock, timers }, runId, work);
 
   /** The record of run `runId` at its revision, refused when it is another workflow's or definition's. */
   async function recordOf<Sdk>(
-    store: Awaited<ReturnType<typeof runStores.open>>,
+    store: RunStore,
     path: string,
     runId: string,
     workflow: GraphWorkflow<Sdk>,
@@ -160,21 +143,22 @@ export function createGraphWorkflowEngine({
    */
   async function advance(
     graph: CompiledWorkflowGraph,
-    store: Awaited<ReturnType<typeof runStores.open>>,
+    store: RunStore,
     step: Env,
     record: GraphRunRecord,
     revision: number,
     input: unknown,
+    lost: AbortSignal,
   ): Promise<{ readonly answer: WorkflowAnswer; readonly record: GraphRunRecord }> {
     const recorder = recordTaskEvents(record, step.actor, now);
     const config = configOf(record.runId, step);
     try {
-      for await (const event of await graph.stream(input, { ...config, streamMode: 'tasks' })) {
-        recorder.take(event);
-      }
+      const events = await graph.stream(input, { ...config, streamMode: 'tasks', signal: lost });
+      for await (const event of events) recorder.take(event);
     } catch (cause) {
-      if (recorder.failure() === undefined) throw cause;
+      if (lost.aborted || recorder.failure() === undefined) throw cause;
     }
+    if (lost.aborted) throw lost.reason;
     const { attempts, paused } = recorder.standing();
     const failure = recorder.failure();
     const next: GraphRunRecord = { ...record, attempts, paused };
@@ -227,11 +211,8 @@ export function createGraphWorkflowEngine({
   }
 
   /** The graph of `workflow` over `sdk`, compiled with `store`'s checkpointer. */
-  const compiled = <Sdk>(
-    workflow: GraphWorkflow<Sdk>,
-    sdk: Sdk,
-    store: Awaited<ReturnType<typeof runStores.open>>,
-  ) => workflow.build(sdk).compile({ checkpointer: store.checkpointer });
+  const compiled = <Sdk>(workflow: GraphWorkflow<Sdk>, sdk: Sdk, store: RunStore) =>
+    workflow.build(sdk).compile({ checkpointer: store.checkpointer });
 
   return {
     async start(workflow, sdk, { inputs, env, state, subject }) {
@@ -256,9 +237,9 @@ export function createGraphWorkflowEngine({
           paused: [],
         };
         await store.records.create(record.runId, record);
-        return leased(store, record.runId, async () => {
+        return leased(store, record.runId, async ({ lost }) => {
           const graph = compiled(workflow, sdk, store);
-          return (await advance(graph, store, env, record, 1, { puniInputs: inputs })).answer;
+          return (await advance(graph, store, env, record, 1, { puniInputs: inputs }, lost)).answer;
         });
       });
     },
@@ -266,7 +247,7 @@ export function createGraphWorkflowEngine({
       const { description } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        return leased(store, runId, async () => {
+        return leased(store, runId, async ({ lost }) => {
           const { record, revision } = await recordOf(
             store,
             path,
@@ -275,7 +256,7 @@ export function createGraphWorkflowEngine({
             description.digest,
           );
           const graph = compiled(workflow, sdk, store);
-          return (await advance(graph, store, env, record, revision, null)).answer;
+          return (await advance(graph, store, env, record, revision, null, lost)).answer;
         });
       });
     },
@@ -283,7 +264,7 @@ export function createGraphWorkflowEngine({
       const { description } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        return leased(store, runId, async () => {
+        return leased(store, runId, async ({ lost }) => {
           const { record, revision } = await recordOf(
             store,
             path,
@@ -316,6 +297,7 @@ export function createGraphWorkflowEngine({
             record,
             revision,
             new Command({ resume: { [pending.pauseId]: reply } }),
+            lost,
           );
           const ended = attemptsAt(stepped.record.attempts, pending.graphTask).find(
             (candidate) => candidate.number === open?.number,
@@ -368,7 +350,7 @@ export function createGraphWorkflowEngine({
       const { description, steps } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        return leased(store, runId, async () => {
+        return leased(store, runId, async ({ lost }) => {
           const { record, revision } = await recordOf(
             store,
             path,
@@ -380,6 +362,7 @@ export function createGraphWorkflowEngine({
             (task) => attemptsAt(record.attempts, task).at(-1)?.outcome === 'succeeded',
           );
           const synced = await syncRun(steps, { ...record, finishedTasks }, path, target);
+          if (lost.aborted) throw lost.reason;
           if (synced.marks !== undefined) {
             await store.records.replace(runId, { ...record, wbsSync: synced.marks }, revision);
           }
