@@ -1,5 +1,6 @@
 import type {
   Clock,
+  Timers,
   FileSystem,
   RunStores,
   WbsCommand,
@@ -8,8 +9,12 @@ import type {
 import type { GraphWorkflow } from './graph-description';
 
 export type {
+  Clock,
   FileSystem,
+  RunRecords,
+  RunStore,
   RunStores,
+  Timers,
   WbsCommand,
   WbsPlans,
   WbsServer,
@@ -332,10 +337,14 @@ export interface GraphWorkflowEngine {
   workflowOf(env: Env, state: string): Promise<string>;
 }
 
-/** What the LangGraph engine needs from its host: where runs are kept, and its clock. */
+/**
+ * What the LangGraph engine needs from its host: where runs are kept, its clock, and the timers
+ * that renew a step's lease while it runs.
+ */
 export interface GraphEngineRequirements {
   readonly runStores: RunStores;
   readonly clock: Clock;
+  readonly timers: Timers;
 }
 
 /**

@@ -19,6 +19,9 @@ function storedOf(row: RunRow): StoredRunRecord {
   return { record: JSON.parse(row.record) as unknown, revision: Number(row.revision) };
 }
 
+/** The database's instant in epoch milliseconds, in PostgreSQL. */
+const databaseNow = '(floor(extract(epoch from clock_timestamp()) * 1000))::bigint';
+
 /** The table both stores keep runs in, in each one's SQL. */
 const createTable = `CREATE TABLE IF NOT EXISTS puni_runs (
   run_id TEXT PRIMARY KEY, record TEXT NOT NULL, revision INTEGER NOT NULL,
@@ -99,6 +102,13 @@ export class BunSqliteRunRecords implements RunRecords {
     return Promise.resolve({ heldBy: row.lease_holder, until: Number(row.lease_until) });
   }
 
+  renew(runId: string, holder: string, _now: number, until: number): Promise<boolean> {
+    const renewed = this.#db
+      .query('UPDATE puni_runs SET lease_until = ? WHERE run_id = ? AND lease_holder = ?')
+      .run(until, runId, holder);
+    return Promise.resolve(renewed.changes === 1);
+  }
+
   release(runId: string, holder: string): Promise<void> {
     this.#db
       .query(
@@ -171,12 +181,17 @@ export class PostgresRunRecords implements RunRecords {
     );
   }
 
+  /**
+   * Takes the lease as {@link RunRecords.lease} says, by the database's clock rather than the
+   * caller's: the lease runs for `until - now` from the database's instant, so hosts whose clocks
+   * differ never take a lease another still holds.
+   */
   async lease(runId: string, holder: string, now: number, until: number) {
     await this.#table();
     const taken = await this.#pool.query(
-      `UPDATE puni_runs SET lease_holder = $1, lease_until = $2 WHERE run_id = $3
-        AND (lease_holder IS NULL OR lease_holder = $1 OR lease_until < $4)`,
-      [holder, until, runId, now],
+      `UPDATE puni_runs SET lease_holder = $1, lease_until = ${databaseNow} + $2
+        WHERE run_id = $3 AND (lease_holder IS NULL OR lease_holder = $1 OR lease_until < ${databaseNow})`,
+      [holder, until - now, runId],
     );
     if (taken.rowCount === 1) return undefined;
     const answer = await this.#pool.query<LeaseRow>(
@@ -187,6 +202,19 @@ export class PostgresRunRecords implements RunRecords {
     if (row?.lease_holder == null || row.lease_until == null)
       throw new Error(`the store holds no run ${runId}`);
     return { heldBy: row.lease_holder, until: Number(row.lease_until) };
+  }
+
+  /**
+   * Extends the lease as {@link RunRecords.renew} says, by the database's clock: to `until - now`
+   * from the database's instant.
+   */
+  async renew(runId: string, holder: string, now: number, until: number): Promise<boolean> {
+    await this.#table();
+    const renewed = await this.#pool.query(
+      `UPDATE puni_runs SET lease_until = ${databaseNow} + $1 WHERE run_id = $2 AND lease_holder = $3`,
+      [until - now, runId, holder],
+    );
+    return renewed.rowCount === 1;
   }
 
   async release(runId: string, holder: string): Promise<void> {

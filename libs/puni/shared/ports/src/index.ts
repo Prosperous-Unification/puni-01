@@ -1,4 +1,5 @@
 export type { Clock } from './clock.port';
+export type { RepeatingCall, Timers } from './timers.port';
 export type { DirectoryEntry, FileSystem, PathKind } from './file-system.port';
 export type {
   Git,
@@ -23,6 +24,8 @@ export type { ResolvedSecret, SecretLease, SecretProvider, SecretRef } from './s
 export type { WorkflowModules } from './workflow-modules.port';
 export type { WbsCommand, WbsPlans, WbsServer, WbsStep } from './wbs-plans.port';
 export type {
+  JournalledRound,
+  RoundJournal,
   RunRecords,
   RunStore,
   RunStoreLocation,
