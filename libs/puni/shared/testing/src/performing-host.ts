@@ -1,32 +1,110 @@
 import type {
   AmbientEnvironment,
   HostConfiguration,
+  PerformanceLog,
+  ProcessStopper,
+  RoundSlots,
+  RunSandboxes,
   SecretProvider,
 } from '@puni-monorepo/shared-ports';
 
 /**
+ * Sandboxes that open every run in its workspace whatever kind is asked, see no remotes and no
+ * pushes, and know no forge: for a test whose workspace is not a git repository.
+ */
+export function workspaceSandboxes(): RunSandboxes {
+  return {
+    open: ({ root, kind }) => Promise.resolve({ kind, directory: root, environment: {} }),
+    remoteTips: () => Promise.resolve({}),
+    pushesSince: () => Promise.resolve([]),
+    pullRequestsFor: () => Promise.resolve([]),
+  };
+}
+
+/** Slots counted in memory, as the host's would count them across its processes. */
+export function memorySlots(): RoundSlots {
+  const held = new Map<string, Map<string, number>>();
+  return {
+    acquire(login, limit, holder, now, until) {
+      const slots = held.get(login) ?? new Map<string, number>();
+      held.set(login, slots);
+      const others = [...slots].filter(([other, end]) => other !== holder && end > now).length;
+      if (others >= limit) return Promise.resolve(false);
+      slots.set(holder, until);
+      return Promise.resolve(true);
+    },
+    release(login, holder) {
+      held.get(login)?.delete(holder);
+      return Promise.resolve();
+    },
+  };
+}
+
+/** A log of rounds that keeps its lines in `lines`. */
+export function memoryPerformanceLog(): PerformanceLog & {
+  readonly lines: Readonly<Record<string, unknown>>[];
+} {
+  const lines: Readonly<Record<string, unknown>>[] = [];
+  return {
+    lines,
+    append(entry) {
+      lines.push(entry);
+      return Promise.resolve();
+    },
+  };
+}
+
+/** A process stopper that stops nothing and keeps the ids it was asked to stop in `stopped`. */
+export function recordingStopper(): ProcessStopper & { readonly stopped: number[] } {
+  const stopped: number[] = [];
+  return {
+    stopped,
+    stop(pid) {
+      stopped.push(pid);
+      return Promise.resolve();
+    },
+  };
+}
+
+/** What a test gives {@link performingHost} beside its defaults. */
+export interface PerformingHostGiven<Adapter> {
+  readonly configuration?: Readonly<Record<string, unknown>>;
+  readonly ambient?: Readonly<Record<string, string>>;
+  readonly secretProviders?: readonly SecretProvider[];
+  readonly agentAdapters?: readonly Adapter[];
+  readonly runSandboxes?: RunSandboxes;
+  readonly roundSlots?: RoundSlots;
+  readonly performanceLog?: PerformanceLog;
+  readonly processStopper?: ProcessStopper;
+}
+
+/**
  * What the workflow engine needs of a host to perform agent tasks, for a test that builds the
  * engine itself: the host's configuration files by name, its ambient variables, its secret
- * providers, and the agent adapters it installs; none of each unless given.
+ * providers, the agent adapters it installs, its sandboxes, login slots, log of rounds and
+ * process stopper; none or a memory one of each unless given, sandboxes in the workspace.
  */
 export function performingHost<Adapter = never>(
-  given: {
-    readonly configuration?: Readonly<Record<string, unknown>>;
-    readonly ambient?: Readonly<Record<string, string>>;
-    readonly secretProviders?: readonly SecretProvider[];
-    readonly agentAdapters?: readonly Adapter[];
-  } = {},
+  given: PerformingHostGiven<Adapter> = {},
 ): {
   readonly hostConfiguration: HostConfiguration;
   readonly ambientEnvironment: AmbientEnvironment;
   readonly secretProviders: readonly SecretProvider[];
   readonly agentAdapters: readonly Adapter[];
+  readonly runSandboxes: RunSandboxes;
+  readonly roundSlots: RoundSlots;
+  readonly performanceLog: PerformanceLog;
+  readonly processStopper: ProcessStopper;
 } {
   return {
     hostConfiguration: { read: (name) => Promise.resolve(given.configuration?.[name]) },
     ambientEnvironment: { variables: () => given.ambient ?? {} },
     secretProviders: given.secretProviders ?? [],
     agentAdapters: given.agentAdapters ?? [],
+    runSandboxes: given.runSandboxes ?? workspaceSandboxes(),
+    roundSlots: given.roundSlots ?? memorySlots(),
+    performanceLog: given.performanceLog ?? memoryPerformanceLog(),
+    processStopper: given.processStopper ?? recordingStopper(),
   };
 }
 
@@ -34,14 +112,16 @@ export function performingHost<Adapter = never>(
  * {@link performingHost} as the providers of a container's services, for a test that builds the
  * workflow module in a container.
  */
-export function performingProviders<Adapter = never>(
-  given: Parameters<typeof performingHost<Adapter>>[0] = {},
-) {
+export function performingProviders<Adapter = never>(given: PerformingHostGiven<Adapter> = {}) {
   const host = performingHost(given);
   return {
     hostConfiguration: () => host.hostConfiguration,
     ambientEnvironment: () => host.ambientEnvironment,
     secretProviders: () => host.secretProviders,
     agentAdapters: () => host.agentAdapters,
+    runSandboxes: () => host.runSandboxes,
+    roundSlots: () => host.roundSlots,
+    performanceLog: () => host.performanceLog,
+    processStopper: () => host.processStopper,
   };
 }

@@ -14,6 +14,10 @@ DiBag.createBuilder()
     ambientEnvironment: () => requirements.ambientEnvironment,
     secretProviders: () => requirements.secretProviders,
     agentAdapters: () => requirements.agentAdapters,
+    runSandboxes: () => requirements.runSandboxes,
+    roundSlots: () => requirements.roundSlots,
+    performanceLog: () => requirements.performanceLog,
+    processStopper: () => requirements.processStopper,
     runStores: () => requirements.runStores,
   })
   .verifyGraphAtCompileTime() satisfies void;

@@ -1,6 +1,15 @@
 export type { Clock } from './clock.port';
 export type { RepeatingCall, Timers } from './timers.port';
 export type { AmbientEnvironment, HostConfiguration } from './host-configuration.port';
+export type {
+  OpenedPullRequest,
+  PushedRef,
+  RemoteTips,
+  RunSandbox,
+  RunSandboxes,
+  SandboxKind,
+} from './run-sandboxes.port';
+export type { PerformanceLog, ProcessStopper, RoundSlots } from './round-slots.port';
 export type { DirectoryEntry, FileSystem, PathKind } from './file-system.port';
 export type {
   Git,

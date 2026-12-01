@@ -6,6 +6,12 @@ import { createNodeFileSystem } from './node-file-system.repository';
 import { createSystemClock } from './system-clock.repository';
 import { createSystemTimers } from './system-timers.repository';
 import { createAmbientEnvironment, createHostConfiguration } from './host-configuration.repository';
+import { createRunSandboxes } from './run-sandboxes.repository';
+import {
+  createPerformanceLog,
+  createProcessStopper,
+  createRoundSlots,
+} from './round-slots.repository';
 
 import { createRunStores } from './run-stores.repository';
 import { createWbsPlans } from './wbs-plans.repository';
@@ -38,6 +44,16 @@ export const nodeHostModule = DiBag.createBuilder()
       provider: createAmbientEnvironment,
       lifetime: shared,
     }),
+    runSandboxes: DiBag.providerWithLifetime({ provider: createRunSandboxes, lifetime: shared }),
+    roundSlots: DiBag.providerWithLifetime({ provider: createRoundSlots, lifetime: shared }),
+    performanceLog: DiBag.providerWithLifetime({
+      provider: createPerformanceLog,
+      lifetime: shared,
+    }),
+    processStopper: DiBag.providerWithLifetime({
+      provider: createProcessStopper,
+      lifetime: shared,
+    }),
     secretProviders: DiBag.providerWithLifetime({
       provider: createHostSecretProviders,
       lifetime: shared,
@@ -63,7 +79,11 @@ export const nodeHostModule = DiBag.createBuilder()
       'fileSystem',
       'git',
       'hostConfiguration',
+      'performanceLog',
       'processRunner',
+      'processStopper',
+      'roundSlots',
+      'runSandboxes',
       'runStores',
       'secretProviders',
       'timers',

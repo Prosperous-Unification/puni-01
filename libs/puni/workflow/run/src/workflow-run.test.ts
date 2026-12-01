@@ -202,6 +202,7 @@ describe('workflowParser', () => {
         workItem: undefined,
         profile: undefined,
         profileFor: [],
+        sandbox: undefined,
       },
     ],
     [
@@ -217,10 +218,11 @@ describe('workflowParser', () => {
         workItem: 'wi-7',
         profile: undefined,
         profileFor: [],
+        sandbox: undefined,
       },
     ],
     [
-      'run greet --state run.json --profile writer --profile-for deep=thinker',
+      'run greet --state run.json --profile writer --profile-for deep=thinker --sandbox workspace',
       {
         kind: 'workflow run',
         name: 'greet',
@@ -232,6 +234,7 @@ describe('workflowParser', () => {
         workItem: undefined,
         profile: 'writer',
         profileFor: ['deep=thinker'],
+        sandbox: 'workspace',
       },
     ],
     [

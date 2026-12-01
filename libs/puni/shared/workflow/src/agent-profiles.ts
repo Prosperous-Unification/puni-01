@@ -1,4 +1,5 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
+import type { SandboxKind } from './contract';
 import type { SecretRef } from '@puni-monorepo/shared-service';
 import {
   type AgentAdapter,
@@ -25,18 +26,25 @@ import { canonicalJson } from './graph-description';
 import { sha256 } from './sha256';
 
 /**
- * The host's profiles file, read only as far as every profile needs: each profile's own value by
- * name, the profile each hint maps to, and how many rounds each named login runs at once. Its
+ * The host's profiles file, read only as far as every profile needs: the sandbox a run works in
+ * unless it names one, each profile's own value by name, the profile each hint maps to, and how
+ * many rounds each named login runs at once. Its
  * adapter reads a profile's agent and model only when a round chooses that profile.
  */
 export interface ProfilesFile {
+  readonly sandbox: SandboxKind;
   readonly profiles: Readonly<Record<string, unknown>>;
   readonly hints: Readonly<Record<string, ProfileName>>;
   readonly logins: Readonly<Record<string, { readonly roundsAtOnce: number }>>;
 }
 
 /** A host that names no profiles: every agent task of its runs is handed out. */
-export const noProfiles: ProfilesFile = { profiles: {}, hints: {}, logins: {} };
+export const noProfiles: ProfilesFile = {
+  sandbox: 'worktree',
+  profiles: {},
+  hints: {},
+  logins: {},
+};
 
 /** The profile names of `value` by key, or `undefined` when it is not an object of them. */
 export function namesOf(value: unknown): Record<string, ProfileName> | undefined {
@@ -79,8 +87,13 @@ export function readProfilesFile(value: unknown): Readable<ProfilesFile> {
     }
     readLogins[name] = { roundsAtOnce };
   }
+  const sandbox = value['sandbox'] ?? 'worktree';
+  if (sandbox !== 'worktree' && sandbox !== 'workspace') {
+    return { problem: 'its sandbox is not worktree or workspace' };
+  }
   return {
     value: {
+      sandbox,
       profiles,
       hints,
       logins: readLogins,

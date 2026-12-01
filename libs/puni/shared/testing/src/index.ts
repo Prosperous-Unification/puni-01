@@ -20,4 +20,12 @@ export {
 } from './scratch-directories';
 export { hostFileSystem, hostRunStores } from './run-stores';
 export { manualTimers } from './timers';
-export { performingHost, performingProviders } from './performing-host';
+export {
+  memoryPerformanceLog,
+  memorySlots,
+  performingHost,
+  type PerformingHostGiven,
+  performingProviders,
+  recordingStopper,
+  workspaceSandboxes,
+} from './performing-host';

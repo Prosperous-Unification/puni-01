@@ -1,0 +1,205 @@
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type {
+  OpenedPullRequest,
+  PushedRef,
+  RemoteTips,
+  RunSandbox,
+  RunSandboxes,
+} from '@puni-monorepo/shared-ports';
+
+/** The hooks git runs that a sandbox passes through to the repository's own. */
+const hookNames = [
+  'applypatch-msg',
+  'commit-msg',
+  'post-checkout',
+  'post-commit',
+  'post-merge',
+  'post-rewrite',
+  'pre-applypatch',
+  'pre-commit',
+  'pre-merge-commit',
+  'pre-push',
+  'pre-rebase',
+  'prepare-commit-msg',
+] as const;
+
+/** What git answered: its exit code and its output. */
+interface GitRun {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/** Runs git with `args` in `directory`, never prompting for a credential. */
+function git(directory: string, args: readonly string[]): GitRun {
+  const run = Bun.spawnSync(['git', '-C', directory, ...args], {
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'true' },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  return {
+    code: run.exitCode,
+    stdout: run.stdout.toString().trim(),
+    stderr: run.stderr.toString().trim(),
+  };
+}
+
+/** The output of git with `args` in `directory`, or an error naming why it failed. */
+function gitText(directory: string, args: readonly string[]): string {
+  const run = git(directory, args);
+  if (run.code !== 0) {
+    throw new Error(
+      `git ${args.join(' ')} failed in ${directory}: ${run.stderr || `exit ${String(run.code)}`}`,
+    );
+  }
+  return run.stdout;
+}
+
+/**
+ * Writes the hooks a sandbox runs with into `hooks`: each runs the repository's own hook of its
+ * name from `ownHooks`, when it has one, and `pre-push` first refuses when the round's
+ * `PUNI_PUSH` forbids pushing.
+ */
+function writeHooks(hooks: string, ownHooks: string): void {
+  mkdirSync(hooks, { recursive: true });
+  for (const name of hookNames) {
+    const guard =
+      name === 'pre-push'
+        ? 'if [ "$PUNI_PUSH" = "forbidden" ]; then\n  echo "puni: this round may not push" >&2\n  exit 1\nfi\n'
+        : '';
+    const own = join(ownHooks, name);
+    const script = `#!/bin/sh\n${guard}if [ -x '${own}' ]; then exec '${own}' "$@"; fi\nexit 0\n`;
+    const path = join(hooks, name);
+    writeFileSync(path, script);
+    chmodSync(path, 0o755);
+  }
+}
+
+/** The tips `git ls-remote` reads of `remote` from `directory`, or `undefined` when it cannot. */
+function tipsOf(directory: string, remote: string): Readonly<Record<string, string>> | undefined {
+  const run = git(directory, ['ls-remote', '--heads', '--tags', remote]);
+  if (run.code !== 0) return undefined;
+  const tips: Record<string, string> = {};
+  for (const line of run.stdout.split('\n')) {
+    const [sha, ref] = line.split('\t');
+    if (sha !== undefined && ref !== undefined && sha !== '' && ref !== '') tips[ref] = sha;
+  }
+  return tips;
+}
+
+/**
+ * The {@link RunSandboxes} of this host, over git. A worktree of run `runId` lives in the
+ * repository's own git directory, under `puni/worktrees/<runId>`, on the branch
+ * `puni/runs/<runId>`, with hooks under `puni/hooks` that pass through to the repository's own.
+ * Remotes are read with `git ls-remote`, never prompting; a remote that cannot be read is left
+ * out, and its pushes are not seen. Pull requests are asked of GitHub through `gh`, when it is on
+ * this host.
+ */
+export function createRunSandboxes(): RunSandboxes {
+  return {
+    open({ runId, root, kind }) {
+      if (kind === 'workspace') {
+        return Promise.resolve({ kind, directory: root, environment: {} } satisfies RunSandbox);
+      }
+      const common = git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+      if (common.code !== 0) {
+        return Promise.reject(
+          new Error(
+            `the workspace ${root} is not a git repository, so a run cannot have a worktree of it; run it with --sandbox workspace`,
+          ),
+        );
+      }
+      const directory = join(common.stdout, 'puni', 'worktrees', runId);
+      const branch = `puni/runs/${runId}`;
+      const hooks = join(common.stdout, 'puni', 'hooks');
+      const configured = git(root, ['config', 'core.hooksPath']);
+      const ownHooks =
+        configured.code === 0 && configured.stdout !== ''
+          ? join(root, configured.stdout)
+          : join(common.stdout, 'hooks');
+      try {
+        writeHooks(hooks, ownHooks);
+        if (!existsSync(directory)) {
+          const base = gitText(root, ['rev-parse', 'HEAD']);
+          gitText(root, ['worktree', 'add', '-b', branch, directory, base]);
+        }
+        const baseCommit = gitText(directory, ['reflog', 'show', '--format=%H', branch])
+          .split('\n')
+          .at(-1);
+        return Promise.resolve({
+          kind,
+          directory,
+          baseCommit,
+          branch,
+          environment: {
+            GIT_CONFIG_COUNT: '1',
+            GIT_CONFIG_KEY_0: 'core.hooksPath',
+            GIT_CONFIG_VALUE_0: hooks,
+          },
+        } satisfies RunSandbox);
+      } catch (cause) {
+        return Promise.reject(cause instanceof Error ? cause : new Error(String(cause)));
+      }
+    },
+    remoteTips(directory) {
+      const remotes = git(directory, ['remote'])
+        .stdout.split('\n')
+        .filter((name) => name !== '');
+      const tips: Record<string, Readonly<Record<string, string>>> = {};
+      for (const remote of remotes) {
+        const read = tipsOf(directory, remote);
+        if (read !== undefined) tips[remote] = read;
+      }
+      return Promise.resolve(tips);
+    },
+    async pushesSince(directory, before: RemoteTips) {
+      const after = await this.remoteTips(directory);
+      const pushes: PushedRef[] = [];
+      for (const [remote, refs] of Object.entries(after)) {
+        const earlier = before[remote];
+        if (earlier === undefined) continue;
+        for (const [ref, to] of Object.entries(refs)) {
+          const from = earlier[ref];
+          if (from === to) continue;
+          if (git(directory, ['merge-base', '--is-ancestor', to, 'HEAD']).code !== 0) continue;
+          pushes.push({ remote, ref, ...(from === undefined ? {} : { from }), to });
+        }
+      }
+      return pushes;
+    },
+    pullRequestsFor(directory, pushes) {
+      const heads = pushes
+        .map((push) => push.ref)
+        .filter((ref) => ref.startsWith('refs/heads/'))
+        .map((ref) => ref.slice('refs/heads/'.length));
+      if (heads.length === 0) return Promise.resolve([]);
+      const found: OpenedPullRequest[] = [];
+      for (const head of heads) {
+        let run;
+        try {
+          run = Bun.spawnSync(
+            ['gh', 'pr', 'list', '--head', head, '--state', 'all', '--json', 'url'],
+            {
+              cwd: directory,
+              env: { ...process.env, GH_PROMPT_DISABLED: '1' },
+              stdout: 'pipe',
+              stderr: 'pipe',
+            },
+          );
+        } catch {
+          return Promise.resolve(undefined);
+        }
+        if (run.exitCode !== 0) return Promise.resolve(undefined);
+        const listed: unknown = JSON.parse(run.stdout.toString() || '[]');
+        if (!Array.isArray(listed)) return Promise.resolve(undefined);
+        for (const entry of listed) {
+          const url: unknown =
+            typeof entry === 'object' && entry !== null ? Reflect.get(entry, 'url') : undefined;
+          if (typeof url === 'string') found.push({ url, head });
+        }
+      }
+      return Promise.resolve(found);
+    },
+  };
+}

@@ -9,6 +9,13 @@ export {
   createHostConfiguration,
   hostConfigurationDirectory,
 } from './host-configuration.repository';
+export { createRunSandboxes } from './run-sandboxes.repository';
+export {
+  createPerformanceLog,
+  createProcessStopper,
+  createRoundSlots,
+  hostStateDirectory,
+} from './round-slots.repository';
 export { createWbsPlans } from './wbs-plans.repository';
 export { BunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
 export { createRunStores } from './run-stores.repository';

@@ -51,6 +51,10 @@ export function createGraphWorkflowEngine({
   ambientEnvironment,
   secretProviders,
   agentAdapters,
+  runSandboxes,
+  roundSlots,
+  performanceLog,
+  processStopper,
 }: GraphEngineRequirements): GraphWorkflowEngine {
   const now = () => clock.now().toISOString();
 
@@ -168,7 +172,16 @@ export function createGraphWorkflowEngine({
     options: StepOptions,
   ) {
     return advanceStep(
-      { ambientEnvironment, secretProviders, agentAdapters, now },
+      {
+        ambientEnvironment,
+        secretProviders,
+        agentAdapters,
+        runSandboxes,
+        roundSlots,
+        performanceLog,
+        processStopper,
+        now,
+      },
       {
         graph,
         store,
@@ -189,7 +202,7 @@ export function createGraphWorkflowEngine({
     workflow.build(sdk).compile({ checkpointer: store.checkpointer });
 
   return {
-    async start(workflow, sdk, { inputs, env, state, subject, ...options }) {
+    async start(workflow, sdk, { inputs, env, state, subject, sandbox, ...options }) {
       const { description } = describe(workflow, sdk);
       judgeInputs(workflow, inputs);
       judgeSubject(subject);
@@ -200,6 +213,7 @@ export function createGraphWorkflowEngine({
         const record: GraphRunRecord = choosing(
           {
             version: 4,
+            ...(sandbox === undefined ? {} : { sandboxKind: sandbox }),
             runId: crypto.randomUUID(),
             workflow: workflow.name,
             definitionDigest: description.digest,

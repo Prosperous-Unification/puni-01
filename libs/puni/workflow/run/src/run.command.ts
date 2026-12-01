@@ -1,5 +1,6 @@
 import {
   argument,
+  choice,
   constant,
   integer,
   message,
@@ -17,7 +18,8 @@ import { profileOptions, readProfileChoice } from './profile-options';
 
 /**
  * `run NAME --state FILE [--input NAME=VALUE]... [--project ID --project-revision N
- * --work-package ID --work-item ID] [--profile NAME [--profile-for HINT=NAME]...]`: start a run
+ * --work-package ID --work-item ID] [--profile NAME [--profile-for HINT=NAME]...]
+ * [--sandbox worktree|workspace]`: start a run
  * of a workflow, doing a work item's steps when given the subject, performing its agent tasks with
  * the host's profiles when given one.
  */
@@ -55,6 +57,11 @@ export const runParser = object({
     }),
   ),
   ...profileOptions,
+  sandbox: optional(
+    option('--sandbox', choice(['worktree', 'workspace'] as const, { metavar: 'KIND' }), {
+      description: message`Where the run's tasks work once it performs any: a worktree of its own, or the workspace itself.`,
+    }),
+  ),
 });
 
 /**
@@ -105,7 +112,17 @@ function readInputs(options: readonly string[]): Record<string, string> {
 
 /** Starts the run and prints where it stands as JSON, as {@link printAnswer} says. */
 export const workflowRunCommand: WorkflowRunCommands['workflow run'] = {
-  input: ({ name, state, inputs, project, projectRevision, workPackage, workItem, ...chosen }) => {
+  input: ({
+    name,
+    state,
+    inputs,
+    project,
+    projectRevision,
+    workPackage,
+    workItem,
+    sandbox,
+    ...chosen
+  }) => {
     const subject = readSubject({ project, projectRevision, workPackage, workItem });
     const profileChoice = readProfileChoice(chosen);
     return {
@@ -114,6 +131,7 @@ export const workflowRunCommand: WorkflowRunCommands['workflow run'] = {
       inputs: readInputs(inputs),
       ...(subject === undefined ? {} : { subject }),
       ...(profileChoice === undefined ? {} : { profileChoice }),
+      ...(sandbox === undefined ? {} : { sandbox }),
     };
   },
   print: printAnswer,

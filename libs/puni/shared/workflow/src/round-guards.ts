@@ -1,0 +1,175 @@
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type {
+  AgentAdapter,
+  AgentProfile,
+  AgentRound,
+  ExecutionKey,
+  Impediment,
+  RoundOutcome,
+} from './agent-port';
+import type { RoundContext, RoundEntry } from './agent-rounds';
+import type { OpenedPullRequest, PushedRef } from './contract';
+
+/**
+ * The failure a round that pushed or opened a pull request its profile forbids ends with, naming
+ * what it did, or `undefined` for one that kept to its profile. A worktree observes pushes rather
+ * than preventing them, so a breach is found after the round and fails it.
+ */
+export function breachOf(
+  profile: AgentProfile,
+  pushes: readonly PushedRef[],
+  pullRequests: readonly OpenedPullRequest[] | undefined,
+): RoundOutcome | undefined {
+  if (profile.permissions.push === 'forbidden' && pushes.length > 0) {
+    return {
+      kind: 'failed',
+      reason: `the round pushed ${pushes.map((push) => `${push.remote} ${push.ref}`).join(', ')}, which its profile forbids`,
+    };
+  }
+  if (profile.permissions.pullRequest === 'forbidden' && (pullRequests?.length ?? 0) > 0) {
+    return {
+      kind: 'failed',
+      reason: `the round opened ${(pullRequests ?? []).map((request) => request.url).join(', ')}, which its profile forbids`,
+    };
+  }
+  return undefined;
+}
+
+/** How often a round waiting for a slot of its login asks again. */
+const slotPollMs = 2000;
+
+/**
+ * Takes a slot of the host login `profile` performs on, waiting until one is free, and answers
+ * what frees it; `undefined` when the step stopped first. A profile on a secret or a cloud
+ * identity is bounded by its provider, not by slots.
+ */
+export async function takeSlot(
+  context: RoundContext,
+  profile: AgentProfile,
+  signal: AbortSignal,
+): Promise<(() => Promise<void>) | undefined> {
+  if (profile.credential.source !== 'hostLogin') return () => Promise.resolve();
+  const login = profile.credential.login ?? `${profile.agent.strategy}/${profile.agent.agent}`;
+  const limit = context.profiles.logins[login]?.roundsAtOnce ?? 1;
+  const holder = crypto.randomUUID();
+  for (;;) {
+    if (signal.aborted) return undefined;
+    const now = Date.parse(context.now());
+    const until = now + profile.limits.roundTimeoutMs + slotPollMs;
+    if (await context.slots.acquire(login, limit, holder, now, until)) {
+      return () => context.slots.release(login, holder);
+    }
+    await new Promise((resolve) => setTimeout(resolve, slotPollMs));
+  }
+}
+
+/** A line of the host's log of rounds for `entry`, try `tryNumber` at `executionKey`. */
+export function logLine(
+  context: RoundContext,
+  entry: RoundEntry,
+  executionKey: ExecutionKey,
+  tryNumber: number,
+): Readonly<Record<string, unknown>> {
+  const outcome = entry.outcome;
+  return {
+    at: context.now(),
+    runId: context.runId,
+    task: entry.task,
+    executionKey,
+    tryNumber,
+    host: entry.host,
+    actor: entry.actor,
+    profile: entry.profile?.name,
+    strategy: entry.profile?.agent.strategy,
+    agent: entry.profile?.agent.agent,
+    model: entry.profile?.model.model,
+    login:
+      outcome !== undefined && 'receipt' in outcome && outcome.receipt !== undefined
+        ? outcome.receipt.login
+        : undefined,
+    outcome: outcome?.kind,
+    pushes: entry.pushes ?? [],
+    pullRequests: entry.pullRequests ?? [],
+  };
+}
+
+/**
+ * Performs one round through `adapter`, under the step's `signal` and the profile's own timeout,
+ * told apart, with the profile's secret resolved for the round and released after, in the run's
+ * workspace with its environment and what the profile permits pushing.
+ */
+export async function runAdapter(
+  context: RoundContext,
+  adapter: AgentAdapter,
+  profile: AgentProfile,
+  signal: AbortSignal,
+  round: Pick<
+    AgentRound,
+    | 'executionKey'
+    | 'conversation'
+    | 'ask'
+    | 'task'
+    | 'instructions'
+    | 'input'
+    | 'replySchema'
+    | 'rememberSession'
+    | 'rememberProcess'
+  >,
+): Promise<RoundOutcome> {
+  let secret: { readonly value: string; release(): Promise<void> } | undefined;
+  const timeout = new AbortController();
+  const timer = setTimeout(() => {
+    timeout.abort(new Error('the round ran out of time'));
+  }, profile.limits.roundTimeoutMs);
+  try {
+    const outcome = await adapter.performRound(
+      {
+        ...round,
+        profile,
+        workspace: {
+          directory: context.workspace.directory,
+          environment: { ...context.workspace.environment, PUNI_PUSH: profile.permissions.push },
+        },
+        credential: async () => {
+          if (profile.credential.source !== 'secret') return undefined;
+          try {
+            secret ??= await context.resolveSecret(profile.credential.ref);
+          } catch (cause) {
+            throw new RoundBlocked({
+              kind: 'secret',
+              ref: profile.credential.ref,
+              problem: describeCause(cause),
+            });
+          }
+          return secret.value;
+        },
+        reportProgress: (progress) => {
+          context.observe({ task: round.task, ...progress });
+        },
+      },
+      AbortSignal.any([signal, timeout.signal]),
+    );
+    if (outcome.kind === 'cancelled' && timeout.signal.aborted && !signal.aborted) {
+      return { kind: 'timedOut', afterMs: profile.limits.roundTimeoutMs };
+    }
+    return outcome;
+  } catch (cause) {
+    if (cause instanceof RoundBlocked) return { kind: 'blocked', by: cause.by };
+    if (signal.aborted) return { kind: 'cancelled' };
+    if (timeout.signal.aborted) return { kind: 'timedOut', afterMs: profile.limits.roundTimeoutMs };
+    return { kind: 'failed', reason: describeCause(cause) };
+  } finally {
+    clearTimeout(timer);
+    await secret?.release();
+  }
+}
+
+/** A round's credential could not be had: what blocks it. */
+class RoundBlocked extends Error {
+  readonly by: Impediment;
+
+  constructor(by: Impediment) {
+    super(`the round is blocked by ${by.kind}`);
+    this.by = by;
+  }
+}
