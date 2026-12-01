@@ -1,4 +1,5 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
+import { describeCause } from '@puni-monorepo/shared-failures';
 import type { Env } from '@puni-monorepo/shared-service';
 import type { ProfilesFile } from './agent-profiles';
 import { type RoundContext, roundsKey } from './agent-rounds';
@@ -7,6 +8,7 @@ import type {
   BlockedTask,
   GraphEngineRequirements,
   GraphRunRecord,
+  RunSandbox,
   RunStore,
   StepOptions,
   TaskAttempt,
@@ -16,6 +18,7 @@ import type { CompiledWorkflowGraph } from './graph-description';
 import { isBlockage, recordTaskEvents } from './graph-attempts';
 import { isTicket } from './graph-run-record';
 import { envKey } from './graph-tasks';
+import { refuseWorkflow } from './failures';
 import { impedimentReason } from './impediments';
 
 /** The channels puni adds to every workflow's state, left out of a finished run's outputs. */
@@ -40,6 +43,36 @@ export function configOf(runId: string, env: Env, rounds?: RoundContext) {
   };
 }
 
+/**
+ * `step`'s record with the sandbox its tasks work in, opened when the run is first given a
+ * profile, in the kind the run named at its start, else the host's; once opened, every step works
+ * in it, even after the run's profiles are dropped. A sandbox that cannot be opened refuses the
+ * step naming why.
+ */
+async function sandboxed(
+  sandboxes: GraphEngineRequirements['runSandboxes'],
+  step: StepRun,
+): Promise<{ readonly record: GraphRunRecord; readonly sandbox: RunSandbox | undefined }> {
+  const { record } = step;
+  if (record.sandbox === undefined && record.profileChoice === undefined) {
+    return { record, sandbox: undefined };
+  }
+  const kind = record.sandbox?.kind ?? record.sandboxKind ?? step.profiles.sandbox;
+  let sandbox: RunSandbox;
+  try {
+    sandbox = await sandboxes.open({ runId: record.runId, root: step.env.workspace.root, kind });
+  } catch (cause) {
+    return refuseWorkflow(`the run's ${kind} sandbox cannot be opened: ${describeCause(cause)}`);
+  }
+  const opened = {
+    kind: sandbox.kind,
+    directory: sandbox.directory,
+    ...(sandbox.baseCommit === undefined ? {} : { baseCommit: sandbox.baseCommit }),
+    ...(sandbox.branch === undefined ? {} : { branch: sandbox.branch }),
+  };
+  return { record: { ...record, sandbox: opened }, sandbox };
+}
+
 /** What one step runs with: the graph, the run's store and record, and where the step stands. */
 export interface StepRun {
   readonly graph: CompiledWorkflowGraph;
@@ -62,11 +95,23 @@ export interface StepRun {
 export async function advanceStep(
   host: Pick<
     GraphEngineRequirements,
-    'ambientEnvironment' | 'secretProviders' | 'agentAdapters'
+    | 'ambientEnvironment'
+    | 'secretProviders'
+    | 'agentAdapters'
+    | 'runSandboxes'
+    | 'roundSlots'
+    | 'performanceLog'
+    | 'processStopper'
   > & { readonly now: () => string },
   step: StepRun,
 ): Promise<{ readonly answer: WorkflowAnswer; readonly record: GraphRunRecord }> {
-  const { graph, store, env, record, revision, input } = step;
+  const { graph, store, revision, input } = step;
+  const { record, sandbox } = await sandboxed(host.runSandboxes, step);
+  const env =
+    sandbox === undefined
+      ? step.env
+      : { ...step.env, workspace: { ...step.env.workspace, root: sandbox.directory } };
+  let turn: Promise<unknown> = Promise.resolve();
   const lost =
     step.options.signal === undefined
       ? step.lost
@@ -79,10 +124,19 @@ export async function advanceStep(
     choice: record.profileChoice,
     profiles: step.profiles,
     adapters: host.agentAdapters,
-    workspace: { directory: env.workspace.root, environment: {} },
+    workspace: { directory: env.workspace.root, environment: sandbox?.environment ?? {} },
     ambient: host.ambientEnvironment.variables(),
     host: env.host.id,
     actor: env.actor,
+    sandboxes: host.runSandboxes,
+    slots: host.roundSlots,
+    log: host.performanceLog,
+    stopper: host.processStopper,
+    inSandbox<Value>(work: () => Promise<Value>): Promise<Value> {
+      const next = turn.then(work, work);
+      turn = next.catch(() => undefined);
+      return next;
+    },
     now: host.now,
     observe: (progress) => step.options.observe?.(progress),
     async resolveSecret(ref) {

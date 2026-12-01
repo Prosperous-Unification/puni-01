@@ -1,6 +1,5 @@
 import type { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import { describeCause } from '@puni-monorepo/shared-failures';
 import type { Actor, SecretRef } from '@puni-monorepo/shared-service';
 import {
   conversationOpenedBy,
@@ -22,7 +21,18 @@ import {
   type TaskPin,
 } from './agent-port';
 import { type ProfilesFile, profileNameFor, resolveProfile } from './agent-profiles';
-import type { JournalledRound, RoundJournal } from './contract';
+import type {
+  JournalledRound,
+  OpenedPullRequest,
+  PerformanceLog,
+  ProcessStopper,
+  PushedRef,
+  RemoteTips,
+  RoundJournal,
+  RoundSlots,
+  RunSandboxes,
+} from './contract';
+import { breachOf, logLine, runAdapter, takeSlot } from './round-guards';
 
 /** The key of a step's {@link RoundContext} in LangGraph's `configurable`, set by the engine. */
 export const roundsKey = 'puni_rounds';
@@ -30,8 +40,9 @@ export const roundsKey = 'puni_rounds';
 /**
  * What a step gives the rounds of its agent tasks: the run, the lease holder its journal writes
  * are made under, the run's profile choice, the host's profiles and adapters, the run's workspace,
- * the host's ambient variables, who performs the step on which host, its clock, where progress
- * goes, and how a profile's secret is resolved for one round.
+ * the host's ambient variables, who performs the step on which host, the host's sandboxes, login
+ * slots, log of rounds and process stopper, its clock, where progress goes, how a profile's secret
+ * is resolved for one round, and the lock that has rounds of one sandbox take turns.
  */
 export interface RoundContext {
   readonly runId: string;
@@ -47,9 +58,15 @@ export interface RoundContext {
   readonly ambient: Readonly<Record<string, string>>;
   readonly host: string;
   readonly actor: Actor;
+  readonly sandboxes: RunSandboxes;
+  readonly slots: RoundSlots;
+  readonly log: PerformanceLog;
+  readonly stopper: ProcessStopper;
   now(): string;
   observe(event: { readonly task: string } & RoundProgress): void;
   resolveSecret(ref: SecretRef): Promise<{ readonly value: string; release(): Promise<void> }>;
+  /** Runs `work` once no other round of the step works in the run's sandbox. */
+  inSandbox<Value>(work: () => Promise<Value>): Promise<Value>;
 }
 
 /** The {@link RoundContext} of the step running a node, or `undefined` outside puni's engine. */
@@ -81,7 +98,8 @@ export function executionKeyOf(config: LangGraphRunnableConfig): ExecutionKey {
 /**
  * A round's row in the journal, as JSON: whether the round was handed out or performed, with the
  * profile as resolved and its digest, the task, who performed it on which host, the conversation
- * and the agent's session in it, the agent's process, when it began and ended, and how.
+ * and the agent's session in it, the agent's process, when it began and ended, and how; the tips
+ * of the sandbox's remotes before it ran, and the pushes and pull requests it made.
  */
 export interface RoundEntry {
   readonly decision: 'handOut' | 'perform';
@@ -96,6 +114,9 @@ export interface RoundEntry {
   readonly pid?: number | undefined;
   readonly endedAt?: string | undefined;
   readonly outcome?: RoundOutcome | undefined;
+  readonly remoteTips?: RemoteTips | undefined;
+  readonly pushes?: readonly PushedRef[] | undefined;
+  readonly pullRequests?: readonly OpenedPullRequest[] | 'unobserved' | undefined;
 }
 
 /** The entry `round` holds, or `undefined` when it is not a {@link RoundEntry}. */
@@ -340,6 +361,7 @@ export async function performRound(
   };
   const finish = async (outcome: RoundOutcome) => {
     await write({ ...current, endedAt: context.now(), outcome }, outcome.kind !== 'cancelled');
+    await context.log.append(logLine(context, current, round.executionKey, tryNumber));
     return { outcome, conversation: conversation.id, tryNumber };
   };
 
@@ -356,15 +378,15 @@ export async function performRound(
     });
   }
 
-  let secret: { readonly value: string; release(): Promise<void> } | undefined;
-  const timeout = new AbortController();
-  const timer = setTimeout(() => {
-    timeout.abort(new Error('the round ran out of time'));
-  }, profile.limits.roundTimeoutMs);
+  if (opened?.pid !== undefined) await context.stopper.stop(opened.pid);
+  const slot = await takeSlot(context, profile, signal);
+  if (slot === undefined) return finish({ kind: 'cancelled' });
   try {
-    const outcome = await adapter.performRound(
-      {
-        profile,
+    return await context.inSandbox(async () => {
+      const { directory } = context.workspace;
+      const before = await context.sandboxes.remoteTips(directory);
+      await write({ ...current, remoteTips: before }, false);
+      const outcome = await runAdapter(context, adapter, profile, signal, {
         executionKey: round.executionKey,
         conversation,
         ask,
@@ -372,51 +394,16 @@ export async function performRound(
         instructions: round.instructions,
         input: round.input,
         replySchema: round.replySchema,
-        workspace: context.workspace,
-        credential: async () => {
-          if (profile.credential.source !== 'secret') return undefined;
-          try {
-            secret ??= await context.resolveSecret(profile.credential.ref);
-          } catch (cause) {
-            throw new RoundBlocked({
-              kind: 'secret',
-              ref: profile.credential.ref,
-              problem: describeCause(cause),
-            });
-          }
-          return secret.value;
-        },
-        reportProgress: (progress) => {
-          context.observe({ task: round.task, ...progress });
-        },
         rememberSession: (session) => write({ ...current, session }, false),
         rememberProcess: (pid) => write({ ...current, pid }, false),
-      },
-      AbortSignal.any([signal, timeout.signal]),
-    );
-    if (outcome.kind === 'cancelled' && timeout.signal.aborted && !signal.aborted) {
-      return await finish({ kind: 'timedOut', afterMs: profile.limits.roundTimeoutMs });
-    }
-    return await finish(outcome);
-  } catch (cause) {
-    if (cause instanceof RoundBlocked) return await finish({ kind: 'blocked', by: cause.by });
-    if (signal.aborted) return await finish({ kind: 'cancelled' });
-    if (timeout.signal.aborted) {
-      return await finish({ kind: 'timedOut', afterMs: profile.limits.roundTimeoutMs });
-    }
-    return await finish({ kind: 'failed', reason: describeCause(cause) });
+      });
+      const pushes = await context.sandboxes.pushesSince(directory, before);
+      const pullRequests =
+        pushes.length === 0 ? [] : await context.sandboxes.pullRequestsFor(directory, pushes);
+      current = { ...current, pushes, pullRequests: pullRequests ?? 'unobserved' };
+      return await finish(breachOf(profile, pushes, pullRequests) ?? outcome);
+    });
   } finally {
-    clearTimeout(timer);
-    await secret?.release();
-  }
-}
-
-/** A round's credential could not be had: what blocks it. */
-class RoundBlocked extends Error {
-  readonly by: Impediment;
-
-  constructor(by: Impediment) {
-    super(`the round is blocked by ${by.kind}`);
-    this.by = by;
+    await slot();
   }
 }

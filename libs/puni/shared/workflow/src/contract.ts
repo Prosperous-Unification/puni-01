@@ -2,6 +2,11 @@ import type {
   AmbientEnvironment,
   Clock,
   HostConfiguration,
+  PerformanceLog,
+  ProcessStopper,
+  RoundSlots,
+  RunSandboxes,
+  SandboxKind,
   SecretProvider,
   Timers,
   FileSystem,
@@ -15,6 +20,15 @@ import type { GraphWorkflow } from './graph-description';
 export type {
   Clock,
   FileSystem,
+  OpenedPullRequest,
+  PerformanceLog,
+  ProcessStopper,
+  PushedRef,
+  RemoteTips,
+  RoundSlots,
+  RunSandbox,
+  RunSandboxes,
+  SandboxKind,
   JournalledRound,
   RoundJournal,
   RunRecords,
@@ -267,14 +281,16 @@ export interface DescribedRoute {
 }
 
 /**
- * How a run is started: its inputs, the env it runs in, where its state file goes, and the
- * {@link RunSubject} it does the steps of, when it does a work item's.
+ * How a run is started: its inputs, the env it runs in, where its state file goes, the
+ * {@link RunSubject} it does the steps of, when it does a work item's, and the sandbox its tasks
+ * work in once it is given a profile, the host's default when not given.
  */
 export interface WorkflowStart extends StepOptions {
   readonly inputs: Readonly<Record<string, string>>;
   readonly env: Env;
   readonly state: string;
   readonly subject?: RunSubject | undefined;
+  readonly sandbox?: SandboxKind | undefined;
 }
 
 /**
@@ -337,6 +353,19 @@ export interface GraphRunRecord {
   readonly wbsSync?: Readonly<Record<string, WbsSyncMark>> | undefined;
   readonly profileChoice?: ProfileChoice | undefined;
   readonly profileChanges?: readonly ProfileChange[] | undefined;
+  readonly sandboxKind?: SandboxKind | undefined;
+  readonly sandbox?: OpenedSandbox | undefined;
+}
+
+/**
+ * The sandbox a run's tasks work in, opened when the run is first given a profile: its kind, its
+ * directory, and, for a worktree, the commit it started from and its branch.
+ */
+export interface OpenedSandbox {
+  readonly kind: SandboxKind;
+  readonly directory: string;
+  readonly baseCommit?: string | undefined;
+  readonly branch?: string | undefined;
 }
 
 /** A change of the profiles a run performs with: when, by whom, and the choice made, `null` for none. */
@@ -406,8 +435,9 @@ export interface GraphWorkflowEngine {
  * What the LangGraph engine needs from its host: where runs are kept, its clock, the timers that
  * renew a step's lease while it runs, and what a performed agent task needs: the host's
  * configuration, where its profiles are; its ambient variables, which agents' logins are observed
- * in; the secret providers a profile's credential is resolved through; and the agent adapters the
- * host installs.
+ * in; the secret providers a profile's credential is resolved through; the agent adapters the
+ * host installs; the sandboxes runs work in; the slots that bound the rounds a login runs at once;
+ * the log every performed round is appended to; and what stops a round's process left running.
  */
 export interface GraphEngineRequirements {
   readonly runStores: RunStores;
@@ -417,6 +447,10 @@ export interface GraphEngineRequirements {
   readonly ambientEnvironment: AmbientEnvironment;
   readonly secretProviders: readonly SecretProvider[];
   readonly agentAdapters: readonly AgentAdapterEntry[];
+  readonly runSandboxes: RunSandboxes;
+  readonly roundSlots: RoundSlots;
+  readonly performanceLog: PerformanceLog;
+  readonly processStopper: ProcessStopper;
 }
 
 /**

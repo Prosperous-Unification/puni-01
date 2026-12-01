@@ -8,6 +8,7 @@ import {
   readAttempts,
   readProfileChanges,
   readProfileChoice,
+  readSandbox,
   readStrings,
   readSubject,
   readSyncMarks,
@@ -43,6 +44,14 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
   if (value['profileChanges'] !== undefined && profileChanges === undefined) {
     malformed(path, 'has malformed profile changes');
   }
+  const { sandboxKind } = value;
+  if (sandboxKind !== undefined && sandboxKind !== 'worktree' && sandboxKind !== 'workspace') {
+    malformed(path, 'names a sandbox that is not worktree or workspace');
+  }
+  const sandbox = value['sandbox'] === undefined ? undefined : readSandbox(value['sandbox']);
+  if (value['sandbox'] !== undefined && sandbox === undefined) {
+    malformed(path, 'has a malformed sandbox');
+  }
   if (typeof runId !== 'string' || typeof workflow !== 'string')
     malformed(path, 'names no run or workflow');
   if (typeof definitionDigest !== 'string' || typeof startedAt !== 'string') {
@@ -74,6 +83,8 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
     ...(wbsSync === undefined ? {} : { wbsSync }),
     ...(profileChoice === undefined ? {} : { profileChoice }),
     ...(profileChanges === undefined ? {} : { profileChanges }),
+    ...(sandboxKind === undefined ? {} : { sandboxKind }),
+    ...(sandbox === undefined ? {} : { sandbox }),
   };
 }
 

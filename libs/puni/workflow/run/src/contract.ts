@@ -36,6 +36,7 @@ export interface RunRequest {
   readonly workItem?: string | undefined;
   readonly profile?: string | undefined;
   readonly profileFor?: readonly string[] | undefined;
+  readonly sandbox?: 'worktree' | 'workspace' | undefined;
 }
 
 /**
@@ -106,7 +107,7 @@ export interface ListedWorkflow {
 export type ListInput = Readonly<Record<string, never>>;
 /**
  * A `workflow run` call's input: the workflow, its state file, its inputs by name, its subject,
- * and the profiles it performs its agent tasks with, when it performs any.
+ * the profiles it performs its agent tasks with, when it performs any, and where they work.
  */
 export interface RunInput {
   readonly name: string;
@@ -114,6 +115,7 @@ export interface RunInput {
   readonly inputs: Readonly<Record<string, string>>;
   readonly subject?: RunSubject | undefined;
   readonly profileChoice?: ProfileChoice | undefined;
+  readonly sandbox?: 'worktree' | 'workspace' | undefined;
 }
 /**
  * A `workflow next` call's input: the run's state file, and the profiles it performs with from

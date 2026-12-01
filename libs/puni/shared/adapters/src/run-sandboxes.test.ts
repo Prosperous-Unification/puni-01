@@ -1,0 +1,168 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  createProcessStopper,
+  createRoundSlots,
+  hostStateDirectory,
+} from './round-slots.repository';
+import { createRunSandboxes } from './run-sandboxes.repository';
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+/** Runs git in `directory` with `env` added, answering its exit code and output. */
+function git(
+  directory: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string>> = {},
+) {
+  const run = Bun.spawnSync(['git', '-C', directory, ...args], {
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'fixture',
+      GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+      GIT_COMMITTER_NAME: 'fixture',
+      GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+      ...env,
+    },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  return { code: run.exitCode, out: run.stdout.toString().trim(), err: run.stderr.toString() };
+}
+
+/** A repository with one commit, whose own pre-commit hook logs that it ran, and a bare remote. */
+function repository() {
+  const root = mkdtempSync(join(tmpdir(), 'puni-sandbox-'));
+  directories.push(root);
+  const work = join(root, 'work');
+  const remote = join(root, 'remote.git');
+  mkdirSync(work);
+  git(root, ['init', '-q', '--bare', remote]);
+  git(work, ['init', '-q', '-b', 'main']);
+  writeFileSync(join(work, 'a.txt'), 'a\n');
+  git(work, ['add', 'a.txt']);
+  git(work, ['commit', '-q', '-m', 'first']);
+  git(work, ['remote', 'add', 'origin', remote]);
+  git(work, ['push', '-q', 'origin', 'main']);
+  const log = join(root, 'hook.log');
+  const hook = join(work, '.git', 'hooks', 'pre-commit');
+  writeFileSync(hook, `#!/bin/sh\necho ran >> '${log}'\n`);
+  chmodSync(hook, 0o755);
+  return { root, work, remote, log };
+}
+
+describe('the run sandboxes of this host', () => {
+  test('a worktree runs the repository own hooks, guards pushes, and sees only its own pushes', async () => {
+    const { work, log } = repository();
+    const sandboxes = createRunSandboxes();
+
+    const sandbox = await sandboxes.open({ runId: 'run-1', root: work, kind: 'worktree' });
+    const again = await sandboxes.open({ runId: 'run-1', root: work, kind: 'worktree' });
+    const head = git(work, ['rev-parse', 'HEAD']).out;
+
+    expect(again).toEqual(sandbox);
+    expect(sandbox).toMatchObject({
+      kind: 'worktree',
+      branch: 'puni/runs/run-1',
+      baseCommit: head,
+    });
+    expect(existsSync(join(sandbox.directory, 'a.txt'))).toBe(true);
+
+    writeFileSync(join(sandbox.directory, 'b.txt'), 'b\n');
+    git(sandbox.directory, ['add', 'b.txt'], sandbox.environment);
+    expect(git(sandbox.directory, ['commit', '-q', '-m', 'second'], sandbox.environment).code).toBe(
+      0,
+    );
+    expect(readFileSync(log, 'utf8')).toBe('ran\n');
+
+    const before = await sandboxes.remoteTips(sandbox.directory);
+    const refused = git(sandbox.directory, ['push', '-q', 'origin', 'puni/runs/run-1'], {
+      ...sandbox.environment,
+      PUNI_PUSH: 'forbidden',
+    });
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain('puni: this round may not push');
+    expect(await sandboxes.pushesSince(sandbox.directory, before)).toEqual([]);
+
+    writeFileSync(join(work, 'c.txt'), 'c\n');
+    git(work, ['add', 'c.txt']);
+    git(work, ['commit', '-q', '-m', 'elsewhere']);
+    git(work, ['push', '-q', 'origin', 'main']);
+    expect(await sandboxes.pushesSince(sandbox.directory, before)).toEqual([]);
+
+    const fromHere = await sandboxes.remoteTips(sandbox.directory);
+    expect(
+      git(sandbox.directory, ['push', '-q', 'origin', 'puni/runs/run-1'], sandbox.environment).code,
+    ).toBe(0);
+    expect(await sandboxes.pushesSince(sandbox.directory, fromHere)).toEqual([
+      {
+        remote: 'origin',
+        ref: 'refs/heads/puni/runs/run-1',
+        to: git(sandbox.directory, ['rev-parse', 'HEAD']).out,
+      },
+    ]);
+  });
+
+  test('a workspace sandbox is the workspace; a directory outside git has no worktree', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'puni-sandbox-'));
+    directories.push(outside);
+    const sandboxes = createRunSandboxes();
+
+    expect(await sandboxes.open({ runId: 'r', root: outside, kind: 'workspace' })).toEqual({
+      kind: 'workspace',
+      directory: outside,
+      environment: {},
+    });
+    const refused = await sandboxes.open({ runId: 'r', root: outside, kind: 'worktree' }).then(
+      () => '',
+      (caught: unknown) => (caught instanceof Error ? caught.message : ''),
+    );
+    expect(refused).toMatch(
+      /is not a git repository, so a run cannot have a worktree of it; run it with --sandbox workspace/u,
+    );
+  });
+
+  test('a login runs as many rounds at once as its limit, across holders, until they expire', async () => {
+    const state = mkdtempSync(join(tmpdir(), 'puni-state-'));
+    directories.push(state);
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = state;
+    try {
+      const slots = createRoundSlots();
+
+      expect(await slots.acquire('claude', 1, 'a', 1_000, 2_000)).toBe(true);
+      expect(await slots.acquire('claude', 1, 'b', 1_500, 2_500)).toBe(false);
+      expect(await slots.acquire('codex', 1, 'b', 1_500, 2_500)).toBe(true);
+      expect(await slots.acquire('claude', 2, 'b', 1_500, 2_500)).toBe(true);
+      expect(await slots.acquire('claude', 2, 'c', 1_600, 2_600)).toBe(false);
+      expect(await slots.acquire('claude', 2, 'c', 2_100, 3_000)).toBe(true);
+      await slots.release('claude', 'b');
+      expect(await slots.acquire('claude', 2, 'd', 2_200, 3_200)).toBe(true);
+      expect(hostStateDirectory(process.env)).toBe(state);
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
+  test('stopping a process that is gone is no failure', async () => {
+    const child = Bun.spawn(['sleep', '30']);
+    await createProcessStopper().stop(child.pid);
+    expect(await child.exited).not.toBe(0);
+    await createProcessStopper().stop(child.pid);
+  });
+});

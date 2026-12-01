@@ -6,8 +6,13 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
   hostRunStores,
   manualTimers,
+  memoryPerformanceLog,
+  memorySlots,
   performingHost,
+  type PerformingHostGiven,
+  recordingStopper,
   testEnv,
+  workspaceSandboxes,
 } from '@puni-monorepo/shared-testing';
 import type {
   AgentAdapter,
@@ -152,6 +157,7 @@ const profiles = {
 function open(
   adapter: AgentAdapterEntry,
   configuration: Readonly<Record<string, unknown>> = { profiles },
+  given: Omit<PerformingHostGiven<AgentAdapterEntry>, 'configuration' | 'agentAdapters'> = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-perform-'));
   directories.push(root);
@@ -159,7 +165,7 @@ function open(
     runStores: hostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
     timers: manualTimers().timers,
-    ...performingHost({ configuration, agentAdapters: [adapter] }),
+    ...performingHost({ ...given, configuration, agentAdapters: [adapter] }),
   });
   const env = testEnv(root);
   const journal = async () => {
@@ -479,5 +485,204 @@ describe('a run that performs its agent tasks', () => {
     expect(stopped).toMatch(/the person stopped the step/u);
     expect(done).toMatchObject({ status: 'done', outputs: { text: 'green tea' } });
     expect(fake.seen.map((round) => round.ask)).toEqual([{ kind: 'task' }, { kind: 'unfinished' }]);
+  });
+
+  test('a run given a profile works in its sandbox from then on, and keeps where it is', async () => {
+    const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
+    const sandboxes = workspaceSandboxes();
+    const opened: string[] = [];
+    const { engine, env, journal } = open(
+      fake.entry,
+      { profiles },
+      {
+        runSandboxes: {
+          ...sandboxes,
+          open: (request) => {
+            opened.push(request.kind);
+            return Promise.resolve({
+              kind: request.kind,
+              directory: `${request.root}/sandbox`,
+              baseCommit: 'abc',
+              branch: 'puni/runs/r',
+              environment: { GIT_CONFIG_COUNT: '0' },
+            });
+          },
+        },
+      },
+    );
+    const directories: string[] = [];
+    const workflow = writing({ pin: 'handOut' }, (reply) => ({
+      kind: 'accepted',
+      update: { text: reply.text },
+    }));
+
+    const handed = await engine.start(
+      workflow,
+      {},
+      {
+        inputs: {},
+        env,
+        state: 'run.sqlite',
+        sandbox: 'workspace',
+        ...choose('writer'),
+      },
+    );
+    if (handed.status === 'needs_agent') directories.push(handed.tasks[0]?.workspace ?? '');
+
+    expect(opened).toEqual(['workspace']);
+    expect(directories).toEqual([`${env.workspace.root}/sandbox`]);
+    expect((await journal()).record['sandbox']).toEqual({
+      kind: 'workspace',
+      directory: `${env.workspace.root}/sandbox`,
+      baseCommit: 'abc',
+      branch: 'puni/runs/r',
+    });
+  });
+
+  test('a sandbox that cannot be opened refuses the step naming why', async () => {
+    const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
+    const { engine, env } = open(
+      fake.entry,
+      { profiles },
+      {
+        runSandboxes: {
+          ...workspaceSandboxes(),
+          open: () => Promise.reject(new Error('the workspace is not a git repository')),
+        },
+      },
+    );
+
+    const refused = await engine
+      .start(
+        writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } })),
+        {},
+        {
+          inputs: {},
+          env,
+          state: 'run.sqlite',
+          ...choose('writer'),
+        },
+      )
+      .then(
+        () => '',
+        (caught: unknown) => (caught instanceof Error ? caught.message : ''),
+      );
+
+    expect(refused).toBe(
+      "the run's worktree sandbox cannot be opened: the workspace is not a git repository",
+    );
+    expect(fake.seen).toHaveLength(0);
+  });
+
+  test('a round that pushes what its profile forbids fails naming the push, and every round is logged', async () => {
+    const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
+    const log = memoryPerformanceLog();
+    const push = { remote: 'origin', ref: 'refs/heads/puni/runs/r', to: 'def' };
+    const { engine, env, journal } = open(
+      fake.entry,
+      {
+        profiles: {
+          profiles: {
+            ...profiles.profiles,
+            careful: {
+              agent: { strategy: 'cli', agent: 'fake' },
+              model: { model: 'm-4' },
+              permissions: { push: 'forbidden' },
+            },
+          },
+        },
+      },
+      {
+        performanceLog: log,
+        runSandboxes: {
+          ...workspaceSandboxes(),
+          remoteTips: () => Promise.resolve({ origin: { 'refs/heads/main': 'abc' } }),
+          pushesSince: () => Promise.resolve([push]),
+          pullRequestsFor: () => Promise.resolve(undefined),
+        },
+      },
+    );
+
+    const failed = await engine.start(
+      writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } })),
+      {},
+      { inputs: {}, env, state: 'run.sqlite', ...choose('careful') },
+    );
+
+    expect(failed).toMatchObject({
+      status: 'failed',
+      task: 'write',
+      reason: 'the round pushed origin refs/heads/puni/runs/r, which its profile forbids',
+    });
+    expect((await journal()).rounds[0]?.entry).toMatchObject({
+      remoteTips: { origin: { 'refs/heads/main': 'abc' } },
+      pushes: [push],
+      pullRequests: 'unobserved',
+    });
+    expect(log.lines).toEqual([
+      expect.objectContaining({
+        task: 'write',
+        profile: 'careful',
+        strategy: 'cli',
+        agent: 'fake',
+        model: 'm-4',
+        outcome: 'failed',
+        pushes: [push],
+        pullRequests: 'unobserved',
+      }) as unknown as Record<string, unknown>,
+    ]);
+  });
+
+  test('a round waits for a slot of its login, and an adopted round has its process stopped first', async () => {
+    const slots = memorySlots();
+    const stopper = recordingStopper();
+    let calls = 0;
+    const fake = fakeAdapter(async (round, _seen, signal) => {
+      calls += 1;
+      if (calls === 1) {
+        await round.rememberProcess(4242);
+        await new Promise((resolve) => {
+          signal.addEventListener('abort', resolve);
+        });
+        return { kind: 'cancelled' };
+      }
+      return replied('green tea');
+    });
+    const { engine, env } = open(
+      fake.entry,
+      { profiles },
+      { roundSlots: slots, processStopper: stopper },
+    );
+    const workflow = writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } }));
+    const now = Date.UTC(2031, 0, 1);
+    expect(await slots.acquire('cli/fake', 1, 'another run', now, now + 60_000)).toBe(true);
+    const controller = new AbortController();
+
+    const waiting = engine
+      .start(
+        workflow,
+        {},
+        {
+          inputs: {},
+          env,
+          state: 'run.sqlite',
+          ...choose('writer'),
+          signal: controller.signal,
+        },
+      )
+      .then(
+        () => 'finished',
+        (caught: unknown) => (caught instanceof Error ? caught.message : ''),
+      );
+    await Bun.sleep(100);
+    expect(calls).toBe(0);
+    await slots.release('cli/fake', 'another run');
+    for (let wait = 0; wait < 60 && calls === 0; wait += 1) await Bun.sleep(50);
+    controller.abort(new Error('stopped'));
+    await waiting;
+    const done = await engine.next(workflow, {}, env, 'run.sqlite');
+
+    expect(done).toMatchObject({ status: 'done' });
+    expect(stopper.stopped).toEqual([4242]);
   });
 });

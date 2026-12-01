@@ -144,6 +144,7 @@ export function createWorkflowRunServices({
             state: input.state,
             subject: input.subject,
             profileChoice: input.profileChoice,
+            sandbox: input.sandbox,
           }),
         ),
     },

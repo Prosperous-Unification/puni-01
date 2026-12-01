@@ -4,6 +4,7 @@ import { type Impediment, isImpediment, isProfileName, type ProfileChoice } from
 import { namesOf } from './agent-profiles';
 import type {
   AttemptOutcome,
+  OpenedSandbox,
   ProfileChange,
   RoundPointer,
   RunSubject,
@@ -32,6 +33,23 @@ export function readProfileChanges(value: unknown): ProfileChange[] | undefined 
     changes.push({ at: change['at'], by, choice });
   }
   return changes;
+}
+
+/** The opened sandbox `value` holds, or `undefined` when it is not one. */
+export function readSandbox(value: unknown): OpenedSandbox | undefined {
+  if (!isRecord(value)) return undefined;
+  const { kind, directory, baseCommit, branch } = value;
+  if ((kind !== 'worktree' && kind !== 'workspace') || typeof directory !== 'string') {
+    return undefined;
+  }
+  if (baseCommit !== undefined && typeof baseCommit !== 'string') return undefined;
+  if (branch !== undefined && typeof branch !== 'string') return undefined;
+  return {
+    kind,
+    directory,
+    ...(baseCommit === undefined ? {} : { baseCommit }),
+    ...(branch === undefined ? {} : { branch }),
+  };
 }
 
 /** The round pointer `value` holds, or `undefined` when it is not one. */
