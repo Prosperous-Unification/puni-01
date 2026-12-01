@@ -34,6 +34,7 @@ import {
 } from '@puni-monorepo/shared-service';
 import { assessment, findings, initRepo } from '@puni-monorepo/workflow-builtins';
 import {
+  type AgentAdapterEntry,
   catalogGraphWorkflow,
   workflowAuthoring,
   workflowAuthoringSpecifier,
@@ -127,6 +128,7 @@ export const puniGraph = DiBag.createBuilder()
       provider: envOutsideCall,
       lifetime: 'scoped:one-per-container',
     }),
+    agentAdapters: (): readonly AgentAdapterEntry[] => [],
     workflowCatalog: DiBag.providerWithLifetime({
       provider: (): WorkflowCatalog => ({ list: () => Promise.resolve([]) }),
       lifetime: 'scoped:one-per-container',

@@ -7,6 +7,7 @@ import {
   hostFileSystem,
   hostRunStores,
   manualTimers,
+  performingProviders,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import { workflowModule } from '@puni-monorepo/shared-workflow';
@@ -67,6 +68,7 @@ function openEngine() {
         clock: () => ({ now: () => new Date(Date.UTC(2031, 0, 1)) }),
         runStores: hostRunStores,
         timers: () => manualTimers().timers,
+        ...performingProviders(),
       })
       .buildContainer(),
   ).resolve('graphWorkflowEngine');

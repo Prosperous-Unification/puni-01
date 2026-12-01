@@ -13,10 +13,13 @@ import type { RunSubject } from '@puni-monorepo/shared-workflow';
 import { refuseCall } from '@puni-monorepo/shared-service';
 import type { WorkflowRunCommands } from './contract';
 import { printAnswer } from './output.command';
+import { profileOptions, readProfileChoice } from './profile-options';
 
 /**
  * `run NAME --state FILE [--input NAME=VALUE]... [--project ID --project-revision N
- * --work-package ID --work-item ID]`: start a run of a workflow, doing a work item's steps when given the subject.
+ * --work-package ID --work-item ID] [--profile NAME [--profile-for HINT=NAME]...]`: start a run
+ * of a workflow, doing a work item's steps when given the subject, performing its agent tasks with
+ * the host's profiles when given one.
  */
 export const runParser = object({
   kind: constant('workflow run'),
@@ -51,6 +54,7 @@ export const runParser = object({
       description: message`The leaf work item whose steps the run does.`,
     }),
   ),
+  ...profileOptions,
 });
 
 /**
@@ -101,13 +105,15 @@ function readInputs(options: readonly string[]): Record<string, string> {
 
 /** Starts the run and prints where it stands as JSON, as {@link printAnswer} says. */
 export const workflowRunCommand: WorkflowRunCommands['workflow run'] = {
-  input: ({ name, state, inputs, project, projectRevision, workPackage, workItem }) => {
+  input: ({ name, state, inputs, project, projectRevision, workPackage, workItem, ...chosen }) => {
     const subject = readSubject({ project, projectRevision, workPackage, workItem });
+    const profileChoice = readProfileChoice(chosen);
     return {
       name,
       state,
       inputs: readInputs(inputs),
       ...(subject === undefined ? {} : { subject }),
+      ...(profileChoice === undefined ? {} : { profileChoice }),
     };
   },
   print: printAnswer,

@@ -11,7 +11,7 @@ import { isStepCode } from './definition';
 import { sha256 } from './sha256';
 
 /** `value` as JSON with every object's keys sorted, so equal values have equal text. */
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, member: unknown) =>
     typeof member === 'object' && member !== null && !Array.isArray(member)
       ? Object.fromEntries(
@@ -61,7 +61,7 @@ export interface CompiledWorkflowGraph {
     input: unknown,
     options: {
       readonly configurable: Readonly<Record<string, unknown>>;
-      readonly streamMode: 'tasks';
+      readonly streamMode: ('tasks' | 'custom')[];
       readonly signal?: AbortSignal;
     },
   ): Promise<AsyncIterable<unknown>>;

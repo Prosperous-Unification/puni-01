@@ -1,7 +1,20 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import type { Actor } from '@puni-monorepo/shared-service';
-import type { GraphRunRecord, TaskAttempt } from './contract';
+import type { Impediment } from './agent-port';
+import { impedimentReason } from './impediments';
+import type { GraphRunRecord, RoundPointer, TaskAttempt } from './contract';
 import { TaskBlocked } from './failures';
+import type { GraphBlockage } from './graph-tasks';
+
+/** Whether `value` is what a blocked `agentTask` pauses its run with. */
+export function isBlockage(value: unknown): value is GraphBlockage {
+  return (
+    isRecord(value) &&
+    typeof value['blocked'] === 'string' &&
+    isRecord(value['impediment']) &&
+    typeof value['impediment']['kind'] === 'string'
+  );
+}
 
 /** The task a step stopped at with an error: its attempt, why, and whether it was blocked. */
 export interface TaskFailureEvent {
@@ -9,6 +22,7 @@ export interface TaskFailureEvent {
   readonly attempt: number;
   readonly reason: string;
   readonly blocked: boolean;
+  readonly aborted: boolean;
 }
 
 /**
@@ -17,8 +31,11 @@ export interface TaskFailureEvent {
  * its start event came: a task paused at a hand-out keeps its open attempt, and one LangGraph only
  * replays from its saved writes on resume starts and never ends, so records nothing. An end with
  * an error ends the attempt `blocked` for `TaskBlocked`, else `failed`; one with interrupts leaves
- * it open; one with an update ends it by the reply its `agentTask` took: `failed` with the reason
- * it was refused, `continued` for a round, else `succeeded`.
+ * it open, unless one of them is a {@link GraphBlockage}, which ends it `blocked` naming its
+ * impediment; one with an update ends it by the reply its `agentTask` took: `failed` with the
+ * reason it was refused, `continued` for a round, else `succeeded`. An attempt whose task
+ * performed a round names that round's try, as the task reported it while running. Of a step
+ * where several tasks threw, the failure kept is the first that is not an abort another caused.
  */
 export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () => string) {
   const attempts: Record<string, TaskAttempt[]> = Object.fromEntries(
@@ -26,6 +43,7 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
   );
   const paused = new Set(record.paused);
   const startedAt = new Map<string, string>();
+  const rounds = new Map<string, RoundPointer>();
   let failure: TaskFailureEvent | undefined;
   const listOf = (task: string) => {
     const existing = Object.hasOwn(attempts, task) ? attempts[task] : undefined;
@@ -34,21 +52,34 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
     attempts[task] = created;
     return created;
   };
-  const end = (task: string, outcome: TaskAttempt['outcome'], reason?: string) => {
+  const end = (
+    task: string,
+    outcome: TaskAttempt['outcome'],
+    reason?: string,
+    impediment?: Impediment,
+  ) => {
     const list = listOf(task);
     const open = list.at(-1);
     if (open === undefined || open.outcome !== undefined) return open;
+    const round = rounds.get(task);
+    rounds.delete(task);
     const ended: TaskAttempt = {
       ...open,
       endedAt: now(),
       endedBy: actor,
       outcome,
       ...(reason === undefined ? {} : { reason }),
+      ...(round === undefined ? {} : { round }),
+      ...(impediment === undefined ? {} : { impediment }),
     };
     list[list.length - 1] = ended;
     return ended;
   };
   return {
+    /** Notes the round `task` performed, which its attempt names when it ends. */
+    noteRound(task: string, round: RoundPointer): void {
+      rounds.set(task, round);
+    },
     /** Records one task event of the stream. */
     take(event: unknown): void {
       if (!isRecord(event) || typeof event['name'] !== 'string') return;
@@ -69,10 +100,21 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
         const blocked = error['name'] === TaskBlocked.tag;
         const reason = typeof error['message'] === 'string' ? error['message'] : 'the task failed';
         const ended = end(task, blocked ? 'blocked' : 'failed', reason);
-        failure = { task, attempt: ended?.number ?? list.length, reason, blocked };
+        const aborted = error['name'] === 'AbortError';
+        if (failure === undefined || (failure.aborted && !aborted)) {
+          failure = { task, attempt: ended?.number ?? list.length, reason, blocked, aborted };
+        }
         return;
       }
       if (Array.isArray(interrupts) && interrupts.length > 0) {
+        const blockage = interrupts
+          .map((pause: unknown) => (isRecord(pause) ? pause['value'] : undefined))
+          .find(isBlockage);
+        if (blockage !== undefined) {
+          paused.delete(task);
+          end(task, 'blocked', impedimentReason(blockage.impediment), blockage.impediment);
+          return;
+        }
         paused.add(task);
         return;
       }

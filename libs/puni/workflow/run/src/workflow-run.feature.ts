@@ -143,6 +143,7 @@ export function createWorkflowRunServices({
             env,
             state: input.state,
             subject: input.subject,
+            profileChoice: input.profileChoice,
           }),
         ),
     },
@@ -153,6 +154,7 @@ export function createWorkflowRunServices({
           (await workflowOfRun(workflowCatalog, workflowRunLocator, env, input.state)).next(
             env,
             input.state,
+            input.profileChoice === undefined ? {} : { profileChoice: input.profileChoice },
           ),
         ),
     },

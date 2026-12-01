@@ -1,15 +1,28 @@
 import { Annotation, Command, interrupt, type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { type Env, parseEnv } from '@puni-monorepo/shared-service';
-import { Ajv, type ValidateFunction } from 'ajv';
+import { Ajv, type JSONSchemaType, type ValidateFunction } from 'ajv';
+import {
+  type ConversationId,
+  type Impediment,
+  isProfileHint,
+  type JsonSchema,
+  type TaskPin,
+} from './agent-port';
+import { decideRound, executionKeyOf, performRound, roundContextOf } from './agent-rounds';
 import type { TaskPerformer, TaskStep } from './contract';
 
 /**
- * What a handed-out task carries between its rounds: the reason its last reply was refused, or
- * the input it is handed out again with.
+ * What an agent task carries between its rounds: the reason its last reply was refused, or the
+ * input it is given again with; the conversation its performed rounds continue; how many
+ * performed rounds in a row were refused; and whether it is handed out from now on, its
+ * refusals run out or its schema one its agent cannot be held to.
  */
 export interface TaskTurn {
   readonly refusal?: string | undefined;
   readonly nextInput?: { readonly value: unknown } | undefined;
+  readonly conversation?: ConversationId | undefined;
+  readonly refusals?: number | undefined;
+  readonly handOutNow?: boolean | undefined;
 }
 
 /**
@@ -46,6 +59,7 @@ export type GraphTaskMetadata =
       readonly kind: 'agent';
       readonly performer: TaskPerformer;
       readonly step?: TaskStep | undefined;
+      readonly pin?: TaskPin | undefined;
       readonly instructions: string;
       readonly replySchema: Readonly<Record<string, unknown>>;
     };
@@ -115,8 +129,9 @@ export type ReplyVerdict<Update> =
 
 /**
  * The ticket a handed-out task pauses its run with, as LangGraph's interrupt carries it: the task,
- * who performs it, its step, its instructions, the input it works on, the reply schema, and the
- * reason the last reply was refused, if one was.
+ * who performs it, its step, its instructions, the input it works on, the reply schema, the reason
+ * the last reply was refused, if one was, and the directory the run works in, when it works in
+ * one of its own.
  */
 export interface GraphTicket {
   readonly task: string;
@@ -126,10 +141,46 @@ export interface GraphTicket {
   readonly input: unknown;
   readonly replySchema: Readonly<Record<string, unknown>>;
   readonly refusal?: string | undefined;
+  readonly workspace?: string | undefined;
 }
+
+/**
+ * What a task blocked by an impediment pauses its run with, as LangGraph's interrupt carries it,
+ * so the tasks running beside it go on: the task and what stops it. The next step runs it again.
+ */
+export interface GraphBlockage {
+  readonly blocked: string;
+  readonly impediment: Impediment;
+}
+
+/** The reply schema a task declares: typed for `Reply` when the task names its reply's type. */
+export type ReplySchema<Reply> = unknown extends Reply ? JsonSchema : JSONSchemaType<Reply>;
+
+/**
+ * How an agent task is performed: by a person, always handed out; by an agent, pinned to be
+ * handed out; or by an agent the run's profile for `profileHint` performs, pinned to be performed
+ * when `pin` says so, else handed out in a run that chose no profile.
+ */
+export type AgentTaskPerforming =
+  | { readonly performer: 'person'; readonly pin?: undefined; readonly profileHint?: undefined }
+  | { readonly performer?: 'agent'; readonly pin: 'handOut'; readonly profileHint?: undefined }
+  | {
+      readonly performer?: 'agent';
+      readonly pin?: 'perform' | undefined;
+      readonly profileHint?: string | undefined;
+    };
 
 const ajv = new Ajv({ allErrors: true });
 const validators = new WeakMap<object, ValidateFunction>();
+
+/**
+ * Whether `reply` meets `schema`, which a task that names its reply's type declares as that
+ * type's schema: then `reply` is a `Reply`.
+ */
+function meetsSchema<Reply>(schema: ReplySchema<Reply>, reply: unknown): reply is Reply {
+  const json: JsonSchema = schema;
+  return schemaProblem(json, reply) === undefined;
+}
 
 /** Why `reply` does not meet `schema`, or `undefined` when it does. */
 function schemaProblem(
@@ -147,28 +198,31 @@ function schemaProblem(
 }
 
 /**
- * A task handed out of the run to an agent, or to a person when `performer` says so: the node
- * pauses the run with its {@link GraphTicket} through LangGraph's `interrupt`, and the reply the
- * run is resumed with must meet `reply.schema`, then `reply.judge`. A refused reply, or one the
- * judge takes as a round, hands the task out again; an accepted one ends the task with the judge's
- * update and goes to `then`: a node's id, LangGraph's `END`, or a route of the update and state
- * with every target it may answer. A handed-out task routes itself with LangGraph's `Command`, so
- * the workflow adds no edge out of it: LangGraph would follow such an edge on every round too.
+ * A task an agent, or a person when `performer` says so, does from its instructions and input,
+ * answering a reply that must meet `reply.schema`, then `reply.judge`. Where the run chose a
+ * profile, puni performs it through that profile's agent; otherwise, or when the task is pinned
+ * `handOut`, the node pauses the run with its {@link GraphTicket} through LangGraph's `interrupt`
+ * and the reply comes with the resume. A refused reply, or one the judge takes as a round, gives
+ * the task again; after `limits.refusals` performed refusals in a row it is handed out, or fails
+ * when pinned `perform`. An accepted one ends the task with the judge's update and goes to
+ * `then`: a node's id, LangGraph's `END`, or a route of the update and state with every target it
+ * may answer. A task routes itself with LangGraph's `Command`, so the workflow adds no edge out of
+ * it: LangGraph would follow such an edge on every round too. A round that cannot be performed
+ * pauses the task with a {@link GraphBlockage} naming what stops it, and the tasks beside it go on.
  *
  * LangGraph runs a resumed node again from its start, so `input` must be pure: it runs once per
- * hand-out and again on each resume. The judge runs after the reply arrives, once per resume, and
+ * round and again on each resume. The judge runs after the reply arrives, once per resume, and
  * may call the SDK.
  */
-export function agentTask<State extends PuniState, Update>(
+export function agentTask<State extends PuniState, Update, Reply = unknown>(
   id: string,
-  spec: {
-    readonly performer?: TaskPerformer | undefined;
+  spec: AgentTaskPerforming & {
     readonly step?: TaskStep | undefined;
     readonly instructions: string;
     readonly input: (state: State) => unknown;
     readonly reply: {
-      readonly schema: Readonly<Record<string, unknown>>;
-      readonly judge: (reply: unknown, state: State, env: Env) => Promise<ReplyVerdict<Update>>;
+      readonly schema: ReplySchema<Reply>;
+      readonly judge: (reply: Reply, state: State, env: Env) => Promise<ReplyVerdict<Update>>;
     };
     readonly then:
       | string
@@ -179,28 +233,123 @@ export function agentTask<State extends PuniState, Update>(
   },
 ): GraphTask<State, Update | Partial<PuniState>> {
   const performer = spec.performer ?? 'agent';
+  const pin: TaskPin | undefined = performer === 'person' ? 'handOut' : spec.pin;
   const step = spec.step === undefined ? {} : { step: spec.step };
+  const schema = spec.reply.schema as JsonSchema;
   const again = (turn: TaskTurn) =>
     new Command({ goto: id, update: { puniTurns: { [id]: turn } } });
+  const blocked = (impediment: Impediment): never => {
+    interrupt({ blocked: id, impediment } satisfies GraphBlockage);
+    throw new Error(`the task ${id} was resumed while blocked by ${impediment.kind}`);
+  };
   return [
     id,
     async (state, config) => {
       const turn = state.puniTurns[id] ?? {};
-      const ticket: GraphTicket = {
-        task: id,
-        performer,
-        ...step,
-        instructions: spec.instructions,
-        input: turn.nextInput === undefined ? spec.input(state) : turn.nextInput.value,
-        replySchema: spec.reply.schema,
-        ...(turn.refusal === undefined ? {} : { refusal: turn.refusal }),
-      };
-      const reply: unknown = interrupt(ticket, { responseSchema: { ...spec.reply.schema } });
-      const problem = schemaProblem(spec.reply.schema, reply);
-      if (problem !== undefined) return again({ ...turn, refusal: problem });
+      const input = turn.nextInput === undefined ? spec.input(state) : turn.nextInput.value;
+      const context = roundContextOf(config);
+      const executionKey = context === undefined ? undefined : executionKeyOf(config);
+      const decision =
+        context === undefined || executionKey === undefined
+          ? ({ kind: 'handOut' } as const)
+          : await decideRound(context, {
+              task: id,
+              executionKey,
+              pin,
+              hint: isProfileHint(spec.profileHint) ? spec.profileHint : undefined,
+              handOutNow: turn.handOutNow === true,
+            });
+      let reply: unknown;
+      let performed = false;
+      let limit = Number.POSITIVE_INFINITY;
+      let conversation = turn.conversation;
+      if (decision.kind === 'blocked') return blocked(decision.by);
+      if (decision.kind === 'handOut' || context === undefined || executionKey === undefined) {
+        const ticket: GraphTicket = {
+          task: id,
+          performer,
+          ...step,
+          instructions: spec.instructions,
+          input,
+          replySchema: schema,
+          ...(turn.refusal === undefined ? {} : { refusal: turn.refusal }),
+          ...(context === undefined ? {} : { workspace: context.workspace.directory }),
+        };
+        reply = interrupt(ticket, { responseSchema: { ...schema } });
+      } else {
+        limit = decision.profile.limits.refusals;
+        const performedRound = await performRound(
+          context,
+          decision,
+          {
+            task: id,
+            executionKey,
+            conversation,
+            ask:
+              turn.refusal === undefined
+                ? { kind: 'task' }
+                : { kind: 'refusal', reason: turn.refusal },
+            instructions: spec.instructions,
+            input,
+            replySchema: schema,
+          },
+          config.signal ?? new AbortController().signal,
+        );
+        conversation = performedRound.conversation;
+        config.writer?.({
+          kind: 'round',
+          task: id,
+          executionKey,
+          tryNumber: performedRound.tryNumber,
+        });
+        const { outcome } = performedRound;
+        performed = true;
+        if (outcome.kind === 'blocked') return blocked(outcome.by);
+        if (outcome.kind === 'failed') throw new Error(outcome.reason);
+        if (outcome.kind === 'timedOut') {
+          throw new Error(`the round ran out of time after ${String(outcome.afterMs)} ms`);
+        }
+        if (outcome.kind === 'cancelled') throw config.signal?.reason ?? new Error('cancelled');
+        if (outcome.kind === 'unsupported') {
+          if (pin === 'perform') throw new Error(`the agent cannot do the task: ${outcome.reason}`);
+          return again({ ...turn, conversation, handOutNow: true });
+        }
+        reply = outcome.kind === 'replied' ? outcome.reply : undefined;
+        if (outcome.kind === 'unreadable') {
+          return refuse(
+            `no reply could be read from the agent's answer: ${outcome.text.slice(0, 200)}`,
+          );
+        }
+      }
+      function refuse(reason: string): Command {
+        const refusals = performed ? (turn.refusals ?? 0) + 1 : 0;
+        if (performed && refusals >= limit) {
+          if (pin === 'perform') {
+            throw new Error(
+              `the agent's reply was refused ${String(refusals)} times in a row: ${reason}`,
+            );
+          }
+          return again({ refusal: reason, conversation, handOutNow: true });
+        }
+        return again({
+          refusal: reason,
+          conversation,
+          refusals,
+          ...(turn.handOutNow === true ? { handOutNow: true } : {}),
+        });
+      }
+      if (!meetsSchema(spec.reply.schema, reply)) {
+        return refuse(schemaProblem(schema, reply) ?? 'the reply does not meet its schema');
+      }
       const verdict = await spec.reply.judge(reply, state, envOf(config));
-      if (verdict.kind === 'refused') return again({ ...turn, refusal: verdict.reason });
-      if (verdict.kind === 'again') return again({ nextInput: { value: verdict.nextInput } });
+      if (verdict.kind === 'refused') return refuse(verdict.reason);
+      if (verdict.kind === 'again') {
+        return again({
+          nextInput: { value: verdict.nextInput },
+          conversation,
+          ...(turn.handOutNow === true ? { handOutNow: true } : {}),
+        });
+      }
       const goto =
         typeof spec.then === 'string' ? spec.then : spec.then.route(verdict.update, state);
       return new Command({ goto, update: { ...verdict.update, puniTurns: { [id]: {} } } });
@@ -211,8 +360,9 @@ export function agentTask<State extends PuniState, Update>(
           kind: 'agent',
           performer,
           ...step,
+          ...(pin === undefined ? {} : { pin }),
           instructions: spec.instructions,
-          replySchema: spec.reply.schema,
+          replySchema: schema,
         },
       },
       ends: [id, ...(typeof spec.then === 'string' ? [spec.then] : spec.then.targets)],

@@ -3,16 +3,29 @@ import { parseEnv } from '@puni-monorepo/shared-service';
 import type { GraphRunRecord } from './contract';
 import { WorkflowStateFailed } from './failures';
 import type { GraphTicket } from './graph-tasks';
-import { readActor, readAttempts, readStrings, readSubject, readSyncMarks } from './run-readers';
+import {
+  readActor,
+  readAttempts,
+  readProfileChanges,
+  readProfileChoice,
+  readStrings,
+  readSubject,
+  readSyncMarks,
+} from './run-readers';
 
 /** Throws {@link WorkflowStateFailed} naming the run at `path` and what is wrong with it. */
 export function malformed(path: string, problem: string): never {
   throw new WorkflowStateFailed({ details: { reason: `the run kept in ${path} ${problem}` } });
 }
 
-/** The run record `value` holds, its store at `path`, refused naming what is wrong. */
+/**
+ * The run record `value` holds, its store at `path`, refused naming what is wrong: a version 4
+ * record, or a version 3 one, from before profiles, read as one that chose none.
+ */
 export function readRecord(value: unknown, path: string): GraphRunRecord {
-  if (!isRecord(value) || value['version'] !== 3) malformed(path, 'is not a version 3 run record');
+  if (!isRecord(value) || (value['version'] !== 3 && value['version'] !== 4)) {
+    malformed(path, 'is not a version 3 or 4 run record');
+  }
   const { runId, workflow, definitionDigest, startedAt, paused } = value;
   const startedBy = readActor(value['startedBy']);
   const inputs = readStrings(value['inputs']);
@@ -20,6 +33,16 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
   const env = parseEnv(value['env']);
   const subject = value['subject'] === undefined ? undefined : readSubject(value['subject']);
   const wbsSync = value['wbsSync'] === undefined ? undefined : readSyncMarks(value['wbsSync']);
+  const profileChoice =
+    value['profileChoice'] === undefined ? undefined : readProfileChoice(value['profileChoice']);
+  const profileChanges =
+    value['profileChanges'] === undefined ? undefined : readProfileChanges(value['profileChanges']);
+  if (value['profileChoice'] !== undefined && profileChoice === undefined) {
+    malformed(path, 'has a malformed profile choice');
+  }
+  if (value['profileChanges'] !== undefined && profileChanges === undefined) {
+    malformed(path, 'has malformed profile changes');
+  }
   if (typeof runId !== 'string' || typeof workflow !== 'string')
     malformed(path, 'names no run or workflow');
   if (typeof definitionDigest !== 'string' || typeof startedAt !== 'string') {
@@ -37,7 +60,7 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
   if (value['wbsSync'] !== undefined && wbsSync === undefined)
     malformed(path, 'has malformed WBS marks');
   return {
-    version: 3,
+    version: 4,
     runId,
     workflow,
     definitionDigest,
@@ -49,6 +72,8 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
     attempts,
     paused: paused.filter((task): task is string => typeof task === 'string'),
     ...(wbsSync === undefined ? {} : { wbsSync }),
+    ...(profileChoice === undefined ? {} : { profileChoice }),
+    ...(profileChanges === undefined ? {} : { profileChanges }),
   };
 }
 

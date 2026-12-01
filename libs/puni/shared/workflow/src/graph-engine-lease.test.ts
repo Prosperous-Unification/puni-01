@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import { hostRunStores, manualTimers, testEnv } from '@puni-monorepo/shared-testing';
+import {
+  hostRunStores,
+  manualTimers,
+  performingHost,
+  testEnv,
+} from '@puni-monorepo/shared-testing';
 import type { GraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { puniChannels, runTask } from './graph-tasks';
@@ -71,6 +76,7 @@ function open() {
     runStores: hostRunStores(),
     clock: { now: () => new Date(now) },
     timers: timers.timers,
+    ...performingHost(),
   });
   let opened: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
