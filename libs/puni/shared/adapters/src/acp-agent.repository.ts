@@ -1,5 +1,5 @@
 import type { AgentAdapter, AgentName } from '@puni-monorepo/shared-ports';
-import { isRecord } from './agent-processes.repository';
+import { isRecord, shellProblem } from './agent-processes.repository';
 import { type AcpSpec, performAcpRound } from './acp-session.repository';
 
 /**
@@ -58,7 +58,10 @@ export function createAcpAgent(agent: AgentName): AgentAdapter<AcpSpec> {
       }
       return { value: { model: value['model'], ...(effort === undefined ? {} : { effort }) } };
     },
-    readPermissions: (tools) => ({ value: tools }),
+    readPermissions(tools) {
+      const problem = shellProblem(tools);
+      return problem === undefined ? { value: tools } : { problem };
+    },
     observeLogin(profile) {
       const { credential } = profile;
       if (credential.source === 'hostLogin') {

@@ -12,18 +12,16 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import {
   agentEnvironment,
+  agentVariables,
   isRecord,
   roundPrompt,
-  strictSchema,
 } from './agent-processes.repository';
+import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 
 /** A profile's agent on the Codex CLI: `command`, `codex` on the `PATH` unless named. */
 export interface CodexCliSpec extends AgentSpec {
   readonly command?: string | undefined;
 }
-
-/** The variables Codex keeps its own configuration in. */
-const codexOwn = ['CODEX_HOME'];
 
 /** The variable Codex reads a secret from, by how the secret is used. */
 const variableOfUse: ReadonlyMap<SecretUse, string> = new Map([
@@ -230,7 +228,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
       let status;
       try {
         status = Bun.spawnSync([commandOf(profile), 'login', 'status'], {
-          env: agentEnvironment(ambient, codexOwn, {}, {}),
+          env: agentEnvironment(ambient, agentVariables('codex', profile), {}, {}),
           stdout: 'pipe',
           stderr: 'pipe',
         });
@@ -262,19 +260,19 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
     async performRound(round, signal) {
       if (signal.aborted) return { kind: 'cancelled' };
       const { profile } = round;
-      const strict = strictSchema(round.replySchema);
+      const strict = strictReplySchema(round.replySchema);
       if ('problem' in strict)
         return { kind: 'unsupported', what: 'replySchema', reason: strict.problem };
       const secret = await round.credential();
       const environment = agentEnvironment(
         round.ambient,
-        codexOwn,
+        agentVariables('codex', profile),
         round.workspace.environment,
         credentialEnvironment(profile, secret),
       );
       const scratch = mkdtempSync(join(tmpdir(), 'puni-codex-'));
       const schemaFile = join(scratch, 'schema.json');
-      writeFileSync(schemaFile, JSON.stringify(strict.strict));
+      writeFileSync(schemaFile, JSON.stringify(strict.schema));
       const { tools } = profile.permissions;
       const options = [
         '--json',
@@ -340,7 +338,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         } catch {
           return { kind: 'unreadable', text: message, receipt };
         }
-        return { kind: 'replied', reply: strict.relax(reply), receipt };
+        return { kind: 'replied', reply: withoutStrictNulls(reply, round.replySchema), receipt };
       } finally {
         rmSync(scratch, { recursive: true, force: true });
       }

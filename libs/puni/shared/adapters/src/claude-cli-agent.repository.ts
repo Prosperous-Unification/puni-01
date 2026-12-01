@@ -10,10 +10,12 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import {
   agentEnvironment,
+  agentVariables,
   allowedKinds,
   isRecord,
   roundPrompt,
   sessionNamed,
+  shellProblem,
 } from './agent-processes.repository';
 
 /** A profile's agent on the Claude Code CLI: `command`, `claude` on the `PATH` unless named. */
@@ -28,20 +30,6 @@ const toolsByKind: Readonly<Record<keyof ToolPermissions, readonly string[]>> = 
   execute: ['Bash'],
   fetch: ['WebFetch', 'WebSearch'],
 };
-
-/** The variables Claude Code keeps its own configuration and cloud identities in. */
-const claudeOwn = [
-  'CLAUDE_CONFIG_DIR',
-  'AWS_PROFILE',
-  'AWS_REGION',
-  'AWS_DEFAULT_REGION',
-  'AWS_ACCESS_KEY_ID',
-  'AWS_SECRET_ACCESS_KEY',
-  'AWS_SESSION_TOKEN',
-  'GOOGLE_APPLICATION_CREDENTIALS',
-  'CLOUD_ML_REGION',
-  'ANTHROPIC_VERTEX_PROJECT_ID',
-];
 
 /** The variable Claude Code reads a secret from, by how the secret is used. */
 const variableOfUse: ReadonlyMap<SecretUse, string> = new Map([
@@ -210,7 +198,10 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         },
       };
     },
-    readPermissions: (tools) => ({ value: tools }),
+    readPermissions(tools) {
+      const problem = shellProblem(tools);
+      return problem === undefined ? { value: tools } : { problem };
+    },
     observeLogin(profile, ambient) {
       const { credential } = profile;
       if (credential.source === 'secret') {
@@ -230,7 +221,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
       }
       const environment = agentEnvironment(
         ambient,
-        claudeOwn,
+        agentVariables('claude', profile),
         {},
         credentialEnvironment(profile, undefined),
       );
@@ -274,7 +265,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
       const secret = await round.credential();
       const environment = agentEnvironment(
         round.ambient,
-        claudeOwn,
+        agentVariables('claude', profile),
         round.workspace.environment,
         credentialEnvironment(profile, secret),
       );
@@ -323,7 +314,15 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
               ...common,
               '--resume',
               round.conversation.id,
-              roundPrompt({ ...round, ask: { kind: 'unfinished' } }),
+              roundPrompt({
+                ...round,
+                ask: { kind: 'unfinished' },
+                conversation: {
+                  kind: 'continuing',
+                  id: round.conversation.id,
+                  session: sessionNamed(round.conversation.id),
+                },
+              }),
             ],
             environment,
             signal,

@@ -63,6 +63,7 @@ export interface CompiledWorkflowGraph {
       readonly configurable: Readonly<Record<string, unknown>>;
       readonly streamMode: ('tasks' | 'custom')[];
       readonly signal?: AbortSignal;
+      readonly recursionLimit?: number;
     },
   ): Promise<AsyncIterable<unknown>>;
   getState(config: { readonly configurable: Readonly<Record<string, unknown>> }): Promise<{

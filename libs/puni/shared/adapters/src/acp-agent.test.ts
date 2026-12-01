@@ -273,7 +273,7 @@ describe('the ACP agent client', () => {
     expect(await agent.performRound(round, go())).toMatchObject({ kind: 'replied' });
     const prompt = String(fake.calls().find((call) => 'prompt' in call)?.['prompt']);
     expect(prompt).toStartWith('Name a green tea.');
-    expect(prompt).toContain('Your reply was refused: coffee is not tea');
+    expect(prompt).toContain('An earlier reply was refused: coffee is not tea');
     expect(remembered.sessions.map(String)).toEqual(['fake-session-1']);
   });
 

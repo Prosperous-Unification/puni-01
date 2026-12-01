@@ -12,6 +12,7 @@ import {
   type ExecutionKey,
   type Impediment,
   type JsonSchema,
+  type ObservedLogin,
   type ProfileChoice,
   type ProfileHint,
   type RoundAsk,
@@ -157,8 +158,11 @@ function leaseLost(): never {
 }
 
 /**
- * Decides round `executionKey` of `task` once: a round already decided keeps its decision on every
- * replay. A task pinned `handOut`, or one whose refusals ran out, is handed out; otherwise the
+ * Decides round `executionKey` of `task`. A round handed out keeps that decision on every replay,
+ * so a reply resumes it; one performed keeps its profile while its last try is unfinished or ended
+ * with an answer, so a replay adopts or reuses it. After a try ended `blocked`, `failed` or
+ * `timedOut` the round is decided again, from the run's profiles as they are now, so a changed
+ * profile or a run's `--no-profile` takes effect on the next step. A task pinned `handOut`, or one whose refusals ran out, is handed out; otherwise the
  * run's profile for the task's `hint` performs it, or with none it is handed out, unless it is
  * pinned `perform`, which blocks it naming the missing profile. A profile that cannot be used
  * blocks it naming why. The decision is journalled before anything is done.
@@ -175,9 +179,13 @@ export async function decideRound(
 ): Promise<RoundDecision> {
   const { runId, journal, holder } = context;
   const tries = await journal.tries(runId, round.executionKey);
-  const decided = entryOf(tries.at(-1));
+  const last = tries.at(-1);
+  const decided = entryOf(last);
   if (decided?.decision === 'handOut') return { kind: 'handOut' };
-  if (decided?.decision === 'perform' && decided.profile !== undefined) {
+  const settled = last === undefined ? undefined : outcomeOf(last);
+  const retry =
+    settled?.kind === 'blocked' || settled?.kind === 'failed' || settled?.kind === 'timedOut';
+  if (decided?.decision === 'perform' && decided.profile !== undefined && !retry) {
     const adapter = await adapterOf(context, decided.profile);
     if ('blocked' in adapter) return { kind: 'blocked', by: adapter.blocked };
     return {
@@ -191,7 +199,7 @@ export async function decideRound(
     const began = await journal.begin(
       runId,
       round.executionKey,
-      1,
+      (last?.tryNumber ?? 0) + 1,
       entry(context, round.task, 'handOut'),
       holder,
     );
@@ -328,7 +336,7 @@ export async function performRound(
         };
       }
       tryNumber = last.tryNumber;
-      ask = { kind: 'unfinished' };
+      if (lastEntry.session !== undefined) ask = { kind: 'unfinished' };
       opened = lastEntry;
     }
   }
@@ -359,13 +367,17 @@ export async function performRound(
     );
     if (!written) leaseLost();
   };
+  let observedLogin: ObservedLogin | undefined;
   const finish = async (outcome: RoundOutcome) => {
     await write({ ...current, endedAt: context.now(), outcome }, outcome.kind !== 'cancelled');
-    await context.log.append(logLine(context, current, round.executionKey, tryNumber));
+    await context.log.append(
+      logLine(context, current, round.executionKey, tryNumber, 'ended', observedLogin),
+    );
     return { outcome, conversation: conversation.id, tryNumber };
   };
 
   const observed = await adapter.observeLogin(profile, context.ambient);
+  if (observed.kind === 'observed') observedLogin = observed.login;
   if (observed.kind === 'blocked') return finish({ kind: 'blocked', by: observed.by });
   if (
     observed.login.billing !== 'metered' &&
@@ -384,8 +396,11 @@ export async function performRound(
   try {
     return await context.inSandbox(async () => {
       const { directory } = context.workspace;
-      const before = await context.sandboxes.remoteTips(directory);
+      const before = current.remoteTips ?? (await context.sandboxes.remoteTips(directory));
       await write({ ...current, remoteTips: before }, false);
+      await context.log.append(
+        logLine(context, current, round.executionKey, tryNumber, 'began', observed.login),
+      );
       const outcome = await runAdapter(context, adapter, profile, signal, {
         executionKey: round.executionKey,
         conversation,
@@ -399,7 +414,9 @@ export async function performRound(
       });
       const pushes = await context.sandboxes.pushesSince(directory, before);
       const pullRequests =
-        pushes.length === 0 ? [] : await context.sandboxes.pullRequestsFor(directory, pushes);
+        pushes.length === 0
+          ? []
+          : await context.sandboxes.pullRequestsFor(directory, pushes, current.startedAt);
       current = { ...current, pushes, pullRequests: pullRequests ?? 'unobserved' };
       return await finish(
         breachOf(profile, pushes, pullRequests) ?? withLogin(outcome, observed.login),

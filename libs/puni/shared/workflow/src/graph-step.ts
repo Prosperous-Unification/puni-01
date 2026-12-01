@@ -1,3 +1,4 @@
+import { GraphRecursionError } from '@langchain/langgraph';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { Env } from '@puni-monorepo/shared-service';
@@ -20,6 +21,13 @@ import { isTicket } from './graph-run-record';
 import { envKey } from './graph-tasks';
 import { refuseWorkflow } from './failures';
 import { impedimentReason } from './impediments';
+
+/**
+ * How many of LangGraph's steps one step of a run takes at most: a performed task's rounds run in
+ * one step, so this bounds a judge and an agent that never settle, where LangGraph's own default of
+ * 25 would stop an honest task with many rounds.
+ */
+const stepRoundLimit = 1000;
 
 /** The channels puni adds to every workflow's state, left out of a finished run's outputs. */
 const puniChannelNames = new Set(['puniInputs', 'puniTurns']);
@@ -154,11 +162,13 @@ export async function advanceStep(
     },
   };
   const config = configOf(record.runId, env, rounds);
+  let unsettled = false;
   try {
     const events = await graph.stream(input, {
       ...config,
       streamMode: ['tasks', 'custom'],
       signal: lost,
+      recursionLimit: stepRoundLimit,
     });
     for await (const event of events) {
       const pair: readonly unknown[] | undefined = Array.isArray(event) ? event : undefined;
@@ -173,13 +183,19 @@ export async function advanceStep(
       }
     }
   } catch (cause) {
-    if (lost.aborted || recorder.failure() === undefined) throw cause;
+    if (cause instanceof GraphRecursionError && !lost.aborted) unsettled = true;
+    else if (lost.aborted || recorder.failure() === undefined) throw cause;
   }
   if (lost.aborted) throw lost.reason;
   const { attempts, paused } = recorder.standing();
   const failure = recorder.failure();
   const next: GraphRunRecord = { ...record, attempts, paused };
   await store.records.replace(record.runId, next, revision);
+  if (unsettled) {
+    return refuseWorkflow(
+      `the step ran ${String(stepRoundLimit)} rounds without settling; its attempts are kept, and the next step goes on from its last checkpoint`,
+    );
+  }
   if (failure !== undefined) {
     const { task, attempt, reason, blocked } = failure;
     return {

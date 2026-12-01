@@ -165,12 +165,17 @@ export function createRunSandboxes(): RunSandboxes {
           const from = earlier[ref];
           if (from === to) continue;
           if (git(directory, ['merge-base', '--is-ancestor', to, 'HEAD']).code !== 0) continue;
+          const tipsBefore = Object.values(earlier);
+          const already = tipsBefore.some(
+            (tip) => git(directory, ['merge-base', '--is-ancestor', to, tip]).code === 0,
+          );
+          if (already) continue;
           pushes.push({ remote, ref, ...(from === undefined ? {} : { from }), to });
         }
       }
       return pushes;
     },
-    pullRequestsFor(directory, pushes) {
+    pullRequestsFor(directory, pushes, since) {
       const heads = pushes
         .map((push) => push.ref)
         .filter((ref) => ref.startsWith('refs/heads/'))
@@ -181,7 +186,7 @@ export function createRunSandboxes(): RunSandboxes {
         let run;
         try {
           run = Bun.spawnSync(
-            ['gh', 'pr', 'list', '--head', head, '--state', 'all', '--json', 'url'],
+            ['gh', 'pr', 'list', '--head', head, '--state', 'all', '--json', 'url,createdAt'],
             {
               cwd: directory,
               env: { ...process.env, GH_PROMPT_DISABLED: '1' },
@@ -198,7 +203,12 @@ export function createRunSandboxes(): RunSandboxes {
         for (const entry of listed) {
           const url: unknown =
             typeof entry === 'object' && entry !== null ? Reflect.get(entry, 'url') : undefined;
-          if (typeof url === 'string') found.push({ url, head });
+          const created: unknown =
+            typeof entry === 'object' && entry !== null
+              ? Reflect.get(entry, 'createdAt')
+              : undefined;
+          const recent = typeof created !== 'string' || Date.parse(created) >= Date.parse(since);
+          if (typeof url === 'string' && recent) found.push({ url, head });
         }
       }
       return Promise.resolve(found);

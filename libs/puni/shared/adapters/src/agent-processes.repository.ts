@@ -1,4 +1,9 @@
-import type { AgentRound, SessionHandle, ToolPermissions } from '@puni-monorepo/shared-ports';
+import type {
+  AgentProfile,
+  AgentRound,
+  SessionHandle,
+  ToolPermissions,
+} from '@puni-monorepo/shared-ports';
 
 /**
  * The ambient variables an agent's process keeps: what a program needs to run on this host, its
@@ -43,19 +48,93 @@ export function agentEnvironment(
   return { ...environment, ...workspace, ...added };
 }
 
-/** The prompt of a round: the task with its input and reply schema, or what follows a reply. */
+/**
+ * The variables each agent keeps its own configuration and login in, by agent name, shared by its
+ * CLI and its ACP form so both find the same login on the host.
+ */
+const ownVariables: ReadonlyMap<string, readonly string[]> = new Map([
+  ['claude', ['CLAUDE_CONFIG_DIR']],
+  ['codex', ['CODEX_HOME']],
+  ['gemini', ['GEMINI_CLI_HOME']],
+]);
+
+/** The variables a host's identity in each cloud is read from. */
+const cloudVariables: ReadonlyMap<string, readonly string[]> = new Map([
+  [
+    'aws',
+    [
+      'AWS_PROFILE',
+      'AWS_REGION',
+      'AWS_DEFAULT_REGION',
+      'AWS_ACCESS_KEY_ID',
+      'AWS_SECRET_ACCESS_KEY',
+      'AWS_SESSION_TOKEN',
+      'AWS_CONFIG_FILE',
+      'AWS_SHARED_CREDENTIALS_FILE',
+    ],
+  ],
+  [
+    'gcp',
+    [
+      'GOOGLE_APPLICATION_CREDENTIALS',
+      'CLOUD_ML_REGION',
+      'ANTHROPIC_VERTEX_PROJECT_ID',
+      'GOOGLE_CLOUD_PROJECT',
+    ],
+  ],
+]);
+
+/**
+ * The ambient variables `agent` keeps on a round of `profile`: its own configuration's, and a
+ * cloud's only when the profile's credential is that cloud's identity, so no other round inherits
+ * the host's cloud keys.
+ */
+export function agentVariables(
+  agent: string,
+  profile: Pick<AgentProfile, 'credential'>,
+): readonly string[] {
+  const cloud =
+    profile.credential.source === 'cloudIdentity'
+      ? (cloudVariables.get(profile.credential.cloud) ?? [])
+      : [];
+  return [...(ownVariables.get(agent) ?? []), ...cloud];
+}
+
+/**
+ * The prompt of a round: the task with its input and reply schema; or, in a conversation the agent
+ * already had, what follows its last turn. A conversation only now opening gets the whole task
+ * whatever the round asks, with the reason its last reply was refused when it was.
+ */
 export function roundPrompt(
-  round: Pick<AgentRound, 'ask' | 'instructions' | 'input' | 'replySchema'>,
+  round: Pick<AgentRound, 'ask' | 'instructions' | 'input' | 'replySchema' | 'conversation'>,
 ): string {
-  const reply = `Answer with one JSON value that meets this schema:\n${JSON.stringify(round.replySchema)}`;
-  switch (round.ask.kind) {
-    case 'task':
-      return `${round.instructions}\n\nThe input:\n${JSON.stringify(round.input, null, 2)}\n\n${reply}`;
-    case 'refusal':
-      return `Your reply was refused: ${round.ask.reason}\n\nDo the task again and ${reply.charAt(0).toLowerCase()}${reply.slice(1)}`;
-    case 'unfinished':
-      return `Your last turn was cut short. Finish the task and ${reply.charAt(0).toLowerCase()}${reply.slice(1)}`;
+  const reply = `answer with one JSON value that meets this schema:\n${JSON.stringify(round.replySchema)}`;
+  const task = `${round.instructions}\n\nThe input:\n${JSON.stringify(round.input, null, 2)}\n\nThen ${reply}`;
+  const { ask } = round;
+  if (round.conversation.kind === 'opening') {
+    return ask.kind === 'refusal' ? `${task}\n\nAn earlier reply was refused: ${ask.reason}` : task;
   }
+  switch (ask.kind) {
+    case 'task':
+      return task;
+    case 'refusal':
+      return `Your reply was refused: ${ask.reason}\n\nDo the task again and ${reply}`;
+    case 'unfinished':
+      return `Your last turn was cut short. Finish the task and ${reply}`;
+  }
+}
+
+/**
+ * Why `tools` cannot be enforced on an agent with a shell, or `undefined` when they can: a shell
+ * edits and fetches whatever its tool list says, so an agent allowed to execute cannot be kept
+ * from editing or fetching.
+ */
+export function shellProblem(tools: ToolPermissions): string | undefined {
+  if (tools.execute !== 'allowed') return undefined;
+  const forbidden = (['edit', 'fetch'] as const).filter((kind) => tools[kind] === 'forbidden');
+  return forbidden.length === 0
+    ? undefined
+    : `an agent allowed to execute commands can ${forbidden.join(' and ')} through them, so ${forbidden.join(' and ')} cannot be forbidden while execute is allowed`;
 }
 
 /** Every tool kind `tools` allows. */
@@ -82,63 +161,4 @@ export function sessionNamed(id: string): SessionHandle {
 /** Whether `value` is a plain JSON object. */
 export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * A strict form of `schema`, as an agent that accepts strict schemas only needs it, and how to
- * turn a reply to it back into a reply to `schema`; or why it has none. Every object closes its
- * properties and requires them all, an optional one may then be `null`, which `relax` drops.
- */
-export function strictSchema(
-  schema: Readonly<Record<string, unknown>>,
-):
-  | { readonly strict: Record<string, unknown>; relax(value: unknown): unknown }
-  | { readonly problem: string } {
-  if (schema['type'] !== 'object' || !isRecord(schema['properties'])) {
-    return {
-      problem: 'the reply schema is not an object with properties, so no strict form of it exists',
-    };
-  }
-  return { strict: strictOf(schema), relax: (value) => relaxed(schema, value) };
-}
-
-/** The strict form of `schema` and every schema inside it. */
-function strictOf(schema: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  if (schema['type'] === 'array' && isRecord(schema['items'])) {
-    return { ...schema, items: strictOf(schema['items']) };
-  }
-  const { properties } = schema;
-  if (schema['type'] !== 'object' || !isRecord(properties)) return { ...schema };
-  const required = Array.isArray(schema['required']) ? schema['required'] : [];
-  const strictProperties: Record<string, unknown> = {};
-  for (const [name, property] of Object.entries(properties)) {
-    const strict = isRecord(property) ? strictOf(property) : property;
-    strictProperties[name] = required.includes(name)
-      ? strict
-      : { anyOf: [strict, { type: 'null' }] };
-  }
-  return {
-    ...schema,
-    properties: strictProperties,
-    required: Object.keys(properties),
-    additionalProperties: false,
-  };
-}
-
-/** `value`, a reply to the strict form of `schema`, with the `null` of each optional property dropped. */
-function relaxed(schema: Readonly<Record<string, unknown>>, value: unknown): unknown {
-  if (schema['type'] === 'array' && isRecord(schema['items']) && Array.isArray(value)) {
-    const items = schema['items'];
-    return value.map((element: unknown) => relaxed(items, element));
-  }
-  const { properties } = schema;
-  if (!isRecord(properties) || !isRecord(value)) return value;
-  const required = Array.isArray(schema['required']) ? schema['required'] : [];
-  const kept: Record<string, unknown> = {};
-  for (const [name, member] of Object.entries(value)) {
-    if (member === null && !required.includes(name)) continue;
-    const property = properties[name];
-    kept[name] = isRecord(property) ? relaxed(property, member) : member;
-  }
-  return kept;
 }

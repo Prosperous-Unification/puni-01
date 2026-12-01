@@ -104,6 +104,7 @@ const teaSchema = {
   type: 'object',
   properties: { tea: { type: 'string' }, note: { type: 'string' } },
   required: ['tea'],
+  additionalProperties: false,
 };
 
 function roundOf(
@@ -291,7 +292,7 @@ describe('the API chat-model agents', () => {
       kind: 'unsupported',
       what: 'replySchema',
       reason:
-        'the reply schema is an object open to any property, which a strict schema cannot hold',
+        'the reply schema is an object open to other properties (it does not say additionalProperties: false), which a strict schema cannot hold',
     });
     expect(
       await createApiChatAgent('anthropic', { fetch: transport.fetcher }).performRound(
