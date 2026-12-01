@@ -51,6 +51,11 @@ Each field of a profile is one axis. Every field except `agent` and `model` has 
     refuse `edit` or `fetch` forbidden while `execute` is allowed.
   - Codex allows `edit` and `execute` together or neither.
 
+  An ACP agent's `mode` decides which tools it asks puni about, so pick one that asks before
+  every tool the profile forbids. A forbidden tool the agent uses without puni allowing it fails
+  its round. Codex's ACP adapter edits without asking in its default mode, so a Codex profile
+  forbidding `edit` names `"mode": "read-only"`.
+
   Pushes and pull requests are observed, not prevented: a forbidden one fails its round.
 
 - **`limits`.** `refusals` is how many refused rounds in a row are allowed before the task is
