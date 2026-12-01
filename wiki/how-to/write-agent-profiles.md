@@ -16,7 +16,10 @@ Profiles live in the host's configuration: `profiles.json` in `PUNI_CONFIG_HOME`
     "claude": {
       "agent": { "strategy": "cli", "agent": "claude" },
       "model": { "model": "sonnet", "effort": "medium" },
-      "permissions": { "push": "forbidden", "tools": { "fetch": "allowed" } }
+      "permissions": {
+        "push": "forbidden",
+        "tools": { "execute": "forbidden", "fetch": "forbidden" }
+      }
     }
   },
   "hints": { "deep": "claude" },
@@ -35,13 +38,21 @@ Each field of a profile is one axis. Every field except `agent` and `model` has 
 "apiKey"}`, whose `use` may also be `subscriptionToken` or `bearerToken`;
   - a cloud identity, `{"source": "cloudIdentity", "cloud": "aws"}`.
 
-  The agent's process gets only the variables its credential needs.
+  The agent's process gets its credential's variables and no other credential. It always
+  gets `HOME`, `PATH`, the locale, the XDG directories, the SSH agent and its own configuration
+  directory, so it acts as the host's user. A cloud's variables pass only for that cloud's
+  identity.
 
 - **`endpoint`.** The vendor's, by default, or `{"kind": "gateway", "baseUrl": "…"}`.
-- **`permissions`.** `subscriptionLogin`, `push` and `pullRequest` are each allowed by default. The
-  `tools` are set by kind: `read`, `edit` and `execute` are allowed and `fetch` is forbidden by
-  default. An adapter refuses tools it cannot enforce: Codex allows `edit` and `execute` together
-  or neither.
+- **`permissions`.** `subscriptionLogin`, `push` and `pullRequest` are each allowed by default.
+  The `tools` are set by kind (`read`, `edit`, `execute` and `fetch`), and all are allowed by
+  default. An adapter refuses tools it cannot enforce:
+  - An agent allowed to `execute` can edit and fetch through its shell, so Claude and ACP agents
+    refuse `edit` or `fetch` forbidden while `execute` is allowed.
+  - Codex allows `edit` and `execute` together or neither.
+
+  Pushes and pull requests are observed, not prevented: a forbidden one fails its round.
+
 - **`limits`.** `refusals` is how many refused rounds in a row are allowed before the task is
   handed out (3 by default). `roundTimeoutMs` caps a round (30 minutes by default).
 

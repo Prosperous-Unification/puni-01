@@ -19,7 +19,12 @@ import type {
   SessionHandle,
   ToolPermissions,
 } from '@puni-monorepo/shared-ports';
-import { agentEnvironment, isRecord, roundPrompt } from './agent-processes.repository';
+import {
+  agentEnvironment,
+  agentVariables,
+  isRecord,
+  roundPrompt,
+} from './agent-processes.repository';
 
 /**
  * A profile's agent reached over ACP: `agent` names it, and `command` with `args` starts it as an
@@ -167,7 +172,12 @@ export async function performAcpRound(
   try {
     child = Bun.spawn([command, ...args], {
       cwd: round.workspace.directory,
-      env: agentEnvironment(round.ambient, [], round.workspace.environment, {}),
+      env: agentEnvironment(
+        round.ambient,
+        agentVariables(agent, profile),
+        round.workspace.environment,
+        {},
+      ),
       stdin: 'pipe',
       stdout: 'pipe',
       stderr: 'pipe',
@@ -349,10 +359,11 @@ export async function performAcpRound(
     let options = await choose(ctx, session.options, 'model', model);
     if (effort !== undefined) options = await choose(ctx, options, 'thought_level', effort);
     if (profile.agent.mode !== undefined) await choose(ctx, options, 'mode', profile.agent.mode);
-    const prompt =
-      session.fresh && round.ask.kind !== 'task'
-        ? `${roundPrompt({ ...round, ask: { kind: 'task' } })}\n\n${roundPrompt(round)}`
-        : roundPrompt(round);
+    const prompt = roundPrompt(
+      session.fresh
+        ? { ...round, conversation: { kind: 'opening', id: round.conversation.id } }
+        : round,
+    );
     if (signal.aborted) return { kind: 'cancelled' };
     turn.prompting = true;
     const response = await ctx.request(methods.agent.session.prompt, {

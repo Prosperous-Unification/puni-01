@@ -94,8 +94,8 @@ function strictNode(node: unknown, path: string): Schema | string {
   }
   if (describesObject(node)) {
     const { properties, additionalProperties } = node;
-    if (additionalProperties !== undefined && additionalProperties !== false) {
-      return `${path} is an object open to any property, which a strict schema cannot hold`;
+    if (additionalProperties !== false) {
+      return `${path} is an object open to other properties (it does not say additionalProperties: false), which a strict schema cannot hold`;
     }
     if (!isObject(properties)) {
       return `${path} is an object naming no properties, which a strict schema cannot hold`;
@@ -140,8 +140,9 @@ function strictNode(node: unknown, path: string): Schema | string {
  * object closed (`additionalProperties: false`) and requiring every property, a property the
  * schema leaves optional admitting `null` instead, `oneOf` as `anyOf`, and ajv's `nullable` as a
  * `null` type. A schema whose root is not an object, or that uses what a strict schema cannot
- * hold (an object open to any property, `allOf`, `not`, conditionals, tuples), has no strict form,
- * and the answer says why.
+ * hold (an object open to other properties, which an object is unless it says
+ * `additionalProperties: false`; `allOf`, `not`, conditionals, tuples), has no strict form, and
+ * the answer says why: closing it would forbid what the task's own schema allows.
  */
 export function strictReplySchema(
   schema: Schema,

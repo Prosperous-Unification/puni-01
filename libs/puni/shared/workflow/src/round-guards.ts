@@ -27,6 +27,17 @@ export function breachOf(
       reason: `the round pushed ${pushes.map((push) => `${push.remote} ${push.ref}`).join(', ')}, which its profile forbids`,
     };
   }
+  if (
+    profile.permissions.pullRequest === 'forbidden' &&
+    pushes.length > 0 &&
+    pullRequests === undefined
+  ) {
+    return {
+      kind: 'failed',
+      reason:
+        'the round pushed, and no forge could be asked whether it opened a pull request, which its profile forbids',
+    };
+  }
   if (profile.permissions.pullRequest === 'forbidden' && (pullRequests?.length ?? 0) > 0) {
     return {
       kind: 'failed',
@@ -64,16 +75,24 @@ export async function takeSlot(
   }
 }
 
-/** A line of the host's log of rounds for `entry`, try `tryNumber` at `executionKey`. */
+/**
+ * A line of the host's log of rounds for `entry`, try `tryNumber` at `executionKey`: `began` when
+ * its agent starts, `ended` when it ends however it ends. The login is the one the round's receipt
+ * names, else the one puni observed before it ran, so every use of a login is logged.
+ */
 export function logLine(
   context: RoundContext,
   entry: RoundEntry,
   executionKey: ExecutionKey,
   tryNumber: number,
+  event: 'began' | 'ended',
+  observed: ObservedLogin | undefined,
 ): Readonly<Record<string, unknown>> {
   const outcome = entry.outcome;
+  const receipt = outcome !== undefined && 'receipt' in outcome ? outcome.receipt : undefined;
   return {
     at: context.now(),
+    event,
     runId: context.runId,
     task: entry.task,
     executionKey,
@@ -84,11 +103,9 @@ export function logLine(
     strategy: entry.profile?.agent.strategy,
     agent: entry.profile?.agent.agent,
     model: entry.profile?.model.model,
-    login:
-      outcome !== undefined && 'receipt' in outcome && outcome.receipt !== undefined
-        ? outcome.receipt.login
-        : undefined,
-    outcome: outcome?.kind,
+    credential: entry.profile?.credential.source,
+    login: receipt?.login ?? observed,
+    ...(event === 'ended' ? { outcome: outcome?.kind, usage: receipt?.usage } : {}),
     pushes: entry.pushes ?? [],
     pullRequests: entry.pullRequests ?? [],
   };

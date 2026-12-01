@@ -45,16 +45,18 @@ export interface RunSandboxes {
   /** The tips of every remote of the repository at `directory`, read from the remotes. */
   remoteTips(directory: string): Promise<RemoteTips>;
   /**
-   * The refs that moved since `before` to a commit the `HEAD` of `directory` holds: the pushes of
-   * its work, and not those of work made elsewhere, which worktrees of one repository share.
+   * The refs that moved since `before` to a commit the `HEAD` of `directory` holds and no tip in
+   * `before` does: the pushes of its work, and not those of work made elsewhere, which worktrees of
+   * one repository share, nor a tag or branch someone else put on a commit that was already there.
    */
   pushesSince(directory: string, before: RemoteTips): Promise<readonly PushedRef[]>;
   /**
-   * The pull requests the forge holds for `pushes`, or `undefined` when no forge can be asked
-   * from this host.
+   * The pull requests the forge holds for `pushes` that were opened at `since` (ISO 8601) or after,
+   * or `undefined` when no forge can be asked from this host.
    */
   pullRequestsFor(
     directory: string,
     pushes: readonly PushedRef[],
+    since: string,
   ): Promise<readonly OpenedPullRequest[] | undefined>;
 }

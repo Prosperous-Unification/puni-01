@@ -55,7 +55,7 @@ export const defaultPermissions: AgentPermissions = {
   subscriptionLogin: 'allowed',
   push: 'allowed',
   pullRequest: 'allowed',
-  tools: { read: 'allowed', edit: 'allowed', execute: 'allowed', fetch: 'forbidden' },
+  tools: { read: 'allowed', edit: 'allowed', execute: 'allowed', fetch: 'allowed' },
 };
 
 /** The limits a profile has where it names none. */

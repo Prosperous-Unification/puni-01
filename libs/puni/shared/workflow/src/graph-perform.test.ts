@@ -616,18 +616,24 @@ describe('a run that performs its agent tasks', () => {
       pushes: [push],
       pullRequests: 'unobserved',
     });
-    expect(log.lines).toEqual([
-      expect.objectContaining({
-        task: 'write',
-        profile: 'careful',
-        strategy: 'cli',
-        agent: 'fake',
-        model: 'm-4',
-        outcome: 'failed',
-        pushes: [push],
-        pullRequests: 'unobserved',
-      }) as unknown as Record<string, unknown>,
-    ]);
+    expect(log.lines.map((line) => line['event'])).toEqual(['began', 'ended']);
+    expect(log.lines[0]).toMatchObject({
+      task: 'write',
+      profile: 'careful',
+      credential: 'hostLogin',
+      login: { billing: 'subscription', method: 'claude.ai' },
+    });
+    expect(log.lines[1]).toMatchObject({
+      task: 'write',
+      profile: 'careful',
+      strategy: 'cli',
+      agent: 'fake',
+      model: 'm-4',
+      outcome: 'failed',
+      login: { billing: 'subscription', method: 'claude.ai' },
+      pushes: [push],
+      pullRequests: 'unobserved',
+    });
   });
 
   test('a round waits for a slot of its login, and an adopted round has its process stopped first', async () => {
@@ -681,5 +687,130 @@ describe('a run that performs its agent tasks', () => {
 
     expect(done).toMatchObject({ status: 'done' });
     expect(stopper.stopped).toEqual([4242]);
+  });
+
+  test('a round blocked by its profile is decided again: another profile performs it, no profile hands it out', async () => {
+    const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
+    const accept = (reply: Reply): ReplyVerdict<Update> => ({
+      kind: 'accepted',
+      update: { text: reply.text },
+    });
+    const changed = open(fake.entry);
+    const dropped = open(fake.entry);
+
+    const blocked = await changed.engine.start(
+      writing({}, accept),
+      {},
+      {
+        inputs: {},
+        env: changed.env,
+        state: 'run.sqlite',
+        ...choose('strict'),
+      },
+    );
+    const performed = await changed.engine.next(
+      writing({}, accept),
+      {},
+      changed.env,
+      'run.sqlite',
+      choose('writer'),
+    );
+    await dropped.engine.start(
+      writing({}, accept),
+      {},
+      {
+        inputs: {},
+        env: dropped.env,
+        state: 'run.sqlite',
+        ...choose('strict'),
+      },
+    );
+    const handed = await dropped.engine.next(writing({}, accept), {}, dropped.env, 'run.sqlite', {
+      profileChoice: null,
+    });
+
+    expect(blocked).toMatchObject({ status: 'blocked', impediment: { kind: 'permission' } });
+    expect(performed).toMatchObject({ status: 'done', outputs: { text: 'green tea' } });
+    expect(handed).toMatchObject({ status: 'needs_agent', tasks: [{ task: 'write' }] });
+    expect((await changed.journal()).rounds.map((round) => round.entry)).toMatchObject([
+      { decision: 'perform', profile: { name: 'strict' }, outcome: { kind: 'blocked' } },
+      { decision: 'perform', profile: { name: 'writer' }, outcome: { kind: 'replied' } },
+    ]);
+  });
+
+  test('a round stopped before its agent named a session is asked the task again, not told to finish', async () => {
+    let calls = 0;
+    const asks: unknown[] = [];
+    const quiet: AgentAdapterEntry = {
+      strategy: 'cli',
+      agent: 'fake',
+      load: () =>
+        Promise.resolve({
+          ...fakeAdapter(() => Promise.resolve(replied('x'))).entry,
+          strategy: 'cli',
+          agent: 'fake',
+          continuation: 'reportedId',
+          readSpec: (value: unknown) => ({ value: value as { strategy: string; agent: string } }),
+          readModel: () => ({ value: { model: 'm-1' } }),
+          readPermissions: (tools) => ({ value: tools }),
+          observeLogin: () =>
+            Promise.resolve({ kind: 'observed', login: { billing: 'metered', method: 'key' } }),
+          async performRound(round, signal) {
+            calls += 1;
+            asks.push({ ask: round.ask.kind, conversation: round.conversation.kind });
+            if (calls === 1) {
+              await new Promise((resolve) => {
+                signal.addEventListener('abort', resolve);
+              });
+              return { kind: 'cancelled' };
+            }
+            return replied('green tea');
+          },
+        }),
+    };
+    const { engine, env } = open(quiet);
+    const workflow = writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } }));
+    const controller = new AbortController();
+
+    const first = engine
+      .start(
+        workflow,
+        {},
+        { inputs: {}, env, state: 'run.sqlite', ...choose('writer'), signal: controller.signal },
+      )
+      .then(
+        () => 'finished',
+        () => 'stopped',
+      );
+    await Bun.sleep(50);
+    controller.abort(new Error('stopped'));
+    await first;
+    const done = await engine.next(workflow, {}, env, 'run.sqlite');
+
+    expect(done).toMatchObject({ status: 'done' });
+    expect(asks).toEqual([
+      { ask: 'task', conversation: 'opening' },
+      { ask: 'task', conversation: 'opening' },
+    ]);
+  });
+
+  test('a task its judge takes through many rounds settles in one step', async () => {
+    let judged = 0;
+    const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
+    const { engine, env } = open(fake.entry);
+
+    const done = await engine.start(
+      writing({}, (reply) => {
+        judged += 1;
+        return judged < 30
+          ? { kind: 'again', nextInput: { round: judged } }
+          : { kind: 'accepted', update: { text: reply.text } };
+      }),
+      {},
+      { inputs: {}, env, state: 'run.sqlite', ...choose('writer') },
+    );
+
+    expect(done).toMatchObject({ status: 'done', outputs: { text: 'green tea' } });
+    expect(fake.seen).toHaveLength(30);
   });
 });

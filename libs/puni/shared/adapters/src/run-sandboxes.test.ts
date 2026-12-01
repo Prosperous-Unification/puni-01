@@ -109,6 +109,11 @@ describe('the run sandboxes of this host', () => {
     git(work, ['push', '-q', 'origin', 'main']);
     expect(await sandboxes.pushesSince(sandbox.directory, before)).toEqual([]);
 
+    const beforeTag = await sandboxes.remoteTips(sandbox.directory);
+    git(work, ['tag', 'v1', head]);
+    git(work, ['push', '-q', 'origin', 'v1']);
+    expect(await sandboxes.pushesSince(sandbox.directory, beforeTag)).toEqual([]);
+
     const fromHere = await sandboxes.remoteTips(sandbox.directory);
     expect(
       git(sandbox.directory, ['push', '-q', 'origin', 'puni/runs/run-1'], sandbox.environment).code,

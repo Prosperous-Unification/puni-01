@@ -9,7 +9,6 @@ import type {
   ExecutionKey,
   SessionHandle,
 } from '@puni-monorepo/shared-ports';
-import { strictSchema } from './agent-processes.repository';
 import { type CodexCliSpec, createCodexCliAgent } from './codex-cli-agent.repository';
 
 const directories: string[] = [];
@@ -84,6 +83,7 @@ const schema = {
   type: 'object',
   properties: { tea: { type: 'string' }, note: { type: 'string' } },
   required: ['tea'],
+  additionalProperties: false,
 };
 
 function roundOf(
@@ -136,7 +136,7 @@ describe('the Codex CLI agent', () => {
       type: 'object',
       properties: {
         tea: { type: 'string' },
-        note: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+        note: { type: ['string', 'null'] },
       },
       required: ['tea', 'note'],
       additionalProperties: false,
@@ -147,6 +147,20 @@ describe('the Codex CLI agent', () => {
     expect(args).toContain('approval_policy="never"');
     expect(args).toContain('model_reasoning_effort="low"');
     expect(codex.env()).toBe('PUNI_PUSH=allowed\n');
+  });
+
+  test('answers unsupported for a reply schema open to other properties, before running codex', async () => {
+    const codex = fakeCodex();
+    const { round } = roundOf(profileOf(codex.command), {
+      replySchema: { type: 'object', properties: { kind: { type: 'string' } }, required: ['kind'] },
+    });
+
+    expect(await createCodexCliAgent().performRound(round, new AbortController().signal)).toEqual({
+      kind: 'unsupported',
+      what: 'replySchema',
+      reason:
+        'the reply schema is an object open to other properties (it does not say additionalProperties: false), which a strict schema cannot hold',
+    });
   });
 
   test('resumes the thread with the refusal; a failed login blocks the round', async () => {
@@ -203,45 +217,6 @@ describe('the Codex CLI agent', () => {
     ).toEqual({
       problem:
         'codex allows editing and running commands together or neither, so edit and execute must match',
-    });
-  });
-});
-
-describe('a strict reply schema', () => {
-  test('requires every property, lets the optional ones be null, and drops those nulls again', () => {
-    const derived = strictSchema({
-      type: 'object',
-      properties: {
-        items: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: { n: { type: 'number' }, why: { type: 'string' } },
-            required: ['n'],
-          },
-        },
-      },
-      required: ['items'],
-    });
-    if ('problem' in derived) throw new Error(derived.problem);
-
-    expect(
-      derived.relax({
-        items: [
-          { n: 1, why: null },
-          { n: 2, why: 'two' },
-        ],
-      }),
-    ).toEqual({
-      items: [{ n: 1 }, { n: 2, why: 'two' }],
-    });
-    expect(derived.strict).toMatchObject({
-      required: ['items'],
-      additionalProperties: false,
-      properties: { items: { items: { required: ['n', 'why'], additionalProperties: false } } },
-    });
-    expect(strictSchema({ type: 'string' })).toEqual({
-      problem: 'the reply schema is not an object with properties, so no strict form of it exists',
     });
   });
 });

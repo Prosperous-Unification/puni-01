@@ -13,13 +13,20 @@ const tea = {
         type: 'object',
         properties: { seconds: { type: 'number' }, temperature: { type: 'number' } },
         required: ['seconds'],
+        additionalProperties: false,
       },
     },
     leaf: { $ref: '#/$defs/leaf' },
   },
   required: ['name', 'steeps'],
+  additionalProperties: false,
   $defs: {
-    leaf: { type: 'object', properties: { grade: { type: 'string' } }, required: ['grade'] },
+    leaf: {
+      type: 'object',
+      properties: { grade: { type: 'string' } },
+      required: ['grade'],
+      additionalProperties: false,
+    },
   },
 };
 
@@ -67,13 +74,14 @@ describe('the strict form of a reply schema', () => {
     expect(strictReplySchema({ type: 'object', additionalProperties: { type: 'string' } })).toEqual(
       {
         problem:
-          'the reply schema is an object open to any property, which a strict schema cannot hold',
+          'the reply schema is an object open to other properties (it does not say additionalProperties: false), which a strict schema cannot hold',
       },
     );
     expect(
       strictReplySchema({
         type: 'object',
         properties: { either: { allOf: [{ type: 'string' }] } },
+        additionalProperties: false,
       }),
     ).toEqual({
       problem: 'the reply schema.properties.either uses allOf, which a strict schema cannot hold',
