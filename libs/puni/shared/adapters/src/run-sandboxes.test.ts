@@ -67,7 +67,9 @@ function repository() {
 
 describe('the run sandboxes of this host', () => {
   test('a worktree runs the repository own hooks, guards pushes, and sees only its own pushes', async () => {
-    const { work, log } = repository();
+    const { root, work, log } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
     const sandboxes = createRunSandboxes();
 
     const sandbox = await sandboxes.open({ runId: 'run-1', root: work, kind: 'worktree' });
@@ -80,7 +82,10 @@ describe('the run sandboxes of this host', () => {
       branch: 'puni/runs/run-1',
       baseCommit: head,
     });
+    expect(sandbox.directory).toBe(join(root, 'state', 'worktrees', 'run-1'));
     expect(existsSync(join(sandbox.directory, 'a.txt'))).toBe(true);
+    if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+    else process.env['PUNI_STATE_HOME'] = previous;
 
     writeFileSync(join(sandbox.directory, 'b.txt'), 'b\n');
     git(sandbox.directory, ['add', 'b.txt'], sandbox.environment);

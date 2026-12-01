@@ -1,0 +1,266 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type {
+  AgentProfile,
+  AgentRound,
+  ConversationId,
+  ExecutionKey,
+  SessionHandle,
+} from '@puni-monorepo/shared-ports';
+import { type ClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+/**
+ * A stand-in `claude`: `auth status --json` answers what `authenticate` gave it; a turn writes its
+ * arguments and its environment's credential variables to files beside it, streams a text, then
+ * answers what `answer` gave it, or sleeps when that is `sleep`.
+ */
+function fakeClaude() {
+  const root = mkdtempSync(join(tmpdir(), 'puni-fake-claude-'));
+  directories.push(root);
+  const command = join(root, 'claude');
+  writeFileSync(
+    command,
+    `#!/bin/sh
+if [ "$1" = auth ]; then cat '${root}/auth'; exit 0; fi
+printf '%s\\n' "$@" > '${root}/args'
+env | grep -E '^(ANTHROPIC|CLAUDE_CODE|PUNI_PUSH|SECRET_LEAK)' | sort > '${root}/env'
+echo '{"type":"system","subtype":"init"}'
+echo '{"type":"assistant","message":{"content":[{"type":"text","text":"brewing"},{"type":"tool_use","name":"Read"}]}}'
+if [ "$(cat '${root}/result')" = sleep ]; then exec sleep 30; fi
+cat '${root}/result'
+`,
+  );
+  chmodSync(command, 0o755);
+  return {
+    command,
+    answer: (ending: string) => {
+      writeFileSync(join(root, 'result'), `${ending}\n`);
+    },
+    authenticate: (auth: string) => {
+      writeFileSync(join(root, 'auth'), `${auth}\n`);
+    },
+    args: () => readFileSync(join(root, 'args'), 'utf8').split('\n').slice(0, -1),
+    env: () => readFileSync(join(root, 'env'), 'utf8'),
+  };
+}
+
+const profileOf = (
+  command: string,
+  credential: AgentProfile['credential'] = { source: 'hostLogin' },
+) =>
+  ({
+    name: 'writer',
+    agent: { strategy: 'cli', agent: 'claude', command },
+    model: { model: 'haiku', effort: 'low' },
+    credential,
+    endpoint: { kind: 'vendor' },
+    permissions: {
+      subscriptionLogin: 'allowed',
+      push: 'forbidden',
+      pullRequest: 'allowed',
+      tools: { read: 'allowed', edit: 'allowed', execute: 'forbidden', fetch: 'forbidden' },
+    },
+    limits: { refusals: 3, roundTimeoutMs: 60_000 },
+  }) as unknown as AgentProfile<ClaudeCliSpec>;
+
+function roundOf(
+  profile: AgentProfile<ClaudeCliSpec>,
+  ambient: Readonly<Record<string, string>>,
+  overrides: Partial<AgentRound<ClaudeCliSpec>> = {},
+) {
+  const remembered: { sessions: SessionHandle[]; pids: number[]; progress: unknown[] } = {
+    sessions: [],
+    pids: [],
+    progress: [],
+  };
+  const round: AgentRound<ClaudeCliSpec> = {
+    profile,
+    executionKey: 'k-1' as ExecutionKey,
+    conversation: { kind: 'opening', id: '0c4a1c6e-7a9b-5d3e-9f00-1b2c3d4e5f60' as ConversationId },
+    ask: { kind: 'task' },
+    task: 'write',
+    instructions: 'Write a text.',
+    input: { topic: 'tea' },
+    replySchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+    workspace: { directory: tmpdir(), environment: { PUNI_PUSH: 'forbidden' } },
+    ambient,
+    credential: () => Promise.resolve('sk-test'),
+    reportProgress: (progress) => remembered.progress.push(progress),
+    rememberSession: (session) => {
+      remembered.sessions.push(session);
+      return Promise.resolve();
+    },
+    rememberProcess: (pid) => {
+      remembered.pids.push(pid);
+      return Promise.resolve();
+    },
+    ...overrides,
+  };
+  return { round, remembered };
+}
+
+/** The key Claude Code's stream gives its final text under. */
+const textKey = 'result';
+
+const success = (reply: unknown) =>
+  JSON.stringify({
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    [textKey]: 'done',
+    structured_output: reply,
+    usage: { input_tokens: 10, output_tokens: 5 },
+    total_cost_usd: 0.01,
+  });
+
+describe('the Claude Code CLI agent', () => {
+  test('opens a session of its own, holds the reply to the schema, and keeps credentials out', async () => {
+    const claude = fakeClaude();
+    const agent = createClaudeCliAgent();
+    const ambient = {
+      PATH: process.env['PATH'] ?? '',
+      HOME: tmpdir(),
+      ANTHROPIC_API_KEY: 'from-the-host',
+      SECRET_LEAK: 'x',
+    };
+    const { round, remembered } = roundOf(profileOf(claude.command), ambient);
+    claude.answer(success({ text: 'green tea' }));
+
+    const outcome = await agent.performRound(round, new AbortController().signal);
+
+    expect(outcome).toEqual({
+      kind: 'replied',
+      reply: { text: 'green tea' },
+      receipt: {
+        model: 'haiku',
+        login: { billing: 'unknown', method: 'claude' },
+        usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.01 },
+      },
+    });
+    expect(remembered.sessions.map(String)).toEqual(['0c4a1c6e-7a9b-5d3e-9f00-1b2c3d4e5f60']);
+    expect(remembered.pids).toHaveLength(1);
+    expect(remembered.progress).toEqual([
+      { kind: 'text', text: 'brewing' },
+      { kind: 'tool', text: 'Read' },
+    ]);
+    const args = claude.args();
+    expect(args.slice(0, 4)).toEqual(['-p', '--output-format', 'stream-json', '--verbose']);
+    expect(args[args.indexOf('--json-schema') + 1]).toBe(JSON.stringify(round.replySchema));
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,Glob,Grep,Edit,Write,NotebookEdit');
+    expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
+    expect(args[args.indexOf('--session-id') + 1]).toBe('0c4a1c6e-7a9b-5d3e-9f00-1b2c3d4e5f60');
+    expect(args).toContain('dontAsk');
+    expect(args.join('\n')).toContain('Write a text.\n\nThe input:');
+    expect(claude.env()).toBe('PUNI_PUSH=forbidden\n');
+  });
+
+  test('continues a session with the refusal, and passes a secret as the variable its use names', async () => {
+    const claude = fakeClaude();
+    const agent = createClaudeCliAgent();
+    claude.answer(success({ text: 'oolong' }));
+    const { round } = roundOf(
+      profileOf(claude.command, {
+        source: 'secret',
+        ref: { provider: 'env', path: 'KEY' },
+        use: 'apiKey',
+      }),
+      { PATH: process.env['PATH'] ?? '' },
+      {
+        conversation: {
+          kind: 'continuing',
+          id: 'c' as ConversationId,
+          session: 's-1' as SessionHandle,
+        },
+        ask: { kind: 'refusal', reason: 'coffee is not tea' },
+      },
+    );
+
+    await agent.performRound(round, new AbortController().signal);
+
+    const args = claude.args();
+    expect(args[args.indexOf('--resume') + 1]).toBe('s-1');
+    expect(args.join('\n')).toContain('Your reply was refused: coffee is not tea');
+    expect(claude.env()).toBe('ANTHROPIC_API_KEY=sk-test\nPUNI_PUSH=forbidden\n');
+  });
+
+  test('a login error blocks the round; a missing command blocks it naming the command', async () => {
+    const claude = fakeClaude();
+    const agent = createClaudeCliAgent();
+    claude.answer(
+      JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        [textKey]: 'Not logged in · Please run /login',
+      }),
+    );
+    const { round } = roundOf(profileOf(claude.command), { PATH: process.env['PATH'] ?? '' });
+    const missing = roundOf(profileOf(join(tmpdir(), 'no-such-claude')), {});
+
+    expect(await agent.performRound(round, new AbortController().signal)).toMatchObject({
+      kind: 'blocked',
+      by: { kind: 'login' },
+    });
+    expect(await agent.performRound(missing.round, new AbortController().signal)).toEqual({
+      kind: 'blocked',
+      by: { kind: 'agentCommand', command: join(tmpdir(), 'no-such-claude') },
+    });
+  });
+
+  test('a round its step stops is cancelled, its agent stopped', async () => {
+    const claude = fakeClaude();
+    const agent = createClaudeCliAgent();
+    const { round } = roundOf(profileOf(claude.command), { PATH: process.env['PATH'] ?? '' });
+    const controller = new AbortController();
+    claude.answer('sleep');
+
+    const outcome = agent.performRound(round, controller.signal);
+    await Bun.sleep(200);
+    controller.abort();
+
+    expect(await outcome).toEqual({ kind: 'cancelled' });
+  });
+
+  test('observes the login a round would bill without performing', async () => {
+    const claude = fakeClaude();
+    const agent = createClaudeCliAgent();
+    const observe = (auth: string) => {
+      claude.authenticate(auth);
+      return agent.observeLogin(profileOf(claude.command), { PATH: process.env['PATH'] ?? '' });
+    };
+
+    expect(await observe('{"authMethod":"claude.ai","subscriptionType":"max"}')).toEqual({
+      kind: 'observed',
+      login: { billing: 'subscription', method: 'claude.ai' },
+    });
+    expect(await observe('{"authMethod":"api_key"}')).toEqual({
+      kind: 'observed',
+      login: { billing: 'metered', method: 'api_key' },
+    });
+    expect(await observe('{"authMethod":"none"}')).toMatchObject({
+      kind: 'blocked',
+      by: { kind: 'login', found: 'none' },
+    });
+    expect(
+      await agent.observeLogin(
+        profileOf(claude.command, {
+          source: 'secret',
+          ref: { provider: 'env', path: 'K' },
+          use: 'subscriptionToken',
+        }),
+        {},
+      ),
+    ).toEqual({
+      kind: 'observed',
+      login: { billing: 'subscription', method: 'subscriptionToken' },
+    });
+  });
+});

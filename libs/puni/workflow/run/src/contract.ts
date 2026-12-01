@@ -152,9 +152,13 @@ export interface RepositoryWorkflows {
   load(env: Env): readonly GraphWorkflow<unknown>[];
 }
 
-/** JSON files a call reads, each as the value it holds; `role` names the file in a refusal. */
+/**
+ * JSON files a call reads, each as the value it holds, `role` naming the file in a refusal; and
+ * files of JSON lines a call appends to, such as a run's progress.
+ */
 export interface JsonFiles {
   read(path: string, role: string): unknown;
+  appendLine(path: string, value: unknown): void;
 }
 
 /** The leaves of the workflow group, by command path. */

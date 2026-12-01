@@ -10,6 +10,7 @@ export {
   hostConfigurationDirectory,
 } from './host-configuration.repository';
 export { createRunSandboxes } from './run-sandboxes.repository';
+export { type ClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
 export {
   createPerformanceLog,
   createProcessStopper,

@@ -17,14 +17,11 @@ import {
 import type {
   AgentAdapter,
   AgentAdapterEntry,
-  AgentName,
   AgentRound,
-  ModelId,
   ObservedLogin,
   ProfileName,
   RoundOutcome,
   SessionHandle,
-  StrategyName,
 } from './agent-port';
 import type { AgentTaskPerforming, ReplyVerdict } from './graph-tasks';
 import type { GraphWorkflow } from './graph-description';
@@ -69,13 +66,13 @@ function fakeAdapter(
 ) {
   const seen: SeenRound[] = [];
   const adapter: AgentAdapter = {
-    strategy: 'cli' as StrategyName,
-    agent: 'fake' as AgentName,
+    strategy: 'cli',
+    agent: 'fake',
     continuation: 'chosenId',
-    readSpec: (value) => ({ value: value as { strategy: StrategyName; agent: AgentName } }),
+    readSpec: (value) => ({ value: value as { strategy: string; agent: string } }),
     readModel: (value) =>
       typeof value === 'object' && value !== null && 'model' in value
-        ? { value: { model: (value as { model: string }).model as ModelId } }
+        ? { value: { model: (value as { model: string }).model } }
         : { problem: 'names no model' },
     readPermissions: (tools) => ({ value: tools }),
     observeLogin: () => Promise.resolve({ kind: 'observed', login }),

@@ -11,7 +11,8 @@ export interface JsonFilesRequirements {
 
 /**
  * The JSON files a call reads, such as a reply or a step manifest, on the host's file system; one
- * that cannot be read or parsed is {@link JsonFileUnreadable}, naming the file by its role.
+ * that cannot be read or parsed is {@link JsonFileUnreadable}, naming the file by its role. A line
+ * is appended by writing the file again with it at the end.
  */
 export function createJsonFiles({ fileSystem }: JsonFilesRequirements): JsonFiles {
   return {
@@ -32,6 +33,10 @@ export function createJsonFiles({ fileSystem }: JsonFilesRequirements): JsonFile
         });
       }
       return parsed.value;
+    },
+    appendLine(path, value) {
+      const before = fileSystem.exists(path) ? fileSystem.readText(path) : '';
+      fileSystem.write(path, `${before}${JSON.stringify(value)}\n`);
     },
   };
 }

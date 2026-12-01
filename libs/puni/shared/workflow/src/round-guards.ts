@@ -5,6 +5,7 @@ import type {
   AgentRound,
   ExecutionKey,
   Impediment,
+  ObservedLogin,
   RoundOutcome,
 } from './agent-port';
 import type { RoundContext, RoundEntry } from './agent-rounds';
@@ -146,6 +147,7 @@ export async function runAdapter(
         reportProgress: (progress) => {
           context.observe({ task: round.task, ...progress });
         },
+        ambient: context.ambient,
       },
       AbortSignal.any([signal, timeout.signal]),
     );
@@ -172,4 +174,18 @@ class RoundBlocked extends Error {
     super(`the round is blocked by ${by.kind}`);
     this.by = by;
   }
+}
+
+/**
+ * `outcome` with the login puni observed before the round as its receipt's login: an adapter
+ * reports what it spent, and puni what it was billed to.
+ */
+export function withLogin(outcome: RoundOutcome, login: ObservedLogin): RoundOutcome {
+  if (outcome.kind === 'replied' || outcome.kind === 'unreadable') {
+    return { ...outcome, receipt: { ...outcome.receipt, login } };
+  }
+  if ((outcome.kind === 'blocked' || outcome.kind === 'failed') && outcome.receipt !== undefined) {
+    return { ...outcome, receipt: { ...outcome.receipt, login } };
+  }
+  return outcome;
 }

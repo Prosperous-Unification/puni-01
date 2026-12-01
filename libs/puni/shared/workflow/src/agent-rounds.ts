@@ -32,7 +32,7 @@ import type {
   RoundSlots,
   RunSandboxes,
 } from './contract';
-import { breachOf, logLine, runAdapter, takeSlot } from './round-guards';
+import { breachOf, logLine, runAdapter, takeSlot, withLogin } from './round-guards';
 
 /** The key of a step's {@link RoundContext} in LangGraph's `configurable`, set by the engine. */
 export const roundsKey = 'puni_rounds';
@@ -401,7 +401,9 @@ export async function performRound(
       const pullRequests =
         pushes.length === 0 ? [] : await context.sandboxes.pullRequestsFor(directory, pushes);
       current = { ...current, pushes, pullRequests: pullRequests ?? 'unobserved' };
-      return await finish(breachOf(profile, pushes, pullRequests) ?? outcome);
+      return await finish(
+        breachOf(profile, pushes, pullRequests) ?? withLogin(outcome, observed.login),
+      );
     });
   } finally {
     await slot();
