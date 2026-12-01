@@ -1,0 +1,349 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type {
+  AgentAdapter,
+  AgentProfile,
+  AgentRound,
+  AgentSpec,
+  RoundOutcome,
+  SecretUse,
+  SessionHandle,
+} from '@puni-monorepo/shared-ports';
+import {
+  agentEnvironment,
+  isRecord,
+  roundPrompt,
+  strictSchema,
+} from './agent-processes.repository';
+
+/** A profile's agent on the Codex CLI: `command`, `codex` on the `PATH` unless named. */
+export interface CodexCliSpec extends AgentSpec {
+  readonly command?: string | undefined;
+}
+
+/** The variables Codex keeps its own configuration in. */
+const codexOwn = ['CODEX_HOME'];
+
+/** The variable Codex reads a secret from, by how the secret is used. */
+const variableOfUse: ReadonlyMap<SecretUse, string> = new Map([
+  ['apiKey', 'CODEX_API_KEY'],
+  ['subscriptionToken', 'CODEX_ACCESS_TOKEN'],
+  ['bearerToken', 'CODEX_API_KEY'],
+]);
+
+/** The variables a round's credential and endpoint add, `secret` its resolved value. */
+function credentialEnvironment(
+  profile: AgentProfile,
+  secret: string | undefined,
+): Record<string, string> {
+  const added: Record<string, string> = {};
+  if (profile.credential.source === 'secret' && secret !== undefined) {
+    added[variableOfUse.get(profile.credential.use) ?? 'CODEX_API_KEY'] = secret;
+  }
+  if (profile.endpoint.kind === 'gateway') added['OPENAI_BASE_URL'] = profile.endpoint.baseUrl;
+  return added;
+}
+
+/** Whether `value` names a thread: a string that is not empty. */
+function isThread(value: unknown): value is SessionHandle {
+  return typeof value === 'string' && value !== '';
+}
+
+/** Whether `signal` has stopped the round, read when asked. */
+function stopped(signal: AbortSignal): boolean {
+  return signal.aborted;
+}
+
+/** The impediment or failure a Codex error `text` is. */
+function erroredWith(text: string): RoundOutcome {
+  if (/401|unauthorized|not logged in|missing bearer/iu.test(text)) {
+    return {
+      kind: 'blocked',
+      by: {
+        kind: 'login',
+        expected: 'a Codex login',
+        found: undefined,
+        how: 'sign in with codex login on this host, or give the profile an API key',
+      },
+    };
+  }
+  if (/usage limit|rate limit|429|quota/iu.test(text))
+    return { kind: 'blocked', by: { kind: 'quota' } };
+  if (/invalid_json_schema|response_format/iu.test(text)) {
+    return { kind: 'unsupported', what: 'replySchema', reason: text.slice(0, 500) };
+  }
+  return { kind: 'failed', reason: `codex: ${text.slice(0, 500)}` };
+}
+
+/** What one `codex exec` run answered: its thread, last message, usage, failure, stderr and code. */
+interface CodexRun {
+  readonly thread: SessionHandle | undefined;
+  readonly message: string | undefined;
+  readonly usage: Readonly<Record<string, unknown>> | undefined;
+  readonly failure: string | undefined;
+  readonly stderr: string;
+  readonly code: number;
+}
+
+/**
+ * The {@link AgentAdapter} of Codex driven headless through the host's `codex exec --json`. Codex
+ * names each conversation's thread itself, kept the moment it starts, and `codex exec resume`
+ * continues it. The reply is held to a strict form of the task's schema with `--output-schema`,
+ * as Codex accepts strict schemas only. Its sandbox lets a round edit and run commands in the
+ * workspace together or neither (`workspace-write` or `read-only`), with network only when the
+ * profile allows fetching, and approvals never asked. The environment comes from an allow-list, so
+ * the profile's credential is the one used.
+ */
+export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
+  const commandOf = (profile: AgentProfile<CodexCliSpec>) => profile.agent.command ?? 'codex';
+
+  /** Runs `codex` with `args`, streaming its events to `round` until it ends or `signal` aborts. */
+  async function run(
+    round: AgentRound<CodexCliSpec>,
+    args: readonly string[],
+    environment: Readonly<Record<string, string>>,
+    signal: AbortSignal,
+  ): Promise<CodexRun | 'missing'> {
+    let child;
+    try {
+      child = Bun.spawn([commandOf(round.profile), ...args], {
+        cwd: round.workspace.directory,
+        env: environment,
+        stdin: 'ignore',
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+    } catch {
+      return 'missing';
+    }
+    await round.rememberProcess(child.pid);
+    const stop = () => {
+      child.kill('SIGTERM');
+    };
+    signal.addEventListener('abort', stop);
+    let thread: SessionHandle | undefined;
+    let message: string | undefined;
+    let usage: Readonly<Record<string, unknown>> | undefined;
+    let failure: string | undefined;
+    const remembering: Promise<void>[] = [];
+    const take = (line: string) => {
+      let event: unknown;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (!isRecord(event)) return;
+      const { type } = event;
+      if (type === 'thread.started' && isThread(event['thread_id'])) {
+        thread = event['thread_id'];
+        remembering.push(round.rememberSession(thread));
+      }
+      const done = isRecord(event['item']) ? event['item'] : undefined;
+      if (type === 'item.completed' && done !== undefined) {
+        if (done['type'] === 'agent_message' && typeof done['text'] === 'string') {
+          message = done['text'];
+          round.reportProgress({ kind: 'text', text: done['text'] });
+        } else if (typeof done['type'] === 'string') {
+          round.reportProgress({ kind: 'tool', text: done['type'] });
+        }
+      }
+      if (type === 'turn.completed' && isRecord(event['usage'])) usage = event['usage'];
+      if (type === 'turn.failed' && isRecord(event['error'])) {
+        const text = event['error']['message'];
+        failure = typeof text === 'string' ? text : 'the turn failed';
+      }
+    };
+    let buffered = '';
+    const decoder = new TextDecoder();
+    for await (const chunk of child.stdout) {
+      buffered += decoder.decode(chunk, { stream: true });
+      const lines = buffered.split('\n');
+      buffered = lines.pop() ?? '';
+      for (const line of lines) if (line.trim() !== '') take(line);
+    }
+    if (buffered.trim() !== '') take(buffered);
+    const code = await child.exited;
+    signal.removeEventListener('abort', stop);
+    await Promise.all(remembering);
+    const stderr = await new Response(child.stderr).text();
+    return { thread, message, usage, failure, stderr, code };
+  }
+
+  return {
+    strategy: 'cli',
+    agent: 'codex',
+    continuation: 'reportedId',
+    readSpec(value) {
+      if (!isRecord(value)) return { problem: 'its agent is not an object' };
+      const { strategy, agent, command } = value;
+      if (strategy !== 'cli' || agent !== 'codex') return { problem: 'its agent is not cli codex' };
+      if (command !== undefined && (typeof command !== 'string' || command === '')) {
+        return { problem: 'its codex command is not a command' };
+      }
+      return { value: { strategy, agent, ...(command === undefined ? {} : { command }) } };
+    },
+    readModel(value) {
+      if (!isRecord(value) || typeof value['model'] !== 'string' || value['model'] === '') {
+        return { problem: 'names no model for codex' };
+      }
+      const { effort } = value;
+      if (effort !== undefined && (typeof effort !== 'string' || effort === '')) {
+        return { problem: 'names an effort that is not a level, such as low or high' };
+      }
+      return { value: { model: value['model'], ...(effort === undefined ? {} : { effort }) } };
+    },
+    readPermissions(tools) {
+      if (tools.read === 'forbidden')
+        return { problem: 'codex always reads its workspace, so read cannot be forbidden' };
+      if (tools.edit !== tools.execute) {
+        return {
+          problem:
+            'codex allows editing and running commands together or neither, so edit and execute must match',
+        };
+      }
+      return { value: tools };
+    },
+    observeLogin(profile, ambient) {
+      const { credential } = profile;
+      if (credential.source === 'secret') {
+        return Promise.resolve({
+          kind: 'observed',
+          login: {
+            billing: credential.use === 'subscriptionToken' ? 'subscription' : 'metered',
+            method: credential.use,
+          },
+        });
+      }
+      if (credential.source === 'cloudIdentity') {
+        return Promise.resolve({
+          kind: 'blocked',
+          by: {
+            kind: 'login',
+            expected: 'a Codex login or API key',
+            found: credential.cloud,
+            how: 'codex takes no cloud identity; give the profile a host login or an API key',
+          },
+        });
+      }
+      let status;
+      try {
+        status = Bun.spawnSync([commandOf(profile), 'login', 'status'], {
+          env: agentEnvironment(ambient, codexOwn, {}, {}),
+          stdout: 'pipe',
+          stderr: 'pipe',
+        });
+      } catch {
+        return Promise.resolve({
+          kind: 'blocked',
+          by: { kind: 'agentCommand', command: commandOf(profile) },
+        });
+      }
+      const said = `${status.stdout.toString()}${status.stderr.toString()}`.trim();
+      if (status.exitCode !== 0 || !/logged in/iu.test(said) || /not logged in/iu.test(said)) {
+        return Promise.resolve({
+          kind: 'blocked',
+          by: {
+            kind: 'login',
+            expected: 'a Codex login',
+            found: undefined,
+            how: 'sign in with codex login on this host',
+          },
+        });
+      }
+      return Promise.resolve({
+        kind: 'observed',
+        login: /chatgpt/iu.test(said)
+          ? { billing: 'subscription', method: 'chatgpt' }
+          : { billing: 'metered', method: 'apiKey' },
+      });
+    },
+    async performRound(round, signal) {
+      if (signal.aborted) return { kind: 'cancelled' };
+      const { profile } = round;
+      const strict = strictSchema(round.replySchema);
+      if ('problem' in strict)
+        return { kind: 'unsupported', what: 'replySchema', reason: strict.problem };
+      const secret = await round.credential();
+      const environment = agentEnvironment(
+        round.ambient,
+        codexOwn,
+        round.workspace.environment,
+        credentialEnvironment(profile, secret),
+      );
+      const scratch = mkdtempSync(join(tmpdir(), 'puni-codex-'));
+      const schemaFile = join(scratch, 'schema.json');
+      writeFileSync(schemaFile, JSON.stringify(strict.strict));
+      const { tools } = profile.permissions;
+      const options = [
+        '--json',
+        '--skip-git-repo-check',
+        '--output-schema',
+        schemaFile,
+        '-m',
+        profile.model.model,
+        ...(profile.model.effort === undefined
+          ? []
+          : ['-c', `model_reasoning_effort="${profile.model.effort}"`]),
+        '-s',
+        tools.edit === 'allowed' ? 'workspace-write' : 'read-only',
+        '-c',
+        'approval_policy="never"',
+        '-c',
+        `sandbox_workspace_write.network_access=${tools.fetch === 'allowed' ? 'true' : 'false'}`,
+      ];
+      try {
+        let answered =
+          round.conversation.kind === 'continuing'
+            ? await run(
+                round,
+                ['exec', 'resume', ...options, round.conversation.session, roundPrompt(round)],
+                environment,
+                signal,
+              )
+            : await run(round, ['exec', ...options, roundPrompt(round)], environment, signal);
+        if (
+          answered !== 'missing' &&
+          answered.code !== 0 &&
+          /no rollout found/iu.test(answered.stderr)
+        ) {
+          answered = await run(
+            round,
+            ['exec', ...options, roundPrompt({ ...round, ask: { kind: 'task' } })],
+            environment,
+            signal,
+          );
+        }
+        if (answered === 'missing')
+          return { kind: 'blocked', by: { kind: 'agentCommand', command: commandOf(profile) } };
+        if (stopped(signal)) return { kind: 'cancelled' };
+        const { message, usage, failure, stderr, code } = answered;
+        if (failure !== undefined) return erroredWith(failure);
+        if (message === undefined)
+          return erroredWith(stderr.trim() || `codex exited ${String(code)}`);
+        const receipt = {
+          model: profile.model.model,
+          login: { billing: 'unknown', method: 'codex' } as const,
+          usage: {
+            ...(typeof usage?.['input_tokens'] === 'number'
+              ? { inputTokens: usage['input_tokens'] }
+              : {}),
+            ...(typeof usage?.['output_tokens'] === 'number'
+              ? { outputTokens: usage['output_tokens'] }
+              : {}),
+          },
+        };
+        let reply: unknown;
+        try {
+          reply = JSON.parse(message);
+        } catch {
+          return { kind: 'unreadable', text: message, receipt };
+        }
+        return { kind: 'replied', reply: strict.relax(reply), receipt };
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    },
+  };
+}

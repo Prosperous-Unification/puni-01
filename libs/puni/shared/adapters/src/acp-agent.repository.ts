@@ -1,0 +1,88 @@
+import type { AgentAdapter, AgentName } from '@puni-monorepo/shared-ports';
+import { isRecord } from './agent-processes.repository';
+import { type AcpSpec, performAcpRound } from './acp-session.repository';
+
+/**
+ * The {@link AgentAdapter} of the ACP agent named `agent`, one client for every agent that speaks
+ * the Agent Client Protocol over stdio: a profile names the agent's command, the agent is no
+ * dependency of puni. The host registers it once per agent name it accepts, under `acp` and that
+ * name. The agent names its session (`reportedId`); model, effort and mode are set through the
+ * session's config options; its tools are allowed by the profile's tool permissions, kind by
+ * kind; its reply is the last fenced JSON block of its final text.
+ *
+ * A host login is observed as `unknown` billing, since no ACP call tells it without starting
+ * the agent, and a secret is taken only as an API key, passed to the agent's API key method.
+ */
+export function createAcpAgent(agent: AgentName): AgentAdapter<AcpSpec> {
+  return {
+    strategy: 'acp',
+    agent,
+    continuation: 'reportedId',
+    readSpec(value) {
+      if (!isRecord(value)) return { problem: 'its agent is not an object' };
+      const { strategy, command, args, mode } = value;
+      if (strategy !== 'acp' || value['agent'] !== agent) {
+        return { problem: `its agent is not acp ${agent}` };
+      }
+      if (typeof command !== 'string' || command === '') {
+        return { problem: `names no command that starts ${agent} as an ACP agent` };
+      }
+      const argList: string[] = [];
+      if (args !== undefined) {
+        if (!Array.isArray(args)) return { problem: `its ${agent} args are not a list` };
+        for (const arg of args) {
+          if (typeof arg !== 'string') return { problem: `its ${agent} args are not all strings` };
+          argList.push(arg);
+        }
+      }
+      if (mode !== undefined && (typeof mode !== 'string' || mode === '')) {
+        return { problem: `its ${agent} mode is not a mode's value` };
+      }
+      return {
+        value: {
+          strategy,
+          agent,
+          command,
+          ...(args === undefined ? {} : { args: argList }),
+          ...(mode === undefined ? {} : { mode }),
+        },
+      };
+    },
+    readModel(value) {
+      if (!isRecord(value) || typeof value['model'] !== 'string' || value['model'] === '') {
+        return { problem: `names no model, one of ${agent}'s model option values` };
+      }
+      const { effort } = value;
+      if (effort !== undefined && (typeof effort !== 'string' || effort === '')) {
+        return { problem: `names an effort that is not one of ${agent}'s levels` };
+      }
+      return { value: { model: value['model'], ...(effort === undefined ? {} : { effort }) } };
+    },
+    readPermissions: (tools) => ({ value: tools }),
+    observeLogin(profile) {
+      const { credential } = profile;
+      if (credential.source === 'hostLogin') {
+        return Promise.resolve({
+          kind: 'observed',
+          login: { billing: 'unknown', method: `acp:${agent}` },
+        });
+      }
+      if (credential.source === 'secret' && credential.use === 'apiKey') {
+        return Promise.resolve({
+          kind: 'observed',
+          login: { billing: 'metered', method: 'apiKey' },
+        });
+      }
+      return Promise.resolve({
+        kind: 'blocked',
+        by: {
+          kind: 'login',
+          expected: `a host login or an API key for acp ${agent}`,
+          found: credential.source === 'secret' ? credential.use : credential.source,
+          how: 'ACP passes no other credential; give the profile a host login or an apiKey secret',
+        },
+      });
+    },
+    performRound: performAcpRound,
+  };
+}
