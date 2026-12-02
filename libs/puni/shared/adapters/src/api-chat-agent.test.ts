@@ -205,6 +205,29 @@ describe('the API chat-model agents', () => {
     expect(without).toMatchObject({ kind: 'failed' });
   });
 
+  test('a refused reply the model gave goes back as its turn, the refusal as the next user turn', async () => {
+    const transport = fakeFetch(200, completion({ tea: 'oolong' }));
+    const agent = createApiChatAgent('openai', { fetch: transport.fetcher });
+    const refused = JSON.stringify({ tea: 'espresso' });
+
+    const outcome = await agent.performRound(
+      roundOf(profileOf('openai'), {
+        ask: { kind: 'refusal', reason: 'coffee is not tea', reply: refused },
+      }).round,
+      go,
+    );
+
+    expect(outcome).toMatchObject({ kind: 'replied', reply: { tea: 'oolong' } });
+    const messages = transport.sent[0]?.body['messages'];
+    expect(
+      Array.isArray(messages)
+        ? messages.map((message: { role: string }) => message.role)
+        : messages,
+    ).toEqual(['system', 'user', 'assistant', 'user']);
+    expect(JSON.stringify(messages)).toContain(JSON.stringify(refused));
+    expect(JSON.stringify(messages)).toContain('Your last reply was refused: coffee is not tea');
+  });
+
   test('Anthropic passes the secret as its key or its token, to the gateway the profile names', async () => {
     const transport = fakeFetch(200, textMessage({ tea: 'darjeeling' }));
     const agent = createApiChatAgent('anthropic', { fetch: transport.fetcher });
