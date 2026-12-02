@@ -32,6 +32,7 @@ import type {
   RoundJournal,
   RoundSlots,
   RunSandboxes,
+  SandboxKind,
 } from './contract';
 import { breachOf, logLine, runAdapter, takeSlot, withLogin } from './round-guards';
 
@@ -53,6 +54,7 @@ export interface RoundContext {
   readonly profiles: ProfilesFile;
   readonly adapters: readonly AgentAdapterEntry[];
   readonly workspace: {
+    readonly kind: SandboxKind;
     readonly directory: string;
     readonly environment: Readonly<Record<string, string>>;
   };

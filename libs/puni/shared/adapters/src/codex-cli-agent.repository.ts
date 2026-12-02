@@ -84,6 +84,48 @@ interface CodexRun {
   readonly code: number;
 }
 
+/** Whether puni commits what a Codex `round` changes: in a worktree of puni's, when it may edit. */
+function committedByPuni(round: AgentRound<CodexCliSpec>): boolean {
+  return round.workspace.kind === 'worktree' && round.profile.permissions.tools.edit === 'allowed';
+}
+
+/** What Codex is told when puni commits for it, so it leaves its changes for puni. */
+const commitNote =
+  "Your sandbox cannot write git's data, so do not commit: leave your changes in the working tree, and puni commits them on this branch when your turn ends. Pushing and opening pull requests are not possible from your sandbox.";
+
+/**
+ * Commits every change a Codex round left in its worktree, as {@link committedByPuni} says, with
+ * the run's hooks and the host's variables, so the repository's own hooks judge the commit as
+ * they would the agent's; answers why it could not, or `undefined` when it did or had nothing to
+ * commit. Codex cannot commit itself: its sandbox keeps the git directory a worktree's `.git` file
+ * names read-only, however writable the worktree is.
+ */
+function commitRound(round: AgentRound<CodexCliSpec>): string | undefined {
+  const git = (args: readonly string[]) => {
+    const run = Bun.spawnSync(['git', '-C', round.workspace.directory, ...args], {
+      env: {
+        ...round.ambient,
+        ...round.workspace.environment,
+        GIT_TERMINAL_PROMPT: '0',
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    const said = `${run.stderr.toString()}${run.stdout.toString()}`.trim();
+    return { code: run.exitCode, said };
+  };
+  const status = git(['status', '--porcelain']);
+  if (status.code !== 0) return `git status failed: ${status.said.slice(0, 500)}`;
+  if (status.said === '') return undefined;
+  const added = git(['add', '--all']);
+  if (added.code !== 0) return `git add failed: ${added.said.slice(0, 500)}`;
+  const message = `${round.task}: what codex changed (${round.profile.model.model})`;
+  const committed = git(['commit', '--quiet', '-m', message]);
+  if (committed.code !== 0)
+    return committed.said.slice(0, 1000) || `git commit exited ${String(committed.code)}`;
+  return undefined;
+}
+
 /**
  * The {@link AgentAdapter} of Codex driven headless through the host's `codex exec --json`. Codex
  * names each conversation's thread itself, kept the moment it starts, and `codex exec resume`
@@ -91,7 +133,9 @@ interface CodexRun {
  * as Codex accepts strict schemas only. Its sandbox lets a round edit and run commands in the
  * workspace together or neither (`workspace-write` or `read-only`, set by config, since `codex exec
  * resume` takes no `-s`), with network only when the
- * profile allows fetching, and approvals never asked. The environment comes from an allow-list, so
+ * profile allows fetching, and approvals never asked. Codex cannot commit, so puni commits what a
+ * round that replied changed in a worktree of its own (see {@link commitRound}); a commit its
+ * hooks refuse fails the round. The environment comes from an allow-list, so
  * the profile's credential is the one used.
  */
 export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
@@ -292,16 +336,19 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         '-c',
         `sandbox_workspace_write.network_access=${tools.fetch === 'allowed' ? 'true' : 'false'}`,
       ];
+      const promptOf = (asked: AgentRound<CodexCliSpec>) =>
+        committedByPuni(asked) ? `${roundPrompt(asked)}\n\n${commitNote}` : roundPrompt(asked);
+      const prompt = promptOf(round);
       try {
         let answered =
           round.conversation.kind === 'continuing'
             ? await run(
                 round,
-                ['exec', 'resume', ...options, round.conversation.session, roundPrompt(round)],
+                ['exec', 'resume', ...options, round.conversation.session, prompt],
                 environment,
                 signal,
               )
-            : await run(round, ['exec', ...options, roundPrompt(round)], environment, signal);
+            : await run(round, ['exec', ...options, prompt], environment, signal);
         if (
           answered !== 'missing' &&
           answered.code !== 0 &&
@@ -309,7 +356,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         ) {
           answered = await run(
             round,
-            ['exec', ...options, roundPrompt({ ...round, ask: { kind: 'task' } })],
+            ['exec', ...options, promptOf({ ...round, ask: { kind: 'task' } })],
             environment,
             signal,
           );
@@ -333,6 +380,14 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
               : {}),
           },
         };
+        const uncommitted = committedByPuni(round) ? commitRound(round) : undefined;
+        if (uncommitted !== undefined) {
+          return {
+            kind: 'failed',
+            reason: `puni could not commit what codex changed: ${uncommitted}`,
+            receipt,
+          };
+        }
         let reply: unknown;
         try {
           reply = JSON.parse(message);
