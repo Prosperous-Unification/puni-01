@@ -242,7 +242,7 @@ describe('a run that performs its agent tasks', () => {
     expect(heard).toEqual([{ task: 'write', kind: 'text', text: 'brewing' }]);
   });
 
-  test('a refused reply is asked again in the same session with the reason', async () => {
+  test('a refused reply is asked again in the same session with the reason and that reply', async () => {
     const fake = fakeAdapter((round) =>
       Promise.resolve(replied(round.ask.kind === 'refusal' ? 'oolong' : 'coffee')),
     );
@@ -260,7 +260,11 @@ describe('a run that performs its agent tasks', () => {
 
     expect(answer).toMatchObject({ status: 'done', outputs: { text: 'oolong' } });
     const [first, second] = fake.seen;
-    expect(second?.ask).toEqual({ kind: 'refusal', reason: 'coffee is not tea' });
+    expect(second?.ask).toEqual({
+      kind: 'refusal',
+      reason: 'coffee is not tea',
+      reply: JSON.stringify({ text: 'coffee' }),
+    });
     expect(second?.conversation.kind).toBe('continuing');
     expect(String(second?.conversation.id)).toBe(String(first?.conversation.id));
   });

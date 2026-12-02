@@ -119,24 +119,24 @@ function erroredWith(
 
 /**
  * The messages of a round: the task's instructions as the system message, and one user turn
- * holding the input and the reply schema, followed, when the last reply was refused, by the
- * refusal. The refused reply itself is not resent: puni keeps a round's reply only after the task
- * accepts it, so the provider is told why, not what. The refusal stays in the same user turn, as
- * a second part, since Bedrock refuses two user turns in a row. A round left unfinished is asked
- * from the start: a provider call keeps nothing between calls.
+ * holding the input and the reply schema. When the last reply was refused, that reply follows as
+ * the assistant's turn and the refusal as the next user turn, so the provider sees what it is
+ * correcting; a refused reply puni did not perform (a handed-in one) is not the model's, and
+ * its refusal stays in the first user turn as a second part, since Bedrock refuses two user turns
+ * in a row. A round left unfinished is asked from the start: a provider call keeps nothing
+ * between calls.
  */
 export function apiMessages(
   round: Pick<AgentRound, 'ask' | 'instructions' | 'input' | 'replySchema'>,
 ): BaseMessage[] {
   const task = `The input:\n${JSON.stringify(round.input, null, 2)}\n\nAnswer with one JSON value that meets this schema:\n${JSON.stringify(round.replySchema)}`;
-  const parts = [{ type: 'text' as const, text: task }];
-  if (round.ask.kind === 'refusal') {
-    parts.push({
-      type: 'text',
-      text: `Your last reply was refused: ${round.ask.reason}\n\nDo the task again and answer with one JSON value that meets the schema.`,
-    });
-  }
-  return [new SystemMessage(round.instructions), new HumanMessage({ content: parts })];
+  const system = new SystemMessage(round.instructions);
+  const user = (...texts: string[]) =>
+    new HumanMessage({ content: texts.map((text) => ({ type: 'text' as const, text })) });
+  if (round.ask.kind !== 'refusal') return [system, user(task)];
+  const refusal = `Your last reply was refused: ${round.ask.reason}\n\nDo the task again and answer with one JSON value that meets the schema.`;
+  if (round.ask.reply === undefined) return [system, user(task, refusal)];
+  return [system, user(task), new AIMessage(round.ask.reply), user(refusal)];
 }
 
 /** The text of a reply message no reply could be read from, its tool call's arguments if it made one. */
