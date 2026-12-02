@@ -298,7 +298,7 @@ describe('the ACP agent client', () => {
       await codex.observeLogin(profileOf({ strategy: 'acp', agent: 'codex' }, credential), {}),
     ).toMatchObject({
       kind: 'blocked',
-      by: { kind: 'login', expected: "the host's own login of acp codex", found: 'apiKey' },
+      by: { kind: 'login', expected: 'a host login for acp codex', found: 'apiKey' },
     });
   });
 
