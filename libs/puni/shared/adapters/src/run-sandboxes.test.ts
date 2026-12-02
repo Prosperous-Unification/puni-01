@@ -181,6 +181,9 @@ describe('the run sandboxes of this host', () => {
       expect(await slots.acquire('claude', 2, 'c', 2_100, 3_000)).toBe(true);
       await slots.release('claude', 'b');
       expect(await slots.acquire('claude', 2, 'd', 2_200, 3_200)).toBe(true);
+      expect(await slots.renew('claude', 'd', 9_000)).toBe(true);
+      expect(await slots.acquire('claude', 1, 'e', 5_000, 6_000)).toBe(false);
+      expect(await slots.renew('claude', 'b', 9_000)).toBe(false);
       expect(hostStateDirectory(process.env)).toBe(state);
     } finally {
       if (previous === undefined) delete process.env['PUNI_STATE_HOME'];

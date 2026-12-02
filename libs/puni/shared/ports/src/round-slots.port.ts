@@ -14,6 +14,11 @@ export interface RoundSlots {
     now: number,
     until: number,
   ): Promise<boolean>;
+  /**
+   * Extends `holder`'s slot of `login` to `until`, answering whether `holder` still held it; a
+   * slot that lapsed is not taken back, since another holder may have it.
+   */
+  renew(login: string, holder: string, until: number): Promise<boolean>;
   /** Frees `holder`'s slot of `login`. */
   release(login: string, holder: string): Promise<void>;
 }
