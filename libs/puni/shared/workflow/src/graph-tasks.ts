@@ -12,13 +12,14 @@ import { decideRound, executionKeyOf, performRound, roundContextOf } from './age
 import type { TaskPerformer, TaskStep } from './contract';
 
 /**
- * What an agent task carries between its rounds: the reason its last reply was refused, or the
- * input it is given again with; the conversation its performed rounds continue; how many
+ * What an agent task carries between its rounds: the reason its last reply was refused, and that
+ * reply as text when a performed round gave it, or the input it is given again with; the conversation its performed rounds continue; how many
  * performed rounds in a row were refused; and whether it is handed out from now on, its
  * refusals run out or its schema one its agent cannot be held to.
  */
 export interface TaskTurn {
   readonly refusal?: string | undefined;
+  readonly refused?: string | undefined;
   readonly nextInput?: { readonly value: unknown } | undefined;
   readonly conversation?: ConversationId | undefined;
   readonly refusals?: number | undefined;
@@ -260,6 +261,7 @@ export function agentTask<State extends PuniState, Update, Reply = unknown>(
               handOutNow: turn.handOutNow === true,
             });
       let reply: unknown;
+      let answer: string | undefined;
       let performed = false;
       let limit = Number.POSITIVE_INFINITY;
       let conversation = turn.conversation;
@@ -288,7 +290,11 @@ export function agentTask<State extends PuniState, Update, Reply = unknown>(
             ask:
               turn.refusal === undefined
                 ? { kind: 'task' }
-                : { kind: 'refusal', reason: turn.refusal },
+                : {
+                    kind: 'refusal',
+                    reason: turn.refusal,
+                    ...(turn.refused === undefined ? {} : { reply: turn.refused }),
+                  },
             instructions: spec.instructions,
             input,
             replySchema: schema,
@@ -315,6 +321,7 @@ export function agentTask<State extends PuniState, Update, Reply = unknown>(
           return again({ ...turn, conversation, handOutNow: true });
         }
         reply = outcome.kind === 'replied' ? outcome.reply : undefined;
+        answer = outcome.kind === 'unreadable' ? outcome.text : JSON.stringify(reply);
         if (outcome.kind === 'unreadable') {
           return refuse(
             `no reply could be read from the agent's answer: ${outcome.text.slice(0, 200)}`,
@@ -333,6 +340,7 @@ export function agentTask<State extends PuniState, Update, Reply = unknown>(
         }
         return again({
           refusal: reason,
+          ...(answer === undefined ? {} : { refused: answer }),
           conversation,
           refusals,
           ...(turn.handOutNow === true ? { handOutNow: true } : {}),

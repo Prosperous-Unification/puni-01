@@ -149,12 +149,13 @@ export type Conversation =
     };
 
 /**
- * What a round asks: the task, from its start; a reply again, the last one refused for `reason`;
- * or the final reply of a round a step that stopped left unfinished.
+ * What a round asks: the task, from its start; a reply again, the last one refused for `reason`,
+ * with that `reply` as the agent gave it when puni performed the round that gave it; or the final
+ * reply of a round a step that stopped left unfinished.
  */
 export type RoundAsk =
   | { readonly kind: 'task' }
-  | { readonly kind: 'refusal'; readonly reason: string }
+  | { readonly kind: 'refusal'; readonly reason: string; readonly reply?: string | undefined }
   | { readonly kind: 'unfinished' };
 
 /** Something a round reports while it runs, which the engine passes to its caller's observer. */
