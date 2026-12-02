@@ -16,8 +16,8 @@ a channel named like a node. Every node is made by a factory of
 - [`runTask`](../../libs/puni/shared/workflow/src/graph-tasks.ts#runTask) calls the SDK with the step's `env`.
 - [`agentTask`](../../libs/puni/shared/workflow/src/graph-tasks.ts#agentTask) gives an agent or a person its instructions, input and reply schema, and judges
   the reply. A judge accepts the reply with a state update, refuses it with a reason, or asks
-  again. The task routes itself with `then`, and takes no edge out. Name the reply's type as the
-  third type argument and the compiler holds the schema to it. A run with a profile performs the
+  again. The task routes itself with `then`, and takes no edge out. Pass the schema's type as the
+  third type argument and the judge's reply has it. A run with a profile performs the
   task through the host's agent, and a run without one hands it out. The workflow never names an
   agent, a model or a credential; a task only pins `handOut` (never performed, as a sign-off) or
   `perform` (blocked in a run without a profile), and may give a `profileHint` the host maps.

@@ -9,9 +9,9 @@ import {
   runTask,
 } from '@puni-monorepo/shared-workflow';
 import reviewStep from './findings-review.md' with { type: 'text' };
+import { stepText } from './step-text';
 
-/** The review step's instructions as an agent reads them: the file without its front matter. */
-const instructions = reviewStep.replace(/^---\n[\s\S]*?\n---\n+/u, '');
+const instructions = stepText(reviewStep);
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
 type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;

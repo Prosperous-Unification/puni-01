@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   removeScratchDirectoriesAfterEach,
@@ -64,14 +64,20 @@ describe('puni workflow in process, over the real composition', () => {
           state: 'https://github.com/acme/shop',
           records: 'https://github.com/acme/shop-records',
         },
-        installedSkills: expect.arrayContaining([
-          '.claude/skills/puni-findings/SKILL.md',
-        ]) as unknown,
+        installedSkills: ['.agents', '.claude'].flatMap((directory) =>
+          ['puni-findings', 'puni-assessment', 'puni-init-repo', 'puni-plan', 'puni-workflow'].map(
+            (skill) => `${directory}/skills/${skill}/SKILL.md`,
+          ),
+        ),
         checkSummary: expect.stringMatching(/^system-state, \d+ rules$/u) as unknown,
       },
     });
     expect(existsSync(join(parent, 'shop-records', 'AGENTS.md'))).toBe(true);
     expect(existsSync(join(parent, 'init.sqlite'))).toBe(true);
+    for (const directory of ['.agents', '.claude']) {
+      expect(existsSync(join(state, directory, 'skills/puni-findings/SKILL.md'))).toBe(true);
+    }
+    expect(readFileSync(join(state, 'AGENTS.md'), 'utf8')).toContain('a skill in `.agents/skills`');
   });
 
   test('init-repo answers failed, naming the summary, when the check finds something', async () => {
@@ -99,6 +105,99 @@ describe('puni workflow in process, over the real composition', () => {
     expect((JSON.parse(run.stdout) as { reason: string }).reason).toStartWith(
       'the check found findings: ',
     );
+  });
+
+  test('plan asks the owner, takes feedback, redrafts a plan it could not file, and files the accepted one', async () => {
+    const parent = scratchDirectories.createDirectory('puni-plan-');
+    const state = join(parent, 'shop');
+    mkdirSync(state);
+    runGit(parent, ['init', '-q', '-b', 'main', state]);
+    const init = ['--state', '../init.sqlite', '--input', 'name=shop', '--input', 'owner=acme'];
+    await puni.run(['workflow', 'run', 'init-repo', ...init], state);
+    runGit(parent, ['init', '-q', '-b', 'main', join(parent, 'shop-records')]);
+    for (const repository of [state, join(parent, 'shop-records')]) {
+      runGit(repository, ['add', '-A']);
+      runGit(repository, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'Start']);
+    }
+    const at = ['--state', '../plan.sqlite'];
+    const answerOf = (run: { stdout: string }) =>
+      JSON.parse(run.stdout) as {
+        status: string;
+        refused?: { reason: string };
+        tasks?: { task: string; performer: string; input: object }[];
+        outputs?: object;
+      };
+    const submit = async (task: string, reply: unknown) => {
+      writeFileSync(join(parent, 'reply.json'), JSON.stringify(reply));
+      const given = ['--task', task, '--result', '../reply.json'];
+      return answerOf(await puni.run(['workflow', 'submit', ...at, ...given], state));
+    };
+    const draft = {
+      title: 'Sell tea',
+      topics: 'shop',
+      summary: 'The shop sells tea.',
+      body: '# Sell tea\n\n## Goal\n\nTea is sold.\n\n## Work\n\n- Sell it.\n',
+    };
+
+    const started = answerOf(
+      await puni.run(['workflow', 'run', 'plan', ...at, '--input', 'goal=Sell tea'], state),
+    );
+    const neither = await submit('draft', {});
+    const shapeless = await submit('draft', { draft: { ...draft, body: 'Tea.' } });
+    const asked = await submit('draft', {
+      questions: [{ question: 'Which tea?', recommendation: 'Green', alternative: 'Black' }],
+    });
+    const short = await submit('answer', { answers: [] });
+    const answered = await submit('answer', { answers: ['Green'] });
+    const drafted = await submit('draft', { draft: { ...draft, topics: 'a,b,c,d,e,f' } });
+    const silent = await submit('accept', { accepted: false });
+    const sentBack = await submit('accept', { accepted: false, feedback: 'Say why.' });
+    await submit('draft', { draft: { ...draft, topics: 'a,b,c,d,e,f' } });
+    const unfiled = await submit('accept', { accepted: true });
+    await submit('draft', { draft });
+    const done = await submit('accept', { accepted: true });
+    const { path } = (done.outputs as { filed: { path: string } }).filed;
+
+    expect(started.tasks).toMatchObject([{ task: 'draft', input: { goal: 'Sell tea' } }]);
+    expect(neither.refused?.reason).toBe('the reply must hold either questions or a draft');
+    expect(shapeless.refused?.reason).toBe('the body does not start with the line "# Sell tea"');
+    expect(asked.tasks).toMatchObject([{ task: 'answer', performer: 'person' }]);
+    expect(short.refused?.reason).toBe('there are 1 questions and 0 answers');
+    expect(answered.tasks).toMatchObject([
+      { task: 'draft', input: { answers: [{ question: 'Which tea?', answer: 'Green' }] } },
+    ]);
+    expect(drafted.tasks).toMatchObject([{ task: 'accept', performer: 'person' }]);
+    expect(silent.refused?.reason).toBe('a draft sent back needs feedback');
+    expect(sentBack.tasks).toMatchObject([{ task: 'draft', input: { feedback: 'Say why.' } }]);
+    expect(unfiled.tasks).toMatchObject([
+      {
+        task: 'draft',
+        input: { feedback: expect.stringContaining('could not be filed') as unknown },
+      },
+    ]);
+    expect(done).toMatchObject({
+      status: 'done',
+      outputs: {
+        filed: { path: expect.stringMatching(/^nav\/plans\/.*-sell-tea\.md$/u) as unknown },
+        checkSummary: expect.stringMatching(/^system-records, /u) as unknown,
+      },
+    });
+    expect(readFileSync(join(parent, 'shop-records', path), 'utf8')).toEndWith(draft.body);
+  });
+
+  test('stress-test answers an agent report and files nothing', async () => {
+    const root = makeStateRepository(scratchDirectories);
+    const at = ['--state', '../stress.sqlite'];
+    await puni.run(['workflow', 'run', 'stress-test', ...at, '--input', 'subject=Sell tea'], root);
+    writeFileSync(join(root, '../report.json'), JSON.stringify({ report: 'No tea is grown.' }));
+    const given = ['--task', 'inspect', '--result', '../report.json'];
+
+    const done = await puni.run(['workflow', 'submit', ...at, ...given], root);
+
+    expect(JSON.parse(done.stdout)).toMatchObject({
+      status: 'done',
+      outputs: { report: 'No tea is grown.' },
+    });
   });
 
   test('a repository declares its own workflows in puni-workflows, listed and run beside those puni ships', async () => {

@@ -47,7 +47,7 @@ describe('the @puni-01/puni package, packed and installed in a project of its ow
     const listed = run(['bun', 'list.ts'], project);
     expect([listed.code, listed.stderr]).toEqual([0, '']);
     expect(JSON.parse(listed.stdout)).toEqual(
-      expect.arrayContaining(['init-repo', 'findings']) as unknown,
+      expect.arrayContaining(['init-repo', 'findings', 'plan']) as unknown,
     );
 
     mkdirSync(join(project, 'puni-workflows'));

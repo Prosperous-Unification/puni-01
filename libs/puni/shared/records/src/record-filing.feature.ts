@@ -40,7 +40,7 @@ export function createRecordFiling({
   readonly recordsCatalog: RecordsCatalog;
 }): RecordFiling {
   const filing: RecordFiling = {
-    file(cwd, shape, request) {
+    file(cwd, shape, input) {
       try {
         const found = checkoutRegistry.locate(cwd);
         const state = checkoutRegistry.resolve(found, 'system-state');
@@ -48,13 +48,14 @@ export function createRecordFiling({
         const commit = checkoutFiles.open(state.root, state.type).readHeadCommit();
         const path = recordsCatalog.file(checkoutFiles.open(records.root, records.type), {
           kind: shape.kind,
-          title: request.title,
-          topics: request.topics,
-          summary: request.summary,
+          title: input.title,
+          topics: input.topics,
+          summary: input.summary,
           commit,
-          bodyFile: request.bodyFile === undefined ? undefined : resolve(cwd, request.bodyFile),
+          body: input.body,
+          bodyFile: input.bodyFile === undefined ? undefined : resolve(cwd, input.bodyFile),
           sections: shape.sections,
-          supersedes: request.supersedes,
+          supersedes: input.supersedes,
         });
         return { kind: 'filed', path };
       } catch (caught) {
@@ -66,7 +67,7 @@ export function createRecordFiling({
     },
     service: (leaf) =>
       serviceOf(leaf.request, (root, input) => {
-        const outcome = filing.file(root, leaf, { kind: leaf.request, ...input });
+        const outcome = filing.file(root, leaf, input);
         switch (outcome.kind) {
           case 'filed':
             return { path: outcome.path };
