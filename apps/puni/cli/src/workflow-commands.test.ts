@@ -117,7 +117,7 @@ describe('puni workflow in process, over the real composition', () => {
     runGit(parent, ['init', '-q', '-b', 'main', join(parent, 'shop-records')]);
     for (const repository of [state, join(parent, 'shop-records')]) {
       runGit(repository, ['add', '-A']);
-      runGit(repository, ['commit', '-q', '-m', 'Start']);
+      runGit(repository, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'Start']);
     }
     const at = ['--state', '../plan.sqlite'];
     const answerOf = (run: { stdout: string }) =>
