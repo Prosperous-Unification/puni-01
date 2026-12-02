@@ -92,7 +92,7 @@ export function createAcpAgent(
           kind: 'blocked',
           by: {
             kind: 'login',
-            expected: `the host's own login of acp ${agent}`,
+            expected: `a host login for acp ${agent}`,
             found: credential.use,
             how: `acp ${agent} saves an API key as the host's ${agent} login, replacing it; use a host login, or cli/${agent} for an API key`,
           },
