@@ -156,6 +156,7 @@ describe('puni workflow in process, over the real composition', () => {
     const unfiled = await submit('accept', { accepted: true });
     await submit('draft', { draft });
     const done = await submit('accept', { accepted: true });
+    const { path } = (done.outputs as { filed: { path: string } }).filed;
 
     expect(started.tasks).toMatchObject([{ task: 'draft', input: { goal: 'Sell tea' } }]);
     expect(neither.refused?.reason).toBe('the reply must hold either questions or a draft');
@@ -181,7 +182,6 @@ describe('puni workflow in process, over the real composition', () => {
         checkSummary: expect.stringMatching(/^system-records, /u) as unknown,
       },
     });
-    const { path } = (done.outputs as { filed: { path: string } }).filed;
     expect(readFileSync(join(parent, 'shop-records', path), 'utf8')).toEndWith(draft.body);
   });
 
