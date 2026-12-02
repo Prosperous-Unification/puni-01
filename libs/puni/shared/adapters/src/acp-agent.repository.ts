@@ -1,4 +1,5 @@
 import type { AgentAdapter, AgentName } from '@puni-monorepo/shared-ports';
+import { hostLoginReplacingAgents } from './acp-choices.repository';
 import { isRecord, shellProblem } from './agent-processes.repository';
 import { type AcpSpec, performAcpRound } from './acp-session.repository';
 
@@ -11,7 +12,19 @@ import { type AcpSpec, performAcpRound } from './acp-session.repository';
  * kind; its reply is the last fenced JSON block of its final text.
  *
  * A host login is observed as `unknown` billing, since no ACP call tells it without starting
- * the agent, and a secret is taken only as an API key, passed to the agent's API key method.
+ * the agent, and a secret is taken only as an API key, passed to the agent's API key method, except
+ * by an agent that would keep the key as the host's own login (see
+ * {@link hostLoginReplacingAgents}).
+ *
+ * What the agents puni has run need of a profile:
+ * - Claude (`@agentclientprotocol/claude-agent-acp`): its `default` mode asks before edits and
+ *   commands; it has no API key method.
+ * - Codex (`@agentclientprotocol/codex-acp`): its default mode edits without asking, so a profile
+ *   forbidding `edit` names `"mode": "read-only"`; it takes no secret, since it would keep an API
+ *   key as the host's Codex login, so give `cli/codex` the key instead.
+ * - Gemini (`@google/gemini-cli --acp`): its models and modes are set through `session/set_model`
+ *   and `session/set_mode`; it keeps the login method it is given, such as an API key, in the host
+ *   user's Gemini settings.
  */
 export function createAcpAgent(agent: AgentName): AgentAdapter<AcpSpec> {
   return {
@@ -68,6 +81,17 @@ export function createAcpAgent(agent: AgentName): AgentAdapter<AcpSpec> {
         return Promise.resolve({
           kind: 'observed',
           login: { billing: 'unknown', method: `acp:${agent}` },
+        });
+      }
+      if (credential.source === 'secret' && hostLoginReplacingAgents.has(agent)) {
+        return Promise.resolve({
+          kind: 'blocked',
+          by: {
+            kind: 'login',
+            expected: `the host's own login of acp ${agent}`,
+            found: credential.use,
+            how: `acp ${agent} saves an API key as the host's ${agent} login, replacing it; use a host login, or cli/${agent} for an API key`,
+          },
         });
       }
       if (credential.source === 'secret' && credential.use === 'apiKey') {

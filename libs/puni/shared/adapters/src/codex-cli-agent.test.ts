@@ -143,7 +143,10 @@ describe('the Codex CLI agent', () => {
     });
     const args = codex.args();
     expect(args.slice(0, 2)).toEqual(['exec', '--json']);
-    expect(args).toContain('workspace-write');
+    expect(args).toContain('sandbox_mode="workspace-write"');
+    expect(args.some((arg) => arg.startsWith('sandbox_workspace_write.writable_roots'))).toBe(
+      false,
+    );
     expect(args).toContain('approval_policy="never"');
     expect(args).toContain('model_reasoning_effort="low"');
     expect(codex.env()).toBe('PUNI_PUSH=allowed\n');
@@ -184,6 +187,8 @@ describe('the Codex CLI agent', () => {
     );
 
     expect(args.slice(0, 2)).toEqual(['exec', 'resume']);
+    expect(args).not.toContain('-s');
+    expect(args).toContain('sandbox_mode="workspace-write"');
     expect(args).toContain('t-1');
     expect(args.join('\n')).toContain('Your reply was refused: not green');
     expect(failed).toMatchObject({ kind: 'blocked', by: { kind: 'login' } });

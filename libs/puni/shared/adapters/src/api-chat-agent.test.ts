@@ -66,13 +66,13 @@ const completion = (reply: unknown) => ({
 });
 
 /** An Anthropic message that calls the reply tool with `reply`. */
-const toolMessage = (reply: unknown) => ({
+const textMessage = (reply: unknown) => ({
   id: 'msg_1',
   type: 'message',
   role: 'assistant',
   model: 'claude-test',
-  content: [{ type: 'tool_use', id: 'toolu_1', name: 'reply', input: reply }],
-  stop_reason: 'tool_use',
+  content: [{ type: 'text', text: JSON.stringify(reply) }],
+  stop_reason: 'end_turn',
   usage: { input_tokens: 20, output_tokens: 9 },
 });
 
@@ -206,10 +206,14 @@ describe('the API chat-model agents', () => {
   });
 
   test('Anthropic passes the secret as its key or its token, to the gateway the profile names', async () => {
-    const transport = fakeFetch(200, toolMessage({ tea: 'darjeeling' }));
+    const transport = fakeFetch(200, textMessage({ tea: 'darjeeling' }));
     const agent = createApiChatAgent('anthropic', { fetch: transport.fetcher });
+    const effortful = profileOf('anthropic');
 
-    const outcome = await agent.performRound(roundOf(profileOf('anthropic')).round, go);
+    const outcome = await agent.performRound(
+      roundOf({ ...effortful, model: { model: 'gpt-test', effort: 'low' } }).round,
+      go,
+    );
     await agent.performRound(
       roundOf(
         profileOf(
@@ -233,7 +237,12 @@ describe('the API chat-model agents', () => {
     const [keyed, bearer] = transport.sent;
     expect(keyed?.url).toBe('https://api.anthropic.com/v1/messages');
     expect(keyed?.headers.get('authorization')).toBe(`Bearer ${secretValue}`);
-    expect(keyed?.body['tool_choice']).toMatchObject({ type: 'tool', name: 'reply' });
+    expect(keyed?.body['tool_choice']).toBeUndefined();
+    expect(keyed?.body['output_config']).toMatchObject({
+      effort: 'low',
+      format: { type: 'json_schema', schema: { type: 'object' } },
+    });
+    expect(bearer?.body['output_config']).toMatchObject({ format: { type: 'json_schema' } });
     expect(bearer?.url).toBe('http://gateway.test/v1/messages');
     expect(bearer?.headers.get('authorization')).toBe(`Bearer ${secretValue}`);
     expect(bearer?.headers.get('x-api-key')).toBeNull();
@@ -359,6 +368,9 @@ describe('the API chat-model agents', () => {
     });
     expect(openai.readModel({ model: 'gpt-test', effort: 'low' })).toEqual({
       value: { model: 'gpt-test', effort: 'low' },
+    });
+    expect(createApiChatAgent('anthropic').readModel({ model: 'm', effort: 'extreme' })).toEqual({
+      problem: 'names the effort extreme; api anthropic takes low, medium, high, xhigh, max',
     });
     expect(bedrock.readModel({ model: 'm', effort: 'low' })).toEqual({
       problem: 'names an effort, which api bedrock takes none of',

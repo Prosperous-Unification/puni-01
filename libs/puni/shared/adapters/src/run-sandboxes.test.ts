@@ -127,6 +127,25 @@ describe('the run sandboxes of this host', () => {
     ]);
   });
 
+  test('a run whose worktree is gone gets it back on its kept branch, its commits with it', async () => {
+    const { root, work } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    const sandboxes = createRunSandboxes();
+    const first = await sandboxes.open({ runId: 'run-2', root: work, kind: 'worktree' });
+    writeFileSync(join(first.directory, 'b.txt'), 'b\n');
+    git(first.directory, ['add', 'b.txt'], first.environment);
+    git(first.directory, ['commit', '-q', '-m', 'kept'], first.environment);
+    rmSync(first.directory, { recursive: true, force: true });
+
+    const again = await sandboxes.open({ runId: 'run-2', root: work, kind: 'worktree' });
+    if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+    else process.env['PUNI_STATE_HOME'] = previous;
+
+    expect(again).toEqual(first);
+    expect(readFileSync(join(again.directory, 'b.txt'), 'utf8')).toBe('b\n');
+  });
+
   test('a workspace sandbox is the workspace; a directory outside git has no worktree', async () => {
     const outside = mkdtempSync(join(tmpdir(), 'puni-sandbox-'));
     directories.push(outside);

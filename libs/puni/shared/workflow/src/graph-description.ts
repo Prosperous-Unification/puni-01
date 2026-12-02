@@ -68,6 +68,8 @@ export interface CompiledWorkflowGraph {
   ): Promise<AsyncIterable<unknown>>;
   getState(config: { readonly configurable: Readonly<Record<string, unknown>> }): Promise<{
     readonly values: unknown;
+    /** When the state's checkpoint was taken; none when the run has no checkpoint yet. */
+    readonly createdAt?: string | undefined;
     readonly next: readonly string[];
     readonly tasks: readonly {
       readonly name: string;

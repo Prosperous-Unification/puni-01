@@ -19,6 +19,14 @@ export const apiAgentNames = [
 /** A provider the API strategy reaches: Anthropic, OpenAI, Bedrock, Vertex, or an OpenAI-compatible gateway. */
 export type ApiAgentName = (typeof apiAgentNames)[number];
 
+/** The effort levels Anthropic's messages API takes in `output_config.effort`. */
+export const anthropicEfforts = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+/** Whether `effort` is one of {@link anthropicEfforts}. */
+export function isAnthropicEffort(effort: string): effort is (typeof anthropicEfforts)[number] {
+  return (anthropicEfforts as readonly string[]).includes(effort);
+}
+
 /** How an API adapter reaches its provider: `fetch`, the global one unless given, for the HTTP providers. */
 export interface ApiTransport {
   readonly fetch?: typeof fetch | undefined;
@@ -156,7 +164,7 @@ export function chatModelOf(agent: ApiAgentName, settings: ChatModelSettings): B
             }
           : { apiKey: secret }),
         clientOptions: { ...fetchOf },
-        ...(effort === undefined ? {} : { invocationKwargs: { output_config: { effort } } }),
+        ...(effort !== undefined && isAnthropicEffort(effort) ? { outputConfig: { effort } } : {}),
       });
     }
     case 'openai':

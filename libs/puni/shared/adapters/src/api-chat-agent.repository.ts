@@ -12,10 +12,12 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import { isRecord } from './agent-processes.repository';
 import {
+  anthropicEfforts,
   type ApiAgentName,
   type ApiTransport,
   chatModelOf,
   credentialImpediment,
+  isAnthropicEffort,
 } from './api-chat-models.repository';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 
@@ -32,6 +34,12 @@ export interface ApiChatSpec extends AgentSpec {
 
 /** The providers whose structured output holds a reply to a strict schema derived from the task's. */
 const strictAgents: ReadonlySet<ApiAgentName> = new Set(['openai', 'openaiCompatible']);
+
+/**
+ * The providers whose replies are held by their native JSON-schema output rather than a forced
+ * tool call: Anthropic, whose newer models refuse a forced `tool_choice`.
+ */
+const nativeSchemaAgents: ReadonlySet<ApiAgentName> = new Set(['anthropic']);
 
 /** The providers a profile may name an effort for. */
 const effortAgents: ReadonlySet<ApiAgentName> = new Set([
@@ -155,11 +163,15 @@ function stopped(signal: AbortSignal): boolean {
   return signal.aborted;
 }
 
-/** The structured runnable of `model` for `schema`, or why the provider cannot hold a reply to it. */
+/**
+ * The structured runnable of `model` for `schema`, or why the provider cannot hold a reply to it:
+ * `strict` holds it to a strict JSON schema, `native` to the provider's own JSON-schema output,
+ * and otherwise a forced tool call carries it.
+ */
 function structuredOf(
   model: BaseChatModel,
   schema: Readonly<Record<string, unknown>>,
-  strict: boolean,
+  holding: 'strict' | 'native' | 'toolCall',
 ): Runnable<BaseMessage[], { raw: BaseMessage; parsed: unknown }> | { readonly problem: string } {
   try {
     return model.withStructuredOutput(
@@ -167,7 +179,8 @@ function structuredOf(
       {
         name: replyName,
         includeRaw: true,
-        ...(strict ? { method: 'jsonSchema', strict: true } : {}),
+        ...(holding === 'strict' ? { method: 'jsonSchema', strict: true } : {}),
+        ...(holding === 'native' ? { method: 'jsonSchema' } : {}),
       },
     );
   } catch (cause) {
@@ -178,8 +191,8 @@ function structuredOf(
 /**
  * The {@link AgentAdapter} of a provider's chat model reached through its API with LangChain:
  * `api/anthropic`, `api/openai`, `api/bedrock`, `api/vertex` or `api/openaiCompatible`. A round is
- * one call, its reply held to the task's schema with `withStructuredOutput`; for OpenAI and an
- * OpenAI-compatible gateway, to the strict form of it, the nulls of omitted properties removed
+ * one call, its reply held to the task's schema with `withStructuredOutput`: for Anthropic, by its
+ * native JSON-schema output; for OpenAI and an OpenAI-compatible gateway, to the strict form of it, the nulls of omitted properties removed
  * from the reply. The model has no tools and keeps no session (`continuation: 'none'`), so it
  * ignores the run's workspace. Anthropic and OpenAI perform on a secret, Bedrock on the host's AWS
  * identity and Vertex on its Google Cloud one; a gateway endpoint is the model's base URL, and an
@@ -215,6 +228,11 @@ export function createApiChatAgent(
         return { problem: `names an effort, which api ${agent} takes none of` };
       if (typeof effort !== 'string' || effort === '') {
         return { problem: 'names an effort that is not a level, such as low or high' };
+      }
+      if (agent === 'anthropic' && !isAnthropicEffort(effort)) {
+        return {
+          problem: `names the effort ${effort}; api anthropic takes ${anthropicEfforts.join(', ')}`,
+        };
       }
       return { value: { model: value['model'], effort } };
     },
@@ -256,7 +274,7 @@ export function createApiChatAgent(
         structured = structuredOf(
           chatModelOf(agent, { profile, secret, ambient: round.ambient, transport }),
           derived.schema,
-          strict,
+          strict ? 'strict' : nativeSchemaAgents.has(agent) ? 'native' : 'toolCall',
         );
       } catch (cause) {
         return erroredWith(agent, profile, cause, secret);

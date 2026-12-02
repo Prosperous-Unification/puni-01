@@ -52,11 +52,12 @@ Each field of a profile is one axis. Every field except `agent` and `model` has 
   - Codex allows `edit` and `execute` together or neither.
 
   An ACP agent's `mode` decides which tools it asks puni about, so pick one that asks before
-  every tool the profile forbids. A forbidden tool the agent uses without puni allowing it fails
-  its round. Codex's ACP adapter edits without asking in its default mode, so a Codex profile
-  forbidding `edit` names `"mode": "read-only"`.
+  every tool the profile forbids; a forbidden tool used unasked fails its round.
+  [`createAcpAgent`](../../libs/puni/shared/adapters/src/acp-agent.repository.ts#createAcpAgent)
+  says what each ACP agent needs.
 
-  Pushes and pull requests are observed, not prevented: a forbidden one fails its round.
+  Pushes and pull requests are observed, not prevented: a forbidden one fails its round. Codex's
+  sandbox keeps `.git` read-only, so a Codex round cannot commit or push.
 
 - **`limits`.** `refusals` is how many refused rounds in a row are allowed before the task is
   handed out (3 by default). `roundTimeoutMs` caps a round (30 minutes by default).

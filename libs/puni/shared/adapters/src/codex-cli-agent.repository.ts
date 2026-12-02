@@ -89,7 +89,8 @@ interface CodexRun {
  * names each conversation's thread itself, kept the moment it starts, and `codex exec resume`
  * continues it. The reply is held to a strict form of the task's schema with `--output-schema`,
  * as Codex accepts strict schemas only. Its sandbox lets a round edit and run commands in the
- * workspace together or neither (`workspace-write` or `read-only`), with network only when the
+ * workspace together or neither (`workspace-write` or `read-only`, set by config, since `codex exec
+ * resume` takes no `-s`), with network only when the
  * profile allows fetching, and approvals never asked. The environment comes from an allow-list, so
  * the profile's credential is the one used.
  */
@@ -284,8 +285,8 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         ...(profile.model.effort === undefined
           ? []
           : ['-c', `model_reasoning_effort="${profile.model.effort}"`]),
-        '-s',
-        tools.edit === 'allowed' ? 'workspace-write' : 'read-only',
+        '-c',
+        `sandbox_mode="${tools.edit === 'allowed' ? 'workspace-write' : 'read-only'}"`,
         '-c',
         'approval_policy="never"',
         '-c',

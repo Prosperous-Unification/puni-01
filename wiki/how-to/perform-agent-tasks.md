@@ -25,8 +25,8 @@ through the profile's agent, then checks and judges the reply as it would a hand
    its agent tasks. `--profile-for HINT=NAME` overrides a hint, and `--sandbox workspace` works in
    the workspace rather than a worktree.
 2. **Changing the profile.** `puni workflow next --state FILE --profile NAME` changes the profile
-   from that step on. `--no-profile` hands every task out again. The run record keeps each change
-   and who made it.
+   from that step on. A task already handed out stays handed out until its reply is submitted.
+   `--no-profile` hands every task out again. The run record keeps each change and who made it.
 3. **Following a step.** While a step runs, `FILE.progress.jsonl` gets a line for each thing the
    agent does.
 
