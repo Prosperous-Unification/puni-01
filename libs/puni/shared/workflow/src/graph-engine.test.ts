@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { type } from 'arktype';
 import type { ProfileName } from '@puni-monorepo/shared-ports';
 import type { Env } from '@puni-monorepo/shared-service';
 import {
@@ -87,11 +88,7 @@ const shipping: GraphWorkflow<Sdk> = {
           instructions: 'Review what init made.',
           input: (state) => ({ made: state.log }),
           reply: {
-            schema: {
-              type: 'object',
-              properties: { verdict: { type: 'string' } },
-              required: ['verdict'],
-            },
+            schema: type({ verdict: 'string' }),
             judge: (reply) => Promise.resolve(verdictOf(reply)),
           },
           then: 'report',

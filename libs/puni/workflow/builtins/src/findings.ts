@@ -1,5 +1,6 @@
 import { CallRefused, type ServiceCall } from '@puni-monorepo/shared-service';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { type } from 'arktype';
 import {
   agentTask,
   blockTask,
@@ -111,11 +112,7 @@ function reviewWorkflow(options: {
             instructions,
             input: (state) => state.firstReviewTask,
             reply: {
-              schema: {
-                type: 'object',
-                properties: { kind: { enum: ['discover', 'compare', 'score'] } },
-                required: ['kind'],
-              },
+              schema: type({ kind: "'discover' | 'compare' | 'score'" }),
               judge: async (reply, { puniInputs }, env) => {
                 try {
                   const { output: next } = await puni.burokrat.review.submit({

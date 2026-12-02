@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { type } from 'arktype';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
@@ -59,11 +60,7 @@ const greet: GraphWorkflow<null> = {
           instructions: 'Say whether the greeting is kind.',
           input: (state) => ({ greeting: state.greeting }),
           reply: {
-            schema: {
-              type: 'object',
-              properties: { kind: { type: 'boolean' } },
-              required: ['kind'],
-            },
+            schema: type({ kind: 'boolean' }),
             judge: (reply) =>
               Promise.resolve(
                 typeof reply === 'object' &&

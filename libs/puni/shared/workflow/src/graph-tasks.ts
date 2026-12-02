@@ -1,6 +1,6 @@
 import { Annotation, Command, interrupt, type LangGraphRunnableConfig } from '@langchain/langgraph';
 import { type Env, parseEnv } from '@puni-monorepo/shared-service';
-import { Ajv, type JSONSchemaType, type ValidateFunction } from 'ajv';
+import { type as arktype } from 'arktype';
 import {
   type ConversationId,
   type Impediment,
@@ -154,8 +154,8 @@ export interface GraphBlockage {
   readonly impediment: Impediment;
 }
 
-/** The reply schema a task declares: typed for `Reply` when the task names its reply's type. */
-export type ReplySchema<Reply> = unknown extends Reply ? JsonSchema : JSONSchemaType<Reply>;
+/** The reply schema a task declares: an ArkType type, whose output the task's judge is given. */
+export type ReplySchema = arktype.Any<unknown>;
 
 /**
  * How an agent task is performed: by a person, always handed out; by an agent, pinned to be
@@ -171,31 +171,17 @@ export type AgentTaskPerforming =
       readonly profileHint?: string | undefined;
     };
 
-const ajv = new Ajv({ allErrors: true });
-const validators = new WeakMap<object, ValidateFunction>();
-
 /**
- * Whether `reply` meets `schema`, which a task that names its reply's type declares as that
- * type's schema: then `reply` is a `Reply`.
+ * The JSON schema of a reply as an agent gives it, without `$schema`, which not every agent's
+ * reader of schemas knows. A `schema` no JSON schema can hold, such as one with a predicate or a
+ * morph, is refused naming the task: its agent could not be told the rule.
  */
-function meetsSchema<Reply>(schema: ReplySchema<Reply>, reply: unknown): reply is Reply {
-  const json: JsonSchema = schema;
-  return schemaProblem(json, reply) === undefined;
-}
-
-/** Why `reply` does not meet `schema`, or `undefined` when it does. */
-function schemaProblem(
-  schema: Readonly<Record<string, unknown>>,
-  reply: unknown,
-): string | undefined {
-  let validate = validators.get(schema);
-  if (validate === undefined) {
-    validate = ajv.compile(schema);
-    validators.set(schema, validate);
+function replySchemaOf(id: string, schema: ReplySchema): JsonSchema {
+  try {
+    return { ...schema.toJsonSchema({ dialect: null }) };
+  } catch (cause) {
+    throw new Error(`the reply schema of the task ${id} has no JSON schema`, { cause });
   }
-  return validate(reply)
-    ? undefined
-    : `the reply does not meet its schema: ${ajv.errorsText(validate.errors)}`;
 }
 
 /**
@@ -215,15 +201,23 @@ function schemaProblem(
  * round and again on each resume. The judge runs after the reply arrives, once per resume, and
  * may call the SDK.
  */
-export function agentTask<State extends PuniState, Update, Reply = unknown>(
+export function agentTask<
+  State extends PuniState,
+  Update,
+  Schema extends ReplySchema = ReplySchema,
+>(
   id: string,
   spec: AgentTaskPerforming & {
     readonly step?: TaskStep | undefined;
     readonly instructions: string;
     readonly input: (state: State) => unknown;
     readonly reply: {
-      readonly schema: ReplySchema<Reply>;
-      readonly judge: (reply: Reply, state: State, env: Env) => Promise<ReplyVerdict<Update>>;
+      readonly schema: Schema;
+      readonly judge: (
+        reply: Schema['infer'],
+        state: State,
+        env: Env,
+      ) => Promise<ReplyVerdict<Update>>;
     };
     readonly then:
       | string
@@ -236,7 +230,7 @@ export function agentTask<State extends PuniState, Update, Reply = unknown>(
   const performer = spec.performer ?? 'agent';
   const pin: TaskPin | undefined = performer === 'person' ? 'handOut' : spec.pin;
   const step = spec.step === undefined ? {} : { step: spec.step };
-  const schema = spec.reply.schema as JsonSchema;
+  const schema = replySchemaOf(id, spec.reply.schema);
   const again = (turn: TaskTurn) =>
     new Command({ goto: id, update: { puniTurns: { [id]: turn } } });
   const blocked = (impediment: Impediment): never => {
@@ -346,10 +340,11 @@ export function agentTask<State extends PuniState, Update, Reply = unknown>(
           ...(turn.handOutNow === true ? { handOutNow: true } : {}),
         });
       }
-      if (!meetsSchema(spec.reply.schema, reply)) {
-        return refuse(schemaProblem(schema, reply) ?? 'the reply does not meet its schema');
+      const read: unknown = spec.reply.schema(reply);
+      if (read instanceof arktype.errors) {
+        return refuse(`the reply does not meet its schema: ${read.summary}`);
       }
-      const verdict = await spec.reply.judge(reply, state, envOf(config));
+      const verdict = await spec.reply.judge(read, state, envOf(config));
       if (verdict.kind === 'refused') return refuse(verdict.reason);
       if (verdict.kind === 'again') {
         return again({

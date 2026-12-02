@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { rejects } from 'node:assert/strict';
+import { doesNotThrow, rejects, throws } from 'node:assert/strict';
 import {
   Annotation,
   Command,
@@ -9,6 +9,7 @@ import {
   START,
   StateGraph,
 } from '@langchain/langgraph';
+import { type } from 'arktype';
 import { testEnv } from '@puni-monorepo/shared-testing';
 import {
   agentTask,
@@ -48,11 +49,7 @@ function open(judge: (reply: unknown, state: Shape) => ReplyVerdict<Update>) {
         instructions: 'Say whether it passed.',
         input: (state) => ({ made: state.log }),
         reply: {
-          schema: {
-            type: 'object',
-            properties: { passed: { type: 'boolean' } },
-            required: ['passed'],
-          },
+          schema: type({ passed: 'boolean' }),
           judge: (reply, state) => {
             judged.push(reply);
             return Promise.resolve(judge(reply, state));
@@ -90,6 +87,51 @@ const passOrFail = (reply: unknown): ReplyVerdict<Update> =>
     : { kind: 'refused', reason: 'it must pass' };
 
 describe('puni tasks on LangGraph', () => {
+  test('a reply schema no JSON schema can hold is refused naming its task', () => {
+    const asking = (schema: type.Any) => () =>
+      agentTask<Shape, Update>('review', {
+        instructions: 'Say whether it passed.',
+        input: () => null,
+        reply: { schema, judge: () => Promise.resolve({ kind: 'accepted', update: {} }) },
+        then: END,
+      });
+    const refusal = /^Error: the reply schema of the task review has no JSON schema$/u;
+
+    throws(asking(type({ passed: 'string.numeric.parse' })), refusal);
+    throws(asking(type('string').narrow((text) => text !== '')), refusal);
+    doesNotThrow(asking(type({ passed: 'boolean' })));
+  });
+
+  test('the judge is given the reply as its schema reads it', async () => {
+    const judged: unknown[] = [];
+    const schema = type({ passed: 'boolean', note: "string = 'none'" });
+    const graph = new StateGraph(State)
+      .addNode(
+        ...agentTask<Shape, Update, typeof schema>('review', {
+          performer: 'person',
+          instructions: 'Say whether it passed.',
+          input: () => null,
+          reply: {
+            schema,
+            judge: (reply) => {
+              judged.push(reply);
+              return Promise.resolve({ kind: 'accepted', update: { verdict: reply.note } });
+            },
+          },
+          then: END,
+        }),
+      )
+      .addEdge(START, 'review')
+      .compile({ checkpointer: new MemorySaver() });
+    const config = { configurable: { thread_id: 'run-1', [envKey]: testEnv('/w') } };
+    await graph.invoke({}, config);
+
+    const done = await graph.invoke(new Command({ resume: { passed: true } }), config);
+
+    expect(judged).toEqual([{ passed: true, note: 'none' }]);
+    expect(done.verdict).toBe('none');
+  });
+
   test('a run task reads the step env; a handed-out task pauses the run with its ticket', async () => {
     const { graph, config, ticket } = open(passOrFail);
 
@@ -119,7 +161,7 @@ describe('puni tasks on LangGraph', () => {
     const refused = await ticket();
 
     expect(shapeless?.refusal).toContain(
-      'the reply does not meet its schema: data/passed must be boolean',
+      'the reply does not meet its schema: passed must be boolean',
     );
     expect(refused?.refusal).toBe('it must pass');
     expect(judged).toEqual([{ passed: false }]);

@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { type } from 'arktype';
 import { parse } from '@optique/core';
 import {
   closeAfterEach,
@@ -65,11 +66,7 @@ const greet: GraphWorkflow<Greeter> = {
           instructions: 'Say whether the greeting is kind.',
           input: (state) => ({ greeting: state.greeting }),
           reply: {
-            schema: {
-              type: 'object',
-              properties: { kind: { type: 'boolean' } },
-              required: ['kind'],
-            },
+            schema: type({ kind: 'boolean' }),
             judge: (reply) =>
               Promise.resolve({
                 kind: 'accepted',
@@ -357,7 +354,7 @@ describe('puni workflow', () => {
       status: 'needs_agent',
       refused: {
         task: 'review',
-        reason: "the reply does not meet its schema: data must have required property 'kind'",
+        reason: 'the reply does not meet its schema: kind must be boolean (was missing)',
       },
     });
     const done = await leaf('workflow submit', {
