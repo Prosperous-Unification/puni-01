@@ -52,7 +52,8 @@ Each field of a profile is one axis. Every field except `agent` and `model` has 
   - Codex allows `edit` and `execute` together or neither.
 
   An ACP agent's `mode` decides which tools it asks puni about, so pick one that asks before
-  every tool the profile forbids; a forbidden tool used unasked fails its round.
+  every tool the profile forbids; a forbidden tool used unasked fails its round, and so does a
+  turn still going two minutes after puni denied a tool.
   [`createAcpAgent`](../../libs/puni/shared/adapters/src/acp-agent.repository.ts#createAcpAgent)
   says what each ACP agent needs.
 

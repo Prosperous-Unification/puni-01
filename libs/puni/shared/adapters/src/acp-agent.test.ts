@@ -205,6 +205,22 @@ describe('the ACP agent client', () => {
     });
   });
 
+  test('an agent still working after a denial has its turn cancelled, failing the round', async () => {
+    const fake = fakeAgent('wanderOnDenial');
+    const profile = profileOf(fake.spec);
+    const tools = { ...profile.permissions.tools, edit: 'forbidden' } as const;
+    const { round } = roundOf({ ...profile, permissions: { ...profile.permissions, tools } });
+
+    const outcome = await createAcpAgent('fake', { denialGraceMs: 500 }).performRound(round, go());
+
+    expect(outcome).toEqual({
+      kind: 'failed',
+      reason:
+        'acp fake was still working 0.5 s after puni denied edit: Writing to tea.txt, which its profile forbids, so puni cancelled its turn',
+    });
+    expect(fake.calls()).toContainEqual({ cancel: true });
+  });
+
   test('text with no JSON is unreadable, the text kept', async () => {
     const fake = fakeAgent('text');
     const { round } = roundOf(profileOf(fake.spec));
