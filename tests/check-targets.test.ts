@@ -217,10 +217,17 @@ function readStepScript(job: string, name: string): string {
 }
 
 /**
- * Runs the time-budget step of a gate part `elapsed` seconds after its clock started, with `date`
+ * Runs the time-budget step of the gate part `part` `elapsed` seconds after its clock started, with `date`
  * a stub, through `sh` as GitHub runs a step.
  */
-function runTimeBudget(elapsed: number) {
+function runTimeBudget(part: string, elapsed: number) {
+  const parts = field(workflow, 'jobs', 'part', 'strategy', 'matrix', 'include');
+  if (!Array.isArray(parts)) throw new Error('the CI job part has no matrix');
+  const budget = field(
+    parts.find((entry: unknown) => field(entry, 'part') === part),
+    'budget',
+  );
+  if (typeof budget !== 'number') throw new Error(`the gate part ${part} has no budget`);
   const bin = scratchDirectories.createDirectory('puni-time-budget-');
   writeFileSync(join(bin, 'date'), `#!/bin/sh\necho ${String(1000 + elapsed)}\n`, { mode: 0o755 });
   const child = Bun.spawnSync(['sh', '-e', '-c', readStepScript('part', 'time budget')], {
@@ -228,7 +235,8 @@ function runTimeBudget(elapsed: number) {
       PATH: `${bin}:/usr/bin:/bin`,
       GATE_STARTED: '1000',
       GATE_MINUTES: String(field(workflow, 'jobs', 'part', 'env', 'GATE_MINUTES')),
-      GATE_PART: 'lint',
+      GATE_BUDGET: String(budget),
+      GATE_PART: part,
     },
     stdout: 'pipe',
     stderr: 'pipe',
@@ -250,19 +258,25 @@ describe('the CI workflow', () => {
     ]);
   });
 
-  test('a gate part within 60% of its cap passes; one past it fails, naming the part', () => {
+  test('a gate part within its budget passes; one past it fails, naming the part', () => {
     expect(field(workflow, 'jobs', 'part', 'env', 'GATE_MINUTES')).toBe(2);
-    expect(runTimeBudget(72)).toEqual({
-      exitCode: 0,
-      stdout: 'gate part lint took 72 s of its 72 s budget\n',
-      stderr: '',
-    });
-    expect(runTimeBudget(73)).toEqual({
-      exitCode: 1,
-      stdout: '',
-      stderr:
-        'error: gate part lint took 73 s, over its budget of 72 s, 60% of its 2-minute cap; make the part faster or split it\n',
-    });
+    expect(field(workflow, 'jobs', 'part', 'env', 'GATE_BUDGET')).toBe('${{ matrix.budget }}');
+    for (const [part, budget] of [
+      ['checks', 72],
+      ['lint', 90],
+      ['test', 72],
+    ] as const) {
+      expect(runTimeBudget(part, budget)).toEqual({
+        exitCode: 0,
+        stdout: `gate part ${part} took ${String(budget)} s of its ${String(budget)} s budget\n`,
+        stderr: '',
+      });
+      expect(runTimeBudget(part, budget + 1)).toEqual({
+        exitCode: 1,
+        stdout: '',
+        stderr: `error: gate part ${part} took ${String(budget + 1)} s, over its budget of ${String(budget)} s, under its 2-minute cap; make the part faster or split it\n`,
+      });
+    }
   });
 
   test('the gate job, the check main requires, waits for every part and fails unless all passed', () => {
