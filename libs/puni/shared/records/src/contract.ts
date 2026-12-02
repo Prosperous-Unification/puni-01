@@ -96,8 +96,13 @@ export interface RecordAddLeaf<Kind extends string> extends RecordShape {
   readonly summarises: string;
 }
 
-/** A `<group> add` call's input: the options of its request, without the `kind` a parser adds. */
-export type RecordAddInput = Omit<RecordAddRequest<string>, 'kind'>;
+/**
+ * A `<group> add` call's input: the options of its request, without the `kind` a parser adds, or
+ * the `body` itself in place of a body file.
+ */
+export type RecordAddInput = Omit<RecordAddRequest<string>, 'kind'> & {
+  readonly body?: string | undefined;
+};
 
 /** What a `<group> add` call answers: the filed record's path relative to the records checkout. */
 export interface RecordFiled {
@@ -136,10 +141,10 @@ export type RecordFilingOutcome =
 /** The capability "file a record". */
 export interface RecordFiling {
   /**
-   * Files a record of `shape` that `request` describes in the records repository found from
+   * Files a record of `shape` that `input` describes in the records repository found from
    * `cwd`.
    */
-  file(cwd: string, shape: RecordShape, request: RecordAddRequest<string>): RecordFilingOutcome;
+  file(cwd: string, shape: RecordShape, input: RecordAddInput): RecordFilingOutcome;
   /**
    * The {@link RecordAddService} of `leaf`, named `leaf.request`, its command path: it files the
    * record its input describes from the call's workspace root, where a relative body file is read

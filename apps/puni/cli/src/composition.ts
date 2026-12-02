@@ -38,7 +38,7 @@ import {
   type Services,
   serviceModule,
 } from '@puni-monorepo/shared-service';
-import { assessment, findings, initRepo } from '@puni-monorepo/workflow-builtins';
+import { assessment, findings, initRepo, plan, stressTest } from '@puni-monorepo/workflow-builtins';
 import {
   type AgentAdapterEntry,
   catalogGraphWorkflow,
@@ -260,6 +260,8 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
       catalogGraphWorkflow(graphEngine, initRepo, puni),
       catalogGraphWorkflow(graphEngine, findings, puni),
       catalogGraphWorkflow(graphEngine, assessment, puni),
+      catalogGraphWorkflow(graphEngine, plan, puni),
+      catalogGraphWorkflow(graphEngine, stressTest, puni),
     ];
     catalog = {
       list: (env) =>

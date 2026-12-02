@@ -28,7 +28,13 @@ beforeEach(() => {
 test('installs the bundled skills for both project discovery directories', async () => {
   const installed = await puni.run(['burokrat', 'skills', 'install'], root);
   expect([installed.code, installed.stderr]).toEqual([0, '']);
-  for (const skill of ['puni-findings', 'puni-assessment', 'puni-plan', 'puni-workflow']) {
+  for (const skill of [
+    'puni-findings',
+    'puni-assessment',
+    'puni-init-repo',
+    'puni-plan',
+    'puni-workflow',
+  ]) {
     const portablePath = `.agents/skills/${skill}/SKILL.md`;
     const claudePath = `.claude/skills/${skill}/SKILL.md`;
     const text = readFileSync(join(root, portablePath), 'utf8');
@@ -74,20 +80,45 @@ test('every puni command an installed skill names is a leaf of the command tree,
       if (words !== undefined) named.push(words);
     }
   }
-  expect(named).toContain('puni navigator plan add');
+  expect(named).toContain('puni workflow run');
   expect(
     named.filter((words) => !leaves.some((leaf) => `${words} `.startsWith(`${leaf} `))),
+  ).toEqual([]);
+});
+
+test('every workflow puni ships is started by a skill of at most 300 words that leaves driving it to puni-workflow', async () => {
+  await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
+  const listed = await puni.run(['workflow', 'list', '--json'], root);
+  const workflows = [...listed.stdout.matchAll(/"name":\s*"([a-z-]+)","description"/gu)].map(
+    ([, name]) => name ?? '',
+  );
+  expect(workflows).toContain('init-repo');
+  const wrappers = readdirSync(join(root, '.claude/skills'))
+    .filter((skill) => skill !== 'puni-workflow')
+    .map((skill) => ({
+      skill,
+      text: readFileSync(join(root, '.claude/skills', skill, 'SKILL.md'), 'utf8'),
+    }));
+  for (const { skill, text } of wrappers) {
+    expect([skill, text.includes('activate the installed `puni-workflow` skill')]).toEqual([
+      skill,
+      true,
+    ]);
+    expect([skill, text.split(/\s+/u).length <= 300]).toEqual([skill, true]);
+  }
+  expect(
+    workflows.filter((name) => !wrappers.some(({ text }) => text.includes(`\`${name}\``))),
   ).toEqual([]);
 });
 
 test('no installed skill holds a step prompt a workflow carries: each paragraph has one home', async () => {
   await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
   const checkout = new URL('../../../../', import.meta.url).pathname;
-  const steps = readFileSync(
-    join(checkout, 'libs/puni/workflow/builtins/src/findings-review.md'),
-    'utf8',
-  );
-  const paragraphs = steps
+  const paragraphs = ['findings-review', 'plan-inspect', 'plan-draft', 'stress-test']
+    .map((step) =>
+      readFileSync(join(checkout, `libs/puni/workflow/builtins/src/${step}.md`), 'utf8'),
+    )
+    .join('\n\n')
     .split(/\n{2,}/u)
     .map((paragraph) => paragraph.replace(/\s+/gu, ' ').trim())
     .filter((paragraph) => paragraph.length > 80);

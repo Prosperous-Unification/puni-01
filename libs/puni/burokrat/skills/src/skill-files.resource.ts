@@ -2,6 +2,7 @@ import { join, posix } from 'node:path';
 import type { FileSystem } from '@puni-monorepo/shared-ports';
 import assessment from './bundled/puni-assessment/SKILL.md' with { type: 'text' };
 import findings from './bundled/puni-findings/SKILL.md' with { type: 'text' };
+import initRepo from './bundled/puni-init-repo/SKILL.md' with { type: 'text' };
 import plan from './bundled/puni-plan/SKILL.md' with { type: 'text' };
 import workflow from './bundled/puni-workflow/SKILL.md' with { type: 'text' };
 import type { SkillFiles, SkillsInstallOutcome, SkillsInstallRequest } from './contract';
@@ -9,6 +10,7 @@ import type { SkillFiles, SkillsInstallOutcome, SkillsInstallRequest } from './c
 const bundledSkills = [
   { name: 'puni-findings', text: findings },
   { name: 'puni-assessment', text: assessment },
+  { name: 'puni-init-repo', text: initRepo },
   { name: 'puni-plan', text: plan },
   { name: 'puni-workflow', text: workflow },
 ] as const;
