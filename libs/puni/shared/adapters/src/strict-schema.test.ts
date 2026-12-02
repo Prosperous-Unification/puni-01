@@ -5,7 +5,7 @@ const tea = {
   type: 'object',
   properties: {
     name: { type: 'string' },
-    note: { type: 'string', nullable: true },
+    note: { type: 'string' },
     origin: { type: 'string', enum: ['china', 'japan'] },
     steeps: {
       type: 'array',

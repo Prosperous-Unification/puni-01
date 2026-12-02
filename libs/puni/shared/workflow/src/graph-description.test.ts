@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { type } from 'arktype';
 import type { DescribedRoute } from './contract';
 import { describeGraphWorkflow, type GraphWorkflow, readGraphWorkflow } from './graph-description';
 import { agentTask, puniChannels, type ReplyVerdict, runTask } from './graph-tasks';
@@ -23,7 +24,7 @@ const ask = (id: string, then: string, code?: string, instructions = 'Test it.')
     ...(code === undefined ? {} : { step: { code, title: code } }),
     instructions,
     input: () => null,
-    reply: { schema: { type: 'object' }, judge: accept },
+    reply: { schema: type('object'), judge: accept },
     then,
   });
 

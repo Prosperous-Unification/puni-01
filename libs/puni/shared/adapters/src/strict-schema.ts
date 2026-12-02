@@ -19,7 +19,6 @@ const unstrictKeywords = [
 
 /** Keywords {@link strictNode} rebuilds rather than copies. */
 const rebuilt = new Set([
-  'nullable',
   'required',
   'properties',
   'additionalProperties',
@@ -132,14 +131,13 @@ function strictNode(node: unknown, path: string): Schema | string {
     if (typeof definitions === 'string') return definitions;
     derived[keyword] = definitions;
   }
-  return node['nullable'] === true ? nullable(derived) : derived;
+  return derived;
 }
 
 /**
  * The strict form of a reply schema, as OpenAI's strict structured output holds a reply to: every
  * object closed (`additionalProperties: false`) and requiring every property, a property the
- * schema leaves optional admitting `null` instead, `oneOf` as `anyOf`, and ajv's `nullable` as a
- * `null` type. A schema whose root is not an object, or that uses what a strict schema cannot
+ * schema leaves optional admitting `null` instead, and `oneOf` as `anyOf`. A schema whose root is not an object, or that uses what a strict schema cannot
  * hold (an object open to other properties, which an object is unless it says
  * `additionalProperties: false`; `allOf`, `not`, conditionals, tuples), has no strict form, and
  * the answer says why: closing it would forbid what the task's own schema allows.

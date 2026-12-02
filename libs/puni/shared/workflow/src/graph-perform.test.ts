@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { type } from 'arktype';
 import {
   hostRunStores,
   manualTimers,
@@ -103,6 +104,8 @@ const replied = (text: string): RoundOutcome => ({
   receipt: { model: 'm-1', login: { billing: 'subscription', method: 'claude.ai' } },
 });
 
+const replySchema = type({ text: 'string' });
+
 /** A workflow of one agent task, `write`, beside a run task, `side`, judged by `judge`. */
 function writing(
   performing: AgentTaskPerforming,
@@ -115,16 +118,12 @@ function writing(
     build: () =>
       new StateGraph(State)
         .addNode(
-          ...agentTask<Shape, Update, Reply>('write', {
+          ...agentTask<Shape, Update, typeof replySchema>('write', {
             ...performing,
             instructions: 'Write a text.',
             input: () => ({ topic: 'tea' }),
             reply: {
-              schema: {
-                type: 'object',
-                properties: { text: { type: 'string' } },
-                required: ['text'],
-              },
+              schema: replySchema,
               judge: (reply) => Promise.resolve(judge(reply)),
             },
             then: END,
