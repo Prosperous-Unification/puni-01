@@ -160,6 +160,7 @@ export async function runAdapter(
         ...round,
         profile,
         workspace: {
+          kind: context.workspace.kind,
           directory: context.workspace.directory,
           environment: { ...context.workspace.environment, PUNI_PUSH: profile.permissions.push },
         },

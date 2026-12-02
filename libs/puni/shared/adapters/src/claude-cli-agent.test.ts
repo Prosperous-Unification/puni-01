@@ -90,7 +90,7 @@ function roundOf(
     instructions: 'Write a text.',
     input: { topic: 'tea' },
     replySchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
-    workspace: { directory: tmpdir(), environment: { PUNI_PUSH: 'forbidden' } },
+    workspace: { kind: 'workspace', directory: tmpdir(), environment: { PUNI_PUSH: 'forbidden' } },
     ambient,
     credential: () => Promise.resolve('sk-test'),
     reportProgress: (progress) => remembered.progress.push(progress),

@@ -76,7 +76,7 @@ function roundOf(profile: AgentProfile<AcpSpec>, overrides: Partial<AgentRound<A
     instructions: 'Name a green tea.',
     input: { colour: 'green' },
     replySchema: { type: 'object', properties: { tea: { type: 'string' } }, required: ['tea'] },
-    workspace: { directory: tmpdir(), environment: { PUNI_PUSH: 'forbidden' } },
+    workspace: { kind: 'workspace', directory: tmpdir(), environment: { PUNI_PUSH: 'forbidden' } },
     ambient: { PATH: process.env['PATH'] ?? '', HOME: tmpdir(), SECRET_LEAK: 'x' },
     credential: () => Promise.resolve('sk-test'),
     reportProgress: (progress) => remembered.progress.push(progress),

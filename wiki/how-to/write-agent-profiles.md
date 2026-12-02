@@ -58,7 +58,8 @@ Each field of a profile is one axis. Every field except `agent` and `model` has 
   says what each ACP agent needs.
 
   Pushes and pull requests are observed, not prevented: a forbidden one fails its round. Codex's
-  sandbox keeps `.git` read-only, so a Codex round cannot commit or push.
+  sandbox keeps git's data read-only, so puni commits what a Codex round changed in a worktree;
+  a Codex round cannot push.
 
 - **`limits`.** `refusals` is how many refused rounds in a row are allowed before the task is
   handed out (3 by default). `roundTimeoutMs` caps a round (30 minutes by default).

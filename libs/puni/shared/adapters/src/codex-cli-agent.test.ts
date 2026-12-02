@@ -19,7 +19,8 @@ afterEach(() => {
 
 /**
  * A stand-in `codex`: `login status` says what `login` gave it; `exec` writes its arguments, the
- * schema file it was given and its credential variables beside it, then streams a thread, a
+ * schema file it was given and its credential variables beside it, writes `tea.txt` in its
+ * working directory when `write` gave it one, then streams a thread, a
  * message and its usage, or the failure `fail` gave it.
  */
 function fakeCodex() {
@@ -36,6 +37,7 @@ env | grep -E '^(CODEX|OPENAI|PUNI_PUSH)' | sort > '${root}/env'
 echo '{"type":"thread.started","thread_id":"0190aaaa-bbbb-7ccc-8ddd-eeeeffff0000"}'
 echo '{"type":"turn.started"}'
 if [ -f '${root}/fail' ]; then echo "{\\"type\\":\\"turn.failed\\",\\"error\\":{\\"message\\":\\"$(cat '${root}/fail')\\"}}"; exit 1; fi
+if [ -f '${root}/write' ]; then cp '${root}/write' tea.txt; fi
 echo '{"type":"item.completed","item":{"type":"command_execution"}}'
 echo "{\\"type\\":\\"item.completed\\",\\"item\\":{\\"type\\":\\"agent_message\\",\\"text\\":$(cat '${root}/message')}}"
 echo '{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":7}}'
@@ -46,6 +48,9 @@ echo '{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":7}}'
     command,
     say: (text: string) => {
       writeFileSync(join(root, 'message'), JSON.stringify(text));
+    },
+    write: (text: string) => {
+      writeFileSync(join(root, 'write'), text);
     },
     fail: (text: string) => {
       writeFileSync(join(root, 'fail'), text);
@@ -100,7 +105,7 @@ function roundOf(
     instructions: 'Name a tea.',
     input: {},
     replySchema: schema,
-    workspace: { directory: tmpdir(), environment: { PUNI_PUSH: 'allowed' } },
+    workspace: { kind: 'workspace', directory: tmpdir(), environment: { PUNI_PUSH: 'allowed' } },
     ambient: { PATH: process.env['PATH'] ?? '', OPENAI_API_KEY: 'from-the-host' },
     credential: () => Promise.resolve(undefined),
     reportProgress: () => undefined,
@@ -114,7 +119,90 @@ function roundOf(
   return { round, sessions };
 }
 
+/** A git repository with one commit, standing in for a run's worktree. */
+function worktree(): string {
+  const directory = mkdtempSync(join(tmpdir(), 'puni-codex-worktree-'));
+  directories.push(directory);
+  for (const args of [
+    ['init', '--quiet'],
+    ['config', 'user.name', 'Puni Test'],
+    ['config', 'user.email', 'puni@example.test'],
+    ['commit', '--quiet', '--allow-empty', '-m', 'start'],
+  ]) {
+    Bun.spawnSync(['git', '-C', directory, ...args]);
+  }
+  return directory;
+}
+
+const gitOut = (directory: string, ...args: string[]) =>
+  Bun.spawnSync(['git', '-C', directory, ...args])
+    .stdout.toString()
+    .trim();
+
 describe('the Codex CLI agent', () => {
+  test('in a worktree of puni, has what it changed committed by puni, and is told so', async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Sencha"}');
+    codex.write('sencha\n');
+    const directory = worktree();
+    const { round } = roundOf(profileOf(codex.command), {
+      workspace: { kind: 'worktree', directory, environment: { PUNI_PUSH: 'allowed' } },
+    });
+
+    const outcome = await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({ kind: 'replied', reply: { tea: 'Sencha' } });
+    expect(gitOut(directory, 'log', '-1', '--format=%s')).toBe('brew: what codex changed (gpt-x)');
+    expect(gitOut(directory, 'show', 'HEAD:tea.txt')).toBe('sencha');
+    expect(gitOut(directory, 'status', '--porcelain')).toBe('');
+    expect(codex.args().join('\n')).toContain('so do not commit');
+  });
+
+  test("in a worktree whose hooks refuse puni's commit, fails naming why", async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Sencha"}');
+    codex.write('sencha\n');
+    const directory = worktree();
+    const hook = join(directory, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, '#!/bin/sh\necho "the gate refuses tea.txt" >&2\nexit 1\n');
+    chmodSync(hook, 0o755);
+    const { round } = roundOf(profileOf(codex.command), {
+      workspace: { kind: 'worktree', directory, environment: { PUNI_PUSH: 'allowed' } },
+    });
+
+    const outcome = await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({
+      kind: 'failed',
+      reason: 'puni could not commit what codex changed: the gate refuses tea.txt',
+    });
+  });
+
+  test('in the workspace, or unable to edit, commits nothing and is not told to leave it', async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Sencha"}');
+    const directory = worktree();
+    const { round } = roundOf(
+      profileOf(codex.command, { edit: 'forbidden', execute: 'forbidden' }),
+      { workspace: { kind: 'worktree', directory, environment: {} } },
+    );
+
+    await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(gitOut(directory, 'log', '--format=%s')).toBe('start');
+    expect(codex.args().join('\n')).not.toContain('so do not commit');
+
+    codex.write('sencha\n');
+    const { round: inWorkspace } = roundOf(profileOf(codex.command), {
+      workspace: { kind: 'workspace', directory, environment: {} },
+    });
+    await createCodexCliAgent().performRound(inWorkspace, new AbortController().signal);
+
+    expect(gitOut(directory, 'log', '--format=%s')).toBe('start');
+    expect(gitOut(directory, 'status', '--porcelain')).toBe('?? tea.txt');
+    expect(codex.args().join('\n')).not.toContain('so do not commit');
+  });
+
   test('keeps the thread Codex names, holds the reply to a strict schema, and relaxes it back', async () => {
     const codex = fakeCodex();
     codex.say('{"tea":"Gyokuro","note":null}');

@@ -132,7 +132,11 @@ export async function advanceStep(
     choice: record.profileChoice,
     profiles: step.profiles,
     adapters: host.agentAdapters,
-    workspace: { directory: env.workspace.root, environment: sandbox?.environment ?? {} },
+    workspace: {
+      kind: sandbox?.kind ?? 'workspace',
+      directory: env.workspace.root,
+      environment: sandbox?.environment ?? {},
+    },
     ambient: host.ambientEnvironment.variables(),
     host: env.host.id,
     actor: env.actor,

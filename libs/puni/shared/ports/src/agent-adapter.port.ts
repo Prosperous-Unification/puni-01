@@ -1,4 +1,5 @@
 import type { SecretRef } from './secret-store.port';
+import type { SandboxKind } from './run-sandboxes.port';
 
 /** A string that only means one thing: `Brand` keeps one kind of name from standing for another. */
 type Branded<Brand extends string> = string & { readonly [brand in `puni${Brand}`]: true };
@@ -177,8 +178,12 @@ export interface AgentRound<Spec extends AgentSpec = AgentSpec> {
   readonly instructions: string;
   readonly input: unknown;
   readonly replySchema: JsonSchema;
-  /** The run's workspace, the directory every task of the run works in, and its variables. */
+  /**
+   * The run's workspace: the directory every task of the run works in, its variables, and whether
+   * it is a worktree of puni's own or the person's workspace.
+   */
   readonly workspace: {
+    readonly kind: SandboxKind;
     readonly directory: string;
     readonly environment: Readonly<Record<string, string>>;
   };

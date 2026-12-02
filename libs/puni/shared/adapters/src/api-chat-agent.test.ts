@@ -121,7 +121,7 @@ function roundOf(
     instructions: 'Choose a tea.',
     input: { mood: 'calm' },
     replySchema: teaSchema,
-    workspace: { directory: tmpdir(), environment: {} },
+    workspace: { kind: 'workspace', directory: tmpdir(), environment: {} },
     ambient: { OPENAI_API_KEY: 'from-the-host', ANTHROPIC_API_KEY: 'from-the-host' },
     credential: () => Promise.resolve(secretValue),
     reportProgress: (event) => progress.push(event),
