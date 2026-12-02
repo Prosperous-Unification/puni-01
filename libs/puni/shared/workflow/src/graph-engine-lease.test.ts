@@ -29,6 +29,9 @@ type Update = typeof State.Update;
 
 const minute = 60 * 1000;
 
+/** The heartbeat of a step's lease: a third of its two minutes. */
+const beat = (2 * minute) / 3;
+
 /** A workflow of one long task, which ends when the test opens its gate or its signal aborts. */
 function longTask(gate: Promise<void>, started: () => void): GraphWorkflow<object> {
   return {
@@ -111,8 +114,8 @@ describe('the lease of a running step', () => {
     );
     await run.started;
 
-    for (let beat = 0; beat < 9; beat += 1) {
-      run.pass(5 * minute);
+    for (let beats = 0; beats < 9; beats += 1) {
+      run.pass(beat);
       run.timers.beat();
       await settle();
     }
@@ -121,7 +124,7 @@ describe('the lease of a running step', () => {
     expect(await store.records.lease(runId, 'another step', run.now(), run.now() + minute)).toEqual(
       {
         heldBy: expect.any(String) as unknown as string,
-        until: run.now() + 15 * minute,
+        until: run.now() + 2 * minute,
       },
     );
 
@@ -144,9 +147,9 @@ describe('the lease of a running step', () => {
     const [runId = ''] = await store.records.list();
     const before = await store.records.read(runId);
 
-    run.pass(16 * minute);
+    run.pass(3 * minute);
     expect(
-      await store.records.lease(runId, 'another step', run.now(), run.now() + 15 * minute),
+      await store.records.lease(runId, 'another step', run.now(), run.now() + 2 * minute),
     ).toBe(undefined);
     run.timers.beat();
     await settle();
@@ -172,9 +175,9 @@ describe('the lease of a running step', () => {
     const store = await run.store();
     const [runId = ''] = await store.records.list();
     await store.records.release(runId, (await holderOf(store, runId)) ?? '');
-    await store.records.lease(runId, 'another step', run.now(), run.now() + 15 * minute);
+    await store.records.lease(runId, 'another step', run.now(), run.now() + 2 * minute);
 
-    run.pass(5 * minute);
+    run.pass(beat);
     run.timers.beat();
     await settle();
 

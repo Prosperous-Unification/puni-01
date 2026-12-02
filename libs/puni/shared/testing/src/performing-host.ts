@@ -33,6 +33,12 @@ export function memorySlots(): RoundSlots {
       slots.set(holder, until);
       return Promise.resolve(true);
     },
+    renew(login, holder, until) {
+      const slots = held.get(login);
+      if (slots?.has(holder) !== true) return Promise.resolve(false);
+      slots.set(holder, until);
+      return Promise.resolve(true);
+    },
     release(login, holder) {
       held.get(login)?.delete(holder);
       return Promise.resolve();

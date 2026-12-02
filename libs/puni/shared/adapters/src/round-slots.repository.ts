@@ -46,6 +46,12 @@ export function createRoundSlots(): RoundSlots {
         .run(login, holder, until, login, holder, now, limit);
       return Promise.resolve(taken.changes === 1);
     },
+    renew(login, holder, until) {
+      const renewed = open()
+        .query('UPDATE puni_slots SET until = ? WHERE login = ? AND holder = ?')
+        .run(until, login, holder);
+      return Promise.resolve(renewed.changes === 1);
+    },
     release(login, holder) {
       open().query('DELETE FROM puni_slots WHERE login = ? AND holder = ?').run(login, holder);
       return Promise.resolve();
