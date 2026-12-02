@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import type { ProfileName } from '@puni-monorepo/shared-ports';
 import type { Env } from '@puni-monorepo/shared-service';
 import {
   hostRunStores,
@@ -328,6 +329,33 @@ describe('the LangGraph engine', () => {
   });
 });
 
+describe('a run kept before its graph started', () => {
+  test('starts from its inputs at the next step', async () => {
+    const { engine, env, sdk } = open();
+    await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
+    const runStores = hostRunStores();
+    const started = await runStores.open({
+      kind: 'sqlite',
+      path: join(env.workspace.root, 'run.sqlite'),
+    });
+    const [runId = ''] = await started.records.list();
+    const kept = await started.records.read(runId);
+    await started.close();
+    const bare = await runStores.open({
+      kind: 'sqlite',
+      path: join(env.workspace.root, 'bare.sqlite'),
+    });
+    await bare.records.create(runId, { ...(kept?.record as object), attempts: {}, paused: [] });
+    await bare.close();
+    sdk.calls.length = 0;
+
+    const answer = await engine.next(shipping, sdk, env, 'bare.sqlite');
+
+    expect(answer).toMatchObject({ status: 'needs_agent' });
+    expect(sdk.calls).toEqual(['init x by ada', 'check by ada']);
+  });
+});
+
 describe('the LangGraph engine refuses', () => {
   test('a second run in one store, and a step of another workflow', async () => {
     const { engine, env, sdk } = open();
@@ -374,6 +402,32 @@ describe('the LangGraph engine refuses', () => {
       engine.start(shipping, sdk, { inputs: {}, env, state: 'new.sqlite' }),
       refusal(/needs the input name/u),
     );
+  });
+
+  test('a run whose host profiles file cannot be used, keeping nothing in its store', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'puni-graph-engine-'));
+    directories.push(root);
+    const engine = createGraphWorkflowEngine({
+      runStores: hostRunStores(),
+      clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
+      timers: manualTimers().timers,
+      ...performingHost({ configuration: { profiles: { profiles: {}, hints: { deep: 'gone' } } } }),
+    });
+    const env = testEnv(root);
+    const start = {
+      inputs: { name: 'x' },
+      env,
+      state: 'run.sqlite',
+      profileChoice: { profile: 'brewer' as ProfileName, byHint: {} },
+    };
+
+    await rejects(engine.start(shipping, fakeSdk(), start), refusal(/hint deep maps to gone/u));
+    const store = await hostRunStores().open({
+      kind: 'sqlite',
+      path: join(root, 'run.sqlite'),
+    });
+    expect(await store.records.list()).toEqual([]);
+    await store.close();
   });
 
   test('a step while another holds the run', async () => {

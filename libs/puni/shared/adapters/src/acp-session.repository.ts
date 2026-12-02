@@ -22,6 +22,7 @@ import {
   isRecord,
   roundPrompt,
 } from './agent-processes.repository';
+import { choiceSetters, type SessionChoices, sessionChoicesOf } from './acp-choices.repository';
 import { permissionAnswer, ToolGuard } from './acp-tool-guard.repository';
 
 /**
@@ -113,7 +114,8 @@ async function stopGroup(pid: number, exited: Promise<number>): Promise<void> {
  * terminal, file system or terminal login, so the agent works with its own tools; authenticates
  * with an API key only when the profile's credential is a secret; resumes or loads the round's
  * session when the agent can, and opens a new one carrying the whole task when it cannot; sets
- * model, effort and mode through the session's config options found by category; prompts once,
+ * model, effort and mode through the session's config options found by category, or else through
+ * `session/set_model` and `session/set_mode` (see {@link SessionChoices}); prompts once,
  * streaming the agent's text as progress and answering its permission requests by the profile's
  * tool permissions; fails the round, cancelling its turn, when the agent completes a forbidden
  * tool puni did not allow (see {@link ToolGuard}), and names the denial when the agent ends its
@@ -239,7 +241,12 @@ export async function performAcpRound(
     };
   };
 
-  /** The session's option of `category` is set to `value`, from `options` as they stand. */
+  let choices: SessionChoices = new Map();
+
+  /**
+   * The session's option of `category` is set to `value`, from `options` as they stand, or else
+   * through the session's {@link SessionChoices} of that category.
+   */
   const choose = async (
     ctx: ClientContext,
     options: readonly SessionConfigOption[],
@@ -247,6 +254,18 @@ export async function performAcpRound(
     value: string,
   ): Promise<readonly SessionConfigOption[]> => {
     const option = options.find((candidate) => candidate.category === category);
+    const offered = choices.get(category);
+    const setter = choiceSetters.get(category);
+    if (option === undefined && offered !== undefined && setter !== undefined) {
+      if (!offered.includes(value)) {
+        throw new RoundEnded({
+          kind: 'failed',
+          reason: `${name} has no ${category} ${value}; it offers ${offered.join(', ')}`,
+        });
+      }
+      await ctx.request(setter.method, { sessionId: turn.sessionId, [setter.key]: value });
+      return options;
+    }
     if (option === undefined) {
       throw new RoundEnded({
         kind: 'failed',
@@ -278,6 +297,7 @@ export async function performAcpRound(
       try {
         if (isRecord(capabilities?.sessionCapabilities?.resume)) {
           const resumed = await ctx.request(methods.agent.session.resume, { sessionId, cwd });
+          choices = sessionChoicesOf(resumed);
           return { sessionId, options: resumed.configOptions ?? [], fresh: false };
         }
         if (capabilities?.loadSession === true) {
@@ -286,6 +306,7 @@ export async function performAcpRound(
             cwd,
             mcpServers: [],
           });
+          choices = sessionChoicesOf(loaded);
           return { sessionId, options: loaded.configOptions ?? [], fresh: false };
         }
       } catch (cause) {
@@ -297,6 +318,7 @@ export async function performAcpRound(
       throw new RoundEnded({ kind: 'failed', reason: `${name} named no session` });
     }
     await round.rememberSession(opened.sessionId);
+    choices = sessionChoicesOf(opened);
     return { sessionId: opened.sessionId, options: opened.configOptions ?? [], fresh: true };
   };
 

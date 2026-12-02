@@ -68,7 +68,7 @@ export function readProfilesFile(value: unknown): Readable<ProfilesFile> {
     return { problem: 'its hints are not an object of profile names by hint' };
   for (const [hint, name] of Object.entries(hints)) {
     if (!Object.hasOwn(profiles, name)) {
-      return { problem: `its hint ${hint} maps to ${name}, which it names no profile` };
+      return { problem: `its hint ${hint} maps to ${name}, which is not one of its profiles` };
     }
   }
   const logins = value['logins'] ?? {};

@@ -436,7 +436,9 @@ export interface RoundReport {
 
 /**
  * Runs workflows on LangGraph over the SDK they call: each call names the run by its store, `state`, a SQLite file relative to the env's
- * workspace root, which keeps one run.
+ * workspace root, which keeps one run. `start` refuses a run it cannot perform, such as one whose
+ * host profiles file cannot be used, before the store keeps it; `next` starts a kept run's graph
+ * from its inputs when the start stopped before its first checkpoint.
  */
 export interface GraphWorkflowEngine {
   start<Sdk>(workflow: GraphWorkflow<Sdk>, sdk: Sdk, start: WorkflowStart): Promise<WorkflowAnswer>;

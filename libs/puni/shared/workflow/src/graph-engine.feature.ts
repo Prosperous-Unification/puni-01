@@ -228,6 +228,7 @@ export function createGraphWorkflowEngine({
           env,
           options,
         );
+        await profilesFor(record);
         await store.records.create(record.runId, record);
         return leased(store, record.runId, async (lease) => {
           const graph = compiled(workflow, sdk, store);
@@ -244,7 +245,9 @@ export function createGraphWorkflowEngine({
           const read = await recordOf(store, path, runId, workflow, description.digest);
           const record = choosing(read.record, env, options);
           const graph = compiled(workflow, sdk, store);
-          return (await advance(graph, store, env, record, read.revision, null, lease, options))
+          const standing = await graph.getState(configOf(runId, env));
+          const input = standing.createdAt === undefined ? { puniInputs: record.inputs } : null;
+          return (await advance(graph, store, env, record, read.revision, input, lease, options))
             .answer;
         });
       });

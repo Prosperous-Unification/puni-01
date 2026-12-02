@@ -16,8 +16,9 @@ import {
  * until cancelled), `authNew` and `authPrompt` (no login at session/new or at prompt), `load`
  * (advertises session/load), `unasked` (completes a tool call of each of `argv[4]`'s kinds without
  * asking, as codex-acp's default mode edits), `stopOnDenial` (asks for an edit offering no
- * decline, and ends its turn cancelled when refused, as codex-acp does). Like codex-acp, it does
- * not exit when its input closes.
+ * decline, and ends its turn cancelled when refused, as codex-acp does), `legacy` (offers its
+ * models and modes outside config options, set by session/set_model and session/set_mode, as
+ * Gemini CLI does). Like codex-acp, it does not exit when its input closes.
  */
 const [logPath = '', behaviour = 'reply', kinds = ''] = process.argv.slice(2);
 const log = (entry: unknown) => {
@@ -61,8 +62,40 @@ const connection = agent({ name: 'fake-acp' })
   .onRequest(methods.agent.session.new, ({ params }) => {
     log({ new: params.cwd });
     if (behaviour === 'authNew') throw authRequired();
+    if (behaviour === 'legacy') {
+      return {
+        sessionId: 'fake-session-1',
+        modes: {
+          currentModeId: 'auto',
+          availableModes: [
+            { id: 'auto', name: 'Auto' },
+            { id: 'default', name: 'Ask' },
+          ],
+        },
+        models: {
+          currentModelId: 'default',
+          availableModels: [
+            { modelId: 'default', name: 'Default' },
+            { modelId: 'haiku', name: 'Haiku' },
+          ],
+        },
+      };
+    }
     return { sessionId: 'fake-session-1', configOptions: configOptions() };
   })
+  .onRequest(methods.agent.session.setMode, ({ params }) => {
+    log({ setMode: params.modeId });
+    return {};
+  })
+  .onRequest(
+    'session/set_model',
+    (params: unknown) => params as { modelId?: unknown },
+    ({ params }) => {
+      log({ setModel: params.modelId });
+      return {};
+    },
+  )
+
   .onRequest(methods.agent.session.load, async ({ params, client }) => {
     log({ load: params.sessionId });
     await client.notify(methods.client.session.update, {

@@ -270,6 +270,38 @@ describe('the ACP agent client', () => {
     });
   });
 
+  test('sets model and mode through set_model and set_mode on an agent with no config options', async () => {
+    const fake = fakeAgent('legacy');
+    const { round } = roundOf(profileOf(fake.spec, { source: 'hostLogin' }, { model: 'haiku' }));
+
+    expect(await agent.performRound(round, go())).toMatchObject({ kind: 'replied' });
+    const calls = fake.calls();
+    expect(calls).toContainEqual({ setModel: 'haiku' });
+    expect(calls).toContainEqual({ setMode: 'default' });
+
+    const other = roundOf(profileOf(fake.spec, { source: 'hostLogin' }, { model: 'opus' }));
+    expect(await agent.performRound(other.round, go())).toEqual({
+      kind: 'failed',
+      reason: 'acp fake has no model opus; it offers default, haiku',
+    });
+  });
+
+  test("codex refuses an API key, which codex-acp would keep as the host's Codex login", async () => {
+    const credential = {
+      source: 'secret',
+      ref: { provider: 'env', path: 'KEY' },
+      use: 'apiKey',
+    } as const;
+    const codex = createAcpAgent('codex');
+
+    expect(
+      await codex.observeLogin(profileOf({ strategy: 'acp', agent: 'codex' }, credential), {}),
+    ).toMatchObject({
+      kind: 'blocked',
+      by: { kind: 'login', expected: "the host's own login of acp codex", found: 'apiKey' },
+    });
+  });
+
   test('continues a session the agent can load, its replayed history not taken as the reply', async () => {
     const fake = fakeAgent('load');
     const { round, remembered } = roundOf(profileOf(fake.spec), {
