@@ -4,9 +4,10 @@ import { refuseWorkflow } from './failures';
 
 /**
  * How long one step's lease of its run lasts unless renewed. A running step renews it every
- * third of that, so a step runs as long as its work does while one that died frees its run soon.
+ * third of that, so a step runs as long as its work does while one whose process died frees its
+ * run within two minutes, for the next step to go on from its last checkpoint.
  */
-const leaseMs = 15 * 60 * 1000;
+const leaseMs = 2 * 60 * 1000;
 
 /**
  * How long before its lease ends a step that could not renew it stops: renewal that fails long

@@ -51,12 +51,18 @@ export function breachOf(
 const slotPollMs = 2000;
 
 /**
- * Takes a slot of the host login `profile` performs on, waiting until one is free, and answers
- * what frees it; `undefined` when the step stopped first. A profile on a secret or a cloud
- * identity is bounded by its provider, not by slots.
+ * How long a slot lasts unless renewed. A round renews its slot every third of that while it
+ * runs, so a round runs as long as its agent does while a process that died frees its slot soon.
+ */
+export const slotMs = 60 * 1000;
+
+/**
+ * Takes a slot of the host login `profile` performs on, waiting until one is free, renews it
+ * while the round runs, and answers what frees it; `undefined` when the step stopped first. A
+ * profile on a secret or a cloud identity is bounded by its provider, not by slots.
  */
 export async function takeSlot(
-  context: RoundContext,
+  context: Pick<RoundContext, 'profiles' | 'slots' | 'now'>,
   profile: AgentProfile,
   signal: AbortSignal,
 ): Promise<(() => Promise<void>) | undefined> {
@@ -67,9 +73,18 @@ export async function takeSlot(
   for (;;) {
     if (signal.aborted) return undefined;
     const now = Date.parse(context.now());
-    const until = now + profile.limits.roundTimeoutMs + slotPollMs;
-    if (await context.slots.acquire(login, limit, holder, now, until)) {
-      return () => context.slots.release(login, holder);
+    if (await context.slots.acquire(login, limit, holder, now, now + slotMs)) {
+      const heartbeat = setInterval(() => {
+        // A renewal that fails or finds the slot lapsed lets one more round run at once on the
+        // login; the round goes on, since stopping a working agent costs more than that.
+        void context.slots
+          .renew(login, holder, Date.parse(context.now()) + slotMs)
+          .catch(() => undefined);
+      }, slotMs / 3);
+      return () => {
+        clearInterval(heartbeat);
+        return context.slots.release(login, holder);
+      };
     }
     await new Promise((resolve) => setTimeout(resolve, slotPollMs));
   }
