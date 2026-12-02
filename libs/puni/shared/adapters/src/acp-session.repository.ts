@@ -43,6 +43,13 @@ const authenticationRequired = -32000;
 const cancelGraceMs = 3000;
 
 /**
+ * How long an agent's turn goes on after puni first denies it a tool before puni cancels it: long
+ * enough to reply without the tool, short enough that an agent searching for a way around the
+ * denial stops long before its round's timeout.
+ */
+export const afterDenialMs = 2 * 60 * 1000;
+
+/**
  * The reply in an agent's final `text`: the last fenced `json` block, or else the whole of
  * `last`, the text after its last tool call, when it parses as JSON.
  */
@@ -119,12 +126,14 @@ async function stopGroup(pid: number, exited: Promise<number>): Promise<void> {
  * streaming the agent's text as progress and answering its permission requests by the profile's
  * tool permissions; fails the round, cancelling its turn, when the agent completes a forbidden
  * tool puni did not allow (see {@link ToolGuard}), and names the denial when the agent ends its
- * turn on one; cancels the turn when `signal` aborts; and stops the agent's process group
+ * turn on one, or is still working `denialGraceMs` after the first, when puni cancels the turn;
+ * cancels the turn when `signal` aborts; and stops the agent's process group
  * at the end, since some agents do not exit when their input closes.
  */
 export async function performAcpRound(
   round: AgentRound<AcpSpec>,
   signal: AbortSignal,
+  denialGraceMs: number = afterDenialMs,
 ): Promise<RoundOutcome> {
   if (signal.aborted) return { kind: 'cancelled' };
   const { profile } = round;
@@ -178,8 +187,10 @@ export async function performAcpRound(
   const turn = { sessionId: '', prompting: false, text: '', last: '' };
   const guard = new ToolGuard(profile.permissions.tools);
   let killer: ReturnType<typeof setTimeout> | undefined;
+  let afterDenial: ReturnType<typeof setTimeout> | undefined;
+  let overstayed = false;
   let context: ClientContext | undefined;
-  const onAbort = () => {
+  const cancelTurn = () => {
     if (context === undefined || !turn.prompting) {
       void stopGroup(pid, exited);
       return;
@@ -187,10 +198,11 @@ export async function performAcpRound(
     void context
       .notify(methods.agent.session.cancel, { sessionId: turn.sessionId })
       .catch(() => undefined);
-    killer = setTimeout(() => {
+    killer ??= setTimeout(() => {
       void stopGroup(pid, exited);
     }, cancelGraceMs);
   };
+  const onAbort = cancelTurn;
   signal.addEventListener('abort', onAbort, { once: true });
 
   const app = client({ name: 'puni' })
@@ -198,6 +210,16 @@ export async function performAcpRound(
       const { allowed, response } = permissionAnswer(params, profile.permissions.tools);
       const label = `${params.toolCall.kind ?? 'unknown'}: ${params.toolCall.title ?? ''}`;
       guard.answered(params.toolCall.toolCallId, allowed, label);
+      if (!allowed) {
+        afterDenial ??= setTimeout(() => {
+          overstayed = true;
+          round.reportProgress({
+            kind: 'permission',
+            text: `cancelled: still working ${String(denialGraceMs / 1000)} s after puni denied ${label}`,
+          });
+          cancelTurn();
+        }, denialGraceMs);
+      }
       round.reportProgress({
         kind: 'permission',
         text: `${allowed ? 'allowed' : 'denied'} ${label}`,
@@ -374,8 +396,15 @@ export async function performAcpRound(
       ],
     });
     turn.prompting = false;
+    clearTimeout(afterDenial);
     if (guard.breach !== undefined) return { kind: 'failed', reason: `${name} ${guard.breach}` };
     if (stopped(signal)) return { kind: 'cancelled' };
+    if (overstayed) {
+      return {
+        kind: 'failed',
+        reason: `${name} was still working ${String(denialGraceMs / 1000)} s after puni denied ${guard.denied.join('; ')}, which its profile forbids, so puni cancelled its turn`,
+      };
+    }
     if (response.stopReason === 'cancelled') {
       return {
         kind: 'failed',
@@ -415,6 +444,7 @@ export async function performAcpRound(
   } finally {
     signal.removeEventListener('abort', onAbort);
     clearTimeout(killer);
+    clearTimeout(afterDenial);
     await stopGroup(pid, exited);
   }
 }

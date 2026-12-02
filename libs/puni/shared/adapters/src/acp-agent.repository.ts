@@ -1,7 +1,7 @@
 import type { AgentAdapter, AgentName } from '@puni-monorepo/shared-ports';
 import { hostLoginReplacingAgents } from './acp-choices.repository';
 import { isRecord, shellProblem } from './agent-processes.repository';
-import { type AcpSpec, performAcpRound } from './acp-session.repository';
+import { type AcpSpec, afterDenialMs, performAcpRound } from './acp-session.repository';
 
 /**
  * The {@link AgentAdapter} of the ACP agent named `agent`, one client for every agent that speaks
@@ -9,7 +9,8 @@ import { type AcpSpec, performAcpRound } from './acp-session.repository';
  * dependency of puni. The host registers it once per agent name it accepts, under `acp` and that
  * name. The agent names its session (`reportedId`); model, effort and mode are set through the
  * session's config options; its tools are allowed by the profile's tool permissions, kind by
- * kind; its reply is the last fenced JSON block of its final text.
+ * kind, a turn still working `denialGraceMs` after a denial cancelled; its reply is the last
+ * fenced JSON block of its final text.
  *
  * A host login is observed as `unknown` billing, since no ACP call tells it without starting
  * the agent, and a secret is taken only as an API key, passed to the agent's API key method, except
@@ -26,7 +27,10 @@ import { type AcpSpec, performAcpRound } from './acp-session.repository';
  *   and `session/set_mode`; it keeps the login method it is given, such as an API key, in the host
  *   user's Gemini settings.
  */
-export function createAcpAgent(agent: AgentName): AgentAdapter<AcpSpec> {
+export function createAcpAgent(
+  agent: AgentName,
+  { denialGraceMs = afterDenialMs }: { readonly denialGraceMs?: number } = {},
+): AgentAdapter<AcpSpec> {
   return {
     strategy: 'acp',
     agent,
@@ -110,6 +114,6 @@ export function createAcpAgent(agent: AgentName): AgentAdapter<AcpSpec> {
         },
       });
     },
-    performRound: performAcpRound,
+    performRound: (round, signal) => performAcpRound(round, signal, denialGraceMs),
   };
 }
