@@ -11,6 +11,7 @@ import type {
   RunSandboxes,
   SandboxKind,
   SecretProvider,
+  TaskPin,
   Timers,
   FileSystem,
   RunStores,
@@ -268,8 +269,9 @@ export interface WorkflowRunReport {
 
 /**
  * One task of a workflow as {@link WorkflowDescription} describes it: its id, whether the
- * workflow runs it or hands it out and to whom, the tasks it needs, its step, and, for a
- * handed-out task, the SHA-256 of its instructions and its reply schema.
+ * workflow runs it or hands it out and to whom, the tasks it needs, its step; for a handed-out
+ * task, the SHA-256 of its instructions, its reply schema, its pin and its profile hint; and for a
+ * subgraph, the tasks and routes inside it.
  */
 export interface DescribedTask {
   readonly id: string;
@@ -279,6 +281,15 @@ export interface DescribedTask {
   readonly step?: TaskStep | undefined;
   readonly instructionsSha256?: string | undefined;
   readonly replySchema?: Readonly<Record<string, unknown>> | undefined;
+  readonly pin?: TaskPin | undefined;
+  readonly profileHint?: string | undefined;
+  readonly inside?: DescribedInside | undefined;
+}
+
+/** The tasks of a subgraph, and every way between them. */
+export interface DescribedInside {
+  readonly tasks: readonly DescribedTask[];
+  readonly routes: readonly DescribedRoute[];
 }
 
 /**
@@ -296,8 +307,9 @@ export interface DescribedStep {
 /**
  * A workflow as data, read without running any task: its name, description and inputs, its tasks
  * in an order where each comes after those it needs (ties by id), its steps in the same order,
- * and `digest`, the SHA-256 of all of it but the digest, which changes with any task, need,
- * step, instruction or schema.
+ * its revision, if it has one, and `digest`, the SHA-256 of all of it but the digest, which
+ * changes with any task, need, step, instruction, schema, pin, hint or revision, inside a subgraph
+ * too.
  */
 export interface WorkflowDescription {
   readonly name: string;
@@ -306,6 +318,7 @@ export interface WorkflowDescription {
   readonly tasks: readonly DescribedTask[];
   readonly steps: readonly DescribedStep[];
   readonly routes?: readonly DescribedRoute[] | undefined;
+  readonly revision?: number | undefined;
   readonly digest: string;
 }
 

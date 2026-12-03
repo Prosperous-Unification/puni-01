@@ -9,7 +9,8 @@ import {
   type TaskPin,
 } from './agent-port';
 import { decideRound, executionKeyOf, performRound, roundContextOf } from './agent-rounds';
-import type { TaskPerformer, TaskStep } from './contract';
+import type { DescribedInside, TaskPerformer, TaskStep } from './contract';
+import { describeInside, type WorkflowGraph } from './graph-description';
 
 /**
  * What an agent task carries between its rounds: the reason its last reply was refused, and that
@@ -51,16 +52,22 @@ export interface PuniState {
 /**
  * What a task tells puni about itself, kept as the node's metadata under `puni` so `describe`
  * reads it from the compiled graph: whether the workflow runs it, runs a subgraph, or hands it out, to whom, the
- * WBS step it does, and a handed-out task's instructions and reply schema.
+ * WBS step it does, a handed-out task's instructions, reply schema, pin and profile hint, and what
+ * is inside a subgraph, or why puni cannot read it.
  */
 export type GraphTaskMetadata =
   | { readonly kind: 'run'; readonly step?: TaskStep | undefined }
-  | { readonly kind: 'subgraph'; readonly step?: TaskStep | undefined }
+  | {
+      readonly kind: 'subgraph';
+      readonly step?: TaskStep | undefined;
+      readonly inside: DescribedInside | { readonly problem: string };
+    }
   | {
       readonly kind: 'agent';
       readonly performer: TaskPerformer;
       readonly step?: TaskStep | undefined;
       readonly pin?: TaskPin | undefined;
+      readonly profileHint?: string | undefined;
       readonly instructions: string;
       readonly replySchema: Readonly<Record<string, unknown>>;
     };
@@ -364,6 +371,7 @@ export function agentTask<
           performer,
           ...step,
           ...(pin === undefined ? {} : { pin }),
+          ...(spec.profileHint === undefined ? {} : { profileHint: spec.profileHint }),
           instructions: spec.instructions,
           replySchema: schema,
         },
@@ -374,7 +382,8 @@ export function agentTask<
 }
 
 /**
- * A task that runs a compiled subgraph with a state schema of its own: `input` maps the parent's
+ * A task that runs a subgraph of puni tasks with a state schema of its own, given uncompiled so
+ * what is inside it is part of the workflow's description and digest: `input` maps the parent's
  * state to the subgraph's input, and `output` maps the subgraph's final state to the parent's
  * update. Run inside a node rather than added as one, a subgraph never hands the parent's
  * appending channels back to be appended twice; a pause inside it pauses the parent's run, which
@@ -384,19 +393,26 @@ export function subgraphTask<State extends PuniState, Update, ChildInput, ChildS
   id: string,
   spec: {
     readonly step?: TaskStep | undefined;
-    readonly graph: {
-      invoke(input: ChildInput, config: LangGraphRunnableConfig): Promise<ChildState>;
+    readonly graph: Omit<WorkflowGraph, 'compile'> & {
+      compile(): {
+        invoke(input: ChildInput, config: LangGraphRunnableConfig): Promise<ChildState>;
+      };
     };
     readonly input: (state: State) => ChildInput;
     readonly output: (child: ChildState, state: State) => Update;
   },
 ): GraphTask<State, Update> {
+  const compiled = spec.graph.compile();
   return [
     id,
-    async (state, config) => spec.output(await spec.graph.invoke(spec.input(state), config), state),
+    async (state, config) => spec.output(await compiled.invoke(spec.input(state), config), state),
     {
       metadata: {
-        puni: { kind: 'subgraph', ...(spec.step === undefined ? {} : { step: spec.step }) },
+        puni: {
+          kind: 'subgraph',
+          ...(spec.step === undefined ? {} : { step: spec.step }),
+          inside: describeInside(spec.graph),
+        },
       },
     },
   ];
