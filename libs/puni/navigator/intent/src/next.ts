@@ -11,6 +11,7 @@ export interface IntentNext {
 /** What each node is shown. A draft to revise is shown with the notes it was sent back with. */
 function inputOf({ document, work }: Intent, { traceAt }: IntentSettings): IntentNext['input'] {
   const { intent: draft, reviews, goal, direction, basis, derivedFrom } = document;
+  const replaces = { group: work.group ?? null, plans: document.replaces };
   const notes = reviews.at(-1)?.notes;
   switch (work.next) {
     case 'draft':
@@ -19,12 +20,18 @@ function inputOf({ document, work }: Intent, { traceAt }: IntentSettings): Inten
         direction,
         basis,
         inspection: derivedFrom,
+        replaces,
         traceAt,
         ...(draft === undefined ? {} : { draft }),
         ...(notes === undefined ? {} : { notes }),
       };
     case 'review':
-      return { draft, digest: draft === undefined ? undefined : digestOfDraft(draft), reviews };
+      return {
+        draft,
+        replaces,
+        digest: draft === undefined ? undefined : digestOfDraft(draft),
+        reviews,
+      };
     case 'file':
       return { outcome: document.outcome, record: draft?.record };
   }

@@ -55,12 +55,15 @@ describe('intent, handed out', () => {
         direction: 'Serve green.',
         basis: [{ question: 'Q1', by: 'owner', answer: 'Serve green.' }],
         inspection: { path: inspected },
+        replaces: { group: 'G1', plans: [{ path: planA }] },
       },
     });
     const shown = await reach(host.submit('draft', titled('Serve tea')));
     const { performer, input } = ticketOf(shown);
     expect(performer).toBe('person');
     expect(input['draft']).toStartWith('# Serve tea\n');
+    expect(input['replaces']).toMatchObject({ group: 'G1', plans: [{ path: planA }] });
+    expect(input['draft']).toContain(`- ${planA} of the group G1\n`);
     expect(input['draft']).toContain('- D1 (cannot be undone): Use a kettle.');
     const back = reviewing(shown, 'revise', 'Say that it is green.');
     expect(ticketOf(await reach(host.submit('review', back)))).toMatchObject({
@@ -96,7 +99,7 @@ describe('intent, handed out', () => {
     const held = host.recorded(published.path);
     expect(held).toMatchObject({
       outcome: 'accepted',
-      revision: 1,
+      revision: 2,
       derivedFrom: { path: inspected },
       replaces: [{ path: planA }],
       acceptance: { kind: 'owner' },
@@ -152,6 +155,20 @@ describe('intent, handed out', () => {
     const rejected = publishedOf(await host.submit('review', reviewing(again, 'reject')));
     expect(host.recorded(rejected.path)).toMatchObject({ outcome: 'rejected' });
     expect(host.recorded(rejected.path)).not.toHaveProperty('acceptance');
+  });
+
+  test('what was drafted before the run had a directory of its own is not accepted, and is withheld when abandoned', async () => {
+    const host = open();
+    await host.start(inputs);
+    const named = `It is in ${host.worktree}/README.md.`;
+    const shown = await host.submit('draft', draft({ problem: named }));
+    await host.next(...profiled);
+    const refused = JSON.stringify(await host.submit('review', reviewing(shown, 'accept')));
+    expect(refused).toContain('what the run would file cannot be kept: it names');
+    const given = reviewing(shown, 'abandon', 'Too late.');
+    const { path } = publishedOf(await host.submit('review', given));
+    expect(host.held(path)).toContain('## Problem\n\n- withheld\n');
+    expect(host.held(path)).not.toContain(host.worktree);
   });
 
   test('a record already published is not published twice', async () => {

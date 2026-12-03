@@ -96,7 +96,7 @@ type Shape = typeof IntentState.State;
 type Update = Partial<Shape>;
 
 /** Raised when a route, a judge or `navigator intent advance` changes what a run in flight would do. */
-const revision = 1;
+const revision = 2;
 
 /** How an intent is drafted, reviewed and filed. */
 function draftingOf(puni: IntentSdk): Drafting<Intent, IntentTarget> {
@@ -110,10 +110,10 @@ function draftingOf(puni: IntentSdk): Drafting<Intent, IntentTarget> {
         ? output
         : { kind: 'advanced', drafted: output.intent, next: output.next };
     },
-    text: ({ document }) => renderIntentDraft(kept(document.intent, 'draft')),
-    filed: ({ document }) => ({
-      ...kept(document.intent, 'draft').record,
-      body: renderIntent(document),
+    text: renderIntentDraft,
+    filed: (intent) => ({
+      ...kept(intent.document.intent, 'draft').record,
+      body: renderIntent(intent),
     }),
   };
 }

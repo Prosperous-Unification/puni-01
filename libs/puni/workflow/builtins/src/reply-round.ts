@@ -1,7 +1,7 @@
-import type { Leak } from '@puni-monorepo/shared-points';
+import { type Leak, leakIn } from '@puni-monorepo/shared-points';
 import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
 import type { ReplyVerdict, RoundStamp } from '@puni-monorepo/shared-workflow';
-import type { RunLook, RunRepositories } from './closing';
+import type { RunFiling, RunLook, RunRepositories } from './closing';
 
 /** When, and by which puni, an SDK call was made. */
 interface CallMeta {
@@ -33,16 +33,54 @@ export function refuseLeak({ code, problem }: Leak) {
   return refused(code, `the reply cannot be kept: ${problem}`);
 }
 
-/** The stamp of a reply of `node`, which the run reached at `reachedAt`, taken at the time of `meta`. */
+/**
+ * The verdict of a reply after which the run files `filing`, as its `update` says: accepted, unless
+ * `checked`, all that is judged of the filing, holds what no record may.
+ */
+export function judgeFiling<Update extends object>(
+  update: Update,
+  filing: RunFiling,
+  checked: object,
+  roots: readonly string[],
+) {
+  const leak = leakIn(checked, roots);
+  return leak === undefined
+    ? ({ kind: 'accepted', update: { ...update, filing } } as const)
+    : refused(leak.code, `what the run would file cannot be kept: ${leak.problem}`);
+}
+
+/** `value` with `withheld` in place of each text that `isWithheld` picks. */
+function replaceTexts<Value>(value: Value, isWithheld: (text: string) => boolean): Value;
+function replaceTexts(value: unknown, isWithheld: (text: string) => boolean): unknown {
+  const read: unknown = JSON.parse(JSON.stringify(value), (_key, held: unknown) =>
+    typeof held === 'string' && isWithheld(held) ? 'withheld' : held,
+  );
+  return read;
+}
+
+/**
+ * `value`, kept by a run, with each text withheld that names a path of `roots`. What a run kept before
+ * it was given a directory of its own was not checked for that one, and no reply can change it now.
+ */
+export function withholdPaths<Value>(value: Value, roots: readonly string[]): Value {
+  return replaceTexts(value, (text) => leakIn({ text }, roots)?.code === 'host-path');
+}
+
+/**
+ * The stamp of a reply of `node`, which the run reached at `reachedAt`, taken at the time of `meta`.
+ * Who made it, where and with which model say what their hosts named them; what no record may hold of
+ * that, given the paths of `roots`, is `withheld`.
+ */
 export function stampOf(
   node: string,
   reachedAt: string | undefined,
   { output: look, meta }: { readonly output: RunLook; readonly meta: CallMeta },
   env: Env,
   { made, refusals }: RoundStamp,
+  roots: readonly string[],
 ) {
   const endedAt = meta.finishedAt;
-  return {
+  const stamp = {
     node,
     startedAt: reachedAt ?? endedAt,
     endedAt,
@@ -54,4 +92,5 @@ export function stampOf(
     made,
     refusals,
   };
+  return replaceTexts(stamp, (text) => leakIn({ text }, roots) !== undefined);
 }

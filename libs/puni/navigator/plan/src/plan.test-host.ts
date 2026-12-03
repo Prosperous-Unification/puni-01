@@ -1,12 +1,17 @@
 import { equal } from 'node:assert/strict';
-import { type Plan, type PlanDraftReply, startPlan } from '@puni-monorepo/shared-plan';
+import {
+  type AcceptedIntent,
+  type Plan,
+  type PlanDraftReply,
+  startPlan,
+} from '@puni-monorepo/shared-plan';
 import {
   type PlanSettings,
   planSettings,
   type ResolvedSettings,
 } from '@puni-monorepo/shared-planning';
 import type { Point } from '@puni-monorepo/shared-points';
-import type { IntentDocument, PlanDocument, RecordRef } from '@puni-monorepo/shared-records';
+import type { PlanDocument, RecordRef } from '@puni-monorepo/shared-records';
 import { advance, type AdvanceInput } from './advance';
 import type { PlanNext } from './next';
 
@@ -71,7 +76,7 @@ const requirement = (id: string, priority: 'must' | 'should') =>
   }) as const;
 
 /** An accepted intent with the must `R1`, the should `R2`, `C1`, `D1` and `Q1`, which replaces `replaces`. */
-export const intentOf = (replaces: readonly RecordRef[]): IntentDocument => ({
+export const intentOf = (replaces: readonly RecordRef[]): AcceptedIntent => ({
   schema: 'puni.intent/1',
   revision: 1,
   run: { id: 'run-1', startedAt: at, endedAt: at },
@@ -90,7 +95,7 @@ export const intentOf = (replaces: readonly RecordRef[]): IntentDocument => ({
     problem: 'It is missing.',
     outcome: 'It is there.',
     requirements: [requirement('R1', 'must'), requirement('R2', 'should')],
-    nonGoals: [],
+    nonGoals: [{ id: 'N1', statement: 'Not that.', traces: [] }],
     constraints: [{ id: 'C1', statement: 'Only this.', traces: [] }],
     design: {
       overview: 'Simple.',
@@ -212,6 +217,12 @@ export class Run {
     equal(answer.kind, 'advanced', JSON.stringify(answer));
     ({ plan: this.plan, next: this.next } = answer);
     return this.next.node;
+  }
+
+  /** The check of the change of `f-1` that the verifier replies to what it is shown. */
+  check(holds: boolean, noticed: readonly object[] = []) {
+    const digest = this.next?.input['digest'];
+    return { digest, checks: [{ point: 'f-1', holds, evidence: 'its goal' }], noticed };
   }
 
   /** Sends the review `verdict` of the draft and points shown. */

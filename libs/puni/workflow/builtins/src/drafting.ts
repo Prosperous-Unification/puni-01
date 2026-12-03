@@ -1,6 +1,13 @@
 import type { DraftProblem } from '@puni-monorepo/shared-drafting';
 import { leakIn } from '@puni-monorepo/shared-points';
-import type { IntentDocument, PlanDocument, RecordRef } from '@puni-monorepo/shared-records';
+import {
+  type IntentDocument,
+  maskPlanNumbers,
+  type PlanDocument,
+  planNumbersOf,
+  type RecordRef,
+  withoutPlanNumbers,
+} from '@puni-monorepo/shared-records';
 import type { Env } from '@puni-monorepo/shared-service';
 import {
   agentTask,
@@ -22,7 +29,15 @@ import {
   type RunRepositories,
 } from './closing';
 import type { RecordValues } from './record-task';
-import { hostRoots, refused, refuseLeak, type StampedCall, stampOf } from './reply-round';
+import {
+  hostRoots,
+  judgeFiling,
+  refused,
+  refuseLeak,
+  type StampedCall,
+  stampOf,
+  withholdPaths,
+} from './reply-round';
 import { stepText } from './step-text';
 
 /** A document while it is drafted, as its `advance` keeps it. */
@@ -126,6 +141,17 @@ function freeze<Kept extends Drafted, Node extends string>(
   };
 }
 
+/** `filing` without the numbers of its work items, which are no addresses. */
+function checkable(filing: RunFiling): object {
+  const { document, body } = filing;
+  const numbers = document.schema === 'puni.plan/1' ? planNumbersOf(document) : new Set<string>();
+  return {
+    ...filing,
+    document: withoutPlanNumbers(document),
+    body: maskPlanNumbers(body, numbers),
+  };
+}
+
 /**
  * Judges a reply of `node`: the run must stand where it is pinned, and the reply hold nothing a
  * record may not; then `advance` decides the rest and where it leads. A refusal has the codes of its
@@ -145,7 +171,8 @@ async function judge<Kept extends Drafted, Node extends string>(
     input: { repositories, commit: kept(state.commit, 'commit') },
     env,
   });
-  const leak = leakIn({ reply }, hostRoots(repositories, env));
+  const roots = hostRoots(repositories, env);
+  const leak = leakIn({ reply: withoutPlanNumbers(reply) }, roots);
   if (leak !== undefined) return refuseLeak(leak);
   const at = looked.meta.finishedAt;
   const advanced = await drafting.advance(
@@ -153,7 +180,7 @@ async function judge<Kept extends Drafted, Node extends string>(
       drafted: kept(state.drafted, 'document'),
       reply,
       at,
-      stamp: stampOf(node, state.reachedAt, looked, env, made),
+      stamp: stampOf(node, state.reachedAt, looked, env, made, roots),
     },
     env,
   );
@@ -163,8 +190,12 @@ async function judge<Kept extends Drafted, Node extends string>(
     return refused([...codes].join(' '), reasons.join('; '));
   }
   const { drafted, next } = advanced;
-  const filing = next.node === 'file' ? { filing: freeze(drafting, drafted, state, at) } : {};
-  return { kind: 'accepted', update: { drafted, next, reachedAt: at, ...filing } };
+  const update = { drafted, next, reachedAt: at };
+  if (next.node !== 'file') return { kind: 'accepted', update };
+  const isAccepted = drafted.document.outcome === 'accepted';
+  const settled = isAccepted ? drafted : withholdPaths(drafted, roots);
+  const filing = freeze(drafting, settled, state, at);
+  return judgeFiling(update, filing, checkable(filing), roots);
 }
 
 /**

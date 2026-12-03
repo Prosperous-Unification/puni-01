@@ -27,15 +27,15 @@ export type IntentNode = keyof typeof intentTargets;
 /** Where a reply can lead. */
 export type IntentTarget = IntentNode | 'file';
 
-const work = type({ '+': 'reject', next: "'draft' | 'review' | 'file'" });
+const work = type({ '+': 'reject', next: "'draft' | 'review' | 'file'", 'group?': 'string > 0' });
 
 /**
- * An intent while it runs: at every step the whole document its record would hold, and the node the
- * next reply comes from. Until it is settled its outcome is `abandoned`: that is how it would end now.
+ * An intent while it runs: at every step the whole document its record would hold, the node the next
+ * reply comes from, and the id of the group of plans it replaces, where its inspection groups them. Until it is settled its outcome is `abandoned`: that is how it would end now.
  */
 export interface Intent {
   readonly document: IntentDocument;
-  readonly work: { readonly next: IntentTarget };
+  readonly work: { readonly next: IntentTarget; readonly group?: string };
 }
 
 /** The ending of a run that is not settled, over the draft it has so far. */
@@ -49,6 +49,8 @@ export interface IntentStart extends Pick<IntentDocument, 'revision' | 'replaces
   /** The inspection, and its record. */
   readonly inspection: { readonly ref: RecordRef; readonly document: InspectionDocument };
   readonly settings: ResolvedSettings<IntentSettings>;
+  /** The id of the group the plans it replaces are in. */
+  readonly group?: string | undefined;
 }
 
 /**
@@ -63,6 +65,7 @@ export function startIntent({
   inspection: { ref, document: inspection },
   replaces,
   settings,
+  group,
 }: IntentStart): Intent {
   const document: IntentDocument = {
     schema: 'puni.intent/1',
@@ -78,7 +81,7 @@ export function startIntent({
     reviews: [],
     ...unsettled(),
   };
-  return { document, work: { next: 'draft' } };
+  return { document, work: { next: 'draft', ...(group === undefined ? {} : { group }) } };
 }
 
 /** The intent `value` is, with its settings, or why it is none. */

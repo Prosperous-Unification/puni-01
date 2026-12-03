@@ -192,10 +192,18 @@ export const score = (point: string, impact: number, [a, b] = [9, 1] as [number,
   ],
 });
 
-/** A claim that the change of `point` is made, and a check of it. */
+/** A claim that the change of `point` is made, and a check of it for the ticket of `answered`. */
 export const applied = (point = 'f-1') => ({ applied: [{ point, at: 'its goal' }] });
-export const check = (holds: boolean, point = 'f-1') => ({
+export const check = (answered: Answered, holds: boolean, point = 'f-1') => ({
+  digest: ticketOf(answered).input['digest'],
   checks: [{ point, holds, evidence: 'its goal' }],
+  noticed: [],
+});
+
+/** A check of the change of `f-1` by an agent, which answers the input it is shown. */
+export const checked = ({ digest }: Readonly<Record<string, unknown>>) => ({
+  digest,
+  checks: [{ point: 'f-1', holds: true, evidence: 'its goal' }],
   noticed: [],
 });
 

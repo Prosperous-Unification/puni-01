@@ -106,7 +106,7 @@ export function buildInspectTemplate(
   return parent;
 }
 
-/** What a fake agent answers each task with, given the task's input, the last answer repeated. */
+/** What a fake agent answers each task with, the last answer repeated; a function is given the task's input. */
 export type AgentAnswers = Readonly<Record<string, readonly unknown[]>>;
 
 /** A fake agent that answers each task from `answers`, and the rounds it saw. */
@@ -126,9 +126,11 @@ function fakeAgent(answers: AgentAnswers) {
       const nth = seen.filter(({ task }) => task === round.task).length;
       seen.push(round);
       const given = answers[round.task] ?? [];
+      const reply = given[Math.min(nth, given.length - 1)];
       return {
         kind: 'replied',
-        reply: given[Math.min(nth, given.length - 1)],
+        reply:
+          typeof reply === 'function' ? (reply as (input: unknown) => unknown)(round.input) : reply,
         receipt: {
           model: round.profile.model.model,
           login: { billing: 'subscription', method: 'fake' },

@@ -1,6 +1,6 @@
 import type { ResolvedSettings, WithAcceptance } from '@puni-monorepo/shared-planning';
 import { leakIn } from '@puni-monorepo/shared-points';
-import type { RecordRef } from '@puni-monorepo/shared-records';
+import { type RecordRef, withoutPlanNumbers } from '@puni-monorepo/shared-records';
 import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
 import { type FiledIn, filedIn, kept, type PinCall, type RunRepositories } from './closing';
 import type { Drafted, DraftingNext, DraftingState } from './drafting';
@@ -98,7 +98,8 @@ export async function pinDrafting<
   });
   const run = { id: runId, startedAt };
   const started = await start({ run, from: record, settings, place }, env);
-  const leak = leakIn(started.drafted, hostRoots(repositories, env));
+  const checked = withoutPlanNumbers(started.drafted);
+  const leak = leakIn({ checked }, hostRoots(repositories, env));
   if (leak !== undefined) throw new Error(`the inputs cannot be kept: ${leak.problem}`);
   const { drafted, next, predecessors, startedAt: reachedAt } = started;
   return { repositories, commit, predecessors, drafted, next, reachedAt };

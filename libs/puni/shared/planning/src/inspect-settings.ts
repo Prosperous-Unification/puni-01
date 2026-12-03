@@ -93,8 +93,27 @@ export const inspectSettings: SettingsDefinition<InspectSettings> = {
     },
     publish: { retries: 5 },
   },
-  quick: { minRounds: 1, maxRounds: 2, interview: { mode: 'none' } },
-  judgeSettings: ({ questions, options, minRounds, maxRounds, threshold, stop: { gate } }) => [
+  quick: {
+    questions: { min: 1, max: 3 },
+    minRounds: 1,
+    maxRounds: 1,
+    interview: { mode: 'top', top: 3, audit: 0 },
+  },
+  judgeSettings: ({
+    questions,
+    options,
+    minRounds,
+    maxRounds,
+    threshold,
+    stop: { gate },
+    reconcile,
+    interview,
+  }) => [
+    ...(reconcile && interview.mode === 'none'
+      ? [
+          'reconcile is true and interview.mode is none, so nobody could say which plans belong together',
+        ]
+      : []),
     ...judgeOrder(['questions.min', questions.min], ['questions.max', questions.max]),
     ...judgeOrder(['options.min', options.min], ['options.max', options.max]),
     ...judgeOrder(['minRounds', minRounds], ['maxRounds', maxRounds]),

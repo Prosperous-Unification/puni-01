@@ -13,6 +13,20 @@ const weights = (optimistic: number, realistic: number, pessimistic: number) =>
   draft({
     estimating: { ...base.estimating, pertWeights: { optimistic, realistic, pessimistic } },
   });
+/** A draft with a step and an estimate of the one leaf for each of `days`, optimistic to pessimistic. */
+const rounded = (
+  rounding: 'exact' | 'floor' | 'round' | 'ceil',
+  ...days: readonly (readonly [number, number, number])[]
+) => {
+  const given = days.map(([optimistic, realistic, pessimistic], index) => ({
+    ...{ step: `build-${String(index)}`, optimistic, realistic, pessimistic },
+  }));
+  return draft({
+    steps: given.map(({ step }) => ({ code: step, title: step })),
+    estimating: { ...base.estimating, rounding },
+    workItems: [leaf('010', { estimates: given })],
+  });
+};
 const steps = (...given: readonly (readonly [string, string])[]) =>
   draft({
     steps: given.map(([code, title]) => ({ code, title })),
@@ -89,6 +103,15 @@ describe('a draft is refused as', () => {
             ],
           }),
         ],
+      }),
+    ],
+    ['leaf-too-big', rounded('ceil', [0.4, 0.4, 0.4], [0.4, 0.4, 0.4], [0.4, 0.4, 0.4])],
+    ['leaf-too-big', rounded('round', [1.5, 1.5, 1.5], [0.5, 0.5, 0.5])],
+    [
+      'estimate-too-big',
+      draft({
+        estimating: { ...base.estimating, method: 'realistic' },
+        workItems: [leaf('010', { estimates: [{ ...estimate, pessimistic: 44_739_243 }] })],
       }),
     ],
     ['parent-estimate', of(parent('010', { estimates: [estimate] }), leaf('010.1'))],
@@ -193,6 +216,14 @@ describe('a draft is taken when', () => {
     [
       'a leaf is exactly as big as it may be',
       estimating({ ...estimate, realistic: 2, optimistic: 1, pessimistic: 3 }),
+    ],
+    [
+      'its steps are no bigger once rounded down',
+      rounded('floor', [1.9, 1.9, 1.9], [1.9, 1.9, 1.9]),
+    ],
+    [
+      'what a weighted mean leaves behind is not rounded up',
+      rounded('ceil', [0.4, 1.1, 1.2], [0.4, 1.1, 1.2]),
     ],
     [
       'items under one parent depend on one another',

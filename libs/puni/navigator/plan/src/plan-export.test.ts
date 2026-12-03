@@ -214,6 +214,11 @@ describe('a record that is not what a run files is a defect, exit 1:', () => {
       planRecord(unchecked(singlePlan, [leaf('010', { estimates: days('ship', 1) })])),
       'cannot be exported: 010 has no estimate of build; 010 estimates ship',
     ],
+    [
+      'an estimate the platform does not take',
+      planRecord(unchecked(singlePlan, [leaf('010', { estimates: days('build', 44_739_243) })])),
+      'cannot be exported: 010 estimates build at more than the 44739242 days',
+    ],
   ])('%s', async (_, text, reason) => {
     const { code, stdout, stderr } = await run(text);
     expect([code, stdout]).toEqual([1, '']);

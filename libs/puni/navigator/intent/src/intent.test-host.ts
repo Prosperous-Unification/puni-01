@@ -126,7 +126,8 @@ export class Run {
         ref: { path: 'nav/inspections/2031-04-01-a.md', digest: hash },
         document: { ...document, questions: [question(1, 7), question(2, 6)] },
       },
-      replaces: [],
+      replaces: [{ path: 'nav/plans/2031-04-01-a.md', digest: hash }],
+      group: 'G1',
       settings: resolved,
     });
   }

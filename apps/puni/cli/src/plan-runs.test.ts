@@ -9,7 +9,7 @@ import {
   applied,
   buildPlanTemplate,
   candidate,
-  check,
+  checked,
   draft,
   intended,
   leaf,
@@ -43,7 +43,7 @@ describe('plan, performed', () => {
     find: [{ run: 1, candidates: [candidate('No cup', false)] }],
     merge: [{ duplicates: [] }],
     score: [{ scores: [score('f-1', 5)] }],
-    verify: [check(true)],
+    verify: [checked],
   };
   const drafts = [
     { draft: draft({ workItems: [] }) },

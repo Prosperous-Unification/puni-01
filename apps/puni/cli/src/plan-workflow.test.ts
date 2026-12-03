@@ -15,6 +15,7 @@ import {
   decide,
   draft,
   intended,
+  leaf,
   off,
   oneRun,
   openPlan,
@@ -68,7 +69,7 @@ describe('plan, handed out', () => {
     });
     const changed = whole({ goal: 'Tea is served in a cup.' });
     await reach(host.submit('draft', { draft: changed, ...applied() }), 'verify');
-    const shown = await reach(host.submit('verify', check(true)), 'review');
+    const shown = await reach(host.submit('verify', check(await host.next(), true)), 'review');
     expect(shown).toMatchObject({
       stress: 'on',
       needsYou: [],
@@ -86,9 +87,27 @@ describe('plan, handed out', () => {
       notes: 'Say that it is hot.',
       changes: [],
     });
-    const hot = whole({ goal: 'Hot tea is served in a cup.' });
+    const name = 'Tea is served';
+    const firstLeaf = ['010', '1', '1', '1'].join('.');
+    const lastLeaf = ['010', '1', '1', '2'].join('.');
+    const parent = { name, traces: [], evidence: [], estimates: [] };
+    const deep = {
+      workItems: [
+        ...['010', '010.1', '010.1.1'].map((number) => leaf(number, parent)),
+        leaf(firstLeaf, { name }),
+        leaf(lastLeaf, { name, dependsOn: [firstLeaf] }),
+      ],
+      dispositions: whole().dispositions.map((entry) =>
+        entry.outcome === 'became' ? { ...entry, items: [lastLeaf] } : entry,
+      ),
+      openQuestions: [{ question: 'Which cup?', decider: 'owner', blocks: [firstLeaf] }],
+    };
+    const hot = whole({ goal: 'Hot tea is served in a cup.', ...deep });
+    const named = whole({ ...deep, goal: `Tea as ${firstLeaf} says.` });
+    const address = JSON.stringify(await host.submit('draft', { draft: named }));
+    expect(address).toContain('an IPv4 address');
     await reach(host.submit('draft', { draft: hot }), 'verify');
-    await reach(host.submit('verify', check(true)), 'review');
+    await reach(host.submit('verify', check(await host.next(), true)), 'review');
     const old = await host.submit('review', { ...back, verdict: 'accept', notes: undefined });
     expect(JSON.stringify(old)).toContain('another-digest');
     const done = await host.submit('review', reviewing(await host.next(), 'accept'));
@@ -113,13 +132,14 @@ describe('plan, handed out', () => {
     expect(text).toContain(
       '# Serve the tea\n\nThe plan ended `accepted`.\n\nIts owner accepted it.',
     );
+    expect(text).toContain(`- ${lastLeaf} (pr): Tea is served (R1) Needs: ${firstLeaf}.`);
     expect(text).toContain('## Stress test\n\n### f-1 No cup\n');
     expect(text).toContain('- Resolution: chosen: Say it. (rule: ');
     expect(text).toContain('- Verified: yes; its goal\n\n### f-2 No saucer\n');
     expect(text).toContain('- Resolution: noted (rule: ');
     const stored = host.recorded(path);
     expect(stored).toMatchObject({
-      ...{ outcome: 'accepted', revision: 1, acceptance: { kind: 'owner' } },
+      ...{ outcome: 'accepted', revision: 2, acceptance: { kind: 'owner' } },
       derivedFrom: { path: intended },
       replaces: [{ path: planA }, { path: planHeld }],
       unchecked: [{ path: planA }],
@@ -138,7 +158,9 @@ describe('plan, handed out', () => {
       expect(stamp['startedAt']).toBe(rounds[index - 1]?.['endedAt'] ?? stamp['startedAt']);
     }
     const exported = await host.run(['navigator', 'plan', 'export', '--format', 'wbs-plan', path]);
-    expect(JSON.parse(exported.stdout)).toMatchObject({ workItems: [{ frozenNumber: '010' }] });
+    expect(JSON.parse(exported.stdout)).toMatchObject({
+      workItems: { length: 5, 3: { frozenNumber: firstLeaf } },
+    });
   });
 
   test('refuses a reply with the codes of its problems, which its stamp keeps; off, one abandoned supersedes nothing', async () => {
@@ -198,7 +220,7 @@ describe('plan, handed out', () => {
     await host.submit('score', { scores: [score('f-1', 5), score('f-2', 8)] });
     const cup = { draft: draft({ goal: 'Tea is served in a cup.' }), ...applied() };
     await host.submit('draft', cup);
-    const asked = await host.submit('verify', check(true));
+    const asked = await host.submit('verify', check(await host.next(), true));
     expect(ticketOf(asked).input).toMatchObject({
       needsYou: [{ id: 'f-2' }],
       resolved: [{ id: 'f-1', resolution: { by: 'rule' } }],
@@ -218,7 +240,7 @@ describe('plan, handed out', () => {
     expect(ticketOf(await host.submit('draft', { draft: draft(), ...applied() })).task).toBe(
       'verify',
     );
-    const gone = await host.submit('verify', check(true));
+    const gone = await host.submit('verify', check(await host.next(), true));
     const done = await host.submit('review', reviewing(gone, 'accept'));
     const { path } = publishedOf(done);
     expect(host.recorded(path)).toMatchObject({

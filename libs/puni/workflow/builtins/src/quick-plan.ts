@@ -123,6 +123,9 @@ function formProblem({ title, body }: typeof draft.infer): string | undefined {
     : undefined;
 }
 
+/** Raised when a route or a judge changes what a run in flight would do. */
+const revision = 1;
+
 /** The most discovery runs a stress test makes, and the most changes it makes before its owner is asked. */
 const stressRuns = 3;
 const stressRounds = 2;
@@ -152,6 +155,7 @@ function filedBody({ proposal, stress, points }: Shape): string {
  */
 export const quickPlan: GraphWorkflow<QuickPlanSdk> = {
   name: 'quick-plan',
+  revision,
   description:
     'Plan a small change, or one that is not inspected first, from a goal: draft a plan with the owner, and file it once they accept it. For larger work, use inspect, then intent, then plan.',
   inputs: {

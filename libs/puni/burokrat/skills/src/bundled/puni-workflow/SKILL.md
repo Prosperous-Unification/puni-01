@@ -11,8 +11,12 @@ checkout. `puni workflow list` names the workflows and `puni workflow list --jso
 
 ## Run
 
-Keep the run's state file outside the checkout, in a private temporary directory, for the whole
-run. Start with `puni workflow run NAME --state STATE --input NAME=VALUE`, one `--input` per input
+Keep the run's state file, STATE, for the whole run. For `inspect`, `intent`, `plan`, `quick-plan` and
+`plan-stress-test` it is `dash/runs/<UTC date>-<workflow>-<UUID>.sqlite` in the records repository: make
+that directory first when it is missing, and have git ignore it. For any other workflow it is in a
+private temporary directory outside the checkout. The run's files are STATE and every file beside it
+whose name starts with STATE's, such as `STATE.answers.jsonl` and `STATE.answers.jsonl.lock`. When a
+skill has you delete the run's files, delete all of them. Start with `puni workflow run NAME --state STATE --input NAME=VALUE`, one `--input` per input
 the workflow lists; add `--project ID --project-revision N --work-package ID --work-item ID` when
 the user names the WBS work item the run is for. Add `--profile NAME` when the user asks puni
 to perform the run's agent tasks itself with one of the host's profiles, and `--profile-for

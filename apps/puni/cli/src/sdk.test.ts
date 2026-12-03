@@ -49,6 +49,8 @@ describe('the puni SDK', () => {
       ),
       ...[
         'inspection answers',
+        'inspection close',
+        'inspection pin',
         'inspection start',
         'intent start',
         'plan start',

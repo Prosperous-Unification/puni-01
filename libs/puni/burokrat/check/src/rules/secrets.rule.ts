@@ -6,6 +6,15 @@ import {
   holdsAddress,
   isPrivateAddress,
 } from '@puni-monorepo/shared-failures';
+import {
+  judgePlanDocument,
+  maskPlanNumbers,
+  planNumbersOf,
+  readRecordBody,
+  readRecordData,
+  recordDataSchemas,
+  withoutPlanNumbers,
+} from '@puni-monorepo/shared-records';
 import type { Breach, Rule } from '../finding';
 
 /** The extensions of the configuration files `configuredCredential` is judged in. */
@@ -123,12 +132,13 @@ export const forbidPlaintextSecrets: Rule = {
  * No visible file or symlink target the scope owns, read as `listTextLines` reads them, nor a
  * path of one, holds an IPv4 address literal, except loopback (`127.0.0.0/8`), `0.0.0.0`, `255.255.255.255` and the
  * documentation ranges `192.0.2.0/24`, `198.51.100.0/24` and `203.0.113.0/24`, and except what
- * `admits` passes for the file's path. The finding names the line, never the address. `remedy`
+ * `admits` passes for the file's path, its lines judged as `textOf` gives them. The finding names the line, never the address. `remedy`
  * says where the address belongs instead.
  */
 function forbidAddresses(
   remedy: string,
   admits: (path: string, octets: readonly number[]) => boolean = () => false,
+  textOf: (path: string, lines: readonly string[]) => readonly string[] = (_path, lines) => lines,
 ): Rule {
   return {
     id: 'secrets.addresses',
@@ -136,7 +146,7 @@ function forbidAddresses(
     remedy,
     judge({ files, scope }) {
       return listTextLines(files, scope).flatMap(({ path, lines }) =>
-        lines.flatMap((line, index): Breach[] =>
+        textOf(path, lines).flatMap((line, index): Breach[] =>
           holdsAddress(line, (octets) => admits(path, octets))
             ? [{ path, message: `line ${String(index + 1)} holds an IPv4 address` }]
             : [],
@@ -155,6 +165,22 @@ export const forbidStateAddresses = forbidAddresses(
 export const recordsOperationsDirectory = 'dash/';
 
 /**
+ * The `lines` of the file at `path`, those of a plan without its own work items' numbers, which look
+ * like addresses when they have four parts. A plan that holds an address anywhere else keeps them all.
+ */
+function withoutWorkItems(path: string, lines: readonly string[]): readonly string[] {
+  if (!path.startsWith('nav/plans/') || !lines.some((line) => holdsAddress(line))) return lines;
+  const body = readRecordBody(lines.join('\n'));
+  const held = body === undefined ? undefined : readRecordData('plan', body, recordDataSchemas);
+  const judged = held?.kind === 'document' ? judgePlanDocument(held.document) : undefined;
+  if (judged === undefined || 'problem' in judged) return lines;
+  const { document } = judged;
+  if (holdsAddress(JSON.stringify(withoutPlanNumbers(document)))) return lines;
+  const numbers = planNumbersOf(document);
+  return lines.map((line) => maskPlanNumbers(line, numbers));
+}
+
+/**
  * No address in a records repository, by `forbidAddresses`, but a private-range one
  * ({@link isPrivateAddress}) in a file under {@link recordsOperationsDirectory}: the servers'
  * private facts live there, beside the inventory that names them. A public address belongs in
@@ -163,4 +189,5 @@ export const recordsOperationsDirectory = 'dash/';
 export const forbidRecordsAddresses = forbidAddresses(
   "move a public address to the operator's SSH configuration and name the host by its SSH alias; a private-range address may stay only in a file under dash/",
   (path, octets) => path.startsWith(recordsOperationsDirectory) && isPrivateAddress(octets),
+  withoutWorkItems,
 );

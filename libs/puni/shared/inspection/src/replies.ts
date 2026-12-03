@@ -84,6 +84,7 @@ export const interviewReply = type({
   }).array(),
   defer: type({
     '+': 'reject',
+    id: text,
     ticket: 'number.integer',
     question: text,
     version: 'number.integer',
@@ -94,6 +95,13 @@ export const interviewReply = type({
     verdict: "'proceed' | 'reject' | 'abandon'",
     reason: text,
   }),
+  /** What the answers file holds and no record may: its line, not what it says. */
+  'withheld?': type({
+    '+': 'reject',
+    line: 'number.integer',
+    ticket: 'number.integer',
+    code: "'host-path' | 'credential' | 'address'",
+  }).array(),
 });
 
 /** What `reassess` replies: what the owner's new answers change. */

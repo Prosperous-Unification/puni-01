@@ -131,5 +131,6 @@ export function advance({
   if ('problems' in step) return { kind: 'refused', problems: step.problems };
   const next = judgeIntentDocument(step.document);
   if ('problem' in next) return fault(`the next document is invalid: ${next.problem}`);
-  return { kind: 'advanced', intent: step, next: nextOf(step, settings.values) };
+  const reached = { document: step.document, work: { ...work, ...step.work } };
+  return { kind: 'advanced', intent: reached, next: nextOf(reached, settings.values) };
 }

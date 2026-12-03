@@ -1,3 +1,4 @@
+import { canonicalJson, sha256 } from '@puni-monorepo/shared-workflow';
 import type { PointCriterion } from './criteria';
 import { discoveryIsOver, judgeCandidates, mergeCandidates } from './finding';
 import {
@@ -146,7 +147,12 @@ export function takeClaims(
   }));
 }
 
-/** What a verifier of the draft `draft` is shown: the changes to look for, and the titles of every point. */
+/** The digest of what a verifier of the draft `draft` looks for, which its reply must name: the draft and the changes. */
+function verifyDigest(points: readonly Point[], draft: string): string {
+  return sha256(canonicalJson([draft, changesToMake(points, draft)]));
+}
+
+/** What a verifier of the draft `draft` is shown: the changes to look for, the titles of every point, and the digest to name. */
 export function verifyInput(
   subject: unknown,
   criteria: readonly PointCriterion[],
@@ -158,16 +164,22 @@ export function verifyInput(
     criteria,
     points: changesToMake(points, draft),
     known: points.map(({ title }) => title),
+    digest: verifyDigest(points, draft),
   };
 }
 
-/** Takes a verifier's checks of the draft `draft`. */
+/** Takes a verifier's checks of the draft `draft`; those of another draft, or of other changes, are refused. */
 export function takeChecks(
   reply: typeof verifyReply.infer,
   points: readonly Point[],
   draft: string,
   criteria: readonly PointCriterion[],
-): Taken<'checks'> {
+): Taken<'another-digest' | 'checks'> {
+  const digest = verifyDigest(points, draft);
+  if (reply.digest !== digest) {
+    const reason = `the reply is of ${reply.digest}; the draft and the changes to check are ${digest}`;
+    return { code: 'another-digest', reason };
+  }
   return taken(verifyPoints(points, draft, reply, idsOf(criteria)), 'checks', (verified) => ({
     points: verified,
   }));

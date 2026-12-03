@@ -152,7 +152,7 @@ describe('after interview', () => {
     run.send(run.reassess());
     run.send(run.answer({ one: 'Q1.b' }));
     run.send(run.reassess());
-    const defer = [{ ticket: run.document.tickets.length, question: 'Q2', version: 3 }];
+    const defer = [{ id: 'd3', ticket: run.document.tickets.length, question: 'Q2', version: 3 }];
     expect(run.send({ answers: [], defer })).toBe('assess');
     expect(run.next?.input['questions']).toMatchObject([{ id: 'Q2', status: 'deferred' }]);
     expect(run.send(assess({ Q2: [8, 2, 0] }))).toBe('interview');
@@ -160,7 +160,7 @@ describe('after interview', () => {
 
   test('only deferrals: a new ticket', () => {
     const run = interviewed(sure);
-    const defer = [{ ticket: 1, question: 'Q1', version: 2 }];
+    const defer = [{ id: 'd2', ticket: 1, question: 'Q1', version: 2 }];
     expect(run.send({ answers: [], defer })).toBe('interview');
     expect(run.questions.get('Q1')?.status).toBe('deferred');
     expect(run.document.tickets).toHaveLength(2);

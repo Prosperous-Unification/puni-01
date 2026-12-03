@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { type Point, takeClaims, takeFound, takeRecommendations } from './index';
+import {
+  type Point,
+  takeChecks,
+  takeClaims,
+  takeFound,
+  takeRecommendations,
+  verifyInput,
+} from './index';
 
 const option = (id: string, reversible = true) =>
   ({ id, text: `Do ${id}.`, consequences: 'So.', effect: 'change', reversible }) as const;
@@ -42,6 +49,24 @@ test('only a reply that had changes to make is a pass', () => {
     update: { passes: 2 },
   });
   expect(takeClaims({}, { points: [], passes: 1 }, 'd')).toMatchObject({ update: { passes: 1 } });
+});
+
+test('checks count only for the draft and the changes they were asked of', () => {
+  const settled = takeRecommendations([point()]);
+  const criteria = [{ id: 'one', goal: 'One.' }];
+  const digestOf = (points: readonly Point[], draft: string) =>
+    verifyInput({}, criteria, points, draft).digest;
+  const take = (digest: string) => {
+    const checks = [{ point: 'f-1', holds: true, evidence: 'here' }];
+    return takeChecks({ digest, checks, noticed: [] }, settled, 'new', criteria);
+  };
+  expect(take(digestOf(settled, 'new'))).toMatchObject({
+    update: { points: [{ verification: { holds: true, draft: 'new' } }] },
+  });
+  const other = settled.map((one) => ({ ...one, inDraft: ['Do it otherwise.'] }));
+  for (const digest of [digestOf(settled, 'old'), digestOf(other, 'new'), '']) {
+    expect(take(digest)).toMatchObject({ code: 'another-digest' });
+  }
 });
 
 test('evidence can be asked of every kind', () => {
