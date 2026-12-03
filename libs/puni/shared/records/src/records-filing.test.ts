@@ -29,6 +29,7 @@ const draft: RecordDraft = {
   topics: 'ops, k3s',
   summary: 'How the first node gets its cluster.',
   commit: 'abc1234',
+  rules: 5,
 };
 
 function open(
@@ -286,5 +287,79 @@ describe('recordsCatalog.file', () => {
         caught.message === message,
     );
     expect(Object.fromEntries(host.nodes)).toEqual(tree);
+  });
+
+  const other = '/r/nav/plans/2031-04-02-other-plan.md';
+  const notes = '/r/nav/research/2031-04-02-notes.md';
+  const both = 'nav/plans/2031-04-01-old-plan.md,nav/plans/2031-04-02-other-plan.md';
+
+  test('from epoch 6 a record supersedes several, each naming it', () => {
+    const { host, file } = open({ [old]: oldText, [other]: oldText });
+    const path = file({ supersedes: both, rules: 6 });
+    expect(host.nodes.get(`/r/${path}`)).toContain(
+      `\nsupersedes: ${both.replace(',', ', ')}\n---\n`,
+    );
+    const answered = oldText.replace('\n---\n\n', `\nsuperseded-by: ${path}\n---\n\n`);
+    expect([host.nodes.get(old), host.nodes.get(other)]).toEqual([answered, answered]);
+  });
+
+  test.each([
+    [
+      'several at epoch 5',
+      5,
+      both,
+      `supersedes ${both} names several records, which rules epoch 6 allows; puni.json pins 5`,
+    ],
+    [
+      'a mixed kind',
+      6,
+      'nav/plans/2031-04-01-old-plan.md, nav/research/2031-04-02-notes.md',
+      'supersedes nav/research/2031-04-02-notes.md is of kind research, not plan',
+    ],
+    [
+      'a repeated record',
+      6,
+      'nav/plans/2031-04-01-old-plan.md, nav/plans/2031-04-01-old-plan.md',
+      'supersedes nav/plans/2031-04-01-old-plan.md is repeated',
+    ],
+    [
+      'an already superseded record',
+      6,
+      'nav/plans/2031-04-01-old-plan.md, nav/plans/2031-04-04-done.md',
+      'supersedes nav/plans/2031-04-04-done.md is already superseded by nav/plans/2031-04-04-next.md',
+    ],
+    [
+      'an empty path',
+      6,
+      'nav/plans/2031-04-01-old-plan.md,',
+      `supersedes is ""; expected ${recordKeyForms.supersedes}`,
+    ],
+  ] as const)(
+    'superseding %s is refused and writes nothing',
+    (_what, rules, supersedes, message) => {
+      const tree: MemoryTree = {
+        [old]: oldText,
+        [other]: oldText,
+        [notes]: oldText.replace('kind: plan', 'kind: research'),
+        '/r/nav/plans/2031-04-04-done.md': oldText.replace(
+          '\n---\n\n',
+          '\nsuperseded-by: nav/plans/2031-04-04-next.md\n---\n\n',
+        ),
+      };
+      const { host, file } = open(tree);
+      throws(
+        () => file({ supersedes, rules }),
+        (caught) =>
+          (caught instanceof SupersededRecordRefused || caught instanceof RecordValueRefused) &&
+          caught.message === message,
+      );
+      expect(Object.fromEntries(host.nodes)).toEqual(tree);
+    },
+  );
+
+  test('at epoch 5 a record supersedes one of another kind', () => {
+    const { host, file } = open({ [notes]: oldText.replace('kind: plan', 'kind: research') });
+    const path = file({ supersedes: 'nav/research/2031-04-02-notes.md' });
+    expect(host.nodes.get(notes)).toContain(`\nsuperseded-by: ${path}\n---\n`);
   });
 });

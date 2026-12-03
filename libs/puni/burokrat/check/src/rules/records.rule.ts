@@ -8,6 +8,7 @@ import {
   isReviewRecordKind,
   judgeRecordValue,
   judgeReviewBody,
+  listSuperseded,
   readRecordBody,
   readRecordData,
   type RecordDataSchemas,
@@ -17,6 +18,7 @@ import {
   recordNamePattern,
   recordsTopLevel,
   requiredRecordKeys,
+  supersedesListEpoch,
 } from '@puni-monorepo/shared-records';
 import type { Breach, Rule, RuleReading } from '../finding';
 
@@ -201,10 +203,14 @@ function isSupersessionKey(key: string): key is SupersessionKey {
   return Object.hasOwn(opposite, key);
 }
 
-/** Each record's supersession fields as `{ key, target }`, the target normalised. */
+/**
+ * Each record's supersession fields as `{ key, target }`, the target normalised: one per field, or
+ * one per path of a `supersedes` where it is a list.
+ */
 function readSupersessions(
   reading: RuleReading,
   paths: readonly string[],
+  isList: boolean,
 ): Map<string, { readonly key: SupersessionKey; readonly target: string }[]> {
   const { files, records } = reading;
   return new Map(
@@ -213,9 +219,11 @@ function readSupersessions(
       const fields = 'fields' in frontMatter ? frontMatter.fields : [];
       return [
         path,
-        fields.flatMap(({ key, value }) =>
-          isSupersessionKey(key) ? [{ key, target: posix.normalize(value) }] : [],
-        ),
+        fields.flatMap(({ key, value }) => {
+          if (!isSupersessionKey(key)) return [];
+          const targets = isList && key === 'supersedes' ? listSuperseded(value) : [value];
+          return targets.map((target) => ({ key, target: posix.normalize(target) }));
+        }),
       ];
     }),
   );
@@ -310,6 +318,77 @@ function stronglyConnectedComponents(edges: ReadonlyMap<string, ReadonlySet<stri
 }
 
 /**
+ * The breaches of `supersedes` lists alone: a list repeating a record or naming one of another
+ * kind, and a record that several others supersede.
+ */
+function judgeSupersededLists(
+  recordFiles: readonly RecordFile[],
+  supersessions: ReadonlyMap<string, readonly { key: SupersessionKey; target: string }[]>,
+): Breach[] {
+  const kinds = new Map(recordFiles.map(({ path, kind }) => [path, kind]));
+  const successors = new Map<string, string[]>();
+  const breaches: Breach[] = [];
+  for (const { path, kind } of recordFiles) {
+    const seen = new Set<string>();
+    for (const { key, target } of supersessions.get(path) ?? []) {
+      if (key !== 'supersedes') continue;
+      if (seen.has(target)) {
+        breaches.push({ path, message: `supersedes repeats ${target}` });
+        continue;
+      }
+      seen.add(target);
+      const other = kinds.get(target);
+      if (other === undefined) continue;
+      if (other !== kind) {
+        breaches.push({
+          path,
+          message: `supersedes ${target}, which is of kind ${other}, not ${kind}`,
+        });
+      }
+      successors.set(target, [...(successors.get(target) ?? []), path]);
+    }
+  }
+  for (const [path, newer] of successors) {
+    if (newer.length < 2) continue;
+    const message = `is superseded by ${newer.join(' and ')}; a record has one successor`;
+    breaches.push({ path, message });
+  }
+  return breaches;
+}
+
+/** Judges the supersession links, `supersedes` naming several records of one kind if `isList`. */
+function judgeSupersessionLinks(reading: RuleReading, isList: boolean): Breach[] {
+  return judgeRecordFiles(reading, (recordFiles) => {
+    const paths = recordFiles.map((file) => file.path);
+    const supersessions = readSupersessions(reading, paths, isList);
+    const pairs = paths.flatMap((path) =>
+      (supersessions.get(path) ?? []).flatMap(({ key, target }): Breach[] => {
+        const finding = (message: string): Breach[] => [{ path, message }];
+        if (target === path) return finding(`${key} names the record itself`);
+        if (!paths.includes(target)) {
+          return finding(`${key} ${target} is not a record in a kind directory`);
+        }
+        const answer = opposite[key];
+        const answered = (supersessions.get(target) ?? []).some(
+          (field) => field.key === answer && field.target === path,
+        );
+        return answered ? [] : finding(`${key} ${target}, which does not say ${answer}: ${path}`);
+      }),
+    );
+    const cycles = findSupersessionCycles(supersessions).map((cycle) => ({
+      path: cycle[0] ?? '.',
+      message: `is in a supersession cycle: ${cycle.join(' → ')}`,
+      remedy: 'break the cycle: a record supersedes only records older than itself',
+    }));
+    const lists = isList ? judgeSupersededLists(recordFiles, supersessions) : [];
+    return [...pairs, ...lists, ...cycles];
+  });
+}
+
+const supersessionRemedy =
+  'make the newer record say supersedes and the older say superseded-by, each naming the other';
+
+/**
  * Every `supersedes` and `superseded-by` names another existing record in a kind directory, the
  * named record answers with the opposite key naming this one, and no chain of supersessions
  * returns to where it started.
@@ -317,31 +396,19 @@ function stronglyConnectedComponents(edges: ReadonlyMap<string, ReadonlySet<stri
 export const judgeSupersession: Rule = {
   id: 'records.supersession',
   since: 1,
-  remedy:
-    'make the newer record say supersedes and the older say superseded-by, each naming the other',
-  judge: (reading) =>
-    judgeRecordFiles(reading, (recordFiles) => {
-      const paths = recordFiles.map((file) => file.path);
-      const supersessions = readSupersessions(reading, paths);
-      const pairs = paths.flatMap((path) =>
-        (supersessions.get(path) ?? []).flatMap(({ key, target }): Breach[] => {
-          const finding = (message: string): Breach[] => [{ path, message }];
-          if (target === path) return finding(`${key} names the record itself`);
-          if (!paths.includes(target)) {
-            return finding(`${key} ${target} is not a record in a kind directory`);
-          }
-          const answer = opposite[key];
-          const answered = (supersessions.get(target) ?? []).some(
-            (field) => field.key === answer && field.target === path,
-          );
-          return answered ? [] : finding(`${key} ${target}, which does not say ${answer}: ${path}`);
-        }),
-      );
-      const cycles = findSupersessionCycles(supersessions).map((cycle) => ({
-        path: cycle[0] ?? '.',
-        message: `is in a supersession cycle: ${cycle.join(' → ')}`,
-        remedy: 'break the cycle: a record supersedes only records older than itself',
-      }));
-      return [...pairs, ...cycles];
-    }),
+  remedy: supersessionRemedy,
+  judge: (reading) => judgeSupersessionLinks(reading, false),
+};
+
+/**
+ * {@link judgeSupersession}, where `supersedes` may name several records, comma-separated: each
+ * once, of the superseding record's kind, and superseded by no other record. No rule set lists it,
+ * as none lists {@link judgeRecordData}; listing it also ends {@link judgeSupersession} at its
+ * epoch.
+ */
+export const judgeSupersessionLists: Rule = {
+  id: 'records.supersession',
+  since: supersedesListEpoch,
+  remedy: `${supersessionRemedy}; a record supersedes records of its own kind and has one successor`,
+  judge: (reading) => judgeSupersessionLinks(reading, true),
 };

@@ -34,8 +34,9 @@ export const BodyFileMissing = defineException({
 });
 
 /**
- * A record a new record would supersede that cannot be superseded: not a record, unreadable front
- * matter, or already superseded. A refused command line.
+ * What a new record would supersede and cannot: not a record, unreadable front matter, already
+ * superseded, repeated, of another kind, or several at an epoch that allows one. A refused command
+ * line.
  */
 export const SupersededRecordRefused = defineException({
   tag: 'puni/shared-records/SupersededRecordRefused',

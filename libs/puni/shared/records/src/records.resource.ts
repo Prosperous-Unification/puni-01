@@ -21,9 +21,11 @@ import {
   addSupersededBy,
   fieldOrder,
   formatRecord,
+  listSuperseded,
   type RecordFields,
   slugifyTitle,
 } from './record-text';
+import { supersedesListEpoch } from './records-schema';
 import { judgeRecordValue, recordKeyForms } from './record-values';
 import { judgeReviewBody } from './review-markdown';
 
@@ -62,13 +64,13 @@ function readBody(
 
 /**
  * The text of the record at `path` with `superseded-by: <by>` added, after judging that `path` is
- * a record file directly inside a kind directory, that its front matter parses and that it is
- * not already superseded.
+ * a record file directly inside a kind directory, of the kind of `draft` from
+ * {@link supersedesListEpoch}, that its front matter parses and that it is not already superseded.
  *
  * @throws RecordValueRefused when `path` is empty, absolute or leaves the repository.
  * @throws SupersededRecordRefused naming the first problem otherwise.
  */
-function supersede(files: CheckoutFiles, path: string, by: string): string {
+function supersede(files: CheckoutFiles, path: string, by: string, draft: RecordDraft): string {
   const kind = recordKinds.find(
     (candidate) => posix.dirname(path) === recordDirectories[candidate],
   );
@@ -83,12 +85,39 @@ function supersede(files: CheckoutFiles, path: string, by: string): string {
   if (kind === undefined || files.describe(path) !== 'file') {
     throw refuse('is not a record in a kind directory');
   }
+  if (draft.rules >= supersedesListEpoch && kind !== draft.kind) {
+    throw refuse(`is of kind ${kind}, not ${draft.kind}`);
+  }
   const text = files.readText(path);
   const frontMatter = parseFrontMatter(text);
   if (!('fields' in frontMatter)) throw refuse('has front matter that cannot be read');
   const later = frontMatter.fields.find(({ key }) => key === 'superseded-by');
   if (later !== undefined) throw refuse(`is already superseded by ${later.value}`);
   return addSupersededBy(text, by);
+}
+
+/**
+ * Each record `draft` supersedes, by path, with the text {@link supersede} gives it.
+ *
+ * @throws RecordValueRefused as {@link supersede} does.
+ * @throws SupersededRecordRefused as {@link supersede} does, when several are named before
+ *   {@link supersedesListEpoch}, or when one is named twice.
+ */
+function supersedeAll(files: CheckoutFiles, draft: RecordDraft, by: string): Map<string, string> {
+  const superseded = new Map<string, string>();
+  if (draft.supersedes === undefined) return superseded;
+  const paths = listSuperseded(draft.supersedes);
+  if (paths.length > 1 && draft.rules < supersedesListEpoch) {
+    const problem = `names several records, which rules epoch ${String(supersedesListEpoch)} allows; puni.json pins ${String(draft.rules)}`;
+    throw new SupersededRecordRefused({ details: { path: draft.supersedes, problem } });
+  }
+  for (const path of paths) {
+    if (superseded.has(path)) {
+      throw new SupersededRecordRefused({ details: { path, problem: 'is repeated' } });
+    }
+    superseded.set(path, supersede(files, path, by, draft));
+  }
+  return superseded;
 }
 
 /** The {@link RecordsCatalog}; a record it files is dated today in UTC by `clock`. */
@@ -120,7 +149,8 @@ export function createRecordsCatalog({
           .map((topic) => topic.trim())
           .join(', '),
         summary: draft.summary.trim(),
-        supersedes: draft.supersedes?.trim(),
+        supersedes:
+          draft.supersedes === undefined ? undefined : listSuperseded(draft.supersedes).join(', '),
       };
       for (const key of fieldOrder) {
         const problem = judgeRecordValue({ path, kind: draft.kind }, key, fields[key]);
@@ -130,17 +160,14 @@ export function createRecordsCatalog({
       }
       if (slug === '') throw new RecordTitleUnsluggable({ details: { title } });
       if (files.describe(path) !== 'absent') throw new RecordExists({ details: { path } });
-      const superseded =
-        fields.supersedes === undefined ? undefined : supersede(files, fields.supersedes, path);
+      const superseded = supersedeAll(files, draft, path);
       const body = readBody(draft, title, fileSystem);
       const problem = judgeReviewBody(draft.kind, body);
       if (problem !== undefined) throw new RecordBodyRefused({ details: { problem } });
       if (files.createFile(path, formatRecord(fields, body)) === 'exists') {
         throw new RecordExists({ details: { path } });
       }
-      if (fields.supersedes !== undefined && superseded !== undefined) {
-        files.write(fields.supersedes, superseded);
-      }
+      for (const [older, text] of superseded) files.write(older, text);
       return path;
     },
   };

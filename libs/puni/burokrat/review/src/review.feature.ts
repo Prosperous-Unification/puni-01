@@ -107,6 +107,7 @@ export function createReviewWorkflow({
           topics: request.topics,
           summary: request.summary,
           commit: input.commit,
+          rules: found.registry.rules,
           body: formatReviewBody(task),
         });
         return { path, findings: task.findings };
