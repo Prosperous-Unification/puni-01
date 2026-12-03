@@ -60,6 +60,14 @@ export interface PointState extends PuniState, PointProgress {}
 /** What a point task writes. */
 export type PointUpdate = Partial<PointProgress>;
 
+/** How each step of points is performed and what it is told. */
+export const performPoints = {
+  find: { profileHint: 'propose', instructions: stepText(findStep) },
+  merge: { profileHint: 'propose', instructions: stepText(mergeStep) },
+  score: { profileHint: 'score', instructions: stepText(scoreStep) },
+  verify: { profileHint: 'score', instructions: stepText(verifyStep) },
+} as const;
+
 /** What a workflow's points are about, and how they are found. */
 export interface PointSubject<State> {
   readonly subject: (state: State) => unknown;
@@ -111,8 +119,7 @@ export function findingTasks<State extends PointState>(
   };
   return {
     find: agentTask<State, PointUpdate, typeof findReply>('find', {
-      profileHint: 'propose',
-      instructions: stepText(findStep),
+      ...performPoints.find,
       input: (state) => findInput(subject(state), criteria(state), state.added),
       reply: {
         schema: findReply,
@@ -129,8 +136,7 @@ export function findingTasks<State extends PointState>(
       },
     }),
     merge: agentTask<State, PointUpdate, typeof mergeReply>('merge', {
-      profileHint: 'propose',
-      instructions: stepText(mergeStep),
+      ...performPoints.merge,
       input: mergeInput,
       reply: { schema: mergeReply, judge: (reply, state) => verdict(takeMerged(reply, state)) },
       then: {
@@ -139,8 +145,7 @@ export function findingTasks<State extends PointState>(
       },
     }),
     score: agentTask<State, PointUpdate, typeof scoreReply>('score', {
-      profileHint: 'score',
-      instructions: stepText(scoreStep),
+      ...performPoints.score,
       input: (state) => ({
         subject: subject(state),
         criteria: criteria(state),
@@ -182,8 +187,7 @@ export function verifyTask<State extends PointState>(
 ): GraphTask<State, PointUpdate | Partial<PuniState>> {
   const { subject, criteria, digest, rounds, redo, done } = spec;
   return agentTask<State, PointUpdate, typeof verifyReply>('verify', {
-    profileHint: 'score',
-    instructions: stepText(verifyStep),
+    ...performPoints.verify,
     input: (state) => verifyInput(subject(state), criteria(state), state.points, digest(state)),
     reply: {
       schema: verifyReply,

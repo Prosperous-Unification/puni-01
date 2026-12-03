@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
+import { referToRecord } from '@puni-monorepo/shared-records';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
 import { removeScratchDirectoriesAfterAll } from '@puni-monorepo/shared-testing';
 import {
@@ -10,6 +11,7 @@ import {
   intended,
   intent,
   openCandidates,
+  plan,
   planA,
   planB,
   planC,
@@ -52,6 +54,7 @@ describe('the input of a run', () => {
     expect(await host.input('inspection', inspected)).toEqual({
       ref: host.refTo(inspected),
       document: JSON.parse(JSON.stringify(inspection('old-inspection'))) as unknown,
+      claims: [],
     });
     const { ref, document } = await host.input('intent', intended);
     expect(ref).toEqual(host.refTo(intended));
@@ -103,4 +106,27 @@ describe('the claims of a run', () => {
       (caught) => caught instanceof CallDefective && caught.message.includes(broken),
     );
   });
+});
+
+test('an intent comes with the plans it claims, each with the data it holds, while they are current', async () => {
+  const structured = 'nav/plans/2031-04-04-structured.md';
+  const claiming = 'nav/intents/2031-04-04-claiming.md';
+  const held = plan('structured', host.refTo(intended), []);
+  const text = recordText(structured, held);
+  const ref = referToRecord(structured, text);
+  const claims = [ref, host.refTo(planA)];
+  host.pushOther({
+    [structured]: text,
+    [claiming]: recordText(claiming, intent('claiming', host.refTo(inspected), claims)),
+  });
+  expect((await host.input('intent', claiming)).claims).toEqual([
+    { ref, document: JSON.parse(JSON.stringify(held)) as unknown },
+    { ref: host.refTo(planA) },
+  ]);
+  const next = 'nav/plans/2031-04-05-next.md';
+  host.pushOther({
+    [structured]: recordText(structured, held, `superseded-by: ${next}\n`),
+    [next]: recordText(next, plan('next', host.refTo(intended), []), `supersedes: ${structured}\n`),
+  });
+  await refuses(() => host.input('intent', claiming), `${structured} is superseded`);
 });

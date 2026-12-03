@@ -4,9 +4,12 @@ import type {
   RecordAddLeafTypes,
   RecordAddRequest,
   RecordFiling,
+  RecordRef,
 } from '@puni-monorepo/shared-records';
-import type { Services } from '@puni-monorepo/shared-service';
+import type { Service, Services } from '@puni-monorepo/shared-service';
+import type { Plan, PlanStart } from '@puni-monorepo/shared-plan';
 import type { Advanced, AdvanceInput } from './advance';
+import type { PlanNext } from './next';
 import type { WbsPlan } from './wbs-plan';
 
 /** A parsed `plan add` request: the plan's title, topics and summary, and its body file. */
@@ -72,7 +75,42 @@ export interface PlanLeaves {
 /** The commands of the plan group, as the command line runs them. */
 export type PlanCommands = Commands<PlanLeaves>;
 
-/** What the plan module exports: the services of its leaves, by command path. */
+/** A record as it was read, and the document it holds; none where it holds no data. */
+interface HeldRecord {
+  readonly ref: RecordRef;
+  readonly document?: unknown;
+}
+
+/** What a plan is started from: an intent that allows one and the plans it replaces, as their records hold them. */
+export interface PlanStartInput extends Pick<PlanStart, 'revision' | 'run' | 'settings'> {
+  readonly intent: HeldRecord;
+  readonly predecessors: readonly HeldRecord[];
+}
+
+/** A new plan, and what its first node is shown. */
+export interface PlanStarted {
+  readonly plan: Plan;
+  readonly next: PlanNext;
+}
+
+/** What the service that starts a plan takes and answers. Only workflows call it; it is no command. */
+export interface PlanOperations {
+  readonly 'navigator plan start': {
+    readonly input: PlanStartInput;
+    readonly output: PlanStarted;
+  };
+}
+
+/** The services of {@link PlanOperations}, by path. */
+export type PlanRunServices = {
+  readonly [Path in keyof PlanOperations]: Service<
+    PlanOperations[Path]['input'],
+    PlanOperations[Path]['output']
+  >;
+};
+
+/** What the plan module exports: the services of its leaves and of runs, by path. */
 export interface PlanExports {
+  readonly navigatorPlanRunServices: PlanRunServices;
   readonly navigatorPlanServices: Services<PlanLeaves>;
 }

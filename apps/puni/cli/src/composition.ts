@@ -46,6 +46,7 @@ import {
   intent,
   plan,
   planStressTest,
+  quickPlan,
 } from '@puni-monorepo/workflow-builtins';
 import {
   type AgentAdapterEntry,
@@ -188,6 +189,7 @@ export const puniGraph = DiBag.createBuilder()
       navigatorIntentRunServices,
       navigatorPlanningServices,
       navigatorPlanServices,
+      navigatorPlanRunServices,
       navigatorResearchServices,
       dashOpsServices,
       dashRunServices,
@@ -209,6 +211,7 @@ export const puniGraph = DiBag.createBuilder()
       ...navigatorIntentRunServices,
       ...navigatorPlanningServices,
       ...navigatorPlanServices,
+      ...navigatorPlanRunServices,
       ...navigatorResearchServices,
       ...dashOpsServices,
       ...dashRunServices,
@@ -297,6 +300,7 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
       catalogGraphWorkflow(graphEngine, inspect, puni),
       catalogGraphWorkflow(graphEngine, intent, puni),
       catalogGraphWorkflow(graphEngine, plan, puni),
+      catalogGraphWorkflow(graphEngine, quickPlan, puni),
       catalogGraphWorkflow(graphEngine, planStressTest, {
         ...puni,
         checkoutRegistry: container.resolve('checkoutRegistry'),

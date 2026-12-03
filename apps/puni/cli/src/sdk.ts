@@ -8,6 +8,7 @@ import {
 import type { CandidateOperations } from '@puni-monorepo/burokrat-record';
 import type { InspectionOperations } from '@puni-monorepo/navigator-inspection';
 import type { IntentOperations } from '@puni-monorepo/navigator-intent';
+import type { PlanOperations } from '@puni-monorepo/navigator-plan';
 import type { PlanningRunOperations } from '@puni-monorepo/navigator-planning';
 import type { PuniLeaves } from './main';
 
@@ -16,6 +17,7 @@ type PuniOperations = PuniLeaves &
   CandidateOperations &
   InspectionOperations &
   IntentOperations &
+  PlanOperations &
   PlanningRunOperations;
 
 /** Every service of `puni`, by path. */
@@ -59,6 +61,7 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
         pin: {
           inspect: bind('navigator planning pin inspect'),
           intent: bind('navigator planning pin intent'),
+          plan: bind('navigator planning pin plan'),
         },
         look: bind('navigator planning look'),
       },
@@ -66,6 +69,7 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
         add: bind('navigator plan add'),
         advance: bind('navigator plan advance'),
         export: bind('navigator plan export'),
+        start: bind('navigator plan start'),
       },
       research: { add: bind('navigator research add') },
     },

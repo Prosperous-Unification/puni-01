@@ -47,10 +47,14 @@ describe('the puni SDK', () => {
       ...['current', 'input', 'claims', 'file', 'check', 'publish'].map(
         (name) => `burokrat record ${name}`,
       ),
-      ...['inspection answers', 'inspection start', 'intent start', 'planning look'].map(
-        (name) => `navigator ${name}`,
-      ),
-      ...['inspect', 'intent'].map((name) => `navigator planning pin ${name}`),
+      ...[
+        'inspection answers',
+        'inspection start',
+        'intent start',
+        'plan start',
+        'planning look',
+      ].map((name) => `navigator ${name}`),
+      ...['inspect', 'intent', 'plan'].map((name) => `navigator planning pin ${name}`),
     ];
     expect(listPaths(sdk.puni).sort()).toEqual(
       [...Object.keys(puniCommands), ...uncommanded].sort(),

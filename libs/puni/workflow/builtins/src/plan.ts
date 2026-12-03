@@ -1,407 +1,204 @@
-import { CallRefused, type ServiceCall } from '@puni-monorepo/shared-service';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { readDraftedSettings } from '@puni-monorepo/shared-drafting';
+import { type Plan, planReplies, type PlanTarget, planTargets } from '@puni-monorepo/shared-plan';
 import {
-  agentTask,
-  blockTask,
-  canonicalJson,
-  type GraphWorkflow,
-  puniChannels,
-  runTask,
-  sha256,
-} from '@puni-monorepo/shared-workflow';
-import { type } from 'arktype';
+  type PlanSettings,
+  planSettings,
+  type ResolvedSettings,
+} from '@puni-monorepo/shared-planning';
+import type { Env } from '@puni-monorepo/shared-service';
+import { type GraphWorkflow, puniChannels, runTask } from '@puni-monorepo/shared-workflow';
+import { closing, kept, type PinCall } from './closing';
 import {
-  acceptProblem,
-  applyClaims,
-  changesToMake,
-  defaultSettleSettings,
-  formatPoints,
-  ownerDecision,
-  planCriteria,
-  reviewInput,
-  takeClaims,
-  takeDecisions,
-} from '@puni-monorepo/shared-points';
-import planDraft from './plan-draft.md' with { type: 'text' };
-import planInspect from './plan-inspect.md' with { type: 'text' };
-import { findingTasks, pathProblem, pointChannels, verifyTask } from './point-tasks';
-import { stepText } from './step-text';
+  type Drafting,
+  draftingChannels,
+  type DraftingNext,
+  type DraftingSdk,
+  draftingTask,
+  performDraft,
+} from './drafting';
+import {
+  type DraftingStart,
+  type HeldRecord,
+  type InputSdk,
+  pinDrafting,
+} from './drafting-context';
+import { renderPlan, renderPlanDraft } from './plan-body';
+import draftStep from './plan-draft.md' with { type: 'text' };
+import { performPoints } from './point-tasks';
+import type { StampedCall } from './reply-round';
 
-/** One SDK call as a workflow sees it: its bag in, its output out. */
-type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
+/** Where a reply of a plan leads. */
+type PlanNext = DraftingNext<PlanTarget>;
 
 /**
- * The part of the `puni.*` SDK `plan` calls, by the shape it relies on. The app binds the
- * workflow to the real SDK, so the compiler checks that SDK has this shape.
+ * The part of the `puni.*` SDK `plan` calls, by the shape it relies on. The app binds the workflow
+ * to the real SDK, so the compiler checks that SDK has this shape.
  */
-export interface PlanSdk {
-  readonly navigator: {
+export interface PlanSdk extends DraftingSdk, InputSdk {
+  readonly navigator: DraftingSdk['navigator'] & {
+    readonly planning: { readonly pin: { readonly plan: PinCall<PlanSettings> } };
     readonly plan: {
-      readonly add: Call<
+      readonly start: StampedCall<
         {
-          readonly title: string;
-          readonly topics: string;
-          readonly summary: string;
-          readonly body: string;
-          readonly supersedes?: string | undefined;
+          readonly revision: number;
+          readonly run: { readonly id: string; readonly startedAt: string };
+          readonly intent: HeldRecord;
+          readonly predecessors: readonly HeldRecord[];
+          readonly settings: ResolvedSettings<PlanSettings>;
         },
-        { readonly path: string }
+        { readonly plan: Plan; readonly next: PlanNext }
+      >;
+      readonly advance: StampedCall<
+        {
+          readonly plan: unknown;
+          readonly reply: unknown;
+          readonly stamp: unknown;
+          readonly at: unknown;
+        },
+        | { readonly kind: 'advanced'; readonly plan: Plan; readonly next: PlanNext }
+        | {
+            readonly kind: 'refused';
+            readonly problems: readonly { readonly code: string; readonly reason: string }[];
+          }
       >;
     };
   };
-  readonly burokrat: {
-    readonly check: Call<
-      { readonly repo: 'system-records' },
-      { readonly summary: string; readonly findings: readonly unknown[] }
-    >;
-  };
+  readonly burokrat: DraftingSdk['burokrat'] & InputSdk['burokrat'];
 }
 
-const question = type({
-  '+': 'reject',
-  question: 'string > 0',
-  recommendation: 'string',
-  alternative: 'string',
-});
-const draft = type({
-  '+': 'reject',
-  title: 'string > 0',
-  topics: 'string > 0',
-  summary: 'string > 0',
-  body: 'string > 0',
-});
-
-/** A round of drafting: the questions open for the owner, or the draft. */
-const draftReply = type({
-  '+': 'reject',
-  'questions?': question.array(),
-  'draft?': draft,
-  'applied?': applyClaims.applied,
-  'cannot?': applyClaims.cannot,
-});
-const answerReply = type({ '+': 'reject', answers: 'string[]' });
-const acceptReply = type({
-  '+': 'reject',
-  verdict: "'accept' | 'change' | 'abandon'",
-  'digest?': 'string',
-  'feedback?': 'string',
-  'decisions?': ownerDecision.array(),
-});
-
-/** A channel holding the last value written to it, `undefined` until then. */
-const latest = <Value>() =>
-  Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
-
-/** `plan`'s state: puni's channels, the stress test's points and settings, the owner's verdict, the owner's questions and answers, the draft and what it was sent back for, the filed record and the check's summary. */
-const PlanState = Annotation.Root({
-  ...puniChannels,
-  ...pointChannels,
-  stress: latest<'on' | 'off'>(),
-  resolve: latest<'mixed' | 'owner'>(),
-  verdict: latest<'accept' | 'change' | 'abandon'>(),
-  questions: latest<readonly (typeof question.infer)[]>(),
-  answers: Annotation<readonly { readonly question: string; readonly answer: string }[]>({
-    reducer: (current, added) => [...current, ...added],
-    default: () => [],
-  }),
-  proposal: latest<typeof draft.infer>(),
-  feedback: latest<string>(),
-  filed: latest<{ readonly path: string }>(),
-  checkSummary: latest<string>(),
-});
+const PlanState = Annotation.Root({ ...puniChannels, ...draftingChannels<Plan, PlanTarget>() });
 type Shape = typeof PlanState.State;
 type Update = Partial<Shape>;
 
-/** Why `proposal` is not a plan of the form the draft step asks for, or `undefined` when it is. */
-function formProblem({ title, body }: typeof draft.infer): string | undefined {
-  const lines = body.split('\n');
-  if (lines[0] !== `# ${title}`) return `the body does not start with the line "# ${title}"`;
-  const missing = ['## Goal', '## Work'].find((heading) => !lines.includes(heading));
-  if (missing !== undefined) return `the body has no heading "${missing}"`;
-  return lines.some((line) => /^#+\s+Stress test\s*$/iu.test(line))
-    ? 'puni writes the heading "Stress test"; leave it out of the body'
-    : undefined;
+/** Raised when a route, a judge or `navigator plan advance` changes what a run in flight would do. */
+const revision = 1;
+
+/** How a plan is drafted, tested, reviewed and filed. */
+function draftingOf(puni: PlanSdk): Drafting<Plan, PlanTarget> {
+  return {
+    async advance({ drafted, ...given }, env) {
+      const { output } = await puni.navigator.plan.advance({
+        input: { ...given, plan: drafted },
+        env,
+      });
+      return output.kind === 'refused'
+        ? output
+        : { kind: 'advanced', drafted: output.plan, next: output.next };
+    },
+    text: ({ document }) => renderPlanDraft(kept(document.plan, 'draft')),
+    filed: ({ document }) => ({
+      ...kept(document.plan, 'draft').record,
+      body: renderPlan(document),
+    }),
+  };
 }
 
-/** The most discovery runs a stress test makes, and the most changes it makes before its owner is asked. */
-const stressRuns = 3;
-const stressRounds = 2;
-
-const refuse = (code: string, reason: string) =>
-  Promise.resolve({ kind: 'refused' as const, reason, code });
-const digestOf = (value: unknown): string => sha256(canonicalJson(value));
-const draftDigest = ({ proposal }: Pick<Shape, 'proposal'>): string => digestOf(proposal ?? null);
-
-/** The plan's body as it is filed: the draft's, then what its stress test found and how each point was resolved. */
-function filedBody({ proposal, stress, points }: Shape): string {
-  const body = (proposal?.body ?? '').trimEnd();
-  const test = stress === 'off' ? 'Off.' : formatPoints(points);
-  return `${body}\n\n## Stress test\n\n${test}\n`;
+/** Starts the plan of the intent, over the plans it replaces. */
+async function start(
+  puni: PlanSdk,
+  { run, from, settings }: DraftingStart<PlanSettings>,
+  env: Env,
+) {
+  const { claims, ...intent } = from;
+  const { output, meta } = await puni.navigator.plan.start({
+    input: { revision, run, intent, predecessors: claims, settings },
+    env,
+  });
+  return {
+    drafted: output.plan,
+    next: output.next,
+    predecessors: output.plan.document.replaces,
+    startedAt: meta.finishedAt,
+  };
 }
+
+/** How `review` is performed and what its owner is told. Only a person performs it. */
+const performPlanReview = {
+  performer: 'person',
+  instructions:
+    'Read the draft, its open questions and the points of its stress test, those that need you first. Give the digest shown, which names exactly this draft and these points. Accept, once no point is open and every change is in the draft; revise, with notes, decisions on points or both; reject; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason; it may overrule one already made. An accepted plan is in force; a rejected or abandoned one is filed and changes nothing.',
+} as const;
+
+/** How each node is performed, what it is told and where it may lead. */
+const nodes = {
+  draft: {
+    ...performDraft(draftStep),
+    schema: planReplies.draft,
+    targets: planTargets.draft,
+  },
+  find: { ...performPoints.find, schema: planReplies.find, targets: planTargets.find },
+  merge: { ...performPoints.merge, schema: planReplies.merge, targets: planTargets.merge },
+  score: { ...performPoints.score, schema: planReplies.score, targets: planTargets.score },
+  verify: { ...performPoints.verify, schema: planReplies.verify, targets: planTargets.verify },
+  review: { ...performPlanReview, schema: planReplies.review, targets: planTargets.review },
+} as const;
 
 /**
- * `plan`: drafts a plan with the owner and files it. The `draft` agent task inspects the
- * repository and answers questions, which the owner answers in `answer`, or a draft. Unless the
- * input `stress` is `off`, the first draft is stress-tested: points are found, scored and settled,
- * as `findingTasks` says, `draft` makes the decided changes and `verify` looks for them. The owner
- * reads the draft with its points in `accept`, where they decide points, ask for changes, abandon
- * the plan or accept it; it is accepted only with every point resolved and every decided change
- * seen in the draft. Feedback goes back to `draft`, as does the reason a filing was refused. The accepted draft is filed in the records repository, which is then checked, a check
- * with findings blocking the run until they are fixed.
+ * `plan`: drafts the work that delivers an accepted intent, stress-tests the first draft unless its
+ * settings say not to, has its owner review the draft with its points, and files it as a plan record
+ * that supersedes the plans its intent claims. Settings in a committed file can waive the review.
+ * `navigator plan advance` decides every route. `closing` files the record.
  */
 export const plan: GraphWorkflow<PlanSdk> = {
   name: 'plan',
-  description: 'Draft a plan with the owner, and file it once they accept it.',
+  description:
+    'Plan the work of an accepted intent, stress-tested, for its owner to accept, and file it. For a small change without an intent, use quick-plan.',
+  revision,
   inputs: {
-    goal: { description: 'What the plan is for, with the artifacts it names.' },
-    supersedes: {
-      description: 'The records-repository path of the filed plan this one replaces.',
-      optional: true,
-    },
-    stress: {
-      description: 'on (the default) or off: whether the draft is stress-tested.',
-      optional: true,
-    },
-    resolve: {
+    intent: { description: 'The records-repository path of the intent it delivers.' },
+    settings: {
       description:
-        'mixed (the default): the rules settle small and safe points; or owner: only the owner does.',
+        'default (when left out), quick, or a committed settings file, puni-planning/plan/<name>.json.',
+      optional: true,
+    },
+    set: {
+      description: 'A JSON object of settings merged on top, such as {"stress":{"enabled":false}}.',
       optional: true,
     },
   },
   build: (puni) => {
-    const subject = ({ puniInputs, proposal }: Shape) => ({
-      goal: puniInputs['goal'],
-      draft: proposal,
-    });
-    const tasks = findingTasks<Shape>({
-      subject,
-      criteria: () => planCriteria,
-      maxRuns: () => stressRuns,
-      none: 'accept',
-      settings: ({ resolve = 'mixed' }) => ({ ...defaultSettleSettings, resolve }),
+    const drafting = draftingOf(puni);
+    const task = (node: keyof typeof nodes) =>
+      draftingTask<Plan, PlanTarget, Shape>(puni, drafting, node, nodes[node]);
+    const end = closing<Shape>(puni, {
+      end: END,
+      retries: ({ drafted }) => {
+        const { settings } = kept(drafted, 'document').document;
+        const read = readDraftedSettings(planSettings, settings);
+        if ('problem' in read) throw new Error(`the settings of the run: ${read.problem}`);
+        return read.settings.values.publish.retries;
+      },
     });
     return new StateGraph(PlanState)
       .addNode(
-        ...runTask<Shape, Update>('settings', {
-          run: ({ puniInputs }) => {
-            const { stress = 'on', resolve = 'mixed' } = puniInputs;
-            if (stress !== 'on' && stress !== 'off') {
-              throw new Error(`the input stress is ${stress}, which is neither on nor off`);
-            }
-            if (resolve !== 'mixed' && resolve !== 'owner') {
-              throw new Error(`the input resolve is ${resolve}, which is neither mixed nor owner`);
-            }
-            return Promise.resolve({ stress, resolve });
-          },
-        }),
-      )
-      .addNode(
-        ...agentTask<Shape, Update, typeof draftReply>('draft', {
-          instructions: `${stepText(planInspect)}\n${stepText(planDraft)}`,
-          input: ({ puniInputs, answers, proposal, feedback, points }) => ({
-            goal: puniInputs['goal'],
-            ...(puniInputs['supersedes'] === undefined
-              ? {}
-              : { supersedes: puniInputs['supersedes'] }),
-            answers,
-            ...(proposal === undefined ? {} : { draft: proposal }),
-            ...(feedback === undefined ? {} : { feedback }),
-            ...(proposal === undefined || points.length === 0
-              ? {}
-              : { changes: changesToMake(points, draftDigest({ proposal })) }),
-          }),
-          reply: {
-            schema: draftReply,
-            judge: (reply, { proposal, points, passes }, env) => {
-              const questions = reply.questions ?? [];
-              if (questions.length > 0 === (reply.draft !== undefined)) {
-                return refuse(
-                  'questions-or-draft',
-                  'the reply must hold either questions or a draft',
-                );
-              }
-              if (reply.draft === undefined) {
-                return Promise.resolve({ kind: 'accepted', update: { questions } });
-              }
-              const reason = formProblem(reply.draft);
-              if (reason !== undefined) return refuse('form', reason);
-              const path = pathProblem(reply.draft, env);
-              if (path !== undefined) return refuse('host-path', path);
-              const before = draftDigest({ proposal });
-              const claimed = takeClaims(reply, { points, passes }, before);
-              if ('code' in claimed) return refuse(claimed.code, claimed.reason);
-              return Promise.resolve({
-                kind: 'accepted',
-                update: { questions: [], proposal: reply.draft, ...claimed.update },
-              });
-            },
-          },
-          then: {
-            targets: ['answer', 'find', 'verify', 'accept'],
-            route: ({ proposal, points = [] }, { stress, added }) => {
-              if (proposal === undefined) return 'answer';
-              if (stress === 'on' && added.length === 0) return 'find';
-              const digest = draftDigest({ proposal });
-              return changesToMake(points, digest).length > 0 ? 'verify' : 'accept';
-            },
-          },
-        }),
-      )
-      .addNode(
-        ...agentTask<Shape, Update, typeof answerReply>('answer', {
-          performer: 'person',
-          instructions:
-            'Answer each question about the plan, in order. Each comes with a recommended answer.',
-          input: ({ questions }) => ({ questions }),
-          reply: {
-            schema: answerReply,
-            judge: ({ answers }, { questions = [] }) =>
-              answers.length === questions.length
-                ? Promise.resolve({
-                    kind: 'accepted',
-                    update: {
-                      answers: questions.map((asked, index) => ({
-                        question: asked.question,
-                        answer: answers[index] ?? '',
-                      })),
-                    },
-                  })
-                : refuse(
-                    'answers',
-                    `there are ${String(questions.length)} questions and ${String(answers.length)} answers`,
-                  ),
-          },
-          then: 'draft',
-        }),
-      )
-      .addNode(
-        ...agentTask<Shape, Update, typeof acceptReply>('accept', {
-          performer: 'person',
-          instructions:
-            'Read the draft with its assumptions, its open questions and the points of its stress test, those that need you first. Decide any point: choose an option, give another answer, dismiss it or defer it, each with a reason. Then change (with decisions, feedback or both), accept (naming the digest, once nothing is left open) or abandon.',
-          input: (state) => ({
-            draft: state.proposal,
-            stress: state.stress,
-            digest: digestOf([state.proposal, state.points]),
-            ...reviewInput(state.points, draftDigest(state)),
-          }),
-          reply: {
-            schema: acceptReply,
-            judge: ({ verdict, digest, feedback = '', decisions = [] }, state) => {
-              if (verdict === 'abandon') {
-                return Promise.resolve({ kind: 'accepted', update: { verdict } });
-              }
-              if (verdict === 'accept') {
-                if (digest !== digestOf([state.proposal, state.points])) {
-                  return refuse(
-                    'digest',
-                    'the digest is not the one of the draft and points shown',
-                  );
-                }
-                const problem = acceptProblem(state.points, draftDigest(state), {
-                  decisions,
-                  notes: feedback,
-                });
-                if (problem !== undefined) return refuse(problem.code, problem.reason);
-                return Promise.resolve({
-                  kind: 'accepted',
-                  update: { verdict, feedback: undefined },
-                });
-              }
-              if (decisions.length === 0 && feedback.trim() === '') {
-                return refuse('empty-change', 'a draft sent back needs decisions or feedback');
-              }
-              const decided = takeDecisions(state.points, decisions);
-              if ('code' in decided) return refuse(decided.code, decided.reason);
-              return Promise.resolve({
-                kind: 'accepted',
-                update: {
-                  verdict,
-                  ...decided.update,
-                  feedback: feedback.trim() === '' ? undefined : feedback,
-                },
-              });
-            },
-          },
-          then: {
-            targets: ['file', 'draft', 'accept', END],
-            route: ({ verdict, feedback, points = [] }, state) => {
-              if (verdict === 'abandon') return END;
-              if (verdict === 'accept') return 'file';
-              const digest = draftDigest(state);
-              return feedback !== undefined || changesToMake(points, digest).length > 0
-                ? 'draft'
-                : 'accept';
-            },
-          },
-        }),
-      )
-      .addNode(...tasks.find)
-      .addNode(...tasks.merge)
-      .addNode(...tasks.score)
-      .addNode(...tasks.settle)
-      .addNode(
-        ...verifyTask<Shape>({
-          subject,
-          criteria: () => planCriteria,
-          digest: draftDigest,
-          rounds: stressRounds,
-          redo: 'draft',
-          done: 'accept',
-        }),
-      )
-      .addNode(
-        ...runTask<Shape, Update>('file', {
-          run: async (state, env) => {
-            const { puniInputs, proposal } = state;
-            if (proposal === undefined) throw new Error('the plan was accepted without a draft');
-            try {
-              const { output } = await puni.navigator.plan.add({
-                input: {
-                  ...proposal,
-                  body: filedBody(state),
-                  supersedes: puniInputs['supersedes'],
-                },
-                env,
-              });
-              return { filed: output };
-            } catch (cause) {
-              if (cause instanceof CallRefused) {
-                return { feedback: `the plan could not be filed: ${cause.message}` };
-              }
-              throw cause;
-            }
-          },
-        }),
-      )
-      .addNode(
-        ...runTask<Shape, Update>('check', {
-          run: async (_state, env) => {
-            const { output } = await puni.burokrat.check({
-              input: { repo: 'system-records' },
+        ...runTask<Shape, Update>('context', {
+          run: (state, env) =>
+            pinDrafting(
+              puni,
+              {
+                pin: puni.navigator.planning.pin.plan,
+                from: 'intent',
+                start: (given, callEnv) => start(puni, given, callEnv),
+              },
+              state,
               env,
-            });
-            if (output.findings.length > 0) {
-              blockTask(
-                `the records check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
-              );
-            }
-            return { checkSummary: output.summary };
-          },
+            ),
         }),
       )
-      .addEdge(START, 'settings')
-      .addEdge('settings', 'draft')
-      .addConditionalEdges(
-        'settle',
-        (state) =>
-          changesToMake(state.points, draftDigest(state)).length > 0 ? 'draft' : 'accept',
-        ['draft', 'accept'],
-      )
-      .addConditionalEdges('file', ({ filed }) => (filed === undefined ? 'draft' : 'check'), [
-        'draft',
-        'check',
-      ])
-      .addEdge('check', END);
+      .addNode(...task('draft'))
+      .addNode(...task('find'))
+      .addNode(...task('merge'))
+      .addNode(...task('score'))
+      .addNode(...task('verify'))
+      .addNode(...task('review'))
+      .addNode(...end.file)
+      .addNode(...end.check)
+      .addNode(...end.publish)
+      .addEdge(START, 'context')
+      .addEdge('context', 'draft')
+      .addEdge('file', 'check')
+      .addEdge('check', 'publish')
+      .addConditionalEdges('publish', end.routePublished, end.publishTargets);
   },
 };

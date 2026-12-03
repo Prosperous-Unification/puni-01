@@ -15,9 +15,10 @@ and names the newer ones; `puni burokrat repo upgrade` raises the pin once the r
 them. The `gate` and
 `gate:affected` scripts of [package.json](../package.json) order it all: `bun run gate` judges
 everything, and `bun run gate:affected` only what a change affects, through the cached
-`puni-bur-check` and the uncached `puni-bur-links` targets. Each runs three parts, `checks`, `lint` and
-`test`, which [ci.yml](../.github/workflows/ci.yml) runs as jobs; its `gate` job, the check main
-requires, passes when all three do.
+`puni-bur-check` and the uncached `puni-bur-links` targets. Each runs parts, which
+[ci.yml](../.github/workflows/ci.yml) runs as jobs, each within a time budget; its `gate` job, the check main
+requires, passes when all of them do. A slow part is split into more: each of its targets takes a share of the
+files, and [check-targets.test.ts](../tests/check-targets.test.ts) holds the shares to the whole.
 
 ## When it fails
 

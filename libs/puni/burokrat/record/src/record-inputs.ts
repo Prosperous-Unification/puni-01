@@ -8,8 +8,8 @@ import {
 } from '@puni-monorepo/shared-records';
 import { refuseCall } from '@puni-monorepo/shared-service';
 import { listConflicts, type RecordsReading } from './candidate-conflicts';
-import { promotingOutcomes } from './candidate-document';
-import type { RecordInput, RecordInputRequest } from './contract';
+import { promotingOutcomes, readDocument } from './candidate-document';
+import type { HeldRecord, RecordInput, RecordInputRequest } from './contract';
 
 /** The plans the intent `document` claims; an inspection claims none. */
 function claimedBy(document: unknown): readonly RecordRef[] {
@@ -17,9 +17,16 @@ function claimedBy(document: unknown): readonly RecordRef[] {
   return 'problem' in judged ? [] : judged.document.replaces;
 }
 
+/** The record of `reading` that `ref` names, with the data it holds. */
+function holding({ records }: RecordsReading, ref: RecordRef): HeldRecord {
+  const record = records.find(({ file }) => file.path === ref.path);
+  const document = record === undefined ? undefined : readDocument(record);
+  return { ref, ...(document === undefined ? {} : { document }) };
+}
+
 /**
  * The record of `kind` at `path`, when another can be made from it: it is current, and what it holds
- * allows that, by the rules that judge that other one when it is filed. Any other is refused by name.
+ * allows that, by the rules that judge that other one when it is filed. With it, the plans it claims, as they are there. Any other is refused by name.
  */
 export function readInput(
   reading: RecordsReading,
@@ -40,6 +47,13 @@ export function readInput(
   const ref = referToRecord(path, record.text);
   const promotes = { ref, kind, outcome: promotingOutcomes[kind] };
   const links = { inputs: [], claims: [], promotes };
-  const { conflicts } = listConflicts(reading, links, claimedBy(held.document));
-  return conflicts.length > 0 ? refuseCall(conflicts.join('; ')) : { ref, document: held.document };
+  const claims = claimedBy(held.document);
+  const { conflicts } = listConflicts(reading, links, claims);
+  return conflicts.length > 0
+    ? refuseCall(conflicts.join('; '))
+    : {
+        ref,
+        document: held.document,
+        claims: claims.map((claim) => holding(reading, claim)),
+      };
 }

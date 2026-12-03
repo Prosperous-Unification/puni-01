@@ -267,7 +267,8 @@ describe('the CI workflow', () => {
       ['lint', 90],
       ['lint-shared', 90],
       ['test', 72],
-      ['test-cli', 72],
+      ['test-cli-1', 72],
+      ['test-cli-2', 72],
     ] as const) {
       expect(runTimeBudget(part, budget)).toEqual({
         exitCode: 0,
@@ -493,6 +494,47 @@ describe('the fast lint step', () => {
       stderr: 'gate:lint:fast: this Bun has no bun lint, so ESLint judges alone\n',
       ran: '',
     });
+  });
+});
+
+/**
+ * The tests of the command line run in parts, so that each CI job stays within its budget. Bun gives
+ * each file to exactly one of the shards `1/n` to `n/n`.
+ */
+describe('the parts of the command line tests', () => {
+  const parts = [1, 2] as const;
+  const cli = field(readJson('apps/puni/cli/project.json'), 'targets');
+
+  test('are all the shards of the whole, run as it is run', () => {
+    const whole = field(cli, 'test', 'options', 'command');
+    const defaults = field(nx, 'targetDefaults', 'test');
+    expect(Object.keys(cli ?? {}).filter((name) => name.startsWith('test-'))).toEqual(
+      parts.map((part) => `test-${String(part)}`),
+    );
+    for (const part of parts) {
+      const shard = `--shard=${String(part)}/${String(parts.length)}`;
+      expect(field(cli, `test-${String(part)}`)).toEqual({
+        ...(defaults as object),
+        dependsOn: field(cli, 'test', 'dependsOn'),
+        options: {
+          ...(field(defaults, 'options') as object),
+          command: `${String(whole)} ${shard}`,
+        },
+      });
+    }
+  });
+
+  test('are each run by both gate scripts and by a job of CI', () => {
+    const scripts = field(readJson('package.json'), 'scripts');
+    for (const part of parts) {
+      const script = `gate:test:cli:${String(part)}`;
+      expect(field(scripts, script)).toBe(`nx run puni-cli:test-${String(part)}`);
+      expect(field(scripts, 'gate')).toContain(`bun run ${script}`);
+      expect(field(scripts, 'gate:affected')).toContain(`bun run ${script}`);
+      expect(workflowText).toContain(
+        `- part: test-cli-${String(part)}\n            budget: 72\n            whole: bun run ${script}\n            affected: bun run ${script}\n`,
+      );
+    }
   });
 });
 
