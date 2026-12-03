@@ -43,6 +43,7 @@ export function createPuniSdk(host: PuniHost) {
         upgrade: bind('burokrat repo upgrade'),
       },
       adr: { add: bind('burokrat adr add') },
+      record: { list: bind('burokrat record list') },
       assess: {
         templates: bind('burokrat assess templates'),
         outcomes: bind('burokrat assess outcomes'),

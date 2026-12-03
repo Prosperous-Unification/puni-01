@@ -22,6 +22,7 @@ import { resourcesCommands, type ResourcesLeaves } from '@puni-monorepo/dash-res
 import { checkCommands, type CheckLeaves } from '@puni-monorepo/burokrat-check';
 import { wikiCommands, type WikiLeaves } from '@puni-monorepo/burokrat-wiki';
 import { repoCommands, type RepoLeaves } from '@puni-monorepo/burokrat-repo';
+import { recordCommands, type RecordLeaves } from '@puni-monorepo/burokrat-record';
 import { adrCommands, type AdrLeaves } from '@puni-monorepo/burokrat-adr';
 import { assessCommands, type AssessLeaves } from '@puni-monorepo/burokrat-assess';
 import { reviewCommands, type ReviewLeaves } from '@puni-monorepo/burokrat-review';
@@ -40,6 +41,7 @@ export type PuniLeaves = PlanLeaves &
   WikiLeaves &
   RepoLeaves &
   AdrLeaves &
+  RecordLeaves &
   AssessLeaves &
   ReviewLeaves &
   SkillsLeaves &
@@ -59,6 +61,7 @@ export const puniCommands: Commands<PuniLeaves> = {
   ...wikiCommands,
   ...repoCommands,
   ...adrCommands,
+  ...recordCommands,
   ...assessCommands,
   ...reviewCommands,
   ...skillsCommands,

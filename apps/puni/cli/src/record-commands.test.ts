@@ -120,6 +120,12 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
       stdout: 'ok: system-records, 14 rules, no findings.\n',
       stderr: '',
     });
+    const list = ['burokrat', 'record', 'list', '--kind', 'plan', '--current', '--json'];
+    const current = await runPuni(list, state);
+    expect([current.code, current.stderr]).toEqual([0, '']);
+    expect(JSON.parse(current.stdout)).toMatchObject([
+      { title: 'Second note', date: today, ref: { path: second } },
+    ]);
     expect(await runPuni(add('Third note', first), state)).toEqual({
       code: 2,
       stdout: '',

@@ -42,6 +42,7 @@
       "@puni-monorepo/burokrat-check": ["./libs/puni/burokrat/check/src/index.ts"],
       "@puni-monorepo/burokrat-wiki": ["./libs/puni/burokrat/wiki/src/index.ts"],
       "@puni-monorepo/burokrat-repo": ["./libs/puni/burokrat/repo/src/index.ts"],
+      "@puni-monorepo/burokrat-record": ["./libs/puni/burokrat/record/src/index.ts"],
       "@puni-monorepo/burokrat-adr": ["./libs/puni/burokrat/adr/src/index.ts"],
       "@puni-monorepo/burokrat-change": ["./libs/puni/burokrat/change/src/index.ts"],
       "@puni-monorepo/burokrat-skills": ["./libs/puni/burokrat/skills/src/index.ts"],
