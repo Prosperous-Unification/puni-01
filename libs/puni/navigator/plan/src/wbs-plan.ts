@@ -1,4 +1,4 @@
-import type { PlanDraft } from '@puni-monorepo/shared-records';
+import type { PlanDraft, PlanForm2Draft } from '@puni-monorepo/shared-records';
 import { parentOf } from './tree-checks';
 import {
   neutralDirectory,
@@ -9,7 +9,12 @@ import {
   wbsPlanVersion,
 } from './wbs-plan-defaults';
 
-type PlannedItem = PlanDraft['workItems'][number];
+/** What an export reads of a plan of either form. */
+export type ExportedPlan = Pick<PlanDraft, 'record' | 'goal' | 'estimating' | 'steps'> & {
+  readonly workItems: readonly PlannedItem[];
+};
+
+type PlannedItem = PlanDraft['workItems'][number] | PlanForm2Draft['workItems'][number];
 
 /** What an export takes from outside the plan: the project it goes to, and when it is made. */
 export interface WbsPlanTarget {
@@ -60,7 +65,10 @@ function figuresOf({ estimates }: PlannedItem) {
  * The platform's import file of `plan`. Every id comes from a number, a code or a type, so one plan
  * always gives the same ids.
  */
-export function wbsPlanOf(plan: PlanDraft, { budgetFactor, timezone, exportedAt }: WbsPlanTarget) {
+export function wbsPlanOf(
+  plan: ExportedPlan,
+  { budgetFactor, timezone, exportedAt }: WbsPlanTarget,
+) {
   const { record, estimating, steps, workItems } = plan;
   const types = [...new Set(workItems.flatMap(typesOf))];
   return {

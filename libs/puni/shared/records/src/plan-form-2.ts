@@ -1,0 +1,126 @@
+import { type } from 'arktype';
+import {
+  acceptance,
+  count,
+  ordinal,
+  recordRef,
+  review,
+  run,
+  share,
+  stamp,
+  type Stored,
+  text,
+} from './document-parts';
+import { draftFields, pointFields, workItemFields } from './plan-document';
+
+const texts = type(text).array();
+const none = type({ '+': 'reject', none: text });
+
+/** A point of a plan of form 2: one of form 1, with what it assumes, its earlier scores and what would reopen it. */
+const planPoint = type({
+  ...pointFields,
+  'assumes?': type({ '+': 'reject', point: text, option: text }).array().or('undefined'),
+  'history?': type({
+    '+': 'reject',
+    impact: ordinal,
+    forecast: type({ '+': 'reject', option: text, chance: share }).array(),
+  })
+    .array()
+    .or('undefined'),
+  'reopenedBy?': 'string | undefined',
+});
+
+/** What a leaf's change proves, or why it needs no test. */
+const tests = type({ '+': 'reject', name: text, proves: text }).array().or(none);
+
+/** The homes a leaf changes, each as `path` or `path#symbol`, or why it changes none. */
+const docs = texts.or(none);
+
+const workItem = type({
+  ...workItemFields,
+  traces: type({
+    '+': 'reject',
+    kind: "'goal' | 'point' | 'requirement' | 'component'",
+    'id?': text,
+  }).array(),
+  estimates: type({
+    '+': 'reject',
+    step: text,
+    optimistic: 'number >= 0',
+    realistic: 'number >= 0',
+    pessimistic: 'number >= 0',
+    'tokens?': count,
+    /** The chance that its time lies between its least and greatest estimate. */
+    'confidence?': share,
+  }).array(),
+  /** The paths it changes. */
+  touches: texts,
+  'tests?': tests,
+  'docs?': docs,
+  /** What a `record` or an `operation` leaves that can be looked at. */
+  'result?': text,
+});
+
+/** How the work is done, for its owner to approve. */
+const design = type({
+  '+': 'reject',
+  overview: text,
+  requirements: type({ '+': 'reject', id: text, text, scenarios: texts }).array(),
+  components: type({ '+': 'reject', id: text, purpose: text, paths: texts }).array(),
+  interfaces: texts,
+  risks: texts,
+  leftOut: texts,
+});
+
+const draft = type({
+  ...draftFields,
+  scope: { '+': 'reject', includes: texts, leavesOut: texts },
+  design,
+  workItems: workItem.array(),
+  /** The template the final review of its build uses; a reshaped plan may name none. */
+  'finalReview?': type({ '+': 'reject', id: text, version: text }),
+  mayMerge: 'boolean',
+});
+
+const common = {
+  '+': 'reject',
+  schema: "'puni.plan/2'",
+  revision: count,
+  run,
+  replaces: recordRef.array(),
+  /** Whether it is an older plan in this form, whose missing parts say so. */
+  reshaped: 'boolean',
+  size: "'small' | 'normal' | 'risky'",
+  settings: 'object',
+  rounds: stamp.array(),
+  reviews: review.array(),
+  points: planPoint.array(),
+  confidence: share,
+  calibration: {
+    '+': 'reject',
+    brier: { '+': 'reject', score: 'number | null', of: count },
+    recommended: { '+': 'reject', hits: count, of: count },
+  },
+} as const;
+
+/** The data of a `plan` record, version 2: points, design and tasks in one. It checks shape alone. */
+export const planForm2 = type({ ...common, outcome: "'accepted'", plan: draft, acceptance })
+  .or({ ...common, outcome: "'rejected'", plan: draft })
+  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': draft });
+
+/** A plan of form 2. */
+export type PlanForm2 = Stored<typeof planForm2.infer>;
+
+/** The work of a plan of form 2. */
+export type PlanForm2Draft = Stored<typeof draft.infer>;
+
+/** `value` as a plan of form 2, or what is wrong with it. */
+export function judgePlanForm2(
+  value: unknown,
+): { readonly document: PlanForm2 } | { readonly problem: string } {
+  const document = planForm2(value);
+  return document instanceof type.errors ? { problem: document.summary } : { document };
+}
+
+/** The text a part says in a reshaped plan that its source lacks. */
+export const notInSource = 'not in the plan it replaces';

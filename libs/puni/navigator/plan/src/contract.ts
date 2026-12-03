@@ -1,6 +1,5 @@
 import type { Commands } from '@puni-monorepo/shared-command';
 import type {
-  PlanDraft,
   RecordAddLeafTypes,
   RecordAddRequest,
   RecordFiling,
@@ -10,7 +9,7 @@ import type { Service, Services } from '@puni-monorepo/shared-service';
 import type { Plan, PlanStart } from '@puni-monorepo/shared-plan';
 import type { Advanced, AdvanceInput } from './advance';
 import type { PlanNext } from './next';
-import type { WbsPlan } from './wbs-plan';
+import type { ExportedPlan, WbsPlan } from './wbs-plan';
 
 /** A parsed `plan add` request: the plan's title, topics and summary, and its body file. */
 export type PlanAddRequest = RecordAddRequest<'navigator plan add'>;
@@ -50,7 +49,7 @@ export interface FiledPlans {
    * path that is no plan, or a plan with no data or not accepted, is thrown as `CallRefused`; a
    * record that is not what a run files, as `CallDefective`.
    */
-  read(root: string, path: string): { readonly plan: PlanDraft; readonly readAt: Date };
+  read(root: string, path: string): { readonly plan: ExportedPlan; readonly readAt: Date };
 }
 
 /** What the plan module needs from its host. */

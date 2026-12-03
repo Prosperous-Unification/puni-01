@@ -1,4 +1,5 @@
 import type { PlanDraft } from './plan-document';
+import type { PlanForm2Draft } from './plan-form-2';
 
 /** `text` on one line, so that nothing in it can open a heading or a code block. */
 export function oneLine(text: string): string {
@@ -28,7 +29,9 @@ export function threeDays({ optimistic, realistic, pessimistic }: Days): string 
 }
 
 /** One work item, all of it. */
-function itemLine(entry: PlanDraft['workItems'][number]): string {
+function itemLine(
+  entry: PlanDraft['workItems'][number] | PlanForm2Draft['workItems'][number],
+): string {
   const { number, name, type, notes, traces, evidence, delivery, dependsOn, priority } = entry;
   const kinds = [...(type === null ? [] : [type]), delivery];
   if (priority !== null) kinds.push(`priority ${String(priority)}`);
@@ -64,4 +67,39 @@ export function planLines({ workItems, dispositions, openQuestions }: PlanDraft)
     dispositions: dispositions.map(dispositionLine),
     questions: openQuestions.map(questionLine),
   };
+}
+
+/** What a leaf names, or why it names nothing. */
+function saidOf(
+  name: string,
+  said: readonly string[] | { readonly none: string } | undefined,
+): string {
+  if (said === undefined) return '';
+  return 'none' in said ? ` ${name}: none, ${oneLine(said.none)}.` : namedTexts(name, said);
+}
+
+/** One work item of a plan of form 2, all of it. */
+function form2ItemLine(entry: PlanForm2Draft['workItems'][number]): string {
+  const { tests, docs, touches, estimates } = entry;
+  const sure = estimates.flatMap(({ step, confidence }) =>
+    confidence === undefined ? [] : [`${step} ${confidence.toFixed(2)}`],
+  );
+  return [
+    itemLine(entry),
+    namedTexts('Confidence', sure),
+    namedTexts('Touches', touches),
+    saidOf(
+      'Tests',
+      tests === undefined || 'none' in tests
+        ? tests
+        : tests.map(({ name, proves }) => `${name} proves ${proves}`),
+    ),
+    saidOf('Docs', docs),
+    entry.result === undefined ? '' : ` Result: ${oneLine(entry.result)}.`,
+  ].join('');
+}
+
+/** What the body of a plan of form 2 lists with numbers of work items in it, by section. */
+export function planForm2Lines({ workItems, dispositions }: PlanForm2Draft) {
+  return { work: workItems.map(form2ItemLine), dispositions: dispositions.map(dispositionLine) };
 }

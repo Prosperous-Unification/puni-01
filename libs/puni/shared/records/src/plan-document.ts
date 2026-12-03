@@ -18,8 +18,21 @@ const number = type(/^\d+(?:\.\d+)*$/u);
 const numbers = number.array();
 const amount = 'number >= 0';
 
-/** The work to do, as its owner reviewed it. A work item's number is its identity and never changes. */
-const draft = type({
+/** What every form of work item holds, beside its traces and estimates. */
+export const workItemFields = {
+  '+': 'reject',
+  number,
+  name: text,
+  type: type(text).or('null'),
+  notes: 'string',
+  evidence: texts,
+  delivery: "'pr' | 'record' | 'operation'",
+  dependsOn: numbers,
+  priority: type(ordinal).or('null'),
+} as const;
+
+/** What every form of draft holds, beside its work items. */
+export const draftFields = {
   '+': 'reject',
   record: recordValues,
   goal: text,
@@ -31,15 +44,21 @@ const draft = type({
     rounding: "'exact' | 'floor' | 'round' | 'ceil'",
     depReach: "'whole-item' | 'anchor-slice'",
   },
-  workItems: type({
+  dispositions: type({
     '+': 'reject',
-    number,
-    name: text,
-    type: type(text).or('null'),
-    notes: 'string',
+    from: { '+': 'reject', ref: recordRef, 'workItem?': number },
+    outcome: "'became' | 'dropped' | 'done'",
+    items: numbers,
+    reason: text,
+  }).array(),
+} as const;
+
+/** The work to do, as its owner reviewed it. A work item's number is its identity and never changes. */
+const draft = type({
+  ...draftFields,
+  workItems: type({
+    ...workItemFields,
     traces: trace.array(),
-    evidence: texts,
-    delivery: "'pr' | 'record' | 'operation'",
     estimates: type({
       '+': 'reject',
       step: text,
@@ -48,21 +67,12 @@ const draft = type({
       pessimistic: amount,
       'tokens?': count,
     }).array(),
-    dependsOn: numbers,
-    priority: type(ordinal).or('null'),
-  }).array(),
-  dispositions: type({
-    '+': 'reject',
-    from: { '+': 'reject', ref: recordRef, 'workItem?': number },
-    outcome: "'became' | 'dropped' | 'done'",
-    items: numbers,
-    reason: text,
   }).array(),
   openQuestions: type({ '+': 'reject', question: text, decider: text, blocks: numbers }).array(),
 });
 
 /** A `Point` of the points library, as a plan keeps it. */
-const point = type({
+export const pointFields = {
   '+': 'reject',
   id: /^f-[1-9]\d*$/u,
   kind: "'bug' | 'improvement' | 'decision' | 'question'",
@@ -99,7 +109,9 @@ const point = type({
   'verification?': type({ '+': 'reject', holds: 'boolean', evidence: text, draft: text }).or(
     'undefined',
   ),
-});
+} as const;
+
+const point = type(pointFields);
 
 /**
  * `stress` is the stress test of the draft: `off`, or the points it raised. `unchecked` is the plans
