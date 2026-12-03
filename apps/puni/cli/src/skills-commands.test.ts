@@ -118,7 +118,6 @@ test('no installed skill holds a step prompt a workflow carries: each paragraph 
     'findings-review',
     'plan-inspect',
     'plan-draft',
-    'plan-stress-test',
     'point-find',
     'point-merge',
     'point-score',

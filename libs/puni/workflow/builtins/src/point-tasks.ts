@@ -79,14 +79,14 @@ const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => 
 /**
  * The nodes `find`, `merge`, `score` and `settle`: independent discovery runs until one after the
  * first adds nothing or `maxRuns` is reached, each run's candidates merged into the points, then
- * an independent scorer, then the settling rules. A discovery that finds no point goes to `none`.
+ * an independent scorer, then the settling rules, unless `settings` answers none. A discovery that finds no point goes to `none`.
  * The workflow enters at `find` and draws the edge out of `settle`.
  */
 export function findingTasks<State extends PointState>(
   spec: PointSubject<State> & {
     readonly maxRuns: number;
     readonly none: string;
-    readonly settings: (state: State) => SettleSettings;
+    readonly settings: (state: State) => SettleSettings | undefined;
   },
 ): {
   readonly find: GraphTask<State, PointUpdate | Partial<PuniState>>;
@@ -164,7 +164,12 @@ export function findingTasks<State extends PointState>(
       then: 'settle',
     }),
     settle: runTask<State, PointUpdate>('settle', {
-      run: (state) => Promise.resolve({ points: settlePoints(state.points, spec.settings(state)) }),
+      run: (state) => {
+        const settings = spec.settings(state);
+        return Promise.resolve(
+          settings === undefined ? {} : { points: settlePoints(state.points, settings) },
+        );
+      },
     }),
   };
 }
