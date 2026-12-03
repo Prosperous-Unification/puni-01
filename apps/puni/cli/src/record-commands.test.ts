@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { formatScalar } from '@puni-monorepo/shared-checkout';
+import { firstStatuses } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { makeStateRepository } from './repository.test-host';
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
@@ -55,12 +56,17 @@ describe.each([
 
   test(`files a record of kind ${kind} that check --repo system-records passes, and refuses to overwrite it`, async () => {
     const today = new Date().toISOString().slice(0, 10);
-    const path = `${directory}/${today}-first-note.md`;
+    const status = firstStatuses[kind];
+    const path = `${directory}/${status}/${today}-first-note.md`;
     const add = [...line.split(' '), ...options];
     expect(await runPuni(add, state)).toEqual({ code: 0, stdout: `${path}\n`, stderr: '' });
     const head = Bun.spawnSync(['git', 'rev-parse', '--short', 'HEAD'], { cwd: state });
-    expect(readFileSync(join(records, path), 'utf8')).toBe(
-      `---\npuni-doc-type: record\nkind: ${kind}\ntitle: First note\ndate: ${today}\ncommit: ${formatScalar(head.stdout.toString().trim())}\ntopics: ops, k3s\nsummary: Start small.\n---\n\n${body}`,
+    const filed = readFileSync(join(records, path), 'utf8');
+    const at = /^created-at: (.+)$/mu.exec(filed)?.[1] ?? '';
+    const by = /^created-by: (.+)$/mu.exec(filed)?.[1] ?? '';
+    expect(at).toStartWith(today);
+    expect(filed).toBe(
+      `---\npuni-doc-type: record\nkind: ${kind}\ntitle: First note\nstatus: ${status}\nprev-status: none\nstatus-changed-at: ${at}\nstatus-changed-by: ${by}\ncreated-at: ${at}\ncreated-by: ${by}\nupdated-at: ${at}\nupdated-by: ${by}\ncommit: ${formatScalar(head.stdout.toString().trim())}\ntopics: ops, k3s\nsummary: Start small.\n---\n\n${body}`,
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
@@ -107,7 +113,7 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
     ];
 
     expect((await runPuni(['navigator', 'plan', 'add', ...options], state)).code).toBe(0);
-    const placeOf = (name: string) => name.replace('nav/plans/', 'nav/plans/draft/');
+    const placeOf = (name: string) => name.replace('nav/plans/', 'nav/plans/010-draft/');
     expect(await runPuni(add('Second note', first), state)).toEqual({
       code: 0,
       stdout: `${placeOf(second)}\n`,
@@ -150,7 +156,7 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
     writeFileSync(pin, pinned);
     expect(await runPuni(merge, state)).toEqual({
       code: 0,
-      stdout: `nav/plans/draft/${today}-merged-note.md\n`,
+      stdout: `nav/plans/010-draft/${today}-merged-note.md\n`,
       stderr: '',
     });
   });

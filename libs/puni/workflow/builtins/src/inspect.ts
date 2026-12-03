@@ -139,6 +139,7 @@ function freeze({ document, work }: Inspection, at: string): RunFiling {
   return {
     ...values,
     date: at.slice(0, 10),
+    at,
     commit: document.commit.slice(0, 40),
     body: renderInspection(values.title, document),
     document,

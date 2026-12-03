@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { recordPlaces } from './record-directories';
+import { recordDirectories, recordPlaces } from './record-directories';
 import type { RepositoryType } from './registry';
 import { placePage, wikiSections } from './wiki-sections';
 
@@ -65,7 +65,7 @@ const typeEntries = {
   },
   record: {
     judgedAs: 'record',
-    lives: `only directly in a directory of records of the records repository (${recordPlaces.join(', ')})`,
+    lives: `only directly in a kind directory of the records repository or that of one of its statuses (${Object.values(recordDirectories).join(', ')})`,
     isPlaced: isRecordPath,
   },
 } satisfies Readonly<Record<string, DocType>>;

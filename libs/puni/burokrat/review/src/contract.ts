@@ -87,7 +87,7 @@ export interface ReviewWorkflow {
   /** Accepts a response and returns the next task. */
   submit(cwd: string, request: SubmitInput): ReviewTask;
   /** Files the completed review and returns the saved path and ranked findings. */
-  file(cwd: string, request: FileInput): FiledReview;
+  file(cwd: string, request: FileInput, author: string): FiledReview;
 }
 
 /** The journal stores validated events with create-only writes. */

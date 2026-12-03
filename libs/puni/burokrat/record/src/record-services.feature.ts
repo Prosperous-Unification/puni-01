@@ -2,6 +2,7 @@ import { type RecordDataSchemas, recordKinds } from '@puni-monorepo/shared-recor
 import { refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
 import type { RecordLeaves, RecordRequirements } from './contract';
 import { listRecords } from './record-listing';
+import { recordStatus } from './record-status';
 
 /**
  * The services of the record group, reading data blocks by `schemas`. `burokrat record list`
@@ -15,6 +16,7 @@ export function recordServicesOver(schemas: RecordDataSchemas) {
     checkoutFiles,
     recordsCatalog,
   }: Omit<RecordRequirements, 'recordsCheck'>): Services<RecordLeaves> => ({
+    'burokrat record status': recordStatus({ checkoutRegistry, checkoutFiles, recordsCatalog }),
     'burokrat record list': serviceOf('burokrat record list', (root, { kind, current = false }) => {
       if (!recordKinds.includes(kind)) {
         return refuseCall(`kind ${JSON.stringify(kind)} is not one of ${recordKinds.join(', ')}`);

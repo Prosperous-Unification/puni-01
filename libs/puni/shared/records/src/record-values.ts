@@ -5,10 +5,10 @@ import type { RecordFile } from './contract';
 import { RecordDirectoryInvalid } from './failures';
 import { slugifyTitle } from './record-text';
 import {
-  isPlanStatus,
+  isRecordStatus,
   optionalRecordKeys,
   placeRecord,
-  planRecordKeys,
+  statusRecordKeys,
   recordDirectories,
   recordKindsAt,
   recordNamePattern,
@@ -49,12 +49,12 @@ export function groupDirectoriesAt(rules: number): ReadonlyMap<string, readonly 
 
 /** A front-matter key a record may hold. */
 export type RecordKey =
-  keyof typeof requiredRecordKeys | keyof typeof planRecordKeys | keyof typeof optionalRecordKeys;
+  keyof typeof requiredRecordKeys | keyof typeof statusRecordKeys | keyof typeof optionalRecordKeys;
 
 /** Every record key with the form a finding states. */
 export const recordKeyForms: Readonly<Record<RecordKey, string>> = {
   ...requiredRecordKeys,
-  ...planRecordKeys,
+  ...statusRecordKeys,
   ...optionalRecordKeys,
 };
 
@@ -64,7 +64,7 @@ export function isInstant(text: string): boolean {
   return parts?.[1] !== undefined && isCalendarDate(parts[1]);
 }
 
-/** `at` as a plan holds it. */
+/** `at` as a record holds it. */
 export function formatInstant(at: Date): string {
   return `${at.toISOString().slice(0, 19)}Z`;
 }
@@ -96,14 +96,14 @@ export function judgeRecordValue(
       return value === named ? undefined : `is ${value}`;
     }
     case 'status': {
-      if (!isPlanStatus(value)) return `is ${value}`;
+      if (!isRecordStatus(value)) return `is ${value}`;
       const lies = placeRecord(file.path)?.status;
       return lies === undefined || lies === value
         ? undefined
         : `is ${value}, and it lies in ${lies}`;
     }
     case 'prev-status':
-      return value === 'none' || isPlanStatus(value) ? undefined : `is ${value}`;
+      return value === 'none' || isRecordStatus(value) ? undefined : `is ${value}`;
     case 'created-at': {
       if (!isInstant(value)) return `is ${value}`;
       const named = recordNamePattern.exec(posix.basename(file.path))?.[1];
@@ -112,6 +112,7 @@ export function judgeRecordValue(
     case 'status-changed-at':
     case 'updated-at':
       return isInstant(value) ? undefined : `is ${value}`;
+    case 'status-changed-by':
     case 'created-by':
     case 'updated-by':
       return isAuthor(value) ? undefined : `is ${value}`;
@@ -141,9 +142,9 @@ export function judgeRecordValue(
   }
 }
 
-/** Why the fields of a plan, each valid by itself, do not agree. */
-export function judgePlanFields(fields: ReadonlyMap<string, string>): readonly string[] {
-  const of = (key: keyof typeof planRecordKeys) => fields.get(key) ?? '';
+/** Why the status fields of a record, each valid by itself, do not agree. */
+export function judgeStatusFields(fields: ReadonlyMap<string, string>): readonly string[] {
+  const of = (key: keyof typeof statusRecordKeys) => fields.get(key) ?? '';
   const [created, changed, updated] = [of('created-at'), of('status-changed-at'), of('updated-at')];
   if (![created, changed, updated].every(isInstant)) return [];
   const problems: string[] = [];

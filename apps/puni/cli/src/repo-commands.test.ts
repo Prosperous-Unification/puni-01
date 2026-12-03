@@ -18,6 +18,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
+import { stampedRecord } from './stamped-record.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
@@ -112,7 +113,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     }
   });
 
-  test('a pair at 5 upgrades to 7 once a supersession across kinds, which 5 accepts, is undone and its plan has a status', async () => {
+  test('a pair at 5 upgrades to 7 once a supersession across kinds, which 5 accepts, is undone and its records have statuses', async () => {
     await runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state);
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
@@ -143,19 +144,18 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(refused.stdout).toContain(
       `records.supersession ${plan}: supersedes ${research}, which is of kind research, not plan;`,
     );
-    expect(refused.stdout).toContain(`records.layout ${plan}: is not a plan status directory;`);
+    expect(refused.stdout).toContain(`records.layout ${plan}: is not a status directory;`);
     expect(refused.stdout).toContain(`records.front-matter ${plan}: has no status;`);
     expect(refused.stdout).toEndWith('puni.json stays at rules epoch 5.\n');
     expect(readFileSync(pin, 'utf8')).toBe(pinned);
     rmSync(join(records, plan));
-    const by = 'h_a/u_b/w_none/h_none/m_none/e_none';
-    const at = '2031-04-06T10:00:00Z';
-    writeRepositoryFile(
-      records,
-      'nav/plans/confirmed/2031-04-06-new.md',
-      `---\npuni-doc-type: record\nkind: plan\ntitle: A note\nstatus: confirmed\nprev-status: none\nstatus-changed-at: ${at}\ncreated-at: ${at}\ncreated-by: ${by}\nupdated-at: ${at}\nupdated-by: ${by}\ncommit: abc1234\ntopics: notes\nsummary: What it says.\n---\n\nBody.\n`,
-    );
-    write(research, 'research', '');
+    rmSync(join(records, research));
+    for (const path of [
+      'nav/plans/020-confirmed/2031-04-06-new.md',
+      'nav/research/040-completed/2031-04-05-old.md',
+    ]) {
+      writeRepositoryFile(records, path, stampedRecord(path));
+    }
     expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
       stdout: 'upgraded: rules epoch 5 -> 7\n',

@@ -72,7 +72,6 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
         advance: bind('navigator plan advance'),
         export: bind('navigator plan export'),
         start: bind('navigator plan start'),
-        status: bind('navigator plan status'),
       },
       research: { add: bind('navigator research add') },
     },
@@ -99,6 +98,7 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
       adr: { add: bind('burokrat adr add') },
       record: {
         list: bind('burokrat record list'),
+        status: bind('burokrat record status'),
         current: bind('burokrat record current'),
         input: bind('burokrat record input'),
         claims: bind('burokrat record claims'),

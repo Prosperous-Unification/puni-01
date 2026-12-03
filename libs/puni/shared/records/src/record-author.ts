@@ -24,7 +24,7 @@ function partOf(text: string | undefined): string {
 }
 
 /**
- * Who a call files or changes a plan for:
+ * Who a call files or changes a record for:
  * `h_<machine-host>/u_<user>/w_<workflow>/h_<harness>/m_<model>/e_<effort>`. The machine, the user and the
  * agent are the labels of the env's host, the first two the host and actor where it has none, and
  * the workflow is that of the run the call runs for. A part with no name is {@link unnamedPart}.
