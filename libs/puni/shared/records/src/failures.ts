@@ -54,3 +54,9 @@ export const ReviewTemplateFailed = defineException({
   tag: 'puni/shared-records/ReviewTemplateFailed',
   message: ({ reason }: { readonly reason: string }) => reason,
 });
+
+/** A record to be referred to by digest whose front matter does not parse. */
+export const RecordFrontMatterUnreadable = defineException({
+  tag: 'puni/shared-records/RecordFrontMatterUnreadable',
+  message: ({ path }: { readonly path: string }) => `${path} has front matter that cannot be read`,
+});
