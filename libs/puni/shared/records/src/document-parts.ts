@@ -87,6 +87,14 @@ export const stamp = type({
 /** A reply as a document keeps it. */
 export type StoredStamp = Stored<typeof stamp.infer>;
 
+/** `value` as a kept reply's stamp, or what is wrong with it. */
+export function judgeStamp(
+  value: unknown,
+): { readonly stamp: StoredStamp } | { readonly problem: string } {
+  const judged = stamp(value);
+  return judged instanceof type.errors ? { problem: judged.summary } : { stamp: judged };
+}
+
 /** What of an earlier document something delivers or answers; the goal alone has no id. */
 export const trace = type({
   '+': 'reject',

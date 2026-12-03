@@ -1,0 +1,80 @@
+import type { Commands } from '@puni-monorepo/shared-command';
+import type { InspectionReply } from '@puni-monorepo/shared-inspection';
+import type { Services } from '@puni-monorepo/shared-service';
+import type { Advanced, AdvanceInput } from './advance';
+import type { AnswerEntry } from './answer-entries';
+
+/** A parsed `inspection advance` request: the JSON text of an {@link AdvanceInput}. */
+export interface AdvanceRequest {
+  readonly kind: 'navigator inspection advance';
+  readonly input: string;
+}
+
+/** A parsed `inspection answer` request: the run and one thing its owner said. */
+export interface AnswerRequest {
+  readonly kind: 'navigator inspection answer';
+  readonly state: string;
+  readonly id: string;
+  readonly ticket: number;
+  readonly question?: string | undefined;
+  readonly version?: number | undefined;
+  readonly choice?: string | undefined;
+  readonly other?: string | undefined;
+  readonly note?: string | undefined;
+  readonly defer: boolean;
+  readonly finish?: 'proceed' | 'reject' | 'abandon' | undefined;
+  readonly reason?: string | undefined;
+}
+
+/** An `inspection answer` call's input: the run's state file, whose answers file is beside it. */
+export interface AnswerInput {
+  readonly state: string;
+  readonly entry: AnswerEntry;
+}
+
+/**
+ * What `inspection answer` answers: whether the entry is new, and the reply the interview takes,
+ * which holds everything in the file.
+ */
+export interface AnswerTaken {
+  readonly added: boolean;
+  readonly reply: InspectionReply['interview'];
+}
+
+/** The answers file of each run, a line of JSON an entry, by absolute path. */
+export interface AnswersFiles {
+  /**
+   * The entries of the file at `path`, oldest first; none where there is no file.
+   *
+   * @throws AnswersFileUnusable when it cannot be read or a line is no entry.
+   */
+  read(path: string): readonly AnswerEntry[];
+  /**
+   * Adds `entry` to the file at `path`.
+   *
+   * @throws AnswersFileUnusable when it cannot be written.
+   */
+  append(path: string, entry: AnswerEntry): void;
+}
+
+/** The leaves of the inspection group, by command path. */
+export interface InspectionLeaves {
+  readonly 'navigator inspection advance': {
+    readonly request: AdvanceRequest;
+    readonly input: AdvanceInput;
+    readonly output: Advanced;
+  };
+  readonly 'navigator inspection answer': {
+    readonly request: AnswerRequest;
+    readonly input: AnswerInput;
+    readonly output: AnswerTaken;
+  };
+}
+
+/** The commands of the inspection group, as the command line runs them. */
+export type InspectionCommands = Commands<InspectionLeaves>;
+
+/** What the inspection module exports: the services of its leaves, by command path. */
+export interface InspectionExports {
+  readonly navigatorInspectionServices: Services<InspectionLeaves>;
+}

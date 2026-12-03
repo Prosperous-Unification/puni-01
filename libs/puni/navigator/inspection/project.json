@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-navigator-inspection",
+  "projectType": "library",
+  "tags": ["scope:navigator", "type:group"],
+  "metadata": {
+    "readWhen": "changing how an inspection goes from one reply to the next, its routes and interview, or the owner's answers file",
+    "readFirst": "src/advance.ts"
+  },
+  "sourceRoot": "libs/puni/navigator/inspection/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

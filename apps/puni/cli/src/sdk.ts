@@ -19,6 +19,10 @@ export function createPuniSdk(host: PuniHost) {
       callService(host, (container) => container.resolve('puniServices')[path], call);
   return {
     navigator: {
+      inspection: {
+        advance: bind('navigator inspection advance'),
+        answer: bind('navigator inspection answer'),
+      },
       plan: { add: bind('navigator plan add') },
       research: { add: bind('navigator research add') },
     },

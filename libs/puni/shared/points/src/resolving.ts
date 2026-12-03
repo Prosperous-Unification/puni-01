@@ -7,6 +7,7 @@ import {
   type PointOption,
   type PointResolution,
 } from './point';
+import { judgeScores, mismatch } from './scoring';
 import type { ownerDecision, scoreReply, verifyReply } from './replies';
 
 /** Who settles what: see {@link settlePoints}. */
@@ -28,69 +29,22 @@ export const defaultSettleSettings: SettleSettings = {
   minImpact: 3,
 };
 
-/** Why the ids `named` are not exactly `expected`, each once, or `undefined`. */
-function mismatch(
-  named: readonly string[],
-  expected: readonly string[],
-  what: string,
-): string | undefined {
-  const repeated = named.find((id, index) => named.indexOf(id) !== index);
-  if (repeated !== undefined) return `${what} names ${repeated} more than once`;
-  const unknown = named.find((id) => !expected.includes(id));
-  if (unknown !== undefined) return `${what} names ${unknown}, which it was not asked about`;
-  const missing = expected.find((id) => !named.includes(id));
-  return missing === undefined ? undefined : `${what} leaves out ${missing}`;
-}
-
 /** `points` with the scorer's impacts and weights, and what follows from them. */
 export function scorePoints(
   points: readonly Point[],
   scores: (typeof scoreReply.infer)['scores'],
 ): Judged<readonly Point[]> {
-  const ids = points.map(({ id }) => id);
-  const problem = mismatch(
-    scores.map(({ point }) => point),
-    ids,
-    'the scores',
-  );
-  if (problem !== undefined) return { problem };
-  const scored: Point[] = [];
-  for (const point of points) {
-    const score = scores.find((entry) => entry.point === point.id);
-    if (score === undefined) return { problem: `the scores leave out ${point.id}` };
-    if (score.rationale.trim() === '') return { problem: `the rationale of ${point.id} is blank` };
-    if (score.impact < 1 || score.impact > 10) {
-      return { problem: `the impact of ${point.id} must be from 1 to 10` };
-    }
-    const wrong = mismatch(
-      score.weights.map(({ option }) => option),
-      point.options.map(({ id }) => id),
-      `the weights of ${point.id}`,
-    );
-    if (wrong !== undefined) return { problem: wrong };
-    const weights = [...score.weights.map(({ weight }) => weight), score.other];
-    if (weights.some((weight) => weight < 0)) {
-      return { problem: `a weight of ${point.id} is below 0` };
-    }
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
-    if (total === 0) return { problem: `the weights of ${point.id} are all 0` };
-    const forecast = score.weights.map(({ option, weight }) => ({
-      option,
-      chance: weight / total,
-    }));
-    const best = Math.max(...weights);
-    const leaders = score.weights.filter(({ weight }) => weight === best);
-    const [leader] = leaders;
-    const decided = leader !== undefined && leaders.length === 1 && score.other < best;
-    scored.push({
-      ...point,
-      impact: score.impact,
-      rationale: score.rationale,
-      forecast,
-      ...(decided ? { recommended: leader.option, confidence: best / total } : {}),
-    });
-  }
-  return { value: scored };
+  const judged = judgeScores(points, scores);
+  if (judged.problem !== undefined) return judged;
+  return {
+    value: points.map((point, index) => {
+      const score = judged.value[index];
+      if (score === undefined) return point;
+      const { impact, rationale, forecast, recommended, confidence } = score;
+      const advice = recommended === undefined ? {} : { recommended, confidence };
+      return { ...point, impact, rationale, forecast, ...advice };
+    }),
+  };
 }
 
 const optionOf = (point: Point, id: string | undefined): PointOption | undefined =>

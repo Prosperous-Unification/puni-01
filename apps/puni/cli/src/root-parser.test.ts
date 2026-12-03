@@ -146,7 +146,7 @@ describe('readInvocation', () => {
       'd',
       ['ops', 'run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'],
     ],
-    ['n', ['plan', 'research', 'progress']],
+    ['n', ['inspection', 'plan', 'research', 'progress']],
   ])('%s --help lists %j', (line, names) => {
     expect(readListedNames(readPrinted([...line.split(' '), '--help']))).toEqual(names);
   });
@@ -247,6 +247,18 @@ describe('listCommands', () => {
   test('walks the parser tree: every group and leaf by canonical path, with its brief', () => {
     expect(listCommands(puniProgram)).toEqual([
       { path: 'puni navigator', brief: 'Plan: decide what to do.' },
+      {
+        path: 'puni navigator inspection',
+        brief: 'Take the replies and answers of an inspection.',
+      },
+      {
+        path: 'puni navigator inspection advance',
+        brief: 'Take one reply of an inspection and say where it leads.',
+      },
+      {
+        path: 'puni navigator inspection answer',
+        brief: "Keep one answer of an inspection's owner.",
+      },
       { path: 'puni navigator plan', brief: 'File plans in the records repository.' },
       { path: 'puni navigator plan add', brief: 'File a plan in the records repository.' },
       { path: 'puni navigator research', brief: 'File research in the records repository.' },
