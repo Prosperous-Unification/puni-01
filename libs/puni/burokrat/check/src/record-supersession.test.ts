@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { recordDirectories } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
-import { type CheckHost, dropRemedies, fixtureCheckRules, openCheckHost } from './check.test-host';
-import type { LeveledRule } from './finding';
+import { type CheckHost, dropRemedies, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -11,18 +10,7 @@ import {
   writeEpochFiles,
   writeRecord,
 } from './repository-pair.test-host';
-import { judgeSupersession, judgeSupersessionLists } from './rules/records.rule';
-
-const base = fixtureCheckRules();
-/** The records rules with epoch 6's supersession rule listed and the rule before it ended. */
-const listed = base.sets['system-records'].flatMap((leveled): LeveledRule[] =>
-  leveled.rule === judgeSupersession
-    ? [
-        { ...leveled, rule: { ...judgeSupersession, until: 6 } },
-        { ...leveled, rule: judgeSupersessionLists },
-      ]
-    : [leveled],
-);
+import { judgeSupersessionLists } from './rules/records.rule';
 
 const second = 'nav/plans/2031-04-05-other-plan.md';
 const research = `${recordDirectories.research}/2031-04-05-notes.md`;
@@ -34,10 +22,7 @@ let records = '';
 let host: CheckHost;
 
 beforeAll(() => {
-  host = openCheckHost(undefined, undefined, {
-    ...base,
-    sets: { ...base.sets, 'system-records': listed },
-  });
+  host = openCheckHost();
 });
 
 afterAll(async () => {

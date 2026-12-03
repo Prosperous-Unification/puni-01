@@ -10,7 +10,11 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { readRulesSection } from '@puni-monorepo/shared-checkout';
-import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
+import {
+  removeScratchDirectoriesAfterEach,
+  runGit,
+  writeRepositoryFile,
+} from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
 
@@ -62,6 +66,9 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
         readlinkSync(join(root, 'CLAUDE.md')),
       ]).toEqual([true, 'AGENTS.md']);
     }
+    expect(readFileSync(join(records, 'AGENTS.md'), 'utf8')).toContain(
+      '`plans/`, `research/`, `inspections/`, `intents/`.',
+    );
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
     expect(await runPuni(['burokrat', 'check'], state)).toEqual({
@@ -71,7 +78,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     });
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 14 rules, no findings.\n',
+      stdout: 'ok: system-records, 15 rules, no findings.\n',
       stderr: '',
     });
   });
@@ -84,6 +91,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     runGit(state, ['init', '-q']);
     const pinned = readFileSync(join(state, 'puni.json'), 'utf8');
     const { rules } = JSON.parse(pinned) as { rules: number };
+    expect(rules).toBe(6);
     expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
       stdout: `ok: rules epoch ${String(rules)} is already the latest this puni knows\n`,
@@ -101,6 +109,53 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
         stderr: refusal,
       });
     }
+  });
+
+  test('a pair at 5 upgrades to 6 once a supersession across kinds, which 5 accepts, is undone', async () => {
+    await runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state);
+    runGit(state, ['init', '-q']);
+    runGit(records, ['init', '-q']);
+    const pin = join(state, 'puni.json');
+    const pinned = readFileSync(pin, 'utf8').replace('"rules":6', '"rules":5');
+    writeFileSync(pin, pinned);
+    const agents = readFileSync(join(records, 'AGENTS.md'), 'utf8');
+    const plan = 'nav/plans/2031-04-06-new.md';
+    const research = 'nav/research/2031-04-05-old.md';
+    const write = (path: string, kind: string, extra: string) => {
+      writeRepositoryFile(
+        records,
+        path,
+        `---\npuni-doc-type: record\nkind: ${kind}\ntitle: A note\ndate: ${path.split('/')[2]?.slice(0, 10) ?? ''}\ncommit: abc1234\ntopics: notes\nsummary: What it says.\n${extra}---\n\nBody.\n`,
+      );
+    };
+    write(plan, 'plan', `supersedes: ${research}\n`);
+    write(research, 'research', `superseded-by: ${plan}\n`);
+    const checkRecords = ['burokrat', 'check', '--repo', 'system-records'];
+    expect(await runPuni(checkRecords, state)).toEqual({
+      code: 0,
+      stdout:
+        'ok: system-records, 14 rules, no findings.\nnewer: puni.json pins rules epoch 5; later epochs add or change: records.data, records.layout, records.supersession; run puni burokrat repo upgrade\n',
+      stderr: '',
+    });
+    expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
+      code: 1,
+      stdout: `records.supersession ${plan}: supersedes ${research}, which is of kind research, not plan; fix: make the newer record say supersedes and the older say superseded-by, each naming the other; a record supersedes records of its own kind and has one successor\nfail: system-records at rules epoch 6, 1 finding.\npuni.json stays at rules epoch 5.\n`,
+      stderr: '',
+    });
+    expect(readFileSync(pin, 'utf8')).toBe(pinned);
+    write(plan, 'plan', '');
+    write(research, 'research', '');
+    expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
+      code: 0,
+      stdout: 'upgraded: rules epoch 5 -> 6\n',
+      stderr: '',
+    });
+    expect(readFileSync(join(records, 'AGENTS.md'), 'utf8')).toBe(agents);
+    expect(await runPuni(checkRecords, state)).toEqual({
+      code: 0,
+      stdout: 'ok: system-records, 15 rules, no findings.\n',
+      stderr: '',
+    });
   });
 
   test('the owner defaults to the owner of the checkout puni runs from', async () => {
