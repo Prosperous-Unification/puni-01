@@ -1,9 +1,8 @@
-import type { PlanDraftReply } from '@puni-monorepo/shared-plan';
 import { isStepCode } from '@puni-monorepo/shared-workflow';
 import { type Problem, problemsOf, repeatedIn } from './draft-problem';
-import { leavesOf, type WorkItem } from './tree-checks';
+import { leavesOf, type Work, type WorkItem } from './tree-checks';
 
-type Estimating = PlanDraftReply['estimating'];
+type Estimating = Work['estimating'];
 type Estimate = WorkItem['estimates'][number];
 
 const sumOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
@@ -29,7 +28,7 @@ function daysOf(estimate: Estimate, { method, pertWeights }: Estimating): number
 
 /** What is wrong with the leaves of a draft, none of which may be estimated at more than `maxDays`, and with its parents. */
 export function judgeLeaves(
-  { workItems, steps, estimating }: PlanDraftReply,
+  { workItems, steps, estimating }: Work,
   maxDays: number,
 ): readonly Problem[] {
   const leaves = leavesOf(workItems);
@@ -107,7 +106,7 @@ export function judgeLeaves(
 }
 
 /** What is wrong with the steps of a draft. The platform compares titles trimmed, letter by letter. */
-export function judgeSteps({ steps }: PlanDraftReply): readonly Problem[] {
+export function judgeSteps({ steps }: Work): readonly Problem[] {
   const codes = steps.map(({ code }) => code);
   return [
     ...problemsOf(
@@ -132,7 +131,7 @@ export function judgeSteps({ steps }: PlanDraftReply): readonly Problem[] {
 const isWhole = (value: number, least: number) => Number.isSafeInteger(value) && value >= least;
 
 /** What of a draft the platform would refuse, which nothing could mend once the plan is filed. */
-export function judgeLimits({ steps, workItems, estimating }: PlanDraftReply): readonly Problem[] {
+export function judgeLimits({ steps, workItems, estimating }: Work): readonly Problem[] {
   const names = [
     ...steps.map(({ code, title }) => ({ what: `the title of ${code}`, name: title })),
     ...workItems.map(({ number, name }) => ({ what: `the name of ${number}`, name })),

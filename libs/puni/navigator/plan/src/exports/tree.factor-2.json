@@ -1,0 +1,363 @@
+{
+  "document": {
+    "format": "wbs-plan",
+    "version": 11,
+    "exportedAt": "2031-04-05T06:07:08.000Z"
+  },
+  "settings": {
+    "name": "A tree",
+    "restricted": false,
+    "startDate": null,
+    "solutionRef": null,
+    "optimizationEnabled": false,
+    "scheduleEngine": "fast",
+    "scheduleObjective": "pri",
+    "estimateMethod": "pert",
+    "depReach": "whole-item",
+    "pertWeights": {
+      "optimistic": 1,
+      "realistic": 4,
+      "pessimistic": 1
+    },
+    "estimateRounding": "exact",
+    "timezone": "UTC",
+    "budgetFactor": 2
+  },
+  "capacity": [],
+  "priorityBands": [
+    {
+      "startsAt": 1,
+      "defaultValue": 10,
+      "label": "Critical"
+    },
+    {
+      "startsAt": 21,
+      "defaultValue": 30,
+      "label": "High"
+    },
+    {
+      "startsAt": 41,
+      "defaultValue": 50,
+      "label": "Medium"
+    },
+    {
+      "startsAt": 61,
+      "defaultValue": 70,
+      "label": "Low"
+    },
+    {
+      "startsAt": 81,
+      "defaultValue": 90,
+      "label": "Lowest"
+    }
+  ],
+  "calendarMarkers": [],
+  "typedDependencies": [],
+  "stepBlockages": [],
+  "resourceCapacities": [],
+  "demands": [],
+  "measureDefinitions": [],
+  "measureFacts": [],
+  "measureEstimates": [],
+  "budgets": [],
+  "directory": {
+    "teams": [],
+    "people": [],
+    "tags": [],
+    "services": [],
+    "externalSystems": [],
+    "resources": [],
+    "types": [
+      {
+        "id": "type-epic",
+        "name": "epic"
+      },
+      {
+        "id": "type-story",
+        "name": "story"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "step-build",
+      "code": "build",
+      "name": "Build",
+      "position": 10,
+      "allowancePercent": 0,
+      "estimateUnit": "workdays"
+    },
+    {
+      "id": "step-review",
+      "code": "review",
+      "name": "Review",
+      "position": 20,
+      "allowancePercent": 0,
+      "estimateUnit": "workdays"
+    }
+  ],
+  "workItems": [
+    {
+      "id": "item-010",
+      "parentId": null,
+      "position": 10,
+      "frozenNumber": "010",
+      "name": "It is 010",
+      "notes": "The first part.",
+      "priority": null,
+      "typeIds": ["type-epic"],
+      "estimates": {},
+      "measures": {},
+      "dependsOn": [],
+      "startNoEarlierThan": null,
+      "startNoEarlierThanReason": null,
+      "deadline": null,
+      "factStart": null,
+      "factEnd": null,
+      "readiness": null,
+      "hold": null,
+      "serviceTeamId": null,
+      "serviceId": null,
+      "maxParallel": 1,
+      "teamIds": [],
+      "tagIds": [],
+      "serviceIds": [],
+      "externalRefs": [],
+      "actuals": {},
+      "progress": {},
+      "assignees": {}
+    },
+    {
+      "id": "item-010.9",
+      "parentId": "item-010",
+      "position": 10,
+      "frozenNumber": "010.9",
+      "name": "It is 010.9",
+      "notes": "",
+      "priority": 3,
+      "typeIds": ["type-story"],
+      "estimates": {
+        "step-build": {
+          "optimistic": 0.5,
+          "realistic": 1,
+          "pessimistic": 1.5
+        },
+        "step-review": {
+          "optimistic": 0,
+          "realistic": 0.25,
+          "pessimistic": 0.5
+        }
+      },
+      "measures": {
+        "token_estimate": {
+          "step-build": 120000
+        }
+      },
+      "dependsOn": [],
+      "startNoEarlierThan": null,
+      "startNoEarlierThanReason": null,
+      "deadline": null,
+      "factStart": null,
+      "factEnd": null,
+      "readiness": null,
+      "hold": null,
+      "serviceTeamId": null,
+      "serviceId": null,
+      "maxParallel": 1,
+      "teamIds": [],
+      "tagIds": [],
+      "serviceIds": [],
+      "externalRefs": [],
+      "actuals": {},
+      "progress": {},
+      "assignees": {}
+    },
+    {
+      "id": "item-010.10",
+      "parentId": "item-010",
+      "position": 20,
+      "frozenNumber": "010.10",
+      "name": "It is 010.10",
+      "notes": "",
+      "priority": null,
+      "typeIds": [],
+      "estimates": {
+        "step-build": {
+          "optimistic": 0.25,
+          "realistic": 0.5,
+          "pessimistic": 0.75
+        },
+        "step-review": {
+          "optimistic": 0,
+          "realistic": 0.25,
+          "pessimistic": 0.5
+        }
+      },
+      "measures": {
+        "token_estimate": {
+          "step-build": 0
+        }
+      },
+      "dependsOn": ["item-010.9"],
+      "startNoEarlierThan": null,
+      "startNoEarlierThanReason": null,
+      "deadline": null,
+      "factStart": null,
+      "factEnd": null,
+      "readiness": null,
+      "hold": null,
+      "serviceTeamId": null,
+      "serviceId": null,
+      "maxParallel": 1,
+      "teamIds": [],
+      "tagIds": [],
+      "serviceIds": [],
+      "externalRefs": [],
+      "actuals": {},
+      "progress": {},
+      "assignees": {}
+    },
+    {
+      "id": "item-030",
+      "parentId": null,
+      "position": 20,
+      "frozenNumber": "030",
+      "name": "It is 030",
+      "notes": "",
+      "priority": null,
+      "typeIds": [],
+      "estimates": {},
+      "measures": {},
+      "dependsOn": ["item-010"],
+      "startNoEarlierThan": null,
+      "startNoEarlierThanReason": null,
+      "deadline": null,
+      "factStart": null,
+      "factEnd": null,
+      "readiness": null,
+      "hold": null,
+      "serviceTeamId": null,
+      "serviceId": null,
+      "maxParallel": 1,
+      "teamIds": [],
+      "tagIds": [],
+      "serviceIds": [],
+      "externalRefs": [],
+      "actuals": {},
+      "progress": {},
+      "assignees": {}
+    },
+    {
+      "id": "item-030.1",
+      "parentId": "item-030",
+      "position": 10,
+      "frozenNumber": "030.1",
+      "name": "It is 030.1",
+      "notes": "",
+      "priority": null,
+      "typeIds": ["type-story"],
+      "estimates": {},
+      "measures": {},
+      "dependsOn": [],
+      "startNoEarlierThan": null,
+      "startNoEarlierThanReason": null,
+      "deadline": null,
+      "factStart": null,
+      "factEnd": null,
+      "readiness": null,
+      "hold": null,
+      "serviceTeamId": null,
+      "serviceId": null,
+      "maxParallel": 1,
+      "teamIds": [],
+      "tagIds": [],
+      "serviceIds": [],
+      "externalRefs": [],
+      "actuals": {},
+      "progress": {},
+      "assignees": {}
+    },
+    {
+      "id": "item-030.1.1",
+      "parentId": "item-030.1",
+      "position": 10,
+      "frozenNumber": "030.1.1",
+      "name": "It is 030.1.1",
+      "notes": "",
+      "priority": null,
+      "typeIds": [],
+      "estimates": {
+        "step-build": {
+          "optimistic": 0.5,
+          "realistic": 1,
+          "pessimistic": 1.5
+        },
+        "step-review": {
+          "optimistic": 0,
+          "realistic": 0.25,
+          "pessimistic": 0.5
+        }
+      },
+      "measures": {},
+      "dependsOn": [],
+      "startNoEarlierThan": null,
+      "startNoEarlierThanReason": null,
+      "deadline": null,
+      "factStart": null,
+      "factEnd": null,
+      "readiness": null,
+      "hold": null,
+      "serviceTeamId": null,
+      "serviceId": null,
+      "maxParallel": 1,
+      "teamIds": [],
+      "tagIds": [],
+      "serviceIds": [],
+      "externalRefs": [],
+      "actuals": {},
+      "progress": {},
+      "assignees": {}
+    },
+    {
+      "id": "item-100",
+      "parentId": null,
+      "position": 30,
+      "frozenNumber": "100",
+      "name": "It is 100",
+      "notes": "One\ntwo.",
+      "priority": null,
+      "typeIds": [],
+      "estimates": {
+        "step-build": {
+          "optimistic": 0.25,
+          "realistic": 0.5,
+          "pessimistic": 0.75
+        },
+        "step-review": {
+          "optimistic": 0,
+          "realistic": 0.25,
+          "pessimistic": 0.5
+        }
+      },
+      "measures": {},
+      "dependsOn": ["item-030", "item-010.10"],
+      "startNoEarlierThan": null,
+      "startNoEarlierThanReason": null,
+      "deadline": null,
+      "factStart": null,
+      "factEnd": null,
+      "readiness": null,
+      "hold": null,
+      "serviceTeamId": null,
+      "serviceId": null,
+      "maxParallel": 1,
+      "teamIds": [],
+      "tagIds": [],
+      "serviceIds": [],
+      "externalRefs": [],
+      "actuals": {},
+      "progress": {},
+      "assignees": {}
+    }
+  ]
+}

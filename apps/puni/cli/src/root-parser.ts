@@ -49,7 +49,7 @@ export const navigatorParser = map(
       }),
       command('intent', intentParser, { brief: message`Take the replies of an intent.` }),
       command('plan', planParser, {
-        brief: message`File plans, and take the replies of a plan.`,
+        brief: message`File plans, take their replies and export them.`,
       }),
       command('research', researchParser, {
         brief: message`File research in the records repository.`,
