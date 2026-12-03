@@ -103,6 +103,26 @@ export function judgeRecordValue(
   }
 }
 
+/** The title, topics and summary a record is filed under. */
+type FiledUnder = Readonly<Record<'title' | 'topics' | 'summary', string>>;
+
+/** `values` trimmed, for a new record of `kind`, or everything wrong with them. */
+export function judgeRecordValues(
+  kind: RecordFile['kind'],
+  values: FiledUnder,
+): { readonly record: FiledUnder } | { readonly problems: readonly string[] } {
+  const record = {
+    title: values.title.trim(),
+    topics: values.topics.trim(),
+    summary: values.summary.trim(),
+  };
+  const problems = (['title', 'topics', 'summary'] as const).flatMap((key) => {
+    const why = judgeRecordValue({ kind, path: '' }, key, record[key]);
+    return why === undefined ? [] : [`the record's ${key} ${why}`];
+  });
+  return problems.length === 0 ? { record } : { problems };
+}
+
 /** The whole record schema in one line, for a record that has no front matter. */
 export function describeSchema(): string {
   const required = Object.entries(requiredRecordKeys).map(([key, form]) => `${key}: ${form}`);

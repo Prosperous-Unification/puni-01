@@ -29,9 +29,20 @@ export {
   ReviewTemplateFailed,
   SupersededRecordRefused,
 } from './failures';
-export { judgeStamp, type StoredStamp } from './document-parts';
+export {
+  judgeTurn,
+  type ReplyTurn,
+  type StoredAcceptance,
+  type StoredReview,
+  type StoredStamp,
+} from './document-parts';
 export { type InspectionDocument, judgeInspectionDocument } from './inspection-document';
-export type { IntentDocument } from './intent-document';
+export {
+  type IntentDocument,
+  type IntentDraft,
+  judgeIntentDocument,
+  judgeIntentDraft,
+} from './intent-document';
 export type { PlanDocument } from './plan-document';
 export { recordsModule } from './module';
 export {
@@ -49,6 +60,7 @@ export {
   isCalendarDate,
   isRecordKey,
   judgeRecordValue,
+  judgeRecordValues,
   type RecordKey,
   recordKeyForms,
 } from './record-values';

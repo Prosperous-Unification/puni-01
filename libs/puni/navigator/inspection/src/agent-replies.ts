@@ -6,7 +6,7 @@ import {
 } from '@puni-monorepo/shared-inspection';
 import type { InspectSettings } from '@puni-monorepo/shared-planning';
 import { judgeScores, mismatch } from '@puni-monorepo/shared-points';
-import { type InspectionDocument, judgeRecordValue } from '@puni-monorepo/shared-records';
+import { type InspectionDocument, judgeRecordValues } from '@puni-monorepo/shared-records';
 import { addQuestions, questionProblems } from './new-questions';
 import { applyRevisions } from './revisions';
 import {
@@ -168,17 +168,12 @@ export function takeConclude(
   { document }: Inspection,
   { verdict, direction, record }: InspectionReply['conclude'],
 ): Step {
-  const file = { kind: 'inspection', path: '' } as const;
-  const named = {
-    title: record.title.trim(),
-    topics: record.topics.trim(),
-    summary: record.summary.trim(),
-  };
-  const problems = (['title', 'topics', 'summary'] as const).flatMap((key) => {
-    const why = judgeRecordValue(file, key, named[key]);
-    return why === undefined ? [] : [`the record's ${key} ${why}`];
-  });
-  if (problems.length > 0) return { problems };
+  const named = judgeRecordValues('inspection', record);
+  if ('problems' in named) return named;
   const decision = document.decision ?? { by: 'agent', verdict, reason: direction };
-  return { document: { ...document, direction, decision }, work: { record: named }, to: 'file' };
+  return {
+    document: { ...document, direction, decision },
+    work: { record: named.record },
+    to: 'file',
+  };
 }

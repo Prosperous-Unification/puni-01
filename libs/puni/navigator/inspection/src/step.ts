@@ -4,12 +4,10 @@ import type {
   InspectionWork,
 } from '@puni-monorepo/shared-inspection';
 import type { InspectSettings } from '@puni-monorepo/shared-planning';
-import type { InspectionDocument, StoredStamp } from '@puni-monorepo/shared-records';
+import type { InspectionDocument, ReplyTurn } from '@puni-monorepo/shared-records';
 
-/** The reply being taken: its kept stamp, the time, and the run's settings. */
-export interface Turn {
-  readonly stamp: StoredStamp;
-  readonly at: string;
+/** The reply being taken, and the run's settings. */
+export interface Turn extends ReplyTurn {
   readonly settings: InspectSettings;
 }
 

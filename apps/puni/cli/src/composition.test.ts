@@ -32,6 +32,7 @@ const exportedKeys = [
   'hostConfiguration',
   'latestRules',
   'navigatorInspectionServices',
+  'navigatorIntentServices',
   'navigatorPlanServices',
   'navigatorResearchServices',
   'nxProjectSource',

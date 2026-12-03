@@ -73,16 +73,30 @@ const draft = type({
   assumptions: type({ '+': 'reject', statement: text, ifWrong: text, reopenedBy: text }).array(),
 });
 
-/** `basis` copies the inspection's questions and their answers, so an intent reads without it. */
+/** What is to change and how. */
+export type IntentDraft = Stored<typeof draft.infer>;
+
+/**
+ * `goal`, `direction` and `basis` copy what the inspection was about, where it led, and its questions
+ * with their answers, so an intent reads without it. A question nobody answered has no answer, and
+ * one never scored has no impact.
+ */
 const common = {
   ...drafted,
   schema: "'puni.intent/1'",
+  goal: text,
+  direction: 'string',
   basis: type({
     '+': 'reject',
     question: questionId,
-    answer: text,
+    text,
+    'impact?': impact,
     by: "'owner' | 'assumption'",
-  }).array(),
+    answer: text,
+    'note?': text,
+  })
+    .or({ '+': 'reject', question: questionId, text, 'impact?': impact, by: "'nobody'" })
+    .array(),
 } as const;
 
 /**
@@ -95,3 +109,19 @@ export const intentDocument = type({ ...common, outcome: "'accepted'", intent: d
 
 /** The data of an `intent` record. */
 export type IntentDocument = Stored<typeof intentDocument.infer>;
+
+/** `value` as an intent document, or what is wrong with it. */
+export function judgeIntentDocument(
+  value: unknown,
+): { readonly document: IntentDocument } | { readonly problem: string } {
+  const document = intentDocument(value);
+  return document instanceof type.errors ? { problem: document.summary } : { document };
+}
+
+/** `value` as the draft an intent document can hold, or what is wrong with it. */
+export function judgeIntentDraft(
+  value: unknown,
+): { readonly draft: IntentDraft } | { readonly problem: string } {
+  const judged = draft(value);
+  return judged instanceof type.errors ? { problem: judged.summary } : { draft: judged };
+}
