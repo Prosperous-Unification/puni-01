@@ -141,6 +141,7 @@ const changingKeys: readonly string[] = [
   'status',
   'prev-status',
   'status-changed-at',
+  'status-changed-by',
   'created-by',
   'updated-at',
   'updated-by',

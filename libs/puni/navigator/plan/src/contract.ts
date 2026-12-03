@@ -1,8 +1,6 @@
 import type { Commands } from '@puni-monorepo/shared-command';
 import type {
   PlanDraft,
-  PlanStatus,
-  PlanStatusChanged,
   RecordAddLeafTypes,
   RecordAddRequest,
   RecordFiling,
@@ -15,20 +13,7 @@ import type { PlanNext } from './next';
 import type { WbsPlan } from './wbs-plan';
 
 /** A parsed `plan add` request: the plan's title, topics and summary, and its body file. */
-export type PlanAddRequest = RecordAddRequest<'navigator plan add'> & {
-  readonly status?: PlanStatus | undefined;
-};
-
-/** A `plan status` call's input: a plan, by its path or its name, and the status it is to have. */
-export interface PlanStatusInput {
-  readonly plan: string;
-  readonly status: PlanStatus;
-}
-
-/** A parsed `plan status` request. */
-export interface PlanStatusRequest extends PlanStatusInput {
-  readonly kind: 'navigator plan status';
-}
+export type PlanAddRequest = RecordAddRequest<'navigator plan add'>;
 
 /** A parsed `plan advance` request: the JSON text of an {@link AdvanceInput}. */
 export interface AdvanceRequest {
@@ -75,14 +60,7 @@ export interface PlanRequirements {
 
 /** The leaves of the plan group, by command path. */
 export interface PlanLeaves {
-  readonly 'navigator plan add': Omit<RecordAddLeafTypes<'navigator plan add'>, 'request'> & {
-    readonly request: PlanAddRequest;
-  };
-  readonly 'navigator plan status': {
-    readonly request: PlanStatusRequest;
-    readonly input: PlanStatusInput;
-    readonly output: PlanStatusChanged;
-  };
+  readonly 'navigator plan add': RecordAddLeafTypes<'navigator plan add'>;
   readonly 'navigator plan advance': {
     readonly request: AdvanceRequest;
     readonly input: AdvanceInput;

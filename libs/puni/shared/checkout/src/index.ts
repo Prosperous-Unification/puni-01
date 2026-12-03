@@ -93,14 +93,16 @@ export { isPartitionPath, partitionSegmentPattern } from './partition-path';
 export { commitMessagePath, leavesRoot } from './paths';
 export { judgeReadWhen, readWhenWordBudget } from './read-when';
 export {
-  isPlanStatus,
+  firstStatuses,
+  isRecordStatus,
   nameRecord,
   placeRecord,
-  planDirectory,
+  statusDirectory,
+  statusOfOutcome,
   planningKindsEpoch,
-  type PlanStatus,
-  planStatusEpoch,
-  planStatuses,
+  type RecordStatus,
+  recordStatusEpoch,
+  recordStatuses,
   recordDirectories,
   type RecordKind,
   recordKinds,

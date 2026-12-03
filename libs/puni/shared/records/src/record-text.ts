@@ -2,8 +2,8 @@ import {
   docTypeKey,
   formatScalar,
   parseFrontMatter,
-  type PlanStatus,
   type RecordKind,
+  type RecordStatus,
 } from '@puni-monorepo/shared-checkout';
 
 /**
@@ -33,28 +33,30 @@ export interface RecordFields {
   readonly summary: string;
   /** The paths of the records this one replaces, comma-separated, written after `summary`. */
   readonly supersedes?: string | undefined;
-  /** What a plan holds from `planStatusEpoch` in place of its date. */
-  readonly plan?: PlanFields | undefined;
-  /** Whether values are written as YAML, as they are from `planStatusEpoch`. */
+  /** What it holds from `recordStatusEpoch` in place of its date. */
+  readonly stamps?: StatusFields | undefined;
+  /** Whether values are written as YAML, as they are from `recordStatusEpoch`. */
   readonly isYaml?: boolean | undefined;
 }
 
-/** The status of a plan and who filed and last changed it, when; `prev-status` is `none` at first. */
-export interface PlanFields {
-  readonly status: PlanStatus;
-  readonly 'prev-status': PlanStatus | 'none';
+/** The status of a record and who filed and last changed it, when; `prev-status` is `none` at first. */
+export interface StatusFields {
+  readonly status: RecordStatus;
+  readonly 'prev-status': string;
   readonly 'status-changed-at': string;
+  readonly 'status-changed-by': string;
   readonly 'created-at': string;
   readonly 'created-by': string;
   readonly 'updated-at': string;
   readonly 'updated-by': string;
 }
 
-/** The keys of {@link PlanFields} in the order a plan writes them. */
-export const planFieldOrder = [
+/** The keys of {@link StatusFields} in the order a record writes them. */
+export const statusFieldOrder = [
   'status',
   'prev-status',
   'status-changed-at',
+  'status-changed-by',
   'created-at',
   'created-by',
   'updated-at',
@@ -75,7 +77,7 @@ export function readRecordFields(draft: RecordFields): RecordFields {
     summary: draft.summary.trim(),
     supersedes:
       draft.supersedes === undefined ? undefined : listSuperseded(draft.supersedes).join(', '),
-    plan: draft.plan,
+    stamps: draft.stamps,
     isYaml: draft.isYaml,
   };
 }
@@ -85,17 +87,17 @@ export const fieldOrder = ['kind', 'title', 'date', 'commit', 'topics', 'summary
 
 /**
  * The text of a record: its front matter between `---` lines, its document type `record` first,
- * then `fields`, a blank line, then `body`. A plan's status and stamps stand where its date would.
+ * then `fields`, a blank line, then `body`. A status and its stamps stand where the date would.
  */
 export function formatRecord(fields: RecordFields, body: string): string {
-  const { plan } = fields;
+  const { stamps } = fields;
   // Before the status epoch nothing is quoted: an older reader takes quotes as part of the text.
   const write = (value: string) => (fields.isYaml === true ? formatScalar(value) : value);
   const lines = [
     `${docTypeKey}: record`,
     ...fieldOrder.flatMap((key) =>
-      key === 'date' && plan !== undefined
-        ? planFieldOrder.map((own) => `${own}: ${write(plan[own])}`)
+      key === 'date' && stamps !== undefined
+        ? statusFieldOrder.map((own) => `${own}: ${write(stamps[own])}`)
         : [`${key}: ${write(fields[key])}`],
     ),
   ];
@@ -128,7 +130,7 @@ export function addSupersededBy(text: string, path: string): string {
   return [...lines.slice(0, end), `superseded-by: ${path}${ending}`, ...lines.slice(end)].join('');
 }
 
-/** Who changed a plan, and when. */
+/** Who changed a record, and when. */
 export interface Stamp {
   readonly at: string;
   readonly by: string;

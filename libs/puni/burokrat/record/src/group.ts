@@ -1,7 +1,8 @@
-import { command, map, message, optional } from '@optique/core';
+import { command, map, message, optional, or } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
 import type { RecordCommands } from './contract';
 import { recordListCommand, recordListParser } from './record-list.command';
+import { recordStatusCommand, recordStatusParser } from './record-status.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['record'] };
 
@@ -11,9 +12,14 @@ const helpRequest: HelpRequest = { kind: 'help', path: ['record'] };
  */
 export const recordParser = map(
   optional(
-    command('list', recordListParser, {
-      brief: message`List the records of a kind, or only its current ones.`,
-    }),
+    or(
+      command('list', recordListParser, {
+        brief: message`List the records of a kind, or only its current ones.`,
+      }),
+      command('status', recordStatusParser, {
+        brief: message`Give a record another status and move it to that status's directory.`,
+      }),
+    ),
   ),
   (leaf) => leaf ?? helpRequest,
 );
@@ -21,4 +27,5 @@ export const recordParser = map(
 /** The commands of the record group, by command path. */
 export const recordCommands: RecordCommands = {
   'burokrat record list': recordListCommand,
+  'burokrat record status': recordStatusCommand,
 };

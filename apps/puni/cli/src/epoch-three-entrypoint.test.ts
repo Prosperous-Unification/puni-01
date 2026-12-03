@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRulesSection } from '@puni-monorepo/shared-checkout';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { epochThreeAdded, makeEpochThreePair } from './epoch-three.test-host';
+import { stampedRecord } from './stamped-record.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
@@ -61,7 +62,12 @@ describe('a repository as repo init made it at rules epoch 3', () => {
     const { state, records } = makeEpochThreePair(scratchDirectories, readRules());
     const refused = runPuni(['burokrat', 'repo', 'upgrade'], state);
     expect(refused.code).toBe(1);
-    expect(readFindings(refused.stdout)).toEqual([
+    const record = 'nav/research/2031-04-05-first-note.md';
+    const stamped = 'nav/research/020-confirmed/2031-04-05-first-note.md';
+    const findings = readFindings(refused.stdout);
+    expect(findings.map(({ at }) => at)).toContain(`records.layout ${record}`);
+    expect(findings.map(({ at }) => at)).toContain(`records.front-matter ${record}`);
+    expect(findings.filter(({ at }) => at.startsWith('docs.type '))).toEqual([
       {
         at: 'docs.type docs/guide.md',
         remedy:
@@ -80,6 +86,9 @@ describe('a repository as repo init made it at rules epoch 3', () => {
       join(state, 'wiki/start.md'),
       page.replace('---\n', '---\npuni-doc-type: wiki-page\n'),
     );
+    rmSync(join(records, record));
+    mkdirSync(join(records, 'nav/research/020-confirmed'));
+    writeFileSync(join(records, stamped), stampedRecord(stamped));
     expect(runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
       stdout: 'upgraded: rules epoch 3 -> 7\n',
@@ -94,8 +103,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
       '---\npuni-doc-type: readme\n---\n',
       '---\npuni-doc-type: agents\n---\n',
     ]);
-    const record = 'nav/research/2031-04-05-first-note.md';
-    expect(readFileSync(join(records, record), 'utf8')).toBe(epochThreeAdded.records[record] ?? '');
+    expect(readFileSync(join(records, stamped), 'utf8')).toBe(stampedRecord(stamped));
     for (const args of [
       ['burokrat', 'check'],
       ['burokrat', 'check', '--repo', 'system-records'],

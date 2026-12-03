@@ -12,6 +12,8 @@ import type {
   RecordRef,
   RecordsCatalog,
   RecordsCheck,
+  RecordStatus,
+  RecordStatusChanged,
   RemoteRecords,
 } from '@puni-monorepo/shared-records';
 import type { Service, Services } from '@puni-monorepo/shared-service';
@@ -54,8 +56,24 @@ export interface RecordRequirements {
   readonly recordsCheck: RecordsCheck;
 }
 
+/** A `record status` call's input: a record, by its path or its name, and the status it is to have. */
+export interface RecordStatusInput {
+  readonly record: string;
+  readonly status: RecordStatus;
+}
+
+/** A parsed `record status` request. */
+export interface RecordStatusRequest extends RecordStatusInput {
+  readonly kind: 'burokrat record status';
+}
+
 /** The leaves of the record group, by command path. */
 export interface RecordLeaves {
+  readonly 'burokrat record status': {
+    readonly request: RecordStatusRequest;
+    readonly input: RecordStatusInput;
+    readonly output: RecordStatusChanged;
+  };
   readonly 'burokrat record list': {
     readonly request: RecordListRequest;
     readonly input: RecordListInput;

@@ -12,7 +12,6 @@ import type {
 } from './contract';
 import { nextOf } from './next';
 import { planAdd } from './plan-add';
-import { planStatus, type PlanStatusRequirements } from './plan-status';
 import { planExport } from './plan-export';
 
 /** Starts a plan; one that `navigator plan advance` could not read is refused. */
@@ -66,14 +65,9 @@ export function createPlanRunServices(): PlanRunServices {
 export function createPlanServices({
   recordFiling,
   filedPlans,
-  checkoutRegistry,
-  checkoutFiles,
-  recordsCatalog,
-}: PlanRequirements &
-  PlanStatusRequirements & { readonly filedPlans: FiledPlans }): Services<PlanLeaves> {
+}: PlanRequirements & { readonly filedPlans: FiledPlans }): Services<PlanLeaves> {
   return {
     'navigator plan add': recordFiling.service(planAdd),
-    'navigator plan status': planStatus({ checkoutRegistry, checkoutFiles, recordsCatalog }),
     'navigator plan advance': {
       name: 'navigator plan advance',
       run: ({ input }) =>

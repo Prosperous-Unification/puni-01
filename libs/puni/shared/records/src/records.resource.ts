@@ -5,10 +5,9 @@ import {
   leavesRoot,
   nameRecord,
   parseFrontMatter,
-  planDirectory,
+  statusDirectory,
   placeRecord,
   planningKindsEpoch,
-  planStatusEpoch,
   recordDirectories,
   recordKindsAt,
   recordPlaces,
@@ -18,7 +17,7 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 import type { RecordDraft, RecordFile, RecordsCatalog, RecordsRequirements } from './contract';
 import {
   BodyFileMissing,
-  PlanStatusRefused,
+  RecordStatusRefused,
   RecordBodyRefused,
   RecordExists,
   RecordTitleUnsluggable,
@@ -31,13 +30,19 @@ import {
   fieldOrder,
   formatRecord,
   listSuperseded,
-  type PlanFields,
-  planFieldOrder,
+  type StatusFields,
+  statusFieldOrder,
   readRecordFields,
   type RecordFields,
   slugifyTitle,
 } from './record-text';
-import { hasPlanFields, isPlanStatus, supersedesListEpoch } from './records-schema';
+import {
+  firstStatuses,
+  hasStatus,
+  isRecordStatus,
+  recordStatuses,
+  supersedesListEpoch,
+} from './records-schema';
 import { formatInstant, isCalendarDate, judgeRecordValue, recordKeyForms } from './record-values';
 import { judgeReviewBody } from './review-markdown';
 
@@ -174,29 +179,29 @@ function supersedeAll(
 }
 
 /**
- * Whether `held` is the record of `fields` and `body`. The system-state commit and a plan's stamps may be
+ * Whether `held` is the record of `fields` and `body`. The system-state commit and its stamps may be
  * others: a filing that stopped half-way is repeated at whatever commit and time it is by then.
  */
 function isSameFiling(held: string, fields: RecordFields, body: string): boolean {
   const frontMatter = parseFrontMatter(held);
   if (!('fields' in frontMatter)) return false;
   const valueOf = (wanted: string) => frontMatter.fields.find(({ key }) => key === wanted)?.value;
-  const plan =
-    fields.plan === undefined
+  const stamps =
+    fields.stamps === undefined
       ? undefined
       : {
-          ...fields.plan,
+          ...fields.stamps,
           ...Object.fromEntries(
-            planFieldOrder
+            statusFieldOrder
               .filter((key) => key !== 'status')
               .map((key) => [key, valueOf(key) ?? '']),
           ),
         };
-  return held === formatRecord({ ...fields, commit: valueOf('commit') ?? '', plan }, body);
+  return held === formatRecord({ ...fields, commit: valueOf('commit') ?? '', stamps }, body);
 }
 
-/** What a plan made at `at` holds when it is filed. */
-function planFieldsOf(draft: RecordDraft, at: Date): PlanFields {
+/** The status and stamps of a record made at `at` when it is filed. */
+function statusFieldsOf(draft: RecordDraft, at: Date): StatusFields {
   const { author } = draft;
   if (author === undefined) {
     const details = {
@@ -208,9 +213,10 @@ function planFieldsOf(draft: RecordDraft, at: Date): PlanFields {
   }
   const made = formatInstant(at);
   return {
-    status: draft.status ?? 'draft',
+    status: draft.status ?? firstStatuses[draft.kind],
     'prev-status': 'none',
     'status-changed-at': made,
+    'status-changed-by': author,
     'created-at': made,
     'created-by': author,
     'updated-at': made,
@@ -291,11 +297,11 @@ export function createRecordsCatalog({
         throw new RecordValueRefused({ details: { key: 'kind', problem, form } });
       }
       const title = draft.title.trim();
-      const isStamped = hasPlanFields(draft.kind, draft.rules);
+      const isStamped = hasStatus(draft.rules);
       const now = clock.now();
-      const plan = isStamped ? planFieldsOf(draft, draft.createdAt ?? now) : undefined;
+      const stamps = isStamped ? statusFieldsOf(draft, draft.createdAt ?? now) : undefined;
       const date =
-        plan?.['created-at'].slice(0, 10) ?? draft.date ?? now.toISOString().slice(0, 10);
+        stamps?.['created-at'].slice(0, 10) ?? draft.date ?? now.toISOString().slice(0, 10);
       const slug = slugifyTitle(title);
       const nameOf = (text: string) => `${recordDirectories[draft.kind]}/${date}-${text}.md`;
       const isTaken =
@@ -303,17 +309,19 @@ export function createRecordsCatalog({
       const suffix = isTaken && draft.suffix !== undefined ? `-${draft.suffix}` : '';
       const name = nameOf(`${slug}${suffix}`);
       const path =
-        plan === undefined ? name : `${planDirectory(plan.status)}/${posix.basename(name)}`;
+        stamps === undefined
+          ? name
+          : `${statusDirectory(draft.kind, stamps.status)}/${posix.basename(name)}`;
       const supersedes =
-        plan === undefined || draft.supersedes === undefined
+        stamps === undefined || draft.supersedes === undefined
           ? draft.supersedes
           : listSuperseded(draft.supersedes).map(nameRecord).join(', ');
       const fields = readRecordFields({
         ...draft,
         date,
         supersedes,
-        plan,
-        isYaml: draft.rules >= planStatusEpoch,
+        stamps,
+        isYaml: isStamped,
       });
       if (!isCalendarDate(date)) {
         const details = { key: 'date', problem: `is ${date}`, form: recordKeyForms.date };
@@ -321,7 +329,7 @@ export function createRecordsCatalog({
       }
       const judged = [
         ...fieldOrder.map((key) => [key, fields[key]] as const),
-        ...(plan === undefined ? [] : planFieldOrder.map((key) => [key, plan[key]] as const)),
+        ...(stamps === undefined ? [] : statusFieldOrder.map((key) => [key, stamps[key]] as const)),
       ];
       for (const [key, value] of judged) {
         const problem = judgeRecordValue({ path, kind: draft.kind }, key, value);
@@ -340,7 +348,7 @@ export function createRecordsCatalog({
         throw new RecordExists({ details: { path: elsewhere.path } });
       }
       if (held !== 'absent' && !isHalfFiled) throw new RecordExists({ details: { path } });
-      const by = plan === undefined ? path : name;
+      const by = stamps === undefined ? path : name;
       const superseded = supersedeAll(files, draft, by, isHalfFiled, now);
       if (isHalfFiled && [...superseded.values()].every((backlink) => backlink === undefined)) {
         throw new RecordExists({ details: { path } });
@@ -354,26 +362,33 @@ export function createRecordsCatalog({
       addBacklinks(files, by, path, superseded, !isHalfFiled);
       return path;
     },
-    changeStatus(files, { plan, status, author }) {
+    changeStatus(files, { record: named, status, author }) {
       const refuse = (problem: string): never => {
-        throw new PlanStatusRefused({ details: { path: plan, problem } });
+        throw new RecordStatusRefused({ details: { path: named, problem } });
       };
-      const record = locate(files, plan);
-      if (record?.kind !== 'plan') return refuse('is no plan');
+      const record = locate(files, named);
+      if (record === undefined) return refuse('is no record');
+      const { kind } = record;
+      if (!isRecordStatus(status)) {
+        return refuse(
+          `has no status ${JSON.stringify(status)}; it is one of ${recordStatuses.join(', ')}`,
+        );
+      }
       const text = files.readText(record.path);
       const frontMatter = parseFrontMatter(text);
       const fields = 'fields' in frontMatter ? frontMatter.fields : [];
       const previous = fields.find(({ key }) => key === 'status')?.value ?? '';
-      if (!isPlanStatus(previous)) return refuse('holds no status');
+      if (!isRecordStatus(previous)) return refuse('holds no status');
       if (previous === status) return refuse(`is ${status} already`);
       const lies = placeRecord(record.path)?.status;
       if (lies !== previous) return refuse(`says it is ${previous} and lies elsewhere`);
-      const path = `${planDirectory(status)}/${posix.basename(record.path)}`;
+      const path = `${statusDirectory(kind, status)}/${posix.basename(record.path)}`;
       const at = formatInstant(clock.now());
       const changed = changeFields(text, {
         status,
         'prev-status': previous,
         'status-changed-at': at,
+        'status-changed-by': author,
         'updated-at': at,
         'updated-by': author,
       });

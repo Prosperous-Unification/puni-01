@@ -13,11 +13,11 @@ import {
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { PlanStatusChange, RecordDraft } from './contract';
+import type { RecordStatusChange, RecordDraft } from './contract';
 import { authorOf, isAuthor } from './record-author';
 import {
   BodyFileMissing,
-  PlanStatusRefused,
+  RecordStatusRefused,
   RecordExists,
   RecordTitleUnsluggable,
   RecordValueRefused,
@@ -25,6 +25,8 @@ import {
 } from './failures';
 import { judgeRecordValue } from './record-values';
 import { recordKeyForms } from './record-values';
+import { firstStatuses, recordDirectories, recordKinds, recordStatuses } from './records-schema';
+import { isReviewRecordKind } from './review-markdown';
 import { slugifyTitle } from './record-text';
 import { recordsModule } from './module';
 
@@ -95,7 +97,7 @@ function open(
     host,
     file: (changes: Partial<RecordDraft> = {}) =>
       container.resolve('recordsCatalog').file(files, { ...draft, ...changes }),
-    changeStatus: (change: PlanStatusChange) =>
+    changeStatus: (change: RecordStatusChange) =>
       container.resolve('recordsCatalog').changeStatus(files, change),
     /** Sets the clock. */
     at: (next: Date) => {
@@ -538,12 +540,12 @@ function textAt(host: ReturnType<typeof memoryHost>, path: string): string {
   return held;
 }
 
-describe('plans from rules epoch 7', () => {
+describe('records from rules epoch 7', () => {
   const author = 'h_box/u_ann/w_none/h_claude-code/m_model-5/e_high';
   const other = 'h_lap/u_bob/w_plan/h_codex/m_model-6/e_low';
   const stamped = { rules: 7, author } as const;
   const name = 'nav/plans/2031-04-05-run-k3s-first-steps.md';
-  const draftPath = name.replace('plans/', 'plans/draft/');
+  const draftPath = name.replace('plans/', 'plans/010-draft/');
   const now = new Date('2031-04-05T10:11:12.345Z');
 
   test('a plan is filed in the directory of its status, with who filed it and when in place of its date', () => {
@@ -555,9 +557,10 @@ describe('plans from rules epoch 7', () => {
         'puni-doc-type: record',
         'kind: plan',
         'title: "Run k3s: first steps!"',
-        'status: draft',
+        'status: 010-draft',
         'prev-status: none',
         'status-changed-at: 2031-04-05T10:11:12Z',
+        `status-changed-by: ${author}`,
         'created-at: 2031-04-05T10:11:12Z',
         `created-by: ${author}`,
         'updated-at: 2031-04-05T10:11:12Z',
@@ -568,8 +571,8 @@ describe('plans from rules epoch 7', () => {
         '',
       ].join('\n'),
     );
-    expect(file({ ...stamped, title: 'Other', status: 'confirmed' })).toBe(
-      'nav/plans/confirmed/2031-04-05-other.md',
+    expect(file({ ...stamped, title: 'Other', status: '020-confirmed' })).toBe(
+      'nav/plans/020-confirmed/2031-04-05-other.md',
     );
   });
 
@@ -583,10 +586,28 @@ describe('plans from rules epoch 7', () => {
     },
   );
 
+  test.each(recordKinds.filter((kind) => !isReviewRecordKind(kind)))(
+    'a record of kind %s is filed in its first status, and in another one its kind has',
+    (kind) => {
+      const { host, file } = open({}, { now });
+      const first = file({ ...stamped, kind });
+      expect(first).toBe(
+        `${recordDirectories[kind]}/${firstStatuses[kind]}/2031-04-05-run-k3s-first-steps.md`,
+      );
+      expect(textAt(host, `/r/${first}`)).toContain(
+        `\nstatus: ${firstStatuses[kind]}\nprev-status: none\n`,
+      );
+      const last = recordStatuses.find((status) => status !== firstStatuses[kind]) ?? '010-draft';
+      expect(file({ ...stamped, kind, title: 'Other', status: last })).toBe(
+        `${recordDirectories[kind]}/${last}/2031-04-05-other.md`,
+      );
+    },
+  );
+
   test('a plan made earlier is named and stamped by that time', () => {
     const { host, file } = open({}, { now });
     const path = file({ ...stamped, createdAt: new Date('2031-04-03T23:59:59Z') });
-    expect(path).toBe('nav/plans/draft/2031-04-03-run-k3s-first-steps.md');
+    expect(path).toBe('nav/plans/010-draft/2031-04-03-run-k3s-first-steps.md');
     expect(host.nodes.get(`/r/${path}`)).toContain('\ncreated-at: 2031-04-03T23:59:59Z\n');
   });
 
@@ -598,24 +619,23 @@ describe('plans from rules epoch 7', () => {
     );
     file(stamped);
     throws(
-      () => file({ ...stamped, status: 'completed' }),
+      () => file({ ...stamped, status: '040-completed' }),
       (caught) => caught instanceof RecordExists,
     );
   });
 
-  test('before epoch 7, and for another kind, a status and an author are left out', () => {
+  test('before epoch 7 a status and an author are left out', () => {
     const { host, file } = open({}, { now });
-    expect(file({ rules: 6, author, status: 'confirmed' })).toBe(name);
+    expect(file({ rules: 6, author, status: '020-confirmed' })).toBe(name);
     expect(host.nodes.get(`/r/${name}`)).toContain(
       '\ntitle: Run k3s: first steps!\ndate: 2031-04-05\n',
     );
-    expect(file({ ...stamped, kind: 'research' })).toBe(name.replace('plans', 'research'));
   });
 
   test('a superseded plan is stamped where it lies, and both name each other without a status', () => {
     const { host, file, changeStatus } = open({}, { now });
     file(stamped);
-    const moved = changeStatus({ plan: name, status: 'in-progress', author: other });
+    const moved = changeStatus({ record: name, status: '030-in-progress', author: other });
     const newer = file({ ...stamped, title: 'New', author: other, supersedes: moved.path });
     expect(host.nodes.get(`/r/${newer}`)).toContain(`\nsupersedes: ${name}\n`);
     const older = textAt(host, `/r/${moved.path}`);
@@ -633,30 +653,44 @@ describe('plans from rules epoch 7', () => {
     file(stamped);
     const before = textAt(host, `/r/${draftPath}`);
     at(new Date('2031-04-06T01:02:03Z'));
-    expect(changeStatus({ plan: draftPath, status: 'confirmed', author: other })).toEqual({
-      path: name.replace('plans/', 'plans/confirmed/'),
+    expect(changeStatus({ record: draftPath, status: '020-confirmed', author: other })).toEqual({
+      path: name.replace('plans/', 'plans/020-confirmed/'),
       from: draftPath,
-      previous: 'draft',
+      previous: '010-draft',
     });
     expect(host.nodes.get(`/r/${draftPath}`)).toBeUndefined();
-    const after = textAt(host, `/r/${name.replace('plans/', 'plans/confirmed/')}`);
+    const after = textAt(host, `/r/${name.replace('plans/', 'plans/020-confirmed/')}`);
     expect(after).toBe(
       before
-        .replace('status: draft\nprev-status: none', 'status: confirmed\nprev-status: draft')
+        .replace(
+          'status: 010-draft\nprev-status: none',
+          'status: 020-confirmed\nprev-status: 010-draft',
+        )
         .replace(
           'status-changed-at: 2031-04-05T10:11:12Z',
           'status-changed-at: 2031-04-06T01:02:03Z',
         )
         .replace('updated-at: 2031-04-05T10:11:12Z', 'updated-at: 2031-04-06T01:02:03Z')
+        .replace(`status-changed-by: ${author}`, `status-changed-by: ${other}`)
         .replace(`updated-by: ${author}`, `updated-by: ${other}`),
     );
   });
 
   test.each([
-    ['one it has', draftPath, 'draft', 'is draft already'],
-    ['one of no plan', 'bur/adr/2031-04-05-a.md', 'draft', 'is no plan'],
-    ['one of a path outside', '../nav/plans/draft/2031-04-05-a.md', 'draft', 'is no plan'],
-    ['one of a plan without a status', 'nav/plans/2031-04-01-old.md', 'draft', 'holds no status'],
+    ['one it has', draftPath, '010-draft', 'is 010-draft already'],
+    ['one of no record', 'nav/plans/2031-04-05-gone.md', '010-draft', 'is no record'],
+    [
+      'one of a path outside',
+      '../nav/plans/010-draft/2031-04-05-a.md',
+      '010-draft',
+      'is no record',
+    ],
+    [
+      'one of a plan without a status',
+      'nav/plans/2031-04-01-old.md',
+      '010-draft',
+      'holds no status',
+    ],
   ] as const)('a status is refused: %s', (_name, plan, status, problem) => {
     const { file, changeStatus } = open(
       {
@@ -667,8 +701,8 @@ describe('plans from rules epoch 7', () => {
     );
     file(stamped);
     throws(
-      () => changeStatus({ plan, status, author }),
-      (caught) => caught instanceof PlanStatusRefused && caught.message.includes(problem),
+      () => changeStatus({ record: plan, status, author }),
+      (caught) => caught instanceof RecordStatusRefused && caught.message.includes(problem),
     );
   });
 });

@@ -12,26 +12,28 @@ import {
   isCalendarDate,
   isRecordKey,
   isReviewRecordKind,
-  judgePlanFields,
+  judgeStatusFields,
   judgeRecordValue,
   judgeReviewBody,
   listSuperseded,
-  hasPlanFields,
-  isPlanStatus,
+  hasStatus,
+  isRecordStatus,
   nameRecord,
   optionalRecordKeys,
   planningKindsEpoch,
-  planStatusEpoch,
-  planStatuses,
+  recordStatusEpoch,
+  recordStatuses,
   readRecordBody,
   readRecordData,
   type RecordDataSchemas,
   recordDataSchemas,
   type RecordFile,
   recordKeyForms,
+  recordDirectories,
+  recordKinds,
   recordNamePattern,
   recordsTopLevel,
-  requiredKeysOf,
+  requiredKeysAt,
   supersedesListEpoch,
 } from '@puni-monorepo/shared-records';
 import type { Breach, Rule, RuleReading } from '../finding';
@@ -62,28 +64,28 @@ export const judgeRecordsLayout: Rule = {
 export const judgePlanningLayout: Rule = {
   id: judgeRecordsLayout.id,
   since: planningKindsEpoch,
-  until: planStatusEpoch,
+  until: recordStatusEpoch,
   remedy: judgeRecordsLayout.remedy,
   judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch),
 };
 
 /**
- * {@link judgePlanningLayout}, where `nav/plans/` holds only the directories of the plan statuses,
- * each only regular files, and no plan lies in two of them.
+ * {@link judgePlanningLayout}, where a kind directory holds only those of the statuses of its kind,
+ * each only regular files, and no record lies in two of them.
  */
-export const judgePlanStatusLayout: Rule = {
+export const judgeStatusLayout: Rule = {
   id: judgeRecordsLayout.id,
-  since: planStatusEpoch,
+  since: recordStatusEpoch,
   remedy:
-    'move or remove it; the records AGENTS.md says where each kind of record goes, and puni navigator plan status moves a plan',
+    'move or remove it; the records AGENTS.md says where each kind of record goes, and puni burokrat record status moves one',
   judge: ({ files }) => {
     const entries = files.listVisibleEntries();
-    return [...judgeLayout(entries, planStatusEpoch), ...judgeRepeatedPlans(entries)];
+    return [...judgeLayout(entries, recordStatusEpoch), ...judgeRepeated(entries)];
   },
 };
 
-/** The plans of `entries` that lie in more than one status's directory. */
-function judgeRepeatedPlans(entries: readonly CheckoutEntry[]): Breach[] {
+/** The records of `entries` that lie in more than one status's directory. */
+function judgeRepeated(entries: readonly CheckoutEntry[]): Breach[] {
   const paths = new Map<string, string[]>();
   for (const { path } of entries) {
     const name = nameRecord(path);
@@ -96,7 +98,7 @@ function judgeRepeatedPlans(entries: readonly CheckoutEntry[]): Breach[] {
           {
             path: same[0] ?? '.',
             about: same,
-            message: `is the same plan as ${same.slice(1).join(' and ')}; a plan has one status`,
+            message: `is the same record as ${same.slice(1).join(' and ')}; a record has one status`,
           },
         ],
   );
@@ -125,11 +127,12 @@ function judgeLayout(entries: readonly CheckoutEntry[], rules: number): Breach[]
       continue;
     }
     const message = 'is not a regular file; a kind directory holds only record files';
-    if (rules >= planStatusEpoch && `${top}/${inner}` === 'nav/plans') {
+    const of = recordKinds.find((each) => recordDirectories[each] === `${top}/${inner}`);
+    if (rules >= recordStatusEpoch && of !== undefined) {
       const [status = '', ...below] = rest;
-      if (below.length === 0 || !isPlanStatus(status)) {
-        const only = `nav/plans/ holds only the directories ${planStatuses.join(', ')}`;
-        found.set(`${top}/${inner}/${status}`, `is not a plan status directory; ${only}`);
+      if (below.length === 0 || !isRecordStatus(status)) {
+        const only = `${top}/${inner}/ holds only the directories ${recordStatuses.join(', ')}`;
+        found.set(`${top}/${inner}/${status}`, `is not a status directory; ${only}`);
       } else if (below.length > 1) {
         found.set(`${top}/${inner}/${status}/${below[0] ?? ''}`, message);
       } else if (kind !== 'file') found.set(path, message);
@@ -166,27 +169,27 @@ export const judgeRecordNames: Rule = {
 
 /**
  * Every record file opens with front matter holding exactly the keys of
- * `requiredKeysOf`, optionally those of the optional record keys, each in its form. A
+ * `requiredKeysAt`, optionally those of the optional record keys, each in its form. A
  * file without front matter gets one finding that states the whole schema.
  */
 export const judgeRecordFrontMatter: Rule = {
   id: 'records.front-matter',
   since: 1,
-  until: planStatusEpoch,
+  until: recordStatusEpoch,
   remedy: 'correct the front matter as the message says',
-  judge: (reading) => judgeFrontMatter(reading, planStatusEpoch - 1),
+  judge: (reading) => judgeFrontMatter(reading, recordStatusEpoch - 1),
 };
 
 /**
- * {@link judgeRecordFrontMatter}, where a plan holds its status and stamps in place of its date,
+ * {@link judgeRecordFrontMatter}, where a record holds its status and stamps in place of its date,
  * these agree with each other, and the front matter is YAML that says what the record holds.
  */
-export const judgePlanFrontMatter: Rule = {
+export const judgeStatusFrontMatter: Rule = {
   id: judgeRecordFrontMatter.id,
-  since: planStatusEpoch,
+  since: recordStatusEpoch,
   remedy: judgeRecordFrontMatter.remedy,
   judge: (reading) => [
-    ...judgeFrontMatter(reading, planStatusEpoch),
+    ...judgeFrontMatter(reading, recordStatusEpoch),
     ...judgeRecordFiles(reading, (recordFiles) =>
       recordFiles.flatMap((file) => judgeYaml(file, reading)),
     ),
@@ -231,7 +234,7 @@ function judgeFrontMatter(reading: RuleReading, rules: number): Breach[] {
       }
       const findings: Breach[] = [];
       const seen = new Set<string>();
-      const required = requiredKeysOf(file.kind, rules);
+      const required = requiredKeysAt(rules);
       const allowed = [...Object.keys(required), ...Object.keys(optionalRecordKeys)];
       for (const { key, value } of frontMatter.fields) {
         if (seen.has(key)) findings.push(finding(`repeats the key ${key}; each key appears once`));
@@ -248,9 +251,9 @@ function judgeFrontMatter(reading: RuleReading, rules: number): Breach[] {
       for (const [key, form] of Object.entries(required)) {
         if (!seen.has(key)) findings.push(finding(`has no ${key}; expected ${form}`));
       }
-      if (hasPlanFields(file.kind, rules)) {
+      if (hasStatus(rules)) {
         const held = new Map(frontMatter.fields.map(({ key, value }) => [key, value]));
-        findings.push(...judgePlanFields(held).map(finding));
+        findings.push(...judgeStatusFields(held).map(finding));
       }
       return findings;
     }),

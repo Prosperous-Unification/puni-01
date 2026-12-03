@@ -5,27 +5,27 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import { authorOf, type RecordsCatalog, refusesRecord } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall, type Services } from '@puni-monorepo/shared-service';
-import type { PlanLeaves } from './contract';
+import type { RecordLeaves } from './contract';
 
-/** What giving a plan a status needs from its host. */
-export interface PlanStatusRequirements {
+/** What giving a record a status needs from its host. */
+export interface RecordStatusRequirements {
   readonly checkoutRegistry: RepositoryRegistryResource;
   readonly checkoutFiles: CheckoutFilesResource;
   readonly recordsCatalog: RecordsCatalog;
 }
 
 /**
- * `plan status`: gives a plan of the records repository found from the call's workspace root a status,
- * as `RecordsCatalog.changeStatus` says. A plan that cannot have it is refused; a registry or checkout
+ * `record status`: gives a record of the records repository found from the call's workspace root a status,
+ * as `RecordsCatalog.changeStatus` says. One that cannot have it is refused; a registry or checkout
  * that cannot be found is a defect.
  */
-export function planStatus({
+export function recordStatus({
   checkoutRegistry,
   checkoutFiles,
   recordsCatalog,
-}: PlanStatusRequirements): Services<PlanLeaves>['navigator plan status'] {
+}: RecordStatusRequirements): Services<RecordLeaves>['burokrat record status'] {
   return {
-    name: 'navigator plan status',
+    name: 'burokrat record status',
     run: ({ input, env }) =>
       Promise.resolve().then(() => {
         try {

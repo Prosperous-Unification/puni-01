@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { CheckoutPathRefused } from '@puni-monorepo/shared-checkout';
 import {
+  authorOf,
   formatReviewBody,
   RecordExists,
   RecordTitleUnsluggable,
@@ -91,7 +92,7 @@ export function createReviewWorkflow({
       reviewJournal.append(path, index, response);
       return next.progress.task;
     },
-    file(cwd, request) {
+    file(cwd, request, author) {
       const { input, found, progress } = reopen(cwd, request.state);
       const { completed } = request;
       const { task } =
@@ -109,6 +110,7 @@ export function createReviewWorkflow({
           summary: request.summary,
           commit: input.commit,
           rules: found.registry.rules,
+          author,
           body: formatReviewBody(task),
         });
         return { path, findings: task.findings };
@@ -167,8 +169,12 @@ export function createReviewServices({
     'burokrat review submit': serviceOf('burokrat review submit', (root, input) =>
       answer(() => reviewWorkflow.submit(root, input)),
     ),
-    'burokrat review file': serviceOf('burokrat review file', (root, input) =>
-      answer(() => reviewWorkflow.file(root, input)),
-    ),
+    'burokrat review file': {
+      name: 'burokrat review file',
+      run: ({ input, env }) =>
+        Promise.resolve().then(() => ({
+          output: answer(() => reviewWorkflow.file(env.workspace.root, input, authorOf(env))),
+        })),
+    },
   };
 }

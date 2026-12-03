@@ -441,10 +441,10 @@ describe('filing at rules epoch 7', () => {
       run: { runId: 'run-one', workflow: 'plan', startedAt: '2031-04-05T00:00:00Z' },
     });
     const candidate = await host.file(stamped('run-one'), env);
-    expect(candidate).toMatchObject({ record: { path: filed }, path: place('confirmed') });
+    expect(candidate).toMatchObject({ record: { path: filed }, path: place('020-confirmed') });
     expectPublished(await host.publish(candidate));
-    const text = host.held(place('confirmed'));
-    expect(text).toContain('\nstatus: confirmed\nprev-status: none\n');
+    const text = host.held(place('020-confirmed'));
+    expect(text).toContain('\nstatus: 020-confirmed\nprev-status: none\n');
     expect(text).toContain('\ncreated-at: 2031-04-05T06:07:08Z\n');
     expect(text).toContain('\ncreated-by: h_box/u_ann/w_plan/h_codex/m_m-1/e_high\n');
     expect(host.held(planA)).toContain(`\nsuperseded-by: ${filed}\n`);
@@ -456,20 +456,23 @@ describe('filing at rules epoch 7', () => {
     const candidate = await host.file(stamped('run-one'));
     await host.publish(candidate);
     const moved = host
-      .held(place('confirmed'))
-      .replace('status: confirmed\nprev-status: none', 'status: completed\nprev-status: confirmed')
+      .held(place('020-confirmed'))
+      .replace(
+        'status: 020-confirmed\nprev-status: none',
+        'status: 040-completed\nprev-status: 020-confirmed',
+      )
       .replace('updated-at: 2031-04-05T06:07:08Z', 'updated-at: 2031-04-09T00:00:00Z');
     plain(host.other, 'pull', '-q', '--ff-only', 'origin', 'trunk');
-    plain(host.other, 'rm', '-q', place('confirmed'));
-    host.pushOther({ [place('completed')]: moved });
+    plain(host.other, 'rm', '-q', place('020-confirmed'));
+    host.pushOther({ [place('040-completed')]: moved });
     expect(await host.file(stamped('run-one'))).toMatchObject({
       record: candidate.record,
-      path: place('completed'),
+      path: place('040-completed'),
     });
     const current = await host.current('plan');
     expect(current.find(({ ref }) => ref.path === filed)).toMatchObject({
       ref: candidate.record,
-      path: place('completed'),
+      path: place('040-completed'),
       date: '2031-04-05',
     });
   });
@@ -480,6 +483,6 @@ describe('filing at rules epoch 7', () => {
       [planA]: recordText(planA, undefined, 'superseded-by: nav/plans/2031-04-02-x.md\n'),
     });
     const candidate = await host.file(stamped('run-one'));
-    expect(candidate).toMatchObject({ outcome: 'conflict', path: place('draft') });
+    expect(candidate).toMatchObject({ outcome: 'conflict', path: place('010-draft') });
   });
 });

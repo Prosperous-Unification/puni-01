@@ -4,8 +4,8 @@ import {
   explainDefect,
   formatRegistry,
   githubUrlPattern,
-  planStatusEpoch,
-  planStatuses,
+  recordStatusEpoch,
+  recordStatuses,
   recordDirectories,
   recordKindsAt,
 } from '@puni-monorepo/shared-checkout';
@@ -45,16 +45,16 @@ function nameRemotes(name: string, owner: string) {
   return { state, records };
 }
 
-/** The kind directories of `nav/` at the rules epoch `rules`, and what its plans lie in, as Markdown. */
+/** The kind directories of `nav/` at the rules epoch `rules`, and what records lie in, as Markdown. */
 function listNavDirectories(rules: number): string {
   const directories = recordKindsAt(rules)
     .map((kind) => recordDirectories[kind])
     .filter((directory) => directory.startsWith('nav/'))
     .map((directory) => `\`${directory.slice('nav/'.length)}/\``)
     .join(', ');
-  if (rules < planStatusEpoch) return directories;
-  const statuses = planStatuses.map((status) => `\`${status}/\``).join(', ');
-  return `${directories}. A plan lies in the\n  directory of its status in \`plans/\`: ${statuses}`;
+  if (rules < recordStatusEpoch) return directories;
+  const statuses = recordStatuses.map((status) => `\`${status}/\``).join(', ');
+  return `${directories}. A record\n  lies in the directory of its status inside its kind's: ${statuses}`;
 }
 
 /**

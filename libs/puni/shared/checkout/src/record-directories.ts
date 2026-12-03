@@ -45,50 +45,83 @@ export function recordKindsAt(rules: number): readonly RecordKind[] {
     : recordKinds.filter((kind) => !planningKinds.includes(kind));
 }
 
-/** The rules epoch from which a plan has a status, lies in its status's directory, and says who filed it and when. */
-export const planStatusEpoch = 7;
+/** The rules epoch from which a record has a status, lies in its status's directory, and says who filed it and when. */
+export const recordStatusEpoch = 7;
 
-/** The statuses of a plan, in the order it usually takes them; each names a directory of plans. */
-export const planStatuses = ['draft', 'confirmed', 'in-progress', 'completed'] as const;
+/**
+ * The statuses of a record, the same for every kind, in the order it usually takes them, which their
+ * numbers show; each names a directory inside its kind's. A draft is not in force, a confirmed record is, one
+ * in progress is being acted on, and a completed one needs nothing more.
+ */
+export const recordStatuses = [
+  '010-draft',
+  '020-confirmed',
+  '030-in-progress',
+  '040-completed',
+] as const;
 
-/** The status of a plan. */
-export type PlanStatus = (typeof planStatuses)[number];
+/** The status of a record. */
+export type RecordStatus = (typeof recordStatuses)[number];
 
-/** Whether `text` names a {@link PlanStatus}. */
-export function isPlanStatus(text: string): text is PlanStatus {
-  return (planStatuses as readonly string[]).includes(text);
+/**
+ * The status a record of each kind has when it is filed and its filing says no other. Research, a
+ * decision and a scored review hold once they are filed; a measurement and what is retired ask for nothing.
+ */
+export const firstStatuses: Readonly<Record<RecordKind, RecordStatus>> = {
+  plan: '010-draft',
+  research: '020-confirmed',
+  inspection: '010-draft',
+  intent: '010-draft',
+  adr: '020-confirmed',
+  assessment: '040-completed',
+  finding: '020-confirmed',
+  'assessment-review': '020-confirmed',
+  archive: '040-completed',
+};
+
+/** The status a run files a record in: confirmed where its `outcome` put it in force, else a draft. */
+export function statusOfOutcome(outcome: string): RecordStatus {
+  return outcome === 'accepted' || outcome === 'concluded' ? '020-confirmed' : '010-draft';
 }
 
-/** The directory of the plans of `status`. */
-export function planDirectory(status: PlanStatus): string {
-  return `${recordDirectories.plan}/${status}`;
+/** Whether `text` is a {@link RecordStatus}. */
+export function isRecordStatus(text: string): text is RecordStatus {
+  return (recordStatuses as readonly string[]).includes(text);
 }
 
-/** Every directory that holds record files: the kind directories, and those of the plan statuses. */
+/** The directory of the records of `kind` that have `status`. */
+export function statusDirectory(kind: RecordKind, status: RecordStatus): string {
+  return `${recordDirectories[kind]}/${status}`;
+}
+
+/** Every directory that holds record files: the kind directories, and those of their statuses. */
 export const recordPlaces: readonly string[] = [
   ...Object.values(recordDirectories),
-  ...planStatuses.map(planDirectory),
+  ...recordKinds.flatMap((kind) => recordStatuses.map((status) => statusDirectory(kind, status))),
 ];
 
-/** Where a record lies: its kind, the name other records know it by, and a plan's status directory. */
+/** Where a record lies: its kind, the name other records know it by, and its status's directory. */
 export interface RecordPlace {
   readonly kind: RecordKind;
   /**
-   * The path of the record directly inside its kind directory. A plan keeps it whatever its
-   * status, so a plan that moves keeps every link to it.
+   * The path of the record directly inside its kind directory. A record keeps it whatever its
+   * status, so one that moves keeps every link to it.
    */
   readonly name: string;
-  readonly status?: PlanStatus;
+  readonly status?: RecordStatus;
 }
 
 /** The {@link RecordPlace} of the normal `path`, or `undefined` where no record lies there. */
 export function placeRecord(path: string): RecordPlace | undefined {
   const directory = posix.dirname(path);
-  const kind = recordKinds.find((candidate) => recordDirectories[candidate] === directory);
-  if (kind !== undefined) return { kind, name: path };
-  const status = planStatuses.find((candidate) => planDirectory(candidate) === directory);
-  if (status === undefined) return undefined;
-  return { kind: 'plan', name: `${recordDirectories.plan}/${posix.basename(path)}`, status };
+  for (const kind of recordKinds) {
+    if (directory === recordDirectories[kind]) return { kind, name: path };
+    const status = posix.basename(directory);
+    if (isRecordStatus(status) && directory === statusDirectory(kind, status)) {
+      return { kind, name: `${recordDirectories[kind]}/${posix.basename(path)}`, status };
+    }
+  }
+  return undefined;
 }
 
 /** The name of the record at `path`, as {@link placeRecord} gives it; any other path as it is. */

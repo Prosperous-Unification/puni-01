@@ -22,7 +22,7 @@ import {
 } from './failures';
 import { ownsPath } from './ownership';
 import { commitMessagePath, leavesRoot } from './paths';
-import { recordPlaces } from './record-directories';
+import { recordDirectories, recordPlaces } from './record-directories';
 import type { RepositoryType } from './registry';
 import { seedFiles } from './seed-files';
 import { readOrRefuse } from './unreadable';
@@ -58,7 +58,7 @@ const writeAreas: Readonly<
     holdsFile: (normal) => pinnedFiles.includes(normal),
   },
   'system-records': {
-    description: `${recordsEntry} or directly inside a directory of records (${recordPlaces.join(', ')})`,
+    description: `${recordsEntry} or directly inside a kind directory or that of one of its statuses (${Object.values(recordDirectories).join(', ')})`,
     holdsFile: (normal) => normal === recordsEntry || recordPlaces.includes(posix.dirname(normal)),
   },
 };

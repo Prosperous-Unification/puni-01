@@ -4,7 +4,6 @@ import { advanceCommand, advanceParser } from './advance.command';
 import type { PlanCommands } from './contract';
 import { exportCommand, exportParser } from './export.command';
 import { planAddCommand, planAddParser } from './plan-add.command';
-import { planStatusCommand, planStatusParser } from './plan-status.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['plan'] };
 
@@ -17,9 +16,6 @@ export const planParser = map(
     or(
       command('add', planAddParser, {
         brief: message`File a plan in the records repository.`,
-      }),
-      command('status', planStatusParser, {
-        brief: message`Give a plan another status and move it to that status's directory.`,
       }),
       command('advance', advanceParser, {
         brief: message`Take one reply of a plan and say where it leads.`,
@@ -35,7 +31,6 @@ export const planParser = map(
 /** The commands of the plan group, by command path. */
 export const planCommands: PlanCommands = {
   'navigator plan add': planAddCommand,
-  'navigator plan status': planStatusCommand,
   'navigator plan advance': advanceCommand,
   'navigator plan export': exportCommand,
 };

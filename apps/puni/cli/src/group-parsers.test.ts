@@ -121,6 +121,7 @@ describe('burokratParser', () => {
         summary: 'S',
         bodyFile: undefined,
         supersedes: undefined,
+        status: undefined,
       },
     ],
     [
@@ -132,6 +133,7 @@ describe('burokratParser', () => {
         summary: 'S',
         bodyFile: 'b.md',
         supersedes: undefined,
+        status: undefined,
       },
     ],
     [
@@ -208,10 +210,6 @@ describe('navigatorParser', () => {
     ['intent', { kind: 'help', path: ['intent'] }],
     ['intent advance --input {}', { kind: 'navigator intent advance', input: '{}' }],
     ['plan', { kind: 'help', path: ['plan'] }],
-    [
-      'plan status nav/plans/x.md in-progress',
-      { kind: 'navigator plan status', plan: 'nav/plans/x.md', status: 'in-progress' },
-    ],
     ['plan advance --input {}', { kind: 'navigator plan advance', input: '{}' }],
     [
       'plan export --format wbs-plan nav/plans/x.md',
@@ -280,6 +278,7 @@ describe('navigatorParser', () => {
         summary: 'S',
         bodyFile: 'b.md',
         supersedes: undefined,
+        status: undefined,
       },
     ],
   ] as const)('%j parses to %j', (line, value) => {
@@ -344,6 +343,7 @@ describe('dashParser', () => {
         summary: 'S',
         bodyFile: undefined,
         supersedes: undefined,
+        status: undefined,
       },
     ],
     ['resources create --name p', { kind: 'dash resources create', name: 'p', from: 'HEAD' }],

@@ -4,8 +4,8 @@ import type {
   CheckoutFiles,
   CheckoutFilesResource,
   FrontMatter,
-  PlanStatus,
   RecordKind,
+  RecordStatus,
   RepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import type { Finding } from '@puni-monorepo/shared-failures';
@@ -15,7 +15,7 @@ import type { Clock, FileSystem } from '@puni-monorepo/shared-ports';
 export interface RecordFile {
   readonly path: string;
   readonly kind: RecordKind;
-  /** What other records know it by: its path, but for a plan that of its kind directory, whatever its status. */
+  /** What other records know it by: its path in its kind directory, whatever its status. */
   readonly name: string;
 }
 
@@ -43,11 +43,11 @@ export interface RecordDraft {
   readonly sections?: readonly string[] | undefined;
   /** The rules epoch the repository pins. */
   readonly rules: number;
-  /** A plan's status from `planStatusEpoch`, `draft` when not given; before it a plan has none. */
-  readonly status?: PlanStatus | undefined;
-  /** When a plan was made, from `planStatusEpoch`, in place of its `date`; now when not given. */
+  /** Its status from `recordStatusEpoch`, that of `firstStatuses` when not given; before it a record has none. */
+  readonly status?: RecordStatus | undefined;
+  /** When it was made, from `recordStatusEpoch`, in place of its `date`; now when not given. */
   readonly createdAt?: Date | undefined;
-  /** Who files the record, as `authorOf` says; a plan needs it from `planStatusEpoch`. */
+  /** Who files the record, as `authorOf` says; it is needed from `recordStatusEpoch`. */
   readonly author?: string | undefined;
   /**
    * The name or path of the record this one replaces, or from
@@ -100,30 +100,30 @@ export interface RecordsCatalog {
   /** The record file that `path`, its path or its name, names; `undefined` when there is none. */
   locate(files: CheckoutFiles, path: string): RecordFile | undefined;
   /**
-   * Gives the plan `change.plan`, a path or name, the status `change.status`: moves it to that
+   * Gives the record `change.record`, a path or name, the status `change.status`: moves it to that
    * status's directory, its name kept, and writes its status, the one before, when and by whom. Its
    * body is kept. Nothing is committed.
    *
-   * @throws PlanStatusRefused when it is no plan, holds no status, has that one already, or a file
+   * @throws RecordStatusRefused when it is no record, its kind has no such status, it holds none, has that one already, or a file
    *   has its new path.
    */
-  changeStatus(files: CheckoutFiles, change: PlanStatusChange): PlanStatusChanged;
+  changeStatus(files: CheckoutFiles, change: RecordStatusChange): RecordStatusChanged;
 }
 
-/** A status a plan is to have. */
-export interface PlanStatusChange {
-  /** The plan's path, or its name. */
-  readonly plan: string;
-  readonly status: PlanStatus;
+/** A status a record is to have. */
+export interface RecordStatusChange {
+  /** The record's path, or its name. */
+  readonly record: string;
+  readonly status: string;
   /** Who gives it, as `authorOf` says. */
   readonly author: string;
 }
 
-/** A plan given another status: where it lies now, where it lay, and the status it had. */
-export interface PlanStatusChanged {
+/** A record given another status: where it lies now, where it lay, and the status it had. */
+export interface RecordStatusChanged {
   readonly path: string;
   readonly from: string;
-  readonly previous: PlanStatus;
+  readonly previous: RecordStatus;
 }
 
 /**
@@ -169,8 +169,8 @@ export interface RecordAddRequest<Kind extends string> {
   readonly bodyFile?: string | undefined;
   /** The repository-relative paths of the records the new one replaces, comma-separated. */
   readonly supersedes?: string | undefined;
-  /** A plan's status; only `plan add` takes one. */
-  readonly status?: PlanStatus | undefined;
+  /** The status it is filed in. */
+  readonly status?: RecordStatus | undefined;
 }
 
 /**

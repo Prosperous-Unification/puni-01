@@ -7,7 +7,7 @@ import {
 import type { Finding } from '@puni-monorepo/shared-failures';
 import {
   authorOf,
-  hasPlanFields,
+  hasStatus,
   listSuperseded,
   nameRecord,
   readRecordData,
@@ -17,6 +17,7 @@ import {
   refusesRecord,
   refusesRecordValues,
   slugifyTitle,
+  statusOfOutcome,
 } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall, serviceOf } from '@puni-monorepo/shared-service';
 import {
@@ -232,10 +233,9 @@ export function createCandidateServices({
       summary,
       commit: request.commit,
       rules,
-      // What a run files in force its owner accepted; what is not in force stays a draft.
-      ...(hasPlanFields(kind, rules)
+      ...(hasStatus(rules)
         ? {
-            status: isDead || isConflict ? ('draft' as const) : ('confirmed' as const),
+            status: statusOfOutcome(isConflict ? 'conflict' : document.outcome),
             createdAt: request.at === undefined ? undefined : new Date(request.at),
           }
         : {}),
