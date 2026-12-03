@@ -14,6 +14,13 @@ function isSaid(list: readonly unknown[] | { readonly none: string } | undefined
   return list.length > 0;
 }
 
+/** Whether `point` has an impact, and a chance for each of its options and nothing else. */
+function isScored({ impact, forecast, options }: Judged['points'][number]): boolean {
+  if (impact === undefined || forecast === undefined) return false;
+  const weighed = forecast.map(({ option }) => option);
+  return weighed.length === options.length && options.every(({ id }) => weighed.includes(id));
+}
+
 /** Whether a reshaped plan says of `part` that its source lacks it. */
 function isMissingInSource(
   part: readonly unknown[] | { readonly none: string } | undefined,
@@ -50,7 +57,7 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly Problem[] {
 }
 
 /**
- * What is wrong with a plan of form 2, of which a leaf may be at most `maxDays`: the work as in form 1, every point
+ * What is wrong with a plan of form 2, of which a leaf may be at most `maxDays`: the work as in form 1, every point scored and
  * settled, every requirement with a scenario and a leaf, every component with a leaf, and for each
  * leaf what it touches, tests and documents. A reshaped plan says of a part its source lacks that it does.
  */
@@ -98,6 +105,16 @@ export function judgeForm2(
   return [
     ...judgeWork({ ...plan, workItems: given }, maxDays),
     ...problemsOf(
+      'point-without-options',
+      points.filter(({ options }) => !reshaped && (options.length < 2 || options.length > 5)),
+      ({ id }) => `the point ${id} needs 2 to 5 options`,
+    ),
+    ...problemsOf(
+      'point-without-score',
+      points.filter((point) => !reshaped && !isScored(point)),
+      ({ id }) => `the point ${id} needs an impact and a chance for each of its options`,
+    ),
+    ...problemsOf(
       'point-without-resolution',
       points.filter(needsOwner),
       ({ id }) => `the point ${id} has no resolution`,
@@ -141,14 +158,17 @@ export function judgeForm2(
   ];
 }
 
-/** Why a build cannot start `document`, beyond what makes a plan invalid: what a reshaped plan may lack, a build needs. */
+/** Why a build cannot start `document`, beyond what makes a plan invalid: what a reshaped plan may lack, a build needs, but for the options and scores of its points. */
 export function judgeBuildable(document: Judged): readonly Problem[] {
   const { workItems } = document.plan;
   const lacking = workItems.filter(
     ({ tests, docs }) => isMissingInSource(tests, true) || isMissingInSource(docs, true),
   );
   return [
-    ...judgeForm2({ ...document, reshaped: false }, Infinity),
+    ...judgeForm2({ ...document, reshaped: false }, Infinity).filter(
+      ({ code }) =>
+        !document.reshaped || (code !== 'point-without-options' && code !== 'point-without-score'),
+    ),
     ...problemsOf(
       'leaf-without-tests',
       lacking,

@@ -77,6 +77,8 @@ export function repeatedIn(values: readonly string[]): readonly string[] {
 
 /** What can be wrong with the points, design, tests and documentation of a plan of form 2. */
 export type FormCode =
+  | 'point-without-options'
+  | 'point-without-score'
   | 'point-without-resolution'
   | 'unknown-point'
   | 'requirement-without-scenario'

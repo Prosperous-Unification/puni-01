@@ -36,6 +36,37 @@ describe('a plan of form 2', () => {
 
   test.each<[string, unknown, string]>([
     [
+      'a point has one option',
+      { ...document, points: [{ ...point, options: point.options.slice(0, 1) }] },
+      'point-without-options',
+    ],
+    [
+      'a point has no impact',
+      { ...document, points: [{ ...point, impact: undefined }] },
+      'point-without-score',
+    ],
+    [
+      'a point has no chance for an option',
+      { ...document, points: [{ ...point, forecast: point.forecast.slice(0, 1) }] },
+      'point-without-score',
+    ],
+    [
+      'a point has a chance for what is no option',
+      {
+        ...document,
+        points: [{ ...point, forecast: [...point.forecast, { option: 'c', chance: 0.1 }] }],
+      },
+      'point-without-score',
+    ],
+    [
+      'a point has a chance for an option twice',
+      {
+        ...document,
+        points: [{ ...point, forecast: [point.forecast[0], point.forecast[0]] }],
+      },
+      'point-without-score',
+    ],
+    [
       'a point is open',
       { ...document, points: [{ ...point, resolution: undefined }] },
       'point-without-resolution',
@@ -95,6 +126,13 @@ describe('a plan of form 2', () => {
     expect(
       codes(withLeaf({ tests: { none: 'Words only.' }, docs: { none: 'No home changes.' } })),
     ).toEqual([]);
+  });
+
+  test('that is reshaped takes a point its source did not score', () => {
+    const bare = { ...point, options: [], impact: undefined, forecast: undefined };
+    expect(codes({ ...document, reshaped: true, points: [bare] })).toEqual([]);
+    expect(judgeBuildable(read({ ...document, reshaped: true, points: [bare] }))).toEqual([]);
+    expect(judgeBuildable(read({ ...document, points: [bare] }))).toHaveLength(2);
   });
 
   test('that is reshaped may say its source lacks a part, but is not built so', () => {
