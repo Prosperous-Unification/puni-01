@@ -52,6 +52,7 @@ test('the SDK files a record, checks it by the rules of this puni, and publishes
           settings: {},
           rounds: [],
           reviews: [],
+          unchecked: [],
           stress: 'off',
           outcome: 'abandoned',
           reason: 'No longer wanted.',

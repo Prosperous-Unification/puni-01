@@ -29,12 +29,14 @@ export type ReviewEnding =
 
 /**
  * Takes the review `reply` of `draft`. To revise needs notes, since the next draft is made from
- * them, and so does to abandon, since they are the reason the record gives.
+ * them, unless the reply `saysChanges` in another way; to abandon needs them too, since they are the
+ * reason the record gives.
  */
 export function takeReview(
   reply: ReviewReply,
   draft: object,
   { stamp, at }: ReplyTurn,
+  saysChanges = false,
 ):
   | { readonly review: StoredReview; readonly ending: ReviewEnding }
   | { readonly problems: readonly DraftProblem<ReviewProblem>[] } {
@@ -48,7 +50,7 @@ export function takeReview(
       reason: `the review is of the draft ${digest}; the draft to review is ${current}`,
     });
   }
-  if (notes === '' && (verdict === 'revise' || verdict === 'abandon')) {
+  if (notes === '' && ((verdict === 'revise' && !saysChanges) || verdict === 'abandon')) {
     problems.push({ code: 'notes-missing', reason: `to ${verdict}, the review must give notes` });
   }
   if (problems.length > 0) return { problems };

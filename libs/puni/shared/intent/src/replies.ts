@@ -1,15 +1,10 @@
-import { reviewReply } from '@puni-monorepo/shared-drafting';
+import { recordReply, reviewReply, tracesReply as traces } from '@puni-monorepo/shared-drafting';
 import { type } from 'arktype';
 
 const text = 'string > 0';
 const texts = type(text).array();
 const change = "'add' | 'modify' | 'remove'";
 
-const traces = type({
-  '+': 'reject',
-  kind: "'goal' | 'question' | 'constraint' | 'requirement' | 'decision'",
-  'id?': text,
-}).array();
 const statements = type({ '+': 'reject', id: text, statement: text, traces }).array();
 
 /**
@@ -18,7 +13,7 @@ const statements = type({ '+': 'reject', id: text, statement: text, traces }).ar
  */
 export const intentDraftReply = type({
   '+': 'reject',
-  record: type({ '+': 'reject', title: text, topics: text, summary: text }),
+  record: recordReply,
   problem: text,
   outcome: text,
   requirements: type({

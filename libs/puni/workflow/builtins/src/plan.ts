@@ -11,19 +11,18 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
 import {
+  acceptProblem,
   applyClaims,
-  claimApplied,
-  decidePoints,
+  changesToMake,
   defaultSettleSettings,
   formatPoints,
-  isUndone,
-  needsOwner,
   ownerDecision,
-  type Point,
-  rankPoints,
+  planCriteria,
+  reviewInput,
+  takeClaims,
+  takeDecisions,
 } from '@puni-monorepo/shared-points';
 import planDraft from './plan-draft.md' with { type: 'text' };
-import { planCriteria } from './plan-criteria';
 import planInspect from './plan-inspect.md' with { type: 'text' };
 import { findingTasks, pointChannels, verifyTask } from './point-tasks';
 import { stepText } from './step-text';
@@ -133,11 +132,6 @@ const refuse = (code: string, reason: string) =>
 const digestOf = (value: unknown): string => sha256(canonicalJson(value));
 const draftDigest = ({ proposal }: Pick<Shape, 'proposal'>): string => digestOf(proposal ?? null);
 
-/** The points waiting for the owner, and the decided changes the draft was not seen to hold. */
-function unresolved(points: readonly Point[], digest: string): readonly Point[] {
-  return points.filter((point) => needsOwner(point) || isUndone(point, digest));
-}
-
 /** The plan's body as it is filed: the draft's, then what its stress test found and how each point was resolved. */
 function filedBody({ proposal, stress, points }: Shape): string {
   const body = (proposal?.body ?? '').trimEnd();
@@ -214,7 +208,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
             ...(feedback === undefined ? {} : { feedback }),
             ...(proposal === undefined || points.length === 0
               ? {}
-              : { changes: points.filter((point) => isUndone(point, draftDigest({ proposal }))) }),
+              : { changes: changesToMake(points, draftDigest({ proposal })) }),
           }),
           reply: {
             schema: draftReply,
@@ -232,18 +226,11 @@ export const plan: GraphWorkflow<PlanSdk> = {
               const reason = formProblem(reply.draft);
               if (reason !== undefined) return refuse('form', reason);
               const before = draftDigest({ proposal });
-              const { applied = [], cannot = [] } = reply;
-              const claimed = claimApplied(points, before, { applied, cannot });
-              if (claimed.problem !== undefined) return refuse('claims', claimed.problem);
-              const isPass = points.some((point) => isUndone(point, before));
+              const claimed = takeClaims(reply, { points, passes }, before);
+              if ('code' in claimed) return refuse(claimed.code, claimed.reason);
               return Promise.resolve({
                 kind: 'accepted',
-                update: {
-                  questions: [],
-                  proposal: reply.draft,
-                  points: claimed.value,
-                  passes: isPass ? passes + 1 : passes,
-                },
+                update: { questions: [], proposal: reply.draft, ...claimed.update },
               });
             },
           },
@@ -253,7 +240,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
               if (proposal === undefined) return 'answer';
               if (stress === 'on' && added.length === 0) return 'find';
               const digest = draftDigest({ proposal });
-              return points.some((point) => isUndone(point, digest)) ? 'verify' : 'accept';
+              return changesToMake(points, digest).length > 0 ? 'verify' : 'accept';
             },
           },
         }),
@@ -294,12 +281,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
             draft: state.proposal,
             stress: state.stress,
             digest: digestOf([state.proposal, state.points]),
-            needsYou: rankPoints(unresolved(state.points, draftDigest(state))),
-            resolved: rankPoints(
-              state.points.filter(
-                (point) => !unresolved(state.points, draftDigest(state)).includes(point),
-              ),
-            ),
+            ...reviewInput(state.points, draftDigest(state)),
           }),
           reply: {
             schema: acceptReply,
@@ -308,25 +290,17 @@ export const plan: GraphWorkflow<PlanSdk> = {
                 return Promise.resolve({ kind: 'accepted', update: { verdict } });
               }
               if (verdict === 'accept') {
-                if (decisions.length > 0 || feedback.trim() !== '') {
-                  return refuse(
-                    'accept-alone',
-                    'a draft accepted takes no decisions or feedback; send change first',
-                  );
-                }
                 if (digest !== digestOf([state.proposal, state.points])) {
                   return refuse(
                     'digest',
                     'the digest is not the one of the draft and points shown',
                   );
                 }
-                const open = unresolved(state.points, draftDigest(state));
-                if (open.length > 0) {
-                  return refuse(
-                    'open-points',
-                    `these points are not resolved and done: ${open.map(({ id }) => id).join(', ')}`,
-                  );
-                }
+                const problem = acceptProblem(state.points, draftDigest(state), {
+                  decisions,
+                  notes: feedback,
+                });
+                if (problem !== undefined) return refuse(problem.code, problem.reason);
                 return Promise.resolve({
                   kind: 'accepted',
                   update: { verdict, feedback: undefined },
@@ -335,14 +309,13 @@ export const plan: GraphWorkflow<PlanSdk> = {
               if (decisions.length === 0 && feedback.trim() === '') {
                 return refuse('empty-change', 'a draft sent back needs decisions or feedback');
               }
-              const decided = decidePoints(state.points, decisions);
-              if (decided.problem !== undefined) return refuse('decisions', decided.problem);
+              const decided = takeDecisions(state.points, decisions);
+              if ('code' in decided) return refuse(decided.code, decided.reason);
               return Promise.resolve({
                 kind: 'accepted',
                 update: {
                   verdict,
-                  points: decided.value,
-                  passes: 0,
+                  ...decided.update,
                   feedback: feedback.trim() === '' ? undefined : feedback,
                 },
               });
@@ -354,7 +327,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
               if (verdict === 'abandon') return END;
               if (verdict === 'accept') return 'file';
               const digest = draftDigest(state);
-              return feedback !== undefined || points.some((point) => isUndone(point, digest))
+              return feedback !== undefined || changesToMake(points, digest).length > 0
                 ? 'draft'
                 : 'accept';
             },
@@ -420,7 +393,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
       .addConditionalEdges(
         'settle',
         (state) =>
-          state.points.some((point) => isUndone(point, draftDigest(state))) ? 'draft' : 'accept',
+          changesToMake(state.points, draftDigest(state)).length > 0 ? 'draft' : 'accept',
         ['draft', 'accept'],
       )
       .addConditionalEdges('file', ({ filed }) => (filed === undefined ? 'draft' : 'check'), [

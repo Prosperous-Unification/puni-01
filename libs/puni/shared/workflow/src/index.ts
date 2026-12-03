@@ -122,3 +122,4 @@ export {
 export { Annotation, Command, END, Send, START, StateGraph } from './authoring';
 export * as workflowAuthoring from './authoring';
 export { sha256 } from './sha256';
+export { isStepCode } from './definition';
