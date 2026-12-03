@@ -52,7 +52,13 @@ describe('the puni SDK', () => {
     mkdirSync(state);
     const env = {
       ...envAt(state),
-      run: { runId: 'run-1', workflow: 'init-repo', task: 'init', attempt: 1 },
+      run: {
+        runId: 'run-1',
+        workflow: 'init-repo',
+        startedAt: '2031-01-01T00:00:00.000Z',
+        task: 'init',
+        attempt: 1,
+      },
     };
 
     const { output, meta } = await sdk.puni.burokrat.repo.init({

@@ -24,6 +24,7 @@ export type {
   GraphWorkflow,
   PuniState,
   ReplyVerdict,
+  RoundStamp,
   TaskPerformer,
   TaskStep,
   WorkflowInput,
