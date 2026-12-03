@@ -8,10 +8,9 @@ import {
 import type { InspectSettings } from '@puni-monorepo/shared-planning';
 import {
   judgeInspectionDocument,
-  judgeStamp,
+  judgeTurn,
   type StoredStamp,
 } from '@puni-monorepo/shared-records';
-import { isRecord } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
 import { takeAsk, takeAssess, takeConclude, takeReassess } from './agent-replies';
 import { assumeTheRest, recordValuesOf, settle } from './closing';
@@ -41,8 +40,6 @@ export interface AdvanceFault {
   readonly kind: 'fault';
   readonly reason: string;
 }
-
-const instant = type('string.date.iso');
 
 /** What `reply`, checked against its node's schema, makes of `inspection`. */
 function take(node: InspectionNode, inspection: Inspection, reply: unknown, turn: Turn): Step {
@@ -104,28 +101,23 @@ function enter(
  * route and reads nothing, so the same input always has the same answer.
  */
 export function advance({
-  inspection: given,
+  inspection: givenInspection,
   reply,
-  stamp: givenStamp,
-  at: givenAt,
+  ...given
 }: AdvanceInput): Advanced | AdvanceFault {
   const fault = (reason: string): AdvanceFault => ({ kind: 'fault', reason });
-  const read = readInspection(given);
+  const read = readInspection(givenInspection);
   if ('problem' in read) return fault(`the inspection cannot be read: ${read.problem}`);
   const { inspection, settings } = read;
   const node = inspection.work.next;
   if (node === 'file') return fault('the inspection takes no more replies: it is to be filed');
-  const id = `S${String(inspection.document.stamps.length + 1)}`;
-  const stamped = judgeStamp({ ...(isRecord(givenStamp) ? givenStamp : {}), id });
-  if ('problem' in stamped) return fault(`the stamp cannot be used: ${stamped.problem}`);
-  const { stamp } = stamped;
-  if (stamp.node !== node) return fault(`the reply is of ${stamp.node}; the next is of ${node}`);
-  const at = instant(givenAt);
-  if (at instanceof type.errors) return fault(`the time cannot be used: ${at.summary}`);
-  const kept = keepStamp(inspection, stamp);
-  const step = take(node, kept, reply, { stamp, at, settings });
+  const judgedTurn = judgeTurn(given, node, inspection.document.stamps.length);
+  if ('problem' in judgedTurn) return fault(judgedTurn.problem);
+  const { turn } = judgedTurn;
+  const kept = keepStamp(inspection, turn.stamp);
+  const step = take(node, kept, reply, { ...turn, settings });
   if ('problems' in step) return { kind: 'refused', problems: step.problems };
-  const reached = enter(step, at, settings);
+  const reached = enter(step, turn.at, settings);
   const judged = judgeInspectionDocument(reached.document);
   if ('problem' in judged) return fault(`the next document is invalid: ${judged.problem}`);
   return { kind: 'advanced', inspection: reached, next: nextOf(reached, settings) };

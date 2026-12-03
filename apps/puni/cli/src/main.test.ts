@@ -84,6 +84,7 @@ describe('runPuni', () => {
     'burokrat wiki',
     'dash ops',
     'navigator inspection',
+    'navigator intent',
     'navigator plan',
     'navigator research',
     'navigator progress',

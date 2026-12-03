@@ -23,6 +23,7 @@ export function createPuniSdk(host: PuniHost) {
         advance: bind('navigator inspection advance'),
         answer: bind('navigator inspection answer'),
       },
+      intent: { advance: bind('navigator intent advance') },
       plan: { add: bind('navigator plan add') },
       research: { add: bind('navigator research add') },
     },

@@ -1,3 +1,4 @@
+import { isRecord } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
 
 /** The inferred type `Value`, every object and list of it read-only, as a stored document is. */
@@ -88,11 +89,40 @@ export const stamp = type({
 export type StoredStamp = Stored<typeof stamp.infer>;
 
 /** `value` as a kept reply's stamp, or what is wrong with it. */
-export function judgeStamp(
+function judgeStamp(
   value: unknown,
 ): { readonly stamp: StoredStamp } | { readonly problem: string } {
   const judged = stamp(value);
   return judged instanceof type.errors ? { problem: judged.summary } : { stamp: judged };
+}
+
+/** The reply being taken: its kept stamp, and the time. */
+export interface ReplyTurn {
+  readonly stamp: StoredStamp;
+  readonly at: string;
+}
+
+const time = type(instant);
+
+/**
+ * The turn of a reply of `node` to a document that has kept `kept` stamps: `given.stamp` under the
+ * next id, and `given.at`; or why they cannot be used.
+ */
+export function judgeTurn(
+  given: { readonly stamp: unknown; readonly at: unknown },
+  node: string,
+  kept: number,
+): { readonly turn: ReplyTurn } | { readonly problem: string } {
+  const id = `S${String(kept + 1)}`;
+  const stamped = judgeStamp({ ...(isRecord(given.stamp) ? given.stamp : {}), id });
+  if ('problem' in stamped) return { problem: `the stamp cannot be used: ${stamped.problem}` };
+  const { stamp: judged } = stamped;
+  if (judged.node !== node) {
+    return { problem: `the reply is of ${judged.node}; the next is of ${node}` };
+  }
+  const at = time(given.at);
+  if (at instanceof type.errors) return { problem: `the time cannot be used: ${at.summary}` };
+  return { turn: { stamp: judged, at } };
 }
 
 /** What of an earlier document something delivers or answers; the goal alone has no id. */
@@ -112,6 +142,9 @@ const review = type({
   at: instant,
 });
 
+/** One look at a draft, as a document keeps it. */
+export type StoredReview = Stored<typeof review.infer>;
+
 /**
  * Why a draft is in force: its owner accepted it, or a committed settings file waived that. A
  * waiver lists the ids of the choices in the draft that cannot be undone, which nobody looked at.
@@ -122,6 +155,9 @@ export const acceptance = type({ '+': 'reject', kind: "'owner'", digest, by: act
   settings: { '+': 'reject', path: text, commit, digest },
   irreversible: type(text).array(),
 });
+
+/** Why a draft is in force, as a document keeps it. */
+export type StoredAcceptance = Stored<typeof acceptance.infer>;
 
 /**
  * What every document of a drafted record holds beside its schema name and outcome. `settings` is

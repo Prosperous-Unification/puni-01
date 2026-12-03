@@ -146,7 +146,7 @@ describe('readInvocation', () => {
       'd',
       ['ops', 'run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'],
     ],
-    ['n', ['inspection', 'plan', 'research', 'progress']],
+    ['n', ['inspection', 'intent', 'plan', 'research', 'progress']],
   ])('%s --help lists %j', (line, names) => {
     expect(readListedNames(readPrinted([...line.split(' '), '--help']))).toEqual(names);
   });
@@ -258,6 +258,11 @@ describe('listCommands', () => {
       {
         path: 'puni navigator inspection answer',
         brief: "Keep one answer of an inspection's owner.",
+      },
+      { path: 'puni navigator intent', brief: 'Take the replies of an intent.' },
+      {
+        path: 'puni navigator intent advance',
+        brief: 'Take one reply of an intent and say where it leads.',
       },
       { path: 'puni navigator plan', brief: 'File plans in the records repository.' },
       { path: 'puni navigator plan add', brief: 'File a plan in the records repository.' },

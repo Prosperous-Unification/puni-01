@@ -10,6 +10,7 @@ import { dashOpsModule } from '@puni-monorepo/dash-ops';
 import { dashResourcesModule } from '@puni-monorepo/dash-resources';
 import { dashRunModule } from '@puni-monorepo/dash-run';
 import { navigatorInspectionModule } from '@puni-monorepo/navigator-inspection';
+import { navigatorIntentModule } from '@puni-monorepo/navigator-intent';
 import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
 import {
@@ -59,6 +60,7 @@ import { workflowRunModule } from '@puni-monorepo/workflow-run';
 import { DiBag } from 'di-bag';
 import type { PuniLeaves } from './main';
 import type { InspectionExports } from '@puni-monorepo/navigator-inspection';
+import type { IntentExports } from '@puni-monorepo/navigator-intent';
 import type { PlanExports } from '@puni-monorepo/navigator-plan';
 import type { ResearchExports } from '@puni-monorepo/navigator-research';
 import type { OpsExports } from '@puni-monorepo/dash-ops';
@@ -87,6 +89,7 @@ const acpAgents = ['claude', 'codex', 'gemini'];
 /** The services tables of every group, as `puniServices` merges them. */
 type PuniServiceTables = PlanExports &
   InspectionExports &
+  IntentExports &
   ResearchExports &
   OpsExports &
   RunExports &
@@ -123,6 +126,7 @@ export const puniGraph = DiBag.createBuilder()
   ])
   .withInstalledModules([
     navigatorInspectionModule,
+    navigatorIntentModule,
     navigatorPlanModule,
     navigatorResearchModule,
     dashOpsModule,
@@ -177,6 +181,7 @@ export const puniGraph = DiBag.createBuilder()
   .withServices({
     puniServices: ({
       navigatorInspectionServices,
+      navigatorIntentServices,
       navigatorPlanServices,
       navigatorResearchServices,
       dashOpsServices,
@@ -193,6 +198,7 @@ export const puniGraph = DiBag.createBuilder()
       workflowRunServices,
     }: PuniServiceTables): Services<PuniLeaves> => ({
       ...navigatorInspectionServices,
+      ...navigatorIntentServices,
       ...navigatorPlanServices,
       ...navigatorResearchServices,
       ...dashOpsServices,

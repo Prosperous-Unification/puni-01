@@ -26,6 +26,8 @@
       "@puni-monorepo/shared-failures": ["./libs/puni/shared/failures/src/index.ts"],
       "@puni-monorepo/shared-service": ["./libs/puni/shared/service/src/index.ts"],
       "@puni-monorepo/shared-points": ["./libs/puni/shared/points/src/index.ts"],
+      "@puni-monorepo/shared-drafting": ["./libs/puni/shared/drafting/src/index.ts"],
+      "@puni-monorepo/shared-intent": ["./libs/puni/shared/intent/src/index.ts"],
       "@puni-monorepo/shared-inspection": ["./libs/puni/shared/inspection/src/index.ts"],
       "@puni-monorepo/shared-planning": ["./libs/puni/shared/planning/src/index.ts"],
       "@puni-monorepo/shared-workflow": ["./libs/puni/shared/workflow/src/index.ts"],
@@ -60,6 +62,7 @@
       "@puni-monorepo/dash-mcp": ["./libs/puni/dash/mcp/src/index.ts"],
       "@puni-monorepo/dash-pool": ["./libs/puni/dash/pool/src/index.ts"],
       "@puni-monorepo/navigator-inspection": ["./libs/puni/navigator/inspection/src/index.ts"],
+      "@puni-monorepo/navigator-intent": ["./libs/puni/navigator/intent/src/index.ts"],
       "@puni-monorepo/navigator-plan": ["./libs/puni/navigator/plan/src/index.ts"],
       "@puni-monorepo/navigator-research": ["./libs/puni/navigator/research/src/index.ts"],
       "@puni-monorepo/navigator-progress": ["./libs/puni/navigator/progress/src/index.ts"]

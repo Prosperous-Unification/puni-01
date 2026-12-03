@@ -169,7 +169,12 @@ const traces = [{ kind: 'goal' }, { kind: 'question', id: 'Q1' }] as const;
 const intent: IntentDocument = {
   ...drafted,
   schema: 'puni.intent/1',
-  basis: [{ question: 'Q1', answer: 'Yes', by: 'owner' }],
+  goal: 'Do it.',
+  direction: 'This way.',
+  basis: [
+    { question: 'Q1', text: 'Shall we?', impact: 9, answer: 'Yes', note: 'Soon.', by: 'owner' },
+    { question: 'Q2', text: 'And this?', by: 'nobody' },
+  ],
   outcome: 'accepted',
   acceptance,
   intent: {
@@ -318,7 +323,8 @@ describe('the planning documents', () => {
 
   test.each(['intent', 'plan'] as const)('a %s may end before it has a draft', (kind) => {
     const schema = `puni.${kind}/1`;
-    const own = kind === 'intent' ? { basis: [] } : { stress: 'off' };
+    const own =
+      kind === 'intent' ? { goal: 'Do it.', direction: '', basis: [] } : { stress: 'off' };
     const dead = { ...drafted, ...own, schema, outcome: 'abandoned', reason: 'No longer wanted.' };
     expect(read(kind, dead).kind).toBe('document');
     expect(read(kind, { ...dead, outcome: 'accepted' }).kind).toBe('invalid');
@@ -344,6 +350,9 @@ describe('the planning documents', () => {
     ['inspection', 'carriedFrom.digest', 'abc'],
     ['intent', 'extra', 1],
     ['intent', 'schema', 'puni.plan/1'],
+    ['intent', 'basis.0.answer', undefined],
+    ['intent', 'basis.0.by', 'nobody'],
+    ['intent', 'goal', undefined],
     ['intent', 'acceptance', undefined],
     ['intent', 'acceptance.kind', 'waived'],
     ['intent', 'intent.requirements.0.priority', 'may'],
