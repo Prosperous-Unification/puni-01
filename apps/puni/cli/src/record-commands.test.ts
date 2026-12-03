@@ -88,7 +88,7 @@ describe.each([
 });
 
 describe('navigator plan add --supersedes in process, demo beside demo-records', () => {
-  test('a second plan supersedes the first, check --repo system-records passes, a third is refused', async () => {
+  test('a second plan supersedes the first, check --repo system-records passes, a third is refused, and two merge at rules epoch 6', async () => {
     const state = makeStateRepository(scratchDirectories);
     runGit(state, ['add', '-A']);
     runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
@@ -120,10 +120,32 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
       stdout: 'ok: system-records, 14 rules, no findings.\n',
       stderr: '',
     });
+    const list = ['burokrat', 'record', 'list', '--kind', 'plan', '--current', '--json'];
+    const current = await runPuni(list, state);
+    expect([current.code, current.stderr]).toEqual([0, '']);
+    expect(JSON.parse(current.stdout)).toMatchObject([
+      { title: 'Second note', date: today, ref: { path: second } },
+    ]);
     expect(await runPuni(add('Third note', first), state)).toEqual({
       code: 2,
       stdout: '',
       stderr: `error: supersedes ${first} is already superseded by ${second}\n`,
+    });
+
+    const third = `nav/plans/${today}-third-note.md`;
+    expect((await runPuni(add('Third note', second), state)).code).toBe(0);
+    const merge = add('Merged note', `${third},nav/plans/${today}-fourth-note.md`);
+    const fourth = ['navigator', 'plan', 'add', '--title', 'Fourth note', ...options.slice(2)];
+    expect((await runPuni(fourth, state)).code).toBe(0);
+    const refused = await runPuni(merge, state);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toEndWith('puni.json pins 5\n');
+    const pin = join(state, 'puni.json');
+    writeFileSync(pin, readFileSync(pin, 'utf8').replace('"rules":5', '"rules":6'));
+    expect(await runPuni(merge, state)).toEqual({
+      code: 0,
+      stdout: `nav/plans/${today}-merged-note.md\n`,
+      stderr: '',
     });
   });
 });

@@ -1,6 +1,7 @@
 import { burokratAdrModule } from '@puni-monorepo/burokrat-adr';
 import { burokratAssessModule } from '@puni-monorepo/burokrat-assess';
 import { burokratCheckModule } from '@puni-monorepo/burokrat-check';
+import { burokratRecordModule } from '@puni-monorepo/burokrat-record';
 import { burokratRepoModule } from '@puni-monorepo/burokrat-repo';
 import { burokratReviewModule } from '@puni-monorepo/burokrat-review';
 import { burokratSkillsModule } from '@puni-monorepo/burokrat-skills';
@@ -65,6 +66,7 @@ import type { CheckExports } from '@puni-monorepo/burokrat-check';
 import type { WikiExports } from '@puni-monorepo/burokrat-wiki';
 import type { RepoExports } from '@puni-monorepo/burokrat-repo';
 import type { AdrExports } from '@puni-monorepo/burokrat-adr';
+import type { RecordExports } from '@puni-monorepo/burokrat-record';
 import type { AssessExports } from '@puni-monorepo/burokrat-assess';
 import type { ReviewExports } from '@puni-monorepo/burokrat-review';
 import type { SkillsExports } from '@puni-monorepo/burokrat-skills';
@@ -90,6 +92,7 @@ type PuniServiceTables = PlanExports &
   WikiExports &
   RepoExports &
   AdrExports &
+  RecordExports &
   AssessExports &
   ReviewExports &
   SkillsExports &
@@ -125,6 +128,7 @@ export const puniGraph = DiBag.createBuilder()
     burokratWikiModule,
     burokratRepoModule,
     burokratAdrModule,
+    burokratRecordModule,
     burokratAssessModule,
     burokratReviewModule,
     burokratSkillsModule,
@@ -177,6 +181,7 @@ export const puniGraph = DiBag.createBuilder()
       burokratWikiServices,
       burokratRepoServices,
       burokratAdrServices,
+      burokratRecordServices,
       burokratAssessServices,
       burokratReviewServices,
       burokratSkillsServices,
@@ -191,6 +196,7 @@ export const puniGraph = DiBag.createBuilder()
       ...burokratWikiServices,
       ...burokratRepoServices,
       ...burokratAdrServices,
+      ...burokratRecordServices,
       ...burokratAssessServices,
       ...burokratReviewServices,
       ...burokratSkillsServices,

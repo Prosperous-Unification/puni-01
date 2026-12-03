@@ -12,6 +12,7 @@ const exportedKeys = [
   'burokratAdrServices',
   'burokratAssessServices',
   'burokratCheckServices',
+  'burokratRecordServices',
   'burokratRepoServices',
   'burokratReviewServices',
   'burokratSkillsServices',

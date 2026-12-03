@@ -12,6 +12,7 @@ import { adrParser } from '@puni-monorepo/burokrat-adr';
 import { assessParser } from '@puni-monorepo/burokrat-assess';
 import { changeParser } from '@puni-monorepo/burokrat-change';
 import { checkParser } from '@puni-monorepo/burokrat-check';
+import { recordParser } from '@puni-monorepo/burokrat-record';
 import { repoParser } from '@puni-monorepo/burokrat-repo';
 import { reviewParser } from '@puni-monorepo/burokrat-review';
 import { skillsParser } from '@puni-monorepo/burokrat-skills';
@@ -102,6 +103,9 @@ export const burokratParser = map(
         brief: message`Set up the repositories puni governs, and raise their rules pin.`,
       }),
       command('adr', adrParser, { brief: message`File architecture decision records.` }),
+      command('record', recordParser, {
+        brief: message`List what the records repository holds.`,
+      }),
       command('change', changeParser, { brief: message`Archive finished changes.` }),
       command('skills', skillsParser, { brief: message`Manage PUNI's repository skills.` }),
       command('review', reviewParser, {

@@ -21,7 +21,7 @@ describe('burokratParser', () => {
     });
   });
 
-  test.each(['repo', 'adr', 'change', 'assess', 'review', 'skills'])(
+  test.each(['repo', 'adr', 'record', 'change', 'assess', 'review', 'skills'])(
     'a bare %s asks for its help',
     (group) => {
       expect(parse(burokratParser, [group])).toEqual({
@@ -47,6 +47,14 @@ describe('burokratParser', () => {
     [
       'review file --state s.json --title T --topics a --summary S',
       { kind: 'burokrat review file', state: 's.json', title: 'T', topics: 'a', summary: 'S' },
+    ],
+    [
+      'record list --kind plan',
+      { kind: 'burokrat record list', recordKind: 'plan', current: false, json: false },
+    ],
+    [
+      'record list --kind adr --current --json',
+      { kind: 'burokrat record list', recordKind: 'adr', current: true, json: true },
     ],
     ['assess templates --json', { kind: 'burokrat assess templates', json: true }],
 

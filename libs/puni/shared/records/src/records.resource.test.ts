@@ -63,6 +63,7 @@ describe('filing a review record', () => {
       topics: 'review',
       summary: 'Review completed without findings.',
       commit: 'abc1234',
+      rules: 5,
       body,
     });
     expect(path).toMatch(/^bur\/findings\/\d{4}-\d{2}-\d{2}-review-the-example\.md$/u);
@@ -79,6 +80,7 @@ describe('filing a review record', () => {
           topics: 'review',
           summary: 'An invalid record.',
           commit: 'abc1234',
+          rules: 5,
           body: '# Empty',
         }),
       /Review/u,

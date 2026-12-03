@@ -1,0 +1,79 @@
+import { type FrontMatter, isRecord, parseFrontMatter } from '@puni-monorepo/shared-checkout';
+import {
+  isRecordKey,
+  judgeRecordValue,
+  readRecordBody,
+  readRecordData,
+  type RecordDataSchemas,
+  type RecordFile,
+  recordKeyForms,
+  referToRecord,
+} from '@puni-monorepo/shared-records';
+import type { ListedRecord } from './contract';
+
+/** The outcomes, in a record's data block, of a record that never came into force. */
+const deadOutcomes: readonly unknown[] = ['rejected', 'abandoned', 'conflict'];
+
+/** A record read for listing, or every reason it cannot be listed. */
+export type ListedRecordReading =
+  | { readonly kind: 'record'; readonly record: ListedRecord; readonly isSuperseded: boolean }
+  | { readonly kind: 'unreadable'; readonly problems: readonly string[] };
+
+/** What is wrong with the fields a listing reads in the front matter of `file`. */
+function judgeFields(
+  file: RecordFile,
+  { fields }: Extract<FrontMatter, { fields: unknown }>,
+): string[] {
+  const missing = (['kind', 'title', 'date'] as const)
+    .filter((required) => !fields.some(({ key }) => key === required))
+    .map((required) => `has no ${required}; expected ${recordKeyForms[required]}`);
+  const invalid = fields.flatMap(({ key, value }) => {
+    if (!isRecordKey(key) || !['kind', 'title', 'date', 'superseded-by'].includes(key)) return [];
+    const problem = judgeRecordValue(file, key, value);
+    return problem === undefined ? [] : [`${key} ${problem}; expected ${recordKeyForms[key]}`];
+  });
+  return [...missing, ...invalid];
+}
+
+/** Reads the record `file` holding `text` for listing. */
+export function readListedRecord(file: RecordFile, text: string): ListedRecordReading {
+  const frontMatter = parseFrontMatter(text);
+  if ('problem' in frontMatter) {
+    return { kind: 'unreadable', problems: ['has front matter that cannot be read'] };
+  }
+  const { fields } = frontMatter;
+  const problems = judgeFields(file, frontMatter);
+  if (problems.length > 0) return { kind: 'unreadable', problems };
+  const valueOf = (wanted: string) => fields.find(({ key }) => key === wanted)?.value ?? '';
+  return {
+    kind: 'record',
+    record: {
+      title: valueOf('title'),
+      date: valueOf('date'),
+      ref: referToRecord(file.path, text),
+    },
+    isSuperseded: fields.some(({ key }) => key === 'superseded-by'),
+  };
+}
+
+/**
+ * Whether the data block of the record `file` holding `text`, read by `schemas`, lets it be
+ * current, or what is wrong with that block. A record without one is in force.
+ */
+export function judgeOutcome(
+  file: RecordFile,
+  text: string,
+  schemas: RecordDataSchemas,
+): 'in-force' | 'dead' | { readonly problems: readonly string[] } {
+  const held = readRecordData(file.kind, readRecordBody(text) ?? '', schemas);
+  switch (held.kind) {
+    case 'none':
+      return 'in-force';
+    case 'invalid':
+      return { problems: held.problems };
+    case 'document': {
+      const outcome = isRecord(held.document) ? held.document['outcome'] : undefined;
+      return deadOutcomes.includes(outcome) ? 'dead' : 'in-force';
+    }
+  }
+}
