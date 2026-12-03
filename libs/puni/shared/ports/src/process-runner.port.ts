@@ -19,8 +19,14 @@ export type AttachedOutcome =
 
 /** Runs child processes to completion. */
 export interface ProcessRunner {
-  /** Runs `argv` (an argument vector, never a shell string) in `cwd` and waits for it. */
-  run(argv: readonly string[], options: { readonly cwd: string }): ProcessOutcome;
+  /**
+   * Runs `argv` (an argument vector, never a shell string) in `cwd` and waits for it. Its
+   * environment is this process's, with `env` added.
+   */
+  run(
+    argv: readonly string[],
+    options: { readonly cwd: string; readonly env?: Readonly<Record<string, string>> | undefined },
+  ): ProcessOutcome;
   /**
    * Runs `argv` (an argument vector, never a shell string) in `cwd` with this process's standard
    * input, output and error, and waits for it.

@@ -225,7 +225,8 @@ export function createMemoryFileSystem(
  * `history.gitlinks` it shows and indexes as a gitlink, and nothing below it; its other index
  * entries are those files and symlinks. Each repository starts
  * with one worktree, its root on the branch `main`; added worktrees are directories of
- * `fileSystem`, their changes, unmerged branches, merges and commits as `history` says.
+ * `fileSystem`, their changes, unmerged branches, merges and commits as `history` says. Reading,
+ * making and pushing a commit, and adding a detached worktree, always fail.
  */
 export function createMemoryGit(
   fileSystem: ReturnType<typeof createMemoryFileSystem>,
@@ -248,7 +249,16 @@ export function createMemoryGit(
   };
   const changedIn = (path: string): readonly string[] => history.changed?.[path] ?? [];
   const isUnmerged = (branch: string): boolean => history.unmerged?.includes(branch) ?? false;
+  const unheld = (): { readonly failure: string } => ({
+    failure: 'the memory git holds no commits and no remotes',
+  });
   return {
+    addDetachedWorktree: unheld,
+    readCommittedText: unheld,
+    fetchDefaultBranch: unheld,
+    remoteHolds: unheld,
+    commitPaths: unheld,
+    pushCommit: unheld,
     listWorktrees: (root) => ({ worktrees: [...open(root).worktrees] }),
     listBranches(root, prefix, filter): GitBranches {
       const branches = [...open(root).branches]

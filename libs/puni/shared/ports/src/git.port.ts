@@ -76,6 +76,26 @@ export type GitCommits =
 /** A change git made, or why it made none. */
 export type GitChange = { readonly changed: true } | { readonly failure: string };
 
+/** The text of a file in a commit; or `absent` when the commit has no such path; or why git gave none. */
+export type GitCommittedText = GitText | { readonly absent: true };
+
+/** A branch of a remote and the full hash of its tip, or why git gave none. */
+export type GitRemoteTip =
+  { readonly branch: string; readonly commit: string } | { readonly failure: string };
+
+/** Whether a remote branch holds a commit, or why git cannot tell. */
+export type GitRemoteHolding = { readonly holds: boolean } | { readonly failure: string };
+
+/** The full hash of a commit git made, or why it made none. */
+export type GitNewCommit = { readonly commit: string } | { readonly failure: string };
+
+/**
+ * A push the remote took; or `moved` when it was refused because the remote branch holds a commit
+ * the pushed one does not reach; or why it was refused otherwise.
+ */
+export type GitPush =
+  { readonly pushed: true } | { readonly moved: true } | { readonly failure: string };
+
 /** Raw access to git. */
 export interface Git {
   /**
@@ -129,6 +149,8 @@ export interface Git {
   listCommits(root: string, base: string, head: string): GitCommits;
   /** Adds a worktree at `path`, checking out a new `branch` that starts at the commit `from`. */
   addWorktree(root: string, path: string, branch: string, from: string): GitChange;
+  /** Adds a worktree at `path` with `HEAD` detached at `commit`. */
+  addDetachedWorktree(root: string, path: string, commit: string): GitChange;
   /**
    * Removes the worktree at `path`; refused for a worktree with changes unless `force`, which
    * discards them.
@@ -139,4 +161,31 @@ export interface Git {
    * its commits.
    */
   deleteBranch(root: string, branch: string, force: boolean): GitChange;
+  /**
+   * The text `commit` holds for `path`, relative to the top of the repository. A `commit` git does
+   * not have, and a `path` that is not a regular file, are failures.
+   */
+  readCommittedText(root: string, commit: string, path: string): GitCommittedText;
+  /**
+   * The default branch of `remote`, the name of a configured remote, and its tip, both as the
+   * remote has them now: the branch is fetched. Never asks for a credential.
+   */
+  fetchDefaultBranch(root: string, remote: string): GitRemoteTip;
+  /**
+   * Whether `branch` of `remote`, fetched first, holds `commit`: as its tip or an ancestor of it.
+   * Never asks for a credential.
+   */
+  remoteHolds(root: string, remote: string, branch: string, commit: string): GitRemoteHolding;
+  /**
+   * Commits the files at `paths`, relative to the top of the worktree at `root`, as they are there,
+   * a deleted one as its deletion, and nothing else that is staged. The repository's hooks run; a
+   * refused commit leaves `paths` staged.
+   */
+  commitPaths(root: string, paths: readonly string[], message: string): GitNewCommit;
+  /**
+   * Pushes `commit`, with the ancestors `remote` lacks, as the new tip of `branch`, creating it when
+   * missing; no other ref is pushed. Never forces and never asks for a credential. The
+   * repository's hooks run.
+   */
+  pushCommit(root: string, remote: string, branch: string, commit: string): GitPush;
 }
