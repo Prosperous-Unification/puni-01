@@ -1,5 +1,5 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import { formatPoints } from '@puni-monorepo/shared-points';
+import { formatPoints, planCriteria } from '@puni-monorepo/shared-points';
 import type { ServiceCall } from '@puni-monorepo/shared-service';
 import {
   blockTask,
@@ -7,7 +7,6 @@ import {
   puniChannels,
   runTask,
 } from '@puni-monorepo/shared-workflow';
-import { planCriteria } from './plan-criteria';
 import { fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
 import {
   findingTasks,

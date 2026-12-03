@@ -259,6 +259,7 @@ describe('a conflict', () => {
       settings: {},
       rounds: [],
       reviews: [],
+      unchecked: [],
       stress: 'off',
       outcome: 'abandoned',
       reason: 'No longer wanted.',

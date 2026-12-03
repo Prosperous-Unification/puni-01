@@ -26,6 +26,9 @@ Each step is a node a workflow adds to its own graph, so it can leave out the on
 - **verify**: [`verifyTask`](../../libs/puni/workflow/builtins/src/point-tasks.ts#verifyTask). After the workflow
   has made the decided changes, a fresh agent looks for each.
 
+What a step makes of a reply is in [`PointProgress`](../../libs/puni/shared/points/src/steps.ts#PointProgress)
+and the functions beside it, which workflows and `navigator plan advance` share.
+
 ## A workflow of points
 
 1. Spread [`pointChannels`](../../libs/puni/workflow/builtins/src/point-tasks.ts#pointChannels) into the workflow's state.

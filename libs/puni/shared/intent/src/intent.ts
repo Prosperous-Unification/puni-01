@@ -1,5 +1,5 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import { readDraftedSettings } from '@puni-monorepo/shared-drafting';
+import { readDraftedSettings, unsettledEnding } from '@puni-monorepo/shared-drafting';
 import {
   type IntentSettings,
   intentSettings,
@@ -40,11 +40,7 @@ export interface Intent {
 
 /** The ending of a run that is not settled, over the draft it has so far. */
 export function unsettled(draft?: IntentDraft) {
-  return {
-    outcome: 'abandoned' as const,
-    reason: 'The run ended before its draft was accepted, rejected or abandoned.',
-    ...(draft === undefined ? {} : { intent: draft }),
-  };
+  return { ...unsettledEnding, ...(draft === undefined ? {} : { intent: draft }) };
 }
 
 /** What a run starts from. */

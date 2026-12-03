@@ -43,7 +43,12 @@ export {
   judgeIntentDocument,
   judgeIntentDraft,
 } from './intent-document';
-export type { PlanDocument } from './plan-document';
+export {
+  judgePlanDocument,
+  judgePlanDraft,
+  type PlanDocument,
+  type PlanDraft,
+} from './plan-document';
 export { recordsModule } from './module';
 export {
   readRecordData,

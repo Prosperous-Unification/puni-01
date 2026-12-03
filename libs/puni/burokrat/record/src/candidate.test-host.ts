@@ -149,6 +149,7 @@ export function plan(
     settings: {},
     rounds: [],
     reviews: [],
+    unchecked: [],
     stress: 'off',
     outcome: 'accepted',
     acceptance,
