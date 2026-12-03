@@ -1,12 +1,22 @@
 import { findCycles } from '@puni-monorepo/shared-graph';
-import type { PlanDraftReply } from '@puni-monorepo/shared-plan';
+import type { PlanDraft } from '@puni-monorepo/shared-records';
 import { type Problem, problemsOf, repeatedIn } from './draft-problem';
 
-/** A work item of a draft. */
-export type WorkItem = PlanDraftReply['workItems'][number];
+type StoredItem = PlanDraft['workItems'][number];
+
+/** A work item of a draft, one with no type or priority saying nothing of it, as a reply gives it. */
+export type WorkItem = Omit<StoredItem, 'type' | 'priority'> & {
+  readonly type?: string;
+  readonly priority?: number;
+};
+
+/** The steps and work items of a draft, and how they are estimated. */
+export interface Work extends Pick<PlanDraft, 'steps' | 'estimating'> {
+  readonly workItems: readonly WorkItem[];
+}
 
 /** The number of the parent of `number`, or none for one at the top. */
-function parentOf(number: string): string | undefined {
+export function parentOf(number: string): string | undefined {
   const at = number.lastIndexOf('.');
   return at === -1 ? undefined : number.slice(0, at);
 }
