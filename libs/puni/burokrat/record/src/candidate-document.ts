@@ -1,7 +1,9 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import {
+  formatRecord,
   readRecordBody,
   readRecordData,
+  readRecordFields,
   recordDataSchemas,
   type RecordFile,
   type RecordRef,
@@ -96,26 +98,71 @@ export function renderConflict(
   });
 }
 
-/** What of `document` is the same whether it is filed as a conflict or not. */
-function identityOf(document: object): string {
-  const varies = ['acceptance', 'outcome', 'reason', 'conflict'];
-  const kept = Object.entries(document).filter(([key]) => !varies.includes(key));
-  return canonicalJson(JSON.parse(JSON.stringify(Object.fromEntries(kept))));
+/**
+ * The paths of the records `document` pins and was made from; none when it never came into force. It
+ * names those it carried on from or was to reconcile too, which are no {@link DocumentLinks}.
+ */
+export function listInputs(document: PlanningDocument): readonly string[] {
+  if (isDeadOutcome(document.outcome)) return [];
+  const { inputs, promotes, claims } = linksOf(document);
+  const refs = [...inputs, ...claims, ...(promotes === undefined ? [] : [promotes.ref])];
+  if (document.schema === 'puni.inspection/1') {
+    refs.push(...document.reconciles);
+    if (document.carriedFrom !== undefined) refs.push(document.carriedFrom);
+  }
+  return [...new Set(refs.map(({ path }) => path))];
 }
 
-/** The record of `kind` that the run of `document` filed, its data, and whether that is `document`'s. */
+/** `text` of a record without its data, and without the backlink it may gain once it is filed. */
+function wordsOf(text: string): string {
+  return text
+    .replace(/^(---\n(?:(?!---\n).*\n)*?)superseded-by: .*\n/u, '$1')
+    .replace(/```json puni-data\n[^]*?\n```/u, '');
+}
+
+/**
+ * Whether `text`, a record holding the data `held`, is what `request` files: its front matter, its
+ * Markdown and its data, or those of the conflict `held` says it became.
+ */
+function isFilingOf(text: string, held: Record<string, unknown>, request: CandidateRequest) {
+  const { document, body, predecessors } = request;
+  const isConflict = held['outcome'] === 'conflict' && document.outcome !== 'conflict';
+  const filed = isConflict
+    ? renderConflict(request, [String(held['reason'])])
+    : renderBody(body, document);
+  const superseded = isDeadOutcome(held['outcome']) ? [] : predecessors;
+  const kind = kindOf(document) ?? 'plan';
+  const expected = formatRecord(
+    readRecordFields({
+      ...request,
+      kind,
+      supersedes:
+        superseded.length === 0 ? undefined : superseded.map(({ path }) => path).join(', '),
+    }),
+    filed,
+  );
+  const wanted = readDocument({ file: { path: '', kind }, text: expected });
+  return (
+    wanted !== undefined &&
+    canonicalJson(JSON.parse(JSON.stringify(wanted))) ===
+      canonicalJson(JSON.parse(JSON.stringify(held))) &&
+    wordsOf(text) === wordsOf(expected)
+  );
+}
+
+/** The record of `kind` that the run of `request` filed, its data, and whether it is this filing. */
 export function findOwn(
   records: readonly ReadRecord[],
   kind: PlanningKind,
-  document: PlanningDocument,
+  request: CandidateRequest,
 ):
   | { readonly record: ReadRecord; readonly held: Record<string, unknown>; readonly same: boolean }
   | undefined {
   for (const record of records) {
     const held = record.file.kind === kind ? readDocument(record) : undefined;
     const run = held?.['run'];
-    if (held === undefined || !isRecord(run) || run['id'] !== document.run.id) continue;
-    return { record, held, same: identityOf(held) === identityOf(document) };
+    if (held === undefined || !isRecord(run) || run['id'] !== request.document.run.id) continue;
+    return { record, held, same: isFilingOf(record.text, held, request) };
   }
   return undefined;
 }

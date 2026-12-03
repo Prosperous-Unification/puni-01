@@ -86,12 +86,22 @@ export type GitRemoteTip =
 /** Whether a remote branch holds a commit, or why git cannot tell. */
 export type GitRemoteHolding = { readonly holds: boolean } | { readonly failure: string };
 
+/**
+ * Where a remote is fetched from and pushed to, one entry for each URL its configuration resolves
+ * to; or why git gave none. An entry is the SHA-256, as lower-case hex, of the URL without the user
+ * and password it may hold, so that it can be kept and compared without telling either; the user of
+ * an SSH URL, which names the place, stays in it.
+ */
+export type GitRemoteDestinations =
+  | { readonly fetch: readonly string[]; readonly push: readonly string[] }
+  | { readonly failure: string };
+
 /** The full hash of a commit git made, or why it made none. */
 export type GitNewCommit = { readonly commit: string } | { readonly failure: string };
 
 /**
- * A push the remote took; or `moved` when it was refused because the remote branch holds a commit
- * the pushed one does not reach; or why it was refused otherwise.
+ * A push the remote took; or `moved` when it was refused because the remote branch is at another
+ * commit than the one the push was to replace; or why it was refused otherwise.
  */
 export type GitPush =
   { readonly pushed: true } | { readonly moved: true } | { readonly failure: string };
@@ -173,6 +183,17 @@ export interface Git {
    */
   fetchDefaultBranch(root: string, remote: string): GitRemoteTip;
   /**
+   * The {@link GitRemoteDestinations} of `remote`, the name of a configured remote, as
+   * `remote.<name>.pushurl` and the URL rewriting of the configuration make them.
+   */
+  readRemoteDestinations(root: string, remote: string): GitRemoteDestinations;
+  /**
+   * The regular files the `HEAD` of the worktree at `root`, its top directory, holds at or below
+   * `paths` whose bytes in the worktree are not those of the commit, as an end-of-line or smudge
+   * filter makes them.
+   */
+  listAltered(root: string, paths: readonly string[]): GitListing;
+  /**
    * Whether `branch` of `remote`, fetched first, holds `commit`: as its tip or an ancestor of it.
    * Never asks for a credential.
    */
@@ -181,15 +202,16 @@ export interface Git {
    * Commits the files at `paths`, relative to the top of the worktree at `root`, as they are there,
    * a deleted one as its deletion, and nothing else that is staged. A path that is not normalised,
    * a directory, and any path whose commit would change another are refused. The repository's hooks
-   * run; a refused commit may leave `paths` staged.
+   * run, as its main checkout would run them; a refused commit may leave `paths` staged.
    */
   commitPaths(root: string, paths: readonly string[], message: string): GitNewCommit;
   /**
-   * Pushes `commit`, with the ancestors `remote` lacks, as the new tip of `branch`, creating it when
-   * missing; no other ref is pushed. Never forces and never asks for a credential. The
+   * Pushes `commit`, with the ancestors `remote` lacks, as the new tip of `branch`, in place of
+   * exactly `base`, of which `commit` must be a fast-forward; no other ref is pushed. A branch at
+   * another commit, behind `base` or ahead of it, is left there. Never asks for a credential. The
    * repository's hooks run.
    */
-  pushCommit(root: string, remote: string, branch: string, commit: string): GitPush;
+  pushCommit(root: string, remote: string, branch: string, base: string, commit: string): GitPush;
   /**
    * Moves `branch`, which the worktree at `root` must have checked out, forward to `commit`, with
    * its files. Refused when that is not a fast-forward, or would overwrite a changed, untracked or

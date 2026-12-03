@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { removeScratchDirectoriesAfterEach, runGit, testEnv } from '@puni-monorepo/shared-testing';
+import { sha256 } from '@puni-monorepo/shared-workflow';
 import { openPuniSdk } from './composition';
 import { makeStateRepository } from './repository.test-host';
 
@@ -36,7 +37,12 @@ test('the SDK files a record, checks it by the rules of this puni, and publishes
     const env = testEnv(state);
     const { output: candidate, meta } = await sdk.puni.burokrat.record.file({
       input: {
-        repository: { root: records, remote: 'origin', branch: 'trunk' },
+        repository: {
+          root: records,
+          remote: 'origin',
+          branch: 'trunk',
+          destination: sha256(remote),
+        },
         date: '2031-04-05',
         title: 'New thing',
         topics: 'fixtures',

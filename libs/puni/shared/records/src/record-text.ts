@@ -29,6 +29,23 @@ export interface RecordFields {
   readonly supersedes?: string | undefined;
 }
 
+/** The {@link RecordFields} of `draft`, each value as a record holds it. */
+export function readRecordFields(draft: RecordFields): RecordFields {
+  return {
+    kind: draft.kind,
+    title: draft.title.trim(),
+    date: draft.date,
+    commit: draft.commit.trim(),
+    topics: draft.topics
+      .split(',')
+      .map((topic) => topic.trim())
+      .join(', '),
+    summary: draft.summary.trim(),
+    supersedes:
+      draft.supersedes === undefined ? undefined : listSuperseded(draft.supersedes).join(', '),
+  };
+}
+
 /** The keys of {@link RecordFields} in the order a record writes and judges them. */
 export const fieldOrder = ['kind', 'title', 'date', 'commit', 'topics', 'summary'] as const;
 

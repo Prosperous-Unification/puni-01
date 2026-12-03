@@ -263,6 +263,8 @@ export function createMemoryGit(
     addDetachedWorktree: unheld,
     readCommittedText: unheld,
     fetchDefaultBranch: unheld,
+    readRemoteDestinations: unheld,
+    listAltered: unheld,
     remoteHolds: unheld,
     commitPaths: unheld,
     pushCommit: unheld,

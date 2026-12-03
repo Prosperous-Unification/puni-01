@@ -1,4 +1,5 @@
 import { posix } from 'node:path';
+import { recordDirectories } from '@puni-monorepo/shared-records';
 import type { Git } from '@puni-monorepo/shared-ports';
 import type { CandidateGit, RecordsRepository } from './contract';
 import { CandidateGitFailed } from './failures';
@@ -33,7 +34,28 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
     }
     return path;
   };
+  /** Fails for a file at or below `paths` of the worktree `path` that is not as its commit holds it. */
+  const requireAsCommitted = (path: string, paths: readonly string[]): void => {
+    const doing = `read in ${path} what its commit holds`;
+    const { files } = orThrow(git.listAltered(path, paths), doing);
+    if (files.length === 0) return;
+    const reason = `git changes ${files.join(', ')} between the commit and the worktree; have no attribute or configuration convert its line endings or filter it`;
+    throw new CandidateGitFailed({ details: { doing, reason } });
+  };
   return {
+    requireDestination({ root, remote, destination }) {
+      const doing = `find where ${remote} of ${root} goes`;
+      const { fetch, push } = orThrow(git.readRemoteDestinations(root, remote), doing);
+      const fail = (reason: string): never => {
+        throw new CandidateGitFailed({ details: { doing, reason } });
+      };
+      if (fetch.length !== 1 || push.length !== 1) {
+        const counts = `${String(fetch.length)} and pushed to ${String(push.length)}`;
+        return fail(`it is fetched from ${counts} places, and must be from and to one`);
+      }
+      if (fetch[0] !== push[0]) fail('it is pushed to another place than it is fetched from');
+      if (push[0] !== destination) fail('it is another place than the run started with');
+    },
     fetchTip({ root, remote, branch }) {
       const doing = `fetch the default branch of ${remote} in ${root}`;
       const tip = orThrow(git.fetchDefaultBranch(root, remote), doing);
@@ -47,10 +69,15 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
       const path = close(repository, run);
       const added = git.addDetachedWorktree(repository.root, path, commit);
       orThrow(added, `add the worktree ${path}`);
+      requireAsCommitted(path, Object.values(recordDirectories));
       return path;
     },
-    commit: (worktree, paths, message) =>
-      orThrow(git.commitPaths(worktree, paths, message), `commit ${paths.join(', ')}`).commit,
+    commit(worktree, paths, message) {
+      const made = git.commitPaths(worktree, paths, message);
+      const { commit } = orThrow(made, `commit ${paths.join(', ')}`);
+      requireAsCommitted(worktree, paths);
+      return commit;
+    },
     isNextAfter({ root }, base, commit) {
       const count = (from: string, to: string): number => {
         const listed = git.listCommits(root, from, to);
@@ -65,8 +92,8 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
     },
     holds: ({ root, remote, branch }, commit) =>
       orThrow(git.remoteHolds(root, remote, branch, commit), `ask ${remote} for ${commit}`).holds,
-    push({ root, remote, branch }, commit) {
-      const pushed = git.pushCommit(root, remote, branch, commit);
+    push({ root, remote, branch }, base, commit) {
+      const pushed = git.pushCommit(root, remote, branch, base, commit);
       return 'moved' in orThrow(pushed, `push ${commit} to ${branch} of ${remote}`)
         ? 'moved'
         : 'pushed';

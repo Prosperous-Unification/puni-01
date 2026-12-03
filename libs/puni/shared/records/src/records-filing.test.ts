@@ -38,6 +38,12 @@ function open(
     readonly now?: Date;
     readonly beforeBodyRead?: (host: ReturnType<typeof memoryHost>) => void;
     readonly afterMakeDirectory?: (path: string, host: ReturnType<typeof memoryHost>) => void;
+    /** Runs around each new file and each write; one that throws is a process that stopped there. */
+    readonly atWrite?: (
+      path: string,
+      host: ReturnType<typeof memoryHost>,
+      write: () => void,
+    ) => void;
   } = {},
 ) {
   const host = memoryHost(tree, options.now === undefined ? {} : { now: options.now });
@@ -52,6 +58,20 @@ function open(
           readText(path) {
             if (path === '/notes/body.md') options.beforeBodyRead?.(host);
             return fileSystem.readText(path);
+          },
+          writeNew(path, text) {
+            const write = () => {
+              fileSystem.writeNew(path, text);
+            };
+            if (options.atWrite === undefined) write();
+            else options.atWrite(path, host, write);
+          },
+          write(path, text) {
+            const write = () => {
+              fileSystem.write(path, text);
+            };
+            if (options.atWrite === undefined) write();
+            else options.atWrite(path, host, write);
           },
           makeDirectory(path) {
             fileSystem.makeDirectory(path);
@@ -393,6 +413,99 @@ describe('recordsCatalog.file', () => {
           caught.message === message,
       );
       expect(Object.fromEntries(host.nodes)).toEqual(tree);
+    },
+  );
+
+  const oldPath = 'nav/plans/2031-04-01-old-plan.md';
+  const backlinked = (by: string) =>
+    oldText.replace('\n---\n\n', `\nsuperseded-by: ${by}\n---\n\n`);
+  const refused = (problem: string) => (caught: unknown) =>
+    caught instanceof SupersededRecordRefused && caught.message.includes(problem);
+
+  test.each(['before', 'after', 'at the backlink of'] as const)(
+    'of two filings that supersede one record, the other made %s the first, one succeeds',
+    (when) => {
+      let isNested = false;
+      const opened = open(
+        { [old]: oldText },
+        {
+          atWrite(path, _host, write) {
+            const isFirst = !isNested && path.endsWith('/2031-04-05-first.md');
+            const isBacklink = !isNested && path === old && when === 'at the backlink of';
+            if ((isFirst && when === 'before') || isBacklink) rival();
+            write();
+            if (isFirst && when === 'after') rival();
+          },
+        },
+      );
+      const ended: string[] = [];
+      const attempt = (title: string) => {
+        try {
+          ended.push(opened.file({ title, supersedes: oldPath }));
+        } catch (caught) {
+          if (!(caught instanceof SupersededRecordRefused)) throw caught;
+        }
+      };
+      const rival = () => {
+        isNested = true;
+        attempt('Second');
+      };
+      attempt('First');
+      expect(ended).toHaveLength(1);
+      const filed = [...opened.host.nodes.keys()].filter((path) => path.includes('2031-04-05'));
+      expect(filed).toEqual([`/r/${ended[0] ?? ''}`]);
+      expect(opened.host.nodes.get(old)).toBe(backlinked(ended[0] ?? ''));
+    },
+  );
+
+  test('a record changed since it was read is kept as it is, and nothing is filed', () => {
+    const changed = oldText.replace('# Old plan', '# Changed');
+    const { host, file } = open(
+      { [old]: oldText },
+      {
+        atWrite(path, { nodes }, write) {
+          if (path !== old) nodes.set(old, changed);
+          write();
+        },
+      },
+    );
+    throws(() => file({ supersedes: oldPath }), refused('changed while it was being superseded'));
+    expect(host.nodes.get(old)).toBe(changed);
+    expect([...host.nodes.keys()].filter((path) => path.includes('2031-04-05'))).toEqual([]);
+  });
+
+  test.each([
+    ['first', old],
+    ['second', other],
+  ] as const)(
+    'a filing that stopped at its %s backlink is refused to others and finished by the same one',
+    (_which, at) => {
+      let isStopped = true;
+      const { host, file } = open(
+        { [old]: oldText, [other]: oldText },
+        {
+          atWrite(path, _host, write) {
+            if (path === at && isStopped) throw new Error('stopped');
+            write();
+          },
+        },
+      );
+      const whole = { supersedes: both, rules: 6 };
+      throws(() => file(whole), /stopped/u);
+      isStopped = false;
+      const half = 'nav/plans/2031-04-05-run-k3s-first-steps.md';
+      const left = new Map(host.nodes);
+      throws(
+        () => file({ title: 'Other', supersedes: both.split(',')[1] ?? '', rules: 6 }),
+        refused(`is also superseded by ${half}`),
+      );
+      expect(host.nodes).toEqual(left);
+      throws(() => file({ ...whole, summary: 'Another one.' }), RecordExists);
+      expect(file({ ...whole, commit: 'def5678' })).toBe(half);
+      const links = [backlinked(half), backlinked(half)];
+      expect([host.nodes.get(old), host.nodes.get(other)]).toEqual(links);
+      expect(host.nodes.get(`/r/${half}`)).toContain('\ncommit: abc1234\n');
+      throws(() => file(whole), RecordExists);
     },
   );
 
