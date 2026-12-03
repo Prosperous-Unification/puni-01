@@ -292,4 +292,13 @@ describe('a workflow on LangGraph that puni cannot read is refused', () => {
       readGraphWorkflow({ ...change(), inputs: { who: { description: 'Whom.' } } }),
     ).toHaveProperty('workflow');
   });
+
+  test('a module keeps its revision, which must be a whole number', () => {
+    const read = (revision: unknown) => readGraphWorkflow({ ...change(), revision });
+
+    expect(read(2)).toMatchObject({ workflow: { revision: 2 } });
+    expect(read(1.5)).toEqual({
+      problem: 'workflow change has a revision that is not a whole number',
+    });
+  });
 });
