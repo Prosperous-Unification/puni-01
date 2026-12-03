@@ -8,6 +8,10 @@ import {
   isReviewRecordKind,
   judgeRecordValue,
   judgeReviewBody,
+  readRecordBody,
+  readRecordData,
+  type RecordDataSchemas,
+  recordDataSchemas,
   type RecordFile,
   recordKeyForms,
   recordNamePattern,
@@ -158,6 +162,36 @@ export const judgeReviewRecords: Rule = {
       }),
     ),
 };
+
+/**
+ * Each record of a kind with a schema in `schemas` holds data blocks as `readRecordData` requires.
+ * Front matter that does not parse is the `records.front-matter` rule's.
+ */
+export function requireRecordData(schemas: RecordDataSchemas): Rule {
+  return {
+    id: 'records.data',
+    since: 6,
+    remedy:
+      'make it hold exactly one json puni-data fenced block, valid against the schema its schema field names',
+    judge: (reading) =>
+      judgeRecordFiles(reading, (recordFiles) =>
+        recordFiles.flatMap(({ path, kind }) => {
+          if (schemas[kind] === undefined) return [];
+          const body = readRecordBody(reading.files.readText(path));
+          if (body === undefined) return [];
+          const held = readRecordData(kind, body, schemas);
+          return held.kind === 'invalid' ? held.problems.map((message) => ({ path, message })) : [];
+        }),
+      ),
+  };
+}
+
+/**
+ * {@link requireRecordData} over the schemas `puni` knows. No rule set lists it: listing a rule of
+ * epoch 6 makes that epoch the latest, which `repo upgrade` and `init-repo` pin, and epoch 6 is
+ * not complete without those schemas and its supersession rule.
+ */
+export const judgeRecordData: Rule = requireRecordData(recordDataSchemas);
 
 const opposite = { supersedes: 'superseded-by', 'superseded-by': 'supersedes' } as const;
 

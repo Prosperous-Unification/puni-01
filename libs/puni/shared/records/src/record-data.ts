@@ -1,0 +1,111 @@
+import { isRecord, type RecordKind } from '@puni-monorepo/shared-checkout';
+import { describeCause } from '@puni-monorepo/shared-failures';
+import { type as arktype } from 'arktype';
+
+/** The data schemas of one record kind. */
+export interface RecordKindData {
+  /** Whether a record of the kind must hold a data block, or may. */
+  readonly presence: 'required' | 'optional';
+  /** The schema of each version ever filed, by its number from 1. */
+  readonly versions: Readonly<Record<number, arktype.Any<unknown>>>;
+}
+
+/** The data schemas of each record kind that has any. */
+export type RecordDataSchemas = Readonly<Partial<Record<RecordKind, RecordKindData>>>;
+
+/** The data schemas of the records this `puni` knows. */
+export const recordDataSchemas: RecordDataSchemas = {};
+
+/**
+ * What a record's data block holds: its valid `document`; `none`, where its kind has no schema or may
+ * go without a block; or every problem with it.
+ */
+export type RecordDataReading =
+  | { readonly kind: 'document'; readonly document: unknown }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'invalid'; readonly problems: readonly string[] };
+
+/** The name a data block of `kind` at `version` gives in its `schema` field. */
+function nameSchema(kind: RecordKind, version: string): string {
+  return `puni.${kind}/${version}`;
+}
+
+/** The text of one data block, and whether its fence closes. */
+interface DataBlock {
+  readonly text: string;
+  readonly closed: boolean;
+}
+
+/**
+ * The fenced blocks of the Markdown `body` opened as `json puni-data`. A fence is indented at most
+ * three spaces, and one shown inside a longer fence is that fence's text.
+ */
+function findDataBlocks(body: string): DataBlock[] {
+  const blocks: DataBlock[] = [];
+  let open: { marker: string; isData: boolean; lines: string[] } | undefined;
+  for (const line of body.split(/\r?\n/u)) {
+    const [, marker = '', info = ''] = /^ {0,3}(`{3,}(?!.*`)|~{3,})(.*)$/u.exec(line) ?? [];
+    if (open === undefined) {
+      const isData = /^\s*json\s+puni-data\s*$/u.test(info);
+      if (marker !== '') open = { marker, isData, lines: [] };
+    } else if (marker.startsWith(open.marker) && info.trim() === '') {
+      if (open.isData) blocks.push({ text: open.lines.join('\n'), closed: true });
+      open = undefined;
+    } else {
+      open.lines.push(line);
+    }
+  }
+  if (open?.isData === true) blocks.push({ text: open.lines.join('\n'), closed: false });
+  return blocks;
+}
+
+/** The document of `block`, valid against the one of `schemas` it names, or what is wrong with it. */
+function readBlock(
+  block: DataBlock,
+  schemas: ReadonlyMap<unknown, arktype.Any<unknown>>,
+): { readonly document: unknown } | { readonly problem: string } {
+  if (!block.closed) return { problem: 'has a puni-data block whose fence never closes' };
+  let value: unknown;
+  try {
+    value = JSON.parse(block.text);
+  } catch (cause) {
+    return { problem: `has a puni-data block that is not JSON: ${describeCause(cause)}` };
+  }
+  const schema = isRecord(value) ? schemas.get(value['schema']) : undefined;
+  if (schema === undefined) {
+    const names = [...schemas.keys()].join(', ');
+    return { problem: `has a puni-data block whose schema is not one of ${names}` };
+  }
+  const document = schema(value);
+  return document instanceof arktype.errors
+    ? { problem: `has an invalid puni-data block: ${document.summary}` }
+    : { document };
+}
+
+/**
+ * Reads the data block of a record of `kind` whose text after its front matter is `body`, by
+ * `schemas`: where its kind has a schema, at most one block, valid against the version its
+ * `schema` field names as `puni.<kind>/<version>`, and exactly one where the kind requires it.
+ */
+export function readRecordData(
+  kind: RecordKind,
+  body: string,
+  schemas: RecordDataSchemas,
+): RecordDataReading {
+  const known = schemas[kind];
+  if (known === undefined) return { kind: 'none' };
+  const blocks = findDataBlocks(body);
+  if (blocks.length === 0 && known.presence === 'optional') return { kind: 'none' };
+  const byName = new Map(
+    Object.entries(known.versions).map(([version, schema]) => [nameSchema(kind, version), schema]),
+  );
+  const readings = blocks.map((block) => readBlock(block, byName));
+  const problems = readings.flatMap((reading) => ('problem' in reading ? [reading.problem] : []));
+  if (blocks.length !== 1) {
+    problems.unshift(`has ${String(blocks.length)} puni-data blocks; expected exactly one`);
+  }
+  const [only] = readings;
+  return problems.length === 0 && only !== undefined && 'document' in only
+    ? { kind: 'document', document: only.document }
+    : { kind: 'invalid', problems };
+}
