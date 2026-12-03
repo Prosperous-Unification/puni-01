@@ -21,10 +21,12 @@ import { describeInside, type WorkflowGraph } from './graph-description';
 
 /**
  * A refused reply, by what refused it: no reply could be read, it missed its schema, or the judge
- * refused it for `reason`. Only the judge's own words are kept, never the agent's text.
+ * refused it, under its verdict's code as `judged` when it gave one. The reason is not kept, for it
+ * may quote the agent or name a path of the host.
  */
 export type ReplyRefusal =
-  { readonly code: 'unreadable' | 'schema' } | { readonly code: 'judge'; readonly reason: string };
+  | { readonly code: 'unreadable' | 'schema' }
+  | { readonly code: 'judge'; readonly judged?: string | undefined };
 
 /**
  * What a judge is told of the reply it is given: how it was made, and every refusal, oldest first,
@@ -151,12 +153,13 @@ export function runTask<State extends PuniState, Update>(
 
 /**
  * What a judge makes of a reply that met its schema: `accepted`, with the state `update` the task
- * ends with; `refused`, the task handed out again with the reason; or `again`, the reply taken as
+ * ends with; `refused`, the task handed out again with the reason, and the {@link ReplyRefusal} kept
+ * with the `code`, a fixed word of the judge's own; or `again`, the reply taken as
  * one round and the task handed out again with `nextInput`.
  */
 export type ReplyVerdict<Update> =
   | { readonly kind: 'accepted'; readonly update: Update }
-  | { readonly kind: 'refused'; readonly reason: string }
+  | { readonly kind: 'refused'; readonly reason: string; readonly code?: string | undefined }
   | { readonly kind: 'again'; readonly nextInput: unknown };
 
 /**
@@ -385,7 +388,8 @@ export function agentTask<
         refusals: turn.visitRefusals ?? [],
       });
       if (verdict.kind === 'refused') {
-        return refuse({ code: 'judge', reason: verdict.reason }, verdict.reason);
+        const judged = verdict.code === undefined ? {} : { judged: verdict.code };
+        return refuse({ code: 'judge', ...judged }, verdict.reason);
       }
       if (verdict.kind === 'again') {
         return again({

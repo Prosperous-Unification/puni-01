@@ -23,6 +23,7 @@ export {
   RecordFrontMatterUnreadable,
   RecordTitleUnsluggable,
   RecordValueRefused,
+  refusesRecordValues,
   ReviewTemplateFailed,
   SupersededRecordRefused,
 } from './failures';

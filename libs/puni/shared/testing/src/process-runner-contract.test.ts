@@ -44,6 +44,14 @@ describe('the bun adapter run', () => {
       stderr: '',
     });
   });
+
+  test('a child lacks a variable given as undefined', () => {
+    const outcome = createBunProcessRunner().run(['sh', '-c', 'echo "${HOME-unset}"'], {
+      cwd: tmpdir(),
+      env: { HOME: undefined },
+    });
+    expect(outcome).toMatchObject({ exitCode: 0, stdout: 'unset\n' });
+  });
 });
 
 describe('the bun adapter run attached', () => {

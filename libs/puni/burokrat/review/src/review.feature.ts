@@ -5,6 +5,7 @@ import {
   RecordExists,
   RecordTitleUnsluggable,
   RecordValueRefused,
+  refusesRecordValues,
   ReviewTemplateFailed,
 } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
@@ -117,7 +118,7 @@ export function createReviewWorkflow({
           cause instanceof RecordValueRefused ||
           cause instanceof RecordTitleUnsluggable
         ) {
-          refuseReview(cause.message);
+          refuseReview(cause.message, refusesRecordValues(cause) ? 'record-values' : undefined);
         }
         throw cause;
       }
@@ -133,7 +134,8 @@ function answer<Output>(work: () => Output): Output {
   try {
     return work();
   } catch (cause) {
-    if (cause instanceof ReviewRefused) return refuseCall(cause.message, cause);
+    if (cause instanceof ReviewRefused)
+      return refuseCall(cause.message, cause, cause.details.repair);
     if (
       cause instanceof ReviewInputFailed ||
       cause instanceof ReviewTemplateFailed ||

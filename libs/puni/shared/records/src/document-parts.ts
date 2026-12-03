@@ -80,7 +80,7 @@ export const stamp = type({
     }).array(),
   }),
   refusals: type({ '+': 'reject', code: "'unreadable' | 'schema'" })
-    .or({ '+': 'reject', code: "'judge'", reason: text })
+    .or({ '+': 'reject', code: "'judge'", 'judged?': 'string | undefined' })
     .array(),
 });
 

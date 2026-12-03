@@ -63,8 +63,9 @@ export function createPlanningSettings({ git }: { git: Git }): PlanningSettings 
       if (values instanceof arktype.errors) return refuse(values.summary);
       const problems = judgeSettings(values);
       if (problems.length > 0) refuse(problems.join('; '));
-      if (values.acceptance === 'waived' && 'stress' in overrides) {
-        refuse('the input set cannot change stress when acceptance is waived');
+      const changed = Object.keys(overrides).join(', ');
+      if (values.acceptance === 'waived' && changed !== '') {
+        refuse(`the input set cannot change ${changed} when acceptance is waived`);
       }
       return { ...layer, overrides, values };
     },

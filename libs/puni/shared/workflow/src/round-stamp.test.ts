@@ -29,7 +29,7 @@ const replySchema = type({ text: 'string' });
 const startedAt = '2031-01-01T00:00:00.000Z';
 
 /**
- * A run of `note` (a run task), then `write`, whose judge refuses `coffee`, asks again after
+ * A run of `note` (a run task), then `write`, whose judge refuses `coffee`, and `cocoa` without a code, asks again after
  * `more` and accepts the rest, over a fake agent that gives `outcomes` in order. Accepting
  * `once more` starts over. Keeps every stamp and every env's run the tasks were given.
  */
@@ -95,8 +95,9 @@ function open(outcomes: readonly RoundOutcome[] = []) {
                 stamps.push(stamp);
                 runs.push(env.run);
                 if (text === 'coffee') {
-                  return Promise.resolve({ kind: 'refused', reason: 'not tea' });
+                  return Promise.resolve({ kind: 'refused', reason: 'not tea', code: 'drink' });
                 }
+                if (text === 'cocoa') return Promise.resolve({ kind: 'refused', reason: text });
                 if (text === 'more') return Promise.resolve({ kind: 'again', nextInput: 2 });
                 return Promise.resolve({ kind: 'accepted', update: { text } });
               },
@@ -178,15 +179,21 @@ describe('the stamp a judge is given with a reply', () => {
     await run.start();
 
     await run.submit({ text: 'coffee' });
+    await run.submit({ text: 'cocoa' });
     await run.submit({ text: 7 });
     await run.submit({ text: 'more' });
     await run.submit({ text: 'once more' });
     await run.submit({ text: 'tea' });
 
     const made = { kind: 'handedOut' } as const;
-    const refusals = [{ code: 'judge', reason: 'not tea' } as const, { code: 'schema' } as const];
+    const [coffee, cocoa] = [
+      { code: 'judge', judged: 'drink' } as const,
+      { code: 'judge' } as const,
+    ];
+    const refusals = [coffee, cocoa, { code: 'schema' } as const];
     expect(run.stamps).toEqual([
       { made, refusals: [] },
+      { made, refusals: [coffee] },
       { made, refusals },
       { made, refusals },
       { made, refusals: [] },
@@ -205,7 +212,7 @@ describe('the stamp a judge is given with a reply', () => {
     expect(out.status).toBe('needs_agent');
     expect(run.stamps.at(-1)).toEqual({
       made: { kind: 'handedOut' },
-      refusals: [{ code: 'unreadable' }, { code: 'judge', reason: 'not tea' }],
+      refusals: [{ code: 'unreadable' }, { code: 'judge', judged: 'drink' }],
     });
   });
 });

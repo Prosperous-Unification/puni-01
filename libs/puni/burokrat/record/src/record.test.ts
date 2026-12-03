@@ -116,6 +116,10 @@ const superseded: Fixture = {
   day: '2031-04-06',
   extra: 'superseded-by: nav/plans/2031-04-07-note.md\n',
 };
+const successor: Fixture = {
+  day: '2031-04-07',
+  extra: 'supersedes: nav/plans/2031-04-06-note.md\n',
+};
 const research: Fixture = { day: '2031-04-08', kind: 'research' };
 
 describe(leaf, () => {
@@ -133,7 +137,37 @@ describe(leaf, () => {
   });
 
   test('--current leaves out a superseded record', async () => {
-    const { list } = open(treeOf([first, superseded]));
+    const { list } = open(treeOf([first, superseded, successor]));
+    expect(await list({ current: true })).toEqual([listed(first), listed(successor)]);
+  });
+
+  test.each([
+    ['the older', [superseded, { day: '2031-04-07' }], 'superseded-by', 'supersedes'],
+    ['the newer', [{ day: '2031-04-06' }, successor], 'supersedes', 'superseded-by'],
+  ] as const)(
+    '--current names a supersession only %s record names, and a list of another kind does not',
+    async (_who, fixtures, says, answer) => {
+      const { run, list } = open(treeOf([...fixtures, research]));
+      const [path, other] = fixtures
+        .toSorted((left, right) => Number('extra' in right) - Number('extra' in left))
+        .map(pathOf);
+      expect(await run({ current: true })).toEqual({
+        code: 1,
+        stdout: '',
+        stderr: `error: ${path ?? ''} ${says} ${other ?? ''}, which does not say ${answer}: ${path ?? ''}${fix}`,
+      });
+      expect(await list()).toEqual(fixtures.map(listed));
+      expect(await list({ recordKind: 'research', current: true })).toEqual([listed(research)]);
+    },
+  );
+
+  test('--current follows a supersession by a record of another kind, each of a list', async () => {
+    const older = [
+      { day: '2031-04-06', extra: `superseded-by: ${pathOf(research)}\n` },
+      { day: '2031-04-07', extra: `superseded-by: ${pathOf(research)}\n` },
+    ];
+    const newer = { ...research, extra: `supersedes: ${older.map(pathOf).join(', ')}\n` };
+    const { list } = open(treeOf([first, ...older, newer]));
     expect(await list({ current: true })).toEqual([listed(first)]);
   });
 

@@ -16,7 +16,7 @@ const deadOutcomes: readonly unknown[] = ['rejected', 'abandoned', 'conflict'];
 
 /** A record read for listing, or every reason it cannot be listed. */
 export type ListedRecordReading =
-  | { readonly kind: 'record'; readonly record: ListedRecord; readonly isSuperseded: boolean }
+  | { readonly kind: 'record'; readonly record: ListedRecord }
   | { readonly kind: 'unreadable'; readonly problems: readonly string[] };
 
 /** What is wrong with the fields a listing reads in the front matter of `file`. */
@@ -52,7 +52,6 @@ export function readListedRecord(file: RecordFile, text: string): ListedRecordRe
       date: valueOf('date'),
       ref: referToRecord(file.path, text),
     },
-    isSuperseded: fields.some(({ key }) => key === 'superseded-by'),
   };
 }
 

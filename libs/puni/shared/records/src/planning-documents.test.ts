@@ -30,7 +30,7 @@ const made: RoundStamp = {
       },
     ],
   },
-  refusals: [{ code: 'schema' }, { code: 'judge', reason: 'repeats an id' }],
+  refusals: [{ code: 'schema' }, { code: 'judge', judged: 'duplicates' }],
 };
 const stamp: StoredStamp = {
   id: 'S1',
@@ -213,10 +213,12 @@ const point: Point = {
     option: 'a',
     effect: 'change',
     undo: true,
+    replaces: ['Do a.'],
     reason: 'b',
     by: 'rule',
   },
   reopened: undefined,
+  inDraft: ['Do a.'],
   verification: { holds: true, evidence: 'b', draft: hash },
 };
 const stress = { points: [point] } satisfies PlanDocument['stress'];
@@ -330,7 +332,7 @@ describe('the planning documents', () => {
     ['inspection', 'answers.0.choice', undefined],
     ['inspection', 'rounds.0.measures.method', 'loss/2'],
     ['inspection', 'stamps.0.made.kind', 'guessed'],
-    ['inspection', 'stamps.0.refusals.1.reason', undefined],
+    ['inspection', 'stamps.0.refusals.1.code', undefined],
     ['inspection', 'run.startedAt', 'yesterday'],
     ['inspection', 'carriedFrom.digest', 'abc'],
     ['intent', 'extra', 1],

@@ -2,7 +2,6 @@ import { addPoints, judgeCandidates } from './finding';
 import {
   isUndone,
   type Judged,
-  needsOwner,
   type Point,
   type PointCandidate,
   type PointOption,
@@ -136,25 +135,44 @@ export function settlePoints(points: readonly Point[], settings: SettleSettings)
   });
 }
 
-/** Whether a change made for `point` is in the draft: it was seen there, or taking it out was not. */
-function changeIsIn({ resolution, verification }: Point): boolean {
-  if (resolution?.effect !== 'change') return false;
-  return resolution.undo === true ? verification?.holds !== true : verification?.holds === true;
+/** What the change `resolution` asks of `point` does, or `undefined` when it adds none. */
+function changeOf(point: Point, resolution: PointResolution | undefined): string | undefined {
+  if (resolution?.effect !== 'change' || resolution.undo === true) return undefined;
+  return resolution.text ?? optionOf(point, resolution.option)?.text;
 }
 
 /**
- * `points` with the owner's decisions, which replace any resolution. One that changes nothing, of a
- * point whose change is already in the draft, asks for that change to be taken out.
+ * What the draft may hold for `point`: the changes not seen gone, and the one asked to replace some
+ * of them, since a check that failed does not say which of the two is there.
+ */
+function changesIn(point: Point): readonly string[] {
+  const { inDraft = [], resolution } = point;
+  const asked = changeOf(point, resolution);
+  return resolution?.replaces === undefined || asked === undefined || inDraft.includes(asked)
+    ? inDraft
+    : [...inDraft, asked];
+}
+
+/** What the draft holds for `point` once its resolution was seen to hold. */
+function changesOnceHeld(point: Point): readonly string[] | undefined {
+  const made = changeOf(point, point.resolution);
+  return made === undefined ? undefined : [made];
+}
+
+/**
+ * `points` with the owner's decisions, which replace any resolution. Where a change for the point is
+ * in the draft, a decision that changes nothing asks for it to be taken out, and one that changes
+ * something else replaces it.
  */
 export function decidePoints(
   points: readonly Point[],
   decisions: readonly (typeof ownerDecision.infer)[],
 ): Judged<readonly Point[]> {
-  const resolutions = new Map<string, PointResolution>();
+  const decided = new Map<string, Point>();
   for (const { point: id, outcome, option, text, reason } of decisions) {
     const point = points.find((candidate) => candidate.id === id);
     if (point === undefined) return { problem: `there is no point ${id}` };
-    if (resolutions.has(id)) return { problem: `${id} is decided more than once` };
+    if (decided.has(id)) return { problem: `${id} is decided more than once` };
     const chosen = optionOf(point, option);
     if (outcome === 'chosen' && chosen === undefined) {
       return { problem: `${id} has no option ${option ?? ''}` };
@@ -164,25 +182,29 @@ export function decidePoints(
     }
     const effect =
       outcome === 'other' ? 'change' : outcome === 'chosen' ? (chosen?.effect ?? 'none') : 'none';
-    const undo = effect === 'none' && changeIsIn(point);
-    resolutions.set(id, {
+    const inDraft = changesIn(point);
+    const undo = effect === 'none' && inDraft.length > 0;
+    const asked = outcome === 'other' ? text : chosen?.text;
+    const replaces = effect === 'change' ? inDraft.filter((change) => change !== asked) : [];
+    const resolution: PointResolution = {
       outcome,
       ...(outcome === 'chosen' ? { option } : {}),
       ...(outcome === 'other' ? { text } : {}),
       effect: undo ? 'change' : effect,
       ...(undo ? { undo } : {}),
+      ...(replaces.length > 0 ? { replaces } : {}),
       reason,
       by: 'owner',
+    };
+    decided.set(id, {
+      ...point,
+      resolution,
+      reopened: undefined,
+      verification: undefined,
+      ...(inDraft.length > 0 ? { inDraft } : {}),
     });
   }
-  return {
-    value: points.map((point) => {
-      const resolution = resolutions.get(point.id);
-      return resolution === undefined
-        ? point
-        : { ...point, resolution, reopened: undefined, verification: undefined };
-    }),
-  };
+  return { value: points.map((point) => decided.get(point.id) ?? point) };
 }
 
 /** `points` after an applier's claims about every decided change not yet in the draft `before`: one it cannot make is reopened for its owner. */
@@ -239,10 +261,11 @@ export function verifyPoints(
       ? point
       : {
           ...point,
+          ...(check.holds ? { inDraft: changesOnceHeld(point) } : {}),
           verification: { holds: check.holds, evidence: check.evidence, draft: digest },
         };
   });
-  const known = new Set(points.filter(needsOwner).map(({ title }) => title.trim().toLowerCase()));
+  const known = new Set(points.map(({ title }) => title.trim().toLowerCase()));
   return {
     value: addPoints(
       checked,

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import { CallRefused } from '@puni-monorepo/shared-service';
@@ -88,6 +89,22 @@ describe('the navigator plan add service', () => {
       );
 
     expect(caught).toBeInstanceOf(CallRefused);
+  });
+
+  test.each([
+    [{ topics: 'Not A Slug' }, 'record-values'],
+    [{ title: '!' }, 'record-values'],
+    [{ bodyFile: 'missing.md' }, undefined],
+    [{ supersedes: 'nav/plans/missing.md' }, undefined],
+    [{ supersedes: '' }, undefined],
+  ])('the refusal of %j says other values repair it: %p', async (changes, repair) => {
+    const input = { title: 'First plan', topics: 'ops', summary: 'x', ...changes };
+    await rejects(
+      open()
+        .services()
+        ['navigator plan add'].run({ input, env: testEnv(state) }),
+      (caught: unknown) => caught instanceof CallRefused && caught.details.repair === repair,
+    );
   });
 });
 
