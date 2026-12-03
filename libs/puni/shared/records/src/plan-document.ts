@@ -1,0 +1,117 @@
+import { type } from 'arktype';
+import {
+  acceptance,
+  count,
+  drafted,
+  impact,
+  ordinal,
+  recordRef,
+  recordValues,
+  share,
+  type Stored,
+  text,
+  trace,
+} from './document-parts';
+
+const texts = type(text).array();
+const number = type(/^\d+(?:\.\d+)*$/u);
+const numbers = number.array();
+const amount = 'number >= 0';
+
+/** The work to do, as its owner reviewed it. A work item's number is its identity and never changes. */
+const draft = type({
+  '+': 'reject',
+  record: recordValues,
+  goal: text,
+  steps: type({ '+': 'reject', code: text, title: text }).array(),
+  estimating: {
+    '+': 'reject',
+    method: "'pert' | 'optimistic' | 'realistic' | 'pessimistic'",
+    pertWeights: { '+': 'reject', optimistic: amount, realistic: amount, pessimistic: amount },
+    rounding: "'exact' | 'floor' | 'round' | 'ceil'",
+    depReach: "'whole-item' | 'anchor-slice'",
+  },
+  workItems: type({
+    '+': 'reject',
+    number,
+    name: text,
+    type: type(text).or('null'),
+    notes: 'string',
+    traces: trace.array(),
+    evidence: texts,
+    delivery: "'pr' | 'record' | 'operation'",
+    estimates: type({
+      '+': 'reject',
+      step: text,
+      optimistic: amount,
+      realistic: amount,
+      pessimistic: amount,
+      'tokens?': count,
+    }).array(),
+    dependsOn: numbers,
+    priority: type(ordinal).or('null'),
+  }).array(),
+  dispositions: type({
+    '+': 'reject',
+    from: { '+': 'reject', ref: recordRef, 'workItem?': number },
+    outcome: "'became' | 'dropped' | 'done'",
+    items: numbers,
+    reason: text,
+  }).array(),
+  openQuestions: type({ '+': 'reject', question: text, decider: text, blocks: numbers }).array(),
+});
+
+/** A `Point` of the points library, as a plan keeps it. */
+const point = type({
+  '+': 'reject',
+  id: /^f-[1-9]\d*$/u,
+  kind: "'bug' | 'improvement' | 'decision' | 'question'",
+  title: text,
+  criteria: texts,
+  evidence: texts,
+  options: type({
+    '+': 'reject',
+    id: text,
+    text,
+    consequences: text,
+    effect: "'change' | 'none'",
+    reversible: 'boolean',
+  }).array(),
+  'impact?': type(impact).or('undefined'),
+  'rationale?': 'string | undefined',
+  'forecast?': type({ '+': 'reject', option: text, chance: share }).array().or('undefined'),
+  'recommended?': 'string | undefined',
+  'confidence?': type(share).or('undefined'),
+  'resolution?': type({
+    '+': 'reject',
+    outcome: "'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted'",
+    'option?': 'string | undefined',
+    'text?': 'string | undefined',
+    effect: "'change' | 'none'",
+    'undo?': 'true | undefined',
+    reason: text,
+    by: "'owner' | 'rule'",
+  }).or('undefined'),
+  'reopened?': 'string | undefined',
+  'verification?': type({ '+': 'reject', holds: 'boolean', evidence: text, draft: text }).or(
+    'undefined',
+  ),
+});
+
+/** `stress` is the stress test of the draft: `off`, or the points it raised. */
+const common = {
+  ...drafted,
+  schema: "'puni.plan/1'",
+  stress: type("'off'").or({ '+': 'reject', points: point.array() }),
+} as const;
+
+/**
+ * The data of a `plan` record, version 1: the work that delivers an intent. It checks shape alone,
+ * as `inspectionDocument` does.
+ */
+export const planDocument = type({ ...common, outcome: "'accepted'", plan: draft, acceptance })
+  .or({ ...common, outcome: "'rejected'", plan: draft })
+  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': draft });
+
+/** The data of a `plan` record. */
+export type PlanDocument = Stored<typeof planDocument.infer>;

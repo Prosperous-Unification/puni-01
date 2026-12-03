@@ -3,8 +3,10 @@ import {
   type CheckoutFiles,
   FileUnreadable,
   parseFrontMatter,
+  planningKindsEpoch,
   recordDirectories,
   recordKinds,
+  recordKindsAt,
   repositoryScope,
 } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
@@ -135,6 +137,12 @@ export function createRecordsCatalog({
       }),
     readFrontMatter: (files, path) => parseFrontMatter(files.readText(path)),
     file(files: CheckoutFiles, draft) {
+      const kinds = recordKindsAt(draft.rules);
+      if (!kinds.includes(draft.kind)) {
+        const problem = `is ${draft.kind}, which rules epoch ${String(planningKindsEpoch)} allows; puni.json pins ${String(draft.rules)}`;
+        const form = `one of ${kinds.join(', ')}`;
+        throw new RecordValueRefused({ details: { key: 'kind', problem, form } });
+      }
       const title = draft.title.trim();
       const date = clock.now().toISOString().slice(0, 10);
       const slug = slugifyTitle(title);

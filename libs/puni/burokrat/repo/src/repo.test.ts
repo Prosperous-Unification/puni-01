@@ -20,7 +20,11 @@ const shippedAgents = `# demo\n\n## Working here\n\n- Anything.\n\n${rules}`;
 const here = '/w/shop';
 const records = '/w/shop-records';
 
-function open(tree: MemoryTree = { [here]: { directory: true } }, agents = shippedAgents) {
+function open(
+  tree: MemoryTree = { [here]: { directory: true } },
+  agents = shippedAgents,
+  epoch = 3,
+) {
   const host = memoryHost(tree);
   const container = track(
     DiBag.createBuilder()
@@ -29,9 +33,9 @@ function open(tree: MemoryTree = { [here]: { directory: true } }, agents = shipp
       .withServices({
         programSource: () => ({ version: '9.8.7', agents, owner: 'acme' }),
         latestRules: () => ({
-          epoch: 3,
+          epoch,
           judge: () => ({ 'system-state': [], 'system-records': [] }),
-          holdsRulesOf: (section: string, epoch: number) => section === rules && epoch === 3,
+          holdsRulesOf: (section: string, pin: number) => section === rules && pin === epoch,
         }),
       })
       .buildContainer(),
@@ -134,6 +138,17 @@ describe('burokrat repo init', () => {
       expect(host.nodes.get(`${root}/CLAUDE.md`)).toEqual({ symlink: 'AGENTS.md' });
       expect(text(`${root}/.gitignore`)).toBe('.DS_Store\n.idea/\n');
     }
+  });
+
+  test.each([
+    [5, '`plans/`, `research/`'],
+    [6, '`plans/`, `research/`, `inspections/`, `intents/`'],
+  ])('at rules epoch %p the records AGENTS.md names %s', async (epoch, directories) => {
+    const { host, run } = open(undefined, undefined, epoch);
+    expect((await run()).code).toBe(0);
+    expect(host.nodes.get(`${records}/AGENTS.md`)).toContain(
+      `\n- \`nav/\`: what is intended or being weighed. ${directories}.\n`,
+    );
   });
 
   test('a directory git already initialised needs no git init; --owner names the owner', async () => {

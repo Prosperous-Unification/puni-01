@@ -8,7 +8,7 @@ import {
   isReviewRecordKind,
   optionalRecordKeys,
   recordDirectories,
-  recordKinds,
+  recordKindsAt,
   recordsTopLevel,
   recordSummaryWordBudget,
   recordTopicLimit,
@@ -34,6 +34,7 @@ import { judgeRecordsDocTypes } from './rules/doc-types.rule';
 import { judgeEntryKinds } from './rules/entries.rule';
 import { resolveAgentsLinks } from './rules/links.rule';
 import {
+  judgePlanningLayout,
   judgeRecordFrontMatter,
   judgeRecordNames,
   judgeRecordsLayout,
@@ -106,7 +107,7 @@ describe('the fixture records repository passes every records rule', () => {
   });
 
   test('a record in every kind directory passes', () => {
-    for (const kind of recordKinds) {
+    for (const kind of recordKindsAt(5)) {
       const path = `${recordDirectories[kind]}/2031-04-07-one-${kind}.md`;
       const body = isReviewRecordKind(kind)
         ? formatReviewBody({
@@ -169,7 +170,7 @@ describe('document types in a records repository', () => {
         rule: 'docs.type',
         path: '.github/notes.md',
         message:
-          'declares puni-doc-type record, which lives only directly in a kind directory of the records repository (nav/plans, nav/research, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive)',
+          'declares puni-doc-type record, which lives only directly in a kind directory of the records repository (nav/plans, nav/research, nav/inspections, nav/intents, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive)',
       },
     ]);
   });
@@ -278,6 +279,18 @@ describe('records.layout', () => {
     expect(findings).toHaveLength(1);
     expect(findings[0]?.path).toBe(path);
     expect(findings[0]?.message).toStartWith(message);
+  });
+
+  test.each(['nav/inspections', 'nav/intents'])('%s holds records from epoch 6', (directory) => {
+    writeRepositoryFile(root, `${directory}/2031-04-07-a.md`, 'x');
+    expect(judge(judgeRecordsLayout)).toEqual([
+      {
+        rule: 'records.layout',
+        path: directory,
+        message: 'is not a kind directory; nav/ holds only the directories plans, research',
+      },
+    ]);
+    expect([judgePlanningLayout.since, judge(judgePlanningLayout)]).toEqual([6, []]);
   });
 
   test('a top-level name of the wrong type is a finding', () => {

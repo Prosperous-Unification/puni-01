@@ -3,8 +3,8 @@ import stateReadme from './templates/state-readme.md.tmpl' with { type: 'text' }
 import { TemplatePlaceholderUnfilled } from './failures';
 
 /**
- * The texts a new repository pair starts with, each a template of the `{{placeholder}}`s `name`
- * and `recordsUrl`: each `AGENTS.md` is `agentsTemplates` of `@puni-monorepo/shared-checkout`, which says
+ * The texts a new repository pair starts with, each a template of the `{{placeholder}}`s its
+ * caller fills: each `AGENTS.md` is `agentsTemplates` of `@puni-monorepo/shared-checkout`, which says
  * how the state one ends with the rules section.
  */
 export const templates = {

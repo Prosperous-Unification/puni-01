@@ -4,6 +4,8 @@ import {
   explainDefect,
   formatRegistry,
   githubUrlPattern,
+  recordDirectories,
+  recordKindsAt,
 } from '@puni-monorepo/shared-checkout';
 import type { RepoInitRequest, RepositoryPairSetup, RepoRequirements } from './contract';
 import { RemoteNameRefused, SourceRulesMissing, SourceRulesStale } from './failures';
@@ -41,6 +43,15 @@ function nameRemotes(name: string, owner: string) {
   return { state, records };
 }
 
+/** The kind directories of `nav/` at the rules epoch `rules`, as Markdown. */
+function listNavDirectories(rules: number): string {
+  return recordKindsAt(rules)
+    .map((kind) => recordDirectories[kind])
+    .filter((directory) => directory.startsWith('nav/'))
+    .map((directory) => `\`${directory.slice('nav/'.length)}/\``)
+    .join(', ');
+}
+
 /**
  * The {@link RepositoryPairSetup}. The program itself gives the rules section, copied byte for
  * byte from the `AGENTS.md` it ships, and the default owner, that of the repository it was built
@@ -74,7 +85,13 @@ export function createRepositoryPairSetup({
     state.link('CLAUDE.md', 'AGENTS.md');
     state.write('README.md', fillTemplate(templates.stateReadme, values));
     state.write('.gitignore', newGitignore);
-    records.write('AGENTS.md', fillTemplate(templates.recordsAgents, values));
+    records.write(
+      'AGENTS.md',
+      fillTemplate(templates.recordsAgents, {
+        ...values,
+        navDirectories: listNavDirectories(latestRules.epoch),
+      }),
+    );
     records.link('CLAUDE.md', 'AGENTS.md');
     records.write('.gitignore', newGitignore);
     return {

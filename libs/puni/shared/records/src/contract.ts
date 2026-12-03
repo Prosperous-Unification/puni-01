@@ -63,7 +63,8 @@ export interface RecordsCatalog {
    * committed.
    *
    * @throws RecordBodyRefused when a structured review's body is invalid, or both body sources are supplied.
-   * @throws RecordValueRefused naming the key and its expected form when a value is refused.
+   * @throws RecordValueRefused naming the key and its expected form when a value is refused, or
+   *   when the rules epoch has no such kind.
    * @throws RecordTitleUnsluggable when the title has no letter or digit.
    * @throws RecordExists when the file already exists.
    * @throws SupersededRecordRefused when a path of `supersedes` is no record file directly inside

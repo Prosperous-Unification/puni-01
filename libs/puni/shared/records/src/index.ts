@@ -26,6 +26,10 @@ export {
   ReviewTemplateFailed,
   SupersededRecordRefused,
 } from './failures';
+export type { StoredStamp } from './document-parts';
+export type { InspectionDocument } from './inspection-document';
+export type { IntentDocument } from './intent-document';
+export type { PlanDocument } from './plan-document';
 export { recordsModule } from './module';
 export {
   readRecordData,
@@ -38,7 +42,7 @@ export { type RecordRef, referToRecord } from './record-ref';
 export { listSuperseded, readRecordBody } from './record-text';
 export {
   describeSchema,
-  groupDirectories,
+  groupDirectoriesAt,
   isCalendarDate,
   isRecordKey,
   judgeRecordValue,
@@ -47,9 +51,11 @@ export {
 } from './record-values';
 export {
   optionalRecordKeys,
+  planningKindsEpoch,
   type RecordKind,
   recordDirectories,
   recordKinds,
+  recordKindsAt,
   recordNamePattern,
   recordsTopLevel,
   recordSummaryWordBudget,

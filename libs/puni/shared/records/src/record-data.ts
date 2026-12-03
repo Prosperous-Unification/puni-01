@@ -1,6 +1,9 @@
 import { isRecord, type RecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
+import { inspectionDocument } from './inspection-document';
+import { intentDocument } from './intent-document';
+import { planDocument } from './plan-document';
 
 /** The data schemas of one record kind. */
 export interface RecordKindData {
@@ -13,8 +16,15 @@ export interface RecordKindData {
 /** The data schemas of each record kind that has any. */
 export type RecordDataSchemas = Readonly<Partial<Record<RecordKind, RecordKindData>>>;
 
-/** The data schemas of the records this `puni` knows. */
-export const recordDataSchemas: RecordDataSchemas = {};
+/**
+ * The data schemas of the records this `puni` knows. A plan may go without a block: those filed
+ * before plans had one hold none.
+ */
+export const recordDataSchemas: RecordDataSchemas = {
+  inspection: { presence: 'required', versions: { 1: inspectionDocument } },
+  intent: { presence: 'required', versions: { 1: intentDocument } },
+  plan: { presence: 'optional', versions: { 1: planDocument } },
+};
 
 /**
  * What a record's data block holds: its valid `document`; `none`, where its kind has no schema or may

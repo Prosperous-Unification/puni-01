@@ -114,6 +114,25 @@ describe('recordsCatalog.file', () => {
     }
   });
 
+  test.each([
+    ['inspection', 'nav/inspections'],
+    ['intent', 'nav/intents'],
+    ['plan', 'nav/plans'],
+  ] as const)('files an epoch 6 %s in %s', (kind, directory) => {
+    const path = `${directory}/2031-04-05-run-k3s-first-steps.md`;
+    const { host, file } = open();
+    expect(file({ kind, rules: 6 })).toBe(path);
+    expect(host.nodes.get(`/r/${path}`)).toContain(`\nkind: ${kind}\n`);
+  });
+
+  test.each(['inspection', 'intent'] as const)('refuses an %s before epoch 6', (kind) => {
+    const { host, file } = open();
+    throws(() => file({ kind }), {
+      message: `kind is ${kind}, which rules epoch 6 allows; puni.json pins 5; expected one of plan, research, adr, assessment, finding, assessment-review, archive`,
+    });
+    expect(host.nodes.has('/r/nav')).toBe(false);
+  });
+
   test('the date is the UTC day, whatever the local time zone', () => {
     const zone = process.env['TZ'];
     process.env['TZ'] = 'Pacific/Kiritimati';
