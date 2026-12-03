@@ -1,8 +1,19 @@
 import type { Commands } from '@puni-monorepo/shared-command';
-import type { InspectionReply } from '@puni-monorepo/shared-inspection';
-import type { Services } from '@puni-monorepo/shared-service';
+import type {
+  Inspection,
+  InspectionReply,
+  InspectionStart,
+} from '@puni-monorepo/shared-inspection';
+import type { Service, Services } from '@puni-monorepo/shared-service';
 import type { Advanced, AdvanceInput } from './advance';
 import type { AnswerEntry } from './answer-entries';
+import type { InspectionNext } from './next';
+
+/** A new inspection, and what its first node is shown. */
+export interface InspectionStarted {
+  readonly inspection: Inspection;
+  readonly next: InspectionNext;
+}
 
 /** A parsed `inspection advance` request: the JSON text of an {@link AdvanceInput}. */
 export interface AdvanceRequest {
@@ -74,7 +85,24 @@ export interface InspectionLeaves {
 /** The commands of the inspection group, as the command line runs them. */
 export type InspectionCommands = Commands<InspectionLeaves>;
 
-/** What the inspection module exports: the services of its leaves, by command path. */
+/** What the service that starts an inspection takes and answers. Only workflows call it; it is no command. */
+export interface InspectionOperations {
+  readonly 'navigator inspection start': {
+    readonly input: InspectionStart;
+    readonly output: InspectionStarted;
+  };
+}
+
+/** The services of {@link InspectionOperations}, by path. */
+export type InspectionRunServices = {
+  readonly [Path in keyof InspectionOperations]: Service<
+    InspectionOperations[Path]['input'],
+    InspectionOperations[Path]['output']
+  >;
+};
+
+/** What the inspection module exports: the services of its leaves and of runs, by path. */
 export interface InspectionExports {
   readonly navigatorInspectionServices: Services<InspectionLeaves>;
+  readonly navigatorInspectionRunServices: InspectionRunServices;
 }

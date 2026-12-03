@@ -6,10 +6,15 @@ import {
   type ServiceResult,
 } from '@puni-monorepo/shared-service';
 import type { CandidateOperations } from '@puni-monorepo/burokrat-record';
+import type { InspectionOperations } from '@puni-monorepo/navigator-inspection';
+import type { PlanningRunOperations } from '@puni-monorepo/navigator-planning';
 import type { PuniLeaves } from './main';
 
 /** What each service of `puni` takes and answers, by path: the leaves, and those only workflows call. */
-type PuniOperations = PuniLeaves & CandidateOperations;
+type PuniOperations = PuniLeaves &
+  CandidateOperations &
+  InspectionOperations &
+  PlanningRunOperations;
 
 /** Every service of `puni`, by path. */
 export type PuniServices = {
@@ -41,8 +46,13 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
       inspection: {
         advance: bind('navigator inspection advance'),
         answer: bind('navigator inspection answer'),
+        start: bind('navigator inspection start'),
       },
       intent: { advance: bind('navigator intent advance') },
+      planning: {
+        pin: bind('navigator planning pin'),
+        look: bind('navigator planning look'),
+      },
       plan: { add: bind('navigator plan add') },
       research: { add: bind('navigator research add') },
     },
@@ -69,6 +79,7 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
       adr: { add: bind('burokrat adr add') },
       record: {
         list: bind('burokrat record list'),
+        current: bind('burokrat record current'),
         file: bind('burokrat record file'),
         check: bind('burokrat record check'),
         publish: bind('burokrat record publish'),

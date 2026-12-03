@@ -11,6 +11,7 @@ import { dashResourcesModule } from '@puni-monorepo/dash-resources';
 import { dashRunModule } from '@puni-monorepo/dash-run';
 import { navigatorInspectionModule } from '@puni-monorepo/navigator-inspection';
 import { navigatorIntentModule } from '@puni-monorepo/navigator-intent';
+import { navigatorPlanningModule } from '@puni-monorepo/navigator-planning';
 import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
 import {
@@ -34,12 +35,14 @@ import {
 } from '@puni-monorepo/shared-command';
 import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
+import { planningModule } from '@puni-monorepo/shared-planning';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import { type Env, envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';
 import {
   assessment,
   findings,
   initRepo,
+  inspect,
   plan,
   planStressTest,
 } from '@puni-monorepo/workflow-builtins';
@@ -55,6 +58,7 @@ import { workflowRunModule } from '@puni-monorepo/workflow-run';
 import { DiBag } from 'di-bag';
 import type { InspectionExports } from '@puni-monorepo/navigator-inspection';
 import type { IntentExports } from '@puni-monorepo/navigator-intent';
+import type { PlanningRunExports } from '@puni-monorepo/navigator-planning';
 import type { PlanExports } from '@puni-monorepo/navigator-plan';
 import type { ResearchExports } from '@puni-monorepo/navigator-research';
 import type { OpsExports } from '@puni-monorepo/dash-ops';
@@ -84,6 +88,7 @@ const acpAgents = ['claude', 'codex', 'gemini'];
 type PuniServiceTables = PlanExports &
   InspectionExports &
   IntentExports &
+  PlanningRunExports &
   ResearchExports &
   OpsExports &
   RunExports &
@@ -113,6 +118,7 @@ export const puniGraph = DiBag.createBuilder()
   .withInstalledModules([
     checkoutModule,
     recordsModule,
+    planningModule,
     nxModule,
     typescriptModule,
     serviceModule,
@@ -121,6 +127,7 @@ export const puniGraph = DiBag.createBuilder()
   .withInstalledModules([
     navigatorInspectionModule,
     navigatorIntentModule,
+    navigatorPlanningModule,
     navigatorPlanModule,
     navigatorResearchModule,
     dashOpsModule,
@@ -175,7 +182,9 @@ export const puniGraph = DiBag.createBuilder()
   .withServices({
     puniServices: ({
       navigatorInspectionServices,
+      navigatorInspectionRunServices,
       navigatorIntentServices,
+      navigatorPlanningServices,
       navigatorPlanServices,
       navigatorResearchServices,
       dashOpsServices,
@@ -193,7 +202,9 @@ export const puniGraph = DiBag.createBuilder()
       workflowRunServices,
     }: PuniServiceTables): PuniServices => ({
       ...navigatorInspectionServices,
+      ...navigatorInspectionRunServices,
       ...navigatorIntentServices,
+      ...navigatorPlanningServices,
       ...navigatorPlanServices,
       ...navigatorResearchServices,
       ...dashOpsServices,
@@ -280,6 +291,7 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
       catalogGraphWorkflow(graphEngine, initRepo, puni),
       catalogGraphWorkflow(graphEngine, findings, puni),
       catalogGraphWorkflow(graphEngine, assessment, puni),
+      catalogGraphWorkflow(graphEngine, inspect, puni),
       catalogGraphWorkflow(graphEngine, plan, puni),
       catalogGraphWorkflow(graphEngine, planStressTest, puni),
     ];

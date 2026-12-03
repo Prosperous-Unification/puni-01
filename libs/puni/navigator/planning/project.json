@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-navigator-planning",
+  "projectType": "library",
+  "tags": ["scope:navigator", "type:group"],
+  "metadata": {
+    "readWhen": "changing what a planning run is pinned to, or how the checkout it works in is compared with that",
+    "readFirst": "src/contract.ts"
+  },
+  "sourceRoot": "libs/puni/navigator/planning/src",
+  "targets": {
+    "test": {},
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

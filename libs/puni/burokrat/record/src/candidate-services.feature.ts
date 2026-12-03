@@ -25,12 +25,14 @@ import type {
   CandidateGit,
   CandidateRequest,
   CandidateServices,
+  CurrentRecordsInput,
   PublishOutcome,
   RecordRequirements,
   RecordsRepository,
 } from './contract';
 import { isDeadOutcome } from './listed-record';
 import { CandidateGitFailed } from './failures';
+import { listRecords } from './record-listing';
 import { readSupersessions } from './supersessions';
 
 /** What the candidate services need: the module's requirements, and git's work. */
@@ -38,6 +40,13 @@ type CandidateRequirements = RecordRequirements & { readonly candidateGit: Candi
 
 /** A run id that can name a directory. */
 const runIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+/** Refuses a run id that cannot name its private worktree. */
+function judgeRun(run: string): void {
+  if (!runIdPattern.test(run)) {
+    refuseCall(`the run id ${JSON.stringify(run)} cannot name a directory`);
+  }
+}
 
 /** What `work` answers; a failure it names is thrown as the call's. */
 function inCall<Answer>(work: () => Answer): Answer {
@@ -68,9 +77,7 @@ function judgeRequest({ document, body, predecessors }: CandidateRequest): Plann
   const held = readRecordData(kind, renderBody(body, document), recordDataSchemas);
   if (held.kind === 'none') return refuseCall('the body hides the data block that follows it');
   if (held.kind === 'invalid') return refuseCall(`the ${kind} ${held.problems.join('; ')}`);
-  if (!runIdPattern.test(document.run.id)) {
-    return refuseCall(`the run id ${JSON.stringify(document.run.id)} cannot name a directory`);
-  }
+  judgeRun(document.run.id);
   const { supersedes } = linksOf(document);
   if (supersedes !== undefined && sorted(supersedes) !== sorted(predecessors)) {
     return refuseCall(`the predecessors are not the records the ${kind} says it supersedes`);
@@ -88,6 +95,9 @@ function concerns({ path, about = [path] }: Finding, paths: readonly string[]): 
 /**
  * The {@link CandidateServices}, each safe to repeat. They work for the records repository of the
  * pair found from the call's workspace root, and refuse a run that started with another one.
+ *
+ * `current` lists the current records of a kind on the remote's branch, whatever the shared
+ * checkout holds.
  *
  * `file` makes a commit on the remote's tip, in a private worktree made anew each time. A run's
  * record that the remote already has is answered as it is there. A record that can no longer come
@@ -225,6 +235,19 @@ export function createCandidateServices({
   };
 
   return {
+    'burokrat record current': serviceOf(
+      'burokrat record current',
+      (root, { repository, run, kind }: CurrentRecordsInput) =>
+        inCall(() => {
+          locate(root, repository);
+          judgeRun(run);
+          const files = open(repository, run, candidateGit.fetchTip(repository));
+          const wanted = { kind, current: true };
+          const listed = listRecords(recordsCatalog, files, recordDataSchemas, wanted);
+          candidateGit.close(repository, run);
+          return listed;
+        }),
+    ),
     'burokrat record file': serviceOf('burokrat record file', (root, request: CandidateRequest) =>
       inCall(() => file(root, request)),
     ),

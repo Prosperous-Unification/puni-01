@@ -31,12 +31,15 @@ const exportedKeys = [
   'graphWorkflowEngine',
   'hostConfiguration',
   'latestRules',
+  'navigatorInspectionRunServices',
   'navigatorInspectionServices',
   'navigatorIntentServices',
   'navigatorPlanServices',
+  'navigatorPlanningServices',
   'navigatorResearchServices',
   'nxProjectSource',
   'performanceLog',
+  'planningSettings',
   'processRunner',
   'processStopper',
   'programSource',
@@ -86,7 +89,7 @@ async function runIn(host: PuniHost, cwd: string, args: readonly string[]) {
 }
 
 describe('the services of the leaves', () => {
-  test('every leaf has one, named by its command path, and so do candidates', async () => {
+  test('every leaf has one, named by its command path, and so does what only workflows call', async () => {
     const container = track(createPuniContainer());
     const call = container.createChildContainer(['serviceEnv'], {
       serviceEnv: (): Env => ({
@@ -99,7 +102,10 @@ describe('the services of the leaves', () => {
     try {
       const services = call.resolve('puniServices');
       const named = Object.entries(services).map(([path, { name }]) => [path, name]);
-      const uncommanded = ['file', 'check', 'publish'].map((name) => `burokrat record ${name}`);
+      const uncommanded = [
+        ...['current', 'file', 'check', 'publish'].map((name) => `burokrat record ${name}`),
+        ...['inspection start', 'planning look', 'planning pin'].map((name) => `navigator ${name}`),
+      ];
       expect(Object.keys(services).sort()).toEqual(
         [...Object.keys(puniCommands), ...uncommanded].sort(),
       );

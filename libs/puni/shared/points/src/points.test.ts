@@ -10,7 +10,6 @@ import {
   formatPoints,
   isUndone,
   type Judged,
-  hostPathIn,
   judgeCandidates,
   mergeCandidates,
   mergeReply,
@@ -25,6 +24,7 @@ import {
   settlePoints,
   verifyPoints,
   verifyReply,
+  hostPathIn,
 } from './index';
 
 const option = (id: string, over: Partial<PointCandidate['options'][number]> = {}) => ({
@@ -395,6 +395,8 @@ test.each([
 
 test('a run outside a home directory refuses only paths under its root', () => {
   expect(hostPathIn(['/tmp/run/a.ts'], '/tmp/run')).toBe('/tmp/run');
+  expect(hostPathIn(['See /tmp/run.'], '/tmp/run')).toBe('/tmp/run');
+  expect(hostPathIn(['/tmp/run.old'], '/tmp/run')).toBeUndefined();
   expect(hostPathIn(['/tmp/other/a.ts', '/home/ada/x'], '/tmp/run')).toBeUndefined();
 });
 

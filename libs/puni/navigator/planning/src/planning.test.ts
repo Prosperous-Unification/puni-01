@@ -1,0 +1,95 @@
+import { beforeEach, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import { planningModule } from '@puni-monorepo/shared-planning';
+import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
+import {
+  closeAfterEach,
+  fixtureRemotes,
+  nodeHostModule,
+  removeScratchDirectoriesAfterEach,
+  runGit,
+  testEnv,
+  writeRepositoryFile,
+} from '@puni-monorepo/shared-testing';
+import { DiBag } from 'di-bag';
+import { navigatorPlanningModule } from './module';
+
+const track = closeAfterEach();
+const scratch = removeScratchDirectoriesAfterEach();
+const commit = ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--no-gpg-sign'];
+let parent = '';
+let state = '';
+
+beforeEach(() => {
+  parent = scratch.createDirectory('puni-planning-');
+  state = join(parent, 'demo');
+  mkdirSync(join(parent, 'demo-records'));
+  for (const name of ['demo', 'demo-records']) {
+    const root = join(parent, name);
+    const remote = join(parent, `${name}.git`);
+    const registry = formatRegistry('system-state', fixtureRemotes, 6);
+    writeRepositoryFile(root, name === 'demo' ? 'puni.json' : 'AGENTS.md', registry);
+    runGit(root, ['init', '-q', '-b', 'trunk']);
+    runGit(root, ['add', '.']);
+    runGit(root, [...commit, '-m', 'first', '-n']);
+    runGit(parent, ['init', '-q', '--bare', '-b', 'trunk', remote]);
+    runGit(root, ['remote', 'add', 'origin', remote]);
+    runGit(root, ['push', '-q', 'origin', 'trunk']);
+  }
+});
+
+/** The services, called from `root`. */
+function open(root = state) {
+  const container = track(
+    DiBag.createBuilder()
+      .withInstalledModules([
+        nodeHostModule,
+        checkoutModule,
+        planningModule,
+        navigatorPlanningModule,
+      ])
+      .buildContainer(),
+  );
+  const services = container.resolve('navigatorPlanningServices');
+  const env = testEnv(root);
+  return {
+    pin: async (set?: string) =>
+      (await services['navigator planning pin'].run({ input: { workflow: 'inspect', set }, env }))
+        .output,
+    look: services['navigator planning look'],
+    env,
+  };
+}
+
+test('a run is pinned to its commit, its tree and both repositories, and found there again', async () => {
+  const { pin, look, env } = open();
+  const pinned = await pin();
+  expect(pinned.repositories).toEqual({
+    state: {
+      root: state,
+      remote: 'origin',
+      url: fixtureRemotes['system-state'],
+      branch: 'trunk',
+    },
+    records: {
+      root: join(parent, 'demo-records'),
+      remote: 'origin',
+      url: fixtureRemotes['system-records'],
+      branch: 'trunk',
+    },
+  });
+  const sources = [{ kind: 'file' as const, at: 'puni.json' }];
+  const { repositories } = pinned;
+  const { output } = await look.run({ input: { repositories, sources, branches: true }, env });
+  expect(output).toEqual({ head: pinned.commit, tree: pinned.tree, missing: [] });
+});
+
+test('pinning names what was asked wrongly apart from what is defective', async () => {
+  await rejects(open().pin('{"tea":1}'), CallRefused);
+  await rejects(open(parent).pin(), CallDefective);
+  runGit(state, ['remote', 'remove', 'origin']);
+  await rejects(open().pin(), CallDefective);
+});

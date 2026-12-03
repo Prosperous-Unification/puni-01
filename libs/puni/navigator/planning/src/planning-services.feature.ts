@@ -1,0 +1,139 @@
+import { type CheckoutFiles, explainDefect, type Repository } from '@puni-monorepo/shared-checkout';
+import {
+  inspectSettings,
+  SettingsRefused,
+  SettingsUnreadable,
+} from '@puni-monorepo/shared-planning';
+import { planningKindsEpoch } from '@puni-monorepo/shared-records';
+import { defectCall, refuseCall, serviceOf } from '@puni-monorepo/shared-service';
+import type {
+  CheckoutState,
+  LookInput,
+  PinInput,
+  PlanningRunRequirements,
+  PlanningRunServices,
+  RunRepositories,
+  RunRepository,
+} from './contract';
+import { CheckoutStateUnreadable } from './failures';
+
+/** The remote a run fetches from and pushes to. */
+const remote = 'origin';
+
+/** What `work` answers; a failure it names is thrown as the call's. */
+function inCall<Answer>(work: () => Answer): Answer {
+  try {
+    return work();
+  } catch (caught) {
+    if (caught instanceof SettingsRefused) return refuseCall(caught.message, caught);
+    if (caught instanceof CheckoutStateUnreadable || caught instanceof SettingsUnreadable) {
+      return defectCall(caught.message, caught);
+    }
+    const reason = explainDefect(caught);
+    if (reason === undefined) throw caught;
+    return defectCall(reason, caught);
+  }
+}
+
+/** Refuses a run that stands in another repository than the one it was pinned to. */
+function judgePlace(
+  name: string,
+  found: Partial<RunRepository>,
+  pinned: Readonly<Record<string, string>>,
+): void {
+  for (const [key, value] of Object.entries(found)) {
+    if (value !== pinned[key]) {
+      refuseCall(
+        `the ${key} of the ${name} repository here is ${value}, not ${pinned[key] ?? 'known'}, which the run started with`,
+      );
+    }
+  }
+}
+
+/** Whether `files` shows a file at `path`. */
+function holdsFile(files: CheckoutFiles, path: string): boolean {
+  return files.isShown(path) && files.describe(path) === 'file';
+}
+
+/**
+ * The {@link PlanningRunServices}. `pin` answers what a run that starts here is pinned to, and
+ * refuses a pair whose rules do not know the records it would file. `look` answers the checkout as
+ * it is, and refuses one of other repositories than the run was pinned to. Both fail as
+ * `CallDefective` where git, a remote or a file cannot be read.
+ */
+export function createPlanningServices({
+  checkoutRegistry,
+  checkoutFiles,
+  planningSettings,
+  checkoutState,
+}: PlanningRunRequirements & { readonly checkoutState: CheckoutState }): PlanningRunServices {
+  const locate = (root: string) => {
+    const state = checkoutRegistry.locate(root);
+    if (state.type !== 'system-state') {
+      refuseCall(`${state.root} is a ${state.type} repository; run from the system-state one`);
+    }
+    const records = checkoutRegistry.resolve(state, 'system-records');
+    const place = ({ registry }: Repository, type: 'system-state' | 'system-records', at: string) =>
+      ({ root: at, remote, url: registry.repos[type].remote.url }) as const;
+    return {
+      state,
+      records,
+      places: {
+        state: place(state, 'system-state', checkoutState.mainCheckout(state.root)),
+        records: place(records, 'system-records', records.root),
+      },
+    };
+  };
+  const withBranches = ({ state, records }: ReturnType<typeof locate>['places']) => {
+    const complete = (place: typeof state): RunRepository => ({
+      ...place,
+      branch: checkoutState.defaultBranch(place.root, place.remote),
+    });
+    return { state: complete(state), records: complete(records) } satisfies RunRepositories;
+  };
+  return {
+    'navigator planning pin': serviceOf('navigator planning pin', (cwd, given: PinInput) =>
+      inCall(() => {
+        const { state, places } = locate(cwd);
+        const { rules } = state.registry;
+        if (rules < planningKindsEpoch) {
+          refuseCall(
+            `puni.json pins rules epoch ${String(rules)}, and ${given.workflow} files records of epoch ${String(planningKindsEpoch)}; pin that epoch first`,
+          );
+        }
+        const { head, tree } = checkoutState.read(state.root);
+        const settings = planningSettings.resolve({
+          definition: inspectSettings,
+          root: state.root,
+          commit: head,
+          settings: given.settings,
+          set: given.set,
+        });
+        return { commit: head, tree, settings, repositories: withBranches(places) };
+      }),
+    ),
+    'navigator planning look': serviceOf(
+      'navigator planning look',
+      (cwd, { repositories, branches = false, sources = [] }: LookInput) =>
+        inCall(() => {
+          const { state, records, places } = locate(cwd);
+          const found = branches ? withBranches(places) : places;
+          judgePlace('system-state', found.state, { ...repositories.state });
+          judgePlace('system-records', found.records, { ...repositories.records });
+          const cited = (kind: 'file' | 'record', files: () => CheckoutFiles) => {
+            const paths = sources.filter((source) => source.kind === kind).map(({ at }) => at);
+            if (paths.length === 0) return [];
+            const opened = files();
+            return paths.filter((path) => !holdsFile(opened, path));
+          };
+          return {
+            ...checkoutState.read(state.root),
+            missing: [
+              ...cited('file', () => checkoutFiles.open(state.root, 'system-state')),
+              ...cited('record', () => checkoutFiles.open(records.root, 'system-records')),
+            ],
+          };
+        }),
+    ),
+  };
+}

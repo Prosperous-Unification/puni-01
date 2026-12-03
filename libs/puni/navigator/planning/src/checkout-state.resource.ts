@@ -1,0 +1,52 @@
+import { describeCause } from '@puni-monorepo/shared-failures';
+import type { Git, ProcessRunner, WorkingTreeDigest } from '@puni-monorepo/shared-ports';
+import type { CheckoutState } from './contract';
+import { CheckoutStateUnreadable } from './failures';
+
+/** What {@link createCheckoutState} needs from its host. */
+export interface CheckoutStateRequirements {
+  readonly git: Git;
+  readonly processRunner: ProcessRunner;
+  readonly workingTreeDigest: WorkingTreeDigest;
+}
+
+function fail(doing: string, reason: string, cause?: unknown): never {
+  throw new CheckoutStateUnreadable({ details: { doing, reason }, cause });
+}
+
+/** The {@link CheckoutState} over the host's git. */
+export function createCheckoutState({
+  git,
+  processRunner,
+  workingTreeDigest,
+}: CheckoutStateRequirements): CheckoutState {
+  const headOf = (root: string): string => {
+    const doing = `read HEAD in ${root}`;
+    const ran = processRunner.run(['git', 'rev-parse', '--verify', 'HEAD'], { cwd: root });
+    if (ran.kind === 'unstarted') return fail(doing, ran.reason);
+    const head = ran.stdout.trim();
+    return ran.exitCode === 0 && /^[0-9a-f]{40,64}$/u.test(head)
+      ? head
+      : fail(doing, ran.stderr.trim() || 'expected the full hash of a commit');
+  };
+  return {
+    read(root) {
+      const head = headOf(root);
+      try {
+        return { head, tree: workingTreeDigest.read(root, head) };
+      } catch (cause) {
+        return fail(`fingerprint the working tree in ${root}`, describeCause(cause), cause);
+      }
+    },
+    mainCheckout(root) {
+      const listed = git.listWorktrees(root);
+      if ('failure' in listed) return fail(`list the worktrees of ${root}`, listed.failure);
+      return listed.worktrees[0]?.path ?? fail(`list the worktrees of ${root}`, 'there are none');
+    },
+    defaultBranch(root, remote) {
+      const tip = git.fetchDefaultBranch(root, remote);
+      const doing = `fetch the default branch of ${remote} in ${root}`;
+      return 'failure' in tip ? fail(doing, tip.failure) : tip.branch;
+    },
+  };
+}

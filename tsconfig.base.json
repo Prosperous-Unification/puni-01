@@ -63,6 +63,7 @@
       "@puni-monorepo/dash-pool": ["./libs/puni/dash/pool/src/index.ts"],
       "@puni-monorepo/navigator-inspection": ["./libs/puni/navigator/inspection/src/index.ts"],
       "@puni-monorepo/navigator-intent": ["./libs/puni/navigator/intent/src/index.ts"],
+      "@puni-monorepo/navigator-planning": ["./libs/puni/navigator/planning/src/index.ts"],
       "@puni-monorepo/navigator-plan": ["./libs/puni/navigator/plan/src/index.ts"],
       "@puni-monorepo/navigator-research": ["./libs/puni/navigator/research/src/index.ts"],
       "@puni-monorepo/navigator-progress": ["./libs/puni/navigator/progress/src/index.ts"]

@@ -178,6 +178,10 @@ describe('what a reply must change', () => {
     run.round({ Q1: [9, 1, 0] });
     const record = { title: 'T', topics: 'Two Words', summary: 'S' };
     expect(run.refuse(conclude({ record })).join()).toContain("the record's topics");
+    const unnamed = { title: '茶', topics: 'tea', summary: 'S' };
+    expect(run.refuse(conclude({ record: unnamed }))).toEqual([
+      "the record's title has no ASCII letter or digit",
+    ]);
   });
 
   test('not a reply at all: what is no reply’s fault is a fault', () => {
