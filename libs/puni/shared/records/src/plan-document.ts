@@ -89,10 +89,12 @@ const point = type({
     'text?': 'string | undefined',
     effect: "'change' | 'none'",
     'undo?': 'true | undefined',
+    'replaces?': texts.or('undefined'),
     reason: text,
     by: "'owner' | 'rule'",
   }).or('undefined'),
   'reopened?': 'string | undefined',
+  'inDraft?': texts.or('undefined'),
   'verification?': type({ '+': 'reject', holds: 'boolean', evidence: text, draft: text }).or(
     'undefined',
   ),
