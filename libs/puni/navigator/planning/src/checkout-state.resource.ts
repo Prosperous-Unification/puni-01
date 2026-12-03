@@ -75,21 +75,18 @@ export function createCheckoutState({
       if (ran.exitCode !== 0) return fail(doing, ran.stderr.trim() || 'it has no URL');
       return ran.stdout.split('\0').filter((url) => url !== '');
     },
-    isOnDefaultBranch(root, remote, commit) {
-      const tip = git.fetchDefaultBranch(root, remote);
-      const doing = `fetch the default branch of ${remote} in ${root}`;
-      if ('failure' in tip) return fail(doing, tip.failure);
-      const argv = ['git', 'merge-base', '--is-ancestor', commit, tip.commit];
+    blobAt(root, commit, path) {
+      const doing = `find ${path} in ${commit}`;
+      const argv = ['git', 'ls-tree', '-z', '--full-tree', commit, '--', path];
       const ran = processRunner.run(argv, { cwd: root });
-      const asking = `find ${commit} in ${tip.branch} of ${remote}`;
-      if (ran.kind === 'unstarted') return fail(asking, ran.reason);
-      if (ran.exitCode !== 0 && ran.exitCode !== 1) return fail(asking, ran.stderr.trim());
-      return ran.exitCode === 0;
+      if (ran.kind === 'unstarted') return fail(doing, ran.reason);
+      if (ran.exitCode !== 0) return fail(doing, ran.stderr.trim());
+      return /^100\d{3} blob ([0-9a-f]+)\t/u.exec(ran.stdout)?.[1];
     },
-    defaultBranch(root, remote) {
+    defaultTip(root, remote) {
       const tip = git.fetchDefaultBranch(root, remote);
       const doing = `fetch the default branch of ${remote} in ${root}`;
-      return 'failure' in tip ? fail(doing, tip.failure) : tip.branch;
+      return 'failure' in tip ? fail(doing, tip.failure) : tip;
     },
   };
 }

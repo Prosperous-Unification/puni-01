@@ -99,7 +99,7 @@ describe('intent, handed out', () => {
     const held = host.recorded(published.path);
     expect(held).toMatchObject({
       outcome: 'accepted',
-      revision: 2,
+      revision: 3,
       derivedFrom: { path: inspected },
       replaces: [{ path: planA }],
       acceptance: { kind: 'owner' },
@@ -166,7 +166,9 @@ describe('intent, handed out', () => {
     const refused = JSON.stringify(await host.submit('review', reviewing(shown, 'accept')));
     expect(refused).toContain('what the run would file cannot be kept: it names');
     const given = reviewing(shown, 'abandon', 'Too late.');
-    const { path } = publishedOf(await host.submit('review', given));
+    const done = await host.submit('review', given);
+    const { path } = publishedOf(done);
+    expect(JSON.stringify(done.outputs)).not.toContain(host.worktree);
     expect(host.held(path)).toContain('## Problem\n\n- withheld\n');
     expect(host.held(path)).not.toContain(host.worktree);
   });

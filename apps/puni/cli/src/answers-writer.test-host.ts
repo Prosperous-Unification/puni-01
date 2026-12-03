@@ -16,7 +16,7 @@ const say = async (state: string, id: string) => {
   const entry = { id, ticket: 1, kind: 'answer', question: 'Q1', version: 1, other: 'x' } as const;
   const said =
     kind === 'taken'
-      ? close({ input: { state, ticket: 1, roots: [] }, env })
+      ? close({ input: { state, ticket: 1, roots: [], reply: { answers: [], defer: [] } }, env })
       : answer({ input: { state, entry }, env });
   await said.then(
     () => kept.push(id),

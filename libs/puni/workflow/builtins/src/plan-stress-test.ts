@@ -23,8 +23,9 @@ import {
 /** One SDK call as a workflow sees it: its bag in, its output out. */
 type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
 
-/** The part of the `puni.*` SDK `plan-stress-test` calls, and the registry its repositories are found by. */
+/** The part of the `puni.*` SDK `plan-stress-test` calls, the registry its repositories are found by, and what is on the disk. */
 export interface PlanStressTestSdk {
+  readonly fileSystem: { exists(path: string): boolean };
   readonly checkoutRegistry: RepositoryRegistryResource;
   readonly navigator: {
     readonly research: {
@@ -68,45 +69,58 @@ const revision = 1;
 
 const recordInputs = ['title', 'topics', 'summary'] as const;
 
+/** A directory of one of a run's repositories, and how a record names that repository. */
+interface RepositoryPlace {
+  readonly name: 'code' | 'records';
+  readonly root: string;
+}
+
 /**
  * The directories of the repositories a run in `env` works for: the code checkout it works in, the
  * records repository, and the code checkout beside that, which a run's own worktree is made from.
  */
-function repositoryRoots(
+function repositoryPlaces(
   registry: RepositoryRegistryResource,
   { workspace }: Env,
-): readonly string[] {
+): readonly RepositoryPlace[] {
   const found = registry.locate(workspace.root);
   const state = registry.resolve(found, 'system-state');
   const records = registry.resolve(found, 'system-records');
   const name = nameRepository(found.registry.repos['system-state']);
-  return [state.root, records.root, join(dirname(records.root), name)];
+  return [
+    { name: 'code', root: state.root },
+    { name: 'records', root: records.root },
+    { name: 'code', root: join(dirname(records.root), name) },
+  ];
 }
 
 /**
- * `subject` as a record may hold it, a path in one of the repositories at `roots` as its path
- * there; or why it may not be held: it names a path of this host that is in none of them. A path
- * starts with `/`, `./`, `../` or `~/`, the relative ones read from the first of `roots`; one that
- * starts with `/` and has a space is a path when it has another `/` or ends as a file name does.
+ * `subject` as a record may hold it, a path in one of the repositories at `places` as that
+ * repository's name and its path there; or why it may not be held: it names a path of this host that
+ * is in none of them. One line that starts with `/`, `./` or `../`, the last two read from the first
+ * of `places`, is a path where it or its directory, but for `/`, `exists`: "/login is slow" is none.
+ * One that starts with `~/` is always a path.
  */
 export function recordedSubject(
   subject: string,
-  roots: readonly string[],
+  places: readonly RepositoryPlace[],
+  exists: (path: string) => boolean,
 ): { readonly text: string } | { readonly problem: string } {
   const problem =
     'the input subject names a path of this host that is in neither the code repository nor the records repository; give its text, or a path in one of them';
   const text = subject.trim();
   if (text.startsWith('~/')) return { problem };
-  if (/^\.{0,2}\/[^\n]*$/u.test(text)) {
-    const path = resolve(roots[0] ?? '/', text);
-    const inside = roots
-      .map((root) => relative(root, path))
-      .find((way) => way !== '..' && !way.startsWith('../') && !isAbsolute(way));
-    if (inside !== undefined) return { text: inside === '' ? '.' : inside };
-    // One with a space may be words that only begin like a path, as "/login is slow" does.
-    if (!/\s/u.test(text) || /^\/.*(?:\/|\.\w+$)/u.test(text)) return { problem };
+  const path = resolve(places[0]?.root ?? '/', text);
+  const isThere = () => exists(path) || (dirname(path) !== '/' && exists(dirname(path)));
+  if (/^\.{0,2}\/[^\n]*$/u.test(text) && isThere()) {
+    for (const { name, root } of places) {
+      const way = relative(root, path);
+      if (way === '..' || way.startsWith('../') || isAbsolute(way)) continue;
+      return { text: `${name}: ${way === '' ? '.' : way}` };
+    }
+    return { problem };
   }
-  return roots.some((root) => hostPathIn([subject], root) !== undefined)
+  return places.some(({ root }) => hostPathIn([subject], root) !== undefined)
     ? { problem }
     : { text: subject };
 }
@@ -144,8 +158,10 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
   },
   build: (puni) => {
     const subjectText = (inputs: Readonly<Record<string, string>>, env: Env): string => {
-      const roots = repositoryRoots(puni.checkoutRegistry, env);
-      const recorded = recordedSubject(inputs['subject'] ?? '', roots);
+      const places = repositoryPlaces(puni.checkoutRegistry, env);
+      const recorded = recordedSubject(inputs['subject'] ?? '', places, (path) =>
+        puni.fileSystem.exists(path),
+      );
       if ('problem' in recorded) throw new Error(recorded.problem);
       return recorded.text;
     };

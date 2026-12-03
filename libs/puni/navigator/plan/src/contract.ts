@@ -42,10 +42,11 @@ export interface ExportRequest extends ExportOf, ExportTarget {
 /** A `plan export` call's input; a figure of the project left out is that of `projectDefaults`. */
 export interface ExportInput extends ExportOf, Partial<ExportTarget> {}
 
-/** The plans of a records repository. */
+/** The plans of a records repository, as its remote has them. */
 export interface FiledPlans {
   /**
-   * The accepted plan at `path` of the records repository found from `root`, and when it was read. A
+   * The accepted plan at `path` of the remote of the records repository found from `root`, and when
+   * it was read. A
    * path that is no plan, or a plan with no data or not accepted, is thrown as `CallRefused`; a
    * record that is not what a run files, as `CallDefective`.
    */

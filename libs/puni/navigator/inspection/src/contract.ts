@@ -105,16 +105,25 @@ export interface AnswersInput {
   readonly roots: readonly string[];
 }
 
-/** What closes an answers file: the ticket whose finish the run takes, and that finish. */
-export interface CloseInput extends AnswersInput {
-  readonly ticket: number;
-  readonly finish?: InspectionReply['interview']['finish'];
+/** What an answers file is marked with before the run asks: the newest ticket it shows, where it shows one. */
+export interface PinInput extends AnswersInput {
+  readonly ticket?: number | undefined;
 }
 
-/** Everything a run's owner said in time, as one reply, and the last ticket whose finish was taken, 0 for none. */
+/** What closes an answers file: the ticket whose finish the run takes, and the reply that came with it. */
+export interface CloseInput extends AnswersInput {
+  readonly ticket: number;
+  readonly reply: InspectionReply['interview'];
+}
+
+/**
+ * Everything a run's owner said in time, as one reply without a finish that was taken; and the last
+ * ticket whose finish was taken, 0 for none, with that finish where it may be kept.
+ */
 export interface AnswersKept {
   readonly reply: InspectionReply['interview'];
   readonly finished: number;
+  readonly finish?: InspectionReply['interview']['finish'];
 }
 
 /** What the services of a run take and answer. Only workflows call them; none is a command. */
@@ -128,7 +137,7 @@ export interface InspectionOperations {
     readonly output: AnswersKept;
   };
   readonly 'navigator inspection pin': {
-    readonly input: AnswersInput;
+    readonly input: PinInput;
     readonly output: { readonly added: boolean };
   };
   readonly 'navigator inspection start': {

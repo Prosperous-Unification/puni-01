@@ -8,9 +8,8 @@ puni-doc-type: product
 
 Inspecting runs as the `inspect` workflow; activate the installed `puni-workflow` skill to drive it.
 
-Start it with `goal`, in the user's words, with every artifact they name. Add `settings=quick` for one
-round of at most three questions, or the path of a committed settings
-file; `set` for a JSON object of settings, such as `{"reconcile":true}` to decide which plans belong
+Start it with `goal`, in the user's words, with every artifact they name, each record by its path. Add
+`settings=quick` for one round of at most three questions, or a committed settings file; `set` for a JSON object of settings, such as `{"reconcile":true}` to decide which plans belong
 together; and `supersedes` to replace filed inspections.
 
 Show an `interview` ticket in its order: direction and notices, then the `suggested` and `audited`

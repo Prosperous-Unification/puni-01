@@ -96,7 +96,7 @@ type Shape = typeof IntentState.State;
 type Update = Partial<Shape>;
 
 /** Raised when a route, a judge or `navigator intent advance` changes what a run in flight would do. */
-const revision = 2;
+const revision = 3;
 
 /** How an intent is drafted, reviewed and filed. */
 function draftingOf(puni: IntentSdk): Drafting<Intent, IntentTarget> {

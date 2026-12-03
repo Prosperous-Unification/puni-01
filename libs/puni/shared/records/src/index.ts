@@ -11,6 +11,7 @@ export type {
   RecordFilingOutcome,
   RecordsCatalog,
   RecordsCheck,
+  RemoteRecords,
   RecordsExports,
   RecordShape,
   ReviewTemplateReference,
@@ -49,7 +50,8 @@ export {
   type PlanDocument,
   type PlanDraft,
 } from './plan-document';
-export { maskPlanNumbers, planNumbersOf, withoutPlanNumbers } from './plan-numbers';
+export { namedTexts, oneLine, planLines, threeDays, tracedIds } from './plan-lines';
+export { maskPlanNumbers, withoutPlanNumbers } from './plan-numbers';
 export { recordsModule } from './module';
 export {
   readRecordData,

@@ -1,4 +1,4 @@
-import type { StoredAcceptance, StoredReview } from '@puni-monorepo/shared-records';
+import type { StoredAcceptance, StoredReview, StoredStamp } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
 import { readFiledSettings, waive } from './drafted-settings';
 
@@ -8,17 +8,19 @@ const withAcceptance = type({ acceptance: "'owner' | 'waived'" });
 interface KeptAcceptance {
   readonly acceptance: StoredAcceptance;
   readonly reviews: readonly StoredReview[];
+  readonly rounds: readonly StoredStamp[];
   readonly settings: unknown;
 }
 
 /**
  * Why the acceptance a document keeps is not one of what it holds, whose digest is `digest`; nothing
- * when it is. An owner's names that digest and repeats the last review, which accepts it. A waiver
- * names the settings file that the document keeps its settings from, and that waives acceptance.
+ * when it is. An owner's names that digest and repeats the last review, which accepts it, and whose
+ * reply the last stamp says was handed out and made by them. A waiver names the settings file
+ * that the document keeps its settings from, and that waives acceptance.
  */
 export function judgeAcceptance(
   workflow: string,
-  { acceptance, reviews, settings }: KeptAcceptance,
+  { acceptance, reviews, rounds, settings }: KeptAcceptance,
   digest: string,
 ): string | undefined {
   if (acceptance.kind === 'owner') {
@@ -31,7 +33,14 @@ export function judgeAcceptance(
       last.digest === digest &&
       last.by.kind === acceptance.by.kind &&
       last.by.id === acceptance.by.id;
-    return isSame ? undefined : 'its last review is not the acceptance it names';
+    if (!isSame) return 'its last review is not the acceptance it names';
+    const made = rounds.at(-1);
+    const isStamped =
+      made?.node === 'review' &&
+      made.made.kind === 'handedOut' &&
+      made.actor.kind === acceptance.by.kind &&
+      made.actor.id === acceptance.by.id;
+    return isStamped ? undefined : 'its last stamp is of no review handed out to its owner';
   }
   const read = readFiledSettings(workflow, withAcceptance, settings);
   if ('problem' in read) return `its settings: ${read.problem}`;

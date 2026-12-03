@@ -20,8 +20,8 @@ const track = closeAfterEach();
 const root = '/w/demo';
 const file = `${root}/run.json.answers.jsonl`;
 
-/** The mark of a run that asks its owner, as the first line of its file. */
-const pinned = `${JSON.stringify({ kind: 'pinned', roots: [root] })}\n`;
+/** The mark of a run that shows its second ticket, as the first line of its file. */
+const pinned = `${JSON.stringify({ kind: 'pinned', roots: [root], ticket: 2 })}\n`;
 
 /** A run at its interview, over what `tree` holds. */
 function open(tree: MemoryTree = { [root]: { directory: true } }, text = pinned) {
@@ -71,15 +71,23 @@ function openTree(tree: MemoryTree) {
   const env = testEnv(root);
   const state = 'run.json';
   const proceed = { ticket: 1, verdict: 'proceed', reason: 'Enough.' } as const;
-  const close = () =>
-    runServices['navigator inspection close'].run({
-      input: { state, roots: [root], ticket: 1, finish: proceed },
-      env,
-    });
+  const nothing = { answers: [], defer: [] };
+  const close = (over: object = {}, roots = [root], ticket = 1) => {
+    const reply = { ...nothing, finish: { ...proceed, ticket }, ...over };
+    const input = { state, roots, ticket, reply };
+    return runServices['navigator inspection close'].run({ input, env });
+  };
+  const answers = (...roots: readonly string[]) =>
+    runServices['navigator inspection answers'].run({ input: { state, roots }, env });
   const pin = (...roots: readonly string[]) =>
     runServices['navigator inspection pin'].run({ input: { state, roots }, env });
+  const show = (ticket: number) =>
+    runServices['navigator inspection pin'].run({ input: { state, roots: [root], ticket }, env });
   const exists = (path: string) => host.services.fileSystem().exists(path);
-  return { services, answer, finish, advance, lines, close, pin, proceed, exists };
+  return {
+    ...{ services, answer, answers, finish, advance, lines, close, pin, show, proceed, exists },
+    fileSystem: host.services.fileSystem(),
+  };
 }
 
 describe('navigator inspection answer', () => {
@@ -113,7 +121,7 @@ describe('navigator inspection answer', () => {
 
   test('no entry closes the file: a finish is only what its sender says', async () => {
     const { answer, finish, lines } = open();
-    await finish('far', { ticket: 99 });
+    await finish('next', { ticket: 2 });
     await finish('done');
     expect((await answer('late')).code).toBe(0);
     expect((await finish('twice', { finish: 'abandon' })).stdout).toContain('"abandon"');
@@ -131,7 +139,7 @@ describe('navigator inspection answer', () => {
     expect(lines()).toBe(2);
     const next = await answer('next', { ticket: 2 });
     expect(next.code).toBe(0);
-    expect(next.stdout).toContain('"finish"');
+    expect(next.stdout).not.toContain('"finish"');
     expect(lines()).toBe(3);
   });
 
@@ -139,7 +147,7 @@ describe('navigator inspection answer', () => {
     const { answer, close, lines, proceed } = open();
     for (const id of ['taken-1', 'finish-1']) await answer(id);
     const { output } = await close();
-    expect(output).toMatchObject({ finished: 1, reply: { finish: proceed } });
+    expect(output).toMatchObject({ finished: 1, finish: proceed });
     expect((await answer('late')).stderr).toContain('the interview was finished at ticket 1');
     expect((await close()).output).toEqual(output);
     expect(lines()).toBe(3);
@@ -148,7 +156,74 @@ describe('navigator inspection answer', () => {
   test('the mark that closes it keeps the finish the file holds of that ticket', async () => {
     const { finish, close } = open();
     await finish('end', { finish: 'abandon' });
-    expect((await close()).output.reply.finish?.verdict).toBe('abandon');
+    expect((await close()).output.finish?.verdict).toBe('abandon');
+  });
+
+  const batch = {
+    answers: [{ id: 'one', ticket: 1, question: 'Q1', version: 2, choice: 'Q1.a' }],
+    defer: [{ id: 'two', ticket: 1, question: 'Q2', version: 2 }],
+    order: ['two', 'one'],
+  };
+
+  test('the mark that closes it keeps all of the reply the file does not hold, once', async () => {
+    const { answer, answers, close, lines, proceed } = open();
+    await answer('three', { question: 'Q3' });
+    const three = { id: 'three', ticket: 1, question: 'Q3', version: 2, choice: 'Q1.a' };
+    const { output } = await close({ ...batch, answers: [three, ...batch.answers] });
+    const order = ['two', 'one', 'three'];
+    const kept = { ...batch, answers: [...batch.answers, three], order };
+    expect(output).toEqual({ reply: kept, finished: 1, finish: proceed });
+    expect((await answers(root)).output).toEqual(output);
+    expect((await close({ ...batch, answers: [three, ...batch.answers] })).output).toEqual(output);
+    expect(lines()).toBe(2);
+    expect((await answer('late', { ticket: 2 })).stdout).toContain('"two"');
+  });
+
+  test('what the mark holds and may no longer be is withheld, its finish too', async () => {
+    const { answers, close } = open();
+    const said = { ...batch.answers[0], choice: undefined, other: 'See /w/later/a.md.' };
+    const finish = { ticket: 1, verdict: 'proceed', reason: 'As /w/later says.' };
+    await close({ ...batch, answers: [JSON.parse(JSON.stringify(said))], finish });
+    const gone = { line: 2, ticket: 1, code: 'host-path' };
+    expect((await answers(root, '/w/later')).output).toEqual({
+      reply: { answers: [], defer: batch.defer, withheld: [gone, gone] },
+      finished: 1,
+      finish: undefined,
+    } as never);
+    const { output } = await close({}, [root, '/w/later']);
+    expect(output.finish?.reason).toBe('Enough.');
+  });
+
+  test('what comes with a finish once the file is closed is kept too', async () => {
+    const { answers, close } = open();
+    await close();
+    await close(batch);
+    expect((await answers(root)).output.reply).toEqual(batch);
+  });
+
+  test('keeps nothing of a ticket the run has not shown, until it shows it', async () => {
+    const { answer, finish, show, lines } = open();
+    for (const run of [await answer('x', { ticket: 3 }), await finish('y', { ticket: 3 })]) {
+      expect([run.code, run.stdout]).toEqual([2, '']);
+      expect(run.stderr).toContain('the run has not shown ticket 3, so nothing was kept');
+    }
+    expect((await show(2)).output).toEqual({ added: false });
+    expect((await show(3)).output).toEqual({ added: true });
+    expect((await answer('x', { ticket: 3 })).code).toBe(0);
+    expect(lines()).toBe(2);
+  });
+
+  test('a file deleted while an answer waited for it is not made again', async () => {
+    const { answer, fileSystem, exists } = open();
+    const withLock = fileSystem.withLock.bind(fileSystem);
+    fileSystem.withLock = (path, work) => {
+      fileSystem.remove(file);
+      return withLock(path, work);
+    };
+    const run = await answer('one');
+    expect([run.code, run.stdout]).toEqual([2, '']);
+    expect(run.stderr).toContain('run.json is no run');
+    expect(exists(file)).toBe(false);
   });
 
   test('takes nothing that names a path the run pinned, from wherever it is said', async () => {
@@ -176,13 +251,11 @@ describe('navigator inspection answer', () => {
       added: false,
       reply: { answers: [], defer: [], withheld },
     });
-    expect((await close()).output.reply).toEqual({
-      ...{ answers: [], defer: [], withheld },
-      finish: proceed,
-    } as never);
+    const reply = { answers: [], defer: [], withheld };
+    expect((await close()).output).toEqual({ reply, finished: 1, finish: proceed } as never);
   });
 
-  test('the reply holds the last finish, and only deferrals not answered since', async () => {
+  test('the reply holds the last finish, and every deferral in its place among the answers', async () => {
     const { answer, finish } = open();
     const defer = { choice: undefined, defer: true };
     await answer('a', defer);
@@ -192,7 +265,11 @@ describe('navigator inspection answer', () => {
     const last = await finish('e', { ticket: 2, finish: 'reject' });
     expect((JSON.parse(last.stdout) as { reply: unknown }).reply).toEqual({
       answers: [{ id: 'c', ticket: 1, question: 'Q1', version: 2, other: 'Mine.' }],
-      defer: [{ id: 'b', ticket: 1, question: 'Q2', version: 2 }],
+      defer: [
+        { id: 'a', ticket: 1, question: 'Q1', version: 2 },
+        { id: 'b', ticket: 1, question: 'Q2', version: 2 },
+      ],
+      order: ['a', 'b', 'c'],
       finish: { ticket: 2, verdict: 'reject', reason: 'Enough.' },
     });
   });

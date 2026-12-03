@@ -108,6 +108,20 @@ export interface RecordsCheck {
   judge(cwd: string, root: string): readonly Finding[];
 }
 
+/**
+ * The records of a records repository as its remote has them, which a checkout may be behind. The
+ * Burokrat record library supplies it, so the groups that need it import none of that library.
+ */
+export interface RemoteRecords {
+  /**
+   * What `work` answers of the files that the default branch of the remote `origin` of the checkout
+   * at `root` holds now, fetched. The files are gone afterwards.
+   *
+   * @throws CallDefective when git or the remote fails.
+   */
+  read<Answer>(root: string, work: (files: CheckoutFiles) => Answer): Answer;
+}
+
 /** A parsed `<group> add` request filing one record: its title, topics, summary and body file. */
 export interface RecordAddRequest<Kind extends string> {
   readonly kind: Kind;

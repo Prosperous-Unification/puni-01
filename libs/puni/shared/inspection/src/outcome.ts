@@ -1,4 +1,4 @@
-import type { OutcomeSettings } from '@puni-monorepo/shared-planning';
+import { nobodyIsAsked, type OutcomeSettings } from '@puni-monorepo/shared-planning';
 import type { InspectionDocument } from '@puni-monorepo/shared-records';
 import { confidenceOf, isBlocker } from './measures';
 import { standingAnswer, unassessedAnswers } from './questions';
@@ -21,17 +21,25 @@ function isGrouped({ questions, answers }: InspectionDocument): boolean {
 
 /** What keeps a `document` nobody rejected from being conclusive. */
 function doubtsOf(document: InspectionDocument, settings: OutcomeSettings): readonly string[] {
-  const { questions, leftRounds } = document;
+  const { questions, leftRounds, decision, tickets } = document;
   const confidence = confidenceOf(questions);
   const blockers = questions
     .filter((question) => isBlocker(question, settings))
     .map(({ id }) => id);
   const waiting = unassessedAnswers(document).length;
   const doubts: readonly (readonly [boolean, string])[] = [
-    [document.decision === undefined, 'nobody decided to proceed'],
+    [decision === undefined, 'nobody decided to proceed'],
     [
-      questions.length === 0 && document.decision?.by === 'agent',
+      questions.length === 0 && decision?.by === 'agent',
       'no question was asked, and nobody was there to say so',
+    ],
+    [
+      decision?.by === 'agent' && !nobodyIsAsked(settings),
+      'an agent decided, and its settings ask the owner',
+    ],
+    [
+      decision?.by === 'owner' && !tickets.some(({ number }) => number === decision.ticket),
+      'its owner decided at no ticket it has',
     ],
     [
       confidence < settings.threshold,

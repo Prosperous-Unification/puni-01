@@ -115,11 +115,14 @@ describe('the check of a records worktree', () => {
 
     test('passes them in its data and its text', () => {
       const whole = [...above, work(number), work('020', { dependsOn: [number] })];
-      expect(rules(`- ${number} (pr): It is. Needs: ${number}.`, whole)).toEqual([]);
+      const listed = `- ${number} (pr): It is\n- 020 (pr): It is Needs: ${number}.`;
+      expect(rules(listed, whole)).toEqual([]);
     });
 
     test.each<[string, string, readonly object[]]>([
       ['an address in its text', `At ${address}.`, [...above, work(number)]],
+      ['its own number in a sentence', `At ${number}.`, [...above, work(number)]],
+      ['its own number after a line', `- ${number} (pr): Was`, [...above, work(number)]],
       ['an address in its data', 'A.', [...above, work(number, { notes: address })]],
       ['its own number in a text of its data', 'A.', [...above, work(number, { notes: number })]],
       ['a number without its parents', 'A.', [work(address)]],

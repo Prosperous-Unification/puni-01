@@ -89,6 +89,8 @@ export const interviewReply = type({
     question: text,
     version: 'number.integer',
   }).array(),
+  /** The ids of answers and deferrals in the order they were said; those it does not name come after. */
+  'order?': texts,
   'finish?': type({
     '+': 'reject',
     ticket: 'number.integer',

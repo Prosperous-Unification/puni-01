@@ -9,6 +9,7 @@ export { SettingsRefused, SettingsUnreadable } from './failures';
 export {
   type InspectSettings,
   inspectSettings,
+  nobodyIsAsked,
   type OutcomeSettings,
   outcomeSettings,
 } from './inspect-settings';

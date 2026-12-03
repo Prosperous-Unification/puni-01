@@ -27,15 +27,15 @@ export type IntentNode = keyof typeof intentTargets;
 /** Where a reply can lead. */
 export type IntentTarget = IntentNode | 'file';
 
-const work = type({ '+': 'reject', next: "'draft' | 'review' | 'file'", 'group?': 'string > 0' });
+const work = type({ '+': 'reject', next: "'draft' | 'review' | 'file'" });
 
 /**
- * An intent while it runs: at every step the whole document its record would hold, the node the next
- * reply comes from, and the id of the group of plans it replaces, where its inspection groups them. Until it is settled its outcome is `abandoned`: that is how it would end now.
+ * An intent while it runs: at every step the whole document its record would hold, and the node the
+ * next reply comes from. Until it is settled its outcome is `abandoned`: that is how it would end now.
  */
 export interface Intent {
   readonly document: IntentDocument;
-  readonly work: { readonly next: IntentTarget; readonly group?: string };
+  readonly work: { readonly next: IntentTarget };
 }
 
 /** The ending of a run that is not settled, over the draft it has so far. */
@@ -73,6 +73,7 @@ export function startIntent({
     run: { ...run, endedAt: run.startedAt },
     derivedFrom: ref,
     replaces,
+    ...(group === undefined ? {} : { group }),
     goal: inspection.goal,
     direction: inspection.direction,
     basis: basisOf(inspection),
@@ -81,7 +82,7 @@ export function startIntent({
     reviews: [],
     ...unsettled(),
   };
-  return { document, work: { next: 'draft', ...(group === undefined ? {} : { group }) } };
+  return { document, work: { next: 'draft' } };
 }
 
 /** The intent `value` is, with its settings, or why it is none. */

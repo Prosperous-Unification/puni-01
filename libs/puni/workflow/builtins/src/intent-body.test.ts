@@ -65,8 +65,8 @@ const accepted = { ...common, outcome: 'accepted', intent: draft } as const;
 
 /** The intent that holds `document`, on the group G2 unless it groups no plans. */
 const of = (document: IntentDocument, group: string | null = 'G2'): Intent => ({
-  document,
-  work: { next: 'file', ...(group === null ? {} : { group }) },
+  document: { ...document, ...(group === null ? {} : { group }) },
+  work: { next: 'file' },
 });
 const acceptance = { kind: 'owner', digest: hash, by } as const;
 

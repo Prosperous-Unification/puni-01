@@ -32,7 +32,7 @@ describe('navigator inspection in process', () => {
   test('answer appends to a file on the disk, once an id', async () => {
     const root = scratchDirectories.createDirectory('puni-inspection-');
     const file = join(root, 's.json.answers.jsonl');
-    writeFileSync(file, '{"kind":"pinned","roots":["/w/pinned"]}\n');
+    writeFileSync(file, '{"kind":"pinned","roots":["/w/pinned"],"ticket":1}\n');
     const line = 'navigator inspection answer --state s.json --ticket 1 --question Q1 --version 2';
     const answer = (id: string) =>
       puni.run([...line.split(' '), '--id', id, '--choice', 'Q1.a'], root);

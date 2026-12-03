@@ -1,5 +1,5 @@
-import type { InspectionDocument } from '@puni-monorepo/shared-records';
-import { line, list } from './body-text';
+import { type InspectionDocument, oneLine } from '@puni-monorepo/shared-records';
+import { list } from './body-text';
 
 /** The text of the option `id` of `question`, or `id` itself when there is none. */
 function optionText({ questions }: InspectionDocument, id: string): string {
@@ -30,8 +30,8 @@ function questionLines(document: InspectionDocument): readonly string[] {
 export function renderInspection(title: string, document: InspectionDocument): string {
   const { goal, direction, outcome, reason, facts, assumptions, notices } = document;
   return `${[
-    `# ${line(title)}`,
-    `The inspection ended \`${outcome}\`${reason === undefined ? '.' : `: ${line(reason)}`}`,
+    `# ${oneLine(title)}`,
+    `The inspection ended \`${outcome}\`${reason === undefined ? '.' : `: ${oneLine(reason)}`}`,
     list('Goal', [goal]),
     list('Direction', direction === '' ? [] : [direction]),
     list('Questions', questionLines(document)),

@@ -124,6 +124,12 @@ describe('the records repository must be the registered one, by its configured U
     `https://${login}@github.com/acme/demo-records`,
     'ssh://git@github.com/acme/demo-records.git',
     'git@github.com:acme/demo-records.git',
+    'https://github.com:443/acme/demo-records',
+    'https://www.github.com/acme/demo-records.git',
+    'ssh://git@github.com:22/acme/demo-records',
+    'git+ssh://git@github.com/acme/demo-records.git',
+    'ssh://git@ssh.github.com:443/acme/demo-records.git',
+    'github.com:acme/demo-records.git',
   ])('%s is', async (url) => {
     configure(url);
     expect((await open().pin()).repositories.records.url).toBe(fixtureRemotes['system-records']);
@@ -135,6 +141,10 @@ describe('the records repository must be the registered one, by its configured U
     'git@github.com:acme/demo-records-2.git',
     'https://github.com/acme/demo-records/more',
     '/acme/demo-records',
+    'https://github.com:8443/acme/demo-records',
+    'ssh://git@github.com:443/acme/demo-records',
+    'ssh://git@ssh.github.com/acme/demo-records',
+    'work:acme/demo-records',
   ])('%s is not', async (url) => {
     configure(url);
     await rejects(
@@ -142,12 +152,13 @@ describe('the records repository must be the registered one, by its configured U
       (caught) =>
         caught instanceof CallRefused &&
         caught.message.includes('is not https://github.com/acme/demo-records,') &&
+        caught.message.includes('url.<alias>.insteadOf') &&
         !caught.message.includes('hush'),
     );
   });
 });
 
-test('a waiver counts only from a commit on the default branch of the state remote', async () => {
+test('a waiver counts only from a file the default branch of the state remote holds', async () => {
   const settings = 'puni-planning/intent/ours.json';
   writeRepositoryFile(state, settings, '{"acceptance":"waived"}');
   runGit(state, ['add', settings]);
@@ -163,4 +174,35 @@ test('a waiver counts only from a commit on the default branch of the state remo
   await rejects(waivedBy(settings), refused);
   runGit(state, ['push', '-q', 'origin', 'trunk']);
   expect((await waivedBy(settings)).settings.commit).toBe(head);
+
+  writeRepositoryFile(state, 'README.md', 'Read me.\n');
+  runGit(state, ['add', 'README.md']);
+  runGit(state, [...commit, '-m', 'unrelated', '-n']);
+  expect((await waivedBy(settings)).settings.commit).toBe((await open().pin()).commit);
+
+  writeRepositoryFile(state, settings, '{"acceptance":"waived","traceAt":10}');
+  runGit(state, ['add', settings]);
+  runGit(state, [...commit, '-m', 'change', '-n']);
+  await rejects(waivedBy(settings), (caught) => caught instanceof CallRefused);
+});
+
+test('a record is cited as the remote has it, not as the checkout does', async () => {
+  const records = join(parent, 'demo-records');
+  const there = 'nav/plans/2031-04-01-there.md';
+  const here = 'nav/plans/2031-04-01-here.md';
+  writeRepositoryFile(records, there, 'x');
+  runGit(records, ['add', there]);
+  runGit(records, [...commit, '-m', 'there', '-n']);
+  runGit(records, ['push', '-q', 'origin', 'trunk']);
+  runGit(records, ['reset', '-q', '--hard', 'HEAD~1']);
+  writeRepositoryFile(records, here, 'x');
+  const { pin, look, env } = open();
+  const { repositories, commit: pinned } = await pin();
+  const sources = [here, there, 'nav/plans'].map((at) => ({ kind: 'record' as const, at }));
+  const run = (branch: string) => {
+    const given = { ...repositories, records: { ...repositories.records, branch } };
+    return look.run({ input: { repositories: given, commit: pinned, sources }, env });
+  };
+  expect((await run('trunk')).output.missing).toEqual([here, 'nav/plans']);
+  await rejects(run('main'), CallRefused);
 });

@@ -11,7 +11,7 @@ DiBag.createBuilder()
     recordFiling: () => requirements.recordFiling,
     recordsCatalog: () => requirements.recordsCatalog,
     checkoutRegistry: () => requirements.checkoutRegistry,
-    checkoutFiles: () => requirements.checkoutFiles,
+    remoteRecords: () => requirements.remoteRecords,
     clock: () => requirements.clock,
   })
   .verifyGraphAtCompileTime() satisfies void;

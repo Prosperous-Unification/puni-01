@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
-import { throws } from 'node:assert/strict';
+import { equal, throws } from 'node:assert/strict';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import { reviewDigest } from '@puni-monorepo/shared-plan';
 import type { PlanDocument } from '@puni-monorepo/shared-records';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
@@ -18,14 +19,14 @@ afterEach(async () => {
   for (const container of open.splice(0)) await container.close();
 });
 
-/** Reads the plan record of `document`. */
+/** Reads the plan record of `document`, which the remote has and the checkout does not. */
 function read(document: PlanDocument, link = '', others: Readonly<Record<string, string>> = {}) {
   const host = memoryHost({
     '/w/demo/puni.json': formatRegistry('system-state', fixtureRemotes, 6),
     '/w/demo-records/AGENTS.md': '# records\n',
-    [`/w/demo-records/${path}`]: planRecord(document).replace('\n---\n', `\n${link}---\n`),
+    [`/w/remote/${path}`]: planRecord(document).replace('\n---\n', `\n${link}---\n`),
     ...Object.fromEntries(
-      Object.entries(others).map(([name, text]) => [`/w/demo-records/${name}`, text]),
+      Object.entries(others).map(([name, text]) => [`/w/remote/${name}`, text]),
     ),
   });
   const container = DiBag.createBuilder()
@@ -35,7 +36,12 @@ function read(document: PlanDocument, link = '', others: Readonly<Record<string,
   open.push(container);
   return createFiledPlans({
     checkoutRegistry: container.resolve('checkoutRegistry'),
-    checkoutFiles: container.resolve('checkoutFiles'),
+    remoteRecords: {
+      read: (root, work) => {
+        equal(root, '/w/demo-records');
+        return work(container.resolve('checkoutFiles').open('/w/remote', 'system-records'));
+      },
+    },
     recordsCatalog: container.resolve('recordsCatalog'),
     clock: container.resolve('clock'),
   }).read('/w/demo', path);
@@ -72,6 +78,16 @@ const point = {
   options: [],
 } as const;
 
+/** What `document` would hold, had its owner accepted it with an open point. */
+function withOpenPoint({ plan, acceptance, reviews }: Accepted) {
+  const digest = reviewDigest(plan, [point]);
+  return {
+    stress: { points: [point] },
+    acceptance: { ...acceptance, digest },
+    reviews: reviews.map((review) => ({ ...review, digest })),
+  };
+}
+
 const newer = 'nav/plans/2031-04-02-b.md';
 
 test.each([
@@ -96,6 +112,8 @@ test.each<[string, (document: Accepted) => object, () => PlanDocument]>([
   ],
   ['points nobody saw', () => ({ stress: { points: [point] } }), tested],
   ['no review that accepts it', () => ({ reviews: [] }), () => accepted(draft())],
+  ['no stamp of that review', () => ({ rounds: [] }), () => accepted(draft())],
+  ['a point still open', withOpenPoint, tested],
   ['a waiver of other settings', () => ({ settings: { ...settings, commit: null } }), unattended],
 ])('a plan with %s is not exported', (_what, change, made) => {
   const document = made() as Accepted;

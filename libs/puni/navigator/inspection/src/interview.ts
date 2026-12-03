@@ -4,6 +4,7 @@ import {
   type InspectionAnswer,
   type InspectionQuestion,
   type InspectionReply,
+  saidIn,
   standingAnswer,
 } from '@puni-monorepo/shared-inspection';
 import type { InspectionDocument } from '@puni-monorepo/shared-records';
@@ -235,26 +236,23 @@ function finishInterview(
 /**
  * Takes the owner's reply. An answer or a deferral whose id is known is ignored, so a reply sent twice
  * changes nothing. The others are applied in the order the questions assume each other, so one that goes
- * against an assumption makes a later one of the same reply stale. None of it is ever refused: the
+ * against an assumption makes a later one of the same reply stale; of one question, in the order they
+ * were said. None of it is ever refused: the
  * answers file keeps what it holds, so each later reply would be refused too.
  */
 export function takeInterview(inspection: Inspection, reply: InterviewReply, turn: Turn): Step {
   const { document } = inspection;
   const known = new Set(document.answers.map(({ id }) => id));
-  const fresh = reply.answers.filter(({ id }) => {
-    if (known.has(id)) return false;
-    known.add(id);
-    return true;
-  });
-  const depth = (answer: GivenAnswer) => assumptionDepth(document.questions, answer.question);
-  let next = document;
-  for (const answer of fresh.toSorted((left, right) => depth(left) - depth(right))) {
-    next = keepAnswer(next, answer, turn);
-  }
   const deferrals = new Set(inspection.work.deferrals);
-  for (const deferral of reply.defer) {
-    if (!deferrals.has(deferral.id)) next = deferQuestion(next, deferral);
-    deferrals.add(deferral.id);
+  const depth = (question: string) => assumptionDepth(document.questions, question);
+  let next = document;
+  for (const { kind, ...said } of saidIn(reply).toSorted(
+    (left, right) => depth(left.question) - depth(right.question),
+  )) {
+    const seen = kind === 'answer' ? known : deferrals;
+    if (seen.has(said.id)) continue;
+    seen.add(said.id);
+    next = kind === 'answer' ? keepAnswer(next, said, turn) : deferQuestion(next, said);
   }
   next = tellWithheld(next, reply);
   next = finishInterview(next, reply.finish);

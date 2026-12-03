@@ -1,3 +1,5 @@
+import type { CheckoutFilesResource } from '@puni-monorepo/shared-checkout';
+import type { RemoteRecords } from '@puni-monorepo/shared-records';
 import { equal } from 'node:assert/strict';
 import {
   type AcceptedIntent,
@@ -14,6 +16,13 @@ import type { Point } from '@puni-monorepo/shared-points';
 import type { PlanDocument, RecordRef } from '@puni-monorepo/shared-records';
 import { advance, type AdvanceInput } from './advance';
 import type { PlanNext } from './next';
+
+/** The records of a remote that has what the checkout holds. */
+export const asInTheCheckout = (given: {
+  checkoutFiles: CheckoutFilesResource;
+}): RemoteRecords => ({
+  read: (root, work) => work(given.checkoutFiles.open(root, 'system-records')),
+});
 
 /** The time every test reply is taken at. */
 export const at = '2031-04-05T06:07:08.000Z';

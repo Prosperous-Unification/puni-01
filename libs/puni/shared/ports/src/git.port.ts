@@ -196,7 +196,8 @@ export interface Git {
    * a directory, and any path whose commit would change another are refused. The repository's hooks
    * run, as its main checkout would run them; a refused commit may leave `paths` staged. A commit
    * that holds other bytes of them than the files had, or changes another path, as a hook or a
-   * filter makes it, is a failure naming the path; `HEAD` is then left at it.
+   * filter makes it, is a failure naming the path; `HEAD` is then left at it. A worktree whose `HEAD`
+   * names no commit to build on is a failure.
    */
   commitPaths(root: string, paths: readonly string[], message: string): GitNewCommit;
   /**

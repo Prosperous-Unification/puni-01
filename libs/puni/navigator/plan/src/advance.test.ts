@@ -10,6 +10,7 @@ import { navigatorPlanModule } from './module';
 import {
   actor,
   at,
+  asInTheCheckout,
   candidate,
   draft,
   drafted,
@@ -267,7 +268,7 @@ describe('navigator plan advance', () => {
     const container = track(
       DiBag.createBuilder()
         .withInstalledModules([checkoutModule, recordsModule, navigatorPlanModule])
-        .withServices(memoryHost({}).services)
+        .withServices({ ...memoryHost({}).services, remoteRecords: asInTheCheckout })
         .buildContainer(),
     );
     const services = container.resolve('navigatorPlanServices');

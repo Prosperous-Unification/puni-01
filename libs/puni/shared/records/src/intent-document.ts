@@ -79,11 +79,13 @@ export type IntentDraft = Stored<typeof draft.infer>;
 /**
  * `goal`, `direction` and `basis` copy what the inspection was about, where it led, and its questions
  * with their answers, so an intent reads without it. A question nobody answered has no answer, and
- * one never scored has no impact.
+ * one never scored has no impact. `group` is the id of the group of plans it replaces, where the
+ * inspection groups plans.
  */
 const common = {
   ...drafted,
   schema: "'puni.intent/1'",
+  'group?': text,
   goal: text,
   direction: 'string',
   basis: type({

@@ -9,7 +9,6 @@ DiBag.createBuilder()
   .withInstalledModules([navigatorPlanningModule])
   .withServices({
     checkoutRegistry: () => requirements.checkoutRegistry,
-    checkoutFiles: () => requirements.checkoutFiles,
     planningSettings: () => requirements.planningSettings,
     git: () => requirements.git,
     processRunner: () => requirements.processRunner,

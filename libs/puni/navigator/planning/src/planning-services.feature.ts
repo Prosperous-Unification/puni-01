@@ -1,4 +1,4 @@
-import { type CheckoutFiles, explainDefect, type Repository } from '@puni-monorepo/shared-checkout';
+import { explainDefect, type Repository } from '@puni-monorepo/shared-checkout';
 import {
   inspectSettings,
   intentSettings,
@@ -54,38 +54,45 @@ function judgePlace(
   }
 }
 
+/** The default port of each scheme a repository's URL may have. */
+const defaultPorts: Readonly<Record<string, string>> = {
+  https: '443',
+  ssh: '22',
+  'git+ssh': '22',
+};
+
 /**
  * The host, owner and name `url` gives a repository, in one case, or nothing where it is of another
- * form than https and ssh URLs, and the short ssh one.
+ * form than https and ssh URLs at their own ports, and the short ssh one. The other names of
+ * `github.com` are that host: `www.github.com`, and `ssh.github.com` for ssh at port 443.
  */
 function identityOf(url: string): string | undefined {
-  const [, host = '', path = ''] =
-    /^(?:https:\/\/|ssh:\/\/)(?:[^/@]*@)?([^/:@]+)\/(.+)$/iu.exec(url) ??
-    /^(?:[^/:@]+@)([^/:@]+):(.+)$/u.exec(url) ??
-    [];
+  const [, scheme = '', named = '', port, whole = ''] =
+    /^(https|ssh|git\+ssh):\/\/(?:[^/@]*@)?([^/:@]+)(?::(\d+))?\/(.+)$/iu.exec(url) ?? [];
+  const [, shortHost = '', shortPath = ''] = /^(?:[^/:@]+@)?([^/:@]+):(.+)$/u.exec(url) ?? [];
+  const isShort = scheme === '';
+  const own = defaultPorts[scheme.toLowerCase()];
+  const isOverHttps = own === '22' && port === '443' && named.toLowerCase() === 'ssh.github.com';
+  if (!isShort && port !== undefined && port !== own && !isOverHttps) return undefined;
+  const host = (isShort ? shortHost : named).toLowerCase();
+  const path = isShort ? shortPath : whole;
   const [owner = '', name = '', ...more] = path.replace(/\/$/u, '').split('/');
   const bare = name.replace(/\.git$/iu, '');
-  return owner === '' || bare === '' || more.length > 0
-    ? undefined
-    : `${host}/${owner}/${bare}`.toLowerCase();
-}
-
-/** Whether `files` shows a file at `path`. */
-function holdsFile(files: CheckoutFiles, path: string): boolean {
-  return files.isShown(path) && files.describe(path) === 'file';
+  if (owner === '' || bare === '' || more.length > 0) return undefined;
+  const known = isOverHttps || host === 'www.github.com' ? 'github.com' : host;
+  return `${known}/${owner}/${bare}`.toLowerCase();
 }
 
 /**
  * The {@link PlanningRunServices}. Each `pin` answers what a run of its workflow that starts here is pinned to, and
  * refuses a pair whose rules do not know the records it would file, and a records checkout of another
- * repository than `puni.json` registers. It refuses settings that waive acceptance from a commit that
- * the state remote's default branch, fetched, does not hold. `look` answers the checkout as
+ * repository than `puni.json` registers. It refuses settings that waive acceptance from a file that
+ * the state remote's default branch, fetched, does not hold as it is. `look` answers the checkout as
  * it is, and refuses one of other repositories than the run was pinned to. Both fail as
  * `CallDefective` where git, a remote or a file cannot be read.
  */
 export function createPlanningServices({
   checkoutRegistry,
-  checkoutFiles,
   planningSettings,
   checkoutState,
 }: PlanningRunRequirements & { readonly checkoutState: CheckoutState }): PlanningRunServices {
@@ -116,13 +123,13 @@ export function createPlanningServices({
     const isRegistered = configured.length === 1 && identityOf(configured[0] ?? '') === registered;
     if (registered === undefined || !isRegistered) {
       refuseCall(
-        `${remote} of ${root} is not ${url}, the records repository puni.json registers; use a checkout of that one`,
+        `${remote} of ${root} is not ${url}, the records repository puni.json registers; use a checkout of that one, or, where this is one under an alias, set its URL to the registered one and map that with git config url.<alias>.insteadOf`,
       );
     }
   };
   const withBranches = ({ state, records }: ReturnType<typeof locate>['places']) => {
     const branchOf = (place: typeof state) => ({
-      branch: checkoutState.defaultBranch(place.root, place.remote),
+      branch: checkoutState.defaultTip(place.root, place.remote).branch,
     });
     return {
       state: { ...state, ...branchOf(state) },
@@ -149,11 +156,16 @@ export function createPlanningServices({
           settings: given.settings,
           set: given.set,
         });
-        const isWaived = settings.values.acceptance === 'waived';
-        if (isWaived && !checkoutState.isOnDefaultBranch(state.root, remote, head)) {
-          refuseCall(
-            `${settings.source} waives acceptance, and the default branch of ${remote} does not hold the commit ${head} it is read at; push and merge that commit first`,
+        if (settings.values.acceptance === 'waived') {
+          const tip = checkoutState.defaultTip(state.root, remote).commit;
+          const [held, here] = [tip, head].map((commit) =>
+            checkoutState.blobAt(state.root, commit, settings.source),
           );
+          if (held === undefined || held !== here) {
+            refuseCall(
+              `${settings.source} waives acceptance, and the default branch of ${remote} does not hold it as the commit ${head} does; push and merge it first`,
+            );
+          }
         }
         return { commit: head, tree, settings, repositories: withBranches(places) };
       });
@@ -189,8 +201,10 @@ export function createPlanningServices({
                 return (path) => files.has(path);
               }),
               ...cited('record', () => {
-                const files = checkoutFiles.open(records.root, 'system-records');
-                return (path) => holdsFile(files, path);
+                const tip = checkoutState.defaultTip(records.root, remote);
+                judgePlace('system-records', { branch: tip.branch }, { ...repositories.records });
+                const files = checkoutState.filesOf(records.root, tip.commit);
+                return (path) => files.has(path);
               }),
             ],
           };

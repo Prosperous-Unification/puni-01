@@ -55,11 +55,15 @@ const covered = {
   reassessments: [{ covers: ['one'], revisions: [], dropped: [], changes: [], stamp: 'S2' }],
 };
 const decided = (verdict: 'proceed' | 'reject' | 'abandon') =>
-  ({ by: 'owner', verdict, reason: 'Enough.' }) as const;
+  ({ by: 'owner', verdict, reason: 'Enough.', ticket: 1 }) as const;
+const tickets = [{ number: 1, at, seed: 0, shown: [] }];
+
+const byAgent = { decision: { by: 'agent', verdict: 'proceed', reason: 'So.' } } as const;
 
 const proceeding: InspectionDocument = {
   ...start.document,
   questions: [question],
+  tickets,
   decision: decided('proceed'),
 };
 
@@ -108,11 +112,31 @@ describe('the outcome', () => {
       { reconcile: true },
       'which plans belong together was not answered',
     ],
+    [
+      'the owner decided at no ticket',
+      { decision: { by: 'owner', verdict: 'proceed', reason: 'Enough.' } },
+      {},
+      'its owner decided at no ticket it has',
+    ],
+    ['they decided at another', { tickets: [] }, {}, 'its owner decided at no ticket it has'],
+    ['an agent decided for them', byAgent, {}, 'an agent decided, and its settings ask the owner'],
+    [
+      'an agent decided where the owner is not interviewed but accepts',
+      byAgent,
+      { interview: { ...settings.interview, mode: 'none' } },
+      'an agent decided, and its settings ask the owner',
+    ],
   ])('inconclusive while %s', (_, over, values, reason) => {
     const ended = outcome(over, { ...settings, ...values });
     expect(ended.outcome).toBe('inconclusive');
     expect(ended.promotes).toBe(false);
     expect(ended.reasons).toContain(reason);
+  });
+
+  test('concluded by an agent where nobody is asked', () => {
+    const interview = { ...settings.interview, mode: 'none' } as const;
+    const values = { ...settings, acceptance: 'waived', interview } as const;
+    expect(outcome({ ...byAgent, tickets: [] }, values).promotes).toBe(true);
   });
 
   test('inconclusive while nobody decided', () => {
