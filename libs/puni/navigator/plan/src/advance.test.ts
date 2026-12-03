@@ -192,8 +192,8 @@ test('every route a reply takes is one a workflow declares, and every one declar
     }
   };
   const first = { draft: draft() };
-  const none = { candidates: [] };
-  const found = { candidates: [candidate('One')] };
+  const none = { run: 1, candidates: [] };
+  const found = { run: 1, candidates: [candidate('One')] };
   const merged = { duplicates: [] };
   const high = { scores: [score('f-1', 8, [3, 1])] };
   const safe = { scores: [score('f-1', 5, [9, 1])] };
@@ -206,8 +206,8 @@ test('every route a reply takes is one a workflow declares, and every one declar
   twice.values.stress = { ...stressed.values.stress, runs: 2 };
   for (const resolved of [settings, waive(settings)]) follow(new Run(resolved), [first]);
   for (const resolved of [stressed, waive(stressed)]) follow(new Run(resolved), [first, none]);
-  follow(new Run(twice), [first, none, found, merged]);
-  follow(new Run(twice), [first, found, merged, none, high]);
+  follow(new Run(twice), [first, none, { ...found, run: 2 }, merged]);
+  follow(new Run(twice), [first, found, merged, { ...none, run: 2 }, high]);
   follow(new Run(stressed), [first, found, merged, safe, applied, check(false), applied]);
   follow(new Run(stressed), [first, found, merged, safe, applied, check(true)]);
   follow(new Run(waive(stressed)), [first, found, merged, safe, applied, check(true)]);

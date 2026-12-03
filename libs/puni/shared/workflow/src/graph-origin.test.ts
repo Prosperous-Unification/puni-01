@@ -1,0 +1,150 @@
+import { afterEach, expect, test } from 'bun:test';
+import { equal, rejects } from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import {
+  fixtureRemotes,
+  hostRunStores,
+  manualTimers,
+  performingHost,
+  testEnv,
+  workspaceSandboxes,
+} from '@puni-monorepo/shared-testing';
+import { type } from 'arktype';
+import type { ProfileName } from './agent-port';
+import type { RunSandbox } from './contract';
+import type { GraphWorkflow } from './graph-description';
+import { createGraphWorkflowEngine } from './graph-engine.feature';
+import { agentTask, puniChannels } from './graph-tasks';
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+const State = Annotation.Root({ ...puniChannels });
+type Shape = typeof State.State;
+
+/** A workflow of one task, handed out. */
+const asking: GraphWorkflow<object> = {
+  name: 'asking',
+  description: 'Ask.',
+  inputs: {},
+  build: () =>
+    new StateGraph(State)
+      .addNode(
+        ...agentTask<Shape, Partial<Shape>>('ask', {
+          pin: 'handOut',
+          instructions: 'Answer.',
+          input: () => null,
+          reply: {
+            schema: type({}),
+            judge: () => Promise.resolve({ kind: 'accepted', update: {} }),
+          },
+          then: END,
+        }),
+      )
+      .addEdge(START, 'ask'),
+};
+
+const entry = (kind: 'system-state' | 'system-records') => ({
+  type: kind,
+  remote: { type: 'github', url: fixtureRemotes[kind] } as const,
+});
+const registry = {
+  thisType: 'system-state',
+  rules: 1,
+  repos: { 'system-state': entry('system-state'), 'system-records': entry('system-records') },
+  map: new Map<string, string>(),
+} as const;
+
+/**
+ * A run of `asking` in the sandbox `sandbox`, first opened from `one/app`, and a step of it asked
+ * for from `<place>/app`. A checkout's records repository is the directory `records` beside it.
+ */
+async function openRun(sandbox = 'one/run') {
+  const root = mkdtempSync(join(tmpdir(), 'puni-graph-origin-'));
+  directories.push(root);
+  for (const path of ['one/records', 'one/run', 'one/app', 'two/records', 'two/app', 'bare/app']) {
+    mkdirSync(join(root, path), { recursive: true });
+  }
+  const first = join(root, 'one', 'app');
+  const given: unknown[] = [];
+  const engine = createGraphWorkflowEngine({
+    runStores: hostRunStores(),
+    clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
+    timers: manualTimers().timers,
+    ...performingHost({
+      runSandboxes: {
+        ...workspaceSandboxes(),
+        open: ({ root: asked, kind, opened }) => {
+          given.push(opened);
+          return Promise.resolve({
+            kind,
+            directory: join(root, sandbox),
+            openedFrom: first,
+            ...(asked === first ? {} : { askedFrom: asked }),
+            environment: {},
+          } satisfies RunSandbox);
+        },
+      },
+    }),
+    checkoutRegistry: {
+      locate: (cwd) => ({
+        root: cwd,
+        type: basename(cwd) === 'records' ? 'system-records' : 'system-state',
+        registry,
+      }),
+      resolve: (found) => {
+        if (found.type === 'system-records') return found;
+        const records = join(dirname(found.root), 'records');
+        if (!existsSync(records)) throw new Error('no records here');
+        return { ...found, root: records };
+      },
+    },
+  });
+  const state = join(root, 'run.sqlite');
+  const profileChoice = { profile: 'writer' as ProfileName, byHint: {} };
+  const started = await engine.start(
+    asking,
+    {},
+    { inputs: {}, env: testEnv(first), state, profileChoice },
+  );
+  equal(started.status, 'needs_agent');
+  return {
+    root,
+    given,
+    next: (place: string) => engine.next(asking, {}, testEnv(join(root, place, 'app')), state),
+  };
+}
+
+test('a run is not continued from a checkout with another records repository', async () => {
+  const { root, next } = await openRun();
+
+  await rejects(next('two'), {
+    message: `the run was opened from ${root}/one/app and files its records in ${root}/one/records, but ${root}/two/app files its records in ${root}/two/records; continue the run from ${root}/one/app`,
+  });
+  expect((await next('one')).status).toBe('needs_agent');
+});
+
+test('a run is continued where no other records repository can be told', async () => {
+  const run = await openRun();
+  const inRecords = await openRun('one/records');
+
+  expect((await run.next('bare')).status).toBe('needs_agent');
+  expect((await inRecords.next('two')).status).toBe('needs_agent');
+});
+
+test('a later step gives the sandbox as it was first opened', async () => {
+  const { root, given, next } = await openRun();
+
+  await next('bare');
+
+  expect(given).toEqual([
+    undefined,
+    { kind: 'worktree', directory: join(root, 'one/run'), openedFrom: join(root, 'one/app') },
+  ]);
+});

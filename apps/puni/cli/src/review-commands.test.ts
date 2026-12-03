@@ -339,19 +339,24 @@ test('the findings workflow finds, merges, ranks and files findings with options
       input: { run: 1, criteria: adHoc.criteria, subject: { subject: adHoc.subject } },
     },
   ]);
-  const homely = await reply('find', { candidates: [pointOf('Slow', join(root, 'x.ts:1'))] });
+  const homely = await reply('find', {
+    run: 1,
+    candidates: [pointOf('Slow', join(root, 'x.ts:1'))],
+  });
   const bare = await reply('find', {
+    run: 1,
     candidates: [{ ...pointOf('Slow'), kind: 'question', evidence: [] }],
   });
   expect(homely.refused?.reason).toContain(root);
   expect(bare.refused?.reason).toContain('cites no evidence');
-  await reply('find', { candidates: [pointOf('Explain timeouts')] });
+  await reply('find', { run: 1, candidates: [pointOf('Explain timeouts')] });
   await reply('merge', { duplicates: [] });
   await reply('find', {
+    run: 2,
     candidates: [pointOf('Timeouts lack words', 'b.ts:2'), pointOf('Name it')],
   });
   await reply('merge', { duplicates: [{ candidate: 1, point: 'f-1' }] });
-  await reply('find', { candidates: [] });
+  await reply('find', { run: 3, candidates: [] });
   const short = await reply('score', { scores: [scoreOf('f-1', 2)] });
   expect(short.refused?.reason).toContain('leaves out f-2');
   const done = await reply('score', { scores: [scoreOf('f-1', 2), scoreOf('f-2', 9)] });
@@ -373,9 +378,9 @@ test('a findings run asked to resolve ends with every point resolved, and files 
     `request=${input('request.json', adHoc)}`,
     'resolve=mixed',
   );
-  await reply('find', { candidates: [pointOf('Small'), pointOf('Big')] });
+  await reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Big')] });
   await reply('merge', { duplicates: [] });
-  await reply('find', { candidates: [] });
+  await reply('find', { run: 2, candidates: [] });
   const asked = await reply('score', { scores: [scoreOf('f-1', 5), scoreOf('f-2', 9)] });
   const done = await reply('resolve', {
     decisions: [{ point: 'f-2', outcome: 'deferred', reason: 'Next year.' }],
@@ -395,9 +400,9 @@ test('a findings record that cannot be filed asks for other values, and loses no
     `request=${input('request.json', adHoc)}`,
     'topics=a,b,c,d,e,f',
   );
-  await reply('find', { candidates: [pointOf('Small')] });
+  await reply('find', { run: 1, candidates: [pointOf('Small')] });
   await reply('merge', { duplicates: [] });
-  await reply('find', { candidates: [] });
+  await reply('find', { run: 2, candidates: [] });
   const asked = await reply('score', { scores: [scoreOf('f-1', 5)] });
   const done = await reply('record', { title: 'Review', topics: 'review', summary: 'Check it.' });
 
@@ -421,9 +426,9 @@ test('a findings run whose working tree changed files nothing', async () => {
     'findings',
     `request=${input('request.json', { ...adHoc, workingTree: true })}`,
   );
-  await reply('find', { candidates: [] });
+  await reply('find', { run: 1, candidates: [] });
   writeRepositoryFile(root, 'new.txt', 'new\n');
-  const answered = await reply('find', { candidates: [] });
+  const answered = await reply('find', { run: 2, candidates: [] });
 
   expect(answered.status).not.toBe('done');
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
@@ -439,8 +444,8 @@ test('the assessment workflow assesses against the bundled code-quality@1 and fi
   expect(started.tasks).toMatchObject([
     { task: 'find', input: { subject: { template: { id: 'code-quality', version: '1' } } } },
   ]);
-  await reply('find', { candidates: [] });
-  const done = await reply('find', { candidates: [] });
+  await reply('find', { run: 1, candidates: [] });
+  const done = await reply('find', { run: 2, candidates: [] });
 
   expect(done.status).toBe('done');
   expect(recordOf(done)).toContain('code-quality');

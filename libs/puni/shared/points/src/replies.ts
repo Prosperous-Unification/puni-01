@@ -20,8 +20,12 @@ const candidate = type({
   options: option.array(),
 });
 
-/** What a finder replies: the points it found. */
-export const findReply = type({ '+': 'reject', candidates: candidate.array() });
+/** What a finder replies: the run it answers, as its input names it, and the points it found. */
+export const findReply = type({
+  '+': 'reject',
+  run: 'number.integer',
+  candidates: candidate.array(),
+});
 
 /**
  * What a merger replies: for each candidate that repeats another, by its place from 1, the known

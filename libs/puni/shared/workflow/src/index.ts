@@ -51,6 +51,7 @@ export type {
   AgentTicket,
   AttemptOutcome,
   CatalogedWorkflow,
+  DescribedJoin,
   DescribedRoute,
   DescribedStep,
   DescribedTask,

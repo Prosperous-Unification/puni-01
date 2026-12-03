@@ -238,7 +238,7 @@ export function drafted(): Run {
 export function tested(scores: readonly ReturnType<typeof score>[], resolved = stressed): Run {
   const run = new Run(resolved);
   equal(run.send({ draft: draft() }), 'find');
-  equal(run.send({ candidates: scores.map(({ point }) => candidate(point)) }), 'merge');
+  equal(run.send({ run: 1, candidates: scores.map(({ point }) => candidate(point)) }), 'merge');
   equal(run.send({ duplicates: [] }), 'score');
   run.send({ scores });
   return run;

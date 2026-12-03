@@ -134,6 +134,7 @@ const replied = (text: string, usage?: RoundReceipt['usage']): RoundOutcome => (
   reply: { text },
   receipt: receipt(usage),
 });
+const missing = { input: 'missing', output: 'missing' } as const;
 const tried = { strategy: 'cli', agent: 'fake', model: 'm-used', effort: 'high' } as const;
 
 describe('the stamp a judge is given with a reply', () => {
@@ -187,10 +188,10 @@ describe('the stamp a judge is given with a reply', () => {
 
     const made = { kind: 'handedOut' } as const;
     const [coffee, cocoa] = [
-      { code: 'judge', judged: 'drink' } as const,
-      { code: 'judge' } as const,
+      { code: 'judge', judged: 'drink', made } as const,
+      { code: 'judge', made } as const,
     ];
-    const refusals = [coffee, cocoa, { code: 'schema' } as const];
+    const refusals = [coffee, cocoa, { code: 'schema', made } as const];
     expect(run.stamps).toEqual([
       { made, refusals: [] },
       { made, refusals: [coffee] },
@@ -200,19 +201,38 @@ describe('the stamp a judge is given with a reply', () => {
     ]);
   });
 
-  test('a task refused until it is handed out keeps the refusals, without the agent text', async () => {
+  test('a task refused until it is handed out keeps how each refused reply was made, without the agent text', async () => {
+    const usage = { inputTokens: 10, outputTokens: 4 };
     const run = open([
-      { kind: 'unreadable', text: 'some words', receipt: receipt() },
+      { kind: 'unreadable', text: 'some words', receipt: receipt(usage) },
+      { kind: 'failed', reason: 'it fell over' },
       replied('coffee'),
     ]);
 
-    const out = await run.perform();
+    await run.perform();
+    const out = await run.next();
     await run.submit({ text: 'tea' });
 
     expect(out.status).toBe('needs_agent');
     expect(run.stamps.at(-1)).toEqual({
       made: { kind: 'handedOut' },
-      refusals: [{ code: 'unreadable' }, { code: 'judge', judged: 'drink' }],
+      refusals: [
+        {
+          code: 'unreadable',
+          made: { kind: 'performed', tries: [{ ...tried, tokens: { input: 10, output: 4 } }] },
+        },
+        {
+          code: 'judge',
+          judged: 'drink',
+          made: {
+            kind: 'performed',
+            tries: [
+              { ...tried, model: 'm-asked', tokens: missing },
+              { ...tried, tokens: missing },
+            ],
+          },
+        },
+      ],
     });
   });
 });

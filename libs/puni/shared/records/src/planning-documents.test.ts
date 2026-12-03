@@ -16,21 +16,25 @@ const run = { id: 'run-1', startedAt: at, endedAt: at };
 const ref = (path: string): RecordRef => ({ path, digest: hash });
 const owner = { kind: 'person', id: 'owner' } as const;
 const values = { title: 'A title', topics: 'planning', summary: 'What it says.' };
-// Both assignments compile only while a stamp of the engine is one a document can keep.
-const made: RoundStamp = {
-  made: {
-    kind: 'performed',
-    tries: [
-      {
-        strategy: 'cli',
-        agent: 'an-agent',
-        model: 'a-model',
-        effort: 'high',
-        tokens: { input: 10, output: 'missing' },
-      },
-    ],
-  },
-  refusals: [{ code: 'schema' }, { code: 'judge', judged: 'duplicates' }],
+// These assignments compile only while a stamp of the engine is one a document can keep.
+const made: RoundStamp['made'] = {
+  kind: 'performed',
+  tries: [
+    {
+      strategy: 'cli',
+      agent: 'an-agent',
+      model: 'a-model',
+      effort: 'high',
+      tokens: { input: 10, output: 'missing' },
+    },
+  ],
+};
+const rounds: RoundStamp = {
+  made,
+  refusals: [
+    { code: 'schema', made },
+    { code: 'judge', judged: 'duplicates', made: { kind: 'handedOut' } },
+  ],
 };
 const stamp: StoredStamp = {
   id: 'S1',
@@ -42,7 +46,7 @@ const stamp: StoredStamp = {
   puni: '1.0.0',
   head: 'abc1234',
   tree: hash,
-  ...made,
+  ...rounds,
 };
 const group = { id: 'G1', sources: [ref('nav/plans/2031-04-01-a.md')], keep: true } as const;
 const forecast = { options: [{ option: 'Q1.a', chance: 0.7 }], other: 0.3 };
@@ -349,6 +353,9 @@ describe('the planning documents', () => {
     ['inspection', 'rounds.0.measures.method', 'loss/2'],
     ['inspection', 'stamps.0.made.kind', 'guessed'],
     ['inspection', 'stamps.0.refusals.1.code', undefined],
+    ['inspection', 'stamps.0.refusals.0.made', undefined],
+    ['inspection', 'stamps.0.refusals.1.made.kind', 'guessed'],
+    ['inspection', 'stamps.0.refusals.0.made.tries.0.text', 'Some words.'],
     ['inspection', 'run.startedAt', 'yesterday'],
     ['inspection', 'carriedFrom.digest', 'abc'],
     ['intent', 'extra', 1],

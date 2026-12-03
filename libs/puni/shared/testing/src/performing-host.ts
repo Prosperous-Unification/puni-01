@@ -21,6 +21,14 @@ export function workspaceSandboxes(): RunSandboxes {
   };
 }
 
+/** A registry that finds no repository. */
+export function noCheckouts() {
+  const find = (): never => {
+    throw new Error('this test has no repository');
+  };
+  return { locate: find, resolve: find };
+}
+
 /** Slots counted in memory, as the host's would count them across its processes. */
 export function memorySlots(): RoundSlots {
   const held = new Map<string, Map<string, number>>();
@@ -87,7 +95,7 @@ export interface PerformingHostGiven<Adapter> {
 /**
  * What the workflow engine needs of a host to perform agent tasks, for a test that builds the
  * engine itself: the host's configuration files by name, its ambient variables, its secret
- * providers, the agent adapters it installs, its sandboxes, login slots, log of rounds and
+ * providers, the agent adapters it installs, its sandboxes, a registry of no repository, login slots, log of rounds and
  * process stopper; none or a memory one of each unless given, sandboxes in the workspace.
  */
 export function performingHost<Adapter = never>(
@@ -98,6 +106,7 @@ export function performingHost<Adapter = never>(
   readonly secretProviders: readonly SecretProvider[];
   readonly agentAdapters: readonly Adapter[];
   readonly runSandboxes: RunSandboxes;
+  readonly checkoutRegistry: ReturnType<typeof noCheckouts>;
   readonly roundSlots: RoundSlots;
   readonly performanceLog: PerformanceLog;
   readonly processStopper: ProcessStopper;
@@ -108,6 +117,7 @@ export function performingHost<Adapter = never>(
     secretProviders: given.secretProviders ?? [],
     agentAdapters: given.agentAdapters ?? [],
     runSandboxes: given.runSandboxes ?? workspaceSandboxes(),
+    checkoutRegistry: noCheckouts(),
     roundSlots: given.roundSlots ?? memorySlots(),
     performanceLog: given.performanceLog ?? memoryPerformanceLog(),
     processStopper: given.processStopper ?? recordingStopper(),

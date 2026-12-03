@@ -5,13 +5,17 @@ export type SandboxKind = 'worktree' | 'workspace';
  * The directory a run's tasks work in, once opened: `worktree`, a git worktree of the workspace
  * on a branch of the run's own, from the commit the workspace was at; or `workspace`, the
  * workspace itself. `environment` is what every process a round starts there runs with beside its
- * own: the hooks that guard pushes.
+ * own: the hooks that guard pushes. `openedFrom` is the checkout a worktree was first opened from;
+ * `askedFrom` is the checkout that asked for the sandbox, where it is neither that one nor the
+ * sandbox itself.
  */
 export interface RunSandbox {
   readonly kind: SandboxKind;
   readonly directory: string;
   readonly baseCommit?: string | undefined;
   readonly branch?: string | undefined;
+  readonly openedFrom?: string | undefined;
+  readonly askedFrom?: string | undefined;
   readonly environment: Readonly<Record<string, string>>;
 }
 
@@ -33,7 +37,8 @@ export interface OpenedPullRequest {
 }
 
 /**
- * The sandboxes runs work in on this host. Opening one twice answers the same sandbox. A
+ * The sandboxes runs work in on this host. Opening one twice answers the same sandbox, whatever
+ * checkout asks; `opened` is the sandbox as it was opened before, which it stays. A
  * workspace that is not a git repository cannot have a worktree, which is refused naming it.
  */
 export interface RunSandboxes {
@@ -41,6 +46,7 @@ export interface RunSandboxes {
     readonly runId: string;
     readonly root: string;
     readonly kind: SandboxKind;
+    readonly opened?: Pick<RunSandbox, 'directory' | 'openedFrom'> | undefined;
   }): Promise<RunSandbox>;
   /** The tips of every remote of the repository at `directory`, read from the remotes. */
   remoteTips(directory: string): Promise<RemoteTips>;

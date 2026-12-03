@@ -7,6 +7,7 @@ import {
   hostFileSystem,
   hostRunStores,
   manualTimers,
+  noCheckouts,
   performingProviders,
   testEnv,
 } from '@puni-monorepo/shared-testing';
@@ -69,6 +70,7 @@ function openEngine() {
         runStores: hostRunStores,
         timers: () => manualTimers().timers,
         ...performingProviders(),
+        checkoutRegistry: noCheckouts,
       })
       .buildContainer(),
   ).resolve('graphWorkflowEngine');

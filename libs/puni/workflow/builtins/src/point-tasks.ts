@@ -77,7 +77,7 @@ const verdict = (taken: Taken<string>): Promise<ReplyVerdict<PointUpdate>> =>
   Promise.resolve('update' in taken ? accepted(taken.update) : refused(taken.code, taken.reason));
 
 /** Why a reply that names a path of the host the run works on is refused, or `undefined`. */
-function pathProblem(reply: object, env: Env): string | undefined {
+export function pathProblem(reply: object, env: Env): string | undefined {
   const path = hostPathIn(reply, env.workspace.root);
   return path === undefined
     ? undefined

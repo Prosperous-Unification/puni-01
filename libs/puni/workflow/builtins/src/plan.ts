@@ -24,7 +24,7 @@ import {
 } from '@puni-monorepo/shared-points';
 import planDraft from './plan-draft.md' with { type: 'text' };
 import planInspect from './plan-inspect.md' with { type: 'text' };
-import { findingTasks, pointChannels, verifyTask } from './point-tasks';
+import { findingTasks, pathProblem, pointChannels, verifyTask } from './point-tasks';
 import { stepText } from './step-text';
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
@@ -212,7 +212,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
           }),
           reply: {
             schema: draftReply,
-            judge: (reply, { proposal, points, passes }) => {
+            judge: (reply, { proposal, points, passes }, env) => {
               const questions = reply.questions ?? [];
               if (questions.length > 0 === (reply.draft !== undefined)) {
                 return refuse(
@@ -225,6 +225,8 @@ export const plan: GraphWorkflow<PlanSdk> = {
               }
               const reason = formProblem(reply.draft);
               if (reason !== undefined) return refuse('form', reason);
+              const path = pathProblem(reply.draft, env);
+              if (path !== undefined) return refuse('host-path', path);
               const before = draftDigest({ proposal });
               const claimed = takeClaims(reply, { points, passes }, before);
               if ('code' in claimed) return refuse(claimed.code, claimed.reason);
