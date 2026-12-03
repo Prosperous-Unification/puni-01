@@ -52,6 +52,20 @@ export const run = type({ '+': 'reject', id: text, startedAt: instant, endedAt: 
 
 const tokens = type(count).or("'missing'");
 
+/** How a reply was made, as the engine's `ReplyOrigin`. */
+const origin = type({ '+': 'reject', kind: "'handedOut'" }).or({
+  '+': 'reject',
+  kind: "'performed'",
+  tries: type({
+    '+': 'reject',
+    strategy: text,
+    agent: text,
+    model: text,
+    'effort?': 'string | undefined',
+    tokens: { '+': 'reject', input: tokens, output: tokens },
+  }).array(),
+});
+
 /**
  * A reply as its document keeps it: the engine's `RoundStamp`, under an id, with where and by whom
  * the reply was made. `host` is the id the run's env gives its host; `head` and `tree` are the
@@ -68,20 +82,9 @@ export const stamp = type({
   puni: text,
   head: commit,
   tree: digest,
-  made: type({ '+': 'reject', kind: "'handedOut'" }).or({
-    '+': 'reject',
-    kind: "'performed'",
-    tries: type({
-      '+': 'reject',
-      strategy: text,
-      agent: text,
-      model: text,
-      'effort?': 'string | undefined',
-      tokens: { '+': 'reject', input: tokens, output: tokens },
-    }).array(),
-  }),
-  refusals: type({ '+': 'reject', code: "'unreadable' | 'schema'" })
-    .or({ '+': 'reject', code: "'judge'", 'judged?': 'string | undefined' })
+  made: origin,
+  refusals: type({ '+': 'reject', code: "'unreadable' | 'schema'", made: origin })
+    .or({ '+': 'reject', code: "'judge'", 'judged?': 'string | undefined', made: origin })
     .array(),
 });
 

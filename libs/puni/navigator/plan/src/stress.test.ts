@@ -46,9 +46,10 @@ describe('the stress test', () => {
     });
     run.send(reply('Do it.'));
     expect(run.next?.input).toMatchObject({ run: 1 });
-    expect(run.send({ candidates: [] })).toBe('find');
+    expect(run.send({ run: 1, candidates: [] })).toBe('find');
     expect(run.next?.input).toMatchObject({ run: 2 });
-    expect(run.send({ candidates: [] })).toBe('review');
+    expect(run.refuse({ run: 1, candidates: [] })).toEqual(['run']);
+    expect(run.send({ run: 2, candidates: [] })).toBe('review');
     expect(run.document.stress).toEqual({ points: [] });
   });
 
@@ -73,17 +74,21 @@ describe('the stress test', () => {
   });
 
   test.each<[string, readonly unknown[], unknown]>([
-    ['candidates', [reply('Do it.')], { candidates: [{ ...candidate('One'), criteria: ['x'] }] }],
-    ['schema', [reply('Do it.')], { candidates: 1 }],
+    [
+      'candidates',
+      [reply('Do it.')],
+      { run: 1, candidates: [{ ...candidate('One'), criteria: ['x'] }] },
+    ],
+    ['schema', [reply('Do it.')], { run: 1, candidates: 1 }],
     [
       'duplicates',
-      [reply('Do it.'), { candidates: [candidate('One')] }],
+      [reply('Do it.'), { run: 1, candidates: [candidate('One')] }],
       { duplicates: [{ candidate: 2, point: 'f-1' }] },
     ],
-    ['schema', [reply('Do it.'), { candidates: [candidate('One')] }], {}],
+    ['schema', [reply('Do it.'), { run: 1, candidates: [candidate('One')] }], {}],
     [
       'scores',
-      [reply('Do it.'), { candidates: [candidate('One')] }, { duplicates: [] }],
+      [reply('Do it.'), { run: 1, candidates: [candidate('One')] }, { duplicates: [] }],
       { scores: [] },
     ],
   ])('refuses as %s', (code, replies, last) => {
@@ -154,7 +159,7 @@ describe('where acceptance is waived', () => {
   test('every recommendation is taken, and those that cannot be undone are listed', () => {
     const run = new Run(waived);
     run.send(reply('Do it.'));
-    run.send({ candidates: [candidate('One', false), candidate('Two')] });
+    run.send({ run: 1, candidates: [candidate('One', false), candidate('Two')] });
     run.send({ duplicates: [] });
     expect(run.send({ scores: [score('f-1', 10, [6, 5]), score('f-2', 1, [1, 9])] })).toBe('draft');
     run.send(reply('New.', applied));

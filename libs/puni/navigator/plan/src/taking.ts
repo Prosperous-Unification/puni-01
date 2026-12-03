@@ -53,6 +53,7 @@ export type PlanProblem = DraftProblem<
   | 'schema'
   | DraftCode
   | 'claims'
+  | 'run'
   | 'candidates'
   | 'duplicates'
   | 'scores'

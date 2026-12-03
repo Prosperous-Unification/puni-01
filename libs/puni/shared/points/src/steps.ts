@@ -47,22 +47,29 @@ function taken<Value, Code extends string>(
 
 const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => id);
 
+/** The discovery run after those that added `added` points each, from 1. */
+const runAfter = (added: readonly number[]): number => added.length + 1;
+
 /** What a finder is shown: the subject, what it is judged by, and which run this is. */
 export function findInput(
   subject: unknown,
   criteria: readonly PointCriterion[],
   added: readonly number[],
 ) {
-  return { subject, criteria, run: added.length + 1 };
+  return { subject, criteria, run: runAfter(added) };
 }
 
-/** Takes what a finder found. `alwaysEvidence` makes a point of any kind cite some. */
+/** Takes what a finder found in the run it was asked for. `alwaysEvidence` makes a point of any kind cite some. */
 export function takeFound(
-  { candidates }: typeof findReply.infer,
+  { run, candidates }: typeof findReply.infer,
   added: readonly number[],
   criteria: readonly PointCriterion[],
   alwaysEvidence = false,
-): Taken<'candidates'> {
+): Taken<'candidates' | 'run'> {
+  if (run !== runAfter(added)) {
+    const reason = `the reply answers run ${String(run)}; this is run ${String(runAfter(added))}`;
+    return { code: 'run', reason };
+  }
   const judged = judgeCandidates(candidates, idsOf(criteria));
   const bare = alwaysEvidence
     ? candidates.find(({ evidence }) => evidence.length === 0)

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { type } from 'arktype';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 
 const tea = {
@@ -65,6 +66,30 @@ describe('the strict form of a reply schema', () => {
         },
       },
     });
+  });
+
+  test('a reply can leave out an optional literal, and a required one stays itself', () => {
+    const task = type({ '+': 'reject', 'keep?': 'true', 'word?': "'a'", kind: "'b'" });
+    const json = { ...task.toJsonSchema({ dialect: null }) };
+
+    expect(strictReplySchema(json)).toEqual({
+      schema: {
+        type: 'object',
+        properties: {
+          keep: { type: ['boolean', 'null'], enum: [true, null] },
+          word: { type: ['string', 'null'], enum: ['a', null] },
+          kind: { type: 'string', const: 'b' },
+        },
+        required: ['kind', 'keep', 'word'],
+        additionalProperties: false,
+      },
+    });
+    expect(strictReplySchema({ ...json, properties: { keep: { const: true } } })).toMatchObject({
+      schema: { properties: { keep: { anyOf: [{ enum: [true] }, { type: 'null' }] } } },
+    });
+    const stripped = withoutStrictNulls({ keep: null, word: null, kind: 'b' }, json);
+    expect(stripped).toEqual({ kind: 'b' });
+    expect(task.allows(stripped)).toBe(true);
   });
 
   test('a schema a strict schema cannot hold has no strict form, and says why', () => {

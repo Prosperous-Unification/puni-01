@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -88,6 +90,59 @@ describe('the run sandboxes of this host', () => {
       if (before === undefined) delete process.env['PUNI_STATE_HOME'];
       else process.env['PUNI_STATE_HOME'] = before;
     }
+  });
+
+  test('a run keeps the checkout it was first opened from, whoever asks, even made again', async () => {
+    const { root, work } = repository();
+    const before = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const place = join(root, 'elsewhere', 'linked');
+      mkdirSync(join(root, 'elsewhere'));
+      git(work, ['worktree', 'add', '-q', '-b', 'linked', place]);
+      const linked = realpathSync(place);
+      const sandboxes = createRunSandboxes();
+      const first = { runId: 'run-from', root: linked, kind: 'worktree' } as const;
+      const opened = await sandboxes.open(first);
+      const noted = () => {
+        const own = git(opened.directory, ['rev-parse', '--absolute-git-dir']).out;
+        return readFileSync(join(own, 'puni-opened-from'), 'utf8');
+      };
+
+      expect(opened).toMatchObject({ openedFrom: linked });
+      expect(await sandboxes.open({ ...first, root: opened.directory })).toEqual(opened);
+      const asked = await sandboxes.open({ ...first, root: work });
+      expect(asked).toEqual({ ...opened, askedFrom: realpathSync(work) });
+      expect(noted()).toBe(`${linked}\n`);
+
+      rmSync(opened.directory, { recursive: true, force: true });
+      expect(await sandboxes.open({ ...first, root: work, opened })).toEqual(asked);
+      expect(noted()).toBe(`${linked}\n`);
+
+      rmSync(opened.directory, { recursive: true, force: true });
+      git(work, ['worktree', 'remove', '--force', linked]);
+      expect(await sandboxes.open({ ...first, root: work, opened })).toEqual(asked);
+      expect(noted()).toBe(`${linked}\n`);
+    } finally {
+      if (before === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = before;
+    }
+  });
+
+  test('a run in its workspace stays in the one it was first opened in, refused when that is gone', async () => {
+    const { root, work } = repository();
+    const sandboxes = createRunSandboxes();
+    const opened = { directory: work };
+    const ask = { runId: 'r', root, kind: 'workspace', opened } as const;
+
+    expect(await sandboxes.open(ask)).toEqual({
+      kind: 'workspace',
+      directory: work,
+      askedFrom: root,
+      environment: {},
+    });
+    rmSync(work, { recursive: true });
+    await rejects(sandboxes.open(ask), /the workspace .*work it was opened in is gone/u);
   });
 
   test('a worktree runs the repository own hooks, guards pushes, and sees only its own pushes', async () => {

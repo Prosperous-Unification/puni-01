@@ -1,6 +1,7 @@
 import type { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
 import type {
   DescribedInside,
+  DescribedJoin,
   DescribedRoute,
   DescribedStep,
   DescribedTask,
@@ -9,6 +10,7 @@ import type {
 } from './contract';
 import type { GraphTaskMetadata } from './graph-tasks';
 import { isStepCode } from './definition';
+import { sortJoins, sortRoutes } from './graph-routes';
 import { sha256 } from './sha256';
 
 /** `value` as JSON with every object's keys sorted, so equal values have equal text. */
@@ -145,10 +147,11 @@ function taskMetadataOf(value: unknown): GraphTaskMetadata | undefined {
 interface ReadGraph {
   readonly tasks: ReadonlyMap<string, GraphTaskMetadata>;
   readonly routes: readonly DescribedRoute[];
+  readonly joins: readonly DescribedJoin[];
 }
 
 /**
- * The tasks and routes of `graph`, or what is wrong with it: a node no puni factory made; a
+ * The tasks, routes and joins of `graph`, or what is wrong with it: a node no puni factory made; a
  * conditional branch without declared targets, which no description could list; a static edge
  * or branch out of a handed-out task, which LangGraph would follow on each of its rounds; or a
  * route to a node the graph does not have; or a step whose code the platform cannot hold, or
@@ -214,20 +217,7 @@ export function readGraph(
       };
     }
   }
-  return { tasks, routes: dedupe(routes) };
-}
-
-/** `routes` with each `from`, `to` and `conditional` once, sorted. */
-function dedupe(routes: readonly DescribedRoute[]): DescribedRoute[] {
-  const seen = new Map(
-    routes.map((route) => [
-      `${route.from}\u0000${route.to}\u0000${String(route.conditional)}`,
-      route,
-    ]),
-  );
-  return [...seen.entries()]
-    .sort(([left], [right]) => (left < right ? -1 : 1))
-    .map(([, route]) => route);
+  return { tasks, routes: sortRoutes(routes), joins: sortJoins(graph.waitingEdges) };
 }
 
 /** The tasks of `read` in the order a run reaches them from its start, ties by id. */
@@ -351,19 +341,24 @@ function describeTasks(read: ReadGraph): DescribedTask[] {
   });
 }
 
+/** The joins of `read` as a description holds them: left out when there are none. */
+const describeJoins = ({ joins }: ReadGraph) => (joins.length === 0 ? {} : { joins });
+
 /** What is inside a subgraph as data, or the problem {@link readGraph} finds. */
 export function describeInside(
   graph: Omit<WorkflowGraph, 'compile'>,
 ): DescribedInside | { readonly problem: string } {
   const read = readGraph(graph);
-  return 'problem' in read ? read : { tasks: describeTasks(read), routes: read.routes };
+  return 'problem' in read
+    ? read
+    : { tasks: describeTasks(read), routes: read.routes, ...describeJoins(read) };
 }
 
 /**
  * `workflow` as data, as {@link WorkflowDescription} says, its graph built over `sdk` and read by
  * {@link readGraph}, which may refuse it; no task runs. Tasks come in the order a run reaches them,
  * each with the tasks routing into it as `needs`; each step comes after the nearest steps before
- * it; `routes` lists every way between tasks; the digest covers all of it.
+ * it; `routes` lists every way between tasks and `joins` each join; the digest covers all of it.
  */
 export function describeGraphWorkflow<Sdk>(
   workflow: GraphWorkflow<Sdk>,
@@ -394,6 +389,7 @@ export function describeGraphWorkflow<Sdk>(
     tasks,
     steps,
     routes: read.routes,
+    ...describeJoins(read),
     ...(workflow.revision === undefined ? {} : { revision: workflow.revision }),
   };
   return { description: { ...described, digest: sha256(canonicalJson(described)) } };

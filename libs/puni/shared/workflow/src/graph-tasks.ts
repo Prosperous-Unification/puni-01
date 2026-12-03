@@ -19,14 +19,17 @@ import {
 import type { DescribedInside, TaskPerformer, TaskStep } from './contract';
 import { describeInside, type WorkflowGraph } from './graph-description';
 
-/**
- * A refused reply, by what refused it: no reply could be read, it missed its schema, or the judge
- * refused it, under its verdict's code as `judged` when it gave one. The reason is not kept, for it
- * may quote the agent or name a path of the host.
- */
-export type ReplyRefusal =
+/** What refused a reply, as {@link ReplyRefusal} says. */
+type RefusalCode =
   | { readonly code: 'unreadable' | 'schema' }
   | { readonly code: 'judge'; readonly judged?: string | undefined };
+
+/**
+ * A refused reply, by how it was made and what refused it: no reply could be read, it missed its
+ * schema, or the judge refused it, under its verdict's code as `judged` when it gave one. The reason
+ * is not kept, for it may quote the agent or name a path of the host.
+ */
+export type ReplyRefusal = RefusalCode & { readonly made: ReplyOrigin };
 
 /**
  * What a judge is told of the reply it is given: how it was made, and every refusal, oldest first,
@@ -358,9 +361,9 @@ export function agentTask<
           );
         }
       }
-      function refuse(refusal: ReplyRefusal, reason: string): Command {
+      function refuse(refusal: RefusalCode, reason: string): Command {
         const performed = made.kind === 'performed';
-        const visitRefusals = [...(turn.visitRefusals ?? []), refusal];
+        const visitRefusals = [...(turn.visitRefusals ?? []), { ...refusal, made }];
         const refusals = performed ? (turn.refusals ?? 0) + 1 : 0;
         if (performed && refusals >= limit) {
           if (pin === 'perform') {

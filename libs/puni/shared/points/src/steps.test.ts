@@ -50,9 +50,18 @@ test('evidence can be asked of every kind', () => {
     { kind, title, criteria: [...criteria], evidence: [...evidence], options: [...options] },
   ];
   const asked = [{ id: 'one', goal: 'One.' }];
-  expect(takeFound({ candidates }, [], asked)).toEqual({ update: { candidates } });
-  expect(takeFound({ candidates }, [], asked, true)).toEqual({
+  expect(takeFound({ run: 1, candidates }, [], asked)).toEqual({ update: { candidates } });
+  expect(takeFound({ run: 1, candidates }, [], asked, true)).toEqual({
     code: 'candidates',
     reason: '"Undecided" cites no evidence',
+  });
+});
+
+test('a reply counts for the run it answers alone', () => {
+  const reply = { run: 1, candidates: [] };
+  expect(takeFound(reply, [], [])).toEqual({ update: { added: [0] } });
+  expect(takeFound(reply, [0], [])).toEqual({
+    code: 'run',
+    reason: 'the reply answers run 1; this is run 2',
   });
 });
