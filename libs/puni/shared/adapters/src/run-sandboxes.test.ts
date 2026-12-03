@@ -66,6 +66,30 @@ function repository() {
 }
 
 describe('the run sandboxes of this host', () => {
+  test('a worktree names the checkout it was opened from, in its own git directory', async () => {
+    const { root, work } = repository();
+    const before = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const linked = join(root, 'linked');
+      git(work, ['worktree', 'add', '-q', '-b', 'linked', linked]);
+      const sandbox = await createRunSandboxes().open({
+        runId: 'run-from',
+        root: linked,
+        kind: 'worktree',
+      });
+      const own = git(sandbox.directory, ['rev-parse', '--absolute-git-dir']).out;
+
+      expect(readFileSync(join(own, 'puni-opened-from'), 'utf8').trim()).toBe(
+        git(linked, ['rev-parse', '--show-toplevel']).out,
+      );
+      expect(git(sandbox.directory, ['status', '--porcelain']).out).toBe('');
+    } finally {
+      if (before === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = before;
+    }
+  });
+
   test('a worktree runs the repository own hooks, guards pushes, and sees only its own pushes', async () => {
     const { root, work, log } = repository();
     const previous = process.env['PUNI_STATE_HOME'];

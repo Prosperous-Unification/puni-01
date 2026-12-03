@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { findDefect, type Finding } from '@puni-monorepo/shared-failures';
 import {
@@ -310,6 +310,35 @@ describe('resolveRepository', () => {
       type: 'system-records',
       registry: found.registry,
     });
+  });
+
+  test('a linked worktree uses the records beside the run origin, then its own, then the main one', () => {
+    const git = (...args: string[]) => {
+      const run = Bun.spawnSync(
+        ['git', '-C', pair.state, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args],
+        { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } },
+      );
+      if (run.exitCode !== 0) throw new Error(run.stderr.toString());
+      return run.stdout.toString().trim();
+    };
+    git('init', '-q');
+    git('add', 'puni.json');
+    git('commit', '-q', '-m', 'first');
+    const place = scratchDirectories.createDirectory('puni-linked-');
+    const worktree = join(place, 'demo');
+    git('worktree', 'add', '-q', '-b', 'linked', worktree);
+    const records = () =>
+      realpathSync(resolveRepository(findRepository(worktree), 'system-records').root);
+
+    expect(records()).toBe(realpathSync(pair.records));
+
+    mkdirSync(join(place, 'demo-records'));
+    expect(records()).toBe(realpathSync(join(place, 'demo-records')));
+
+    const origin = makeRegistryPair(scratchDirectories);
+    const own = git('-C', worktree, 'rev-parse', '--absolute-git-dir');
+    writeFileSync(join(own, 'puni-opened-from'), `${origin.state}\n`);
+    expect(records()).toBe(realpathSync(origin.records));
   });
 
   test.each([

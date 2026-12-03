@@ -3,6 +3,7 @@ import type { FileSystem, RepositoryRegistryResource } from './contract';
 import { CheckoutMissing, RegistryMissing } from './failures';
 import { nameRepository, parseRegistry } from './registry';
 import { readOrRefuse } from './unreadable';
+import { peerOrigins } from './worktree-origin';
 
 /** The {@link RepositoryRegistryResource} over `fileSystem`. */
 export function createRepositoryRegistry({
@@ -30,10 +31,20 @@ export function createRepositoryRegistry({
     resolve(found, type) {
       if (type === found.type) return found;
       const entry = found.registry.repos[type];
-      const root = join(dirname(found.root), nameRepository(entry));
-      if (fileSystem.stat(root, 'no-follow') !== 'directory') {
+      const name = nameRepository(entry);
+      const beside = peerOrigins(fileSystem, found.root).map((origin) =>
+        join(dirname(origin), name),
+      );
+      const root = beside.find((path) => fileSystem.stat(path, 'no-follow') === 'directory');
+      if (root === undefined) {
         throw new CheckoutMissing({
-          details: { rule: 'repository.checkout', path: '.', type, root, url: entry.remote.url },
+          details: {
+            rule: 'repository.checkout',
+            path: '.',
+            type,
+            root: join(dirname(found.root), name),
+            url: entry.remote.url,
+          },
         });
       }
       return { root, type, registry: found.registry };
