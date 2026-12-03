@@ -4,8 +4,7 @@ import { join } from 'node:path';
 import { RulesPinAhead } from '@puni-monorepo/shared-checkout';
 import { recordDirectories } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
-import { type CheckHost, fixtureCheckRules, openCheckHost } from './check.test-host';
-import type { LeveledRule } from './finding';
+import { type CheckHost, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -14,27 +13,6 @@ import {
   writeEpochFiles,
   writeRecord,
 } from './repository-pair.test-host';
-import {
-  judgePlanningLayout,
-  judgeRecordData,
-  judgeRecordsLayout,
-  judgeSupersession,
-  judgeSupersessionLists,
-} from './rules/records.rule';
-
-const base = fixtureCheckRules();
-/** The records rules with those of epoch 6 listed, and the rules they replace ended. */
-const listed: LeveledRule[] = [
-  ...base.sets['system-records'].map((leveled) =>
-    [judgeSupersession, judgeRecordsLayout].includes(leveled.rule)
-      ? { ...leveled, rule: { ...leveled.rule, until: 6 } }
-      : leveled,
-  ),
-  ...[judgeSupersessionLists, judgePlanningLayout, judgeRecordData].map((rule): LeveledRule => ({
-    level: 'repository',
-    rule,
-  })),
-];
 
 const third = 'nav/plans/2031-04-07-third-plan.md';
 const inspection = `${recordDirectories.inspection}/2031-04-05-look.md`;
@@ -44,10 +22,7 @@ let worktree = '';
 let host: CheckHost;
 
 beforeAll(() => {
-  host = openCheckHost(undefined, undefined, {
-    ...base,
-    sets: { ...base.sets, 'system-records': listed },
-  });
+  host = openCheckHost();
 });
 
 afterAll(async () => {

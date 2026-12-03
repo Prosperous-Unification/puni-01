@@ -35,23 +35,21 @@ function judgeRecordFiles(
  * The records layout, over the paths git shows: only the names in {@link recordsTopLevel} at the
  * top level, only kind directories in `nav/` and `bur/`, and only regular files directly in a
  * kind directory. `dash/` is not inspected. Ignored files and empty directories are invisible.
- * Its kind directories are those before {@link judgePlanningLayout} starts.
+ * Its kind directories are those before {@link judgePlanningLayout}, which replaces it, starts.
  */
 export const judgeRecordsLayout: Rule = {
   id: 'records.layout',
   since: 1,
+  until: planningKindsEpoch,
   remedy: 'move or remove it; the records AGENTS.md says where each kind of record goes',
   judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch - 1),
 };
 
-/**
- * {@link judgeRecordsLayout} with the kind directories of inspections and intents. No rule set lists
- * it, as none lists {@link judgeRecordData}; listing it also ends {@link judgeRecordsLayout} at its
- * epoch.
- */
+/** {@link judgeRecordsLayout} with the kind directories of inspections and intents. */
 export const judgePlanningLayout: Rule = {
-  ...judgeRecordsLayout,
+  id: judgeRecordsLayout.id,
   since: planningKindsEpoch,
+  remedy: judgeRecordsLayout.remedy,
   judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch),
 };
 
@@ -202,12 +200,7 @@ export function requireRecordData(schemas: RecordDataSchemas): Rule {
   };
 }
 
-/**
- * {@link requireRecordData} over the schemas `puni` knows. No rule set lists it: listing a rule of
- * epoch 6 makes that epoch the latest, which `repo upgrade` and `init-repo` pin, so the
- * rules of epoch 6 are listed together: this one, {@link judgePlanningLayout} and
- * {@link judgeSupersessionLists}.
- */
+/** {@link requireRecordData} over the schemas `puni` knows. */
 export const judgeRecordData: Rule = requireRecordData(recordDataSchemas);
 
 const opposite = { supersedes: 'superseded-by', 'superseded-by': 'supersedes' } as const;
@@ -409,20 +402,19 @@ const supersessionRemedy =
 /**
  * Every `supersedes` and `superseded-by` names another existing record in a kind directory, the
  * named record answers with the opposite key naming this one, and no chain of supersessions
- * returns to where it started.
+ * returns to where it started. {@link judgeSupersessionLists} replaces it.
  */
 export const judgeSupersession: Rule = {
   id: 'records.supersession',
   since: 1,
+  until: supersedesListEpoch,
   remedy: supersessionRemedy,
   judge: (reading) => judgeSupersessionLinks(reading, false),
 };
 
 /**
  * {@link judgeSupersession}, where `supersedes` may name several records, comma-separated: each
- * once, of the superseding record's kind, and superseded by no other record. No rule set lists it,
- * as none lists {@link judgeRecordData}; listing it also ends {@link judgeSupersession} at its
- * epoch.
+ * once, of the superseding record's kind, and superseded by no other record.
  */
 export const judgeSupersessionLists: Rule = {
   id: 'records.supersession',
