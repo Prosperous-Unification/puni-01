@@ -70,7 +70,13 @@ function buildHost(behaviour: (root: string) => Promise<{ output: { root: string
 describe('callService', () => {
   test('answers with the output and the meta of the call', async () => {
     const { host } = buildHost((root) => Promise.resolve({ output: { root } }));
-    const run = { runId: 'run-1', workflow: 'init-repo', task: 'init', attempt: 1 };
+    const run = {
+      runId: 'run-1',
+      workflow: 'init-repo',
+      startedAt: '2031-01-01T00:00:00.000Z',
+      task: 'init',
+      attempt: 1,
+    };
 
     const answer = await callService(host, (call) => call.resolve('echo'), {
       input: null,
@@ -203,11 +209,26 @@ describe('parseEnv', () => {
         github: { provider: 'env', path: 'GITHUB_TOKEN' },
         database: { provider: 'openbao', path: 'kv/db', field: 'password', version: 3 },
       },
-      run: { runId: 'run-1', workflow: 'init-repo', task: 'init', attempt: 2 },
+      run: {
+        runId: 'run-1',
+        workflow: 'init-repo',
+        startedAt: '2031-01-01T00:00:00.000Z',
+        task: 'init',
+        attempt: 2,
+      },
     };
 
     expect(parseEnv(JSON.parse(JSON.stringify(full)))).toEqual(full);
     expect(parseEnv({ ...full, actor: { kind: 'robot', id: 'x' } })).toBeUndefined();
     expect(parseEnv({ ...full, secrets: { github: { provider: 'env' } } })).toBeUndefined();
+  });
+
+  test('reads a run without its task, and refuses one without its start or with a part of the wrong kind', () => {
+    const run = { runId: 'run-1', workflow: 'init-repo', startedAt: '2031-01-01T00:00:00.000Z' };
+    const env = (parts: object) => ({ ...envAt('/work'), run: { ...run, ...parts } });
+
+    expect(parseEnv(env({}))?.run).toEqual(run);
+    for (const wrong of [{ startedAt: undefined }, { startedAt: 1 }, { task: 1 }, { attempt: '2' }])
+      expect(parseEnv(env(wrong))).toBeUndefined();
   });
 });

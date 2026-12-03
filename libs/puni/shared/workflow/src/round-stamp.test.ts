@@ -1,0 +1,221 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { type } from 'arktype';
+import { parseEnv, type RunContext } from '@puni-monorepo/shared-service';
+import {
+  hostRunStores,
+  manualTimers,
+  performingHost,
+  testEnv,
+} from '@puni-monorepo/shared-testing';
+import type { AgentAdapter, ProfileName, RoundOutcome, RoundReceipt } from './agent-port';
+import type { GraphWorkflow } from './graph-description';
+import { createGraphWorkflowEngine } from './graph-engine.feature';
+import { agentTask, puniChannels, type RoundStamp, runTask } from './graph-tasks';
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+const State = Annotation.Root({ ...puniChannels, text: Annotation<string> });
+type Shape = typeof State.State;
+type Update = typeof State.Update;
+const replySchema = type({ text: 'string' });
+const startedAt = '2031-01-01T00:00:00.000Z';
+
+/**
+ * A run of `note` (a run task), then `write`, whose judge refuses `coffee`, asks again after
+ * `more` and accepts the rest, over a fake agent that gives `outcomes` in order. Accepting
+ * `once more` starts over. Keeps every stamp and every env's run the tasks were given.
+ */
+function open(outcomes: readonly RoundOutcome[] = []) {
+  const root = mkdtempSync(join(tmpdir(), 'puni-round-stamp-'));
+  directories.push(root);
+  const left = [...outcomes];
+  const adapter: AgentAdapter = {
+    strategy: 'cli',
+    agent: 'fake',
+    continuation: 'none',
+    readSpec: (value) => ({ value: value as { strategy: string; agent: string } }),
+    readModel: (value) => ({ value: value as { model: string; effort: string } }),
+    readPermissions: (tools) => ({ value: tools }),
+    observeLogin: () =>
+      Promise.resolve({ kind: 'observed', login: { billing: 'subscription', method: 'fake' } }),
+    performRound: () => Promise.resolve(left.shift() ?? { kind: 'failed', reason: 'no outcome' }),
+  };
+  // Every instant is a second later, so the run's start is told apart from a step's.
+  let tick = 0;
+  const engine = createGraphWorkflowEngine({
+    runStores: hostRunStores(),
+    clock: { now: () => new Date(Date.parse(startedAt) + 1000 * tick++) },
+    timers: manualTimers().timers,
+    ...performingHost({
+      configuration: {
+        profiles: {
+          profiles: {
+            writer: {
+              agent: { strategy: 'cli', agent: 'fake' },
+              model: { model: 'm-asked', effort: 'high' },
+              limits: { refusals: 2 },
+            },
+          },
+        },
+      },
+      agentAdapters: [{ strategy: 'cli', agent: 'fake', load: () => Promise.resolve(adapter) }],
+    }),
+  });
+  const stamps: RoundStamp[] = [];
+  const runs: (RunContext | undefined)[] = [];
+  const workflow: GraphWorkflow<object> = {
+    name: 'writing',
+    description: 'Write a text.',
+    inputs: {},
+    build: () =>
+      new StateGraph(State)
+        .addNode(
+          ...runTask<Shape, Update>('note', {
+            run: (_state, env) => {
+              runs.push(parseEnv(JSON.parse(JSON.stringify(env)))?.run);
+              return Promise.resolve({});
+            },
+          }),
+        )
+        .addNode(
+          ...agentTask<Shape, Update, typeof replySchema>('write', {
+            instructions: 'Write a text.',
+            input: () => null,
+            reply: {
+              schema: replySchema,
+              judge: ({ text }, _state, env, stamp) => {
+                stamps.push(stamp);
+                runs.push(env.run);
+                if (text === 'coffee') {
+                  return Promise.resolve({ kind: 'refused', reason: 'not tea' });
+                }
+                if (text === 'more') return Promise.resolve({ kind: 'again', nextInput: 2 });
+                return Promise.resolve({ kind: 'accepted', update: { text } });
+              },
+            },
+            then: {
+              route: ({ text }) => (text === 'once more' ? 'note' : END),
+              targets: ['note', END],
+            },
+          }),
+        )
+        .addEdge(START, 'note')
+        .addEdge('note', 'write'),
+  };
+  const env = testEnv(root);
+  const state = 'run.sqlite';
+  const profileChoice = { profile: 'writer' as ProfileName, byHint: {} };
+  return {
+    stamps,
+    runs,
+    start: () => engine.start(workflow, {}, { inputs: {}, env, state }),
+    perform: () => engine.start(workflow, {}, { inputs: {}, env, state, profileChoice }),
+    next: () => engine.next(workflow, {}, env, state),
+    submit: (reply: unknown) => engine.submit(workflow, {}, env, { state, task: 'write', reply }),
+  };
+}
+
+const receipt = (usage?: RoundReceipt['usage']): RoundReceipt => ({
+  model: 'm-used',
+  login: { billing: 'subscription', method: 'fake' },
+  usage,
+});
+const replied = (text: string, usage?: RoundReceipt['usage']): RoundOutcome => ({
+  kind: 'replied',
+  reply: { text },
+  receipt: receipt(usage),
+});
+const tried = { strategy: 'cli', agent: 'fake', model: 'm-used', effort: 'high' } as const;
+
+describe('the stamp a judge is given with a reply', () => {
+  test('names each try of a performed round, a failed one among them, with its tokens', async () => {
+    const run = open([
+      { kind: 'failed', reason: 'it fell over' },
+      replied('tea', { inputTokens: 10, outputTokens: 0 }),
+    ]);
+
+    await run.perform();
+    const done = await run.next();
+
+    expect(done.status).toBe('done');
+    expect(run.stamps).toEqual([
+      {
+        made: {
+          kind: 'performed',
+          tries: [
+            { ...tried, model: 'm-asked', tokens: { input: 'missing', output: 'missing' } },
+            { ...tried, tokens: { input: 10, output: 0 } },
+          ],
+        },
+        refusals: [],
+      },
+    ]);
+  });
+
+  test('says which tokens are missing', async () => {
+    const none = open([replied('tea')]);
+    const some = open([replied('tea', { outputTokens: 4 })]);
+
+    await none.perform();
+    await some.perform();
+
+    expect([none, some].map(({ stamps }) => stamps[0]?.made)).toEqual([
+      { kind: 'performed', tries: [{ ...tried, tokens: { input: 'missing', output: 'missing' } }] },
+      { kind: 'performed', tries: [{ ...tried, tokens: { input: 'missing', output: 4 } }] },
+    ]);
+  });
+
+  test('says a reply was handed out, and keeps refusals through rounds until one is accepted', async () => {
+    const run = open();
+    await run.start();
+
+    await run.submit({ text: 'coffee' });
+    await run.submit({ text: 7 });
+    await run.submit({ text: 'more' });
+    await run.submit({ text: 'once more' });
+    await run.submit({ text: 'tea' });
+
+    const made = { kind: 'handedOut' } as const;
+    const refusals = [{ code: 'judge', reason: 'not tea' } as const, { code: 'schema' } as const];
+    expect(run.stamps).toEqual([
+      { made, refusals: [] },
+      { made, refusals },
+      { made, refusals },
+      { made, refusals: [] },
+    ]);
+  });
+
+  test('a task refused until it is handed out keeps the refusals, without the agent text', async () => {
+    const run = open([
+      { kind: 'unreadable', text: 'some words', receipt: receipt() },
+      replied('coffee'),
+    ]);
+
+    const out = await run.perform();
+    await run.submit({ text: 'tea' });
+
+    expect(out.status).toBe('needs_agent');
+    expect(run.stamps.at(-1)).toEqual({
+      made: { kind: 'handedOut' },
+      refusals: [{ code: 'unreadable' }, { code: 'judge', reason: 'not tea' }],
+    });
+  });
+});
+
+test('the env of a run task and of a judge names the run and when it started', async () => {
+  const run = open();
+
+  const { runId } = await run.start();
+  await run.submit({ text: 'tea' });
+
+  const expected = { runId, workflow: 'writing', startedAt };
+  expect(run.runs).toEqual([expected, expected]);
+});

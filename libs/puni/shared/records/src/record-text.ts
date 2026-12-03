@@ -1,4 +1,4 @@
-import { docTypeKey, type RecordKind } from '@puni-monorepo/shared-checkout';
+import { docTypeKey, parseFrontMatter, type RecordKind } from '@puni-monorepo/shared-checkout';
 
 /**
  * The file-name slug of a record titled `title`: lower-cased, every run of anything but ASCII
@@ -38,13 +38,26 @@ export function formatRecord(fields: RecordFields, body: string): string {
   return ['---', ...lines, '---', '', `${body}${ending}`].join('\n');
 }
 
+/** The lines of `text`, each with its ending, and the index of the one closing its front matter. */
+function splitFrontMatter(text: string): { readonly lines: string[]; readonly end: number } {
+  const lines = text.split(/(?<=\n)/u);
+  const end = lines.findIndex((line, index) => index > 0 && line.replace(/\r?\n$/u, '') === '---');
+  return { lines, end };
+}
+
+/** Everything after the front matter of `text`, or `undefined` when that does not parse. */
+export function readRecordBody(text: string): string | undefined {
+  if ('problem' in parseFrontMatter(text)) return undefined;
+  const { lines, end } = splitFrontMatter(text);
+  return lines.slice(end + 1).join('');
+}
+
 /**
  * `text`, a record whose front matter parses, with `superseded-by: <path>` as the last line of its
  * front matter; every other byte is kept.
  */
 export function addSupersededBy(text: string, path: string): string {
-  const lines = text.split(/(?<=\n)/u);
-  const end = lines.findIndex((line, index) => index > 0 && line.replace(/\r?\n$/u, '') === '---');
+  const { lines, end } = splitFrontMatter(text);
   const ending = /\r\n$/u.test(lines[0] ?? '') ? '\r\n' : '\n';
   return [...lines.slice(0, end), `superseded-by: ${path}${ending}`, ...lines.slice(end)].join('');
 }

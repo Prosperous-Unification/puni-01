@@ -20,12 +20,22 @@ export {
   BodyFileMissing,
   RecordBodyRefused,
   RecordExists,
+  RecordFrontMatterUnreadable,
   RecordTitleUnsluggable,
   RecordValueRefused,
   ReviewTemplateFailed,
   SupersededRecordRefused,
 } from './failures';
 export { recordsModule } from './module';
+export {
+  readRecordData,
+  type RecordDataReading,
+  type RecordDataSchemas,
+  recordDataSchemas,
+  type RecordKindData,
+} from './record-data';
+export { type RecordRef, referToRecord } from './record-ref';
+export { readRecordBody } from './record-text';
 export {
   describeSchema,
   groupDirectories,

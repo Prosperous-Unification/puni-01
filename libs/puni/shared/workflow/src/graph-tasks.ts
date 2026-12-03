@@ -8,14 +8,37 @@ import {
   type JsonSchema,
   type TaskPin,
 } from './agent-port';
-import { decideRound, executionKeyOf, performRound, roundContextOf } from './agent-rounds';
+import {
+  decideRound,
+  executionKeyOf,
+  performRound,
+  type ReplyOrigin,
+  roundContextOf,
+  triesOf,
+} from './agent-rounds';
 import type { DescribedInside, TaskPerformer, TaskStep } from './contract';
 import { describeInside, type WorkflowGraph } from './graph-description';
 
 /**
+ * A refused reply, by what refused it: no reply could be read, it missed its schema, or the judge
+ * refused it for `reason`. Only the judge's own words are kept, never the agent's text.
+ */
+export type ReplyRefusal =
+  { readonly code: 'unreadable' | 'schema' } | { readonly code: 'judge'; readonly reason: string };
+
+/**
+ * What a judge is told of the reply it is given: how it was made, and every refusal, oldest first,
+ * since the task was last accepted or first reached.
+ */
+export interface RoundStamp {
+  readonly made: ReplyOrigin;
+  readonly refusals: readonly ReplyRefusal[];
+}
+
+/**
  * What an agent task carries between its rounds: the reason its last reply was refused, and that
  * reply as text when a performed round gave it, or the input it is given again with; the conversation its performed rounds continue; how many
- * performed rounds in a row were refused; and whether it is handed out from now on, its
+ * performed rounds in a row were refused; every refusal since the task was last accepted; and whether it is handed out from now on, its
  * refusals run out or its schema one its agent cannot be held to.
  */
 export interface TaskTurn {
@@ -24,6 +47,7 @@ export interface TaskTurn {
   readonly nextInput?: { readonly value: unknown } | undefined;
   readonly conversation?: ConversationId | undefined;
   readonly refusals?: number | undefined;
+  readonly visitRefusals?: readonly ReplyRefusal[] | undefined;
   readonly handOutNow?: boolean | undefined;
 }
 
@@ -206,7 +230,7 @@ function replySchemaOf(id: string, schema: ReplySchema): JsonSchema {
  *
  * LangGraph runs a resumed node again from its start, so `input` must be pure: it runs once per
  * round and again on each resume. The judge runs after the reply arrives, once per resume, and
- * may call the SDK.
+ * may call the SDK. It is told how the reply was made, as a {@link RoundStamp}.
  */
 export function agentTask<
   State extends PuniState,
@@ -224,6 +248,7 @@ export function agentTask<
         reply: Schema['infer'],
         state: State,
         env: Env,
+        stamp: RoundStamp,
       ) => Promise<ReplyVerdict<Update>>;
     };
     readonly then:
@@ -263,7 +288,7 @@ export function agentTask<
             });
       let reply: unknown;
       let answer: string | undefined;
-      let performed = false;
+      let made: ReplyOrigin = { kind: 'handedOut' };
       let limit = Number.POSITIVE_INFINITY;
       let conversation = turn.conversation;
       if (decision.kind === 'blocked') return blocked(decision.by);
@@ -310,7 +335,7 @@ export function agentTask<
           tryNumber: performedRound.tryNumber,
         });
         const { outcome } = performedRound;
-        performed = true;
+        made = { kind: 'performed', tries: await triesOf(context, executionKey) };
         if (outcome.kind === 'blocked') return blocked(outcome.by);
         if (outcome.kind === 'failed') throw new Error(outcome.reason);
         if (outcome.kind === 'timedOut') {
@@ -325,11 +350,14 @@ export function agentTask<
         answer = outcome.kind === 'unreadable' ? outcome.text : JSON.stringify(reply);
         if (outcome.kind === 'unreadable') {
           return refuse(
+            { code: 'unreadable' },
             `no reply could be read from the agent's answer: ${outcome.text.slice(0, 200)}`,
           );
         }
       }
-      function refuse(reason: string): Command {
+      function refuse(refusal: ReplyRefusal, reason: string): Command {
+        const performed = made.kind === 'performed';
+        const visitRefusals = [...(turn.visitRefusals ?? []), refusal];
         const refusals = performed ? (turn.refusals ?? 0) + 1 : 0;
         if (performed && refusals >= limit) {
           if (pin === 'perform') {
@@ -337,26 +365,33 @@ export function agentTask<
               `the agent's reply was refused ${String(refusals)} times in a row: ${reason}`,
             );
           }
-          return again({ refusal: reason, conversation, handOutNow: true });
+          return again({ refusal: reason, conversation, visitRefusals, handOutNow: true });
         }
         return again({
           refusal: reason,
           ...(answer === undefined ? {} : { refused: answer }),
           conversation,
           refusals,
+          visitRefusals,
           ...(turn.handOutNow === true ? { handOutNow: true } : {}),
         });
       }
       const read: unknown = spec.reply.schema(reply);
       if (read instanceof arktype.errors) {
-        return refuse(`the reply does not meet its schema: ${read.summary}`);
+        return refuse({ code: 'schema' }, `the reply does not meet its schema: ${read.summary}`);
       }
-      const verdict = await spec.reply.judge(read, state, envOf(config));
-      if (verdict.kind === 'refused') return refuse(verdict.reason);
+      const verdict = await spec.reply.judge(read, state, envOf(config), {
+        made,
+        refusals: turn.visitRefusals ?? [],
+      });
+      if (verdict.kind === 'refused') {
+        return refuse({ code: 'judge', reason: verdict.reason }, verdict.reason);
+      }
       if (verdict.kind === 'again') {
         return again({
           nextInput: { value: verdict.nextInput },
           conversation,
+          ...(turn.visitRefusals === undefined ? {} : { visitRefusals: turn.visitRefusals }),
           ...(turn.handOutNow === true ? { handOutNow: true } : {}),
         });
       }

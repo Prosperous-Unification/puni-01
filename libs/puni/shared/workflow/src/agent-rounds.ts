@@ -428,3 +428,53 @@ export async function performRound(
     await slot();
   }
 }
+
+/**
+ * One try at a performed round: the strategy, agent, model and effort (the agent's default when
+ * absent) it ran with, and the tokens its agent reported, each `missing` where it reported none.
+ */
+export interface RoundTry {
+  readonly strategy: string;
+  readonly agent: string;
+  readonly model: string;
+  readonly effort?: string | undefined;
+  readonly tokens: {
+    readonly input: number | 'missing';
+    readonly output: number | 'missing';
+  };
+}
+
+/** How a reply was made: handed out, its model unknown, or performed in these tries, oldest first. */
+export type ReplyOrigin =
+  | { readonly kind: 'handedOut' }
+  | { readonly kind: 'performed'; readonly tries: readonly RoundTry[] };
+
+/**
+ * The tries at performed round `executionKey`, as the journal keeps them. The model is the one the
+ * agent reported, else the profile's.
+ */
+export async function triesOf(
+  context: RoundContext,
+  executionKey: ExecutionKey,
+): Promise<readonly RoundTry[]> {
+  const rounds = await context.journal.tries(context.runId, executionKey);
+  return rounds.flatMap((round): readonly RoundTry[] => {
+    const tried = entryOf(round);
+    if (tried?.profile === undefined) return [];
+    const { agent, model } = tried.profile;
+    const { outcome } = tried;
+    const receipt = outcome !== undefined && 'receipt' in outcome ? outcome.receipt : undefined;
+    return [
+      {
+        strategy: agent.strategy,
+        agent: agent.agent,
+        model: receipt?.model ?? model.model,
+        ...(model.effort === undefined ? {} : { effort: model.effort }),
+        tokens: {
+          input: receipt?.usage?.inputTokens ?? 'missing',
+          output: receipt?.usage?.outputTokens ?? 'missing',
+        },
+      },
+    ];
+  });
+}
