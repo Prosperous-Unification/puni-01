@@ -185,10 +185,13 @@ describe('puni workflow in process, over the real composition', () => {
     expect(readFileSync(join(parent, 'shop-records', path), 'utf8')).toEndWith(draft.body);
   });
 
-  test('stress-test answers an agent report and files nothing', async () => {
+  test('plan-stress-test answers an agent report and files nothing', async () => {
     const root = makeStateRepository(scratchDirectories);
     const at = ['--state', '../stress.sqlite'];
-    await puni.run(['workflow', 'run', 'stress-test', ...at, '--input', 'subject=Sell tea'], root);
+    await puni.run(
+      ['workflow', 'run', 'plan-stress-test', ...at, '--input', 'subject=Sell tea'],
+      root,
+    );
     writeFileSync(join(root, '../report.json'), JSON.stringify({ report: 'No tea is grown.' }));
     const given = ['--task', 'inspect', '--result', '../report.json'];
 

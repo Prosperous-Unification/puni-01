@@ -12,7 +12,7 @@ in the input every artifact they name.
 
 - **To plan work**, start `plan` with `goal`. To replace a filed plan, add `supersedes`, its path
   relative to the records repository.
-- **To stress-test a goal or draft**, start `stress-test` with `subject`: the goal or draft, or its
+- **To stress-test a goal or draft**, start `plan-stress-test` with `subject`: the goal or draft, or its
   path. Nothing is filed.
 
 Put each `answer` ticket's questions to the user with their recommendations, one at a time when
@@ -21,4 +21,4 @@ assumptions and open questions first. Both replies are the user's own.
 
 When a `plan` run is `done`, report the record path from the `filed` output, the records check
 result, the assumptions and the open questions, and commit and push the record as the records
-repository's own instructions say. When a `stress-test` run is `done`, report its `report` output.
+repository's own instructions say. When a `plan-stress-test` run is `done`, report its `report` output.

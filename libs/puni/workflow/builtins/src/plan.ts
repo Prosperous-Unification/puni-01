@@ -11,7 +11,7 @@ import { type } from 'arktype';
 import planDraft from './plan-draft.md' with { type: 'text' };
 import planInspect from './plan-inspect.md' with { type: 'text' };
 import { stepText } from './step-text';
-import stressTestStep from './stress-test.md' with { type: 'text' };
+import planStressTestStep from './plan-stress-test.md' with { type: 'text' };
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
 type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
@@ -244,12 +244,12 @@ export const plan: GraphWorkflow<PlanSdk> = {
       .addEdge('check', END),
 };
 
-/** `stress-test`'s state: puni's channels and the report. */
+/** `plan-stress-test`'s state: puni's channels and the report. */
 const StressState = Annotation.Root({ ...puniChannels, report: latest<string>() });
 
-/** `stress-test`: an agent's report on a goal or draft plan against the repository; it files nothing. */
-export const stressTest: GraphWorkflow<object> = {
-  name: 'stress-test',
+/** `plan-stress-test`: an agent's report on a goal or draft plan against the repository; it files nothing. */
+export const planStressTest: GraphWorkflow<object> = {
+  name: 'plan-stress-test',
   description: 'Stress-test a goal or draft plan against the repository, filing nothing.',
   inputs: { subject: { description: 'The goal or draft plan, or the path of one.' } },
   build: () =>
@@ -258,7 +258,7 @@ export const stressTest: GraphWorkflow<object> = {
         ...agentTask<typeof StressState.State, typeof StressState.Update, typeof stressReply>(
           'inspect',
           {
-            instructions: `${stepText(planInspect)}\n${stepText(stressTestStep)}`,
+            instructions: `${stepText(planInspect)}\n${stepText(planStressTestStep)}`,
             input: ({ puniInputs }) => ({ subject: puniInputs['subject'] }),
             reply: {
               schema: stressReply,
