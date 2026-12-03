@@ -3,4 +3,5 @@ export { inspect, type InspectSdk } from './inspect';
 export { intent, type IntentSdk } from './intent';
 export { initRepo, type InitRepoSdk } from './init-repo';
 export { plan, type PlanSdk } from './plan';
+export { quickPlan, type QuickPlanSdk } from './quick-plan';
 export { planStressTest, type PlanStressTestSdk } from './plan-stress-test';

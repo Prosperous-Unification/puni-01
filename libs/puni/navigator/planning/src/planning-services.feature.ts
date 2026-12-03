@@ -2,6 +2,7 @@ import { type CheckoutFiles, explainDefect, type Repository } from '@puni-monore
 import {
   inspectSettings,
   intentSettings,
+  planSettings,
   type SettingsDefinition,
   SettingsRefused,
   SettingsUnreadable,
@@ -129,6 +130,7 @@ export function createPlanningServices({
       'navigator planning pin intent',
       pin(intentSettings),
     ),
+    'navigator planning pin plan': serviceOf('navigator planning pin plan', pin(planSettings)),
     'navigator planning look': serviceOf(
       'navigator planning look',
       (cwd, { repositories, commit, branches = false, sources = [] }: LookInput) =>

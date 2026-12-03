@@ -155,10 +155,16 @@ export interface RecordInputRequest {
   readonly path: string;
 }
 
-/** A record a run can be made from, and the document it holds. */
-export interface RecordInput {
+/** A record, and the document its data holds; none where it holds no data. */
+export interface HeldRecord {
   readonly ref: RecordRef;
+  readonly document?: unknown;
+}
+
+/** A record a run can be made from, the document it holds, and the plans it claims. */
+export interface RecordInput extends HeldRecord {
   readonly document: unknown;
+  readonly claims: readonly HeldRecord[];
 }
 
 /** What `record claims` takes: the plans a run claims, and the intents its record would supersede. */

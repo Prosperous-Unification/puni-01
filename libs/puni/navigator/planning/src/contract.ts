@@ -6,6 +6,7 @@ import type {
   InspectSettings,
   IntentSettings,
   PlanningSettings,
+  PlanSettings,
   ResolvedSettings,
   WithAcceptance,
 } from '@puni-monorepo/shared-planning';
@@ -83,6 +84,10 @@ export interface PlanningRunOperations {
   readonly 'navigator planning pin intent': {
     readonly input: PinInput;
     readonly output: Pinned<IntentSettings>;
+  };
+  readonly 'navigator planning pin plan': {
+    readonly input: PinInput;
+    readonly output: Pinned<PlanSettings>;
   };
   readonly 'navigator planning look': { readonly input: LookInput; readonly output: Look };
 }

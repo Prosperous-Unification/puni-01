@@ -115,7 +115,7 @@ describe('puni workflow in process, over the real composition', () => {
 
   /** A governed pair with a commit each, and a driver of one run of `workflow` in it. */
   async function planning({
-    workflow = 'plan',
+    workflow = 'quick-plan',
     inputs = [],
   }: { workflow?: string; inputs?: string[] | ((parent: string) => string[]) } = {}) {
     const parent = scratchDirectories.createDirectory('puni-plan-');
@@ -151,7 +151,7 @@ describe('puni workflow in process, over the real composition', () => {
           workflow,
           ...at,
           ...['goal=Sell tea', ...given]
-            .filter((input) => workflow === 'plan' || !input.startsWith('goal='))
+            .filter((input) => workflow === 'quick-plan' || !input.startsWith('goal='))
             .flatMap((input) => ['--input', input]),
         ],
         state,
@@ -218,7 +218,7 @@ describe('puni workflow in process, over the real composition', () => {
     });
   }
 
-  test('plan asks the owner, takes feedback, redrafts a plan it could not file, and files the accepted one', async () => {
+  test('quick-plan asks the owner, takes feedback, redrafts a plan it could not file, and files the accepted one', async () => {
     const run = await planning({ inputs: ['stress=off'] });
     const { submit, accept } = run;
 
@@ -260,7 +260,7 @@ describe('puni workflow in process, over the real composition', () => {
     expect(run.filedText(done)).toEndWith(`${draft.body}\n## Stress test\n\nOff.\n`);
   });
 
-  test('plan stress-tests its draft, makes the settled change, sees it made, and files every resolution', async () => {
+  test('quick-plan stress-tests its draft, makes the settled change, sees it made, and files every resolution', async () => {
     const run = await planning();
     const found = await stressed(run, { Milk: 5, Crumb: 2 });
     const unclaimed = await run.submit('draft', { draft: body('No milk.') });
@@ -287,7 +287,7 @@ describe('puni workflow in process, over the real composition', () => {
     expect(text).toContain('- Resolution: noted (rule: its impact 2 is below 3)');
   });
 
-  test('plan keeps important points for the owner, and is accepted only with each resolved and done', async () => {
+  test('quick-plan keeps important points for the owner, and is accepted only with each resolved and done', async () => {
     const run = await planning();
     const asked = await stressed(run, { Milk: 8 });
     const early = await run.accept(asked);
@@ -331,7 +331,7 @@ describe('puni workflow in process, over the real composition', () => {
     expect(run.filedText(done)).toContain('- Resolution: deferred (owner: Next year.)');
   });
 
-  test('plan takes out a change the owner overrules, and is accepted only once it is seen gone', async () => {
+  test('quick-plan takes out a change the owner overrules, and is accepted only once it is seen gone', async () => {
     const run = await planning();
     await stressed(run, { Milk: 5 });
     const claim = { applied: [{ point: 'f-1', at: 'Work' }] };
@@ -381,7 +381,7 @@ describe('puni workflow in process, over the real composition', () => {
     expect(run.filedText(done)).toContain('- Resolution: dismissed (owner: Milk is fine.)');
   });
 
-  test('plan gives the owner a change that cannot be made and what a verifier notices, and checks a later draft again', async () => {
+  test('quick-plan gives the owner a change that cannot be made and what a verifier notices, and checks a later draft again', async () => {
     const run = await planning();
     await stressed(run, { Milk: 5, Cups: 5 });
     await run.submit('draft', {
@@ -413,7 +413,7 @@ describe('puni workflow in process, over the real composition', () => {
     expect(redrafted.tasks).toMatchObject([{ task: 'verify', input: { points: [{ id: 'f-2' }] } }]);
   });
 
-  test('plan files nothing once abandoned, leaves every point to the owner when asked, and refuses an unknown setting', async () => {
+  test('quick-plan files nothing once abandoned, leaves every point to the owner when asked, and refuses an unknown setting', async () => {
     const run = await planning({ inputs: ['resolve=owner'] });
     const asked = await stressed(run, { Milk: 5 });
     const abandoned = await run.submit('accept', { verdict: 'abandon' });
@@ -425,7 +425,7 @@ describe('puni workflow in process, over the real composition', () => {
     expect(JSON.stringify(odd.started)).toContain('the input stress is maybe');
   });
 
-  test('plan refuses a draft that names a path of this host', async () => {
+  test('quick-plan refuses a draft that names a path of this host', async () => {
     const run = await planning({ inputs: ['stress=off'] });
     const path = join(run.state, 'tea.md');
     const refused = await run.submit('draft', { draft: body(`See ${path}.`) });
@@ -434,7 +434,7 @@ describe('puni workflow in process, over the real composition', () => {
     expect(refused.tasks).toMatchObject([{ task: 'draft' }]);
   });
 
-  test('plan whose stress test finds nothing goes to the owner', async () => {
+  test('quick-plan whose stress test finds nothing goes to the owner', async () => {
     const run = await planning();
     await run.submit('draft', { draft });
     await run.submit('find', { run: 1, candidates: [] });

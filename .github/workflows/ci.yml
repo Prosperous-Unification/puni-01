@@ -64,10 +64,14 @@ jobs:
             budget: 72
             whole: bun run gate:test:rest
             affected: bun run gate:test:rest:affected
-          - part: test-cli
+          - part: test-cli-1
             budget: 72
-            whole: bun run gate:test:cli
-            affected: bun run gate:test:cli
+            whole: bun run gate:test:cli:1
+            affected: bun run gate:test:cli:1
+          - part: test-cli-2
+            budget: 72
+            whole: bun run gate:test:cli:2
+            affected: bun run gate:test:cli:2
     env:
       GATE_PART: ${{ matrix.part }}
       GATE_MINUTES: 2

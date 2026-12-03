@@ -176,7 +176,7 @@ export function openInspect(
   real: {
     readonly check?: true;
     readonly sandboxes?: true;
-    readonly workflow?: 'inspect' | 'intent';
+    readonly workflow?: 'inspect' | 'intent' | 'plan';
   } = {},
 ) {
   const parent = scratch.createDirectory('puni-inspect-');

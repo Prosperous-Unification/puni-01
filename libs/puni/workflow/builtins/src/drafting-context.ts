@@ -6,10 +6,16 @@ import { type FiledIn, filedIn, kept, type PinCall, type RunRepositories } from 
 import type { Drafted, DraftingNext, DraftingState } from './drafting';
 import { hostRoots } from './reply-round';
 
-/** The record a document is made from, as the records remote holds it. */
-export interface InputRecord {
+/** A record, as the records remote holds it; without a document where it holds no data. */
+export interface HeldRecord {
   readonly ref: RecordRef;
+  readonly document?: unknown;
+}
+
+/** The record a document is made from, and the plans it claims. */
+export interface InputRecord extends HeldRecord {
   readonly document: unknown;
+  readonly claims: readonly HeldRecord[];
 }
 
 /** The part of the `puni.*` SDK that reads the record a document is made from. */

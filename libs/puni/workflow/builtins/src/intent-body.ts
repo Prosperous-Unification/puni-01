@@ -1,17 +1,5 @@
 import type { IntentDocument, IntentDraft } from '@puni-monorepo/shared-records';
-import { line, list } from './body-text';
-
-type Trace = IntentDraft['requirements'][number]['traces'][number];
-
-/** What `traces` name, in brackets; nothing when there are none. */
-function traced(traces: readonly Trace[]): string {
-  return traces.length === 0 ? '' : ` (${traces.map(({ kind, id }) => id ?? kind).join(', ')})`;
-}
-
-/** `name` and `texts` after it; nothing when there are none. */
-function named(name: string, texts: readonly string[]): string {
-  return texts.length === 0 ? '' : ` ${name}: ${texts.join('; ')}.`;
-}
+import { headingOf, list, named, openingOf, reviewsOf, traced } from './body-text';
 
 /** Things with an id and a statement, a line each. */
 function statements(entries: IntentDraft['constraints']): readonly string[] {
@@ -74,12 +62,7 @@ function sections(draft: IntentDraft): readonly string[] {
 
 /** The whole of `draft` as text, for its owner to review. */
 export function renderIntentDraft(draft: IntentDraft): string {
-  const { title, topics, summary } = draft.record;
-  return `${[
-    `# ${line(title)}`,
-    `${line(summary)} Topics: ${line(topics)}.`,
-    ...sections(draft),
-  ].join('\n\n')}\n`;
+  return `${[...headingOf(draft.record), ...sections(draft)].join('\n\n')}\n`;
 }
 
 /** Each question of the inspection, with its answer and whose that is. */
@@ -91,34 +74,15 @@ function basisLines({ basis }: IntentDocument): readonly string[] {
   );
 }
 
-/** How `document` came to be in force; nothing when it is not. */
-function accepted(document: IntentDocument): readonly string[] {
-  if (document.outcome !== 'accepted') return [];
-  const { acceptance } = document;
-  if (acceptance.kind === 'owner') return ['Its owner accepted it.'];
-  const { settings, irreversible } = acceptance;
-  return [
-    `Its review was waived by ${settings.path} at ${settings.commit}.${named('Nobody looked at what cannot be undone', irreversible)}`,
-  ];
-}
-
 /** The body of the record of `document`, before its data block. */
 export function renderIntent(document: IntentDocument): string {
-  const { intent: draft, outcome, reviews } = document;
-  const reason = 'reason' in document ? `: ${line(document.reason)}` : '.';
+  const { intent: draft } = document;
   return `${[
-    `# ${line(draft?.record.title ?? document.goal)}`,
-    `The intent ended \`${outcome}\`${reason}`,
-    ...accepted(document),
+    ...openingOf('intent', draft?.record.title ?? document.goal, document),
     list('Goal', [document.goal]),
     list('Direction', document.direction === '' ? [] : [document.direction]),
     list('Answers', basisLines(document)),
     ...(draft === undefined ? [] : sections(draft)),
-    list(
-      'Reviews',
-      reviews.map(
-        ({ verdict, notes, at }) => `${at}: ${verdict}${notes === undefined ? '' : `: ${notes}`}`,
-      ),
-    ),
+    reviewsOf(document),
   ].join('\n\n')}\n`;
 }

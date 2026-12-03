@@ -96,8 +96,11 @@ const undecidedBy = {
   decision: { by: 'agent', verdict: 'proceed', reason: 'Nothing to ask.' },
 } as const;
 
-/** The pair of `inspect`, with the inspections above and {@link unattended}. */
-export function buildIntentTemplate(scratch: ScratchDirectoryOwner): string {
+/** The pair of `inspect`, with the inspections above, {@link unattended} and the `extra` files. */
+export function buildIntentTemplate(
+  scratch: ScratchDirectoryOwner,
+  extra: Parameters<typeof buildInspectTemplate>[2] = {},
+): string {
   const old = recordOf(superseded, {}, `superseded-by: ${inspected}\n`);
   const groups = [planA, planB].map((path, index) => ({
     id: `G${String(index + 1)}`,
@@ -105,12 +108,13 @@ export function buildIntentTemplate(scratch: ScratchDirectoryOwner): string {
   }));
   const supersedes = [referToRecord(superseded, old)];
   return buildInspectTemplate(scratch, 6, {
-    state: { [unattended]: JSON.stringify({ acceptance: 'waived' }) },
+    state: { [unattended]: JSON.stringify({ acceptance: 'waived' }), ...extra.state },
     records: {
       [superseded]: old,
       [inspected]: recordOf(inspected, { groups, supersedes }, `supersedes: ${superseded}\n`),
       [ungrouped]: recordOf(ungrouped, {}),
       [undecided]: recordOf(undecided, undecidedBy),
+      ...extra.records,
     },
   });
 }

@@ -4,6 +4,7 @@ import { recordsModule } from '@puni-monorepo/shared-records';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import { closeAfterEach, memoryHost, runTestLeaf } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
+import { advance } from './advance';
 import { planCommands } from './group';
 import { navigatorPlanModule } from './module';
 import {
@@ -22,6 +23,21 @@ import {
   stressed,
   waive,
 } from './plan.test-host';
+
+test('a review an agent made is a fault, whatever it says', () => {
+  const run = drafted();
+  const made = { kind: 'performed', tries: [] };
+  const answer = advance({
+    plan: run.plan,
+    reply: { digest: run.digest, verdict: 'accept' },
+    stamp: { ...stampOf('review'), made },
+    at,
+  });
+  expect(answer).toEqual({
+    kind: 'fault',
+    reason: 'an agent made the reply of review, which is for a person to make',
+  });
+});
 
 describe('the draft, its stress test off', () => {
   test('goes to the owner with its digest, and the stamp is kept', () => {

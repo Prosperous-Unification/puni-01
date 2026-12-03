@@ -216,6 +216,17 @@ describe('a conflict', () => {
     ]);
   });
 
+  test('a second plan of one intent is one, while the first is current', async () => {
+    const claimed = await host.file(intentRequest('run-one', []));
+    await host.publish(claimed);
+    const first = await host.file(planRequest('run-two', [], claimed.record));
+    expect(first).toMatchObject({ outcome: 'filed' });
+    await host.publish(first);
+    expect((await host.file(planRequest('run-three', [], claimed.record))).conflicts).toEqual([
+      `${claimed.record.path} is already planned by ${first.record.path}`,
+    ]);
+  });
+
   test('a claim ends with the intent that made it', async () => {
     const request = intentRequest('run-one', [planA, planB]);
     const candidate = await host.file({ ...request, predecessors: [host.refTo(intended)] });
