@@ -88,6 +88,28 @@ export function settlePoints(points: readonly Point[], settings: SettleSettings)
   });
 }
 
+/**
+ * `points` with every recommendation taken, however great its impact and whether or not it can be
+ * undone: nobody is asked. A point without a recommendation stays open, as does a reopened one, whose
+ * change could not be made.
+ */
+export function takeRecommendations(points: readonly Point[]): readonly Point[] {
+  return points.map((point) => {
+    const option = optionOf(point, point.recommended);
+    if (point.resolution !== undefined || point.reopened !== undefined || option === undefined) {
+      return point;
+    }
+    const resolution: PointResolution = {
+      outcome: 'chosen',
+      option: option.id,
+      effect: option.effect,
+      reason: `recommended with confidence ${(point.confidence ?? 0).toFixed(2)}, and no owner is asked`,
+      by: 'rule',
+    };
+    return { ...point, resolution };
+  });
+}
+
 /** What the change `resolution` asks of `point` does, or `undefined` when it adds none. */
 function changeOf(point: Point, resolution: PointResolution | undefined): string | undefined {
   if (resolution?.effect !== 'change' || resolution.undo === true) return undefined;

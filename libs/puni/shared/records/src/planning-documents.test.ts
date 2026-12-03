@@ -243,6 +243,7 @@ const kept: KeptPoint = true;
 const plan: PlanDocument = {
   ...drafted,
   schema: 'puni.plan/1',
+  unchecked: [ref('nav/plans/2031-04-01-a.md')],
   stress,
   outcome: 'accepted',
   acceptance,
@@ -325,7 +326,9 @@ describe('the planning documents', () => {
   test.each(['intent', 'plan'] as const)('a %s may end before it has a draft', (kind) => {
     const schema = `puni.${kind}/1`;
     const own =
-      kind === 'intent' ? { goal: 'Do it.', direction: '', basis: [] } : { stress: 'off' };
+      kind === 'intent'
+        ? { goal: 'Do it.', direction: '', basis: [] }
+        : { stress: 'off', unchecked: [] };
     const dead = { ...drafted, ...own, schema, outcome: 'abandoned', reason: 'No longer wanted.' };
     expect(read(kind, dead).kind).toBe('document');
     expect(read(kind, { ...dead, outcome: 'accepted' }).kind).toBe('invalid');
@@ -363,6 +366,7 @@ describe('the planning documents', () => {
     ['intent', 'intent.nonGoals.0.traces.0.kind', 'fact'],
     ['intent', 'reviews.0.verdict', 'fine'],
     ['plan', 'extra', 1],
+    ['plan', 'unchecked', undefined],
     ['plan', 'stress', undefined],
     ['plan', 'stress', 'on'],
     ['plan', 'stress.points.0.impact', 11],

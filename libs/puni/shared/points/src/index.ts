@@ -12,6 +12,7 @@ export {
   type PointVerification,
   rankPoints,
 } from './point';
+export { planCriteria, type PointCriterion } from './criteria';
 export { addPoints, discoveryIsOver, judgeCandidates, mergeCandidates } from './finding';
 export {
   applyClaims,
@@ -28,8 +29,28 @@ export {
   pointsToVerify,
   scorePoints,
   settlePoints,
+  takeRecommendations,
   type SettleSettings,
   verifyPoints,
 } from './resolving';
+export {
+  acceptProblem,
+  afterDiscovery,
+  changesToMake,
+  findInput,
+  mayRedo,
+  mergeInput,
+  openPoints,
+  type PointProgress,
+  reviewInput,
+  takeChecks,
+  takeClaims,
+  takeDecisions,
+  takeFound,
+  takeMerged,
+  type Taken,
+  takeScores,
+  verifyInput,
+} from './steps';
 export { formatPoints } from './points-markdown';
 export { judgeScores, leadingOption, mismatch, type Scorable, type Score } from './scoring';

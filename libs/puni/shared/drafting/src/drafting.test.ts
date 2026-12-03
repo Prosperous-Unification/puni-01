@@ -60,6 +60,13 @@ describe('a review', () => {
   });
 });
 
+test('a review that says what to change in another way may revise without notes, not abandon', () => {
+  const take = (verdict: 'revise' | 'abandon') =>
+    takeReview({ digest, verdict }, draft, turn, true);
+  expect(take('revise')).toMatchObject({ ending: { outcome: 'revise' } });
+  expect(take('abandon')).toMatchObject({ problems: [{ code: 'notes-missing' }] });
+});
+
 describe('the settings a document keeps', () => {
   const shipped = {
     source: 'default',

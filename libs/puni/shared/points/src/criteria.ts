@@ -1,4 +1,8 @@
-import type { PointCriterion } from './point-tasks';
+/** A criterion points are found by. */
+export interface PointCriterion {
+  readonly id: string;
+  readonly goal: string;
+}
 
 /** What a plan's stress test judges it by. */
 export const planCriteria: readonly PointCriterion[] = [
