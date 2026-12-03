@@ -191,6 +191,19 @@ describe.each(subjects)('the FileSystem contract: %s', (_name, open) => {
     );
   });
 
+  test('appends to a file, creating it, and not without its directory', () => {
+    const path = at('appended.txt');
+    fileSystem.append(path, 'first\n');
+    fileSystem.append(path, 'second\n');
+    expect(fileSystem.readText(path)).toBe('first\nsecond\n');
+    throws(
+      () => {
+        fileSystem.append(at('missing/appended.txt'), 'x');
+      },
+      { code: 'ENOENT' },
+    );
+  });
+
   test('creates a new file without replacing anything already there', () => {
     const path = at('new.txt');
     fileSystem.writeNew(path, 'first');
@@ -231,6 +244,9 @@ describe.each(subjects)('the FileSystem contract: %s', (_name, open) => {
       },
       () => {
         fileSystem.writeNew(probe, 'x');
+      },
+      () => {
+        fileSystem.append(probe, 'x');
       },
       () => {
         fileSystem.makeDirectory(probe);

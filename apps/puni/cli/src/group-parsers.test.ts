@@ -186,6 +186,25 @@ describe('burokratParser', () => {
 describe('navigatorParser', () => {
   test.each([
     ['', { kind: 'help', path: [] }],
+    ['inspection', { kind: 'help', path: ['inspection'] }],
+    ['inspection advance --input {}', { kind: 'navigator inspection advance', input: '{}' }],
+    [
+      'inspection answer --state s --id i --ticket 1 --finish reject --reason R',
+      {
+        kind: 'navigator inspection answer',
+        state: 's',
+        id: 'i',
+        ticket: 1,
+        question: undefined,
+        version: undefined,
+        choice: undefined,
+        other: undefined,
+        note: undefined,
+        defer: false,
+        finish: 'reject',
+        reason: 'R',
+      },
+    ],
     ['plan', { kind: 'help', path: ['plan'] }],
     ['research', { kind: 'help', path: ['research'] }],
     ['progress', { kind: 'help', path: ['progress'] }],
@@ -243,6 +262,10 @@ describe('navigatorParser', () => {
   test.each([
     'stray',
     'plan stray',
+    'inspection advance',
+    'inspection answer --state s --ticket 1 --question Q1 --version 2 --choice Q1.a',
+    'inspection answer --state s --id i --ticket 0',
+    'inspection answer --state s --id i --ticket 1 --finish perhaps',
     'research add',
     'research add --title T --topics a',
     'research stray',

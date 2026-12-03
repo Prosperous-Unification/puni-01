@@ -14,6 +14,7 @@ import {
   type ServiceHost,
   type Services,
 } from '@puni-monorepo/shared-service';
+import { inspectionCommands, type InspectionLeaves } from '@puni-monorepo/navigator-inspection';
 import { planCommands, type PlanLeaves } from '@puni-monorepo/navigator-plan';
 import { researchCommands, type ResearchLeaves } from '@puni-monorepo/navigator-research';
 import { opsCommands, type OpsLeaves } from '@puni-monorepo/dash-ops';
@@ -33,6 +34,7 @@ import { type Leaf, puniProgram, selectLeaf } from './root-parser';
 
 /** Every leaf of `puni`, by command path: the leaves of each group, which meet only here. */
 export type PuniLeaves = PlanLeaves &
+  InspectionLeaves &
   ResearchLeaves &
   OpsLeaves &
   RunLeaves &
@@ -52,6 +54,7 @@ export type LeafPath = keyof PuniLeaves;
 
 /** The commands of every leaf, by command path. */
 export const puniCommands: Commands<PuniLeaves> = {
+  ...inspectionCommands,
   ...planCommands,
   ...researchCommands,
   ...opsCommands,

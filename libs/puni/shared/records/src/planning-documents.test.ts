@@ -60,8 +60,10 @@ const inspection: InspectionDocument = {
   run,
   goal: 'Do it.',
   commit: 'abc1234',
+  tree: hash,
   settings: { anything: [1] },
   supersedes: [],
+  reconciles: [ref('nav/plans/2031-04-01-a.md')],
   carriedFrom: ref('nav/inspections/2031-04-01-a.md'),
   facts: [{ id: 'F1', statement: 'It is so.', sources: [{ kind: 'file', at: 'README.md' }] }],
   questions: [
@@ -75,7 +77,9 @@ const inspection: InspectionDocument = {
       version: 2,
       forecast,
       recommended: 'Q1.a',
+      rationale: 'It costs a week.',
       status: 'answered',
+      answer: 'answer-1',
       origin: 'round',
       history: [{ version: 1, forecast, stamp: 'S1' }],
     },
@@ -109,7 +113,9 @@ const inspection: InspectionDocument = {
       stamp: 'S1',
     },
   ],
-  notices: [{ text: 'The plan changes.', answer: 'answer-1', closedBy: 1 }],
+  notices: [
+    { kind: 'plan-changes', text: 'The plan changes.', answer: 'answer-1', shown: 1, closedBy: 1 },
+  ],
   reassessments: [
     {
       covers: ['answer-1'],
@@ -138,6 +144,7 @@ const inspection: InspectionDocument = {
     unaudited: { hits: 1, of: 1 },
   },
   direction: 'Do it.',
+  decision: { by: 'owner', verdict: 'proceed', reason: 'It fits.', ticket: 1 },
   outcome: 'concluded',
 };
 

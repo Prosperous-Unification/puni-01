@@ -23,3 +23,4 @@ export {
 export { createWbsPlans } from './wbs-plans.repository';
 export { BunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
 export { createRunStores } from './run-stores.repository';
+export { strictReplySchema } from './strict-schema';
