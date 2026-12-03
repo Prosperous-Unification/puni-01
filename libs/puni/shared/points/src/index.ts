@@ -1,4 +1,5 @@
 export {
+  compareImportance,
   hostPathIn,
   isUndone,
   type Judged,
@@ -31,3 +32,4 @@ export {
   verifyPoints,
 } from './resolving';
 export { formatPoints } from './points-markdown';
+export { judgeScores, leadingOption, mismatch, type Scorable, type Score } from './scoring';

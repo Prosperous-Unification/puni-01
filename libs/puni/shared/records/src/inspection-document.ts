@@ -74,7 +74,11 @@ const question = type({
   version: ordinal,
   'forecast?': forecast,
   'recommended?': optionId,
+  /** Why its impact is what it is, in the scorer's words. */
+  'rationale?': text,
   status,
+  /** The owner's answer that stands, kept while the question is invalidated; a deferral withdraws it. */
+  'answer?': text,
   /** The answer that went against an option the question assumes. */
   'invalidatedBy?': text,
   origin: "'round' | 'reassessment' | 'carried'",
@@ -122,12 +126,17 @@ const answer = type({
   stamp: stampId,
 });
 
-/** Something the owner must see; a ticket that named it and was answered closes it. */
+/**
+ * Something the owner must see. `shown` is the first ticket that showed it and `closedBy` the ticket
+ * an answer or a `finish` closed it from. A `moved` checkout is only recorded and is never closed.
+ */
 const notice = type({
   '+': 'reject',
+  kind: "'not-applied' | 'invalidated' | 'plan-changes' | 'stuck' | 'moved'",
   text,
   'question?': questionId,
   'answer?': text,
+  'shown?': ordinal,
   'closedBy?': ordinal,
 });
 
@@ -188,8 +197,12 @@ export const inspectionDocument = type({
   run,
   goal: text,
   commit,
+  /** The working tree's digest when the run started; a later one that differs is a notice. */
+  tree: digest,
   settings: 'object',
   supersedes: recordRef.array(),
+  /** The plans a reconciling inspection groups, as they were when the run started. */
+  reconciles: recordRef.array(),
   'carriedFrom?': recordRef,
   facts: fact.array(),
   questions: question.array(),
@@ -215,9 +228,27 @@ export const inspectionDocument = type({
   calibration,
   /** Empty where the run ended before it had one. */
   direction: 'string',
+  /** What was decided: by the owner's `finish` of a ticket, or by an agent when nobody is asked. */
+  'decision?': {
+    '+': 'reject',
+    by: "'owner' | 'agent'",
+    verdict: "'proceed' | 'reject' | 'abandon'",
+    reason: text,
+    'ticket?': ordinal,
+  },
+  /** What another record took while this one was filed. */
+  'conflict?': text,
   outcome: "'concluded' | 'inconclusive' | 'rejected' | 'abandoned' | 'conflict'",
   'reason?': text,
 });
 
 /** The data of an `inspection` record. */
 export type InspectionDocument = Stored<typeof inspectionDocument.infer>;
+
+/** `value` as an inspection document, or what is wrong with it. */
+export function judgeInspectionDocument(
+  value: unknown,
+): { readonly document: InspectionDocument } | { readonly problem: string } {
+  const document = inspectionDocument(value);
+  return document instanceof type.errors ? { problem: document.summary } : { document };
+}

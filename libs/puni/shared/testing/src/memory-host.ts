@@ -193,6 +193,13 @@ export function createMemoryFileSystem(
     write(path, text) {
       nodes.set(requireAbsolute(path), text);
     },
+    append(path, text) {
+      if (kindAt(follow(dirname(requireAbsolute(path)))) !== 'directory') {
+        throw new MemoryFileError('ENOENT', path);
+      }
+      const target = follow(path);
+      nodes.set(target, kindAt(target) === 'absent' ? text : `${readText(target)}${text}`);
+    },
     remove(path) {
       if (kindAt(requireAbsolute(path)) === 'absent') throw new MemoryFileError('ENOENT', path);
       if (kindAt(path) === 'directory') throw new MemoryFileError('EISDIR', path);

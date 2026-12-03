@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   closeSync,
   existsSync,
   linkSync,
@@ -134,6 +135,9 @@ export function createNodeFileSystem(): FileSystem {
       } finally {
         rmSync(staging, { recursive: true, force: true });
       }
+    },
+    append(path, text) {
+      appendFileSync(requireAbsolute(path), text);
     },
     remove(path) {
       unlinkSync(requireAbsolute(path));

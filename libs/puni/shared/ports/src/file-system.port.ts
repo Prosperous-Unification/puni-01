@@ -61,6 +61,13 @@ export interface FileSystem {
    */
   write(path: string, text: string): void;
   /**
+   * Adds `text` to the end of the file at `path`, creating it when absent in a directory that
+   * exists. Nothing another process appends at the same time is lost.
+   *
+   * @throws when `path` is not absolute.
+   */
+  append(path: string, text: string): void;
+  /**
    * Removes the file at `path`; a directory is not removed.
    *
    * @throws the runtime's error, `ENOENT`, when nothing is at `path`.

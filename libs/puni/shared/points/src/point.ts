@@ -110,12 +110,20 @@ export function isUndone(point: Point, draft: string): boolean {
   );
 }
 
-/** `points` with the most important first: by impact, then the least confident; unscored ones lead. */
+/** Puts the most important first: by impact, then the least confident; unscored ones lead. */
+export function compareImportance(
+  left: Pick<Point, 'impact' | 'confidence'>,
+  right: Pick<Point, 'impact' | 'confidence'>,
+): number {
+  return (
+    (right.impact ?? 11) - (left.impact ?? 11) || (left.confidence ?? 0) - (right.confidence ?? 0)
+  );
+}
+
+/** `points` by {@link compareImportance}, then by id. */
 export function rankPoints(points: readonly Point[]): readonly Point[] {
   return points.toSorted(
     (left, right) =>
-      (right.impact ?? 11) - (left.impact ?? 11) ||
-      (left.confidence ?? 0) - (right.confidence ?? 0) ||
-      Number(left.id.slice(2)) - Number(right.id.slice(2)),
+      compareImportance(left, right) || Number(left.id.slice(2)) - Number(right.id.slice(2)),
   );
 }

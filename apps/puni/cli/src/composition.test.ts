@@ -31,6 +31,7 @@ const exportedKeys = [
   'graphWorkflowEngine',
   'hostConfiguration',
   'latestRules',
+  'navigatorInspectionServices',
   'navigatorPlanServices',
   'navigatorResearchServices',
   'nxProjectSource',

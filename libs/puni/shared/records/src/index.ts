@@ -29,8 +29,8 @@ export {
   ReviewTemplateFailed,
   SupersededRecordRefused,
 } from './failures';
-export type { StoredStamp } from './document-parts';
-export type { InspectionDocument } from './inspection-document';
+export { judgeStamp, type StoredStamp } from './document-parts';
+export { type InspectionDocument, judgeInspectionDocument } from './inspection-document';
 export type { IntentDocument } from './intent-document';
 export type { PlanDocument } from './plan-document';
 export { recordsModule } from './module';
