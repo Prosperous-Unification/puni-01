@@ -29,6 +29,9 @@ export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 /** A record file name: `YYYY-MM-DD-<slug>.md`. */
 export const recordNamePattern = /^(\d{4}-\d{2}-\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/u;
 
+/** The rules epoch from which a record's `supersedes` may name several records, all of its kind. */
+export const supersedesListEpoch = 6;
+
 /** The front-matter keys every record holds, each with the form a finding states. */
 export const requiredRecordKeys = {
   kind: `one of ${recordKinds.join(', ')}, matching its directory (${recordKinds
@@ -47,7 +50,7 @@ export const requiredRecordKeys = {
  * `docs.type` rule's.
  */
 export const optionalRecordKeys = {
-  supersedes: 'the repository-relative path of the record this one replaces',
+  supersedes: `the repository-relative path of the record this one replaces, or from rules epoch ${String(supersedesListEpoch)} of several, comma-separated`,
   'superseded-by': 'the repository-relative path of the record that replaces this one',
   [docTypeKey]: 'record, the document type every record declares',
 } as const;

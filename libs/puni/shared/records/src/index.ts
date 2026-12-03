@@ -35,7 +35,7 @@ export {
   type RecordKindData,
 } from './record-data';
 export { type RecordRef, referToRecord } from './record-ref';
-export { readRecordBody } from './record-text';
+export { listSuperseded, readRecordBody } from './record-text';
 export {
   describeSchema,
   groupDirectories,
@@ -56,6 +56,7 @@ export {
   recordTopicLimit,
   requiredRecordKeys,
   slugPattern,
+  supersedesListEpoch,
 } from './records-schema';
 export { formatReviewBody, isReviewRecordKind, judgeReviewBody } from './review-markdown';
 export {

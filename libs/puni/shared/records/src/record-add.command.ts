@@ -1,6 +1,7 @@
 import { constant, object, option, optional, string, text } from '@optique/core';
 import type { Command } from '@puni-monorepo/shared-command';
 import type { RecordAddInput, RecordAddLeaf, RecordAddRequest, RecordFiled } from './contract';
+import { supersedesListEpoch } from './records-schema';
 
 /** What a body made without a body file holds, for the `--body-file` help. */
 function describeDefaultBody(sections: readonly string[]): string {
@@ -39,7 +40,7 @@ export function recordAddParser<Kind extends string>(leaf: RecordAddLeaf<Kind>) 
       option('--supersedes', string({ metavar: 'PATH' }), {
         description: [
           text(
-            `The records-repository path of the record this ${leaf.noun} replaces; that record gains superseded-by.`,
+            `The records-repository path of the record this ${leaf.noun} replaces, or from rules epoch ${String(supersedesListEpoch)} of several, comma-separated; each gains superseded-by.`,
           ),
         ],
       }),
