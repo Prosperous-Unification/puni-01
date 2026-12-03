@@ -259,6 +259,7 @@ export function createMemoryGit(
     remoteHolds: unheld,
     commitPaths: unheld,
     pushCommit: unheld,
+    fastForward: unheld,
     listWorktrees: (root) => ({ worktrees: [...open(root).worktrees] }),
     listBranches(root, prefix, filter): GitBranches {
       const branches = [...open(root).branches]

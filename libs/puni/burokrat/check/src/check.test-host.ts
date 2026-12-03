@@ -26,7 +26,11 @@ import {
   type Rule,
 } from './finding';
 import { checkCommands } from './group';
-import { createLatestRules, createRepositoryCheck } from './repository-check.feature';
+import {
+  createLatestRules,
+  createRecordsCheck,
+  createRepositoryCheck,
+} from './repository-check.feature';
 import { fixtureAgentsRulesDigest, fixtureCommands } from './repository-pair.test-host';
 import { checkRules } from './rule-set.rule';
 import { pinAgentsRules } from './rules/entry.rule';
@@ -99,7 +103,11 @@ export function openCheckHost(
       sourceReaders: ({ typescriptSourceReaders }: TypescriptExports) => typescriptSourceReaders,
     })
     .withServices({ checkRules: () => rules })
-    .withServices({ repositoryCheck: createRepositoryCheck, latestRules: createLatestRules })
+    .withServices({
+      repositoryCheck: createRepositoryCheck,
+      latestRules: createLatestRules,
+      recordsCheck: createRecordsCheck,
+    })
     .withServices({ burokratCheckServices: createCheckServices })
     .buildContainer();
   const independent =

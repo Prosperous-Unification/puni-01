@@ -26,6 +26,7 @@ type GitPublishing = Pick<
   | 'remoteHolds'
   | 'commitPaths'
   | 'pushCommit'
+  | 'fastForward'
 >;
 
 /**
@@ -190,6 +191,17 @@ export function createGitPublishing({
         if ('holds' in kept && !kept.holds) return { moved: true };
       }
       return pushed;
+    },
+    fastForward(root, branch, commit) {
+      const at = resolve(root, commit);
+      if ('failure' in at) return at;
+      const head = run(root, ['symbolic-ref', '-q', 'HEAD']);
+      if ('failure' in head || head.stdout.trim() !== `refs/heads/${branch}`) {
+        return { failure: `the branch ${branch} is not checked out there` };
+      }
+      const keeping = ['--no-autostash', '--no-overwrite-ignore'];
+      const moved = runExplained(root, ['merge', '-q', '--ff-only', ...keeping, at.stdout]);
+      return 'failure' in moved ? moved : { changed: true };
     },
   };
 }

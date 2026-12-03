@@ -28,7 +28,7 @@ import {
   slugifyTitle,
 } from './record-text';
 import { supersedesListEpoch } from './records-schema';
-import { judgeRecordValue, recordKeyForms } from './record-values';
+import { isCalendarDate, judgeRecordValue, recordKeyForms } from './record-values';
 import { judgeReviewBody } from './review-markdown';
 
 /**
@@ -122,7 +122,7 @@ function supersedeAll(files: CheckoutFiles, draft: RecordDraft, by: string): Map
   return superseded;
 }
 
-/** The {@link RecordsCatalog}; a record it files is dated today in UTC by `clock`. */
+/** The {@link RecordsCatalog}; a record it files without a date is dated today in UTC by `clock`. */
 export function createRecordsCatalog({
   clock,
   fileSystem,
@@ -144,9 +144,12 @@ export function createRecordsCatalog({
         throw new RecordValueRefused({ details: { key: 'kind', problem, form } });
       }
       const title = draft.title.trim();
-      const date = clock.now().toISOString().slice(0, 10);
+      const date = draft.date ?? clock.now().toISOString().slice(0, 10);
       const slug = slugifyTitle(title);
-      const path = `${recordDirectories[draft.kind]}/${date}-${slug}.md`;
+      const pathOf = (name: string) => `${recordDirectories[draft.kind]}/${date}-${name}.md`;
+      const isTaken = files.describe(pathOf(slug)) !== 'absent';
+      const suffix = isTaken && draft.suffix !== undefined ? `-${draft.suffix}` : '';
+      const path = pathOf(`${slug}${suffix}`);
       const fields: RecordFields = {
         kind: draft.kind,
         title,
@@ -160,6 +163,10 @@ export function createRecordsCatalog({
         supersedes:
           draft.supersedes === undefined ? undefined : listSuperseded(draft.supersedes).join(', '),
       };
+      if (!isCalendarDate(date)) {
+        const details = { key: 'date', problem: `is ${date}`, form: recordKeyForms.date };
+        throw new RecordValueRefused({ details });
+      }
       for (const key of fieldOrder) {
         const problem = judgeRecordValue({ path, kind: draft.kind }, key, fields[key]);
         if (problem !== undefined) {

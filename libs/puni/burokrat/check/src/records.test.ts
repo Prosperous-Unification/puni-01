@@ -484,6 +484,7 @@ describe('supersession cycles', () => {
         path: supersededRecord,
         message: `is in a supersession cycle: ${supersededRecord} → ${supersedingRecord}`,
         remedy: 'break the cycle: a record supersedes only records older than itself',
+        about: [supersededRecord, supersedingRecord],
       },
     ]);
   });

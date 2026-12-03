@@ -81,6 +81,26 @@ describe('slugifyTitle', () => {
 });
 
 describe('recordsCatalog.file', () => {
+  test('a date and a suffix may be given, the suffix used when the name is taken', () => {
+    const { host, file } = open();
+    const given = { date: '2031-03-04', suffix: 'a1' };
+    const path = 'nav/plans/2031-03-04-run-k3s-first-steps.md';
+    expect(file(given)).toBe(path);
+    expect(host.nodes.get(`/r/${path}`)).toContain('\ndate: 2031-03-04\n');
+    const first = host.nodes.get(`/r/${path}`);
+    expect(file(given)).toBe('nav/plans/2031-03-04-run-k3s-first-steps-a1.md');
+    expect(host.nodes.get(`/r/${path}`)).toBe(first);
+    for (const [changes, kind] of [
+      [given, RecordExists],
+      [{ date: '2031-02-30' }, RecordValueRefused],
+    ] as const) {
+      throws(
+        () => file(changes),
+        (caught) => caught instanceof kind,
+      );
+    }
+  });
+
   test('files the record dated today in UTC with the front matter the rules require, its document type first', () => {
     const { host, file } = open();
     expect(file()).toBe('nav/plans/2031-04-05-run-k3s-first-steps.md');

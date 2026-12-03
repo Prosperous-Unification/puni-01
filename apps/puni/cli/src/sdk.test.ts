@@ -42,8 +42,11 @@ function listPaths(tree: object, prefix: readonly string[] = []): string[] {
 }
 
 describe('the puni SDK', () => {
-  test('has one function for every leaf command, at its command path', () => {
-    expect(listPaths(sdk.puni).sort()).toEqual(Object.keys(puniCommands).sort());
+  test('has one function for every leaf command, at its command path, and those only workflows call', () => {
+    const uncommanded = ['file', 'check', 'publish'].map((name) => `burokrat record ${name}`);
+    expect(listPaths(sdk.puni).sort()).toEqual(
+      [...Object.keys(puniCommands), ...uncommanded].sort(),
+    );
   });
 
   test('burokrat.repo.init creates the pair in the env workspace and answers it with meta', async () => {

@@ -53,6 +53,8 @@ export interface Breach {
   readonly path: string;
   readonly message: string;
   readonly remedy?: string;
+  /** Every path it is about, `path` among them, when there are several. */
+  readonly about?: readonly string[];
 }
 
 /**
@@ -136,6 +138,7 @@ export function applyRule(rule: Rule, reading: RuleReading): Finding[] {
     path: breach.path,
     message: breach.message,
     remedy: breach.remedy ?? rule.remedy,
+    ...(breach.about === undefined ? {} : { about: breach.about }),
   }));
 }
 
