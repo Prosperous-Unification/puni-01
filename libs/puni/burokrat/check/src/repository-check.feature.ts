@@ -13,6 +13,7 @@ import {
   type UpgradeTexts,
 } from '@puni-monorepo/shared-checkout';
 import type { Finding } from '@puni-monorepo/shared-failures';
+import type { RecordsCheck } from '@puni-monorepo/shared-records';
 import { digestRulesSection, rulesDigestAt } from './agents-rules';
 import type { CheckInput, CheckRequirements, NewerRules, RepositoryCheck } from './contract';
 import {
@@ -338,6 +339,24 @@ export function createLatestRules(services: CheckServices): LatestRules {
     },
     holdsRulesOf(section, at) {
       return digestRulesSection(section) === rulesDigestAt(checkRules.agentsRulesDigests, at);
+    },
+  };
+}
+
+/** The {@link RecordsCheck}, by the records rules of `checkRules`, which the module supplies. */
+export function createRecordsCheck(services: CheckServices): RecordsCheck {
+  const { checkoutRegistry, checkoutFiles, programSource, checkRules } = services;
+  const latest = latestEpoch(listEveryRule(checkRules));
+  return {
+    judge(cwd, root) {
+      const { registry } = checkoutRegistry.locate(cwd);
+      requirePinReached(registry, latest, programSource.version);
+      const reading = readWhole(services, checkoutFiles.open(root, 'system-records'), registry);
+      return sortFindings(
+        checkRules.sets['system-records']
+          .filter(({ rule }) => appliesAt(rule, registry.rules))
+          .flatMap(({ rule }) => applyRule(rule, reading)),
+      );
     },
   };
 }

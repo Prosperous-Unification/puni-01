@@ -62,6 +62,18 @@ export const RecordFrontMatterUnreadable = defineException({
   message: ({ path }: { readonly path: string }) => `${path} has front matter that cannot be read`,
 });
 
+/** Whether `caught` is a refusal of what was asked to be filed, not a defect. */
+export function refusesRecord(caught: unknown): caught is Error {
+  return (
+    caught instanceof RecordValueRefused ||
+    caught instanceof RecordBodyRefused ||
+    caught instanceof RecordTitleUnsluggable ||
+    caught instanceof RecordExists ||
+    caught instanceof BodyFileMissing ||
+    caught instanceof SupersededRecordRefused
+  );
+}
+
 /** Whether filing a record was refused for a value another title, topics or summary can replace. */
 export function refusesRecordValues(caught: unknown): boolean {
   return (

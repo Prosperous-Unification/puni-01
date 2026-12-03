@@ -357,6 +357,7 @@ function judgeSupersededLists(
       if (other !== kind) {
         breaches.push({
           path,
+          about: [path, target],
           message: `supersedes ${target}, which is of kind ${other}, not ${kind}`,
         });
       }
@@ -366,7 +367,7 @@ function judgeSupersededLists(
   for (const [path, newer] of successors) {
     if (newer.length < 2) continue;
     const message = `is superseded by ${newer.join(' and ')}; a record has one successor`;
-    breaches.push({ path, message });
+    breaches.push({ path, message, about: [path, ...newer] });
   }
   return breaches;
 }
@@ -387,11 +388,13 @@ function judgeSupersessionLinks(reading: RuleReading, isList: boolean): Breach[]
         const answered = (supersessions.get(target) ?? []).some(
           (field) => field.key === answer && field.target === path,
         );
-        return answered ? [] : finding(`${key} ${target}, which does not say ${answer}: ${path}`);
+        const message = `${key} ${target}, which does not say ${answer}: ${path}`;
+        return answered ? [] : [{ path, message, about: [path, target] }];
       }),
     );
     const cycles = findSupersessionCycles(supersessions).map((cycle) => ({
       path: cycle[0] ?? '.',
+      about: cycle,
       message: `is in a supersession cycle: ${cycle.join(' → ')}`,
       remedy: 'break the cycle: a record supersedes only records older than itself',
     }));

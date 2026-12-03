@@ -190,4 +190,10 @@ export interface Git {
    * repository's hooks run.
    */
   pushCommit(root: string, remote: string, branch: string, commit: string): GitPush;
+  /**
+   * Moves `branch`, which the worktree at `root` must have checked out, forward to `commit`, with
+   * its files. Refused when that is not a fast-forward, or would overwrite a changed, untracked or
+   * ignored file.
+   */
+  fastForward(root: string, branch: string, commit: string): GitChange;
 }

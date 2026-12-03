@@ -10,6 +10,7 @@ export type {
   RecordFiling,
   RecordFilingOutcome,
   RecordsCatalog,
+  RecordsCheck,
   RecordsExports,
   RecordShape,
   ReviewTemplateReference,
@@ -23,6 +24,7 @@ export {
   RecordFrontMatterUnreadable,
   RecordTitleUnsluggable,
   RecordValueRefused,
+  refusesRecord,
   refusesRecordValues,
   ReviewTemplateFailed,
   SupersededRecordRefused,
@@ -51,7 +53,7 @@ export {
   type RecordKindData,
 } from './record-data';
 export { type RecordRef, referToRecord } from './record-ref';
-export { listSuperseded, readRecordBody } from './record-text';
+export { listSuperseded, readRecordBody, slugifyTitle } from './record-text';
 export {
   describeSchema,
   groupDirectoriesAt,

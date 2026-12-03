@@ -10,7 +10,7 @@ import type {
   SourceReader,
 } from '@puni-monorepo/shared-checkout';
 import type { Finding } from '@puni-monorepo/shared-failures';
-import type { RecordsCatalog } from '@puni-monorepo/shared-records';
+import type { RecordsCatalog, RecordsCheck } from '@puni-monorepo/shared-records';
 
 /**
  * A parsed `check` request: the repository type to judge, and at most one choice of what in it to
@@ -97,9 +97,11 @@ export interface CheckLeaves {
 /** The commands of the check group, as the command line runs them. */
 export type CheckCommands = Commands<CheckLeaves>;
 
-/** What the check module exports: the services of its leaves, by command path, and its rules. */
+/** What the check module exports: its leaves' services by command path, and what groups judge by. */
 export interface CheckExports {
   readonly burokratCheckServices: Services<CheckLeaves>;
   /** The judgement `puni burokrat repo upgrade` raises a repository's pin by. */
   readonly latestRules: LatestRules;
+  /** The check `puni burokrat record` judges a candidate by. */
+  readonly recordsCheck: RecordsCheck;
 }

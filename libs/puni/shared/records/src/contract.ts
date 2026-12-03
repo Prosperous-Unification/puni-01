@@ -7,6 +7,7 @@ import type {
   RecordKind,
   RepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
+import type { Finding } from '@puni-monorepo/shared-failures';
 import type { Clock, FileSystem } from '@puni-monorepo/shared-ports';
 
 /** A regular file directly inside a kind directory, by repository path, with the kind it holds. */
@@ -15,10 +16,14 @@ export interface RecordFile {
   readonly kind: RecordKind;
 }
 
-/** What a new record holds before it is filed; its date is today's, read from the clock. */
+/** What a new record holds before it is filed. */
 export interface RecordDraft {
   readonly kind: RecordKind;
   readonly title: string;
+  /** The day it is dated, `YYYY-MM-DD`; today in UTC, read from the clock, when not given. */
+  readonly date?: string | undefined;
+  /** What is added to the slug, after a hyphen, when a file already has the record's path. */
+  readonly suffix?: string | undefined;
   /** Comma-separated topics. */
   readonly topics: string;
   readonly summary: string;
@@ -56,8 +61,8 @@ export interface RecordsCatalog {
   /** The parsed front matter of the record at `path`. */
   readFrontMatter(files: CheckoutFiles, path: string): FrontMatter;
   /**
-   * Files `draft` in the records checkout `files` as `<kind directory>/<UTC date>-<slug>.md` and
-   * returns that path; the slug is the trimmed title lower-cased, each run of anything but ASCII
+   * Files `draft` in the records checkout `files` as `<kind directory>/<date>-<slug>.md`, its
+   * `suffix` added when that path is taken, and returns the path; the slug is the trimmed title lower-cased, each run of anything but ASCII
    * letters and digits one hyphen, hyphens trimmed. The file opens with the front matter the
    * records rules require, each value trimmed and judged by them, then the body. Nothing is
    * committed.
@@ -75,6 +80,24 @@ export interface RecordsCatalog {
    * @throws FileUnreadable when `bodyFile` exists but cannot be read.
    */
   file(files: CheckoutFiles, draft: RecordDraft): string;
+}
+
+/**
+ * Judging a records repository wherever its files are, as in a worktree of it, which holds no
+ * `puni.json`. The Burokrat check library supplies it, so the groups that need it import none of
+ * that library.
+ */
+export interface RecordsCheck {
+  /**
+   * The findings of the records rules over the whole records repository whose files are at the
+   * absolute directory `root`, sorted as `check` prints them, by the rules epoch the project of the
+   * nearest `puni.json` at or above `cwd` pins.
+   *
+   * @throws RulesPinAhead when that epoch is later than the latest of the rules.
+   * @throws CheckoutUnlistable when git cannot list the files, and the checkout's other defects.
+   * @throws FileUnreadable when a file the check needs exists but cannot be read.
+   */
+  judge(cwd: string, root: string): readonly Finding[];
 }
 
 /** A parsed `<group> add` request filing one record: its title, topics, summary and body file. */

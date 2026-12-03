@@ -88,6 +88,7 @@ function open(tree: MemoryTree) {
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, burokratRecordModule])
       .withServices(host.services)
+      .withServices({ recordsCheck: () => ({ judge: () => [] }) })
       .withServices({ servicesOverFixtureSchemas: recordServicesOver(schemas) })
       .buildContainer(),
   );

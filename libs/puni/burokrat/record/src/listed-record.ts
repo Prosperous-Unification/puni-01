@@ -14,6 +14,9 @@ import type { ListedRecord } from './contract';
 /** The outcomes, in a record's data block, of a record that never came into force. */
 const deadOutcomes: readonly unknown[] = ['rejected', 'abandoned', 'conflict'];
 
+/** Whether a record whose data block says `outcome` never came into force. */
+export const isDeadOutcome = (outcome: unknown): boolean => deadOutcomes.includes(outcome);
+
 /** A record read for listing, or every reason it cannot be listed. */
 export type ListedRecordReading =
   | { readonly kind: 'record'; readonly record: ListedRecord }
@@ -72,7 +75,7 @@ export function judgeOutcome(
       return { problems: held.problems };
     case 'document': {
       const outcome = isRecord(held.document) ? held.document['outcome'] : undefined;
-      return deadOutcomes.includes(outcome) ? 'dead' : 'in-force';
+      return isDeadOutcome(outcome) ? 'dead' : 'in-force';
     }
   }
 }
