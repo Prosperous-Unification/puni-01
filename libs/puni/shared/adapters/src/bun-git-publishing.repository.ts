@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Git, GitRemoteTip, ProcessRunner } from '@puni-monorepo/shared-ports';
 import { type GitRun, readRun, startGit } from './bun-git-run.repository';
 
@@ -35,8 +36,9 @@ type GitPublishing = Pick<
  * or push gives all git printed, since a hook's reason may be on any line.
  *
  * A path in a commit is found with `git ls-tree`, which reads it literally. A remote's default
- * branch is the one `git ls-remote --symref` gives for its `HEAD`; a branch is fetched to its
- * remote-tracking ref, and no tag with it. Commits are `git add -A` then `git commit` over the same
+ * branch is the one `git ls-remote --symref` gives for its `HEAD`. A branch is fetched to a ref of
+ * the fetch's own, which is then deleted, and nothing with it: not a tag, and not the remote-tracking
+ * ref, whose lock two fetches at once would contend for. Commits are `git add -A` then `git commit` over the same
  * literal paths, so a hook sees those paths alone as staged. Before the first, `git ls-files` must
  * list no path but those, which a directory breaks; before the second, its dry run must not, which
  * a file replaced by a directory breaks.
@@ -70,19 +72,22 @@ export function createGitPublishing({
     return 'failure' in resolved ? resolved : { stdout: resolved.stdout.trim() };
   };
   const fetchBranch = (root: string, remote: string, branch: string): GitRemoteTip => {
-    const tracking = `refs/remotes/${remote}/${branch}`;
+    const own = `refs/puni/fetched/${randomUUID()}`;
     const fetched = runExplained(root, [
       'fetch',
       '-q',
       '--no-tags',
       '--no-recurse-submodules',
       '--no-write-fetch-head',
+      '--refmap=',
       '--',
       remote,
-      `+refs/heads/${branch}:${tracking}`,
+      `+refs/heads/${branch}:${own}`,
     ]);
     if ('failure' in fetched) return fetched;
-    const tip = resolve(root, tracking);
+    const tip = resolve(root, own);
+    const deleted = run(root, ['update-ref', '-d', own]);
+    if ('failure' in deleted) return deleted;
     return 'failure' in tip ? tip : { branch, commit: tip.stdout };
   };
   /** Whether `descendant` is `ancestor` or reaches it. */

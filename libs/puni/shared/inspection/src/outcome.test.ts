@@ -136,6 +136,7 @@ describe('the outcome', () => {
     ['rejected', { decision: decided('reject') }, 'Enough.'],
     ['abandoned', { decision: decided('abandon') }, 'Enough.'],
     ['conflict', { conflict: 'A plan was taken.' }, 'A plan was taken.'],
+    ['conflict', { outcome: 'conflict', reason: 'Gone.' }, 'Gone.'],
     ['conflict', { conflict: 'It was taken.', decision: decided('reject') }, 'It was taken.'],
   ] as const)('%s', (name, over, reason) => {
     expect(outcome(over)).toEqual({ outcome: name, promotes: false, reasons: [reason] });

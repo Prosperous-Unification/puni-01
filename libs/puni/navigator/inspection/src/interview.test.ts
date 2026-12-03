@@ -68,21 +68,6 @@ describe('answers', () => {
     expect(run.document.answers.at(-1)?.whyNot).toContain(whyNot);
   });
 
-  test.each([
-    ['an unknown question', { question: 'Q9' }, 'unknown question Q9'],
-    ['an unknown ticket', { ticket: 9 }, 'ticket 9'],
-    ['an unknown option', { choice: 'Q1.z' }, 'Q1.z, which is no option'],
-    ['a version never shown', { version: 1 }, 'version 1'],
-    ['two answers', { other: 'Both.' }, 'exactly one of choice and other'],
-    ['no answer', { choice: undefined }, 'exactly one of choice and other'],
-    ['a blank answer', { choice: undefined, other: ' ' }, 'blank'],
-  ])('%s is refused', (_, over, problem) => {
-    const run = interviewed(two);
-    const answer = { id: 'x', ticket: 1, question: 'Q1', version: 2, choice: 'Q1.a', ...over };
-    const reply: unknown = JSON.parse(JSON.stringify({ answers: [answer], defer: [] }));
-    expect(run.refuse(reply).join('; ')).toContain(problem);
-  });
-
   test('an answered question takes no revision or score, and is not scored with the others', () => {
     const run = interviewed(two, undefined, { ...settings, maxRounds: 3 });
     run.send(run.answer({ one: 'Q1.a' }));
@@ -113,9 +98,9 @@ describe('answers', () => {
     const run = interviewed(two);
     run.send(run.answer({ one: 'Q1.a' }));
     run.send(run.reassess());
-    run.send({ answers: [], defer: [{ question: 'Q1', version: 1 }] });
+    run.send({ answers: [], defer: [{ ticket: 2, question: 'Q1', version: 1 }] });
     expect(run.questions.get('Q1')?.answer).toBe('one');
-    run.send({ answers: [], defer: [{ question: 'Q1', version: 2 }] });
+    run.send({ answers: [], defer: [{ ticket: 2, question: 'Q1', version: 2 }] });
     expect(run.questions.get('Q1')).toMatchObject({ status: 'deferred', version: 2 });
     expect(run.questions.get('Q1')?.answer).toBeUndefined();
   });

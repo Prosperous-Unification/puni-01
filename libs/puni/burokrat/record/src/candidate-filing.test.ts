@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { ok, rejects } from 'node:assert/strict';
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { type RecordRef, referToRecord } from '@puni-monorepo/shared-records';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
@@ -44,10 +45,21 @@ afterEach(async () => {
   await host.close();
 });
 
-/** The request of a plan of `run` that supersedes the fixture plans `paths`. */
-function planRequest(run: string, paths: readonly string[]) {
+/** The request of a plan of `run` that supersedes the fixture plans `paths`, those its intent claims. */
+function planRequest(run: string, paths = [planA, planB], from = host.refTo(intended)) {
   const refs = paths.map(host.refTo);
-  return host.requestOf(plan(run, host.refTo(intended), refs), refs);
+  return host.requestOf(plan(run, from, refs), refs);
+}
+
+/** Has the remote hold another intent, which claims the fixture plans `paths`. */
+function pushIntent(paths: readonly string[]): RecordRef {
+  const path = 'nav/intents/2031-04-04-other.md';
+  const text = recordText(
+    path,
+    intent('other-intent', host.refTo(inspected), paths.map(host.refTo)),
+  );
+  host.pushOther({ [path]: text });
+  return referToRecord(path, text);
 }
 
 /** The request of an intent of `run` that claims the fixture plans `paths`. */
@@ -68,7 +80,7 @@ function dataOf(path: string) {
 describe('filing', () => {
   test('a merge of two plans is one commit with every backlink, pushed as it was checked', async () => {
     const start = host.tip();
-    const candidate = await host.file(planRequest('run-one', [planA, planB]));
+    const candidate = await host.file(planRequest('run-one'));
     expect(candidate).toMatchObject({
       outcome: 'filed',
       conflicts: [],
@@ -100,7 +112,7 @@ describe('filing', () => {
     plain(host.root, 'commit', '-q', '--allow-empty', '-m', 'local');
     const local = plain(host.root, 'rev-parse', 'HEAD');
     const theirs = host.pushOther({ 'dash/a.txt': 'a' });
-    const candidate = await host.file(planRequest('run-one', [planC]));
+    const candidate = await host.file(planRequest('run-one'));
     expect(candidate.base).toBe(theirs);
     await host.publish(candidate);
     expect(plain(host.remote, 'log', '--format=%H').split('\n')).not.toContain(local);
@@ -112,7 +124,7 @@ describe('filing', () => {
     await Bun.write(join(hooks, 'pre-commit'), '#!/bin/sh\necho not this >&2\nexit 1\n');
     Bun.spawnSync(['chmod', '+x', join(hooks, 'pre-commit')]);
     await rejects(
-      host.file(planRequest('run-one', [planC])),
+      host.file(planRequest('run-one')),
       (caught) => caught instanceof CallDefective && caught.message.includes('not this'),
     );
   });
@@ -120,15 +132,15 @@ describe('filing', () => {
   test('a name another record has gets the first 8 characters of the run id', async () => {
     const theirs = recordText(filed);
     host.pushOther({ [filed]: theirs });
-    const request = planRequest('0A1b2c3d-rest', [planC]);
+    const request = planRequest('0A1b2c3d-rest');
     const candidate = await host.file(request);
     const path = 'nav/plans/2031-04-05-new-thing-0a1b2c3d.md';
     expect(candidate.record.path).toBe(path);
     await host.publish(candidate);
     expect(host.held(filed)).toBe(theirs);
-    expect(host.held(planC)).toContain(`\nsuperseded-by: ${path}\n`);
+    expect(host.held(planA)).toContain(`\nsuperseded-by: ${path}\n`);
     const again = await host.file(request);
-    expect(again).toMatchObject({ record: candidate.record, predecessors: [planC] });
+    expect(again).toMatchObject({ record: candidate.record, predecessors: [planA, planB] });
   });
 
   test('that name taken too is refused, and other values can repair it', async () => {
@@ -137,7 +149,7 @@ describe('filing', () => {
       'nav/plans/2031-04-05-new-thing-run-one.md': recordText(filed),
     });
     await rejects(
-      host.file(planRequest('run-one', [planC])),
+      host.file(planRequest('run-one')),
       (caught) => caught instanceof CallRefused && caught.details.repair === 'record-values',
     );
   });
@@ -145,8 +157,9 @@ describe('filing', () => {
 
 describe('a conflict', () => {
   test('two runs claim one predecessor: the second supersedes nothing', async () => {
-    const first = await host.file(planRequest('run-one', [planA, planB]));
-    const request = planRequest('run-two', [planB, planC]);
+    const from = pushIntent([planB, planC]);
+    const first = await host.file(planRequest('run-one'));
+    const request = planRequest('run-two', [planB, planC], from);
     const second = await host.file(request);
     expect(second.outcome).toBe('filed');
     expectPublished(await host.publish(first));
@@ -173,6 +186,19 @@ describe('a conflict', () => {
     expect(host.held(planB)).toContain(`\nsuperseded-by: ${filed}\n`);
     expect(host.held(planC)).toBe(recordText(planC));
   });
+
+  test.each([
+    ['one it does not', [planA, planB, planC], [`${planC} is not claimed by ${intended}`]],
+    ['fewer', [planA], [`${planB}, which ${intended} claims, is not superseded`]],
+  ] as const)(
+    'a plan that supersedes other plans than its intent claims is one: %s',
+    async (_what, paths, conflicts) => {
+      const candidate = await host.file(planRequest('run-one', [...paths]));
+      expect(candidate).toMatchObject({ outcome: 'conflict', conflicts, predecessors: [] });
+      await host.publish(candidate);
+      expect(host.held(planA)).toBe(recordText(planA));
+    },
+  );
 
   test('two runs claim one group: the second intent is one', async () => {
     const first = await host.file(intentRequest('run-one', [planC]));
@@ -226,11 +252,15 @@ describe('a conflict', () => {
     const groups = [{ id: 'G1', sources: [host.refTo(planA)] }];
     const request = host.requestOf(inspection('run-two', { groups }));
     expect((await host.file(request)).outcome).toBe('filed');
-    await host.publish(await host.file(planRequest('run-one', [planA])));
+    await host.publish(await host.file(planRequest('run-one')));
     const candidate = await host.file(request);
     expect(candidate.conflicts).toEqual([`${planA} is superseded`]);
     await host.publish(candidate);
-    expect(host.held(candidate.record.path)).toContain('"outcome": "conflict"');
+    const text = host.held(candidate.record.path);
+    const held = readDocument({ file: { path: candidate.record.path, kind: 'inspection' }, text });
+    const conflict = `${planA} is superseded`;
+    expect(held).toMatchObject({ outcome: 'conflict', conflict, reason: conflict });
+    expect((await host.file(request)).record).toEqual(candidate.record);
   });
 
   test('an inspection that concluded nothing promotes nothing', async () => {
@@ -246,7 +276,7 @@ describe('a conflict', () => {
   });
 
   test('a record that never comes into force needs nothing and supersedes nothing', async () => {
-    await host.publish(await host.file(planRequest('run-one', [planA])));
+    await host.publish(await host.file(planRequest('run-one')));
     const { run, derivedFrom, replaces } = plan('run-two', host.refTo(intended), [
       host.refTo(planA),
     ]);
@@ -286,7 +316,7 @@ describe('a request is refused', () => {
     ['whose date is none', { date: '2031-02-30' }, 'date is 2031-02-30'],
   ] as const)('%s', async (_what, changes, reason) => {
     await rejects(
-      host.file({ ...planRequest('run-one', [planC]), ...changes }),
+      host.file({ ...planRequest('run-one'), ...changes }),
       (caught) => caught instanceof CallRefused && caught.message.includes(reason),
     );
   });
@@ -311,7 +341,7 @@ describe('a request is refused', () => {
   });
 
   test('from another repository than the run started with, and on another default branch', async () => {
-    const request = planRequest('run-one', [planC]);
+    const request = planRequest('run-one');
     const candidate = await host.file(request);
     const elsewhere = { ...host.repository, root: host.other };
     for (const attempt of [
@@ -337,7 +367,7 @@ describe('a request is refused', () => {
 
 describe('the check', () => {
   test('blocks on what is about the candidate, a directory of it, the whole repository or a cycle', async () => {
-    const candidate = await host.file(planRequest('run-one', [planA]));
+    const candidate = await host.file(planRequest('run-one'));
     const finding = (path: string, about?: readonly string[]) => ({
       rule: 'records.fixture',
       path,
@@ -350,12 +380,12 @@ describe('the check', () => {
       finding('nav/plans'),
       finding(filed),
       finding(planA),
-      finding(planB, [planB, planC, filed]),
+      finding(planC, [planC, filed]),
     ];
     const others = [
-      finding(planB),
+      finding(planC),
       finding('AGENTS.md'),
-      finding(planB, [planB, planC]),
+      finding(planC, [planC, inspected]),
       finding('nav/plan'),
     ];
     host.findings.push(...others, ...blocks);
@@ -363,7 +393,7 @@ describe('the check', () => {
   });
 
   test('judges the commit, whatever became of the private worktree', async () => {
-    const candidate = await host.file(planRequest('run-one', [planA]));
+    const candidate = await host.file(planRequest('run-one'));
     const [line = ''] = host.worktrees();
     const worktree = line.slice('worktree '.length);
     await Bun.write(join(worktree, filed), 'other');

@@ -23,6 +23,26 @@ function replaces(record: ReadRecord, path: string): boolean {
   );
 }
 
+/** How the plans a plan supersedes differ from those `intent`, which it promotes, claims. */
+function judgeClaims(intent: ReadRecord, predecessors: readonly RecordRef[]): readonly string[] {
+  const held = readDocument(intent)?.['replaces'];
+  const claimed: readonly unknown[] = Array.isArray(held) ? held : [];
+  const same = (ref: RecordRef, other: unknown) =>
+    isRecord(other) && other['path'] === ref.path && other['digest'] === ref.digest;
+  const { path } = intent.file;
+  return [
+    ...predecessors
+      .filter((ref) => !claimed.some((other) => same(ref, other)))
+      .map((ref) => `${ref.path} is not claimed by ${path}`),
+    ...claimed
+      .filter((other) => !predecessors.some((ref) => same(ref, other)))
+      .map(
+        (other) =>
+          `${isRecord(other) ? String(other['path']) : ''}, which ${path} claims, is not superseded`,
+      ),
+  ];
+}
+
 /** What has become of the record `ref` names, as a conflict says it; nothing when it is as it was. */
 function judgeNeeded(
   { path, digest }: RecordRef,
@@ -39,8 +59,8 @@ function judgeNeeded(
 
 /**
  * Why a record with `links` that supersedes `predecessors` cannot come into force in a repository: a
- * record it needs is gone, changed or no longer current, the one it promotes does not allow that, or
- * another current intent claims a plan it claims. Empty when it can. `unreadable` names the intents
+ * record it needs is gone, changed or no longer current, the one it promotes does not allow that or,
+ * as a plan's intent, claims other plans, or another current intent claims a plan it claims. Empty when it can. `unreadable` names the intents
  * whose claims cannot be read, so that nobody can say.
  */
 export function listConflicts(
@@ -64,6 +84,10 @@ export function listConflicts(
       promoted.file.kind === promotes.kind &&
       readDocument(promoted)?.['outcome'] === promotes.outcome;
     if (!isFit) conflicts.add(`${promotes.ref.path} is no ${promotes.outcome} ${promotes.kind}`);
+    // An intent is promoted by a plan alone.
+    else if (promotes.kind === 'intent') {
+      for (const conflict of judgeClaims(promoted, predecessors)) conflicts.add(conflict);
+    }
   }
   const unreadable: string[] = [];
   const replacedHere = new Set(predecessors.map(({ path }) => path));
