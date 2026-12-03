@@ -412,14 +412,15 @@ const refusingSdk: unknown = new Proxy(
 /**
  * The workflow on LangGraph `value` declares, as a module of a repository's `puni-workflows`
  * exports it by default, or what is wrong with it: its shape (a name of lower-case words joined
- * by hyphens, a description, inputs each with a description, and `build`), then its graph, built
+ * by hyphens, a description, inputs each with a description, `build`, and a whole-number
+ * `revision` if any), then its graph, built
  * over an SDK that refuses every use and read by {@link readGraph}.
  */
 export function readGraphWorkflow(
   value: unknown,
 ): { readonly workflow: GraphWorkflow<unknown> } | { readonly problem: string } {
   if (!isObject(value)) return { problem: 'exports no workflow by default' };
-  const { name, description, inputs, build } = value;
+  const { name, description, inputs, build, revision } = value;
   if (typeof name !== 'string' || !/^[a-z][a-z0-9-]*$/u.test(name)) {
     return { problem: 'has no name of lower-case words joined by hyphens' };
   }
@@ -429,9 +430,13 @@ export function readGraphWorkflow(
     return { problem: `workflow ${name} has inputs without a description each` };
   }
   if (typeof build !== 'function') return { problem: `workflow ${name} has no build function` };
+  if (revision !== undefined && !(typeof revision === 'number' && Number.isInteger(revision))) {
+    return { problem: `workflow ${name} has a revision that is not a whole number` };
+  }
   const workflow: GraphWorkflow<unknown> = {
     name,
     description,
+    ...(revision === undefined ? {} : { revision }),
     inputs: Object.fromEntries(
       Object.entries(inputs).flatMap(([input, declared]) =>
         isObject(declared) && typeof declared['description'] === 'string'
