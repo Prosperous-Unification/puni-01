@@ -52,7 +52,8 @@ export {
   type PlanDocument,
   type PlanDraft,
 } from './plan-document';
-export { namedTexts, oneLine, planLines, threeDays, tracedIds } from './plan-lines';
+export { judgePlanForm2, notInSource, type PlanForm2, type PlanForm2Draft } from './plan-form-2';
+export { namedTexts, oneLine, planForm2Lines, planLines, threeDays, tracedIds } from './plan-lines';
 export { maskPlanNumbers, withoutPlanNumbers } from './plan-numbers';
 export { recordsModule } from './module';
 export {

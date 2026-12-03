@@ -1,4 +1,4 @@
-export { judgePlanAcceptance } from './acceptance';
+export { form2Digest, judgeForm2Acceptance, judgePlanAcceptance } from './acceptance';
 export { PlanStartInvalid } from './failures';
 export {
   type AcceptedIntent,

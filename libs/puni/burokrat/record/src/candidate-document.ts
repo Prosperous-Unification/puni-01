@@ -68,6 +68,8 @@ export function linksOf(document: PlanningDocument): DocumentLinks {
         },
         claims: document.replaces,
       };
+    case 'puni.plan/2':
+      return { inputs: [], claims: [], supersedes: document.replaces };
     case 'puni.plan/1':
       return {
         inputs: [],

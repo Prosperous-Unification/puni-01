@@ -8,6 +8,7 @@ import type {
   InspectionDocument,
   IntentDocument,
   PlanDocument,
+  PlanForm2,
   RecordKind,
   RecordRef,
   RecordsCatalog,
@@ -100,7 +101,7 @@ export interface RecordsRepository {
 }
 
 /** The data of a record a planning run files. */
-export type PlanningDocument = InspectionDocument | IntentDocument | PlanDocument;
+export type PlanningDocument = InspectionDocument | IntentDocument | PlanDocument | PlanForm2;
 
 /**
  * What a run files, frozen before its candidate is made. The document gives the record's kind, the

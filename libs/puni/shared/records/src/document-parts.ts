@@ -136,7 +136,7 @@ export const trace = type({
 });
 
 /** One look at a draft, whose `digest` names exactly what was seen. */
-const review = type({
+export const review = type({
   '+': 'reject',
   digest,
   verdict: "'accept' | 'revise' | 'reject' | 'abandon'",

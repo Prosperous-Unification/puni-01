@@ -18,6 +18,9 @@ take days to accept, and an intent whose plan was rejected, abandoned or in conf
 change, or a repository that does not inspect first: it has inputs in place of settings, writes
 its record in the records checkout, and leaves the commit and the push to the session.
 
+A [form 2 plan](../../libs/puni/shared/records/src/plan-form-2.ts#PlanForm2) holds its points, design
+and tasks. No workflow files one.
+
 ## The shape of the first three
 
 - `context` pins the repositories, the commit and the settings, and refuses a record that cannot be built

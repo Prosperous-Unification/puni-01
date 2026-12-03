@@ -18,7 +18,7 @@ function storedShape(reply: PlanDraftReply) {
 }
 
 /** What is wrong with `work`, no leaf of which may be more than `maxDays`. */
-function judgeWork(work: Work, maxDays: number): readonly Problem[] {
+export function judgeWork(work: Work, maxDays: number): readonly Problem[] {
   return [
     ...judgeNumbers(work.workItems),
     ...judgeLeaves(work, maxDays),

@@ -1,5 +1,10 @@
-import type { PlanDocument, PlanDraft } from './plan-document';
-import { oneLine, planLines } from './plan-lines';
+import type { PlanDocument } from './plan-document';
+import type { PlanForm2 } from './plan-form-2';
+import { oneLine, planForm2Lines, planLines } from './plan-lines';
+
+/** A plan of either form, or its work. */
+type AnyPlan = PlanDocument | PlanForm2;
+type AnyDraft = NonNullable<AnyPlan['plan']>;
 
 /** The fields of a plan, its draft and its state whose texts are work items' numbers. */
 const numberFields: ReadonlySet<string> = new Set([
@@ -30,7 +35,7 @@ export function withoutPlanNumbers(value: unknown): unknown {
 }
 
 /** The numbers `document` gives its work items, each under a parent it has, and those of the items it disposes of. */
-function planNumbersOf({ plan }: PlanDocument): ReadonlySet<string> {
+function planNumbersOf({ plan }: AnyPlan): ReadonlySet<string> {
   const given = new Set((plan?.workItems ?? []).map(({ number }) => number));
   const isPlaced = (number: string): boolean => {
     const at = number.lastIndexOf('.');
@@ -41,8 +46,8 @@ function planNumbersOf({ plan }: PlanDocument): ReadonlySet<string> {
 }
 
 /** Every line of the body of a plan with `draft` that can name work items. */
-function listedLines(draft: PlanDraft): readonly string[] {
-  return Object.values(planLines(draft))
+function listedLines(draft: AnyDraft): readonly string[] {
+  return Object.values('design' in draft ? planForm2Lines(draft) : planLines(draft))
     .flat()
     .map((text) => `- ${oneLine(text)}`);
 }
@@ -51,10 +56,7 @@ function listedLines(draft: PlanDraft): readonly string[] {
  * `lines`, of a record or its body, without the numbers of the items of `document`: where the body
  * lists them, and where the data holds one as a whole text. Anywhere else the same digits stay.
  */
-export function maskPlanNumbers(
-  lines: readonly string[],
-  document: PlanDocument,
-): readonly string[] {
+export function maskPlanNumbers(lines: readonly string[], document: AnyPlan): readonly string[] {
   const { plan } = document;
   if (plan === undefined) return lines;
   const numbers = planNumbersOf(document);

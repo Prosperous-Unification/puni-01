@@ -13,7 +13,8 @@ export type DraftCode =
   | StepCode
   | LimitCode
   | CoverageCode
-  | DispositionCode;
+  | DispositionCode
+  | FormCode;
 
 /** What can be wrong with the numbers: each is well formed and unique, after its parent, in order. */
 export type NumberCode =
@@ -73,3 +74,18 @@ export function problemsOf<Found, Code extends DraftCode>(
 export function repeatedIn(values: readonly string[]): readonly string[] {
   return [...new Set(values.filter((value, index) => values.indexOf(value) !== index))];
 }
+
+/** What can be wrong with the points, design, tests and documentation of a plan of form 2. */
+export type FormCode =
+  | 'point-without-resolution'
+  | 'unknown-point'
+  | 'requirement-without-scenario'
+  | 'requirement-without-leaf'
+  | 'component-without-leaf'
+  | 'repeated-id'
+  | 'unresolved-trace'
+  | 'leaf-without-touches'
+  | 'leaf-without-tests'
+  | 'leaf-without-docs'
+  | 'leaf-without-result'
+  | 'plan-without-review-template';

@@ -1,12 +1,16 @@
 import { posix } from 'node:path';
-import { parseFrontMatter, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
-import { judgePlanAcceptance } from '@puni-monorepo/shared-plan';
+import {
+  isRecord,
+  parseFrontMatter,
+  type RepositoryRegistryResource,
+} from '@puni-monorepo/shared-checkout';
+import { judgeForm2Acceptance, judgePlanAcceptance } from '@puni-monorepo/shared-plan';
 import type { Clock } from '@puni-monorepo/shared-ports';
 import {
   judgePlanDocument,
+  judgePlanForm2,
   listSuperseded,
   nameRecord,
-  type PlanDraft,
   readRecordBody,
   readRecordData,
   recordDataSchemas,
@@ -16,6 +20,8 @@ import {
 import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
 import type { FiledPlans } from './contract';
 import { judgeFiled } from './draft-checks';
+import { judgeForm2 } from './form-2-checks';
+import type { ExportedPlan } from './wbs-plan';
 
 /** What reading filed plans needs from its host. */
 export interface FiledPlansRequirements {
@@ -25,8 +31,24 @@ export interface FiledPlansRequirements {
   readonly clock: Clock;
 }
 
-/** The draft in the data of the plan at `path` holding `text`. */
-function readAccepted(path: string, text: string): PlanDraft {
+/** The work of the plan of form 2 at `path` whose data is `value`. */
+function readAcceptedForm2(path: string, value: unknown): ExportedPlan {
+  const judged = judgePlanForm2(value);
+  if ('problem' in judged) return defectCall(`${path} is invalid: ${judged.problem}`);
+  const { document } = judged;
+  if (document.outcome !== 'accepted') {
+    return refuseCall(`${path} is ${document.outcome}; only an accepted plan is exported`);
+  }
+  const problems = judgeForm2(document, Infinity).map(({ reason }) => reason);
+  if (problems.length > 0) return defectCall(`${path} cannot be exported: ${problems.join('; ')}`);
+  const problem = judgeForm2Acceptance(document);
+  return problem === undefined
+    ? document.plan
+    : defectCall(`${path} was not accepted as it is: ${problem}`);
+}
+
+/** The work in the data of the plan at `path` holding `text`. */
+function readAccepted(path: string, text: string): ExportedPlan {
   const blame = (problem: string) =>
     defectCall(`${path} ${problem}; fix: correct the record, in the records repository`);
   const body = readRecordBody(text);
@@ -34,6 +56,9 @@ function readAccepted(path: string, text: string): PlanDraft {
   const held = readRecordData('plan', body, recordDataSchemas);
   if (held.kind === 'invalid') return blame(held.problems.join('; '));
   if (held.kind === 'none') return refuseCall(`${path} holds no data to export`);
+  if (isRecord(held.document) && held.document['schema'] === 'puni.plan/2') {
+    return readAcceptedForm2(path, held.document);
+  }
   const judged = judgePlanDocument(held.document);
   if ('problem' in judged) return blame(`is invalid: ${judged.problem}`);
   const { document } = judged;

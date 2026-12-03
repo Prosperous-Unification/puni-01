@@ -120,6 +120,38 @@ describe('the check of a records worktree', () => {
       expect(rules(listed, whole)).toEqual([]);
     });
 
+    /** The rules a plan of form 2 with `workItems` and the text `text` breaks. */
+    const rulesOfForm2 = (text: string, workItems: readonly object[]) => {
+      const { plan, reason, outcome, run } = planOf(workItems);
+      const json = JSON.stringify({
+        ...{ schema: 'puni.plan/2', revision: 1, run, replaces: [], reshaped: false },
+        ...{ size: 'normal', settings: {}, rounds: [], reviews: [], points: [], confidence: 1 },
+        calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+        ...{ outcome, reason },
+        plan: {
+          ...{ record: plan.record, goal: plan.goal, steps: plan.steps },
+          ...{ workItems, dispositions: [], estimating: plan.estimating },
+          scope: { includes: [], leavesOut: [] },
+          design: {
+            ...{ overview: 'A.', requirements: [], components: [] },
+            ...{ interfaces: [], risks: [], leftOut: [] },
+          },
+          mayMerge: false,
+        },
+      });
+      const path = `${recordDirectories.plan}/2031-04-07-third-plan.md`;
+      const fields = { 'puni-doc-type': 'record', ...describeRecord(path, {}) };
+      writeRecord(worktree, path, fields, `${text}\n\n\`\`\`json puni-data\n${json}\n\`\`\``);
+      return judge().map(({ rule }) => rule);
+    };
+    const work2 = (of: string, over: object = {}) => work(of, { touches: [], ...over });
+
+    test('passes them in form 2, and finds an address there', () => {
+      const whole = [work2('010'), work2('010.1'), work2('010.1.1'), work2(number)];
+      expect(rulesOfForm2(`- ${number} (pr): It is`, whole)).toEqual([]);
+      expect(rulesOfForm2(`At ${address}.`, whole)).toContain('secrets.addresses');
+    });
+
     test.each<[string, string, readonly object[]]>([
       ['an address in its text', `At ${address}.`, [...above, work(number)]],
       ['its own number in a sentence', `At ${number}.`, [...above, work(number)]],

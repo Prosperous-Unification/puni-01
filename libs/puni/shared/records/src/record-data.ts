@@ -4,6 +4,7 @@ import { type as arktype } from 'arktype';
 import { inspectionDocument } from './inspection-document';
 import { intentDocument } from './intent-document';
 import { planDocument } from './plan-document';
+import { planForm2 } from './plan-form-2';
 
 /** The data schemas of one record kind. */
 export interface RecordKindData {
@@ -23,7 +24,7 @@ export type RecordDataSchemas = Readonly<Partial<Record<RecordKind, RecordKindDa
 export const recordDataSchemas: RecordDataSchemas = {
   inspection: { presence: 'required', versions: { 1: inspectionDocument } },
   intent: { presence: 'required', versions: { 1: intentDocument } },
-  plan: { presence: 'optional', versions: { 1: planDocument } },
+  plan: { presence: 'optional', versions: { 1: planDocument, 2: planForm2 } },
 };
 
 /**
