@@ -152,7 +152,11 @@ test('a plan whose predecessor or intent went meanwhile is a conflict that super
   const { path } = publishedOf(await file('Serve it first'));
   host.useState('meanwhile.sqlite');
   const done = await file('Serve it second');
-  const conflicts = [`${planA} is superseded`, `${planHeld} is superseded`];
+  const conflicts = [
+    `${planA} is superseded`,
+    `${planHeld} is superseded`,
+    `${intended} is already planned by ${path}`,
+  ];
   expect(done).toMatchObject({
     outputs: { published: { outcome: 'conflict', conflicts, predecessors: [] } },
   });

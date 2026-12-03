@@ -25,6 +25,13 @@ function replaces(record: ReadRecord, path: string): boolean {
   );
 }
 
+/** Whether the plan `record` is in force and made from the intent at `path`. */
+function isOf(record: ReadRecord, path: string): boolean {
+  const held = readDocument(record);
+  const from = held?.['derivedFrom'];
+  return held?.['outcome'] === 'accepted' && isRecord(from) && from['path'] === path;
+}
+
 /** How the plans a plan supersedes differ from those `intent`, which it promotes, claims. */
 function judgeClaims(intent: ReadRecord, predecessors: readonly RecordRef[]): readonly string[] {
   const held = readDocument(intent)?.['replaces'];
@@ -73,7 +80,8 @@ function judgeNeeded(
  * Why a record with `links` that supersedes `predecessors` cannot come into force in a repository: a
  * record it needs is gone, changed or no longer current, the one it promotes does not allow that, as
  * an inspection by the evidence it holds, or,
- * as a plan's intent, claims other plans, or another current intent claims a plan it claims. Empty when it can. `unreadable` names the intents
+ * as a plan's intent, claims other plans or has another current plan, or another current intent
+ * claims a plan it claims. Empty when it can. `unreadable` names the intents
  * whose claims cannot be read, so that nobody can say.
  */
 export function listConflicts(
@@ -100,6 +108,11 @@ export function listConflicts(
     // An intent is promoted by a plan alone.
     else if (promotes.kind === 'intent') {
       for (const conflict of judgeClaims(promoted, predecessors)) conflicts.add(conflict);
+      for (const record of records) {
+        const { path, kind } = record.file;
+        if (kind !== 'plan' || superseded.has(path) || !isOf(record, promotes.ref.path)) continue;
+        conflicts.add(`${promotes.ref.path} is already planned by ${path}`);
+      }
     } else {
       const problem = judgeEvidence(promoted);
       if (problem !== undefined) {
