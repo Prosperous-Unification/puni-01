@@ -7,26 +7,31 @@ type InterviewReply = InspectionReply['interview'];
 /** One SDK call as a workflow sees it: its bag in, its output out. */
 type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
 
+/** The answers file of a run, by its state file, and the paths no entry of it may name. */
+interface AnswersFile {
+  readonly state: string;
+  readonly roots: readonly string[];
+}
+
+/** What the file holds that may be kept, and the last ticket it was closed for. */
+interface AnswersHeld {
+  readonly reply: InterviewReply;
+  readonly finished: number;
+}
+
 /** The part of the `puni.*` SDK that keeps a run's answers file. */
 export interface AnswersSdk {
-  readonly answer: Call<
-    {
-      readonly state: string;
-      readonly entry: { readonly id: string; readonly ticket: number } & (
-        | { readonly kind: 'taken' }
-        | {
-            readonly kind: 'finish';
-            readonly verdict: 'proceed' | 'reject' | 'abandon';
-            readonly reason: string;
-          }
-      );
-    },
-    { readonly reply: InterviewReply }
+  readonly pin: Call<AnswersFile, { readonly added: boolean }>;
+  readonly answers: Call<AnswersFile, AnswersHeld>;
+  readonly close: Call<
+    AnswersFile & { readonly ticket: number; readonly finish?: InterviewReply['finish'] },
+    AnswersHeld
   >;
-  readonly answers: Call<
-    { readonly state: string },
-    { readonly reply: InterviewReply; readonly finished: number }
-  >;
+}
+
+/** The answers file of the run of `env`. */
+function fileOf(roots: readonly string[], env: Env): AnswersFile {
+  return { state: kept(env.run?.state, 'state file in its env'), roots };
 }
 
 /**
@@ -37,34 +42,39 @@ function mergeAnswers(given: InterviewReply, filed: InterviewReply): InterviewRe
   const ids = new Set(filed.answers.map(({ id }) => id));
   const said = new Set([...filed.answers, ...filed.defer].map(({ question }) => question));
   const finish = filed.finish?.ticket === given.finish?.ticket ? filed.finish : given.finish;
+  const { withheld } = filed;
   return {
     answers: [...given.answers.filter(({ id }) => !ids.has(id)), ...filed.answers],
     defer: [...given.defer.filter(({ question }) => !said.has(question)), ...filed.defer],
     ...(finish === undefined ? {} : { finish }),
+    ...(withheld === undefined ? {} : { withheld }),
   };
+}
+
+/** Says in the answers file which paths no entry may name, for whoever adds one from another checkout. */
+export async function pinAnswers(
+  sdk: AnswersSdk,
+  roots: readonly string[],
+  env: Env,
+): Promise<void> {
+  await sdk.pin({ input: fileOf(roots, env), env });
 }
 
 /**
  * Closes the answers file after a finish of `ticket` that `given` holds, and answers `given` with
- * everything the file then holds. The finish is in the file before it is closed, so the file alone
- * says what was taken.
+ * everything the file then holds that may be kept. The mark that closes it holds the finish, so the
+ * file alone says what was taken.
  */
 export async function closeAnswers(
   sdk: AnswersSdk,
   given: InterviewReply,
   ticket: number,
+  roots: readonly string[],
   env: Env,
 ): Promise<InterviewReply> {
-  const { answer, answers } = sdk;
-  const state = kept(env.run?.state, 'state file in its env');
-  const { output: before } = await answers({ input: { state }, env });
   const { finish } = given;
-  if (finish !== undefined && before.reply.finish?.ticket !== ticket && before.finished < ticket) {
-    const entry = { ...finish, id: `finish-${String(ticket)}`, kind: 'finish' } as const;
-    await answer({ input: { state, entry }, env });
-  }
-  const entry = { id: `taken-${String(ticket)}`, ticket, kind: 'taken' } as const;
-  const { output: closed } = await answer({ input: { state, entry }, env });
+  const input = { ...fileOf(roots, env), ticket, ...(finish === undefined ? {} : { finish }) };
+  const { output: closed } = await sdk.close({ input, env });
   return mergeAnswers(given, closed.reply);
 }
 
@@ -76,10 +86,10 @@ export async function resumeClosing(
   sdk: AnswersSdk,
   given: InterviewReply,
   ticket: number | undefined,
+  roots: readonly string[],
   env: Env,
 ): Promise<InterviewReply> {
-  const state = kept(env.run?.state, 'state file in its env');
-  const { output: file } = await sdk.answers({ input: { state }, env });
+  const { output: file } = await sdk.answers({ input: fileOf(roots, env), env });
   if (file.finished !== ticket) return given;
   return mergeAnswers(
     { ...given, ...(file.reply.finish === undefined ? {} : { finish: file.reply.finish }) },

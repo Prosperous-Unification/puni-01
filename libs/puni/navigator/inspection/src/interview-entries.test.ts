@@ -60,8 +60,8 @@ describe('an answer that cannot be used', () => {
 
 describe('a deferral', () => {
   test.each([
-    ['question', { ticket: 1, question: 'Q9', version: 2 }, 'there is no question Q9'],
-    ['ticket', { ticket: 9, question: 'Q1', version: 2 }, 'there is no ticket 9'],
+    ['question', { id: 'd', ticket: 1, question: 'Q9', version: 2 }, 'there is no question Q9'],
+    ['ticket', { id: 'd', ticket: 9, question: 'Q1', version: 2 }, 'there is no ticket 9'],
   ])('of an unknown %s changes nothing, and the owner is told once', (_, deferral, why) => {
     const run = interviewed(two);
     const reply = { answers: [], defer: [deferral] };
@@ -73,15 +73,28 @@ describe('a deferral', () => {
     expect(run.send({ ...reply, finish: run.finish() })).toBe('conclude');
   });
 
+  test('that came before its ticket never counts, however often it is sent again', () => {
+    const run = interviewed(two);
+    const early = { ...nothing, defer: [{ id: 'd', ticket: 2, question: 'Q1', version: 2 }] };
+    run.send(early);
+    expect(run.document.tickets).toHaveLength(2);
+    run.send(run.answer({ two: 'Q2.a' }));
+    run.send(run.reassess());
+    run.send(early);
+    expect(run.questions.get('Q1')?.status).toBe('open');
+    run.send({ ...nothing, defer: [{ id: 'e', ticket: 2, question: 'Q1', version: 2 }] });
+    expect(run.questions.get('Q1')?.status).toBe('deferred');
+  });
+
   test('sent again does not withdraw an answer given since', () => {
     const run = interviewed(two);
-    const reply = { answers: [], defer: [{ ticket: 1, question: 'Q1', version: 2 }] };
+    const reply = { answers: [], defer: [{ id: 'd', ticket: 1, question: 'Q1', version: 2 }] };
     run.send(reply);
     run.send(run.answer({ one: 'Q1.a' }));
     run.send(run.reassess());
     run.send(reply);
     expect(run.questions.get('Q1')).toMatchObject({ status: 'answered', answer: 'one' });
-    run.send({ answers: [], defer: [{ ticket: 3, question: 'Q1', version: 2 }] });
+    run.send({ answers: [], defer: [{ id: 'e', ticket: 3, question: 'Q1', version: 2 }] });
     expect(run.questions.get('Q1')?.status).toBe('deferred');
   });
 });
@@ -109,9 +122,32 @@ describe('a finish', () => {
   });
 });
 
-test('the reply made of the entries holds the ticket of each deferral', () => {
+describe('something withheld from the reply', () => {
+  const withheld = [{ line: 3, ticket: 1, code: 'host-path' }];
+
+  test('is not applied, and the owner is told once, by its line', () => {
+    const run = interviewed(two);
+    const reply = { ...nothing, withheld };
+    expect(run.send(reply)).toBe('interview');
+    run.send(reply);
+    expect(run.document.notices).toMatchObject([{ kind: 'not-applied', shown: 2 }]);
+    expect(run.document.notices[0]?.text).toContain('line 3 of the answers file was not applied');
+    expect(run.document.notices[0]?.text).toContain('a path of this host');
+    expect(run.document.answers).toEqual([]);
+  });
+
+  test('is seen by the owner before the run goes on, but never keeps them from ending it', () => {
+    const run = interviewed(two);
+    expect(run.send({ ...nothing, finish: run.finish(), withheld })).toBe('interview');
+    expect(run.send({ ...nothing, finish: run.finish(), withheld })).toBe('conclude');
+    const other = interviewed(two);
+    expect(other.send({ ...nothing, finish: other.finish('abandon'), withheld })).toBe('file');
+  });
+});
+
+test('the reply made of the entries holds the id and the ticket of each deferral', () => {
   const entry = { id: 'a', ticket: 3, kind: 'defer', question: 'Q1', version: 2 } as const;
-  expect(replyOf([entry]).defer).toEqual([{ ticket: 3, question: 'Q1', version: 2 }]);
+  expect(replyOf([entry], []).defer).toEqual([{ id: 'a', ticket: 3, question: 'Q1', version: 2 }]);
 });
 
 test('an interview reply an agent made is a fault', () => {

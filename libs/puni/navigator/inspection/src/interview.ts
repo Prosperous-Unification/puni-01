@@ -42,6 +42,28 @@ function forecastAt(question: InspectionQuestion, version: number): Forecast | u
   return question.history.findLast((entry) => entry.version <= version)?.forecast;
 }
 
+/** What each code of something withheld says of it. */
+const withheldAs = {
+  'host-path': 'a path of this host',
+  credential: 'what looks like a credential',
+  address: 'an IPv4 address',
+} as const;
+
+/** `document` with the owner told, once, of each thing they said that no record may hold. */
+function tellWithheld(
+  document: InspectionDocument,
+  { withheld = [] }: InterviewReply,
+): InspectionDocument {
+  return withheld.reduce(
+    (told, { line, ticket, code }) =>
+      tellOnce(
+        told,
+        `what was said of ticket ${String(ticket)} in line ${String(line)} of the answers file was not applied: it holds ${withheldAs[code]}; say it again without that, under a new id`,
+      ),
+    document,
+  );
+}
+
 /** Why `answer` is none to the question it names, or `undefined`. */
 function whyUnusable(document: InspectionDocument, answer: GivenAnswer): string | undefined {
   const { ticket, version, choice, other } = answer;
@@ -211,8 +233,8 @@ function finishInterview(
 }
 
 /**
- * Takes the owner's reply. An answer whose id is known is ignored, so a reply sent twice changes
- * nothing. The others are applied in the order the questions assume each other, so one that goes
+ * Takes the owner's reply. An answer or a deferral whose id is known is ignored, so a reply sent twice
+ * changes nothing. The others are applied in the order the questions assume each other, so one that goes
  * against an assumption makes a later one of the same reply stale. None of it is ever refused: the
  * answers file keeps what it holds, so each later reply would be refused too.
  */
@@ -229,10 +251,15 @@ export function takeInterview(inspection: Inspection, reply: InterviewReply, tur
   for (const answer of fresh.toSorted((left, right) => depth(left) - depth(right))) {
     next = keepAnswer(next, answer, turn);
   }
-  for (const deferral of reply.defer) next = deferQuestion(next, deferral);
+  const deferrals = new Set(inspection.work.deferrals);
+  for (const deferral of reply.defer) {
+    if (!deferrals.has(deferral.id)) next = deferQuestion(next, deferral);
+    deferrals.add(deferral.id);
+  }
+  next = tellWithheld(next, reply);
   next = finishInterview(next, reply.finish);
   const applied = next.answers.slice(document.answers.length).some((answer) => answer.applied);
-  const work = workOf(inspection);
+  const work = { ...workOf(inspection), deferrals: [...deferrals] };
   if (next.decision?.verdict === 'abandon') return { document: next, work, to: 'file' };
   if (applied) return { document: next, work, to: 'reassess' };
   if (scoresAreDue(next)) return { document: next, work, to: 'assess' };

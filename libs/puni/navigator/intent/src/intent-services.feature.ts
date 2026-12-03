@@ -13,7 +13,7 @@ function start({ inspection: given, group, ...rest }: IntentStartInput): IntentS
   const inspection = { ref: given.ref, document: judged.document };
   const replaced = replacedBy(inspection.document, group);
   if ('problem' in replaced) return refuseCall(`${path} ${replaced.problem}`);
-  const started = startIntent({ ...rest, inspection, replaces: replaced.refs });
+  const started = startIntent({ ...rest, inspection, replaces: replaced.refs, group });
   const read = readIntent(JSON.parse(JSON.stringify(started)));
   if ('problem' in read) return refuseCall(`no intent can be started: ${read.problem}`);
   return { intent: read.intent, next: nextOf(read.intent, read.settings.values) };

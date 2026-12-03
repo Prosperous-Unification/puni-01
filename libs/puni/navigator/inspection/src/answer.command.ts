@@ -11,7 +11,7 @@ import {
   withDefault,
 } from '@optique/core';
 import { refuseCall } from '@puni-monorepo/shared-service';
-import type { AnswerEntry } from './answer-entries';
+import type { OwnerEntry } from './answer-entries';
 import type { AnswerRequest, InspectionCommands } from './contract';
 
 /**
@@ -25,7 +25,7 @@ export const answerParser = object({
     description: message`The state file of the run; the answers are kept beside it.`,
   }),
   id: option('--id', string({ metavar: 'ID' }), {
-    description: message`A new id for this answer; the same id again changes nothing.`,
+    description: message`A new id for this answer; the same thing under the same id changes nothing.`,
   }),
   ticket: option('--ticket', integer({ metavar: 'N', min: 1 }), {
     description: message`The ticket the owner answers from.`,
@@ -72,10 +72,7 @@ export const answerParser = object({
 });
 
 /** The entry of a `request` that finishes the interview with `verdict`. */
-function readFinish(
-  request: AnswerRequest,
-  verdict: 'proceed' | 'reject' | 'abandon',
-): AnswerEntry {
+function readFinish(request: AnswerRequest, verdict: 'proceed' | 'reject' | 'abandon'): OwnerEntry {
   const { id, ticket, reason, question, version, choice: chosen, other, note, defer } = request;
   const answered = [question, version, chosen, other, note].some((given) => given !== undefined);
   if (answered || defer) return refuseCall('--finish is given without an answer');
@@ -84,7 +81,7 @@ function readFinish(
 }
 
 /** The entry `request` gives; options that do not go together are refused. */
-function readEntry(request: AnswerRequest): AnswerEntry {
+function readEntry(request: AnswerRequest): OwnerEntry {
   const { id, ticket, question, version, choice: chosen, other, note, defer, finish } = request;
   if (finish !== undefined) return readFinish(request, finish);
   if (request.reason !== undefined) return refuseCall('--reason is given with --finish');

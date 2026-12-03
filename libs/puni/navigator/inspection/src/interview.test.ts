@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { InspectSettings } from '@puni-monorepo/shared-planning';
+import { type InspectSettings, inspectSettings } from '@puni-monorepo/shared-planning';
 import {
   askMore,
   assess,
@@ -98,9 +98,9 @@ describe('answers', () => {
     const run = interviewed(two);
     run.send(run.answer({ one: 'Q1.a' }));
     run.send(run.reassess());
-    run.send({ answers: [], defer: [{ ticket: 2, question: 'Q1', version: 1 }] });
+    run.send({ answers: [], defer: [{ id: 'd1', ticket: 2, question: 'Q1', version: 1 }] });
     expect(run.questions.get('Q1')?.answer).toBe('one');
-    run.send({ answers: [], defer: [{ ticket: 2, question: 'Q1', version: 2 }] });
+    run.send({ answers: [], defer: [{ id: 'd2', ticket: 2, question: 'Q1', version: 2 }] });
     expect(run.questions.get('Q1')).toMatchObject({ status: 'deferred', version: 2 });
     expect(run.questions.get('Q1')?.answer).toBeUndefined();
   });
@@ -278,6 +278,24 @@ describe('the ticket', () => {
   });
 });
 
+test('quick concludes once its owner answered the few questions it asks, however unsure they were', () => {
+  const { defaults, quick } = inspectSettings;
+  const interview = { ...defaults.interview, ...(quick['interview'] as object) };
+  const run = new Run({ ...defaults, ...quick, interview });
+  const unsure = [5, 5, 0, 9] as const;
+  expect(run.round({ Q1: unsure, Q2: unsure, Q3: unsure })).toBe('interview');
+  expect(run.next?.input['questions']).toMatchObject([
+    { suggested: true },
+    { suggested: true },
+    { suggested: true },
+  ]);
+  run.send(run.answer({ one: 'Q1.a', two: 'Q2.a', three: 'Q3.b' }));
+  run.send(run.reassess());
+  expect(run.send({ answers: [], defer: [], finish: run.finish() })).toBe('conclude');
+  run.send(conclude());
+  expect(run.document.outcome).toBe('concluded');
+});
+
 test('top suggests the next questions past a deferred one, and every ranked one is on the ticket', () => {
   const scores = { Q1: [9, 1, 0, 7], Q2: [9, 1, 0, 6], Q3: [9, 1, 0, 5] } as const;
   const run = interviewed(scores, undefined, {
@@ -291,7 +309,7 @@ test('top suggests the next questions past a deferred one, and every ranked one 
     ['Q2', true],
     ['Q3', false],
   ]);
-  run.send({ answers: [], defer: [{ ticket: 1, question: 'Q1', version: 2 }] });
+  run.send({ answers: [], defer: [{ id: 'd2', ticket: 1, question: 'Q1', version: 2 }] });
   expect(marks()).toEqual([
     ['Q1', false],
     ['Q2', true],

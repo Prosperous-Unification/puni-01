@@ -33,6 +33,7 @@ const work = type({
     saturated: 'boolean',
     revisions: askReply.get('revisions'),
   },
+  'deferrals?': 'string[]',
   'record?': {
     '+': 'reject',
     title: 'string > 0',
@@ -51,6 +52,8 @@ export interface InspectionWork {
     readonly saturated: boolean;
     readonly revisions: InspectionDocument['rounds'][number]['revisions'];
   };
+  /** The ids of the owner's deferrals judged so far, each of which counts as it did when it first came. */
+  readonly deferrals?: readonly string[];
   /** What the record is filed under, once known. */
   readonly record?: RecordValues;
 }

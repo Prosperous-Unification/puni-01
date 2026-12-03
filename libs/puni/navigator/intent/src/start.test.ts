@@ -48,11 +48,12 @@ describe('starting an intent', () => {
     const { intent, next } = await start(grouped, 'G1');
     expect(intent).toMatchObject({
       document: { revision: 3, derivedFrom: ref, replaces: [plan], goal: 'Do it.', rounds: [] },
-      work: { next: 'draft' },
+      work: { next: 'draft', group: 'G1' },
     });
+    const replaces = { group: 'G1', plans: [plan] };
     expect(next).toEqual({
       node: 'draft',
-      input: { goal: 'Do it.', direction: '', basis: [], inspection: ref, traceAt: 7 },
+      input: { goal: 'Do it.', direction: '', basis: [], inspection: ref, replaces, traceAt: 7 },
     });
   });
 

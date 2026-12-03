@@ -117,7 +117,7 @@ describe('precedence', () => {
     expect(resolve({ ...asked, set: '{"stop":{"gate":null}}' }).values.stop.gate).toBeNull();
   });
 
-  test('quick is short, asks nobody, stress-tests nothing and keeps acceptance', () => {
+  test('quick is short, asks its owner a few questions, stress-tests nothing and keeps acceptance', () => {
     const settings = 'quick';
     const inspect = resolve({ definition: inspectSettings, settings });
     const intent = resolve({ definition: intentSettings, settings });
@@ -128,8 +128,9 @@ describe('precedence', () => {
       'owner',
       'owner',
     ]);
-    const { minRounds, maxRounds, interview } = inspect.values;
-    expect([minRounds, maxRounds, interview.mode]).toEqual([1, 2, 'none']);
+    const { minRounds, maxRounds, interview, questions } = inspect.values;
+    expect([minRounds, maxRounds, interview.mode]).toEqual([1, 1, 'top']);
+    expect(interview.top).toBe(questions.max);
     expect(plan.values.stress).toEqual({ ...planSettings.defaults.stress, enabled: false });
     expect(plan.digest).not.toBe(resolve({ definition: planSettings }).digest);
   });
@@ -152,6 +153,7 @@ describe('refused settings', () => {
     ['{"questions":{"min":11}}', /questions\.min is 11, above questions\.max, which is 10/u],
     ['{"options":{"min":6}}', /options\.min is 6, above options\.max, which is 5/u],
     ['{"minRounds":6}', /minRounds is 6, above maxRounds, which is 5/u],
+    ['{"reconcile":true,"interview":{"mode":"none"}}', /nobody could say which plans belong/u],
     ['{"stop":{"gate":{"below":0.85,"afterRound":1}}}', /gate\.below is 0\.85, not below/u],
   ])('fields of inspect that contradict: %s', (set, message) => {
     refuses({ definition: inspectSettings, set }, message);

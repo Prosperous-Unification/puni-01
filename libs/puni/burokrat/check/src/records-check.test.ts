@@ -83,6 +83,52 @@ describe('the check of a records worktree', () => {
     expect(judge()).toEqual([{ rule: supersession, path: third, about: [third, research] }]);
   });
 
+  describe('of a plan whose numbers look like addresses', () => {
+    const number = ['010', '1', '1', '1'].join('.');
+    const address = ['10', '1', '2', '3'].join('.');
+    const work = (of: string, over: object = {}) => ({
+      ...{ number: of, name: 'It is', type: null, notes: '', traces: [], evidence: [] },
+      ...{ delivery: 'pr', estimates: [], dependsOn: [], priority: null, ...over },
+    });
+    const above = [work('010'), work('010.1'), work('010.1.1')];
+    const planOf = (workItems: readonly object[]) => ({
+      ...{ schema: 'puni.plan/1', revision: 1, replaces: [], unchecked: [], settings: {} },
+      run: { id: 'r', startedAt: '2031-04-07T00:00:00Z', endedAt: '2031-04-07T00:00:00Z' },
+      derivedFrom: { path: 'nav/intents/2031-04-07-a.md', digest: 'a'.repeat(64) },
+      ...{ rounds: [], reviews: [], stress: 'off', outcome: 'abandoned', reason: 'So.' },
+      plan: {
+        record: { title: 'A', topics: 'a', summary: 'A.' },
+        ...{ goal: 'Do it.', steps: [], workItems, dispositions: [], openQuestions: [] },
+        estimating: {
+          ...{ method: 'pert', rounding: 'exact', depReach: 'whole-item' },
+          pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+        },
+      },
+    });
+    const rules = (text: string, workItems: readonly object[]) => {
+      const json = JSON.stringify(planOf(workItems), null, 2);
+      const body = `${text}\n\n\`\`\`json puni-data\n${json}\n\`\`\``;
+      const fields = { 'puni-doc-type': 'record', ...describeRecord(third, {}) };
+      writeRecord(worktree, third, fields, body);
+      return judge().map(({ rule }) => rule);
+    };
+
+    test('passes them in its data and its text', () => {
+      const whole = [...above, work(number), work('020', { dependsOn: [number] })];
+      expect(rules(`- ${number} (pr): It is. Needs: ${number}.`, whole)).toEqual([]);
+    });
+
+    test.each<[string, string, readonly object[]]>([
+      ['an address in its text', `At ${address}.`, [...above, work(number)]],
+      ['an address in its data', 'A.', [...above, work(number, { notes: address })]],
+      ['its own number in a text of its data', 'A.', [...above, work(number, { notes: number })]],
+      ['a number without its parents', 'A.', [work(address)]],
+      ['a dependency on no item', 'A.', [...above, work(number, { dependsOn: [address] })]],
+    ])('finds %s', (_name, text, workItems) => {
+      expect(new Set(rules(text, workItems))).toEqual(new Set(['secrets.addresses']));
+    });
+  });
+
   test('a cycle is about every record in it', () => {
     write(first, { supersedes: second, 'superseded-by': second });
     write(second, { supersedes: first, 'superseded-by': first });

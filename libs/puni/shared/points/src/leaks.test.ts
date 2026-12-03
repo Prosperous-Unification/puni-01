@@ -7,6 +7,7 @@ const address = ['10', '1', '2', '3'].join('.');
 test.each([
   ['a path under any root', 'in /srv/b/x.ts', 'host-path'],
   ['a credential', `use ${token}`, 'credential'],
+  ['a credential across lines', '-----BEGIN PRIVATE\nKEY-----', 'credential'],
   ['an address', `at ${address}`, 'address'],
   ['a loopback address', 'at 127.0.0.1', undefined],
   ['anything else', 'in src/x.ts', undefined],

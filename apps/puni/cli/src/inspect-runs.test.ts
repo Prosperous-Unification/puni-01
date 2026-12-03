@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { cpSync, mkdirSync, readFileSync, rmdirSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   removeScratchDirectoriesAfterAll,
@@ -318,7 +318,8 @@ describe('the answers file', () => {
     const said = (id: string, ...more: string[]) =>
       host.run([
         ...['navigator', 'inspection', 'answer', '--state', host.stateFile()],
-        ...['--id', id, '--ticket', '1', '--question', 'Q1', '--version', '2', ...more],
+        ...['--id', id, '--question', 'Q1', '--version', '2', ...more],
+        ...(more.includes('--ticket') ? [] : ['--ticket', '1']),
       ]);
     const lines = () =>
       readFileSync(`${host.stateFile()}.answers.jsonl`, 'utf8').trim().split('\n');
@@ -340,7 +341,7 @@ describe('the answers file', () => {
   test('a later answer or deferral of a question counts in place of the one in the reply', async () => {
     const { host, said } = await interviewed();
     const early = { id: 'one', ticket: 1, question: 'Q1', version: 2, choice: 'Q1.a' };
-    const defer = [{ ticket: 1, question: 'Q1', version: 2 }];
+    const defer = [{ id: 'd', ticket: 1, question: 'Q1', version: 2 }];
     await said('late', '--choice', 'Q1.b');
     const reply = { ...finishing(1), answers: [early], defer };
     expect(ticketOf(await host.submit('interview', reply))).toMatchObject({
@@ -358,17 +359,20 @@ describe('the answers file', () => {
     const done = await host.submit('interview', finishing(1));
     const { path } = publishedOf(done);
     expect(host.recorded(path)).toMatchObject({ outcome: 'abandoned', reason: 'No.' });
-    expect(lines()).toHaveLength(2);
+    expect(lines()).toHaveLength(3);
   });
 
   test('a crash before the finish is kept leaves it to be taken; the file is then closed, once', async () => {
     const { host, said, lines } = await interviewed();
-    mkdirSync(`${host.stateFile()}.answers.jsonl`);
+    const answers = `${host.stateFile()}.answers.jsonl`;
+    renameSync(answers, `${answers}.away`);
+    mkdirSync(answers);
     expect(await host.submit('interview', finishing(1))).toMatchObject({
       status: 'failed',
       task: 'interview',
     });
-    rmdirSync(`${host.stateFile()}.answers.jsonl`);
+    rmdirSync(answers);
+    renameSync(`${answers}.away`, answers);
     expect((await said('late', '--choice', 'Q1.a')).code).toBe(0);
     expect(ticketOf(await host.next()).task).toBe('reassess');
     expect((await said('later', '--choice', 'Q1.a')).stderr).toContain(closed);
@@ -393,6 +397,53 @@ describe('the answers file', () => {
     expect(ticketOf(await host.submit('interview', nothing)).task).toBe('reassess');
     expect(ticketOf(await host.submit('reassess', reassess('one'))).task).toBe('conclude');
     expect(lines()).toHaveLength(3);
+  });
+
+  test('what was kept before the run had a directory of its own never keeps it from ending', async () => {
+    const host = open(performed);
+    await host.start(inputs());
+    const [source] = ask().facts[0]?.sources ?? [];
+    const statement = `It is in ${host.worktree}/README.md.`;
+    const facts = [{ id: 'F1', statement, sources: source === undefined ? [] : [source] }];
+    await host.submit('ask', ask({ facts }));
+    await host.next(...profiled);
+    await host.submit('assess', assess(1));
+    const done = await host.submit('interview', finishing(1, 'abandon'));
+    const text = host.held(publishedOf(done).path);
+    expect(text).toContain('- F1: withheld (file README.md)');
+    expect(text).not.toContain(host.worktree);
+  });
+
+  test('an answer under any id, as one the run could have used, leaves the file to be closed', async () => {
+    const { host, said } = await interviewed();
+    await said('taken-1', '--choice', 'Q1.a');
+    expect(ticketOf(await host.submit('interview', finishing(1))).task).toBe('reassess');
+    expect((await said('late', '--choice', 'Q1.b')).stderr).toContain(closed);
+  });
+
+  test('none from another checkout names the pair; one there all the same is told of, and the run ends', async () => {
+    const { host, said } = await interviewed();
+    const elsewhere = scratch.createDirectory('puni-elsewhere-');
+    const refused = await host.run(
+      [
+        ...['navigator', 'inspection', 'answer', '--state', host.stateFile(), '--id', 'away'],
+        ...['--ticket', '1', '--question', 'Q1', '--version', '2'],
+        ...['--other', `See ${host.records}/nav.`],
+      ],
+      elsewhere,
+    );
+    expect(refused.stderr).toContain(`it names ${host.records}`);
+    const entry = { id: 'x', ticket: 1, kind: 'answer', question: 'Q1', version: 2 };
+    const leaking = { ...entry, other: `See ${host.records}/nav.` };
+    appendFileSync(`${host.stateFile()}.answers.jsonl`, `${JSON.stringify(leaking)}\n`);
+    const again = ticketOf(await host.submit('interview', finishing(1)));
+    expect(again).toMatchObject({ task: 'interview', input: { ticket: 2 } });
+    const [notice] = again.input['notices'] as { text: string }[];
+    expect(notice?.text).toContain('line 2 of the answers file was not applied');
+    const { stdout } = await said('y', '--ticket', '2', '--defer');
+    expect(stdout + JSON.stringify(again)).not.toContain(host.records);
+    const done = await host.submit('interview', finishing(2, 'abandon'));
+    expect(host.held(publishedOf(done).path)).not.toContain(host.records);
   });
 
   test('is not closed by a finish that does not count', async () => {

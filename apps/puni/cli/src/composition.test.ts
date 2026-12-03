@@ -110,6 +110,8 @@ describe('the services of the leaves', () => {
         ),
         ...[
           'inspection answers',
+          'inspection close',
+          'inspection pin',
           'inspection start',
           'intent start',
           'plan start',

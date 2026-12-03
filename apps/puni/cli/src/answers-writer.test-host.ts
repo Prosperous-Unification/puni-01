@@ -12,11 +12,13 @@ const sdk = openPuniSdk();
 const env = testEnv(root);
 const kept: string[] = [];
 const say = async (state: string, id: string) => {
-  const entry =
+  const { answer, close } = sdk.puni.navigator.inspection;
+  const entry = { id, ticket: 1, kind: 'answer', question: 'Q1', version: 1, other: 'x' } as const;
+  const said =
     kind === 'taken'
-      ? ({ id, ticket: 1, kind: 'taken' } as const)
-      : ({ id, ticket: 1, kind: 'answer', question: 'Q1', version: 1, other: 'x' } as const);
-  await sdk.puni.navigator.inspection.answer({ input: { state, entry }, env }).then(
+      ? close({ input: { state, ticket: 1, roots: [] }, env })
+      : answer({ input: { state, entry }, env });
+  await said.then(
     () => kept.push(id),
     () => undefined,
   );

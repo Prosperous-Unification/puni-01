@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strictReplySchema } from '@puni-monorepo/shared-adapters';
 import { inspectionReplies } from '@puni-monorepo/shared-inspection';
@@ -31,13 +31,15 @@ describe('navigator inspection in process', () => {
 
   test('answer appends to a file on the disk, once an id', async () => {
     const root = scratchDirectories.createDirectory('puni-inspection-');
+    const file = join(root, 's.json.answers.jsonl');
+    writeFileSync(file, '{"kind":"pinned","roots":["/w/pinned"]}\n');
     const line = 'navigator inspection answer --state s.json --ticket 1 --question Q1 --version 2';
     const answer = (id: string) =>
       puni.run([...line.split(' '), '--id', id, '--choice', 'Q1.a'], root);
     expect((await answer('one')).code).toBe(0);
     expect((await answer('two')).code).toBe(0);
     expect((await answer('one')).stdout).toContain('"added": false');
-    const lines = readFileSync(join(root, 's.json.answers.jsonl'), 'utf8').trim().split('\n');
+    const lines = readFileSync(file, 'utf8').trim().split('\n').slice(1);
     expect(lines.map((kept) => (JSON.parse(kept) as { id: string }).id)).toEqual(['one', 'two']);
   });
 

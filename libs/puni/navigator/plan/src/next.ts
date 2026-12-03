@@ -29,7 +29,10 @@ function inputOf(
   const { plan: draft, reviews } = document;
   const points = pointsOf(document.stress);
   const digest = draft === undefined ? '' : draftDigest(draft);
-  const subject = { goal: intent.goal, draft };
+  const { requirements, nonGoals, constraints, design } = intent.intent;
+  const { decisions } = design;
+  const delivers = { requirements, nonGoals, constraints, decisions };
+  const subject = { goal: intent.goal, intent: delivers, draft };
   const notes = reviews.at(-1)?.notes;
   switch (work.next) {
     case 'draft':

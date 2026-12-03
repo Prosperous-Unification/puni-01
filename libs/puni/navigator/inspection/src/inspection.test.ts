@@ -20,7 +20,15 @@ const track = closeAfterEach();
 const root = '/w/demo';
 const file = `${root}/run.json.answers.jsonl`;
 
-function open(tree: MemoryTree = { [root]: { directory: true } }) {
+/** The mark of a run that asks its owner, as the first line of its file. */
+const pinned = `${JSON.stringify({ kind: 'pinned', roots: [root] })}\n`;
+
+/** A run at its interview, over what `tree` holds. */
+function open(tree: MemoryTree = { [root]: { directory: true } }, text = pinned) {
+  return openTree({ [file]: text, ...tree });
+}
+
+function openTree(tree: MemoryTree) {
   const host = memoryHost(tree);
   const container = track(
     DiBag.createBuilder()
@@ -58,8 +66,20 @@ function open(tree: MemoryTree = { [root]: { directory: true } }) {
     const kind = 'navigator inspection advance';
     return runTestLeaf(tables, kind, { kind, input }, root);
   };
-  const lines = () => host.services.fileSystem().readText(file).split('\n').length - 1;
-  return { services, answer, finish, advance, lines };
+  const lines = () => host.services.fileSystem().readText(file).split('\n').length - 2;
+  const runServices = container.resolve('navigatorInspectionRunServices');
+  const env = testEnv(root);
+  const state = 'run.json';
+  const proceed = { ticket: 1, verdict: 'proceed', reason: 'Enough.' } as const;
+  const close = () =>
+    runServices['navigator inspection close'].run({
+      input: { state, roots: [root], ticket: 1, finish: proceed },
+      env,
+    });
+  const pin = (...roots: readonly string[]) =>
+    runServices['navigator inspection pin'].run({ input: { state, roots }, env });
+  const exists = (path: string) => host.services.fileSystem().exists(path);
+  return { services, answer, finish, advance, lines, close, pin, proceed, exists };
 }
 
 describe('navigator inspection answer', () => {
@@ -75,16 +95,20 @@ describe('navigator inspection answer', () => {
     expect(lines()).toBe(1);
   });
 
-  test('the same id again changes nothing, whatever it says, even after a finish', async () => {
-    const { answer, finish, lines } = open();
+  test('the same again changes nothing, even after a finish, and another under its id is refused', async () => {
+    const { answer, finish, lines, close } = open();
     const first = await answer('one');
     await finish('done');
-    const again = await answer('one', { choice: 'Q1.b' });
+    await close();
+    const again = await answer('one');
     expect(first.stdout).toContain('"added": true');
     expect(again.code).toBe(0);
     expect(again.stdout).toContain('"added": false');
-    expect(again.stdout).not.toContain('Q1.b');
-    expect(lines()).toBe(2);
+    const other = await answer('one', { choice: 'Q1.b' });
+    expect([other.code, other.stdout]).toEqual([2, '']);
+    expect(other.stderr).toContain('the id one was used for something else');
+    expect((await finish('one')).code).toBe(2);
+    expect(lines()).toBe(3);
   });
 
   test('no entry closes the file: a finish is only what its sender says', async () => {
@@ -97,13 +121,9 @@ describe('navigator inspection answer', () => {
   });
 
   test('a finish the run took closes it, until a later ticket', async () => {
-    const { services, answer, finish, lines } = open();
+    const { close, answer, finish, lines } = open();
     await finish('done');
-    const entry = { id: 'taken-1', ticket: 1, kind: 'taken' } as const;
-    await services['navigator inspection answer'].run({
-      input: { state: 'run.json', entry },
-      env: testEnv(root),
-    });
+    await close();
     const refused = await answer('late');
     expect(refused.code).toBe(2);
     expect(refused.stderr).toContain('the interview was finished at ticket 1');
@@ -113,6 +133,53 @@ describe('navigator inspection answer', () => {
     expect(next.code).toBe(0);
     expect(next.stdout).toContain('"finish"');
     expect(lines()).toBe(3);
+  });
+
+  test('no id the owner gives can stand for the mark that closes it', async () => {
+    const { answer, close, lines, proceed } = open();
+    for (const id of ['taken-1', 'finish-1']) await answer(id);
+    const { output } = await close();
+    expect(output).toMatchObject({ finished: 1, reply: { finish: proceed } });
+    expect((await answer('late')).stderr).toContain('the interview was finished at ticket 1');
+    expect((await close()).output).toEqual(output);
+    expect(lines()).toBe(3);
+  });
+
+  test('the mark that closes it keeps the finish the file holds of that ticket', async () => {
+    const { finish, close } = open();
+    await finish('end', { finish: 'abandon' });
+    expect((await close()).output.reply.finish?.verdict).toBe('abandon');
+  });
+
+  test('takes nothing that names a path the run pinned, from wherever it is said', async () => {
+    const { answer, pin, lines } = open();
+    expect((await pin('/w/pinned', root)).output).toEqual({ added: true });
+    expect((await pin(root)).output).toEqual({ added: false });
+    const run = await answer('x', { choice: undefined, other: 'See /w/pinned/a.md.' });
+    expect([run.code, run.stderr.includes('it names /w/pinned')]).toEqual([2, true]);
+    expect(lines()).toBe(1);
+  });
+
+  test('one that is there and may not be is withheld from the reply, with its line and not its words', async () => {
+    const said = [
+      ...[
+        { id: 'a', ticket: 1, kind: 'answer', question: 'Q1', version: 2, choice: 'In /w/demo.' },
+      ],
+      ...[{ id: 'b', ticket: 1, kind: 'defer', question: '/w/demo', version: 2 }],
+      ...[{ id: 'c', ticket: 1, kind: 'finish', verdict: 'reject', reason: 'As /w/demo says.' }],
+    ];
+    const text = said.map((entry) => `${JSON.stringify(entry)}\n`).join('');
+    const { answer, close, proceed } = open({}, `${pinned}${text}`);
+    const withheld = [2, 3, 4].map((line) => ({ line, ticket: 1, code: 'host-path' }));
+    const run = await answer('a', { choice: 'In /w/demo.' });
+    expect(JSON.parse(run.stdout)).toEqual({
+      added: false,
+      reply: { answers: [], defer: [], withheld },
+    });
+    expect((await close()).output.reply).toEqual({
+      ...{ answers: [], defer: [], withheld },
+      finish: proceed,
+    } as never);
   });
 
   test('the reply holds the last finish, and only deferrals not answered since', async () => {
@@ -125,7 +192,7 @@ describe('navigator inspection answer', () => {
     const last = await finish('e', { ticket: 2, finish: 'reject' });
     expect((JSON.parse(last.stdout) as { reply: unknown }).reply).toEqual({
       answers: [{ id: 'c', ticket: 1, question: 'Q1', version: 2, other: 'Mine.' }],
-      defer: [{ ticket: 1, question: 'Q2', version: 2 }],
+      defer: [{ id: 'b', ticket: 1, question: 'Q2', version: 2 }],
       finish: { ticket: 2, verdict: 'reject', reason: 'Enough.' },
     });
   });
@@ -146,7 +213,7 @@ describe('navigator inspection answer', () => {
 
   test('a last line cut short was never taken: it is dropped', async () => {
     const whole = JSON.stringify({ id: 'a', ticket: 1, kind: 'defer', question: 'Q1', version: 2 });
-    const { answer, lines } = open({ [file]: `${whole}\n{"id":"b"` });
+    const { answer, lines } = open({}, `${pinned}${whole}\n{"id":"b"`);
     const run = await answer('b');
     expect(run.stdout).toContain('"added": true');
     expect(lines()).toBe(2);
@@ -157,15 +224,20 @@ describe('navigator inspection answer', () => {
     ['not JSON\n', 'line 1'],
     ['{"id":"a"}\n', 'line 1 is no entry'],
   ])('a file holding %j is a defect naming it and the line', async (text, reason) => {
-    const run = await open({ [file]: text }).answer('one');
+    const run = await open({}, text).answer('one');
     expect(run.code).toBe(1);
     expect(run.stderr).toContain(`the answers file ${file} cannot be used: ${reason}`);
   });
 
-  test('a directory that is not there is a defect', async () => {
-    const run = await open().answer('one', { state: 'nowhere/run.json' });
-    expect(run.code).toBe(1);
-    expect(run.stderr).toContain('cannot be used');
+  test('a state file that names no run at its interview is refused, and nothing is made', async () => {
+    const { answer, exists } = open();
+    for (const state of ['other.json', 'nowhere/run.json']) {
+      const run = await answer('one', { state });
+      expect([run.code, run.stdout]).toEqual([2, '']);
+      expect(run.stderr).toContain(`${state} is no run`);
+      expect(exists(`${root}/${state}.answers.jsonl`)).toBe(false);
+      expect(exists(`${root}/${state}.answers.jsonl.lock`)).toBe(false);
+    }
   });
 
   test.each<[string, Partial<AnswerRequest>, string]>([

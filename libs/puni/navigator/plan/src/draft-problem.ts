@@ -27,6 +27,7 @@ export type LeafCode =
   | 'estimate-of-unknown-step'
   | 'negative-estimate'
   | 'estimate-order'
+  | 'estimate-too-big'
   | 'leaf-too-big'
   | 'parent-estimate';
 

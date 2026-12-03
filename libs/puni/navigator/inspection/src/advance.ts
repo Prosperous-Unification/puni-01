@@ -3,6 +3,7 @@ import {
   type InspectionNode,
   inspectionReplies,
   type InspectionTarget,
+  type InspectionWork,
   readInspection,
 } from '@puni-monorepo/shared-inspection';
 import type { InspectSettings } from '@puni-monorepo/shared-planning';
@@ -81,11 +82,12 @@ function keepStamp(inspection: Inspection, stamp: StoredStamp): Inspection {
   return { document: known ? kept : addNotice(kept, { kind: 'moved', text }), work };
 }
 
-/** `step` once its target is reached: a ticket opened, what is left assumed, the record's values made. */
+/** `step` once its target is reached, over the work before it: a ticket opened, what is left assumed, the record's values made. */
 function enter(
   { document, work, to }: Extract<Step, { to: InspectionTarget }>,
   at: string,
   settings: InspectSettings,
+  { deferrals = [] }: InspectionWork,
 ): Inspection {
   const isClosing =
     to === 'conclude' || (to === 'file' && document.decision?.verdict !== 'abandon');
@@ -93,7 +95,7 @@ function enter(
   const reached = isClosing ? assumeTheRest(opened) : opened;
   const settled = settle(reached, at, settings);
   const record = to === 'file' ? { record: work.record ?? recordValuesOf(settled) } : {};
-  return { document: settled, work: { ...work, ...record, next: to } };
+  return { document: settled, work: { deferrals, ...work, ...record, next: to } };
 }
 
 /**
@@ -120,7 +122,7 @@ export function advance({
   const kept = keepStamp(inspection, turn.stamp);
   const step = take(node, kept, reply, { ...turn, settings });
   if ('problems' in step) return { kind: 'refused', problems: step.problems };
-  const reached = enter(step, turn.at, settings);
+  const reached = enter(step, turn.at, settings, inspection.work);
   const judged = judgeInspectionDocument(reached.document);
   if ('problem' in judged) return fault(`the next document is invalid: ${judged.problem}`);
   return { kind: 'advanced', inspection: reached, next: nextOf(reached, settings) };

@@ -20,12 +20,15 @@ import { navigatorIntentModule } from './module';
 
 const unfinished = 'The run ended before its draft was accepted, rejected or abandoned.';
 
+/** What every run of this file replaces. */
+const replaces = { group: 'G1', plans: new Run().document.replaces };
+
 describe('the draft', () => {
   test('goes to the owner with its digest, and the stamp is kept', () => {
     const run = drafted();
     expect(run.next).toEqual({
       node: 'review',
-      input: { draft: draft(), digest: digestOfDraft(draft()), reviews: [] },
+      input: { draft: draft(), replaces, digest: digestOfDraft(draft()), reviews: [] },
     });
     expect(run.document).toMatchObject({
       outcome: 'abandoned',
@@ -72,6 +75,7 @@ describe('the review', () => {
       direction: '',
       basis: run.document.basis,
       inspection: run.document.derivedFrom,
+      replaces,
       traceAt: 7,
       draft: draft(),
       notes: 'Less.',

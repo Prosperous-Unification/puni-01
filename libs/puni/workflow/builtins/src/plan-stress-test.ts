@@ -50,17 +50,21 @@ export interface PlanStressTestSdk {
 const latest = <Value>() =>
   Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
 
-/** `plan-stress-test`'s state: puni's channels, the points, the report, the filed record and the check's summary. */
+/** `plan-stress-test`'s state: puni's channels, the subject every step is given, the points, the report, the filed record and the check's summary. */
 const StressState = Annotation.Root({
   ...puniChannels,
   ...pointChannels,
   ...recordChannels,
+  subject: latest<string>(),
   report: latest<string>(),
   filed: latest<{ readonly path: string }>(),
   checkSummary: latest<string>(),
 });
 type Shape = typeof StressState.State;
 type Update = Partial<Shape>;
+
+/** Raised when a route or a judge changes what a run in flight would do. */
+const revision = 1;
 
 const recordInputs = ['title', 'topics', 'summary'] as const;
 
@@ -82,7 +86,8 @@ function repositoryRoots(
 /**
  * `subject` as a record may hold it, a path in one of the repositories at `roots` as its path
  * there; or why it may not be held: it names a path of this host that is in none of them. A path
- * starts with `/`, `./`, `../` or `~/`, the relative ones read from the first of `roots`.
+ * starts with `/`, `./`, `../` or `~/`, the relative ones read from the first of `roots`; one that
+ * starts with `/` and has a space is a path when it has another `/` or ends as a file name does.
  */
 export function recordedSubject(
   subject: string,
@@ -98,7 +103,8 @@ export function recordedSubject(
       .map((root) => relative(root, path))
       .find((way) => way !== '..' && !way.startsWith('../') && !isAbsolute(way));
     if (inside !== undefined) return { text: inside === '' ? '.' : inside };
-    if (!/\s/u.test(text)) return { problem };
+    // One with a space may be words that only begin like a path, as "/login is slow" does.
+    if (!/\s/u.test(text) || /^\/.*(?:\/|\.\w+$)/u.test(text)) return { problem };
   }
   return roots.some((root) => hostPathIn([subject], root) !== undefined)
     ? { problem }
@@ -126,6 +132,7 @@ function inputProblem(inputs: Readonly<Record<string, string>>): string | undefi
  */
 export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
   name: 'plan-stress-test',
+  revision,
   description: 'Stress-test a goal or draft plan, and resolve or save what it finds when asked.',
   inputs: {
     subject: { description: 'The goal or draft plan, or the path of one.' },
@@ -143,7 +150,7 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
       return recorded.text;
     };
     const tasks = findingTasks<Shape>({
-      subject: ({ puniInputs }) => puniInputs['subject'],
+      subject: ({ subject }) => subject,
       criteria: () => planCriteria,
       maxRuns: () => 3,
       none: 'conclude',
@@ -155,8 +162,9 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
           run: ({ puniInputs }, env) => {
             const problem = inputProblem(puniInputs);
             if (problem !== undefined) throw new Error(problem);
-            if (puniInputs['save'] === 'on') subjectText(puniInputs, env);
-            return Promise.resolve({});
+            const subject =
+              puniInputs['save'] === 'on' ? subjectText(puniInputs, env) : puniInputs['subject'];
+            return Promise.resolve({ subject });
           },
         }),
       )
@@ -173,14 +181,14 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
       .addNode(
         ...runTask<Shape, Update>('file', {
           run: (state, env) => {
-            const { puniInputs, report = '' } = state;
+            const { subject = '', report = '' } = state;
             const values = recordValuesOf(state);
-            const subject = subjectText(puniInputs, env).replaceAll(/^/gmu, '> ');
+            const quoted = subject.replaceAll(/^/gmu, '> ');
             return fileOrAsk(() =>
               puni.navigator.research.add({
                 input: {
                   ...values,
-                  body: `# ${values.title}\n\n## Subject\n\n${subject}\n\n## Points\n\n${report}\n`,
+                  body: `# ${values.title}\n\n## Subject\n\n${quoted}\n\n## Points\n\n${report}\n`,
                 },
                 env,
               }),

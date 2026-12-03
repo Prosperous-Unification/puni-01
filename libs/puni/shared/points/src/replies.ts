@@ -61,9 +61,10 @@ export const applyClaims = {
   cannot: type({ '+': 'reject', point: text, why: text }).array(),
 } as const;
 
-/** What a verifier replies: whether each decided change is there, and any new problem the changes made. */
+/** What a verifier replies: the digest of its input, whether each decided change is there, and any new problem the changes made. */
 export const verifyReply = type({
   '+': 'reject',
+  digest: text,
   checks: type({ '+': 'reject', point: text, holds: 'boolean', evidence: text }).array(),
   noticed: candidate.array(),
 });

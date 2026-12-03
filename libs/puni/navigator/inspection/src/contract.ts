@@ -7,7 +7,7 @@ import type {
 } from '@puni-monorepo/shared-inspection';
 import type { Service, Services } from '@puni-monorepo/shared-service';
 import type { Advanced, AdvanceInput } from './advance';
-import type { AnswerEntry } from './answer-entries';
+import type { AnswerEntry, OwnerEntry } from './answer-entries';
 import type { InspectionNext } from './next';
 
 /** A new inspection, and what its first node is shown. */
@@ -41,12 +41,12 @@ export interface AnswerRequest {
 /** An `inspection answer` call's input: the run's state file, whose answers file is beside it. */
 export interface AnswerInput {
   readonly state: string;
-  readonly entry: AnswerEntry;
+  readonly entry: OwnerEntry;
 }
 
 /**
  * What `inspection answer` answers: whether the entry is new, and the reply the interview takes,
- * which holds everything in the file.
+ * which holds everything in the file that may be kept.
  */
 export interface AnswerTaken {
   readonly added: boolean;
@@ -96,17 +96,40 @@ export interface InspectionLeaves {
 /** The commands of the inspection group, as the command line runs them. */
 export type InspectionCommands = Commands<InspectionLeaves>;
 
+/**
+ * The answers file of a run: its state file, beside which it is, and the directories whose paths the
+ * run's documents may not name.
+ */
+export interface AnswersInput {
+  readonly state: string;
+  readonly roots: readonly string[];
+}
+
+/** What closes an answers file: the ticket whose finish the run takes, and that finish. */
+export interface CloseInput extends AnswersInput {
+  readonly ticket: number;
+  readonly finish?: InspectionReply['interview']['finish'];
+}
+
 /** Everything a run's owner said in time, as one reply, and the last ticket whose finish was taken, 0 for none. */
 export interface AnswersKept {
   readonly reply: InspectionReply['interview'];
   readonly finished: number;
 }
 
-/** What the services that start an inspection and read its answers file take and answer. Only workflows call them; none is a command. */
+/** What the services of a run take and answer. Only workflows call them; none is a command. */
 export interface InspectionOperations {
   readonly 'navigator inspection answers': {
-    readonly input: { readonly state: string };
+    readonly input: AnswersInput;
     readonly output: AnswersKept;
+  };
+  readonly 'navigator inspection close': {
+    readonly input: CloseInput;
+    readonly output: AnswersKept;
+  };
+  readonly 'navigator inspection pin': {
+    readonly input: AnswersInput;
+    readonly output: { readonly added: boolean };
   };
   readonly 'navigator inspection start': {
     readonly input: InspectionStart;

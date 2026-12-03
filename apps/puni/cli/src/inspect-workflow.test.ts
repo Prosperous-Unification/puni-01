@@ -9,6 +9,8 @@ import {
   buildInspectTemplate,
   openInspect,
   plain,
+  planA,
+  planB,
   publishedOf,
   ticketOf,
 } from './inspect.test-host';
@@ -101,7 +103,7 @@ describe('inspect, handed out', () => {
     expect(text).toContain('# Which tea\n');
     expect(text).toContain('- Q1 (answered): Which tea, 1? answered: Q1.a, Serve a.');
     const held = host.recorded(published.path);
-    expect(held).toMatchObject({ outcome: 'concluded', direction: 'Serve a.', revision: 1 });
+    expect(held).toMatchObject({ outcome: 'concluded', direction: 'Serve a.', revision: 2 });
     expect(held['answers']).toHaveLength(1);
     expect(held['notices']).toEqual([]);
     const stamps = held['stamps'] as Record<string, unknown>[];
@@ -136,7 +138,7 @@ describe('inspect, handed out', () => {
 
   test('refuses a reply with a code, which its stamp keeps', async () => {
     const host = open();
-    await host.start(inputs());
+    await host.start({ ...inputs(), goal: `Serve tea, as ${planA} says.` });
     const refuse = async (reply: object, reason: string) => {
       const answered = await host.submit('ask', reply);
       expect(answered).toMatchObject({ refused: { task: 'ask' } });
@@ -152,13 +154,14 @@ describe('inspect, handed out', () => {
     await refuse(citing('file', 'apps'), 'there is no such file: apps');
     await refuse(citing('file', '../demo-records'), 'there is no such file');
     await refuse(citing('record', 'nav/plans/gone.md'), 'there is no such file');
+    await refuse(citing('record', planB), `not for this inspection to cite: ${planB}`);
     await refuse(said(`see ${host.state}/README.md`), 'on this host');
     const refused = await refuse(said(`use ${secret}`), 'looks like a GitHub token');
     expect(JSON.stringify(refused)).not.toContain(secret);
     await refuse(said(['ask 10', '1.2.3'].join('.')), 'an IPv4 address');
     await refuse(ask({ questions: [] }), 'at least 1 questions');
     await refuse({ nothing: true }, 'does not meet its schema');
-    const answered = await host.submit('ask', citing('record', 'nav/plans/2031-04-01-a.md'));
+    const answered = await host.submit('ask', citing('record', planA));
     expect(ticketOf(answered).task).toBe('assess');
 
     await host.submit('assess', assess(1));
@@ -168,7 +171,7 @@ describe('inspect, handed out', () => {
     const made = { kind: 'handedOut' };
     const judged = (code: string) => ({ code: 'judge', judged: code, made });
     expect(stamp?.refusals).toEqual([
-      ...['source', 'source', 'source', 'source', 'host-path'].map(judged),
+      ...['source', 'source', 'source', 'source', 'source', 'host-path'].map(judged),
       ...['credential', 'address', 'inspection'].map(judged),
       { code: 'schema', made },
     ]);
@@ -190,7 +193,10 @@ describe('inspect, handed out', () => {
     expect(
       ticketOf(await host.submit('ask', ask({ facts: [], questions: [], saturated: true }))).task,
     ).toBe('interview');
-    const deferred = answering({ answers: [], defer: [{ ticket: 2, question: 'Q2', version: 4 }] });
+    const deferred = answering({
+      answers: [],
+      defer: [{ id: 'd', ticket: 2, question: 'Q2', version: 4 }],
+    });
     const again = ticketOf(await host.submit('interview', deferred));
     expect(again).toMatchObject({ task: 'interview', input: { ticket: 3 } });
   });
@@ -234,7 +240,10 @@ describe('a submit killed after its checkpoint', () => {
   test('an answer sent again, by itself or with another, is kept once', async () => {
     const host = await interviewed();
     const kept = { id: 'one', ticket: 1, question: 'Q1', version: 2, other: 'Serve c.' };
-    const deferral = answering({ answers: [], defer: [{ ticket: 1, question: 'Q1', version: 2 }] });
+    const deferral = answering({
+      answers: [],
+      defer: [{ id: 'd', ticket: 1, question: 'Q1', version: 2 }],
+    });
     await host.submitAndDie('interview', deferral);
     expect(ticketOf(await host.next())).toMatchObject({ task: 'interview', input: { ticket: 2 } });
     await host.submitAndDie('interview', answering({ answers: [kept] }));

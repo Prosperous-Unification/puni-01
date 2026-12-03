@@ -14,7 +14,7 @@ read-when: planning through inspect, intent and plan, choosing quick-plan instea
 | `quick-plan` | a goal                 | a plan in prose      | its own graph                  |
 
 The first three are apart because an inspection that ends in "do not" is a whole outcome, an owner may
-take days to accept, and a plan can be drafted again from the same intent. `quick-plan` is for a small
+take days to accept, and an intent whose plan was rejected, abandoned or in conflict can be planned again. `quick-plan` is for a small
 change, or a repository that does not inspect first: it has inputs in place of settings, writes
 its record in the records checkout, and leaves the commit and the push to the session.
 

@@ -203,7 +203,7 @@ test('every route a reply takes is one a workflow declares, and every one declar
   const follow = (run: Run, replies: readonly unknown[]) => {
     for (const reply of replies) {
       const from = run.plan.work.next;
-      const given = typeof reply === 'function' ? (reply as () => unknown)() : reply;
+      const given = typeof reply === 'function' ? (reply as (run: Run) => unknown)(run) : reply;
       taken.add(`${from} ${run.send(given)}`);
     }
   };
@@ -214,10 +214,7 @@ test('every route a reply takes is one a workflow declares, and every one declar
   const high = { scores: [score('f-1', 8, [3, 1])] };
   const safe = { scores: [score('f-1', 5, [9, 1])] };
   const applied = { draft: draft({ goal: 'New.' }), applied: [{ point: 'f-1', at: 'here' }] };
-  const check = (holds: boolean) => ({
-    checks: [{ point: 'f-1', holds, evidence: 'b' }],
-    noticed: [],
-  });
+  const check = (holds: boolean) => (run: Run) => run.check(holds);
   const twice = { ...stressed, values: { ...stressed.values } };
   twice.values.stress = { ...stressed.values.stress, runs: 2 };
   for (const resolved of [settings, waive(settings)]) follow(new Run(resolved), [first]);

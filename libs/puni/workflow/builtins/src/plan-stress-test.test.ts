@@ -8,6 +8,7 @@ test.each([
   ['Sell tea', 'Sell tea'],
   ['nav/plans/tea.md', 'nav/plans/tea.md'],
   ['/login is slow', '/login is slow'],
+  [`${roots[1] ?? ''}/my notes/tea.md`, 'my notes/tea.md'],
   [`${roots[0] ?? ''}/a plan.md`, 'a plan.md'],
   ['./docs/../tea.md', 'tea.md'],
   [` ${home}/shop/tea.md\n`, 'tea.md'],
@@ -21,6 +22,9 @@ test.each([
 test.each([
   `${home}/shop-other/tea.md`,
   `${home}/my notes/tea.md`,
+  '/srv/my notes/tea.md',
+  '/srv/my notes',
+  '/my tea.md',
   `${home}/shop/../tea.md`,
   '../../../../tea.md',
   '~/tea.md',

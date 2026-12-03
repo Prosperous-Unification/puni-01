@@ -12,13 +12,11 @@ const rounds = 30;
 
 /** Entries every file begins with, so many that reading it takes the two processes a while. */
 const earlier = Array.from({ length: 800 }, (_, n) =>
-  JSON.stringify({
-    id: `earlier${String(n)}`,
-    ticket: 2,
-    kind: 'defer',
-    question: 'Q',
-    version: 1,
-  }),
+  JSON.stringify(
+    n === 0
+      ? { kind: 'pinned', roots: ['/w/pinned'] }
+      : { id: `earlier${String(n)}`, ticket: 2, kind: 'defer', question: 'Q', version: 1 },
+  ),
 );
 const begin = (root: string, cut = '') => {
   for (let n = 0; n < rounds; n += 1) {
@@ -44,7 +42,8 @@ const idsIn = (root: string, n: number) =>
   readFileSync(fileOf(root, n), 'utf8')
     .split('\n')
     .slice(earlier.length, -1)
-    .map((line) => (JSON.parse(line) as { id: string }).id);
+    .map((line) => JSON.parse(line) as { kind: string; id?: string })
+    .map(({ kind, id = kind }) => id);
 
 test('two processes that repair one cut line lose no answer of either', async () => {
   const root = scratch.createDirectory('puni-writers-');
@@ -63,7 +62,7 @@ test('an answer a process was told was kept comes before the closing another pro
   for (let n = 0; n < rounds; n += 1) {
     const ids = idsIn(root, n);
     const wasTold = answers.includes(`answer0-${String(n)}`);
-    expect(ids).toEqual([...(wasTold ? [`answer0-${String(n)}`] : []), `taken1-${String(n)}`]);
+    expect(ids).toEqual([...(wasTold ? [`answer0-${String(n)}`] : []), 'taken']);
   }
 });
 

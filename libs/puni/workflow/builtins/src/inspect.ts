@@ -34,13 +34,22 @@ import {
   type RunLook,
   type RunRepositories,
 } from './closing';
-import { type AnswersSdk, closeAnswers, resumeClosing } from './inspect-answers';
+import { type AnswersSdk, closeAnswers, pinAnswers, resumeClosing } from './inspect-answers';
 import askStep from './inspect-ask.md' with { type: 'text' };
 import assessStep from './inspect-assess.md' with { type: 'text' };
 import concludeStep from './inspect-conclude.md' with { type: 'text' };
 import reassessStep from './inspect-reassess.md' with { type: 'text' };
+import { citedBy, uncitable } from './inspect-sources';
 import { renderInspection } from './inspection-body';
-import { hostRoots, refused, refuseLeak, type StampedCall, stampOf } from './reply-round';
+import {
+  hostRoots,
+  judgeFiling,
+  refused,
+  refuseLeak,
+  type StampedCall,
+  stampOf,
+  withholdPaths,
+} from './reply-round';
 import { stepText } from './step-text';
 import { currentRecords, type CurrentSdk, findSuperseded } from './superseded';
 
@@ -49,6 +58,11 @@ interface InspectionNext {
   readonly node: InspectionTarget;
   readonly input: Readonly<Record<string, unknown>>;
 }
+
+/** What a reply makes of an inspection, or what is wrong with it. */
+type Advanced =
+  | { readonly kind: 'advanced'; readonly inspection: Inspection; readonly next: InspectionNext }
+  | { readonly kind: 'refused'; readonly problems: readonly string[] };
 
 /**
  * The part of the `puni.*` SDK `inspect` calls, by the shape it relies on. The app binds the
@@ -84,12 +98,7 @@ export interface InspectSdk extends ClosingSdk, CurrentSdk {
           readonly stamp: unknown;
           readonly at: unknown;
         },
-        | {
-            readonly kind: 'advanced';
-            readonly inspection: Inspection;
-            readonly next: InspectionNext;
-          }
-        | { readonly kind: 'refused'; readonly problems: readonly string[] }
+        Advanced
       >;
     };
   };
@@ -107,7 +116,7 @@ type Shape = typeof InspectState.State;
 type Update = Partial<Shape>;
 
 /** Raised when a route, a judge or `navigator inspection advance` changes what a run in flight would do. */
-const revision = 1;
+const revision = 2;
 
 /** How each node is performed and what it is told. Only a person performs `interview`. */
 const performing: Readonly<
@@ -137,9 +146,29 @@ function freeze({ document, work }: Inspection, at: string): RunFiling {
   };
 }
 
-/** The files and records the facts of an `ask` cite. */
-function citedBy(reply: unknown): (typeof inspectionReplies.ask.infer)['facts'][number]['sources'] {
-  return inspectionReplies.ask.allows(reply) ? reply.facts.flatMap(({ sources }) => sources) : [];
+/** What an accepted reply makes of the run. */
+interface Taken {
+  readonly inspection: Inspection;
+  readonly next: InspectionNext;
+  readonly reachedAt: string;
+  readonly filing?: RunFiling;
+}
+
+/**
+ * The verdict of what `advanced` at `at`. Where the run ends, what it would file must be something a
+ * record may hold.
+ */
+function takenAs(
+  advanced: Advanced,
+  at: string,
+  roots: readonly string[],
+): Exclude<ReplyVerdict<Taken>, { kind: 'again' }> {
+  if (advanced.kind === 'refused') return refused('inspection', advanced.problems.join('; '));
+  const { inspection, next } = advanced;
+  const update = { inspection, next, reachedAt: at };
+  if (next.node !== 'file') return { kind: 'accepted', update };
+  const filing = freeze(withholdPaths(inspection, roots), at);
+  return judgeFiling(update, filing, filing, roots);
 }
 
 /**
@@ -148,7 +177,8 @@ function citedBy(reply: unknown): (typeof inspectionReplies.ask.infer)['facts'][
  *
  * A finish that counts closes the answers file before the run keeps it, so no crash can leave the
  * file open after a finish was taken. What the owner said between this reply and the closing is in
- * the file then, and is taken with it; anything said later is refused to them.
+ * the file then, and is taken with it, but for what no record may hold, of which they are told.
+ * Anything said later is refused to them.
  */
 async function judge(
   puni: InspectSdk,
@@ -168,8 +198,9 @@ async function judge(
     env,
   });
   const { output: look, meta } = looked;
-  const leakOf = (text: unknown) => leakIn({ text }, hostRoots(repositories, env));
-  const leak = leakOf(reply);
+  const { document } = kept(inspection, 'inspection');
+  const roots = hostRoots(repositories, env);
+  const leak = leakIn({ reply }, roots);
   if (leak !== undefined) return refuseLeak(leak);
   if (look.missing.length > 0) {
     return refused(
@@ -177,13 +208,18 @@ async function judge(
       `there is no such file: ${look.missing.join(', ')}; cite a file by its path in its repository, at the commit inspected`,
     );
   }
-  const shown = kept(inspection, 'inspection').document.tickets.at(-1)?.number;
+  const unnamed = node === 'ask' ? uncitable(document, citedBy(reply)) : [];
+  if (unnamed.length > 0) {
+    return refused(
+      'source',
+      `these records are not for this inspection to cite: ${unnamed.join(', ')}; cite those the goal names by path, and the plans it is given`,
+    );
+  }
+  const shown = document.tickets.at(-1)?.number;
   const given =
     node === 'interview' && inspectionReplies.interview.allows(reply)
-      ? await resumeClosing(puni.navigator.inspection, reply, shown, env)
+      ? await resumeClosing(puni.navigator.inspection, reply, shown, roots, env)
       : undefined;
-  const left = leakOf(given);
-  if (left !== undefined) return refuseLeak(left);
   const at = meta.finishedAt;
   const advance = (text: unknown) =>
     puni.navigator.inspection.advance({
@@ -191,29 +227,21 @@ async function judge(
         inspection,
         reply: text,
         at,
-        stamp: stampOf(node, reachedAt, looked, env, made),
+        stamp: stampOf(node, reachedAt, looked, env, made, roots),
       },
       env,
     });
-  let { output: advanced } = await advance(given ?? reply);
-  if (advanced.kind === 'refused') return refused('inspection', advanced.problems.join('; '));
-  const ticket = advanced.inspection.document.decision?.ticket;
+  let taken = takenAs((await advance(given ?? reply)).output, at, roots);
+  if (taken.kind === 'refused') return taken;
+  const ticket = taken.update.inspection.document.decision?.ticket;
   if (given !== undefined && ticket !== undefined) {
-    const whole = await closeAnswers(puni.navigator.inspection, given, ticket, env);
-    const late = leakOf(whole);
-    if (late !== undefined) return refuseLeak(late);
-    ({ output: advanced } = await advance(whole));
-    if (advanced.kind === 'refused') return refused('inspection', advanced.problems.join('; '));
+    const whole = await closeAnswers(puni.navigator.inspection, given, ticket, roots, env);
+    taken = takenAs((await advance(whole)).output, at, roots);
   }
-  return {
-    kind: 'accepted',
-    update: {
-      inspection: advanced.inspection,
-      next: advanced.next,
-      reachedAt: at,
-      ...(advanced.next.node === 'file' ? { filing: freeze(advanced.inspection, at) } : {}),
-    },
-  };
+  if (taken.kind === 'accepted' && taken.update.next.node === 'interview') {
+    await pinAnswers(puni.navigator.inspection, roots, env);
+  }
+  return taken;
 }
 
 /** The task of `node`, which shows what the last reply led to and goes where the next one leads. */

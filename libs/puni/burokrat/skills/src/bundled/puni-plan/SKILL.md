@@ -7,7 +7,7 @@ puni-doc-type: product
 # PUNI plan
 
 Planning chains three workflows, each from the record before it. To drive them,
-activate the installed `puni-workflow` skill, from the system-state checkout.
+activate the installed `puni-workflow` skill.
 
 1. `inspect` settles the questions, as the `puni-inspect` skill says.
 2. `intent` says what is to change, as the `puni-intent` skill says.
@@ -19,11 +19,10 @@ Ask before each next step. `quick-plan` with `goal` (also `stress=off`, `resolve
 `plan-stress-test` with `subject` tests a goal or draft and files nothing, unless `save=on` with `title`,
 `topics` and `summary`; `resolve=mixed` or `resolve=owner` settles its points.
 
-**Runs.** Keep each run's state in the records repository, as
-`dash/runs/<UTC date>-<workflow>-<UUID>.sqlite`; git must ignore `dash/runs/`. Before you start, list the
-runs there with `puni workflow status --state STATE` and offer to resume each with `puni workflow next`, or to
-abandon it: by its ticket if that takes `abandon`, else by deleting its files. Delete a run's files
-once it is done and reported.
+**Runs.** Before you start, list the runs in `dash/runs/` with `puni workflow status --state STATE` and
+offer to resume each with `puni workflow next`, or to abandon it. Where its ticket takes no `abandon`,
+bring it to its owner's ticket first; an agent's `ask` may be answered `stuck`. Delete the run's files
+only once it is done, any record filed and reported, or when the user says the answers may go.
 
 **Tickets.** Show a `review` or `accept` ticket whole: the draft and its open questions, the points in
 `needsYou` with options and recommendations, then those resolved. Every person's ticket is answered by

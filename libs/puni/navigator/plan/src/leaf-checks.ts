@@ -14,6 +14,12 @@ function areWeights({ optimistic, realistic, pessimistic }: Estimating['pertWeig
   return weights.every((weight) => weight >= 0) && Number.isFinite(sum) && sum > 0;
 }
 
+/** The most days the platform takes for any one point of an estimate. */
+const mostDays = 44_739_242;
+
+/** How far from a whole number of days a figure still counts as that number, since a weighted mean leaves bits behind. */
+const drift = 1e-9;
+
 /** The days of `estimate` by the plan's own method, before any rounding; none by weights it cannot use. */
 function daysOf(estimate: Estimate, { method, pertWeights }: Estimating): number {
   if (method !== 'pert') return estimate[method];
@@ -24,6 +30,14 @@ function daysOf(estimate: Estimate, { method, pertWeights }: Estimating): number
     realistic * estimate.realistic +
     pessimistic * estimate.pessimistic;
   return weighted / (optimistic + realistic + pessimistic);
+}
+
+/** The days the platform counts for `estimate`: rounded by the plan's own rule, before the steps are added up. */
+function chargedDays(estimate: Estimate, estimating: Estimating): number {
+  const days = daysOf(estimate, estimating);
+  if (estimating.rounding === 'exact') return days;
+  const whole = Math.round(days);
+  return Math.abs(days - whole) < drift ? whole : Math[estimating.rounding](days);
 }
 
 /** What is wrong with the leaves of a draft, none of which may be estimated at more than `maxDays`, and with its parents. */
@@ -52,13 +66,17 @@ export function judgeLeaves(
     ({ optimistic, realistic, pessimistic }) =>
       !(optimistic <= realistic && realistic <= pessimistic),
   );
+  const enormous = estimated.filter(
+    ({ optimistic, realistic, pessimistic }) =>
+      Math.max(optimistic, realistic, pessimistic) > mostDays,
+  );
   const big = leaves
     .map(({ number, estimates }) => ({
       number,
-      days: sumOf(estimates.map((estimate) => daysOf(estimate, estimating))),
+      days: sumOf(estimates.map((estimate) => chargedDays(estimate, estimating))),
     }))
     // Weighted sums of exact limits may land a hair above them.
-    .filter(({ days }) => days > maxDays + 1e-9);
+    .filter(({ days }) => days > maxDays + drift);
   const parents = workItems.filter(
     (entry) => !leaves.includes(entry) && entry.estimates.length > 0,
   );
@@ -92,10 +110,16 @@ export function judgeLeaves(
         `${number} does not estimate ${step} as optimistic, realistic and pessimistic in that order`,
     ),
     ...problemsOf(
+      'estimate-too-big',
+      enormous,
+      ({ number, step }) =>
+        `${number} estimates ${step} at more than the ${String(mostDays)} days the platform takes`,
+    ),
+    ...problemsOf(
       'leaf-too-big',
       big,
       ({ number, days }) =>
-        `${number} is ${String(days)} days; a leaf is at most ${String(maxDays)}`,
+        `${number} is ${String(days)} days, its steps rounded by ${estimating.rounding}; a leaf is at most ${String(maxDays)}`,
     ),
     ...problemsOf(
       'parent-estimate',

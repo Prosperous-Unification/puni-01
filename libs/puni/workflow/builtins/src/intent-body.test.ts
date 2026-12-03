@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { Intent } from '@puni-monorepo/shared-intent';
 import type { IntentDocument, IntentDraft } from '@puni-monorepo/shared-records';
 import { renderIntent, renderIntentDraft } from './intent-body';
 
@@ -48,7 +49,7 @@ const common = {
   revision: 1,
   run: { id: 'run-1', startedAt: at, endedAt: at },
   derivedFrom: { path: 'nav/inspections/2031-04-01-a.md', digest: hash },
-  replaces: [],
+  replaces: [{ path: 'nav/plans/2031-04-01-b.md', digest: hash }],
   goal: 'The goal.',
   direction: 'One way.\n```\n# Not a heading',
   basis: [
@@ -61,6 +62,13 @@ const common = {
   reviews: [{ digest: hash, verdict: 'revise', notes: 'Say more.', by, at }],
 } as const;
 const accepted = { ...common, outcome: 'accepted', intent: draft } as const;
+
+/** The intent that holds `document`, on the group G2 unless it groups no plans. */
+const of = (document: IntentDocument, group: string | null = 'G2'): Intent => ({
+  document,
+  work: { next: 'file', ...(group === null ? {} : { group }) },
+});
+const acceptance = { kind: 'owner', digest: hash, by } as const;
 
 /** Every text of `value` but those of `keys`. */
 function textsOf(value: unknown, keys: readonly string[]): readonly string[] {
@@ -75,7 +83,7 @@ function textsOf(value: unknown, keys: readonly string[]): readonly string[] {
 
 describe('a draft as text', () => {
   test('says everything in it, since its owner accepts what they read', () => {
-    const text = renderIntentDraft(draft);
+    const text = renderIntentDraft(of({ ...accepted, acceptance }));
     for (const said of textsOf(draft, ['kind'])) expect(text).toContain(said);
     expect(text).toContain(
       '- R1 (must, modify): The requirement. (goal, Q1) Affects: an/affected.',
@@ -83,11 +91,14 @@ describe('a draft as text', () => {
     expect(text).toContain('given a given, when a when, then a then');
     expect(text).toContain('- D1 (cannot be undone): The choice. Because: The why.');
     expect(text).toContain('Likelihood 0.25, impact 6.');
+    expect(text).toContain('## Plans it replaces\n\n- nav/plans/2031-04-01-b.md of the group G2\n');
+    const ungrouped = renderIntentDraft(of({ ...accepted, acceptance }, null));
+    expect(ungrouped).toContain('- nav/plans/2031-04-01-b.md\n');
   });
 });
 
 describe('the body of a record', () => {
-  const body = (document: IntentDocument) => renderIntent(document);
+  const body = (document: IntentDocument) => renderIntent(of(document));
 
   test('says how it ended, the answers it rests on, the draft and the reviews', () => {
     const digest = hash;
@@ -95,6 +106,7 @@ describe('the body of a record', () => {
     expect(text).toStartWith(
       '# The title\n\nThe intent ended `accepted`.\n\nIts owner accepted it.\n',
     );
+    expect(text).toContain('- nav/plans/2031-04-01-b.md of the group G2\n');
     expect(text).toContain('- Q1: First? Answered: Yes. Note: Truly.\n');
     expect(text).toContain('- Q2: Second? Assumed: No.\n');
     expect(text).toContain('- Q3: Third? Not answered.\n');

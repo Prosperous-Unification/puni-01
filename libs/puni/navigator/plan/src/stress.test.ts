@@ -1,12 +1,18 @@
 import { describe, expect, test } from 'bun:test';
-import { candidate, draft, hash, Run, score, stressed, tested, waive } from './plan.test-host';
+import {
+  candidate,
+  draft,
+  hash,
+  intentOf,
+  Run,
+  score,
+  stressed,
+  tested,
+  waive,
+} from './plan.test-host';
 
 const reply = (goal: string, over: object = {}) => ({ draft: draft({ goal }), ...over });
 const applied = { applied: [{ point: 'f-1', at: 'its goal' }] };
-const check = (holds: boolean, noticed: readonly object[] = []) => ({
-  checks: [{ point: 'f-1', holds, evidence: 'its goal' }],
-  noticed,
-});
 const decide = (outcome: string, over: object = {}) => ({
   decisions: [{ point: 'f-1', outcome, reason: 'So.', ...over }],
 });
@@ -21,7 +27,7 @@ describe('the stress test', () => {
     expect(run.refuse(reply('New.'))).toEqual(['claims']);
     expect(run.send(reply('New.', applied))).toBe('verify');
     expect(run.next?.input).toMatchObject({ points: [{ id: 'f-1' }], known: ['f-1', 'f-2'] });
-    expect(run.send(check(true))).toBe('review');
+    expect(run.send(run.check(true))).toBe('review');
     expect(run.next?.input).toMatchObject({
       stress: 'on',
       needsYou: [],
@@ -37,6 +43,21 @@ describe('the stress test', () => {
         ],
       },
     });
+  });
+
+  test('is shown what the plan must deliver by every step that judges the draft', () => {
+    const { requirements, nonGoals, constraints, design } = intentOf([]).intent;
+    const { decisions } = design;
+    const subject = { goal: 'Do it.', intent: { requirements, nonGoals, constraints, decisions } };
+    const run = new Run(stressed);
+    run.send(reply('Do it.'));
+    expect(run.next).toMatchObject({ node: 'find', input: { subject } });
+    run.send({ run: 1, candidates: [candidate('One')] });
+    run.send({ duplicates: [] });
+    expect(run.next).toMatchObject({ node: 'score', input: { subject } });
+    run.send({ scores: [safe] });
+    run.send(reply('New.', applied));
+    expect(run.next).toMatchObject({ node: 'verify', input: { subject } });
   });
 
   test('that finds nothing leads to the owner, after the runs the settings give', () => {
@@ -66,11 +87,11 @@ describe('the stress test', () => {
   test('its first draft alone is tested; a later one is looked through again', () => {
     const run = tested([safe]);
     run.send(reply('New.', applied));
-    run.send(check(true));
+    run.send(run.check(true));
     expect(run.review('revise', { notes: 'Shorter.' })).toBe('draft');
     expect(run.next?.input).toMatchObject({ changes: [], notes: 'Shorter.' });
     expect(run.send(reply('Shorter.'))).toBe('verify');
-    expect(run.send(check(true))).toBe('review');
+    expect(run.send(run.check(true))).toBe('review');
   });
 
   test.each<[string, readonly unknown[], unknown]>([
@@ -100,8 +121,18 @@ describe('the stress test', () => {
   test('refuses checks that leave a change out', () => {
     const run = tested([safe]);
     run.send(reply('New.', applied));
-    expect(run.refuse({ checks: [], noticed: [] })).toEqual(['checks']);
+    expect(run.refuse({ ...run.check(true), checks: [] })).toEqual(['checks']);
   });
+});
+
+test('a check of an earlier draft does not count for a later one', () => {
+  const run = tested([safe]);
+  run.send(reply('New.', applied));
+  const late = run.check(true);
+  expect(run.send(run.check(false))).toBe('draft');
+  run.send(reply('Newer.', applied));
+  expect(run.refuse(late)).toEqual(['another-digest']);
+  expect(run.send(run.check(true))).toBe('review');
 });
 
 describe('a plan is not accepted while', () => {
@@ -119,21 +150,21 @@ describe('a plan is not accepted while', () => {
   test('a change is not seen in the draft, once the passes are used', () => {
     const run = tested([safe]);
     run.send(reply('New.', applied));
-    expect(run.send(check(false))).toBe('draft');
+    expect(run.send(run.check(false))).toBe('draft');
     run.send(reply('Newer.', applied));
-    expect(run.send(check(false))).toBe('review');
+    expect(run.send(run.check(false))).toBe('review');
     expect(run.next?.input).toMatchObject({ needsYou: [{ id: 'f-1' }] });
     expect(run.refuse({ digest: run.digest, verdict: 'accept' })).toEqual(['open-points']);
     expect(run.review('revise', decide('other', { text: 'Do both.' }))).toBe('draft');
     run.send(reply('Both.', applied));
-    expect(run.send(check(false))).toBe('draft');
+    expect(run.send(run.check(false))).toBe('draft');
   });
 
   test('a change cannot be made, or a check noticed something', () => {
     const run = tested([safe, score('f-2', 5, [9, 1])]);
     const cannot = [{ point: 'f-2', why: 'It clashes.' }];
     expect(run.send(reply('New.', { ...applied, cannot }))).toBe('verify');
-    expect(run.send(check(true, [candidate('Clash')]))).toBe('review');
+    expect(run.send(run.check(true, [candidate('Clash')]))).toBe('review');
     expect(run.next?.input).toMatchObject({
       needsYou: [{ id: 'f-3' }, { id: 'f-2', reopened: 'It clashes.' }],
     });
@@ -144,11 +175,11 @@ describe('a plan is not accepted while', () => {
 test('a change the owner overrules is taken out, and the plan accepted only once it is seen gone', () => {
   const run = tested([safe]);
   run.send(reply('New.', applied));
-  run.send(check(true));
+  run.send(run.check(true));
   expect(run.review('revise', decide('dismissed'))).toBe('draft');
   expect(run.next?.input).toMatchObject({ changes: [{ resolution: { undo: true } }] });
   run.send(reply('Old.', applied));
-  expect(run.send(check(true))).toBe('review');
+  expect(run.send(run.check(true))).toBe('review');
   expect(run.review('accept')).toBe('file');
   expect(run.points).toMatchObject([{ resolution: { outcome: 'dismissed', by: 'owner' } }]);
 });
@@ -163,7 +194,7 @@ describe('where acceptance is waived', () => {
     run.send({ duplicates: [] });
     expect(run.send({ scores: [score('f-1', 10, [6, 5]), score('f-2', 1, [1, 9])] })).toBe('draft');
     run.send(reply('New.', applied));
-    expect(run.send(check(true))).toBe('file');
+    expect(run.send(run.check(true))).toBe('file');
     expect(run.document).toMatchObject({
       outcome: 'accepted',
       acceptance: { kind: 'waived', settings: { digest: hash }, irreversible: ['f-1'] },
@@ -195,16 +226,16 @@ describe('where acceptance is waived', () => {
   test('so does a change not seen once the passes are used', () => {
     const run = tested([safe], waived);
     run.send(reply('New.', applied));
-    run.send(check(false));
+    run.send(run.check(false));
     run.send(reply('Newer.', applied));
-    run.send(check(false));
+    run.send(run.check(false));
     abandons(run, 'f-1');
   });
 
   test('so does what a check noticed, though passes are left', () => {
     const run = tested([safe], waived);
     run.send(reply('New.', applied));
-    run.send(check(false, [candidate('Clash')]));
+    run.send(run.check(false, [candidate('Clash')]));
     abandons(run, 'f-1, f-2');
   });
 });

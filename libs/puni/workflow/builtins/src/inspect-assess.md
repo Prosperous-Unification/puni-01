@@ -13,8 +13,8 @@ Reply with one entry in `scores` for each question, adding none, its `point` the
 - `impact`: from 1 to 10, what a wrong answer costs.
 - `rationale`: the consequence behind that number.
 - `weights`: a whole number from 0 for each option, and `other` for any answer not offered. Together
-  they say how likely the owner, knowing everything relevant, would choose each. They may not all be 0,
-  and one option or `other` must come first alone.
+  they say how likely the owner, knowing everything relevant, would choose each. They may not all be 0.
+  Where two come first together nothing is recommended, and the question is the owner's to answer.
 
 And with `direction`: its `rationale`, the way the likely answers point and why, and the `risks` that
 remain.

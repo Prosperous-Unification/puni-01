@@ -7,12 +7,22 @@ import {
 import { readInspection, startInspection } from '@puni-monorepo/shared-inspection';
 import { leakIn } from '@puni-monorepo/shared-points';
 import { defectCall, refuseCall, serviceOf, type Services } from '@puni-monorepo/shared-service';
+import { canonicalJson } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
 import { advance } from './advance';
-import { answerEntry, finishedTicket, replyOf } from './answer-entries';
+import {
+  type AnswerEntry,
+  closingMark,
+  finishedTicket,
+  entryOf,
+  ownerEntry,
+  pinnedRoots,
+  replyOf,
+} from './answer-entries';
 import type {
   AnswerInput,
   AnswersFiles,
+  AnswersKept,
   AnswerTaken,
   InspectionLeaves,
   InspectionRequirements,
@@ -45,56 +55,101 @@ function answerRoots(registry: RepositoryRegistryResource, cwd: string): readonl
   }
 }
 
+/** The answers file beside `state`, from `root`. */
+const answersFileOf = (root: string, state: string) => resolve(root, `${state}.answers.jsonl`);
+
 /**
- * Keeps one thing the owner said in `<state>.answers.jsonl`. An id that is there already changes
- * nothing. Once the run took a finish of a ticket, which the workflow that has it taken adds as an
- * entry `taken`, only what is said of a later ticket is kept. Reading, deciding and adding are one
- * step, which other processes wait for.
+ * Keeps one thing the owner said in `<state>.answers.jsonl`, which the run marks before it asks them
+ * anything. The same thing under the same id changes nothing; another is refused. What names a path the run pinned, or one of where the owner says it, is refused. Once the
+ * run took a finish of a ticket, as its mark says, only what is said of a later ticket is kept.
+ * Reading, deciding and adding are one step, which other processes wait for.
  */
 function keepAnswer(
   { answersFiles, checkoutRegistry }: InspectionRequirements,
   root: string,
   { state, entry }: AnswerInput,
 ): AnswerTaken {
-  const read = answerEntry(entry);
+  const read = ownerEntry(entry);
   if (read instanceof type.errors) return refuseCall(`the answer is invalid: ${read.summary}`);
   if (read.kind === 'answer' && (read.choice === undefined) === (read.other === undefined)) {
     return refuseCall('an answer gives exactly one of choice and other');
   }
-  const leak = leakIn(read, answerRoots(checkoutRegistry, root));
-  if (leak !== undefined) return refuseCall(`the answer is not kept: ${leak.problem}`);
-  return withFile(() =>
-    answersFiles.update(resolve(root, `${state}.answers.jsonl`), (entries, add) => {
-      if (entries.some(({ id }) => id === read.id)) {
-        return { added: false, reply: replyOf(entries) };
+  const path = answersFileOf(root, state);
+  return withFile(() => {
+    if (pinnedRoots(answersFiles.read(path)).length === 0) {
+      return refuseCall(
+        `the answer is not kept: ${state} is no run that has asked its owner anything`,
+      );
+    }
+    return answersFiles.update(path, (entries, add) => {
+      const roots = [...pinnedRoots(entries), ...answerRoots(checkoutRegistry, root)];
+      const replied = (all: readonly AnswerEntry[]) => replyOf(all, pinnedRoots(entries));
+      const held = entryOf(entries, read.id);
+      if (held !== undefined) {
+        return canonicalJson(held) === canonicalJson(read)
+          ? { added: false, reply: replied(entries) }
+          : refuseCall(`the id ${read.id} was used for something else; say this under a new id`);
       }
+      const leak = leakIn(read, roots);
+      if (leak !== undefined) return refuseCall(`the answer is not kept: ${leak.problem}`);
       const finished = finishedTicket(entries);
-      if (read.kind !== 'taken' && read.ticket <= finished) {
+      if (read.ticket <= finished) {
         return refuseCall(
           `the interview was finished at ticket ${String(finished)}, so nothing was kept; answer from a later ticket, or submit the last reply again if the run still shows that one`,
         );
       }
       add(read);
-      return { added: true, reply: replyOf([...entries, read]) };
-    }),
-  );
+      return { added: true, reply: replied([...entries, read]) };
+    });
+  });
 }
 
 /**
- * The services of a run: `navigator inspection answers` reads its answers file, and `navigator
- * inspection start` starts an inspection. A start whose document would be invalid is refused, as a
- * blank goal is.
+ * The services of a run. `navigator inspection pin` marks in its answers file the directories whose
+ * paths no entry may name. `navigator inspection answers` reads that file. `navigator inspection close`
+ * marks it closed after a finish the run takes, once however often it is called. Both answer only what
+ * a record may hold. `navigator inspection start` starts an inspection; one whose document would be
+ * invalid is refused, as a blank goal is.
  */
 export function createInspectionRunServices({
   answersFiles,
 }: {
   readonly answersFiles: AnswersFiles;
 }): InspectionRunServices {
+  const keptOf = (entries: readonly AnswerEntry[], roots: readonly string[]): AnswersKept => ({
+    reply: replyOf(entries, roots),
+    finished: finishedTicket(entries),
+  });
   return {
-    'navigator inspection answers': serviceOf('navigator inspection answers', (root, { state }) => {
-      const entries = withFile(() => answersFiles.read(resolve(root, `${state}.answers.jsonl`)));
-      return { reply: replyOf(entries), finished: finishedTicket(entries) };
-    }),
+    'navigator inspection pin': serviceOf('navigator inspection pin', (root, { state, roots }) =>
+      withFile(() =>
+        answersFiles.update(answersFileOf(root, state), (entries, add) => {
+          const pinned = pinnedRoots(entries);
+          const added = roots.some((path) => !pinned.includes(path));
+          if (added) add({ kind: 'pinned', roots: [...roots] });
+          return { added };
+        }),
+      ),
+    ),
+    'navigator inspection answers': serviceOf(
+      'navigator inspection answers',
+      (root, { state, roots }) => {
+        const entries = withFile(() => answersFiles.read(answersFileOf(root, state)));
+        return keptOf(entries, roots);
+      },
+    ),
+    'navigator inspection close': serviceOf(
+      'navigator inspection close',
+      (root, { state, ticket, finish, roots }) =>
+        withFile(() =>
+          answersFiles.update(answersFileOf(root, state), (entries, add) => {
+            if (finishedTicket(entries) >= ticket) return keptOf(entries, roots);
+            const mark = closingMark(entries, ticket, finish, roots);
+            add(mark);
+            return keptOf([...entries, mark], roots);
+          }),
+        ),
+    ),
     'navigator inspection start': {
       name: 'navigator inspection start',
       run: ({ input }) =>

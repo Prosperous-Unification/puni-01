@@ -1,11 +1,11 @@
 import { credentialShapes, holdsAddress } from '@puni-monorepo/shared-failures';
 
-/** Every text of `value`, its keys among them. */
+/** Every text of `value`, its keys among them; one of several lines on one line too, as a record's body may have it. */
 function textsOf(value: object): readonly string[] {
   const texts: string[] = [];
   JSON.stringify(value, (key, held: unknown) => {
-    texts.push(key);
-    if (typeof held === 'string') texts.push(held);
+    texts.push(key, key.replaceAll(/\s+/gu, ' '));
+    if (typeof held === 'string') texts.push(held, held.replaceAll(/\s+/gu, ' '));
     return held;
   });
   return texts;
@@ -53,6 +53,10 @@ export function leakIn(value: object, roots: readonly string[]): Leak | undefine
     return { code: 'credential', problem: `it holds what looks like ${credential.name}` };
   }
   return texts.some((text) => holdsAddress(text))
-    ? { code: 'address', problem: 'it holds an IPv4 address; name a host without its address' }
+    ? {
+        code: 'address',
+        problem:
+          'it holds an IPv4 address, or a number in four parts that looks like one; name a host or a work item in words',
+      }
     : undefined;
 }

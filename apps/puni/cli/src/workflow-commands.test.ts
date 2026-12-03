@@ -138,10 +138,14 @@ describe('puni workflow in process, over the real composition', () => {
         tasks?: { task: string; performer: string; input: Record<string, unknown> }[];
         outputs?: { filed?: { path: string }; report?: string };
       };
-    const submit = async (task: string, reply: unknown) => {
-      writeFileSync(join(parent, 'reply.json'), JSON.stringify(reply));
+    let shown: ReturnType<typeof answerOf> | undefined;
+    /** Submits `reply`; one of `verify` names the digest its ticket shows, unless it names another. */
+    const submit = async (task: string, reply: object) => {
+      const digest = task === 'verify' ? shown?.tasks?.[0]?.input['digest'] : undefined;
+      writeFileSync(join(parent, 'reply.json'), JSON.stringify({ digest, ...reply }));
       const named = ['--task', task, '--result', '../reply.json'];
-      return answerOf(await puni.run(['workflow', 'submit', ...at, ...named], state));
+      shown = answerOf(await puni.run(['workflow', 'submit', ...at, ...named], state));
+      return shown;
     };
     const started = answerOf(
       await puni.run(
@@ -305,6 +309,8 @@ describe('puni workflow in process, over the real composition', () => {
     const missing = { checks: [{ point: 'f-1', holds: false, evidence: 'no' }], noticed: [] };
     const redo = await run.submit('verify', missing);
     await run.submit('draft', { draft: body('Both!'), applied: [{ point: 'f-1', at: 'Work' }] });
+    const { digest } = applied.tasks?.[0]?.input ?? {};
+    const late = await run.submit('verify', { ...missing, digest });
     const spent = await run.submit('verify', missing);
     const undone = await run.accept(spent);
     const deferred = await run.submit('accept', {
@@ -323,6 +329,7 @@ describe('puni workflow in process, over the real composition', () => {
     expect(applied.tasks).toMatchObject([{ task: 'verify' }]);
     expect(redo.tasks).toMatchObject([{ task: 'draft' }]);
     expect(spent.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [{ id: 'f-1' }] } }]);
+    expect(late.refused?.reason).toContain(`the reply is of ${String(digest)}; `);
     expect(undone.refused?.reason).toBe('these points are not resolved and done: f-1');
     expect(deferred.tasks).toMatchObject([
       { task: 'draft', input: { changes: [{ id: 'f-1', resolution: { undo: true } }] } },
@@ -521,6 +528,7 @@ describe('puni workflow in process, over the real composition', () => {
         inputs: (parent) => [`subject=${named(parent)}`, ...save],
       });
     const run = await subjectOf((parent) => join(parent, 'shop-records/nav/tea.md'));
+    expect(run.started.tasks).toMatchObject([{ task: 'find', input: { subject: 'nav/tea.md' } }]);
     await run.submit('find', { run: 1, candidates: [] });
     const done = await run.submit('find', { run: 2, candidates: [] });
     const outside = await subjectOf((parent) => join(parent, 'tea.md'));
