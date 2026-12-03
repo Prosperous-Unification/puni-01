@@ -1,3 +1,4 @@
+import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 import type { PlanDraftReply, PlanReply } from '@puni-monorepo/shared-plan';
 import {
   type IntentDocument,
@@ -23,7 +24,9 @@ import {
 const at = '2031-04-03T06:07:08.000Z';
 const hash = 'a'.repeat(64);
 const run = (id: string) => ({ id, startedAt: at, endedAt: at });
-const acceptance = { kind: 'owner', digest: hash, by: { kind: 'person', id: 'owner' } } as const;
+const by = { kind: 'person', id: 'owner' } as const;
+const acceptance = { kind: 'owner', digest: hash, by } as const;
+const intentDigest = digestOfDraft(intentDraft());
 const pathOf = (name: string) => `nav/intents/2031-04-03-${name}.md`;
 
 /** The plan that holds data, with the items 010 and 020. Beside it, `planA` holds none. */
@@ -121,7 +124,9 @@ const intent = (id: string, replaces: IntentDocument['replaces'] = []): IntentDo
   derivedFrom: { path: replaces.length === 0 ? ungrouped : inspected, digest: hash },
   ...{ replaces, goal: 'Serve tea.', direction: 'Serve green.', settings: {} },
   basis: [{ question: 'Q1', text: 'Which tea?', impact: 8, by: 'owner', answer: 'Serve green.' }],
-  ...{ rounds: [], reviews: [], outcome: 'accepted', acceptance, intent: intentDraft() },
+  reviews: [{ digest: intentDigest, verdict: 'accept', by, at }],
+  ...{ rounds: [], outcome: 'accepted', intent: intentDraft() },
+  acceptance: { ...acceptance, digest: intentDigest },
 });
 
 /** The pair of `intent`, with the records and settings above. */

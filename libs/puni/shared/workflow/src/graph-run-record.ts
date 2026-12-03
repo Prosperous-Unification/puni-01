@@ -44,7 +44,13 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
   if (value['profileChanges'] !== undefined && profileChanges === undefined) {
     malformed(path, 'has malformed profile changes');
   }
-  const { sandboxKind } = value;
+  const { sandboxKind, startCommit } = value;
+  if (
+    startCommit !== undefined &&
+    (typeof startCommit !== 'string' || !/^[0-9a-f]{40,64}$/u.test(startCommit))
+  ) {
+    malformed(path, 'has a start commit that is not the full hash of one');
+  }
   if (sandboxKind !== undefined && sandboxKind !== 'worktree' && sandboxKind !== 'workspace') {
     malformed(path, 'names a sandbox that is not worktree or workspace');
   }
@@ -80,6 +86,7 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
     env,
     attempts,
     paused: paused.filter((task): task is string => typeof task === 'string'),
+    ...(startCommit === undefined ? {} : { startCommit }),
     ...(wbsSync === undefined ? {} : { wbsSync }),
     ...(profileChoice === undefined ? {} : { profileChoice }),
     ...(profileChanges === undefined ? {} : { profileChanges }),

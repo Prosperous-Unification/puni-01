@@ -1,8 +1,10 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import { readDraftedSettings } from '@puni-monorepo/shared-drafting';
+import { readDraftedSettings, readFiledSettings } from '@puni-monorepo/shared-drafting';
 import {
   type InspectSettings,
   inspectSettings,
+  type OutcomeSettings,
+  outcomeSettings,
   type ResolvedSettings,
 } from '@puni-monorepo/shared-planning';
 import { type InspectionDocument, judgeInspectionDocument } from '@puni-monorepo/shared-records';
@@ -112,6 +114,14 @@ export function settingsOfInspection({
   settings,
 }: Pick<InspectionDocument, 'settings'>): InspectSettings | undefined {
   const read = readDraftedSettings(inspectSettings, settings);
+  return 'problem' in read ? undefined : read.settings.values;
+}
+
+/** The settings a filed inspection holds that say how it ends, or `undefined` when it holds none. */
+export function outcomeSettingsOf({
+  settings,
+}: Pick<InspectionDocument, 'settings'>): OutcomeSettings | undefined {
+  const read = readFiledSettings(inspectSettings.workflow, outcomeSettings, settings);
   return 'problem' in read ? undefined : read.settings.values;
 }
 

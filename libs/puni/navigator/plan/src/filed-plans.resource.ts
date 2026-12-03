@@ -1,10 +1,14 @@
-import type {
-  CheckoutFilesResource,
-  RepositoryRegistryResource,
+import { posix } from 'node:path';
+import {
+  type CheckoutFilesResource,
+  parseFrontMatter,
+  type RepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
+import { judgePlanAcceptance } from '@puni-monorepo/shared-plan';
 import type { Clock } from '@puni-monorepo/shared-ports';
 import {
   judgePlanDocument,
+  listSuperseded,
   type PlanDraft,
   readRecordBody,
   readRecordData,
@@ -39,9 +43,32 @@ function readAccepted(path: string, text: string): PlanDraft {
     return refuseCall(`${path} is ${document.outcome}; only an accepted plan is exported`);
   }
   const problems = judgeFiled(document.plan).map(({ reason }) => reason);
-  return problems.length === 0
-    ? document.plan
-    : blame(`cannot be exported: ${problems.join('; ')}`);
+  if (problems.length > 0) return blame(`cannot be exported: ${problems.join('; ')}`);
+  const problem = judgePlanAcceptance(document);
+  return problem === undefined ? document.plan : blame(`was not accepted as it is: ${problem}`);
+}
+
+/** The fields of the front matter of `text`; none where it cannot be read. */
+function fieldsOf(text: string) {
+  const frontMatter = parseFrontMatter(text);
+  return 'fields' in frontMatter ? frontMatter.fields : [];
+}
+
+/** The record that supersedes the one at `path`, as the front matter of either of `records` says. */
+function supersederOf(
+  path: string,
+  records: readonly { readonly path: string; readonly text: string }[],
+): string | undefined {
+  for (const record of records) {
+    for (const { key, value } of fieldsOf(record.text)) {
+      if (key === 'superseded-by' && record.path === path) return posix.normalize(value);
+      const isNewer =
+        key === 'supersedes' &&
+        listSuperseded(value).some((named) => posix.normalize(named) === path);
+      if (isNewer) return record.path;
+    }
+  }
+  return undefined;
 }
 
 /** The {@link FiledPlans} of the records repository of the pair found from a directory. */
@@ -56,9 +83,15 @@ export function createFiledPlans({
       const found = checkoutRegistry.locate(root);
       const repository = checkoutRegistry.resolve(found, 'system-records');
       const files = checkoutFiles.open(repository.root, repository.type);
-      const record = recordsCatalog.list(files).find((file) => file.path === path);
+      const records = recordsCatalog.list(files);
+      const record = records.find((file) => file.path === path);
       if (record?.kind !== 'plan') {
         return refuseCall(`${path} is not a plan in the records repository`);
+      }
+      const texts = records.map((file) => ({ path: file.path, text: files.readText(file.path) }));
+      const newer = supersederOf(path, texts);
+      if (newer !== undefined) {
+        return refuseCall(`${path} is superseded by ${newer}; export a plan that is current`);
       }
       return { plan: readAccepted(path, files.readText(path)), readAt: clock.now() };
     },

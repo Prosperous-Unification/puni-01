@@ -412,6 +412,11 @@ export interface GraphRunRecord {
   readonly env: Env;
   readonly attempts: Readonly<Record<string, readonly TaskAttempt[]>>;
   readonly paused: readonly string[];
+  /**
+   * The commit the workspace was at when the run started, where its worktree starts; none for a
+   * workspace with no commit and a run from before it was kept.
+   */
+  readonly startCommit?: string | undefined;
   readonly wbsSync?: Readonly<Record<string, WbsSyncMark>> | undefined;
   readonly profileChoice?: ProfileChoice | undefined;
   readonly profileChanges?: readonly ProfileChange[] | undefined;

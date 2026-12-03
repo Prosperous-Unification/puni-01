@@ -214,6 +214,7 @@ export function createGraphWorkflowEngine({
         if ((await store.records.list()).length > 0) {
           refuseWorkflow(`${path} already keeps a run; give a new path to start a run`);
         }
+        const startCommit = await runSandboxes.headOf(workspaceOf(env));
         const record: GraphRunRecord = choosing(
           {
             version: 4,
@@ -228,6 +229,7 @@ export function createGraphWorkflowEngine({
             env,
             attempts: {},
             paused: [],
+            ...(startCommit === undefined ? {} : { startCommit }),
           },
           env,
           options,

@@ -92,6 +92,32 @@ describe('the run sandboxes of this host', () => {
     }
   });
 
+  test('a first worktree starts at the commit the run did, and not when that is gone', async () => {
+    const { root, work } = repository();
+    const before = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandboxes = createRunSandboxes();
+      const startCommit = await sandboxes.headOf(work);
+      expect(startCommit).toBe(git(work, ['rev-parse', 'HEAD']).out);
+      git(work, ['commit', '-q', '--allow-empty', '-m', 'later']);
+      const asked = { root: work, kind: 'worktree' } as const;
+      const sandbox = await sandboxes.open({ ...asked, runId: 'run-start', startCommit });
+
+      expect(sandbox.baseCommit).toBe(startCommit);
+      expect(git(sandbox.directory, ['rev-parse', 'HEAD']).out).toBe(startCommit ?? '');
+      const gone = 'd'.repeat(40);
+      await rejects(
+        sandboxes.open({ ...asked, runId: 'run-gone', startCommit: gone }),
+        new RegExp(`the commit ${gone} the run started at is gone`, 'u'),
+      );
+      expect(await sandboxes.headOf(root)).toBeUndefined();
+    } finally {
+      if (before === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = before;
+    }
+  });
+
   test('a run keeps the checkout it was first opened from, whoever asks, even made again', async () => {
     const { root, work } = repository();
     const before = process.env['PUNI_STATE_HOME'];

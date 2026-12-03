@@ -1,4 +1,4 @@
-import type { InspectSettings } from '@puni-monorepo/shared-planning';
+import type { OutcomeSettings } from '@puni-monorepo/shared-planning';
 import type { InspectionDocument } from '@puni-monorepo/shared-records';
 import { confidenceOf, isBlocker } from './measures';
 import { standingAnswer, unassessedAnswers } from './questions';
@@ -20,7 +20,7 @@ function isGrouped({ questions, answers }: InspectionDocument): boolean {
 }
 
 /** What keeps a `document` nobody rejected from being conclusive. */
-function doubtsOf(document: InspectionDocument, settings: InspectSettings): readonly string[] {
+function doubtsOf(document: InspectionDocument, settings: OutcomeSettings): readonly string[] {
   const { questions, leftRounds } = document;
   const confidence = confidenceOf(questions);
   const blockers = questions
@@ -53,7 +53,7 @@ function doubtsOf(document: InspectionDocument, settings: InspectSettings): read
  */
 export function outcomeOf(
   document: InspectionDocument,
-  settings: InspectSettings,
+  settings: OutcomeSettings,
 ): InspectionOutcome {
   const { decision, conflict, reason = 'it was filed as a conflict' } = document;
   const ends = (outcome: InspectionDocument['outcome'], reasons: readonly string[]) => ({

@@ -125,8 +125,8 @@ function conflictsOf({ conflicts, unreadable }: ReturnType<typeof listConflicts>
  * record, or with one it supersedes or was made from, blocks it. It and `publish` refuse a
  * run id that can name another directory.
  *
- * `publish` refuses what is not exactly one commit on the base. It asks whether the remote holds the
- * commit, and pushes it in place of the base if not. Once it is there, the
+ * `publish` refuses what is not exactly one commit on the base. It reads the remote's tip once, and
+ * pushes the commit in place of the base if that tip does not hold it. Once it is there, the
  * private worktree goes and the shared checkout is fast-forwarded if that touches nobody's work;
  * failing to do either is a note, since the record is published.
  *
@@ -252,7 +252,7 @@ export function createCandidateServices({
     if (commit !== base && !candidateGit.isNextAfter(repository, base, commit)) {
       return refuseCall(`the candidate ${commit} is not exactly one commit on ${base}`);
     }
-    if (!candidateGit.holds(repository, commit)) {
+    if (!candidateGit.holds(repository, tip, commit)) {
       // A remote set back behind the base must not get back what was taken out of it.
       if (tip !== base || candidateGit.push(repository, base, commit) === 'moved') {
         return { kind: 'moved' };

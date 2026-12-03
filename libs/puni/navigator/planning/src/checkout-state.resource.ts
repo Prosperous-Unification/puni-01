@@ -67,6 +67,25 @@ export function createCheckoutState({
       }
       return pushed;
     },
+    configuredUrls(root, remote) {
+      const doing = `read how ${remote} of ${root} is configured`;
+      const argv = ['git', 'config', '--get-all', '-z', `remote.${remote}.url`];
+      const ran = processRunner.run(argv, { cwd: root });
+      if (ran.kind === 'unstarted') return fail(doing, ran.reason);
+      if (ran.exitCode !== 0) return fail(doing, ran.stderr.trim() || 'it has no URL');
+      return ran.stdout.split('\0').filter((url) => url !== '');
+    },
+    isOnDefaultBranch(root, remote, commit) {
+      const tip = git.fetchDefaultBranch(root, remote);
+      const doing = `fetch the default branch of ${remote} in ${root}`;
+      if ('failure' in tip) return fail(doing, tip.failure);
+      const argv = ['git', 'merge-base', '--is-ancestor', commit, tip.commit];
+      const ran = processRunner.run(argv, { cwd: root });
+      const asking = `find ${commit} in ${tip.branch} of ${remote}`;
+      if (ran.kind === 'unstarted') return fail(asking, ran.reason);
+      if (ran.exitCode !== 0 && ran.exitCode !== 1) return fail(asking, ran.stderr.trim());
+      return ran.exitCode === 0;
+    },
     defaultBranch(root, remote) {
       const tip = git.fetchDefaultBranch(root, remote);
       const doing = `fetch the default branch of ${remote} in ${root}`;

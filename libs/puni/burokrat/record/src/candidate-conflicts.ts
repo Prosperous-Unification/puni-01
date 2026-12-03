@@ -1,7 +1,9 @@
-import { outcomeOf, settingsOfInspection } from '@puni-monorepo/shared-inspection';
+import { outcomeOf, outcomeSettingsOf } from '@puni-monorepo/shared-inspection';
+import { judgeIntentAcceptance } from '@puni-monorepo/shared-intent';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import {
   judgeInspectionDocument,
+  judgeIntentDocument,
   readRecordBody,
   recordDataSchemas,
   type RecordRef,
@@ -56,10 +58,16 @@ function judgeClaims(intent: ReadRecord, predecessors: readonly RecordRef[]): re
 function judgeEvidence(inspection: ReadRecord): string | undefined {
   const judged = judgeInspectionDocument(readDocument(inspection));
   if ('problem' in judged) return judged.problem;
-  const settings = settingsOfInspection(judged.document);
+  const settings = outcomeSettingsOf(judged.document);
   if (settings === undefined) return 'its settings are not those of an inspection';
   const { promotes, reasons } = outcomeOf(judged.document, settings);
   return promotes ? undefined : reasons.join('; ');
+}
+
+/** Why `intent` was not accepted by what it holds, whatever its outcome says. */
+function judgeAccepted(intent: ReadRecord): string | undefined {
+  const judged = judgeIntentDocument(readDocument(intent));
+  return 'problem' in judged ? judged.problem : judgeIntentAcceptance(judged.document);
 }
 
 /** What has become of the record `ref` names, as a conflict says it; nothing when it is as it was. */
@@ -79,7 +87,7 @@ function judgeNeeded(
 /**
  * Why a record with `links` that supersedes `predecessors` cannot come into force in a repository: a
  * record it needs is gone, changed or no longer current, the one it promotes does not allow that, as
- * an inspection by the evidence it holds, or,
+ * an inspection by the evidence it holds and an intent by the acceptance it holds, or,
  * as a plan's intent, claims other plans or has another current plan, or another current intent
  * claims a plan it claims. Empty when it can. `unreadable` names the intents
  * whose claims cannot be read, so that nobody can say.
@@ -107,6 +115,10 @@ export function listConflicts(
     if (!isFit) conflicts.add(`${promotes.ref.path} is no ${promotes.outcome} ${promotes.kind}`);
     // An intent is promoted by a plan alone.
     else if (promotes.kind === 'intent') {
+      const problem = judgeAccepted(promoted);
+      if (problem !== undefined) {
+        conflicts.add(`${promotes.ref.path} was not accepted as it is: ${problem}`);
+      }
       for (const conflict of judgeClaims(promoted, predecessors)) conflicts.add(conflict);
       for (const record of records) {
         const { path, kind } = record.file;

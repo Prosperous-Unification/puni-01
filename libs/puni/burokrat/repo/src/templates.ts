@@ -13,8 +13,11 @@ export const templates = {
   stateReadme,
 } as const;
 
-/** The `.gitignore` both new repositories start with: the files of editors and the desktop. */
+/** The `.gitignore` a new system-state repository starts with: the files of editors and the desktop. */
 export const newGitignore = '.DS_Store\n.idea/\n';
+
+/** The `.gitignore` a new records repository starts with: the state files of runs are ignored too. */
+export const newRecordsGitignore = `${newGitignore}/dash/runs/\n`;
 
 /**
  * `template` with each `{{key}}` replaced by `values[key]`; a value is inserted as it is, never

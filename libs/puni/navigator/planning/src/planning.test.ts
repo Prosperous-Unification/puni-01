@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,7 +37,9 @@ beforeEach(() => {
     runGit(root, ['add', '.']);
     runGit(root, [...commit, '-m', 'first', '-n']);
     runGit(parent, ['init', '-q', '--bare', '-b', 'trunk', remote]);
-    runGit(root, ['remote', 'add', 'origin', remote]);
+    const url = fixtureRemotes[name === 'demo' ? 'system-state' : 'system-records'];
+    runGit(root, ['remote', 'add', 'origin', url]);
+    runGit(root, ['config', `url.${remote}.insteadOf`, url]);
     runGit(root, ['push', '-q', 'origin', 'trunk']);
   }
 });
@@ -61,6 +63,8 @@ function open(root = state) {
       (await services['navigator planning pin inspect'].run({ input: { set }, env })).output,
     pinIntent: async (set?: string) =>
       (await services['navigator planning pin intent'].run({ input: { set }, env })).output,
+    waivedBy: async (settings: string) =>
+      (await services['navigator planning pin intent'].run({ input: { settings }, env })).output,
     look: services['navigator planning look'],
     env,
   };
@@ -104,4 +108,59 @@ test('pinning names what was asked wrongly apart from what is defective', async 
   await rejects(open(parent).pin(), CallDefective);
   runGit(state, ['remote', 'remove', 'origin']);
   await rejects(open().pin(), CallDefective);
+});
+
+describe('the records repository must be the registered one, by its configured URL:', () => {
+  const configure = (url: string) => {
+    const records = join(parent, 'demo-records');
+    runGit(records, ['remote', 'set-url', 'origin', url]);
+    runGit(records, ['config', `url.${join(parent, 'demo-records.git')}.insteadOf`, url]);
+  };
+  const login = ['me', 'hush'].join(':');
+
+  test.each([
+    'https://github.com/acme/demo-records.git',
+    'https://GitHub.com/Acme/Demo-Records/',
+    `https://${login}@github.com/acme/demo-records`,
+    'ssh://git@github.com/acme/demo-records.git',
+    'git@github.com:acme/demo-records.git',
+  ])('%s is', async (url) => {
+    configure(url);
+    expect((await open().pin()).repositories.records.url).toBe(fixtureRemotes['system-records']);
+  });
+
+  test.each([
+    `https://${login}@github.com/fork/demo-records`,
+    'https://example.invalid/acme/demo-records',
+    'git@github.com:acme/demo-records-2.git',
+    'https://github.com/acme/demo-records/more',
+    '/acme/demo-records',
+  ])('%s is not', async (url) => {
+    configure(url);
+    await rejects(
+      open().pin(),
+      (caught) =>
+        caught instanceof CallRefused &&
+        caught.message.includes('is not https://github.com/acme/demo-records,') &&
+        !caught.message.includes('hush'),
+    );
+  });
+});
+
+test('a waiver counts only from a commit on the default branch of the state remote', async () => {
+  const settings = 'puni-planning/intent/ours.json';
+  writeRepositoryFile(state, settings, '{"acceptance":"waived"}');
+  runGit(state, ['add', settings]);
+  runGit(state, [...commit, '-m', 'waive', '-n']);
+  const { waivedBy } = open();
+  const head = (await open().pin()).commit;
+  const refused = (caught: unknown) =>
+    caught instanceof CallRefused &&
+    caught.message.startsWith(`${settings} waives acceptance`) &&
+    caught.message.includes(head);
+  await rejects(waivedBy(settings), refused);
+  runGit(state, ['push', '-q', 'origin', 'trunk:elsewhere']);
+  await rejects(waivedBy(settings), refused);
+  runGit(state, ['push', '-q', 'origin', 'trunk']);
+  expect((await waivedBy(settings)).settings.commit).toBe(head);
 });

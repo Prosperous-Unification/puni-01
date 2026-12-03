@@ -127,7 +127,7 @@ function tipsOf(directory: string, remote: string): Readonly<Record<string, stri
  */
 export function createRunSandboxes(): RunSandboxes {
   return {
-    open({ runId, root: asking, kind, opened }) {
+    open({ runId, root: asking, kind, startCommit, opened }) {
       if (kind === 'workspace') {
         return Promise.try(() => workspaceSandbox(asking, opened?.directory));
       }
@@ -156,7 +156,10 @@ export function createRunSandboxes(): RunSandboxes {
             gitText(root, ['worktree', 'prune']);
             gitText(root, ['worktree', 'add', directory, branch]);
           } else {
-            const base = gitText(root, ['rev-parse', 'HEAD']);
+            const base = startCommit ?? gitText(root, ['rev-parse', 'HEAD']);
+            if (git(root, ['cat-file', '-e', `${base}^{commit}`]).code !== 0) {
+              throw new Error(`the commit ${base} the run started at is gone from ${root}`);
+            }
             gitText(root, ['worktree', 'add', '-b', branch, directory, base]);
           }
         }
@@ -186,6 +189,10 @@ export function createRunSandboxes(): RunSandboxes {
       } catch (cause) {
         return Promise.reject(cause instanceof Error ? cause : new Error(String(cause)));
       }
+    },
+    headOf(root) {
+      const head = git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+      return Promise.resolve(head.code === 0 ? head.stdout : undefined);
     },
     remoteTips(directory) {
       const remotes = git(directory, ['remote'])

@@ -15,6 +15,7 @@ import type {
 export function workspaceSandboxes(): RunSandboxes {
   return {
     open: ({ root, kind }) => Promise.resolve({ kind, directory: root, environment: {} }),
+    headOf: () => Promise.resolve(undefined),
     remoteTips: () => Promise.resolve({}),
     pushesSince: () => Promise.resolve([]),
     pullRequestsFor: () => Promise.resolve([]),

@@ -49,6 +49,20 @@ const schema = arktype({
   publish: { '+': 'reject', retries: 'number.integer >= 0' },
 });
 
+/**
+ * The part of {@link InspectSettings} that says how an inspection ends, which must be read from every
+ * inspection that was filed: any other key may be there, or not.
+ */
+export const outcomeSettings = arktype({
+  acceptance,
+  reconcile: 'boolean',
+  threshold: share,
+  stop: { blocker: { impact, p: share } },
+});
+
+/** The settings {@link outcomeSettings} reads. */
+export type OutcomeSettings = typeof outcomeSettings.infer;
+
 /** What an inspection can be told: how it asks, when it stops and whom it interviews. */
 export type InspectSettings = typeof schema.infer;
 
