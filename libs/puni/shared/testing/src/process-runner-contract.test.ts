@@ -30,6 +30,22 @@ describe.each(subjects)('the ProcessRunner attached contract: %s', (_name, open)
   });
 });
 
+describe('the bun adapter run', () => {
+  test('a child has the environment of this process with the one given added', () => {
+    const argv = ['sh', '-c', 'echo "$PATH $PUNI_ADDED"'];
+    const outcome = createBunProcessRunner().run(argv, {
+      cwd: tmpdir(),
+      env: { PUNI_ADDED: 'added' },
+    });
+    expect(outcome).toEqual({
+      kind: 'exited',
+      exitCode: 0,
+      stdout: `${process.env['PATH'] ?? ''} added\n`,
+      stderr: '',
+    });
+  });
+});
+
 describe('the bun adapter run attached', () => {
   test('a child a signal ended exits 128 plus the signal number', () => {
     const outcome = createBunProcessRunner().runAttached(['sh', '-c', 'kill -TERM $$'], {

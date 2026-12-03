@@ -1,0 +1,324 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { ok } from 'node:assert/strict';
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createBunGit } from './bun-git.repository';
+import { createBunProcessRunner } from './bun-process-runner.repository';
+
+/** Puts the host's git configuration, language and proxy out of reach. */
+const isolated = {
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+  LC_ALL: 'C',
+  no_proxy: '127.0.0.1',
+};
+
+const runner = createBunProcessRunner();
+const git = createBunGit({
+  processRunner: {
+    run: (argv, { cwd, env }) => runner.run(argv, { cwd, env: { ...isolated, ...env } }),
+    runAttached: (argv, options) => runner.runAttached(argv, options),
+  },
+});
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+/** What git printed for `args` in `directory`; a failure of it fails the test. */
+function plain(directory: string, ...args: string[]): string {
+  const run = runner.run(['git', ...args], { cwd: directory, env: isolated });
+  if (run.kind === 'unstarted') throw new Error(run.reason);
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr}`);
+  return run.stdout.trim();
+}
+
+function script(path: string, body: string): void {
+  writeFileSync(path, `#!/bin/sh\n${body}\n`);
+  chmodSync(path, 0o755);
+}
+
+/** A clone with an identity of its own. */
+function clone(remote: string, path: string): string {
+  plain(tmpdir(), 'clone', '-q', remote, path);
+  plain(path, 'config', 'user.name', 'fixture');
+  plain(path, 'config', 'user.email', 'fixture@example.invalid');
+  return path;
+}
+
+/** A bare remote whose default branch `trunk` has one commit, and two clones of it. */
+function repositories() {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'puni-git-publishing-')));
+  directories.push(root);
+  const remote = join(root, 'remote.git');
+  plain(root, 'init', '-q', '--bare', '-b', 'trunk', remote);
+  const work = clone(remote, join(root, 'work'));
+  writeFileSync(join(work, 'a.txt'), 'a\n');
+  plain(work, 'add', 'a.txt');
+  plain(work, 'commit', '-q', '-m', 'first');
+  plain(work, 'push', '-q', 'origin', 'HEAD:trunk');
+  const other = clone(remote, join(root, 'other'));
+  return { root, remote, work, other, first: plain(work, 'rev-parse', 'HEAD') };
+}
+
+/** Commits a new file at `path` in `directory` through the port, answering the commit. */
+function commitFile(directory: string, path: string): string {
+  writeFileSync(join(directory, path), `${path}\n`);
+  const made = git.commitPaths(directory, [path], `add ${path}`);
+  ok('commit' in made, JSON.stringify(made));
+  return made.commit;
+}
+
+const tipOf = (remote: string) => plain(remote, 'rev-parse', 'refs/heads/trunk');
+
+describe('the detached worktree', () => {
+  test('opens at the commit on no branch, and is removed', () => {
+    const { root, work, first } = repositories();
+    commitFile(work, 'b.txt');
+    const path = join(root, 'detached');
+    expect(git.addDetachedWorktree(work, path, first)).toEqual({ changed: true });
+    expect(plain(path, 'rev-parse', 'HEAD')).toBe(first);
+    expect(git.listWorktrees(work)).toEqual({
+      worktrees: [{ path: work, branch: 'trunk' }, { path }],
+    });
+    expect(git.removeWorktree(work, path, false)).toEqual({ changed: true });
+    expect(existsSync(path)).toBe(false);
+    expect('failure' in git.addDetachedWorktree(work, path, '0'.repeat(40))).toBe(true);
+  });
+});
+
+describe('a file at a commit', () => {
+  test('is read as the commit has it, whatever a later commit and the worktree have', () => {
+    const { work, first } = repositories();
+    commitFile(work, 'a.txt');
+    writeFileSync(join(work, 'a.txt'), 'changed\n');
+    expect(git.readCommittedText(work, first, 'a.txt')).toEqual({ text: 'a\n' });
+  });
+
+  test('a missing file is absent, and an unknown commit a failure', () => {
+    const { work, first } = repositories();
+    expect(git.readCommittedText(work, first, 'none.txt')).toEqual({ absent: true });
+    expect(git.readCommittedText(work, first, '*.txt')).toEqual({ absent: true });
+    expect('failure' in git.readCommittedText(work, '0'.repeat(40), 'a.txt')).toBe(true);
+  });
+
+  test('a symlink or a directory is a failure, not a text', () => {
+    const { work } = repositories();
+    mkdirSync(join(work, 'dir'));
+    writeFileSync(join(work, 'dir', 'f.txt'), 'f');
+    symlinkSync('a.txt', join(work, 'link'));
+    const made = git.commitPaths(work, ['dir/f.txt', 'link'], 'more');
+    ok('commit' in made, JSON.stringify(made));
+    for (const path of ['dir', 'link']) {
+      expect(git.readCommittedText(work, made.commit, path)).toEqual({
+        failure: `${path} is not a regular file at ${made.commit}`,
+      });
+    }
+  });
+});
+
+describe('the remote', () => {
+  test('its default branch and tip are what it has now, not at the last fetch', () => {
+    const { remote, work, other } = repositories();
+    const moved = commitFile(other, 'b.txt');
+    plain(other, 'push', '-q', 'origin', 'HEAD:trunk');
+    expect(git.fetchDefaultBranch(work, 'origin')).toEqual({ branch: 'trunk', commit: moved });
+    plain(other, 'push', '-q', 'origin', 'HEAD:renamed');
+    plain(remote, 'symbolic-ref', 'HEAD', 'refs/heads/renamed');
+    expect(git.fetchDefaultBranch(work, 'origin')).toEqual({ branch: 'renamed', commit: moved });
+  });
+
+  test('one with no commit has no default branch, and one that is missing is a failure', () => {
+    const { root, work } = repositories();
+    plain(root, 'init', '-q', '--bare', 'empty.git');
+    plain(work, 'remote', 'add', 'empty', join(root, 'empty.git'));
+    plain(work, 'remote', 'add', 'gone', join(root, 'gone.git'));
+    expect(git.fetchDefaultBranch(work, 'empty')).toEqual({
+      failure: 'the remote empty names no default branch',
+    });
+    const gone = git.fetchDefaultBranch(work, 'gone');
+    ok('failure' in gone && gone.failure.startsWith('git ls-remote exited 128: '));
+  });
+
+  test('a branch of it holds a commit once it was pushed there, under later ones too', () => {
+    const { work, other } = repositories();
+    const commit = commitFile(work, 'b.txt');
+    expect(git.remoteHolds(work, 'origin', 'trunk', commit)).toEqual({ holds: false });
+    plain(work, 'push', '-q', 'origin', 'HEAD:trunk');
+    plain(other, 'pull', '-q', '--ff-only');
+    commitFile(other, 'c.txt');
+    plain(other, 'push', '-q', 'origin', 'HEAD:trunk');
+    expect(git.remoteHolds(work, 'origin', 'trunk', commit)).toEqual({ holds: true });
+    const later = plain(other, 'rev-parse', 'HEAD');
+    expect(git.remoteHolds(work, 'origin', 'trunk', later)).toEqual({ holds: true });
+    expect('failure' in git.remoteHolds(work, 'origin', 'none', commit)).toBe(true);
+    expect('failure' in git.remoteHolds(work, 'origin', 'trunk', '0'.repeat(40))).toBe(true);
+  });
+});
+
+describe('committing paths', () => {
+  test('commits those alone: new and deleted, read literally', () => {
+    const { work } = repositories();
+    for (const path of ['gone.txt', 'kept.txt']) commitFile(work, path);
+    const base = plain(work, 'rev-parse', 'HEAD');
+    rmSync(join(work, 'gone.txt'));
+    for (const path of ['*.txt', 'a.txt', 'kept.txt', 'staged.txt'])
+      appendFileSync(join(work, path), 'x\n');
+    plain(work, 'add', 'staged.txt');
+    const made = git.commitPaths(work, ['*.txt', 'gone.txt'], '# one\n\nbody');
+    ok('commit' in made, JSON.stringify(made));
+    expect(plain(work, 'diff', '--name-status', base, made.commit)).toBe('A\t*.txt\nD\tgone.txt');
+    expect(plain(work, 'log', '-1', '--format=%B')).toBe('# one\n\nbody');
+    expect(git.listStagedFiles(work)).toEqual({ files: ['staged.txt'] });
+  });
+
+  test('no path, an unknown path and an unchanged one commit nothing', () => {
+    const { work, first } = repositories();
+    writeFileSync(join(work, 'b.txt'), 'b');
+    expect(git.commitPaths(work, [], 'none')).toEqual({ failure: 'no path to commit was given' });
+    expect('failure' in git.commitPaths(work, ['none.txt'], 'none')).toBe(true);
+    const unchanged = git.commitPaths(work, ['a.txt'], 'none');
+    ok('failure' in unchanged && unchanged.failure.includes('On branch'), 'git says why');
+    expect(plain(work, 'rev-parse', 'HEAD')).toBe(first);
+    expect(git.listStagedFiles(work)).toEqual({ files: [] });
+  });
+
+  test('a pre-commit hook that fails refuses the commit, with all it said', () => {
+    const { work, first } = repositories();
+    script(
+      join(work, '.git', 'hooks', 'pre-commit'),
+      'echo checking >&2\ngit diff --cached --name-only >&2\nexit 1',
+    );
+    writeFileSync(join(work, 'b.txt'), 'b');
+    expect(git.commitPaths(work, ['b.txt'], 'b')).toEqual({
+      failure: 'git commit exited 1: checking\nb.txt',
+    });
+    expect(plain(work, 'rev-parse', 'HEAD')).toBe(first);
+  });
+});
+
+describe('pushing a commit', () => {
+  test('makes it the tip, and sends no later commit and no tag', () => {
+    const { remote, work } = repositories();
+    const commit = commitFile(work, 'b.txt');
+    plain(work, 'tag', '-a', '-m', 'v1', 'v1');
+    plain(work, 'config', 'push.followTags', 'true');
+    commitFile(work, 'c.txt');
+    expect(git.pushCommit(work, 'origin', 'trunk', commit)).toEqual({ pushed: true });
+    expect(tipOf(remote)).toBe(commit);
+    expect(git.pushCommit(work, 'origin', 'fresh', commit)).toEqual({ pushed: true });
+    expect(plain(remote, 'for-each-ref', '--format=%(refname)')).toBe(
+      'refs/heads/fresh\nrefs/heads/trunk',
+    );
+  });
+
+  test('is refused as moved when the remote has another commit, fetched or not', () => {
+    const { remote, work, other } = repositories();
+    const theirs = commitFile(other, 'theirs.txt');
+    const ours = commitFile(work, 'ours.txt');
+    expect(git.pushCommit(other, 'origin', 'trunk', theirs)).toEqual({ pushed: true });
+    expect(git.pushCommit(work, 'origin', 'trunk', ours)).toEqual({ moved: true });
+    plain(work, 'fetch', '-q');
+    expect(git.pushCommit(work, 'origin', 'trunk', ours)).toEqual({ moved: true });
+    expect(tipOf(remote)).toBe(theirs);
+  });
+
+  test('is refused as moved when the remote moves while it takes the push', () => {
+    const { remote, work, other } = repositories();
+    const theirs = commitFile(other, 'theirs.txt');
+    plain(other, 'push', '-q', 'origin', 'HEAD:side');
+    const ours = commitFile(work, 'ours.txt');
+    script(join(remote, 'hooks', 'update'), `git update-ref refs/heads/trunk ${theirs}`);
+    expect(git.pushCommit(work, 'origin', 'trunk', ours)).toEqual({ moved: true });
+    expect(tipOf(remote)).toBe(theirs);
+  });
+
+  test('refused by a hook of the remote, or of the repository, is a failure saying why', () => {
+    const { remote, work, first } = repositories();
+    const commit = commitFile(work, 'b.txt');
+    const hook = join(remote, 'hooks', 'pre-receive');
+    script(hook, 'echo policy: no >&2\nexit 1');
+    const refused = git.pushCommit(work, 'origin', 'trunk', commit);
+    ok('failure' in refused, JSON.stringify(refused));
+    expect(refused.failure).toContain('[remote rejected] (pre-receive hook declined)');
+    expect(refused.failure).toContain('policy: no');
+    rmSync(hook);
+    script(join(work, '.git', 'hooks', 'pre-push'), 'echo not from here >&2\nexit 1');
+    const held = git.pushCommit(work, 'origin', 'trunk', commit);
+    ok('failure' in held && held.failure.includes('not from here'), JSON.stringify(held));
+    expect(tipOf(remote)).toBe(first);
+  });
+
+  test('neither forces nor deletes, whatever is given as the commit', () => {
+    const { remote, work, other } = repositories();
+    const theirs = commitFile(other, 'theirs.txt');
+    plain(other, 'push', '-q', 'origin', 'HEAD:trunk');
+    const ours = commitFile(work, 'ours.txt');
+    for (const commit of ['', `+${ours}`]) {
+      expect('failure' in git.pushCommit(work, 'origin', 'trunk', commit)).toBe(true);
+    }
+    expect(tipOf(remote)).toBe(theirs);
+  });
+});
+
+/** A server that answers every request with a demand for a password. */
+const demandingServer = `
+const server = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  fetch: () =>
+    new Response('', { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="x"' } }),
+});
+process.stdout.write(String(server.port));
+`;
+
+describe('a remote that wants a credential', () => {
+  test('fails each remote operation, asking neither a program nor the terminal', async () => {
+    const { root, work, first } = repositories();
+    const asked = join(root, 'asked');
+    script(join(root, 'askpass'), `echo asked >> '${asked}'`);
+    const server = Bun.spawn([process.execPath, '-e', demandingServer], { stdout: 'pipe' });
+    try {
+      const { value } = await server.stdout.getReader().read();
+      const port = new TextDecoder().decode(value).trim();
+      plain(work, 'remote', 'set-url', 'origin', `http://127.0.0.1:${port}/r.git`);
+      plain(work, 'config', 'core.askPass', join(root, 'askpass'));
+      for (const refused of [
+        git.fetchDefaultBranch(work, 'origin'),
+        git.remoteHolds(work, 'origin', 'trunk', first),
+        git.pushCommit(work, 'origin', 'trunk', first),
+      ]) {
+        ok('failure' in refused, JSON.stringify(refused));
+        expect(refused.failure).toContain('terminal prompts disabled');
+      }
+      expect(existsSync(asked)).toBe(false);
+    } finally {
+      server.kill();
+      await server.exited;
+    }
+  });
+
+  test('over ssh, has ssh ask a program that refuses', () => {
+    const { root, work } = repositories();
+    const told = join(root, 'told');
+    script(join(root, 'ssh'), `echo "$SSH_ASKPASS $SSH_ASKPASS_REQUIRE" > '${told}'\nexit 255`);
+    plain(work, 'config', 'core.sshCommand', join(root, 'ssh'));
+    plain(work, 'remote', 'set-url', 'origin', 'ssh://example.invalid/r.git');
+    expect('failure' in git.fetchDefaultBranch(work, 'origin')).toBe(true);
+    expect(readFileSync(told, 'utf8')).toBe('false force\n');
+  });
+});

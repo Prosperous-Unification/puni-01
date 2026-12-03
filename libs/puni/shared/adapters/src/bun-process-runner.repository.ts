@@ -22,10 +22,15 @@ function exitCodeOfSignal(signalCode: string | number): number {
  */
 export function createBunProcessRunner(): ProcessRunner {
   return {
-    run(argv, { cwd }) {
+    run(argv, { cwd, env }) {
       let child;
       try {
-        child = Bun.spawnSync([...argv], { cwd, stdout: 'pipe', stderr: 'pipe' });
+        child = Bun.spawnSync([...argv], {
+          cwd,
+          env: { ...process.env, ...env },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        });
       } catch (cause) {
         return { kind: 'unstarted', reason: describeCause(cause) };
       }

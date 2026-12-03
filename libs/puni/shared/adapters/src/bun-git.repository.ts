@@ -13,21 +13,10 @@ import type {
   GitText,
   GitWorktree,
   GitWorktrees,
-  ProcessOutcome,
   ProcessRunner,
 } from '@puni-monorepo/shared-ports';
-
-type GitRun = { readonly stdout: string } | { readonly failure: string };
-
-/** What a git run of `args` that ended as `outcome` printed, or why it failed. */
-function readRun(args: readonly string[], outcome: ProcessOutcome): GitRun {
-  if (outcome.kind === 'unstarted') return { failure: `git could not run: ${outcome.reason}` };
-  if (outcome.exitCode !== 0) {
-    const reason = outcome.stderr.trim().split('\n')[0] ?? '';
-    return { failure: `git ${args[0] ?? ''} exited ${String(outcome.exitCode)}: ${reason}` };
-  }
-  return { stdout: outcome.stdout };
-}
+import { createGitPublishing } from './bun-git-publishing.repository';
+import { type GitRun, readRun } from './bun-git-run.repository';
 
 /** The escapes git writes inside a quoted path, by the letter after the backslash. */
 const pathEscapes: Readonly<Record<string, number>> = {
@@ -149,7 +138,7 @@ const indexModes: Readonly<Record<string, GitIndexEntry['kind']>> = {
  * `b/` prefixes, no external diff or text conversion, no global attributes file and the empty tree
  * as the attribute source, so no `.gitattributes`, in any commit, can mark a path binary or
  * otherwise change what is printed. Every revision follows `--end-of-options`, so none is read as
- * an option.
+ * an option. Reading, making and pushing commits is {@link createGitPublishing}'s.
  */
 export function createBunGit({ processRunner }: { processRunner: ProcessRunner }): Git {
   const runWith = (root: string, globals: readonly string[], args: readonly string[]): GitRun =>
@@ -170,6 +159,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       : undefined;
   };
   return {
+    ...createGitPublishing({ processRunner }),
     listVisibleFiles(root): GitListing {
       const refused = refuseUnmerged(root);
       if (refused !== undefined) return refused;

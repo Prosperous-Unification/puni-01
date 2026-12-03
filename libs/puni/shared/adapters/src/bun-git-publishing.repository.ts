@@ -1,0 +1,157 @@
+import type { Git, GitRemoteTip, ProcessRunner } from '@puni-monorepo/shared-ports';
+import { type GitRun, readRun } from './bun-git-run.repository';
+
+/**
+ * What keeps git, ssh and Git Credential Manager from asking anyone anything: a run that needs an
+ * answer fails instead.
+ */
+const unattended = {
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_ASKPASS: 'false',
+  SSH_ASKPASS: 'false',
+  SSH_ASKPASS_REQUIRE: 'force',
+  GCM_INTERACTIVE: 'never',
+};
+
+/** The methods of {@link Git} that {@link createGitPublishing} gives. */
+type GitPublishing = Pick<
+  Git,
+  | 'addDetachedWorktree'
+  | 'readCommittedText'
+  | 'fetchDefaultBranch'
+  | 'remoteHolds'
+  | 'commitPaths'
+  | 'pushCommit'
+>;
+
+/**
+ * The part of this machine's {@link Git} that reads, makes and pushes commits. Every run of git is
+ * {@link unattended}; failures are worded as `createBunGit` words them, but a refused commit, fetch
+ * or push gives all git printed, since a hook's reason may be on any line.
+ *
+ * A path in a commit is found with `git ls-tree`, which reads it literally. A remote's default
+ * branch is the one `git ls-remote --symref` gives for its `HEAD`; a branch is fetched to its
+ * remote-tracking ref, and no tag with it. Commits are `git add -A` then `git commit` over the same
+ * literal paths, so a hook sees those paths alone as staged.
+ *
+ * A push is `git push --porcelain` of one full hash to `refs/heads/<branch>`, without the tags or
+ * submodules a configuration may add. Git refusing a push that is not a fast-forward is a remote
+ * that moved. So is a push the remote refused whose branch, fetched again, holds a commit the
+ * pushed one lacks: that push lost a race after git had compared the tips.
+ */
+export function createGitPublishing({
+  processRunner,
+}: {
+  processRunner: ProcessRunner;
+}): GitPublishing {
+  const start = (root: string, args: readonly string[]) =>
+    processRunner.run(['git', ...args], { cwd: root, env: unattended });
+  const run = (root: string, args: readonly string[]): GitRun => readRun(args, start(root, args));
+  /** Like `run`, but a failure gives all git printed. */
+  const runExplained = (root: string, args: readonly string[]): GitRun => {
+    const outcome = start(root, args);
+    if (outcome.kind === 'unstarted' || outcome.exitCode === 0) return readRun(args, outcome);
+    const printed = [outcome.stdout.trim(), outcome.stderr.trim()].filter((text) => text !== '');
+    return {
+      failure: `git ${args[0] ?? ''} exited ${String(outcome.exitCode)}: ${printed.join('\n')}`,
+    };
+  };
+  /** The full hash of the commit `revision` names. */
+  const resolve = (root: string, revision: string): GitRun => {
+    const args = ['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`];
+    const resolved = run(root, args);
+    return 'failure' in resolved ? resolved : { stdout: resolved.stdout.trim() };
+  };
+  const fetchBranch = (root: string, remote: string, branch: string): GitRemoteTip => {
+    const tracking = `refs/remotes/${remote}/${branch}`;
+    const fetched = runExplained(root, [
+      'fetch',
+      '-q',
+      '--no-tags',
+      '--no-recurse-submodules',
+      '--no-write-fetch-head',
+      '--',
+      remote,
+      `+refs/heads/${branch}:${tracking}`,
+    ]);
+    if ('failure' in fetched) return fetched;
+    const tip = resolve(root, tracking);
+    return 'failure' in tip ? tip : { branch, commit: tip.stdout };
+  };
+  /** Whether `descendant` is `ancestor` or reaches it. */
+  const reaches = (root: string, descendant: string, ancestor: string) => {
+    const args = ['merge-base', '--is-ancestor', '--end-of-options', ancestor, descendant];
+    const outcome = start(root, args);
+    if (outcome.kind === 'exited' && outcome.exitCode === 1) return { holds: false };
+    const answered = readRun(args, outcome);
+    return 'failure' in answered ? answered : { holds: true };
+  };
+  return {
+    addDetachedWorktree(root, path, commit) {
+      const at = resolve(root, commit);
+      if ('failure' in at) return at;
+      const added = run(root, ['worktree', 'add', '-q', '--detach', '--', path, at.stdout]);
+      return 'failure' in added ? added : { changed: true };
+    },
+    readCommittedText(root, commit, path) {
+      const at = resolve(root, commit);
+      if ('failure' in at) return at;
+      const listed = run(root, ['ls-tree', '-z', '--full-tree', at.stdout, '--', path]);
+      if ('failure' in listed) return listed;
+      const entry = listed.stdout.split('\0').find((line) => line.endsWith(`\t${path}`));
+      if (entry === undefined) return { absent: true };
+      const [mode = '', , object = ''] = (entry.split('\t')[0] ?? '').split(' ');
+      if (!mode.startsWith('100')) return { failure: `${path} is not a regular file at ${commit}` };
+      const blob = run(root, ['cat-file', 'blob', object]);
+      return 'failure' in blob ? blob : { text: blob.stdout };
+    },
+    fetchDefaultBranch(root, remote) {
+      const read = runExplained(root, ['ls-remote', '--symref', '--', remote, 'HEAD']);
+      if ('failure' in read) return read;
+      const branch = /^ref: refs\/heads\/(.+)\tHEAD$/mu.exec(read.stdout)?.[1];
+      return branch === undefined
+        ? { failure: `the remote ${remote} names no default branch` }
+        : fetchBranch(root, remote, branch);
+    },
+    remoteHolds(root, remote, branch, commit) {
+      const tip = fetchBranch(root, remote, branch);
+      return 'failure' in tip ? tip : reaches(root, tip.commit, commit);
+    },
+    commitPaths(root, paths, message) {
+      // Without a path, `git add -A` would stage the whole worktree.
+      if (paths.length === 0) return { failure: 'no path to commit was given' };
+      const literal = paths.map((path) => `:(top,literal)${path}`);
+      const added = runExplained(root, ['add', '-A', '--', ...literal]);
+      if ('failure' in added) return added;
+      const commit = ['commit', '-q', '--cleanup=verbatim', '-m', message, '--', ...literal];
+      const made = runExplained(root, commit);
+      if ('failure' in made) return made;
+      const head = resolve(root, 'HEAD');
+      return 'failure' in head ? head : { commit: head.stdout };
+    },
+    pushCommit(root, remote, branch, commit) {
+      const at = resolve(root, commit);
+      if ('failure' in at) return at;
+      const pushed = runExplained(root, [
+        'push',
+        '--porcelain',
+        '--no-follow-tags',
+        '--recurse-submodules=no',
+        '--',
+        remote,
+        `${at.stdout}:refs/heads/${branch}`,
+      ]);
+      if (!('failure' in pushed)) return { pushed: true };
+      const refusal = /^!\t[^\t]*\t(\[.*)$/mu.exec(pushed.failure)?.[1] ?? '';
+      if (/^\[rejected\] \((?:fetch first|non-fast-forward)\)/u.test(refusal)) {
+        return { moved: true };
+      }
+      if (refusal.startsWith('[remote rejected]')) {
+        const tip = fetchBranch(root, remote, branch);
+        const kept = 'failure' in tip ? tip : reaches(root, at.stdout, tip.commit);
+        if ('holds' in kept && !kept.holds) return { moved: true };
+      }
+      return pushed;
+    },
+  };
+}
