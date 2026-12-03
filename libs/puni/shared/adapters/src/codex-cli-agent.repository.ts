@@ -141,10 +141,14 @@ function commitRound(round: AgentRound<CodexCliSpec>): string | undefined {
 export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
   const commandOf = (profile: AgentProfile<CodexCliSpec>) => profile.agent.command ?? 'codex';
 
-  /** Runs `codex` with `args`, streaming its events to `round` until it ends or `signal` aborts. */
+  /**
+   * Runs `codex` with `args`, streaming its events to `round` until it ends or `signal` aborts. The
+   * prompt goes in on standard input, as Linux refuses an argument over 128 KiB.
+   */
   async function run(
     round: AgentRound<CodexCliSpec>,
     args: readonly string[],
+    prompt: string,
     environment: Readonly<Record<string, string>>,
     signal: AbortSignal,
   ): Promise<CodexRun | 'missing'> {
@@ -153,7 +157,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
       child = Bun.spawn([commandOf(round.profile), ...args], {
         cwd: round.workspace.directory,
         env: environment,
-        stdin: 'ignore',
+        stdin: new Blob([prompt]),
         stdout: 'pipe',
         stderr: 'pipe',
       });
@@ -344,11 +348,12 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
           round.conversation.kind === 'continuing'
             ? await run(
                 round,
-                ['exec', 'resume', ...options, round.conversation.session, prompt],
+                ['exec', 'resume', ...options, round.conversation.session, '-'],
+                prompt,
                 environment,
                 signal,
               )
-            : await run(round, ['exec', ...options, prompt], environment, signal);
+            : await run(round, ['exec', ...options, '-'], prompt, environment, signal);
         if (
           answered !== 'missing' &&
           answered.code !== 0 &&
@@ -356,7 +361,8 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         ) {
           answered = await run(
             round,
-            ['exec', ...options, promptOf({ ...round, ask: { kind: 'task' } })],
+            ['exec', ...options, '-'],
+            promptOf({ ...round, ask: { kind: 'task' } }),
             environment,
             signal,
           );
