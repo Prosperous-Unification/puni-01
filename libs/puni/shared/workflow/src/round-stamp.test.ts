@@ -115,6 +115,7 @@ function open(outcomes: readonly RoundOutcome[] = []) {
   const state = 'run.sqlite';
   const profileChoice = { profile: 'writer' as ProfileName, byHint: {} };
   return {
+    stateFile: join(root, state),
     stamps,
     runs,
     start: () => engine.start(workflow, {}, { inputs: {}, env, state }),
@@ -243,6 +244,7 @@ test('the env of a run task and of a judge names the run and when it started', a
   const { runId } = await run.start();
   await run.submit({ text: 'tea' });
 
-  const expected = { runId, workflow: 'writing', startedAt };
+  const state = run.stateFile;
+  const expected = { runId, workflow: 'writing', startedAt, state };
   expect(run.runs).toEqual([expected, expected]);
 });

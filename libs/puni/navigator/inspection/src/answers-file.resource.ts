@@ -1,6 +1,7 @@
 import { parseJson } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { FileSystem } from '@puni-monorepo/shared-ports';
+import { CallRefused } from '@puni-monorepo/shared-service';
 import { type } from 'arktype';
 import { type AnswerEntry, answerEntry } from './answer-entries';
 import type { AnswersFiles } from './contract';
@@ -27,7 +28,7 @@ function readEntry(path: string, line: string, number: number): AnswerEntry {
 /**
  * The answers files on the host's file system. A line is whole once its newline is written: one
  * without was cut short before the owner was told it was taken, so it is left out, and dropped
- * before the next line is added.
+ * before the next line is added. An update holds the lock `<path>.lock`.
  */
 export function createAnswersFiles({ fileSystem }: AnswersFileRequirements): AnswersFiles {
   const wholeLines = (path: string) => {
@@ -40,24 +41,27 @@ export function createAnswersFiles({ fileSystem }: AnswersFileRequirements): Ans
     try {
       return work();
     } catch (cause) {
-      if (cause instanceof AnswersFileUnusable) throw cause;
+      if (cause instanceof AnswersFileUnusable || cause instanceof CallRefused) throw cause;
       throw new AnswersFileUnusable({ details: { path, reason: describeCause(cause) }, cause });
     }
   };
+  const entriesOf = (path: string) =>
+    wholeLines(path)
+      .text.split('\n')
+      .slice(0, -1)
+      .map((line, index) => readEntry(path, line, index + 1));
   return {
-    read: (path) =>
+    read: (path) => attempt(path, () => entriesOf(path)),
+    update: (path, work) =>
       attempt(path, () =>
-        wholeLines(path)
-          .text.split('\n')
-          .slice(0, -1)
-          .map((line, index) => readEntry(path, line, index + 1)),
+        fileSystem.withLock(`${path}.lock`, () => {
+          const add = (entry: AnswerEntry) => {
+            const { text, isWhole } = wholeLines(path);
+            if (!isWhole) fileSystem.write(path, text);
+            fileSystem.append(path, `${JSON.stringify(entry)}\n`);
+          };
+          return work(entriesOf(path), add);
+        }),
       ),
-    append(path, entry) {
-      attempt(path, () => {
-        const { text, isWhole } = wholeLines(path);
-        if (!isWhole) fileSystem.write(path, text);
-        fileSystem.append(path, `${JSON.stringify(entry)}\n`);
-      });
-    },
   };
 }

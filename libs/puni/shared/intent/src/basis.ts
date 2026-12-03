@@ -15,7 +15,7 @@ function optionText({ id: question, options }: InspectionQuestion, id: string | 
 }
 
 /**
- * Every question of `inspection` that is not moot, with the owner's answer, else what was assumed. A
+ * Every question of `inspection` that is not moot, with the owner's answer that stands, else what was assumed. A
  * question neither answered nor assumed is there without an answer.
  *
  * @throws BasisIncomplete when an answer or an option the inspection names is not in it.
@@ -30,7 +30,8 @@ export function basisOf({
     .map((question): IntentBasis => {
       const { id, text, impact, status } = question;
       const asked = { question: id, text, ...(impact === undefined ? {} : { impact }) };
-      if (status === 'answered') {
+      // A question invalidated since keeps the owner's answer, which no assumption stands for.
+      if (status === 'answered' || question.answer !== undefined) {
         const given = standingAnswer(question, answers);
         if (given === undefined) {
           throw new BasisIncomplete({ details: { question: id, missing: 'answer' } });

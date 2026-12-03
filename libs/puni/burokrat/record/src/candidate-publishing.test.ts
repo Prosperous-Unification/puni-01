@@ -16,6 +16,8 @@ import {
   plan,
   planA,
   planB,
+  planC,
+  recordText,
 } from './candidate.test-host';
 import type { Candidate } from './contract';
 
@@ -313,4 +315,23 @@ describe('a crash, then the step again', () => {
       expect(filings()).toHaveLength(2);
     },
   );
+});
+
+describe('the current records', () => {
+  test('are those of the remote, whatever the shared checkout holds, and leave no worktree', async () => {
+    host.pushOther({ [planA]: 'x' });
+    await rejects(host.current('plan'), CallDefective);
+    host.pushOther({ [planA]: recordText(planA) });
+    writeFileSync(join(host.root, planA), 'changed here');
+    const listed = await host.current('plan');
+    expect(listed.map(({ ref }) => ref.path)).toEqual([planA, planB, planC]);
+    expect(listed[0]?.ref).toEqual(host.refTo(planA));
+    expect(host.worktrees()).toEqual([]);
+  });
+
+  test('are refused for another repository, and for a run that cannot name a directory', async () => {
+    const elsewhere = { ...host.repository, root: host.other };
+    await rejects(host.current('plan', elsewhere), CallRefused);
+    await rejects(host.current('plan', host.repository, '../x'), CallRefused);
+  });
 });

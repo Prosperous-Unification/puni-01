@@ -1,8 +1,20 @@
+import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type { Commands } from '@puni-monorepo/shared-command';
-import type { InspectionReply } from '@puni-monorepo/shared-inspection';
-import type { Services } from '@puni-monorepo/shared-service';
+import type {
+  Inspection,
+  InspectionReply,
+  InspectionStart,
+} from '@puni-monorepo/shared-inspection';
+import type { Service, Services } from '@puni-monorepo/shared-service';
 import type { Advanced, AdvanceInput } from './advance';
 import type { AnswerEntry } from './answer-entries';
+import type { InspectionNext } from './next';
+
+/** A new inspection, and what its first node is shown. */
+export interface InspectionStarted {
+  readonly inspection: Inspection;
+  readonly next: InspectionNext;
+}
 
 /** A parsed `inspection advance` request: the JSON text of an {@link AdvanceInput}. */
 export interface AdvanceRequest {
@@ -50,11 +62,21 @@ export interface AnswersFiles {
    */
   read(path: string): readonly AnswerEntry[];
   /**
-   * Adds `entry` to the file at `path`.
+   * What `work` answers of the file at `path`, given its entries and a way to add one after them. No
+   * other process changes the file meanwhile.
    *
-   * @throws AnswersFileUnusable when it cannot be written.
+   * @throws AnswersFileUnusable when it cannot be read or written.
    */
-  append(path: string, entry: AnswerEntry): void;
+  update<Answer>(
+    path: string,
+    work: (entries: readonly AnswerEntry[], add: (entry: AnswerEntry) => void) => Answer,
+  ): Answer;
+}
+
+/** What the answers of the inspection module need. */
+export interface InspectionRequirements {
+  readonly answersFiles: AnswersFiles;
+  readonly checkoutRegistry: RepositoryRegistryResource;
 }
 
 /** The leaves of the inspection group, by command path. */
@@ -74,7 +96,34 @@ export interface InspectionLeaves {
 /** The commands of the inspection group, as the command line runs them. */
 export type InspectionCommands = Commands<InspectionLeaves>;
 
-/** What the inspection module exports: the services of its leaves, by command path. */
+/** Everything a run's owner said in time, as one reply, and the last ticket whose finish was taken, 0 for none. */
+export interface AnswersKept {
+  readonly reply: InspectionReply['interview'];
+  readonly finished: number;
+}
+
+/** What the services that start an inspection and read its answers file take and answer. Only workflows call them; none is a command. */
+export interface InspectionOperations {
+  readonly 'navigator inspection answers': {
+    readonly input: { readonly state: string };
+    readonly output: AnswersKept;
+  };
+  readonly 'navigator inspection start': {
+    readonly input: InspectionStart;
+    readonly output: InspectionStarted;
+  };
+}
+
+/** The services of {@link InspectionOperations}, by path. */
+export type InspectionRunServices = {
+  readonly [Path in keyof InspectionOperations]: Service<
+    InspectionOperations[Path]['input'],
+    InspectionOperations[Path]['output']
+  >;
+};
+
+/** What the inspection module exports: the services of its leaves and of runs, by path. */
 export interface InspectionExports {
   readonly navigatorInspectionServices: Services<InspectionLeaves>;
+  readonly navigatorInspectionRunServices: InspectionRunServices;
 }

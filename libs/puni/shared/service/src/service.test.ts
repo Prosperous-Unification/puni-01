@@ -74,6 +74,7 @@ describe('callService', () => {
       runId: 'run-1',
       workflow: 'init-repo',
       startedAt: '2031-01-01T00:00:00.000Z',
+      state: '/work/run.sqlite',
       task: 'init',
       attempt: 1,
     };
@@ -213,6 +214,7 @@ describe('parseEnv', () => {
         runId: 'run-1',
         workflow: 'init-repo',
         startedAt: '2031-01-01T00:00:00.000Z',
+        state: '/work/run.sqlite',
         task: 'init',
         attempt: 2,
       },
@@ -228,7 +230,13 @@ describe('parseEnv', () => {
     const env = (parts: object) => ({ ...envAt('/work'), run: { ...run, ...parts } });
 
     expect(parseEnv(env({}))?.run).toEqual(run);
-    for (const wrong of [{ startedAt: undefined }, { startedAt: 1 }, { task: 1 }, { attempt: '2' }])
+    for (const wrong of [
+      { startedAt: undefined },
+      { startedAt: 1 },
+      { state: 1 },
+      { task: 1 },
+      { attempt: '2' },
+    ])
       expect(parseEnv(env(wrong))).toBeUndefined();
   });
 });

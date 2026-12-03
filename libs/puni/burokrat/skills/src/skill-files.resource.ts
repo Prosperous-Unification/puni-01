@@ -3,6 +3,7 @@ import type { FileSystem } from '@puni-monorepo/shared-ports';
 import assessment from './bundled/puni-assessment/SKILL.md' with { type: 'text' };
 import findings from './bundled/puni-findings/SKILL.md' with { type: 'text' };
 import initRepo from './bundled/puni-init-repo/SKILL.md' with { type: 'text' };
+import inspect from './bundled/puni-inspect/SKILL.md' with { type: 'text' };
 import plan from './bundled/puni-plan/SKILL.md' with { type: 'text' };
 import workflow from './bundled/puni-workflow/SKILL.md' with { type: 'text' };
 import type { SkillFiles, SkillsInstallOutcome, SkillsInstallRequest } from './contract';
@@ -11,6 +12,7 @@ const bundledSkills = [
   { name: 'puni-findings', text: findings },
   { name: 'puni-assessment', text: assessment },
   { name: 'puni-init-repo', text: initRepo },
+  { name: 'puni-inspect', text: inspect },
   { name: 'puni-plan', text: plan },
   { name: 'puni-workflow', text: workflow },
 ] as const;

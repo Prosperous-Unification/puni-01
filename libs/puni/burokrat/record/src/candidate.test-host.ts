@@ -322,6 +322,10 @@ export function openCandidates(scratch: ScratchDirectoryOwner, template: string)
       predecessors,
       ...changes,
     }),
+    current: async (kind: 'plan' | 'inspection', at = repository, run = 'run-one') => {
+      const input = { repository: at, run, kind };
+      return (await services['burokrat record current'].run({ input, env })).output;
+    },
     file: async (request: CandidateRequest, from = env) =>
       (await services['burokrat record file'].run({ input: request, env: from })).output,
     check: async (candidate: Candidate) =>

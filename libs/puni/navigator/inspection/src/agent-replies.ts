@@ -22,6 +22,9 @@ import { addNotice, changeQuestion, type Step, type Turn, without, workOf } from
 
 type AskReply = InspectionReply['ask'];
 
+/** The most characters of what a source showed that a fact keeps. */
+const observedLimit = 500;
+
 /** What is wrong with the facts of `reply`. */
 function factProblems(document: InspectionDocument, { facts }: AskReply): readonly string[] {
   return facts.flatMap(({ id, sources }, index) => {
@@ -29,6 +32,13 @@ function factProblems(document: InspectionDocument, { facts }: AskReply): readon
     return [
       ...(id === expected ? [] : [`the fact ${id} must be ${expected}`]),
       ...(sources.length === 0 ? [`the fact ${id} names no source`] : []),
+      ...sources.flatMap(({ at, observed = '' }) =>
+        observed.length > observedLimit
+          ? [
+              `what ${at} showed is ${String(observed.length)} characters; keep at most ${String(observedLimit)}`,
+            ]
+          : [],
+      ),
       ...sources.flatMap(({ at, digest }) =>
         digest === undefined || /^[0-9a-f]{64}$/u.test(digest)
           ? []

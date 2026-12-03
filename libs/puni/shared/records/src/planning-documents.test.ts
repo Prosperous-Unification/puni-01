@@ -100,7 +100,12 @@ const inspection: InspectionDocument = {
     },
   ],
   tickets: [
-    { number: 1, at, seed: 7, shown: [{ question: 'Q1', version: 2, rank: 1, audited: false }] },
+    {
+      number: 1,
+      at,
+      seed: 7,
+      shown: [{ question: 'Q1', version: 2, rank: 1, suggested: true, audited: false }],
+    },
   ],
   answers: [
     {
@@ -230,6 +235,7 @@ const point: Point = {
     option: 'a',
     effect: 'change',
     undo: true,
+    removed: ['Serve it cold.'],
     replaces: ['Do a.'],
     reason: 'b',
     by: 'rule',

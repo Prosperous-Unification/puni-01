@@ -125,6 +125,8 @@ async function sandboxed(
 export interface StepRun {
   readonly graph: CompiledWorkflowGraph;
   readonly store: RunStore;
+  /** The absolute path of the run's state file. */
+  readonly state: string;
   readonly env: Env;
   readonly record: GraphRunRecord;
   readonly revision: number;
@@ -160,7 +162,7 @@ export async function advanceStep(
   const env: Env = {
     ...step.env,
     ...(sandbox === undefined ? {} : { workspace: { root: sandbox.directory } }),
-    run: { runId, workflow, startedAt },
+    run: { runId, workflow, startedAt, state: step.state },
   };
   let turn: Promise<unknown> = Promise.resolve();
   const lost =

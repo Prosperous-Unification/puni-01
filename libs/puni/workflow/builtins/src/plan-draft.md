@@ -15,7 +15,7 @@ change the draft as it says and check it again.
 
 When your input holds `changes`, make each one in the draft: its resolution names the option chosen or
 the owner's own answer. One with `undo` asks you to take out
-the change made for that point before, and one with `replaces` to take out what it lists as well. Reply, with the draft, `applied`: each point's id with where you made its
+what its `removed` lists, and one with `replaces` to take out what it lists as well. Reply, with the draft, `applied`: each point's id with where you made its
 change; and `cannot`: the id of each whose change cannot be made, such as two that clash, and why.
 Every change is in one of the two. puni adds the stress test's own section to the filed plan.
 

@@ -1,7 +1,8 @@
 import { posix } from 'node:path';
 import { leavesRoot, repositoryScope } from '@puni-monorepo/shared-checkout';
+import { holdsAddress } from '@puni-monorepo/shared-failures';
 import { type Breach, reachesReference, type Rule } from '../finding';
-import { holdsAddress, holdsCredential } from './secrets.rule';
+import { holdsCredential } from './secrets.rule';
 
 /**
  * `target` as a finding prints it: itself, unless it holds what `secrets.plaintext` or

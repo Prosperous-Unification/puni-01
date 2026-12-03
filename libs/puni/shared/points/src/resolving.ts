@@ -166,7 +166,7 @@ export function decidePoints(
       ...(outcome === 'chosen' ? { option } : {}),
       ...(outcome === 'other' ? { text } : {}),
       effect: undo ? 'change' : effect,
-      ...(undo ? { undo } : {}),
+      ...(undo ? { undo, removed: inDraft } : {}),
       ...(replaces.length > 0 ? { replaces } : {}),
       reason,
       by: 'owner',

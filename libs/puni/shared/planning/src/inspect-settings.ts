@@ -37,10 +37,10 @@ const schema = arktype({
   interview: {
     '+': 'reject',
     mode: "'all' | 'top' | 'none'",
-    /** How many questions the mode `top` asks. */
+    /** How many questions the mode `top` suggests to answer next. */
     top: count,
     order: "'impact-then-confidence' | 'loss'",
-    /** How many questions that would have been skipped are asked all the same. */
+    /** How many questions that are not suggested are asked all the same. */
     audit: 'number.integer >= 0',
     /** The share of invalidated impact above which the rounds start again. */
     reopenAt: share,

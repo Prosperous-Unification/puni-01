@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import {
   appendFileSync,
   closeSync,
@@ -101,6 +102,22 @@ function writeNew(path: string, text: string): void {
   }
 }
 
+/** Runs `work` holding SQLite's lock of the file at `path`, which the system frees with the process. */
+function withLock<Value>(path: string, work: () => Value): Value {
+  const lock = new Database(requireAbsolute(path), { create: true, strict: true });
+  try {
+    lock.run('PRAGMA busy_timeout = 10000');
+    lock.run('BEGIN EXCLUSIVE');
+    try {
+      return work();
+    } finally {
+      lock.run('ROLLBACK');
+    }
+  } finally {
+    lock.close();
+  }
+}
+
 /**
  * The {@link FileSystem} of this machine, through `node:fs` and `node:os`. A relative path to a
  * method that changes the file system throws `PathNotAbsolute`.
@@ -139,6 +156,7 @@ export function createNodeFileSystem(): FileSystem {
     append(path, text) {
       appendFileSync(requireAbsolute(path), text);
     },
+    withLock,
     remove(path) {
       unlinkSync(requireAbsolute(path));
     },

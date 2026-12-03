@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 import { countWords, leavesRoot } from '@puni-monorepo/shared-checkout';
 import type { RecordFile } from './contract';
 import { RecordDirectoryInvalid } from './failures';
+import { slugifyTitle } from './record-text';
 import {
   optionalRecordKeys,
   recordDirectories,
@@ -120,6 +121,9 @@ export function judgeRecordValues(
     const why = judgeRecordValue({ kind, path: '' }, key, record[key]);
     return why === undefined ? [] : [`the record's ${key} ${why}`];
   });
+  if (record.title !== '' && slugifyTitle(record.title) === '') {
+    problems.push("the record's title has no ASCII letter or digit");
+  }
   return problems.length === 0 ? { record } : { problems };
 }
 

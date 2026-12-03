@@ -65,9 +65,14 @@ describe('puni workflow in process, over the real composition', () => {
           records: 'https://github.com/acme/shop-records',
         },
         installedSkills: ['.agents', '.claude'].flatMap((directory) =>
-          ['puni-findings', 'puni-assessment', 'puni-init-repo', 'puni-plan', 'puni-workflow'].map(
-            (skill) => `${directory}/skills/${skill}/SKILL.md`,
-          ),
+          [
+            'puni-findings',
+            'puni-assessment',
+            'puni-init-repo',
+            'puni-inspect',
+            'puni-plan',
+            'puni-workflow',
+          ].map((skill) => `${directory}/skills/${skill}/SKILL.md`),
         ),
         checkSummary: expect.stringMatching(/^system-state, \d+ rules$/u) as unknown,
       },

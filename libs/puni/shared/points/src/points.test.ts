@@ -10,7 +10,6 @@ import {
   formatPoints,
   isUndone,
   type Judged,
-  hostPathIn,
   judgeCandidates,
   mergeCandidates,
   mergeReply,
@@ -25,6 +24,7 @@ import {
   settlePoints,
   verifyPoints,
   verifyReply,
+  hostPathIn,
 } from './index';
 
 const option = (id: string, over: Partial<PointCandidate['options'][number]> = {}) => ({
@@ -243,7 +243,10 @@ describe('resolving points', () => {
       const undoing = decide(check(settled, true));
       expect(undoing[0]?.resolution).toMatchObject({ effect: 'change', undo: true });
       expect(decide(check(undoing, false))[0]?.resolution?.undo).toBe(true);
+      expect(undoing[0]?.resolution?.removed).toEqual(check(settled, true)[0]?.inDraft);
       const gone = check(undoing, true);
+      expect(gone[0]?.resolution?.removed).toEqual(undoing[0]?.resolution?.removed);
+      expect(gone[0]?.resolution?.removed).not.toBeUndefined();
       expect(gone.some((entry) => isUndone(entry, 'd2'))).toBe(false);
       expect(decide(gone)[0]?.resolution?.undo).toBeUndefined();
     }
@@ -413,6 +416,8 @@ test.each([
 
 test('a run outside a home directory refuses only paths under its root', () => {
   expect(hostPathIn(['/tmp/run/a.ts'], '/tmp/run')).toBe('/tmp/run');
+  expect(hostPathIn(['See /tmp/run.'], '/tmp/run')).toBe('/tmp/run');
+  expect(hostPathIn(['/tmp/run.old'], '/tmp/run')).toBeUndefined();
   expect(hostPathIn(['/tmp/other/a.ts', '/home/ada/x'], '/tmp/run')).toBeUndefined();
 });
 

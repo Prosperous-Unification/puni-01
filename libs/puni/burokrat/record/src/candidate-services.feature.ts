@@ -26,12 +26,14 @@ import type {
   CandidateGit,
   CandidateRequest,
   CandidateServices,
+  CurrentRecordsInput,
   PublishOutcome,
   RecordRequirements,
   RecordsRepository,
 } from './contract';
 import { isDeadOutcome } from './listed-record';
 import { CandidateGitFailed } from './failures';
+import { listRecords } from './record-listing';
 import { readSupersessions } from './supersessions';
 
 /** What the candidate services need: the module's requirements, and git's work. */
@@ -95,6 +97,9 @@ function concerns({ path, about = [path] }: Finding, paths: readonly string[]): 
  * The {@link CandidateServices}, each safe to repeat. They work for the records repository of the
  * pair found from the call's workspace root, and refuse a run that started with another one, or a
  * remote that is not fetched from and pushed to the one place the run started with.
+ *
+ * `current` lists the current records of a kind on the remote's branch, whatever the shared
+ * checkout holds.
  *
  * `file` makes a commit on the remote's tip, in a private worktree made anew each time. A run's
  * record that the remote already has is answered as it is there. A record that can no longer come
@@ -244,6 +249,19 @@ export function createCandidateServices({
   };
 
   return {
+    'burokrat record current': serviceOf(
+      'burokrat record current',
+      (root, { repository, run, kind }: CurrentRecordsInput) =>
+        inCall(() => {
+          locate(root, repository);
+          judgeRunId(run);
+          const files = open(repository, run, candidateGit.fetchTip(repository));
+          const wanted = { kind, current: true };
+          const listed = listRecords(recordsCatalog, files, recordDataSchemas, wanted);
+          candidateGit.close(repository, run);
+          return listed;
+        }),
+    ),
     'burokrat record file': serviceOf('burokrat record file', (root, request: CandidateRequest) =>
       inCall(() => file(root, request)),
     ),

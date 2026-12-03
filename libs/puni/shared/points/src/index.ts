@@ -1,6 +1,6 @@
+export { hostPathIn, type Leak, leakIn } from './leaks';
 export {
   compareImportance,
-  hostPathIn,
   isUndone,
   type Judged,
   needsOwner,

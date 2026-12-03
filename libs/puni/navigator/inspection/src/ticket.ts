@@ -74,7 +74,7 @@ export function rankQuestions(
 }
 
 /**
- * The questions to audit of `skipped`, which the ticket would not show: those audited before, then
+ * The questions to audit of `skipped`, which the ticket does not suggest: those audited before, then
  * as many as the setting still allows, picked by `seed`.
  */
 function pickAudited(
@@ -97,7 +97,9 @@ function pickAudited(
 }
 
 /**
- * `document` with a new ticket for the owner, which every open notice is now shown on. Whatever the
+ * `document` with a new ticket for the owner, which holds every ranked question and suggests the next
+ * ones to answer: a deferred one only where a notice names it, under `top`. Every open notice is now
+ * shown on it. Whatever the
  * owner decided before is withdrawn: they see this first and finish again.
  */
 export function openTicket(
@@ -112,19 +114,19 @@ export function openTicket(
   const noticed = new Set(
     document.notices.filter(({ closedBy }) => closedBy === undefined).map((n) => n.question),
   );
-  const selected = ranked.filter(
-    ({ id }, index) => mode === 'all' || index < top || noticed.has(id),
+  const next = ranked.filter(({ status }) => status !== 'deferred').slice(0, top);
+  const suggested = ranked.filter(
+    (question) => mode === 'all' || next.includes(question) || noticed.has(question.id),
   );
-  const skipped = ranked.filter((question) => !selected.includes(question));
+  const skipped = ranked.filter((question) => !suggested.includes(question));
   const audited = pickAudited(document, skipped, seed, audit);
-  const shown = ranked
-    .filter((question) => selected.includes(question) || audited.has(question.id))
-    .map(({ id, version }, index) => ({
-      question: id,
-      version,
-      rank: index + 1,
-      audited: audited.has(id),
-    }));
+  const shown = ranked.map((question, index) => ({
+    question: question.id,
+    version: question.version,
+    rank: index + 1,
+    suggested: suggested.includes(question),
+    audited: audited.has(question.id),
+  }));
   return {
     ...without(document, 'decision'),
     tickets: [...document.tickets, { number, at, seed, shown }],

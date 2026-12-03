@@ -27,6 +27,7 @@ export type {
   SourceRegistry,
 } from './contract';
 export {
+  CheckoutMissing,
   CheckoutPathRefused,
   CheckoutRootRefused,
   checkoutDefects,

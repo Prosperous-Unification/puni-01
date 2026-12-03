@@ -173,11 +173,27 @@ describe('what a reply must change', () => {
     ]);
   });
 
+  test('ask: an excerpt of a source that is too long', () => {
+    const run = new Run();
+    const observing = (observed: string) => ({
+      ...askFirst([question(1)]),
+      facts: [{ id: 'F1', statement: 'So.', sources: [{ kind: 'command', at: 'ls', observed }] }],
+    });
+    expect(run.refuse(observing('x'.repeat(501)))).toEqual([
+      'what ls showed is 501 characters; keep at most 500',
+    ]);
+    expect(run.send(observing('x'.repeat(500)))).toBe('assess');
+  });
+
   test('conclude: values no record can be filed under', () => {
     const run = new Run({ ...unattended, threshold: 0 });
     run.round({ Q1: [9, 1, 0] });
     const record = { title: 'T', topics: 'Two Words', summary: 'S' };
     expect(run.refuse(conclude({ record })).join()).toContain("the record's topics");
+    const unnamed = { title: '茶', topics: 'tea', summary: 'S' };
+    expect(run.refuse(conclude({ record: unnamed }))).toEqual([
+      "the record's title has no ASCII letter or digit",
+    ]);
   });
 
   test('not a reply at all: what is no reply’s fault is a fault', () => {

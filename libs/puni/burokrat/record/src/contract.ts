@@ -140,8 +140,19 @@ export type PublishOutcome =
       readonly notes: readonly string[];
     };
 
+/** What `record current` takes: the run that asks, and the kind it needs. */
+export interface CurrentRecordsInput {
+  readonly repository: RecordsRepository;
+  readonly run: string;
+  readonly kind: RecordKind;
+}
+
 /** What the services that file a run's record take and answer. Only workflows call them; none is a command. */
 export interface CandidateOperations {
+  readonly 'burokrat record current': {
+    readonly input: CurrentRecordsInput;
+    readonly output: readonly ListedRecord[];
+  };
   readonly 'burokrat record file': {
     readonly input: CandidateRequest;
     readonly output: Candidate;

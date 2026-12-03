@@ -165,6 +165,7 @@ export function createGraphWorkflowEngine({
   async function advance(
     graph: CompiledWorkflowGraph,
     store: RunStore,
+    state: string,
     env: Env,
     record: GraphRunRecord,
     revision: number,
@@ -187,6 +188,7 @@ export function createGraphWorkflowEngine({
       {
         graph,
         store,
+        state,
         env,
         record,
         revision,
@@ -235,7 +237,7 @@ export function createGraphWorkflowEngine({
         return leased(store, record.runId, async (lease) => {
           const graph = compiled(workflow, sdk, store);
           const input = { puniInputs: inputs };
-          return (await advance(graph, store, env, record, 1, input, lease, options)).answer;
+          return (await advance(graph, store, path, env, record, 1, input, lease, options)).answer;
         });
       });
     },
@@ -249,8 +251,9 @@ export function createGraphWorkflowEngine({
           const graph = compiled(workflow, sdk, store);
           const standing = await graph.getState(configOf(runId, env));
           const input = standing.createdAt === undefined ? { puniInputs: record.inputs } : null;
-          return (await advance(graph, store, env, record, read.revision, input, lease, options))
-            .answer;
+          return (
+            await advance(graph, store, path, env, record, read.revision, input, lease, options)
+          ).answer;
         });
       });
     },
@@ -283,6 +286,7 @@ export function createGraphWorkflowEngine({
           const stepped = await advance(
             graph,
             store,
+            path,
             env,
             record,
             revision,

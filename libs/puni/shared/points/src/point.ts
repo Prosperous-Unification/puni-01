@@ -39,6 +39,8 @@ export interface PointResolution {
   readonly effect: 'change' | 'none';
   /** Set when the change this replaces is in the draft and must be taken out of it. */
   readonly undo?: true | undefined;
+  /** What an `undo` takes out, each by what it does, kept once it is seen gone so that it can be looked for again. */
+  readonly removed?: readonly string[] | undefined;
   /** The changes the draft may hold for this point that this one replaces, each by what it does: they must be taken out. */
   readonly replaces?: readonly string[] | undefined;
   readonly reason: string;
@@ -76,26 +78,6 @@ export interface Point extends PointCandidate {
 export type Judged<Value> =
   | { readonly value: Value; readonly problem?: undefined }
   | { readonly problem: string; readonly value?: undefined };
-
-/**
- * The first path of this host that `value` holds: one under `root`, where a run works, or under the
- * home directory `root` is in. `undefined` when there is none.
- */
-export function hostPathIn(value: object, root: string): string | undefined {
-  const home = /^(?:\/home\/[^/]+|\/Users\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)/u.exec(root)?.[0];
-  const texts: string[] = [];
-  JSON.stringify(value, (key, held: unknown) => {
-    texts.push(key);
-    if (typeof held === 'string') texts.push(held);
-    return held;
-  });
-  return [root, home].find((path) => {
-    if (path === undefined || path.length < 2) return false;
-    const literal = path.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-    const whole = new RegExp(`(?<![\\w.-])${literal}(?![\\w.-])`, 'u');
-    return texts.some((text) => whole.test(text));
-  });
-}
 
 /** Whether `point` waits for its owner. */
 export function needsOwner(point: Point): boolean {
