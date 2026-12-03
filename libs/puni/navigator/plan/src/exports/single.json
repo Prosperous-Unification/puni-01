@@ -1,0 +1,120 @@
+{
+  "document": {
+    "format": "wbs-plan",
+    "version": 11,
+    "exportedAt": "2031-04-05T06:07:08.000Z"
+  },
+  "settings": {
+    "name": "A single item",
+    "restricted": false,
+    "startDate": null,
+    "solutionRef": null,
+    "optimizationEnabled": false,
+    "scheduleEngine": "fast",
+    "scheduleObjective": "pri",
+    "estimateMethod": "pessimistic",
+    "depReach": "anchor-slice",
+    "pertWeights": {
+      "optimistic": 0,
+      "realistic": 0.5,
+      "pessimistic": 2
+    },
+    "estimateRounding": "floor",
+    "timezone": "Europe/Paris",
+    "budgetFactor": 1
+  },
+  "capacity": [],
+  "priorityBands": [
+    {
+      "startsAt": 1,
+      "defaultValue": 10,
+      "label": "Critical"
+    },
+    {
+      "startsAt": 21,
+      "defaultValue": 30,
+      "label": "High"
+    },
+    {
+      "startsAt": 41,
+      "defaultValue": 50,
+      "label": "Medium"
+    },
+    {
+      "startsAt": 61,
+      "defaultValue": 70,
+      "label": "Low"
+    },
+    {
+      "startsAt": 81,
+      "defaultValue": 90,
+      "label": "Lowest"
+    }
+  ],
+  "calendarMarkers": [],
+  "typedDependencies": [],
+  "stepBlockages": [],
+  "resourceCapacities": [],
+  "demands": [],
+  "measureDefinitions": [],
+  "measureFacts": [],
+  "measureEstimates": [],
+  "budgets": [],
+  "directory": {
+    "teams": [],
+    "people": [],
+    "tags": [],
+    "services": [],
+    "externalSystems": [],
+    "resources": [],
+    "types": []
+  },
+  "steps": [
+    {
+      "id": "step-build",
+      "code": "build",
+      "name": "Build",
+      "position": 10,
+      "allowancePercent": 0,
+      "estimateUnit": "workdays"
+    }
+  ],
+  "workItems": [
+    {
+      "id": "item-010",
+      "parentId": null,
+      "position": 10,
+      "frozenNumber": "010",
+      "name": "It is 010",
+      "notes": "",
+      "priority": null,
+      "typeIds": [],
+      "estimates": {
+        "step-build": {
+          "optimistic": 0.5,
+          "realistic": 1,
+          "pessimistic": 1.5
+        }
+      },
+      "measures": {},
+      "dependsOn": [],
+      "startNoEarlierThan": null,
+      "startNoEarlierThanReason": null,
+      "deadline": null,
+      "factStart": null,
+      "factEnd": null,
+      "readiness": null,
+      "hold": null,
+      "serviceTeamId": null,
+      "serviceId": null,
+      "maxParallel": 1,
+      "teamIds": [],
+      "tagIds": [],
+      "serviceIds": [],
+      "externalRefs": [],
+      "actuals": {},
+      "progress": {},
+      "assignees": {}
+    }
+  ]
+}
