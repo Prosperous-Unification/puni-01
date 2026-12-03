@@ -1,0 +1,230 @@
+import { beforeAll, describe, expect, test } from 'bun:test';
+import { ok, throws } from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import {
+  closeAfterEach,
+  nodeHostModule,
+  removeScratchDirectoriesAfterAll,
+  runGit,
+  writeRepositoryFile,
+} from '@puni-monorepo/shared-testing';
+import { DiBag } from 'di-bag';
+import {
+  inspectSettings,
+  intentSettings,
+  planningModule,
+  planSettings,
+  SettingsRefused,
+  type SettingsRequest,
+  SettingsUnreadable,
+  type WithAcceptance,
+} from './index';
+
+const scratch = removeScratchDirectoriesAfterAll();
+const track = closeAfterEach();
+const open = () =>
+  DiBag.createBuilder().withInstalledModules([nodeHostModule, planningModule]).buildContainer();
+let root = '';
+let commit = '';
+
+const committed = {
+  'inspect/team.json': '{"maxRounds":4,"interview":{"top":3,"mode":"top"}}',
+  'inspect/typo.json': '{"interview":{"topp":3}}',
+  'inspect/gated.json': '{"stop":{"gate":{"below":0.3,"afterRound":2}}}',
+  'intent/waived.json': '{"acceptance":"waived"}',
+  'plan/waived.json': '{"acceptance":"waived","stress":{"enabled":false}}',
+  'plan/edited.json': '{}',
+  'plan/text.json': 'not json',
+  'plan/list.json': '[]',
+};
+const write = (name: string, text: string) => {
+  writeRepositoryFile(root, `puni-planning/${name}`, text);
+};
+
+beforeAll(async () => {
+  root = scratch.createDirectory('planning-');
+  for (const [name, text] of Object.entries(committed)) write(name, text);
+  runGit(root, ['init', '-q']);
+  runGit(root, ['add', 'puni-planning']);
+  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false'];
+  runGit(root, [...identity, 'commit', '-q', '-m', 'settings']);
+  const host = open();
+  const head = host.resolve('processRunner').run(['git', 'rev-parse', 'HEAD'], { cwd: root });
+  await host.close();
+  ok(head.kind === 'exited' && head.exitCode === 0);
+  commit = head.stdout.trim();
+  write('plan/uncommitted.json', '{"acceptance":"waived"}');
+  write('plan/edited.json', '{"acceptance":"waived"}');
+});
+
+type Asked<Values extends WithAcceptance> = Omit<SettingsRequest<Values>, 'root' | 'commit'> & {
+  readonly commit?: string;
+};
+
+function resolve<Values extends WithAcceptance>(asked: Asked<Values>) {
+  return track(open())
+    .resolve('planningSettings')
+    .resolve({ root, commit, ...asked });
+}
+
+function refuses<Values extends WithAcceptance>(asked: Asked<Values>, message: RegExp): void {
+  throws(
+    () => resolve(asked),
+    (thrown) => {
+      ok(thrown instanceof SettingsRefused);
+      expect(thrown.message).toMatch(message);
+      return true;
+    },
+  );
+}
+
+describe('precedence', () => {
+  test('the defaults stand alone, and pass their own rules', () => {
+    const resolved = [
+      resolve({ definition: inspectSettings }),
+      resolve({ definition: intentSettings }),
+      resolve({ definition: planSettings }),
+    ];
+    const defaults = [inspectSettings, intentSettings, planSettings].map((each) => each.defaults);
+    expect(resolved.map(({ values }): unknown => values)).toEqual(defaults);
+    for (const { source, commit: at, overrides, values } of resolved) {
+      expect([source, at, overrides, values.acceptance]).toEqual(['default', null, {}, 'owner']);
+    }
+  });
+
+  test('set beats the file, the file beats the defaults, and objects merge', () => {
+    const settings = 'puni-planning/inspect/team.json';
+    const overrides = { maxRounds: 3, interview: { mode: 'all' } };
+    const set = JSON.stringify(overrides);
+    const { defaults } = inspectSettings;
+    expect(resolve({ definition: inspectSettings, settings, set })).toEqual({
+      source: settings,
+      commit,
+      digest: createHash('sha256').update(committed['inspect/team.json']).digest('hex'),
+      overrides,
+      values: {
+        ...defaults,
+        maxRounds: 3,
+        interview: { ...defaults.interview, top: 3, mode: 'all' },
+      },
+    });
+  });
+
+  test('a single value replaces an object', () => {
+    const settings = 'puni-planning/inspect/gated.json';
+    const asked = { definition: inspectSettings, settings };
+    expect(resolve(asked).values.stop.gate).toEqual({ below: 0.3, afterRound: 2 });
+    expect(resolve({ ...asked, set: '{"stop":{"gate":null}}' }).values.stop.gate).toBeNull();
+  });
+
+  test('quick is short, asks nobody, stress-tests nothing and keeps acceptance', () => {
+    const settings = 'quick';
+    const inspect = resolve({ definition: inspectSettings, settings });
+    const intent = resolve({ definition: intentSettings, settings });
+    const plan = resolve({ definition: planSettings, settings });
+    expect([inspect.source, inspect.commit]).toEqual(['quick', null]);
+    expect([inspect, intent, plan].map(({ values }) => values.acceptance)).toEqual([
+      'owner',
+      'owner',
+      'owner',
+    ]);
+    const { minRounds, maxRounds, interview } = inspect.values;
+    expect([minRounds, maxRounds, interview.mode]).toEqual([1, 2, 'none']);
+    expect(plan.values.stress).toEqual({ ...planSettings.defaults.stress, enabled: false });
+    expect(plan.digest).not.toBe(resolve({ definition: planSettings }).digest);
+  });
+});
+
+describe('refused settings', () => {
+  test.each(['{"extra":1}', '{"stress":{"extra":1}}', '{"__proto__":{"extra":1}}'])(
+    'an unknown key in set: %s',
+    (set) => {
+      refuses({ definition: planSettings, set }, /(?:extra|__proto__).* must be removed/u);
+    },
+  );
+
+  test('an unknown key in the file', () => {
+    const settings = 'puni-planning/inspect/typo.json';
+    refuses({ definition: inspectSettings, settings }, /interview\.topp must be removed/u);
+  });
+
+  test.each([
+    ['{"questions":{"min":11}}', /questions\.min is 11, above questions\.max, which is 10/u],
+    ['{"options":{"min":6}}', /options\.min is 6, above options\.max, which is 5/u],
+    ['{"minRounds":6}', /minRounds is 6, above maxRounds, which is 5/u],
+    ['{"stop":{"gate":{"below":0.85,"afterRound":1}}}', /gate\.below is 0\.85, not below/u],
+  ])('fields of inspect that contradict: %s', (set, message) => {
+    refuses({ definition: inspectSettings, set }, message);
+  });
+
+  test('fields of plan that contradict', () => {
+    const set = '{"stress":{"minImpact":8}}';
+    refuses({ definition: planSettings, set }, /minImpact is 8, above stress\.ownerAt/u);
+  });
+
+  test.each(['{"stress":{"ownerAt":11}}', '{"stress":{"minImpact":0}}', '{"stress":null}'])(
+    'a value outside its type: %s',
+    (set) => {
+      refuses({ definition: planSettings, set }, /stress.* must be/u);
+    },
+  );
+
+  test.each(['{', '[]', 'null'])('a set that is no JSON object: %s', (set) => {
+    refuses({ definition: planSettings, set }, /the input set is not/u);
+  });
+
+  test.each(['text', 'list'])('a file that is no JSON object: %s', (name) => {
+    const settings = `puni-planning/plan/${name}.json`;
+    refuses({ definition: planSettings, settings }, /\.json is not/u);
+  });
+
+  test.each([
+    'puni-planning/intent/waived.json',
+    'puni-planning/flan/waived.json',
+    'puni-planning/plan/../intent/waived.json',
+    'slow',
+  ])('a name that is no settings file of the workflow: %s', (settings) => {
+    refuses({ definition: planSettings, settings }, /is not default, quick or/u);
+  });
+
+  test('a missing file', () => {
+    const settings = 'puni-planning/plan/missing.json';
+    refuses({ definition: planSettings, settings }, /has no file .*missing\.json/u);
+  });
+
+  test('a commit that is not pinned, and one git lacks', () => {
+    const asked = { definition: planSettings, settings: 'puni-planning/plan/waived.json' };
+    refuses({ ...asked, commit: 'HEAD' }, /HEAD is not the full hash/u);
+    throws(() => resolve({ ...asked, commit: 'a'.repeat(40) }), SettingsUnreadable);
+  });
+});
+
+describe('a waiver', () => {
+  const waived = { definition: planSettings, settings: 'puni-planning/plan/waived.json' };
+
+  test('counts from a committed file, and its stress with it', () => {
+    const { values } = resolve(waived);
+    expect([values.acceptance, values.stress.enabled]).toEqual(['waived', false]);
+  });
+
+  test('is refused from set, even over a file that waives', () => {
+    const set = '{"acceptance":"waived"}';
+    refuses({ definition: intentSettings, set }, /set cannot waive/u);
+    refuses({ ...waived, set }, /set cannot waive/u);
+  });
+
+  test('is refused from an uncommitted file, and an uncommitted edit does not count', () => {
+    const directory = 'puni-planning/plan';
+    const refused = { definition: planSettings, settings: `${directory}/uncommitted.json` };
+    refuses(refused, /has no file/u);
+    const edited = resolve({ definition: planSettings, settings: `${directory}/edited.json` });
+    expect(edited.values.acceptance).toBe('owner');
+  });
+
+  test('keeps set from changing stress, unless set takes the waiver back', () => {
+    refuses({ ...waived, set: '{"stress":{"enabled":true}}' }, /set cannot change stress/u);
+    const set = '{"acceptance":"owner","stress":{"enabled":true}}';
+    const { values } = resolve({ ...waived, set });
+    expect([values.acceptance, values.stress.enabled]).toEqual(['owner', true]);
+  });
+});

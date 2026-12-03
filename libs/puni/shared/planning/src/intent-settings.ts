@@ -1,0 +1,23 @@
+import { type as arktype } from 'arktype';
+import { acceptance, impact, type SettingsDefinition } from './settings-definition';
+
+const schema = arktype({
+  '+': 'reject',
+  acceptance,
+  /** The impact from which a question of the inspection must be traced. */
+  traceAt: impact,
+  /** How often publishing tries again when the remote has moved. */
+  publish: { '+': 'reject', retries: 'number.integer >= 0' },
+});
+
+/** What an intent can be told: who accepts it and what it must trace. */
+export type IntentSettings = typeof schema.infer;
+
+/** The settings of `intent`. */
+export const intentSettings: SettingsDefinition<IntentSettings> = {
+  workflow: 'intent',
+  schema,
+  defaults: { acceptance: 'owner', traceAt: 7, publish: { retries: 5 } },
+  quick: {},
+  judgeSettings: () => [],
+};

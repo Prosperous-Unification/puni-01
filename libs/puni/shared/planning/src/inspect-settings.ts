@@ -1,0 +1,93 @@
+import { type as arktype } from 'arktype';
+import {
+  acceptance,
+  count,
+  impact,
+  judgeOrder,
+  type SettingsDefinition,
+  share,
+} from './settings-definition';
+
+const schema = arktype({
+  '+': 'reject',
+  acceptance,
+  /** The inspection decides which current plans belong together. */
+  reconcile: 'boolean',
+  /** What the two ends of the impact scale mean, in words. */
+  impact: { '+': 'reject', lowest: 'string > 0', highest: 'string > 0' },
+  /** How many questions a round asks. */
+  questions: { '+': 'reject', min: count, max: count },
+  /** How many options a question has. */
+  options: { '+': 'reject', min: 'number.integer >= 2', max: count },
+  minRounds: count,
+  maxRounds: count,
+  /** The confidence in the direction at which the rounds end. */
+  threshold: share,
+  stop: {
+    '+': 'reject',
+    /** A question of at least this impact whose recommendation is less likely than `p` blocks. */
+    blocker: { '+': 'reject', impact, p: share },
+    /** A saturated round ends the rounds when its share of new impact is below this. */
+    saturation: share,
+    /** Ends the rounds when confidence is `below` after the round `afterRound`; `null` is off. */
+    gate: arktype({ '+': 'reject', below: share, afterRound: count }).or('null'),
+  },
+  /** Confidence that moves less than `delta` for this many rounds ends them. */
+  plateau: { '+': 'reject', delta: share, rounds: count },
+  interview: {
+    '+': 'reject',
+    mode: "'all' | 'top' | 'none'",
+    /** How many questions the mode `top` asks. */
+    top: count,
+    order: "'impact-then-confidence' | 'loss'",
+    /** How many questions that would have been skipped are asked all the same. */
+    audit: 'number.integer >= 0',
+    /** The share of invalidated impact above which the rounds start again. */
+    reopenAt: share,
+  },
+  /** How often publishing tries again when the remote has moved. */
+  publish: { '+': 'reject', retries: 'number.integer >= 0' },
+});
+
+/** What an inspection can be told: how it asks, when it stops and whom it interviews. */
+export type InspectSettings = typeof schema.infer;
+
+/** The settings of `inspect`. */
+export const inspectSettings: SettingsDefinition<InspectSettings> = {
+  workflow: 'inspect',
+  schema,
+  defaults: {
+    acceptance: 'owner',
+    reconcile: false,
+    impact: {
+      lowest: 'a wrong answer costs almost nothing',
+      highest: 'a wrong answer makes the work worthless',
+    },
+    questions: { min: 5, max: 10 },
+    options: { min: 2, max: 5 },
+    minRounds: 2,
+    maxRounds: 5,
+    threshold: 0.85,
+    stop: { blocker: { impact: 8, p: 0.5 }, saturation: 0.05, gate: null },
+    plateau: { delta: 0.02, rounds: 2 },
+    interview: {
+      mode: 'all',
+      top: 5,
+      order: 'impact-then-confidence',
+      audit: 1,
+      reopenAt: 0.2,
+    },
+    publish: { retries: 5 },
+  },
+  quick: { minRounds: 1, maxRounds: 2, interview: { mode: 'none' } },
+  judgeSettings: ({ questions, options, minRounds, maxRounds, threshold, stop: { gate } }) => [
+    ...judgeOrder(['questions.min', questions.min], ['questions.max', questions.max]),
+    ...judgeOrder(['options.min', options.min], ['options.max', options.max]),
+    ...judgeOrder(['minRounds', minRounds], ['maxRounds', maxRounds]),
+    ...(gate === null || gate.below < threshold
+      ? []
+      : [
+          `stop.gate.below is ${String(gate.below)}, not below threshold, which is ${String(threshold)}`,
+        ]),
+  ],
+};
