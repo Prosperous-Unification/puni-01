@@ -573,6 +573,16 @@ describe('plans from rules epoch 7', () => {
     );
   });
 
+  test.each(['plan', 'research', 'adr'] as const)(
+    'a commit of digits alone and a title with a colon are quoted in a record of kind %s',
+    (kind) => {
+      const { host, file } = open({}, { now });
+      const text = textAt(host, `/r/${file({ ...stamped, kind, commit: '2391908' })}`);
+      expect(text).toContain('\ncommit: "2391908"\n');
+      expect(text).toContain('\ntitle: "Run k3s: first steps!"\n');
+    },
+  );
+
   test('a plan made earlier is named and stamped by that time', () => {
     const { host, file } = open({}, { now });
     const path = file({ ...stamped, createdAt: new Date('2031-04-03T23:59:59Z') });

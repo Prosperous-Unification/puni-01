@@ -35,6 +35,8 @@ export interface RecordFields {
   readonly supersedes?: string | undefined;
   /** What a plan holds from `planStatusEpoch` in place of its date. */
   readonly plan?: PlanFields | undefined;
+  /** Whether values are written as YAML, as they are from `planStatusEpoch`. */
+  readonly isYaml?: boolean | undefined;
 }
 
 /** The status of a plan and who filed and last changed it, when; `prev-status` is `none` at first. */
@@ -74,6 +76,7 @@ export function readRecordFields(draft: RecordFields): RecordFields {
     supersedes:
       draft.supersedes === undefined ? undefined : listSuperseded(draft.supersedes).join(', '),
     plan: draft.plan,
+    isYaml: draft.isYaml,
   };
 }
 
@@ -86,8 +89,8 @@ export const fieldOrder = ['kind', 'title', 'date', 'commit', 'topics', 'summary
  */
 export function formatRecord(fields: RecordFields, body: string): string {
   const { plan } = fields;
-  // Only a plan of the status epoch is quoted: an older reader takes quotes as part of the text.
-  const write = (value: string) => (plan === undefined ? value : formatScalar(value));
+  // Before the status epoch nothing is quoted: an older reader takes quotes as part of the text.
+  const write = (value: string) => (fields.isYaml === true ? formatScalar(value) : value);
   const lines = [
     `${docTypeKey}: record`,
     ...fieldOrder.flatMap((key) =>

@@ -8,6 +8,7 @@ import {
   planDirectory,
   placeRecord,
   planningKindsEpoch,
+  planStatusEpoch,
   recordDirectories,
   recordKindsAt,
   recordPlaces,
@@ -307,7 +308,13 @@ export function createRecordsCatalog({
         plan === undefined || draft.supersedes === undefined
           ? draft.supersedes
           : listSuperseded(draft.supersedes).map(nameRecord).join(', ');
-      const fields = readRecordFields({ ...draft, date, supersedes, plan });
+      const fields = readRecordFields({
+        ...draft,
+        date,
+        supersedes,
+        plan,
+        isYaml: draft.rules >= planStatusEpoch,
+      });
       if (!isCalendarDate(date)) {
         const details = { key: 'date', problem: `is ${date}`, form: recordKeyForms.date };
         throw new RecordValueRefused({ details });
