@@ -1,0 +1,75 @@
+import { type } from 'arktype';
+
+const text = 'string > 0';
+
+const option = type({
+  '+': 'reject',
+  id: text,
+  text,
+  consequences: text,
+  effect: "'change' | 'none'",
+  reversible: 'boolean',
+});
+
+const candidate = type({
+  '+': 'reject',
+  kind: "'bug' | 'improvement' | 'decision' | 'question'",
+  title: text,
+  criteria: 'string[]',
+  evidence: 'string[]',
+  options: option.array(),
+});
+
+/** What a finder replies: the points it found. */
+export const findReply = type({ '+': 'reject', candidates: candidate.array() });
+
+/**
+ * What a merger replies: for each candidate that repeats another, by its place from 1, the known
+ * `point` it repeats or the `earlier` candidate's place. Two optional fields, for some agents can
+ * be held to no union.
+ */
+export const mergeReply = type({
+  '+': 'reject',
+  duplicates: type({
+    '+': 'reject',
+    candidate: 'number.integer',
+    'point?': 'string',
+    'earlier?': 'number.integer',
+  }).array(),
+});
+
+/** What a scorer replies: each point's impact and why, and whole-number weights for its options and any other answer. */
+export const scoreReply = type({
+  '+': 'reject',
+  scores: type({
+    '+': 'reject',
+    point: text,
+    impact: 'number.integer',
+    rationale: text,
+    weights: type({ '+': 'reject', option: text, weight: 'number.integer' }).array(),
+    other: 'number.integer',
+  }).array(),
+});
+
+/** What an applier says of each decided change: where it was made, or why it cannot be. */
+export const applyClaims = {
+  applied: type({ '+': 'reject', point: text, at: text }).array(),
+  cannot: type({ '+': 'reject', point: text, why: text }).array(),
+} as const;
+
+/** What a verifier replies: whether each decided change is there, and any new problem the changes made. */
+export const verifyReply = type({
+  '+': 'reject',
+  checks: type({ '+': 'reject', point: text, holds: 'boolean', evidence: text }).array(),
+  noticed: candidate.array(),
+});
+
+/** One decision of the owner about a point. */
+export const ownerDecision = type({
+  '+': 'reject',
+  point: text,
+  outcome: "'chosen' | 'other' | 'dismissed' | 'deferred'",
+  'option?': 'string',
+  'text?': 'string',
+  reason: text,
+});
