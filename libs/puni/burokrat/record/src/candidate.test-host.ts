@@ -112,6 +112,8 @@ export function intent(
     run: run(id),
     derivedFrom,
     replaces,
+    goal: 'Do it.',
+    direction: 'This way.',
     settings: {},
     rounds: [],
     reviews: [],
