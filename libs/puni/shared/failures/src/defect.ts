@@ -19,6 +19,8 @@ export interface Finding {
   readonly rule: string;
   /** Relative to the repository root. */
   readonly path: string;
+  /** Every path it is about, `path` among them, when there are several. */
+  readonly about?: readonly string[] | undefined;
   readonly message: string;
   /** What to do, in the imperative, naming the command when one exists. */
   readonly remedy: string;

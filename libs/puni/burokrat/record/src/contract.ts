@@ -3,8 +3,17 @@ import type {
   RepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import type { Commands } from '@puni-monorepo/shared-command';
-import type { RecordKind, RecordRef, RecordsCatalog } from '@puni-monorepo/shared-records';
-import type { Services } from '@puni-monorepo/shared-service';
+import type { Finding } from '@puni-monorepo/shared-failures';
+import type {
+  InspectionDocument,
+  IntentDocument,
+  PlanDocument,
+  RecordKind,
+  RecordRef,
+  RecordsCatalog,
+  RecordsCheck,
+} from '@puni-monorepo/shared-records';
+import type { Service, Services } from '@puni-monorepo/shared-service';
 
 /** A parsed `record list` request; `json` is how the command line prints. */
 export interface RecordListRequest {
@@ -33,11 +42,12 @@ export interface ListedRecord {
   readonly ref: RecordRef;
 }
 
-/** What the record module needs from its host. */
+/** What the record module needs from its host, beside `git`. */
 export interface RecordRequirements {
   readonly checkoutRegistry: RepositoryRegistryResource;
   readonly checkoutFiles: CheckoutFilesResource;
   readonly recordsCatalog: RecordsCatalog;
+  readonly recordsCheck: RecordsCheck;
 }
 
 /** The leaves of the record group, by command path. */
@@ -52,7 +62,121 @@ export interface RecordLeaves {
 /** The commands of the record group, as the command line runs them. */
 export type RecordCommands = Commands<RecordLeaves>;
 
-/** What the record module exports: the services of its leaves, by command path. */
+/** The records repository a run works for, as it was when the run started. */
+export interface RecordsRepository {
+  /** The absolute directory of the shared checkout. */
+  readonly root: string;
+  /** The name of the configured remote that is pushed to. */
+  readonly remote: string;
+  /** That remote's default branch. */
+  readonly branch: string;
+}
+
+/** The data of a record a planning run files. */
+export type PlanningDocument = InspectionDocument | IntentDocument | PlanDocument;
+
+/**
+ * What a run files, frozen before its candidate is made. The document gives the record's kind, the
+ * run it is of, the records it needs, and the plans an intent claims.
+ */
+export interface CandidateRequest {
+  readonly repository: RecordsRepository;
+  /** `YYYY-MM-DD`. */
+  readonly date: string;
+  readonly title: string;
+  /** Comma-separated topics. */
+  readonly topics: string;
+  readonly summary: string;
+  /** The system-state commit the record was written against. */
+  readonly commit: string;
+  /** The Markdown body before the data block. */
+  readonly body: string;
+  readonly document: PlanningDocument;
+  /** The records it supersedes; for an inspection or a plan, those its document says. */
+  readonly predecessors: readonly RecordRef[];
+}
+
+/** A commit that files one record, to be checked and pushed. Plain JSON, so a run can keep it. */
+export interface Candidate {
+  /** `conflict` when the record was filed as one, superseding nothing. */
+  readonly outcome: 'filed' | 'conflict';
+  /** What made filing it a conflict; empty when nothing did. */
+  readonly conflicts: readonly string[];
+  readonly repository: RecordsRepository;
+  /** The id of the run that filed it. */
+  readonly run: string;
+  /** The remote's tip it was made on; the commit itself when the remote already had the record. */
+  readonly base: string;
+  readonly commit: string;
+  readonly record: RecordRef;
+  /** The paths of the records it supersedes. */
+  readonly predecessors: readonly string[];
+}
+
+/** The records check of a candidate: the findings that block it, and the others. */
+export interface CandidateVerdict {
+  readonly blocks: readonly Finding[];
+  readonly others: readonly Finding[];
+}
+
+/**
+ * A candidate the remote holds, or `moved`: the remote has other commits, so it must be filed again.
+ * `checkout` says whether the shared checkout was fast-forwarded, and `notes` what is left to do.
+ */
+export type PublishOutcome =
+  | { readonly kind: 'moved' }
+  | {
+      readonly kind: 'published';
+      readonly commit: string;
+      readonly branch: string;
+      readonly checkout: 'forwarded' | 'kept';
+      readonly notes: readonly string[];
+    };
+
+/** What the services that file a run's record take and answer. Only workflows call them; none is a command. */
+export interface CandidateOperations {
+  readonly 'burokrat record file': {
+    readonly input: CandidateRequest;
+    readonly output: Candidate;
+  };
+  readonly 'burokrat record check': {
+    readonly input: Candidate;
+    readonly output: CandidateVerdict;
+  };
+  readonly 'burokrat record publish': {
+    readonly input: Candidate;
+    readonly output: PublishOutcome;
+  };
+}
+
+/** The services that file a run's record, by path. */
+export type CandidateServices = {
+  readonly [Path in keyof CandidateOperations]: Service<
+    CandidateOperations[Path]['input'],
+    CandidateOperations[Path]['output']
+  >;
+};
+
+/** Git's work on candidates. Every method throws `CandidateGitFailed` when git fails. */
+export interface CandidateGit {
+  /** The tip the remote's default branch has now; another default branch than the run's fails. */
+  fetchTip(repository: RecordsRepository): string;
+  /** A fresh private worktree of `run` at `commit`, in place of any it had: its absolute path. */
+  open(repository: RecordsRepository, run: string, commit: string): string;
+  /** Commits `paths` in the private worktree `worktree`, running the repository's hooks. */
+  commit(worktree: string, paths: readonly string[], message: string): string;
+  /** Whether the remote's branch holds `commit`. */
+  holds(repository: RecordsRepository, commit: string): boolean;
+  /** Pushes exactly `commit`, never by force. */
+  push(repository: RecordsRepository, commit: string): 'pushed' | 'moved';
+  /** Removes the private worktree of `run`, if it has one. */
+  close(repository: RecordsRepository, run: string): void;
+  /** Fast-forwards the shared checkout to `commit`; one with changes fails. */
+  forward(repository: RecordsRepository, commit: string): void;
+}
+
+/** What the record module exports: the services of its leaves and of candidates, by path. */
 export interface RecordExports {
   readonly burokratRecordServices: Services<RecordLeaves>;
+  readonly burokratCandidateServices: CandidateServices;
 }

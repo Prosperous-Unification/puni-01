@@ -18,7 +18,7 @@ export function recordServicesOver(schemas: RecordDataSchemas) {
     checkoutRegistry,
     checkoutFiles,
     recordsCatalog,
-  }: RecordRequirements): Services<RecordLeaves> => ({
+  }: Omit<RecordRequirements, 'recordsCheck'>): Services<RecordLeaves> => ({
     'burokrat record list': serviceOf('burokrat record list', (root, { kind, current = false }) => {
       if (!recordKinds.includes(kind)) {
         return refuseCall(`kind ${JSON.stringify(kind)} is not one of ${recordKinds.join(', ')}`);

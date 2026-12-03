@@ -2,27 +2,7 @@ import { resolve } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
 import { defectCall, refuseCall, serviceOf } from '@puni-monorepo/shared-service';
 import type { RecordFiling, RecordsCatalog, RecordsRequirements } from './contract';
-import {
-  BodyFileMissing,
-  RecordBodyRefused,
-  RecordExists,
-  RecordTitleUnsluggable,
-  RecordValueRefused,
-  refusesRecordValues,
-  SupersededRecordRefused,
-} from './failures';
-
-/** Whether `caught` is a refusal of what the command line asked to file. */
-function isRefusal(caught: unknown): caught is Error {
-  return (
-    caught instanceof RecordValueRefused ||
-    caught instanceof RecordBodyRefused ||
-    caught instanceof RecordTitleUnsluggable ||
-    caught instanceof RecordExists ||
-    caught instanceof BodyFileMissing ||
-    caught instanceof SupersededRecordRefused
-  );
-}
+import { refusesRecord, refusesRecordValues } from './failures';
 
 /**
  * The {@link RecordFiling}, the one filing path of every `<group> add` command. From the
@@ -61,7 +41,7 @@ export function createRecordFiling({
         });
         return { kind: 'filed', path };
       } catch (caught) {
-        if (isRefusal(caught)) {
+        if (refusesRecord(caught)) {
           const repair = refusesRecordValues(caught) ? { repair: 'record-values' as const } : {};
           return { kind: 'refused', reason: caught.message, ...repair };
         }

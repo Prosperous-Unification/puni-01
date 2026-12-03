@@ -335,6 +335,63 @@ describe('pushing a commit', () => {
   });
 });
 
+describe('a fast-forward', () => {
+  /** A commit the other clone made of `path`, fetched into the first. */
+  function fetchedCommit(path: string) {
+    const made = repositories();
+    const commit = commitFile(made.other, path);
+    plain(made.other, 'push', '-q', 'origin', 'HEAD:trunk');
+    plain(made.work, 'fetch', '-q');
+    return { ...made, commit };
+  }
+
+  test('moves the branch and its files, again without a change', () => {
+    const { work, commit } = fetchedCommit('b.txt');
+    for (let time = 0; time < 2; time += 1) {
+      expect(git.fastForward(work, 'trunk', commit)).toEqual({ changed: true });
+      expect(plain(work, 'rev-parse', 'trunk')).toBe(commit);
+      expect(readFileSync(join(work, 'b.txt'), 'utf8')).toBe('b.txt\n');
+    }
+  });
+
+  test('that is none, or is of a branch not checked out, moves nothing', () => {
+    const { work, commit, first } = fetchedCommit('b.txt');
+    plain(work, 'checkout', '-q', '-b', 'mine');
+    expect(git.fastForward(work, 'trunk', commit)).toEqual({
+      failure: 'the branch trunk is not checked out there',
+    });
+    plain(work, 'checkout', '-q', '--detach');
+    expect('failure' in git.fastForward(work, 'trunk', commit)).toBe(true);
+    expect(plain(work, 'rev-parse', 'HEAD', 'trunk', 'mine')).toBe(
+      [first, first, first].join('\n'),
+    );
+    plain(work, 'checkout', '-q', 'trunk');
+    const own = commitFile(work, 'own.txt');
+    expect('failure' in git.fastForward(work, 'trunk', commit)).toBe(true);
+    expect(plain(work, 'rev-parse', 'HEAD')).toBe(own);
+  });
+
+  test.each([
+    ['a changed', 'a.txt'],
+    ['an untracked', 'b.txt'],
+    ['an ignored', 'ignored.txt'],
+  ])('that would overwrite %s file moves nothing', (_what, path) => {
+    const made = repositories();
+    writeFileSync(join(made.other, path), 'theirs');
+    plain(made.other, 'add', '-f', path);
+    plain(made.other, 'commit', '-q', '-m', 'theirs');
+    const commit = plain(made.other, 'rev-parse', 'HEAD');
+    plain(made.other, 'push', '-q', 'origin', 'HEAD:trunk');
+    plain(made.work, 'fetch', '-q');
+    plain(made.work, 'config', 'merge.autoStash', 'true');
+    appendFileSync(join(made.work, '.git', 'info', 'exclude'), 'ignored.txt\n');
+    writeFileSync(join(made.work, path), 'mine');
+    expect('failure' in git.fastForward(made.work, 'trunk', commit)).toBe(true);
+    expect(plain(made.work, 'rev-parse', 'HEAD')).toBe(made.first);
+    expect(readFileSync(join(made.work, path), 'utf8')).toBe('mine');
+  });
+});
+
 describe('in a hook of another repository', () => {
   const inherited = (variables: Readonly<Record<string, string>>) =>
     createBunGit({

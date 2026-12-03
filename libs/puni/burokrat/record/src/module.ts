@@ -1,14 +1,21 @@
 import { recordDataSchemas } from '@puni-monorepo/shared-records';
 import { DiBag } from 'di-bag';
+import { createCandidateGit } from './candidate-git.resource';
+import { createCandidateServices } from './candidate-services.feature';
 import { recordServicesOver } from './record-services.feature';
 
 /**
- * The services of `puni burokrat record`; the checkout module supplies `checkoutRegistry` and
- * `checkoutFiles`, and the records module `recordsCatalog`.
+ * The services of `puni burokrat record`, and those that file a run's record; the host supplies
+ * `git`, the checkout module `checkoutRegistry` and `checkoutFiles`, the records module
+ * `recordsCatalog`, and the check module `recordsCheck`.
  */
 export const burokratRecordModule = DiBag.createBuilder()
-  .withServices({ burokratRecordServices: recordServicesOver(recordDataSchemas) })
+  .withServices({
+    burokratRecordServices: recordServicesOver(recordDataSchemas),
+    candidateGit: createCandidateGit,
+  })
+  .withServices({ burokratCandidateServices: createCandidateServices })
   .buildModule({
-    exportedServiceKeys: ['burokratRecordServices'],
+    exportedServiceKeys: ['burokratRecordServices', 'burokratCandidateServices'],
     moduleLabel: 'puni-burokrat-record',
   });

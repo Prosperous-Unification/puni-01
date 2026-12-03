@@ -34,12 +34,7 @@ import {
 import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import {
-  type Env,
-  envOutsideCall,
-  type Services,
-  serviceModule,
-} from '@puni-monorepo/shared-service';
+import { type Env, envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';
 import {
   assessment,
   findings,
@@ -57,7 +52,6 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { workflowRunModule } from '@puni-monorepo/workflow-run';
 import { DiBag } from 'di-bag';
-import type { PuniLeaves } from './main';
 import type { InspectionExports } from '@puni-monorepo/navigator-inspection';
 import type { PlanExports } from '@puni-monorepo/navigator-plan';
 import type { ResearchExports } from '@puni-monorepo/navigator-research';
@@ -75,7 +69,7 @@ import type { SkillsExports } from '@puni-monorepo/burokrat-skills';
 import type { WorkflowRunExports } from '@puni-monorepo/workflow-run';
 
 import { puniProgram } from './root-parser';
-import { createPuniSdk, type PuniSdk } from './sdk';
+import { createPuniSdk, type PuniSdk, type PuniServices } from './sdk';
 
 /**
  * The agent names the ACP client is registered under, one entry each under `acp`: the client is
@@ -187,11 +181,12 @@ export const puniGraph = DiBag.createBuilder()
       burokratRepoServices,
       burokratAdrServices,
       burokratRecordServices,
+      burokratCandidateServices,
       burokratAssessServices,
       burokratReviewServices,
       burokratSkillsServices,
       workflowRunServices,
-    }: PuniServiceTables): Services<PuniLeaves> => ({
+    }: PuniServiceTables): PuniServices => ({
       ...navigatorInspectionServices,
       ...navigatorPlanServices,
       ...navigatorResearchServices,
@@ -203,6 +198,7 @@ export const puniGraph = DiBag.createBuilder()
       ...burokratRepoServices,
       ...burokratAdrServices,
       ...burokratRecordServices,
+      ...burokratCandidateServices,
       ...burokratAssessServices,
       ...burokratReviewServices,
       ...burokratSkillsServices,

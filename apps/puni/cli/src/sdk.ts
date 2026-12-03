@@ -1,20 +1,39 @@
-import { callService, type ServiceCall, type ServiceResult } from '@puni-monorepo/shared-service';
-import type { LeafPath, PuniHost, PuniLeaves } from './main';
+import {
+  callService,
+  type Service,
+  type ServiceCall,
+  type ServiceHost,
+  type ServiceResult,
+} from '@puni-monorepo/shared-service';
+import type { CandidateOperations } from '@puni-monorepo/burokrat-record';
+import type { PuniLeaves } from './main';
+
+/** What each service of `puni` takes and answers, by path: the leaves, and those only workflows call. */
+type PuniOperations = PuniLeaves & CandidateOperations;
+
+/** Every service of `puni`, by path. */
+export type PuniServices = {
+  readonly [Path in keyof PuniOperations]: Service<
+    PuniOperations[Path]['input'],
+    PuniOperations[Path]['output']
+  >;
+};
 
 /** One SDK call: the service's bag in, its output and the call's meta out. */
 export type SdkCall<Input, Output> = (call: ServiceCall<Input>) => Promise<ServiceResult<Output>>;
 
 /**
  * The `puni.*` SDK over `host`: one function per leaf command at the command's path, so
- * `puni burokrat repo init` is `burokrat.repo.init`. Each call opens a call container holding its
- * env, runs the leaf's service, closes the container, and answers `{ output, meta }`; output is
+ * `puni burokrat repo init` is `burokrat.repo.init`,
+ * and one for each service only workflows call. Each call opens a call container holding its env,
+ * runs the service, closes the container, and answers `{ output, meta }`; output is
  * data, never printed text, and a service's failure is thrown as its named exception.
  */
-export function createPuniSdk(host: PuniHost) {
+export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniServices }>) {
   const bind =
-    <Path extends LeafPath>(
+    <Path extends keyof PuniOperations>(
       path: Path,
-    ): SdkCall<PuniLeaves[Path]['input'], PuniLeaves[Path]['output']> =>
+    ): SdkCall<PuniOperations[Path]['input'], PuniOperations[Path]['output']> =>
     (call) =>
       callService(host, (container) => container.resolve('puniServices')[path], call);
   return {
@@ -47,7 +66,12 @@ export function createPuniSdk(host: PuniHost) {
         upgrade: bind('burokrat repo upgrade'),
       },
       adr: { add: bind('burokrat adr add') },
-      record: { list: bind('burokrat record list') },
+      record: {
+        list: bind('burokrat record list'),
+        file: bind('burokrat record file'),
+        check: bind('burokrat record check'),
+        publish: bind('burokrat record publish'),
+      },
       assess: {
         templates: bind('burokrat assess templates'),
         outcomes: bind('burokrat assess outcomes'),

@@ -4,13 +4,14 @@ import { DiBag } from 'di-bag';
 import { closeAfterEach, memoryHost } from '@puni-monorepo/shared-testing';
 import { type Env, EnvOutsideCall } from '@puni-monorepo/shared-service';
 import { createPuniContainer } from './composition';
-import { type LeafPath, type PuniHost, puniCommands, runPuni } from './main';
+import { type PuniHost, puniCommands, runPuni } from './main';
 
 const exportedKeys = [
   'agentAdapters',
   'ambientEnvironment',
   'burokratAdrServices',
   'burokratAssessServices',
+  'burokratCandidateServices',
   'burokratCheckServices',
   'burokratRecordServices',
   'burokratRepoServices',
@@ -42,6 +43,7 @@ const exportedKeys = [
   'puniServices',
   'recordFiling',
   'recordsCatalog',
+  'recordsCheck',
   'reviewTemplates',
   'roundSlots',
   'runSandboxes',
@@ -83,7 +85,7 @@ async function runIn(host: PuniHost, cwd: string, args: readonly string[]) {
 }
 
 describe('the services of the leaves', () => {
-  test('every leaf has one, named by its command path', async () => {
+  test('every leaf has one, named by its command path, and so do candidates', async () => {
     const container = track(createPuniContainer());
     const call = container.createChildContainer(['serviceEnv'], {
       serviceEnv: (): Env => ({
@@ -95,11 +97,11 @@ describe('the services of the leaves', () => {
     });
     try {
       const services = call.resolve('puniServices');
-      const named = Object.keys(puniCommands).map((path) => [
-        path,
-        services[path as LeafPath].name,
-      ]);
-      expect(Object.keys(services).sort()).toEqual(Object.keys(puniCommands).sort());
+      const named = Object.entries(services).map(([path, { name }]) => [path, name]);
+      const uncommanded = ['file', 'check', 'publish'].map((name) => `burokrat record ${name}`);
+      expect(Object.keys(services).sort()).toEqual(
+        [...Object.keys(puniCommands), ...uncommanded].sort(),
+      );
       for (const [path, name] of named) expect(name).toBe(path);
     } finally {
       await call.close();

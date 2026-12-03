@@ -1,0 +1,248 @@
+import { explainDefect, parseFrontMatter, RulesPinAhead } from '@puni-monorepo/shared-checkout';
+import type { Finding } from '@puni-monorepo/shared-failures';
+import {
+  listSuperseded,
+  readRecordData,
+  recordDataSchemas,
+  type RecordRef,
+  referToRecord,
+  refusesRecord,
+  refusesRecordValues,
+  slugifyTitle,
+} from '@puni-monorepo/shared-records';
+import { defectCall, refuseCall, serviceOf } from '@puni-monorepo/shared-service';
+import {
+  findOwn,
+  kindOf,
+  linksOf,
+  type PlanningKind,
+  renderBody,
+  renderConflict,
+} from './candidate-document';
+import { listConflicts } from './candidate-conflicts';
+import type {
+  Candidate,
+  CandidateGit,
+  CandidateRequest,
+  CandidateServices,
+  PublishOutcome,
+  RecordRequirements,
+  RecordsRepository,
+} from './contract';
+import { isDeadOutcome } from './listed-record';
+import { CandidateGitFailed } from './failures';
+import { readSupersessions } from './supersessions';
+
+/** What the candidate services need: the module's requirements, and git's work. */
+type CandidateRequirements = RecordRequirements & { readonly candidateGit: CandidateGit };
+
+/** A run id that can name a directory. */
+const runIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+/** What `work` answers; a failure it names is thrown as the call's. */
+function inCall<Answer>(work: () => Answer): Answer {
+  try {
+    return work();
+  } catch (caught) {
+    if (caught instanceof CandidateGitFailed) return defectCall(caught.message, caught);
+    if (caught instanceof RulesPinAhead) return refuseCall(caught.message, caught);
+    if (refusesRecord(caught)) {
+      const repair = refusesRecordValues(caught) ? 'record-values' : undefined;
+      return refuseCall(caught.message, caught, repair);
+    }
+    const reason = explainDefect(caught);
+    if (reason === undefined) throw caught;
+    return defectCall(reason, caught);
+  }
+}
+
+/** What each of `refs` says, in one order. */
+function sorted(refs: readonly RecordRef[]): string {
+  return JSON.stringify(refs.map(({ path, digest }) => [path, digest]).toSorted());
+}
+
+/** The kind of record `request` files; a request that is not whole is refused. */
+function judgeRequest({ document, body, predecessors }: CandidateRequest): PlanningKind {
+  const kind = kindOf(document);
+  if (kind === undefined) return refuseCall(`${document.schema} is the data of no planning record`);
+  const held = readRecordData(kind, renderBody(body, document), recordDataSchemas);
+  if (held.kind === 'none') return refuseCall('the body hides the data block that follows it');
+  if (held.kind === 'invalid') return refuseCall(`the ${kind} ${held.problems.join('; ')}`);
+  if (!runIdPattern.test(document.run.id)) {
+    return refuseCall(`the run id ${JSON.stringify(document.run.id)} cannot name a directory`);
+  }
+  const { supersedes } = linksOf(document);
+  if (supersedes !== undefined && sorted(supersedes) !== sorted(predecessors)) {
+    return refuseCall(`the predecessors are not the records the ${kind} says it supersedes`);
+  }
+  return kind;
+}
+
+/** Whether `finding` is about the whole repository, or about one of `paths` or a directory of it. */
+function concerns({ path, about = [path] }: Finding, paths: readonly string[]): boolean {
+  return about.some(
+    (named) => named === '.' || paths.some((own) => own === named || own.startsWith(`${named}/`)),
+  );
+}
+
+/**
+ * The {@link CandidateServices}, each safe to repeat. They work for the records repository of the
+ * pair found from the call's workspace root, and refuse a run that started with another one.
+ *
+ * `file` makes a commit on the remote's tip, in a private worktree made anew each time. A run's
+ * record that the remote already has is answered as it is there. A record that can no longer come
+ * into force is filed as a conflict, which supersedes nothing.
+ *
+ * `check` judges the tree of that commit, in a private worktree made anew.
+ *
+ * `publish` asks whether the remote holds the commit, and pushes it if not. Once it is there, the
+ * private worktree goes and the shared checkout is fast-forwarded if that touches nobody's work;
+ * failing to do either is a note, since the record is published.
+ *
+ * A request that cannot be filed is thrown as `CallRefused`; git, a remote or a hook that fails, and
+ * a repository that cannot be read, as `CallDefective` naming why.
+ */
+export function createCandidateServices({
+  checkoutRegistry,
+  checkoutFiles,
+  recordsCatalog,
+  recordsCheck,
+  candidateGit,
+}: CandidateRequirements): CandidateServices {
+  /** The rules epoch of the pair found from `root`, whose records must be `repository`. */
+  const locate = (root: string, repository: RecordsRepository): number => {
+    const found = checkoutRegistry.locate(root);
+    const records = checkoutRegistry.resolve(found, 'system-records');
+    if (records.root !== repository.root) {
+      const places = `${records.root}, not ${repository.root}`;
+      return refuseCall(`the records repository here is ${places}, which the run started with`);
+    }
+    return found.registry.rules;
+  };
+  const open = (repository: RecordsRepository, run: string, commit: string) =>
+    checkoutFiles.open(candidateGit.open(repository, run, commit), 'system-records');
+
+  const file = (root: string, request: CandidateRequest): Candidate => {
+    const { repository, document, predecessors, body, title, topics, summary, date } = request;
+    const rules = locate(root, repository);
+    const kind = judgeRequest(request);
+    const run = document.run.id;
+    const base = candidateGit.fetchTip(repository);
+    const files = open(repository, run, base);
+    const records = recordsCatalog
+      .list(files)
+      .map((record) => ({ file: record, text: files.readText(record.path) }));
+
+    const own = findOwn(records, kind, document);
+    if (own !== undefined) {
+      const { file: held, text } = own.record;
+      if (!own.same) return refuseCall(`the run ${run} already filed ${held.path} with other data`);
+      const frontMatter = parseFrontMatter(text);
+      const fields = 'fields' in frontMatter ? frontMatter.fields : [];
+      const isConflict = own.held['outcome'] === 'conflict';
+      return {
+        outcome: isConflict ? 'conflict' : 'filed',
+        conflicts: isConflict ? [String(own.held['reason'])] : [],
+        repository,
+        run,
+        base,
+        commit: base,
+        record: referToRecord(held.path, text),
+        predecessors: fields.flatMap(({ key, value }) =>
+          key === 'supersedes' ? listSuperseded(value) : [],
+        ),
+      };
+    }
+
+    const isDead = isDeadOutcome(document.outcome);
+    const { superseded } = readSupersessions(
+      records.map((record) => ({ ...record.file, text: record.text, isListed: false })),
+    );
+    const wanted = isDead ? [] : predecessors;
+    const judged = listConflicts({ records, superseded }, linksOf(document), wanted);
+    const { conflicts } = judged;
+    if (conflicts.length === 0 && judged.unreadable.length > 0) {
+      return defectCall(`what is claimed cannot be read: ${judged.unreadable.join('; ')}`);
+    }
+    const isConflict = conflicts.length > 0;
+    const replaced = isConflict ? [] : wanted.map(({ path }) => path);
+    const path = recordsCatalog.file(files, {
+      kind,
+      title,
+      date,
+      suffix: slugifyTitle(run.slice(0, 8)),
+      topics,
+      summary,
+      commit: request.commit,
+      rules,
+      body: isConflict ? renderConflict(request, conflicts) : renderBody(body, document),
+      supersedes: replaced.length === 0 ? undefined : replaced.join(', '),
+    });
+    const commit = candidateGit.commit(files.root, [path, ...replaced], `file ${path}`);
+    return {
+      outcome: isConflict || document.outcome === 'conflict' ? 'conflict' : 'filed',
+      conflicts,
+      repository,
+      run,
+      base,
+      commit,
+      record: referToRecord(path, files.readText(path)),
+      predecessors: replaced,
+    };
+  };
+
+  const publish = (root: string, candidate: Candidate): PublishOutcome => {
+    const { repository, commit, base, run } = candidate;
+    locate(root, repository);
+    let tip = candidateGit.fetchTip(repository);
+    if (!candidateGit.holds(repository, commit)) {
+      // A remote set back behind the base would take the push, and with it what was taken out.
+      if (tip !== base || candidateGit.push(repository, commit) === 'moved') {
+        return { kind: 'moved' };
+      }
+      tip = commit;
+    }
+    const notes: string[] = [];
+    const attempt = (work: () => void, todo: string): boolean => {
+      try {
+        work();
+        return true;
+      } catch (caught) {
+        if (!(caught instanceof CandidateGitFailed)) throw caught;
+        notes.push(`${caught.message}; ${todo}`);
+        return false;
+      }
+    };
+    attempt(() => {
+      candidateGit.close(repository, run);
+    }, 'remove it yourself');
+    const isForwarded = attempt(() => {
+      candidateGit.forward(repository, tip);
+    }, 'pull it yourself');
+    const { branch } = repository;
+    const checkout = isForwarded ? 'forwarded' : 'kept';
+    return { kind: 'published', commit, branch, checkout, notes };
+  };
+
+  return {
+    'burokrat record file': serviceOf('burokrat record file', (root, request: CandidateRequest) =>
+      inCall(() => file(root, request)),
+    ),
+    'burokrat record check': serviceOf('burokrat record check', (root, candidate: Candidate) =>
+      inCall(() => {
+        const { repository, run, commit, record, predecessors } = candidate;
+        locate(root, repository);
+        const files = open(repository, run, commit);
+        const findings = recordsCheck.judge(root, files.root);
+        const own = [record.path, ...predecessors];
+        return {
+          blocks: findings.filter((finding) => concerns(finding, own)),
+          others: findings.filter((finding) => !concerns(finding, own)),
+        };
+      }),
+    ),
+    'burokrat record publish': serviceOf('burokrat record publish', (root, candidate: Candidate) =>
+      inCall(() => publish(root, candidate)),
+    ),
+  };
+}
