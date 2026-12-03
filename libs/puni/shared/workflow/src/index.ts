@@ -107,6 +107,7 @@ export {
   type TaskTurn,
 } from './graph-tasks';
 export {
+  canonicalJson,
   type CompiledWorkflowGraph,
   describeGraphWorkflow,
   type GraphWorkflow,
@@ -117,3 +118,4 @@ export {
 } from './graph-description';
 export { Annotation, Command, END, Send, START, StateGraph } from './authoring';
 export * as workflowAuthoring from './authoring';
+export { sha256 } from './sha256';
