@@ -10,7 +10,7 @@ import {
 import type { RepoInitRequest, RepositoryPairSetup, RepoRequirements } from './contract';
 import { RemoteNameRefused, SourceRulesMissing, SourceRulesStale } from './failures';
 import { readSourceCheckout } from './source-checkout';
-import { fillTemplate, newGitignore, templates } from './templates';
+import { fillTemplate, newGitignore, newRecordsGitignore, templates } from './templates';
 
 /** A GitHub repository name as `repo init` takes it: GitHub's characters, not starting with `.`. */
 const namePattern = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/u;
@@ -93,7 +93,7 @@ export function createRepositoryPairSetup({
       }),
     );
     records.link('CLAUDE.md', 'AGENTS.md');
-    records.write('.gitignore', newGitignore);
+    records.write('.gitignore', newRecordsGitignore);
     return {
       kind: 'created',
       state: { root: cwd, url: remotes.state, hasGit },

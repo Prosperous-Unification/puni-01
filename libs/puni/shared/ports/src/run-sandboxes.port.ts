@@ -39,15 +39,20 @@ export interface OpenedPullRequest {
 /**
  * The sandboxes runs work in on this host. Opening one twice answers the same sandbox, whatever
  * checkout asks; `opened` is the sandbox as it was opened before, which it stays. A
- * workspace that is not a git repository cannot have a worktree, which is refused naming it.
+ * workspace that is not a git repository cannot have a worktree, which is refused naming it. A
+ * worktree that is opened first starts at `startCommit`, which must be there, or without one at the
+ * commit the workspace is at.
  */
 export interface RunSandboxes {
   open(request: {
     readonly runId: string;
     readonly root: string;
     readonly kind: SandboxKind;
+    readonly startCommit?: string | undefined;
     readonly opened?: Pick<RunSandbox, 'directory' | 'openedFrom'> | undefined;
   }): Promise<RunSandbox>;
+  /** The full hash of the commit the checkout at `root` is at; none where git has none there. */
+  headOf(root: string): Promise<string | undefined>;
   /** The tips of every remote of the repository at `directory`, read from the remotes. */
   remoteTips(directory: string): Promise<RemoteTips>;
   /**

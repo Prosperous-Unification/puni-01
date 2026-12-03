@@ -1,4 +1,4 @@
-import type { InspectSettings } from '@puni-monorepo/shared-planning';
+import type { InspectSettings, OutcomeSettings } from '@puni-monorepo/shared-planning';
 import type { InspectionDocument } from '@puni-monorepo/shared-records';
 import { chanceOf, type InspectionQuestion, isLive } from './questions';
 
@@ -32,7 +32,10 @@ export function confidenceOf(questions: readonly InspectionQuestion[]): number {
  * Whether `question` is for its owner first: of high impact with an unlikely recommendation, or one
  * that was scored and has no recommendation, or where another answer is the likeliest.
  */
-export function isBlocker(question: InspectionQuestion, { stop }: InspectSettings): boolean {
+export function isBlocker(
+  question: InspectionQuestion,
+  { stop }: Pick<OutcomeSettings, 'stop'>,
+): boolean {
   if (!isLive(question)) return false;
   const { forecast, recommended, impact = 0 } = question;
   const isUnclear =

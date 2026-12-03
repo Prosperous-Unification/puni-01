@@ -132,6 +132,19 @@ describe('a push whose answer is lost', () => {
     expect(plain(host.root, 'rev-parse', 'HEAD')).toBe(theirs);
   });
 
+  test('and lands after the tip was read is what the shared checkout is forwarded to', async () => {
+    const candidate = await host.file(request());
+    host.onGit((args, make) => {
+      if (args[0] !== 'fetch') return make();
+      const made = make();
+      host.onGit((_args, next) => next());
+      plain(host.root, 'push', '-q', 'origin', `${candidate.commit}:trunk`);
+      return made;
+    });
+    expect(await host.publish(candidate)).toMatchObject({ ...published, checkout: 'forwarded' });
+    expect(plain(host.root, 'rev-parse', 'HEAD')).toBe(candidate.commit);
+  });
+
   test('and is filed again is not filed twice', async () => {
     const candidate = await host.file(request());
     const theirs = await lose(candidate);

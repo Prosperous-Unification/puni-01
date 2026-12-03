@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { dirname, join } from 'node:path';
 import { strictReplySchema } from '@puni-monorepo/shared-adapters';
+import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 import { planReplies } from '@puni-monorepo/shared-plan';
 import {
   removeScratchDirectoriesAfterEach,
@@ -57,21 +58,25 @@ test('navigator plan export writes the file of a plan of a real records reposito
     ...{ number: '010', name: 'It is there', type: null, notes: '', traces: [], evidence: ['a'] },
     ...{ delivery: 'pr', estimates: [{ step: 'build', ...days }], dependsOn: [], priority: null },
   };
+  const plan = {
+    record: { title: 'A plan', topics: 'planning', summary: 'What it says.' },
+    goal: 'Do it.',
+    steps: [{ code: 'build', title: 'Build' }],
+    estimating: {
+      ...{ method: 'pert', pertWeights: days },
+      ...{ rounding: 'exact', depReach: 'whole-item' },
+    },
+    ...{ workItems: [entry], dispositions: [], openQuestions: [] },
+  };
+  const digest = digestOfDraft([plan, []]);
+  const by = { kind: 'person', id: 'owner' };
   const document = {
     ...{ schema: 'puni.plan/1', revision: 1, run: { id: 'r', startedAt: at, endedAt: at } },
-    ...{ derivedFrom: ref, replaces: [], unchecked: [], settings: {}, rounds: [], reviews: [] },
+    ...{ derivedFrom: ref, replaces: [], unchecked: [], settings: {}, rounds: [] },
+    reviews: [{ digest, verdict: 'accept', by, at }],
     ...{ stress: 'off', outcome: 'accepted' },
-    acceptance: { kind: 'owner', digest: ref.digest, by: { kind: 'person', id: 'owner' } },
-    plan: {
-      record: { title: 'A plan', topics: 'planning', summary: 'What it says.' },
-      goal: 'Do it.',
-      steps: [{ code: 'build', title: 'Build' }],
-      estimating: {
-        ...{ method: 'pert', pertWeights: days },
-        ...{ rounding: 'exact', depReach: 'whole-item' },
-      },
-      ...{ workItems: [entry], dispositions: [], openQuestions: [] },
-    },
+    acceptance: { kind: 'owner', digest, by },
+    plan,
   };
   const text = `---\nkind: plan\n---\n\n\`\`\`json puni-data\n${JSON.stringify(document)}\n\`\`\`\n`;
   writeRepositoryFile(records, path, text);

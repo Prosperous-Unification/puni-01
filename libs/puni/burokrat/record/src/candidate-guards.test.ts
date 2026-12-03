@@ -2,6 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { rejects } from 'node:assert/strict';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { inspectSettings, intentSettings } from '@puni-monorepo/shared-planning';
+import { referToRecord } from '@puni-monorepo/shared-records';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
@@ -109,6 +111,20 @@ describe('a file git changes between a commit and the worktree', () => {
   });
 });
 
+test('a hook that rewrites and stages the record, or another file, is refused by name', async () => {
+  const path = 'nav/plans/2031-04-05-new-thing.md';
+  const hook = join(host.root, '.git', 'hooks', 'pre-commit');
+  mkdirSync(join(host.root, '.git', 'hooks'), { recursive: true });
+  for (const [script, named] of [
+    [`sed -i s/Do/Undo/ ${path}\ngit add ${path}`, path],
+    ['echo x > dash.txt\ngit add dash.txt', 'dash.txt'],
+  ] as const) {
+    writeFileSync(hook, `#!/bin/sh\n${script}\n`);
+    chmodSync(hook, 0o755);
+    await expectDefect(() => host.file(request()), named);
+  }
+});
+
 test('a relative hooks path runs the hooks of the main checkout', async () => {
   plain(host.root, 'config', 'core.hooksPath', '.git/own-hooks');
   mkdirSync(join(host.root, '.git', 'own-hooks'));
@@ -152,7 +168,6 @@ describe('a run that filed already', () => {
   test('does not take one of another acceptance for it, though a conflict drops its own', async () => {
     const claims = [host.refTo(planC)];
     const accepted = intent('run-one', host.refTo(inspected), claims);
-    if (accepted.outcome !== 'accepted') throw new Error('the fixture is accepted');
     const first = host.requestOf(accepted);
     await host.publish(await host.file(first));
     const by = { kind: 'person', id: 'another' } as const;
@@ -165,6 +180,18 @@ describe('a run that filed already', () => {
     expect((await host.file(late)).record).toEqual(conflict.record);
     await rejects(host.file({ ...late, title: 'Other' }), isOther);
   });
+});
+
+test('the text of a conflict opens with that and keeps its draft and reviews', async () => {
+  host.pushOther({ [planA]: `${recordText(planA)}changed\n` });
+  const sections = '## Goal\n\nDo it.\n\n## Reviews\n\n- t: accept\n';
+  for (const ended of ['The plan ended `accepted`.\n\nIts owner accepted it.\n\n', '']) {
+    const body = `# New thing\n\n${ended}${sections}`;
+    const candidate = await host.file({ ...request(), body });
+    const text = plain(host.root, 'show', `${candidate.commit}:${candidate.record.path}`);
+    const opening = `The plan ended \`conflict\`: ${planA} has changed. It supersedes nothing.`;
+    expect(text).toContain(`\n---\n\n# New thing\n\n${opening}\n\n${sections}\n\`\`\`json`);
+  }
 });
 
 test('the check blocks on the records it was made from', async () => {
@@ -188,6 +215,92 @@ test('the check blocks on the records it was made from', async () => {
   });
   const ofGroups = await host.check(await host.file(host.requestOf(grouping)));
   expect(ofGroups.blocks).toEqual(on(inspected, planA, planC));
+});
+
+describe('an intent that only says it was accepted', () => {
+  const path = 'nav/intents/2031-04-04-said.md';
+  const said = () => intent('said', host.refTo(inspected), []);
+  const ours = {
+    path: 'puni-planning/intent/ours.json',
+    commit: 'abc1234',
+    digest: 'c'.repeat(64),
+  };
+  const settings = {
+    source: ours.path,
+    commit: ours.commit,
+    digest: ours.digest,
+    overrides: {},
+    values: { ...intentSettings.defaults, acceptance: 'waived' },
+  };
+  const waived = { kind: 'waived', settings: ours, irreversible: [] } as const;
+  const push = (changes: object) => {
+    const text = recordText(path, { ...said(), ...changes });
+    host.pushOther({ [path]: text });
+    return referToRecord(path, text);
+  };
+  const changed = {
+    'another draft': () => ({ intent: { ...said().intent, problem: 'Other.' } }),
+    'no review': () => ({ reviews: [] }),
+    'another reviewer': () => ({
+      reviews: said().reviews.map((review) => ({ ...review, by: { kind: 'agent', id: 'x' } })),
+    }),
+    'a later review': () => ({
+      reviews: [...said().reviews, ...said().reviews.map((r) => ({ ...r, verdict: 'reject' }))],
+    }),
+    'a waiver by settings that waive nothing': () => ({ acceptance: waived }),
+    'an acceptance of another draft': () => ({
+      acceptance: { kind: 'owner', digest: 'b'.repeat(64), by: said().reviews[0]?.by },
+    }),
+    ...Object.fromEntries(
+      Object.entries({
+        path: 'puni-planning/intent/x.json',
+        commit: 'abc1235',
+        digest: 'd'.repeat(64),
+      }).map(([key, value]) => [
+        `a waiver of another ${key}`,
+        () => ({ acceptance: { ...waived, settings: { ...ours, [key]: value } }, settings }),
+      ]),
+    ),
+    'a waiver from no file of intent': () => ({
+      acceptance: waived,
+      settings: { ...settings, overrides: { traceAt: 3 } },
+    }),
+  };
+
+  test.each(Object.entries(changed))('by %s is not built on', async (_what, changes) => {
+    const ref = push(changes());
+    const refusal = `${path} was not accepted as it is: `;
+    await rejects(
+      host.input('intent', path),
+      (caught) => caught instanceof CallRefused && caught.message.startsWith(refusal),
+    );
+    const { conflicts } = await host.file(host.requestOf(plan('run-one', ref, [])));
+    expect(conflicts).toEqual([expect.stringContaining(refusal) as string]);
+  });
+
+  test('but one a committed settings file waived is, whatever else its settings hold', async () => {
+    const later = { ...settings, later: 1, values: { acceptance: 'waived', later: 1 } };
+    for (const held of [settings, later]) {
+      const ref = push({ acceptance: waived, reviews: [], settings: held });
+      expect((await host.input('intent', path)).ref).toEqual(ref);
+    }
+  });
+});
+
+test('an inspection filed under other settings than there are now is still built on', async () => {
+  const path = 'nav/inspections/2031-04-04-other.md';
+  const { acceptance, reconcile, threshold, stop } = inspectSettings.defaults;
+  const { impact, p } = stop.blocker;
+  const own = { acceptance, reconcile, threshold, stop: { blocker: { impact, p, x: 1 } } };
+  const settings = {
+    ...{ source: 'default', commit: null, digest: 'c'.repeat(64), overrides: {}, later: 1 },
+    values: { ...own, later: 1 },
+  };
+  host.pushOther({ [path]: recordText(path, inspection('other', { settings })) });
+  expect((await host.input('inspection', path)).ref.path).toBe(path);
+  const wrong = { ...settings, values: { ...settings.values, threshold: 2 } };
+  host.pushOther({ [path]: recordText(path, inspection('other', { settings: wrong })) });
+  await rejects(host.input('inspection', path), CallRefused);
 });
 
 test('an inspection that only says it concluded promotes nothing', async () => {

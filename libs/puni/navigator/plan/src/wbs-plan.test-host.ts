@@ -1,5 +1,5 @@
 import { equal } from 'node:assert/strict';
-import type { PlanDraftReply } from '@puni-monorepo/shared-plan';
+import { type PlanDraftReply, pointsOf, reviewDigest } from '@puni-monorepo/shared-plan';
 import type { PlanDocument } from '@puni-monorepo/shared-records';
 import { draft, leaf, parent, Run } from './plan.test-host';
 
@@ -67,7 +67,15 @@ export function accepted(plan: PlanDraftReply): Extract<PlanDocument, { outcome:
 export function unchecked(plan: PlanDraftReply, workItems: PlanDraftReply['workItems']) {
   const document = accepted(plan);
   const items = workItems.map((entry) => ({ type: null, priority: null, ...entry }));
-  return { ...document, plan: { ...document.plan, workItems: items } };
+  const held = { ...document.plan, workItems: items };
+  const digest = reviewDigest(held, pointsOf(document.stress));
+  const { acceptance } = document;
+  return {
+    ...document,
+    plan: held,
+    reviews: document.reviews.map((review) => ({ ...review, digest })),
+    acceptance: acceptance.kind === 'owner' ? { ...acceptance, digest } : acceptance,
+  };
 }
 
 /** The text of a plan record holding `document`, or no data. */

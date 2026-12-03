@@ -65,7 +65,7 @@ const registry = {
  * A run of `asking` in the sandbox `sandbox`, first opened from `one/app`, and a step of it asked
  * for from `<place>/app`. A checkout's records repository is the directory `records` beside it.
  */
-async function openRun(sandbox = 'one/run') {
+async function openRun(sandbox = 'one/run', withHead = true) {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-origin-'));
   directories.push(root);
   for (const path of ['one/records', 'one/run', 'one/app', 'two/records', 'two/app', 'bare/app']) {
@@ -73,6 +73,8 @@ async function openRun(sandbox = 'one/run') {
   }
   const first = join(root, 'one', 'app');
   const given: unknown[] = [];
+  const starts: unknown[] = [];
+  let head: string | undefined = withHead ? 'a'.repeat(40) : undefined;
   const engine = createGraphWorkflowEngine({
     runStores: hostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
@@ -80,8 +82,10 @@ async function openRun(sandbox = 'one/run') {
     ...performingHost({
       runSandboxes: {
         ...workspaceSandboxes(),
-        open: ({ root: asked, kind, opened }) => {
+        headOf: () => Promise.resolve(head),
+        open: ({ root: asked, kind, opened, startCommit }) => {
           given.push(opened);
+          starts.push(startCommit);
           return Promise.resolve({
             kind,
             directory: join(root, sandbox),
@@ -114,9 +118,11 @@ async function openRun(sandbox = 'one/run') {
     { inputs: {}, env: testEnv(first), state, profileChoice },
   );
   equal(started.status, 'needs_agent');
+  head = 'b'.repeat(40);
   return {
     root,
     given,
+    starts,
     next: (place: string) => engine.next(asking, {}, testEnv(join(root, place, 'app')), state),
   };
 }
@@ -147,4 +153,15 @@ test('a later step gives the sandbox as it was first opened', async () => {
     undefined,
     { kind: 'worktree', directory: join(root, 'one/run'), openedFrom: join(root, 'one/app') },
   ]);
+});
+
+test('every sandbox is asked for at the commit the run started at, when there was one', async () => {
+  const { starts, next } = await openRun();
+  const bare = await openRun('one/run', false);
+
+  await next('one');
+  await bare.next('one');
+
+  expect(starts).toEqual(['a'.repeat(40), 'a'.repeat(40)]);
+  expect(bare.starts).toEqual([undefined, undefined]);
 });

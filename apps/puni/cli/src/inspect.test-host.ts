@@ -98,7 +98,9 @@ export function buildInspectTemplate(
     plain(root, 'add', '-A');
     plain(root, 'commit', '-qm', 'first');
     plain(parent, 'init', '-q', '--bare', '-b', 'trunk', remote);
-    plain(root, 'remote', 'add', 'origin', remote);
+    const type = root === state ? 'system-state' : 'system-records';
+    plain(root, 'remote', 'add', 'origin', fixtureRemotes[type]);
+    plain(root, 'config', `url.${remote}.insteadOf`, fixtureRemotes[type]);
     plain(root, 'push', '-q', 'origin', 'trunk');
   }
   return parent;
@@ -235,6 +237,7 @@ export function openInspect(
         }
         return Promise.resolve({ kind, directory: worktree, environment: {} });
       },
+      headOf: (root) => Promise.resolve(plain(root, 'rev-parse', 'HEAD')),
       remoteTips: () => Promise.resolve({}),
       pushesSince: () => Promise.resolve([]),
       pullRequestsFor: () => Promise.resolve([]),

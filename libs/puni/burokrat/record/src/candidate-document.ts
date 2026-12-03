@@ -90,14 +90,30 @@ export function renderBody(body: string, document: object): string {
   return `${body.trimEnd()}\n\n\`\`\`json puni-data\n${json}\n\`\`\`\n`;
 }
 
-/** The body of `request` filed as a conflict, whose text and data say so and why. */
+/**
+ * `body` with what comes between its heading and its first section, which says how its run ended,
+ * replaced by `opening`.
+ */
+function reopenBody(body: string, opening: string): string {
+  const [heading = ''] = /^# .*/u.exec(body) ?? [];
+  const section = /^## /mu.exec(body);
+  const sections = section === null ? '' : body.slice(section.index).trimEnd();
+  return [heading, opening, sections].filter((part) => part !== '').join('\n\n');
+}
+
+/**
+ * The body of `request` filed as a conflict, which opens with that and why, as its data says too. Its
+ * sections, and so its draft and reviews, are kept.
+ */
 export function renderConflict(
   { body, document }: Pick<CandidateRequest, 'body' | 'document'>,
   conflicts: readonly string[],
 ): string {
   const reason = conflicts.join('; ');
   const kept = Object.entries(document).filter(([key]) => key !== 'acceptance');
-  return renderBody(`${body.trimEnd()}\n\n## Conflict\n\nIt supersedes nothing: ${reason}.`, {
+  const kind = kindOf(document) ?? 'record';
+  const opening = `The ${kind} ended \`conflict\`: ${reason}. It supersedes nothing.`;
+  return renderBody(reopenBody(body, opening), {
     ...Object.fromEntries(kept),
     outcome: 'conflict',
     reason,

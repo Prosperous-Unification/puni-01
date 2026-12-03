@@ -269,7 +269,6 @@ export function createMemoryGit(
     fetchDefaultBranch: unheld,
     readRemoteDestinations: unheld,
     listAltered: unheld,
-    remoteHolds: unheld,
     commitPaths: unheld,
     pushCommit: unheld,
     fastForward: unheld,
