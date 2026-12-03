@@ -21,14 +21,6 @@
         "command": "bunx eslint tests"
       }
     },
-    "lint-all": {
-      "cache": true,
-      "executor": "nx:run-commands",
-      "inputs": ["{workspaceRoot}/**/*"],
-      "options": {
-        "command": "NODE_OPTIONS=--max-old-space-size=8192 bunx eslint ."
-      }
-    },
     "typecheck": {
       "options": {
         "command": "bunx tsc --noEmit -p tests/tsconfig.json"
@@ -49,6 +41,22 @@
       "inputs": ["{workspaceRoot}/**/*"],
       "options": {
         "command": "bun apps/puni/cli/src/entrypoint.ts burokrat check --cross-project-links"
+      }
+    },
+    "lint-shared": {
+      "cache": true,
+      "executor": "nx:run-commands",
+      "inputs": ["{workspaceRoot}/**/*"],
+      "options": {
+        "command": "NODE_OPTIONS=--max-old-space-size=8192 bunx eslint libs/puni/shared"
+      }
+    },
+    "lint-rest": {
+      "cache": true,
+      "executor": "nx:run-commands",
+      "inputs": ["{workspaceRoot}/**/*"],
+      "options": {
+        "command": "NODE_OPTIONS=--max-old-space-size=8192 bunx eslint . --ignore-pattern 'libs/puni/shared/**'"
       }
     }
   }

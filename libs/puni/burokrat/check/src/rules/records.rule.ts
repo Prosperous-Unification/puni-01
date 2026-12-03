@@ -2,13 +2,14 @@ import { posix } from 'node:path';
 import { type CheckoutEntry, compareBytes, parseFrontMatter } from '@puni-monorepo/shared-checkout';
 import {
   describeSchema,
-  groupDirectories,
+  groupDirectoriesAt,
   isCalendarDate,
   isRecordKey,
   isReviewRecordKind,
   judgeRecordValue,
   judgeReviewBody,
   listSuperseded,
+  planningKindsEpoch,
   readRecordBody,
   readRecordData,
   type RecordDataSchemas,
@@ -34,15 +35,28 @@ function judgeRecordFiles(
  * The records layout, over the paths git shows: only the names in {@link recordsTopLevel} at the
  * top level, only kind directories in `nav/` and `bur/`, and only regular files directly in a
  * kind directory. `dash/` is not inspected. Ignored files and empty directories are invisible.
+ * Its kind directories are those before {@link judgePlanningLayout} starts.
  */
 export const judgeRecordsLayout: Rule = {
   id: 'records.layout',
   since: 1,
   remedy: 'move or remove it; the records AGENTS.md says where each kind of record goes',
-  judge: ({ files }) => judgeLayout(files.listVisibleEntries()),
+  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch - 1),
 };
 
-function judgeLayout(entries: readonly CheckoutEntry[]): Breach[] {
+/**
+ * {@link judgeRecordsLayout} with the kind directories of inspections and intents. No rule set lists
+ * it, as none lists {@link judgeRecordData}; listing it also ends {@link judgeRecordsLayout} at its
+ * epoch.
+ */
+export const judgePlanningLayout: Rule = {
+  ...judgeRecordsLayout,
+  since: planningKindsEpoch,
+  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch),
+};
+
+function judgeLayout(entries: readonly CheckoutEntry[], rules: number): Breach[] {
+  const groupDirectories = groupDirectoriesAt(rules);
   const found = new Map<string, string>();
   const allowedTop = Object.keys(recordsTopLevel).join(', ');
   for (const { path, kind } of entries) {
@@ -190,8 +204,9 @@ export function requireRecordData(schemas: RecordDataSchemas): Rule {
 
 /**
  * {@link requireRecordData} over the schemas `puni` knows. No rule set lists it: listing a rule of
- * epoch 6 makes that epoch the latest, which `repo upgrade` and `init-repo` pin, and epoch 6 is
- * not complete without those schemas and its supersession rule.
+ * epoch 6 makes that epoch the latest, which `repo upgrade` and `init-repo` pin, so the
+ * rules of epoch 6 are listed together: this one, {@link judgePlanningLayout} and
+ * {@link judgeSupersessionLists}.
  */
 export const judgeRecordData: Rule = requireRecordData(recordDataSchemas);
 

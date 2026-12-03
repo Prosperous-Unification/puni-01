@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { recordDataSchemas, type RecordDataSchemas } from '@puni-monorepo/shared-records';
+import type { RecordDataSchemas } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { type } from 'arktype';
 import { type CheckHost, dropRemedies, fixtureCheckRules, openCheckHost } from './check.test-host';
@@ -88,9 +88,17 @@ describe('records.data', () => {
     expect(host.judge(rule, records, state)).toEqual([]);
   });
 
-  test('over the schemas puni knows, records without a block pass', () => {
+  test('over the schemas puni knows, an intent needs a block and older plans do not', () => {
     file('Body.');
-    expect(recordDataSchemas).toEqual({});
     expect(host.judge(judgeRecordData, records, state)).toEqual([]);
+    const intent = 'nav/intents/2031-04-07-an-intent.md';
+    writeRecord(records, intent, describeRecord(intent));
+    expect(dropRemedies(host.judge(judgeRecordData, records, state))).toEqual([
+      {
+        rule: 'records.data',
+        path: intent,
+        message: 'has 0 puni-data blocks; expected exactly one',
+      },
+    ]);
   });
 });

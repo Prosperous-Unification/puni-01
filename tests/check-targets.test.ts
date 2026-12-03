@@ -103,10 +103,11 @@ describe('puni-bur-check targets', () => {
     expect(Object.keys(field(readJson('project.json'), 'targets') ?? {})).toEqual([
       'test',
       'lint',
-      'lint-all',
       'typecheck',
       'puni-bur-check',
       'puni-bur-links',
+      'lint-shared',
+      'lint-rest',
     ]);
   });
 
@@ -264,6 +265,7 @@ describe('the CI workflow', () => {
     for (const [part, budget] of [
       ['checks', 72],
       ['lint', 90],
+      ['lint-shared', 90],
       ['test', 72],
     ] as const) {
       expect(runTimeBudget(part, budget)).toEqual({
@@ -445,21 +447,29 @@ function runFastLint(hasLint: boolean, exitCode: number) {
  * Before ESLint, the lint part runs Bun's own `bun lint` over the same `eslint.config.js`: it
  * finds most breaches in about a second. ESLint still judges every rule, so a Bun without
  * `bun lint`, or a rule `bun lint` cannot run, leaves the verdict to ESLint alone. ESLint runs
- * once over the whole repository, under Nx so that its module-boundary rule has the project
+ * in two parts that together are the whole repository, so each CI job stays short, under Nx so that its module-boundary rule has the project
  * graph: one process builds the shared type information once, where a run per project builds it
  * per project. Each project's own `lint` target stays, to re-run one project alone.
  */
 describe('the fast lint step', () => {
-  test('the lint part runs it, then one ESLint over the whole repository, on any change', () => {
+  test('the lint part runs it, then ESLint over the shared libraries and over all the rest, on any change', () => {
     const scripts = field(readJson('package.json'), 'scripts');
-    expect(field(scripts, 'gate:lint')).toBe('bun run gate:lint:fast && nx run workspace:lint-all');
-    expect(field(scripts, 'gate:lint:affected')).toBe('bun run gate:lint');
-    expect(field(readJson('project.json'), 'targets', 'lint-all')).toEqual({
-      cache: true,
-      executor: 'nx:run-commands',
-      inputs: ['{workspaceRoot}/**/*'],
-      options: { command: 'NODE_OPTIONS=--max-old-space-size=8192 bunx eslint .' },
-    });
+    expect(field(scripts, 'gate')).toContain('bun run gate:lint:rest && bun run gate:lint:shared');
+    expect(field(scripts, 'gate:lint:rest')).toBe(
+      'bun run gate:lint:fast && nx run workspace:lint-rest',
+    );
+    expect(field(scripts, 'gate:lint:shared')).toBe('nx run workspace:lint-shared');
+    for (const [target, files] of [
+      ['lint-shared', 'libs/puni/shared'],
+      ['lint-rest', ". --ignore-pattern 'libs/puni/shared/**'"],
+    ] as const) {
+      expect(field(readJson('project.json'), 'targets', target)).toEqual({
+        cache: true,
+        executor: 'nx:run-commands',
+        inputs: ['{workspaceRoot}/**/*'],
+        options: { command: `NODE_OPTIONS=--max-old-space-size=8192 bunx eslint ${files}` },
+      });
+    }
   });
 
   test('the root package.json has no lint script, which bun lint would run in its place', () => {

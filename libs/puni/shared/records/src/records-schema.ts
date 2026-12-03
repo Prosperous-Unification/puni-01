@@ -1,6 +1,12 @@
 import { docTypeKey, recordDirectories, recordKinds } from '@puni-monorepo/shared-checkout';
 
-export { type RecordKind, recordDirectories, recordKinds } from '@puni-monorepo/shared-checkout';
+export {
+  planningKindsEpoch,
+  type RecordKind,
+  recordDirectories,
+  recordKinds,
+  recordKindsAt,
+} from '@puni-monorepo/shared-checkout';
 
 /**
  * The top level of a records repository: each allowed name and whether it is a directory.
