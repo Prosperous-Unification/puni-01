@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { recordDirectories } from './record-directories';
+import { recordPlaces } from './record-directories';
 import type { RepositoryType } from './registry';
 import { placePage, wikiSections } from './wiki-sections';
 
@@ -33,11 +33,9 @@ export interface DocType {
 /** The names a Markdown file is an entry file by, wherever it lies: never product documentation. */
 const entryNames: readonly string[] = ['AGENTS.md', 'CLAUDE.md', 'README.md'];
 
-const kindDirectories: readonly string[] = Object.values(recordDirectories);
-
-/** Whether `path` lies directly in a kind directory of a `repository`, which only records have. */
+/** Whether `path` lies directly in a directory of records of a `repository`, which only records have. */
 function isRecordPath(path: string, repository: RepositoryType): boolean {
-  return repository === 'system-records' && kindDirectories.includes(posix.dirname(path));
+  return repository === 'system-records' && recordPlaces.includes(posix.dirname(path));
 }
 
 /** The document types by name, as {@link docTypes} gives them. */
@@ -67,7 +65,7 @@ const typeEntries = {
   },
   record: {
     judgedAs: 'record',
-    lives: `only directly in a kind directory of the records repository (${kindDirectories.join(', ')})`,
+    lives: `only directly in a directory of records of the records repository (${recordPlaces.join(', ')})`,
     isPlaced: isRecordPath,
   },
 } satisfies Readonly<Record<string, DocType>>;

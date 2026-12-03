@@ -44,6 +44,7 @@ export interface QuickPlanSdk {
           readonly summary: string;
           readonly body: string;
           readonly supersedes?: string | undefined;
+          readonly status?: 'draft' | 'confirmed' | undefined;
         },
         { readonly path: string }
       >;
@@ -367,6 +368,7 @@ export const quickPlan: GraphWorkflow<QuickPlanSdk> = {
                   ...proposal,
                   body: filedBody(state),
                   supersedes: puniInputs['supersedes'],
+                  status: 'confirmed',
                 },
                 env,
               });

@@ -58,7 +58,7 @@ export {
   listPlacedTypes,
   readDocType,
 } from './doc-types';
-export { type FrontMatter, parseFrontMatter } from './front-matter';
+export { formatScalar, type FrontMatter, parseFrontMatter } from './front-matter';
 export {
   generatedIndexDirectory,
   type MapPage,
@@ -93,11 +93,20 @@ export { isPartitionPath, partitionSegmentPattern } from './partition-path';
 export { commitMessagePath, leavesRoot } from './paths';
 export { judgeReadWhen, readWhenWordBudget } from './read-when';
 export {
+  isPlanStatus,
+  nameRecord,
+  placeRecord,
+  planDirectory,
   planningKindsEpoch,
-  type RecordKind,
+  type PlanStatus,
+  planStatusEpoch,
+  planStatuses,
   recordDirectories,
+  type RecordKind,
   recordKinds,
   recordKindsAt,
+  type RecordPlace,
+  recordPlaces,
 } from './record-directories';
 export { nameProject, type ProjectFile, readProjectFiles } from './project-files';
 export {

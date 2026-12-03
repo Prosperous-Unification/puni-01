@@ -37,11 +37,15 @@ no directory that is not named here.
    front matter. The gate names every field that is missing or wrong.
 2. **Records are not rewritten.** To change one, file a new record that names
    the old one in `supersedes`, and add `superseded-by` to the old one. That
-   is the only edit a filed record takes. `dash/` is the exception: it is
-   kept current, and progress on a plan is tracked there, not in the plan.
+   is the only edit a filed record takes, but for what `puni navigator plan
+   status` does: it moves a plan to another status. A link names a plan
+   without its status's directory, so it holds. `dash/` is the exception: it
+   is kept current, and progress on a plan is tracked there, not in the plan.
 3. **Nothing flows back.** Record text is never copied into `{{name}}`, its
    commit messages, pull requests or issues. A decision reaches the system
    as a statement of what it is now.
 4. **No secrets.** Credentials and keys stay out, private or not.
 5. **Find by file name.** Open only what the task needs.
-6. **Commit and push what you file.** Leave no uncommitted record behind.
+6. **Commit and push what you file.** Leave no uncommitted record behind. A
+   plan says who filed it: set `PUNI_HARNESS`, `PUNI_MODEL` and `PUNI_EFFORT`
+   to your own.

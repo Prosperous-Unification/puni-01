@@ -4,16 +4,19 @@ import type {
   CheckoutFiles,
   CheckoutFilesResource,
   FrontMatter,
+  PlanStatus,
   RecordKind,
   RepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import type { Finding } from '@puni-monorepo/shared-failures';
 import type { Clock, FileSystem } from '@puni-monorepo/shared-ports';
 
-/** A regular file directly inside a kind directory, by repository path, with the kind it holds. */
+/** A regular file directly inside a directory of records, by repository path, with the kind it holds. */
 export interface RecordFile {
   readonly path: string;
   readonly kind: RecordKind;
+  /** What other records know it by: its path, but for a plan that of its kind directory, whatever its status. */
+  readonly name: string;
 }
 
 /** What a new record holds before it is filed. */
@@ -40,8 +43,14 @@ export interface RecordDraft {
   readonly sections?: readonly string[] | undefined;
   /** The rules epoch the repository pins. */
   readonly rules: number;
+  /** A plan's status from `planStatusEpoch`, `draft` when not given; before it a plan has none. */
+  readonly status?: PlanStatus | undefined;
+  /** When a plan was made, from `planStatusEpoch`, in place of its `date`; now when not given. */
+  readonly createdAt?: Date | undefined;
+  /** Who files the record, as `authorOf` says; a plan needs it from `planStatusEpoch`. */
+  readonly author?: string | undefined;
   /**
-   * The repository-relative path of the record this one replaces, or from
+   * The name or path of the record this one replaces, or from
    * `supersedesListEpoch` of several, comma-separated and all of this record's kind. The new record
    * names them in `supersedes`, and each gains `superseded-by` naming the new record, its other
    * bytes kept.
@@ -88,6 +97,33 @@ export interface RecordsCatalog {
    * @throws FileUnreadable when `bodyFile` exists but cannot be read.
    */
   file(files: CheckoutFiles, draft: RecordDraft): string;
+  /** The record file that `path`, its path or its name, names; `undefined` when there is none. */
+  locate(files: CheckoutFiles, path: string): RecordFile | undefined;
+  /**
+   * Gives the plan `change.plan`, a path or name, the status `change.status`: moves it to that
+   * status's directory, its name kept, and writes its status, the one before, when and by whom. Its
+   * body is kept. Nothing is committed.
+   *
+   * @throws PlanStatusRefused when it is no plan, holds no status, has that one already, or a file
+   *   has its new path.
+   */
+  changeStatus(files: CheckoutFiles, change: PlanStatusChange): PlanStatusChanged;
+}
+
+/** A status a plan is to have. */
+export interface PlanStatusChange {
+  /** The plan's path, or its name. */
+  readonly plan: string;
+  readonly status: PlanStatus;
+  /** Who gives it, as `authorOf` says. */
+  readonly author: string;
+}
+
+/** A plan given another status: where it lies now, where it lay, and the status it had. */
+export interface PlanStatusChanged {
+  readonly path: string;
+  readonly from: string;
+  readonly previous: PlanStatus;
 }
 
 /**
@@ -133,6 +169,8 @@ export interface RecordAddRequest<Kind extends string> {
   readonly bodyFile?: string | undefined;
   /** The repository-relative paths of the records the new one replaces, comma-separated. */
   readonly supersedes?: string | undefined;
+  /** A plan's status; only `plan add` takes one. */
+  readonly status?: PlanStatus | undefined;
 }
 
 /**
@@ -194,9 +232,9 @@ export type RecordFilingOutcome =
 export interface RecordFiling {
   /**
    * Files a record of `shape` that `input` describes in the records repository found from
-   * `cwd`.
+   * `cwd`, for `author`, as `authorOf` says.
    */
-  file(cwd: string, shape: RecordShape, input: RecordAddInput): RecordFilingOutcome;
+  file(cwd: string, shape: RecordShape, input: RecordAddInput, author: string): RecordFilingOutcome;
   /**
    * The {@link RecordAddService} of `leaf`, named `leaf.request`, its command path: it files the
    * record its input describes from the call's workspace root, where a relative body file is read

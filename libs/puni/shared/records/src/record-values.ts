@@ -1,10 +1,14 @@
 import { posix } from 'node:path';
 import { countWords, leavesRoot } from '@puni-monorepo/shared-checkout';
+import { isAuthor } from './record-author';
 import type { RecordFile } from './contract';
 import { RecordDirectoryInvalid } from './failures';
 import { slugifyTitle } from './record-text';
 import {
+  isPlanStatus,
   optionalRecordKeys,
+  placeRecord,
+  planRecordKeys,
   recordDirectories,
   recordKindsAt,
   recordNamePattern,
@@ -44,13 +48,26 @@ export function groupDirectoriesAt(rules: number): ReadonlyMap<string, readonly 
 }
 
 /** A front-matter key a record may hold. */
-export type RecordKey = keyof typeof requiredRecordKeys | keyof typeof optionalRecordKeys;
+export type RecordKey =
+  keyof typeof requiredRecordKeys | keyof typeof planRecordKeys | keyof typeof optionalRecordKeys;
 
 /** Every record key with the form a finding states. */
 export const recordKeyForms: Readonly<Record<RecordKey, string>> = {
   ...requiredRecordKeys,
+  ...planRecordKeys,
   ...optionalRecordKeys,
 };
+
+/** Whether `text` is a time of a day that exists, in UTC, to the second: `YYYY-MM-DDTHH:MM:SSZ`. */
+export function isInstant(text: string): boolean {
+  const parts = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\dZ$/u.exec(text);
+  return parts?.[1] !== undefined && isCalendarDate(parts[1]);
+}
+
+/** `at` as a plan holds it. */
+export function formatInstant(at: Date): string {
+  return `${at.toISOString().slice(0, 19)}Z`;
+}
 
 /** Whether `key` is a record key. */
 export function isRecordKey(key: string): key is RecordKey {
@@ -63,7 +80,7 @@ export function isRecordKey(key: string): key is RecordKey {
  * is judged by the `docs.type` rule, which knows every type, not here.
  */
 export function judgeRecordValue(
-  file: RecordFile,
+  file: Pick<RecordFile, 'path' | 'kind'>,
   key: RecordKey,
   value: string,
 ): string | undefined {
@@ -78,6 +95,26 @@ export function judgeRecordValue(
       if (named === undefined) return isCalendarDate(value) ? undefined : `is ${value}`;
       return value === named ? undefined : `is ${value}`;
     }
+    case 'status': {
+      if (!isPlanStatus(value)) return `is ${value}`;
+      const lies = placeRecord(file.path)?.status;
+      return lies === undefined || lies === value
+        ? undefined
+        : `is ${value}, and it lies in ${lies}`;
+    }
+    case 'prev-status':
+      return value === 'none' || isPlanStatus(value) ? undefined : `is ${value}`;
+    case 'created-at': {
+      if (!isInstant(value)) return `is ${value}`;
+      const named = recordNamePattern.exec(posix.basename(file.path))?.[1];
+      return named === undefined || value.startsWith(named) ? undefined : `is ${value}`;
+    }
+    case 'status-changed-at':
+    case 'updated-at':
+      return isInstant(value) ? undefined : `is ${value}`;
+    case 'created-by':
+    case 'updated-by':
+      return isAuthor(value) ? undefined : `is ${value}`;
     case 'commit':
       return /^[0-9a-f]{7,40}$/u.test(value) ? undefined : `is ${value}`;
     case 'topics': {
@@ -102,6 +139,18 @@ export function judgeRecordValue(
       return value === '' || escapes ? `is ${JSON.stringify(value)}` : undefined;
     }
   }
+}
+
+/** Why the fields of a plan, each valid by itself, do not agree. */
+export function judgePlanFields(fields: ReadonlyMap<string, string>): readonly string[] {
+  const of = (key: keyof typeof planRecordKeys) => fields.get(key) ?? '';
+  const [created, changed, updated] = [of('created-at'), of('status-changed-at'), of('updated-at')];
+  if (![created, changed, updated].every(isInstant)) return [];
+  const problems: string[] = [];
+  if (changed < created) problems.push('status-changed-at is before created-at');
+  if (updated < changed) problems.push('updated-at is before status-changed-at');
+  if (of('prev-status') === of('status')) problems.push('prev-status is the status it has now');
+  return problems;
 }
 
 /** The title, topics and summary a record is filed under. */

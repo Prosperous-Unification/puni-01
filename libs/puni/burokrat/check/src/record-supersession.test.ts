@@ -12,9 +12,9 @@ import {
 } from './repository-pair.test-host';
 import { judgeSupersessionLists } from './rules/records.rule';
 
-const second = 'nav/plans/2031-04-05-other-plan.md';
-const research = `${recordDirectories.research}/2031-04-05-notes.md`;
-const rival = 'nav/plans/2031-04-07-rival-plan.md';
+const second = 'nav/research/2031-04-05-other-plan.md';
+const decision = `${recordDirectories.adr}/2031-04-05-notes.md`;
+const rival = 'nav/research/2031-04-07-rival-plan.md';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let state = '';
@@ -67,8 +67,8 @@ describe('records.supersession at epoch 6', () => {
   });
 
   test('a record of another kind is a finding', () => {
-    writeMerge(research);
-    expectBreaches([merge, `supersedes ${research}, which is of kind research, not plan`]);
+    writeMerge(decision);
+    expectBreaches([merge, `supersedes ${decision}, which is of kind adr, not research`]);
   });
 
   test('a second successor is a finding', () => {
@@ -104,14 +104,14 @@ describe('records.supersession at epoch 6', () => {
 
 describe('records.supersession at epoch 5', () => {
   test('one record of another kind still passes', async () => {
-    write(rival, { supersedes: research });
-    write(research, { 'superseded-by': rival });
+    write(rival, { supersedes: decision });
+    write(decision, { 'superseded-by': rival });
     const { code, stdout } = await checkAt(5);
     expect(stdout).toContain('no findings');
     expect(code).toBe(0);
     const later = await checkAt(6);
     expect(later.code).toBe(1);
-    expect(later.stdout).toContain(`supersedes ${research}, which is of kind research, not plan`);
+    expect(later.stdout).toContain(`supersedes ${decision}, which is of kind adr, not research`);
   });
 
   test('a list is still one path that is no record', async () => {

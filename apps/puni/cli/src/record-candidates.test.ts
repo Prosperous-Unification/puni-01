@@ -72,7 +72,7 @@ test('the SDK files a record, checks it by the rules of this puni, and publishes
     expect(verdict).toEqual({ blocks: [], others: [] });
     const { output: outcome } = await sdk.puni.burokrat.record.publish({ input: candidate, env });
     expect(outcome).toMatchObject({ kind: 'published', checkout: 'forwarded', notes: [] });
-    const path = join(records, candidate.record.path);
+    const path = join(records, candidate.path ?? '');
     expect(readFileSync(path, 'utf8')).toContain('"outcome": "abandoned"');
   } finally {
     await sdk.close();

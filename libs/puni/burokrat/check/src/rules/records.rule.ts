@@ -1,5 +1,10 @@
 import { posix } from 'node:path';
-import { type CheckoutEntry, compareBytes, parseFrontMatter } from '@puni-monorepo/shared-checkout';
+import {
+  type CheckoutEntry,
+  compareBytes,
+  formatScalar,
+  parseFrontMatter,
+} from '@puni-monorepo/shared-checkout';
 import { findCycles } from '@puni-monorepo/shared-graph';
 import {
   describeSchema,
@@ -7,10 +12,17 @@ import {
   isCalendarDate,
   isRecordKey,
   isReviewRecordKind,
+  judgePlanFields,
   judgeRecordValue,
   judgeReviewBody,
   listSuperseded,
+  hasPlanFields,
+  isPlanStatus,
+  nameRecord,
+  optionalRecordKeys,
   planningKindsEpoch,
+  planStatusEpoch,
+  planStatuses,
   readRecordBody,
   readRecordData,
   type RecordDataSchemas,
@@ -19,7 +31,7 @@ import {
   recordKeyForms,
   recordNamePattern,
   recordsTopLevel,
-  requiredRecordKeys,
+  requiredKeysOf,
   supersedesListEpoch,
 } from '@puni-monorepo/shared-records';
 import type { Breach, Rule, RuleReading } from '../finding';
@@ -50,9 +62,45 @@ export const judgeRecordsLayout: Rule = {
 export const judgePlanningLayout: Rule = {
   id: judgeRecordsLayout.id,
   since: planningKindsEpoch,
+  until: planStatusEpoch,
   remedy: judgeRecordsLayout.remedy,
   judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch),
 };
+
+/**
+ * {@link judgePlanningLayout}, where `nav/plans/` holds only the directories of the plan statuses,
+ * each only regular files, and no plan lies in two of them.
+ */
+export const judgePlanStatusLayout: Rule = {
+  id: judgeRecordsLayout.id,
+  since: planStatusEpoch,
+  remedy:
+    'move or remove it; the records AGENTS.md says where each kind of record goes, and puni navigator plan status moves a plan',
+  judge: ({ files }) => {
+    const entries = files.listVisibleEntries();
+    return [...judgeLayout(entries, planStatusEpoch), ...judgeRepeatedPlans(entries)];
+  },
+};
+
+/** The plans of `entries` that lie in more than one status's directory. */
+function judgeRepeatedPlans(entries: readonly CheckoutEntry[]): Breach[] {
+  const paths = new Map<string, string[]>();
+  for (const { path } of entries) {
+    const name = nameRecord(path);
+    if (name !== path) paths.set(name, [...(paths.get(name) ?? []), path]);
+  }
+  return [...paths.values()].flatMap((same) =>
+    same.length < 2
+      ? []
+      : [
+          {
+            path: same[0] ?? '.',
+            about: same,
+            message: `is the same plan as ${same.slice(1).join(' and ')}; a plan has one status`,
+          },
+        ],
+  );
+}
 
 function judgeLayout(entries: readonly CheckoutEntry[], rules: number): Breach[] {
   const groupDirectories = groupDirectoriesAt(rules);
@@ -77,6 +125,16 @@ function judgeLayout(entries: readonly CheckoutEntry[], rules: number): Breach[]
       continue;
     }
     const message = 'is not a regular file; a kind directory holds only record files';
+    if (rules >= planStatusEpoch && `${top}/${inner}` === 'nav/plans') {
+      const [status = '', ...below] = rest;
+      if (below.length === 0 || !isPlanStatus(status)) {
+        const only = `nav/plans/ holds only the directories ${planStatuses.join(', ')}`;
+        found.set(`${top}/${inner}/${status}`, `is not a plan status directory; ${only}`);
+      } else if (below.length > 1) {
+        found.set(`${top}/${inner}/${status}/${below[0] ?? ''}`, message);
+      } else if (kind !== 'file') found.set(path, message);
+      continue;
+    }
     if (rest.length > 1) found.set(`${top}/${inner}/${rest[0] ?? ''}`, message);
     else if (kind !== 'file') found.set(path, message);
   }
@@ -89,7 +147,7 @@ function judgeLayout(entries: readonly CheckoutEntry[], rules: number): Breach[]
 export const judgeRecordNames: Rule = {
   id: 'records.name',
   since: 1,
-  remedy: 'rename it YYYY-MM-DD-<slug>.md with git mv, and keep its date key equal to that day',
+  remedy: 'rename it YYYY-MM-DD-<slug>.md with git mv, and keep its date or created-at on that day',
   judge: (reading) =>
     judgeRecordFiles(reading, (recordFiles) =>
       recordFiles.flatMap(({ path }) => {
@@ -108,17 +166,53 @@ export const judgeRecordNames: Rule = {
 
 /**
  * Every record file opens with front matter holding exactly the keys of
- * {@link requiredRecordKeys}, optionally those of the optional record keys, each in its form. A
+ * `requiredKeysOf`, optionally those of the optional record keys, each in its form. A
  * file without front matter gets one finding that states the whole schema.
  */
 export const judgeRecordFrontMatter: Rule = {
   id: 'records.front-matter',
   since: 1,
+  until: planStatusEpoch,
   remedy: 'correct the front matter as the message says',
-  judge: judgeFrontMatter,
+  judge: (reading) => judgeFrontMatter(reading, planStatusEpoch - 1),
 };
 
-function judgeFrontMatter(reading: RuleReading): Breach[] {
+/**
+ * {@link judgeRecordFrontMatter}, where a plan holds its status and stamps in place of its date,
+ * these agree with each other, and the front matter is YAML that says what the record holds.
+ */
+export const judgePlanFrontMatter: Rule = {
+  id: judgeRecordFrontMatter.id,
+  since: planStatusEpoch,
+  remedy: judgeRecordFrontMatter.remedy,
+  judge: (reading) => [
+    ...judgeFrontMatter(reading, planStatusEpoch),
+    ...judgeRecordFiles(reading, (recordFiles) =>
+      recordFiles.flatMap((file) => judgeYaml(file, reading)),
+    ),
+  ],
+};
+
+/** The lines of the front matter of `file` that YAML does not read as the value they hold. */
+function judgeYaml({ path }: RecordFile, { files, records }: RuleReading): Breach[] {
+  const frontMatter = records.readFrontMatter(files, path);
+  if ('problem' in frontMatter) return [];
+  const lines = files
+    .readText(path)
+    .split(/\r?\n/u)
+    .slice(1, frontMatter.fields.length + 1);
+  return frontMatter.fields.flatMap(({ key, value }, index) => {
+    const written = (lines[index] ?? '').slice(key.length + 1);
+    if (written.trim() === formatScalar(value) && /^(?: |$)/u.test(written)) return [];
+    // Whole quotes that front matter took off are YAML of the same text.
+    if (written.startsWith(' ') && /^["']/u.test(written.trim()) && written.trim() !== value)
+      return [];
+    const message = `${key} is not YAML that says what it holds; write ${key}: ${formatScalar(value)}`;
+    return [{ path, message }];
+  });
+}
+
+function judgeFrontMatter(reading: RuleReading, rules: number): Breach[] {
   const { files, records } = reading;
   return judgeRecordFiles(reading, (recordFiles) =>
     recordFiles.flatMap((file) => {
@@ -137,12 +231,13 @@ function judgeFrontMatter(reading: RuleReading): Breach[] {
       }
       const findings: Breach[] = [];
       const seen = new Set<string>();
+      const required = requiredKeysOf(file.kind, rules);
+      const allowed = [...Object.keys(required), ...Object.keys(optionalRecordKeys)];
       for (const { key, value } of frontMatter.fields) {
         if (seen.has(key)) findings.push(finding(`repeats the key ${key}; each key appears once`));
         seen.add(key);
-        if (!isRecordKey(key)) {
-          const allowed = Object.keys(recordKeyForms).join(', ');
-          findings.push(finding(`has the unknown key ${key}; the keys are ${allowed}`));
+        if (!isRecordKey(key) || !allowed.includes(key)) {
+          findings.push(finding(`has the unknown key ${key}; the keys are ${allowed.join(', ')}`));
           continue;
         }
         const problem = judgeRecordValue(file, key, value);
@@ -150,8 +245,12 @@ function judgeFrontMatter(reading: RuleReading): Breach[] {
           findings.push(finding(`${key} ${problem}; expected ${recordKeyForms[key]}`));
         }
       }
-      for (const [key, form] of Object.entries(requiredRecordKeys)) {
+      for (const [key, form] of Object.entries(required)) {
         if (!seen.has(key)) findings.push(finding(`has no ${key}; expected ${form}`));
+      }
+      if (hasPlanFields(file.kind, rules)) {
+        const held = new Map(frontMatter.fields.map(({ key, value }) => [key, value]));
+        findings.push(...judgePlanFields(held).map(finding));
       }
       return findings;
     }),
@@ -218,20 +317,20 @@ function isSupersessionKey(key: string): key is SupersessionKey {
  */
 function readSupersessions(
   reading: RuleReading,
-  paths: readonly string[],
+  recordFiles: readonly RecordFile[],
   isList: boolean,
 ): Map<string, { readonly key: SupersessionKey; readonly target: string }[]> {
   const { files, records } = reading;
   return new Map(
-    paths.map((path) => {
+    recordFiles.map(({ path, name }) => {
       const frontMatter = records.readFrontMatter(files, path);
       const fields = 'fields' in frontMatter ? frontMatter.fields : [];
       return [
-        path,
+        name,
         fields.flatMap(({ key, value }) => {
           if (!isSupersessionKey(key)) return [];
           const targets = isList && key === 'supersedes' ? listSuperseded(value) : [value];
-          return targets.map((target) => ({ key, target: posix.normalize(target) }));
+          return targets.map((target) => ({ key, target: nameRecord(posix.normalize(target)) }));
         }),
       ];
     }),
@@ -268,10 +367,10 @@ function judgeSupersededLists(
   recordFiles: readonly RecordFile[],
   supersessions: ReadonlyMap<string, readonly { key: SupersessionKey; target: string }[]>,
 ): Breach[] {
-  const kinds = new Map(recordFiles.map(({ path, kind }) => [path, kind]));
+  const kinds = new Map(recordFiles.map(({ name, kind }) => [name, kind]));
   const successors = new Map<string, string[]>();
   const breaches: Breach[] = [];
-  for (const { path, kind } of recordFiles) {
+  for (const { name: path, kind } of recordFiles) {
     const seen = new Set<string>();
     for (const { key, target } of supersessions.get(path) ?? []) {
       if (key !== 'supersedes') continue;
@@ -303,8 +402,8 @@ function judgeSupersededLists(
 /** Judges the supersession links, `supersedes` naming several records of one kind if `isList`. */
 function judgeSupersessionLinks(reading: RuleReading, isList: boolean): Breach[] {
   return judgeRecordFiles(reading, (recordFiles) => {
-    const paths = recordFiles.map((file) => file.path);
-    const supersessions = readSupersessions(reading, paths, isList);
+    const paths = recordFiles.map((file) => file.name);
+    const supersessions = readSupersessions(reading, recordFiles, isList);
     const pairs = paths.flatMap((path) =>
       (supersessions.get(path) ?? []).flatMap(({ key, target }): Breach[] => {
         const finding = (message: string): Breach[] => [{ path, message }];

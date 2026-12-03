@@ -1,4 +1,4 @@
-import { isRecord } from '@puni-monorepo/shared-checkout';
+import { isRecord, parseFrontMatter } from '@puni-monorepo/shared-checkout';
 import {
   formatRecord,
   readRecordBody,
@@ -135,11 +135,29 @@ export function listInputs(document: PlanningDocument): readonly string[] {
   return [...new Set(refs.map(({ path }) => path))];
 }
 
-/** `text` of a record without its data, and without the backlink it may gain once it is filed. */
+/** The front-matter keys that change once a record is filed, or with who files it and when. */
+const changingKeys: readonly string[] = [
+  'superseded-by',
+  'status',
+  'prev-status',
+  'status-changed-at',
+  'created-by',
+  'updated-at',
+  'updated-by',
+];
+
+/**
+ * What `text` of a record says without its data and the {@link changingKeys}. A plan is dated by the
+ * day it was made.
+ */
 function wordsOf(text: string): string {
-  return text
-    .replace(/^(---\n(?:(?!---\n).*\n)*?)superseded-by: .*\n/u, '$1')
-    .replace(/```json puni-data\n[^]*?\n```/u, '');
+  const frontMatter = parseFrontMatter(text);
+  const fields = 'fields' in frontMatter ? frontMatter.fields : [];
+  const said = fields
+    .filter(({ key }) => !changingKeys.includes(key))
+    .map(({ key, value }) => (key === 'created-at' ? ['date', value.slice(0, 10)] : [key, value]));
+  const body = (readRecordBody(text) ?? '').replace(/```json puni-data\n[^]*?\n```/u, '');
+  return JSON.stringify([said, body]);
 }
 
 /**
@@ -163,7 +181,7 @@ function isFilingOf(text: string, held: Record<string, unknown>, request: Candid
     }),
     filed,
   );
-  const wanted = readDocument({ file: { path: '', kind }, text: expected });
+  const wanted = readDocument({ file: { path: '', kind, name: '' }, text: expected });
   return (
     wanted !== undefined &&
     canonicalJson(JSON.parse(JSON.stringify(wanted))) ===

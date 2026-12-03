@@ -6,7 +6,10 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import type { Finding } from '@puni-monorepo/shared-failures';
 import {
+  authorOf,
+  hasPlanFields,
   listSuperseded,
+  nameRecord,
   readRecordData,
   recordDataSchemas,
   type RecordRef,
@@ -97,7 +100,9 @@ function judgeRequest({ document, body, predecessors }: CandidateRequest): Plann
 /** Whether `finding` is about the whole repository, or about one of `paths` or a directory of it. */
 function concerns({ path, about = [path] }: Finding, paths: readonly string[]): boolean {
   return about.some(
-    (named) => named === '.' || paths.some((own) => own === named || own.startsWith(`${named}/`)),
+    (named) =>
+      named === '.' ||
+      paths.some((own) => own === nameRecord(named) || own.startsWith(`${named}/`)),
   );
 }
 
@@ -179,7 +184,7 @@ export function createCandidateServices({
     }
   };
 
-  const file = (root: string, request: CandidateRequest): Candidate => {
+  const file = (root: string, request: CandidateRequest, author: string): Candidate => {
     const { repository, document, predecessors, body, title, topics, summary, date } = request;
     const rules = locate(root, repository);
     const kind = judgeRequest(request);
@@ -204,7 +209,8 @@ export function createCandidateServices({
         run,
         base,
         commit: base,
-        record: referToRecord(held.path, text),
+        record: referToRecord(held.name, text),
+        path: held.path,
         predecessors: fields.flatMap(({ key, value }) =>
           key === 'supersedes' ? listSuperseded(value) : [],
         ),
@@ -226,10 +232,19 @@ export function createCandidateServices({
       summary,
       commit: request.commit,
       rules,
+      // What a run files in force its owner accepted; what is not in force stays a draft.
+      ...(hasPlanFields(kind, rules)
+        ? {
+            status: isDead || isConflict ? ('draft' as const) : ('confirmed' as const),
+            createdAt: request.at === undefined ? undefined : new Date(request.at),
+          }
+        : {}),
+      author,
       body: isConflict ? renderConflict(request, conflicts) : renderBody(body, document),
       supersedes: replaced.length === 0 ? undefined : replaced.join(', '),
     });
-    const commit = candidateGit.commit(files.root, [path, ...replaced], `file ${path}`);
+    const places = replaced.map((name) => recordsCatalog.locate(files, name)?.path ?? name);
+    const commit = candidateGit.commit(files.root, [path, ...places], `file ${path}`);
     return {
       outcome: isConflict || document.outcome === 'conflict' ? 'conflict' : 'filed',
       conflicts,
@@ -237,7 +252,8 @@ export function createCandidateServices({
       run,
       base,
       commit,
-      record: referToRecord(path, files.readText(path)),
+      record: referToRecord(nameRecord(path), files.readText(path)),
+      path,
       predecessors: replaced,
       inputs: isConflict ? [] : listInputs(document),
     };
@@ -304,9 +320,13 @@ export function createCandidateServices({
         }),
       ),
     ),
-    'burokrat record file': serviceOf('burokrat record file', (root, request: CandidateRequest) =>
-      inCall(() => file(root, request)),
-    ),
+    'burokrat record file': {
+      name: 'burokrat record file',
+      run: ({ input, env }) =>
+        Promise.resolve().then(() => ({
+          output: inCall(() => file(env.workspace.root, input, authorOf(env))),
+        })),
+    },
     'burokrat record check': serviceOf('burokrat record check', (root, candidate: Candidate) =>
       inCall(() => {
         const { repository, run, commit, record, predecessors, inputs } = candidate;

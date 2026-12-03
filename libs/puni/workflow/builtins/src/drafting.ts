@@ -134,6 +134,7 @@ function freeze<Kept extends Drafted, Node extends string>(
   return {
     ...drafting.filed(drafted),
     date: at.slice(0, 10),
+    at,
     commit: kept(commit, 'commit').slice(0, 40),
     document: drafted.document,
     predecessors: kept(predecessors, 'predecessors'),

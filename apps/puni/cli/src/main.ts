@@ -1,3 +1,4 @@
+import { hostname, userInfo } from 'node:os';
 import {
   type CommandExitCode,
   type Commands,
@@ -92,13 +93,24 @@ export type CliEnv = Omit<Env, 'workspace'>;
 
 /**
  * The env of a command line on this machine. The host and the actor are named `local` unless
- * `PUNI_HOST_ID` or `PUNI_ACTOR` names them, so nothing a call records carries this machine's
- * hostname or its user's name. It declares one secret, by reference only: the WBS API key `wbs`, as
+ * `PUNI_HOST_ID` or `PUNI_ACTOR` names them. The labels of the host say who a plan is filed by: the
+ * machine and its user, by those variables or else by their own names, and the agent, as
+ * `PUNI_HARNESS`, `PUNI_MODEL` and `PUNI_EFFORT` name it. It declares one secret, by reference only: the WBS API key `wbs`, as
  * the variable `PUNI_WBS_API_KEY`, when that variable is set.
  */
 export function localCliEnv(): CliEnv {
+  const named = {
+    machine: process.env['PUNI_HOST_ID'] ?? hostname(),
+    user: process.env['PUNI_ACTOR'] ?? userInfo().username,
+    harness: process.env['PUNI_HARNESS'],
+    model: process.env['PUNI_MODEL'],
+    effort: process.env['PUNI_EFFORT'],
+  };
+  const labels = Object.fromEntries(
+    Object.entries(named).flatMap(([key, value]) => (value === undefined ? [] : [[key, value]])),
+  );
   return {
-    host: { id: process.env['PUNI_HOST_ID'] ?? 'local', platform: process.platform, labels: {} },
+    host: { id: process.env['PUNI_HOST_ID'] ?? 'local', platform: process.platform, labels },
     actor: { kind: 'person', id: process.env['PUNI_ACTOR'] ?? 'local' },
     secrets:
       process.env['PUNI_WBS_API_KEY'] === undefined

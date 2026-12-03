@@ -7,7 +7,7 @@ import {
   docTypesEpoch,
   formatRegistry,
 } from '@puni-monorepo/shared-checkout';
-import { recordDirectories, recordKinds } from '@puni-monorepo/shared-records';
+import { placeRecord, recordDirectories, recordKinds } from '@puni-monorepo/shared-records';
 import {
   fixtureRemotes,
   removeScratchPath,
@@ -131,7 +131,7 @@ function buildRecordsRepository(root: string): void {
   writeRepositoryFile(
     root,
     'AGENTS.md',
-    '---\npuni-doc-type: agents\n---\n\n# demo records\n\nSee [the plans](nav/plans).\n',
+    '---\npuni-doc-type: agents\n---\n\n# demo records\n\nSee [the research](nav/research).\n',
   );
   symlinkSync('AGENTS.md', join(root, 'CLAUDE.md'));
   writeRecord(
@@ -187,10 +187,26 @@ export function describeRecord(
 ): Record<string, string> {
   const kind = recordKinds.find((candidate) => path.startsWith(`${recordDirectories[candidate]}/`));
   if (kind === undefined) throw new Error(`${path} is not in a kind directory`);
+  const day = posix.basename(path).slice(0, 10);
+  const status = placeRecord(path)?.status;
+  const by = 'h_host/u_user/w_none/h_claude-code/m_model-1/e_high';
+  const made = `${day}T10:00:00Z`;
+  const stamps =
+    status === undefined
+      ? { date: day }
+      : {
+          status,
+          'prev-status': 'none',
+          'status-changed-at': made,
+          'created-at': made,
+          'created-by': by,
+          'updated-at': made,
+          'updated-by': by,
+        };
   return {
     kind,
     title: 'A fixture record',
-    date: posix.basename(path).slice(0, 10),
+    ...stamps,
     commit: 'abc1234',
     topics: 'fixtures, records',
     summary: 'A record the tests build.',
@@ -210,7 +226,7 @@ export function writeRecord(
 }
 
 /** The fixture records repository's first record, superseded by {@link supersedingRecord}. */
-export const supersededRecord = 'nav/plans/2031-04-05-first-plan.md';
+export const supersededRecord = 'nav/research/2031-04-05-first-plan.md';
 
 /** The fixture records repository's second record, which supersedes the first. */
-export const supersedingRecord = 'nav/plans/2031-04-06-second-plan.md';
+export const supersedingRecord = 'nav/research/2031-04-06-second-plan.md';

@@ -22,7 +22,7 @@ import {
 } from './failures';
 import { ownsPath } from './ownership';
 import { commitMessagePath, leavesRoot } from './paths';
-import { recordDirectories } from './record-directories';
+import { recordPlaces } from './record-directories';
 import type { RepositoryType } from './registry';
 import { seedFiles } from './seed-files';
 import { readOrRefuse } from './unreadable';
@@ -39,8 +39,6 @@ function normalise(path: string): string {
   }
   return normal;
 }
-
-const kindDirectories: readonly string[] = Object.values(recordDirectories);
 
 /**
  * The files a system-state checkout writes: the registry and the entry files raising its `rules`
@@ -60,16 +58,15 @@ const writeAreas: Readonly<
     holdsFile: (normal) => pinnedFiles.includes(normal),
   },
   'system-records': {
-    description: `${recordsEntry} or directly inside a kind directory (${kindDirectories.join(', ')})`,
-    holdsFile: (normal) =>
-      normal === recordsEntry || kindDirectories.includes(posix.dirname(normal)),
+    description: `${recordsEntry} or directly inside a directory of records (${recordPlaces.join(', ')})`,
+    holdsFile: (normal) => normal === recordsEntry || recordPlaces.includes(posix.dirname(normal)),
   },
 };
 
 /**
  * `path` normalised, refused unless a `type` checkout writes it: a system-state checkout writes
  * only the {@link pinnedFiles}; a records checkout writes only its {@link recordsEntry} and
- * record files, directly inside a kind directory.
+ * record files, directly inside a directory of records.
  */
 function normaliseWritten(path: string, type: RepositoryType): string {
   const normal = normalise(path);

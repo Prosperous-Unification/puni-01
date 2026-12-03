@@ -2,7 +2,7 @@ import { GraphRecursionError } from '@langchain/langgraph';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { Env } from '@puni-monorepo/shared-service';
-import type { ProfilesFile } from './agent-profiles';
+import { labelsOfAgent, type ProfilesFile } from './agent-profiles';
 import { type RoundContext, roundsKey } from './agent-rounds';
 import type {
   AgentTicket,
@@ -164,6 +164,13 @@ export async function advanceStep(
   const env: Env = {
     ...step.env,
     ...(sandbox === undefined ? {} : { workspace: { root: sandbox.directory } }),
+    host: {
+      ...step.env.host,
+      labels: {
+        ...step.env.host.labels,
+        ...labelsOfAgent(record.profileChoice, step.profiles),
+      },
+    },
     run: { runId, workflow, startedAt, state: step.state },
   };
   let turn: Promise<unknown> = Promise.resolve();

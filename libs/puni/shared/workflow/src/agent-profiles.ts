@@ -13,6 +13,7 @@ import {
   type Impediment,
   isCloudName,
   isLoginName,
+  isProfileHint,
   isProfileName,
   type Permission,
   type ProfileChoice,
@@ -296,4 +297,24 @@ export async function resolveProfile(
     limits: limits.value,
   };
   return { resolved: { profile, adapter, digest: sha256(canonicalJson(profile)) } };
+}
+
+/**
+ * The labels naming the agent a run that chose `choice` drafts with, by the profile of the hint
+ * `propose`: its harness, its model and, where it names one, its effort. None for a run that hands its tasks
+ * out, or a profile that does not say; whoever steps the run names the agent then.
+ */
+export function labelsOfAgent(
+  choice: ProfileChoice | undefined,
+  { profiles, hints }: ProfilesFile,
+): Readonly<Record<string, string>> {
+  const hint: unknown = 'propose';
+  const name = profileNameFor(choice, isProfileHint(hint) ? hint : undefined, hints);
+  const profile = name === undefined ? undefined : profiles[name];
+  if (!isRecord(profile) || !isRecord(profile['agent']) || !isRecord(profile['model'])) return {};
+  const { agent } = profile['agent'];
+  const { model, effort } = profile['model'];
+  if (typeof agent !== 'string' || typeof model !== 'string') return {};
+  // A label left by another agent would say too much.
+  return { harness: agent, model, effort: typeof effort === 'string' ? effort : '' };
 }

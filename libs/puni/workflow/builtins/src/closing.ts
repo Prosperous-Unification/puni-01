@@ -47,6 +47,8 @@ export type PinCall<Settings extends WithAcceptance> = Call<
 /** What a run files, frozen by the judge of its last reply. */
 export interface RunFiling {
   readonly date: string;
+  /** When it was frozen, as an ISO time; none in a run that froze it before it was kept. */
+  readonly at?: string | undefined;
   readonly title: string;
   readonly topics: string;
   readonly summary: string;
@@ -68,6 +70,8 @@ export interface RunCandidate {
   readonly base: string;
   readonly commit: string;
   readonly record: RecordRef;
+  /** Where the record lies; none in a run that made its candidate before it was kept. */
+  readonly path?: string | undefined;
   readonly predecessors: readonly string[];
   readonly inputs: readonly string[];
 }
@@ -246,7 +250,7 @@ export function closing<State extends ClosingState>(
         const { outcome, conflicts, predecessors, record } = candidate;
         return {
           published: {
-            path: record.path,
+            path: candidate.path ?? record.path,
             outcome,
             conflicts,
             predecessors,

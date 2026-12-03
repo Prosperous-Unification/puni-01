@@ -75,6 +75,7 @@ function listed(fixture: Fixture) {
     title: `Note of ${fixture.day}`,
     date: fixture.day,
     ref: { path: pathOf(fixture), digest },
+    path: pathOf(fixture),
   };
 }
 

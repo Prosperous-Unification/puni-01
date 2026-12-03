@@ -163,6 +163,10 @@ describe('burokrat repo init', () => {
   test.each([
     [5, '`plans/`, `research/`'],
     [6, '`plans/`, `research/`, `inspections/`, `intents/`'],
+    [
+      7,
+      '`plans/`, `research/`, `inspections/`, `intents/`. A plan lies in the\n  directory of its status in `plans/`: `draft/`, `confirmed/`, `in-progress/`, `completed/`',
+    ],
   ])('at rules epoch %p the records AGENTS.md names %s', async (epoch, directories) => {
     const { host, run } = open(undefined, undefined, epoch);
     expect((await run()).code).toBe(0);

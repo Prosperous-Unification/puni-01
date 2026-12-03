@@ -1,12 +1,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { ok, rejects } from 'node:assert/strict';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type RecordRef, referToRecord } from '@puni-monorepo/shared-records';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
+  testEnv,
 } from '@puni-monorepo/shared-testing';
 import {
   buildCandidateTemplate,
@@ -74,7 +75,7 @@ function expectPublished(outcome: PublishOutcome): void {
 /** The data the remote holds at `path`. */
 function dataOf(path: string) {
   const kind = path.startsWith('nav/plans/') ? 'plan' : 'intent';
-  return readDocument({ file: { path, kind }, text: host.held(path) });
+  return readDocument({ file: { path, kind, name: path }, text: host.held(path) });
 }
 
 describe('filing', () => {
@@ -270,7 +271,10 @@ describe('a conflict', () => {
     expect(candidate.conflicts).toEqual([`${planA} is superseded`]);
     await host.publish(candidate);
     const text = host.held(candidate.record.path);
-    const held = readDocument({ file: { path: candidate.record.path, kind: 'inspection' }, text });
+    const held = readDocument({
+      file: { path: candidate.record.path, kind: 'inspection', name: candidate.record.path },
+      text,
+    });
     const conflict = `${planA} is superseded`;
     expect(held).toMatchObject({ outcome: 'conflict', conflict, reason: conflict });
     expect((await host.file(request)).record).toEqual(candidate.record);
@@ -418,5 +422,64 @@ describe('the check', () => {
     await host.check(candidate);
     expect(plain(worktree, 'status', '--porcelain')).toBe('');
     ok(existsSync(join(worktree, filed)));
+  });
+});
+
+describe('filing at rules epoch 7', () => {
+  const place = (status: string) => filed.replace('plans/', `plans/${status}/`);
+  const pinned = () => {
+    const pin = join(host.state, 'puni.json');
+    writeFileSync(pin, readFileSync(pin, 'utf8').replace('"rules":6', '"rules":7'));
+  };
+  const stamped = (id: string) => ({ ...planRequest(id), at: '2031-04-05T06:07:08.000Z' });
+
+  test('an accepted plan is confirmed, made when the run froze it, and filed once', async () => {
+    pinned();
+    const labels = { machine: 'box', user: 'ann', harness: 'codex', model: 'm-1', effort: 'high' };
+    const env = testEnv(host.state, {
+      host: { id: 'test', platform: 'linux', labels },
+      run: { runId: 'run-one', workflow: 'plan', startedAt: '2031-04-05T00:00:00Z' },
+    });
+    const candidate = await host.file(stamped('run-one'), env);
+    expect(candidate).toMatchObject({ record: { path: filed }, path: place('confirmed') });
+    expectPublished(await host.publish(candidate));
+    const text = host.held(place('confirmed'));
+    expect(text).toContain('\nstatus: confirmed\nprev-status: none\n');
+    expect(text).toContain('\ncreated-at: 2031-04-05T06:07:08Z\n');
+    expect(text).toContain('\ncreated-by: h_box/u_ann/w_plan/h_codex/m_m-1/e_high\n');
+    expect(host.held(planA)).toContain(`\nsuperseded-by: ${filed}\n`);
+    expect(await host.file(stamped('run-one'))).toMatchObject({ record: candidate.record });
+  });
+
+  test('a plan that moved to another status is still the one the run filed, and still current', async () => {
+    pinned();
+    const candidate = await host.file(stamped('run-one'));
+    await host.publish(candidate);
+    const moved = host
+      .held(place('confirmed'))
+      .replace('status: confirmed\nprev-status: none', 'status: completed\nprev-status: confirmed')
+      .replace('updated-at: 2031-04-05T06:07:08Z', 'updated-at: 2031-04-09T00:00:00Z');
+    plain(host.other, 'pull', '-q', '--ff-only', 'origin', 'trunk');
+    plain(host.other, 'rm', '-q', place('confirmed'));
+    host.pushOther({ [place('completed')]: moved });
+    expect(await host.file(stamped('run-one'))).toMatchObject({
+      record: candidate.record,
+      path: place('completed'),
+    });
+    const current = await host.current('plan');
+    expect(current.find(({ ref }) => ref.path === filed)).toMatchObject({
+      ref: candidate.record,
+      path: place('completed'),
+      date: '2031-04-05',
+    });
+  });
+
+  test('a plan that ended as a conflict stays a draft', async () => {
+    pinned();
+    host.pushOther({
+      [planA]: recordText(planA, undefined, 'superseded-by: nav/plans/2031-04-02-x.md\n'),
+    });
+    const candidate = await host.file(stamped('run-one'));
+    expect(candidate).toMatchObject({ outcome: 'conflict', path: place('draft') });
   });
 });

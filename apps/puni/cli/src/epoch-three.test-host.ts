@@ -44,8 +44,8 @@ export const epochThreeAdded: {
     'docs/guide.md': '# Guide\n\nHow to use demo.\n',
   },
   records: {
-    'nav/plans/2031-04-05-first-plan.md':
-      '---\nkind: plan\ntitle: First plan\ndate: 2031-04-05\ncommit: abc1234\ntopics: start\nsummary: What demo does first.\n---\n\n# First plan\n',
+    'nav/research/2031-04-05-first-note.md':
+      '---\nkind: research\ntitle: First note\ndate: 2031-04-05\ncommit: abc1234\ntopics: start\nsummary: What demo does first.\n---\n\n# First note\n',
   },
 };
 

@@ -14,7 +14,7 @@ import {
   writeRecord,
 } from './repository-pair.test-host';
 
-const third = 'nav/plans/2031-04-07-third-plan.md';
+const third = 'nav/research/2031-04-07-third-plan.md';
 const inspection = `${recordDirectories.inspection}/2031-04-05-look.md`;
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let state = '';
@@ -77,10 +77,10 @@ describe('the check of a records worktree', () => {
       { rule: supersession, path: first, about: [first, second, third] },
       { rule: supersession, path: third, about: [third, first] },
     ]);
-    const research = `${recordDirectories.research}/2031-04-07-notes.md`;
-    write(third, { supersedes: research });
-    write(research, { 'superseded-by': third });
-    expect(judge()).toEqual([{ rule: supersession, path: third, about: [third, research] }]);
+    const decision = `${recordDirectories.adr}/2031-04-07-notes.md`;
+    write(third, { supersedes: decision });
+    write(decision, { 'superseded-by': third });
+    expect(judge()).toEqual([{ rule: supersession, path: third, about: [third, decision] }]);
   });
 
   describe('of a plan whose numbers look like addresses', () => {
@@ -108,8 +108,9 @@ describe('the check of a records worktree', () => {
     const rules = (text: string, workItems: readonly object[]) => {
       const json = JSON.stringify(planOf(workItems), null, 2);
       const body = `${text}\n\n\`\`\`json puni-data\n${json}\n\`\`\``;
-      const fields = { 'puni-doc-type': 'record', ...describeRecord(third, {}) };
-      writeRecord(worktree, third, fields, body);
+      const plan = `${recordDirectories.plan}/2031-04-07-third-plan.md`;
+      const fields = { 'puni-doc-type': 'record', ...describeRecord(plan, {}) };
+      writeRecord(worktree, plan, fields, body);
       return judge().map(({ rule }) => rule);
     };
 
@@ -139,7 +140,7 @@ describe('the check of a records worktree', () => {
   });
 
   test('a pin later than every rule is refused', () => {
-    writeEpochFiles(state, 7);
+    writeEpochFiles(state, 8);
     throws(judge, (caught) => caught instanceof RulesPinAhead);
   });
 });
