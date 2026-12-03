@@ -1,0 +1,107 @@
+import { type Judged, needsEvidence, type Point, type PointCandidate } from './point';
+import type { mergeReply } from './replies';
+
+/** What is wrong with `candidate`, judged by `criteria`, or `undefined`. */
+function candidateProblem(
+  candidate: PointCandidate,
+  criteria: readonly string[],
+): string | undefined {
+  const { kind, title, options } = candidate;
+  const unknown = candidate.criteria.find((id) => !criteria.includes(id));
+  if (unknown !== undefined) return `"${title}" names the unknown criterion ${unknown}`;
+  if (candidate.criteria.length === 0) return `"${title}" names no criterion`;
+  if (needsEvidence[kind] && candidate.evidence.every((cited) => cited.trim() === '')) {
+    return `"${title}" is of the kind ${kind} and cites no evidence`;
+  }
+  if (options.length < 2 || options.length > 5) return `"${title}" needs 2 to 5 options`;
+  if (new Set(options.map(({ id }) => id)).size !== options.length) {
+    return `"${title}" repeats an option id`;
+  }
+  return undefined;
+}
+
+/** `candidates` judged against `criteria`, every one whole, or the first problem. */
+export function judgeCandidates(
+  candidates: readonly PointCandidate[],
+  criteria: readonly string[],
+): Judged<readonly PointCandidate[]> {
+  const problem = candidates
+    .map((candidate) => candidateProblem(candidate, criteria))
+    .find((found) => found !== undefined);
+  return problem === undefined ? { value: candidates } : { problem };
+}
+
+/** `points` and `candidates` after them, each with the next id. */
+export function addPoints(
+  points: readonly Point[],
+  candidates: readonly PointCandidate[],
+): readonly Point[] {
+  return [
+    ...points,
+    ...candidates.map((candidate, index) => ({
+      ...candidate,
+      id: `f-${String(points.length + index + 1)}`,
+    })),
+  ];
+}
+
+const union = (left: readonly string[], right: readonly string[]) => [
+  ...new Set([...left, ...right]),
+];
+
+/**
+ * `pool` with `candidates` merged in: a duplicate adds its criteria and evidence to the point it
+ * repeats, and every other candidate becomes a new point.
+ */
+export function mergeCandidates(
+  pool: readonly Point[],
+  candidates: readonly PointCandidate[],
+  duplicates: (typeof mergeReply.infer)['duplicates'],
+): Judged<readonly Point[]> {
+  const places = new Set<number>();
+  for (const { candidate, point, earlier } of duplicates) {
+    const name = `duplicate ${String(candidate)}`;
+    if (candidate < 1 || candidate > candidates.length || places.has(candidate)) {
+      return { problem: `${name} is not the place of one candidate` };
+    }
+    places.add(candidate);
+    if ((point === undefined) === (earlier === undefined)) {
+      return { problem: `${name} must name exactly one of point and earlier` };
+    }
+    if (point !== undefined && !pool.some(({ id }) => id === point)) {
+      return { problem: `${name} names the unknown point ${point}` };
+    }
+    if (earlier !== undefined && (earlier < 1 || earlier >= candidate)) {
+      return { problem: `${name} must name an earlier candidate` };
+    }
+  }
+  const points = [...pool];
+  const placed: string[] = [];
+  for (const [index, candidate] of candidates.entries()) {
+    const duplicate = duplicates.find((entry) => entry.candidate === index + 1);
+    const target =
+      duplicate === undefined
+        ? undefined
+        : (duplicate.point ?? placed[(duplicate.earlier ?? 0) - 1]);
+    const at = points.findIndex(({ id }) => id === target);
+    const known = points[at];
+    if (known === undefined) {
+      const id = `f-${String(points.length + 1)}`;
+      points.push({ ...candidate, id });
+      placed.push(id);
+    } else {
+      points[at] = {
+        ...known,
+        criteria: union(known.criteria, candidate.criteria),
+        evidence: union(known.evidence, candidate.evidence),
+      };
+      placed.push(known.id);
+    }
+  }
+  return { value: points };
+}
+
+/** Whether discovery is over: a run after the first found nothing new, or the limit is reached. */
+export function discoveryIsOver(added: readonly number[], maxRuns: number): boolean {
+  return (added.length > 1 && added.at(-1) === 0) || added.length >= maxRuns;
+}
