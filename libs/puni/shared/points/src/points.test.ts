@@ -10,7 +10,7 @@ import {
   formatPoints,
   isUndone,
   type Judged,
-  homePathIn,
+  hostPathIn,
   judgeCandidates,
   mergeCandidates,
   mergeReply,
@@ -65,6 +65,9 @@ describe('finding points', () => {
   test.each<[string, Partial<PointCandidate>, string]>([
     ['an unknown criterion', { criteria: ['taste'] }, 'names the unknown criterion taste'],
     ['no criterion', { criteria: [] }, 'names no criterion'],
+    ['a blank title', { title: ' ' }, 'a blank title'],
+    ['a repeated criterion', { criteria: ['facts', 'facts'] }, 'repeats a criterion'],
+    ['blank evidence beside some', { evidence: ['a', ' '] }, 'has blank evidence'],
     ['one option', { options: [option('a')] }, 'needs 2 to 5 options'],
     ['a repeated option', { options: [option('a'), option('a')] }, 'repeats an option id'],
   ])('%s is refused', (_name, over, problem) => {
@@ -131,6 +134,7 @@ describe('scoring and settling points', () => {
     [[], 'leaves out f-1'],
     [[score(5, [1, 0]), score(5, [1, 0])], 'more than once'],
     [[score(5, [1, 0], 0, 'f-2')], 'was not asked about'],
+    [[{ ...score(5, [1, 0]), rationale: ' ' }], 'is blank'],
     [[score(11, [1, 0])], 'must be from 1 to 10'],
     [[score(5, [-1, 2])], 'is below 0'],
     [[score(5, [0, 0])], 'are all 0'],
@@ -147,6 +151,11 @@ describe('scoring and settling points', () => {
       'a small one that cannot be undone',
       scored(2, [9, 1], { options: [option('a', { reversible: false }), option('b')] }),
       'owner',
+    ],
+    [
+      'a small one of low confidence',
+      scored(2, [6, 4]),
+      expect.objectContaining({ outcome: 'noted' }) as Point['resolution'],
     ],
     [
       'a small one',
@@ -208,6 +217,46 @@ describe('resolving points', () => {
     expect(decidePoints(settled, [decision]).problem).toContain(problem);
   });
 
+  test('overruling a change that is in the draft asks for it to be taken out, until it is seen gone', () => {
+    const inDraft = settled.map((entry) => ({
+      ...entry,
+      verification: { holds: true, evidence: 'x', draft: 'd1' },
+    }));
+    const check = (points: readonly Point[], holds: boolean) =>
+      valueOf(
+        verifyPoints(
+          points,
+          'd2',
+          { checks: [{ point: 'f-1', holds, evidence: 'x' }], noticed: [] },
+          ['facts'],
+        ),
+      );
+    for (const decision of [
+      { outcome: 'dismissed' as const },
+      { outcome: 'deferred' as const },
+      { outcome: 'chosen' as const, option: 'b' },
+    ]) {
+      const decide = (points: readonly Point[]) =>
+        valueOf(decidePoints(points, [{ ...decision, point: 'f-1', reason: 'No.' }]));
+      const undoing = decide(inDraft);
+      expect(undoing[0]?.resolution).toMatchObject({ effect: 'change', undo: true });
+      expect(decide(check(undoing, false))[0]?.resolution?.undo).toBe(true);
+      const gone = check(undoing, true);
+      expect(gone.some((entry) => isUndone(entry, 'd2'))).toBe(false);
+      expect(decide(gone)[0]?.resolution?.undo).toBeUndefined();
+    }
+  });
+
+  test('what a later verifier notices again is not added twice', () => {
+    const reply = {
+      checks: [{ point: 'f-1', holds: false, evidence: 'x' }],
+      noticed: [found('Clash')],
+    };
+    const once = valueOf(verifyPoints(settled, 'd2', reply, ['facts']));
+    const twice = valueOf(verifyPoints(once, 'd3', reply, ['facts']));
+    expect(twice.map(({ id }) => id)).toEqual(['f-1', 'f-2']);
+  });
+
   test('deferring and dismissing change nothing in the draft', () => {
     for (const outcome of ['deferred', 'dismissed'] as const) {
       const [decided] = valueOf(
@@ -267,13 +316,19 @@ describe('resolving points', () => {
 
 test.each([
   ['/home/ada/shop/a.ts:1', true],
-  ['see /Users/ada/shop', true],
-  ['C:\\Users\\ada', true],
-  ['/root/shop', true],
+  ['see /home/ada', true],
+  ['/home/adam/x', false],
+  ['routes.ts:9 serves /home/dashboard', false],
+  ['GET /Users/42', false],
+  ['Dockerfile:12 copies to /root/.ssh', false],
   ['apps/home/page.ts:3', false],
-  ['GET /api/users/1', false],
-])('a home path in %p: %p', (text, holds) => {
-  expect(homePathIn({ evidence: [text] }) !== undefined).toBe(holds);
+])('a path of this host in %p: %p', (text, holds) => {
+  expect(hostPathIn({ evidence: [text] }, '/home/ada/shop') !== undefined).toBe(holds);
+});
+
+test('a run outside a home directory refuses only paths under its root', () => {
+  expect(hostPathIn(['/tmp/run/a.ts'], '/tmp/run')).toBe('/tmp/run');
+  expect(hostPathIn(['/tmp/other/a.ts', '/home/ada/x'], '/tmp/run')).toBeUndefined();
 });
 
 test('every reply is one closed object with no union of shapes', () => {

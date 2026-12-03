@@ -1,4 +1,4 @@
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { FileSystem } from './contract';
 
 /**
@@ -26,7 +26,7 @@ export function peerOrigins(
   const common = read('commondir');
   const main = common === undefined ? undefined : resolve(gitDirectory, common);
   return [
-    ...(openedFrom === undefined ? [] : [openedFrom]),
+    ...(openedFrom !== undefined && isAbsolute(openedFrom) ? [openedFrom] : []),
     root,
     ...(main !== undefined && basename(main) === '.git' ? [dirname(main)] : []),
   ];

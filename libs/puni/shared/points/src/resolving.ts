@@ -2,6 +2,7 @@ import { addPoints, judgeCandidates } from './finding';
 import {
   isUndone,
   type Judged,
+  needsOwner,
   type Point,
   type PointCandidate,
   type PointOption,
@@ -58,6 +59,7 @@ export function scorePoints(
   for (const point of points) {
     const score = scores.find((entry) => entry.point === point.id);
     if (score === undefined) return { problem: `the scores leave out ${point.id}` };
+    if (score.rationale.trim() === '') return { problem: `the rationale of ${point.id} is blank` };
     if (score.impact < 1 || score.impact > 10) {
       return { problem: `the impact of ${point.id} must be from 1 to 10` };
     }
@@ -108,8 +110,8 @@ function settlement(point: Point, settings: SettleSettings): PointResolution | u
   if (settings.resolve === 'owner') return isSmall ? noted : undefined;
   const option = optionOf(point, point.recommended);
   if (option === undefined || !option.reversible) return undefined;
-  if (impact >= settings.ownerAt || confidence < settings.agentFrom) return undefined;
   if (isSmall) return noted;
+  if (impact >= settings.ownerAt || confidence < settings.agentFrom) return undefined;
   return {
     outcome: 'chosen',
     option: option.id,
@@ -121,8 +123,9 @@ function settlement(point: Point, settings: SettleSettings): PointResolution | u
 
 /**
  * `points` with the rules' resolutions. Under `mixed`, a point without a recommendation, one
- * whose recommendation cannot be undone, one of high impact and one of low confidence stay their
- * owner's; of the rest, small ones are noted and the others take the recommendation. Under
+ * whose recommendation cannot be undone stay their owner's; of the rest, small ones are noted, one
+ * of high impact and one of low confidence stay their owner's, and the others take the
+ * recommendation. Under
  * `owner`, all but the small ones stay their owner's.
  */
 export function settlePoints(points: readonly Point[], settings: SettleSettings): readonly Point[] {
@@ -133,7 +136,16 @@ export function settlePoints(points: readonly Point[], settings: SettleSettings)
   });
 }
 
-/** `points` with the owner's decisions, which replace any resolution. */
+/** Whether a change made for `point` is in the draft: it was seen there, or taking it out was not. */
+function changeIsIn({ resolution, verification }: Point): boolean {
+  if (resolution?.effect !== 'change') return false;
+  return resolution.undo === true ? verification?.holds !== true : verification?.holds === true;
+}
+
+/**
+ * `points` with the owner's decisions, which replace any resolution. One that changes nothing, of a
+ * point whose change is already in the draft, asks for that change to be taken out.
+ */
 export function decidePoints(
   points: readonly Point[],
   decisions: readonly (typeof ownerDecision.infer)[],
@@ -150,12 +162,15 @@ export function decidePoints(
     if (outcome === 'other' && (text ?? '').trim() === '') {
       return { problem: `${id} is resolved by another answer and the text is missing` };
     }
+    const effect =
+      outcome === 'other' ? 'change' : outcome === 'chosen' ? (chosen?.effect ?? 'none') : 'none';
+    const undo = effect === 'none' && changeIsIn(point);
     resolutions.set(id, {
       outcome,
       ...(outcome === 'chosen' ? { option } : {}),
       ...(outcome === 'other' ? { text } : {}),
-      effect:
-        outcome === 'other' ? 'change' : outcome === 'chosen' ? (chosen?.effect ?? 'none') : 'none',
+      effect: undo ? 'change' : effect,
+      ...(undo ? { undo } : {}),
       reason,
       by: 'owner',
     });
@@ -227,5 +242,11 @@ export function verifyPoints(
           verification: { holds: check.holds, evidence: check.evidence, draft: digest },
         };
   });
-  return { value: addPoints(checked, noticed.value) };
+  const known = new Set(points.filter(needsOwner).map(({ title }) => title.trim().toLowerCase()));
+  return {
+    value: addPoints(
+      checked,
+      noticed.value.filter(({ title }) => !known.has(title.trim().toLowerCase())),
+    ),
+  };
 }

@@ -42,7 +42,7 @@ export function createRepositoryRegistry({
             rule: 'repository.checkout',
             path: '.',
             type,
-            root: join(dirname(found.root), name),
+            root: beside[0] ?? join(dirname(found.root), name),
             url: entry.remote.url,
           },
         });

@@ -4,7 +4,7 @@ import {
   defaultSettleSettings,
   discoveryIsOver,
   findReply,
-  homePathIn,
+  hostPathIn,
   isUndone,
   judgeCandidates,
   mergeCandidates,
@@ -22,6 +22,7 @@ import {
   verifyReply,
 } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
+import type { Env } from '@puni-monorepo/shared-service';
 import {
   agentTask,
   type GraphTask,
@@ -83,9 +84,9 @@ const accepted = (update: PointUpdate): ReplyVerdict<PointUpdate> => ({ kind: 'a
 const refused = (reason: string): ReplyVerdict<PointUpdate> => ({ kind: 'refused', reason });
 const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => id);
 
-/** Why a reply that names a path in someone's home directory is refused, or `undefined`. */
-function pathProblem(reply: object): string | undefined {
-  const path = homePathIn(reply);
+/** Why a reply that names a path of the host the run works on is refused, or `undefined`. */
+function pathProblem(reply: object, env: Env): string | undefined {
+  const path = hostPathIn(reply, env.workspace.root);
   return path === undefined
     ? undefined
     : `the reply names ${path}; name a file by its path in its repository, not on this host`;
@@ -127,14 +128,14 @@ export function findingTasks<State extends PointState>(
       }),
       reply: {
         schema: findReply,
-        judge: ({ candidates }, state) => {
+        judge: ({ candidates }, state, env) => {
           const { added } = state;
           const bare =
             spec.alwaysEvidence === true
-              ? candidates.find(({ evidence }) => evidence.every((cited) => cited.trim() === ''))
+              ? candidates.find(({ evidence }) => evidence.length === 0)
               : undefined;
           const problem =
-            pathProblem(candidates) ??
+            pathProblem(candidates, env) ??
             judgeCandidates(candidates, idsOf(criteria(state))).problem ??
             (bare === undefined ? undefined : `"${bare.title}" cites no evidence`);
           if (problem !== undefined) return Promise.resolve(refused(problem));
@@ -186,8 +187,8 @@ export function findingTasks<State extends PointState>(
       }),
       reply: {
         schema: scoreReply,
-        judge: ({ scores }, { points }) => {
-          const path = pathProblem(scores);
+        judge: ({ scores }, { points }, env) => {
+          const path = pathProblem(scores, env);
           if (path !== undefined) return Promise.resolve(refused(path));
           const scored = scorePoints(points, scores);
           return Promise.resolve(
@@ -231,11 +232,12 @@ export function verifyTask<State extends PointState>(
       subject: subject(state),
       criteria: criteria(state),
       points: state.points.filter((point) => isUndone(point, digest(state))),
+      known: state.points.map(({ title }) => title),
     }),
     reply: {
       schema: verifyReply,
-      judge: (reply, state) => {
-        const path = pathProblem(reply);
+      judge: (reply, state, env) => {
+        const path = pathProblem(reply, env);
         if (path !== undefined) return Promise.resolve(refused(path));
         const verified = verifyPoints(state.points, digest(state), reply, idsOf(criteria(state)));
         return Promise.resolve(

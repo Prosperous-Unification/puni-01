@@ -339,6 +339,17 @@ describe('resolveRepository', () => {
     const own = git('-C', worktree, 'rev-parse', '--absolute-git-dir');
     writeFileSync(join(own, 'puni-opened-from'), `${origin.state}\n`);
     expect(records()).toBe(realpathSync(origin.records));
+
+    writeFileSync(join(own, 'puni-opened-from'), '\n');
+    expect(records()).toBe(realpathSync(join(place, 'demo-records')));
+
+    writeFileSync(join(own, 'puni-opened-from'), `${origin.state}\n`);
+    for (const path of [origin.records, join(place, 'demo-records'), pair.records]) {
+      rmSync(path, { recursive: true });
+    }
+    expect(
+      refusal(() => resolveRepository(findRepository(worktree), 'system-records')).message,
+    ).toContain(origin.records);
   });
 
   test.each([

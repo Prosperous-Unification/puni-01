@@ -8,6 +8,7 @@ import {
   runTask,
 } from '@puni-monorepo/shared-workflow';
 import { planCriteria } from './plan-criteria';
+import { fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
 import {
   findingTasks,
   pointChannels,
@@ -51,6 +52,7 @@ const latest = <Value>() =>
 const StressState = Annotation.Root({
   ...puniChannels,
   ...pointChannels,
+  ...recordChannels,
   report: latest<string>(),
   filed: latest<{ readonly path: string }>(),
   checkSummary: latest<string>(),
@@ -120,18 +122,19 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
       )
       .addNode(
         ...runTask<Shape, Update>('file', {
-          run: async ({ puniInputs, report = '' }, env) => {
-            const { title = '', topics = '', summary = '', subject = '' } = puniInputs;
-            const { output } = await puni.navigator.research.add({
-              input: {
-                title,
-                topics,
-                summary,
-                body: `# ${title}\n\n## Subject\n\n${subject}\n\n## Points\n\n${report}\n`,
-              },
-              env,
-            });
-            return { filed: output };
+          run: (state, env) => {
+            const { puniInputs, report = '' } = state;
+            const values = recordValuesOf(state);
+            const subject = (puniInputs['subject'] ?? '').replaceAll(/^/gmu, '> ');
+            return fileOrAsk(() =>
+              puni.navigator.research.add({
+                input: {
+                  ...values,
+                  body: `# ${values.title}\n\n## Subject\n\n${subject}\n\n## Points\n\n${report}\n`,
+                },
+                env,
+              }),
+            );
           },
         }),
       )
@@ -162,7 +165,11 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
         ({ puniInputs }) => (puniInputs['save'] === 'on' ? 'file' : END),
         ['file', END],
       )
-      .addEdge('file', 'check')
+      .addNode(...recordTask<Shape>())
+      .addConditionalEdges('file', ({ filed }) => (filed === undefined ? 'record' : 'check'), [
+        'record',
+        'check',
+      ])
       .addEdge('check', END);
   },
 };

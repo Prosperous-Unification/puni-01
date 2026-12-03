@@ -276,11 +276,11 @@ test('a supplied run cap or working tree setting must have its declared type', a
 async function reviewing(workflow: string, ...inputs: string[]) {
   const run = join(dirname(root), 'run.sqlite');
   const at = ['--state', run];
+  const named = (each: string) => each.slice(0, each.indexOf('='));
   const given = [
-    `journal=${state}`,
-    'title=Review',
-    'topics=review',
-    'summary=Check it.',
+    ...[`journal=${state}`, 'title=Review', 'topics=review', 'summary=Check it.'].filter(
+      (each) => !inputs.some((own) => named(own) === named(each)),
+    ),
     ...inputs,
   ];
   const read = (answered: { stdout: string }) =>
@@ -339,11 +339,11 @@ test('the findings workflow finds, merges, ranks and files findings with options
       input: { run: 1, criteria: adHoc.criteria, subject: { subject: adHoc.subject } },
     },
   ]);
-  const homely = await reply('find', { candidates: [pointOf('Slow', '/home/ada/x.ts:1')] });
+  const homely = await reply('find', { candidates: [pointOf('Slow', join(root, 'x.ts:1'))] });
   const bare = await reply('find', {
     candidates: [{ ...pointOf('Slow'), kind: 'question', evidence: [] }],
   });
-  expect(homely.refused?.reason).toContain('/home/ada');
+  expect(homely.refused?.reason).toContain(root);
   expect(bare.refused?.reason).toContain('cites no evidence');
   await reply('find', { candidates: [pointOf('Explain timeouts')] });
   await reply('merge', { duplicates: [] });
@@ -387,6 +387,33 @@ test('a findings run asked to resolve ends with every point resolved, and files 
   expect(done.status).toBe('done');
   expect(recordOf(done)).toContain('Resolution: deferred by owner: Next year.');
   expect(recordOf(done)).toContain('Resolution: chosen a by rule: ');
+});
+
+test('a findings record that cannot be filed asks for other values, and loses nothing', async () => {
+  const { reply, recordOf } = await reviewing(
+    'findings',
+    `request=${input('request.json', adHoc)}`,
+    'topics=a,b,c,d,e,f',
+  );
+  await reply('find', { candidates: [pointOf('Small')] });
+  await reply('merge', { duplicates: [] });
+  await reply('find', { candidates: [] });
+  const asked = await reply('score', { scores: [scoreOf('f-1', 5)] });
+  const done = await reply('record', { title: 'Review', topics: 'review', summary: 'Check it.' });
+
+  expect(asked.tasks).toMatchObject([{ task: 'record', performer: 'person' }]);
+  expect(asked.tasks?.[0]?.input['reason']).toContain('topics has 6 entries');
+  expect(done.status).toBe('done');
+  expect(recordOf(done)).toContain('- Title: Small');
+});
+
+test('findings refuses an unknown resolve setting', async () => {
+  const { started } = await reviewing(
+    'findings',
+    `request=${input('request.json', adHoc)}`,
+    'resolve=all',
+  );
+  expect(JSON.stringify(started)).toContain('the input resolve is all');
 });
 
 test('a findings run whose working tree changed files nothing', async () => {
