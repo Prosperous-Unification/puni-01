@@ -331,13 +331,38 @@ describe('puni workflow in process, over the real composition', () => {
       verdict: 'change',
       decisions: [{ point: 'f-1', outcome: 'dismissed', reason: 'Milk is fine.' }],
     });
+    const reopened = await run.submit('draft', {
+      draft: body('No milk.'),
+      cannot: [{ point: 'f-1', why: 'It clashes.' }],
+    });
+    const unresolved = await run.accept(reopened);
+    const insisted = await run.submit('accept', {
+      verdict: 'change',
+      decisions: [{ point: 'f-1', outcome: 'dismissed', reason: 'Milk is fine.' }],
+    });
     const redrafted = await run.submit('draft', { draft, ...claim });
+    const redo = await run.submit('verify', check(false));
+    await run.submit('draft', { draft, ...claim });
+    const spent = await run.submit('verify', check(false));
+    const early = await run.accept(spent);
+    await run.submit('accept', { verdict: 'change', feedback: 'Take it out.' });
+    await run.submit('draft', { draft, ...claim });
     const done = await run.accept(await run.submit('verify', check(true)));
 
     expect(overruled.tasks).toMatchObject([
       { task: 'draft', input: { changes: [{ id: 'f-1', resolution: { undo: true } }] } },
     ]);
+    expect(reopened.tasks).toMatchObject([
+      { task: 'accept', input: { needsYou: [{ id: 'f-1', reopened: 'It clashes.' }] } },
+    ]);
+    expect(unresolved.refused?.reason).toBe('these points are not resolved and done: f-1');
+    expect(insisted.tasks).toMatchObject([
+      { task: 'draft', input: { changes: [{ id: 'f-1', resolution: { undo: true } }] } },
+    ]);
     expect(redrafted.tasks).toMatchObject([{ task: 'verify', input: { known: ['Milk'] } }]);
+    expect(redo.tasks).toMatchObject([{ task: 'draft' }]);
+    expect(spent.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [{ id: 'f-1' }] } }]);
+    expect(early.refused?.reason).toBe('these points are not resolved and done: f-1');
     expect(run.filedText(done)).not.toContain('No milk.');
     expect(run.filedText(done)).toContain('- Resolution: dismissed (owner: Milk is fine.)');
   });

@@ -218,10 +218,6 @@ describe('resolving points', () => {
   });
 
   test('overruling a change that is in the draft asks for it to be taken out, until it is seen gone', () => {
-    const inDraft = settled.map((entry) => ({
-      ...entry,
-      verification: { holds: true, evidence: 'x', draft: 'd1' },
-    }));
     const check = (points: readonly Point[], holds: boolean) =>
       valueOf(
         verifyPoints(
@@ -238,7 +234,7 @@ describe('resolving points', () => {
     ]) {
       const decide = (points: readonly Point[]) =>
         valueOf(decidePoints(points, [{ ...decision, point: 'f-1', reason: 'No.' }]));
-      const undoing = decide(inDraft);
+      const undoing = decide(check(settled, true));
       expect(undoing[0]?.resolution).toMatchObject({ effect: 'change', undo: true });
       expect(decide(check(undoing, false))[0]?.resolution?.undo).toBe(true);
       const gone = check(undoing, true);
@@ -247,7 +243,64 @@ describe('resolving points', () => {
     }
   });
 
+  /** `points` with f-1 decided, checked in the draft `d2`, and given back by the applier. */
+  const decideOne = (
+    points: readonly Point[],
+    decision: { outcome: 'chosen' | 'other' | 'dismissed'; option?: string; text?: string },
+  ) => valueOf(decidePoints(points, [{ ...decision, point: 'f-1', reason: 'No.' }]));
+  const checkOne = (points: readonly Point[], holds: boolean) =>
+    valueOf(
+      verifyPoints(
+        points,
+        'd2',
+        { checks: [{ point: 'f-1', holds, evidence: 'x' }], noticed: [] },
+        ['facts'],
+      ),
+    );
+  const cannotOne = (points: readonly Point[]) =>
+    valueOf(
+      claimApplied(points, 'd2', { applied: [], cannot: [{ point: 'f-1', why: 'It clashes.' }] }),
+    );
+
+  test('a change the applier cannot take out stays in the draft, and is asked out again', () => {
+    const held = checkOne(settled, true);
+    const reopened = cannotOne(decideOne(held, { outcome: 'dismissed' }));
+    expect(reopened.map(needsOwner)).toEqual([true]);
+    const asked = decideOne(reopened, { outcome: 'chosen', option: 'b' });
+    expect(asked[0]?.resolution?.undo).toBe(true);
+    const gone = checkOne(asked, true);
+    expect(gone[0]?.inDraft).toBeUndefined();
+    expect(decideOne(gone, { outcome: 'dismissed' })[0]?.resolution?.undo).toBeUndefined();
+    expect(decideOne(cannotOne(settled), { outcome: 'dismissed' })[0]?.resolution?.undo).toBe(
+      undefined,
+    );
+  });
+
+  test('another change replaces the one in the draft, and says which, until it alone is there', () => {
+    const held = checkOne(settled, true);
+    const milk = decideOne(held, { outcome: 'other', text: 'Sell milk.' });
+    expect(milk[0]?.resolution?.replaces).toEqual(['Do a.']);
+    expect(decideOne(cannotOne(milk), { outcome: 'dismissed' })[0]?.resolution?.undo).toBe(true);
+    const unclear = decideOne(checkOne(milk, false), { outcome: 'other', text: 'Sell none.' });
+    expect(unclear[0]?.resolution?.replaces).toEqual(['Do a.', 'Sell milk.']);
+    const back = decideOne(milk, { outcome: 'chosen', option: 'a' });
+    expect(back[0]?.resolution?.replaces).toEqual(['Sell milk.']);
+    const replaced = checkOne(milk, true);
+    expect(replaced[0]?.inDraft).toEqual(['Sell milk.']);
+    const again = decideOne(replaced, { outcome: 'chosen', option: 'a' });
+    expect(again[0]?.resolution?.replaces).toEqual(['Sell milk.']);
+    const same = decideOne(held, { outcome: 'chosen', option: 'a' });
+    expect(same[0]?.resolution?.replaces).toBeUndefined();
+    expect(decideOne(settled, { outcome: 'other', text: 'x' })[0]?.resolution?.replaces).toBe(
+      undefined,
+    );
+  });
+
   test('what a later verifier notices again is not added twice', () => {
+    const resolved = { checks: [], noticed: [found(' tea')] };
+    expect(valueOf(verifyPoints(checkOne(settled, true), 'd2', resolved, ['facts']))).toHaveLength(
+      1,
+    );
     const reply = {
       checks: [{ point: 'f-1', holds: false, evidence: 'x' }],
       noticed: [found('Clash')],
@@ -322,8 +375,22 @@ test.each([
   ['GET /Users/42', false],
   ['Dockerfile:12 copies to /root/.ssh', false],
   ['apps/home/page.ts:3', false],
+  ['apps/home/ada/shop/x.ts', false],
+  ['https://example.invalid/home/ada/shop', false],
+  ['file:///home/ada/shop/a.ts', true],
+  ['at\n/home/ada/shop/a.ts', true],
 ])('a path of this host in %p: %p', (text, holds) => {
   expect(hostPathIn({ evidence: [text] }, '/home/ada/shop') !== undefined).toBe(holds);
+});
+
+test.each([
+  ['src/app/main.ts:4', false],
+  ['src/app/app/main.ts:4', false],
+  ['https://example.invalid/app/main', false],
+  ['/app/main.ts:4', true],
+  ['src/app/x.ts and /app/x.ts', true],
+])('a run at /app takes %p as one of its paths: %p', (text, holds) => {
+  expect(hostPathIn([text], '/app') !== undefined).toBe(holds);
 });
 
 test('a run outside a home directory refuses only paths under its root', () => {

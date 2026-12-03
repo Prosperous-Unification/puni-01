@@ -8,6 +8,7 @@ import {
   RecordExists,
   RecordTitleUnsluggable,
   RecordValueRefused,
+  refusesRecordValues,
   SupersededRecordRefused,
 } from './failures';
 
@@ -60,7 +61,10 @@ export function createRecordFiling({
         });
         return { kind: 'filed', path };
       } catch (caught) {
-        if (isRefusal(caught)) return { kind: 'refused', reason: caught.message };
+        if (isRefusal(caught)) {
+          const repair = refusesRecordValues(caught) ? { repair: 'record-values' as const } : {};
+          return { kind: 'refused', reason: caught.message, ...repair };
+        }
         const reason = explainDefect(caught);
         if (reason === undefined) throw caught;
         return { kind: 'defective', reason };
@@ -73,7 +77,7 @@ export function createRecordFiling({
           case 'filed':
             return { path: outcome.path };
           case 'refused':
-            return refuseCall(outcome.reason);
+            return refuseCall(outcome.reason, undefined, outcome.repair);
           case 'defective':
             return defectCall(outcome.reason);
         }

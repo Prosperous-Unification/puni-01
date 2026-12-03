@@ -31,7 +31,7 @@ export function recordValuesOf({ recordValues, puniInputs }: RecordState): Recor
   return recordValues ?? { title, topics, summary };
 }
 
-/** Files through `file`; a refusal is kept as `unfiled`, for {@link recordTask} to repair. */
+/** Files through `file`; a refusal other values can repair is kept as `unfiled`, for {@link recordTask}. Any other failure is thrown. */
 export async function fileOrAsk<Filed>(
   file: () => Promise<{ readonly output: Filed }>,
 ): Promise<{ readonly filed?: Filed; readonly unfiled: string | undefined }> {
@@ -39,7 +39,9 @@ export async function fileOrAsk<Filed>(
     const { output } = await file();
     return { filed: output, unfiled: undefined };
   } catch (cause) {
-    if (cause instanceof CallRefused) return { unfiled: cause.message };
+    if (cause instanceof CallRefused && cause.details.repair === 'record-values') {
+      return { unfiled: cause.message };
+    }
     throw cause;
   }
 }

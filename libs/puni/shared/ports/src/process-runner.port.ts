@@ -21,11 +21,14 @@ export type AttachedOutcome =
 export interface ProcessRunner {
   /**
    * Runs `argv` (an argument vector, never a shell string) in `cwd` and waits for it. Its
-   * environment is this process's, with `env` added.
+   * environment is this process's, with `env` added; a variable `env` gives as `undefined` is unset.
    */
   run(
     argv: readonly string[],
-    options: { readonly cwd: string; readonly env?: Readonly<Record<string, string>> | undefined },
+    options: {
+      readonly cwd: string;
+      readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+    },
   ): ProcessOutcome;
   /**
    * Runs `argv` (an argument vector, never a shell string) in `cwd` with this process's standard

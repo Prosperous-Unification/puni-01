@@ -2,6 +2,7 @@ import { type RecordDataSchemas, recordKinds } from '@puni-monorepo/shared-recor
 import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
 import type { ListedRecord, RecordLeaves, RecordRequirements } from './contract';
 import { judgeOutcome, readListedRecord } from './listed-record';
+import { readSupersessions } from './supersessions';
 
 /**
  * The services of the record group, reading data blocks by `schemas`. `burokrat record list`
@@ -9,7 +10,8 @@ import { judgeOutcome, readListedRecord } from './listed-record';
  * the pair found from the call's workspace root. A kind that is none is thrown as `CallRefused`.
  * Records that cannot be read are thrown together as `CallDefective`, each named with what is
  * wrong, so no list silently lacks one; a data block is read only to judge whether a record not
- * superseded is current. A repository that cannot be read is thrown as the checkout's defect.
+ * superseded is current, and so are the supersessions, of which one that only one of its two
+ * records names is a defect. A repository that cannot be read is thrown as the checkout's defect.
  */
 export function recordServicesOver(schemas: RecordDataSchemas) {
   return ({
@@ -29,7 +31,17 @@ export function recordServicesOver(schemas: RecordDataSchemas) {
       const blame = (path: string, problems: readonly string[]) => {
         unreadable.push(...problems.map((problem) => `${path} ${problem}`));
       };
-      for (const file of recordsCatalog.list(files)) {
+      const recordFiles = recordsCatalog.list(files);
+      const supersessions = readSupersessions(
+        current
+          ? recordFiles.map((file) => ({
+              path: file.path,
+              text: files.readText(file.path),
+              isListed: file.kind === kind,
+            }))
+          : [],
+      );
+      for (const file of recordFiles) {
         if (file.kind !== kind) continue;
         const text = files.readText(file.path);
         const reading = readListedRecord(file, text);
@@ -38,7 +50,7 @@ export function recordServicesOver(schemas: RecordDataSchemas) {
           continue;
         }
         if (current) {
-          if (reading.isSuperseded) continue;
+          if (supersessions.superseded.has(file.path)) continue;
           const outcome = judgeOutcome(file, text, schemas);
           if (outcome === 'dead') continue;
           if (outcome !== 'in-force') {
@@ -48,6 +60,7 @@ export function recordServicesOver(schemas: RecordDataSchemas) {
         }
         listed.push(reading.record);
       }
+      unreadable.push(...supersessions.problems);
       return unreadable.length === 0
         ? listed
         : defectCall(

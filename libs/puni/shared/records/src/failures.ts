@@ -61,3 +61,13 @@ export const RecordFrontMatterUnreadable = defineException({
   tag: 'puni/shared-records/RecordFrontMatterUnreadable',
   message: ({ path }: { readonly path: string }) => `${path} has front matter that cannot be read`,
 });
+
+/** Whether filing a record was refused for a value another title, topics or summary can replace. */
+export function refusesRecordValues(caught: unknown): boolean {
+  return (
+    caught instanceof RecordExists ||
+    caught instanceof RecordTitleUnsluggable ||
+    (caught instanceof RecordValueRefused &&
+      ['title', 'topics', 'summary'].includes(caught.details.key))
+  );
+}

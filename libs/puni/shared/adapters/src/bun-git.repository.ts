@@ -16,7 +16,7 @@ import type {
   ProcessRunner,
 } from '@puni-monorepo/shared-ports';
 import { createGitPublishing } from './bun-git-publishing.repository';
-import { type GitRun, readRun } from './bun-git-run.repository';
+import { type GitRun, readRun, startGit } from './bun-git-run.repository';
 
 /** The escapes git writes inside a quoted path, by the letter after the backslash. */
 const pathEscapes: Readonly<Record<string, number>> = {
@@ -138,12 +138,19 @@ const indexModes: Readonly<Record<string, GitIndexEntry['kind']>> = {
  * `b/` prefixes, no external diff or text conversion, no global attributes file and the empty tree
  * as the attribute source, so no `.gitattributes`, in any commit, can mark a path binary or
  * otherwise change what is printed. Every revision follows `--end-of-options`, so none is read as
- * an option. Reading, making and pushing commits is {@link createGitPublishing}'s.
+ * an option. A run is {@link startGit}'s; the two that read what is staged keep `GIT_INDEX_FILE`, which
+ * names the index a hook must judge. Reading, making and pushing commits is {@link createGitPublishing}'s.
  */
 export function createBunGit({ processRunner }: { processRunner: ProcessRunner }): Git {
   const runWith = (root: string, globals: readonly string[], args: readonly string[]): GitRun =>
-    readRun(args, processRunner.run(['git', ...globals, ...args], { cwd: root }));
+    readRun(args, startGit(processRunner, root, [...globals, ...args]));
   const run = (root: string, args: readonly string[]): GitRun => runWith(root, [], args);
+  /** `run` over the index of the commit being made, which git names to its hooks, if one is. */
+  const runStaged = (root: string, args: readonly string[]): GitRun => {
+    const index = process.env['GIT_INDEX_FILE'];
+    const env = index === undefined ? {} : { GIT_INDEX_FILE: index };
+    return readRun(args, startGit(processRunner, root, args, env));
+  };
   const split = (stdout: string): string[] => stdout.split('\0').filter((path) => path !== '');
   const change = (root: string, args: readonly string[]): GitChange => {
     const outcome = run(root, args);
@@ -188,7 +195,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       return { entries };
     },
     listStagedFiles(root): GitListing {
-      const staged = run(root, ['diff', '--cached', '--raw', '-z', '--diff-filter=ACMR']);
+      const staged = runStaged(root, ['diff', '--cached', '--raw', '-z', '--diff-filter=ACMR']);
       if ('failure' in staged) return staged;
       const fields = split(staged.stdout);
       const files: string[] = [];
@@ -202,7 +209,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       return { files };
     },
     readStagedText(root, path): GitText {
-      const blob = run(root, ['cat-file', 'blob', `:${path}`]);
+      const blob = runStaged(root, ['cat-file', 'blob', `:${path}`]);
       return 'failure' in blob ? blob : { text: blob.stdout };
     },
     readHeadCommit(root): GitText {
@@ -291,7 +298,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
           '--end-of-options',
           `${revision}^{commit}`,
         ];
-        const outcome = processRunner.run(['git', ...verify], { cwd: root });
+        const outcome = startGit(processRunner, root, verify);
         if (outcome.kind === 'exited' && outcome.exitCode === 1) return { unknown: revision };
         const verified = readRun(verify, outcome);
         if ('failure' in verified) return verified;

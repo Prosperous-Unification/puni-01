@@ -75,6 +75,23 @@ describe('readRecordData', () => {
     expect(readRecordData('plan', 'Body.', schemas)).toEqual({ kind: 'none' });
   });
 
+  test.each([
+    ['with more words', '```json puni-data v1'],
+    ['with other words', '~~~puni-data'],
+    ['in capitals', '```json PUNI-DATA'],
+    ['indented by four spaces', '    ```json puni-data'],
+    ['indented by a tab', '\t```json puni-data'],
+  ])('refuses a fence opened %s, alone or beside a block', (_how, opener) => {
+    const odd = `${opener}\n${JSON.stringify(first)}\n${opener.trim().slice(0, 3)}\n`;
+    const problem = `has a puni-data block opened by ${JSON.stringify(opener.trim())}; expected a fence of \`json puni-data\` alone, indented at most three spaces`;
+    expect(problemsOf(odd)).toEqual([problem]);
+    expect(problemsOf(odd, 'plan')).toEqual([problem]);
+    expect(problemsOf(`${valid}\n${odd}`)).toEqual([problem]);
+    expect(readRecordData('adr', `\`\`\`\`md\n${odd}\`\`\`\`\n${valid}`, schemas).kind).toBe(
+      'document',
+    );
+  });
+
   test('refuses two blocks, and says what is wrong with each', () => {
     expect(problemsOf(valid + valid)).toEqual(['has 2 puni-data blocks; expected exactly one']);
     const plan = fence('{"schema":"puni.plan/1"}');

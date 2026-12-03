@@ -39,6 +39,8 @@ export interface PointResolution {
   readonly effect: 'change' | 'none';
   /** Set when the change this replaces is in the draft and must be taken out of it. */
   readonly undo?: true | undefined;
+  /** The changes the draft may hold for this point that this one replaces, each by what it does: they must be taken out. */
+  readonly replaces?: readonly string[] | undefined;
   readonly reason: string;
   readonly by: 'owner' | 'rule';
 }
@@ -54,7 +56,8 @@ export interface PointVerification {
  * One thing that needs a resolution. A scored point has an impact from 1 to 10 and the chance, as
  * the scorer sees it, that its owner would choose each option; `recommended` and `confidence` are
  * computed from those, and absent where the options tie or another answer leads. `reopened` says
- * why an earlier resolution no longer stands.
+ * why an earlier resolution no longer stands. `inDraft` is what was changed for the point and not
+ * seen gone since, each by what it does; it outlives the resolution that asked for it.
  */
 export interface Point extends PointCandidate {
   readonly id: string;
@@ -65,6 +68,7 @@ export interface Point extends PointCandidate {
   readonly confidence?: number | undefined;
   readonly resolution?: PointResolution | undefined;
   readonly reopened?: string | undefined;
+  readonly inDraft?: readonly string[] | undefined;
   readonly verification?: PointVerification | undefined;
 }
 
@@ -79,11 +83,17 @@ export type Judged<Value> =
  */
 export function hostPathIn(value: object, root: string): string | undefined {
   const home = /^(?:\/home\/[^/]+|\/Users\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)/u.exec(root)?.[0];
-  const text = JSON.stringify(value);
+  const texts: string[] = [];
+  JSON.stringify(value, (key, held: unknown) => {
+    texts.push(key);
+    if (typeof held === 'string') texts.push(held);
+    return held;
+  });
   return [root, home].find((path) => {
     if (path === undefined || path.length < 2) return false;
-    const [, ...after] = text.split(JSON.stringify(path).slice(1, -1));
-    return after.some((rest) => !/^[\w.-]/u.test(rest));
+    const literal = path.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+    const whole = new RegExp(`(?<![\\w.-])${literal}(?![\\w.-])`, 'u');
+    return texts.some((text) => whole.test(text));
   });
 }
 

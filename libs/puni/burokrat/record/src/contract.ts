@@ -18,7 +18,8 @@ export interface RecordListRequest {
 export interface RecordListInput {
   readonly kind: RecordKind;
   /**
-   * Whether to leave out records another one supersedes, and records whose data block says its
+   * Whether to leave out records another one supersedes, refusing a link only one of the two names,
+   * and records whose data block says its
    * outcome is rejected, abandoned or conflict. Without it every record is listed.
    */
   readonly current?: boolean | undefined;

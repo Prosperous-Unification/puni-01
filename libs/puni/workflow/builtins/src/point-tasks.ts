@@ -81,7 +81,11 @@ export interface PointSubject<State> {
 }
 
 const accepted = (update: PointUpdate): ReplyVerdict<PointUpdate> => ({ kind: 'accepted', update });
-const refused = (reason: string): ReplyVerdict<PointUpdate> => ({ kind: 'refused', reason });
+const refused = (code: string, reason: string): ReplyVerdict<PointUpdate> => ({
+  kind: 'refused',
+  reason,
+  code,
+});
 const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => id);
 
 /** Why a reply that names a path of the host the run works on is refused, or `undefined`. */
@@ -134,11 +138,12 @@ export function findingTasks<State extends PointState>(
             spec.alwaysEvidence === true
               ? candidates.find(({ evidence }) => evidence.length === 0)
               : undefined;
+          const path = pathProblem(candidates, env);
+          if (path !== undefined) return Promise.resolve(refused('host-path', path));
           const problem =
-            pathProblem(candidates, env) ??
             judgeCandidates(candidates, idsOf(criteria(state))).problem ??
             (bare === undefined ? undefined : `"${bare.title}" cites no evidence`);
-          if (problem !== undefined) return Promise.resolve(refused(problem));
+          if (problem !== undefined) return Promise.resolve(refused('candidates', problem));
           return Promise.resolve(
             accepted(candidates.length === 0 ? { added: [...added, 0] } : { candidates }),
           );
@@ -168,7 +173,7 @@ export function findingTasks<State extends PointState>(
                   candidates: [],
                   added: [...added, merged.value.length - points.length],
                 })
-              : refused(merged.problem),
+              : refused('duplicates', merged.problem),
           );
         },
       },
@@ -189,12 +194,12 @@ export function findingTasks<State extends PointState>(
         schema: scoreReply,
         judge: ({ scores }, { points }, env) => {
           const path = pathProblem(scores, env);
-          if (path !== undefined) return Promise.resolve(refused(path));
+          if (path !== undefined) return Promise.resolve(refused('host-path', path));
           const scored = scorePoints(points, scores);
           return Promise.resolve(
             scored.problem === undefined
               ? accepted({ points: scored.value })
-              : refused(scored.problem),
+              : refused('scores', scored.problem),
           );
         },
       },
@@ -238,12 +243,12 @@ export function verifyTask<State extends PointState>(
       schema: verifyReply,
       judge: (reply, state, env) => {
         const path = pathProblem(reply, env);
-        if (path !== undefined) return Promise.resolve(refused(path));
+        if (path !== undefined) return Promise.resolve(refused('host-path', path));
         const verified = verifyPoints(state.points, digest(state), reply, idsOf(criteria(state)));
         return Promise.resolve(
           verified.problem === undefined
             ? accepted({ points: verified.value })
-            : refused(verified.problem),
+            : refused('checks', verified.problem),
         );
       },
     },
@@ -306,7 +311,7 @@ export function resolveTask<State extends PointState>(
         return Promise.resolve(
           decided.problem === undefined
             ? accepted({ points: decided.value })
-            : refused(decided.problem),
+            : refused('decisions', decided.problem),
         );
       },
     },

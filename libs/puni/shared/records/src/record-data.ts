@@ -37,16 +37,20 @@ interface DataBlock {
 }
 
 /**
- * The fenced blocks of the Markdown `body` opened as `json puni-data`. A fence is indented at most
- * three spaces, and one shown inside a longer fence is that fence's text.
+ * The fenced blocks of the Markdown `body` opened as `json puni-data`, and the lines that open one
+ * otherwise: with more or other words beside `puni-data`, or indented too far to be a fence. A fence
+ * is indented at most three spaces, and one shown inside a longer fence is that fence's text.
  */
-function findDataBlocks(body: string): DataBlock[] {
+function findDataBlocks(body: string): { blocks: DataBlock[]; misopened: string[] } {
   const blocks: DataBlock[] = [];
+  const misopened: string[] = [];
   let open: { marker: string; isData: boolean; lines: string[] } | undefined;
   for (const line of body.split(/\r?\n/u)) {
     const [, marker = '', info = ''] = /^ {0,3}(`{3,}(?!.*`)|~{3,})(.*)$/u.exec(line) ?? [];
     if (open === undefined) {
       const isData = /^\s*json\s+puni-data\s*$/u.test(info);
+      const isOpener = /^\s*(?:`{3,}(?!.*`)|~{3,}).*puni-data/iu.test(line);
+      if (isOpener && !isData) misopened.push(line.trim());
       if (marker !== '') open = { marker, isData, lines: [] };
     } else if (marker.startsWith(open.marker) && info.trim() === '') {
       if (open.isData) blocks.push({ text: open.lines.join('\n'), closed: true });
@@ -56,7 +60,7 @@ function findDataBlocks(body: string): DataBlock[] {
     }
   }
   if (open?.isData === true) blocks.push({ text: open.lines.join('\n'), closed: false });
-  return blocks;
+  return { blocks, misopened };
 }
 
 /** The document of `block`, valid against the one of `schemas` it names, or what is wrong with it. */
@@ -85,7 +89,8 @@ function readBlock(
 /**
  * Reads the data block of a record of `kind` whose text after its front matter is `body`, by
  * `schemas`: where its kind has a schema, at most one block, valid against the version its
- * `schema` field names as `puni.<kind>/<version>`, and exactly one where the kind requires it.
+ * `schema` field names as `puni.<kind>/<version>`, and exactly one where the kind requires it. A block
+ * opened in any other form is invalid, not absent.
  */
 export function readRecordData(
   kind: RecordKind,
@@ -94,16 +99,23 @@ export function readRecordData(
 ): RecordDataReading {
   const known = schemas[kind];
   if (known === undefined) return { kind: 'none' };
-  const blocks = findDataBlocks(body);
-  if (blocks.length === 0 && known.presence === 'optional') return { kind: 'none' };
+  const { blocks, misopened } = findDataBlocks(body);
+  if (blocks.length === 0 && misopened.length === 0 && known.presence === 'optional')
+    return { kind: 'none' };
   const byName = new Map(
     Object.entries(known.versions).map(([version, schema]) => [nameSchema(kind, version), schema]),
   );
   const readings = blocks.map((block) => readBlock(block, byName));
   const problems = readings.flatMap((reading) => ('problem' in reading ? [reading.problem] : []));
-  if (blocks.length !== 1) {
+  if (blocks.length !== 1 && (blocks.length > 1 || misopened.length === 0)) {
     problems.unshift(`has ${String(blocks.length)} puni-data blocks; expected exactly one`);
   }
+  problems.push(
+    ...misopened.map(
+      (line) =>
+        `has a puni-data block opened by ${JSON.stringify(line)}; expected a fence of \`json puni-data\` alone, indented at most three spaces`,
+    ),
+  );
   const [only] = readings;
   return problems.length === 0 && only !== undefined && 'document' in only
     ? { kind: 'document', document: only.document }

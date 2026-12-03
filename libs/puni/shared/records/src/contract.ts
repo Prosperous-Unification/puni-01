@@ -136,11 +136,12 @@ export interface RecordShape {
 
 /**
  * What filing a record did: the record's path relative to the records checkout, a `refused`
- * command line, or a `defective` repository, each with its one-line reason.
+ * command line, or a `defective` repository, each with its one-line reason; and for a refusal that
+ * another title, topics or summary can repair, that.
  */
 export type RecordFilingOutcome =
   | { readonly kind: 'filed'; readonly path: string }
-  | { readonly kind: 'refused'; readonly reason: string }
+  | { readonly kind: 'refused'; readonly reason: string; readonly repair?: 'record-values' }
   | { readonly kind: 'defective'; readonly reason: string };
 
 /** The capability "file a record". */

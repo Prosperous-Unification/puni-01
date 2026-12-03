@@ -1,5 +1,5 @@
 import type { Git, GitRemoteTip, ProcessRunner } from '@puni-monorepo/shared-ports';
-import { type GitRun, readRun } from './bun-git-run.repository';
+import { type GitRun, readRun, startGit } from './bun-git-run.repository';
 
 /**
  * What keeps git, ssh and Git Credential Manager from asking anyone anything: a run that needs an
@@ -12,6 +12,10 @@ const unattended = {
   SSH_ASKPASS_REQUIRE: 'force',
   GCM_INTERACTIVE: 'never',
 };
+
+/** Whether `path` is relative, not empty, and without empty, `.` and `..` segments. */
+const isNormalised = (path: string): boolean =>
+  path.split('/').every((segment) => !['', '.', '..'].includes(segment));
 
 /** The methods of {@link Git} that {@link createGitPublishing} gives. */
 type GitPublishing = Pick<
@@ -32,7 +36,9 @@ type GitPublishing = Pick<
  * A path in a commit is found with `git ls-tree`, which reads it literally. A remote's default
  * branch is the one `git ls-remote --symref` gives for its `HEAD`; a branch is fetched to its
  * remote-tracking ref, and no tag with it. Commits are `git add -A` then `git commit` over the same
- * literal paths, so a hook sees those paths alone as staged.
+ * literal paths, so a hook sees those paths alone as staged. Before the first, `git ls-files` must
+ * list no path but those, which a directory breaks; before the second, its dry run must not, which
+ * a file replaced by a directory breaks.
  *
  * A push is `git push --porcelain` of one full hash to `refs/heads/<branch>`, without the tags or
  * submodules a configuration may add. Git refusing a push that is not a fast-forward is a remote
@@ -45,7 +51,7 @@ export function createGitPublishing({
   processRunner: ProcessRunner;
 }): GitPublishing {
   const start = (root: string, args: readonly string[]) =>
-    processRunner.run(['git', ...args], { cwd: root, env: unattended });
+    startGit(processRunner, root, args, unattended);
   const run = (root: string, args: readonly string[]): GitRun => readRun(args, start(root, args));
   /** Like `run`, but a failure gives all git printed. */
   const runExplained = (root: string, args: readonly string[]): GitRun => {
@@ -94,6 +100,7 @@ export function createGitPublishing({
       return 'failure' in added ? added : { changed: true };
     },
     readCommittedText(root, commit, path) {
+      if (!isNormalised(path)) return { failure: `${path} is not a normalised path` };
       const at = resolve(root, commit);
       if ('failure' in at) return at;
       const listed = run(root, ['ls-tree', '-z', '--full-tree', at.stdout, '--', path]);
@@ -120,9 +127,40 @@ export function createGitPublishing({
     commitPaths(root, paths, message) {
       // Without a path, `git add -A` would stage the whole worktree.
       if (paths.length === 0) return { failure: 'no path to commit was given' };
+      const odd = paths.find((path) => !isNormalised(path));
+      if (odd !== undefined) return { failure: `${JSON.stringify(odd)} is not a normalised path` };
       const literal = paths.map((path) => `:(top,literal)${path}`);
+      const refuseOther = (path: string) => ({
+        failure: `committing the paths given would commit ${path} too`,
+      });
+      const held = runExplained(root, [
+        'ls-files',
+        '-z',
+        '--full-name',
+        '--stage',
+        '--others',
+        '--exclude-standard',
+        '--',
+        ...literal,
+      ]);
+      if ('failure' in held) return held;
+      for (const entry of held.stdout.split('\0').filter((line) => line !== '')) {
+        const [, mode = '', path = ''] = /^(?:(\d{6}) [0-9a-f]+ \d\t)?(.*)$/su.exec(entry) ?? [];
+        if (mode === '160000') return { failure: `${path} is a repository of its own, not a file` };
+        if (!paths.includes(path)) return refuseOther(path);
+      }
       const added = runExplained(root, ['add', '-A', '--', ...literal]);
       if ('failure' in added) return added;
+      const dryRun = ['--dry-run', '--porcelain', '-z', '--untracked-files=no'];
+      const planned = runExplained(root, [
+        ...['-c', 'status.renames=false', 'commit', ...dryRun],
+        ...['--', ...literal],
+      ]);
+      // A dry run with nothing to commit fails; the commit then says so in full.
+      const changes = 'failure' in planned ? '' : planned.stdout;
+      for (const entry of changes.split('\0').filter((line) => /^[^ ]/u.test(line))) {
+        if (!paths.includes(entry.slice(3))) return refuseOther(entry.slice(3));
+      }
       const commit = ['commit', '-q', '--cleanup=verbatim', '-m', message, '--', ...literal];
       const made = runExplained(root, commit);
       if ('failure' in made) return made;

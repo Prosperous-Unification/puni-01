@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBunGit } from './bun-git.repository';
+import { unpointed } from './bun-git-run.repository';
 import { createBunProcessRunner } from './bun-process-runner.repository';
 
 /** Puts the host's git configuration, language and proxy out of reach. */
@@ -116,6 +117,16 @@ describe('a file at a commit', () => {
     expect('failure' in git.readCommittedText(work, '0'.repeat(40), 'a.txt')).toBe(true);
   });
 
+  test.each(['', '/a.txt', './a.txt', 'dir/../a.txt', 'dir//a.txt', 'dir/'])(
+    'a path that is not normalised is a failure, not absent: %p',
+    (path) => {
+      const { work, first } = repositories();
+      expect(git.readCommittedText(work, first, path)).toEqual({
+        failure: `${path} is not a normalised path`,
+      });
+    },
+  );
+
   test('a symlink or a directory is a failure, not a text', () => {
     const { work } = repositories();
     mkdirSync(join(work, 'dir'));
@@ -197,6 +208,55 @@ describe('committing paths', () => {
     expect(git.listStagedFiles(work)).toEqual({ files: [] });
   });
 
+  test.each(['', '.', 'dir/', './a.txt', 'dir/../dir/f.txt', '/a.txt'])(
+    'a path that is not normalised commits and stages nothing: %p',
+    (path) => {
+      const { work, first } = repositories();
+      mkdirSync(join(work, 'dir'));
+      writeFileSync(join(work, 'dir', 'f.txt'), 'f');
+      expect(git.commitPaths(work, ['a.txt', path], 'none')).toEqual({
+        failure: `${JSON.stringify(path)} is not a normalised path`,
+      });
+      expect(plain(work, 'rev-parse', 'HEAD')).toBe(first);
+      expect(git.listStagedFiles(work)).toEqual({ files: [] });
+    },
+  );
+
+  test('a path whose commit would change another commits nothing, and from below the top too', () => {
+    const { work } = repositories();
+    const refused = (path: string, other: string) => {
+      const head = plain(work, 'rev-parse', 'HEAD');
+      expect(git.commitPaths(work, [path], 'none')).toEqual({
+        failure: `committing the paths given would commit ${other} too`,
+      });
+      expect(plain(work, 'rev-parse', 'HEAD')).toBe(head);
+    };
+    mkdirSync(join(work, 'dir'));
+    writeFileSync(join(work, 'dir', 'f.txt'), 'f');
+    refused('dir', 'dir/f.txt');
+    const below = git.commitPaths(join(work, 'dir'), ['dir/f.txt'], 'file');
+    ok('commit' in below, JSON.stringify(below));
+    rmSync(join(work, 'dir'), { recursive: true });
+    refused('dir', 'dir/f.txt');
+    writeFileSync(join(work, 'dir'), 'now a file');
+    refused('dir', 'dir/f.txt');
+    rmSync(join(work, 'a.txt'));
+    mkdirSync(join(work, 'a.txt'));
+    writeFileSync(join(work, 'a.txt', 'b.txt'), 'b');
+    refused('a.txt/b.txt', 'a.txt');
+  });
+
+  test('a repository inside the worktree is not a file to commit', () => {
+    const { work, first } = repositories();
+    plain(work, 'clone', '-q', '.', 'inner');
+    expect('failure' in git.commitPaths(work, ['inner'], 'none')).toBe(true);
+    expect(plain(work, 'rev-parse', 'HEAD')).toBe(first);
+    plain(work, '-c', 'advice.addEmbeddedRepo=false', 'add', 'inner');
+    expect(git.commitPaths(work, ['inner'], 'none')).toEqual({
+      failure: 'inner is a repository of its own, not a file',
+    });
+  });
+
   test('a pre-commit hook that fails refuses the commit, with all it said', () => {
     const { work, first } = repositories();
     script(
@@ -273,6 +333,63 @@ describe('pushing a commit', () => {
     }
     expect(tipOf(remote)).toBe(theirs);
   });
+});
+
+describe('in a hook of another repository', () => {
+  const inherited = (variables: Readonly<Record<string, string>>) =>
+    createBunGit({
+      processRunner: {
+        ...runner,
+        run: (argv, { cwd, env }) =>
+          runner.run(argv, { cwd, env: { ...isolated, ...variables, ...env } }),
+      },
+    });
+
+  test('a run works in the repository it is given', () => {
+    const { root, work, other, first } = repositories();
+    const theirs = commitFile(other, 'theirs.txt');
+    const hooked = inherited({
+      GIT_DIR: join(other, '.git'),
+      GIT_WORK_TREE: other,
+      GIT_INDEX_FILE: join(root, 'no-index'),
+      GIT_OBJECT_DIRECTORY: join(root, 'no-objects'),
+    });
+    expect(hooked.listVisibleFiles(work)).toEqual({ files: ['a.txt'] });
+    expect(hooked.listCommits(work, first, 'HEAD')).toEqual({ commits: [] });
+    writeFileSync(join(work, 'b.txt'), 'b');
+    ok('commit' in hooked.commitPaths(work, ['b.txt'], 'b'));
+    expect(plain(work, 'ls-files')).toBe('a.txt\nb.txt');
+    expect(plain(other, 'rev-parse', 'HEAD')).toBe(theirs);
+  });
+
+  test('every variable git calls local is unset but those that hold configuration', () => {
+    const kept = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'];
+    const local = plain(tmpdir(), 'rev-parse', '--local-env-vars').split('\n');
+    const missing = local.filter((name) => !(name in unpointed));
+    expect(missing.toSorted()).toEqual(kept);
+  });
+});
+
+test('what is staged is what the commit being made holds, when a hook asks', () => {
+  const { work } = repositories();
+  writeFileSync(join(work, 'a.txt'), 'changed\n');
+  for (const path of ['b.txt', 'c.txt']) writeFileSync(join(work, path), 'x\n');
+  plain(work, 'add', 'b.txt', 'c.txt');
+  const adapters = join(import.meta.dir, 'index.ts');
+  const asked = join(work, '.git', 'asked.ts');
+  writeFileSync(
+    asked,
+    `import { createBunGit, createBunProcessRunner } from ${JSON.stringify(adapters)};
+const git = createBunGit({ processRunner: createBunProcessRunner() });
+process.stderr.write(JSON.stringify([git.listStagedFiles('.'), git.readStagedText('.', 'a.txt')]));`,
+  );
+  script(join(work, '.git', 'hooks', 'pre-commit'), `'${process.execPath}' '${asked}'; exit 1`);
+  const refused = runner.run(['git', 'commit', '-q', '-m', 'a', '--', 'a.txt'], {
+    cwd: work,
+    env: isolated,
+  });
+  ok(refused.kind === 'exited');
+  expect(refused.stderr.trim()).toBe('[{"files":["a.txt"]},{"text":"changed\\n"}]');
 });
 
 /** A server that answers every request with a demand for a password. */

@@ -26,11 +26,17 @@ export const SecretProviderUnknown = defineException({
 
 /**
  * A call refused for what it asked: an option, name or state the repository does not take. The
- * CLI prints its reason as one `error: ` line and exits 2.
+ * CLI prints its reason as one `error: ` line and exits 2. `repair` is what a caller may change for
+ * the call to be taken, where one can: the values a record is filed under.
  */
 export const CallRefused = defineException({
   tag: 'puni/shared-service/CallRefused',
-  message: ({ reason }: { readonly reason: string }) => reason,
+  message: ({
+    reason,
+  }: {
+    readonly reason: string;
+    readonly repair?: 'record-values' | undefined;
+  }) => reason,
 });
 
 /**
@@ -42,9 +48,9 @@ export const CallDefective = defineException({
   message: ({ reason }: { readonly reason: string }) => reason,
 });
 
-/** Throws {@link CallRefused} with `reason`, keeping `cause` when there is one. */
-export function refuseCall(reason: string, cause?: unknown): never {
-  throw new CallRefused({ details: { reason }, cause });
+/** Throws {@link CallRefused} with `reason` and `repair`, keeping `cause` when there is one. */
+export function refuseCall(reason: string, cause?: unknown, repair?: 'record-values'): never {
+  throw new CallRefused({ details: { reason, repair }, cause });
 }
 
 /** Throws {@link CallDefective} with `reason`, keeping `cause` when there is one. */

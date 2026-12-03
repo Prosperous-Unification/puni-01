@@ -111,10 +111,11 @@ export interface Git {
   listIndexEntries(root: string): GitIndexEntries;
   /**
    * The files and symlinks added, copied, modified or renamed in the index of the repository at
-   * `root`; a gitlink, which has no text, is not one.
+   * `root`, the one a commit being made uses when this runs in its hook; a gitlink, which has no
+   * text, is not one.
    */
   listStagedFiles(root: string): GitListing;
-  /** The text the index of the repository at `root` holds for `path`. */
+  /** The text the index {@link listStagedFiles} reads holds for `path`. */
   readStagedText(root: string, path: string): GitText;
   /**
    * The abbreviated hash of the commit `HEAD` names in the repository at `root`, as its text; a
@@ -163,7 +164,7 @@ export interface Git {
   deleteBranch(root: string, branch: string, force: boolean): GitChange;
   /**
    * The text `commit` holds for `path`, relative to the top of the repository. A `commit` git does
-   * not have, and a `path` that is not a regular file, are failures.
+   * not have, and a `path` that is not normalised or not a regular file, are failures.
    */
   readCommittedText(root: string, commit: string, path: string): GitCommittedText;
   /**
@@ -178,8 +179,9 @@ export interface Git {
   remoteHolds(root: string, remote: string, branch: string, commit: string): GitRemoteHolding;
   /**
    * Commits the files at `paths`, relative to the top of the worktree at `root`, as they are there,
-   * a deleted one as its deletion, and nothing else that is staged. The repository's hooks run; a
-   * refused commit leaves `paths` staged.
+   * a deleted one as its deletion, and nothing else that is staged. A path that is not normalised,
+   * a directory, and any path whose commit would change another are refused. The repository's hooks
+   * run; a refused commit may leave `paths` staged.
    */
   commitPaths(root: string, paths: readonly string[], message: string): GitNewCommit;
   /**

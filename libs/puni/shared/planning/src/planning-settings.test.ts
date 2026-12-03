@@ -221,8 +221,11 @@ describe('a waiver', () => {
     expect(edited.values.acceptance).toBe('owner');
   });
 
-  test('keeps set from changing stress, unless set takes the waiver back', () => {
+  test('keeps set from changing anything, unless set takes the waiver back', () => {
     refuses({ ...waived, set: '{"stress":{"enabled":true}}' }, /set cannot change stress/u);
+    const intent = { definition: intentSettings, settings: 'puni-planning/intent/waived.json' };
+    refuses({ ...intent, set: '{"traceAt":5}' }, /set cannot change traceAt/u);
+    expect(resolve({ ...waived, set: '{}' }).values.acceptance).toBe('waived');
     const set = '{"acceptance":"owner","stress":{"enabled":true}}';
     const { values } = resolve({ ...waived, set });
     expect([values.acceptance, values.stress.enabled]).toEqual(['owner', true]);

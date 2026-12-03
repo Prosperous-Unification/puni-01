@@ -128,6 +128,8 @@ function formProblem({ title, body }: typeof draft.infer): string | undefined {
 const stressRuns = 3;
 const stressRounds = 2;
 
+const refuse = (code: string, reason: string) =>
+  Promise.resolve({ kind: 'refused' as const, reason, code });
 const digestOf = (value: unknown): string => sha256(canonicalJson(value));
 const draftDigest = ({ proposal }: Pick<Shape, 'proposal'>): string => digestOf(proposal ?? null);
 
@@ -219,22 +221,20 @@ export const plan: GraphWorkflow<PlanSdk> = {
             judge: (reply, { proposal, points, passes }) => {
               const questions = reply.questions ?? [];
               if (questions.length > 0 === (reply.draft !== undefined)) {
-                return Promise.resolve({
-                  kind: 'refused',
-                  reason: 'the reply must hold either questions or a draft',
-                });
+                return refuse(
+                  'questions-or-draft',
+                  'the reply must hold either questions or a draft',
+                );
               }
               if (reply.draft === undefined) {
                 return Promise.resolve({ kind: 'accepted', update: { questions } });
               }
               const reason = formProblem(reply.draft);
-              if (reason !== undefined) return Promise.resolve({ kind: 'refused', reason });
+              if (reason !== undefined) return refuse('form', reason);
               const before = draftDigest({ proposal });
               const { applied = [], cannot = [] } = reply;
               const claimed = claimApplied(points, before, { applied, cannot });
-              if (claimed.problem !== undefined) {
-                return Promise.resolve({ kind: 'refused', reason: claimed.problem });
-              }
+              if (claimed.problem !== undefined) return refuse('claims', claimed.problem);
               const isPass = points.some((point) => isUndone(point, before));
               return Promise.resolve({
                 kind: 'accepted',
@@ -267,22 +267,20 @@ export const plan: GraphWorkflow<PlanSdk> = {
           reply: {
             schema: answerReply,
             judge: ({ answers }, { questions = [] }) =>
-              Promise.resolve(
-                answers.length === questions.length
-                  ? {
-                      kind: 'accepted',
-                      update: {
-                        answers: questions.map((asked, index) => ({
-                          question: asked.question,
-                          answer: answers[index] ?? '',
-                        })),
-                      },
-                    }
-                  : {
-                      kind: 'refused',
-                      reason: `there are ${String(questions.length)} questions and ${String(answers.length)} answers`,
+              answers.length === questions.length
+                ? Promise.resolve({
+                    kind: 'accepted',
+                    update: {
+                      answers: questions.map((asked, index) => ({
+                        question: asked.question,
+                        answer: answers[index] ?? '',
+                      })),
                     },
-              ),
+                  })
+                : refuse(
+                    'answers',
+                    `there are ${String(questions.length)} questions and ${String(answers.length)} answers`,
+                  ),
           },
           then: 'draft',
         }),
@@ -306,23 +304,26 @@ export const plan: GraphWorkflow<PlanSdk> = {
           reply: {
             schema: acceptReply,
             judge: ({ verdict, digest, feedback = '', decisions = [] }, state) => {
-              const refuse = (reason: string) =>
-                Promise.resolve({ kind: 'refused' as const, reason });
               if (verdict === 'abandon') {
                 return Promise.resolve({ kind: 'accepted', update: { verdict } });
               }
               if (verdict === 'accept') {
                 if (decisions.length > 0 || feedback.trim() !== '') {
                   return refuse(
+                    'accept-alone',
                     'a draft accepted takes no decisions or feedback; send change first',
                   );
                 }
                 if (digest !== digestOf([state.proposal, state.points])) {
-                  return refuse('the digest is not the one of the draft and points shown');
+                  return refuse(
+                    'digest',
+                    'the digest is not the one of the draft and points shown',
+                  );
                 }
                 const open = unresolved(state.points, draftDigest(state));
                 if (open.length > 0) {
                   return refuse(
+                    'open-points',
                     `these points are not resolved and done: ${open.map(({ id }) => id).join(', ')}`,
                   );
                 }
@@ -332,10 +333,10 @@ export const plan: GraphWorkflow<PlanSdk> = {
                 });
               }
               if (decisions.length === 0 && feedback.trim() === '') {
-                return refuse('a draft sent back needs decisions or feedback');
+                return refuse('empty-change', 'a draft sent back needs decisions or feedback');
               }
               const decided = decidePoints(state.points, decisions);
-              if (decided.problem !== undefined) return refuse(decided.problem);
+              if (decided.problem !== undefined) return refuse('decisions', decided.problem);
               return Promise.resolve({
                 kind: 'accepted',
                 update: {

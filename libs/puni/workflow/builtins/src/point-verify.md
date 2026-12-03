@@ -12,6 +12,7 @@ Reply with one entry in `checks` for each point: whether the decided change `hol
 `evidence` where it is or what is missing. A change that is only promised does not hold.
 
 A resolution with `undo` asks for an earlier change to be taken out: it `holds` when that change is gone.
+One with `replaces` holds when its own change is there and everything it lists is gone.
 
 Reply in `noticed` with any new problem the changes themselves made and `known` does not list, in the form a finder gives:
 `kind`, `title`, `criteria`, `evidence` and 2 to 5 `options`, each with its `id`, `text`,

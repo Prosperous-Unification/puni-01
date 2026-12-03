@@ -39,7 +39,7 @@ export interface PlanningSettings {
    * The workflow's defaults, under the settings file or the shipped settings, under `set`.
    *
    * A settings file can waive acceptance, since it is read only from the pinned commit. `set`
-   * cannot, and under a waiver it cannot touch `stress` either.
+   * cannot, and under a waiver it cannot set anything else.
    *
    * @throws SettingsRefused when the request, or the settings it names, cannot be used.
    * @throws SettingsUnreadable when git cannot read the settings file.
