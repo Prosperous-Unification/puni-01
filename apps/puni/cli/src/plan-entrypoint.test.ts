@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { makeStateRepository } from './repository.test-host';
@@ -8,10 +8,14 @@ const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 const entrypoint = new URL('./entrypoint.ts', import.meta.url).pathname;
 
-function runPuni(args: readonly string[], cwd: string) {
+function runPuni(
+  args: readonly string[],
+  cwd: string,
+  named: Readonly<Record<string, string>> = {},
+) {
   const child = Bun.spawnSync([process.execPath, entrypoint, ...args], {
     cwd,
-    env: { ...process.env, CLAUDECODE: '0', AGENT: '0' },
+    env: { ...process.env, CLAUDECODE: '0', AGENT: '0', ...named },
   });
   return { code: child.exitCode, stdout: child.stdout.toString(), stderr: child.stderr.toString() };
 }
@@ -46,20 +50,37 @@ describe('navigator plan add through the entrypoint, demo beside demo-records', 
 
   test('files a plan that check --repo system-records passes, and refuses to overwrite it', () => {
     const today = new Date().toISOString().slice(0, 10);
-    const path = `nav/plans/${today}-first-plan.md`;
-    expect(runPuni([...add, '--body-file', 'body.md'], state)).toEqual({
+    const path = `nav/plans/draft/${today}-first-plan.md`;
+    const named = { PUNI_HOST_ID: 'box', PUNI_ACTOR: 'ann', PUNI_HARNESS: 'claude-code' };
+    const by = 'h_box/u_ann/w_none/h_claude-code/m_model-5/e_high';
+    expect(
+      runPuni([...add, '--body-file', 'body.md'], state, {
+        ...named,
+        PUNI_MODEL: 'model/5',
+        PUNI_EFFORT: 'high',
+      }),
+    ).toEqual({
       code: 0,
       stdout: `${path}\n`,
       stderr: '',
     });
     const head = Bun.spawnSync(['git', 'rev-parse', '--short', 'HEAD'], { cwd: state });
-    expect(readFileSync(join(records, path), 'utf8')).toBe(
+    const filed = readFileSync(join(records, path), 'utf8');
+    const at = /^created-at: (.+)$/mu.exec(filed)?.[1] ?? '';
+    expect(at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u);
+    expect(filed).toBe(
       [
         '---',
         'puni-doc-type: record',
         'kind: plan',
         'title: First plan',
-        `date: ${today}`,
+        'status: draft',
+        'prev-status: none',
+        `status-changed-at: ${at}`,
+        `created-at: ${at}`,
+        `created-by: ${by}`,
+        `updated-at: ${at}`,
+        `updated-by: ${by}`,
         `commit: ${head.stdout.toString().trim()}`,
         'topics: ops, k3s',
         'summary: Start the cluster on one node.',
@@ -81,6 +102,41 @@ describe('navigator plan add through the entrypoint, demo beside demo-records', 
     expect(again.stderr).toBe(
       `error: ${path} already exists in the records repository; a record is never overwritten, so give another title or wait a day\n`,
     );
+  });
+
+  test('moves a plan to another status, its name and body kept, and quotes what YAML would not read', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const base = `${today}-points-one-and-two.md`;
+    const titled = add.map((part) => (part === 'First plan' ? 'Points: one and two' : part));
+    expect(runPuni([...titled, '--body-file', 'body.md'], state).code).toBe(0);
+    const draft = readFileSync(join(records, 'nav/plans/draft', base), 'utf8');
+    expect(draft).toContain('\ntitle: "Points: one and two"\n');
+    const move = (plan: string, status: string) =>
+      runPuni(['navigator', 'plan', 'status', plan, status], state, {
+        PUNI_HOST_ID: 'other',
+        PUNI_ACTOR: 'bob',
+      });
+    expect(move(`nav/plans/${base}`, 'in-progress')).toEqual({
+      code: 0,
+      stdout: `nav/plans/draft/${base} -> nav/plans/in-progress/${base}\n`,
+      stderr: '',
+    });
+    expect(existsSync(join(records, 'nav/plans/draft', base))).toBe(false);
+    const moved = readFileSync(join(records, 'nav/plans/in-progress', base), 'utf8');
+    expect(moved).toContain('\nstatus: in-progress\nprev-status: draft\n');
+    expect(moved).toContain('\nupdated-by: h_other/u_bob/w_none/h_none/m_none/e_none\n');
+    expect(/^created-.*$/gmu.exec(moved)).toEqual(/^created-.*$/gmu.exec(draft));
+    expect(moved.split('---\n').slice(2)).toEqual(draft.split('---\n').slice(2));
+    expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state).stdout).toBe(
+      'ok: system-records, 15 rules, no findings.\n',
+    );
+    const again = move(`nav/plans/in-progress/${base}`, 'in-progress');
+    expect([again.code, again.stderr]).toEqual([
+      2,
+      `error: nav/plans/in-progress/${base} is in-progress already\n`,
+    ]);
+    const gone = move('nav/plans/none.md', 'draft');
+    expect([gone.code, gone.stderr]).toEqual([2, 'error: nav/plans/none.md is no plan\n']);
   });
 
   test('a missing option is a usage refusal, exit 2', () => {

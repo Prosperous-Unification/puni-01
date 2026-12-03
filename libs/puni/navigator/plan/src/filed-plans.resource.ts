@@ -5,6 +5,7 @@ import type { Clock } from '@puni-monorepo/shared-ports';
 import {
   judgePlanDocument,
   listSuperseded,
+  nameRecord,
   type PlanDraft,
   readRecordBody,
   readRecordData,
@@ -58,10 +59,11 @@ function supersederOf(
 ): string | undefined {
   for (const record of records) {
     for (const { key, value } of fieldsOf(record.text)) {
-      if (key === 'superseded-by' && record.path === path) return posix.normalize(value);
+      if (key === 'superseded-by' && record.path === path)
+        return nameRecord(posix.normalize(value));
       const isNewer =
         key === 'supersedes' &&
-        listSuperseded(value).some((named) => posix.normalize(named) === path);
+        listSuperseded(value).some((named) => nameRecord(posix.normalize(named)) === path);
       if (isNewer) return record.path;
     }
   }
@@ -81,16 +83,17 @@ export function createFiledPlans({
       const repository = checkoutRegistry.resolve(found, 'system-records');
       return remoteRecords.read(repository.root, (files) => {
         const records = recordsCatalog.list(files);
-        const record = records.find((file) => file.path === path);
+        const name = nameRecord(posix.normalize(path));
+        const record = records.find((file) => file.name === name);
         if (record?.kind !== 'plan') {
           return refuseCall(`${path} is not a plan on the records remote`);
         }
-        const texts = records.map((file) => ({ path: file.path, text: files.readText(file.path) }));
-        const newer = supersederOf(path, texts);
+        const texts = records.map((file) => ({ path: file.name, text: files.readText(file.path) }));
+        const newer = supersederOf(name, texts);
         if (newer !== undefined) {
           return refuseCall(`${path} is superseded by ${newer}; export a plan that is current`);
         }
-        return { plan: readAccepted(path, files.readText(path)), readAt: clock.now() };
+        return { plan: readAccepted(path, files.readText(record.path)), readAt: clock.now() };
       });
     },
   };

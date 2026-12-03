@@ -26,7 +26,7 @@ export const recordListCommand: RecordCommands['burokrat record list'] = {
       : records.length === 0
         ? 'no records'
         : records
-            .map(({ title, date, ref }) => `${date} ${ref.digest} ${ref.path} ${title}`)
+            .map(({ title, date, ref, path }) => `${date} ${ref.digest} ${path} ${title}`)
             .join('\n');
     io.stdout(`${text}\n`);
     return 0;

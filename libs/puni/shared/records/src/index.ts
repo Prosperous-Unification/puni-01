@@ -6,6 +6,8 @@ export type {
   RecordAddService,
   RecordDraft,
   RecordFile,
+  PlanStatusChange,
+  PlanStatusChanged,
   RecordFiled,
   RecordFiling,
   RecordFilingOutcome,
@@ -61,6 +63,7 @@ export {
   type RecordKindData,
 } from './record-data';
 export { type RecordRef, referToRecord } from './record-ref';
+export { authorOf, isAuthor } from './record-author';
 export {
   formatRecord,
   listSuperseded,
@@ -73,14 +76,23 @@ export {
   groupDirectoriesAt,
   isCalendarDate,
   isRecordKey,
+  judgePlanFields,
   judgeRecordValue,
   judgeRecordValues,
   type RecordKey,
   recordKeyForms,
 } from './record-values';
 export {
+  hasPlanFields,
+  isPlanStatus,
+  nameRecord,
   optionalRecordKeys,
+  placeRecord,
+  planDirectory,
   planningKindsEpoch,
+  type PlanStatus,
+  planStatusEpoch,
+  planStatuses,
   type RecordKind,
   recordDirectories,
   recordKinds,
@@ -89,6 +101,7 @@ export {
   recordsTopLevel,
   recordSummaryWordBudget,
   recordTopicLimit,
+  requiredKeysOf,
   requiredRecordKeys,
   slugPattern,
   supersedesListEpoch,

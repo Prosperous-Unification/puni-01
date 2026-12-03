@@ -40,7 +40,10 @@ export interface ListedRecord {
   readonly title: string;
   /** The day it was written, `YYYY-MM-DD`. */
   readonly date: string;
+  /** Its name, which a plan keeps whatever its status, and the digest of its body. */
   readonly ref: RecordRef;
+  /** Where it lies. */
+  readonly path: string;
 }
 
 /** What the record module needs from its host, beside `git`. */
@@ -89,6 +92,8 @@ export interface CandidateRequest {
   readonly repository: RecordsRepository;
   /** `YYYY-MM-DD`. */
   readonly date: string;
+  /** When the run froze it, as an ISO time; a plan is made then. */
+  readonly at?: string | undefined;
   readonly title: string;
   /** Comma-separated topics. */
   readonly topics: string;
@@ -115,6 +120,8 @@ export interface Candidate {
   readonly base: string;
   readonly commit: string;
   readonly record: RecordRef;
+  /** Where the record lies; none in a candidate made before it was kept. */
+  readonly path?: string | undefined;
   /** The paths of the records it supersedes. */
   readonly predecessors: readonly string[];
   /** The paths of the records it was made from; none when it never came into force. */

@@ -135,7 +135,7 @@ describe('readInvocation', () => {
 
   test.each([
     ['d ops', ['ssh', 'k3s']],
-    ['n plan', ['add', 'advance', 'export']],
+    ['n plan', ['add', 'status', 'advance', 'export']],
     ['n research', ['add']],
     ['b repo', ['init', 'upgrade']],
     ['b adr', ['add']],
@@ -266,6 +266,10 @@ describe('listCommands', () => {
       },
       { path: 'puni navigator plan', brief: 'File plans, take their replies and export them.' },
       { path: 'puni navigator plan add', brief: 'File a plan in the records repository.' },
+      {
+        path: 'puni navigator plan status',
+        brief: "Give a plan another status and move it to that status's directory.",
+      },
       {
         path: 'puni navigator plan advance',
         brief: 'Take one reply of a plan and say where it leads.',

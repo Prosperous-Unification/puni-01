@@ -27,12 +27,18 @@ describe('recordsCatalog', () => {
       '/r/nav/plans/2031-04-05-a.md': '---\nkind: plan\n---\n',
       '/r/nav/plans/2031-04-06-link.md': { symlink: '2031-04-05-a.md' },
       '/r/nav/plans/deep/x.md': 'x',
+      '/r/nav/plans/in-progress/2031-04-08-c.md': 'c',
       '/r/bur/adr/2031-04-07-b.md': 'b',
       '/r/dash/anything.md': 'x',
     });
     expect(records.list(files)).toEqual([
-      { path: 'bur/adr/2031-04-07-b.md', kind: 'adr' },
-      { path: 'nav/plans/2031-04-05-a.md', kind: 'plan' },
+      { path: 'bur/adr/2031-04-07-b.md', kind: 'adr', name: 'bur/adr/2031-04-07-b.md' },
+      { path: 'nav/plans/2031-04-05-a.md', kind: 'plan', name: 'nav/plans/2031-04-05-a.md' },
+      {
+        path: 'nav/plans/in-progress/2031-04-08-c.md',
+        kind: 'plan',
+        name: 'nav/plans/2031-04-08-c.md',
+      },
     ]);
     expect(records.readFrontMatter(files, 'nav/plans/2031-04-05-a.md')).toEqual({
       fields: [{ key: 'kind', value: 'plan' }],

@@ -6,11 +6,18 @@ import {
   FileUnreadable,
   parseFrontMatter,
 } from '@puni-monorepo/shared-checkout';
-import { closeAfterEach, type MemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
+import {
+  closeAfterEach,
+  type MemoryTree,
+  memoryHost,
+  testEnv,
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { RecordDraft } from './contract';
+import type { PlanStatusChange, RecordDraft } from './contract';
+import { authorOf, isAuthor } from './record-author';
 import {
   BodyFileMissing,
+  PlanStatusRefused,
   RecordExists,
   RecordTitleUnsluggable,
   RecordValueRefused,
@@ -47,12 +54,14 @@ function open(
   } = {},
 ) {
   const host = memoryHost(tree, options.now === undefined ? {} : { now: options.now });
+  let now = host.services.clock().now();
   const fileSystem = host.services.fileSystem();
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule])
       .withServices({
         ...host.services,
+        clock: () => ({ now: () => now }),
         fileSystem: (): typeof fileSystem => ({
           ...fileSystem,
           readText(path) {
@@ -86,6 +95,12 @@ function open(
     host,
     file: (changes: Partial<RecordDraft> = {}) =>
       container.resolve('recordsCatalog').file(files, { ...draft, ...changes }),
+    changeStatus: (change: PlanStatusChange) =>
+      container.resolve('recordsCatalog').changeStatus(files, change),
+    /** Sets the clock. */
+    at: (next: Date) => {
+      now = next;
+    },
   };
 }
 
@@ -513,5 +528,159 @@ describe('recordsCatalog.file', () => {
     const { host, file } = open({ [notes]: oldText.replace('kind: plan', 'kind: research') });
     const path = file({ supersedes: 'nav/research/2031-04-02-notes.md' });
     expect(host.nodes.get(notes)).toContain(`\nsuperseded-by: ${path}\n---\n`);
+  });
+});
+
+/** The text of the file at `path`. */
+function textAt(host: ReturnType<typeof memoryHost>, path: string): string {
+  const held = host.nodes.get(path);
+  if (typeof held !== 'string') throw new Error(`${path} is no file`);
+  return held;
+}
+
+describe('plans from rules epoch 7', () => {
+  const author = 'h_box/u_ann/w_none/h_claude-code/m_model-5/e_high';
+  const other = 'h_lap/u_bob/w_plan/h_codex/m_model-6/e_low';
+  const stamped = { rules: 7, author } as const;
+  const name = 'nav/plans/2031-04-05-run-k3s-first-steps.md';
+  const draftPath = name.replace('plans/', 'plans/draft/');
+  const now = new Date('2031-04-05T10:11:12.345Z');
+
+  test('a plan is filed in the directory of its status, with who filed it and when in place of its date', () => {
+    const { host, file } = open({}, { now });
+    expect(file(stamped)).toBe(draftPath);
+    const text = textAt(host, `/r/${draftPath}`);
+    expect(text.split('---\n')[1]).toBe(
+      [
+        'puni-doc-type: record',
+        'kind: plan',
+        'title: "Run k3s: first steps!"',
+        'status: draft',
+        'prev-status: none',
+        'status-changed-at: 2031-04-05T10:11:12Z',
+        'created-at: 2031-04-05T10:11:12Z',
+        `created-by: ${author}`,
+        'updated-at: 2031-04-05T10:11:12Z',
+        `updated-by: ${author}`,
+        'commit: abc1234',
+        'topics: ops, k3s',
+        'summary: How the first node gets its cluster.',
+        '',
+      ].join('\n'),
+    );
+    expect(file({ ...stamped, title: 'Other', status: 'confirmed' })).toBe(
+      'nav/plans/confirmed/2031-04-05-other.md',
+    );
+  });
+
+  test('a plan made earlier is named and stamped by that time', () => {
+    const { host, file } = open({}, { now });
+    const path = file({ ...stamped, createdAt: new Date('2031-04-03T23:59:59Z') });
+    expect(path).toBe('nav/plans/draft/2031-04-03-run-k3s-first-steps.md');
+    expect(host.nodes.get(`/r/${path}`)).toContain('\ncreated-at: 2031-04-03T23:59:59Z\n');
+  });
+
+  test('a plan without an author is refused, and so is the name of one with another status', () => {
+    const { file } = open({}, { now });
+    throws(
+      () => file({ rules: 7 }),
+      (caught) => caught instanceof RecordValueRefused,
+    );
+    file(stamped);
+    throws(
+      () => file({ ...stamped, status: 'completed' }),
+      (caught) => caught instanceof RecordExists,
+    );
+  });
+
+  test('before epoch 7, and for another kind, a status and an author are left out', () => {
+    const { host, file } = open({}, { now });
+    expect(file({ rules: 6, author, status: 'confirmed' })).toBe(name);
+    expect(host.nodes.get(`/r/${name}`)).toContain(
+      '\ntitle: Run k3s: first steps!\ndate: 2031-04-05\n',
+    );
+    expect(file({ ...stamped, kind: 'research' })).toBe(name.replace('plans', 'research'));
+  });
+
+  test('a superseded plan is stamped where it lies, and both name each other without a status', () => {
+    const { host, file, changeStatus } = open({}, { now });
+    file(stamped);
+    const moved = changeStatus({ plan: name, status: 'in-progress', author: other });
+    const newer = file({ ...stamped, title: 'New', author: other, supersedes: moved.path });
+    expect(host.nodes.get(`/r/${newer}`)).toContain(`\nsupersedes: ${name}\n`);
+    const older = textAt(host, `/r/${moved.path}`);
+    expect(older).toContain('\nsuperseded-by: nav/plans/2031-04-05-new.md\n');
+    expect(older).toContain(`\nupdated-by: ${other}\n`);
+    expect(older).toContain(`\ncreated-by: ${author}\n`);
+    throws(
+      () => file({ ...stamped, title: 'Third', supersedes: name }),
+      (caught) => caught instanceof SupersededRecordRefused,
+    );
+  });
+
+  test('a status moves the plan, keeps its body, and says the one before, when and by whom', () => {
+    const { host, file, changeStatus, at } = open({}, { now });
+    file(stamped);
+    const before = textAt(host, `/r/${draftPath}`);
+    at(new Date('2031-04-06T01:02:03Z'));
+    expect(changeStatus({ plan: draftPath, status: 'confirmed', author: other })).toEqual({
+      path: name.replace('plans/', 'plans/confirmed/'),
+      from: draftPath,
+      previous: 'draft',
+    });
+    expect(host.nodes.get(`/r/${draftPath}`)).toBeUndefined();
+    const after = textAt(host, `/r/${name.replace('plans/', 'plans/confirmed/')}`);
+    expect(after).toBe(
+      before
+        .replace('status: draft\nprev-status: none', 'status: confirmed\nprev-status: draft')
+        .replace(
+          'status-changed-at: 2031-04-05T10:11:12Z',
+          'status-changed-at: 2031-04-06T01:02:03Z',
+        )
+        .replace('updated-at: 2031-04-05T10:11:12Z', 'updated-at: 2031-04-06T01:02:03Z')
+        .replace(`updated-by: ${author}`, `updated-by: ${other}`),
+    );
+  });
+
+  test.each([
+    ['one it has', draftPath, 'draft', 'is draft already'],
+    ['one of no plan', 'bur/adr/2031-04-05-a.md', 'draft', 'is no plan'],
+    ['one of a path outside', '../nav/plans/draft/2031-04-05-a.md', 'draft', 'is no plan'],
+    ['one of a plan without a status', 'nav/plans/2031-04-01-old.md', 'draft', 'holds no status'],
+  ] as const)('a status is refused: %s', (_name, plan, status, problem) => {
+    const { file, changeStatus } = open(
+      {
+        '/r/nav/plans/2031-04-01-old.md': '---\nkind: plan\n---\n',
+        '/r/bur/adr/2031-04-05-a.md': 'a',
+      },
+      { now },
+    );
+    file(stamped);
+    throws(
+      () => changeStatus({ plan, status, author }),
+      (caught) => caught instanceof PlanStatusRefused && caught.message.includes(problem),
+    );
+  });
+});
+
+describe('authorOf', () => {
+  const labels = {
+    machine: 'box',
+    user: 'ann',
+    harness: 'codex',
+    model: 'type/safe 5',
+    effort: 'high',
+  };
+  test.each([
+    ['all its labels', labels, 'h_box/u_ann/w_plan/h_codex/m_type-safe-5/e_high'],
+    ['no labels', {}, 'h_test/u_test/w_plan/h_none/m_none/e_none'],
+    ['an empty one', { ...labels, effort: '' }, 'h_box/u_ann/w_plan/h_codex/m_type-safe-5/e_none'],
+  ])('names an env with %s', (_name, given, author) => {
+    const env = testEnv('/r', {
+      host: { id: 'test', platform: 'linux', labels: given },
+      run: { runId: 'r', workflow: 'plan', startedAt: '2031-04-05T00:00:00Z' },
+    });
+    expect(authorOf(env)).toBe(author);
+    expect(isAuthor(author)).toBe(true);
   });
 });

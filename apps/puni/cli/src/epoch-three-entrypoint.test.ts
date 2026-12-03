@@ -57,7 +57,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
     expect([map.code, map.stdout.split('\n').includes(mapLine)]).toEqual([0, true]);
   });
 
-  test('upgrades to 6: repo upgrade declares the entry files, the remedies name the rest', () => {
+  test('upgrades to 7: repo upgrade declares the entry files, the remedies name the rest', () => {
     const { state, records } = makeEpochThreePair(scratchDirectories, readRules());
     const refused = runPuni(['burokrat', 'repo', 'upgrade'], state);
     expect(refused.code).toBe(1);
@@ -82,7 +82,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
     );
     expect(runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
-      stdout: 'upgraded: rules epoch 3 -> 6\n',
+      stdout: 'upgraded: rules epoch 3 -> 7\n',
       stderr: '',
     });
     expect(
@@ -94,7 +94,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
       '---\npuni-doc-type: readme\n---\n',
       '---\npuni-doc-type: agents\n---\n',
     ]);
-    const record = 'nav/plans/2031-04-05-first-plan.md';
+    const record = 'nav/research/2031-04-05-first-note.md';
     expect(readFileSync(join(records, record), 'utf8')).toBe(epochThreeAdded.records[record] ?? '');
     for (const args of [
       ['burokrat', 'check'],

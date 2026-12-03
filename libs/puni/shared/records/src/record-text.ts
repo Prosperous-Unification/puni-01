@@ -1,4 +1,10 @@
-import { docTypeKey, parseFrontMatter, type RecordKind } from '@puni-monorepo/shared-checkout';
+import {
+  docTypeKey,
+  formatScalar,
+  parseFrontMatter,
+  type PlanStatus,
+  type RecordKind,
+} from '@puni-monorepo/shared-checkout';
 
 /**
  * The file-name slug of a record titled `title`: lower-cased, every run of anything but ASCII
@@ -27,7 +33,31 @@ export interface RecordFields {
   readonly summary: string;
   /** The paths of the records this one replaces, comma-separated, written after `summary`. */
   readonly supersedes?: string | undefined;
+  /** What a plan holds from `planStatusEpoch` in place of its date. */
+  readonly plan?: PlanFields | undefined;
 }
+
+/** The status of a plan and who filed and last changed it, when; `prev-status` is `none` at first. */
+export interface PlanFields {
+  readonly status: PlanStatus;
+  readonly 'prev-status': PlanStatus | 'none';
+  readonly 'status-changed-at': string;
+  readonly 'created-at': string;
+  readonly 'created-by': string;
+  readonly 'updated-at': string;
+  readonly 'updated-by': string;
+}
+
+/** The keys of {@link PlanFields} in the order a plan writes them. */
+export const planFieldOrder = [
+  'status',
+  'prev-status',
+  'status-changed-at',
+  'created-at',
+  'created-by',
+  'updated-at',
+  'updated-by',
+] as const;
 
 /** The {@link RecordFields} of `draft`, each value as a record holds it. */
 export function readRecordFields(draft: RecordFields): RecordFields {
@@ -43,6 +73,7 @@ export function readRecordFields(draft: RecordFields): RecordFields {
     summary: draft.summary.trim(),
     supersedes:
       draft.supersedes === undefined ? undefined : listSuperseded(draft.supersedes).join(', '),
+    plan: draft.plan,
   };
 }
 
@@ -51,11 +82,21 @@ export const fieldOrder = ['kind', 'title', 'date', 'commit', 'topics', 'summary
 
 /**
  * The text of a record: its front matter between `---` lines, its document type `record` first,
- * then `fields`, a blank line, then `body`.
+ * then `fields`, a blank line, then `body`. A plan's status and stamps stand where its date would.
  */
 export function formatRecord(fields: RecordFields, body: string): string {
-  const lines = [`${docTypeKey}: record`, ...fieldOrder.map((key) => `${key}: ${fields[key]}`)];
-  if (fields.supersedes !== undefined) lines.push(`supersedes: ${fields.supersedes}`);
+  const { plan } = fields;
+  // Only a plan of the status epoch is quoted: an older reader takes quotes as part of the text.
+  const write = (value: string) => (plan === undefined ? value : formatScalar(value));
+  const lines = [
+    `${docTypeKey}: record`,
+    ...fieldOrder.flatMap((key) =>
+      key === 'date' && plan !== undefined
+        ? planFieldOrder.map((own) => `${own}: ${write(plan[own])}`)
+        : [`${key}: ${write(fields[key])}`],
+    ),
+  ];
+  if (fields.supersedes !== undefined) lines.push(`supersedes: ${write(fields.supersedes)}`);
   const ending = body.endsWith('\n') ? '' : '\n';
   return ['---', ...lines, '---', '', `${body}${ending}`].join('\n');
 }
@@ -82,4 +123,26 @@ export function addSupersededBy(text: string, path: string): string {
   const { lines, end } = splitFrontMatter(text);
   const ending = /\r\n$/u.test(lines[0] ?? '') ? '\r\n' : '\n';
   return [...lines.slice(0, end), `superseded-by: ${path}${ending}`, ...lines.slice(end)].join('');
+}
+
+/** Who changed a plan, and when. */
+export interface Stamp {
+  readonly at: string;
+  readonly by: string;
+}
+
+/**
+ * `text`, whose front matter parses, with each of `changes` in place of that key's value; a key it
+ * does not hold is left out, and every other byte is kept.
+ */
+export function changeFields(text: string, changes: Readonly<Record<string, string>>): string {
+  const { lines, end } = splitFrontMatter(text);
+  return lines
+    .map((line, index) => {
+      const key = /^([A-Za-z][\w-]*):/u.exec(line)?.[1];
+      const value = key === undefined || index >= end ? undefined : changes[key];
+      if (key === undefined || value === undefined) return line;
+      return `${key}: ${formatScalar(value)}${/\r?\n$/u.exec(line)?.[0] ?? ''}`;
+    })
+    .join('');
 }

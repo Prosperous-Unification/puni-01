@@ -44,6 +44,13 @@ export const SupersededRecordRefused = defineException({
     `supersedes ${path} ${problem}`,
 });
 
+/** A plan that cannot be given a status: a refused command line. */
+export const PlanStatusRefused = defineException({
+  tag: 'puni/shared-records/PlanStatusRefused',
+  message: ({ path, problem }: { readonly path: string; readonly problem: string }) =>
+    `${path} ${problem}`,
+});
+
 /** A draft's body does not satisfy the schema for its kind. */
 export const RecordBodyRefused = defineException({
   tag: 'puni/shared-records/RecordBodyRefused',
@@ -70,7 +77,8 @@ export function refusesRecord(caught: unknown): caught is Error {
     caught instanceof RecordTitleUnsluggable ||
     caught instanceof RecordExists ||
     caught instanceof BodyFileMissing ||
-    caught instanceof SupersededRecordRefused
+    caught instanceof SupersededRecordRefused ||
+    caught instanceof PlanStatusRefused
   );
 }
 

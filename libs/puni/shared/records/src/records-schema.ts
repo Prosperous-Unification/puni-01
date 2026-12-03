@@ -1,7 +1,21 @@
-import { docTypeKey, recordDirectories, recordKinds } from '@puni-monorepo/shared-checkout';
+import {
+  docTypeKey,
+  planStatusEpoch,
+  planStatuses,
+  recordDirectories,
+  type RecordKind,
+  recordKinds,
+} from '@puni-monorepo/shared-checkout';
 
 export {
+  isPlanStatus,
+  nameRecord,
+  planDirectory,
   planningKindsEpoch,
+  type PlanStatus,
+  planStatusEpoch,
+  planStatuses,
+  placeRecord,
   type RecordKind,
   recordDirectories,
   recordKinds,
@@ -60,3 +74,30 @@ export const optionalRecordKeys = {
   'superseded-by': 'the repository-relative path of the record that replaces this one',
   [docTypeKey]: 'record, the document type every record declares',
 } as const;
+
+const instantForm = 'a UTC time to the second, YYYY-MM-DDTHH:MM:SSZ';
+const authorForm =
+  'h_<machine-host>/u_<user>/w_<workflow>/h_<harness>/m_<model>/e_<effort>, each letters, digits, ".", "_" and "-"';
+
+/** The front-matter keys a plan holds from {@link planStatusEpoch} in place of `date`, each with its form. */
+export const planRecordKeys = {
+  status: `one of ${planStatuses.join(', ')}, the directory the plan lies in`,
+  'prev-status': `the status before this one, one of ${planStatuses.join(', ')}, or none`,
+  'status-changed-at': `${instantForm}, when it took its status`,
+  'created-at': `${instantForm}, on the day in the file name`,
+  'created-by': authorForm,
+  'updated-at': `${instantForm}, when anything in the file last changed`,
+  'updated-by': authorForm,
+} as const;
+
+/** Whether a record of `kind` holds {@link planRecordKeys} at the rules epoch `rules`. */
+export function hasPlanFields(kind: RecordKind, rules: number): boolean {
+  return kind === 'plan' && rules >= planStatusEpoch;
+}
+
+/** The front-matter keys a record of `kind` holds at the rules epoch `rules`, each with its form. */
+export function requiredKeysOf(kind: RecordKind, rules: number): Readonly<Record<string, string>> {
+  if (!hasPlanFields(kind, rules)) return requiredRecordKeys;
+  const others = Object.entries(requiredRecordKeys).filter(([key]) => key !== 'date');
+  return { ...Object.fromEntries(others), ...planRecordKeys };
+}

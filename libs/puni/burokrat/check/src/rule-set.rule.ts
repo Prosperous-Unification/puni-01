@@ -43,7 +43,9 @@ import {
 } from './rules/wiki.rule';
 import { resolveAgentsLinks, resolveLinks, resolveReadLinks } from './rules/links.rule';
 import {
+  judgePlanFrontMatter,
   judgePlanningLayout,
+  judgePlanStatusLayout,
   judgeRecordData,
   judgeRecordFrontMatter,
   judgeRecordNames,
@@ -154,8 +156,10 @@ export const recordsRules: readonly LeveledRule[] = [
   resolveAgentsLinks,
   judgeRecordsLayout,
   judgePlanningLayout,
+  judgePlanStatusLayout,
   judgeRecordNames,
   judgeRecordFrontMatter,
+  judgePlanFrontMatter,
   judgeRecordData,
   judgeReviewRecords,
   judgeSupersession,

@@ -88,7 +88,7 @@ describe.each([
 });
 
 describe('navigator plan add --supersedes in process, demo beside demo-records', () => {
-  test('a second plan supersedes the first, check --repo system-records passes, a third is refused, and two merge at rules epoch 6', async () => {
+  test('a second plan supersedes the first, check --repo system-records passes, a third is refused, and two merge', async () => {
     const state = makeStateRepository(scratchDirectories);
     runGit(state, ['add', '-A']);
     runGit(state, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
@@ -106,13 +106,16 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
     ];
 
     expect((await runPuni(['navigator', 'plan', 'add', ...options], state)).code).toBe(0);
+    const placeOf = (name: string) => name.replace('nav/plans/', 'nav/plans/draft/');
     expect(await runPuni(add('Second note', first), state)).toEqual({
       code: 0,
-      stdout: `${second}\n`,
+      stdout: `${placeOf(second)}\n`,
       stderr: '',
     });
-    expect(readFileSync(join(records, second), 'utf8')).toContain(`\nsupersedes: ${first}\n---\n`);
-    expect(readFileSync(join(records, first), 'utf8')).toContain(
+    expect(readFileSync(join(records, placeOf(second)), 'utf8')).toContain(
+      `\nsupersedes: ${first}\n---\n`,
+    );
+    expect(readFileSync(join(records, placeOf(first)), 'utf8')).toContain(
       `\nsuperseded-by: ${second}\n---\n`,
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
@@ -139,14 +142,14 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
     expect((await runPuni(fourth, state)).code).toBe(0);
     const pin = join(state, 'puni.json');
     const pinned = readFileSync(pin, 'utf8');
-    writeFileSync(pin, pinned.replace('"rules":6', '"rules":5'));
+    writeFileSync(pin, pinned.replace('"rules":7', '"rules":5'));
     const refused = await runPuni(merge, state);
     expect(refused.code).toBe(2);
     expect(refused.stderr).toEndWith('puni.json pins 5\n');
     writeFileSync(pin, pinned);
     expect(await runPuni(merge, state)).toEqual({
       code: 0,
-      stdout: `nav/plans/${today}-merged-note.md\n`,
+      stdout: `nav/plans/draft/${today}-merged-note.md\n`,
       stderr: '',
     });
   });

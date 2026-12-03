@@ -7,6 +7,8 @@ import {
   formatReviewBody,
   isReviewRecordKind,
   optionalRecordKeys,
+  planDirectory,
+  planStatuses,
   recordDirectories,
   recordKindsAt,
   recordsTopLevel,
@@ -34,7 +36,9 @@ import { judgeRecordsDocTypes } from './rules/doc-types.rule';
 import { judgeEntryKinds } from './rules/entries.rule';
 import { resolveAgentsLinks } from './rules/links.rule';
 import {
+  judgePlanFrontMatter,
   judgePlanningLayout,
+  judgePlanStatusLayout,
   judgeRecordData,
   judgeRecordFrontMatter,
   judgeRecordNames,
@@ -59,8 +63,13 @@ const scratchDirectories = removeScratchDirectoriesAfterEach();
 const recordsAtPin = recordsRules.filter(({ rule }) => appliesAt(rule, 1)).length;
 
 /** The line naming the records rules of later epochs than the fixture's pin. */
+const plan = 'nav/plans/confirmed/2031-04-07-a-plan.md';
+
+/** The records rules in force at the latest epoch. */
+const latestRules = recordsRules.flatMap(({ rule }) => (rule.until === undefined ? [rule] : []));
+
 const newerRecords =
-  'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.data, records.layout, records.supersession; run puni burokrat repo upgrade\n';
+  'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.data, records.front-matter, records.layout, records.supersession; run puni burokrat repo upgrade\n';
 
 let root = '';
 let host: CheckHost;
@@ -110,7 +119,8 @@ describe('the fixture records repository passes every records rule', () => {
 
   test('a record in every kind directory passes', () => {
     for (const kind of recordKindsAt(5)) {
-      const path = `${recordDirectories[kind]}/2031-04-07-one-${kind}.md`;
+      const at = kind === 'plan' ? planDirectory('draft') : recordDirectories[kind];
+      const path = `${at}/2031-04-07-one-${kind}.md`;
       const body = isReviewRecordKind(kind)
         ? formatReviewBody({
             subject: 'Review an example',
@@ -125,7 +135,7 @@ describe('the fixture records repository passes every records rule', () => {
         : undefined;
       writeRecord(root, path, describeRecord(path), body);
     }
-    expect(recordsRules.flatMap(({ rule }) => judge(rule))).toEqual([]);
+    expect(latestRules.flatMap((rule) => judge(rule))).toEqual([]);
   });
 
   test('an untracked, un-ignored record with bad front matter is still a finding', () => {
@@ -172,7 +182,7 @@ describe('document types in a records repository', () => {
         rule: 'docs.type',
         path: '.github/notes.md',
         message:
-          'declares puni-doc-type record, which lives only directly in a kind directory of the records repository (nav/plans, nav/research, nav/inspections, nav/intents, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive)',
+          'declares puni-doc-type record, which lives only directly in a directory of records of the records repository (nav/plans, nav/research, nav/inspections, nav/intents, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive, nav/plans/draft, nav/plans/confirmed, nav/plans/in-progress, nav/plans/completed)',
       },
     ]);
   });
@@ -214,8 +224,8 @@ describe('files git ignores', () => {
   });
 
   test('an ignored record is invisible to every records rule', () => {
-    writeRepositoryFile(root, '.gitignore', 'nav/plans/*-scratch.md\n');
-    writeRepositoryFile(root, 'nav/plans/2031-04-08-scratch.md', 'no front matter\n');
+    writeRepositoryFile(root, '.gitignore', 'nav/research/*-scratch.md\n');
+    writeRepositoryFile(root, 'nav/research/2031-04-08-scratch.md', 'no front matter\n');
     expect(recordsRules.flatMap(({ rule }) => judge(rule))).toEqual([]);
   });
 
@@ -304,11 +314,11 @@ describe('records.layout', () => {
   });
 
   test('a symlink in a kind directory is a finding', () => {
-    symlinkSync('2031-04-05-first-plan.md', join(root, 'nav/plans/2031-04-09-link.md'));
+    symlinkSync('2031-04-05-first-plan.md', join(root, 'nav/research/2031-04-09-link.md'));
     expect(judge(judgeRecordsLayout)).toEqual([
       {
         rule: 'records.layout',
-        path: 'nav/plans/2031-04-09-link.md',
+        path: 'nav/research/2031-04-09-link.md',
         message: 'is not a regular file; a kind directory holds only record files',
       },
     ]);
@@ -461,7 +471,7 @@ describe('records.supersession', () => {
 });
 
 describe('supersession cycles', () => {
-  const third = 'nav/plans/2031-04-07-third-plan.md';
+  const third = 'nav/research/2031-04-07-third-plan.md';
 
   test('two records that each supersede the other are a cycle naming both', () => {
     writeRecord(
@@ -508,7 +518,7 @@ describe('supersession cycles', () => {
   });
 
   test('two separate rings are two cycles, each named on its own, in path order', () => {
-    const fourth = 'nav/plans/2031-04-08-fourth-plan.md';
+    const fourth = 'nav/research/2031-04-08-fourth-plan.md';
     const pair = (newer: string, older: string) => {
       writeRecord(
         root,
@@ -568,7 +578,7 @@ describe('the check command on a records repository', () => {
 
   test('a records repository holding its own puni.json is judged as system-records with no option', async () => {
     writeRepositoryFile(root, 'puni.json', formatRegistry('system-records', fixtureRemotes, 1));
-    expect(await runIn(join(root, 'nav/plans'), {})).toEqual({
+    expect(await runIn(join(root, 'nav/research'), {})).toEqual({
       code: 0,
       printed: `ok: system-records, ${String(recordsAtPin)} rules, no findings.\n${newerRecords}`,
     });
@@ -667,6 +677,18 @@ const breaches: readonly (readonly [Rule, () => void])[] = [
     judgePlanningLayout,
     () => {
       writeRepositoryFile(root, 'nav/drafts/x.md', 'stray');
+    },
+  ],
+  [
+    judgePlanStatusLayout,
+    () => {
+      writePlan('nav/plans/2031-04-07-flat.md');
+    },
+  ],
+  [
+    judgePlanFrontMatter,
+    () => {
+      writePlan(plan, { title: 'One: two' });
     },
   ],
   [
@@ -779,4 +801,145 @@ describe('every records rule has a breach it finds, and a remedy', () => {
       for (const finding of findings) expect(finding.remedy).not.toBe('');
     },
   );
+});
+
+/** Writes a plan at `path` that passes every rule, with `changes` to its front matter. */
+function writePlan(path: string, changes: Readonly<Record<string, string>> = {}): void {
+  writeRecord(root, path, { ...describeRecord(path), ...changes });
+}
+
+describe('plans from rules epoch 7', () => {
+  const at = '2031-04-07T10:00:00Z';
+  const problems = () =>
+    [...judge(judgePlanFrontMatter), ...judge(judgePlanStatusLayout)].map(
+      ({ path, message }) => `${path} ${message}`,
+    );
+
+  test.each(planStatuses)('a plan in the directory of its status %s passes', (status) => {
+    writePlan(`nav/plans/${status}/2031-04-07-a-plan.md`);
+    expect(problems()).toEqual([]);
+  });
+
+  test.each([
+    [
+      'another status than its directory',
+      { status: 'draft' },
+      'status is draft, and it lies in confirmed',
+    ],
+    ['no such status', { status: 'done' }, 'status is done'],
+    ['no such status before', { 'prev-status': 'done' }, 'prev-status is done'],
+    [
+      'the same status before',
+      { 'prev-status': 'confirmed' },
+      'prev-status is the status it has now',
+    ],
+    ['a day as its time', { 'created-at': '2031-04-07' }, 'created-at is 2031-04-07'],
+    [
+      'a time that is none',
+      { 'updated-at': '2031-04-07T25:00:00Z' },
+      'updated-at is 2031-04-07T25:00:00Z',
+    ],
+    [
+      'another day than its name',
+      { 'created-at': '2031-04-06T10:00:00Z' },
+      'created-at is 2031-04-06T10:00:00Z',
+    ],
+    [
+      'a status older than it',
+      { 'status-changed-at': '2031-04-06T10:00:00Z' },
+      'status-changed-at is before created-at',
+    ],
+    [
+      'a change before its status',
+      { 'status-changed-at': '2031-04-08T10:00:00Z' },
+      'updated-at is before status-changed-at',
+    ],
+    ['a name as its author', { 'created-by': 'dany' }, 'created-by is dany'],
+    [
+      'an author of five parts',
+      { 'updated-by': 'h_a/u_b/w_c/h_d/m_e' },
+      'updated-by is h_a/u_b/w_c/h_d/m_e',
+    ],
+    ['a date', { date: '2031-04-07' }, 'has the unknown key date'],
+  ])('%s is a finding', (_name, changes, message) => {
+    writePlan(plan, changes);
+    expect(problems().some((found) => found.startsWith(`${plan} ${message}`))).toBe(true);
+  });
+
+  test.each([
+    'status',
+    'prev-status',
+    'status-changed-at',
+    'created-at',
+    'created-by',
+    'updated-at',
+    'updated-by',
+  ])('a plan without %s is a finding', (key) => {
+    const kept = Object.entries(describeRecord(plan)).filter(([own]) => own !== key);
+    const fields = Object.fromEntries(kept);
+    writeRecord(root, plan, fields);
+    expect(problems().some((found) => found.startsWith(`${plan} has no ${key};`))).toBe(true);
+  });
+
+  test('a status changed later than the plan was made passes', () => {
+    writePlan(plan, {
+      'prev-status': 'draft',
+      'status-changed-at': '2031-04-09T00:00:00Z',
+      'updated-at': '2031-04-09T00:00:00Z',
+    });
+    expect(problems()).toEqual([]);
+    expect(at).toBe(describeRecord(plan)['created-at'] ?? '');
+  });
+
+  test.each([
+    ['a colon and a space', 'Plan: one', '"Plan: one"'],
+    ['a comment', 'Plan #1', '"Plan #1"'],
+    ['a list', '[one]', '"[one]"'],
+    ['a code span', '`one` two', '"`one` two"'],
+    ['a colon at the end', 'Plan:', '"Plan:"'],
+    ['a word YAML reads as a value', 'true', '"true"'],
+  ])('a title with %s is a finding unless it is quoted', (_name, title, quoted) => {
+    writePlan(plan, { title });
+    expect(problems()).toEqual([
+      `${plan} title is not YAML that says what it holds; write title: ${quoted}`,
+    ]);
+    writePlan(plan, { title: quoted });
+    expect(problems()).toEqual([]);
+  });
+
+  test('every kind of record is judged as YAML', () => {
+    writeRecord(root, record, { ...describeRecord(record), summary: 'One: two.' });
+    expect(judge(judgePlanFrontMatter).map(({ path }) => path)).toContain(record);
+    expect(judge(judgeRecordFrontMatter)).toEqual([]);
+  });
+
+  test('a directory that is no status, a directory below one and a plan of two statuses are findings', () => {
+    writePlan('nav/plans/later/2031-04-07-a-plan.md', {});
+    writeRepositoryFile(root, 'nav/plans/draft/deep/x.md', 'x');
+    writePlan('nav/plans/draft/2031-04-08-b.md');
+    writePlan('nav/plans/completed/2031-04-08-b.md');
+    expect(judge(judgePlanStatusLayout).map(({ path, message }) => [path, message])).toEqual([
+      ['nav/plans/draft/deep', 'is not a regular file; a kind directory holds only record files'],
+      [
+        'nav/plans/later',
+        'is not a plan status directory; nav/plans/ holds only the directories draft, confirmed, in-progress, completed',
+      ],
+      [
+        'nav/plans/completed/2031-04-08-b.md',
+        'is the same plan as nav/plans/draft/2031-04-08-b.md; a plan has one status',
+      ],
+    ]);
+  });
+
+  test('a link names a plan without its directory, so a plan that moves keeps it', () => {
+    const older = 'nav/plans/draft/2031-04-06-older.md';
+    writePlan(older, { 'superseded-by': 'nav/plans/2031-04-07-a-plan.md' });
+    writePlan(plan, { supersedes: 'nav/plans/2031-04-06-older.md' });
+    expect(judge(judgeSupersessionLists)).toEqual([]);
+    rmSync(join(root, older));
+    writePlan('nav/plans/completed/2031-04-06-older.md', {
+      'superseded-by': 'nav/plans/2031-04-07-a-plan.md',
+    });
+    expect(judge(judgeSupersessionLists)).toEqual([]);
+  });
 });

@@ -1,8 +1,9 @@
 import { resolve } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
-import { defectCall, refuseCall, serviceOf } from '@puni-monorepo/shared-service';
+import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
 import type { RecordFiling, RecordsCatalog, RecordsRequirements } from './contract';
 import { refusesRecord, refusesRecordValues } from './failures';
+import { authorOf } from './record-author';
 
 /**
  * The {@link RecordFiling}, the one filing path of every `<group> add` command. From the
@@ -21,7 +22,7 @@ export function createRecordFiling({
   readonly recordsCatalog: RecordsCatalog;
 }): RecordFiling {
   const filing: RecordFiling = {
-    file(cwd, shape, input) {
+    file(cwd, shape, input, author) {
       try {
         const found = checkoutRegistry.locate(cwd);
         const state = checkoutRegistry.resolve(found, 'system-state');
@@ -38,6 +39,8 @@ export function createRecordFiling({
           bodyFile: input.bodyFile === undefined ? undefined : resolve(cwd, input.bodyFile),
           sections: shape.sections,
           supersedes: input.supersedes,
+          status: input.status,
+          author,
         });
         return { kind: 'filed', path };
       } catch (caught) {
@@ -50,18 +53,21 @@ export function createRecordFiling({
         return { kind: 'defective', reason };
       }
     },
-    service: (leaf) =>
-      serviceOf(leaf.request, (root, input) => {
-        const outcome = filing.file(root, leaf, input);
-        switch (outcome.kind) {
-          case 'filed':
-            return { path: outcome.path };
-          case 'refused':
-            return refuseCall(outcome.reason, undefined, outcome.repair);
-          case 'defective':
-            return defectCall(outcome.reason);
-        }
-      }),
+    service: (leaf) => ({
+      name: leaf.request,
+      run: ({ input, env }) =>
+        Promise.resolve().then(() => {
+          const outcome = filing.file(env.workspace.root, leaf, input, authorOf(env));
+          switch (outcome.kind) {
+            case 'filed':
+              return { output: { path: outcome.path } };
+            case 'refused':
+              return refuseCall(outcome.reason, undefined, outcome.repair);
+            case 'defective':
+              return defectCall(outcome.reason);
+          }
+        }),
+    }),
   };
   return filing;
 }

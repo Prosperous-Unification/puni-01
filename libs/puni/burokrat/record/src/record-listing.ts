@@ -27,7 +27,7 @@ export function listRecords(
   const supersessions = readSupersessions(
     current
       ? recordFiles.map((file) => ({
-          path: file.path,
+          path: file.name,
           text: files.readText(file.path),
           isListed: file.kind === kind,
         }))
@@ -42,7 +42,7 @@ export function listRecords(
       continue;
     }
     if (current) {
-      if (supersessions.superseded.has(file.path)) continue;
+      if (supersessions.superseded.has(file.name)) continue;
       const outcome = judgeOutcome(file, text, schemas);
       if (outcome === 'dead') continue;
       if (outcome !== 'in-force') {

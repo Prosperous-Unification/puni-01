@@ -1,5 +1,6 @@
 import {
   judgeIntentDocument,
+  nameRecord,
   readRecordBody,
   readRecordData,
   recordDataSchemas,
@@ -19,7 +20,7 @@ function claimedBy(document: unknown): readonly RecordRef[] {
 
 /** The record of `reading` that `ref` names, with the data it holds. */
 function holding({ records }: RecordsReading, ref: RecordRef): HeldRecord {
-  const record = records.find(({ file }) => file.path === ref.path);
+  const record = records.find(({ file }) => file.name === nameRecord(ref.path));
   const document = record === undefined ? undefined : readDocument(record);
   return { ref, ...(document === undefined ? {} : { document }) };
 }
@@ -32,7 +33,7 @@ export function readInput(
   reading: RecordsReading,
   { kind, path }: Pick<RecordInputRequest, 'kind' | 'path'>,
 ): RecordInput {
-  const record = reading.records.find(({ file }) => file.path === path);
+  const record = reading.records.find(({ file }) => file.name === nameRecord(path));
   if (record === undefined) {
     return refuseCall(`the records remote has no record ${path}; name one of the kind ${kind}`);
   }
@@ -44,7 +45,7 @@ export function readInput(
     const problems = held.kind === 'invalid' ? held.problems.join('; ') : 'holds no data';
     return refuseCall(`${path} ${problems}`);
   }
-  const ref = referToRecord(path, record.text);
+  const ref = referToRecord(record.file.name, record.text);
   const promotes = { ref, kind, outcome: promotingOutcomes[kind] };
   const links = { inputs: [], claims: [], promotes };
   const claims = claimedBy(held.document);

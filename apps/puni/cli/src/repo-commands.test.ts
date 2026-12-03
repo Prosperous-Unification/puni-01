@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   readlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -91,7 +92,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     runGit(state, ['init', '-q']);
     const pinned = readFileSync(join(state, 'puni.json'), 'utf8');
     const { rules } = JSON.parse(pinned) as { rules: number };
-    expect(rules).toBe(6);
+    expect(rules).toBe(7);
     expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
       stdout: `ok: rules epoch ${String(rules)} is already the latest this puni knows\n`,
@@ -111,12 +112,12 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     }
   });
 
-  test('a pair at 5 upgrades to 6 once a supersession across kinds, which 5 accepts, is undone', async () => {
+  test('a pair at 5 upgrades to 7 once a supersession across kinds, which 5 accepts, is undone and its plan has a status', async () => {
     await runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state);
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
     const pin = join(state, 'puni.json');
-    const pinned = readFileSync(pin, 'utf8').replace('"rules":6', '"rules":5');
+    const pinned = readFileSync(pin, 'utf8').replace('"rules":7', '"rules":5');
     writeFileSync(pin, pinned);
     const agents = readFileSync(join(records, 'AGENTS.md'), 'utf8');
     const plan = 'nav/plans/2031-04-06-new.md';
@@ -134,20 +135,30 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(await runPuni(checkRecords, state)).toEqual({
       code: 0,
       stdout:
-        'ok: system-records, 14 rules, no findings.\nnewer: puni.json pins rules epoch 5; later epochs add or change: records.data, records.layout, records.supersession; run puni burokrat repo upgrade\n',
+        'ok: system-records, 14 rules, no findings.\nnewer: puni.json pins rules epoch 5; later epochs add or change: records.data, records.front-matter, records.layout, records.supersession; run puni burokrat repo upgrade\n',
       stderr: '',
     });
-    expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
-      code: 1,
-      stdout: `records.supersession ${plan}: supersedes ${research}, which is of kind research, not plan; fix: make the newer record say supersedes and the older say superseded-by, each naming the other; a record supersedes records of its own kind and has one successor\nfail: system-records at rules epoch 6, 1 finding.\npuni.json stays at rules epoch 5.\n`,
-      stderr: '',
-    });
+    const refused = await runPuni(['burokrat', 'repo', 'upgrade'], state);
+    expect(refused.code).toBe(1);
+    expect(refused.stdout).toContain(
+      `records.supersession ${plan}: supersedes ${research}, which is of kind research, not plan;`,
+    );
+    expect(refused.stdout).toContain(`records.layout ${plan}: is not a plan status directory;`);
+    expect(refused.stdout).toContain(`records.front-matter ${plan}: has no status;`);
+    expect(refused.stdout).toEndWith('puni.json stays at rules epoch 5.\n');
     expect(readFileSync(pin, 'utf8')).toBe(pinned);
-    write(plan, 'plan', '');
+    rmSync(join(records, plan));
+    const by = 'h_a/u_b/w_none/h_none/m_none/e_none';
+    const at = '2031-04-06T10:00:00Z';
+    writeRepositoryFile(
+      records,
+      'nav/plans/confirmed/2031-04-06-new.md',
+      `---\npuni-doc-type: record\nkind: plan\ntitle: A note\nstatus: confirmed\nprev-status: none\nstatus-changed-at: ${at}\ncreated-at: ${at}\ncreated-by: ${by}\nupdated-at: ${at}\nupdated-by: ${by}\ncommit: abc1234\ntopics: notes\nsummary: What it says.\n---\n\nBody.\n`,
+    );
     write(research, 'research', '');
     expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
-      stdout: 'upgraded: rules epoch 5 -> 6\n',
+      stdout: 'upgraded: rules epoch 5 -> 7\n',
       stderr: '',
     });
     expect(readFileSync(join(records, 'AGENTS.md'), 'utf8')).toBe(agents);

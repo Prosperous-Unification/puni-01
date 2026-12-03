@@ -27,11 +27,12 @@ function judgeFields(
   file: RecordFile,
   { fields }: Extract<FrontMatter, { fields: unknown }>,
 ): string[] {
-  const missing = (['kind', 'title', 'date'] as const)
+  const dated = fields.some(({ key }) => key === 'created-at') ? 'created-at' : 'date';
+  const missing = (['kind', 'title', dated] as const)
     .filter((required) => !fields.some(({ key }) => key === required))
     .map((required) => `has no ${required}; expected ${recordKeyForms[required]}`);
   const invalid = fields.flatMap(({ key, value }) => {
-    if (!isRecordKey(key) || !['kind', 'title', 'date', 'superseded-by'].includes(key)) return [];
+    if (!isRecordKey(key) || !['kind', 'title', dated, 'superseded-by'].includes(key)) return [];
     const problem = judgeRecordValue(file, key, value);
     return problem === undefined ? [] : [`${key} ${problem}; expected ${recordKeyForms[key]}`];
   });
@@ -52,8 +53,9 @@ export function readListedRecord(file: RecordFile, text: string): ListedRecordRe
     kind: 'record',
     record: {
       title: valueOf('title'),
-      date: valueOf('date'),
-      ref: referToRecord(file.path, text),
+      date: valueOf('date') || valueOf('created-at').slice(0, 10),
+      ref: referToRecord(file.name, text),
+      path: file.path,
     },
   };
 }

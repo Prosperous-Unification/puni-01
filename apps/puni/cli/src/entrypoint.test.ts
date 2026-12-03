@@ -74,14 +74,14 @@ describe('entrypoint', () => {
     let parent = '';
     let state = '';
     let records = '';
-    const first = 'nav/plans/2031-04-05-first-plan.md';
-    const second = 'nav/plans/2031-04-06-second-plan.md';
+    const first = 'nav/research/2031-04-05-first-note.md';
+    const second = 'nav/research/2031-04-06-second-note.md';
 
     function writeRecord(path: string, date: string, link: string): void {
       const lines = [
         '---',
-        'kind: plan',
-        'title: A plan',
+        'kind: research',
+        'title: A note',
         `date: ${date}`,
         'commit: abc1234',
         'topics: planning',
@@ -97,7 +97,7 @@ describe('entrypoint', () => {
       state = makeStateRepository(scratchDirectories);
       parent = dirname(state);
       records = join(parent, 'demo-records');
-      mkdirSync(join(records, 'nav/plans'), { recursive: true });
+      mkdirSync(join(records, 'nav/research'), { recursive: true });
       writeFileSync(join(records, 'AGENTS.md'), '---\npuni-doc-type: agents\n---\n\n# records\n');
       symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
       writeRecord(first, '2031-04-05', `superseded-by: ${second}`);
@@ -114,11 +114,11 @@ describe('entrypoint', () => {
     });
 
     test('check --repo system-records reports a record without front matter, exit 1', () => {
-      writeFileSync(join(records, 'nav/plans/2031-04-07-bare.md'), '# bare\n');
+      writeFileSync(join(records, 'nav/research/2031-04-07-bare.md'), '# bare\n');
       const run = runPuni(['burokrat', 'check', '--repo', 'system-records'], state);
       expect(run.code).toBe(1);
       expect(run.stdout).toMatch(
-        /^records\.front-matter nav\/plans\/2031-04-07-bare\.md: does not open with front matter[^\n]*\nfail: system-records, 15 rules, 1 finding\.\n$/u,
+        /^records\.front-matter nav\/research\/2031-04-07-bare\.md: does not open with front matter[^\n]*\nfail: system-records, 15 rules, 1 finding\.\n$/u,
       );
     });
 

@@ -40,7 +40,7 @@ function judgeClaims(intent: ReadRecord, predecessors: readonly RecordRef[]): re
   const claimed: readonly unknown[] = Array.isArray(held) ? held : [];
   const same = (ref: RecordRef, other: unknown) =>
     isRecord(other) && other['path'] === ref.path && other['digest'] === ref.digest;
-  const { path } = intent.file;
+  const { name: path } = intent.file;
   return [
     ...predecessors
       .filter((ref) => !claimed.some((other) => same(ref, other)))
@@ -98,7 +98,7 @@ export function listConflicts(
   predecessors: readonly RecordRef[],
 ): { readonly conflicts: readonly string[]; readonly unreadable: readonly string[] } {
   const conflicts = new Set<string>();
-  const byPath = new Map(records.map((record) => [record.file.path, record]));
+  const byPath = new Map(records.map((record) => [record.file.name, record]));
   for (const ref of [
     ...(promotes === undefined ? [] : [promotes.ref]),
     ...inputs,
@@ -121,7 +121,7 @@ export function listConflicts(
       }
       for (const conflict of judgeClaims(promoted, predecessors)) conflicts.add(conflict);
       for (const record of records) {
-        const { path, kind } = record.file;
+        const { name: path, kind } = record.file;
         if (kind !== 'plan' || superseded.has(path) || !isOf(record, promotes.ref.path)) continue;
         conflicts.add(`${promotes.ref.path} is already planned by ${path}`);
       }
@@ -135,7 +135,7 @@ export function listConflicts(
   const unreadable: string[] = [];
   const replacedHere = new Set(predecessors.map(({ path }) => path));
   for (const record of claims.length === 0 ? [] : records) {
-    const { path, kind } = record.file;
+    const { name: path, kind } = record.file;
     if (kind !== 'intent' || superseded.has(path) || replacedHere.has(path)) continue;
     const outcome = judgeOutcome(record.file, record.text, recordDataSchemas);
     if (outcome === 'dead') continue;
