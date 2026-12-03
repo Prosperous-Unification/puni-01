@@ -201,7 +201,7 @@ describe('checkoutFiles over a memory file system', () => {
       return;
     }
     expect(caught(write)).toMatchObject({
-      message: `${path}: is not AGENTS.md or directly inside a kind directory (nav/plans, nav/research, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive), the only place a system-records checkout writes`,
+      message: `${path}: is not AGENTS.md or directly inside a kind directory (nav/plans, nav/research, nav/inspections, nav/intents, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive), the only place a system-records checkout writes`,
     });
     expect(host.nodes.get(`/r/${path}`)).toBeUndefined();
   });

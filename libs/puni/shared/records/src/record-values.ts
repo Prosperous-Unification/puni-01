@@ -5,6 +5,7 @@ import { RecordDirectoryInvalid } from './failures';
 import {
   optionalRecordKeys,
   recordDirectories,
+  recordKindsAt,
   recordNamePattern,
   recordSummaryWordBudget,
   recordTopicLimit,
@@ -24,17 +25,21 @@ export function isCalendarDate(text: string): boolean {
 }
 
 /**
- * Each record group (`nav`, `bur`) and the kind directories inside it.
+ * Each record group (`nav`, `bur`) and the kind directories inside it at the rules epoch `rules`.
  *
- * @throws RecordDirectoryInvalid when the module loads, if a kind directory is not `group/name`.
+ * @throws RecordDirectoryInvalid when a kind directory is not `group/name`.
  */
-export const groupDirectories = new Map<string, string[]>();
-for (const directory of Object.values(recordDirectories)) {
-  const [group, name] = directory.split('/');
-  if (group === undefined || name === undefined) {
-    throw new RecordDirectoryInvalid({ details: { directory } });
+export function groupDirectoriesAt(rules: number): ReadonlyMap<string, readonly string[]> {
+  const groups = new Map<string, string[]>();
+  for (const kind of recordKindsAt(rules)) {
+    const directory = recordDirectories[kind];
+    const [group, name] = directory.split('/');
+    if (group === undefined || name === undefined) {
+      throw new RecordDirectoryInvalid({ details: { directory } });
+    }
+    groups.set(group, [...(groups.get(group) ?? []), name]);
   }
-  groupDirectories.set(group, [...(groupDirectories.get(group) ?? []), name]);
+  return groups;
 }
 
 /** A front-matter key a record may hold. */

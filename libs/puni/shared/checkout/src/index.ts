@@ -91,7 +91,13 @@ export {
 export { isPartitionPath, partitionSegmentPattern } from './partition-path';
 export { commitMessagePath, leavesRoot } from './paths';
 export { judgeReadWhen, readWhenWordBudget } from './read-when';
-export { type RecordKind, recordDirectories, recordKinds } from './record-directories';
+export {
+  planningKindsEpoch,
+  type RecordKind,
+  recordDirectories,
+  recordKinds,
+  recordKindsAt,
+} from './record-directories';
 export { nameProject, type ProjectFile, readProjectFiles } from './project-files';
 export {
   type LatestRules,

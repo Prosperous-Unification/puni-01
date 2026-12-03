@@ -3,7 +3,7 @@ import { throws } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { type } from 'arktype';
 import { RecordFrontMatterUnreadable } from './failures';
-import { readRecordData, type RecordDataSchemas, recordDataSchemas } from './record-data';
+import { readRecordData, type RecordDataSchemas } from './record-data';
 import { referToRecord } from './record-ref';
 import { addSupersededBy } from './record-text';
 
@@ -86,7 +86,6 @@ describe('readRecordData', () => {
 
   test('reads nothing of a kind without a schema', () => {
     expect(readRecordData('research', fence('{'), schemas)).toEqual({ kind: 'none' });
-    expect(readRecordData('plan', 'Body.', recordDataSchemas)).toEqual({ kind: 'none' });
   });
 });
 

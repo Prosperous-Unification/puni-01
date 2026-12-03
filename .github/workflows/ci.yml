@@ -54,8 +54,12 @@ jobs:
             affected: bun run gate:checks:affected
           - part: lint
             budget: 90
-            whole: bun run gate:lint
-            affected: bun run gate:lint:affected
+            whole: bun run gate:lint:rest
+            affected: bun run gate:lint:rest
+          - part: lint-shared
+            budget: 90
+            whole: bun run gate:lint:shared
+            affected: bun run gate:lint:shared
           - part: test
             budget: 72
             whole: bun run gate:test

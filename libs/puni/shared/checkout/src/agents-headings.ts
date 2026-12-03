@@ -5,7 +5,8 @@ import stateAgents from './templates/state-agents.md.tmpl' with { type: 'text' }
 
 /**
  * The `AGENTS.md` each repository type starts with, as a template of the `{{placeholder}}`s
- * `name` and `recordsUrl`. A system-state `AGENTS.md` is its template, a blank line, then the
+ * `name` and `recordsUrl`, and in the records one `navDirectories`, the kind directories in `nav/`.
+ * A system-state `AGENTS.md` is its template, a blank line, then the
  * rules section of the checkout that created it, copied whole, so the section ends the file.
  */
 export const agentsTemplates: Readonly<Record<RepositoryType, string>> = {
