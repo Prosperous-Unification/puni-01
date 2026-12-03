@@ -1,6 +1,7 @@
 import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import { inspectSettings } from '@puni-monorepo/shared-planning';
 import type { Finding } from '@puni-monorepo/shared-failures';
 import {
   type InspectionDocument,
@@ -17,6 +18,7 @@ import {
   testEnv,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
+import { sha256 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
 import type { Candidate, CandidateRequest, RecordsRepository } from './contract';
 import { burokratRecordModule } from './module';
@@ -56,7 +58,16 @@ export function recordText(path: string, document?: object, extra = ''): string 
 
 const run = (id: string) => ({ id, startedAt: at, endedAt: at });
 
-/** An inspection of the run `id`, concluded unless `changes` say otherwise. */
+/** The default settings of an inspection, as its document keeps them. */
+const settings = {
+  source: 'default',
+  commit: null,
+  digest: hash,
+  overrides: {},
+  values: inspectSettings.defaults,
+};
+
+/** An inspection of the run `id`, concluded and by its evidence unless `changes` say otherwise. */
 export function inspection(
   id: string,
   changes: Partial<InspectionDocument> = {},
@@ -68,7 +79,7 @@ export function inspection(
     goal: 'Do it.',
     commit: 'abc1234',
     tree: hash,
-    settings: {},
+    settings,
     supersedes: [],
     reconciles: [],
     facts: [],
@@ -88,6 +99,7 @@ export function inspection(
       unaudited: { hits: 0, of: 0 },
     },
     direction: 'This way.',
+    decision: { by: 'owner', verdict: 'proceed', reason: 'It is clear.' },
     outcome: 'concluded',
     ...changes,
   };
@@ -275,7 +287,12 @@ export function openCandidates(scratch: ScratchDirectoryOwner, template: string)
   });
   const services = tested.resolve('burokratCandidateServices');
   const env = testEnv(state);
-  const repository: RecordsRepository = { root, remote: 'origin', branch: 'trunk' };
+  const repository: RecordsRepository = {
+    root,
+    remote: 'origin',
+    branch: 'trunk',
+    destination: sha256(remote),
+  };
   return {
     state,
     root,

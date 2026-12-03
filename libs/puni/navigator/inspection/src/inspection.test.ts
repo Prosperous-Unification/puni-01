@@ -1,7 +1,9 @@
+import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { CallRefused } from '@puni-monorepo/shared-service';
 import {
+  fixtureRemotes,
   closeAfterEach,
   memoryHost,
   type MemoryTree,
@@ -22,7 +24,7 @@ function open(tree: MemoryTree = { [root]: { directory: true } }) {
   const host = memoryHost(tree);
   const container = track(
     DiBag.createBuilder()
-      .withInstalledModules([navigatorInspectionModule])
+      .withInstalledModules([checkoutModule, navigatorInspectionModule])
       .withServices(host.services)
       .buildContainer(),
   );
@@ -126,6 +128,20 @@ describe('navigator inspection answer', () => {
       defer: [{ ticket: 1, question: 'Q2', version: 2 }],
       finish: { ticket: 2, verdict: 'reject', reason: 'Enough.' },
     });
+  });
+
+  test('in a governed pair, none is kept that names either repository', async () => {
+    const registry = formatRegistry('system-state', fixtureRemotes, 6);
+    const { answer } = open({
+      [`${root}/puni.json`]: registry,
+      [`${root}/sub`]: { directory: true },
+      '/w/demo-records': { directory: true },
+    });
+    for (const path of [root, '/w/demo-records']) {
+      const run = await answer('x', { choice: undefined, other: `See ${path}/a.md.` });
+      expect([run.code, run.stderr.includes(`it names ${path}`)]).toEqual([2, true]);
+    }
+    expect((await answer('x')).stdout).toContain('"added": true');
   });
 
   test('a last line cut short was never taken: it is dropped', async () => {

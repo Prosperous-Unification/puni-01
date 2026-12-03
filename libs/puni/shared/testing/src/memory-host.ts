@@ -200,6 +200,10 @@ export function createMemoryFileSystem(
       const target = follow(path);
       nodes.set(target, kindAt(target) === 'absent' ? text : `${readText(target)}${text}`);
     },
+    withLock(path, work) {
+      requireAbsolute(path);
+      return work();
+    },
     remove(path) {
       if (kindAt(requireAbsolute(path)) === 'absent') throw new MemoryFileError('ENOENT', path);
       if (kindAt(path) === 'directory') throw new MemoryFileError('EISDIR', path);
@@ -263,6 +267,8 @@ export function createMemoryGit(
     addDetachedWorktree: unheld,
     readCommittedText: unheld,
     fetchDefaultBranch: unheld,
+    readRemoteDestinations: unheld,
+    listAltered: unheld,
     remoteHolds: unheld,
     commitPaths: unheld,
     pushCommit: unheld,

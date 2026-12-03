@@ -14,6 +14,7 @@ import {
   testEnv,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
+import { sha256 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
 import { navigatorPlanningModule } from './module';
 
@@ -79,6 +80,7 @@ test('a run is pinned to its commit, its tree and both repositories, and found t
       remote: 'origin',
       url: fixtureRemotes['system-records'],
       branch: 'trunk',
+      destination: sha256(join(parent, 'demo-records.git')),
     },
   });
   const sources = [{ kind: 'file' as const, at: 'puni.json' }];

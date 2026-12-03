@@ -42,17 +42,6 @@ export function finishedTicket(entries: readonly AnswerEntry[]): number {
 }
 
 /**
- * `entries` without what was added too late: a thing the owner said of a ticket after the run took a
- * finish of that ticket or a later one.
- */
-export function inTime(entries: readonly AnswerEntry[]): readonly AnswerEntry[] {
-  return entries.filter(
-    ({ kind, ticket }, index) =>
-      kind === 'taken' || ticket > finishedTicket(entries.slice(0, index)),
-  );
-}
-
-/**
  * Everything `entries` hold, as one reply of the interview; what the inspection already has changes
  * nothing. A deferral counts only where the question was not answered after it, and of several
  * finishes the last.

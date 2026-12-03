@@ -22,7 +22,7 @@ interface RunRepository {
 /** The two repositories a run is pinned to. */
 export interface RunRepositories {
   readonly state: RunRepository;
-  readonly records: RunRepository;
+  readonly records: RunRepository & { readonly destination: string };
 }
 
 /** The checkout as a run finds it, once its repositories are those it is pinned to. */
@@ -45,7 +45,7 @@ export interface RunFiling {
 }
 
 /** The records repository as the candidate services know it. */
-type FiledIn = Pick<RunRepository, 'root' | 'remote' | 'branch'>;
+export type FiledIn = Omit<RunRepositories['records'], 'url'>;
 
 /** The commit that files a run's record. */
 interface RunCandidate {
@@ -57,6 +57,7 @@ interface RunCandidate {
   readonly commit: string;
   readonly record: RecordRef;
   readonly predecessors: readonly string[];
+  readonly inputs: readonly string[];
 }
 
 interface CheckFinding {
@@ -139,6 +140,12 @@ interface ClosingUpdate {
   readonly published?: Published;
 }
 
+/** The records repository of `repositories` as the services that file records know it. */
+export function filedIn({ records }: RunRepositories): FiledIn {
+  const { root, remote, branch, destination } = records;
+  return { root, remote, branch, destination };
+}
+
 /** `value`, which a node before this one must have kept. */
 export function kept<Value>(value: Value | undefined, name: string): Value {
   if (value === undefined) throw new Error(`the run kept no ${name}`);
@@ -179,9 +186,9 @@ export function closing<State extends ClosingState>(
       env,
     });
   const file = async ({ repositories, filing }: State, env: Env): Promise<RunCandidate> => {
-    const { root, remote, branch } = kept(repositories, 'repositories').records;
+    const repository = filedIn(kept(repositories, 'repositories'));
     const { output } = await puni.burokrat.record.file({
-      input: { ...kept(filing, 'filing'), repository: { root, remote, branch } },
+      input: { ...kept(filing, 'filing'), repository },
       env,
     });
     hasFiled = true;

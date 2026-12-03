@@ -68,6 +68,15 @@ export interface FileSystem {
    */
   append(path: string, text: string): void;
   /**
+   * Runs `work` holding the lock `path`, a file that is made when absent in a directory that exists,
+   * and is there for nothing else. One process holds it at a time, the others waiting; the host frees
+   * it when the process that holds it ends, however it ends.
+   *
+   * @throws the runtime's error when the lock cannot be had within ten seconds.
+   * @throws when `path` is not absolute.
+   */
+  withLock<Value>(path: string, work: () => Value): Value;
+  /**
    * Removes the file at `path`; a directory is not removed.
    *
    * @throws the runtime's error, `ENOENT`, when nothing is at `path`.

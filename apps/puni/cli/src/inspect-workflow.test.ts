@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   removeScratchDirectoriesAfterAll,
@@ -304,21 +304,22 @@ describe('closing', () => {
 
   test('a run whose remote failed goes on from where it stood', async () => {
     const host = await concluding();
-    plain(host.records, 'remote', 'set-url', 'origin', join(host.parent, 'gone.git'));
+    const gone = join(host.parent, 'gone.git');
+    renameSync(host.remote, gone);
     expect(await host.submit('conclude', conclude)).toMatchObject({
       status: 'failed',
       task: 'file',
     });
-    plain(host.records, 'remote', 'set-url', 'origin', host.remote);
+    renameSync(gone, host.remote);
     host.onCheck(() => {
       throw new Error('the check broke');
     });
     expect(await host.next()).toMatchObject({ status: 'failed', task: 'check' });
     host.onCheck(() => {
-      plain(host.records, 'remote', 'set-url', 'origin', join(host.parent, 'gone.git'));
+      renameSync(host.remote, gone);
     });
     expect(await host.next()).toMatchObject({ status: 'failed', task: 'publish' });
-    plain(host.records, 'remote', 'set-url', 'origin', host.remote);
+    renameSync(gone, host.remote);
     expect(await host.next()).toMatchObject({ status: 'done' });
   });
 });

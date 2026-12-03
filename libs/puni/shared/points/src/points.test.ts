@@ -243,7 +243,10 @@ describe('resolving points', () => {
       const undoing = decide(check(settled, true));
       expect(undoing[0]?.resolution).toMatchObject({ effect: 'change', undo: true });
       expect(decide(check(undoing, false))[0]?.resolution?.undo).toBe(true);
+      expect(undoing[0]?.resolution?.removed).toEqual(check(settled, true)[0]?.inDraft);
       const gone = check(undoing, true);
+      expect(gone[0]?.resolution?.removed).toEqual(undoing[0]?.resolution?.removed);
+      expect(gone[0]?.resolution?.removed).not.toBeUndefined();
       expect(gone.some((entry) => isUndone(entry, 'd2'))).toBe(false);
       expect(decide(gone)[0]?.resolution?.undo).toBeUndefined();
     }

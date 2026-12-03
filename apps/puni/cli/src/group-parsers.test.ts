@@ -209,6 +209,26 @@ describe('navigatorParser', () => {
     ['intent advance --input {}', { kind: 'navigator intent advance', input: '{}' }],
     ['plan', { kind: 'help', path: ['plan'] }],
     ['plan advance --input {}', { kind: 'navigator plan advance', input: '{}' }],
+    [
+      'plan export --format wbs-plan nav/plans/x.md',
+      {
+        kind: 'navigator plan export',
+        format: 'wbs-plan',
+        budgetFactor: 1,
+        timezone: 'UTC',
+        path: 'nav/plans/x.md',
+      },
+    ],
+    [
+      'plan export nav/plans/x.md --timezone Europe/Paris --budget-factor 2.5 --format wbs-plan',
+      {
+        kind: 'navigator plan export',
+        format: 'wbs-plan',
+        budgetFactor: 2.5,
+        timezone: 'Europe/Paris',
+        path: 'nav/plans/x.md',
+      },
+    ],
     ['research', { kind: 'help', path: ['research'] }],
     ['progress', { kind: 'help', path: ['progress'] }],
     [
@@ -266,6 +286,10 @@ describe('navigatorParser', () => {
     'stray',
     'plan stray',
     'plan advance',
+    'plan export nav/plans/x.md',
+    'plan export --format wbs-plan',
+    'plan export --format csv nav/plans/x.md',
+    'plan export --format wbs-plan --budget-factor two nav/plans/x.md',
     'inspection advance',
     'intent advance',
     'intent stray',

@@ -204,6 +204,16 @@ describe.each(subjects)('the FileSystem contract: %s', (_name, open) => {
     );
   });
 
+  test('runs work holding a lock, free again once it answered or threw', () => {
+    const lock = at('a.lock');
+    const fail = () => {
+      throw new Error('work failed');
+    };
+    expect(fileSystem.withLock(lock, () => 1)).toBe(1);
+    throws(() => fileSystem.withLock(lock, fail), /work failed/u);
+    expect(fileSystem.withLock(lock, () => 2)).toBe(2);
+  });
+
   test('creates a new file without replacing anything already there', () => {
     const path = at('new.txt');
     fileSystem.writeNew(path, 'first');
@@ -247,6 +257,9 @@ describe.each(subjects)('the FileSystem contract: %s', (_name, open) => {
       },
       () => {
         fileSystem.append(probe, 'x');
+      },
+      () => {
+        fileSystem.withLock(probe, () => undefined);
       },
       () => {
         fileSystem.makeDirectory(probe);

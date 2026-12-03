@@ -24,7 +24,10 @@ export interface RunRepository {
 /** The two repositories a run works for. */
 export interface RunRepositories {
   readonly state: RunRepository;
-  readonly records: RunRepository;
+  readonly records: RunRepository & {
+    /** The one place its remote is fetched from and pushed to, as `GitRemoteDestinations` names it. */
+    readonly destination: string;
+  };
 }
 
 /** What a planning run asks to be pinned: its settings, as `SettingsRequest` takes them. */
@@ -92,6 +95,8 @@ export interface CheckoutState {
   filesOf(root: string, commit: string): ReadonlySet<string>;
   /** The main checkout of the repository that `root` is a worktree of. */
   mainCheckout(root: string): string;
+  /** The one place `remote` is fetched from and pushed to. */
+  destination(root: string, remote: string): string;
   /** The default branch `remote` has now. */
   defaultBranch(root: string, remote: string): string;
 }

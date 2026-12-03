@@ -15,6 +15,7 @@ import {
   findOwn,
   kindOf,
   linksOf,
+  listInputs,
   type PlanningKind,
   renderBody,
   renderConflict,
@@ -94,7 +95,8 @@ function concerns({ path, about = [path] }: Finding, paths: readonly string[]): 
 
 /**
  * The {@link CandidateServices}, each safe to repeat. They work for the records repository of the
- * pair found from the call's workspace root, and refuse a run that started with another one.
+ * pair found from the call's workspace root, and refuse a run that started with another one, or a
+ * remote that is not fetched from and pushed to the one place the run started with.
  *
  * `current` lists the current records of a kind on the remote's branch, whatever the shared
  * checkout holds.
@@ -103,11 +105,12 @@ function concerns({ path, about = [path] }: Finding, paths: readonly string[]): 
  * record that the remote already has is answered as it is there. A record that can no longer come
  * into force is filed as a conflict, which supersedes nothing.
  *
- * `check` judges the tree of that commit, in a private worktree made anew. It and `publish` refuse a
+ * `check` judges the tree of that commit, in a private worktree made anew: what is wrong with the
+ * record, or with one it supersedes or was made from, blocks it. It and `publish` refuse a
  * run id that can name another directory.
  *
  * `publish` refuses what is not exactly one commit on the base. It asks whether the remote holds the
- * commit, and pushes it if not. Once it is there, the
+ * commit, and pushes it in place of the base if not. Once it is there, the
  * private worktree goes and the shared checkout is fast-forwarded if that touches nobody's work;
  * failing to do either is a note, since the record is published.
  *
@@ -129,6 +132,7 @@ export function createCandidateServices({
       const places = `${records.root}, not ${repository.root}`;
       return refuseCall(`the records repository here is ${places}, which the run started with`);
     }
+    candidateGit.requireDestination(repository);
     return found.registry.rules;
   };
   const open = (repository: RecordsRepository, run: string, commit: string) =>
@@ -145,10 +149,11 @@ export function createCandidateServices({
       .list(files)
       .map((record) => ({ file: record, text: files.readText(record.path) }));
 
-    const own = findOwn(records, kind, document);
+    const own = findOwn(records, kind, request);
     if (own !== undefined) {
       const { file: held, text } = own.record;
-      if (!own.same) return refuseCall(`the run ${run} already filed ${held.path} with other data`);
+      if (!own.same)
+        return refuseCall(`the run ${run} already filed ${held.path} with other content`);
       const frontMatter = parseFrontMatter(text);
       const fields = 'fields' in frontMatter ? frontMatter.fields : [];
       const isConflict = own.held['outcome'] === 'conflict';
@@ -163,6 +168,7 @@ export function createCandidateServices({
         predecessors: fields.flatMap(({ key, value }) =>
           key === 'supersedes' ? listSuperseded(value) : [],
         ),
+        inputs: isConflict ? [] : listInputs(document),
       };
     }
 
@@ -200,6 +206,7 @@ export function createCandidateServices({
       commit,
       record: referToRecord(path, files.readText(path)),
       predecessors: replaced,
+      inputs: isConflict ? [] : listInputs(document),
     };
   };
 
@@ -213,8 +220,8 @@ export function createCandidateServices({
       return refuseCall(`the candidate ${commit} is not exactly one commit on ${base}`);
     }
     if (!candidateGit.holds(repository, commit)) {
-      // A remote set back behind the base would take the push, and with it what was taken out.
-      if (tip !== base || candidateGit.push(repository, commit) === 'moved') {
+      // A remote set back behind the base must not get back what was taken out of it.
+      if (tip !== base || candidateGit.push(repository, base, commit) === 'moved') {
         return { kind: 'moved' };
       }
       tip = commit;
@@ -260,12 +267,12 @@ export function createCandidateServices({
     ),
     'burokrat record check': serviceOf('burokrat record check', (root, candidate: Candidate) =>
       inCall(() => {
-        const { repository, run, commit, record, predecessors } = candidate;
+        const { repository, run, commit, record, predecessors, inputs } = candidate;
         locate(root, repository);
         judgeRunId(run);
         const files = open(repository, run, commit);
         const findings = recordsCheck.judge(root, files.root);
-        const own = [record.path, ...predecessors];
+        const own = [record.path, ...predecessors, ...inputs];
         return {
           blocks: findings.filter((finding) => concerns(finding, own)),
           others: findings.filter((finding) => !concerns(finding, own)),

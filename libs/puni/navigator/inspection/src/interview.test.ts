@@ -231,7 +231,7 @@ describe('the ticket', () => {
     expect(shown(run).map((entry) => entry.question)).toEqual(['Q2', 'Q1']);
   });
 
-  test('a question a notice names is shown, however low it ranks', () => {
+  test('a question a notice names is suggested, however low it ranks', () => {
     const scores = { Q1: [9, 1, 0, 9], Q2: [9, 1, 0, 1], Q3: [9, 1, 0, 8] } as const;
     const questions = [...chained, question(3)];
     const run = interviewed(scores, questions, interview({ mode: 'top', top: 2 }));
@@ -242,6 +242,7 @@ describe('the ticket', () => {
     run.send(run.reassess({ questions: [question(4)] }));
     run.send(assess({ Q2: [9, 1, 0, 1], Q4: [9, 1, 0, 8] }));
     expect(shown(run).map((entry) => entry.question)).toEqual(['Q3', 'Q4', 'Q2']);
+    expect(shown(run).every(({ suggested }) => suggested)).toBe(true);
   });
 
   test('by loss where the setting says so', () => {
@@ -252,7 +253,7 @@ describe('the ticket', () => {
     expect(ids(interview({ order: 'loss' }))).toEqual(['Q2', 'Q1']);
   });
 
-  test('top shows so many, and the audit adds one that is picked the same way every time', () => {
+  test('top suggests so many, and the audit adds one that is picked the same way every time', () => {
     const scores = {
       Q1: [9, 1, 0, 7],
       Q2: [9, 1, 0, 6],
@@ -262,9 +263,12 @@ describe('the ticket', () => {
     const open = () => interviewed(scores, undefined, interview({ mode: 'top', top: 2, audit: 1 }));
     const run = open();
     const first = shown(run);
-    expect(first.map(({ audited }) => audited)).toEqual([false, false, true]);
+    expect(first.map(({ suggested }) => suggested)).toEqual([true, true, false, false]);
+    expect(first.filter(({ audited }) => audited)).toHaveLength(1);
+    const picked = first.find(({ audited }) => audited)?.question ?? '';
+    expect(['Q3', 'Q4']).toContain(picked);
     expect(shown(open())).toEqual(first);
-    run.send(run.answer({ one: `${first[2]?.question ?? ''}.a` }));
+    run.send(run.answer({ one: `${picked}.a` }));
     run.send(run.reassess());
     expect(run.document.tickets).toHaveLength(2);
     const audited = run.document.tickets.flatMap((ticket) =>
@@ -272,6 +276,34 @@ describe('the ticket', () => {
     );
     expect(new Set(audited).size).toBe(1);
   });
+});
+
+test('top suggests the next questions past a deferred one, and every ranked one is on the ticket', () => {
+  const scores = { Q1: [9, 1, 0, 7], Q2: [9, 1, 0, 6], Q3: [9, 1, 0, 5] } as const;
+  const run = interviewed(scores, undefined, {
+    ...settings,
+    interview: { ...settings.interview, mode: 'top', top: 2 },
+  });
+  const marks = () =>
+    run.document.tickets.at(-1)?.shown.map((entry) => [entry.question, entry.suggested]);
+  expect(marks()).toEqual([
+    ['Q1', true],
+    ['Q2', true],
+    ['Q3', false],
+  ]);
+  run.send({ answers: [], defer: [{ ticket: 1, question: 'Q1', version: 2 }] });
+  expect(marks()).toEqual([
+    ['Q1', false],
+    ['Q2', true],
+    ['Q3', true],
+  ]);
+  expect(run.next?.input['questions']).toMatchObject([
+    { id: 'Q1', suggested: false, version: 2 },
+    { id: 'Q2', suggested: true },
+    { id: 'Q3', suggested: true },
+  ]);
+  run.send(run.answer({ own: 'Q1.a' }));
+  expect(run.questions.get('Q1')?.status).toBe('answered');
 });
 
 test('what is left unasked or deferred is assumed, with what follows and what reopens it', () => {

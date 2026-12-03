@@ -93,7 +93,10 @@ const revision = type({
   'option?': option,
 });
 
-/** What the interview showed, in this order; an `audited` question is one it would have skipped. */
+/**
+ * What the interview showed, in this order: the questions it `suggested` to answer next, those it
+ * added to be `audited`, and the others, which can be answered too.
+ */
 const ticket = type({
   '+': 'reject',
   number: ordinal,
@@ -104,6 +107,7 @@ const ticket = type({
     question: questionId,
     version: ordinal,
     rank: ordinal,
+    suggested: 'boolean',
     audited: 'boolean',
   }).array(),
 });

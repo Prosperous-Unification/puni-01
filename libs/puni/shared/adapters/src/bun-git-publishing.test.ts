@@ -304,40 +304,136 @@ describe('committing paths', () => {
   });
 });
 
+test('a relative hooks path in a linked worktree runs the hooks of the main checkout', () => {
+  const { root, work, first } = repositories();
+  plain(work, 'config', 'core.hooksPath', '.git/hooks');
+  script(join(work, '.git', 'hooks', 'pre-commit'), 'echo not this >&2\nexit 1');
+  const linked = join(root, 'linked');
+  expect(git.addDetachedWorktree(work, linked, first)).toEqual({ changed: true });
+  writeFileSync(join(linked, 'b.txt'), 'b');
+  expect(git.commitPaths(linked, ['b.txt'], 'b')).toEqual({
+    failure: 'git commit exited 1: not this',
+  });
+});
+
+test('a file an attribute has git change on checkout is altered', () => {
+  const { root, work } = repositories();
+  mkdirSync(join(work, 'dir'));
+  for (const path of ['.gitattributes', 'dir/c.txt']) {
+    writeFileSync(join(work, path), 'dir/*.txt text eol=crlf\n');
+  }
+  plain(work, 'add', '.');
+  plain(work, 'commit', '-q', '-m', 'crlf');
+  const linked = join(root, 'linked');
+  git.addDetachedWorktree(work, linked, 'HEAD');
+  expect(git.listAltered(linked, ['dir', 'a.txt', 'missing'])).toEqual({ files: ['dir/c.txt'] });
+  expect(git.listAltered(linked, ['a.txt'])).toEqual({ files: [] });
+});
+
+describe('where a remote goes', () => {
+  // In two parts, so that no line holds a credential.
+  const login = ['me', 'hush'].join(':');
+  const read = (work: string) => {
+    const destinations = git.readRemoteDestinations(work, 'origin');
+    ok('fetch' in destinations, JSON.stringify(destinations));
+    return destinations;
+  };
+
+  test('is what its push URLs and the rewriting of URLs make of it', () => {
+    const { root, work } = repositories();
+    const { fetch, push } = read(work);
+    expect(fetch).toEqual(push);
+    expect(fetch).toHaveLength(1);
+    plain(work, 'config', 'url./elsewhere/.pushInsteadOf', `${root}/`);
+    expect(read(work).fetch).toEqual(fetch);
+    expect(read(work).push).not.toEqual(push);
+    plain(work, 'config', '--add', 'remote.origin.pushurl', '/one');
+    plain(work, 'config', '--add', 'remote.origin.pushurl', '/two');
+    expect(read(work).push).toHaveLength(2);
+    expect('failure' in git.readRemoteDestinations(work, 'none')).toBe(true);
+  });
+
+  test('leaves out a credential, but not the user of an SSH place', () => {
+    const { work } = repositories();
+    const placeOf = (url: string) => {
+      plain(work, 'remote', 'set-url', 'origin', url);
+      return read(work).fetch.join();
+    };
+    expect(placeOf(`https://${login}@example.invalid/r`)).toBe(
+      placeOf('https://example.invalid/r'),
+    );
+    expect(placeOf(`ssh://${login}@example.invalid/r`)).toBe(placeOf('ssh://me@example.invalid/r'));
+    expect(placeOf('ssh://me@example.invalid/r')).not.toBe(placeOf('ssh://example.invalid/r'));
+  });
+
+  test('is told by no failure with the credential in it', () => {
+    const { remote, work, first } = repositories();
+    const echo = `echo "no to https://${login}@example.invalid/r" >&2\nexit 1`;
+    script(join(work, '.git', 'hooks', 'pre-push'), echo);
+    const refused = git.pushCommit(work, 'origin', 'trunk', first, commitFile(work, 'b.txt'));
+    ok('failure' in refused, JSON.stringify(refused));
+    expect(refused.failure).toContain('https://example.invalid/r');
+    expect(refused.failure).not.toContain('hush');
+    expect(tipOf(remote)).toBe(first);
+  });
+});
+
 describe('pushing a commit', () => {
   test('makes it the tip, and sends no later commit and no tag', () => {
-    const { remote, work } = repositories();
+    const { remote, work, first } = repositories();
     const commit = commitFile(work, 'b.txt');
     plain(work, 'tag', '-a', '-m', 'v1', 'v1');
     plain(work, 'config', 'push.followTags', 'true');
     commitFile(work, 'c.txt');
-    expect(git.pushCommit(work, 'origin', 'trunk', commit)).toEqual({ pushed: true });
+    expect(git.pushCommit(work, 'origin', 'trunk', first, commit)).toEqual({ pushed: true });
     expect(tipOf(remote)).toBe(commit);
-    expect(git.pushCommit(work, 'origin', 'fresh', commit)).toEqual({ pushed: true });
-    expect(plain(remote, 'for-each-ref', '--format=%(refname)')).toBe(
-      'refs/heads/fresh\nrefs/heads/trunk',
-    );
+    expect(plain(remote, 'for-each-ref', '--format=%(refname)')).toBe('refs/heads/trunk');
   });
 
   test('is refused as moved when the remote has another commit, fetched or not', () => {
-    const { remote, work, other } = repositories();
+    const { remote, work, other, first } = repositories();
     const theirs = commitFile(other, 'theirs.txt');
     const ours = commitFile(work, 'ours.txt');
-    expect(git.pushCommit(other, 'origin', 'trunk', theirs)).toEqual({ pushed: true });
-    expect(git.pushCommit(work, 'origin', 'trunk', ours)).toEqual({ moved: true });
+    expect(git.pushCommit(other, 'origin', 'trunk', first, theirs)).toEqual({ pushed: true });
+    expect(git.pushCommit(work, 'origin', 'trunk', first, ours)).toEqual({ moved: true });
     plain(work, 'fetch', '-q');
-    expect(git.pushCommit(work, 'origin', 'trunk', ours)).toEqual({ moved: true });
+    expect(git.pushCommit(work, 'origin', 'trunk', first, ours)).toEqual({ moved: true });
     expect(tipOf(remote)).toBe(theirs);
   });
 
   test('is refused as moved when the remote moves while it takes the push', () => {
-    const { remote, work, other } = repositories();
+    const { remote, work, other, first } = repositories();
     const theirs = commitFile(other, 'theirs.txt');
     plain(other, 'push', '-q', 'origin', 'HEAD:side');
     const ours = commitFile(work, 'ours.txt');
     script(join(remote, 'hooks', 'update'), `git update-ref refs/heads/trunk ${theirs}`);
-    expect(git.pushCommit(work, 'origin', 'trunk', ours)).toEqual({ moved: true });
+    expect(git.pushCommit(work, 'origin', 'trunk', first, ours)).toEqual({ moved: true });
     expect(tipOf(remote)).toBe(theirs);
+  });
+
+  test('replaces the base alone, and only by a fast-forward of it', () => {
+    const { remote, work, first } = repositories();
+    const base = commitFile(work, 'base.txt');
+    const ours = commitFile(work, 'ours.txt');
+    expect(git.pushCommit(work, 'origin', 'trunk', base, ours)).toEqual({ moved: true });
+    expect(tipOf(remote)).toBe(first);
+    expect(git.pushCommit(work, 'origin', 'trunk', first, ours)).toEqual({ pushed: true });
+    expect(git.pushCommit(work, 'origin', 'trunk', ours, base)).toEqual({
+      failure: `${base} is not a fast-forward of ${ours}`,
+    });
+    expect(git.pushCommit(work, 'origin', 'missing', first, ours)).toEqual({ moved: true });
+    expect(tipOf(remote)).toBe(ours);
+    expect(plain(remote, 'for-each-ref', '--format=%(refname)')).toBe('refs/heads/trunk');
+  });
+
+  test('is refused as moved when the remote is set back while it takes the push', () => {
+    const { remote, work, first } = repositories();
+    const base = commitFile(work, 'base.txt');
+    plain(work, 'push', '-q', 'origin', 'HEAD:trunk');
+    const ours = commitFile(work, 'ours.txt');
+    script(join(remote, 'hooks', 'update'), `git update-ref refs/heads/trunk ${first}`);
+    expect(git.pushCommit(work, 'origin', 'trunk', base, ours)).toEqual({ moved: true });
+    expect(tipOf(remote)).toBe(first);
   });
 
   test('refused by a hook of the remote, or of the repository, is a failure saying why', () => {
@@ -345,24 +441,24 @@ describe('pushing a commit', () => {
     const commit = commitFile(work, 'b.txt');
     const hook = join(remote, 'hooks', 'pre-receive');
     script(hook, 'echo policy: no >&2\nexit 1');
-    const refused = git.pushCommit(work, 'origin', 'trunk', commit);
+    const refused = git.pushCommit(work, 'origin', 'trunk', first, commit);
     ok('failure' in refused, JSON.stringify(refused));
     expect(refused.failure).toContain('[remote rejected] (pre-receive hook declined)');
     expect(refused.failure).toContain('policy: no');
     rmSync(hook);
     script(join(work, '.git', 'hooks', 'pre-push'), 'echo not from here >&2\nexit 1');
-    const held = git.pushCommit(work, 'origin', 'trunk', commit);
+    const held = git.pushCommit(work, 'origin', 'trunk', first, commit);
     ok('failure' in held && held.failure.includes('not from here'), JSON.stringify(held));
     expect(tipOf(remote)).toBe(first);
   });
 
   test('neither forces nor deletes, whatever is given as the commit', () => {
-    const { remote, work, other } = repositories();
+    const { remote, work, other, first } = repositories();
     const theirs = commitFile(other, 'theirs.txt');
     plain(other, 'push', '-q', 'origin', 'HEAD:trunk');
     const ours = commitFile(work, 'ours.txt');
     for (const commit of ['', `+${ours}`]) {
-      expect('failure' in git.pushCommit(work, 'origin', 'trunk', commit)).toBe(true);
+      expect('failure' in git.pushCommit(work, 'origin', 'trunk', first, commit)).toBe(true);
     }
     expect(tipOf(remote)).toBe(theirs);
   });
@@ -507,7 +603,7 @@ describe('a remote that wants a credential', () => {
       for (const refused of [
         git.fetchDefaultBranch(work, 'origin'),
         git.remoteHolds(work, 'origin', 'trunk', first),
-        git.pushCommit(work, 'origin', 'trunk', first),
+        git.pushCommit(work, 'origin', 'trunk', first, first),
       ]) {
         ok('failure' in refused, JSON.stringify(refused));
         expect(refused.failure).toContain('terminal prompts disabled');

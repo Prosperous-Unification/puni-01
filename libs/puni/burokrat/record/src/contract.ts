@@ -70,6 +70,11 @@ export interface RecordsRepository {
   readonly remote: string;
   /** That remote's default branch. */
   readonly branch: string;
+  /**
+   * The one place that remote is fetched from and pushed to, as `GitRemoteDestinations` names it:
+   * it tells neither the URL nor a credential in it.
+   */
+  readonly destination: string;
 }
 
 /** The data of a record a planning run files. */
@@ -111,6 +116,8 @@ export interface Candidate {
   readonly record: RecordRef;
   /** The paths of the records it supersedes. */
   readonly predecessors: readonly string[];
+  /** The paths of the records it was made from; none when it never came into force. */
+  readonly inputs: readonly string[];
 }
 
 /** The records check of a candidate: the findings that block it, and the others. */
@@ -170,18 +177,26 @@ export type CandidateServices = {
 
 /** Git's work on candidates. Every method throws `CandidateGitFailed` when git fails. */
 export interface CandidateGit {
+  /** Fails unless the remote is fetched from, and pushed to, `destination` alone. */
+  requireDestination(repository: RecordsRepository): void;
   /** The tip the remote's default branch has now; another default branch than the run's fails. */
   fetchTip(repository: RecordsRepository): string;
-  /** A fresh private worktree of `run` at `commit`, in place of any it had: its absolute path. */
+  /**
+   * A fresh private worktree of `run` at `commit`, in place of any it had: its absolute path. A
+   * record whose file there does not hold the bytes of the commit fails.
+   */
   open(repository: RecordsRepository, run: string, commit: string): string;
-  /** Commits `paths` in the private worktree `worktree`, running the repository's hooks. */
+  /**
+   * Commits `paths` in the private worktree `worktree`, running the repository's hooks. A commit that
+   * does not hold the bytes of those files fails.
+   */
   commit(worktree: string, paths: readonly string[], message: string): string;
   /** Whether `commit` is exactly one commit on `base`. */
   isNextAfter(repository: RecordsRepository, base: string, commit: string): boolean;
   /** Whether the remote's branch holds `commit`. */
   holds(repository: RecordsRepository, commit: string): boolean;
-  /** Pushes exactly `commit`, never by force. */
-  push(repository: RecordsRepository, commit: string): 'pushed' | 'moved';
+  /** Pushes exactly `commit` in place of exactly `base`; a branch at another commit is left there. */
+  push(repository: RecordsRepository, base: string, commit: string): 'pushed' | 'moved';
   /** Removes the private worktree of `run`, if it has one. */
   close(repository: RecordsRepository, run: string): void;
   /** Fast-forwards the shared checkout to `commit`; one with changes fails. */

@@ -5,7 +5,7 @@ import {
   createInspectionServices,
 } from './inspection-services.feature';
 
-/** The services of `puni navigator inspection advance` and `answer`, and what starts one; the host supplies the file system. */
+/** The services of `puni navigator inspection advance` and `answer`, and what starts one; the host supplies the file system, and the checkout module `checkoutRegistry`. */
 export const navigatorInspectionModule = DiBag.createBuilder()
   .withServices({ answersFiles: createAnswersFiles })
   .withServices({

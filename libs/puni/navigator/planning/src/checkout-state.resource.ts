@@ -52,6 +52,21 @@ export function createCheckoutState({
       if ('failure' in listed) return fail(`list the worktrees of ${root}`, listed.failure);
       return listed.worktrees[0]?.path ?? fail(`list the worktrees of ${root}`, 'there are none');
     },
+    destination(root, remote) {
+      const doing = `find where ${remote} of ${root} goes`;
+      const found = git.readRemoteDestinations(root, remote);
+      if ('failure' in found) return fail(doing, found.failure);
+      const [fetched, ...moreFetched] = found.fetch;
+      const [pushed, ...morePushed] = found.push;
+      if (
+        pushed === undefined ||
+        moreFetched.length + morePushed.length > 0 ||
+        fetched !== pushed
+      ) {
+        return fail(doing, 'it is not fetched from and pushed to one and the same place');
+      }
+      return pushed;
+    },
     defaultBranch(root, remote) {
       const tip = git.fetchDefaultBranch(root, remote);
       const doing = `fetch the default branch of ${remote} in ${root}`;

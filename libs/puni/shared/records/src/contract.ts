@@ -67,15 +67,23 @@ export interface RecordsCatalog {
    * records rules require, each value trimmed and judged by them, then the body. Nothing is
    * committed.
    *
+   * Two filings never both succeed in superseding one record. The new record is written before its
+   * backlinks, so one that fails on the way leaves a record the records check reports; the same
+   * filing again, on the same day, finishes it. One refused before its first backlink leaves nothing.
+   * A predecessor someone changed since it was read is refused, not overwritten, unless the change
+   * lands in the instant between that comparison and the write, which nothing can close to a program
+   * that does not file records this way.
+   *
    * @throws RecordBodyRefused when a structured review's body is invalid, or both body sources are supplied.
    * @throws RecordValueRefused naming the key and its expected form when a value is refused, or
    *   when the rules epoch has no such kind.
    * @throws RecordTitleUnsluggable when the title has no letter or digit.
-   * @throws RecordExists when the file already exists.
+   * @throws RecordExists when the file already exists, and is not this filing half done.
    * @throws SupersededRecordRefused when a path of `supersedes` is no record file directly inside
    *   a kind directory, one whose front matter does not parse, or one already superseded, when
    *   several are named before `supersedesListEpoch`, when one is repeated, or from that epoch when
-   *   one is of another kind; nothing is written.
+   *   one is of another kind; nothing is written. Also when another record says it supersedes one, or
+   *   when one changed since it was read.
    * @throws BodyFileMissing when `bodyFile` names nothing.
    * @throws FileUnreadable when `bodyFile` exists but cannot be read.
    */

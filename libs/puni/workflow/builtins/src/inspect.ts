@@ -27,6 +27,8 @@ import {
   closing,
   closingChannels,
   type ClosingSdk,
+  type FiledIn,
+  filedIn,
   kept,
   type RunFiling,
   type RunLook,
@@ -110,11 +112,7 @@ export interface InspectSdk extends ClosingSdk {
     readonly record: ClosingSdk['burokrat']['record'] & {
       readonly current: Call<
         {
-          readonly repository: {
-            readonly root: string;
-            readonly remote: string;
-            readonly branch: string;
-          };
+          readonly repository: FiledIn;
           readonly run: string;
           readonly kind: 'inspection' | 'plan';
         },
@@ -318,9 +316,8 @@ async function pinContext(puni: InspectSdk, { puniInputs }: Shape, env: Env): Pr
   });
   const { commit, tree, repositories, settings } = pinned;
   const currentOf = async (kind: 'inspection' | 'plan') => {
-    const { root, remote, branch } = repositories.records;
     const { output } = await puni.burokrat.record.current({
-      input: { repository: { root, remote, branch }, run: run.runId, kind },
+      input: { repository: filedIn(repositories), run: run.runId, kind },
       env,
     });
     return output;

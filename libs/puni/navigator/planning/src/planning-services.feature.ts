@@ -13,7 +13,6 @@ import type {
   PlanningRunRequirements,
   PlanningRunServices,
   RunRepositories,
-  RunRepository,
 } from './contract';
 import { CheckoutStateUnreadable } from './failures';
 
@@ -38,7 +37,7 @@ function inCall<Answer>(work: () => Answer): Answer {
 /** Refuses a run that stands in another repository than the one it was pinned to. */
 function judgePlace(
   name: string,
-  found: Partial<RunRepository>,
+  found: Readonly<Record<string, string>>,
   pinned: Readonly<Record<string, string>>,
 ): void {
   for (const [key, value] of Object.entries(found)) {
@@ -80,16 +79,21 @@ export function createPlanningServices({
       records,
       places: {
         state: place(state, 'system-state', checkoutState.mainCheckout(state.root)),
-        records: place(records, 'system-records', records.root),
+        records: {
+          ...place(records, 'system-records', records.root),
+          destination: checkoutState.destination(records.root, remote),
+        },
       },
     };
   };
   const withBranches = ({ state, records }: ReturnType<typeof locate>['places']) => {
-    const complete = (place: typeof state): RunRepository => ({
-      ...place,
+    const branchOf = (place: typeof state) => ({
       branch: checkoutState.defaultBranch(place.root, place.remote),
     });
-    return { state: complete(state), records: complete(records) } satisfies RunRepositories;
+    return {
+      state: { ...state, ...branchOf(state) },
+      records: { ...records, ...branchOf(records) },
+    } satisfies RunRepositories;
   };
   return {
     'navigator planning pin': serviceOf('navigator planning pin', (cwd, given: PinInput) =>

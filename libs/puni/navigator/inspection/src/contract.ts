@@ -1,3 +1,4 @@
+import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type { Commands } from '@puni-monorepo/shared-command';
 import type {
   Inspection,
@@ -61,11 +62,21 @@ export interface AnswersFiles {
    */
   read(path: string): readonly AnswerEntry[];
   /**
-   * Adds `entry` to the file at `path`.
+   * What `work` answers of the file at `path`, given its entries and a way to add one after them. No
+   * other process changes the file meanwhile.
    *
-   * @throws AnswersFileUnusable when it cannot be written.
+   * @throws AnswersFileUnusable when it cannot be read or written.
    */
-  append(path: string, entry: AnswerEntry): void;
+  update<Answer>(
+    path: string,
+    work: (entries: readonly AnswerEntry[], add: (entry: AnswerEntry) => void) => Answer,
+  ): Answer;
+}
+
+/** What the answers of the inspection module need. */
+export interface InspectionRequirements {
+  readonly answersFiles: AnswersFiles;
+  readonly checkoutRegistry: RepositoryRegistryResource;
 }
 
 /** The leaves of the inspection group, by command path. */

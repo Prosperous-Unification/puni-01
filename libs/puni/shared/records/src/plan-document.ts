@@ -89,6 +89,7 @@ const point = type({
     'text?': 'string | undefined',
     effect: "'change' | 'none'",
     'undo?': 'true | undefined',
+    'removed?': texts.or('undefined'),
     'replaces?': texts.or('undefined'),
     reason: text,
     by: "'owner' | 'rule'",

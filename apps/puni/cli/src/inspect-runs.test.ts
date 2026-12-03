@@ -136,6 +136,13 @@ describe('context', () => {
     );
   });
 
+  test('refuses a records remote that is pushed to another place than it is fetched from', async () => {
+    const host = open(performed);
+    const other = join(host.parent, 'state.git');
+    plain(host.records, 'remote', 'set-url', '--push', 'origin', other);
+    expect(await failure(host, inputs())).toContain('one and the same place');
+  });
+
   test.each([
     ['an unknown setting', inputs({ tea: 1 }), 'tea must be removed'],
     ['a waiver through set', inputs({ acceptance: 'waived' }), 'cannot waive acceptance'],
@@ -214,6 +221,14 @@ describe('context', () => {
 });
 
 describe('a run resumed elsewhere', () => {
+  test('refuses a remote that goes to another place', async () => {
+    const host = open();
+    await host.start(inputs());
+    plain(host.records, 'remote', 'set-url', 'origin', join(host.parent, 'state.git'));
+    const refused = await host.submit('ask', ask());
+    expect(JSON.stringify(refused)).toContain('the destination of the system-records repository');
+  });
+
   test('goes on in its first checkout, and is refused from one with other records', async () => {
     const host = openInspect(scratch, template, performed, { sandboxes: true });
     const before = process.env['PUNI_STATE_HOME'];

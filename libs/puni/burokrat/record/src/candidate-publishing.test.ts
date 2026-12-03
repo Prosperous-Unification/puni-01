@@ -78,6 +78,18 @@ describe('a remote that moved', () => {
     expect(host.tip()).toBe(theirs);
   });
 
+  test('back to before the base while it is pushed to does not get that again either', async () => {
+    const start = host.tip();
+    host.pushOther({ 'dash/a.txt': 'a' });
+    const candidate = await host.file(request());
+    host.onGit((args, make) => {
+      if (args[0] === 'push') plain(host.remote, 'update-ref', 'refs/heads/trunk', start);
+      return make();
+    });
+    expect(await host.publish(candidate)).toEqual({ kind: 'moved' });
+    expect(host.tip()).toBe(start);
+  });
+
   test('back to before the base does not get what was taken out of it again', async () => {
     const start = host.tip();
     const theirs = host.pushOther({ 'dash/a.txt': 'a' });
@@ -147,7 +159,7 @@ describe('a push refused otherwise', () => {
       host.publish(candidate),
       (caught) => caught instanceof CallDefective && caught.message.includes('policy says no'),
     );
-    expect(pushes.filter((push) => /force|\+/u.test(push))).toEqual([]);
+    expect(pushes.filter((push) => /--force(?!-with-lease=)|\+/u.test(push))).toEqual([]);
     expect(pushes).toHaveLength(1);
     expect(host.tip()).toBe(start);
     chmodSync(hook, 0o644);
@@ -273,7 +285,8 @@ describe('a crash, then the step again', () => {
           host.onGit((args, make) => {
             const made = make();
             const isPlanned = args.includes('--dry-run');
-            if (args.join(' ').startsWith(`${at} `) && !isPlanned) throw crash;
+            const run = args[0] === '-c' ? args.slice(2) : args;
+            if (run.join(' ').startsWith(`${at} `) && !isPlanned) throw crash;
             return made;
           });
           await rejects(work(), (caught) => caught === crash);
