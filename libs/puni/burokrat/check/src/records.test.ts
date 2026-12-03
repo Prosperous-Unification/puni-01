@@ -35,11 +35,13 @@ import { judgeEntryKinds } from './rules/entries.rule';
 import { resolveAgentsLinks } from './rules/links.rule';
 import {
   judgePlanningLayout,
+  judgeRecordData,
   judgeRecordFrontMatter,
   judgeRecordNames,
   judgeRecordsLayout,
   judgeReviewRecords,
   judgeSupersession,
+  judgeSupersessionLists,
 } from './rules/records.rule';
 import {
   describeRecord,
@@ -58,7 +60,7 @@ const recordsAtPin = recordsRules.filter(({ rule }) => appliesAt(rule, 1)).lengt
 
 /** The line naming the records rules of later epochs than the fixture's pin. */
 const newerRecords =
-  'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type; run puni burokrat repo upgrade\n';
+  'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.data, records.layout, records.supersession; run puni burokrat repo upgrade\n';
 
 let root = '';
 let host: CheckHost;
@@ -662,6 +664,19 @@ const breaches: readonly (readonly [Rule, () => void])[] = [
     },
   ],
   [
+    judgePlanningLayout,
+    () => {
+      writeRepositoryFile(root, 'nav/drafts/x.md', 'stray');
+    },
+  ],
+  [
+    judgeRecordData,
+    () => {
+      const intent = 'nav/intents/2031-04-07-an-intent.md';
+      writeRecord(root, intent, describeRecord(intent));
+    },
+  ],
+  [
     judgeRecordNames,
     () => {
       writeRecord(root, 'bur/adr/a-decision.md', describeRecord('bur/adr/2031-04-07-x.md'));
@@ -678,6 +693,12 @@ const breaches: readonly (readonly [Rule, () => void])[] = [
     judgeSupersession,
     () => {
       writeAdr({ supersedes: record });
+    },
+  ],
+  [
+    judgeSupersessionLists,
+    () => {
+      writeAdr({ supersedes: `${supersededRecord}, ${supersededRecord}` });
     },
   ],
   [

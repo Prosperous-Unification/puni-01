@@ -19,11 +19,14 @@ const schemas: RecordDataSchemas = {
 };
 const rule = requireRecordData(schemas);
 const base = fixtureCheckRules();
+/** The rules with the data of decisions judged in place of the kinds `puni` knows. */
 const rules = {
   ...base,
   sets: {
     ...base.sets,
-    'system-records': [...base.sets['system-records'], { level: 'repository' as const, rule }],
+    'system-records': base.sets['system-records'].map((leveled) =>
+      leveled.rule === judgeRecordData ? { ...leveled, rule } : leveled,
+    ),
   },
 };
 
@@ -79,7 +82,7 @@ describe('records.data', () => {
     file(body);
     const { code, stdout } = await host.runCheck({ repo: 'system-records' }, state);
     expect(stdout).not.toContain(path);
-    expect(stdout).toContain('later epochs add or change: records.data;');
+    expect(stdout).toContain('later epochs add or change: records.data, ');
     expect(code).toBe(0);
   });
 
