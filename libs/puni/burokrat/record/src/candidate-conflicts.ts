@@ -1,5 +1,7 @@
+import { outcomeOf, settingsOfInspection } from '@puni-monorepo/shared-inspection';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import {
+  judgeInspectionDocument,
   readRecordBody,
   recordDataSchemas,
   type RecordRef,
@@ -43,6 +45,16 @@ function judgeClaims(intent: ReadRecord, predecessors: readonly RecordRef[]): re
   ];
 }
 
+/** Why the evidence an `inspection` holds does not allow an intent, whatever outcome it says it has. */
+function judgeEvidence(inspection: ReadRecord): string | undefined {
+  const judged = judgeInspectionDocument(readDocument(inspection));
+  if ('problem' in judged) return judged.problem;
+  const settings = settingsOfInspection(judged.document);
+  if (settings === undefined) return 'its settings are not those of an inspection';
+  const { promotes, reasons } = outcomeOf(judged.document, settings);
+  return promotes ? undefined : reasons.join('; ');
+}
+
 /** What has become of the record `ref` names, as a conflict says it; nothing when it is as it was. */
 function judgeNeeded(
   { path, digest }: RecordRef,
@@ -59,7 +71,8 @@ function judgeNeeded(
 
 /**
  * Why a record with `links` that supersedes `predecessors` cannot come into force in a repository: a
- * record it needs is gone, changed or no longer current, the one it promotes does not allow that or,
+ * record it needs is gone, changed or no longer current, the one it promotes does not allow that, as
+ * an inspection by the evidence it holds, or,
  * as a plan's intent, claims other plans, or another current intent claims a plan it claims. Empty when it can. `unreadable` names the intents
  * whose claims cannot be read, so that nobody can say.
  */
@@ -87,6 +100,11 @@ export function listConflicts(
     // An intent is promoted by a plan alone.
     else if (promotes.kind === 'intent') {
       for (const conflict of judgeClaims(promoted, predecessors)) conflicts.add(conflict);
+    } else {
+      const problem = judgeEvidence(promoted);
+      if (problem !== undefined) {
+        conflicts.add(`${promotes.ref.path} does not conclude by its evidence: ${problem}`);
+      }
     }
   }
   const unreadable: string[] = [];

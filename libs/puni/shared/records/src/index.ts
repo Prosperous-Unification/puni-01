@@ -58,7 +58,13 @@ export {
   type RecordKindData,
 } from './record-data';
 export { type RecordRef, referToRecord } from './record-ref';
-export { listSuperseded, readRecordBody, slugifyTitle } from './record-text';
+export {
+  formatRecord,
+  listSuperseded,
+  readRecordBody,
+  readRecordFields,
+  slugifyTitle,
+} from './record-text';
 export {
   describeSchema,
   groupDirectoriesAt,

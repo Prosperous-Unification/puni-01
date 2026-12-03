@@ -34,11 +34,15 @@ export function startGit(
   return processRunner.run(['git', ...args], { cwd: root, env: { ...unpointed, ...env } });
 }
 
+/** `text` without the users and passwords of its URLs, which git and hooks may print. */
+export const hideCredentials = (text: string): string =>
+  text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/?#\s'"]*@/giu, '$1');
+
 /** What a git run of `args` that ended as `outcome` printed, or why it failed. */
 export function readRun(args: readonly string[], outcome: ProcessOutcome): GitRun {
   if (outcome.kind === 'unstarted') return { failure: `git could not run: ${outcome.reason}` };
   if (outcome.exitCode !== 0) {
-    const reason = outcome.stderr.trim().split('\n')[0] ?? '';
+    const reason = hideCredentials(outcome.stderr.trim().split('\n')[0] ?? '');
     return { failure: `git ${args[0] ?? ''} exited ${String(outcome.exitCode)}: ${reason}` };
   }
   return { stdout: outcome.stdout };

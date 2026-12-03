@@ -1,4 +1,4 @@
-import { posix } from 'node:path';
+import { join, posix } from 'node:path';
 import {
   type CheckoutFiles,
   FileUnreadable,
@@ -24,6 +24,7 @@ import {
   fieldOrder,
   formatRecord,
   listSuperseded,
+  readRecordFields,
   type RecordFields,
   slugifyTitle,
 } from './record-text';
@@ -64,15 +65,28 @@ function readBody(
   }
 }
 
+/** A record to be superseded: its text as it was read, and that text with its backlink. */
+interface Superseding {
+  readonly read: string;
+  readonly text: string;
+}
+
 /**
- * The text of the record at `path` with `superseded-by: <by>` added, after judging that `path` is
+ * The record at `path` with `superseded-by: <by>` added, after judging that `path` is
  * a record file directly inside a kind directory, of the kind of `draft` from
- * {@link supersedesListEpoch}, that its front matter parses and that it is not already superseded.
+ * {@link supersedesListEpoch}, that its front matter parses and that it is not already superseded,
+ * but by `by` itself when `isHalfFiled`: then there is nothing to add.
  *
  * @throws RecordValueRefused when `path` is empty, absolute or leaves the repository.
  * @throws SupersededRecordRefused naming the first problem otherwise.
  */
-function supersede(files: CheckoutFiles, path: string, by: string, draft: RecordDraft): string {
+function supersede(
+  files: CheckoutFiles,
+  path: string,
+  by: string,
+  draft: RecordDraft,
+  isHalfFiled: boolean,
+): Superseding | undefined {
   const kind = recordKinds.find(
     (candidate) => posix.dirname(path) === recordDirectories[candidate],
   );
@@ -90,23 +104,29 @@ function supersede(files: CheckoutFiles, path: string, by: string, draft: Record
   if (draft.rules >= supersedesListEpoch && kind !== draft.kind) {
     throw refuse(`is of kind ${kind}, not ${draft.kind}`);
   }
-  const text = files.readText(path);
-  const frontMatter = parseFrontMatter(text);
+  const read = files.readText(path);
+  const frontMatter = parseFrontMatter(read);
   if (!('fields' in frontMatter)) throw refuse('has front matter that cannot be read');
   const later = frontMatter.fields.find(({ key }) => key === 'superseded-by');
+  if (isHalfFiled && later?.value === by) return undefined;
   if (later !== undefined) throw refuse(`is already superseded by ${later.value}`);
-  return addSupersededBy(text, by);
+  return { read, text: addSupersededBy(read, by) };
 }
 
 /**
- * Each record `draft` supersedes, by path, with the text {@link supersede} gives it.
+ * Each record `draft` supersedes, by path, with what {@link supersede} gives it, if anything.
  *
  * @throws RecordValueRefused as {@link supersede} does.
  * @throws SupersededRecordRefused as {@link supersede} does, when several are named before
  *   {@link supersedesListEpoch}, or when one is named twice.
  */
-function supersedeAll(files: CheckoutFiles, draft: RecordDraft, by: string): Map<string, string> {
-  const superseded = new Map<string, string>();
+function supersedeAll(
+  files: CheckoutFiles,
+  draft: RecordDraft,
+  by: string,
+  isHalfFiled: boolean,
+): Map<string, Superseding | undefined> {
+  const superseded = new Map<string, Superseding | undefined>();
   if (draft.supersedes === undefined) return superseded;
   const paths = listSuperseded(draft.supersedes);
   if (paths.length > 1 && draft.rules < supersedesListEpoch) {
@@ -117,9 +137,20 @@ function supersedeAll(files: CheckoutFiles, draft: RecordDraft, by: string): Map
     if (superseded.has(path)) {
       throw new SupersededRecordRefused({ details: { path, problem: 'is repeated' } });
     }
-    superseded.set(path, supersede(files, path, by, draft));
+    superseded.set(path, supersede(files, path, by, draft, isHalfFiled));
   }
   return superseded;
+}
+
+/**
+ * Whether `held` is the record of `fields` and `body`. The system-state commit may be another one:
+ * a filing that stopped half-way is repeated at whatever commit is there by then.
+ */
+function isSameFiling(held: string, fields: RecordFields, body: string): boolean {
+  const frontMatter = parseFrontMatter(held);
+  if (!('fields' in frontMatter)) return false;
+  const commit = frontMatter.fields.find(({ key }) => key === 'commit')?.value ?? '';
+  return held === formatRecord({ ...fields, commit }, body);
 }
 
 /** The {@link RecordsCatalog}; a record it files without a date is dated today in UTC by `clock`. */
@@ -127,6 +158,56 @@ export function createRecordsCatalog({
   clock,
   fileSystem,
 }: Pick<RecordsRequirements, 'clock' | 'fileSystem'>): RecordsCatalog {
+  /** The record other than `by` whose front matter, as it is now, says it supersedes one of `paths`. */
+  const findRival = (files: CheckoutFiles, paths: readonly string[], by: string) => {
+    for (const directory of Object.values(recordDirectories)) {
+      if (files.describe(directory) !== 'directory') continue;
+      for (const { name, kind } of fileSystem.list(join(files.root, directory))) {
+        const rival = `${directory}/${name}`;
+        if (kind !== 'file' || rival === by) continue;
+        const frontMatter = parseFrontMatter(files.readText(rival));
+        const fields = 'fields' in frontMatter ? frontMatter.fields : [];
+        const named = fields.flatMap(({ key, value }) =>
+          key === 'supersedes' ? listSuperseded(value) : [],
+        );
+        const path = paths.find((candidate) => named.includes(candidate));
+        if (path !== undefined) return { path, rival };
+      }
+    }
+    return undefined;
+  };
+  /**
+   * Adds the backlinks `superseded` to the record at `by`, which already names them. It is removed
+   * again when it `isNew` and one of them cannot be added before any was.
+   *
+   * Of two filings that both exist and look for a rival, at least one sees the other, so two never
+   * both get past here with one predecessor.
+   */
+  const addBacklinks = (
+    files: CheckoutFiles,
+    by: string,
+    superseded: ReadonlyMap<string, Superseding | undefined>,
+    isNew: boolean,
+  ): void => {
+    let isBegun = !isNew;
+    const refuse = (path: string, problem: string): never => {
+      if (!isBegun) fileSystem.remove(join(files.root, by));
+      throw new SupersededRecordRefused({ details: { path, problem } });
+    };
+    const found = findRival(files, [...superseded.keys()], by);
+    if (found !== undefined) {
+      const { path, rival } = found;
+      refuse(path, `is also superseded by ${rival}; if that was not finished, repeat or remove it`);
+    }
+    for (const [path, backlink] of superseded) {
+      if (backlink === undefined) continue;
+      if (files.describe(path) !== 'file' || files.readText(path) !== backlink.read) {
+        refuse(path, 'changed while it was being superseded; file it again');
+      }
+      files.write(path, backlink.text);
+      isBegun = true;
+    }
+  };
   return {
     list: (files) =>
       files.listVisible(repositoryScope).flatMap((path) => {
@@ -150,19 +231,7 @@ export function createRecordsCatalog({
       const isTaken = files.describe(pathOf(slug)) !== 'absent';
       const suffix = isTaken && draft.suffix !== undefined ? `-${draft.suffix}` : '';
       const path = pathOf(`${slug}${suffix}`);
-      const fields: RecordFields = {
-        kind: draft.kind,
-        title,
-        date,
-        commit: draft.commit.trim(),
-        topics: draft.topics
-          .split(',')
-          .map((topic) => topic.trim())
-          .join(', '),
-        summary: draft.summary.trim(),
-        supersedes:
-          draft.supersedes === undefined ? undefined : listSuperseded(draft.supersedes).join(', '),
-      };
+      const fields = readRecordFields({ ...draft, date });
       if (!isCalendarDate(date)) {
         const details = { key: 'date', problem: `is ${date}`, form: recordKeyForms.date };
         throw new RecordValueRefused({ details });
@@ -174,15 +243,23 @@ export function createRecordsCatalog({
         }
       }
       if (slug === '') throw new RecordTitleUnsluggable({ details: { title } });
-      if (files.describe(path) !== 'absent') throw new RecordExists({ details: { path } });
-      const superseded = supersedeAll(files, draft, path);
+      const held = files.describe(path);
+      const isHalfFiled =
+        held === 'file' &&
+        draft.supersedes !== undefined &&
+        isSameFiling(files.readText(path), fields, readBody(draft, title, fileSystem));
+      if (held !== 'absent' && !isHalfFiled) throw new RecordExists({ details: { path } });
+      const superseded = supersedeAll(files, draft, path, isHalfFiled);
+      if (isHalfFiled && [...superseded.values()].every((backlink) => backlink === undefined)) {
+        throw new RecordExists({ details: { path } });
+      }
       const body = readBody(draft, title, fileSystem);
       const problem = judgeReviewBody(draft.kind, body);
       if (problem !== undefined) throw new RecordBodyRefused({ details: { problem } });
-      if (files.createFile(path, formatRecord(fields, body)) === 'exists') {
+      if (!isHalfFiled && files.createFile(path, formatRecord(fields, body)) === 'exists') {
         throw new RecordExists({ details: { path } });
       }
-      for (const [older, text] of superseded) files.write(older, text);
+      addBacklinks(files, path, superseded, !isHalfFiled);
       return path;
     },
   };

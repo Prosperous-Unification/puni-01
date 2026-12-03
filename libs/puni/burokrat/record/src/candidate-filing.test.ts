@@ -337,7 +337,7 @@ describe('a request is refused', () => {
     await host.publish(await host.file(host.requestOf(inspection('run-one'))));
     await rejects(
       host.file(host.requestOf(inspection('run-one', { goal: 'Other.' }))),
-      (caught) => caught instanceof CallRefused && caught.message.includes('with other data'),
+      (caught) => caught instanceof CallRefused && caught.message.includes('with other content'),
     );
   });
 

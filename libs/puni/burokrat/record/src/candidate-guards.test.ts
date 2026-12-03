@@ -1,0 +1,205 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
+import {
+  removeScratchDirectoriesAfterAll,
+  removeScratchDirectoriesAfterEach,
+} from '@puni-monorepo/shared-testing';
+import {
+  buildCandidateTemplate,
+  type CandidateHost,
+  inspected,
+  inspection,
+  intended,
+  intent,
+  openCandidates,
+  plain,
+  plan,
+  planA,
+  planB,
+  planC,
+  recordText,
+} from './candidate.test-host';
+import type { CandidateRequest } from './contract';
+
+const shared = removeScratchDirectoriesAfterAll();
+const scratch = removeScratchDirectoriesAfterEach();
+
+/** A user and a password no failure may tell, in two parts so that no line holds a credential. */
+const login = ['me', 'hush'].join(':');
+
+let template = '';
+let host: CandidateHost;
+
+beforeAll(() => {
+  template = buildCandidateTemplate(shared);
+});
+
+beforeEach(() => {
+  host = openCandidates(scratch, template);
+});
+
+afterEach(async () => {
+  await host.close();
+});
+
+function request(): CandidateRequest {
+  const refs = [host.refTo(planA), host.refTo(planB)];
+  return host.requestOf(plan('run-one', host.refTo(intended), refs), refs);
+}
+
+/** Has `work` fail as a defect that names `reason`, and no `secret`. */
+async function expectDefect(work: () => Promise<unknown>, reason: string, secret = '\0') {
+  await rejects(
+    work,
+    (caught) =>
+      caught instanceof CallDefective &&
+      caught.message.includes(reason) &&
+      !caught.message.includes(secret),
+  );
+}
+
+describe('a remote that goes elsewhere than the run started with', () => {
+  test.each([
+    [
+      'a push URL of its own',
+      ['remote.origin.pushurl', `https://${login}@x.invalid/r`],
+      'another place than it is fetched',
+    ],
+    [
+      'a second URL',
+      ['remote.origin.url', `https://${login}@x.invalid/r`],
+      'and must be from and to one',
+    ],
+    [
+      'a rewritten URL',
+      [`url.https://${login}@x.invalid/.insteadOf`, '/'],
+      'than the run started with',
+    ],
+  ] as const)('by %s stops each step', async (_what, config, reason) => {
+    const candidate = await host.file(request());
+    plain(host.root, 'config', '--add', ...config);
+    const steps = [
+      () => host.file(request()),
+      () => host.check(candidate),
+      () => host.publish(candidate),
+    ];
+    for (const step of steps) await expectDefect(step, reason, 'hush');
+    expect(host.tip()).toBe(candidate.base);
+  });
+});
+
+describe('a file git changes between a commit and the worktree', () => {
+  test('is refused by name, and so is the check of its commit', async () => {
+    const candidate = await host.file(request());
+    host.pushOther({ '.gitattributes': 'nav/plans/*-c.md text eol=crlf\n' });
+    await expectDefect(() => host.file(request()), planC);
+    const attributes = join(host.root, '.git', 'own-attributes');
+    plain(host.root, 'config', 'core.attributesFile', attributes);
+    writeFileSync(attributes, 'nav/plans/*-b.md text eol=crlf\n');
+    await expectDefect(() => host.check(candidate), planB);
+  });
+
+  test('as it is committed is refused by name', async () => {
+    plain(host.root, 'config', 'filter.loud.clean', 'tr a-z A-Z');
+    host.pushOther({ '.gitattributes': 'nav/plans/*-new-thing.md filter=loud\n' });
+    await expectDefect(() => host.file(request()), 'nav/plans/2031-04-05-new-thing.md');
+  });
+});
+
+test('a relative hooks path runs the hooks of the main checkout', async () => {
+  plain(host.root, 'config', 'core.hooksPath', '.git/own-hooks');
+  mkdirSync(join(host.root, '.git', 'own-hooks'));
+  const hook = join(host.root, '.git', 'own-hooks', 'pre-commit');
+  writeFileSync(hook, '#!/bin/sh\necho not this >&2\nexit 1\n');
+  chmodSync(hook, 0o755);
+  await expectDefect(() => host.file(request()), 'not this');
+});
+
+describe('a run that filed already', () => {
+  const ending = (outcome: 'concluded' | 'inconclusive', reason: string) => ({
+    document: inspection('run-one', { outcome, reason }),
+  });
+  const changes: readonly (readonly [string, () => Partial<CandidateRequest>])[] = [
+    ['title', () => ({ title: 'Other' })],
+    ['topics', () => ({ topics: 'others' })],
+    ['summary', () => ({ summary: 'Other.' })],
+    ['date', () => ({ date: '2031-04-06' })],
+    ['Markdown', () => ({ body: '# Other\n' })],
+    ['outcome', () => ending('inconclusive', 'So.')],
+    ['reason', () => ending('concluded', 'So.')],
+  ];
+  const isOther = (caught: unknown) =>
+    caught instanceof CallRefused && caught.message.includes('with other content');
+
+  test('answers its own filing, under a later backlink too', async () => {
+    const candidate = await host.file(request());
+    await host.publish(candidate);
+    const { path } = candidate.record;
+    const backlink = '\nsuperseded-by: nav/plans/2031-04-09-x.md\n---\n';
+    host.pushOther({ [path]: host.held(path).replace('\n---\n', backlink) });
+    expect((await host.file(request())).record).toEqual(candidate.record);
+  });
+
+  test.each(changes)('does not take one of another %s for it', async (_what, change) => {
+    const first = host.requestOf(inspection('run-one'));
+    await host.publish(await host.file(first));
+    await rejects(host.file({ ...first, ...change() }), isOther);
+  });
+
+  test('does not take one of another acceptance for it, though a conflict drops its own', async () => {
+    const claims = [host.refTo(planC)];
+    const accepted = intent('run-one', host.refTo(inspected), claims);
+    if (accepted.outcome !== 'accepted') throw new Error('the fixture is accepted');
+    const first = host.requestOf(accepted);
+    await host.publish(await host.file(first));
+    const by = { kind: 'person', id: 'another' } as const;
+    const acceptance = { kind: 'owner', digest: 'b'.repeat(64), by } as const;
+    await rejects(host.file({ ...first, document: { ...accepted, acceptance } }), isOther);
+    const late = host.requestOf(intent('run-two', host.refTo(inspected), claims));
+    const conflict = await host.file(late);
+    expect(conflict).toMatchObject({ outcome: 'conflict', inputs: [] });
+    await host.publish(conflict);
+    expect((await host.file(late)).record).toEqual(conflict.record);
+    await rejects(host.file({ ...late, title: 'Other' }), isOther);
+  });
+});
+
+test('the check blocks on the records it was made from', async () => {
+  const on = (...paths: string[]) =>
+    paths.map((path) => ({
+      rule: 'records.fixture',
+      path,
+      message: 'is wrong',
+      remedy: 'mend it',
+    }));
+  host.findings.push(...on(inspected, intended, planA, planC));
+  const fromIntent = await host.check(await host.file(request()));
+  expect(fromIntent.blocks).toEqual(on(intended, planA));
+  const promoting = intent('run-two', host.refTo(inspected), [host.refTo(planC)]);
+  const fromInspection = await host.check(await host.file(host.requestOf(promoting)));
+  expect(fromInspection.blocks).toEqual(on(inspected, planC));
+  const grouping = inspection('run-three', {
+    groups: [{ id: 'G1', sources: [host.refTo(planC)] }],
+    reconciles: [host.refTo(planA)],
+    carriedFrom: host.refTo(inspected),
+  });
+  const ofGroups = await host.check(await host.file(host.requestOf(grouping)));
+  expect(ofGroups.blocks).toEqual(on(inspected, planA, planC));
+});
+
+test('an inspection that only says it concluded promotes nothing', async () => {
+  const path = 'nav/inspections/2031-04-04-unsure.md';
+  const decision = { by: 'agent', verdict: 'proceed', reason: 'Fine.' } as const;
+  for (const [changes, why] of [
+    [{ decision }, 'no question was asked, and nobody was there to say so'],
+    [{ settings: {} }, 'its settings are not those of an inspection'],
+  ] as const) {
+    host.pushOther({ [path]: recordText(path, inspection('unsure', changes)) });
+    const { digest } = host.refTo(inspected);
+    const filed = await host.file(host.requestOf(intent('run-one', { path, digest }, [])));
+    expect(filed.conflicts).toContain(`${path} does not conclude by its evidence: ${why}`);
+  }
+});
