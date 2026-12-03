@@ -114,7 +114,16 @@ test('every workflow puni ships is started by a skill of at most 300 words that 
 test('no installed skill holds a step prompt a workflow carries: each paragraph has one home', async () => {
   await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
   const checkout = new URL('../../../../', import.meta.url).pathname;
-  const paragraphs = ['findings-review', 'plan-inspect', 'plan-draft', 'plan-stress-test']
+  const paragraphs = [
+    'findings-review',
+    'plan-inspect',
+    'plan-draft',
+    'plan-stress-test',
+    'point-find',
+    'point-merge',
+    'point-score',
+    'point-verify',
+  ]
     .map((step) =>
       readFileSync(join(checkout, `libs/puni/workflow/builtins/src/${step}.md`), 'utf8'),
     )

@@ -107,7 +107,8 @@ describe('puni workflow in process, over the real composition', () => {
     );
   });
 
-  test('plan asks the owner, takes feedback, redrafts a plan it could not file, and files the accepted one', async () => {
+  /** A governed pair with a commit each, and a driver of one `plan` run in it. */
+  async function planning(...inputs: string[]) {
     const parent = scratchDirectories.createDirectory('puni-plan-');
     const state = join(parent, 'shop');
     mkdirSync(state);
@@ -124,65 +125,233 @@ describe('puni workflow in process, over the real composition', () => {
       JSON.parse(run.stdout) as {
         status: string;
         refused?: { reason: string };
-        tasks?: { task: string; performer: string; input: object }[];
-        outputs?: object;
+        tasks?: { task: string; performer: string; input: Record<string, unknown> }[];
+        outputs?: { filed?: { path: string } };
       };
     const submit = async (task: string, reply: unknown) => {
       writeFileSync(join(parent, 'reply.json'), JSON.stringify(reply));
       const given = ['--task', task, '--result', '../reply.json'];
       return answerOf(await puni.run(['workflow', 'submit', ...at, ...given], state));
     };
-    const draft = {
-      title: 'Sell tea',
-      topics: 'shop',
-      summary: 'The shop sells tea.',
-      body: '# Sell tea\n\n## Goal\n\nTea is sold.\n\n## Work\n\n- Sell it.\n',
-    };
-
     const started = answerOf(
-      await puni.run(['workflow', 'run', 'plan', ...at, '--input', 'goal=Sell tea'], state),
+      await puni.run(
+        ['workflow', 'run', 'plan', ...at, '--input', 'goal=Sell tea', ...inputs],
+        state,
+      ),
     );
+    const accept = (ticket: { tasks?: { input: Record<string, unknown> }[] }) =>
+      submit('accept', { verdict: 'accept', digest: ticket.tasks?.[0]?.input['digest'] });
+    const filedText = (done: { outputs?: { filed?: { path: string } } }) =>
+      readFileSync(join(parent, 'shop-records', done.outputs?.filed?.path ?? ''), 'utf8');
+    return { started, submit, accept, filedText, plans: join(parent, 'shop-records/nav/plans') };
+  }
+  const draft = {
+    title: 'Sell tea',
+    topics: 'shop',
+    summary: 'The shop sells tea.',
+    body: '# Sell tea\n\n## Goal\n\nTea is sold.\n\n## Work\n\n- Sell it.\n',
+  };
+  const option = (id: string, effect: 'change' | 'none', reversible = true) => ({
+    id,
+    text: `Do ${id}.`,
+    consequences: `Then ${id}.`,
+    effect,
+    reversible,
+  });
+  const candidate = (title: string) => ({
+    kind: 'bug',
+    title,
+    criteria: ['fits-the-facts'],
+    evidence: ['shop.ts:1 sells milk'],
+    options: [option('a', 'change'), option('b', 'none')],
+  });
+  const score = (point: string, impact: number) => ({
+    point,
+    impact,
+    rationale: 'Tea is the goal.',
+    weights: [
+      { option: 'a', weight: 9 },
+      { option: 'b', weight: 1 },
+    ],
+    other: 0,
+  });
+  const body = (line: string) => ({ ...draft, body: `${draft.body}- ${line}\n` });
+  /** Drafts, then finds `titles` in the first run and nothing in the second, and scores them. */
+  async function stressed(
+    run: Awaited<ReturnType<typeof planning>>,
+    impacts: Record<string, number>,
+  ) {
+    await run.submit('draft', { draft });
+    await run.submit('find', { candidates: Object.keys(impacts).map(candidate) });
+    await run.submit('merge', { duplicates: [] });
+    await run.submit('find', { candidates: [] });
+    return run.submit('score', {
+      scores: Object.values(impacts).map((impact, index) =>
+        score(`f-${String(index + 1)}`, impact),
+      ),
+    });
+  }
+
+  test('plan asks the owner, takes feedback, redrafts a plan it could not file, and files the accepted one', async () => {
+    const run = await planning('--input', 'stress=off');
+    const { submit, accept } = run;
+
     const neither = await submit('draft', {});
     const shapeless = await submit('draft', { draft: { ...draft, body: 'Tea.' } });
+    const headed = await submit('draft', {
+      draft: { ...draft, body: `${draft.body}\n## Stress test\n` },
+    });
     const asked = await submit('draft', {
       questions: [{ question: 'Which tea?', recommendation: 'Green', alternative: 'Black' }],
     });
     const short = await submit('answer', { answers: [] });
     const answered = await submit('answer', { answers: ['Green'] });
     const drafted = await submit('draft', { draft: { ...draft, topics: 'a,b,c,d,e,f' } });
-    const silent = await submit('accept', { accepted: false });
-    const sentBack = await submit('accept', { accepted: false, feedback: 'Say why.' });
-    await submit('draft', { draft: { ...draft, topics: 'a,b,c,d,e,f' } });
-    const unfiled = await submit('accept', { accepted: true });
-    await submit('draft', { draft });
-    const done = await submit('accept', { accepted: true });
-    const { path } = (done.outputs as { filed: { path: string } }).filed;
+    const silent = await submit('accept', { verdict: 'change' });
+    const stale = await submit('accept', { verdict: 'accept', digest: 'old' });
+    const sentBack = await submit('accept', { verdict: 'change', feedback: 'Say why.' });
+    const again = await submit('draft', { draft: { ...draft, topics: 'a,b,c,d,e,f' } });
+    const unfiled = await accept(again);
+    const done = await accept(await submit('draft', { draft }));
 
-    expect(started.tasks).toMatchObject([{ task: 'draft', input: { goal: 'Sell tea' } }]);
+    expect(run.started.tasks).toMatchObject([{ task: 'draft', input: { goal: 'Sell tea' } }]);
     expect(neither.refused?.reason).toBe('the reply must hold either questions or a draft');
     expect(shapeless.refused?.reason).toBe('the body does not start with the line "# Sell tea"');
+    expect(headed.refused?.reason).toContain('puni writes the heading "Stress test"');
     expect(asked.tasks).toMatchObject([{ task: 'answer', performer: 'person' }]);
     expect(short.refused?.reason).toBe('there are 1 questions and 0 answers');
     expect(answered.tasks).toMatchObject([
       { task: 'draft', input: { answers: [{ question: 'Which tea?', answer: 'Green' }] } },
     ]);
     expect(drafted.tasks).toMatchObject([{ task: 'accept', performer: 'person' }]);
-    expect(silent.refused?.reason).toBe('a draft sent back needs feedback');
+    expect(silent.refused?.reason).toBe('a draft sent back needs decisions or feedback');
+    expect(stale.refused?.reason).toContain('the digest is not the one');
     expect(sentBack.tasks).toMatchObject([{ task: 'draft', input: { feedback: 'Say why.' } }]);
-    expect(unfiled.tasks).toMatchObject([
+    expect(unfiled.tasks?.[0]?.task).toBe('draft');
+    expect(unfiled.tasks?.[0]?.input['feedback']).toContain('could not be filed');
+    expect(done.status).toBe('done');
+    expect(done.outputs?.filed?.path).toMatch(/^nav\/plans\/.*-sell-tea\.md$/u);
+    expect(run.filedText(done)).toEndWith(`${draft.body}\n## Stress test\n\nOff.\n`);
+  });
+
+  test('plan stress-tests its draft, makes the settled change, sees it made, and files every resolution', async () => {
+    const run = await planning();
+    const found = await stressed(run, { Milk: 5, Crumb: 2 });
+    const unclaimed = await run.submit('draft', { draft: body('No milk.') });
+    const applied = await run.submit('draft', {
+      draft: body('No milk.'),
+      applied: [{ point: 'f-1', at: 'Work' }],
+    });
+    const seen = await run.submit('verify', {
+      checks: [{ point: 'f-1', holds: true, evidence: 'the last line' }],
+      noticed: [],
+    });
+    const done = await run.accept(seen);
+
+    expect(found.tasks).toMatchObject([{ task: 'draft', input: { changes: [{ id: 'f-1' }] } }]);
+    expect(unclaimed.refused?.reason).toBe('the reply leaves out f-1');
+    expect(applied.tasks).toMatchObject([{ task: 'verify', input: { points: [{ id: 'f-1' }] } }]);
+    expect(seen.tasks).toMatchObject([
+      { task: 'accept', input: { needsYou: [], resolved: [{ id: 'f-1' }, { id: 'f-2' }] } },
+    ]);
+    const text = run.filedText(done);
+    expect(text).toContain('- No milk.\n\n## Stress test\n\n### f-1 Milk');
+    expect(text).toContain('- Resolution: chosen: Do a. (rule: ');
+    expect(text).toContain('- Verified: yes; the last line');
+    expect(text).toContain('- Resolution: noted (rule: its impact 2 is below 3)');
+  });
+
+  test('plan keeps important points for the owner, and is accepted only with each resolved and done', async () => {
+    const run = await planning();
+    const asked = await stressed(run, { Milk: 8 });
+    const early = await run.accept(asked);
+    const both = await run.submit('accept', {
+      verdict: 'accept',
+      digest: asked.tasks?.[0]?.input['digest'],
+      feedback: 'Fine.',
+    });
+    const other = { point: 'f-1', outcome: 'other', text: 'Sell both.', reason: 'More.' };
+    const decided = await run.submit('accept', { verdict: 'change', decisions: [other] });
+    const applied = await run.submit('draft', {
+      draft: body('Both.'),
+      applied: [{ point: 'f-1', at: 'Work' }],
+    });
+    const missing = { checks: [{ point: 'f-1', holds: false, evidence: 'no' }], noticed: [] };
+    const redo = await run.submit('verify', missing);
+    await run.submit('draft', { draft: body('Both!'), applied: [{ point: 'f-1', at: 'Work' }] });
+    const spent = await run.submit('verify', missing);
+    const undone = await run.accept(spent);
+    const deferred = await run.submit('accept', {
+      verdict: 'change',
+      decisions: [{ point: 'f-1', outcome: 'deferred', reason: 'Next year.' }],
+    });
+    const done = await run.accept(deferred);
+
+    expect(asked.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [{ id: 'f-1' }] } }]);
+    expect(early.refused?.reason).toBe('these points are not resolved and done: f-1');
+    expect(both.refused?.reason).toContain('takes no decisions or feedback');
+    expect(decided.tasks).toMatchObject([{ task: 'draft' }]);
+    expect(applied.tasks).toMatchObject([{ task: 'verify' }]);
+    expect(redo.tasks).toMatchObject([{ task: 'draft' }]);
+    expect(spent.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [{ id: 'f-1' }] } }]);
+    expect(undone.refused?.reason).toBe('these points are not resolved and done: f-1');
+    expect(deferred.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [] } }]);
+    expect(run.filedText(done)).toContain('- Resolution: deferred (owner: Next year.)');
+  });
+
+  test('plan gives the owner a change that cannot be made and what a verifier notices, and checks a later draft again', async () => {
+    const run = await planning();
+    await stressed(run, { Milk: 5, Cups: 5 });
+    await run.submit('draft', {
+      draft: body('Cups.'),
+      applied: [{ point: 'f-2', at: 'Work' }],
+      cannot: [{ point: 'f-1', why: 'It clashes.' }],
+    });
+    const seen = await run.submit('verify', {
+      checks: [{ point: 'f-2', holds: true, evidence: 'the last line' }],
+      noticed: [candidate('Clash')],
+    });
+    const sentBack = await run.submit('accept', {
+      verdict: 'change',
+      feedback: 'Shorter.',
+      decisions: [
+        { point: 'f-1', outcome: 'dismissed', reason: 'Wrong.' },
+        { point: 'f-3', outcome: 'chosen', option: 'b', reason: 'Fine.' },
+      ],
+    });
+    const redrafted = await run.submit('draft', { draft: body('A cup.') });
+
+    expect(seen.tasks).toMatchObject([
       {
-        task: 'draft',
-        input: { feedback: expect.stringContaining('could not be filed') as unknown },
+        task: 'accept',
+        input: { needsYou: [{ id: 'f-3' }, { id: 'f-1', reopened: 'It clashes.' }] },
       },
     ]);
-    expect(done).toMatchObject({
-      status: 'done',
-      outputs: {
-        filed: { path: expect.stringMatching(/^nav\/plans\/.*-sell-tea\.md$/u) as unknown },
-        checkSummary: expect.stringMatching(/^system-records, /u) as unknown,
-      },
-    });
-    expect(readFileSync(join(parent, 'shop-records', path), 'utf8')).toEndWith(draft.body);
+    expect(sentBack.tasks).toMatchObject([{ task: 'draft', input: { feedback: 'Shorter.' } }]);
+    expect(redrafted.tasks).toMatchObject([{ task: 'verify', input: { points: [{ id: 'f-2' }] } }]);
+  });
+
+  test('plan files nothing once abandoned, leaves every point to the owner when asked, and refuses an unknown setting', async () => {
+    const run = await planning('--input', 'resolve=owner');
+    const asked = await stressed(run, { Milk: 5 });
+    const abandoned = await run.submit('accept', { verdict: 'abandon' });
+    const odd = await planning('--input', 'stress=maybe');
+
+    expect(asked.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [{ id: 'f-1' }] } }]);
+    expect(abandoned.status).toBe('done');
+    expect(existsSync(run.plans)).toBe(false);
+    expect(JSON.stringify(odd.started)).toContain('the input stress is maybe');
+  });
+
+  test('plan whose stress test finds nothing goes to the owner', async () => {
+    const run = await planning();
+    await run.submit('draft', { draft });
+    await run.submit('find', { candidates: [] });
+    const asked = await run.submit('find', { candidates: [] });
+    const done = await run.accept(asked);
+
+    expect(asked.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [], resolved: [] } }]);
+    expect(run.filedText(done)).toEndWith('## Stress test\n\nNo points.\n');
   });
 
   test('plan-stress-test answers an agent report and files nothing', async () => {
