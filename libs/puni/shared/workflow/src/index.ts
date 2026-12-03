@@ -89,6 +89,7 @@ export {
 } from './failures';
 export { planWbsSync } from './wbs-sync';
 export { workflowModule } from './module';
+export type { ReplyOrigin, RoundTry } from './agent-rounds';
 export {
   agentTask,
   envKey,
@@ -101,7 +102,9 @@ export {
   type ReplySchema,
   type PuniState,
   puniChannels,
+  type ReplyRefusal,
   type ReplyVerdict,
+  type RoundStamp,
   runTask,
   subgraphTask,
   type TaskTurn,

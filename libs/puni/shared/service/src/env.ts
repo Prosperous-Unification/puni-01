@@ -7,20 +7,21 @@ export interface Actor {
 }
 
 /**
- * The workflow run and task a call runs for, and which attempt at the task this is, counted
- * from 1.
+ * The workflow run a call runs for and when that run started, and, where the caller knows them,
+ * the task and which attempt at it this is, counted from 1.
  */
 export interface RunContext {
   readonly runId: string;
   readonly workflow: string;
-  readonly task: string;
-  readonly attempt: number;
+  readonly startedAt: string;
+  readonly task?: string | undefined;
+  readonly attempt?: number | undefined;
 }
 
 /**
  * What one service call runs in, as plain JSON so a call can be written down and run elsewhere:
  * the host it runs on (`id`, `platform` as Node names it, and free-form `labels`), the root of
- * the workspace it works in, who asked, the secrets it may use by name, and the workflow task it
+ * the workspace it works in, who asked, the secrets it may use by name, and the workflow run it
  * runs for, when it runs for one. Live capabilities are never in it: they come from the host's
  * container. Secrets are references the call's secrets resolve when they are used, so no value is
  * ever written down with an env.
@@ -92,12 +93,12 @@ export function parseEnv(value: unknown): Env | undefined {
   let runContext: Env['run'];
   if (run !== undefined) {
     if (!isRecord(run)) return undefined;
-    const { runId, workflow, task, attempt } = run;
-    if (typeof runId !== 'string' || typeof workflow !== 'string' || typeof task !== 'string') {
-      return undefined;
-    }
-    if (typeof attempt !== 'number') return undefined;
-    runContext = { runId, workflow, task, attempt };
+    const { runId, workflow, startedAt, task, attempt } = run;
+    if (typeof runId !== 'string' || typeof workflow !== 'string') return undefined;
+    if (typeof startedAt !== 'string') return undefined;
+    if (task !== undefined && typeof task !== 'string') return undefined;
+    if (attempt !== undefined && typeof attempt !== 'number') return undefined;
+    runContext = { runId, workflow, startedAt, task, attempt };
   }
   return {
     host: { id, platform, labels },

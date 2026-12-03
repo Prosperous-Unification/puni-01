@@ -96,7 +96,7 @@ export interface StepRun {
 }
 
 /**
- * Runs one step of a run from its input, recording each task's attempts as its events come and
+ * Runs one step of a run from its input, its env naming the run, recording each task's attempts as its events come and
  * passing what its performed rounds report to the step's observer, writes the record at its
  * revision, and answers where the run stands. A step that lost its lease writes nothing.
  */
@@ -115,10 +115,12 @@ export async function advanceStep(
 ): Promise<{ readonly answer: WorkflowAnswer; readonly record: GraphRunRecord }> {
   const { graph, store, revision, input } = step;
   const { record, sandbox } = await sandboxed(host.runSandboxes, step);
-  const env =
-    sandbox === undefined
-      ? step.env
-      : { ...step.env, workspace: { ...step.env.workspace, root: sandbox.directory } };
+  const { runId, workflow, startedAt } = record;
+  const env: Env = {
+    ...step.env,
+    ...(sandbox === undefined ? {} : { workspace: { root: sandbox.directory } }),
+    run: { runId, workflow, startedAt },
+  };
   let turn: Promise<unknown> = Promise.resolve();
   const lost =
     step.options.signal === undefined
