@@ -1,14 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { doesNotThrow, rejects, throws } from 'node:assert/strict';
-import {
-  Annotation,
-  Command,
-  END,
-  interrupt,
-  MemorySaver,
-  START,
-  StateGraph,
-} from '@langchain/langgraph';
+import { Annotation, Command, END, MemorySaver, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
 import { testEnv } from '@puni-monorepo/shared-testing';
 import {
@@ -218,14 +210,23 @@ describe('puni tasks on LangGraph', () => {
 
   test('a subgraph with its own schema hands back one update, and a pause inside it resumes', async () => {
     const Child = Annotation.Root({
+      ...puniChannels,
       topic: Annotation<string>({ reducer: (_, next) => next, default: () => '' }),
       answer: Annotation<unknown>({ reducer: (_, next) => next, default: () => null }),
     });
     const child = new StateGraph(Child)
-      .addNode('ask', (state) => ({ answer: interrupt({ about: state.topic }) }))
-      .addEdge(START, 'ask')
-      .addEdge('ask', END)
-      .compile();
+      .addNode(
+        ...agentTask<typeof Child.State, typeof Child.Update>('ask', {
+          instructions: 'Ask.',
+          input: ({ topic }) => ({ about: topic }),
+          reply: {
+            schema: type('string'),
+            judge: (answer) => Promise.resolve({ kind: 'accepted', update: { answer } }),
+          },
+          then: END,
+        }),
+      )
+      .addEdge(START, 'ask');
     const graph = new StateGraph(State)
       .addNode(
         ...runTask<Shape, Update>('first', { run: () => Promise.resolve({ log: ['first'] }) }),
@@ -249,8 +250,8 @@ describe('puni tasks on LangGraph', () => {
 
     expect(paused.next).toEqual(['sub']);
     expect(done.log).toEqual(['first', 'sub got "yes"']);
-    expect((await graph.getGraphAsync()).nodes['sub']?.metadata).toEqual({
-      puni: { kind: 'subgraph' },
+    expect((await graph.getGraphAsync()).nodes['sub']?.metadata).toMatchObject({
+      puni: { kind: 'subgraph', inside: { tasks: [{ id: 'ask', kind: 'agent' }] } },
     });
   });
 });

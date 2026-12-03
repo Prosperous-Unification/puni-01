@@ -1,5 +1,6 @@
 import type { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
 import type {
+  DescribedInside,
   DescribedRoute,
   DescribedStep,
   DescribedTask,
@@ -90,12 +91,23 @@ export interface GraphWorkflow<Sdk, Graph extends WorkflowGraph = WorkflowGraph>
   readonly name: string;
   readonly description: string;
   readonly inputs: Readonly<Record<string, WorkflowInput>>;
+  /** Raised when what puni cannot read changes, such as a route's or a judge's code, so a run started before is refused rather than misled. */
+  readonly revision?: number | undefined;
   build(sdk: Sdk): Graph;
 }
 
 /** Whether `value` is an object that is not an array. */
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether `value` is what `subgraphTask` keeps of a subgraph: what is inside it, or a problem. */
+function isInside(value: unknown): value is DescribedInside | { readonly problem: string } {
+  return (
+    isObject(value) &&
+    (typeof value['problem'] === 'string' ||
+      (Array.isArray(value['tasks']) && Array.isArray(value['routes'])))
+  );
 }
 
 /** The {@link GraphTaskMetadata} `value` holds, or `undefined` when it holds none. */
@@ -107,8 +119,9 @@ function taskMetadataOf(value: unknown): GraphTaskMetadata | undefined {
     isObject(step) && typeof step['code'] === 'string' && typeof step['title'] === 'string'
       ? { step: { code: step['code'], title: step['title'] } }
       : {};
-  if (puni['kind'] === 'run' || puni['kind'] === 'subgraph')
-    return { kind: puni['kind'], ...stepPart };
+  if (puni['kind'] === 'run') return { kind: 'run', ...stepPart };
+  if (puni['kind'] === 'subgraph' && isInside(puni['inside']))
+    return { kind: 'subgraph', ...stepPart, inside: puni['inside'] };
   if (
     puni['kind'] === 'agent' &&
     (puni['performer'] === 'agent' || puni['performer'] === 'person') &&
@@ -119,6 +132,8 @@ function taskMetadataOf(value: unknown): GraphTaskMetadata | undefined {
       kind: 'agent',
       performer: puni['performer'],
       ...stepPart,
+      ...(puni['pin'] === 'handOut' || puni['pin'] === 'perform' ? { pin: puni['pin'] } : {}),
+      ...(typeof puni['profileHint'] === 'string' ? { profileHint: puni['profileHint'] } : {}),
       instructions: puni['instructions'],
       replySchema: puni['replySchema'],
     };
@@ -137,14 +152,19 @@ interface ReadGraph {
  * conditional branch without declared targets, which no description could list; a static edge
  * or branch out of a handed-out task, which LangGraph would follow on each of its rounds; or a
  * route to a node the graph does not have; or a step whose code the platform cannot hold, or
- * that has no title.
+ * that has no title; or a subgraph with any of these.
  */
-export function readGraph(graph: WorkflowGraph): ReadGraph | { readonly problem: string } {
+export function readGraph(
+  graph: Omit<WorkflowGraph, 'compile'>,
+): ReadGraph | { readonly problem: string } {
   const tasks = new Map<string, GraphTaskMetadata>();
   for (const [id, node] of Object.entries(graph.nodes)) {
     const metadata = taskMetadataOf(node.metadata);
     if (metadata === undefined) {
       return { problem: `the node ${id} was not made by runTask, agentTask or subgraphTask` };
+    }
+    if (metadata.kind === 'subgraph' && 'problem' in metadata.inside) {
+      return { problem: `in the subgraph ${id}, ${metadata.inside.problem}` };
     }
     const { step } = metadata;
     if (step !== undefined && !isStepCode(step.code)) {
@@ -302,6 +322,43 @@ function nearestStepsBefore(read: ReadGraph, id: string): string[] {
   );
 }
 
+/** The tasks of `read` in the order a run reaches them, each with the tasks routing into it. */
+function describeTasks(read: ReadGraph): DescribedTask[] {
+  return orderTasks(read).flatMap((id): DescribedTask[] => {
+    const metadata = read.tasks.get(id);
+    if (metadata === undefined) return [];
+    const needs = predecessorsOf(read, id);
+    const step = metadata.step === undefined ? {} : { step: metadata.step };
+    if (metadata.kind === 'subgraph') {
+      return 'problem' in metadata.inside
+        ? []
+        : [{ id, kind: 'subgraph', needs, ...step, inside: metadata.inside }];
+    }
+    if (metadata.kind === 'run') return [{ id, kind: metadata.kind, needs, ...step }];
+    return [
+      {
+        id,
+        kind: 'agent',
+        performer: metadata.performer,
+        needs,
+        ...step,
+        instructionsSha256: sha256(metadata.instructions),
+        replySchema: metadata.replySchema,
+        ...(metadata.pin === undefined ? {} : { pin: metadata.pin }),
+        ...(metadata.profileHint === undefined ? {} : { profileHint: metadata.profileHint }),
+      },
+    ];
+  });
+}
+
+/** What is inside a subgraph as data, or the problem {@link readGraph} finds. */
+export function describeInside(
+  graph: Omit<WorkflowGraph, 'compile'>,
+): DescribedInside | { readonly problem: string } {
+  const read = readGraph(graph);
+  return 'problem' in read ? read : { tasks: describeTasks(read), routes: read.routes };
+}
+
 /**
  * `workflow` as data, as {@link WorkflowDescription} says, its graph built over `sdk` and read by
  * {@link readGraph}, which may refuse it; no task runs. Tasks come in the order a run reaches them,
@@ -314,25 +371,7 @@ export function describeGraphWorkflow<Sdk>(
 ): { readonly description: WorkflowDescription } | { readonly problem: string } {
   const read = readGraph(workflow.build(sdk));
   if ('problem' in read) return { problem: `workflow ${workflow.name}: ${read.problem}` };
-  const order = orderTasks(read);
-  const tasks = order.flatMap((id): DescribedTask[] => {
-    const metadata = read.tasks.get(id);
-    if (metadata === undefined) return [];
-    const needs = predecessorsOf(read, id);
-    const step = metadata.step === undefined ? {} : { step: metadata.step };
-    if (metadata.kind !== 'agent') return [{ id, kind: metadata.kind, needs, ...step }];
-    return [
-      {
-        id,
-        kind: 'agent',
-        performer: metadata.performer,
-        needs,
-        ...step,
-        instructionsSha256: sha256(metadata.instructions),
-        replySchema: metadata.replySchema,
-      },
-    ];
-  });
+  const tasks = describeTasks(read);
   const stepOrder = tasks.flatMap((task) => (task.step === undefined ? [] : [task.step.code]));
   const steps = tasks.flatMap((task): DescribedStep[] =>
     task.step === undefined
@@ -355,6 +394,7 @@ export function describeGraphWorkflow<Sdk>(
     tasks,
     steps,
     routes: read.routes,
+    ...(workflow.revision === undefined ? {} : { revision: workflow.revision }),
   };
   return { description: { ...described, digest: sha256(canonicalJson(described)) } };
 }

@@ -3,7 +3,7 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
 import type { DescribedRoute } from './contract';
 import { describeGraphWorkflow, type GraphWorkflow, readGraphWorkflow } from './graph-description';
-import { agentTask, puniChannels, type ReplyVerdict, runTask } from './graph-tasks';
+import { agentTask, puniChannels, type ReplyVerdict, runTask, subgraphTask } from './graph-tasks';
 import { matchSteps } from './step-manifest';
 
 const State = Annotation.Root({
@@ -83,6 +83,76 @@ describe('a workflow on LangGraph described as data', () => {
     expect(described(change('Look.')).digest).not.toBe(described(change()).digest);
   });
 
+  test('has a digest that changes with a revision, a pin and a profile hint', () => {
+    const pinned = (spec: { pin?: 'perform'; profileHint?: string }): GraphWorkflow<null> => ({
+      ...change(),
+      build: () =>
+        new StateGraph(State)
+          .addNode(
+            ...agentTask<Shape, Update>('qa', {
+              ...spec,
+              instructions: 'Test it.',
+              input: () => null,
+              reply: { schema: type('object'), judge: accept },
+              then: END,
+            }),
+          )
+          .addEdge(START, 'qa'),
+    });
+
+    const digests = [
+      described({ ...change(), revision: 1 }),
+      described({ ...change(), revision: 2 }),
+      described(change()),
+      described(pinned({})),
+      described(pinned({ pin: 'perform' })),
+      described(pinned({ profileHint: 'score' })),
+    ].map(({ digest }) => digest);
+    expect(new Set(digests).size).toBe(digests.length);
+  });
+
+  test('describes what is inside a subgraph, and its digest changes with it', () => {
+    const holding = (instructions: string, then = 'done'): GraphWorkflow<null> => ({
+      ...change(),
+      build: () => {
+        const inner = new StateGraph(State)
+          .addNode(...ask('look', then, undefined, instructions))
+          .addNode(...run('done'))
+          .addEdge(START, 'look')
+          .addEdge(START, 'done');
+        const outer = new StateGraph(State)
+          .addNode(
+            ...subgraphTask<Shape, Update, object, Shape>('inner', {
+              graph: inner,
+              input: () => ({}),
+              output: () => ({}),
+            }),
+          )
+          .addEdge(START, 'inner');
+        return new StateGraph(State)
+          .addNode(
+            ...subgraphTask<Shape, Update, object, Shape>('outer', {
+              graph: outer,
+              input: () => ({}),
+              output: () => ({}),
+            }),
+          )
+          .addEdge(START, 'outer');
+      },
+    });
+
+    expect(described(holding('Look.')).tasks).toMatchObject([
+      {
+        id: 'outer',
+        inside: { tasks: [{ id: 'inner', inside: { tasks: [{ id: 'done' }, { id: 'look' }] } }] },
+      },
+    ]);
+    const digests = [holding('Look.'), holding('Look again.'), holding('Look.', END)].map(
+      (workflow) => described(workflow).digest,
+    );
+    expect(new Set(digests).size).toBe(digests.length);
+  });
+
   test('matches a step manifest that chains its steps in order', () => {
     const manifest = {
       version: 1,
@@ -131,6 +201,24 @@ describe('a workflow on LangGraph that puni cannot read is refused', () => {
     expect(
       refusal(() => new StateGraph(State).addNode('raw', () => ({})).addEdge(START, 'raw')),
     ).toBe('workflow odd: the node raw was not made by runTask, agentTask or subgraphTask');
+  });
+
+  test('a subgraph with a node no puni factory made', () => {
+    expect(
+      refusal(() =>
+        new StateGraph(State)
+          .addNode(
+            ...subgraphTask<Shape, Update, object, Shape>('sub', {
+              graph: new StateGraph(State).addNode('raw', () => ({})).addEdge(START, 'raw'),
+              input: () => ({}),
+              output: () => ({}),
+            }),
+          )
+          .addEdge(START, 'sub'),
+      ),
+    ).toBe(
+      'workflow odd: in the subgraph sub, the node raw was not made by runTask, agentTask or subgraphTask',
+    );
   });
 
   test('a conditional branch that declares no targets', () => {
