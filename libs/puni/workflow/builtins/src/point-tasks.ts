@@ -1,13 +1,19 @@
 import { Annotation } from '@langchain/langgraph';
 import {
+  decidePoints,
+  defaultSettleSettings,
   discoveryIsOver,
   findReply,
+  homePathIn,
   isUndone,
   judgeCandidates,
   mergeCandidates,
   mergeReply,
+  needsOwner,
+  ownerDecision,
   type Point,
   type PointCandidate,
+  rankPoints,
   scorePoints,
   scoreReply,
   settlePoints,
@@ -15,6 +21,7 @@ import {
   verifyPoints,
   verifyReply,
 } from '@puni-monorepo/shared-points';
+import { type } from 'arktype';
 import {
   agentTask,
   type GraphTask,
@@ -69,12 +76,20 @@ export interface PointUpdate {
 /** What a workflow's points are about, and how they are found. */
 export interface PointSubject<State> {
   readonly subject: (state: State) => unknown;
-  readonly criteria: readonly PointCriterion[];
+  readonly criteria: (state: State) => readonly PointCriterion[];
 }
 
 const accepted = (update: PointUpdate): ReplyVerdict<PointUpdate> => ({ kind: 'accepted', update });
 const refused = (reason: string): ReplyVerdict<PointUpdate> => ({ kind: 'refused', reason });
 const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => id);
+
+/** Why a reply that names a path in someone's home directory is refused, or `undefined`. */
+function pathProblem(reply: object): string | undefined {
+  const path = homePathIn(reply);
+  return path === undefined
+    ? undefined
+    : `the reply names ${path}; name a file by its path in its repository, not on this host`;
+}
 
 /**
  * The nodes `find`, `merge`, `score` and `settle`: independent discovery runs until one after the
@@ -84,7 +99,9 @@ const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => 
  */
 export function findingTasks<State extends PointState>(
   spec: PointSubject<State> & {
-    readonly maxRuns: number;
+    readonly maxRuns: (state: State) => number;
+    /** Whether a point of any kind must cite evidence. */
+    readonly alwaysEvidence?: boolean | undefined;
     readonly none: string;
     readonly settings: (state: State) => SettleSettings | undefined;
   },
@@ -95,20 +112,32 @@ export function findingTasks<State extends PointState>(
   readonly settle: GraphTask<State, PointUpdate>;
 } {
   const { subject, criteria, maxRuns, none } = spec;
-  const onward = (added: readonly number[], points: readonly Point[]) => {
-    if (!discoveryIsOver(added, maxRuns)) return 'find';
+  const onward = (state: State, added: readonly number[], points: readonly Point[]) => {
+    if (!discoveryIsOver(added, maxRuns(state))) return 'find';
     return points.length === 0 ? none : 'score';
   };
   return {
     find: agentTask<State, PointUpdate, typeof findReply>('find', {
       profileHint: 'propose',
       instructions: stepText(findStep),
-      input: (state) => ({ subject: subject(state), criteria, run: state.added.length + 1 }),
+      input: (state) => ({
+        subject: subject(state),
+        criteria: criteria(state),
+        run: state.added.length + 1,
+      }),
       reply: {
         schema: findReply,
-        judge: ({ candidates }, { added }) => {
-          const judged = judgeCandidates(candidates, idsOf(criteria));
-          if (judged.problem !== undefined) return Promise.resolve(refused(judged.problem));
+        judge: ({ candidates }, state) => {
+          const { added } = state;
+          const bare =
+            spec.alwaysEvidence === true
+              ? candidates.find(({ evidence }) => evidence.every((cited) => cited.trim() === ''))
+              : undefined;
+          const problem =
+            pathProblem(candidates) ??
+            judgeCandidates(candidates, idsOf(criteria(state))).problem ??
+            (bare === undefined ? undefined : `"${bare.title}" cites no evidence`);
+          if (problem !== undefined) return Promise.resolve(refused(problem));
           return Promise.resolve(
             accepted(candidates.length === 0 ? { added: [...added, 0] } : { candidates }),
           );
@@ -116,7 +145,8 @@ export function findingTasks<State extends PointState>(
       },
       then: {
         targets: ['merge', 'find', 'score', none],
-        route: ({ added }, { points }) => (added === undefined ? 'merge' : onward(added, points)),
+        route: ({ added }, state) =>
+          added === undefined ? 'merge' : onward(state, added, state.points),
       },
     }),
     merge: agentTask<State, PointUpdate, typeof mergeReply>('merge', {
@@ -143,16 +173,22 @@ export function findingTasks<State extends PointState>(
       },
       then: {
         targets: ['find', 'score', none],
-        route: ({ added = [], points = [] }) => onward(added, points),
+        route: ({ added = [], points = [] }, state) => onward(state, added, points),
       },
     }),
     score: agentTask<State, PointUpdate, typeof scoreReply>('score', {
       profileHint: 'score',
       instructions: stepText(scoreStep),
-      input: (state) => ({ subject: subject(state), criteria, points: state.points }),
+      input: (state) => ({
+        subject: subject(state),
+        criteria: criteria(state),
+        points: state.points,
+      }),
       reply: {
         schema: scoreReply,
         judge: ({ scores }, { points }) => {
+          const path = pathProblem(scores);
+          if (path !== undefined) return Promise.resolve(refused(path));
           const scored = scorePoints(points, scores);
           return Promise.resolve(
             scored.problem === undefined
@@ -193,13 +229,15 @@ export function verifyTask<State extends PointState>(
     instructions: stepText(verifyStep),
     input: (state) => ({
       subject: subject(state),
-      criteria,
+      criteria: criteria(state),
       points: state.points.filter((point) => isUndone(point, digest(state))),
     }),
     reply: {
       schema: verifyReply,
       judge: (reply, state) => {
-        const verified = verifyPoints(state.points, digest(state), reply, idsOf(criteria));
+        const path = pathProblem(reply);
+        if (path !== undefined) return Promise.resolve(refused(path));
+        const verified = verifyPoints(state.points, digest(state), reply, idsOf(criteria(state)));
         return Promise.resolve(
           verified.problem === undefined
             ? accepted({ points: verified.value })
@@ -213,6 +251,66 @@ export function verifyTask<State extends PointState>(
         points.some((point) => isUndone(point, digest(state))) && state.passes < rounds
           ? redo
           : done,
+    },
+  });
+}
+
+const resolveReply = type({ '+': 'reject', decisions: ownerDecision.array().atLeastLength(1) });
+
+/** The inputs of a workflow that ends with its points resolved only when asked. */
+export const resolveInput = {
+  description: 'off (the default), mixed or owner: whether each point is resolved, and by whom.',
+  optional: true,
+} as const;
+
+/** The input `resolve` as {@link resolveInput} says, refused naming it when it is another word. */
+export function readResolve(inputs: Readonly<Record<string, string>>): 'off' | 'mixed' | 'owner' {
+  const { resolve = 'off' } = inputs;
+  if (resolve !== 'off' && resolve !== 'mixed' && resolve !== 'owner') {
+    throw new Error(`the input resolve is ${resolve}, which is not off, mixed or owner`);
+  }
+  return resolve;
+}
+
+/** The settling settings the input `resolve` asks for, none when it is off. */
+export function settleSettingsOf(
+  inputs: Readonly<Record<string, string>>,
+): SettleSettings | undefined {
+  const resolve = readResolve(inputs);
+  return resolve === 'off' ? undefined : { ...defaultSettleSettings, resolve };
+}
+
+/** Whether the owner still has points to decide in a run that resolves its points. */
+export function waitsForOwner({ puniInputs, points }: PointState): boolean {
+  return readResolve(puniInputs) !== 'off' && points.some(needsOwner);
+}
+
+/** The node `resolve`: the owner decides points, over as many tickets as they like, until none needs them; then `done`. */
+export function resolveTask<State extends PointState>(
+  done: string,
+): GraphTask<State, PointUpdate | Partial<PuniState>> {
+  return agentTask<State, PointUpdate, typeof resolveReply>('resolve', {
+    performer: 'person',
+    instructions:
+      'Decide the points in needsYou: choose an option, give another answer, dismiss it or defer it, each with a reason. You may decide some now and the rest on the next ticket, and overrule any in resolved.',
+    input: ({ points }) => ({
+      needsYou: rankPoints(points.filter(needsOwner)),
+      resolved: rankPoints(points.filter((point) => !needsOwner(point))),
+    }),
+    reply: {
+      schema: resolveReply,
+      judge: ({ decisions }, { points }) => {
+        const decided = decidePoints(points, decisions);
+        return Promise.resolve(
+          decided.problem === undefined
+            ? accepted({ points: decided.value })
+            : refused(decided.problem),
+        );
+      },
+    },
+    then: {
+      targets: ['resolve', done],
+      route: ({ points = [] }) => (points.some(needsOwner) ? 'resolve' : done),
     },
   });
 }

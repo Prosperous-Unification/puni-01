@@ -18,7 +18,7 @@ import type {
 } from './contract';
 import { refuseReview, ReviewInputFailed, ReviewRefused } from './failures';
 import { readReviewRequest } from './review-input';
-import { advanceReview, openReview } from './review-progress';
+import { advanceReview, completeReview, openReview } from './review-progress';
 
 function journalPath(cwd: string, path: string, root: string, needsOutside: boolean): string {
   const absolute = resolve(cwd, path);
@@ -91,11 +91,12 @@ export function createReviewWorkflow({
       return next.progress.task;
     },
     file(cwd, request) {
-      const {
-        input,
-        found,
-        progress: { task },
-      } = reopen(cwd, request.state);
+      const { input, found, progress } = reopen(cwd, request.state);
+      const { completed } = request;
+      const { task } =
+        completed === undefined
+          ? progress
+          : completeReview(input, completed.runs, completed.findings);
       if (task.kind !== 'complete')
         refuseReview(`finish the ${task.kind} step before filing this review`);
       const records = checkoutRegistry.resolve(found, 'system-records');
@@ -164,7 +165,7 @@ export function createReviewServices({
       answer(() => reviewWorkflow.submit(root, input)),
     ),
     'burokrat review file': serviceOf('burokrat review file', (root, input) =>
-      answer(() => reviewWorkflow.file(root, { kind: 'burokrat review file', ...input })),
+      answer(() => reviewWorkflow.file(root, input)),
     ),
   };
 }

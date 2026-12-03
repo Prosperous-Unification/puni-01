@@ -87,7 +87,7 @@ export interface ReviewWorkflow {
   /** Accepts a response and returns the next task. */
   submit(cwd: string, request: SubmitInput): ReviewTask;
   /** Files the completed review and returns the saved path and ranked findings. */
-  file(cwd: string, request: FileRequest): FiledReview;
+  file(cwd: string, request: FileInput): FiledReview;
 }
 
 /** The journal stores validated events with create-only writes. */
@@ -137,7 +137,11 @@ export type SubmitInput =
   | { readonly state: string; readonly responseFile: string }
   | { readonly state: string; readonly response: unknown };
 /** A `review file` call's input: the journal and the record's title, topics and summary. */
-export type FileInput = Omit<FileRequest, 'kind'>;
+export type FileInput = Omit<FileRequest, 'kind'> & {
+  /** The runs and scored findings, when a workflow ran the review itself over a journal it only started. */
+  readonly completed?:
+    { readonly runs: readonly number[]; readonly findings: ReviewRecord['findings'] } | undefined;
+};
 /** What `review file` answers: the saved record's path and its findings by descending impact. */
 export interface FiledReview {
   readonly path: string;

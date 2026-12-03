@@ -22,10 +22,11 @@ request as `model` and `effort`. If a setting cannot be read, ask for only the m
 
 Start the workflow with these inputs: `request` (the request file), `journal` (a path beside it
 for the review's journal), and `title`, `topics` and `summary` for the findings record, which
-identify the review accurately and hold no credentials, private identifiers or raw logs. Each
-`review` ticket carries its own instructions for the step.
+identify the review accurately and hold no credentials, private identifiers or raw logs. Add
+`resolve=mixed` or `resolve=owner` when the user wants each finding resolved; a `resolve` ticket's
+reply is the user's own.
 
 When the run is `done`, report the record path from the `file` output, the findings in the
 impact order it lists, starting with the highest, the reviewed commit or working-tree snapshot,
-and the records check result. Follow the records repository's own instructions for anything
-further the user asks for.
+and the records check result. Follow the records repository's instructions for
+anything further.

@@ -115,7 +115,6 @@ test('no installed skill holds a step prompt a workflow carries: each paragraph 
   await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
   const checkout = new URL('../../../../', import.meta.url).pathname;
   const paragraphs = [
-    'findings-review',
     'plan-inspect',
     'plan-draft',
     'point-find',

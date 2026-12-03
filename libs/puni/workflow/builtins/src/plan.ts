@@ -179,8 +179,8 @@ export const plan: GraphWorkflow<PlanSdk> = {
     });
     const tasks = findingTasks<Shape>({
       subject,
-      criteria: planCriteria,
-      maxRuns: stressRuns,
+      criteria: () => planCriteria,
+      maxRuns: () => stressRuns,
       none: 'accept',
       settings: ({ resolve = 'mixed' }) => ({ ...defaultSettleSettings, resolve }),
     });
@@ -367,7 +367,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
       .addNode(
         ...verifyTask<Shape>({
           subject,
-          criteria: planCriteria,
+          criteria: () => planCriteria,
           digest: draftDigest,
           rounds: stressRounds,
           redo: 'draft',

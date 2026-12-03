@@ -1,23 +1,22 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import { type } from 'arktype';
-import {
-  decidePoints,
-  defaultSettleSettings,
-  formatPoints,
-  needsOwner,
-  ownerDecision,
-  rankPoints,
-} from '@puni-monorepo/shared-points';
+import { formatPoints } from '@puni-monorepo/shared-points';
 import type { ServiceCall } from '@puni-monorepo/shared-service';
 import {
-  agentTask,
   blockTask,
   type GraphWorkflow,
   puniChannels,
   runTask,
 } from '@puni-monorepo/shared-workflow';
 import { planCriteria } from './plan-criteria';
-import { findingTasks, pointChannels } from './point-tasks';
+import {
+  findingTasks,
+  pointChannels,
+  readResolve,
+  resolveInput,
+  resolveTask,
+  settleSettingsOf,
+  waitsForOwner,
+} from './point-tasks';
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
 type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
@@ -45,8 +44,6 @@ export interface PlanStressTestSdk {
   };
 }
 
-const resolveReply = type({ '+': 'reject', decisions: ownerDecision.array().atLeastLength(1) });
-
 const latest = <Value>() =>
   Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
 
@@ -65,10 +62,8 @@ const recordInputs = ['title', 'topics', 'summary'] as const;
 
 /** Why `inputs` cannot be used, or `undefined`. */
 function inputProblem(inputs: Readonly<Record<string, string>>): string | undefined {
-  const { resolve = 'off', save = 'off' } = inputs;
-  if (!['off', 'mixed', 'owner'].includes(resolve)) {
-    return `the input resolve is ${resolve}, which is not off, mixed or owner`;
-  }
+  readResolve(inputs);
+  const { save = 'off' } = inputs;
   if (save !== 'on' && save !== 'off') {
     return `the input save is ${save}, which is neither on nor off`;
   }
@@ -77,8 +72,6 @@ function inputProblem(inputs: Readonly<Record<string, string>>): string | undefi
     ? `the input ${missing} is missing, which save=on needs`
     : undefined;
 }
-
-const anyOpen = ({ points }: Pick<Shape, 'points'>) => points.some(needsOwner);
 
 /**
  * `plan-stress-test`: the points a plan's stress test finds in a goal or draft plan, scored and
@@ -91,11 +84,7 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
   description: 'Stress-test a goal or draft plan, and resolve or save what it finds when asked.',
   inputs: {
     subject: { description: 'The goal or draft plan, or the path of one.' },
-    resolve: {
-      description:
-        'off (the default), mixed or owner: whether each point is resolved, and by whom.',
-      optional: true,
-    },
+    resolve: resolveInput,
     save: { description: 'on or off (the default): whether the report is filed.', optional: true },
     title: { description: 'The title of the saved record.', optional: true },
     topics: { description: 'The comma-separated topics of the saved record.', optional: true },
@@ -104,13 +93,10 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
   build: (puni) => {
     const tasks = findingTasks<Shape>({
       subject: ({ puniInputs }) => puniInputs['subject'],
-      criteria: planCriteria,
-      maxRuns: 3,
+      criteria: () => planCriteria,
+      maxRuns: () => 3,
       none: 'conclude',
-      settings: ({ puniInputs: { resolve = 'off' } }) =>
-        resolve === 'mixed' || resolve === 'owner'
-          ? { ...defaultSettleSettings, resolve }
-          : undefined,
+      settings: ({ puniInputs }) => settleSettingsOf(puniInputs),
     });
     return new StateGraph(StressState)
       .addNode(
@@ -126,32 +112,7 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
       .addNode(...tasks.merge)
       .addNode(...tasks.score)
       .addNode(...tasks.settle)
-      .addNode(
-        ...agentTask<Shape, Update, typeof resolveReply>('resolve', {
-          performer: 'person',
-          instructions:
-            'Decide the points in needsYou: choose an option, give another answer, dismiss it or defer it, each with a reason. You may decide some now and the rest on the next ticket, and overrule any in resolved.',
-          input: ({ points }) => ({
-            needsYou: rankPoints(points.filter(needsOwner)),
-            resolved: rankPoints(points.filter((point) => !needsOwner(point))),
-          }),
-          reply: {
-            schema: resolveReply,
-            judge: ({ decisions }, { points }) => {
-              const decided = decidePoints(points, decisions);
-              return Promise.resolve(
-                decided.problem === undefined
-                  ? { kind: 'accepted', update: { points: decided.value } }
-                  : { kind: 'refused', reason: decided.problem },
-              );
-            },
-          },
-          then: {
-            targets: ['resolve', 'conclude'],
-            route: ({ points = [] }) => (anyOpen({ points }) ? 'resolve' : 'conclude'),
-          },
-        }),
-      )
+      .addNode(...resolveTask<Shape>('conclude'))
       .addNode(
         ...runTask<Shape, Update>('conclude', {
           run: ({ points }) => Promise.resolve({ report: formatPoints(points) }),
@@ -192,14 +153,10 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
       )
       .addEdge(START, 'settings')
       .addEdge('settings', 'find')
-      .addConditionalEdges(
-        'settle',
-        (state) =>
-          (state.puniInputs['resolve'] ?? 'off') !== 'off' && anyOpen(state)
-            ? 'resolve'
-            : 'conclude',
-        ['resolve', 'conclude'],
-      )
+      .addConditionalEdges('settle', (state) => (waitsForOwner(state) ? 'resolve' : 'conclude'), [
+        'resolve',
+        'conclude',
+      ])
       .addConditionalEdges(
         'conclude',
         ({ puniInputs }) => (puniInputs['save'] === 'on' ? 'file' : END),

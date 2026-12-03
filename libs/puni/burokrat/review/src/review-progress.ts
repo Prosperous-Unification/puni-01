@@ -15,7 +15,8 @@ export function openReview(input: ReviewInput): ReviewProgress {
   return { task: { ...input, kind: 'discover', run: 1 }, runs: [] };
 }
 
-function completeReview(
+/** The completed review of `input` with these discovery counts and scored findings. */
+export function completeReview(
   input: ReviewInput,
   runs: readonly number[],
   findings: ReviewRecord['findings'],
