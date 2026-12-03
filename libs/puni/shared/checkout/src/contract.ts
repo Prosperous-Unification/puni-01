@@ -30,7 +30,8 @@ export interface RepositoryRegistryResource {
   locate(cwd: string): Repository;
   /**
    * The repository of `type` in the registry `found` was read from: `found` itself for its own
-   * type, else the directory beside it named after that repository's remote URL.
+   * type, else the directory named after that repository's remote URL beside the checkout a run
+   * opened `found` from, beside `found`, or beside the main checkout `found` is a worktree of.
    *
    * @throws CheckoutMissing naming the expected path when it is not a directory.
    */

@@ -95,6 +95,7 @@ function tipsOf(directory: string, remote: string): Readonly<Record<string, stri
  * may refuse to write; it is on the branch `puni/runs/<runId>`, with hooks under `puni/hooks` in
  * the repository's git directory that pass through to the repository's own. A run whose worktree
  * is gone but whose branch is kept gets its worktree back on that branch, its commits with it.
+ * The worktree's own git directory names the checkout it was opened from in `puni-opened-from`.
  * Remotes are read with `git ls-remote`, never prompting; a remote that cannot be read is left
  * out, and its pushes are not seen. Pull requests are asked of GitHub through `gh`, when it is on
  * this host.
@@ -132,6 +133,11 @@ export function createRunSandboxes(): RunSandboxes {
             gitText(root, ['worktree', 'add', '-b', branch, directory, base]);
           }
         }
+        const own = gitText(directory, ['rev-parse', '--path-format=absolute', '--git-dir']);
+        writeFileSync(
+          join(own, 'puni-opened-from'),
+          `${gitText(root, ['rev-parse', '--show-toplevel'])}\n`,
+        );
         const baseCommit = gitText(directory, ['reflog', 'show', '--format=%H', branch])
           .split('\n')
           .at(-1);
