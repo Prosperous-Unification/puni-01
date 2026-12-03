@@ -29,6 +29,12 @@ Each step is a node a workflow adds to its own graph, so it can leave out the on
 What a step makes of a reply is in [`PointProgress`](../../libs/puni/shared/points/src/steps.ts#PointProgress)
 and the functions beside it, which workflows and `navigator plan advance` share.
 
+## Confidence
+
+Plans, questions and points are weighed by the same formulas, in
+[`weighing.ts`](../../libs/puni/shared/points/src/weighing.ts). Who may score what another wrote is
+[`scorerProblem`](../../libs/puni/shared/points/src/scorer.ts#scorerProblem).
+
 ## A workflow of points
 
 1. Spread [`pointChannels`](../../libs/puni/workflow/builtins/src/point-tasks.ts#pointChannels) into the workflow's state.

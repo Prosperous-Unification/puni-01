@@ -4,11 +4,11 @@ import {
   type InspectionQuestion,
   isLive,
   outcomeOf,
-  recommendationOf,
   type RecordValues,
   standingAnswer,
 } from '@puni-monorepo/shared-inspection';
 import type { InspectSettings } from '@puni-monorepo/shared-planning';
+import { countHits, type JudgedForecast, meanBrier } from '@puni-monorepo/shared-points';
 import { type InspectionDocument, recordSummaryWordBudget } from '@puni-monorepo/shared-records';
 import { without } from './step';
 import { shownEntry } from './ticket';
@@ -64,13 +64,8 @@ function chosenGroups({ questions, answers }: InspectionDocument): InspectionDoc
 /** An answer that can be held against its forecast. */
 type JudgedAnswer = InspectionAnswer & { readonly forecast: Forecast };
 
-/** The squared distance of `forecast` from what was chosen, over every option and `other`. */
-function brierOf({ forecast, choice }: JudgedAnswer): number {
-  const distance = (chance: number, happened: boolean) => (chance - Number(happened)) ** 2;
-  return forecast.options.reduce(
-    (sum, { option, chance }) => sum + distance(chance, option === choice),
-    distance(forecast.other, choice === null),
-  );
+function forecastOf({ forecast, choice }: JudgedAnswer): JudgedForecast {
+  return { ...forecast, choice };
 }
 
 /** How good the forecasts were: over the last applied answer to each question. */
@@ -88,15 +83,9 @@ export function calibrate({
   const judged = [...last.values()];
   const isAudited = (answer: InspectionAnswer) =>
     shownEntry(tickets, answer, true)?.audited === true;
-  const hitsOf = (counted: readonly JudgedAnswer[]) => ({
-    hits: counted.filter(
-      ({ choice, forecast }) => choice !== null && recommendationOf(forecast) === choice,
-    ).length,
-    of: counted.length,
-  });
-  const total = judged.reduce((sum, answer) => sum + brierOf(answer), 0);
+  const hitsOf = (counted: readonly JudgedAnswer[]) => countHits(counted.map(forecastOf));
   return {
-    brier: { score: judged.length === 0 ? null : total / judged.length, of: judged.length },
+    brier: meanBrier(judged.map(forecastOf)),
     audited: hitsOf(judged.filter(isAudited)),
     unaudited: hitsOf(judged.filter((answer) => !isAudited(answer))),
   };

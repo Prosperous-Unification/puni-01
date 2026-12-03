@@ -63,6 +63,8 @@ export interface PointVerification {
  */
 export interface Point extends PointCandidate {
   readonly id: string;
+  /** The options of other points that this one takes to be chosen. */
+  readonly assumes?: readonly { readonly point: string; readonly option: string }[] | undefined;
   readonly impact?: number | undefined;
   readonly rationale?: string | undefined;
   readonly forecast?: readonly { readonly option: string; readonly chance: number }[] | undefined;

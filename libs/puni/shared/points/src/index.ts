@@ -54,3 +54,23 @@ export {
 } from './steps';
 export { formatPoints } from './points-markdown';
 export { judgeScores, leadingOption, mismatch, type Scorable, type Score } from './scoring';
+export { scorerProblem } from './scorer';
+export {
+  type BlockerSettings,
+  calibratePoints,
+  countHits,
+  isBlockingPoint,
+  type JudgedForecast,
+  meanBrier,
+  needsAnotherReview,
+  orderAfterAssumed,
+  planConfidence,
+  rankFinished,
+  rankForOwner,
+  rankTasks,
+  reviewAgainBelow,
+  riskOf,
+  shareNotAtRisk,
+  type WaitingTask,
+  type Weighed,
+} from './weighing';
