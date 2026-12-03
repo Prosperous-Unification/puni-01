@@ -19,8 +19,8 @@ afterEach(() => {
 
 /**
  * A stand-in `claude`: `auth status --json` answers what `authenticate` gave it; a turn writes its
- * arguments and its environment's credential variables to files beside it, streams a text, then
- * answers what `answer` gave it, or sleeps when that is `sleep`.
+ * arguments, its prompt and its environment's credential variables to files beside it, streams a
+ * text, then answers what `answer` gave it, or sleeps when that is `sleep`.
  */
 function fakeClaude() {
   const root = mkdtempSync(join(tmpdir(), 'puni-fake-claude-'));
@@ -31,6 +31,7 @@ function fakeClaude() {
     `#!/bin/sh
 if [ "$1" = auth ]; then cat '${root}/auth'; exit 0; fi
 printf '%s\\n' "$@" > '${root}/args'
+cat > '${root}/prompt'
 env | grep -E '^(ANTHROPIC|CLAUDE_CODE|PUNI_PUSH|SECRET_LEAK)' | sort > '${root}/env'
 echo '{"type":"system","subtype":"init"}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"brewing"},{"type":"tool_use","name":"Read"}]}}'
@@ -47,6 +48,7 @@ cat '${root}/result'
     authenticate: (auth: string) => {
       writeFileSync(join(root, 'auth'), `${auth}\n`);
     },
+    prompt: () => readFileSync(join(root, 'prompt'), 'utf8'),
     args: () => readFileSync(join(root, 'args'), 'utf8').split('\n').slice(0, -1),
     env: () => readFileSync(join(root, 'env'), 'utf8'),
   };
@@ -158,7 +160,7 @@ describe('the Claude Code CLI agent', () => {
     expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
     expect(args[args.indexOf('--session-id') + 1]).toBe('0c4a1c6e-7a9b-5d3e-9f00-1b2c3d4e5f60');
     expect(args).toContain('dontAsk');
-    expect(args.join('\n')).toContain('Write a text.\n\nThe input:');
+    expect(claude.prompt()).toContain('Write a text.\n\nThe input:');
     expect(claude.env()).toBe('PUNI_PUSH=forbidden\n');
   });
 
@@ -187,8 +189,23 @@ describe('the Claude Code CLI agent', () => {
 
     const args = claude.args();
     expect(args[args.indexOf('--resume') + 1]).toBe('s-1');
-    expect(args.join('\n')).toContain('Your reply was refused: coffee is not tea');
+    expect(claude.prompt()).toContain('Your reply was refused: coffee is not tea');
     expect(claude.env()).toBe('ANTHROPIC_API_KEY=sk-test\nPUNI_PUSH=forbidden\n');
+  });
+
+  test('takes a prompt longer than Linux lets one argument be', async () => {
+    const claude = fakeClaude();
+    claude.answer(success({ text: 'oolong' }));
+    const { round } = roundOf(
+      profileOf(claude.command),
+      { PATH: process.env['PATH'] ?? '' },
+      { input: { topic: 'x'.repeat(200_000) } },
+    );
+
+    const outcome = await createClaudeCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({ kind: 'replied', reply: { text: 'oolong' } });
+    expect(claude.prompt()).toContain('x'.repeat(200_000));
   });
 
   test('a login error blocks the round; a missing command blocks it naming the command', async () => {

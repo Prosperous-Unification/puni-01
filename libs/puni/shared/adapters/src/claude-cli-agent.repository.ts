@@ -104,10 +104,14 @@ interface ClaudeRun {
 export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
   const commandOf = (profile: AgentProfile<ClaudeCliSpec>) => profile.agent.command ?? 'claude';
 
-  /** Runs `claude` with `args`, streaming its events to `round` until it ends or `signal` aborts. */
+  /**
+   * Runs `claude` with `args`, streaming its events to `round` until it ends or `signal` aborts. The
+   * prompt goes in on standard input, as Linux refuses an argument over 128 KiB.
+   */
   async function run(
     round: AgentRound<ClaudeCliSpec>,
     args: readonly string[],
+    prompt: string,
     environment: Readonly<Record<string, string>>,
     signal: AbortSignal,
   ): Promise<ClaudeRun | 'missing'> {
@@ -116,7 +120,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
       child = Bun.spawn([commandOf(round.profile), ...args], {
         cwd: round.workspace.directory,
         env: environment,
-        stdin: 'ignore',
+        stdin: new Blob([prompt]),
         stdout: 'pipe',
         stderr: 'pipe',
       });
@@ -292,7 +296,8 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         await round.rememberSession(session);
         return run(
           round,
-          [...common, '--session-id', session, roundPrompt({ ...round, ask })],
+          [...common, '--session-id', session],
+          roundPrompt({ ...round, ask }),
           environment,
           signal,
         );
@@ -301,7 +306,8 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         round.conversation.kind === 'continuing'
           ? await run(
               round,
-              [...common, '--resume', round.conversation.session, roundPrompt(round)],
+              [...common, '--resume', round.conversation.session],
+              roundPrompt(round),
               environment,
               signal,
             )
@@ -310,20 +316,16 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         if (/already in use/u.test(answered.stderr)) {
           answered = await run(
             round,
-            [
-              ...common,
-              '--resume',
-              round.conversation.id,
-              roundPrompt({
-                ...round,
-                ask: { kind: 'unfinished' },
-                conversation: {
-                  kind: 'continuing',
-                  id: round.conversation.id,
-                  session: sessionNamed(round.conversation.id),
-                },
-              }),
-            ],
+            [...common, '--resume', round.conversation.id],
+            roundPrompt({
+              ...round,
+              ask: { kind: 'unfinished' },
+              conversation: {
+                kind: 'continuing',
+                id: round.conversation.id,
+                session: sessionNamed(round.conversation.id),
+              },
+            }),
             environment,
             signal,
           );

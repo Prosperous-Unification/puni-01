@@ -18,8 +18,8 @@ afterEach(() => {
 });
 
 /**
- * A stand-in `codex`: `login status` says what `login` gave it; `exec` writes its arguments, the
- * schema file it was given and its credential variables beside it, writes `tea.txt` in its
+ * A stand-in `codex`: `login status` says what `login` gave it; `exec` writes its arguments, its
+ * prompt, the schema file it was given and its credential variables beside it, writes `tea.txt` in its
  * working directory when `write` gave it one, then streams a thread, a
  * message and its usage, or the failure `fail` gave it.
  */
@@ -32,6 +32,7 @@ function fakeCodex() {
     `#!/bin/sh
 if [ "$1" = login ]; then cat '${root}/login' >&2; exit "$(cat '${root}/login-code')"; fi
 printf '%s\\n' "$@" > '${root}/args'
+cat > '${root}/prompt'
 while [ "$#" -gt 0 ]; do if [ "$1" = --output-schema ]; then cp "$2" '${root}/schema'; fi; shift; done
 env | grep -E '^(CODEX|OPENAI|PUNI_PUSH)' | sort > '${root}/env'
 echo '{"type":"thread.started","thread_id":"0190aaaa-bbbb-7ccc-8ddd-eeeeffff0000"}'
@@ -59,6 +60,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":7}}'
       writeFileSync(join(root, 'login'), text);
       writeFileSync(join(root, 'login-code'), String(code));
     },
+    prompt: () => readFileSync(join(root, 'prompt'), 'utf8'),
     args: () => readFileSync(join(root, 'args'), 'utf8').split('\n').slice(0, -1),
     schema: (): unknown => JSON.parse(readFileSync(join(root, 'schema'), 'utf8')),
     env: () => readFileSync(join(root, 'env'), 'utf8'),
@@ -155,7 +157,7 @@ describe('the Codex CLI agent', () => {
     expect(gitOut(directory, 'log', '-1', '--format=%s')).toBe('brew: what codex changed (gpt-x)');
     expect(gitOut(directory, 'show', 'HEAD:tea.txt')).toBe('sencha');
     expect(gitOut(directory, 'status', '--porcelain')).toBe('');
-    expect(codex.args().join('\n')).toContain('so do not commit');
+    expect(codex.prompt()).toContain('so do not commit');
   });
 
   test("in a worktree whose hooks refuse puni's commit, fails naming why", async () => {
@@ -190,7 +192,7 @@ describe('the Codex CLI agent', () => {
     await createCodexCliAgent().performRound(round, new AbortController().signal);
 
     expect(gitOut(directory, 'log', '--format=%s')).toBe('start');
-    expect(codex.args().join('\n')).not.toContain('so do not commit');
+    expect(codex.prompt()).not.toContain('so do not commit');
 
     codex.write('sencha\n');
     const { round: inWorkspace } = roundOf(profileOf(codex.command), {
@@ -200,7 +202,20 @@ describe('the Codex CLI agent', () => {
 
     expect(gitOut(directory, 'log', '--format=%s')).toBe('start');
     expect(gitOut(directory, 'status', '--porcelain')).toBe('?? tea.txt');
-    expect(codex.args().join('\n')).not.toContain('so do not commit');
+    expect(codex.prompt()).not.toContain('so do not commit');
+  });
+
+  test('takes a prompt longer than Linux lets one argument be', async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Sencha"}');
+    const { round } = roundOf(profileOf(codex.command), {
+      input: { topic: 'x'.repeat(200_000) },
+    });
+
+    const outcome = await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({ kind: 'replied', reply: { tea: 'Sencha' } });
+    expect(codex.prompt()).toContain('x'.repeat(200_000));
   });
 
   test('keeps the thread Codex names, holds the reply to a strict schema, and relaxes it back', async () => {
@@ -268,6 +283,7 @@ describe('the Codex CLI agent', () => {
 
     await createCodexCliAgent().performRound(round, new AbortController().signal);
     const args = codex.args();
+    const prompt = codex.prompt();
     codex.fail('unexpected status 401 Unauthorized: Missing bearer');
     const failed = await createCodexCliAgent().performRound(
       roundOf(profileOf(codex.command)).round,
@@ -278,7 +294,7 @@ describe('the Codex CLI agent', () => {
     expect(args).not.toContain('-s');
     expect(args).toContain('sandbox_mode="workspace-write"');
     expect(args).toContain('t-1');
-    expect(args.join('\n')).toContain('Your reply was refused: not green');
+    expect(prompt).toContain('Your reply was refused: not green');
     expect(failed).toMatchObject({ kind: 'blocked', by: { kind: 'login' } });
   });
 
