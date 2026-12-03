@@ -26,7 +26,7 @@
       "executor": "nx:run-commands",
       "inputs": ["{workspaceRoot}/**/*"],
       "options": {
-        "command": "NODE_OPTIONS=--max-old-space-size=8192 bunx eslint . --concurrency=2"
+        "command": "NODE_OPTIONS=--max-old-space-size=8192 bunx eslint ."
       }
     },
     "typecheck": {
