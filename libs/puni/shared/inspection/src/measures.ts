@@ -1,4 +1,5 @@
 import type { InspectSettings, OutcomeSettings } from '@puni-monorepo/shared-planning';
+import { riskOf, shareNotAtRisk, type Weighed } from '@puni-monorepo/shared-points';
 import type { InspectionDocument } from '@puni-monorepo/shared-records';
 import { chanceOf, type InspectionQuestion, isLive } from './questions';
 
@@ -15,17 +16,23 @@ export function totalImpact(questions: readonly Pick<InspectionQuestion, 'impact
   return questions.reduce((total, { impact = 0 }) => total + impact, 0);
 }
 
+function weigh(question: InspectionQuestion): Weighed {
+  const settled = question.status === 'moot' ? 'moot' : 'settled';
+  return {
+    impact: question.impact ?? 0,
+    chance: chanceOf(question),
+    state: isLive(question) ? 'live' : settled,
+  };
+}
+
 /** The impact `question` puts at risk: none once it is answered or moot. */
 export function lossOf(question: InspectionQuestion): number {
-  return isLive(question) ? (question.impact ?? 0) * (1 - chanceOf(question)) : 0;
+  return riskOf(weigh(question));
 }
 
 /** The share of impact that is not at risk; 1 when there is none. */
 export function confidenceOf(questions: readonly InspectionQuestion[]): number {
-  const impact = totalImpact(questions.filter(({ status }) => status !== 'moot'));
-  if (impact === 0) return 1;
-  const loss = questions.reduce((total, question) => total + lossOf(question), 0);
-  return Math.min(1, Math.max(0, 1 - loss / impact));
+  return shareNotAtRisk(questions.map(weigh));
 }
 
 /**

@@ -7,7 +7,7 @@ import {
   lossOf,
 } from '@puni-monorepo/shared-inspection';
 import type { InspectSettings } from '@puni-monorepo/shared-planning';
-import { compareImportance } from '@puni-monorepo/shared-points';
+import { compareImportance, orderAfterAssumed } from '@puni-monorepo/shared-points';
 import type { InspectionDocument } from '@puni-monorepo/shared-records';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 import { ordinalOf, without } from './step';
@@ -60,17 +60,8 @@ export function rankQuestions(
           { impact: right.impact, confidence: chanceOf(right) },
         )) ||
     ordinalOf(left.id) - ordinalOf(right.id);
-  const waiting = questions.filter(isLive).toSorted(order);
-  const ranked: InspectionQuestion[] = [];
-  const place = (question: InspectionQuestion): void => {
-    const at = waiting.indexOf(question);
-    if (at === -1) return;
-    waiting.splice(at, 1);
-    for (const assumed of assumedBy(questions, question).toSorted(order)) place(assumed);
-    ranked.push(question);
-  };
-  for (let next = waiting[0]; next !== undefined; next = waiting[0]) place(next);
-  return ranked;
+  const waiting = questions.filter(isLive);
+  return orderAfterAssumed(waiting, order, (question) => assumedBy(waiting, question));
 }
 
 /**
