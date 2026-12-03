@@ -1,14 +1,18 @@
 import { type CheckoutFiles, explainDefect, type Repository } from '@puni-monorepo/shared-checkout';
 import {
   inspectSettings,
+  intentSettings,
+  type SettingsDefinition,
   SettingsRefused,
   SettingsUnreadable,
+  type WithAcceptance,
 } from '@puni-monorepo/shared-planning';
 import { planningKindsEpoch } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall, serviceOf } from '@puni-monorepo/shared-service';
 import type {
   CheckoutState,
   LookInput,
+  Pinned,
   PinInput,
   PlanningRunRequirements,
   PlanningRunServices,
@@ -55,7 +59,7 @@ function holdsFile(files: CheckoutFiles, path: string): boolean {
 }
 
 /**
- * The {@link PlanningRunServices}. `pin` answers what a run that starts here is pinned to, and
+ * The {@link PlanningRunServices}. Each `pin` answers what a run of its workflow that starts here is pinned to, and
  * refuses a pair whose rules do not know the records it would file. `look` answers the checkout as
  * it is, and refuses one of other repositories than the run was pinned to. Both fail as
  * `CallDefective` where git, a remote or a file cannot be read.
@@ -95,26 +99,35 @@ export function createPlanningServices({
       records: { ...records, ...branchOf(records) },
     } satisfies RunRepositories;
   };
-  return {
-    'navigator planning pin': serviceOf('navigator planning pin', (cwd, given: PinInput) =>
+  const pin =
+    <Values extends WithAcceptance>(definition: SettingsDefinition<Values>) =>
+    (cwd: string, given: PinInput): Pinned<Values> =>
       inCall(() => {
         const { state, places } = locate(cwd);
         const { rules } = state.registry;
         if (rules < planningKindsEpoch) {
           refuseCall(
-            `puni.json pins rules epoch ${String(rules)}, and ${given.workflow} files records of epoch ${String(planningKindsEpoch)}; pin that epoch first`,
+            `puni.json pins rules epoch ${String(rules)}, and ${definition.workflow} files records of epoch ${String(planningKindsEpoch)}; pin that epoch first`,
           );
         }
         const { head, tree } = checkoutState.read(state.root);
         const settings = planningSettings.resolve({
-          definition: inspectSettings,
+          definition,
           root: state.root,
           commit: head,
           settings: given.settings,
           set: given.set,
         });
         return { commit: head, tree, settings, repositories: withBranches(places) };
-      }),
+      });
+  return {
+    'navigator planning pin inspect': serviceOf(
+      'navigator planning pin inspect',
+      pin(inspectSettings),
+    ),
+    'navigator planning pin intent': serviceOf(
+      'navigator planning pin intent',
+      pin(intentSettings),
     ),
     'navigator planning look': serviceOf(
       'navigator planning look',

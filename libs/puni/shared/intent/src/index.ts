@@ -1,5 +1,6 @@
 export { basisOf, type IntentBasis } from './basis';
 export { BasisIncomplete } from './failures';
+export { replacedBy } from './groups';
 export {
   type Intent,
   type IntentNode,

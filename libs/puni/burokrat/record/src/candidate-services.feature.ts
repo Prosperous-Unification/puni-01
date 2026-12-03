@@ -1,4 +1,9 @@
-import { explainDefect, parseFrontMatter, RulesPinAhead } from '@puni-monorepo/shared-checkout';
+import {
+  type CheckoutFiles,
+  explainDefect,
+  parseFrontMatter,
+  RulesPinAhead,
+} from '@puni-monorepo/shared-checkout';
 import type { Finding } from '@puni-monorepo/shared-failures';
 import {
   listSuperseded,
@@ -20,19 +25,22 @@ import {
   renderBody,
   renderConflict,
 } from './candidate-document';
-import { listConflicts } from './candidate-conflicts';
+import { listConflicts, type RecordsReading } from './candidate-conflicts';
 import type {
   Candidate,
   CandidateGit,
   CandidateRequest,
   CandidateServices,
+  ClaimsInput,
   CurrentRecordsInput,
   PublishOutcome,
+  RecordInputRequest,
   RecordRequirements,
   RecordsRepository,
 } from './contract';
 import { isDeadOutcome } from './listed-record';
 import { CandidateGitFailed } from './failures';
+import { readInput } from './record-inputs';
 import { listRecords } from './record-listing';
 import { readSupersessions } from './supersessions';
 
@@ -93,13 +101,21 @@ function concerns({ path, about = [path] }: Finding, paths: readonly string[]): 
   );
 }
 
+/** The conflicts of `judged`; where there are none, intents nobody can read are a defect. */
+function conflictsOf({ conflicts, unreadable }: ReturnType<typeof listConflicts>) {
+  return conflicts.length === 0 && unreadable.length > 0
+    ? defectCall(`what is claimed cannot be read: ${unreadable.join('; ')}`)
+    : conflicts;
+}
+
 /**
  * The {@link CandidateServices}, each safe to repeat. They work for the records repository of the
  * pair found from the call's workspace root, and refuse a run that started with another one, or a
  * remote that is not fetched from and pushed to the one place the run started with.
  *
  * `current` lists the current records of a kind on the remote's branch, whatever the shared
- * checkout holds.
+ * checkout holds. `input` answers a record there that another can be made from, and `claims` why
+ * plans cannot be claimed there; both judge as `file` does.
  *
  * `file` makes a commit on the remote's tip, in a private worktree made anew each time. A run's
  * record that the remote already has is answered as it is there. A record that can no longer come
@@ -138,6 +154,31 @@ export function createCandidateServices({
   const open = (repository: RecordsRepository, run: string, commit: string) =>
     checkoutFiles.open(candidateGit.open(repository, run, commit), 'system-records');
 
+  const readAll = (files: CheckoutFiles): RecordsReading => {
+    const records = recordsCatalog
+      .list(files)
+      .map((record) => ({ file: record, text: files.readText(record.path) }));
+    const { superseded } = readSupersessions(
+      records.map((record) => ({ ...record.file, text: record.text, isListed: false })),
+    );
+    return { records, superseded };
+  };
+  /** What `work` answers of the remote's branch, in a private worktree that is gone afterwards. */
+  const atTip = <Answer>(
+    root: string,
+    { repository, run }: { readonly repository: RecordsRepository; readonly run: string },
+    work: (files: CheckoutFiles) => Answer,
+  ): Answer => {
+    locate(root, repository);
+    judgeRunId(run);
+    const files = open(repository, run, candidateGit.fetchTip(repository));
+    try {
+      return work(files);
+    } finally {
+      candidateGit.close(repository, run);
+    }
+  };
+
   const file = (root: string, request: CandidateRequest): Candidate => {
     const { repository, document, predecessors, body, title, topics, summary, date } = request;
     const rules = locate(root, repository);
@@ -145,9 +186,8 @@ export function createCandidateServices({
     const run = document.run.id;
     const base = candidateGit.fetchTip(repository);
     const files = open(repository, run, base);
-    const records = recordsCatalog
-      .list(files)
-      .map((record) => ({ file: record, text: files.readText(record.path) }));
+    const reading = readAll(files);
+    const { records } = reading;
 
     const own = findOwn(records, kind, request);
     if (own !== undefined) {
@@ -173,15 +213,8 @@ export function createCandidateServices({
     }
 
     const isDead = isDeadOutcome(document.outcome);
-    const { superseded } = readSupersessions(
-      records.map((record) => ({ ...record.file, text: record.text, isListed: false })),
-    );
     const wanted = isDead ? [] : predecessors;
-    const judged = listConflicts({ records, superseded }, linksOf(document), wanted);
-    const { conflicts } = judged;
-    if (conflicts.length === 0 && judged.unreadable.length > 0) {
-      return defectCall(`what is claimed cannot be read: ${judged.unreadable.join('; ')}`);
-    }
+    const conflicts = conflictsOf(listConflicts(reading, linksOf(document), wanted));
     const isConflict = conflicts.length > 0;
     const replaced = isConflict ? [] : wanted.map(({ path }) => path);
     const path = recordsCatalog.file(files, {
@@ -251,16 +284,25 @@ export function createCandidateServices({
   return {
     'burokrat record current': serviceOf(
       'burokrat record current',
-      (root, { repository, run, kind }: CurrentRecordsInput) =>
-        inCall(() => {
-          locate(root, repository);
-          judgeRunId(run);
-          const files = open(repository, run, candidateGit.fetchTip(repository));
-          const wanted = { kind, current: true };
-          const listed = listRecords(recordsCatalog, files, recordDataSchemas, wanted);
-          candidateGit.close(repository, run);
-          return listed;
+      (root, input: CurrentRecordsInput) =>
+        inCall(() =>
+          atTip(root, input, (files) => {
+            const wanted = { kind: input.kind, current: true };
+            return listRecords(recordsCatalog, files, recordDataSchemas, wanted);
+          }),
+        ),
+    ),
+    'burokrat record input': serviceOf('burokrat record input', (root, input: RecordInputRequest) =>
+      inCall(() => atTip(root, input, (files) => readInput(readAll(files), input))),
+    ),
+    'burokrat record claims': serviceOf('burokrat record claims', (root, input: ClaimsInput) =>
+      inCall(() =>
+        atTip(root, input, (files) => {
+          const { claims, predecessors } = input;
+          const links = { inputs: claims, claims };
+          return { conflicts: conflictsOf(listConflicts(readAll(files), links, predecessors)) };
         }),
+      ),
     ),
     'burokrat record file': serviceOf('burokrat record file', (root, request: CandidateRequest) =>
       inCall(() => file(root, request)),

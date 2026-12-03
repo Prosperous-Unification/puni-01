@@ -45,6 +45,9 @@ export function kindOf(document: PlanningDocument): PlanningKind | undefined {
   return (['inspection', 'intent', 'plan'] as const).find((kind) => kind === named);
 }
 
+/** The outcome a record of each kind must have for the next one to be made from it. */
+export const promotingOutcomes = { inspection: 'concluded', intent: 'accepted' } as const;
+
 /** The {@link DocumentLinks} of `document`. */
 export function linksOf(document: PlanningDocument): DocumentLinks {
   if (isDeadOutcome(document.outcome)) return { inputs: [], claims: [] };
@@ -58,13 +61,17 @@ export function linksOf(document: PlanningDocument): DocumentLinks {
     case 'puni.intent/1':
       return {
         inputs: document.replaces,
-        promotes: { ref: document.derivedFrom, kind: 'inspection', outcome: 'concluded' },
+        promotes: {
+          ref: document.derivedFrom,
+          kind: 'inspection',
+          outcome: promotingOutcomes.inspection,
+        },
         claims: document.replaces,
       };
     case 'puni.plan/1':
       return {
         inputs: [],
-        promotes: { ref: document.derivedFrom, kind: 'intent', outcome: 'accepted' },
+        promotes: { ref: document.derivedFrom, kind: 'intent', outcome: promotingOutcomes.intent },
         claims: [],
         supersedes: document.replaces,
       };

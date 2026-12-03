@@ -33,6 +33,7 @@ const exportedKeys = [
   'latestRules',
   'navigatorInspectionRunServices',
   'navigatorInspectionServices',
+  'navigatorIntentRunServices',
   'navigatorIntentServices',
   'navigatorPlanServices',
   'navigatorPlanningServices',
@@ -103,10 +104,13 @@ describe('the services of the leaves', () => {
       const services = call.resolve('puniServices');
       const named = Object.entries(services).map(([path, { name }]) => [path, name]);
       const uncommanded = [
-        ...['current', 'file', 'check', 'publish'].map((name) => `burokrat record ${name}`),
-        ...['inspection answers', 'inspection start', 'planning look', 'planning pin'].map(
+        ...['current', 'input', 'claims', 'file', 'check', 'publish'].map(
+          (name) => `burokrat record ${name}`,
+        ),
+        ...['inspection answers', 'inspection start', 'intent start', 'planning look'].map(
           (name) => `navigator ${name}`,
         ),
+        ...['inspect', 'intent'].map((name) => `navigator planning pin ${name}`),
       ];
       expect(Object.keys(services).sort()).toEqual(
         [...Object.keys(puniCommands), ...uncommanded].sort(),

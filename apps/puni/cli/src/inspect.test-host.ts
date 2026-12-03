@@ -24,7 +24,7 @@ import { DiBag } from 'di-bag';
 import { createPuniContainer, type PuniContainer, puniHostOf } from './composition';
 import { runPuni } from './main';
 
-/** The plans and the inspection the fixture records repository holds. */
+/** The plans the fixture records repository holds. */
 export const planA = 'nav/plans/2031-04-01-a.md';
 export const planB = 'nav/plans/2031-04-01-b.md';
 
@@ -39,14 +39,22 @@ export function plain(directory: string, ...args: string[]): string {
   return child.stdout.toString().trim();
 }
 
-const legacy = (path: string) =>
+/** The text of the legacy plan at `path`. */
+export const legacy = (path: string) =>
   `---\npuni-doc-type: record\nkind: plan\ntitle: Old\ndate: 2031-04-01\ncommit: abc1234\ntopics: fixtures\nsummary: A fixture.\n---\n\n# ${path}\n`;
 
 /**
  * A pair pinned at rules epoch `rules`, each a clone of a bare remote of its own with the default
- * branch `trunk`, its identity in its own configuration: the directory that holds them.
+ * branch `trunk`, its identity in its own configuration, with the `extra` files by their paths: the directory that holds them.
  */
-export function buildInspectTemplate(scratch: ScratchDirectoryOwner, rules = 6): string {
+export function buildInspectTemplate(
+  scratch: ScratchDirectoryOwner,
+  rules = 6,
+  extra: {
+    readonly state?: Readonly<Record<string, string>>;
+    readonly records?: Readonly<Record<string, string>>;
+  } = {},
+): string {
   const parent = scratch.createDirectory('puni-inspect-');
   const state = join(parent, 'demo');
   const records = join(parent, 'demo-records');
@@ -69,6 +77,12 @@ export function buildInspectTemplate(scratch: ScratchDirectoryOwner, rules = 6):
   );
   writeProject(state, 'apps/one', 'one', { readWhen: 'changing one', readFirst: 'src/index.ts' });
   for (const path of [planA, planB]) writeRepositoryFile(records, path, legacy(path));
+  for (const [path, text] of Object.entries(extra.state ?? {})) {
+    writeRepositoryFile(state, path, text);
+  }
+  for (const [path, text] of Object.entries(extra.records ?? {})) {
+    writeRepositoryFile(records, path, text);
+  }
   for (const [root, remote] of [
     [state, join(parent, 'state.git')],
     [records, join(parent, 'records.git')],
@@ -152,14 +166,18 @@ export function publishedOf(answered: Answered): {
 
 /**
  * A copy of `template` and the commands run in it as `puni` is, over the real services but the
- * records check, which finds what `findings` holds, and the sandboxes, unless `real` names them. Every command gets a container of its own, as
+ * records check, which finds what `findings` holds, and the sandboxes, unless `real` names them, and it runs `inspect` unless `real` says so. Every command gets a container of its own, as
  * every process does.
  */
 export function openInspect(
   scratch: ScratchDirectoryOwner,
   template: string,
   answers: AgentAnswers = {},
-  real: { readonly check?: true; readonly sandboxes?: true } = {},
+  real: {
+    readonly check?: true;
+    readonly sandboxes?: true;
+    readonly workflow?: 'inspect' | 'intent';
+  } = {},
 ) {
   const parent = scratch.createDirectory('puni-inspect-');
   cpSync(template, parent, { recursive: true, verbatimSymlinks: true });
@@ -303,7 +321,7 @@ export function openInspect(
     },
     start: (inputs: Readonly<Record<string, string>>, ...more: readonly string[]) =>
       answer([
-        ...['workflow', 'run', 'inspect', '--state', file],
+        ...['workflow', 'run', real.workflow ?? 'inspect', '--state', file],
         ...Object.entries(inputs).flatMap(([name, value]) => ['--input', `${name}=${value}`]),
         ...more,
       ]),

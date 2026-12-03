@@ -33,6 +33,7 @@ test('installs the bundled skills for both project discovery directories', async
     'puni-assessment',
     'puni-init-repo',
     'puni-inspect',
+    'puni-intent',
     'puni-plan',
     'puni-workflow',
   ]) {
@@ -120,6 +121,7 @@ test('no installed skill holds a step prompt a workflow carries: each paragraph 
     'inspect-assess',
     'inspect-conclude',
     'inspect-reassess',
+    'intent-draft',
     'plan-inspect',
     'plan-draft',
     'point-find',
