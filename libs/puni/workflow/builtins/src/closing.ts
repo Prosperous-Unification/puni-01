@@ -1,4 +1,5 @@
 import { Annotation } from '@langchain/langgraph';
+import type { ResolvedSettings, WithAcceptance } from '@puni-monorepo/shared-planning';
 import type {
   InspectionDocument,
   IntentDocument,
@@ -32,6 +33,17 @@ export interface RunLook {
   readonly missing: readonly string[];
 }
 
+/** What a run is pinned to when it starts, for a workflow with `Settings`. */
+export type PinCall<Settings extends WithAcceptance> = Call<
+  { readonly settings?: string | undefined; readonly set?: string | undefined },
+  {
+    readonly commit: string;
+    readonly tree: string;
+    readonly repositories: RunRepositories;
+    readonly settings: ResolvedSettings<Settings>;
+  }
+>;
+
 /** What a run files, frozen by the judge of its last reply. */
 export interface RunFiling {
   readonly date: string;
@@ -48,7 +60,7 @@ export interface RunFiling {
 export type FiledIn = Omit<RunRepositories['records'], 'url'>;
 
 /** The commit that files a run's record. */
-interface RunCandidate {
+export interface RunCandidate {
   readonly outcome: 'filed' | 'conflict';
   readonly conflicts: readonly string[];
   readonly repository: FiledIn;
@@ -60,7 +72,8 @@ interface RunCandidate {
   readonly inputs: readonly string[];
 }
 
-interface CheckFinding {
+/** What the records check found. */
+export interface CheckFinding {
   readonly path: string;
   readonly message: string;
 }
@@ -113,7 +126,8 @@ export interface Published {
   readonly notes: readonly string[];
 }
 
-const latest = <Value>() =>
+/** A channel whose last value wins. */
+export const latest = <Value>() =>
   Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
 
 /** The channels of a workflow that files a record: its repositories, what it files, the candidate commit, what the check found beside it and the published record. */

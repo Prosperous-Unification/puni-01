@@ -8,10 +8,9 @@ import {
   inspectionTargets,
   settingsOfInspection,
 } from '@puni-monorepo/shared-inspection';
-import type { InspectSettings, ResolvedSettings } from '@puni-monorepo/shared-planning';
-import { type Leak, leakIn } from '@puni-monorepo/shared-points';
-import type { RecordRef } from '@puni-monorepo/shared-records';
-import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
+import type { InspectSettings } from '@puni-monorepo/shared-planning';
+import { leakIn } from '@puni-monorepo/shared-points';
+import type { Env } from '@puni-monorepo/shared-service';
 import {
   agentTask,
   type AgentTaskPerforming,
@@ -27,9 +26,10 @@ import {
   closing,
   closingChannels,
   type ClosingSdk,
-  type FiledIn,
   filedIn,
   kept,
+  latest,
+  type PinCall,
   type RunFiling,
   type RunLook,
   type RunRepositories,
@@ -40,13 +40,9 @@ import assessStep from './inspect-assess.md' with { type: 'text' };
 import concludeStep from './inspect-conclude.md' with { type: 'text' };
 import reassessStep from './inspect-reassess.md' with { type: 'text' };
 import { renderInspection } from './inspection-body';
+import { hostRoots, refused, refuseLeak, type StampedCall, stampOf } from './reply-round';
 import { stepText } from './step-text';
-
-/** One SDK call as a workflow sees it: its bag in, its output out, and when and by which puni it was made. */
-type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{
-  readonly output: Output;
-  readonly meta: { readonly finishedAt: string; readonly puniVersion: string };
-}>;
+import { currentRecords, type CurrentSdk, findSuperseded } from './superseded';
 
 /** Where a reply leads, and what that node is shown. */
 interface InspectionNext {
@@ -58,23 +54,12 @@ interface InspectionNext {
  * The part of the `puni.*` SDK `inspect` calls, by the shape it relies on. The app binds the
  * workflow to the real SDK, so the compiler checks that SDK has this shape.
  */
-export interface InspectSdk extends ClosingSdk {
+export interface InspectSdk extends ClosingSdk, CurrentSdk {
+  readonly burokrat: ClosingSdk['burokrat'] & CurrentSdk['burokrat'];
   readonly navigator: {
     readonly planning: {
-      readonly pin: Call<
-        {
-          readonly workflow: 'inspect';
-          readonly settings?: string | undefined;
-          readonly set?: string | undefined;
-        },
-        {
-          readonly commit: string;
-          readonly tree: string;
-          readonly repositories: RunRepositories;
-          readonly settings: ResolvedSettings<InspectSettings>;
-        }
-      >;
-      readonly look: Call<
+      readonly pin: { readonly inspect: PinCall<InspectSettings> };
+      readonly look: StampedCall<
         {
           readonly repositories: RunRepositories;
           readonly commit: string;
@@ -88,11 +73,11 @@ export interface InspectSdk extends ClosingSdk {
       >;
     };
     readonly inspection: AnswersSdk & {
-      readonly start: Call<
+      readonly start: StampedCall<
         InspectionStart,
         { readonly inspection: Inspection; readonly next: InspectionNext }
       >;
-      readonly advance: Call<
+      readonly advance: StampedCall<
         {
           readonly inspection: unknown;
           readonly reply: unknown;
@@ -108,22 +93,7 @@ export interface InspectSdk extends ClosingSdk {
       >;
     };
   };
-  readonly burokrat: {
-    readonly record: ClosingSdk['burokrat']['record'] & {
-      readonly current: Call<
-        {
-          readonly repository: FiledIn;
-          readonly run: string;
-          readonly kind: 'inspection' | 'plan';
-        },
-        readonly { readonly ref: RecordRef }[]
-      >;
-    };
-  };
 }
-
-const latest = <Value>() =>
-  Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
 
 /** `inspect`'s state: puni's channels, the inspection, where its last reply led, when its current node was reached, and what it files. */
 const InspectState = Annotation.Root({
@@ -154,11 +124,6 @@ const performing: Readonly<
   conclude: { profileHint: 'propose', instructions: stepText(concludeStep) },
 };
 
-/** The paths of this host a run's documents may not name. */
-function hostRoots(repositories: RunRepositories, env: Env): readonly string[] {
-  return [env.workspace.root, repositories.state.root, repositories.records.root];
-}
-
 /** What `inspection` is filed as, frozen on the day of `at`. */
 function freeze({ document, work }: Inspection, at: string): RunFiling {
   const values = kept(work.record, 'record values');
@@ -177,12 +142,6 @@ function citedBy(reply: unknown): (typeof inspectionReplies.ask.infer)['facts'][
   return inspectionReplies.ask.allows(reply) ? reply.facts.flatMap(({ sources }) => sources) : [];
 }
 
-const refused = (code: string, reason: string): ReplyVerdict<Update> => ({
-  kind: 'refused',
-  code,
-  reason,
-});
-
 /**
  * Judges a reply of `node`: what must be read first, that it holds nothing a record may not, then
  * `navigator inspection advance`, which decides the rest and where it leads.
@@ -197,10 +156,10 @@ async function judge(
   reply: unknown,
   { repositories: pinned, inspection, reachedAt }: Shape,
   env: Env,
-  { made, refusals }: RoundStamp,
+  made: RoundStamp,
 ): Promise<ReplyVerdict<Update>> {
   const repositories = kept(pinned, 'repositories');
-  const { output: look, meta } = await puni.navigator.planning.look({
+  const looked = await puni.navigator.planning.look({
     input: {
       repositories,
       commit: kept(inspection, 'inspection').document.commit,
@@ -208,9 +167,8 @@ async function judge(
     },
     env,
   });
+  const { output: look, meta } = looked;
   const leakOf = (text: unknown) => leakIn({ text }, hostRoots(repositories, env));
-  const refuseLeak = ({ code, problem }: Leak) =>
-    refused(code, `the reply cannot be kept: ${problem}`);
   const leak = leakOf(reply);
   if (leak !== undefined) return refuseLeak(leak);
   if (look.missing.length > 0) {
@@ -233,18 +191,7 @@ async function judge(
         inspection,
         reply: text,
         at,
-        stamp: {
-          node,
-          startedAt: reachedAt ?? at,
-          endedAt: at,
-          actor: env.actor,
-          host: env.host.id,
-          puni: meta.puniVersion,
-          head: look.head,
-          tree: look.tree,
-          made,
-          refusals,
-        },
+        stamp: stampOf(node, reachedAt, looked, env, made),
       },
       env,
     });
@@ -288,45 +235,19 @@ function replyTask(
   });
 }
 
-/** The records of `paths` among the current inspections of the run's records repository. */
-function findSuperseded(
-  paths: readonly string[],
-  current: readonly { readonly ref: RecordRef }[],
-): readonly RecordRef[] {
-  if (new Set(paths).size !== paths.length) throw new Error('the input supersedes repeats a path');
-  return paths.map((path) => {
-    const found = current.find(({ ref }) => ref.path === path);
-    if (found === undefined) {
-      throw new Error(`the input supersedes names ${path}, which is no current inspection`);
-    }
-    return found.ref;
-  });
-}
-
 /** Pins what the run works for, loads the records it needs and makes the inspection. */
 async function pinContext(puni: InspectSdk, { puniInputs }: Shape, env: Env): Promise<Update> {
   const run = kept(env.run, 'run in its env');
-  const { output: pinned } = await puni.navigator.planning.pin({
-    input: {
-      workflow: 'inspect',
-      settings: puniInputs['settings'],
-      set: puniInputs['set'],
-    },
+  const { output: pinned } = await puni.navigator.planning.pin.inspect({
+    input: { settings: puniInputs['settings'], set: puniInputs['set'] },
     env,
   });
   const { commit, tree, repositories, settings } = pinned;
-  const currentOf = async (kind: 'inspection' | 'plan') => {
-    const { output } = await puni.burokrat.record.current({
-      input: { repository: filedIn(repositories), run: run.runId, kind },
-      env,
-    });
-    return output;
-  };
-  const named = (puniInputs['supersedes'] ?? '').split(',').map((path) => path.trim());
-  const paths = named.filter((path) => path !== '');
-  const supersedes = paths.length === 0 ? [] : findSuperseded(paths, await currentOf('inspection'));
+  const place = { repository: filedIn(repositories), run: run.runId };
+  const inspections = { ...place, kind: 'inspection' } as const;
+  const supersedes = await findSuperseded(puni, puniInputs['supersedes'], inspections, env);
   const reconciles = settings.values.reconcile
-    ? (await currentOf('plan')).map(({ ref }) => ref)
+    ? await currentRecords(puni, { ...place, kind: 'plan' }, env)
     : [];
   const start: InspectionStart = {
     revision,

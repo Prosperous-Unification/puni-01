@@ -1,0 +1,45 @@
+import {
+  judgeIntentDocument,
+  readRecordBody,
+  readRecordData,
+  recordDataSchemas,
+  type RecordRef,
+  referToRecord,
+} from '@puni-monorepo/shared-records';
+import { refuseCall } from '@puni-monorepo/shared-service';
+import { listConflicts, type RecordsReading } from './candidate-conflicts';
+import { promotingOutcomes } from './candidate-document';
+import type { RecordInput, RecordInputRequest } from './contract';
+
+/** The plans the intent `document` claims; an inspection claims none. */
+function claimedBy(document: unknown): readonly RecordRef[] {
+  const judged = judgeIntentDocument(document);
+  return 'problem' in judged ? [] : judged.document.replaces;
+}
+
+/**
+ * The record of `kind` at `path`, when another can be made from it: it is current, and what it holds
+ * allows that, by the rules that judge that other one when it is filed. Any other is refused by name.
+ */
+export function readInput(
+  reading: RecordsReading,
+  { kind, path }: Pick<RecordInputRequest, 'kind' | 'path'>,
+): RecordInput {
+  const record = reading.records.find(({ file }) => file.path === path);
+  if (record === undefined) {
+    return refuseCall(`the records remote has no record ${path}; name one of the kind ${kind}`);
+  }
+  if (record.file.kind !== kind) {
+    return refuseCall(`${path} is a record of the kind ${record.file.kind}, not ${kind}`);
+  }
+  const held = readRecordData(kind, readRecordBody(record.text) ?? '', recordDataSchemas);
+  if (held.kind !== 'document') {
+    const problems = held.kind === 'invalid' ? held.problems.join('; ') : 'holds no data';
+    return refuseCall(`${path} ${problems}`);
+  }
+  const ref = referToRecord(path, record.text);
+  const promotes = { ref, kind, outcome: promotingOutcomes[kind] };
+  const links = { inputs: [], claims: [], promotes };
+  const { conflicts } = listConflicts(reading, links, claimedBy(held.document));
+  return conflicts.length > 0 ? refuseCall(conflicts.join('; ')) : { ref, document: held.document };
+}

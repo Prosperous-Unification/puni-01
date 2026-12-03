@@ -147,11 +147,42 @@ export interface CurrentRecordsInput {
   readonly kind: RecordKind;
 }
 
+/** What `record input` takes: the record a run is made from, by its path and kind. */
+export interface RecordInputRequest {
+  readonly repository: RecordsRepository;
+  readonly run: string;
+  readonly kind: 'inspection' | 'intent';
+  readonly path: string;
+}
+
+/** A record a run can be made from, and the document it holds. */
+export interface RecordInput {
+  readonly ref: RecordRef;
+  readonly document: unknown;
+}
+
+/** What `record claims` takes: the plans a run claims, and the intents its record would supersede. */
+export interface ClaimsInput {
+  readonly repository: RecordsRepository;
+  readonly run: string;
+  readonly claims: readonly RecordRef[];
+  readonly predecessors: readonly RecordRef[];
+}
+
 /** What the services that file a run's record take and answer. Only workflows call them; none is a command. */
 export interface CandidateOperations {
   readonly 'burokrat record current': {
     readonly input: CurrentRecordsInput;
     readonly output: readonly ListedRecord[];
+  };
+  readonly 'burokrat record input': {
+    readonly input: RecordInputRequest;
+    readonly output: RecordInput;
+  };
+  readonly 'burokrat record claims': {
+    readonly input: ClaimsInput;
+    /** Why they cannot be claimed; empty when they can. */
+    readonly output: { readonly conflicts: readonly string[] };
   };
   readonly 'burokrat record file': {
     readonly input: CandidateRequest;

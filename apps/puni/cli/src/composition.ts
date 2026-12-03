@@ -43,6 +43,7 @@ import {
   findings,
   initRepo,
   inspect,
+  intent,
   plan,
   planStressTest,
 } from '@puni-monorepo/workflow-builtins';
@@ -184,6 +185,7 @@ export const puniGraph = DiBag.createBuilder()
       navigatorInspectionServices,
       navigatorInspectionRunServices,
       navigatorIntentServices,
+      navigatorIntentRunServices,
       navigatorPlanningServices,
       navigatorPlanServices,
       navigatorResearchServices,
@@ -204,6 +206,7 @@ export const puniGraph = DiBag.createBuilder()
       ...navigatorInspectionServices,
       ...navigatorInspectionRunServices,
       ...navigatorIntentServices,
+      ...navigatorIntentRunServices,
       ...navigatorPlanningServices,
       ...navigatorPlanServices,
       ...navigatorResearchServices,
@@ -292,6 +295,7 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
       catalogGraphWorkflow(graphEngine, findings, puni),
       catalogGraphWorkflow(graphEngine, assessment, puni),
       catalogGraphWorkflow(graphEngine, inspect, puni),
+      catalogGraphWorkflow(graphEngine, intent, puni),
       catalogGraphWorkflow(graphEngine, plan, puni),
       catalogGraphWorkflow(graphEngine, planStressTest, {
         ...puni,

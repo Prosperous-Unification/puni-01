@@ -4,8 +4,10 @@ import type {
 } from '@puni-monorepo/shared-checkout';
 import type {
   InspectSettings,
+  IntentSettings,
   PlanningSettings,
   ResolvedSettings,
+  WithAcceptance,
 } from '@puni-monorepo/shared-planning';
 import type { Service } from '@puni-monorepo/shared-service';
 
@@ -32,19 +34,18 @@ export interface RunRepositories {
 
 /** What a planning run asks to be pinned: its settings, as `SettingsRequest` takes them. */
 export interface PinInput {
-  readonly workflow: 'inspect';
   readonly settings?: string | undefined;
   readonly set?: string | undefined;
 }
 
 /** What a planning run is pinned to when it starts. */
-export interface Pinned {
+export interface Pinned<Settings extends WithAcceptance> {
   /** The full hash of the system-state commit it reads. */
   readonly commit: string;
   /** The digest of the working tree. */
   readonly tree: string;
   readonly repositories: RunRepositories;
-  readonly settings: ResolvedSettings<InspectSettings>;
+  readonly settings: ResolvedSettings<Settings>;
 }
 
 /** Something a fact cites. Only files and records can be looked up. */
@@ -75,7 +76,14 @@ export interface Look {
 
 /** What the services of planning runs take and answer. Only workflows call them; none is a command. */
 export interface PlanningRunOperations {
-  readonly 'navigator planning pin': { readonly input: PinInput; readonly output: Pinned };
+  readonly 'navigator planning pin inspect': {
+    readonly input: PinInput;
+    readonly output: Pinned<InspectSettings>;
+  };
+  readonly 'navigator planning pin intent': {
+    readonly input: PinInput;
+    readonly output: Pinned<IntentSettings>;
+  };
   readonly 'navigator planning look': { readonly input: LookInput; readonly output: Look };
 }
 

@@ -3,7 +3,7 @@ import { rejects } from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
-import { planningModule } from '@puni-monorepo/shared-planning';
+import { intentSettings, planningModule } from '@puni-monorepo/shared-planning';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
 import {
   closeAfterEach,
@@ -58,8 +58,9 @@ function open(root = state) {
   const env = testEnv(root);
   return {
     pin: async (set?: string) =>
-      (await services['navigator planning pin'].run({ input: { workflow: 'inspect', set }, env }))
-        .output,
+      (await services['navigator planning pin inspect'].run({ input: { set }, env })).output,
+    pinIntent: async (set?: string) =>
+      (await services['navigator planning pin intent'].run({ input: { set }, env })).output,
     look: services['navigator planning look'],
     env,
   };
@@ -88,6 +89,14 @@ test('a run is pinned to its commit, its tree and both repositories, and found t
   const input = { repositories, commit: pinned.commit, sources, branches: true };
   const { output } = await look.run({ input, env });
   expect(output).toEqual({ head: pinned.commit, tree: pinned.tree, missing: [] });
+});
+
+test('each workflow is pinned with its own settings', async () => {
+  const set = '{"traceAt":3}';
+  const { commit: pinned, settings } = await open().pinIntent(set);
+  expect(pinned).toBe((await open().pin()).commit);
+  expect(settings.values).toEqual({ ...intentSettings.defaults, traceAt: 3 });
+  await rejects(open().pin(set), CallRefused);
 });
 
 test('pinning names what was asked wrongly apart from what is defective', async () => {
