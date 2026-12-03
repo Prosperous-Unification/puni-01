@@ -1,4 +1,5 @@
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
+import { reviewedIntent } from '@puni-monorepo/shared-intent';
 import type { PlanDraftReply, PlanReply } from '@puni-monorepo/shared-plan';
 import {
   type IntentDocument,
@@ -26,7 +27,16 @@ const hash = 'a'.repeat(64);
 const run = (id: string) => ({ id, startedAt: at, endedAt: at });
 const by = { kind: 'person', id: 'owner' } as const;
 const acceptance = { kind: 'owner', digest: hash, by } as const;
-const intentDigest = digestOfDraft(intentDraft());
+const stamp = {
+  ...{ id: 'S1', node: 'review', startedAt: at, endedAt: at, actor: by, host: 'a-host' },
+  ...{
+    puni: '1.0.0',
+    head: 'abc1234',
+    tree: hash,
+    made: { kind: 'handedOut' } as const,
+    refusals: [],
+  },
+} as const;
 const pathOf = (name: string) => `nav/intents/2031-04-03-${name}.md`;
 
 /** The plan that holds data, with the items 010 and 020. Beside it, `planA` holds none. */
@@ -119,15 +129,19 @@ export const whole = (over: Partial<PlanDraftReply> = {}) =>
   });
 
 /** An accepted intent of the run `id`, over any changes. */
-const intent = (id: string, replaces: IntentDocument['replaces'] = []): IntentDocument => ({
-  ...{ schema: 'puni.intent/1', revision: 1, run: run(id) },
-  derivedFrom: { path: replaces.length === 0 ? ungrouped : inspected, digest: hash },
-  ...{ replaces, goal: 'Serve tea.', direction: 'Serve green.', settings: {} },
-  basis: [{ question: 'Q1', text: 'Which tea?', impact: 8, by: 'owner', answer: 'Serve green.' }],
-  reviews: [{ digest: intentDigest, verdict: 'accept', by, at }],
-  ...{ rounds: [], outcome: 'accepted', intent: intentDraft() },
-  acceptance: { ...acceptance, digest: intentDigest },
-});
+const intent = (id: string, replaces: IntentDocument['replaces'] = []): IntentDocument => {
+  const derivedFrom = { path: replaces.length === 0 ? ungrouped : inspected, digest: hash };
+  const digest = digestOfDraft(reviewedIntent({ derivedFrom, replaces }, intentDraft()));
+  return {
+    ...{ schema: 'puni.intent/1', revision: 1, run: run(id) },
+    derivedFrom,
+    ...{ replaces, goal: 'Serve tea.', direction: 'Serve green.', settings: {} },
+    basis: [{ question: 'Q1', text: 'Which tea?', impact: 8, by: 'owner', answer: 'Serve green.' }],
+    reviews: [{ digest, verdict: 'accept', by, at }],
+    ...{ rounds: [stamp], outcome: 'accepted', intent: intentDraft() },
+    acceptance: { ...acceptance, digest },
+  };
+};
 
 /** The pair of `intent`, with the records and settings above. */
 export function buildPlanTemplate(scratch: ScratchDirectoryOwner): string {

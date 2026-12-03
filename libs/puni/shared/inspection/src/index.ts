@@ -42,3 +42,4 @@ export {
   reassessReply,
   type RecordValues,
 } from './replies';
+export { replyOfSaid, type Said, saidIn, type SaidReply } from './said';

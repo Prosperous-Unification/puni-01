@@ -527,13 +527,14 @@ describe('puni workflow in process, over the real composition', () => {
         workflow: 'plan-stress-test',
         inputs: (parent) => [`subject=${named(parent)}`, ...save],
       });
-    const run = await subjectOf((parent) => join(parent, 'shop-records/nav/tea.md'));
-    expect(run.started.tasks).toMatchObject([{ task: 'find', input: { subject: 'nav/tea.md' } }]);
+    const subject = 'records: tea.md';
+    const run = await subjectOf((parent) => join(parent, 'shop-records/tea.md'));
+    expect(run.started.tasks).toMatchObject([{ task: 'find', input: { subject } }]);
     await run.submit('find', { run: 1, candidates: [] });
     const done = await run.submit('find', { run: 2, candidates: [] });
     const outside = await subjectOf((parent) => join(parent, 'tea.md'));
 
-    expect(run.filedText(done)).toContain('## Subject\n\n> nav/tea.md\n');
+    expect(run.filedText(done)).toContain(`## Subject\n\n> ${subject}\n`);
     expect(outside.started.status).toBe('failed');
     expect(JSON.stringify(outside.started)).toContain('in neither the code repository nor');
   });

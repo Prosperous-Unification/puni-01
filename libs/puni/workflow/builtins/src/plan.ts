@@ -72,7 +72,7 @@ type Shape = typeof PlanState.State;
 type Update = Partial<Shape>;
 
 /** Raised when a route, a judge or `navigator plan advance` changes what a run in flight would do. */
-const revision = 2;
+const revision = 3;
 
 /** How a plan is drafted, tested, reviewed and filed. */
 function draftingOf(puni: PlanSdk): Drafting<Plan, PlanTarget> {

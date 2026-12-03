@@ -400,6 +400,50 @@ describe('the answers file', () => {
     expect(lines()).toHaveLength(3);
   });
 
+  test('a crash then loses nothing of a reply that was made without the file', async () => {
+    const { host } = await interviewed();
+    const given = { ...answering(), finish: finishing(1).finish };
+    await host.submitAndDie('interview', given, 'checkpoint');
+    const nothing = { answers: [], defer: [] };
+    expect(ticketOf(await host.submit('interview', nothing)).task).toBe('reassess');
+    expect(ticketOf(await host.submit('reassess', reassess('one'))).task).toBe('conclude');
+  });
+
+  test('a finish that was taken is not sent again with what is said of a later ticket', async () => {
+    const { host, said } = await interviewed();
+    await said('one', '--choice', 'Q1.a');
+    await host.run([
+      ...['navigator', 'inspection', 'answer', '--state', host.stateFile(), '--ticket', '1'],
+      ...['--id', 'end', '--finish', 'proceed', '--reason', 'Enough.'],
+    ]);
+    expect(ticketOf(await host.submit('interview', finishing(1))).task).toBe('reassess');
+    const changes = { changes: [{ answer: 'one', changesPlan: true, why: 'So.' }] };
+    const again = ticketOf(await host.submit('reassess', { ...reassess('one'), ...changes }));
+    expect(again).toMatchObject({ task: 'interview', input: { ticket: 2 } });
+    const kept = await said('two', '--ticket', '2', '--choice', 'Q1.b');
+    const { reply } = JSON.parse(kept.stdout) as { reply: object };
+    expect(reply).not.toHaveProperty('finish');
+    expect(ticketOf(await host.submit('interview', reply)).task).toBe('reassess');
+  });
+
+  test('a profile added while the owner is asked keeps none of their replies out', async () => {
+    const { host, said } = await interviewed();
+    const other = `See ${host.worktree}/README.md.`;
+    const { stdout } = await said('one', '--other', other);
+    const { reply } = JSON.parse(stdout) as { reply: unknown };
+    await host.next(...profiled);
+    const refused = JSON.stringify(await host.submit('interview', reply));
+    expect(refused).toContain('submit the reply that prints');
+    const again = await said('one', '--other', other);
+    expect(again.stdout).not.toContain(host.worktree);
+    const printed = JSON.parse(again.stdout) as { added: boolean; reply: unknown };
+    expect(printed.added).toBe(false);
+    const next = ticketOf(await host.submit('interview', printed.reply));
+    expect(next).toMatchObject({ task: 'interview', input: { ticket: 2 } });
+    const done = await host.submit('interview', finishing(2, 'abandon'));
+    expect(JSON.stringify(done)).not.toContain(host.worktree);
+  });
+
   test('what was kept before the run had a directory of its own never keeps it from ending', async () => {
     const host = open(performed);
     await host.start(inputs());
@@ -413,6 +457,7 @@ describe('the answers file', () => {
     const text = host.held(publishedOf(done).path);
     expect(text).toContain('- F1: withheld (file README.md)');
     expect(text).not.toContain(host.worktree);
+    expect('outputs' in done && JSON.stringify(done.outputs)).not.toContain(host.worktree);
   });
 
   test('an answer under any id, as one the run could have used, leaves the file to be closed', async () => {

@@ -54,7 +54,7 @@ describe('what describe says of inspect', () => {
       ['interview', 'person', 'handOut', undefined],
       ['reassess', 'agent', undefined, 'propose'],
     ]);
-    expect(described.revision).toBe(2);
+    expect(described.revision).toBe(3);
   });
 });
 

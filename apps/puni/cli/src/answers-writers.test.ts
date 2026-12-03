@@ -14,7 +14,7 @@ const rounds = 30;
 const earlier = Array.from({ length: 800 }, (_, n) =>
   JSON.stringify(
     n === 0
-      ? { kind: 'pinned', roots: ['/w/pinned'] }
+      ? { kind: 'pinned', roots: ['/w/pinned'], ticket: 2 }
       : { id: `earlier${String(n)}`, ticket: 2, kind: 'defer', question: 'Q', version: 1 },
   ),
 );

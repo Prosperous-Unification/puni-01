@@ -12,6 +12,7 @@ import type {
   RecordRef,
   RecordsCatalog,
   RecordsCheck,
+  RemoteRecords,
 } from '@puni-monorepo/shared-records';
 import type { Service, Services } from '@puni-monorepo/shared-service';
 
@@ -222,7 +223,7 @@ export interface CandidateGit {
    * A fresh private worktree of `run` at `commit`, in place of any it had: its absolute path. A
    * record whose file there does not hold the bytes of the commit fails.
    */
-  open(repository: RecordsRepository, run: string, commit: string): string;
+  open(repository: Pick<RecordsRepository, 'root'>, run: string, commit: string): string;
   /**
    * Commits `paths` in the private worktree `worktree`, running the repository's hooks. A commit that
    * does not hold the bytes those files had, before the hooks and after, or that changes another
@@ -236,13 +237,14 @@ export interface CandidateGit {
   /** Pushes exactly `commit` in place of exactly `base`; a branch at another commit is left there. */
   push(repository: RecordsRepository, base: string, commit: string): 'pushed' | 'moved';
   /** Removes the private worktree of `run`, if it has one. */
-  close(repository: RecordsRepository, run: string): void;
+  close(repository: Pick<RecordsRepository, 'root'>, run: string): void;
   /** Fast-forwards the shared checkout to `commit`; one with changes fails. */
   forward(repository: RecordsRepository, commit: string): void;
 }
 
-/** What the record module exports: the services of its leaves and of candidates, by path. */
+/** What the record module exports: the services of its leaves and of candidates, by path, and the records of a remote. */
 export interface RecordExports {
   readonly burokratRecordServices: Services<RecordLeaves>;
   readonly burokratCandidateServices: CandidateServices;
+  readonly remoteRecords: RemoteRecords;
 }

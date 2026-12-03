@@ -1,9 +1,5 @@
 import { posix } from 'node:path';
-import {
-  type CheckoutFilesResource,
-  parseFrontMatter,
-  type RepositoryRegistryResource,
-} from '@puni-monorepo/shared-checkout';
+import { parseFrontMatter, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { judgePlanAcceptance } from '@puni-monorepo/shared-plan';
 import type { Clock } from '@puni-monorepo/shared-ports';
 import {
@@ -14,6 +10,7 @@ import {
   readRecordData,
   recordDataSchemas,
   type RecordsCatalog,
+  type RemoteRecords,
 } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
 import type { FiledPlans } from './contract';
@@ -22,8 +19,8 @@ import { judgeFiled } from './draft-checks';
 /** What reading filed plans needs from its host. */
 export interface FiledPlansRequirements {
   readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
   readonly recordsCatalog: RecordsCatalog;
+  readonly remoteRecords: RemoteRecords;
   readonly clock: Clock;
 }
 
@@ -71,29 +68,30 @@ function supersederOf(
   return undefined;
 }
 
-/** The {@link FiledPlans} of the records repository of the pair found from a directory. */
+/** The {@link FiledPlans} of the records remote of the pair found from a directory. */
 export function createFiledPlans({
   checkoutRegistry,
-  checkoutFiles,
   recordsCatalog,
+  remoteRecords,
   clock,
 }: FiledPlansRequirements): FiledPlans {
   return {
     read(root, path) {
       const found = checkoutRegistry.locate(root);
       const repository = checkoutRegistry.resolve(found, 'system-records');
-      const files = checkoutFiles.open(repository.root, repository.type);
-      const records = recordsCatalog.list(files);
-      const record = records.find((file) => file.path === path);
-      if (record?.kind !== 'plan') {
-        return refuseCall(`${path} is not a plan in the records repository`);
-      }
-      const texts = records.map((file) => ({ path: file.path, text: files.readText(file.path) }));
-      const newer = supersederOf(path, texts);
-      if (newer !== undefined) {
-        return refuseCall(`${path} is superseded by ${newer}; export a plan that is current`);
-      }
-      return { plan: readAccepted(path, files.readText(path)), readAt: clock.now() };
+      return remoteRecords.read(repository.root, (files) => {
+        const records = recordsCatalog.list(files);
+        const record = records.find((file) => file.path === path);
+        if (record?.kind !== 'plan') {
+          return refuseCall(`${path} is not a plan on the records remote`);
+        }
+        const texts = records.map((file) => ({ path: file.path, text: files.readText(file.path) }));
+        const newer = supersederOf(path, texts);
+        if (newer !== undefined) {
+          return refuseCall(`${path} is superseded by ${newer}; export a plan that is current`);
+        }
+        return { plan: readAccepted(path, files.readText(path)), readAt: clock.now() };
+      });
     },
   };
 }

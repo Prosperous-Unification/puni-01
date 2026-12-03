@@ -304,6 +304,7 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
       catalogGraphWorkflow(graphEngine, planStressTest, {
         ...puni,
         checkoutRegistry: container.resolve('checkoutRegistry'),
+        fileSystem: container.resolve('fileSystem'),
       }),
     ];
     catalog = {

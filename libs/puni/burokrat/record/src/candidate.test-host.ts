@@ -2,6 +2,7 @@ import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
+import { reviewedIntent } from '@puni-monorepo/shared-intent';
 import { inspectSettings } from '@puni-monorepo/shared-planning';
 import type { Finding } from '@puni-monorepo/shared-failures';
 import {
@@ -85,7 +86,7 @@ export function inspection(
     reconciles: [],
     facts: [],
     questions: [],
-    tickets: [],
+    tickets: [{ number: 1, at, seed: 0, shown: [] }],
     answers: [],
     notices: [],
     reassessments: [],
@@ -100,7 +101,7 @@ export function inspection(
       unaudited: { hits: 0, of: 0 },
     },
     direction: 'This way.',
-    decision: { by: 'owner', verdict: 'proceed', reason: 'It is clear.' },
+    decision: { by: 'owner', verdict: 'proceed', reason: 'It is clear.', ticket: 1 },
     outcome: 'concluded',
     ...changes,
   };
@@ -121,7 +122,21 @@ const intentDraft = {
   risks: [],
   assumptions: [],
 };
-const intentDigest = digestOfDraft(intentDraft);
+
+/** The stamp of a review handed out to the owner. */
+export const reviewStamp = {
+  id: 'S1',
+  node: 'review',
+  startedAt: at,
+  endedAt: at,
+  actor: by,
+  host: 'a-host',
+  puni: '1.0.0',
+  head: 'abc1234',
+  tree: hash,
+  made: { kind: 'handedOut' },
+  refusals: [],
+} as const;
 
 /** An accepted intent of the run `id`, derived from the fixture inspection, that replaces `replaces`. */
 export function intent(
@@ -129,6 +144,7 @@ export function intent(
   derivedFrom: RecordRef,
   replaces: readonly RecordRef[],
 ): Extract<IntentDocument, { outcome: 'accepted' }> {
+  const digest = digestOfDraft(reviewedIntent({ derivedFrom, replaces }, intentDraft));
   return {
     schema: 'puni.intent/1',
     revision: 1,
@@ -138,11 +154,11 @@ export function intent(
     goal: 'Do it.',
     direction: 'This way.',
     settings: {},
-    rounds: [],
-    reviews: [{ digest: intentDigest, verdict: 'accept', by, at }],
+    rounds: [reviewStamp],
+    reviews: [{ digest, verdict: 'accept', by, at }],
     basis: [],
     outcome: 'accepted',
-    acceptance: { ...acceptance, digest: intentDigest },
+    acceptance: { ...acceptance, digest },
     intent: intentDraft,
   };
 }

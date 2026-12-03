@@ -4,7 +4,13 @@ import {
   takeReview,
   waive,
 } from '@puni-monorepo/shared-drafting';
-import { type Intent, intentReplies, readIntent, unsettled } from '@puni-monorepo/shared-intent';
+import {
+  type Intent,
+  intentReplies,
+  readIntent,
+  reviewedIntent,
+  unsettled,
+} from '@puni-monorepo/shared-intent';
 import type { IntentSettings, ResolvedSettings } from '@puni-monorepo/shared-planning';
 import {
   type IntentDocument,
@@ -48,7 +54,7 @@ type Step = Intent | { readonly problems: readonly IntentProblem[] };
 
 /** `document` without how it ends, with the reply of `turn` kept. */
 function reopen(document: IntentDocument, turn: ReplyTurn): Open {
-  const { schema, revision, run, derivedFrom, replaces, goal, direction } = document;
+  const { schema, revision, run, derivedFrom, replaces, group, goal, direction } = document;
   const { basis, settings, rounds, reviews } = document;
   return {
     schema,
@@ -56,6 +62,7 @@ function reopen(document: IntentDocument, turn: ReplyTurn): Open {
     run: { ...run, endedAt: turn.at },
     derivedFrom,
     replaces,
+    ...(group === undefined ? {} : { group }),
     goal,
     direction,
     basis,
@@ -93,7 +100,7 @@ function takeDraft(open: Open, given: unknown, settings: ResolvedSettings<Intent
 function takeVerdict(open: Open, draft: IntentDraft, given: unknown, turn: ReplyTurn): Step {
   const reply = intentReplies.review(given);
   if (reply instanceof type.errors) return refuse(reply);
-  const taken = takeReview(reply, draft, turn);
+  const taken = takeReview(reply, reviewedIntent(open, draft), turn);
   if ('problems' in taken) return taken;
   const { review, ending } = taken;
   const reviewed = { ...open, reviews: [...open.reviews, review] };
@@ -131,6 +138,6 @@ export function advance({
   if ('problems' in step) return { kind: 'refused', problems: step.problems };
   const next = judgeIntentDocument(step.document);
   if ('problem' in next) return fault(`the next document is invalid: ${next.problem}`);
-  const reached = { document: step.document, work: { ...work, ...step.work } };
+  const reached = { document: step.document, work: step.work };
   return { kind: 'advanced', intent: reached, next: nextOf(reached, settings.values) };
 }

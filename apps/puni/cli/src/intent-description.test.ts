@@ -45,7 +45,7 @@ describe('what describe says of intent', () => {
       ['draft', 'agent', undefined, 'propose'],
       ['review', 'person', 'handOut', undefined],
     ]);
-    expect(described.revision).toBe(2);
+    expect(described.revision).toBe(3);
   });
 });
 

@@ -50,6 +50,7 @@ const exportedKeys = [
   'recordFiling',
   'recordsCatalog',
   'recordsCheck',
+  'remoteRecords',
   'reviewTemplates',
   'roundSlots',
   'runSandboxes',

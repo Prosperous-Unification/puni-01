@@ -1,5 +1,5 @@
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
-import type { Intent, IntentTarget } from '@puni-monorepo/shared-intent';
+import { type Intent, type IntentTarget, reviewedIntent } from '@puni-monorepo/shared-intent';
 import type { IntentSettings } from '@puni-monorepo/shared-planning';
 
 /** Where a reply leads: the node, and the input its task shows. */
@@ -11,7 +11,7 @@ export interface IntentNext {
 /** What each node is shown. A draft to revise is shown with the notes it was sent back with. */
 function inputOf({ document, work }: Intent, { traceAt }: IntentSettings): IntentNext['input'] {
   const { intent: draft, reviews, goal, direction, basis, derivedFrom } = document;
-  const replaces = { group: work.group ?? null, plans: document.replaces };
+  const replaces = { group: document.group ?? null, plans: document.replaces };
   const notes = reviews.at(-1)?.notes;
   switch (work.next) {
     case 'draft':
@@ -28,8 +28,9 @@ function inputOf({ document, work }: Intent, { traceAt }: IntentSettings): Inten
     case 'review':
       return {
         draft,
+        inspection: derivedFrom,
         replaces,
-        digest: draft === undefined ? undefined : digestOfDraft(draft),
+        digest: draft === undefined ? undefined : digestOfDraft(reviewedIntent(document, draft)),
         reviews,
       };
     case 'file':

@@ -86,6 +86,27 @@ describe('a deferral', () => {
     expect(run.questions.get('Q1')?.status).toBe('deferred');
   });
 
+  const of = (id: string) => ({ id, ticket: 1, question: 'Q1', version: 2 });
+
+  test('stands when an answer after it does not apply, and not when one does', () => {
+    for (const [choice, status] of [
+      ['Q1.z', 'deferred'],
+      ['Q1.a', 'answered'],
+    ] as const) {
+      const run = interviewed(two);
+      run.send({ answers: [{ ...of('a'), choice }], defer: [of('d')], order: ['d', 'a'] });
+      expect(run.questions.get('Q1')?.status).toBe(status);
+    }
+  });
+
+  test('withdraws an answer before it, named in the order or not', () => {
+    for (const order of [{ order: ['a', 'd'] }, {}]) {
+      const run = interviewed(two);
+      run.send({ answers: [{ ...of('a'), choice: 'Q1.a' }], defer: [of('d')], ...order });
+      expect(run.questions.get('Q1')?.status).toBe('deferred');
+    }
+  });
+
   test('sent again does not withdraw an answer given since', () => {
     const run = interviewed(two);
     const reply = { answers: [], defer: [{ id: 'd', ticket: 1, question: 'Q1', version: 2 }] };

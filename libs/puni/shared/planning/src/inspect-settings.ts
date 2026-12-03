@@ -58,10 +58,16 @@ export const outcomeSettings = arktype({
   reconcile: 'boolean',
   threshold: share,
   stop: { blocker: { impact, p: share } },
+  interview: { mode: "'all' | 'top' | 'none'" },
 });
 
 /** The settings {@link outcomeSettings} reads. */
 export type OutcomeSettings = typeof outcomeSettings.infer;
+
+/** Whether nobody is asked anything, not even to finish: an agent then decides. */
+export function nobodyIsAsked({ interview, acceptance }: OutcomeSettings): boolean {
+  return interview.mode === 'none' && acceptance === 'waived';
+}
 
 /** What an inspection can be told: how it asks, when it stops and whom it interviews. */
 export type InspectSettings = typeof schema.infer;

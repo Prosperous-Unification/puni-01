@@ -16,6 +16,7 @@ import { DiBag } from 'di-bag';
 import type { PlanAddRequest } from './contract';
 import { planCommands } from './group';
 import { navigatorPlanModule } from './module';
+import { asInTheCheckout } from './plan.test-host';
 
 const track = closeAfterEach();
 
@@ -43,7 +44,7 @@ function open(
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, navigatorPlanModule])
-      .withServices(host.services)
+      .withServices({ ...host.services, remoteRecords: asInTheCheckout })
       .buildContainer(),
   );
   const services = () => container.resolve('navigatorPlanServices');

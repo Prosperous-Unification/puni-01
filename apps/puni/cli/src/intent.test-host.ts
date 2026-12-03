@@ -81,8 +81,9 @@ function recordOf(path: string, changes: Partial<InspectionDocument>, extra = ''
       },
     ],
     reassessments: [{ covers: ['one'], revisions: [], dropped: [], changes: [], stamp }],
+    tickets: [{ number: 1, at, seed: 0, shown: [] }],
     direction: 'Serve green.',
-    decision: { by: 'owner', verdict: 'proceed', reason: 'Enough said.' },
+    decision: { by: 'owner', verdict: 'proceed', reason: 'Enough said.', ticket: 1 },
     outcome: 'concluded',
     ...changes,
   };

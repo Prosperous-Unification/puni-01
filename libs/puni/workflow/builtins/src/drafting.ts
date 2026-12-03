@@ -4,7 +4,6 @@ import {
   type IntentDocument,
   maskPlanNumbers,
   type PlanDocument,
-  planNumbersOf,
   type RecordRef,
   withoutPlanNumbers,
 } from '@puni-monorepo/shared-records';
@@ -141,14 +140,16 @@ function freeze<Kept extends Drafted, Node extends string>(
   };
 }
 
-/** `filing` without the numbers of its work items, which are no addresses. */
+/** `filing` without the numbers of its work items where it lists them, which are no addresses. */
 function checkable(filing: RunFiling): object {
   const { document, body } = filing;
-  const numbers = document.schema === 'puni.plan/1' ? planNumbersOf(document) : new Set<string>();
   return {
     ...filing,
     document: withoutPlanNumbers(document),
-    body: maskPlanNumbers(body, numbers),
+    body:
+      document.schema === 'puni.plan/1'
+        ? maskPlanNumbers(body.split('\n'), document).join('\n')
+        : body,
   };
 }
 
@@ -190,11 +191,11 @@ async function judge<Kept extends Drafted, Node extends string>(
     return refused([...codes].join(' '), reasons.join('; '));
   }
   const { drafted, next } = advanced;
-  const update = { drafted, next, reachedAt: at };
-  if (next.node !== 'file') return { kind: 'accepted', update };
+  const reached = { drafted, next, reachedAt: at };
+  if (next.node !== 'file') return { kind: 'accepted', update: reached };
   const isAccepted = drafted.document.outcome === 'accepted';
-  const settled = isAccepted ? drafted : withholdPaths(drafted, roots);
-  const filing = freeze(drafting, settled, state, at);
+  const update = isAccepted ? reached : withholdPaths(reached, roots);
+  const filing = freeze(drafting, update.drafted, state, at);
   return judgeFiling(update, filing, checkable(filing), roots);
 }
 

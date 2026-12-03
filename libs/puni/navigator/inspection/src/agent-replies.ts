@@ -4,7 +4,7 @@ import {
   needsScore,
   unassessedAnswers,
 } from '@puni-monorepo/shared-inspection';
-import type { InspectSettings } from '@puni-monorepo/shared-planning';
+import { type InspectSettings, nobodyIsAsked } from '@puni-monorepo/shared-planning';
 import { judgeScores, mismatch } from '@puni-monorepo/shared-points';
 import { type InspectionDocument, judgeRecordValues } from '@puni-monorepo/shared-records';
 import { addQuestions, questionProblems } from './new-questions';
@@ -13,7 +13,6 @@ import {
   isFinished,
   keepRound,
   leaveRounds,
-  nobodyIsAsked,
   roundsReopen,
   routeScored,
   scoresAreDue,

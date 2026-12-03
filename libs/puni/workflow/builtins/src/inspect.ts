@@ -116,7 +116,7 @@ type Shape = typeof InspectState.State;
 type Update = Partial<Shape>;
 
 /** Raised when a route, a judge or `navigator inspection advance` changes what a run in flight would do. */
-const revision = 2;
+const revision = 3;
 
 /** How each node is performed and what it is told. Only a person performs `interview`. */
 const performing: Readonly<
@@ -155,8 +155,8 @@ interface Taken {
 }
 
 /**
- * The verdict of what `advanced` at `at`. Where the run ends, what it would file must be something a
- * record may hold.
+ * The verdict of what `advanced` at `at`. Where the run ends, what it keeps and would file must be
+ * something a record may hold.
  */
 function takenAs(
   advanced: Advanced,
@@ -165,9 +165,10 @@ function takenAs(
 ): Exclude<ReplyVerdict<Taken>, { kind: 'again' }> {
   if (advanced.kind === 'refused') return refused('inspection', advanced.problems.join('; '));
   const { inspection, next } = advanced;
-  const update = { inspection, next, reachedAt: at };
-  if (next.node !== 'file') return { kind: 'accepted', update };
-  const filing = freeze(withholdPaths(inspection, roots), at);
+  if (next.node !== 'file')
+    return { kind: 'accepted', update: { inspection, next, reachedAt: at } };
+  const update = withholdPaths({ inspection, next, reachedAt: at }, roots);
+  const filing = freeze(update.inspection, at);
   return judgeFiling(update, filing, filing, roots);
 }
 
@@ -200,8 +201,14 @@ async function judge(
   const { output: look, meta } = looked;
   const { document } = kept(inspection, 'inspection');
   const roots = hostRoots(repositories, env);
+  const shown = document.tickets.at(-1)?.number;
+  // A run may have got a directory of its own since it last asked.
+  if (node === 'interview') await pinAnswers(puni.navigator.inspection, shown, roots, env);
   const leak = leakIn({ reply }, roots);
-  if (leak !== undefined) return refuseLeak(leak);
+  if (leak !== undefined) {
+    const problem = `${leak.problem}; where the reply is of the answers file, give any answer again and submit the reply that prints`;
+    return refuseLeak(node === 'interview' ? { ...leak, problem } : leak);
+  }
   if (look.missing.length > 0) {
     return refused(
       'source',
@@ -212,10 +219,9 @@ async function judge(
   if (unnamed.length > 0) {
     return refused(
       'source',
-      `these records are not for this inspection to cite: ${unnamed.join(', ')}; cite those the goal names by path, and the plans it is given`,
+      `these records are not for this inspection to cite: ${unnamed.join(', ')}; cite those the goal names by path, those this inspection replaces, and the plans it is given`,
     );
   }
-  const shown = document.tickets.at(-1)?.number;
   const given =
     node === 'interview' && inspectionReplies.interview.allows(reply)
       ? await resumeClosing(puni.navigator.inspection, reply, shown, roots, env)
@@ -239,7 +245,8 @@ async function judge(
     taken = takenAs((await advance(whole)).output, at, roots);
   }
   if (taken.kind === 'accepted' && taken.update.next.node === 'interview') {
-    await pinAnswers(puni.navigator.inspection, roots, env);
+    const { tickets } = taken.update.inspection.document;
+    await pinAnswers(puni.navigator.inspection, tickets.at(-1)?.number, roots, env);
   }
   return taken;
 }

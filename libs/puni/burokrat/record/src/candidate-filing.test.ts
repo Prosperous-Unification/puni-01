@@ -259,9 +259,11 @@ describe('a conflict', () => {
     expect(candidate.outcome).toBe('conflict');
   });
 
-  test('a plan an inspection grouped that was superseded meanwhile is one', async () => {
-    const groups = [{ id: 'G1', sources: [host.refTo(planA)] }];
-    const request = host.requestOf(inspection('run-two', { groups }));
+  test.each([
+    ['grouped', () => ({ groups: [{ id: 'G1', sources: [host.refTo(planA)] }] })],
+    ['was to reconcile', () => ({ reconciles: [host.refTo(planA)] })],
+  ])('a plan an inspection %s that was superseded meanwhile is one', async (_, changes) => {
+    const request = host.requestOf(inspection('run-two', changes()));
     expect((await host.file(request)).outcome).toBe('filed');
     await host.publish(await host.file(planRequest('run-one')));
     const candidate = await host.file(request);

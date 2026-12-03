@@ -36,6 +36,8 @@ step prints the run's answer as JSON, with its `runId`.
 - **`failed`.** A task of the run failed; `reason` says why. Fix what it names when you can, then
   run `puni workflow next --state STATE` to try it again. Otherwise report the reason and the
   state path.
+- **Refused, since its workflow changed.** Finish the run with the puni that started it, or ask the
+  user; leave its files as they are.
 - **`blocked`.** A task waits on someone outside the run; `reason` says on what, and
   `impediment` names it when puni could not perform the task: a missing login, profile, adapter,
   agent command, secret or permission, a usage limit, or a round unfinished on another host.

@@ -49,7 +49,7 @@ describe('what describe says of plan', () => {
       ['score', 'agent', undefined, 'score'],
       ['verify', 'agent', undefined, 'score'],
     ]);
-    expect(described.revision).toBe(2);
+    expect(described.revision).toBe(3);
   });
 });
 

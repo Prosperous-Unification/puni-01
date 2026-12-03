@@ -26,7 +26,7 @@ export interface CandidateGitRequirements {
 /** The {@link CandidateGit} over `git`. */
 export function createCandidateGit({ git }: CandidateGitRequirements): CandidateGit {
   /** Removes the private worktree of `run`, if it has one, and answers the path it has or would have. */
-  const close = ({ root }: RecordsRepository, run: string): string => {
+  const close = ({ root }: Pick<RecordsRepository, 'root'>, run: string): string => {
     const { worktrees } = orThrow(git.listWorktrees(root), `list the worktrees of ${root}`);
     const path = posix.join(worktrees[0]?.path ?? root, privateWorktrees, run);
     if (worktrees.some((worktree) => worktree.path === path)) {

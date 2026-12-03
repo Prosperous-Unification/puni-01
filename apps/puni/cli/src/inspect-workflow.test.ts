@@ -103,7 +103,7 @@ describe('inspect, handed out', () => {
     expect(text).toContain('# Which tea\n');
     expect(text).toContain('- Q1 (answered): Which tea, 1? answered: Q1.a, Serve a.');
     const held = host.recorded(published.path);
-    expect(held).toMatchObject({ outcome: 'concluded', direction: 'Serve a.', revision: 2 });
+    expect(held).toMatchObject({ outcome: 'concluded', direction: 'Serve a.', revision: 3 });
     expect(held['answers']).toHaveLength(1);
     expect(held['notices']).toEqual([]);
     const stamps = held['stamps'] as Record<string, unknown>[];

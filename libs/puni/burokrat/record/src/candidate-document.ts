@@ -54,7 +54,7 @@ export function linksOf(document: PlanningDocument): DocumentLinks {
   switch (document.schema) {
     case 'puni.inspection/1':
       return {
-        inputs: document.groups.flatMap(({ sources }) => sources),
+        inputs: [...document.reconciles, ...document.groups.flatMap(({ sources }) => sources)],
         claims: [],
         supersedes: document.supersedes,
       };
@@ -123,14 +123,13 @@ export function renderConflict(
 
 /**
  * The paths of the records `document` pins and was made from; none when it never came into force. It
- * names those it carried on from or was to reconcile too, which are no {@link DocumentLinks}.
+ * names the record it carried on from too, which is no {@link DocumentLinks}.
  */
 export function listInputs(document: PlanningDocument): readonly string[] {
   if (isDeadOutcome(document.outcome)) return [];
   const { inputs, promotes, claims } = linksOf(document);
   const refs = [...inputs, ...claims, ...(promotes === undefined ? [] : [promotes.ref])];
   if (document.schema === 'puni.inspection/1') {
-    refs.push(...document.reconciles);
     if (document.carriedFrom !== undefined) refs.push(document.carriedFrom);
   }
   return [...new Set(refs.map(({ path }) => path))];

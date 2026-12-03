@@ -13,7 +13,7 @@ import { DiBag } from 'di-bag';
 import type { ExportRequest } from './contract';
 import { planCommands } from './group';
 import { navigatorPlanModule } from './module';
-import { at, draft, leaf, Run } from './plan.test-host';
+import { asInTheCheckout, at, draft, leaf, Run } from './plan.test-host';
 import type { WbsPlan } from './wbs-plan';
 import {
   accepted,
@@ -44,7 +44,7 @@ function open(text: string) {
   return track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, navigatorPlanModule])
-      .withServices(host.services)
+      .withServices({ ...host.services, remoteRecords: asInTheCheckout })
       .buildContainer(),
   ).resolve('navigatorPlanServices');
 }

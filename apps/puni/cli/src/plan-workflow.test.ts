@@ -139,7 +139,7 @@ describe('plan, handed out', () => {
     expect(text).toContain('- Resolution: noted (rule: ');
     const stored = host.recorded(path);
     expect(stored).toMatchObject({
-      ...{ outcome: 'accepted', revision: 2, acceptance: { kind: 'owner' } },
+      ...{ outcome: 'accepted', revision: 3, acceptance: { kind: 'owner' } },
       derivedFrom: { path: intended },
       replaces: [{ path: planA }, { path: planHeld }],
       unchecked: [{ path: planA }],

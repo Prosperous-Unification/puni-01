@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
-import { intentTargets } from '@puni-monorepo/shared-intent';
+import { intentTargets, judgeIntentAcceptance, reviewedIntent } from '@puni-monorepo/shared-intent';
 import { closeAfterEach, runTestLeaf } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { intentCommands } from './group';
@@ -26,9 +26,11 @@ const replaces = { group: 'G1', plans: new Run().document.replaces };
 describe('the draft', () => {
   test('goes to the owner with its digest, and the stamp is kept', () => {
     const run = drafted();
+    const digest = digestOfDraft(reviewedIntent(run.document, draft()));
+    const inspection = run.document.derivedFrom;
     expect(run.next).toEqual({
       node: 'review',
-      input: { draft: draft(), replaces, digest: digestOfDraft(draft()), reviews: [] },
+      input: { draft: draft(), inspection, replaces, digest, reviews: [] },
     });
     expect(run.document).toMatchObject({
       outcome: 'abandoned',
@@ -64,6 +66,44 @@ describe('the review', () => {
     });
     expect(run.document).not.toHaveProperty('reason');
     expect(run.next?.input).toEqual({ outcome: 'accepted', record: draft().record });
+    expect(judgeIntentAcceptance(run.document)).toBeUndefined();
+  });
+
+  const other = { path: 'nav/other.md', digest: hash };
+  const changes: [string, object][] = [
+    ['inspection', { derivedFrom: other }],
+    ['group', { group: 'G2' }],
+    ['plans to replace', { replaces: [other] }],
+  ];
+
+  test.each(changes)('of another %s is refused', (_, change) => {
+    const run = drafted();
+    const reply = { digest: run.digest, verdict: 'accept' };
+    const intent = { ...run.intent, document: { ...run.document, ...change } };
+    expect(run.take(reply, { intent })).toMatchObject({
+      kind: 'refused',
+      problems: [{ code: 'another-digest' }],
+    });
+  });
+
+  test.each(changes)('of a filed intent does not stand for another %s', (_, change) => {
+    const run = drafted();
+    run.send({ digest: run.digest, verdict: 'accept' });
+    expect(judgeIntentAcceptance({ ...run.document, ...change })).toContain('its owner accepted');
+  });
+
+  test.each<[string, object]>([
+    ['no stamp', { rounds: [] }],
+    ['a stamp of a reply an agent made', { made: { kind: 'performed', tries: [] } }],
+    ['a stamp of another node', { node: 'draft' }],
+    ['a stamp of somebody else', { actor: { kind: 'person', id: 'else' } }],
+  ])('of a filed intent does not stand on %s', (_, change) => {
+    const run = drafted();
+    run.send({ digest: run.digest, verdict: 'accept' });
+    const rounds = run.document.rounds.map((stamp) => ({ ...stamp, ...change }));
+    expect(judgeIntentAcceptance({ ...run.document, rounds, ...change })).toBe(
+      'its last stamp is of no review handed out to its owner',
+    );
   });
 
   test('revise sends the draft back with the notes, as often as it takes', () => {

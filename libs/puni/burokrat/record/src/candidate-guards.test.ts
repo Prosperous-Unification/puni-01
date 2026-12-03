@@ -289,9 +289,15 @@ describe('an intent that only says it was accepted', () => {
 
 test('an inspection filed under other settings than there are now is still built on', async () => {
   const path = 'nav/inspections/2031-04-04-other.md';
-  const { acceptance, reconcile, threshold, stop } = inspectSettings.defaults;
+  const { acceptance, reconcile, threshold, stop, interview } = inspectSettings.defaults;
   const { impact, p } = stop.blocker;
-  const own = { acceptance, reconcile, threshold, stop: { blocker: { impact, p, x: 1 } } };
+  const own = {
+    acceptance,
+    reconcile,
+    threshold,
+    stop: { blocker: { impact, p, x: 1 } },
+    interview: { mode: interview.mode },
+  };
   const settings = {
     ...{ source: 'default', commit: null, digest: 'c'.repeat(64), overrides: {}, later: 1 },
     values: { ...own, later: 1 },
@@ -307,7 +313,10 @@ test('an inspection that only says it concluded promotes nothing', async () => {
   const path = 'nav/inspections/2031-04-04-unsure.md';
   const decision = { by: 'agent', verdict: 'proceed', reason: 'Fine.' } as const;
   for (const [changes, why] of [
-    [{ decision }, 'no question was asked, and nobody was there to say so'],
+    [
+      { decision },
+      'no question was asked, and nobody was there to say so; an agent decided, and its settings ask the owner',
+    ],
     [{ settings: {} }, 'its settings are not those of an inspection'],
   ] as const) {
     host.pushOther({ [path]: recordText(path, inspection('unsure', changes)) });

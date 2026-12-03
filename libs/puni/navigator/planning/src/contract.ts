@@ -1,7 +1,4 @@
-import type {
-  CheckoutFilesResource,
-  RepositoryRegistryResource,
-} from '@puni-monorepo/shared-checkout';
+import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
   InspectSettings,
   IntentSettings,
@@ -71,7 +68,7 @@ export interface Look {
   /** The full hash of the commit checked out. */
   readonly head: string;
   readonly tree: string;
-  /** The paths that were cited and at which the commit has no file, or the records checkout no record. */
+  /** The paths that were cited and at which the commit, or the records remote, has no file. */
   readonly missing: readonly string[];
 }
 
@@ -112,16 +109,15 @@ export interface CheckoutState {
   destination(root: string, remote: string): string;
   /** The URLs `remote` is configured with, as they are written, before git rewrites any. */
   configuredUrls(root: string, remote: string): readonly string[];
-  /** Whether the default branch `remote` has now, fetched, holds `commit`. */
-  isOnDefaultBranch(root: string, remote: string, commit: string): boolean;
-  /** The default branch `remote` has now. */
-  defaultBranch(root: string, remote: string): string;
+  /** The blob of the regular file at `path` of `commit`, or none where it has no such file. */
+  blobAt(root: string, commit: string, path: string): string | undefined;
+  /** The default branch `remote` has now, and its tip, fetched. */
+  defaultTip(root: string, remote: string): { readonly branch: string; readonly commit: string };
 }
 
 /** What the module needs from its host, beside what {@link CheckoutState} is made of. */
 export interface PlanningRunRequirements {
   readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
   readonly planningSettings: PlanningSettings;
 }
 

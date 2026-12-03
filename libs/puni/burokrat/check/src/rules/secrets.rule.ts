@@ -9,7 +9,6 @@ import {
 import {
   judgePlanDocument,
   maskPlanNumbers,
-  planNumbersOf,
   readRecordBody,
   readRecordData,
   recordDataSchemas,
@@ -165,8 +164,8 @@ export const forbidStateAddresses = forbidAddresses(
 export const recordsOperationsDirectory = 'dash/';
 
 /**
- * The `lines` of the file at `path`, those of a plan without its own work items' numbers, which look
- * like addresses when they have four parts. A plan that holds an address anywhere else keeps them all.
+ * The `lines` of the file at `path`, those of a plan without its own work items' numbers where it
+ * lists them, which look like addresses when they have four parts. A plan that holds an address anywhere else keeps them all.
  */
 function withoutWorkItems(path: string, lines: readonly string[]): readonly string[] {
   if (!path.startsWith('nav/plans/') || !lines.some((line) => holdsAddress(line))) return lines;
@@ -176,8 +175,7 @@ function withoutWorkItems(path: string, lines: readonly string[]): readonly stri
   if (judged === undefined || 'problem' in judged) return lines;
   const { document } = judged;
   if (holdsAddress(JSON.stringify(withoutPlanNumbers(document)))) return lines;
-  const numbers = planNumbersOf(document);
-  return lines.map((line) => maskPlanNumbers(line, numbers));
+  return maskPlanNumbers(lines, document);
 }
 
 /**

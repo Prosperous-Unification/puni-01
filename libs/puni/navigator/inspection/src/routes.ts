@@ -6,14 +6,9 @@ import {
   needsScore,
   totalImpact,
 } from '@puni-monorepo/shared-inspection';
-import type { InspectSettings } from '@puni-monorepo/shared-planning';
+import { type InspectSettings, nobodyIsAsked } from '@puni-monorepo/shared-planning';
 import type { InspectionDocument } from '@puni-monorepo/shared-records';
 import { ordinalOf, ownerIsWaitedFor } from './step';
-
-/** Whether nobody is asked anything, not even to finish. */
-export function nobodyIsAsked({ interview, acceptance }: InspectSettings): boolean {
-  return interview.mode === 'none' && acceptance === 'waived';
-}
 
 /** Whether a question waits for a score. */
 export function scoresAreDue({ questions }: InspectionDocument): boolean {

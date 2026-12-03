@@ -1,4 +1,5 @@
-import type { PlanDocument } from './plan-document';
+import type { PlanDocument, PlanDraft } from './plan-document';
+import { oneLine, planLines } from './plan-lines';
 
 /** The fields of a plan, its draft and its state whose texts are work items' numbers. */
 const numberFields: ReadonlySet<string> = new Set([
@@ -8,23 +9,28 @@ const numberFields: ReadonlySet<string> = new Set([
 
 const numberPattern = /^\d+(?:\.\d+)*$/u;
 
+/** `value` without each text in its {@link numberFields} that `isNumber` takes. */
+function blankNumbers<Value>(value: Value, isNumber: (text: string) => boolean): Value;
+function blankNumbers(value: unknown, isNumber: (text: string) => boolean): unknown {
+  const blank = (held: unknown, field: string): unknown => {
+    if (typeof held === 'string') return numberFields.has(field) && isNumber(held) ? '' : held;
+    if (Array.isArray(held)) return held.map((entry) => blank(entry, field));
+    if (typeof held !== 'object' || held === null) return held;
+    return Object.fromEntries(Object.entries(held).map(([key, entry]) => [key, blank(entry, key)]));
+  };
+  return blank(value, '');
+}
+
 /**
  * `value`, of a plan or its draft, without the numbers in its {@link numberFields}: one with four
  * parts looks like an address. Every other text stays as it is.
  */
-export function withoutPlanNumbers(value: unknown, field = ''): unknown {
-  if (typeof value === 'string') {
-    return numberFields.has(field) && numberPattern.test(value) ? '' : value;
-  }
-  if (Array.isArray(value)) return value.map((entry) => withoutPlanNumbers(entry, field));
-  if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([key, held]) => [key, withoutPlanNumbers(held, key)]),
-  );
+export function withoutPlanNumbers(value: unknown): unknown {
+  return blankNumbers(value, (text) => numberPattern.test(text));
 }
 
 /** The numbers `document` gives its work items, each under a parent it has, and those of the items it disposes of. */
-export function planNumbersOf({ plan }: PlanDocument): ReadonlySet<string> {
+function planNumbersOf({ plan }: PlanDocument): ReadonlySet<string> {
   const given = new Set((plan?.workItems ?? []).map(({ number }) => number));
   const isPlaced = (number: string): boolean => {
     const at = number.lastIndexOf('.');
@@ -34,9 +40,33 @@ export function planNumbersOf({ plan }: PlanDocument): ReadonlySet<string> {
   return new Set([...[...given].filter(isPlaced), ...disposed]);
 }
 
-/** `text` without those of `numbers` that stand in it as whole words. */
-export function maskPlanNumbers(text: string, numbers: ReadonlySet<string>): string {
-  return text.replaceAll(/(?<![\w.])\d+(?:\.\d+)+(?!\w|\.\d)/gu, (found) =>
-    numbers.has(found) ? '' : found,
-  );
+/** Every line of the body of a plan with `draft` that can name work items. */
+function listedLines(draft: PlanDraft): readonly string[] {
+  return Object.values(planLines(draft))
+    .flat()
+    .map((text) => `- ${oneLine(text)}`);
+}
+
+/**
+ * `lines`, of a record or its body, without the numbers of the items of `document`: where the body
+ * lists them, and where the data holds one as a whole text. Anywhere else the same digits stay.
+ */
+export function maskPlanNumbers(
+  lines: readonly string[],
+  document: PlanDocument,
+): readonly string[] {
+  const { plan } = document;
+  if (plan === undefined) return lines;
+  const numbers = planNumbersOf(document);
+  const bare = listedLines(blankNumbers(plan, (text) => numbers.has(text)));
+  const masked = new Map(listedLines(plan).map((line, index) => [line, bare[index] ?? line]));
+  let isData = false;
+  return lines.map((line) => {
+    if (line.startsWith('```')) isData = line === '```json puni-data';
+    return isData
+      ? line.replaceAll(/"(\d+(?:\.\d+)+)"/gu, (found, number: string) =>
+          numbers.has(number) ? '""' : found,
+        )
+      : (masked.get(line) ?? line);
+  });
 }

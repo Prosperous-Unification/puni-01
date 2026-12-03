@@ -1,4 +1,4 @@
-import type { InspectionReply } from '@puni-monorepo/shared-inspection';
+import { type InspectionReply, replyOfSaid, saidIn } from '@puni-monorepo/shared-inspection';
 import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
 import { kept } from './closing';
 
@@ -13,18 +13,22 @@ interface AnswersFile {
   readonly roots: readonly string[];
 }
 
-/** What the file holds that may be kept, and the last ticket it was closed for. */
+/** What the file holds that may be kept, and the last ticket it was closed for, with the finish of that. */
 interface AnswersHeld {
   readonly reply: InterviewReply;
   readonly finished: number;
+  readonly finish?: InterviewReply['finish'];
 }
 
 /** The part of the `puni.*` SDK that keeps a run's answers file. */
 export interface AnswersSdk {
-  readonly pin: Call<AnswersFile, { readonly added: boolean }>;
+  readonly pin: Call<
+    AnswersFile & { readonly ticket?: number | undefined },
+    { readonly added: boolean }
+  >;
   readonly answers: Call<AnswersFile, AnswersHeld>;
   readonly close: Call<
-    AnswersFile & { readonly ticket: number; readonly finish?: InterviewReply['finish'] },
+    AnswersFile & { readonly ticket: number; readonly reply: InterviewReply },
     AnswersHeld
   >;
 }
@@ -35,35 +39,38 @@ function fileOf(roots: readonly string[], env: Env): AnswersFile {
 }
 
 /**
- * `given` with everything the answers file holds. Of a question the file says something of, only that
- * counts; and of two finishes of a ticket, the file's, which is the later.
+ * `given` with everything the closed answers file holds. What it alone holds was said before that; of
+ * two finishes, the one that closed the file counts.
  */
-function mergeAnswers(given: InterviewReply, filed: InterviewReply): InterviewReply {
-  const ids = new Set(filed.answers.map(({ id }) => id));
-  const said = new Set([...filed.answers, ...filed.defer].map(({ question }) => question));
-  const finish = filed.finish?.ticket === given.finish?.ticket ? filed.finish : given.finish;
-  const { withheld } = filed;
+function mergeAnswers(given: InterviewReply, file: AnswersHeld): InterviewReply {
+  const filed = saidIn(file.reply);
+  const ids = new Set(filed.map(({ id }) => id));
+  const { finish = given.finish } = file;
+  const { withheld } = file.reply;
   return {
-    answers: [...given.answers.filter(({ id }) => !ids.has(id)), ...filed.answers],
-    defer: [...given.defer.filter(({ question }) => !said.has(question)), ...filed.defer],
+    ...replyOfSaid([...saidIn(given).filter(({ id }) => !ids.has(id)), ...filed]),
     ...(finish === undefined ? {} : { finish }),
     ...(withheld === undefined ? {} : { withheld }),
   };
 }
 
-/** Says in the answers file which paths no entry may name, for whoever adds one from another checkout. */
+/**
+ * Says in the answers file which paths no entry may name, for whoever adds one from another checkout,
+ * and the newest `ticket` the run shows.
+ */
 export async function pinAnswers(
   sdk: AnswersSdk,
+  ticket: number | undefined,
   roots: readonly string[],
   env: Env,
 ): Promise<void> {
-  await sdk.pin({ input: fileOf(roots, env), env });
+  await sdk.pin({ input: { ...fileOf(roots, env), ticket }, env });
 }
 
 /**
- * Closes the answers file after a finish of `ticket` that `given` holds, and answers `given` with
- * everything the file then holds that may be kept. The mark that closes it holds the finish, so the
- * file alone says what was taken.
+ * Closes the answers file after a finish of `ticket` that `given` holds, and answers everything the
+ * file then holds that may be kept. What of `given` it did not hold is in the mark that closes it, so
+ * the file alone says what was taken.
  */
 export async function closeAnswers(
   sdk: AnswersSdk,
@@ -72,10 +79,9 @@ export async function closeAnswers(
   roots: readonly string[],
   env: Env,
 ): Promise<InterviewReply> {
-  const { finish } = given;
-  const input = { ...fileOf(roots, env), ticket, ...(finish === undefined ? {} : { finish }) };
+  const input = { ...fileOf(roots, env), ticket, reply: given };
   const { output: closed } = await sdk.close({ input, env });
-  return mergeAnswers(given, closed.reply);
+  return mergeAnswers({ answers: [], defer: [] }, closed);
 }
 
 /**
@@ -90,9 +96,5 @@ export async function resumeClosing(
   env: Env,
 ): Promise<InterviewReply> {
   const { output: file } = await sdk.answers({ input: fileOf(roots, env), env });
-  if (file.finished !== ticket) return given;
-  return mergeAnswers(
-    { ...given, ...(file.reply.finish === undefined ? {} : { finish: file.reply.finish }) },
-    file.reply,
-  );
+  return file.finished === ticket ? mergeAnswers(given, file) : given;
 }
