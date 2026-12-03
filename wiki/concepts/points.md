@@ -1,0 +1,36 @@
+---
+puni-doc-type: wiki-page
+title: Points
+read-when: building a workflow that finds, ranks or resolves points, such as findings or a stress test
+---
+
+# Points
+
+A [`Point`](../../libs/puni/shared/points/src/point.ts#Point) is one thing that needs a resolution: a
+bug, an improvement, a decision or a question. Points come in a list about one subject: code, a
+document or a goal. Findings, assessments and the stress test of a plan are all lists of points.
+
+Deciding is not doing. A resolution says what was decided. A verification says whether the change is
+there.
+
+## The steps
+
+Each step is a node a workflow adds to its own graph, so it can leave out the ones it does not need.
+
+- **find, merge, score, settle**:
+  [`findingTasks`](../../libs/puni/workflow/builtins/src/point-tasks.ts#findingTasks). Fresh agents find points
+  without seeing each other's, and another agent scores them. The rules in
+  [`settlePoints`](../../libs/puni/shared/points/src/resolving.ts#settlePoints) settle the small and safe ones.
+- **resolve**: [`resolveTask`](../../libs/puni/workflow/builtins/src/point-tasks.ts#resolveTask). The owner decides
+  the rest. A workflow with a review of its own, as `plan` has, asks there instead.
+- **verify**: [`verifyTask`](../../libs/puni/workflow/builtins/src/point-tasks.ts#verifyTask). After the workflow
+  has made the decided changes, a fresh agent looks for each.
+
+## A workflow of points
+
+1. Spread [`pointChannels`](../../libs/puni/workflow/builtins/src/point-tasks.ts#pointChannels) into the workflow's state.
+2. Give [`findingTasks`](../../libs/puni/workflow/builtins/src/point-tasks.ts#findingTasks) the subject, the criteria, the most runs and where to go when nothing is found.
+3. Draw the edge out of `settle`: to `resolve`, to the step that makes changes, or to the end.
+4. File the points where the workflow's record belongs.
+
+A failed rule of the gate is not a point. It has one answer: fix it.

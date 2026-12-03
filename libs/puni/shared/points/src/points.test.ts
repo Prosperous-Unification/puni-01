@@ -10,6 +10,7 @@ import {
   formatPoints,
   isUndone,
   type Judged,
+  homePathIn,
   judgeCandidates,
   mergeCandidates,
   mergeReply,
@@ -262,6 +263,17 @@ describe('resolving points', () => {
     expect(text).toContain('- Verified: no; not there');
     expect(formatPoints([])).toBe('No points.');
   });
+});
+
+test.each([
+  ['/home/ada/shop/a.ts:1', true],
+  ['see /Users/ada/shop', true],
+  ['C:\\Users\\ada', true],
+  ['/root/shop', true],
+  ['apps/home/page.ts:3', false],
+  ['GET /api/users/1', false],
+])('a home path in %p: %p', (text, holds) => {
+  expect(homePathIn({ evidence: [text] }) !== undefined).toBe(holds);
 });
 
 test('every reply is one closed object with no union of shapes', () => {

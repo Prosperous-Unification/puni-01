@@ -17,7 +17,9 @@ reviewer receives.
 
 Start the workflow with these inputs: `template` as `id@version` (or `id` for its latest),
 `subject` and `instruction` from the user, `journal` (a path in a private temporary directory
-outside the checkout), and `title`, `topics` and `summary` for the findings record.
+outside the checkout), and `title`, `topics` and `summary` for the findings record. Add `resolve=mixed` or
+`resolve=owner` when the user wants each finding resolved; a `resolve` ticket's reply is the user's
+own.
 
 When the run is `done`, report the template and version, the reviewed snapshot, the saved record,
 the records check result and the findings in the order the record lists them.

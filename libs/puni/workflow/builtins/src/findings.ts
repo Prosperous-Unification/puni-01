@@ -1,24 +1,41 @@
-import { CallRefused, type ServiceCall } from '@puni-monorepo/shared-service';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import { type } from 'arktype';
+import type { Point } from '@puni-monorepo/shared-points';
+import type { ServiceCall } from '@puni-monorepo/shared-service';
 import {
-  agentTask,
   blockTask,
   type GraphWorkflow,
   puniChannels,
   runTask,
 } from '@puni-monorepo/shared-workflow';
-import reviewStep from './findings-review.md' with { type: 'text' };
-import { stepText } from './step-text';
-
-const instructions = stepText(reviewStep);
+import {
+  findingTasks,
+  pointChannels,
+  type PointCriterion,
+  readResolve,
+  resolveInput,
+  resolveTask,
+  settleSettingsOf,
+  waitsForOwner,
+} from './point-tasks';
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
 type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
 
-/** A review task as the review answers it: its step, and what the step needs. */
+/** What a started review answers: what is reviewed and how, its criteria and its run limit. */
 interface ReviewTask {
-  readonly kind: string;
+  readonly criteria?: readonly PointCriterion[];
+  readonly maxRuns?: number;
+}
+
+/** A finding as a review record holds it. */
+interface Finding {
+  readonly id: string;
+  readonly title: string;
+  readonly criteria: readonly string[];
+  readonly evidence: readonly string[];
+  readonly improvement: string;
+  readonly impact: number;
+  readonly rationale: string;
 }
 
 /**
@@ -33,13 +50,16 @@ export interface FindingsSdk {
         | { readonly requested: unknown; readonly state: string },
         ReviewTask
       >;
-      readonly submit: Call<{ readonly state: string; readonly response: unknown }, ReviewTask>;
       readonly file: Call<
         {
           readonly state: string;
           readonly title: string;
           readonly topics: string;
           readonly summary: string;
+          readonly completed: {
+            readonly runs: readonly number[];
+            readonly findings: readonly Finding[];
+          };
         },
         { readonly path: string; readonly findings: readonly unknown[] }
       >;
@@ -53,33 +73,66 @@ export interface FindingsSdk {
 
 /** The inputs every review workflow takes, beside those that make its request. */
 const recordInputs = {
-  journal: { description: 'Where the review keeps its journal, outside the checkout.' },
+  journal: { description: 'Where the review keeps what it reviews, outside the checkout.' },
   title: { description: 'The title of the findings record.' },
   topics: { description: 'The comma-separated topics of the findings record.' },
   summary: { description: 'The one-line summary of the findings record.' },
+  resolve: resolveInput,
 };
 
 /** A channel holding the last value written to it, `undefined` until then. */
 const latest = <Value>() =>
   Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
 
-/** A review workflow's state: puni's channels, the review's first task, whether it completed, the filed record and the check's summary. */
+/** A review workflow's state: puni's channels, the points, what is reviewed, the filed record and the check's summary. */
 const ReviewState = Annotation.Root({
   ...puniChannels,
-  firstReviewTask: latest<ReviewTask>(),
-  reviewComplete: latest<true>(),
+  ...pointChannels,
+  review: latest<ReviewTask>(),
   filed: latest<{ readonly path: string; readonly findings: readonly unknown[] }>(),
   checkSummary: latest<string>(),
 });
 type Shape = typeof ReviewState.State;
-type Update = typeof ReviewState.Update;
+type Update = Partial<Shape>;
+
+/** What a finding's record says should be done: the resolution, else the recommended option, then the options. */
+function improvementOf(point: Point): string {
+  const { options, recommended, resolution } = point;
+  const textOf = (id: string | undefined) => options.find((option) => option.id === id)?.text;
+  const advice = textOf(recommended);
+  const decided =
+    resolution === undefined
+      ? undefined
+      : `${resolution.outcome}${
+          resolution.option === undefined ? '' : ` ${resolution.option}`
+        }${resolution.text === undefined ? '' : ` (${resolution.text})`} by ${resolution.by}: ${resolution.reason}`;
+  return [
+    advice === undefined ? 'No option is recommended.' : `Recommended: ${advice}`,
+    ...options.map(({ id, text, consequences }) => `Option ${id}: ${text} ${consequences}`),
+    ...(decided === undefined ? [] : [`Resolution: ${decided}`]),
+  ].join(' ');
+}
+
+/** The scored `points` as a record's findings, by descending impact. */
+function findingsOf(points: readonly Point[]): readonly Finding[] {
+  return points
+    .map((point) => ({
+      id: point.id,
+      title: point.title,
+      criteria: point.criteria,
+      evidence: point.evidence,
+      improvement: improvementOf(point),
+      impact: point.impact ?? 0,
+      rationale: point.rationale ?? '',
+    }))
+    .toSorted((left, right) => right.impact - left.impact);
+}
 
 /**
- * A workflow running a findings review as `puni burokrat review` runs one, with the review's
- * steps handed to an agent one at a time. It starts the review from the request `requestOf`
- * makes of the run's inputs, its journal at `journal`; then the `review` agent task is handed
- * each discovery, compare and score task in turn, its replies submitted to the review, a refused
- * one naming why; then it files the scored findings in the records repository and checks that
+ * A workflow running a findings review. It starts the review from the request `requestOf` makes of
+ * the run's inputs, which pins what is reviewed at `journal`; then points are found, scored and, when
+ * the input `resolve` asks, resolved, as `findingTasks` and `resolveTask` say; then it files them in
+ * the records repository, refused when the reviewed working tree changed, and checks that
  * repository, a check with findings blocking the run until they are fixed.
  */
 function reviewWorkflow(options: {
@@ -94,53 +147,43 @@ function reviewWorkflow(options: {
     name: options.name,
     description: options.description,
     inputs: { ...options.inputs, ...recordInputs },
-    build: (puni) =>
-      new StateGraph(ReviewState)
+    build: (puni) => {
+      const tasks = findingTasks<Shape>({
+        subject: ({ review }) => review,
+        criteria: ({ review }) => review?.criteria ?? [],
+        maxRuns: ({ review }) => review?.maxRuns ?? 1,
+        alwaysEvidence: true,
+        none: 'file',
+        settings: ({ puniInputs }) => settleSettingsOf(puniInputs),
+      });
+      return new StateGraph(ReviewState)
         .addNode(
           ...runTask<Shape, Update>('start', {
             run: async ({ puniInputs }, env) => {
+              readResolve(puniInputs);
               const { output } = await puni.burokrat.review.start({
                 input: { ...options.requestOf(puniInputs), state: puniInputs['journal'] ?? '' },
                 env,
               });
-              return { firstReviewTask: output };
+              return { review: output };
             },
           }),
         )
-        .addNode(
-          ...agentTask<Shape, Update>('review', {
-            instructions,
-            input: (state) => state.firstReviewTask,
-            reply: {
-              schema: type({ kind: "'discover' | 'compare' | 'score'" }),
-              judge: async (reply, { puniInputs }, env) => {
-                try {
-                  const { output: next } = await puni.burokrat.review.submit({
-                    input: { state: puniInputs['journal'] ?? '', response: reply },
-                    env,
-                  });
-                  return next.kind === 'complete'
-                    ? { kind: 'accepted', update: { reviewComplete: true } }
-                    : { kind: 'again', nextInput: next };
-                } catch (cause) {
-                  if (cause instanceof CallRefused)
-                    return { kind: 'refused', reason: cause.message };
-                  throw cause;
-                }
-              },
-            },
-            then: 'file',
-          }),
-        )
+        .addNode(...tasks.find)
+        .addNode(...tasks.merge)
+        .addNode(...tasks.score)
+        .addNode(...tasks.settle)
+        .addNode(...resolveTask<Shape>('file'))
         .addNode(
           ...runTask<Shape, Update>('file', {
-            run: async ({ puniInputs }, env) => {
+            run: async ({ puniInputs, points, added }, env) => {
               const { output } = await puni.burokrat.review.file({
                 input: {
                   state: puniInputs['journal'] ?? '',
                   title: puniInputs['title'] ?? '',
                   topics: puniInputs['topics'] ?? '',
                   summary: puniInputs['summary'] ?? '',
+                  completed: { runs: added, findings: findingsOf(points) },
                 },
                 env,
               });
@@ -165,9 +208,14 @@ function reviewWorkflow(options: {
           }),
         )
         .addEdge(START, 'start')
-        .addEdge('start', 'review')
+        .addEdge('start', 'find')
+        .addConditionalEdges('settle', (state) => (waitsForOwner(state) ? 'resolve' : 'file'), [
+          'resolve',
+          'file',
+        ])
         .addEdge('file', 'check')
-        .addEdge('check', END),
+        .addEdge('check', END);
+    },
   };
 }
 
@@ -175,7 +223,7 @@ function reviewWorkflow(options: {
 export const findings = reviewWorkflow({
   name: 'findings',
   description:
-    'Review the repository against criteria with fresh agents, and file the scored findings.',
+    'Review the repository against criteria with fresh agents, and file the ranked findings.',
   inputs: { request: { description: 'The review request JSON file, as review start reads it.' } },
   requestOf: (inputs) => ({ request: inputs['request'] ?? '' }),
 });

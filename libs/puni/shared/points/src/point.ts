@@ -71,6 +71,13 @@ export type Judged<Value> =
   | { readonly value: Value; readonly problem?: undefined }
   | { readonly problem: string; readonly value?: undefined };
 
+/** The first path inside a person's home directory that `value` holds, or `undefined`. */
+export function homePathIn(value: object): string | undefined {
+  return /(?<![\w.-])(?:(?:\/home|\/Users|[A-Za-z]:[\\/]+Users)[\\/]+[^\\/\s"'`]+|\/root\/[^\s"'`]+)/u.exec(
+    JSON.stringify(value),
+  )?.[0];
+}
+
 /** Whether `point` waits for its owner. */
 export function needsOwner(point: Point): boolean {
   return point.resolution === undefined;
