@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { formatScalar } from '@puni-monorepo/shared-checkout';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { makeStateRepository } from './repository.test-host';
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
@@ -59,7 +60,7 @@ describe.each([
     expect(await runPuni(add, state)).toEqual({ code: 0, stdout: `${path}\n`, stderr: '' });
     const head = Bun.spawnSync(['git', 'rev-parse', '--short', 'HEAD'], { cwd: state });
     expect(readFileSync(join(records, path), 'utf8')).toBe(
-      `---\npuni-doc-type: record\nkind: ${kind}\ntitle: First note\ndate: ${today}\ncommit: ${head.stdout.toString().trim()}\ntopics: ops, k3s\nsummary: Start small.\n---\n\n${body}`,
+      `---\npuni-doc-type: record\nkind: ${kind}\ntitle: First note\ndate: ${today}\ncommit: ${formatScalar(head.stdout.toString().trim())}\ntopics: ops, k3s\nsummary: Start small.\n---\n\n${body}`,
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
