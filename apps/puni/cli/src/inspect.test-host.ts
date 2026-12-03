@@ -1,7 +1,7 @@
 import { equal } from 'node:assert/strict';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createRunStores } from '@puni-monorepo/shared-adapters';
+import { createRunSandboxes, createRunStores } from '@puni-monorepo/shared-adapters';
 import { formatRegistry } from '@puni-monorepo/shared-checkout';
 import type { Finding } from '@puni-monorepo/shared-failures';
 import {
@@ -59,6 +59,8 @@ export function buildInspectTemplate(scratch: ScratchDirectoryOwner, rules = 6):
   for (const root of [state, records]) plain(parent, 'init', '-q', '-b', 'trunk', root);
   writeRepositoryFile(state, 'puni.json', registry);
   writeRepositoryFile(state, 'README.md', 'Read me.\n');
+  writeRepositoryFile(records, 'AGENTS.md', '---\npuni-doc-type: agents\n---\n\n# records\n');
+  symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
   const waived = { acceptance: 'waived', interview: { mode: 'none' }, minRounds: 1, threshold: 0 };
   writeRepositoryFile(
     state,
@@ -150,13 +152,14 @@ export function publishedOf(answered: Answered): {
 
 /**
  * A copy of `template` and the commands run in it as `puni` is, over the real services but the
- * records check, which finds what `findings` holds. Every command gets a container of its own, as
+ * records check, which finds what `findings` holds, and the sandboxes, unless `real` names them. Every command gets a container of its own, as
  * every process does.
  */
 export function openInspect(
   scratch: ScratchDirectoryOwner,
   template: string,
   answers: AgentAnswers = {},
+  real: { readonly check?: true; readonly sandboxes?: true } = {},
 ) {
   const parent = scratch.createDirectory('puni-inspect-');
   cpSync(template, parent, { recursive: true, verbatimSymlinks: true });
@@ -170,12 +173,23 @@ export function openInspect(
   const findings: Finding[] = [];
   const agent = fakeAgent(answers);
   let beforeCheck: ((root: string) => void) | undefined;
-  const dying = { now: false };
+  const dying: { at: 'record' | 'checkpoint' | undefined } = { at: undefined };
   const stores = createRunStores();
   const runStores: RunStores = {
     async open(location) {
       const store = await stores.open(location);
-      const { records: kept } = store;
+      const { records: kept, checkpointer } = store;
+      // A step that closed the answers file dies as it keeps anything of that.
+      const answersFile = `${location.kind === 'sqlite' ? location.path : ''}.answers.jsonl`;
+      const hasClosed = () =>
+        existsSync(answersFile) && readFileSync(answersFile, 'utf8').includes('"taken"');
+      const put = checkpointer.put.bind(checkpointer);
+      const putWrites = checkpointer.putWrites.bind(checkpointer);
+      const isDying = () => dying.at === 'checkpoint' && hasClosed();
+      checkpointer.put = (...args) =>
+        isDying() ? Promise.reject(new Error('killed')) : put(...args);
+      checkpointer.putWrites = (...args) =>
+        isDying() ? Promise.reject(new Error('killed')) : putWrites(...args);
       return {
         ...store,
         close: () => store.close(),
@@ -184,7 +198,7 @@ export function openInspect(
             const held: unknown = Reflect.get(target, key);
             if (typeof held !== 'function') return held;
             return (...args: unknown[]): unknown => {
-              if (key === 'replace' && dying.now) throw new Error('killed');
+              if (key === 'replace' && dying.at === 'record') throw new Error('killed');
               return Reflect.apply(held, target, args);
             };
           },
@@ -211,13 +225,21 @@ export function openInspect(
   const run = async (args: readonly string[], cwd = state) => {
     const base = createPuniContainer();
     const container = base.createIndependentContainer(
-      ['recordsCheck', 'runStores', 'hostConfiguration', 'agentAdapters', 'runSandboxes'],
+      [
+        'recordsCheck',
+        'runStores',
+        'hostConfiguration',
+        'agentAdapters',
+        'runSandboxes',
+        'roundSlots',
+        'performanceLog',
+      ],
       {
         recordsCheck: DiBag.providerWithLifetime({
           provider: () => ({
-            judge: (_cwd: string, root: string): readonly Finding[] => {
+            judge: (cwd: string, root: string): readonly Finding[] => {
               beforeCheck?.(root);
-              return findings;
+              return real.check === true ? base.resolve('recordsCheck').judge(cwd, root) : findings;
             },
           }),
           lifetime,
@@ -228,7 +250,15 @@ export function openInspect(
           lifetime,
         }),
         agentAdapters: DiBag.providerWithLifetime({ provider: () => host.agentAdapters, lifetime }),
-        runSandboxes: DiBag.providerWithLifetime({ provider: () => host.runSandboxes, lifetime }),
+        runSandboxes: DiBag.providerWithLifetime({
+          provider: () => (real.sandboxes === true ? createRunSandboxes() : host.runSandboxes),
+          lifetime,
+        }),
+        roundSlots: DiBag.providerWithLifetime({ provider: () => host.roundSlots, lifetime }),
+        performanceLog: DiBag.providerWithLifetime({
+          provider: () => host.performanceLog,
+          lifetime,
+        }),
       },
     );
     let stdout = '';
@@ -284,17 +314,17 @@ export function openInspect(
       const given = ['--state', file, '--task', task, '--result', replyFile];
       return answer(['workflow', 'submit', ...given], cwd);
     },
-    /** Submits `reply` in a process that dies once the engine kept its checkpoint. */
-    async submitAndDie(task: string, reply: unknown) {
+    /** Submits `reply` in a process that dies once the engine kept its checkpoint, or as it would keep one. */
+    async submitAndDie(task: string, reply: unknown, when: 'record' | 'checkpoint' = 'record') {
       const replyFile = join(parent, 'reply.json');
       writeFileSync(replyFile, JSON.stringify(reply));
-      dying.now = true;
+      dying.at = when;
       const given = ['--state', file, '--task', task, '--result', replyFile];
       const died = await run(['workflow', 'submit', ...given]).then(
         () => undefined,
         (caught: unknown) => caught,
       );
-      dying.now = false;
+      dying.at = undefined;
       equal(died instanceof Error && died.message, 'killed');
     },
     /** Commits `changes` in another clone of the records repository and pushes them. */

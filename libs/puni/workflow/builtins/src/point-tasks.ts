@@ -1,24 +1,30 @@
 import { Annotation } from '@langchain/langgraph';
 import {
+  afterDiscovery,
   decidePoints,
   defaultSettleSettings,
-  discoveryIsOver,
+  findInput,
   findReply,
   hostPathIn,
-  isUndone,
-  judgeCandidates,
-  mergeCandidates,
+  mayRedo,
+  mergeInput,
   mergeReply,
   needsOwner,
   ownerDecision,
   type Point,
   type PointCandidate,
+  type PointCriterion,
+  type PointProgress,
   rankPoints,
-  scorePoints,
   scoreReply,
   settlePoints,
   type SettleSettings,
-  verifyPoints,
+  takeChecks,
+  takeFound,
+  takeMerged,
+  type Taken,
+  takeScores,
+  verifyInput,
   verifyReply,
 } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
@@ -36,21 +42,11 @@ import scoreStep from './point-score.md' with { type: 'text' };
 import verifyStep from './point-verify.md' with { type: 'text' };
 import { stepText } from './step-text';
 
-/** A criterion points are found by. */
-export interface PointCriterion {
-  readonly id: string;
-  readonly goal: string;
-}
-
 /** A channel holding the last value written to it. */
 const last = <Value>(initial: () => Value) =>
   Annotation<Value>({ reducer: (_, next) => next, default: initial });
 
-/**
- * The channels of a workflow that finds and resolves points, spread into its `Annotation.Root`: the
- * points, the candidates waiting to be merged, how many points each discovery run added, and how
- * often the subject was changed since its owner last answered.
- */
+/** The channels of a workflow that finds and resolves points, spread into its `Annotation.Root`: its `PointProgress`. */
 export const pointChannels = {
   points: last<readonly Point[]>(() => []),
   candidates: last<readonly PointCandidate[]>(() => []),
@@ -59,20 +55,10 @@ export const pointChannels = {
 };
 
 /** The part of a state {@link pointChannels} gives. */
-export interface PointState extends PuniState {
-  readonly points: readonly Point[];
-  readonly candidates: readonly PointCandidate[];
-  readonly added: readonly number[];
-  readonly passes: number;
-}
+export interface PointState extends PuniState, PointProgress {}
 
 /** What a point task writes. */
-export interface PointUpdate {
-  readonly points?: readonly Point[];
-  readonly candidates?: readonly PointCandidate[];
-  readonly added?: readonly number[];
-  readonly passes?: number;
-}
+export type PointUpdate = Partial<PointProgress>;
 
 /** What a workflow's points are about, and how they are found. */
 export interface PointSubject<State> {
@@ -86,10 +72,12 @@ const refused = (code: string, reason: string): ReplyVerdict<PointUpdate> => ({
   reason,
   code,
 });
-const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => id);
+/** What a step made of a reply, as its judge answers it. */
+const verdict = (taken: Taken<string>): Promise<ReplyVerdict<PointUpdate>> =>
+  Promise.resolve('update' in taken ? accepted(taken.update) : refused(taken.code, taken.reason));
 
 /** Why a reply that names a path of the host the run works on is refused, or `undefined`. */
-function pathProblem(reply: object, env: Env): string | undefined {
+export function pathProblem(reply: object, env: Env): string | undefined {
   const path = hostPathIn(reply, env.workspace.root);
   return path === undefined
     ? undefined
@@ -118,35 +106,20 @@ export function findingTasks<State extends PointState>(
 } {
   const { subject, criteria, maxRuns, none } = spec;
   const onward = (state: State, added: readonly number[], points: readonly Point[]) => {
-    if (!discoveryIsOver(added, maxRuns(state))) return 'find';
-    return points.length === 0 ? none : 'score';
+    const next = afterDiscovery({ added, points }, maxRuns(state));
+    return next === 'none' ? none : next;
   };
   return {
     find: agentTask<State, PointUpdate, typeof findReply>('find', {
       profileHint: 'propose',
       instructions: stepText(findStep),
-      input: (state) => ({
-        subject: subject(state),
-        criteria: criteria(state),
-        run: state.added.length + 1,
-      }),
+      input: (state) => findInput(subject(state), criteria(state), state.added),
       reply: {
         schema: findReply,
-        judge: ({ candidates }, state, env) => {
-          const { added } = state;
-          const bare =
-            spec.alwaysEvidence === true
-              ? candidates.find(({ evidence }) => evidence.length === 0)
-              : undefined;
-          const path = pathProblem(candidates, env);
+        judge: (reply, state, env) => {
+          const path = pathProblem(reply.candidates, env);
           if (path !== undefined) return Promise.resolve(refused('host-path', path));
-          const problem =
-            judgeCandidates(candidates, idsOf(criteria(state))).problem ??
-            (bare === undefined ? undefined : `"${bare.title}" cites no evidence`);
-          if (problem !== undefined) return Promise.resolve(refused('candidates', problem));
-          return Promise.resolve(
-            accepted(candidates.length === 0 ? { added: [...added, 0] } : { candidates }),
-          );
+          return verdict(takeFound(reply, state.added, criteria(state), spec.alwaysEvidence));
         },
       },
       then: {
@@ -158,25 +131,8 @@ export function findingTasks<State extends PointState>(
     merge: agentTask<State, PointUpdate, typeof mergeReply>('merge', {
       profileHint: 'propose',
       instructions: stepText(mergeStep),
-      input: ({ points, candidates }) => ({
-        pool: points.map(({ id, kind, title, evidence }) => ({ id, kind, title, evidence })),
-        candidates,
-      }),
-      reply: {
-        schema: mergeReply,
-        judge: ({ duplicates }, { points, candidates, added }) => {
-          const merged = mergeCandidates(points, candidates, duplicates);
-          return Promise.resolve(
-            merged.problem === undefined
-              ? accepted({
-                  points: merged.value,
-                  candidates: [],
-                  added: [...added, merged.value.length - points.length],
-                })
-              : refused('duplicates', merged.problem),
-          );
-        },
-      },
+      input: mergeInput,
+      reply: { schema: mergeReply, judge: (reply, state) => verdict(takeMerged(reply, state)) },
       then: {
         targets: ['find', 'score', none],
         route: ({ added = [], points = [] }, state) => onward(state, added, points),
@@ -192,15 +148,10 @@ export function findingTasks<State extends PointState>(
       }),
       reply: {
         schema: scoreReply,
-        judge: ({ scores }, { points }, env) => {
-          const path = pathProblem(scores, env);
+        judge: (reply, { points }, env) => {
+          const path = pathProblem(reply.scores, env);
           if (path !== undefined) return Promise.resolve(refused('host-path', path));
-          const scored = scorePoints(points, scores);
-          return Promise.resolve(
-            scored.problem === undefined
-              ? accepted({ points: scored.value })
-              : refused('scores', scored.problem),
-          );
+          return verdict(takeScores(reply, points));
         },
       },
       then: 'settle',
@@ -233,31 +184,19 @@ export function verifyTask<State extends PointState>(
   return agentTask<State, PointUpdate, typeof verifyReply>('verify', {
     profileHint: 'score',
     instructions: stepText(verifyStep),
-    input: (state) => ({
-      subject: subject(state),
-      criteria: criteria(state),
-      points: state.points.filter((point) => isUndone(point, digest(state))),
-      known: state.points.map(({ title }) => title),
-    }),
+    input: (state) => verifyInput(subject(state), criteria(state), state.points, digest(state)),
     reply: {
       schema: verifyReply,
       judge: (reply, state, env) => {
         const path = pathProblem(reply, env);
         if (path !== undefined) return Promise.resolve(refused('host-path', path));
-        const verified = verifyPoints(state.points, digest(state), reply, idsOf(criteria(state)));
-        return Promise.resolve(
-          verified.problem === undefined
-            ? accepted({ points: verified.value })
-            : refused('checks', verified.problem),
-        );
+        return verdict(takeChecks(reply, state.points, digest(state), criteria(state)));
       },
     },
     then: {
       targets: [redo, done],
       route: ({ points = [] }, state) =>
-        points.some((point) => isUndone(point, digest(state))) && state.passes < rounds
-          ? redo
-          : done,
+        mayRedo({ points, passes: state.passes }, digest(state), rounds) ? redo : done,
     },
   });
 }

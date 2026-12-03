@@ -69,7 +69,11 @@ export interface ClosingSdk {
   readonly navigator: {
     readonly planning: {
       readonly look: Call<
-        { readonly repositories: RunRepositories; readonly branches?: boolean },
+        {
+          readonly repositories: RunRepositories;
+          readonly commit: string;
+          readonly branches?: boolean;
+        },
         RunLook
       >;
     };
@@ -165,9 +169,13 @@ export function closing<State extends ClosingState>(
 } {
   let hasFiled = false;
   let moves = 0;
-  const look = ({ repositories }: State, env: Env, branches: boolean) =>
+  const look = ({ repositories, filing }: State, env: Env, branches: boolean) =>
     puni.navigator.planning.look({
-      input: { repositories: kept(repositories, 'repositories'), branches },
+      input: {
+        repositories: kept(repositories, 'repositories'),
+        commit: kept(filing, 'filing').commit,
+        branches,
+      },
       env,
     });
   const file = async ({ repositories, filing }: State, env: Env): Promise<RunCandidate> => {

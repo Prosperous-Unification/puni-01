@@ -1,4 +1,4 @@
-import type { DraftProblem } from '@puni-monorepo/shared-drafting';
+import { type DraftProblem, unresolvedTraces } from '@puni-monorepo/shared-drafting';
 import type { IntentBasis, IntentDraftReply } from '@puni-monorepo/shared-intent';
 import {
   type IntentDraft,
@@ -19,7 +19,6 @@ export type DraftCode =
   | 'repeated-id';
 
 type Problem = DraftProblem<DraftCode>;
-type Trace = IntentDraftReply['nonGoals'][number]['traces'][number];
 
 /** Everything in `draft` that has an id. */
 function identified({ requirements, nonGoals, constraints, design }: IntentDraftReply) {
@@ -36,25 +35,15 @@ function withoutScenario({ requirements }: IntentDraftReply): readonly Problem[]
     }));
 }
 
-/** References to what is neither in `draft` nor in `basis`. Only the goal is referred to without an id. */
+/** References to what is neither in `draft` nor in `basis`. */
 function unresolved(draft: IntentDraftReply, basis: readonly IntentBasis[]): readonly Problem[] {
   const idsOf = (entries: readonly { readonly id: string }[]) => entries.map(({ id }) => id);
-  const known = {
+  return unresolvedTraces(identified(draft), {
     question: basis.map(({ question }): string => question),
     constraint: idsOf(draft.constraints),
     requirement: idsOf(draft.requirements),
     decision: idsOf(draft.design.decisions),
-  };
-  const resolves = ({ kind, id }: Trace) =>
-    kind === 'goal' ? id === undefined : id !== undefined && known[kind].includes(id);
-  return identified(draft).flatMap(({ id, traces }) =>
-    traces
-      .filter((trace) => !resolves(trace))
-      .map((trace) => ({
-        code: 'unresolved-reference' as const,
-        reason: `${id} traces the ${trace.kind} ${trace.id ?? 'without an id'}, which is not there`,
-      })),
-  );
+  });
 }
 
 /** Questions of `basis` with an impact from `traceAt` that no requirement, non-goal or decision traces. */

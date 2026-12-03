@@ -104,7 +104,9 @@ describe('the services of the leaves', () => {
       const named = Object.entries(services).map(([path, { name }]) => [path, name]);
       const uncommanded = [
         ...['current', 'file', 'check', 'publish'].map((name) => `burokrat record ${name}`),
-        ...['inspection start', 'planning look', 'planning pin'].map((name) => `navigator ${name}`),
+        ...['inspection answers', 'inspection start', 'planning look', 'planning pin'].map(
+          (name) => `navigator ${name}`,
+        ),
       ];
       expect(Object.keys(services).sort()).toEqual(
         [...Object.keys(puniCommands), ...uncommanded].sort(),

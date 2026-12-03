@@ -46,6 +46,7 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
       inspection: {
         advance: bind('navigator inspection advance'),
         answer: bind('navigator inspection answer'),
+        answers: bind('navigator inspection answers'),
         start: bind('navigator inspection start'),
       },
       intent: { advance: bind('navigator intent advance') },
@@ -53,7 +54,7 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
         pin: bind('navigator planning pin'),
         look: bind('navigator planning look'),
       },
-      plan: { add: bind('navigator plan add') },
+      plan: { add: bind('navigator plan add'), advance: bind('navigator plan advance') },
       research: { add: bind('navigator research add') },
     },
     dash: {

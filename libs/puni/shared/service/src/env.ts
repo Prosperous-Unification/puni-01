@@ -7,13 +7,14 @@ export interface Actor {
 }
 
 /**
- * The workflow run a call runs for and when that run started, and, where the caller knows them,
- * the task and which attempt at it this is, counted from 1.
+ * The workflow run a call runs for and when that run started, and, where the caller knows them, the
+ * absolute path of the run's state file, the task and which attempt at it this is, counted from 1.
  */
 export interface RunContext {
   readonly runId: string;
   readonly workflow: string;
   readonly startedAt: string;
+  readonly state?: string | undefined;
   readonly task?: string | undefined;
   readonly attempt?: number | undefined;
 }
@@ -93,12 +94,13 @@ export function parseEnv(value: unknown): Env | undefined {
   let runContext: Env['run'];
   if (run !== undefined) {
     if (!isRecord(run)) return undefined;
-    const { runId, workflow, startedAt, task, attempt } = run;
+    const { runId, workflow, startedAt, state, task, attempt } = run;
     if (typeof runId !== 'string' || typeof workflow !== 'string') return undefined;
     if (typeof startedAt !== 'string') return undefined;
+    if (state !== undefined && typeof state !== 'string') return undefined;
     if (task !== undefined && typeof task !== 'string') return undefined;
     if (attempt !== undefined && typeof attempt !== 'number') return undefined;
-    runContext = { runId, workflow, startedAt, task, attempt };
+    runContext = { runId, workflow, startedAt, state, task, attempt };
   }
   return {
     host: { id, platform, labels },

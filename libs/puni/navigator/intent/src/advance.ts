@@ -120,6 +120,9 @@ export function advance({
   const judged = judgeTurn(given, work.next, document.rounds.length);
   if ('problem' in judged) return fault(judged.problem);
   const { turn } = judged;
+  if (work.next === 'review' && turn.stamp.made.kind === 'performed') {
+    return fault('an agent made the reply of review, which is for a person to make');
+  }
   const open = reopen(document, turn);
   const step =
     work.next === 'review' && document.intent !== undefined

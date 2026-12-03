@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { cpSync, readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   removeScratchDirectoriesAfterAll,
@@ -24,6 +24,7 @@ import {
   inputs,
   oneRound,
   question,
+  reassess,
 } from './inspect-replies.test-host';
 
 const templates = removeScratchDirectoriesAfterAll();
@@ -213,6 +214,29 @@ describe('context', () => {
 });
 
 describe('a run resumed elsewhere', () => {
+  test('goes on in its first checkout, and is refused from one with other records', async () => {
+    const host = openInspect(scratch, template, performed, { sandboxes: true });
+    const before = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(host.parent, 'state-home');
+    try {
+      const linked = join(host.parent, 'linked');
+      const apart = join(host.parent, 'apart', 'demo');
+      plain(host.state, 'worktree', 'add', '-q', '--detach', linked);
+      plain(host.state, 'worktree', 'add', '-q', '--detach', apart);
+      cpSync(host.records, join(host.parent, 'apart', 'demo-records'), { recursive: true });
+      expect(ticketOf(await host.start(inputs(), ...profiled)).task).toBe('interview');
+      const refused = await host.run(['workflow', 'next', '--state', host.stateFile()], apart);
+      expect([refused.code, refused.stdout]).toEqual([2, '']);
+      expect(refused.stderr).toContain('continue the run from');
+      const done = await host.submit('interview', finishing(1), linked);
+      expect(host.recorded(publishedOf(done).path)['notices']).toEqual([]);
+      expect(new Set(host.seen.map(({ workspace }) => workspace.directory)).size).toBe(1);
+    } finally {
+      if (before === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = before;
+    }
+  });
+
   test('refuses another records repository or another state repository', async () => {
     const host = open();
     await host.start(inputs());
@@ -268,5 +292,98 @@ describe('the answers file', () => {
       finish: { ticket: 1, verdict: 'proceed', reason: 'Enough.' },
     });
     expect(ticketOf(await host.submit('interview', reply)).task).toBe('reassess');
+  });
+
+  /** A run at its first ticket, and its owner's answers. */
+  async function interviewed() {
+    const host = open();
+    await host.start(inputs());
+    await host.submit('ask', ask());
+    await host.submit('assess', assess(1));
+    const said = (id: string, ...more: string[]) =>
+      host.run([
+        ...['navigator', 'inspection', 'answer', '--state', host.stateFile()],
+        ...['--id', id, '--ticket', '1', '--question', 'Q1', '--version', '2', ...more],
+      ]);
+    const lines = () =>
+      readFileSync(`${host.stateFile()}.answers.jsonl`, 'utf8').trim().split('\n');
+    return { host, said, lines };
+  }
+  const closed = 'the interview was finished at ticket 1';
+
+  test('an answer given after the reply was made, and before the file closed, is taken with it', async () => {
+    const { host, said, lines } = await interviewed();
+    await said('late', '--choice', 'Q1.b');
+    expect(ticketOf(await host.submit('interview', finishing(1))).task).toBe('reassess');
+    expect((await said('later', '--choice', 'Q1.a')).stderr).toContain(closed);
+    await host.submit('reassess', reassess('late'));
+    const filed = host.recorded(publishedOf(await host.submit('conclude', conclude)).path);
+    expect(filed['answers']).toMatchObject([{ id: 'late', choice: 'Q1.b', applied: true }]);
+    expect(lines()).toHaveLength(3);
+  });
+
+  test('a later answer or deferral of a question counts in place of the one in the reply', async () => {
+    const { host, said } = await interviewed();
+    const early = { id: 'one', ticket: 1, question: 'Q1', version: 2, choice: 'Q1.a' };
+    const defer = [{ ticket: 1, question: 'Q1', version: 2 }];
+    await said('late', '--choice', 'Q1.b');
+    const reply = { ...finishing(1), answers: [early], defer };
+    expect(ticketOf(await host.submit('interview', reply))).toMatchObject({
+      task: 'reassess',
+      input: { answers: [{ id: 'one' }, { id: 'late' }], questions: [{ status: 'answered' }] },
+    });
+  });
+
+  test('a later finish of the ticket counts in place of the one in the reply', async () => {
+    const { host, lines } = await interviewed();
+    await host.run([
+      ...['navigator', 'inspection', 'answer', '--state', host.stateFile(), '--ticket', '1'],
+      ...['--id', 'end', '--finish', 'abandon', '--reason', 'No.'],
+    ]);
+    const done = await host.submit('interview', finishing(1));
+    const { path } = publishedOf(done);
+    expect(host.recorded(path)).toMatchObject({ outcome: 'abandoned', reason: 'No.' });
+    expect(lines()).toHaveLength(2);
+  });
+
+  test('a crash before the finish is kept leaves it to be taken; the file is then closed, once', async () => {
+    const { host, said, lines } = await interviewed();
+    mkdirSync(`${host.stateFile()}.answers.jsonl`);
+    expect(await host.submit('interview', finishing(1))).toMatchObject({
+      status: 'failed',
+      task: 'interview',
+    });
+    rmdirSync(`${host.stateFile()}.answers.jsonl`);
+    expect((await said('late', '--choice', 'Q1.a')).code).toBe(0);
+    expect(ticketOf(await host.next()).task).toBe('reassess');
+    expect((await said('later', '--choice', 'Q1.a')).stderr).toContain(closed);
+    expect(lines()).toHaveLength(3);
+  });
+
+  test('a crash once the finish is kept finds the file closed', async () => {
+    const { host, said, lines } = await interviewed();
+    await host.submitAndDie('interview', finishing(1));
+    expect((await said('late', '--choice', 'Q1.a')).stderr).toContain(closed);
+    expect(ticketOf(await host.next()).task).toBe('conclude');
+    expect(lines()).toHaveLength(2);
+  });
+
+  test('a crash between the closing and the finish being kept closes it once, and loses nothing', async () => {
+    const { host, said, lines } = await interviewed();
+    await said('one', '--choice', 'Q1.a');
+    await host.submitAndDie('interview', finishing(1), 'checkpoint');
+    expect((await said('late', '--choice', 'Q1.b')).stderr).toContain(closed);
+    expect(ticketOf(await host.next()).task).toBe('interview');
+    const nothing = { answers: [], defer: [] };
+    expect(ticketOf(await host.submit('interview', nothing)).task).toBe('reassess');
+    expect(ticketOf(await host.submit('reassess', reassess('one'))).task).toBe('conclude');
+    expect(lines()).toHaveLength(3);
+  });
+
+  test('is not closed by a finish that does not count', async () => {
+    const { host, said } = await interviewed();
+    const ahead = { ...finishing(2) };
+    expect(ticketOf(await host.submit('interview', ahead)).task).toBe('interview');
+    expect((await said('late', '--choice', 'Q1.a')).code).toBe(0);
   });
 });

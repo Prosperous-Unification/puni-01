@@ -38,17 +38,19 @@ export function readProfileChanges(value: unknown): ProfileChange[] | undefined 
 /** The opened sandbox `value` holds, or `undefined` when it is not one. */
 export function readSandbox(value: unknown): OpenedSandbox | undefined {
   if (!isRecord(value)) return undefined;
-  const { kind, directory, baseCommit, branch } = value;
+  const { kind, directory, baseCommit, branch, openedFrom } = value;
   if ((kind !== 'worktree' && kind !== 'workspace') || typeof directory !== 'string') {
     return undefined;
   }
   if (baseCommit !== undefined && typeof baseCommit !== 'string') return undefined;
   if (branch !== undefined && typeof branch !== 'string') return undefined;
+  if (openedFrom !== undefined && typeof openedFrom !== 'string') return undefined;
   return {
     kind,
     directory,
     ...(baseCommit === undefined ? {} : { baseCommit }),
     ...(branch === undefined ? {} : { branch }),
+    ...(openedFrom === undefined ? {} : { openedFrom }),
   };
 }
 

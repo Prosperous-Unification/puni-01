@@ -108,17 +108,18 @@ const ticket = type({
   }).array(),
 });
 
+/** What the owner said, kept as it came: one that is not applied may name what there is not. */
 const answer = type({
   '+': 'reject',
   id: text,
-  ticket: ordinal,
-  question: questionId,
-  version: ordinal,
-  choice: optionId.or('null'),
+  ticket: 'number.integer',
+  question: text,
+  version: 'number.integer',
+  choice: type(text).or('null'),
   other: type(text).or('null'),
   'note?': text,
-  /** What was forecast for the version the owner saw. */
-  forecast,
+  /** What was forecast for the version the owner saw; absent where that was never shown. */
+  'forecast?': forecast,
   applied: 'boolean',
   'whyNot?': text,
   by: actor,
@@ -172,6 +173,8 @@ const round = type({
   },
   /** Absent in a round that ended before anything was scored. */
   'direction?': { '+': 'reject', rationale: text, risks: type(text).array() },
+  /** What it changed in the questions of earlier rounds. */
+  revisions: revision.array(),
   stamps: stampId.array(),
 });
 

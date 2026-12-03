@@ -38,6 +38,15 @@ export function createCheckoutState({
         return fail(`fingerprint the working tree in ${root}`, describeCause(cause), cause);
       }
     },
+    filesOf(root, commit) {
+      const doing = `list the files of ${commit}`;
+      const argv = ['git', 'ls-tree', '-r', '-z', '--full-tree', commit];
+      const ran = processRunner.run(argv, { cwd: root });
+      if (ran.kind === 'unstarted') return fail(doing, ran.reason);
+      if (ran.exitCode !== 0) return fail(doing, ran.stderr.trim());
+      const entries = ran.stdout.split('\0').filter((entry) => entry.startsWith('100'));
+      return new Set(entries.map((entry) => entry.slice(entry.indexOf('\t') + 1)));
+    },
     mainCheckout(root) {
       const listed = git.listWorktrees(root);
       if ('failure' in listed) return fail(`list the worktrees of ${root}`, listed.failure);

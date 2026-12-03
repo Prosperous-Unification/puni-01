@@ -116,8 +116,9 @@ describe('puni workflow in process, over the real composition', () => {
   async function planning({
     workflow = 'plan',
     inputs = [],
-  }: { workflow?: string; inputs?: string[] } = {}) {
+  }: { workflow?: string; inputs?: string[] | ((parent: string) => string[]) } = {}) {
     const parent = scratchDirectories.createDirectory('puni-plan-');
+    const given = typeof inputs === 'function' ? inputs(parent) : inputs;
     const state = join(parent, 'shop');
     mkdirSync(state);
     runGit(parent, ['init', '-q', '-b', 'main', state]);
@@ -138,8 +139,8 @@ describe('puni workflow in process, over the real composition', () => {
       };
     const submit = async (task: string, reply: unknown) => {
       writeFileSync(join(parent, 'reply.json'), JSON.stringify(reply));
-      const given = ['--task', task, '--result', '../reply.json'];
-      return answerOf(await puni.run(['workflow', 'submit', ...at, ...given], state));
+      const named = ['--task', task, '--result', '../reply.json'];
+      return answerOf(await puni.run(['workflow', 'submit', ...at, ...named], state));
     };
     const started = answerOf(
       await puni.run(
@@ -148,7 +149,7 @@ describe('puni workflow in process, over the real composition', () => {
           'run',
           workflow,
           ...at,
-          ...['goal=Sell tea', ...inputs]
+          ...['goal=Sell tea', ...given]
             .filter((input) => workflow === 'plan' || !input.startsWith('goal='))
             .flatMap((input) => ['--input', input]),
         ],
@@ -161,6 +162,7 @@ describe('puni workflow in process, over the real composition', () => {
       readFileSync(join(parent, 'shop-records', done.outputs?.filed?.path ?? ''), 'utf8');
     return {
       started,
+      state,
       submit,
       accept,
       filedText,
@@ -205,9 +207,9 @@ describe('puni workflow in process, over the real composition', () => {
     impacts: Record<string, number>,
   ) {
     await run.submit('draft', { draft });
-    await run.submit('find', { candidates: Object.keys(impacts).map(candidate) });
+    await run.submit('find', { run: 1, candidates: Object.keys(impacts).map(candidate) });
     await run.submit('merge', { duplicates: [] });
-    await run.submit('find', { candidates: [] });
+    await run.submit('find', { run: 2, candidates: [] });
     return run.submit('score', {
       scores: Object.values(impacts).map((impact, index) =>
         score(`f-${String(index + 1)}`, impact),
@@ -308,7 +310,10 @@ describe('puni workflow in process, over the real composition', () => {
       verdict: 'change',
       decisions: [{ point: 'f-1', outcome: 'deferred', reason: 'Next year.' }],
     });
-    const done = await run.accept(deferred);
+    await run.submit('draft', { draft, applied: [{ point: 'f-1', at: 'Work' }] });
+    const gone = { checks: [{ point: 'f-1', holds: true, evidence: 'gone' }], noticed: [] };
+    const taken = await run.submit('verify', gone);
+    const done = await run.accept(taken);
 
     expect(asked.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [{ id: 'f-1' }] } }]);
     expect(early.refused?.reason).toBe('these points are not resolved and done: f-1');
@@ -318,7 +323,10 @@ describe('puni workflow in process, over the real composition', () => {
     expect(redo.tasks).toMatchObject([{ task: 'draft' }]);
     expect(spent.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [{ id: 'f-1' }] } }]);
     expect(undone.refused?.reason).toBe('these points are not resolved and done: f-1');
-    expect(deferred.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [] } }]);
+    expect(deferred.tasks).toMatchObject([
+      { task: 'draft', input: { changes: [{ id: 'f-1', resolution: { undo: true } }] } },
+    ]);
+    expect(taken.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [] } }]);
     expect(run.filedText(done)).toContain('- Resolution: deferred (owner: Next year.)');
   });
 
@@ -416,12 +424,25 @@ describe('puni workflow in process, over the real composition', () => {
     expect(JSON.stringify(odd.started)).toContain('the input stress is maybe');
   });
 
+  test('plan refuses a draft that names a path of this host', async () => {
+    const run = await planning({ inputs: ['stress=off'] });
+    const path = join(run.state, 'tea.md');
+    const refused = await run.submit('draft', { draft: body(`See ${path}.`) });
+
+    expect(refused.refused?.reason).toContain(`the reply names ${run.state}; name a file by`);
+    expect(refused.tasks).toMatchObject([{ task: 'draft' }]);
+  });
+
   test('plan whose stress test finds nothing goes to the owner', async () => {
     const run = await planning();
     await run.submit('draft', { draft });
-    await run.submit('find', { candidates: [] });
-    const asked = await run.submit('find', { candidates: [] });
+    await run.submit('find', { run: 1, candidates: [] });
+    const resent = await run.submit('find', { run: 1, candidates: [] });
+    const asked = await run.submit('find', { run: 2, candidates: [] });
     const done = await run.accept(asked);
+
+    expect(resent.refused?.reason).toBe('the reply answers run 1; this is run 2');
+    expect(resent.tasks).toMatchObject([{ task: 'find', input: { run: 2 } }]);
 
     expect(asked.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [], resolved: [] } }]);
     expect(run.filedText(done)).toEndWith('## Stress test\n\nNo points.\n');
@@ -434,9 +455,9 @@ describe('puni workflow in process, over the real composition', () => {
       inputs: ['subject=Sell tea', ...inputs],
     });
     const found = run.started;
-    await run.submit('find', { candidates: Object.keys(impacts).map(candidate) });
+    await run.submit('find', { run: 1, candidates: Object.keys(impacts).map(candidate) });
     await run.submit('merge', { duplicates: [] });
-    await run.submit('find', { candidates: [] });
+    await run.submit('find', { run: 2, candidates: [] });
     const scored = await run.submit('score', {
       scores: Object.values(impacts).map((impact, index) =>
         score(`f-${String(index + 1)}`, impact),
@@ -489,6 +510,23 @@ describe('puni workflow in process, over the real composition', () => {
     expect(text).toContain('- Resolution: chosen: Do a. (owner: Cups first.)');
     expect(text).toContain('- Resolution: deferred (owner: Next year.)');
     expect(text).toContain('- Resolution: noted (rule: ');
+  });
+
+  test('plan-stress-test saves a subject that is a path as its path in its repository, and no other', async () => {
+    const save = ['save=on', 'title=Test of tea', 'topics=shop', 'summary=What it leaves open.'];
+    const subjectOf = (named: (parent: string) => string) =>
+      planning({
+        workflow: 'plan-stress-test',
+        inputs: (parent) => [`subject=${named(parent)}`, ...save],
+      });
+    const run = await subjectOf((parent) => join(parent, 'shop-records/nav/tea.md'));
+    await run.submit('find', { run: 1, candidates: [] });
+    const done = await run.submit('find', { run: 2, candidates: [] });
+    const outside = await subjectOf((parent) => join(parent, 'tea.md'));
+
+    expect(run.filedText(done)).toContain('## Subject\n\n> nav/tea.md\n');
+    expect(outside.started.status).toBe('failed');
+    expect(JSON.stringify(outside.started)).toContain('in neither the code repository nor');
   });
 
   test('plan-stress-test refuses an unknown setting and a save without what the record needs', async () => {

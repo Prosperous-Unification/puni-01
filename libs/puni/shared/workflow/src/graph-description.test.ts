@@ -111,6 +111,55 @@ describe('a workflow on LangGraph described as data', () => {
     expect(new Set(digests).size).toBe(digests.length);
   });
 
+  test('tells a join from edges of its own, inside a subgraph too, whatever order it names its tasks in', () => {
+    const joining = (joins: readonly (readonly string[])[]) => {
+      const graph = new StateGraph(State)
+        .addNode(...run('a'))
+        .addNode(...run('b'))
+        .addNode(...run('c'))
+        .addEdge(START, 'a')
+        .addEdge(START, 'b');
+      for (const join of joins) {
+        const [first, ...more] = join as ('a' | 'b')[];
+        if (first !== undefined) graph.addEdge(more.length === 0 ? first : [first, ...more], 'c');
+      }
+      return graph;
+    };
+    const holding = (joins: readonly (readonly string[])[]): GraphWorkflow<null> => ({
+      ...change(),
+      build: () =>
+        new StateGraph(State)
+          .addNode(
+            ...subgraphTask<Shape, Update, object, Shape>('inner', {
+              graph: joining(joins),
+              input: () => ({}),
+              output: () => ({}),
+            }),
+          )
+          .addEdge(START, 'inner'),
+    });
+    const alone = (joins: readonly (readonly string[])[]) =>
+      described({ ...change(), build: () => joining(joins) });
+    const joins = [{ from: ['a', 'b'], to: 'c' }];
+
+    expect(alone([['a', 'b']]).joins).toEqual(joins);
+    expect(described(holding([['a', 'b']])).tasks).toMatchObject([{ inside: { joins } }]);
+    expect(alone([['a'], ['b']])).not.toHaveProperty('joins');
+    for (const digestOf of [
+      (given: readonly (readonly string[])[]) => alone(given).digest,
+      (given: readonly (readonly string[])[]) => described(holding(given)).digest,
+    ]) {
+      expect(digestOf([['a', 'b']])).not.toBe(digestOf([['a'], ['b']]));
+      expect(digestOf([['a', 'b']])).toBe(digestOf([['b', 'a']]));
+      expect(digestOf([['a', 'b']])).toBe(
+        digestOf([
+          ['a', 'b'],
+          ['b', 'a'],
+        ]),
+      );
+    }
+  });
+
   test('describes what is inside a subgraph, and its digest changes with it', () => {
     const holding = (instructions: string, then = 'done'): GraphWorkflow<null> => ({
       ...change(),

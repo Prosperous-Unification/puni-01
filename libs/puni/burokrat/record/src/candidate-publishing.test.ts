@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
@@ -42,7 +42,7 @@ afterEach(async () => {
 
 /** The request of the plan this file publishes. */
 function request() {
-  const refs = [host.refTo(planA)];
+  const refs = [host.refTo(planA), host.refTo(planB)];
   return host.requestOf(plan('run-one', host.refTo(intended), refs), refs);
 }
 
@@ -212,6 +212,40 @@ describe('the shared checkout', () => {
     expect(plain(host.root, 'rev-parse', 'HEAD')).toBe(head);
     expect(plain(host.root, 'status', '--porcelain')).toBe(status);
     plain(host.root, 'rev-parse', 'HEAD');
+  });
+});
+
+describe('a candidate that is not one file made', () => {
+  test.each(['../../../../mine', '..', ''])('with the run %p is refused', async (run) => {
+    const candidate = await host.file(request());
+    const mine = join(dirname(host.root), 'mine');
+    plain(host.root, 'worktree', 'add', '-q', '--detach', mine);
+    for (const attempt of [host.check, host.publish]) {
+      await rejects(
+        attempt({ ...candidate, run }),
+        (caught) => caught instanceof CallRefused && caught.message.includes('run id'),
+      );
+    }
+    expect(plain(mine, 'rev-parse', 'HEAD')).toBe(candidate.base);
+    expect(host.tip()).toBe(candidate.base);
+  });
+
+  test('whose commit is not one commit on its base is refused, and nothing is pushed', async () => {
+    const candidate = await host.file(request());
+    const make = (...parents: string[]) =>
+      plain(
+        host.root,
+        ...['commit-tree', '-m', 'x', ...parents.flatMap((parent) => ['-p', parent])],
+        `${candidate.commit}^{tree}`,
+      );
+    for (const commit of [make(candidate.commit), make(), candidate.commit]) {
+      const base = commit === candidate.commit ? make(candidate.base) : candidate.base;
+      await rejects(
+        host.publish({ ...candidate, base, commit }),
+        (caught) => caught instanceof CallRefused && caught.message.includes('one commit on'),
+      );
+    }
+    expect(host.tip()).toBe(candidate.base);
   });
 });
 

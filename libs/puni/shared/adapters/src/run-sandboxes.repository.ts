@@ -1,4 +1,11 @@
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { hostStateDirectory } from './round-slots.repository';
 import type {
@@ -77,6 +84,23 @@ function writeHooks(hooks: string, ownHooks: string): void {
   }
 }
 
+/** The path `file` names, or `undefined` where there is no such file or it is empty. */
+function readPath(file: string): string | undefined {
+  const text = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
+  return text === '' ? undefined : text;
+}
+
+/** The workspace a run works in itself: the one at `root`, or the one it was opened in before. */
+function workspaceSandbox(root: string, opened: string = root): RunSandbox {
+  if (!existsSync(opened)) throw new Error(`the workspace ${opened} it was opened in is gone`);
+  return {
+    kind: 'workspace',
+    directory: opened,
+    ...(realpathSync(opened) === realpathSync(root) ? {} : { askedFrom: root }),
+    environment: {},
+  };
+}
+
 /** The tips `git ls-remote` reads of `remote` from `directory`, or `undefined` when it cannot. */
 function tipsOf(directory: string, remote: string): Readonly<Record<string, string>> | undefined {
   const run = git(directory, ['ls-remote', '--heads', '--tags', remote]);
@@ -95,17 +119,20 @@ function tipsOf(directory: string, remote: string): Readonly<Record<string, stri
  * may refuse to write; it is on the branch `puni/runs/<runId>`, with hooks under `puni/hooks` in
  * the repository's git directory that pass through to the repository's own. A run whose worktree
  * is gone but whose branch is kept gets its worktree back on that branch, its commits with it.
- * The worktree's own git directory names the checkout it was opened from in `puni-opened-from`.
+ * The worktree's own git directory names the checkout it was first opened from in
+ * `puni-opened-from`, and keeps naming it when another checkout asks for it or it is made again.
  * Remotes are read with `git ls-remote`, never prompting; a remote that cannot be read is left
  * out, and its pushes are not seen. Pull requests are asked of GitHub through `gh`, when it is on
  * this host.
  */
 export function createRunSandboxes(): RunSandboxes {
   return {
-    open({ runId, root, kind }) {
+    open({ runId, root: asking, kind, opened }) {
       if (kind === 'workspace') {
-        return Promise.resolve({ kind, directory: root, environment: {} } satisfies RunSandbox);
+        return Promise.try(() => workspaceSandbox(asking, opened?.directory));
       }
+      const first = opened?.openedFrom;
+      const root = first !== undefined && existsSync(first) ? first : asking;
       const common = git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
       if (common.code !== 0) {
         return Promise.reject(
@@ -134,10 +161,12 @@ export function createRunSandboxes(): RunSandboxes {
           }
         }
         const own = gitText(directory, ['rev-parse', '--path-format=absolute', '--git-dir']);
-        writeFileSync(
-          join(own, 'puni-opened-from'),
-          `${gitText(root, ['rev-parse', '--show-toplevel'])}\n`,
-        );
+        const note = join(own, 'puni-opened-from');
+        const from = gitText(asking, ['rev-parse', '--show-toplevel']);
+        const openedFrom = first ?? readPath(note) ?? from;
+        if (readPath(note) !== openedFrom) writeFileSync(note, `${openedFrom}\n`);
+        const isElsewhere =
+          from !== openedFrom && from !== gitText(directory, ['rev-parse', '--show-toplevel']);
         const baseCommit = gitText(directory, ['reflog', 'show', '--format=%H', branch])
           .split('\n')
           .at(-1);
@@ -146,6 +175,8 @@ export function createRunSandboxes(): RunSandboxes {
           directory,
           baseCommit,
           branch,
+          openedFrom,
+          ...(isElsewhere ? { askedFrom: from } : {}),
           environment: {
             GIT_CONFIG_COUNT: '1',
             GIT_CONFIG_KEY_0: 'core.hooksPath',

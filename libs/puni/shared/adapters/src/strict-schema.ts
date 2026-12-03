@@ -55,6 +55,10 @@ function describesObject(schema: Schema): boolean {
 
 /** `schema` that also admits `null`. */
 function nullable(schema: Schema): Schema {
+  if ('const' in schema) {
+    const { const: literal, ...rest } = schema;
+    return nullable({ ...rest, enum: [literal] });
+  }
   const { type, anyOf } = schema;
   const withNull = (values: readonly unknown[]) =>
     values.includes(null) ? values : [...values, null];
@@ -137,7 +141,8 @@ function strictNode(node: unknown, path: string): Schema | string {
 /**
  * The strict form of a reply schema, as OpenAI's strict structured output holds a reply to: every
  * object closed (`additionalProperties: false`) and requiring every property, a property the
- * schema leaves optional admitting `null` instead, and `oneOf` as `anyOf`. A schema whose root is not an object, or that uses what a strict schema cannot
+ * schema leaves optional admitting `null` instead (a literal as an `enum` of it and `null`), and
+ * `oneOf` as `anyOf`. A schema whose root is not an object, or that uses what a strict schema cannot
  * hold (an object open to other properties, which an object is unless it says
  * `additionalProperties: false`; `allOf`, `not`, conditionals, tuples), has no strict form, and
  * the answer says why: closing it would forbid what the task's own schema allows.

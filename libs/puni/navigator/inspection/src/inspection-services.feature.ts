@@ -1,10 +1,10 @@
 import { resolve } from 'node:path';
 import { readInspection, startInspection } from '@puni-monorepo/shared-inspection';
 import { leakIn } from '@puni-monorepo/shared-points';
-import { defectCall, refuseCall, type Services } from '@puni-monorepo/shared-service';
+import { defectCall, refuseCall, serviceOf, type Services } from '@puni-monorepo/shared-service';
 import { type } from 'arktype';
 import { advance } from './advance';
-import { answerEntry, finishedTicket, replyOf } from './answer-entries';
+import { type AnswerEntry, answerEntry, finishedTicket, inTime, replyOf } from './answer-entries';
 import type {
   AnswerInput,
   AnswersFiles,
@@ -15,9 +15,20 @@ import type {
 import { AnswersFileUnusable } from './failures';
 import { nextOf } from './next';
 
+/** The entries of the file at `path` that count. A file that cannot be used is a defect. */
+function readInTime(files: AnswersFiles, path: string): readonly AnswerEntry[] {
+  try {
+    return inTime(files.read(path));
+  } catch (caught) {
+    if (caught instanceof AnswersFileUnusable) return defectCall(caught.message, caught);
+    throw caught;
+  }
+}
+
 /**
  * Keeps one thing the owner said in `<state>.answers.jsonl`. An id that is there already changes
- * nothing. After a finish of a ticket, only what is said of a later ticket is taken.
+ * nothing. Once the run took a finish of a ticket, which the workflow that has it taken adds as an
+ * entry `taken`, only what is said of a later ticket is kept.
  */
 function keepAnswer(files: AnswersFiles, root: string, { state, entry }: AnswerInput): AnswerTaken {
   const read = answerEntry(entry);
@@ -28,17 +39,20 @@ function keepAnswer(files: AnswersFiles, root: string, { state, entry }: AnswerI
   const leak = leakIn(read, [root]);
   if (leak !== undefined) return refuseCall(`the answer is not kept: ${leak.problem}`);
   const path = resolve(root, `${state}.answers.jsonl`);
+  const refuseLate = (finished: number) =>
+    refuseCall(
+      `the interview was finished at ticket ${String(finished)}, so nothing was kept; answer from a later ticket, or submit the last reply again if the run still shows that one`,
+    );
   try {
-    const entries = files.read(path);
+    const entries = inTime(files.read(path));
     if (entries.some(({ id }) => id === read.id)) return { added: false, reply: replyOf(entries) };
     const finished = finishedTicket(entries);
-    if (read.ticket <= finished) {
-      return refuseCall(
-        `the interview was finished at ticket ${String(finished)}, so nothing was kept; answer from a later ticket`,
-      );
-    }
+    if (read.kind !== 'taken' && read.ticket <= finished) return refuseLate(finished);
     files.append(path, read);
-    return { added: true, reply: replyOf([...entries, read]) };
+    // Another process may have added an entry meanwhile: what the file holds now is what counts.
+    const now = inTime(files.read(path));
+    if (!now.some(({ id }) => id === read.id)) return refuseLate(finishedTicket(now));
+    return { added: true, reply: replyOf(now) };
   } catch (caught) {
     if (caught instanceof AnswersFileUnusable) return defectCall(caught.message, caught);
     throw caught;
@@ -46,11 +60,20 @@ function keepAnswer(files: AnswersFiles, root: string, { state, entry }: AnswerI
 }
 
 /**
- * The service that starts an inspection. A start whose document would be invalid is refused, as a
+ * The services of a run: `navigator inspection answers` reads its answers file, and `navigator
+ * inspection start` starts an inspection. A start whose document would be invalid is refused, as a
  * blank goal is.
  */
-export function createInspectionRunServices(): InspectionRunServices {
+export function createInspectionRunServices({
+  answersFiles,
+}: {
+  readonly answersFiles: AnswersFiles;
+}): InspectionRunServices {
   return {
+    'navigator inspection answers': serviceOf('navigator inspection answers', (root, { state }) => {
+      const entries = readInTime(answersFiles, resolve(root, `${state}.answers.jsonl`));
+      return { reply: replyOf(entries), finished: finishedTicket(entries) };
+    }),
     'navigator inspection start': {
       name: 'navigator inspection start',
       run: ({ input }) =>

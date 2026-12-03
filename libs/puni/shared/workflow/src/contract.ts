@@ -18,6 +18,7 @@ import type {
   WbsCommand,
   WbsStep,
 } from '@puni-monorepo/shared-ports';
+import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 
 import type { GraphWorkflow } from './graph-description';
 
@@ -271,7 +272,7 @@ export interface WorkflowRunReport {
  * One task of a workflow as {@link WorkflowDescription} describes it: its id, whether the
  * workflow runs it or hands it out and to whom, the tasks it needs, its step; for a handed-out
  * task, the SHA-256 of its instructions, its reply schema, its pin and its profile hint; and for a
- * subgraph, the tasks and routes inside it.
+ * subgraph, what is inside it.
  */
 export interface DescribedTask {
   readonly id: string;
@@ -286,10 +287,17 @@ export interface DescribedTask {
   readonly inside?: DescribedInside | undefined;
 }
 
-/** The tasks of a subgraph, and every way between them. */
+/** A join: the task `to` runs once, when every task of `from` is done. */
+export interface DescribedJoin {
+  readonly from: readonly string[];
+  readonly to: string;
+}
+
+/** The tasks of a subgraph, every way between them, and its joins, when it has any. */
 export interface DescribedInside {
   readonly tasks: readonly DescribedTask[];
   readonly routes: readonly DescribedRoute[];
+  readonly joins?: readonly DescribedJoin[] | undefined;
 }
 
 /**
@@ -308,7 +316,7 @@ export interface DescribedStep {
  * A workflow as data, read without running any task: its name, description and inputs, its tasks
  * in an order where each comes after those it needs (ties by id), its steps in the same order,
  * its revision, if it has one, and `digest`, the SHA-256 of all of it but the digest, which
- * changes with any task, need, step, instruction, schema, pin, hint or revision, inside a subgraph
+ * changes with any task, need, join, step, instruction, schema, pin, hint or revision, inside a subgraph
  * too.
  */
 export interface WorkflowDescription {
@@ -318,6 +326,7 @@ export interface WorkflowDescription {
   readonly tasks: readonly DescribedTask[];
   readonly steps: readonly DescribedStep[];
   readonly routes?: readonly DescribedRoute[] | undefined;
+  readonly joins?: readonly DescribedJoin[] | undefined;
   readonly revision?: number | undefined;
   readonly digest: string;
 }
@@ -412,13 +421,15 @@ export interface GraphRunRecord {
 
 /**
  * The sandbox a run's tasks work in, opened when the run is first given a profile: its kind, its
- * directory, and, for a worktree, the commit it started from and its branch.
+ * directory, and, for a worktree, the commit it started from, its branch and the checkout it was
+ * first opened from.
  */
 export interface OpenedSandbox {
   readonly kind: SandboxKind;
   readonly directory: string;
   readonly baseCommit?: string | undefined;
   readonly branch?: string | undefined;
+  readonly openedFrom?: string | undefined;
 }
 
 /** A change of the profiles a run performs with: when, by whom, and the choice made, `null` for none. */
@@ -491,7 +502,7 @@ export interface GraphWorkflowEngine {
  * renew a step's lease while it runs, and what a performed agent task needs: the host's
  * configuration, where its profiles are; its ambient variables, which agents' logins are observed
  * in; the secret providers a profile's credential is resolved through; the agent adapters the
- * host installs; the sandboxes runs work in; the slots that bound the rounds a login runs at once;
+ * host installs; the sandboxes runs work in, and the registry their records repositories are found by; the slots that bound the rounds a login runs at once;
  * the log every performed round is appended to; and what stops a round's process left running.
  */
 export interface GraphEngineRequirements {
@@ -503,6 +514,7 @@ export interface GraphEngineRequirements {
   readonly secretProviders: readonly SecretProvider[];
   readonly agentAdapters: readonly AgentAdapterEntry[];
   readonly runSandboxes: RunSandboxes;
+  readonly checkoutRegistry: RepositoryRegistryResource;
   readonly roundSlots: RoundSlots;
   readonly performanceLog: PerformanceLog;
   readonly processStopper: ProcessStopper;

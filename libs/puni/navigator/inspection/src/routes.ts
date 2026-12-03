@@ -41,10 +41,10 @@ export function roundsReopen(document: InspectionDocument, settings: InspectSett
   return totalImpact(invalidated) > settings.interview.reopenAt * totalImpact(standing);
 }
 
-/** `document` with the round of `work` kept as it now stands; `direction` is what its scores led to. */
+/** `document` with the round of `made` kept as it now stands; `direction` is what its scores led to. */
 export function keepRound(
   document: InspectionDocument,
-  stamps: readonly string[],
+  made: Pick<InspectionDocument['rounds'][number], 'stamps' | 'revisions'>,
   settings: InspectSettings,
   direction?: InspectionDocument['rounds'][number]['direction'],
 ): InspectionDocument {
@@ -65,7 +65,7 @@ export function keepRound(
         })),
         measures: measureRound(questions, rounds.at(-1)?.snapshot, settings),
         ...(direction === undefined ? {} : { direction }),
-        stamps,
+        ...made,
       },
     ],
   };
@@ -94,7 +94,7 @@ export function routeScored(
   let routed = document;
   if (asking !== undefined) {
     const stamps = scored === undefined ? [asking.stamp] : [asking.stamp, scored];
-    routed = keepRound(routed, stamps, settings, direction);
+    routed = keepRound(routed, { stamps, revisions: asking.revisions }, settings, direction);
     const reason = leaveReason(routed.rounds, asking.saturated, settings);
     if (reason === undefined) return { document: routed, to: 'ask' };
     routed = leaveRounds(routed, reason);

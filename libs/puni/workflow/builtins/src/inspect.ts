@@ -9,7 +9,7 @@ import {
   settingsOfInspection,
 } from '@puni-monorepo/shared-inspection';
 import type { InspectSettings, ResolvedSettings } from '@puni-monorepo/shared-planning';
-import { leakIn } from '@puni-monorepo/shared-points';
+import { type Leak, leakIn } from '@puni-monorepo/shared-points';
 import type { RecordRef } from '@puni-monorepo/shared-records';
 import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
 import {
@@ -32,6 +32,7 @@ import {
   type RunLook,
   type RunRepositories,
 } from './closing';
+import { type AnswersSdk, closeAnswers, resumeClosing } from './inspect-answers';
 import askStep from './inspect-ask.md' with { type: 'text' };
 import assessStep from './inspect-assess.md' with { type: 'text' };
 import concludeStep from './inspect-conclude.md' with { type: 'text' };
@@ -74,6 +75,7 @@ export interface InspectSdk extends ClosingSdk {
       readonly look: Call<
         {
           readonly repositories: RunRepositories;
+          readonly commit: string;
           readonly branches?: boolean;
           readonly sources?: readonly {
             readonly kind: 'file' | 'record' | 'command' | 'url';
@@ -83,7 +85,7 @@ export interface InspectSdk extends ClosingSdk {
         RunLook
       >;
     };
-    readonly inspection: {
+    readonly inspection: AnswersSdk & {
       readonly start: Call<
         InspectionStart,
         { readonly inspection: Inspection; readonly next: InspectionNext }
@@ -186,6 +188,10 @@ const refused = (code: string, reason: string): ReplyVerdict<Update> => ({
 /**
  * Judges a reply of `node`: what must be read first, that it holds nothing a record may not, then
  * `navigator inspection advance`, which decides the rest and where it leads.
+ *
+ * A finish that counts closes the answers file before the run keeps it, so no crash can leave the
+ * file open after a finish was taken. What the owner said between this reply and the closing is in
+ * the file then, and is taken with it; anything said later is refused to them.
  */
 async function judge(
   puni: InspectSdk,
@@ -196,41 +202,64 @@ async function judge(
   { made, refusals }: RoundStamp,
 ): Promise<ReplyVerdict<Update>> {
   const repositories = kept(pinned, 'repositories');
-  const sources = node === 'ask' ? citedBy(reply) : [];
   const { output: look, meta } = await puni.navigator.planning.look({
-    input: { repositories, sources },
-    env,
-  });
-  const leak = leakIn({ reply }, hostRoots(repositories, env));
-  if (leak !== undefined) return refused(leak.code, `the reply cannot be kept: ${leak.problem}`);
-  if (look.missing.length > 0) {
-    return refused(
-      'source',
-      `there is no such file: ${look.missing.join(', ')}; cite a file by its path in its repository`,
-    );
-  }
-  const at = meta.finishedAt;
-  const { output: advanced } = await puni.navigator.inspection.advance({
     input: {
-      inspection,
-      reply,
-      at,
-      stamp: {
-        node,
-        startedAt: reachedAt ?? at,
-        endedAt: at,
-        actor: env.actor,
-        host: env.host.id,
-        puni: meta.puniVersion,
-        head: look.head,
-        tree: look.tree,
-        made,
-        refusals,
-      },
+      repositories,
+      commit: kept(inspection, 'inspection').document.commit,
+      sources: node === 'ask' ? citedBy(reply) : [],
     },
     env,
   });
+  const leakOf = (text: unknown) => leakIn({ text }, hostRoots(repositories, env));
+  const refuseLeak = ({ code, problem }: Leak) =>
+    refused(code, `the reply cannot be kept: ${problem}`);
+  const leak = leakOf(reply);
+  if (leak !== undefined) return refuseLeak(leak);
+  if (look.missing.length > 0) {
+    return refused(
+      'source',
+      `there is no such file: ${look.missing.join(', ')}; cite a file by its path in its repository, at the commit inspected`,
+    );
+  }
+  const shown = kept(inspection, 'inspection').document.tickets.at(-1)?.number;
+  const given =
+    node === 'interview' && inspectionReplies.interview.allows(reply)
+      ? await resumeClosing(puni.navigator.inspection, reply, shown, env)
+      : undefined;
+  const left = leakOf(given);
+  if (left !== undefined) return refuseLeak(left);
+  const at = meta.finishedAt;
+  const advance = (text: unknown) =>
+    puni.navigator.inspection.advance({
+      input: {
+        inspection,
+        reply: text,
+        at,
+        stamp: {
+          node,
+          startedAt: reachedAt ?? at,
+          endedAt: at,
+          actor: env.actor,
+          host: env.host.id,
+          puni: meta.puniVersion,
+          head: look.head,
+          tree: look.tree,
+          made,
+          refusals,
+        },
+      },
+      env,
+    });
+  let { output: advanced } = await advance(given ?? reply);
   if (advanced.kind === 'refused') return refused('inspection', advanced.problems.join('; '));
+  const ticket = advanced.inspection.document.decision?.ticket;
+  if (given !== undefined && ticket !== undefined) {
+    const whole = await closeAnswers(puni.navigator.inspection, given, ticket, env);
+    const late = leakOf(whole);
+    if (late !== undefined) return refuseLeak(late);
+    ({ output: advanced } = await advance(whole));
+    if (advanced.kind === 'refused') return refused('inspection', advanced.problems.join('; '));
+  }
   return {
     kind: 'accepted',
     update: {

@@ -100,10 +100,14 @@ const point = type({
   ),
 });
 
-/** `stress` is the stress test of the draft: `off`, or the points it raised. */
+/**
+ * `stress` is the stress test of the draft: `off`, or the points it raised. `unchecked` is the plans
+ * it replaces that hold no data, so whether its dispositions cover all their items was not checked.
+ */
 const common = {
   ...drafted,
   schema: "'puni.plan/1'",
+  unchecked: recordRef.array(),
   stress: type("'off'").or({ '+': 'reject', points: point.array() }),
 } as const;
 
@@ -117,3 +121,22 @@ export const planDocument = type({ ...common, outcome: "'accepted'", plan: draft
 
 /** The data of a `plan` record. */
 export type PlanDocument = Stored<typeof planDocument.infer>;
+
+/** The work to do. */
+export type PlanDraft = Stored<typeof draft.infer>;
+
+/** `value` as a plan document, or what is wrong with it. */
+export function judgePlanDocument(
+  value: unknown,
+): { readonly document: PlanDocument } | { readonly problem: string } {
+  const document = planDocument(value);
+  return document instanceof type.errors ? { problem: document.summary } : { document };
+}
+
+/** `value` as the draft a plan document can hold, or what is wrong with it. */
+export function judgePlanDraft(
+  value: unknown,
+): { readonly draft: PlanDraft } | { readonly problem: string } {
+  const judged = draft(value);
+  return judged instanceof type.errors ? { problem: judged.summary } : { draft: judged };
+}

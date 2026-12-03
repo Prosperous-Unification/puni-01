@@ -173,6 +173,18 @@ describe('what a reply must change', () => {
     ]);
   });
 
+  test('ask: an excerpt of a source that is too long', () => {
+    const run = new Run();
+    const observing = (observed: string) => ({
+      ...askFirst([question(1)]),
+      facts: [{ id: 'F1', statement: 'So.', sources: [{ kind: 'command', at: 'ls', observed }] }],
+    });
+    expect(run.refuse(observing('x'.repeat(501)))).toEqual([
+      'what ls showed is 501 characters; keep at most 500',
+    ]);
+    expect(run.send(observing('x'.repeat(500)))).toBe('assess');
+  });
+
   test('conclude: values no record can be filed under', () => {
     const run = new Run({ ...unattended, threshold: 0 });
     run.round({ Q1: [9, 1, 0] });
@@ -227,7 +239,7 @@ describe('reconciling', () => {
     run.send(run.answer({ one: 'Q1.b' }));
     expect(run.document.groups.map(({ id }) => id)).toEqual(['G1', 'G2']);
     run.send(run.reassess());
-    run.send({ answers: [], defer: [{ question: 'Q1', version: 2 }] });
+    run.send({ answers: [], defer: [{ ticket: 2, question: 'Q1', version: 2 }] });
     expect(run.document.groups).toEqual([]);
   });
 

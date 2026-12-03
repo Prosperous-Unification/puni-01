@@ -83,7 +83,8 @@ test('a run is pinned to its commit, its tree and both repositories, and found t
   });
   const sources = [{ kind: 'file' as const, at: 'puni.json' }];
   const { repositories } = pinned;
-  const { output } = await look.run({ input: { repositories, sources, branches: true }, env });
+  const input = { repositories, commit: pinned.commit, sources, branches: true };
+  const { output } = await look.run({ input, env });
   expect(output).toEqual({ head: pinned.commit, tree: pinned.tree, missing: [] });
 });
 

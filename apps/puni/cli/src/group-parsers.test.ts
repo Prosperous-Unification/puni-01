@@ -208,6 +208,7 @@ describe('navigatorParser', () => {
     ['intent', { kind: 'help', path: ['intent'] }],
     ['intent advance --input {}', { kind: 'navigator intent advance', input: '{}' }],
     ['plan', { kind: 'help', path: ['plan'] }],
+    ['plan advance --input {}', { kind: 'navigator plan advance', input: '{}' }],
     ['research', { kind: 'help', path: ['research'] }],
     ['progress', { kind: 'help', path: ['progress'] }],
     [
@@ -264,6 +265,7 @@ describe('navigatorParser', () => {
   test.each([
     'stray',
     'plan stray',
+    'plan advance',
     'inspection advance',
     'intent advance',
     'intent stray',

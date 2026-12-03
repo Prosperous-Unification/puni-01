@@ -114,23 +114,29 @@ export function createPlanningServices({
     ),
     'navigator planning look': serviceOf(
       'navigator planning look',
-      (cwd, { repositories, branches = false, sources = [] }: LookInput) =>
+      (cwd, { repositories, commit, branches = false, sources = [] }: LookInput) =>
         inCall(() => {
           const { state, records, places } = locate(cwd);
           const found = branches ? withBranches(places) : places;
           judgePlace('system-state', found.state, { ...repositories.state });
           judgePlace('system-records', found.records, { ...repositories.records });
-          const cited = (kind: 'file' | 'record', files: () => CheckoutFiles) => {
+          const cited = (kind: 'file' | 'record', open: () => (path: string) => boolean) => {
             const paths = sources.filter((source) => source.kind === kind).map(({ at }) => at);
             if (paths.length === 0) return [];
-            const opened = files();
-            return paths.filter((path) => !holdsFile(opened, path));
+            const isThere = open();
+            return paths.filter((path) => !isThere(path));
           };
           return {
             ...checkoutState.read(state.root),
             missing: [
-              ...cited('file', () => checkoutFiles.open(state.root, 'system-state')),
-              ...cited('record', () => checkoutFiles.open(records.root, 'system-records')),
+              ...cited('file', () => {
+                const files = checkoutState.filesOf(state.root, commit);
+                return (path) => files.has(path);
+              }),
+              ...cited('record', () => {
+                const files = checkoutFiles.open(records.root, 'system-records');
+                return (path) => holdsFile(files, path);
+              }),
             ],
           };
         }),

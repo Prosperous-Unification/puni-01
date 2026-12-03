@@ -293,7 +293,10 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
       catalogGraphWorkflow(graphEngine, assessment, puni),
       catalogGraphWorkflow(graphEngine, inspect, puni),
       catalogGraphWorkflow(graphEngine, plan, puni),
-      catalogGraphWorkflow(graphEngine, planStressTest, puni),
+      catalogGraphWorkflow(graphEngine, planStressTest, {
+        ...puni,
+        checkoutRegistry: container.resolve('checkoutRegistry'),
+      }),
     ];
     catalog = {
       list: (env) =>

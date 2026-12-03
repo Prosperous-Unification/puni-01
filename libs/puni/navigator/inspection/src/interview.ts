@@ -7,7 +7,7 @@ import {
   standingAnswer,
 } from '@puni-monorepo/shared-inspection';
 import type { InspectionDocument } from '@puni-monorepo/shared-records';
-import { isFinished } from './routes';
+import { isFinished, scoresAreDue } from './routes';
 import {
   addNotice,
   changeQuestion,
@@ -22,52 +22,46 @@ import { assumptionDepth, shownEntry } from './ticket';
 type InterviewReply = InspectionReply['interview'];
 type GivenAnswer = InterviewReply['answers'][number];
 
+/** Whether `document` has the ticket `number`. */
+function hasTicket({ tickets }: InspectionDocument, number: number): boolean {
+  return tickets.some((ticket) => ticket.number === number);
+}
+
+/** Whether `document` already has a notice that says `text`. */
+function wasTold({ notices }: InspectionDocument, text: string): boolean {
+  return notices.some((notice) => notice.text === text);
+}
+
+/** `document` with the owner told `text`, once however often what it is about is sent again. */
+function tellOnce(document: InspectionDocument, text: string): InspectionDocument {
+  return wasTold(document, text) ? document : addNotice(document, { kind: 'not-applied', text });
+}
+
 /** The forecast `question` had at `version`: the last one made up to then. */
 function forecastAt(question: InspectionQuestion, version: number): Forecast | undefined {
   return question.history.findLast((entry) => entry.version <= version)?.forecast;
 }
 
-/** What keeps `answer` from being kept at all. Whether it is stale is not such a problem. */
-function answerProblems(document: InspectionDocument, answer: GivenAnswer): readonly string[] {
-  const { id, choice, other } = answer;
+/** Why `answer` is none to the question it names, or `undefined`. */
+function whyUnusable(document: InspectionDocument, answer: GivenAnswer): string | undefined {
+  const { ticket, version, choice, other } = answer;
   const question = document.questions.find((known) => known.id === answer.question);
-  if (question === undefined) return [`${id} answers the unknown question ${answer.question}`];
-  const problems: string[] = [];
-  if (!document.tickets.some(({ number }) => number === answer.ticket)) {
-    problems.push(`${id} names ticket ${String(answer.ticket)}, which there is not`);
-  }
-  if (answer.version < 1 || forecastAt(question, answer.version) === undefined) {
-    problems.push(`${id} names version ${String(answer.version)}, which was never shown`);
+  if (question === undefined) return `there is no question ${answer.question}`;
+  if (!hasTicket(document, ticket)) return `there is no ticket ${String(ticket)}`;
+  if (forecastAt(question, version) === undefined) {
+    return `version ${String(version)} of ${question.id} was never shown`;
   }
   if ((choice === undefined) === (other === undefined)) {
-    problems.push(`${id} must give exactly one of choice and other`);
+    return 'it must give exactly one of choice and other';
   }
-  if (other?.trim() === '') problems.push(`${id} gives a blank other`);
+  if (other?.trim() === '') return 'its other is blank';
   if (choice !== undefined && !question.options.some((option) => option.id === choice)) {
-    problems.push(`${id} chooses ${choice}, which is no option of ${question.id}`);
+    return `${choice} is no option of ${question.id}`;
   }
-  return problems;
+  return undefined;
 }
 
-/** What is wrong with `reply`, whose new answers are `fresh`. */
-function replyProblems(
-  document: InspectionDocument,
-  fresh: readonly GivenAnswer[],
-  { defer, finish }: InterviewReply,
-): readonly string[] {
-  const unknown = defer.filter(
-    ({ question }) => !document.questions.some((q) => q.id === question),
-  );
-  return [
-    ...fresh.flatMap((answer) => answerProblems(document, answer)),
-    ...unknown.map(({ question }) => `the unknown question ${question} is deferred`),
-    ...(finish === undefined || document.tickets.some(({ number }) => number === finish.ticket)
-      ? []
-      : [`finish names ticket ${String(finish.ticket)}, which there is not`]),
-  ];
-}
-
-/** Why `answer` cannot be applied to `question`, or `undefined`. */
+/** Why the usable `answer` cannot be applied to `question` as it now is, or `undefined`. */
 function whyStale(
   document: InspectionDocument,
   question: InspectionQuestion,
@@ -130,7 +124,7 @@ function invalidate(
   return next;
 }
 
-/** `document` with `given` kept, applied unless it is stale. */
+/** `document` with `given` kept, applied unless it cannot be used or is stale. */
 function keepAnswer(
   document: InspectionDocument,
   given: GivenAnswer,
@@ -138,18 +132,19 @@ function keepAnswer(
 ): InspectionDocument {
   const question = document.questions.find(({ id }) => id === given.question);
   const forecast = question === undefined ? undefined : forecastAt(question, given.version);
-  if (question === undefined || forecast === undefined) return document;
-  const whyNot = whyStale(document, question, given);
+  const whyUnused = whyUnusable(document, given);
+  const whyNot =
+    whyUnused ?? (question === undefined ? undefined : whyStale(document, question, given));
   const { id, ticket, version, choice = null, other = null, note } = given;
   const answer: InspectionAnswer = {
     id,
     ticket,
-    question: question.id,
+    question: given.question,
     version,
     choice,
     other,
     ...(note === undefined ? {} : { note }),
-    forecast,
+    ...(forecast === undefined ? {} : { forecast }),
     applied: whyNot === undefined,
     ...(whyNot === undefined ? {} : { whyNot }),
     by: turn.stamp.actor,
@@ -157,11 +152,11 @@ function keepAnswer(
     stamp: turn.stamp.id,
   };
   const kept = { ...document, answers: [...document.answers, answer] };
-  if (whyNot !== undefined) {
+  if (whyNot !== undefined || question === undefined) {
     return addNotice(kept, {
       kind: 'not-applied',
-      text: `${id} was not applied: ${whyNot}`,
-      question: question.id,
+      text: `${id} was not applied: ${whyNot ?? ''}`,
+      ...(question === undefined ? {} : { question: question.id }),
       answer: id,
     });
   }
@@ -174,24 +169,43 @@ function keepAnswer(
   return invalidate(closed, answer, standingAnswer(question, document.answers));
 }
 
-/** `document` with the owner's deferral, which withdraws an answer. A stale one changes nothing. */
+/**
+ * `document` with the owner's deferral, which withdraws an answer from no later ticket. A stale one
+ * changes nothing, and one that names nothing known only has the owner told.
+ */
 function deferQuestion(
   document: InspectionDocument,
-  { question: id, version }: InterviewReply['defer'][number],
+  { ticket, question: id, version }: InterviewReply['defer'][number],
 ): InspectionDocument {
+  const isKnown = document.questions.some((question) => question.id === id);
+  if (!isKnown || !hasTicket(document, ticket)) {
+    const missing = isKnown ? `ticket ${String(ticket)}` : `question ${id}`;
+    return tellOnce(document, `the deferral of ${id} was not taken: there is no ${missing}`);
+  }
   return changeQuestion(document, id, (question) => {
     if (question.version !== version || question.status === 'moot') return question;
+    const answer = standingAnswer(question, document.answers);
+    if (answer !== undefined && ticket < answer.ticket) return question;
     return { ...without(question, 'answer'), status: 'deferred' };
   });
 }
 
-/** `document` after the owner's `finish`, which counts only for the current ticket. */
+/**
+ * `document` after the owner's `finish`, which counts only for the current ticket; of any other the
+ * owner is told. One that came before its ticket never counts, however often it is sent again.
+ */
 function finishInterview(
   document: InspectionDocument,
   finish: InterviewReply['finish'],
 ): InspectionDocument {
-  if (finish === undefined || finish.ticket !== document.tickets.at(-1)?.number) return document;
+  if (finish === undefined) return document;
   const { ticket, verdict, reason } = finish;
+  const said = `the finish of ticket ${String(ticket)} (${verdict}: ${reason}) does not count`;
+  const early = `${said}: there was no such ticket`;
+  if (wasTold(document, early) || !hasTicket(document, ticket)) return tellOnce(document, early);
+  if (ticket !== document.tickets.at(-1)?.number) {
+    return tellOnce(document, `${said}: a later ticket was opened`);
+  }
   const closed = closeNotices(document, ticket, () => true);
   return { ...closed, decision: { by: 'owner', verdict, reason, ticket } };
 }
@@ -199,7 +213,8 @@ function finishInterview(
 /**
  * Takes the owner's reply. An answer whose id is known is ignored, so a reply sent twice changes
  * nothing. The others are applied in the order the questions assume each other, so one that goes
- * against an assumption makes a later one of the same reply stale.
+ * against an assumption makes a later one of the same reply stale. None of it is ever refused: the
+ * answers file keeps what it holds, so each later reply would be refused too.
  */
 export function takeInterview(inspection: Inspection, reply: InterviewReply, turn: Turn): Step {
   const { document } = inspection;
@@ -209,8 +224,6 @@ export function takeInterview(inspection: Inspection, reply: InterviewReply, tur
     known.add(id);
     return true;
   });
-  const problems = replyProblems(document, fresh, reply);
-  if (problems.length > 0) return { problems };
   const depth = (answer: GivenAnswer) => assumptionDepth(document.questions, answer.question);
   let next = document;
   for (const answer of fresh.toSorted((left, right) => depth(left) - depth(right))) {
@@ -222,5 +235,6 @@ export function takeInterview(inspection: Inspection, reply: InterviewReply, tur
   const work = workOf(inspection);
   if (next.decision?.verdict === 'abandon') return { document: next, work, to: 'file' };
   if (applied) return { document: next, work, to: 'reassess' };
+  if (scoresAreDue(next)) return { document: next, work, to: 'assess' };
   return { document: next, work, to: isFinished(next) ? 'conclude' : 'interview' };
 }

@@ -1,5 +1,5 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import type { Point } from '@puni-monorepo/shared-points';
+import type { Point, PointCriterion } from '@puni-monorepo/shared-points';
 import type { ServiceCall } from '@puni-monorepo/shared-service';
 import {
   blockTask,
@@ -10,7 +10,6 @@ import {
 import {
   findingTasks,
   pointChannels,
-  type PointCriterion,
   readResolve,
   resolveInput,
   resolveTask,

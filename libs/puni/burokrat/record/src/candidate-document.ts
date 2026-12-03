@@ -92,12 +92,13 @@ export function renderConflict(
     ...Object.fromEntries(kept),
     outcome: 'conflict',
     reason,
+    ...(document.schema === 'puni.inspection/1' ? { conflict: reason } : {}),
   });
 }
 
 /** What of `document` is the same whether it is filed as a conflict or not. */
 function identityOf(document: object): string {
-  const varies = ['acceptance', 'outcome', 'reason'];
+  const varies = ['acceptance', 'outcome', 'reason', 'conflict'];
   const kept = Object.entries(document).filter(([key]) => !varies.includes(key));
   return canonicalJson(JSON.parse(JSON.stringify(Object.fromEntries(kept))));
 }

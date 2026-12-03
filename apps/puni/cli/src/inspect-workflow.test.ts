@@ -53,7 +53,7 @@ async function concluding(host = open()) {
 
 describe('inspect, handed out', () => {
   test('goes from a goal to a published record, resumed after every node', async () => {
-    const host = open();
+    const host = openInspect(scratch, template, {}, { check: true });
     /** Submits `reply`, and answers the ticket the run stands at, as a new process finds it. */
     const reach = async (answered: ReturnType<typeof host.next>) => {
       const ticket = ticketOf(await answered);
@@ -113,6 +113,27 @@ describe('inspect, handed out', () => {
     }
   });
 
+  test('answers what the real records check finds beside the record', async () => {
+    const host = openInspect(scratch, template, {}, { check: true });
+    host.pushOther({ 'stray.txt': 'x' });
+    await interviewed(host);
+    const done = await host.submit('interview', finishing(1, 'abandon'));
+    expect(done).toMatchObject({ outputs: { alsoFound: [{ path: 'stray.txt' }] } });
+  });
+
+  test('a cited file must be in the commit inspected, not only in the working tree', async () => {
+    const host = open();
+    await host.start(inputs());
+    const citing = (at: string) =>
+      ask({ facts: [{ id: 'F1', statement: 'So.', sources: [{ kind: 'file', at }] }] });
+    writeFileSync(join(host.state, 'new.ts'), 'x');
+    plain(host.state, 'add', 'new.ts');
+    plain(host.state, 'commit', '-qm', 'later');
+    expect(JSON.stringify(await host.submit('ask', citing('new.ts')))).toContain('no such file');
+    plain(host.state, 'rm', '-q', 'README.md');
+    expect(ticketOf(await host.submit('ask', citing('README.md'))).task).toBe('assess');
+  });
+
   test('refuses a reply with a code, which its stamp keeps', async () => {
     const host = open();
     await host.start(inputs());
@@ -144,11 +165,12 @@ describe('inspect, handed out', () => {
     const done = await host.submit('interview', finishing(1, 'abandon'));
     const published = publishedOf(done);
     const [stamp] = host.recorded(published.path)['stamps'] as { refusals: unknown[] }[];
-    const judged = (code: string) => ({ code: 'judge', judged: code });
+    const made = { kind: 'handedOut' };
+    const judged = (code: string) => ({ code: 'judge', judged: code, made });
     expect(stamp?.refusals).toEqual([
       ...['source', 'source', 'source', 'source', 'host-path'].map(judged),
       ...['credential', 'address', 'inspection'].map(judged),
-      { code: 'schema' },
+      { code: 'schema', made },
     ]);
   });
 
@@ -168,7 +190,7 @@ describe('inspect, handed out', () => {
     expect(
       ticketOf(await host.submit('ask', ask({ facts: [], questions: [], saturated: true }))).task,
     ).toBe('interview');
-    const deferred = answering({ answers: [], defer: [{ question: 'Q2', version: 4 }] });
+    const deferred = answering({ answers: [], defer: [{ ticket: 2, question: 'Q2', version: 4 }] });
     const again = ticketOf(await host.submit('interview', deferred));
     expect(again).toMatchObject({ task: 'interview', input: { ticket: 3 } });
   });
@@ -212,7 +234,7 @@ describe('a submit killed after its checkpoint', () => {
   test('an answer sent again, by itself or with another, is kept once', async () => {
     const host = await interviewed();
     const kept = { id: 'one', ticket: 1, question: 'Q1', version: 2, other: 'Serve c.' };
-    const deferral = answering({ answers: [], defer: [{ question: 'Q1', version: 2 }] });
+    const deferral = answering({ answers: [], defer: [{ ticket: 1, question: 'Q1', version: 2 }] });
     await host.submitAndDie('interview', deferral);
     expect(ticketOf(await host.next())).toMatchObject({ task: 'interview', input: { ticket: 2 } });
     await host.submitAndDie('interview', answering({ answers: [kept] }));

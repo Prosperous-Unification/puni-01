@@ -9,7 +9,7 @@ new session that has seen no earlier run, draft or finding. A session handed thi
 new agent, the same way for every run. Read whatever the criteria need: the subject, the repository
 and the records it names. Change no file.
 
-Reply with `candidates`, each one thing that needs a resolution:
+Reply with the `run` you answer and `candidates`, each one thing that needs a resolution:
 
 - `kind`: `bug` when something is wrong, `improvement` when something could be better, `decision`
   when a choice is not made, `question` when something is not known.

@@ -15,6 +15,7 @@ DiBag.createBuilder()
     secretProviders: () => requirements.secretProviders,
     agentAdapters: () => requirements.agentAdapters,
     runSandboxes: () => requirements.runSandboxes,
+    checkoutRegistry: () => requirements.checkoutRegistry,
     roundSlots: () => requirements.roundSlots,
     performanceLog: () => requirements.performanceLog,
     processStopper: () => requirements.processStopper,

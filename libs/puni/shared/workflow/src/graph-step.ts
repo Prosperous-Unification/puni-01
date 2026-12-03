@@ -51,14 +51,47 @@ export function configOf(runId: string, env: Env, rounds?: RoundContext) {
   };
 }
 
+/** The records repository of the checkout at `root`, or `undefined` where it cannot be told. */
+function recordsOf(
+  registry: GraphEngineRequirements['checkoutRegistry'],
+  root: string,
+): string | undefined {
+  try {
+    return registry.resolve(registry.locate(root), 'system-records').root;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Refuses a step asked for from another checkout than the run's, whose records repository is
+ * another one, unless the run works in a records repository: its caller expects records where the
+ * run files none.
+ */
+function judgeOrigin(
+  registry: GraphEngineRequirements['checkoutRegistry'],
+  { directory, openedFrom = directory, askedFrom }: RunSandbox,
+): void {
+  if (askedFrom === undefined) return;
+  const own = recordsOf(registry, directory);
+  const asked = recordsOf(registry, askedFrom);
+  if (own === undefined || asked === undefined || own === asked || own === directory) return;
+  refuseWorkflow(
+    `the run was opened from ${openedFrom} and files its records in ${own}, but ${askedFrom} files its records in ${asked}; continue the run from ${openedFrom}`,
+  );
+}
+
 /**
  * `step`'s record with the sandbox its tasks work in, opened when the run is first given a
  * profile, in the kind the run named at its start, else the host's; once opened, every step works
  * in it, even after the run's profiles are dropped. A sandbox that cannot be opened refuses the
- * step naming why.
+ * step naming why, and {@link judgeOrigin} judges where it was asked for from.
  */
 async function sandboxed(
-  sandboxes: GraphEngineRequirements['runSandboxes'],
+  {
+    runSandboxes,
+    checkoutRegistry,
+  }: Pick<GraphEngineRequirements, 'runSandboxes' | 'checkoutRegistry'>,
   step: StepRun,
 ): Promise<{ readonly record: GraphRunRecord; readonly sandbox: RunSandbox | undefined }> {
   const { record } = step;
@@ -68,15 +101,22 @@ async function sandboxed(
   const kind = record.sandbox?.kind ?? record.sandboxKind ?? step.profiles.sandbox;
   let sandbox: RunSandbox;
   try {
-    sandbox = await sandboxes.open({ runId: record.runId, root: step.env.workspace.root, kind });
+    sandbox = await runSandboxes.open({
+      runId: record.runId,
+      root: step.env.workspace.root,
+      kind,
+      opened: record.sandbox,
+    });
   } catch (cause) {
     return refuseWorkflow(`the run's ${kind} sandbox cannot be opened: ${describeCause(cause)}`);
   }
+  judgeOrigin(checkoutRegistry, sandbox);
   const opened = {
     kind: sandbox.kind,
     directory: sandbox.directory,
     ...(sandbox.baseCommit === undefined ? {} : { baseCommit: sandbox.baseCommit }),
     ...(sandbox.branch === undefined ? {} : { branch: sandbox.branch }),
+    ...(sandbox.openedFrom === undefined ? {} : { openedFrom: sandbox.openedFrom }),
   };
   return { record: { ...record, sandbox: opened }, sandbox };
 }
@@ -85,6 +125,8 @@ async function sandboxed(
 export interface StepRun {
   readonly graph: CompiledWorkflowGraph;
   readonly store: RunStore;
+  /** The absolute path of the run's state file. */
+  readonly state: string;
   readonly env: Env;
   readonly record: GraphRunRecord;
   readonly revision: number;
@@ -107,6 +149,7 @@ export async function advanceStep(
     | 'secretProviders'
     | 'agentAdapters'
     | 'runSandboxes'
+    | 'checkoutRegistry'
     | 'roundSlots'
     | 'performanceLog'
     | 'processStopper'
@@ -114,12 +157,12 @@ export async function advanceStep(
   step: StepRun,
 ): Promise<{ readonly answer: WorkflowAnswer; readonly record: GraphRunRecord }> {
   const { graph, store, revision, input } = step;
-  const { record, sandbox } = await sandboxed(host.runSandboxes, step);
+  const { record, sandbox } = await sandboxed(host, step);
   const { runId, workflow, startedAt } = record;
   const env: Env = {
     ...step.env,
     ...(sandbox === undefined ? {} : { workspace: { root: sandbox.directory } }),
-    run: { runId, workflow, startedAt },
+    run: { runId, workflow, startedAt, state: step.state },
   };
   let turn: Promise<unknown> = Promise.resolve();
   const lost =

@@ -23,6 +23,7 @@ export { manualTimers } from './timers';
 export {
   memoryPerformanceLog,
   memorySlots,
+  noCheckouts,
   performingHost,
   type PerformingHostGiven,
   performingProviders,

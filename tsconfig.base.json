@@ -27,6 +27,8 @@
       "@puni-monorepo/shared-service": ["./libs/puni/shared/service/src/index.ts"],
       "@puni-monorepo/shared-points": ["./libs/puni/shared/points/src/index.ts"],
       "@puni-monorepo/shared-drafting": ["./libs/puni/shared/drafting/src/index.ts"],
+      "@puni-monorepo/shared-graph": ["./libs/puni/shared/graph/src/index.ts"],
+      "@puni-monorepo/shared-plan": ["./libs/puni/shared/plan/src/index.ts"],
       "@puni-monorepo/shared-intent": ["./libs/puni/shared/intent/src/index.ts"],
       "@puni-monorepo/shared-inspection": ["./libs/puni/shared/inspection/src/index.ts"],
       "@puni-monorepo/shared-planning": ["./libs/puni/shared/planning/src/index.ts"],

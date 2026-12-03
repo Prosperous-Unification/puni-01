@@ -54,6 +54,8 @@ export interface CitedSource {
 export interface LookInput {
   /** What the run was pinned to; where it stands must still be that. */
   readonly repositories: RunRepositories;
+  /** The commit whose files can be cited. */
+  readonly commit: string;
   /** Whether to ask the remotes for their default branches too. */
   readonly branches?: boolean | undefined;
   readonly sources?: readonly CitedSource[] | undefined;
@@ -64,7 +66,7 @@ export interface Look {
   /** The full hash of the commit checked out. */
   readonly head: string;
   readonly tree: string;
-  /** The paths of cited files and records that there are none at, as they were cited. */
+  /** The paths that were cited and at which the commit has no file, or the records checkout no record. */
   readonly missing: readonly string[];
 }
 
@@ -86,6 +88,8 @@ export type PlanningRunServices = {
 export interface CheckoutState {
   /** The commit checked out at `root`, and the digest of its working tree. */
   read(root: string): { readonly head: string; readonly tree: string };
+  /** The paths of the regular files of `commit`. */
+  filesOf(root: string, commit: string): ReadonlySet<string>;
   /** The main checkout of the repository that `root` is a worktree of. */
   mainCheckout(root: string): string;
   /** The default branch `remote` has now. */

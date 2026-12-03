@@ -41,13 +41,6 @@ type CandidateRequirements = RecordRequirements & { readonly candidateGit: Candi
 /** A run id that can name a directory. */
 const runIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 
-/** Refuses a run id that cannot name its private worktree. */
-function judgeRun(run: string): void {
-  if (!runIdPattern.test(run)) {
-    refuseCall(`the run id ${JSON.stringify(run)} cannot name a directory`);
-  }
-}
-
 /** What `work` answers; a failure it names is thrown as the call's. */
 function inCall<Answer>(work: () => Answer): Answer {
   try {
@@ -70,6 +63,13 @@ function sorted(refs: readonly RecordRef[]): string {
   return JSON.stringify(refs.map(({ path, digest }) => [path, digest]).toSorted());
 }
 
+/** Refuses a `run` that is no {@link runIdPattern}: it could name a worktree that is not its own. */
+function judgeRunId(run: string): void {
+  if (!runIdPattern.test(run)) {
+    refuseCall(`the run id ${JSON.stringify(run)} cannot name a directory`);
+  }
+}
+
 /** The kind of record `request` files; a request that is not whole is refused. */
 function judgeRequest({ document, body, predecessors }: CandidateRequest): PlanningKind {
   const kind = kindOf(document);
@@ -77,7 +77,7 @@ function judgeRequest({ document, body, predecessors }: CandidateRequest): Plann
   const held = readRecordData(kind, renderBody(body, document), recordDataSchemas);
   if (held.kind === 'none') return refuseCall('the body hides the data block that follows it');
   if (held.kind === 'invalid') return refuseCall(`the ${kind} ${held.problems.join('; ')}`);
-  judgeRun(document.run.id);
+  judgeRunId(document.run.id);
   const { supersedes } = linksOf(document);
   if (supersedes !== undefined && sorted(supersedes) !== sorted(predecessors)) {
     return refuseCall(`the predecessors are not the records the ${kind} says it supersedes`);
@@ -103,9 +103,11 @@ function concerns({ path, about = [path] }: Finding, paths: readonly string[]): 
  * record that the remote already has is answered as it is there. A record that can no longer come
  * into force is filed as a conflict, which supersedes nothing.
  *
- * `check` judges the tree of that commit, in a private worktree made anew.
+ * `check` judges the tree of that commit, in a private worktree made anew. It and `publish` refuse a
+ * run id that can name another directory.
  *
- * `publish` asks whether the remote holds the commit, and pushes it if not. Once it is there, the
+ * `publish` refuses what is not exactly one commit on the base. It asks whether the remote holds the
+ * commit, and pushes it if not. Once it is there, the
  * private worktree goes and the shared checkout is fast-forwarded if that touches nobody's work;
  * failing to do either is a note, since the record is published.
  *
@@ -204,7 +206,12 @@ export function createCandidateServices({
   const publish = (root: string, candidate: Candidate): PublishOutcome => {
     const { repository, commit, base, run } = candidate;
     locate(root, repository);
+    judgeRunId(run);
     let tip = candidateGit.fetchTip(repository);
+    // A record the remote already had is a candidate without a commit of its own.
+    if (commit !== base && !candidateGit.isNextAfter(repository, base, commit)) {
+      return refuseCall(`the candidate ${commit} is not exactly one commit on ${base}`);
+    }
     if (!candidateGit.holds(repository, commit)) {
       // A remote set back behind the base would take the push, and with it what was taken out.
       if (tip !== base || candidateGit.push(repository, commit) === 'moved') {
@@ -240,7 +247,7 @@ export function createCandidateServices({
       (root, { repository, run, kind }: CurrentRecordsInput) =>
         inCall(() => {
           locate(root, repository);
-          judgeRun(run);
+          judgeRunId(run);
           const files = open(repository, run, candidateGit.fetchTip(repository));
           const wanted = { kind, current: true };
           const listed = listRecords(recordsCatalog, files, recordDataSchemas, wanted);
@@ -255,6 +262,7 @@ export function createCandidateServices({
       inCall(() => {
         const { repository, run, commit, record, predecessors } = candidate;
         locate(root, repository);
+        judgeRunId(run);
         const files = open(repository, run, commit);
         const findings = recordsCheck.judge(root, files.root);
         const own = [record.path, ...predecessors];

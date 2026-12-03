@@ -30,6 +30,10 @@ function doubtsOf(document: InspectionDocument, settings: InspectSettings): read
   const doubts: readonly (readonly [boolean, string])[] = [
     [document.decision === undefined, 'nobody decided to proceed'],
     [
+      questions.length === 0 && document.decision?.by === 'agent',
+      'no question was asked, and nobody was there to say so',
+    ],
+    [
       confidence < settings.threshold,
       `confidence ${confidence.toFixed(2)} is below ${String(settings.threshold)}`,
     ],
@@ -51,13 +55,15 @@ export function outcomeOf(
   document: InspectionDocument,
   settings: InspectSettings,
 ): InspectionOutcome {
-  const { decision, conflict } = document;
+  const { decision, conflict, reason = 'it was filed as a conflict' } = document;
   const ends = (outcome: InspectionDocument['outcome'], reasons: readonly string[]) => ({
     outcome,
     promotes: outcome === 'concluded',
     reasons,
   });
-  if (conflict !== undefined) return ends('conflict', [conflict]);
+  if (conflict !== undefined || document.outcome === 'conflict') {
+    return ends('conflict', [conflict ?? reason]);
+  }
   if (decision?.verdict === 'abandon') return ends('abandoned', [decision.reason]);
   if (decision?.verdict === 'reject') return ends('rejected', [decision.reason]);
   const doubts = doubtsOf(document, settings);

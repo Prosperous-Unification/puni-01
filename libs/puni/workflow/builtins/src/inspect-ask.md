@@ -17,7 +17,8 @@ Reply with:
 
 - `facts`: what you found that a question rests on, each with the next id (`F1`, `F2`, …), a
   `statement` and its `sources`. The `at` of a `file` or `record` is its path in its repository, and
-  that file must exist; of a `command` or `url`, the command or address. Keep `observed` short.
+  that file must be in the `commit` you read; of a `command` or `url`, the command or address. Keep
+  `observed` under 500 characters, and quote no raw output in it.
 - `questions`: each with the next id (`Q1`, `Q2`, …), its `text`, the `facts` it rests on, and its
   `options`, with ids `Q1.a`, `Q1.b` and so on. Each has a `text`, its `consequences`, its `effect`
   (`change` when the work changes, else `none`) and whether it is `reversible`. `assumes` lists the

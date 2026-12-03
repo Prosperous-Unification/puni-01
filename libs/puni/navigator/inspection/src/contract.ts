@@ -85,8 +85,18 @@ export interface InspectionLeaves {
 /** The commands of the inspection group, as the command line runs them. */
 export type InspectionCommands = Commands<InspectionLeaves>;
 
-/** What the service that starts an inspection takes and answers. Only workflows call it; it is no command. */
+/** Everything a run's owner said in time, as one reply, and the last ticket whose finish was taken, 0 for none. */
+export interface AnswersKept {
+  readonly reply: InspectionReply['interview'];
+  readonly finished: number;
+}
+
+/** What the services that start an inspection and read its answers file take and answer. Only workflows call them; none is a command. */
 export interface InspectionOperations {
+  readonly 'navigator inspection answers': {
+    readonly input: { readonly state: string };
+    readonly output: AnswersKept;
+  };
   readonly 'navigator inspection start': {
     readonly input: InspectionStart;
     readonly output: InspectionStarted;

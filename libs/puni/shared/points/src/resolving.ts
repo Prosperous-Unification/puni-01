@@ -41,8 +41,7 @@ export function scorePoints(
       const score = judged.value[index];
       if (score === undefined) return point;
       const { impact, rationale, forecast, recommended, confidence } = score;
-      const advice = recommended === undefined ? {} : { recommended, confidence };
-      return { ...point, impact, rationale, forecast, ...advice };
+      return { ...point, impact, rationale, forecast, recommended, confidence };
     }),
   };
 }
@@ -86,6 +85,28 @@ export function settlePoints(points: readonly Point[], settings: SettleSettings)
     if (point.resolution !== undefined || point.impact === undefined) return point;
     const resolution = settlement(point, settings);
     return resolution === undefined ? point : { ...point, resolution };
+  });
+}
+
+/**
+ * `points` with every recommendation taken, however great its impact and whether or not it can be
+ * undone: nobody is asked. A point without a recommendation stays open, as does a reopened one, whose
+ * change could not be made.
+ */
+export function takeRecommendations(points: readonly Point[]): readonly Point[] {
+  return points.map((point) => {
+    const option = optionOf(point, point.recommended);
+    if (point.resolution !== undefined || point.reopened !== undefined || option === undefined) {
+      return point;
+    }
+    const resolution: PointResolution = {
+      outcome: 'chosen',
+      option: option.id,
+      effect: option.effect,
+      reason: `recommended with confidence ${(point.confidence ?? 0).toFixed(2)}, and no owner is asked`,
+      by: 'rule',
+    };
+    return { ...point, resolution };
   });
 }
 
@@ -161,7 +182,10 @@ export function decidePoints(
   return { value: points.map((point) => decided.get(point.id) ?? point) };
 }
 
-/** `points` after an applier's claims about every decided change not yet in the draft `before`: one it cannot make is reopened for its owner. */
+/**
+ * `points` after an applier's claims about every decided change not yet in the draft `before`: one it
+ * cannot make is reopened for its owner, and one it claims may be in the draft until it is seen gone.
+ */
 export function claimApplied(
   points: readonly Point[],
   before: string,
@@ -179,9 +203,16 @@ export function claimApplied(
   return {
     value: points.map((point) => {
       const cannot = claims.cannot.find((entry) => entry.point === point.id);
-      return cannot === undefined
+      if (cannot !== undefined) {
+        return { ...point, resolution: undefined, verification: undefined, reopened: cannot.why };
+      }
+      const made = claims.applied.some((entry) => entry.point === point.id)
+        ? changeOf(point, point.resolution)
+        : undefined;
+      const { inDraft = [] } = point;
+      return made === undefined || inDraft.includes(made)
         ? point
-        : { ...point, resolution: undefined, verification: undefined, reopened: cannot.why };
+        : { ...point, inDraft: [...inDraft, made] };
     }),
   };
 }
