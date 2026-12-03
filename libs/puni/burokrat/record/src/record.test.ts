@@ -1,0 +1,183 @@
+import { parse } from '@optique/core';
+import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
+import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import {
+  type RecordDataSchemas,
+  type RecordKind,
+  recordsModule,
+} from '@puni-monorepo/shared-records';
+import {
+  closeAfterEach,
+  fixtureRemotes,
+  type MemoryTree,
+  memoryHost,
+  runTestLeaf,
+} from '@puni-monorepo/shared-testing';
+import { type } from 'arktype';
+import { DiBag } from 'di-bag';
+import type { RecordListRequest } from './contract';
+import { recordCommands, recordParser } from './group';
+import { burokratRecordModule } from './module';
+import { recordServicesOver } from './record-services.feature';
+
+const track = closeAfterEach();
+
+const state = '/w/demo';
+const records = '/w/demo-records';
+const leaf = 'burokrat record list';
+const fix = '; fix: correct each record named, in the records repository\n';
+
+/** Fixture schemas: a plan may hold a data block with an outcome, a research record must hold one. */
+const schemas: RecordDataSchemas = {
+  plan: {
+    presence: 'optional',
+    versions: { 1: type({ '+': 'reject', schema: "'puni.plan/1'", outcome: 'string' }) },
+  },
+  research: {
+    presence: 'required',
+    versions: { 1: type({ '+': 'reject', schema: "'puni.research/1'" }) },
+  },
+};
+
+interface Fixture {
+  readonly day: string;
+  readonly kind?: 'plan' | 'research';
+  /** Further front-matter lines. */
+  readonly extra?: string;
+  /** The outcome its data block says; without one it holds no block. */
+  readonly outcome?: string;
+}
+
+function pathOf({ day, kind = 'plan' }: Fixture): string {
+  return `nav/${kind === 'plan' ? 'plans' : kind}/${day}-note.md`;
+}
+
+function bodyOf({ outcome }: Fixture): string {
+  const document = JSON.stringify({ schema: 'puni.plan/1', outcome });
+  return `\n# Note\n${outcome === undefined ? '' : `\n\`\`\`json puni-data\n${document}\n\`\`\`\n`}`;
+}
+
+function textOf(fixture: Fixture): string {
+  const { day, kind = 'plan', extra = '' } = fixture;
+  return `---\nkind: ${kind}\ntitle: Note of ${day}\ndate: ${day}\n${extra}---\n${bodyOf(fixture)}`;
+}
+
+function treeOf(fixtures: readonly Fixture[]): MemoryTree {
+  return Object.fromEntries(
+    fixtures.map((fixture) => [`${records}/${pathOf(fixture)}`, textOf(fixture)]),
+  );
+}
+
+function listed(fixture: Fixture) {
+  const digest = createHash('sha256').update(bodyOf(fixture), 'utf8').digest('hex');
+  return {
+    title: `Note of ${fixture.day}`,
+    date: fixture.day,
+    ref: { path: pathOf(fixture), digest },
+  };
+}
+
+function open(tree: MemoryTree) {
+  const host = memoryHost({
+    [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
+    [`${records}/AGENTS.md`]: '# records\n',
+    ...tree,
+  });
+  const container = track(
+    DiBag.createBuilder()
+      .withInstalledModules([checkoutModule, recordsModule, burokratRecordModule])
+      .withServices(host.services)
+      .withServices({ servicesOverFixtureSchemas: recordServicesOver(schemas) })
+      .buildContainer(),
+  );
+  const shipped = container.resolve('burokratRecordServices');
+  const fixture = container.resolve('servicesOverFixtureSchemas');
+  const run = (changes: Partial<RecordListRequest> = {}, services = shipped) =>
+    runTestLeaf(
+      { commands: recordCommands, services },
+      leaf,
+      { kind: leaf, recordKind: 'plan', current: false, json: false, ...changes },
+      state,
+    );
+  const list = async (
+    changes: Partial<RecordListRequest> = {},
+    services = shipped,
+  ): Promise<unknown> => {
+    const { code, stdout, stderr } = await run({ json: true, ...changes }, services);
+    expect([code, stderr]).toEqual([0, '']);
+    return JSON.parse(stdout);
+  };
+  return { fixture, run, list };
+}
+
+const first: Fixture = { day: '2031-04-05' };
+const superseded: Fixture = {
+  day: '2031-04-06',
+  extra: 'superseded-by: nav/plans/2031-04-07-note.md\n',
+};
+const research: Fixture = { day: '2031-04-08', kind: 'research' };
+
+describe(leaf, () => {
+  test('lists every record of the kind, and no other, by path', async () => {
+    const { run, list } = open(treeOf([superseded, first, research]));
+    expect(await list()).toEqual([listed(first), listed(superseded)]);
+    const { digest, path } = listed(research).ref;
+    expect(await run({ recordKind: 'research' })).toEqual({
+      code: 0,
+      stdout: `2031-04-08 ${digest} ${path} Note of 2031-04-08\n`,
+      stderr: '',
+    });
+    expect((await run({ recordKind: 'adr' })).stdout).toBe('no records\n');
+    expect(await list({ recordKind: 'adr' })).toEqual([]);
+  });
+
+  test('--current leaves out a superseded record', async () => {
+    const { list } = open(treeOf([first, superseded]));
+    expect(await list({ current: true })).toEqual([listed(first)]);
+  });
+
+  test.each(['rejected', 'abandoned', 'conflict'])(
+    '--current leaves out a record whose outcome is %s, and keeps an accepted one',
+    async (outcome) => {
+      const accepted: Fixture = { day: '2031-04-09', outcome: 'accepted' };
+      const dead: Fixture = { day: '2031-04-10', outcome };
+      const { fixture, list } = open(treeOf([first, accepted, dead]));
+      expect(await list({ current: true }, fixture)).toEqual([listed(first), listed(accepted)]);
+      expect(await list({}, fixture)).toEqual([listed(first), listed(accepted), listed(dead)]);
+    },
+  );
+
+  test('every record that cannot be read is named, and nothing is listed', async () => {
+    const { run } = open({
+      ...treeOf([first, { ...superseded, extra: 'superseded-by:\n' }]),
+      [`${records}/nav/plans/2031-04-11-note.md`]: 'no front matter\n',
+      [`${records}/nav/plans/2031-04-12-note.md`]: '---\nkind: plan\ndate: 2031-04-12\n---\n',
+    });
+    const { code, stdout, stderr } = await run();
+    expect([code, stdout]).toEqual([1, '']);
+    expect(stderr).toStartWith('error: nav/plans/2031-04-06-note.md superseded-by is ""; ');
+    expect(stderr).toContain('; nav/plans/2031-04-11-note.md has front matter that cannot be read');
+    expect(stderr).toEndWith(
+      `; nav/plans/2031-04-12-note.md has no title; expected non-empty text on one line${fix}`,
+    );
+  });
+
+  test('--current names a record whose data block cannot be read', async () => {
+    const { fixture, run, list } = open(treeOf([research]));
+    expect(await run({ recordKind: 'research', current: true }, fixture)).toEqual({
+      code: 1,
+      stdout: '',
+      stderr: `error: ${pathOf(research)} has 0 puni-data blocks; expected exactly one${fix}`,
+    });
+    expect(await list({ recordKind: 'research' }, fixture)).toEqual([listed(research)]);
+  });
+
+  test('an unknown kind is refused, by the parser and by the service', async () => {
+    expect(parse(recordParser, ['list', '--kind', 'plans']).success).toBe(false);
+    expect(parse(recordParser, ['list']).success).toBe(false);
+    const { code, stderr } = await open({}).run({ recordKind: 'plans' as RecordKind });
+    expect(code).toBe(2);
+    expect(stderr).toStartWith('error: kind "plans" is not one of plan, research, ');
+  });
+});

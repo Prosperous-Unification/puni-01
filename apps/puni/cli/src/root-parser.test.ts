@@ -174,6 +174,7 @@ describe('readInvocation', () => {
       'wiki',
       'repo',
       'adr',
+      'record',
       'change',
       'skills',
       'review',
@@ -321,6 +322,11 @@ describe('listCommands', () => {
       {
         path: 'puni burokrat adr add',
         brief: 'File an architecture decision record in the records repository.',
+      },
+      { path: 'puni burokrat record', brief: 'List what the records repository holds.' },
+      {
+        path: 'puni burokrat record list',
+        brief: 'List the records of a kind, or only its current ones.',
       },
       { path: 'puni burokrat change', brief: 'Archive finished changes.' },
       { path: 'puni burokrat skills', brief: "Manage PUNI's repository skills." },

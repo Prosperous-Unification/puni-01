@@ -96,6 +96,7 @@ describe('runPuni', () => {
     'dash pool',
     'burokrat repo',
     'burokrat adr',
+    'burokrat record',
     'burokrat change',
     'burokrat assess',
     'burokrat review',
