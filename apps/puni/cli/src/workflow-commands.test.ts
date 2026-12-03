@@ -305,7 +305,10 @@ describe('puni workflow in process, over the real composition', () => {
       verdict: 'change',
       decisions: [{ point: 'f-1', outcome: 'deferred', reason: 'Next year.' }],
     });
-    const done = await run.accept(deferred);
+    await run.submit('draft', { draft, applied: [{ point: 'f-1', at: 'Work' }] });
+    const gone = { checks: [{ point: 'f-1', holds: true, evidence: 'gone' }], noticed: [] };
+    const taken = await run.submit('verify', gone);
+    const done = await run.accept(taken);
 
     expect(asked.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [{ id: 'f-1' }] } }]);
     expect(early.refused?.reason).toBe('these points are not resolved and done: f-1');
@@ -315,7 +318,10 @@ describe('puni workflow in process, over the real composition', () => {
     expect(redo.tasks).toMatchObject([{ task: 'draft' }]);
     expect(spent.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [{ id: 'f-1' }] } }]);
     expect(undone.refused?.reason).toBe('these points are not resolved and done: f-1');
-    expect(deferred.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [] } }]);
+    expect(deferred.tasks).toMatchObject([
+      { task: 'draft', input: { changes: [{ id: 'f-1', resolution: { undo: true } }] } },
+    ]);
+    expect(taken.tasks).toMatchObject([{ task: 'accept', input: { needsYou: [] } }]);
     expect(run.filedText(done)).toContain('- Resolution: deferred (owner: Next year.)');
   });
 

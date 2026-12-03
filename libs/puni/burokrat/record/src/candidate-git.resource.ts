@@ -51,6 +51,18 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
     },
     commit: (worktree, paths, message) =>
       orThrow(git.commitPaths(worktree, paths, message), `commit ${paths.join(', ')}`).commit,
+    isNextAfter({ root }, base, commit) {
+      const count = (from: string, to: string): number => {
+        const listed = git.listCommits(root, from, to);
+        const doing = `list the commits from ${from} to ${to}`;
+        if ('unknown' in listed) {
+          const reason = `${listed.unknown} is no commit there`;
+          throw new CandidateGitFailed({ details: { doing, reason } });
+        }
+        return orThrow(listed, doing).commits.length;
+      };
+      return count(base, commit) === 1 && count(commit, base) === 0;
+    },
     holds: ({ root, remote, branch }, commit) =>
       orThrow(git.remoteHolds(root, remote, branch, commit), `ask ${remote} for ${commit}`).holds,
     push({ root, remote, branch }, commit) {

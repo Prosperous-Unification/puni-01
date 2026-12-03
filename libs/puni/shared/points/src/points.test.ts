@@ -130,6 +130,12 @@ describe('scoring and settling points', () => {
     expect(other[0]?.recommended).toBeUndefined();
   });
 
+  test('a new score that ties clears the recommendation of the old one', () => {
+    const [tied] = valueOf(scorePoints(scored(5, [3, 1]), [score(5, [1, 1])]));
+    expect(tied?.recommended).toBeUndefined();
+    expect(tied?.confidence).toBeUndefined();
+  });
+
   test.each([
     [[], 'leaves out f-1'],
     [[score(5, [1, 0]), score(5, [1, 0])], 'more than once'],
@@ -294,6 +300,18 @@ describe('resolving points', () => {
     expect(decideOne(settled, { outcome: 'other', text: 'x' })[0]?.resolution?.replaces).toBe(
       undefined,
     );
+  });
+
+  test('a change that was claimed may be in the draft, though its check failed', () => {
+    const claimOne = (points: readonly Point[]) =>
+      valueOf(claimApplied(points, 'd2', { applied: [{ point: 'f-1', at: 'x' }], cannot: [] }));
+    const failed = checkOne(claimOne(settled), false);
+    const undoing = decideOne(failed, { outcome: 'dismissed' });
+    expect(undoing[0]?.resolution?.undo).toBe(true);
+    expect(checkOne(claimOne(undoing), true)[0]?.inDraft).toBeUndefined();
+    const milk = decideOne(failed, { outcome: 'other', text: 'Sell milk.' });
+    expect(milk[0]?.resolution?.replaces).toEqual(['Do a.']);
+    expect(checkOne(claimOne(milk), true)[0]?.inDraft).toEqual(['Sell milk.']);
   });
 
   test('what a later verifier notices again is not added twice', () => {

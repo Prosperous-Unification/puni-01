@@ -82,11 +82,15 @@ export function takeAsk(inspection: Inspection, reply: AskReply, turn: Turn): St
   if (problems.length > 0) return { problems };
   const asked = addQuestions(revised.document, reply.questions, 'round');
   if (reply.stuck !== undefined) {
-    const left = leaveRounds(keepRound(asked, [stamp.id], settings), 'stuck');
+    const left = leaveRounds(
+      keepRound(asked, { stamps: [stamp.id], revisions: [] }, settings),
+      'stuck',
+    );
     const told = addNotice(left, { kind: 'stuck', text: reply.stuck });
     return { document: told, work: {}, to: nobodyIsAsked(settings) ? 'file' : 'interview' };
   }
-  const asking = { stamp: stamp.id, saturated: reply.saturated };
+  const { saturated, revisions } = reply;
+  const asking = { stamp: stamp.id, saturated, revisions };
   if (scoresAreDue(asked)) return { document: asked, work: { asking }, to: 'assess' };
   return { ...routeScored(asked, asking, settings), work: {} };
 }

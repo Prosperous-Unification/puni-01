@@ -135,6 +135,7 @@ const inspection: InspectionDocument = {
       snapshot: [{ question: 'Q1', version: 2, impact: 10, forecast, status: 'open' }],
       measures: { method: 'loss/1', confidence: 0.7, blockers: 0, churn: 0, discovery: 1 },
       direction: { rationale: 'It fits.', risks: [] },
+      revisions: [{ question: 'Q2', kind: 'clarify', text: 'And this one?' }],
       stamps: ['S1'],
     },
   ],

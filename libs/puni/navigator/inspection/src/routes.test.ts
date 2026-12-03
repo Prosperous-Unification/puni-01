@@ -146,9 +146,21 @@ describe('after interview', () => {
     expect(run.send({ answers: [], defer: [], finish })).toBe('interview');
   });
 
+  test('an invalidated answer withdrawn, so that its question is due a score: to assess', () => {
+    const run = interviewed(two, chained);
+    run.send(run.answer({ two: 'Q2.b' }));
+    run.send(run.reassess());
+    run.send(run.answer({ one: 'Q1.b' }));
+    run.send(run.reassess());
+    const defer = [{ ticket: run.document.tickets.length, question: 'Q2', version: 3 }];
+    expect(run.send({ answers: [], defer })).toBe('assess');
+    expect(run.next?.input['questions']).toMatchObject([{ id: 'Q2', status: 'deferred' }]);
+    expect(run.send(assess({ Q2: [8, 2, 0] }))).toBe('interview');
+  });
+
   test('only deferrals: a new ticket', () => {
     const run = interviewed(sure);
-    const defer = [{ question: 'Q1', version: 2 }];
+    const defer = [{ ticket: 1, question: 'Q1', version: 2 }];
     expect(run.send({ answers: [], defer })).toBe('interview');
     expect(run.questions.get('Q1')?.status).toBe('deferred');
     expect(run.document.tickets).toHaveLength(2);

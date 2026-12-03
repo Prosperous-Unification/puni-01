@@ -85,16 +85,32 @@ describe('navigator inspection answer', () => {
     expect(lines()).toBe(2);
   });
 
-  test('refused after a finish, until a later ticket opens the file again', async () => {
+  test('no entry closes the file: a finish is only what its sender says', async () => {
     const { answer, finish, lines } = open();
+    await finish('far', { ticket: 99 });
     await finish('done');
+    expect((await answer('late')).code).toBe(0);
+    expect((await finish('twice', { finish: 'abandon' })).stdout).toContain('"abandon"');
+    expect(lines()).toBe(4);
+  });
+
+  test('a finish the run took closes it, until a later ticket', async () => {
+    const { services, answer, finish, lines } = open();
+    await finish('done');
+    const entry = { id: 'taken-1', ticket: 1, kind: 'taken' } as const;
+    await services['navigator inspection answer'].run({
+      input: { state: 'run.json', entry },
+      env: testEnv(root),
+    });
     const refused = await answer('late');
     expect(refused.code).toBe(2);
     expect(refused.stderr).toContain('the interview was finished at ticket 1');
     expect((await finish('twice')).code).toBe(2);
-    expect(lines()).toBe(1);
-    expect((await answer('next', { ticket: 2 })).code).toBe(0);
     expect(lines()).toBe(2);
+    const next = await answer('next', { ticket: 2 });
+    expect(next.code).toBe(0);
+    expect(next.stdout).toContain('"finish"');
+    expect(lines()).toBe(3);
   });
 
   test('the reply holds the last finish, and only deferrals not answered since', async () => {
@@ -107,7 +123,7 @@ describe('navigator inspection answer', () => {
     const last = await finish('e', { ticket: 2, finish: 'reject' });
     expect((JSON.parse(last.stdout) as { reply: unknown }).reply).toEqual({
       answers: [{ id: 'c', ticket: 1, question: 'Q1', version: 2, other: 'Mine.' }],
-      defer: [{ question: 'Q2', version: 2 }],
+      defer: [{ ticket: 1, question: 'Q2', version: 2 }],
       finish: { ticket: 2, verdict: 'reject', reason: 'Enough.' },
     });
   });

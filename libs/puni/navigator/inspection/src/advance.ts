@@ -114,6 +114,9 @@ export function advance({
   const judgedTurn = judgeTurn(given, node, inspection.document.stamps.length);
   if ('problem' in judgedTurn) return fault(judgedTurn.problem);
   const { turn } = judgedTurn;
+  if (node === 'interview' && turn.stamp.made.kind === 'performed') {
+    return fault('an agent made the reply of interview, which is for a person to make');
+  }
   const kept = keepStamp(inspection, turn.stamp);
   const step = take(node, kept, reply, { ...turn, settings });
   if ('problems' in step) return { kind: 'refused', problems: step.problems };

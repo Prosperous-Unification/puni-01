@@ -6,7 +6,10 @@ const text = 'string > 0';
 const ordinal = 'number.integer >= 1';
 const common = { '+': 'reject', id: text, ticket: ordinal } as const;
 
-/** One thing the owner said, as a line of the answers file holds it: an answer, a deferral or a finish. */
+/**
+ * One thing the owner said, as a line of the answers file holds it: an answer, a deferral or a finish;
+ * or that the run took a finish.
+ */
 export const answerEntry = type({
   ...common,
   kind: "'answer'",
@@ -22,14 +25,19 @@ export const answerEntry = type({
     kind: "'finish'",
     verdict: "'proceed' | 'reject' | 'abandon'",
     reason: text,
-  });
+  })
+  /** The run's own word that it took a finish of the ticket. No command writes it. */
+  .or({ ...common, kind: "'taken'" });
 
 /** One line of the answers file. */
 export type AnswerEntry = typeof answerEntry.infer;
 
-/** The last ticket the owner finished, 0 when none: only what they say of a later one is taken. */
+/**
+ * The last ticket whose finish the run took, 0 when none: only what the owner says of a later one is
+ * kept. A finish alone closes nothing, for it may name a ticket there is not.
+ */
 export function finishedTicket(entries: readonly AnswerEntry[]): number {
-  const finished = entries.filter(({ kind }) => kind === 'finish').map(({ ticket }) => ticket);
+  const finished = entries.filter(({ kind }) => kind === 'taken').map(({ ticket }) => ticket);
   return Math.max(0, ...finished);
 }
 
@@ -44,10 +52,12 @@ export function replyOf(entries: readonly AnswerEntry[]): InspectionReply['inter
     return [without(entry, 'kind')];
   });
   const last = new Map(
-    entries.flatMap((entry) => (entry.kind === 'finish' ? [] : [[entry.question, entry] as const])),
+    entries.flatMap((entry) =>
+      entry.kind === 'answer' || entry.kind === 'defer' ? [[entry.question, entry] as const] : [],
+    ),
   );
-  const defer = [...last.values()].flatMap(({ kind, question, version }) =>
-    kind === 'defer' ? [{ question, version }] : [],
+  const defer = [...last.values()].flatMap(({ kind, ticket, question, version }) =>
+    kind === 'defer' ? [{ ticket, question, version }] : [],
   );
   const finish = entries.findLast((entry) => entry.kind === 'finish');
   if (finish?.kind !== 'finish') return { answers, defer };
