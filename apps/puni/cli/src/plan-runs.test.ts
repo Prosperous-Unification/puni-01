@@ -165,7 +165,10 @@ test('a plan whose predecessor or intent went meanwhile is a conflict that super
     ...{ outcome: 'conflict', reason: conflicts.join('; '), stress: 'off' },
   });
   expect(host.recorded(second)).not.toHaveProperty('acceptance');
-  expect(host.held(second)).toContain('## Conflict\n');
+  expect(host.held(second)).toContain(
+    `# Serve it second\n\nThe plan ended \`conflict\`: ${conflicts.join('; ')}. It supersedes nothing.\n\n## Goal\n`,
+  );
+  expect(host.held(second)).not.toContain('accepted it');
   expect(host.held(planA)).toContain(`\nsuperseded-by: ${path}\n`);
 
   host.useState('third.sqlite');

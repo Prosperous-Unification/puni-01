@@ -225,13 +225,14 @@ export interface CandidateGit {
   open(repository: RecordsRepository, run: string, commit: string): string;
   /**
    * Commits `paths` in the private worktree `worktree`, running the repository's hooks. A commit that
-   * does not hold the bytes of those files fails.
+   * does not hold the bytes those files had, before the hooks and after, or that changes another
+   * file, fails.
    */
   commit(worktree: string, paths: readonly string[], message: string): string;
   /** Whether `commit` is exactly one commit on `base`. */
   isNextAfter(repository: RecordsRepository, base: string, commit: string): boolean;
-  /** Whether the remote's branch holds `commit`. */
-  holds(repository: RecordsRepository, commit: string): boolean;
+  /** Whether `tip`, as `fetchTip` answered it, is `commit` or reaches it. */
+  holds(repository: RecordsRepository, tip: string, commit: string): boolean;
   /** Pushes exactly `commit` in place of exactly `base`; a branch at another commit is left there. */
   push(repository: RecordsRepository, base: string, commit: string): 'pushed' | 'moved';
   /** Removes the private worktree of `run`, if it has one. */

@@ -5,6 +5,7 @@ export {
   type InspectionTarget,
   inspectionTargets,
   type InspectionWork,
+  outcomeSettingsOf,
   readInspection,
   settingsOfInspection,
   startInspection,

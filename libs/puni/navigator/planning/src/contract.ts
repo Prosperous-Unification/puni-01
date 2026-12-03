@@ -110,6 +110,10 @@ export interface CheckoutState {
   mainCheckout(root: string): string;
   /** The one place `remote` is fetched from and pushed to. */
   destination(root: string, remote: string): string;
+  /** The URLs `remote` is configured with, as they are written, before git rewrites any. */
+  configuredUrls(root: string, remote: string): readonly string[];
+  /** Whether the default branch `remote` has now, fetched, holds `commit`. */
+  isOnDefaultBranch(root: string, remote: string, commit: string): boolean;
   /** The default branch `remote` has now. */
   defaultBranch(root: string, remote: string): string;
 }

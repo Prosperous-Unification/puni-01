@@ -2,10 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { checkoutModule, formatRegistry, readRulesSection } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
+  removeScratchDirectoriesAfterEach,
+  runGit,
   runTestLeaf,
   testEnv,
   type MemoryTree,
   memoryHost,
+  writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { RepoInitRequest } from './contract';
@@ -13,6 +16,7 @@ import { repoCommands } from './group';
 import { burokratRepoModule } from './module';
 
 const track = closeAfterEach();
+const scratch = removeScratchDirectoriesAfterEach();
 
 const rules = '## Rules\n\n1. **Keep it.** Exactly as it is.\n';
 /** The `AGENTS.md` the program under test ships. */
@@ -136,8 +140,24 @@ describe('burokrat repo init', () => {
     expect(text(`${records}/AGENTS.md`)).not.toContain('{{');
     for (const root of [here, records]) {
       expect(host.nodes.get(`${root}/CLAUDE.md`)).toEqual({ symlink: 'AGENTS.md' });
-      expect(text(`${root}/.gitignore`)).toBe('.DS_Store\n.idea/\n');
     }
+  });
+
+  test('the records repository ignores the state files of runs, and no other file of dash', async () => {
+    const { host, run } = open();
+    expect((await run()).code).toBe(0);
+    const root = scratch.createDirectory('puni-ignored-');
+    runGit(root, ['init', '-q']);
+    const ignoring = host.nodes.get(`${records}/.gitignore`);
+    writeRepositoryFile(root, '.gitignore', typeof ignoring === 'string' ? ignoring : '');
+    const state = 'dash/runs/2031-04-05-plan-x.sqlite';
+    const siblings = ['', '-wal', '-shm', '.answers.jsonl', '.lock', '.progress.jsonl'];
+    const ignored = siblings.map((sibling) => `${state}${sibling}`);
+    const asked = [...ignored, 'dash/progress/a.md', 'nav/dash/runs/a.md', '.gitignore'];
+    const args = ['-c', 'core.excludesFile=/dev/null', 'check-ignore', ...asked];
+    const child = Bun.spawnSync(['git', ...args], { cwd: root });
+    expect(child.stdout.toString().trim().split('\n')).toEqual(ignored);
+    expect(host.nodes.get(`${here}/.gitignore`)).toBe('.DS_Store\n.idea/\n');
   });
 
   test.each([

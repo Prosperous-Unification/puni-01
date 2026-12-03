@@ -199,7 +199,8 @@ describe('context', () => {
     const again = openInspect(scratch, host.parent);
     const rival = openInspect(scratch, host.parent);
     for (const run of [again, rival]) {
-      plain(run.records, 'remote', 'set-url', 'origin', host.remote);
+      const from = `url.${run.remote}`;
+      plain(run.records, 'config', '--rename-section', from, `url.${host.remote}`);
       run.useState('other.sqlite');
     }
     const finish = async (run: typeof again, title: string) => {

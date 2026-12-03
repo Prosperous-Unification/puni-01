@@ -27,7 +27,6 @@ export type {
   GitMerges,
   GitNewCommit,
   GitPush,
-  GitRemoteHolding,
   GitRemoteTip,
   GitText,
   GitWorktree,

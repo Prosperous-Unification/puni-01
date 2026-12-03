@@ -164,21 +164,6 @@ describe('the remote', () => {
     const gone = git.fetchDefaultBranch(work, 'gone');
     ok('failure' in gone && gone.failure.startsWith('git ls-remote exited 128: '));
   });
-
-  test('a branch of it holds a commit once it was pushed there, under later ones too', () => {
-    const { work, other } = repositories();
-    const commit = commitFile(work, 'b.txt');
-    expect(git.remoteHolds(work, 'origin', 'trunk', commit)).toEqual({ holds: false });
-    plain(work, 'push', '-q', 'origin', 'HEAD:trunk');
-    plain(other, 'pull', '-q', '--ff-only');
-    commitFile(other, 'c.txt');
-    plain(other, 'push', '-q', 'origin', 'HEAD:trunk');
-    expect(git.remoteHolds(work, 'origin', 'trunk', commit)).toEqual({ holds: true });
-    const later = plain(other, 'rev-parse', 'HEAD');
-    expect(git.remoteHolds(work, 'origin', 'trunk', later)).toEqual({ holds: true });
-    expect('failure' in git.remoteHolds(work, 'origin', 'none', commit)).toBe(true);
-    expect('failure' in git.remoteHolds(work, 'origin', 'trunk', '0'.repeat(40))).toBe(true);
-  });
 });
 
 test('two fetches of one clone at once both answer the tip', async () => {
@@ -301,6 +286,40 @@ describe('committing paths', () => {
       failure: 'git commit exited 1: checking\nb.txt',
     });
     expect(plain(work, 'rev-parse', 'HEAD')).toBe(first);
+  });
+});
+
+describe('a commit a hook changed is refused, naming the path:', () => {
+  test.each([
+    ['a file rewritten and staged', 'echo other > b.txt\ngit add b.txt', 'bytes of b.txt'],
+    [
+      'a file rewritten in the index alone',
+      'echo other > .git/x\ngit update-index --cacheinfo "100644,$(git hash-object -w .git/x),b.txt"',
+      'bytes of b.txt',
+    ],
+    [
+      'a file taken out',
+      'git rm -q --cached b.txt\necho c > c.txt\ngit add c.txt',
+      'changes c.txt',
+    ],
+    ['another file staged', 'echo c > c.txt\ngit add c.txt', 'changes c.txt'],
+    ['a deleted file put back', 'echo a > a.txt\necho a >> a.txt\ngit add a.txt', 'bytes of a.txt'],
+  ])('%s', (_what, hook, said) => {
+    const { work } = repositories();
+    script(join(work, '.git', 'hooks', 'pre-commit'), hook);
+    writeFileSync(join(work, 'b.txt'), 'b\n');
+    rmSync(join(work, 'a.txt'));
+    const made = git.commitPaths(work, ['a.txt', 'b.txt'], 'b');
+    ok('failure' in made && made.failure.includes(said), JSON.stringify(made));
+  });
+
+  test('and so is one a hook amended', () => {
+    const { work } = repositories();
+    const amend = 'rm "$0"\necho other > b.txt\ngit commit -q --amend -m other b.txt';
+    script(join(work, '.git', 'hooks', 'post-commit'), amend);
+    writeFileSync(join(work, 'b.txt'), 'b\n');
+    const made = git.commitPaths(work, ['b.txt'], 'b');
+    ok('failure' in made && made.failure.includes('bytes of b.txt'), JSON.stringify(made));
   });
 });
 
@@ -602,7 +621,6 @@ describe('a remote that wants a credential', () => {
       plain(work, 'config', 'core.askPass', join(root, 'askpass'));
       for (const refused of [
         git.fetchDefaultBranch(work, 'origin'),
-        git.remoteHolds(work, 'origin', 'trunk', first),
         git.pushCommit(work, 'origin', 'trunk', first, first),
       ]) {
         ok('failure' in refused, JSON.stringify(refused));

@@ -42,6 +42,16 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
     const reason = `git changes ${files.join(', ')} between the commit and the worktree; have no attribute or configuration convert its line endings or filter it`;
     throw new CandidateGitFailed({ details: { doing, reason } });
   };
+  /** How many commits `to` reaches and `from` does not. */
+  const countCommits = (root: string, from: string, to: string): number => {
+    const listed = git.listCommits(root, from, to);
+    const doing = `list the commits from ${from} to ${to}`;
+    if ('unknown' in listed) {
+      const reason = `${listed.unknown} is no commit there`;
+      throw new CandidateGitFailed({ details: { doing, reason } });
+    }
+    return orThrow(listed, doing).commits.length;
+  };
   return {
     requireDestination({ root, remote, destination }) {
       const doing = `find where ${remote} of ${root} goes`;
@@ -79,19 +89,9 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
       return commit;
     },
     isNextAfter({ root }, base, commit) {
-      const count = (from: string, to: string): number => {
-        const listed = git.listCommits(root, from, to);
-        const doing = `list the commits from ${from} to ${to}`;
-        if ('unknown' in listed) {
-          const reason = `${listed.unknown} is no commit there`;
-          throw new CandidateGitFailed({ details: { doing, reason } });
-        }
-        return orThrow(listed, doing).commits.length;
-      };
-      return count(base, commit) === 1 && count(commit, base) === 0;
+      return countCommits(root, base, commit) === 1 && countCommits(root, commit, base) === 0;
     },
-    holds: ({ root, remote, branch }, commit) =>
-      orThrow(git.remoteHolds(root, remote, branch, commit), `ask ${remote} for ${commit}`).holds,
+    holds: ({ root }, tip, commit) => countCommits(root, tip, commit) === 0,
     push({ root, remote, branch }, base, commit) {
       const pushed = git.pushCommit(root, remote, branch, base, commit);
       return 'moved' in orThrow(pushed, `push ${commit} to ${branch} of ${remote}`)

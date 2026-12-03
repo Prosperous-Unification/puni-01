@@ -42,7 +42,6 @@ type GitPublishing = Pick<
   | 'fetchDefaultBranch'
   | 'readRemoteDestinations'
   | 'listAltered'
-  | 'remoteHolds'
   | 'commitPaths'
   | 'pushCommit'
   | 'fastForward'
@@ -61,6 +60,9 @@ type GitPublishing = Pick<
  * literal paths, so a hook sees those paths alone as staged. Before the first, `git ls-files` must
  * list no path but those, which a directory breaks; before the second, its dry run must not, which
  * a file replaced by a directory breaks.
+ *
+ * The commit made must change no other path, and hold each file by the blob its bytes had once it was
+ * staged and before the hooks ran, as `git hash-object` names them.
  *
  * A commit runs the hooks git finds in the main checkout, since a relative `core.hooksPath` finds
  * others, or none, in a linked worktree.
@@ -122,6 +124,52 @@ export function createGitPublishing({
     const answered = readRun(args, outcome);
     return 'failure' in answered ? answered : { holds: true };
   };
+  /** The blob of each file staged at `literal`, by its path: of its bytes, or of a link as staged. */
+  const readStaged = (root: string, literal: readonly string[]) => {
+    const listed = run(root, ['ls-files', '-z', '--full-name', '--stage', '--', ...literal]);
+    const top = run(root, ['rev-parse', '--show-toplevel']);
+    if ('failure' in listed) return listed;
+    if ('failure' in top) return top;
+    const staged = [...listed.stdout.matchAll(/(?<=^|\0)(\d{6}) ([0-9a-f]+) \d\t([^\0]+)\0/gu)];
+    const blobs = new Map(staged.map(([, , blob = '', path = '']) => [path, blob]));
+    const files = staged.flatMap(([, mode = '', , path = '']) =>
+      mode.startsWith('100') ? [path] : [],
+    );
+    if (files.length === 0) return { blobs };
+    const place = top.stdout.replace(/\n$/u, '');
+    const hashed = run(place, ['hash-object', '--no-filters', '--', ...files]);
+    if ('failure' in hashed) return hashed;
+    const hashes = hashed.stdout.split('\n');
+    files.forEach((path, index) => blobs.set(path, hashes[index] ?? ''));
+    return { blobs };
+  };
+  /** Why `commit` is not `base` with the files at `paths` as `blobs` names them, or nothing. */
+  const judgeCommit = (
+    root: string,
+    [base, commit]: readonly [string, string],
+    paths: readonly string[],
+    blobs: ReadonlyMap<string, string>,
+  ): { readonly failure: string } | undefined => {
+    const names = ['diff-tree', '-r', '-z', '--no-renames', '--name-only', base, commit];
+    const changed = run(root, names);
+    if ('failure' in changed) return changed;
+    const other = changed.stdout.split('\0').find((path) => path !== '' && !paths.includes(path));
+    if (other !== undefined) {
+      return {
+        failure: `the commit changes ${other} too, as a hook made it; have no hook do that`,
+      };
+    }
+    const listed = run(root, ['ls-tree', '-r', '-z', '--full-tree', commit, '--', ...paths]);
+    if ('failure' in listed) return listed;
+    const entries = listed.stdout.matchAll(/(?<=^|\0)\d{6} \w+ ([0-9a-f]+)\t([^\0]+)\0/gu);
+    const held = new Map([...entries].map(([, blob = '', path = '']) => [path, blob]));
+    const altered = paths.find((path) => held.get(path) !== blobs.get(path));
+    return altered === undefined
+      ? undefined
+      : {
+          failure: `the commit holds other bytes of ${altered} than were to be committed; have no hook, attribute or filter change it`,
+        };
+  };
   return {
     addDetachedWorktree(root, path, commit) {
       const at = resolve(root, commit);
@@ -177,10 +225,6 @@ export function createGitPublishing({
       }
       return { files };
     },
-    remoteHolds(root, remote, branch, commit) {
-      const tip = fetchBranch(root, remote, branch);
-      return 'failure' in tip ? tip : reaches(root, tip.commit, commit);
-    },
     commitPaths(root, paths, message) {
       // Without a path, `git add -A` would stage the whole worktree.
       if (paths.length === 0) return { failure: 'no path to commit was given' };
@@ -218,6 +262,10 @@ export function createGitPublishing({
       for (const entry of changes.split('\0').filter((line) => /^[^ ]/u.test(line))) {
         if (!paths.includes(entry.slice(3))) return refuseOther(entry.slice(3));
       }
+      const base = resolve(root, 'HEAD');
+      if ('failure' in base) return base;
+      const staged = readStaged(root, literal);
+      if ('failure' in staged) return staged;
       const commit = ['commit', '-q', '--cleanup=verbatim', '-m', message, '--', ...literal];
       const worktrees = run(root, ['worktree', 'list', '--porcelain', '-z']);
       if ('failure' in worktrees) return worktrees;
@@ -228,7 +276,9 @@ export function createGitPublishing({
       const made = runExplained(root, ['-c', hooks, ...commit]);
       if ('failure' in made) return made;
       const head = resolve(root, 'HEAD');
-      return 'failure' in head ? head : { commit: head.stdout };
+      if ('failure' in head) return head;
+      const other = judgeCommit(root, [base.stdout, head.stdout], paths, staged.blobs);
+      return other ?? { commit: head.stdout };
     },
     pushCommit(root, remote, branch, base, commit) {
       const at = resolve(root, commit);

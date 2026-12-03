@@ -83,9 +83,6 @@ export type GitCommittedText = GitText | { readonly absent: true };
 export type GitRemoteTip =
   { readonly branch: string; readonly commit: string } | { readonly failure: string };
 
-/** Whether a remote branch holds a commit, or why git cannot tell. */
-export type GitRemoteHolding = { readonly holds: boolean } | { readonly failure: string };
-
 /**
  * Where a remote is fetched from and pushed to, one entry for each URL its configuration resolves
  * to; or why git gave none. An entry is the SHA-256, as lower-case hex, of the URL without the user
@@ -194,15 +191,12 @@ export interface Git {
    */
   listAltered(root: string, paths: readonly string[]): GitListing;
   /**
-   * Whether `branch` of `remote`, fetched first, holds `commit`: as its tip or an ancestor of it.
-   * Never asks for a credential.
-   */
-  remoteHolds(root: string, remote: string, branch: string, commit: string): GitRemoteHolding;
-  /**
    * Commits the files at `paths`, relative to the top of the worktree at `root`, as they are there,
    * a deleted one as its deletion, and nothing else that is staged. A path that is not normalised,
    * a directory, and any path whose commit would change another are refused. The repository's hooks
-   * run, as its main checkout would run them; a refused commit may leave `paths` staged.
+   * run, as its main checkout would run them; a refused commit may leave `paths` staged. A commit
+   * that holds other bytes of them than the files had, or changes another path, as a hook or a
+   * filter makes it, is a failure naming the path; `HEAD` is then left at it.
    */
   commitPaths(root: string, paths: readonly string[], message: string): GitNewCommit;
   /**

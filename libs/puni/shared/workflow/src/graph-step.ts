@@ -84,7 +84,8 @@ function judgeOrigin(
 /**
  * `step`'s record with the sandbox its tasks work in, opened when the run is first given a
  * profile, in the kind the run named at its start, else the host's; once opened, every step works
- * in it, even after the run's profiles are dropped. A sandbox that cannot be opened refuses the
+ * in it, even after the run's profiles are dropped. Its worktree starts at the commit the run started
+ * at. A sandbox that cannot be opened refuses the
  * step naming why, and {@link judgeOrigin} judges where it was asked for from.
  */
 async function sandboxed(
@@ -105,6 +106,7 @@ async function sandboxed(
       runId: record.runId,
       root: step.env.workspace.root,
       kind,
+      startCommit: record.startCommit,
       opened: record.sandbox,
     });
   } catch (cause) {

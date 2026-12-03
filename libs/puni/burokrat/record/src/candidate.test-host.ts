@@ -1,6 +1,7 @@
 import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
+import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 import { inspectSettings } from '@puni-monorepo/shared-planning';
 import type { Finding } from '@puni-monorepo/shared-failures';
 import {
@@ -106,18 +107,28 @@ export function inspection(
 }
 
 const values = { title: 'A title', topics: 'fixtures', summary: 'What it says.' };
-const acceptance = {
-  kind: 'owner',
-  digest: hash,
-  by: { kind: 'person', id: 'owner' },
-} as const;
+const by = { kind: 'person', id: 'owner' } as const;
+const acceptance = { kind: 'owner', digest: hash, by } as const;
+
+const intentDraft = {
+  record: values,
+  problem: 'It is missing.',
+  outcome: 'It is there.',
+  requirements: [],
+  nonGoals: [],
+  constraints: [],
+  design: { overview: 'Simple.', components: [], interfaces: [], decisions: [] },
+  risks: [],
+  assumptions: [],
+};
+const intentDigest = digestOfDraft(intentDraft);
 
 /** An accepted intent of the run `id`, derived from the fixture inspection, that replaces `replaces`. */
 export function intent(
   id: string,
   derivedFrom: RecordRef,
   replaces: readonly RecordRef[],
-): IntentDocument {
+): Extract<IntentDocument, { outcome: 'accepted' }> {
   return {
     schema: 'puni.intent/1',
     revision: 1,
@@ -128,21 +139,11 @@ export function intent(
     direction: 'This way.',
     settings: {},
     rounds: [],
-    reviews: [],
+    reviews: [{ digest: intentDigest, verdict: 'accept', by, at }],
     basis: [],
     outcome: 'accepted',
-    acceptance,
-    intent: {
-      record: values,
-      problem: 'It is missing.',
-      outcome: 'It is there.',
-      requirements: [],
-      nonGoals: [],
-      constraints: [],
-      design: { overview: 'Simple.', components: [], interfaces: [], decisions: [] },
-      risks: [],
-      assumptions: [],
-    },
+    acceptance: { ...acceptance, digest: intentDigest },
+    intent: intentDraft,
   };
 }
 

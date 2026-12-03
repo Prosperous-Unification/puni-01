@@ -54,6 +54,22 @@ function judgePlace(
   }
 }
 
+/**
+ * The host, owner and name `url` gives a repository, in one case, or nothing where it is of another
+ * form than https and ssh URLs, and the short ssh one.
+ */
+function identityOf(url: string): string | undefined {
+  const [, host = '', path = ''] =
+    /^(?:https:\/\/|ssh:\/\/)(?:[^/@]*@)?([^/:@]+)\/(.+)$/iu.exec(url) ??
+    /^(?:[^/:@]+@)([^/:@]+):(.+)$/u.exec(url) ??
+    [];
+  const [owner = '', name = '', ...more] = path.replace(/\/$/u, '').split('/');
+  const bare = name.replace(/\.git$/iu, '');
+  return owner === '' || bare === '' || more.length > 0
+    ? undefined
+    : `${host}/${owner}/${bare}`.toLowerCase();
+}
+
 /** Whether `files` shows a file at `path`. */
 function holdsFile(files: CheckoutFiles, path: string): boolean {
   return files.isShown(path) && files.describe(path) === 'file';
@@ -61,7 +77,9 @@ function holdsFile(files: CheckoutFiles, path: string): boolean {
 
 /**
  * The {@link PlanningRunServices}. Each `pin` answers what a run of its workflow that starts here is pinned to, and
- * refuses a pair whose rules do not know the records it would file. `look` answers the checkout as
+ * refuses a pair whose rules do not know the records it would file, and a records checkout of another
+ * repository than `puni.json` registers. It refuses settings that waive acceptance from a commit that
+ * the state remote's default branch, fetched, does not hold. `look` answers the checkout as
  * it is, and refuses one of other repositories than the run was pinned to. Both fail as
  * `CallDefective` where git, a remote or a file cannot be read.
  */
@@ -91,6 +109,17 @@ export function createPlanningServices({
       },
     };
   };
+  /** Refuses a records checkout whose remote is not the repository `puni.json` registers. */
+  const judgeRegistered = ({ root, url }: ReturnType<typeof locate>['places']['records']) => {
+    const registered = identityOf(url);
+    const configured = checkoutState.configuredUrls(root, remote);
+    const isRegistered = configured.length === 1 && identityOf(configured[0] ?? '') === registered;
+    if (registered === undefined || !isRegistered) {
+      refuseCall(
+        `${remote} of ${root} is not ${url}, the records repository puni.json registers; use a checkout of that one`,
+      );
+    }
+  };
   const withBranches = ({ state, records }: ReturnType<typeof locate>['places']) => {
     const branchOf = (place: typeof state) => ({
       branch: checkoutState.defaultBranch(place.root, place.remote),
@@ -111,6 +140,7 @@ export function createPlanningServices({
             `puni.json pins rules epoch ${String(rules)}, and ${definition.workflow} files records of epoch ${String(planningKindsEpoch)}; pin that epoch first`,
           );
         }
+        judgeRegistered(places.records);
         const { head, tree } = checkoutState.read(state.root);
         const settings = planningSettings.resolve({
           definition,
@@ -119,6 +149,12 @@ export function createPlanningServices({
           settings: given.settings,
           set: given.set,
         });
+        const isWaived = settings.values.acceptance === 'waived';
+        if (isWaived && !checkoutState.isOnDefaultBranch(state.root, remote, head)) {
+          refuseCall(
+            `${settings.source} waives acceptance, and the default branch of ${remote} does not hold the commit ${head} it is read at; push and merge that commit first`,
+          );
+        }
         return { commit: head, tree, settings, repositories: withBranches(places) };
       });
   return {
