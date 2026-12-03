@@ -17,6 +17,7 @@ import {
   settleSettingsOf,
   waitsForOwner,
 } from './point-tasks';
+import { fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
 type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
@@ -88,6 +89,7 @@ const latest = <Value>() =>
 const ReviewState = Annotation.Root({
   ...puniChannels,
   ...pointChannels,
+  ...recordChannels,
   review: latest<ReviewTask>(),
   filed: latest<{ readonly path: string; readonly findings: readonly unknown[] }>(),
   checkSummary: latest<string>(),
@@ -176,19 +178,17 @@ function reviewWorkflow(options: {
         .addNode(...resolveTask<Shape>('file'))
         .addNode(
           ...runTask<Shape, Update>('file', {
-            run: async ({ puniInputs, points, added }, env) => {
-              const { output } = await puni.burokrat.review.file({
-                input: {
-                  state: puniInputs['journal'] ?? '',
-                  title: puniInputs['title'] ?? '',
-                  topics: puniInputs['topics'] ?? '',
-                  summary: puniInputs['summary'] ?? '',
-                  completed: { runs: added, findings: findingsOf(points) },
-                },
-                env,
-              });
-              return { filed: output };
-            },
+            run: (state, env) =>
+              fileOrAsk(() =>
+                puni.burokrat.review.file({
+                  input: {
+                    state: state.puniInputs['journal'] ?? '',
+                    ...recordValuesOf(state),
+                    completed: { runs: state.added, findings: findingsOf(state.points) },
+                  },
+                  env,
+                }),
+              ),
           }),
         )
         .addNode(
@@ -213,7 +213,11 @@ function reviewWorkflow(options: {
           'resolve',
           'file',
         ])
-        .addEdge('file', 'check')
+        .addNode(...recordTask<Shape>())
+        .addConditionalEdges('file', ({ filed }) => (filed === undefined ? 'record' : 'check'), [
+          'record',
+          'check',
+        ])
         .addEdge('check', END);
     },
   };

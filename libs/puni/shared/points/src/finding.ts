@@ -7,10 +7,17 @@ function candidateProblem(
   criteria: readonly string[],
 ): string | undefined {
   const { kind, title, options } = candidate;
+  if (title.trim() === '') return 'a candidate has a blank title';
+  if (new Set(candidate.criteria).size !== candidate.criteria.length) {
+    return `"${title}" repeats a criterion`;
+  }
+  if (candidate.evidence.some((cited) => cited.trim() === '')) {
+    return `"${title}" has blank evidence`;
+  }
   const unknown = candidate.criteria.find((id) => !criteria.includes(id));
   if (unknown !== undefined) return `"${title}" names the unknown criterion ${unknown}`;
   if (candidate.criteria.length === 0) return `"${title}" names no criterion`;
-  if (needsEvidence[kind] && candidate.evidence.every((cited) => cited.trim() === '')) {
+  if (needsEvidence[kind] && candidate.evidence.length === 0) {
     return `"${title}" is of the kind ${kind} and cites no evidence`;
   }
   if (options.length < 2 || options.length > 5) return `"${title}" needs 2 to 5 options`;

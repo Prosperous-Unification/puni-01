@@ -317,6 +317,31 @@ describe('puni workflow in process, over the real composition', () => {
     expect(run.filedText(done)).toContain('- Resolution: deferred (owner: Next year.)');
   });
 
+  test('plan takes out a change the owner overrules, and is accepted only once it is seen gone', async () => {
+    const run = await planning();
+    await stressed(run, { Milk: 5 });
+    const claim = { applied: [{ point: 'f-1', at: 'Work' }] };
+    const check = (holds: boolean) => ({
+      checks: [{ point: 'f-1', holds, evidence: 'the last line' }],
+      noticed: [],
+    });
+    await run.submit('draft', { draft: body('No milk.'), ...claim });
+    await run.submit('verify', check(true));
+    const overruled = await run.submit('accept', {
+      verdict: 'change',
+      decisions: [{ point: 'f-1', outcome: 'dismissed', reason: 'Milk is fine.' }],
+    });
+    const redrafted = await run.submit('draft', { draft, ...claim });
+    const done = await run.accept(await run.submit('verify', check(true)));
+
+    expect(overruled.tasks).toMatchObject([
+      { task: 'draft', input: { changes: [{ id: 'f-1', resolution: { undo: true } }] } },
+    ]);
+    expect(redrafted.tasks).toMatchObject([{ task: 'verify', input: { known: ['Milk'] } }]);
+    expect(run.filedText(done)).not.toContain('No milk.');
+    expect(run.filedText(done)).toContain('- Resolution: dismissed (owner: Milk is fine.)');
+  });
+
   test('plan gives the owner a change that cannot be made and what a verifier notices, and checks a later draft again', async () => {
     const run = await planning();
     await stressed(run, { Milk: 5, Cups: 5 });
@@ -430,7 +455,7 @@ describe('puni workflow in process, over the real composition', () => {
     expect(half.tasks).toMatchObject([{ task: 'resolve', input: { needsYou: [{ id: 'f-2' }] } }]);
     expect(done.status).toBe('done');
     const text = run.filedText(done);
-    expect(text).toContain('## Subject\n\nSell tea');
+    expect(text).toContain('## Subject\n\n> Sell tea');
     expect(text).toContain('- Resolution: chosen: Do a. (owner: Cups first.)');
     expect(text).toContain('- Resolution: deferred (owner: Next year.)');
     expect(text).toContain('- Resolution: noted (rule: ');

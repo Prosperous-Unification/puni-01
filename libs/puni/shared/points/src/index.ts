@@ -1,5 +1,5 @@
 export {
-  homePathIn,
+  hostPathIn,
   isUndone,
   type Judged,
   needsOwner,

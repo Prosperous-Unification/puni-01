@@ -10,7 +10,10 @@
   "sourceRoot": "apps/puni/cli/src",
   "targets": {
     "test": {
-      "dependsOn": ["build", "package"]
+      "dependsOn": ["build", "package"],
+      "options": {
+        "command": "bun test src --timeout=20000 --parallel=2"
+      }
     },
     "lint": {},
     "typecheck": {},

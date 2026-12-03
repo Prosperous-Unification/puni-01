@@ -11,6 +11,8 @@ a new agent. Read the subject yourself and change no file.
 Reply with one entry in `checks` for each point: whether the decided change `holds`, and as
 `evidence` where it is or what is missing. A change that is only promised does not hold.
 
-Reply in `noticed` with any new problem the changes themselves made, in the form a finder gives:
+A resolution with `undo` asks for an earlier change to be taken out: it `holds` when that change is gone.
+
+Reply in `noticed` with any new problem the changes themselves made and `known` does not list, in the form a finder gives:
 `kind`, `title`, `criteria`, `evidence` and 2 to 5 `options`, each with its `id`, `text`,
 `consequences`, `effect` (`change` or `none`) and whether it is `reversible`. Otherwise leave it empty.

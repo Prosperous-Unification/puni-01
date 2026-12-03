@@ -37,6 +37,8 @@ export interface PointResolution {
   readonly option?: string | undefined;
   readonly text?: string | undefined;
   readonly effect: 'change' | 'none';
+  /** Set when the change this replaces is in the draft and must be taken out of it. */
+  readonly undo?: true | undefined;
   readonly reason: string;
   readonly by: 'owner' | 'rule';
 }
@@ -71,11 +73,18 @@ export type Judged<Value> =
   | { readonly value: Value; readonly problem?: undefined }
   | { readonly problem: string; readonly value?: undefined };
 
-/** The first path inside a person's home directory that `value` holds, or `undefined`. */
-export function homePathIn(value: object): string | undefined {
-  return /(?<![\w.-])(?:(?:\/home|\/Users|[A-Za-z]:[\\/]+Users)[\\/]+[^\\/\s"'`]+|\/root\/[^\s"'`]+)/u.exec(
-    JSON.stringify(value),
-  )?.[0];
+/**
+ * The first path of this host that `value` holds: one under `root`, where a run works, or under the
+ * home directory `root` is in. `undefined` when there is none.
+ */
+export function hostPathIn(value: object, root: string): string | undefined {
+  const home = /^(?:\/home\/[^/]+|\/Users\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)/u.exec(root)?.[0];
+  const text = JSON.stringify(value);
+  return [root, home].find((path) => {
+    if (path === undefined || path.length < 2) return false;
+    const [, ...after] = text.split(JSON.stringify(path).slice(1, -1));
+    return after.some((rest) => !/^[\w.-]/u.test(rest));
+  });
 }
 
 /** Whether `point` waits for its owner. */
