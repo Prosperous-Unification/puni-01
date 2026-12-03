@@ -15,7 +15,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import type { GraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import { agentTask, puniChannels, type ReplyVerdict, runTask } from './graph-tasks';
+import { agentTask, puniChannels, type ReplyVerdict, runTask, subgraphTask } from './graph-tasks';
 import { blockTask, WorkflowRefused } from './failures';
 
 const directories: string[] = [];
@@ -376,6 +376,65 @@ describe('the LangGraph engine refuses', () => {
       engine.next({ ...shipping, description: 'Changed.' }, sdk, env, 'run.sqlite'),
       refusal(/changed since the run kept in .* started/u),
     );
+  });
+
+  test('a paused run whose subgraph, pin, hint or revision changed since it started', async () => {
+    const holding = (
+      spec: {
+        instructions?: string;
+        reply?: 'string' | 'number';
+        pin?: 'perform';
+        profileHint?: string;
+      } = {},
+      revision?: number,
+    ): GraphWorkflow<Sdk> => ({
+      ...shipping,
+      ...(revision === undefined ? {} : { revision }),
+      build: () => {
+        const child = new StateGraph(State)
+          .addNode(
+            ...agentTask<Shape, Update>('look', {
+              instructions: spec.instructions ?? 'Look.',
+              ...(spec.pin === undefined ? {} : { pin: spec.pin }),
+              ...(spec.profileHint === undefined ? {} : { profileHint: spec.profileHint }),
+              input: () => null,
+              reply: {
+                schema: type(spec.reply ?? 'string'),
+                judge: () => Promise.resolve({ kind: 'accepted', update: { verdict: 'seen' } }),
+              },
+              then: END,
+            }),
+          )
+          .addEdge(START, 'look');
+        return new StateGraph(State)
+          .addNode(
+            ...subgraphTask<Shape, Update, object, Shape>('sub', {
+              graph: child,
+              input: () => ({}),
+              output: ({ verdict }) => ({ verdict }),
+            }),
+          )
+          .addEdge(START, 'sub')
+          .addEdge('sub', END);
+      },
+    });
+    const { engine, env, sdk } = open();
+    await engine.start(holding(), sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
+    const submission = { state: 'run.sqlite', task: 'look', reply: 'tea' };
+
+    for (const changed of [
+      holding({ instructions: 'Look again.' }),
+      holding({ reply: 'number' }),
+      holding({ pin: 'perform' }),
+      holding({ profileHint: 'score' }),
+      holding({}, 1),
+    ]) {
+      await rejects(
+        engine.submit(changed, sdk, env, submission),
+        refusal(/changed since the run kept in .* started/u),
+      );
+    }
+    expect(await engine.submit(holding(), sdk, env, submission)).toMatchObject({ status: 'done' });
   });
 
   test('a stale reply, a task not waiting, and missing inputs', async () => {
