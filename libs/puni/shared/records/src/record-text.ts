@@ -12,6 +12,11 @@ export function slugifyTitle(title: string): string {
     .replace(/^-|-$/gu, '');
 }
 
+/** The paths a comma-separated `supersedes` names, each trimmed. */
+export function listSuperseded(value: string): string[] {
+  return value.split(',').map((path) => path.trim());
+}
+
 /** The front matter of a new record, in the order the records schema lists its keys. */
 export interface RecordFields {
   readonly kind: RecordKind;
@@ -20,7 +25,7 @@ export interface RecordFields {
   readonly commit: string;
   readonly topics: string;
   readonly summary: string;
-  /** The path of the record this one replaces, written after `summary`. */
+  /** The paths of the records this one replaces, comma-separated, written after `summary`. */
   readonly supersedes?: string | undefined;
 }
 
