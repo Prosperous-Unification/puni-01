@@ -30,14 +30,15 @@ export function confidenceOf(questions: readonly InspectionQuestion[]): number {
 
 /**
  * Whether `question` is for its owner first: of high impact with an unlikely recommendation, or one
- * where another answer is the likeliest.
+ * that was scored and has no recommendation, or where another answer is the likeliest.
  */
 export function isBlocker(question: InspectionQuestion, { stop }: InspectSettings): boolean {
   if (!isLive(question)) return false;
-  const { forecast, impact = 0 } = question;
-  const otherLeads =
-    forecast !== undefined && forecast.options.every(({ chance }) => chance < forecast.other);
-  return otherLeads || (impact >= stop.blocker.impact && chanceOf(question) < stop.blocker.p);
+  const { forecast, recommended, impact = 0 } = question;
+  const isUnclear =
+    forecast !== undefined &&
+    (recommended === undefined || forecast.options.every(({ chance }) => chance < forecast.other));
+  return isUnclear || (impact >= stop.blocker.impact && chanceOf(question) < stop.blocker.p);
 }
 
 /**
@@ -87,7 +88,8 @@ export function leaveReason(
   const { gate, saturation } = settings.stop;
   if (gate !== null && number >= gate.afterRound && measures.confidence < gate.below) return 'gate';
   if (number >= settings.minRounds && measures.confidence >= settings.threshold) return 'threshold';
-  if (saturated && measures.discovery < saturation) return 'saturated';
+  const isSaturated = saturated && measures.discovery < saturation;
+  if (number >= settings.minRounds && isSaturated) return 'saturated';
   if (isPlateau(rounds, settings)) return 'plateau';
   return number >= settings.maxRounds ? 'round-limit' : undefined;
 }

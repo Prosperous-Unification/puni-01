@@ -56,8 +56,8 @@ export interface PointVerification {
  * One thing that needs a resolution. A scored point has an impact from 1 to 10 and the chance, as
  * the scorer sees it, that its owner would choose each option; `recommended` and `confidence` are
  * computed from those, and absent where the options tie or another answer leads. `reopened` says
- * why an earlier resolution no longer stands. `inDraft` is what was changed for the point and not
- * seen gone since, each by what it does; it outlives the resolution that asked for it.
+ * why an earlier resolution no longer stands. `inDraft` is what was changed for the point, or
+ * claimed to be, and not seen gone since, each by what it does; it outlives the resolution that asked for it.
  */
 export interface Point extends PointCandidate {
   readonly id: string;

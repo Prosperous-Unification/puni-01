@@ -181,6 +181,39 @@ describe('the remote', () => {
   });
 });
 
+test('two fetches of one clone at once both answer the tip', async () => {
+  const { root, work, other } = repositories();
+  const moved = commitFile(other, 'b.txt');
+  plain(other, 'push', '-q', 'origin', 'HEAD:trunk');
+  // Each fetch, holding its locks, waits for the other to hold its own.
+  script(
+    join(work, '.git', 'hooks', 'reference-transaction'),
+    `[ "$1" = prepared ] || exit 0
+: > '${root}/held.'$$
+for wait in 1 2 3 4 5 6 7 8 9 10; do
+  [ "$(ls '${root}' | grep -c held)" -gt 1 ] && exit 0
+  sleep 0.1
+done`,
+  );
+  const asked = join(root, 'asked.ts');
+  writeFileSync(
+    asked,
+    `import { createBunGit, createBunProcessRunner } from ${JSON.stringify(join(import.meta.dir, 'index.ts'))};
+const git = createBunGit({ processRunner: createBunProcessRunner() });
+process.stdout.write(JSON.stringify(git.fetchDefaultBranch(${JSON.stringify(work)}, 'origin')));`,
+  );
+  const fetches = [1, 2].map(() =>
+    Bun.spawn([process.execPath, asked], {
+      stdout: 'pipe',
+      env: { ...process.env, ...isolated },
+    }),
+  );
+  const answers = await Promise.all(fetches.map(({ stdout }) => new Response(stdout).json()));
+  const tip = { branch: 'trunk', commit: moved };
+  expect(answers).toEqual([tip, tip]);
+  expect(plain(work, 'for-each-ref', '--format=%(refname)', 'refs/puni')).toBe('');
+});
+
 describe('committing paths', () => {
   test('commits those alone: new and deleted, read literally', () => {
     const { work } = repositories();

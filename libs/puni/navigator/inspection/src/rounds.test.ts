@@ -223,7 +223,7 @@ describe('reconciling', () => {
     run.send(run.answer({ one: 'Q1.b' }));
     expect(run.document.groups.map(({ id }) => id)).toEqual(['G1', 'G2']);
     run.send(run.reassess());
-    run.send({ answers: [], defer: [{ question: 'Q1', version: 2 }] });
+    run.send({ answers: [], defer: [{ ticket: 2, question: 'Q1', version: 2 }] });
     expect(run.document.groups).toEqual([]);
   });
 

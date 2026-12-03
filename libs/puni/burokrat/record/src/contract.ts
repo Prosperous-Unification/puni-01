@@ -165,6 +165,8 @@ export interface CandidateGit {
   open(repository: RecordsRepository, run: string, commit: string): string;
   /** Commits `paths` in the private worktree `worktree`, running the repository's hooks. */
   commit(worktree: string, paths: readonly string[], message: string): string;
+  /** Whether `commit` is exactly one commit on `base`. */
+  isNextAfter(repository: RecordsRepository, base: string, commit: string): boolean;
   /** Whether the remote's branch holds `commit`. */
   holds(repository: RecordsRepository, commit: string): boolean;
   /** Pushes exactly `commit`, never by force. */

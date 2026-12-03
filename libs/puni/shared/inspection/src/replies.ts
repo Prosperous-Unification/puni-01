@@ -82,7 +82,12 @@ export const interviewReply = type({
     'other?': text,
     'note?': text,
   }).array(),
-  defer: type({ '+': 'reject', question: text, version: 'number.integer' }).array(),
+  defer: type({
+    '+': 'reject',
+    ticket: 'number.integer',
+    question: text,
+    version: 'number.integer',
+  }).array(),
   'finish?': type({
     '+': 'reject',
     ticket: 'number.integer',

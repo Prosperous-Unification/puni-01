@@ -1,4 +1,5 @@
 import {
+  type Forecast,
   type InspectionAnswer,
   type InspectionQuestion,
   isLive,
@@ -60,8 +61,11 @@ function chosenGroups({ questions, answers }: InspectionDocument): InspectionDoc
   });
 }
 
+/** An answer that can be held against its forecast. */
+type JudgedAnswer = InspectionAnswer & { readonly forecast: Forecast };
+
 /** The squared distance of `forecast` from what was chosen, over every option and `other`. */
-function brierOf({ forecast, choice }: InspectionAnswer): number {
+function brierOf({ forecast, choice }: JudgedAnswer): number {
   const distance = (chance: number, happened: boolean) => (chance - Number(happened)) ** 2;
   return forecast.options.reduce(
     (sum, { option, chance }) => sum + distance(chance, option === choice),
@@ -75,12 +79,16 @@ export function calibrate({
   tickets,
 }: Pick<InspectionDocument, 'answers' | 'tickets'>): InspectionDocument['calibration'] {
   const last = new Map(
-    answers.filter(({ applied }) => applied).map((answer) => [answer.question, answer]),
+    answers.flatMap(({ forecast, ...answer }) =>
+      answer.applied && forecast !== undefined
+        ? [[answer.question, { ...answer, forecast }] as const]
+        : [],
+    ),
   );
   const judged = [...last.values()];
   const isAudited = (answer: InspectionAnswer) =>
     shownEntry(tickets, answer, true)?.audited === true;
-  const hitsOf = (counted: readonly InspectionAnswer[]) => ({
+  const hitsOf = (counted: readonly JudgedAnswer[]) => ({
     hits: counted.filter(
       ({ choice, forecast }) => choice !== null && recommendationOf(forecast) === choice,
     ).length,

@@ -8,7 +8,8 @@ import { AnswersFileUnusable } from './failures';
 
 /**
  * Keeps one thing the owner said in `<state>.answers.jsonl`. An id that is there already changes
- * nothing. After a finish of a ticket, only what is said of a later ticket is taken.
+ * nothing. Once the run took a finish of a ticket, which the workflow that has it taken adds as an
+ * entry `taken`, only what is said of a later ticket is kept.
  */
 function keepAnswer(files: AnswersFiles, root: string, { state, entry }: AnswerInput): AnswerTaken {
   const read = answerEntry(entry);

@@ -8,7 +8,7 @@ export type InspectionQuestion = InspectionDocument['questions'][number];
 export type InspectionAnswer = InspectionDocument['answers'][number];
 
 /** The chance that the owner would choose each option, or another answer. */
-export type Forecast = InspectionAnswer['forecast'];
+export type Forecast = NonNullable<InspectionQuestion['forecast']>;
 
 /** Whether `question` is open in any way: neither moot nor settled by an answer. */
 export function isLive({ status }: Pick<InspectionQuestion, 'status'>): boolean {

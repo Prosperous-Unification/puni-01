@@ -192,6 +192,18 @@ describe('what no reply can mend is a fault', () => {
   });
 });
 
+test('a review an agent made is a fault; a draft it made is not', () => {
+  const made = { kind: 'performed', tries: [] };
+  const run = drafted();
+  const reply = { digest: run.digest, verdict: 'accept' };
+  expect(run.take(reply, { stamp: { ...stampOf('review'), made } })).toEqual({
+    kind: 'fault',
+    reason: 'an agent made the reply of review, which is for a person to make',
+  });
+  const first = new Run().take(draft(), { stamp: { ...stampOf('draft'), made } });
+  expect(first.kind).toBe('advanced');
+});
+
 describe('navigator intent advance', () => {
   const track = closeAfterEach();
   const send = (input: string) => {
