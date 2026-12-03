@@ -62,8 +62,12 @@ jobs:
             affected: bun run gate:lint:shared
           - part: test
             budget: 72
-            whole: bun run gate:test
-            affected: bun run gate:test:affected
+            whole: bun run gate:test:rest
+            affected: bun run gate:test:rest:affected
+          - part: test-cli
+            budget: 72
+            whole: bun run gate:test:cli
+            affected: bun run gate:test:cli
     env:
       GATE_PART: ${{ matrix.part }}
       GATE_MINUTES: 2

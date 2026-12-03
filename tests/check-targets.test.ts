@@ -267,6 +267,7 @@ describe('the CI workflow', () => {
       ['lint', 90],
       ['lint-shared', 90],
       ['test', 72],
+      ['test-cli', 72],
     ] as const) {
       expect(runTimeBudget(part, budget)).toEqual({
         exitCode: 0,
