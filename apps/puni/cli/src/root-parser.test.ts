@@ -379,6 +379,10 @@ describe('listCommands', () => {
         brief: "Report a run's tasks and attempts, changing nothing.",
       },
       {
+        path: 'puni workflow cancel',
+        brief: 'Cancel a run for good, and remove its worktree.',
+      },
+      {
         path: 'puni workflow describe',
         brief: 'Describe a workflow as data: its tasks and WBS steps.',
       },

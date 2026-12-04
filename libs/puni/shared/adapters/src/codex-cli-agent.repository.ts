@@ -17,6 +17,7 @@ import {
   roundPrompt,
   stopGroup,
   stopOnAbort,
+  processAmbientNames,
 } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
@@ -285,6 +286,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
       }
       return { value: { model: value['model'], ...(effort === undefined ? {} : { effort }) } };
     },
+    ambientNames: (profile) => processAmbientNames('codex', profile),
     readPermissions(tools) {
       if (tools.read === 'forbidden')
         return { problem: 'codex always reads its workspace, so read cannot be forbidden' };

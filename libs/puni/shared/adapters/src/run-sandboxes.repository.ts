@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { type GitAnswer, runGitAwaited } from './bun-git-run.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { hostStateDirectory } from './round-slots.repository';
 import type {
@@ -33,25 +34,15 @@ const hookNames = [
   'prepare-commit-msg',
 ] as const;
 
-/** What git answered: its exit code and its output. */
-interface GitRun {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
 /** How long one git or gh call may run before it is killed. */
 const callTimeoutMs = 5 * 60 * 1000;
 
-/** Runs git with `args` in `directory`, never prompting for a credential, nor holding the event loop. */
-async function git(directory: string, args: readonly string[]): Promise<GitRun> {
-  const run = await runAwaited(['git', '-C', directory, ...args], {
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'true' },
-    timeoutMs: callTimeoutMs,
-  });
-  if (run === 'unstarted') throw new Error('git could not be started; is it on the PATH?');
-  return { code: run.code, stdout: run.stdout.trim(), stderr: run.stderr.trim() };
-}
+/**
+ * Runs git with `args` in `directory` by `runGitAwaited`, never prompting for a credential, nor
+ * holding the event loop.
+ */
+const git = (directory: string, args: readonly string[]): Promise<GitAnswer> =>
+  runGitAwaited(directory, args, { GIT_ASKPASS: 'true' }, callTimeoutMs);
 
 /** The output of git with `args` in `directory`, or an error naming why it failed. */
 async function gitText(directory: string, args: readonly string[]): Promise<string> {
@@ -127,6 +118,7 @@ async function tipsOf(
  * may refuse to write; it is on the branch `puni/runs/<runId>`, with hooks under `puni/hooks` in
  * the repository's git directory that pass through to the repository's own. A run whose worktree
  * is gone but whose branch is kept gets its worktree back on that branch, its commits with it.
+ * Closing a run removes its worktree and deletes its branch.
  * The worktree's own git directory names the checkout it was first opened from in
  * `puni-opened-from`, and keeps naming it when another checkout asks for it or it is made again.
  * Remotes are read with `git ls-remote`, never prompting, and each one's push URL with
@@ -207,6 +199,20 @@ export function createRunSandboxes(): RunSandboxes {
       } finally {
         if (opening.get(request.runId) === mine) opening.delete(request.runId);
       }
+    },
+    async close({ runId, root }) {
+      const directory = join(hostStateDirectory(process.env), 'worktrees', runId);
+      const branch = `refs/heads/puni/runs/${runId}`;
+      if (existsSync(directory)) {
+        const removed = await git(root, ['worktree', 'remove', '--force', directory]);
+        if (removed.code !== 0) {
+          throw new Error(`the worktree ${directory} cannot be removed: ${removed.stderr}`);
+        }
+      }
+      const kept = await git(root, ['rev-parse', '--verify', '--quiet', branch]);
+      if (kept.code !== 0) return;
+      await gitText(root, ['worktree', 'prune']);
+      await gitText(root, ['update-ref', '-d', branch]);
     },
     async headOf(root) {
       const head = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);

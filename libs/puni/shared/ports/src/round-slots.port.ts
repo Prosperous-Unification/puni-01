@@ -28,7 +28,22 @@ export interface PerformanceLog {
   append(entry: Readonly<Record<string, unknown>>): Promise<void>;
 }
 
-/** Stops a process this host runs, by id; one already gone is no failure. */
+/**
+ * Stops a process this host runs. An id alone is not enough: once a process ends, the system can
+ * give its id to another, so a process is named by its id and the identity it had then.
+ */
 export interface ProcessStopper {
-  stop(pid: number): Promise<void>;
+  /**
+   * What tells the process `pid` apart from any later process given the same id, such as when it
+   * started; `undefined` when no process has that id.
+   */
+  identify(pid: number): Promise<string | undefined>;
+  /**
+   * Stops the process group of `pid` and waits for it to end, when `pid` is still the process
+   * `identity` names; a process already gone, or another process now holding the id, is left as
+   * it is and is no failure.
+   *
+   * @throws Error naming the process when it is still running after it was killed.
+   */
+  stop(pid: number, identity: string): Promise<void>;
 }

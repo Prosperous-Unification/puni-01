@@ -15,6 +15,7 @@ import type {
 export function workspaceSandboxes(): RunSandboxes {
   return {
     open: ({ root, kind }) => Promise.resolve({ kind, directory: root, environment: {} }),
+    close: () => Promise.resolve(),
     headOf: () => Promise.resolve(undefined),
     remoteTips: () => Promise.resolve({}),
     pushesSince: () => Promise.resolve([]),
@@ -69,13 +70,19 @@ export function memoryPerformanceLog(): PerformanceLog & {
   };
 }
 
-/** A process stopper that stops nothing and keeps the ids it was asked to stop in `stopped`. */
-export function recordingStopper(): ProcessStopper & { readonly stopped: number[] } {
-  const stopped: number[] = [];
+/**
+ * A process stopper that stops nothing, identifies process `pid` as `started <pid>`, and keeps
+ * each id it was asked to stop, with the identity it was given, in `stopped`.
+ */
+export function recordingStopper(): ProcessStopper & {
+  readonly stopped: (readonly [number, string])[];
+} {
+  const stopped: (readonly [number, string])[] = [];
   return {
     stopped,
-    stop(pid) {
-      stopped.push(pid);
+    identify: (pid) => Promise.resolve(`started ${String(pid)}`),
+    stop(pid, identity) {
+      stopped.push([pid, identity]);
       return Promise.resolve();
     },
   };

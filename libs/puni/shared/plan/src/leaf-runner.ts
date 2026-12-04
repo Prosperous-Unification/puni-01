@@ -45,8 +45,13 @@ export interface LeafJournal {
 export interface LeafRunPorts {
   /** Performs `attempt` at `leaf` with a fresh agent, in its own worktree. */
   readonly start: (leaf: PlannedLeaf, attempt: number) => Promise<LeafOutcome>;
-  /** The delivery of `leaf` that already exists, such as its pull request, or none. */
-  readonly findDelivery: (leaf: PlannedLeaf) => Promise<string | undefined>;
+  /**
+   * The delivery of `leaf` that already exists, such as its merged pull request; why it is the
+   * `owner`'s, as when its pull request was closed without being merged; or none.
+   */
+  readonly findDelivery: (
+    leaf: PlannedLeaf,
+  ) => Promise<string | { readonly owner: string } | undefined>;
   readonly journal: LeafJournal;
 }
 
@@ -70,7 +75,7 @@ type Settled =
  * Runs the leaves of `plan` by {@link scheduleLeaves} until nothing more can start. Each leaf's
  * delivery is written in the journal as the leaf is marked done. A leaf the journal says was
  * started, as before a crash, or left pending for the owner, is looked for first: a delivery found is recorded and not done
- * again; an operation with none blocks, since it may have ended; any other leaf starts again. A
+ * again, and one found to be the owner's, such as a pull request closed unmerged, waits for the owner; an operation with none blocks, since it may have ended; any other leaf starts again. A
  * failed leaf is tried again while others go on, and one whose outcome is the owner's is not tried
  * again. A crash of `start`, or a journal write that fails, stops the run: nothing more starts,
  * the leaves still running are awaited and their outcomes kept as far as the journal takes them, so
@@ -92,8 +97,10 @@ export async function runLeaves(
     const leaf = leaves.get(number);
     if ((entry.state !== 'started' && entry.state !== 'pending') || leaf === undefined) continue;
     const delivery = await findDelivery(leaf);
-    if (delivery !== undefined) await record(number, { ...entry, state: 'done', delivery });
-    else if (entry.state === 'started' && leaf.delivery === 'operation') unknownEnds.add(number);
+    if (typeof delivery === 'string') await record(number, { ...entry, state: 'done', delivery });
+    else if (delivery !== undefined) {
+      await record(number, { state: 'failed', failures: triesPerLeaf, reason: delivery.owner });
+    } else if (entry.state === 'started' && leaf.delivery === 'operation') unknownEnds.add(number);
   }
   const pendingOf = () =>
     [...entries].flatMap(([number, entry]) => (entry.state === 'pending' ? [number] : []));

@@ -3,7 +3,13 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { formatPoints, type PointCriterion } from '@puni-monorepo/shared-points';
 import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
 import { stressTemplateId } from '@puni-monorepo/shared-records';
-import { type GraphWorkflow, puniChannels, runTask } from '@puni-monorepo/shared-workflow';
+import {
+  envOf,
+  type GraphTask,
+  type GraphWorkflow,
+  puniChannels,
+  runTask,
+} from '@puni-monorepo/shared-workflow';
 import { type FindingsSdk, findingsOf } from './findings';
 import {
   type StressSdk,
@@ -22,6 +28,25 @@ import {
   waitsForOwner,
 } from './point-tasks';
 import { checkTask, fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
+
+/**
+ * `task` with `check` run first, each time its node runs: before each round an agent is paid for,
+ * and before a reply handed back is judged.
+ */
+function checkedFirst<State, Update>(
+  task: GraphTask<State, Update>,
+  check: (state: State, env: Env) => Promise<unknown>,
+): GraphTask<State, Update> {
+  const [id, action, options] = task;
+  return [
+    id,
+    async (state, config) => {
+      await check(state, envOf(config));
+      return action(state, config);
+    },
+    options,
+  ];
+}
 
 /** The template that stress-tests a goal or a plan rather than reviewing code. */
 
@@ -226,6 +251,14 @@ export const review: GraphWorkflow<ReviewSdk> = {
       none: 'conclude',
       settings: ({ puniInputs }) => settleSettingsOf(puniInputs),
     });
+    /**
+     * Refuses a code review whose commit or working tree changed since it started, as
+     * `burokrat review next` does, so no round is paid for on a tree that changed.
+     */
+    const unchanged = async ({ puniInputs }: Shape, env: Env) => {
+      if (isStress(puniInputs)) return;
+      await puni.burokrat.review.next({ input: { state: puniInputs['journal'] ?? '' }, env });
+    };
     return new StateGraph(ReviewState)
       .addNode(
         ...runTask<Shape, Update>('start', {
@@ -263,9 +296,9 @@ export const review: GraphWorkflow<ReviewSdk> = {
           },
         }),
       )
-      .addNode(...tasks.find)
-      .addNode(...tasks.merge)
-      .addNode(...tasks.score)
+      .addNode(...checkedFirst(tasks.find, unchanged))
+      .addNode(...checkedFirst(tasks.merge, unchanged))
+      .addNode(...checkedFirst(tasks.score, unchanged))
       .addNode(...tasks.settle)
       .addNode(...resolveTask<Shape>('conclude'))
       .addNode(

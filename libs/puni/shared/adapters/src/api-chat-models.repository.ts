@@ -47,6 +47,18 @@ const cloudOf: ReadonlyMap<ApiAgentName, string> = new Map([
 /** The ambient variable an AWS region is read from, first found. */
 const regionVariables = ['AWS_REGION', 'AWS_DEFAULT_REGION'];
 
+/** Every host variable a chat model of an API provider is made from. */
+export const apiAmbientNames: readonly string[] = [
+  ...regionVariables,
+  'AWS_ACCESS_KEY_ID',
+  'AWS_SECRET_ACCESS_KEY',
+  'AWS_SESSION_TOKEN',
+  'GOOGLE_CLOUD_LOCATION',
+  'CLOUD_ML_REGION',
+  'GOOGLE_CLOUD_PROJECT',
+  'GOOGLE_APPLICATION_CREDENTIALS',
+];
+
 /** The AWS region of `ambient`, or `undefined` when it names none. */
 function awsRegion(ambient: Readonly<Record<string, string>>): string | undefined {
   return regionVariables.map((name) => ambient[name]).find((value) => value !== undefined);

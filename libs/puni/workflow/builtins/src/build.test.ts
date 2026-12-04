@@ -143,47 +143,48 @@ function fakeSdk(
         return Promise.resolve(path);
       },
       findReport: () => Promise.resolve(shape.report),
-      leaves: () => ({
-        work: {
-          perform: (leaf) => {
-            calls.push(`leaf ${leaf.number}`);
-            return Promise.resolve({
-              base: 'b0',
-              commit: `c${leaf.number}`,
-              commits: [`c${leaf.number}`],
-              paths: [`libs/${leaf.number}/a.test.ts`, `libs/${leaf.number}/README.md`],
-              pushes: [],
-              docsNone: [],
-              points: [],
-            });
+      leaves: () =>
+        Promise.resolve({
+          work: {
+            perform: (leaf) => {
+              calls.push(`leaf ${leaf.number}`);
+              return Promise.resolve({
+                base: 'b0',
+                commit: `c${leaf.number}`,
+                commits: [`c${leaf.number}`],
+                paths: [`libs/${leaf.number}/a.test.ts`, `libs/${leaf.number}/README.md`],
+                pushes: [],
+                docsNone: [],
+                points: [],
+              });
+            },
+            handOut: () => Promise.resolve({ failed: 'none here' }),
           },
-          handOut: () => Promise.resolve({ failed: 'none here' }),
-        },
-        checks: {
-          runTest: (_, __, side) =>
-            Promise.resolve(side === 'with' ? { kind: 'passed' } : { kind: 'failed' }),
-          gate: () => Promise.resolve(undefined),
-          score: (leaf) =>
-            Promise.resolve({ confidence: leaf.number === shape.owner ? 0.5 : 0.9, reason: 'r' }),
-        },
-        deliveries: {
-          deliver: (leaf) =>
-            Promise.resolve(
-              shape.pending === true
-                ? { pending: `pull request ${leaf.number}` }
-                : { delivered: `m${leaf.number}0000` },
-            ),
-          find: () => Promise.resolve(undefined),
-        },
-        journal: {
-          read: () => Promise.resolve(entries),
-          write: (number, entry) => Promise.resolve(void entries.set(number, entry)),
-        },
-        taken: {
-          read: () => Promise.resolve(kept),
-          write: (taken) => Promise.resolve(void kept.set(taken.number, taken)),
-        },
-      }),
+          checks: {
+            runTest: (_, __, side) =>
+              Promise.resolve(side === 'with' ? { kind: 'passed' } : { kind: 'failed' }),
+            gate: () => Promise.resolve(undefined),
+            score: (leaf) =>
+              Promise.resolve({ confidence: leaf.number === shape.owner ? 0.5 : 0.9, reason: 'r' }),
+          },
+          deliveries: {
+            deliver: (leaf) =>
+              Promise.resolve(
+                shape.pending === true
+                  ? { pending: `pull request ${leaf.number}` }
+                  : { delivered: `m${leaf.number}0000` },
+              ),
+            find: () => Promise.resolve(undefined),
+          },
+          journal: {
+            read: () => Promise.resolve(entries),
+            write: (number, entry) => Promise.resolve(void entries.set(number, entry)),
+          },
+          taken: {
+            read: () => Promise.resolve(kept),
+            write: (taken) => Promise.resolve(void kept.set(taken.number, taken)),
+          },
+        }),
       review: () => {
         calls.push('review');
         return Promise.resolve(shape.review ?? { record: 'bur/findings/r.md', required: [] });

@@ -1,12 +1,11 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { Git, ProcessRunner, WorkingTreeDigest } from '@puni-monorepo/shared-ports';
+import type { Git, WorkingTreeDigest } from '@puni-monorepo/shared-ports';
 import type { CheckoutState } from './contract';
 import { CheckoutStateUnreadable } from './failures';
 
 /** What {@link createCheckoutState} needs from its host. */
 export interface CheckoutStateRequirements {
   readonly git: Git;
-  readonly processRunner: ProcessRunner;
   readonly workingTreeDigest: WorkingTreeDigest;
 }
 
@@ -14,20 +13,17 @@ function fail(doing: string, reason: string, cause?: unknown): never {
   throw new CheckoutStateUnreadable({ details: { doing, reason }, cause });
 }
 
-/** The {@link CheckoutState} over the host's git. */
+/**
+ * The {@link CheckoutState} over the host's git, so every run of git acts on the repository it is
+ * asked about, whatever a hook's variables point at.
+ */
 export function createCheckoutState({
   git,
-  processRunner,
   workingTreeDigest,
 }: CheckoutStateRequirements): CheckoutState {
   const headOf = (root: string): string => {
-    const doing = `read HEAD in ${root}`;
-    const ran = processRunner.run(['git', 'rev-parse', '--verify', 'HEAD'], { cwd: root });
-    if (ran.kind === 'unstarted') return fail(doing, ran.reason);
-    const head = ran.stdout.trim();
-    return ran.exitCode === 0 && /^[0-9a-f]{40,64}$/u.test(head)
-      ? head
-      : fail(doing, ran.stderr.trim() || 'expected the full hash of a commit');
+    const head = git.readFullHead(root);
+    return 'failure' in head ? fail(`read HEAD in ${root}`, head.failure) : head.text;
   };
   return {
     read(root) {
@@ -39,13 +35,9 @@ export function createCheckoutState({
       }
     },
     filesOf(root, commit) {
-      const doing = `list the files of ${commit}`;
-      const argv = ['git', 'ls-tree', '-r', '-z', '--full-tree', commit];
-      const ran = processRunner.run(argv, { cwd: root });
-      if (ran.kind === 'unstarted') return fail(doing, ran.reason);
-      if (ran.exitCode !== 0) return fail(doing, ran.stderr.trim());
-      const entries = ran.stdout.split('\0').filter((entry) => entry.startsWith('100'));
-      return new Set(entries.map((entry) => entry.slice(entry.indexOf('\t') + 1)));
+      const listed = git.listCommittedFiles(root, commit);
+      if ('failure' in listed) return fail(`list the files of ${commit}`, listed.failure);
+      return new Set(listed.files);
     },
     mainCheckout(root) {
       const listed = git.listWorktrees(root);
@@ -68,20 +60,15 @@ export function createCheckoutState({
       return pushed;
     },
     configuredUrls(root, remote) {
-      const doing = `read how ${remote} of ${root} is configured`;
-      const argv = ['git', 'config', '--get-all', '-z', `remote.${remote}.url`];
-      const ran = processRunner.run(argv, { cwd: root });
-      if (ran.kind === 'unstarted') return fail(doing, ran.reason);
-      if (ran.exitCode !== 0) return fail(doing, ran.stderr.trim() || 'it has no URL');
-      return ran.stdout.split('\0').filter((url) => url !== '');
+      const read = git.readRemoteUrls(root, remote);
+      if ('failure' in read)
+        return fail(`read how ${remote} of ${root} is configured`, read.failure);
+      return read.urls;
     },
     blobAt(root, commit, path) {
-      const doing = `find ${path} in ${commit}`;
-      const argv = ['git', 'ls-tree', '-z', '--full-tree', commit, '--', path];
-      const ran = processRunner.run(argv, { cwd: root });
-      if (ran.kind === 'unstarted') return fail(doing, ran.reason);
-      if (ran.exitCode !== 0) return fail(doing, ran.stderr.trim());
-      return /^100\d{3} blob ([0-9a-f]+)\t/u.exec(ran.stdout)?.[1];
+      const found = git.findCommittedBlob(root, commit, path);
+      if ('failure' in found) return fail(`find ${path} in ${commit}`, found.failure);
+      return 'blob' in found ? found.blob : undefined;
     },
     defaultTip(root, remote) {
       const tip = git.fetchDefaultBranch(root, remote);

@@ -113,6 +113,7 @@ function fakeAgent(answers: AgentAnswers) {
     readSpec: (value) => ({ value: value as { strategy: string; agent: string } }),
     readModel: (value) => ({ value: value as { model: string } }),
     readPermissions: (tools) => ({ value: tools }),
+    ambientNames: () => [],
     observeLogin: () =>
       Promise.resolve({ kind: 'observed', login: { billing: 'subscription', method: 'fake' } }),
     async performRound(round) {
@@ -226,6 +227,7 @@ export function openPair(
         }
         return Promise.resolve({ kind, directory: worktree, environment: {} });
       },
+      close: () => Promise.resolve(),
       headOf: (root) => Promise.resolve(plain(root, 'rev-parse', 'HEAD')),
       remoteTips: () => Promise.resolve({}),
       pushesSince: () => Promise.resolve([]),

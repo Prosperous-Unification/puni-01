@@ -24,13 +24,13 @@ HINT=NAME` for a task hint they map. Without a profile every agent task is hande
 step prints the run's answer as JSON, with its `runId`.
 
 - **`done`.** Report the outputs the user asked for. The run is over.
-- **`needs_agent`.** Each ticket in `tasks` names a `task`, its `attempt`, its `performer`, its
+- **`needs_agent`.** Each ticket in `tasks` names a `task`, its `attempt`, its `pause`, its `performer`, its
   `instructions`, its `input` and its `replySchema`, with `refusal` when its last reply was refused
   and `workspace` when the run works in a directory of its own: do the work there. When the performer is `person`, show the
   user the instructions and input and take the reply from them. Otherwise do what the
   instructions say with that input; they are the whole prompt for the step, and they say when to
   hand the work to a fresh agent. Save the reply as JSON meeting the schema and run
-  `puni workflow submit --state STATE --task TASK --attempt ATTEMPT --result REPLY`. A `refused`
+  `puni workflow submit --state STATE --task TASK --attempt ATTEMPT --pause PAUSE --result REPLY`. A `refused`
   entry in the answer names a reply that was not accepted and why: correct it and submit again
   for the new attempt its ticket names.
 - **`failed`.** A task of the run failed; `reason` says why. Fix what it names when you can, then
@@ -48,7 +48,8 @@ step prints the run's answer as JSON, with its `runId`.
 For a run with a work item, run `puni workflow sync --state STATE --wbs-mcp-url URL` after each
 step, with the user's WBS API key in `PUNI_WBS_API_KEY`; it posts what the WBS does not have yet.
 `puni workflow status --state STATE` reports each task and its attempts without changing the
-run; `STATE.progress.jsonl` holds a line for each thing a performed task's agent did, which you
+run; `puni workflow cancel --state STATE --reason WHY` ends a run for good when the user asks,
+and removes its worktree and the commits on it; `STATE.progress.jsonl` holds a line for each thing a performed task's agent did, which you
 can follow while a step runs; `puni workflow next --state STATE` resumes it in a new session, running any task that is
 ready. Exit 1 marks a refused reply or a failed or blocked task; exit 2 a refused command line or
 step, printed as one `error:` line; report those as printed.

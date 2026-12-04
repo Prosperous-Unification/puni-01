@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createEnvSecretProvider } from './env-secret-provider.repository';
 import { EnvSecretMissing, EnvSecretRefRefused } from './failures';
 import { createBunGit } from './bun-git.repository';
-import { runGit } from './bun-git-run.repository';
+import { runGit, runGitAwaited } from './bun-git-run.repository';
+import { createWorkingTreeDigest } from './working-tree-digest.repository';
 import {
   createBunProcessRunner,
   createBunProcessRunnerWithin,
@@ -48,6 +49,53 @@ describe('runGit', () => {
         stdout: '',
         stderr: 'git -c alias.hang=!sleep 5 hang was killed after 0.2 s',
       });
+    } finally {
+      delete process.env['GIT_DIR'];
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('runGitAwaited', () => {
+  test('a run acts on the repository of its directory, though a hook set GIT_DIR, and a hang is killed with what git started', async () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'puni-run-git-'));
+    const [mine, hooks] = [join(scratch, 'mine'), join(scratch, 'hooks')];
+    Bun.spawnSync(['git', 'init', '-q', mine]);
+    Bun.spawnSync(['git', 'init', '-q', hooks]);
+    process.env['GIT_DIR'] = join(hooks, '.git');
+    try {
+      expect((await runGitAwaited(mine, ['rev-parse', '--absolute-git-dir'])).stdout).toBe(
+        realpathSync(join(mine, '.git')),
+      );
+      const started = performance.now();
+      const hung = await runGitAwaited(mine, ['-c', 'alias.hang=!sleep 5', 'hang'], {}, 200);
+      expect(performance.now() - started).toBeLessThan(3000);
+      expect(hung).toEqual({
+        code: 124,
+        stdout: '',
+        stderr: 'git -c alias.hang=!sleep 5 hang was killed after 0.2 s',
+      });
+    } finally {
+      delete process.env['GIT_DIR'];
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('createWorkingTreeDigest', () => {
+  test('lists the files of its own directory, though a hook set GIT_DIR to another repository', () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'puni-digest-'));
+    const [mine, hooks] = [join(scratch, 'mine'), join(scratch, 'hooks')];
+    Bun.spawnSync(['git', 'init', '-q', mine]);
+    Bun.spawnSync(['git', 'init', '-q', hooks]);
+    writeFileSync(join(mine, 'a.txt'), 'a\n');
+    writeFileSync(join(hooks, 'b.txt'), 'b\n');
+    Bun.spawnSync(['git', '-C', hooks, 'add', 'b.txt']);
+    const digest = createWorkingTreeDigest({ processRunner: createBunProcessRunner() });
+    try {
+      const own = digest.read(mine, 'commit');
+      process.env['GIT_DIR'] = join(hooks, '.git');
+      expect(digest.read(mine, 'commit')).toBe(own);
     } finally {
       delete process.env['GIT_DIR'];
       rmSync(scratch, { recursive: true, force: true });

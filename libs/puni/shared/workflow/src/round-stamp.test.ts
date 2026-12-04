@@ -44,6 +44,7 @@ function open(outcomes: readonly RoundOutcome[] = []) {
     readSpec: (value) => ({ value: value as { strategy: string; agent: string } }),
     readModel: (value) => ({ value: value as { model: string; effort: string } }),
     readPermissions: (tools) => ({ value: tools }),
+    ambientNames: () => [],
     observeLogin: () =>
       Promise.resolve({ kind: 'observed', login: { billing: 'subscription', method: 'fake' } }),
     performRound: () => Promise.resolve(left.shift() ?? { kind: 'failed', reason: 'no outcome' }),

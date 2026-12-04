@@ -13,6 +13,7 @@ import type {
 import { isRecord } from './agent-processes.repository';
 import {
   anthropicEfforts,
+  apiAmbientNames,
   type ApiAgentName,
   type ApiTransport,
   chatModelOf,
@@ -246,6 +247,7 @@ export function createApiChatAgent(
       return { value: { model: value['model'], effort } };
     },
     readPermissions: (tools) => ({ value: tools }),
+    ambientNames: () => apiAmbientNames,
     observeLogin(profile, ambient) {
       const impediment: Impediment | undefined = credentialImpediment(agent, profile, ambient);
       if (impediment !== undefined) return Promise.resolve({ kind: 'blocked', by: impediment });

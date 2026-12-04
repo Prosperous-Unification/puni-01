@@ -35,14 +35,27 @@ export function cancelledRecord(
   };
 }
 
-/** Stops the process of every round of run `runId` the journal holds as unfinished. */
+/**
+ * Stops the process a round's journal `entry` kept, when it is still the process the entry names
+ * (see {@link ProcessStopper.stop}); an entry that kept no process, or none it can name, stops none.
+ */
+export async function stopKept(stopper: ProcessStopper, entry: unknown): Promise<void> {
+  const { pid, pidIdentity } = isRecord(entry) ? entry : {};
+  if (typeof pid === 'number' && typeof pidIdentity === 'string') {
+    await stopper.stop(pid, pidIdentity);
+  }
+}
+
+/**
+ * Stops the process of every round of run `runId` the journal holds as unfinished, when it is
+ * still the process the round kept (see {@link ProcessStopper.stop}).
+ */
 export async function stopRounds(
   journal: RoundJournal,
   stopper: ProcessStopper,
   runId: string,
 ): Promise<void> {
   for (const round of await journal.list(runId)) {
-    const pid = isRecord(round.entry) ? round.entry['pid'] : undefined;
-    if (!round.finished && typeof pid === 'number') await stopper.stop(pid);
+    if (!round.finished) await stopKept(stopper, round.entry);
   }
 }

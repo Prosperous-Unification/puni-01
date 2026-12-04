@@ -1,6 +1,7 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
 import type { WorkflowRunCommands } from './contract';
+import { cancelParser, workflowCancelCommand } from './cancel.command';
 import { describeParser, workflowDescribeCommand } from './describe.command';
 import { listParser, workflowListCommand } from './list.command';
 import { matchParser, workflowMatchCommand } from './match.command';
@@ -14,7 +15,7 @@ const helpRequest: HelpRequest = { kind: 'help', path: [] };
 
 /**
  * The `workflow` group, parsed after its name: `list`, `describe`, `match`, `run`, `next`,
- * `submit`, `sync` and `status`. A bare
+ * `submit`, `sync`, `status` and `cancel`. A bare
  * `workflow` yields a request to print the group's help.
  */
 export const workflowParser = map(
@@ -29,6 +30,9 @@ export const workflowParser = map(
       }),
       command('status', statusParser, {
         brief: message`Report a run's tasks and attempts, changing nothing.`,
+      }),
+      command('cancel', cancelParser, {
+        brief: message`Cancel a run for good, and remove its worktree.`,
       }),
       command('describe', describeParser, {
         brief: message`Describe a workflow as data: its tasks and WBS steps.`,
@@ -49,6 +53,7 @@ export const workflowRunCommands: WorkflowRunCommands = {
   'workflow submit': workflowSubmitCommand,
   'workflow sync': workflowSyncCommand,
   'workflow status': workflowStatusCommand,
+  'workflow cancel': workflowCancelCommand,
   'workflow describe': workflowDescribeCommand,
   'workflow match': workflowMatchCommand,
 };

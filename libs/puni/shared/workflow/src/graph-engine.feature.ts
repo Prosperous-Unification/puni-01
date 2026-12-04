@@ -414,6 +414,10 @@ export function createGraphWorkflowEngine({
           await stopRounds(store.journal, processStopper, runId);
           const cancelled = cancelledRecord(record, env.actor, now(), reason);
           await store.records.replace(runId, cancelled, revision, holder);
+          const { sandbox } = record;
+          if (sandbox?.kind === 'worktree') {
+            await runSandboxes.close({ runId, root: sandbox.openedFrom ?? env.workspace.root });
+          }
         });
       });
     },
