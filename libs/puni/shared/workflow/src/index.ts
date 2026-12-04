@@ -88,6 +88,13 @@ export {
   WorkflowRefused,
   WorkflowStateFailed,
 } from './failures';
+export {
+  type AgentRounds,
+  type RoundRequest,
+  type RoundResult,
+  roundsTask,
+  type RoundWorkspace,
+} from './graph-rounds';
 export { planWbsSync } from './wbs-sync';
 export { workflowModule } from './module';
 export type { ReplyOrigin, RoundTry } from './agent-rounds';

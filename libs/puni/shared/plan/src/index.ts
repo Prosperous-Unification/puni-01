@@ -34,6 +34,7 @@ export {
   type LeafScore,
   type LeafVerdict,
   leastTakenScore,
+  type RunPoint,
   type TakenLeaf,
   takeCited,
   takeLeaf,

@@ -1,5 +1,16 @@
 import type { PlannedLeaf } from './leaf-schedule';
 
+/**
+ * A decision the leaf's agent made that the plan did not: what was asked, what it chose, whether
+ * that goes against the plan's design, and the paths it bears on.
+ */
+export interface RunPoint {
+  readonly question: string;
+  readonly decision: string;
+  readonly againstDesign: boolean;
+  readonly touches: readonly string[];
+}
+
 /** A leaf's change as its agent left it in its worktree, before puni takes it. */
 export interface LeafCandidate {
   /** The commit the change was made from. */
@@ -14,6 +25,8 @@ export interface LeafCandidate {
   readonly pushes: readonly string[];
   /** The `Docs: none - reason` lines of its commit messages. */
   readonly docsNone: readonly string[];
+  /** The decisions its agent made that the plan did not. */
+  readonly points: readonly RunPoint[];
 }
 
 /** Another agent's score of a finished leaf: the chance it does what was asked, and why. */
@@ -44,6 +57,8 @@ export interface TakenLeaf {
   readonly docs: readonly string[];
   readonly scores: readonly number[];
   readonly docsNone: readonly string[];
+  /** The decisions made while doing it, each as `question: decision`. */
+  readonly points: readonly string[];
 }
 
 /**
@@ -69,7 +84,8 @@ function isWithin(path: string, touch: string): boolean {
 const homePath = (home: string): string => home.split('#')[0] ?? home;
 
 /**
- * Takes a leaf's candidate, or says why not. It is refused when the round pushed; when it changes
+ * Takes a leaf's candidate, or says why not. A decision its agent made against the design sends it
+ * to the owner, since a new plan is needed. It is refused when the round pushed; when it changes
  * a path, either one of a rename, outside the leaf's `touches`; when a named test passes without
  * the change or fails with it; when a named documentation home is unchanged; or when the affected
  * gate fails. Then another agent scores it: under {@link leastTakenScore} it gets one fresh
@@ -80,6 +96,11 @@ export async function takeLeaf(
   candidate: LeafCandidate,
   checks: LeafChecks,
 ): Promise<LeafVerdict> {
+  const against = candidate.points.filter(({ againstDesign }) => againstDesign);
+  if (against.length > 0) {
+    const questions = against.map(({ question }) => question).join('; ');
+    return { owner: `a decision goes against the design, so a new plan is needed: ${questions}` };
+  }
   if (candidate.pushes.length > 0) {
     return { refused: `the round pushed, which it may not: ${candidate.pushes.join(', ')}` };
   }
@@ -126,6 +147,7 @@ export async function takeLeaf(
       docs,
       scores: scores.map(({ confidence }) => confidence),
       docsNone: candidate.docsNone,
+      points: candidate.points.map(({ question, decision }) => `${question}: ${decision}`),
     },
   };
 }
@@ -146,6 +168,7 @@ export function takeCited(leaf: PlannedLeaf, cited: string): LeafVerdict {
       docs: [],
       scores: [],
       docsNone: [],
+      points: [],
     },
   };
 }

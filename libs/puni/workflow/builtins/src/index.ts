@@ -1,4 +1,5 @@
 export { build, type BuildSdk, type FinalReview, type ReadPlan } from './build';
+export { type BuildHostRequirements, createBuildHost, type LeafBuildOptions } from './build-host';
 export { assessment, findings, type FindingsSdk } from './findings';
 export { inspect, type InspectSdk } from './inspect';
 export { intent, type IntentSdk } from './intent';

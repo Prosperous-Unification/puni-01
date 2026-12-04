@@ -72,6 +72,7 @@ describe('puni workflow in process, over the real composition', () => {
             'puni-inspect',
             'puni-intent',
             'puni-plan',
+            'puni-build',
             'puni-review',
             'puni-workflow',
           ].map((skill) => `${directory}/skills/${skill}/SKILL.md`),

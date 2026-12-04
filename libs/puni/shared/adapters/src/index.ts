@@ -9,12 +9,14 @@ export {
   createHostConfiguration,
   hostConfigurationDirectory,
 } from './host-configuration.repository';
+export { type BuildGit, createBuildGit } from './build-git.repository';
 export { createRunSandboxes } from './run-sandboxes.repository';
 export {
   createGitLeafBuilds,
   type GitCandidate,
   type GitLeaf,
   type GitLeafBuildOptions,
+  type GitPoint,
   type LeafWorkspace,
 } from './git-leaf-builds.repository';
 export { type ClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';

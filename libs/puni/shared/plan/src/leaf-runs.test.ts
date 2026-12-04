@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { throws } from 'node:assert/strict';
+import { rejects, throws } from 'node:assert/strict';
 import {
   type LeafEntry,
   type LeafJournal,
@@ -57,6 +57,7 @@ const nothingYet: LeafProgress = {
   running: new Set(),
   failures: new Map(),
   unknownEnds: new Set(),
+  pending: new Set(),
 };
 const roomy = { atOnce: 4, login: 4 };
 
@@ -293,11 +294,113 @@ describe('runLeaves', () => {
     const findDelivery = () => Promise.resolve(undefined);
     const report = await runLeaves(plan, roomy, { start, findDelivery, journal });
     expect(attempts.filter((one) => one.startsWith('010'))).toEqual(['010#1', '010#2', '010#3']);
-    expect(report).toEqual({ done: ['030'], owner: ['010'], blocked: [], waiting: ['020'] });
+    expect(report).toEqual({
+      done: ['030'],
+      owner: ['010'],
+      pending: [],
+      blocked: [],
+      waiting: ['020'],
+    });
     expect(journal.entries.get('010')).toEqual({
       state: 'failed',
       failures: 3,
       reason: 'tests fail',
     });
+  });
+
+  test('a pull request left pending holds what waits for it, until the owner merges it', async () => {
+    const plan = planOf(
+      workItem('010', { days: 1 }),
+      workItem('020', { days: 1, dependsOn: ['010'] }),
+    );
+    const journal = memoryJournal();
+    const started: string[] = [];
+    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+      started.push(number);
+      return Promise.resolve(number === '010' ? { pending: 'pr/1' } : { delivered: number });
+    };
+    const first = await runLeaves(plan, roomy, {
+      start,
+      findDelivery: () => Promise.resolve(undefined),
+      journal,
+    });
+    expect(first).toMatchObject({ done: [], pending: ['010: pr/1'], waiting: ['020'] });
+    const merged = await runLeaves(plan, roomy, {
+      start,
+      findDelivery: ({ number }) => Promise.resolve(number === '010' ? 'merge-1' : undefined),
+      journal,
+    });
+    expect(started).toEqual(['010', '020']);
+    expect(merged).toMatchObject({ done: ['010', '020'], pending: [] });
+  });
+
+  test('a crash starts nothing new, keeps what the leaves beside it did, and is thrown', async () => {
+    const plan = planOf(
+      workItem('010', { days: 2 }),
+      workItem('020', { days: 1 }),
+      workItem('030', { days: 1, dependsOn: ['010'] }),
+    );
+    const journal = memoryJournal();
+    const started: string[] = [];
+    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+      started.push(number);
+      if (number === '020') return Promise.reject(new Error('the host died'));
+      return new Promise((done) =>
+        setTimeout(() => {
+          done({ delivered: number });
+        }, 20),
+      );
+    };
+    await rejects(
+      runLeaves(plan, roomy, { start, findDelivery: () => Promise.resolve(undefined), journal }),
+      {
+        message: 'the host died',
+      },
+    );
+    expect(started).toEqual(['010', '020']);
+    expect(journal.entries.get('010')).toEqual({ state: 'done', failures: 0, delivery: '010' });
+  });
+});
+
+describe('scheduleLeaves holds the paths of', () => {
+  test('a leaf whose pull request is pending, and its dependents wait for the merge', () => {
+    const plan = planOf(
+      workItem('010', { days: 1, touches: ['libs/a'] }),
+      workItem('020', { days: 1, touches: ['libs/a/b.ts'] }),
+      workItem('030', { days: 1, touches: ['libs/c'], dependsOn: ['010'] }),
+    );
+    const pending = { ...nothingYet, pending: new Set(['010']) };
+    expect(scheduleLeaves(plan, pending, roomy).start).toEqual([]);
+  });
+
+  test('an operation whose end is unknown', () => {
+    const plan = planOf(
+      workItem('010', { days: 1, touches: ['libs/a'], delivery: 'operation' }),
+      workItem('020', { days: 1, touches: ['libs/a/b.ts'] }),
+    );
+    const unknown = { ...nothingYet, unknownEnds: new Set(['010']) };
+    expect(scheduleLeaves(plan, unknown, roomy).start).toEqual([]);
+  });
+
+  test.each([
+    ['./libs/a.ts', 'libs/a.ts'],
+    ['libs//a.ts', 'libs/a.ts'],
+    ['libs/x/../a.ts', 'libs/a.ts'],
+    ['libs/', 'libs/a.ts'],
+    ['.', 'libs/a.ts'],
+  ])('%s as the same path as %s once normal', (one, other) => {
+    const plan = planOf(
+      workItem('010', { days: 2, touches: [one] }),
+      workItem('020', { days: 1, touches: [other] }),
+    );
+    expect(scheduleLeaves(plan, nothingYet, roomy).start).toEqual(['010']);
+  });
+
+  test.each(['/etc/passwd', '../elsewhere', 'libs/../../x'])('and refuses %s', (path) => {
+    const plan = planOf(workItem('010', { days: 1, touches: [path] }));
+    throws(
+      () => scheduleLeaves(plan, nothingYet, roomy),
+      (caught) => caught instanceof LeafScheduleRefused,
+    );
   });
 });
