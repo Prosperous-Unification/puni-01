@@ -65,12 +65,17 @@ export interface RunSandboxes {
   }): Promise<RunSandbox>;
   /**
    * Removes the worktree of run `runId` and its branch from the repository at `root`, with the
-   * commits only that branch holds: for a run or an attempt that is over. A run that has neither
-   * is left as it is.
+   * commits only that branch holds: for a run or an attempt that is over. With `keepWork`, for a
+   * run that ended done, the branch stays while it holds a commit no other ref holds, so work
+   * nobody pushed or merged is not lost. A run that has neither is left as it is.
    *
    * @throws Error naming the worktree or the branch when git cannot remove it.
    */
-  close(request: { readonly runId: string; readonly root: string }): Promise<void>;
+  close(request: {
+    readonly runId: string;
+    readonly root: string;
+    readonly keepWork?: boolean | undefined;
+  }): Promise<void>;
   /** The full hash of the commit the checkout at `root` is at; none where git has none there. */
   headOf(root: string): Promise<string | undefined>;
   /** The tips of every remote of the repository at `directory`, read from the remotes. */

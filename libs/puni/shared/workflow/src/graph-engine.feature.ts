@@ -173,7 +173,10 @@ export function createGraphWorkflowEngine({
     };
   }
 
-  /** Runs one step of `graph` from `input`, as {@link advanceStep} says. */
+  /**
+   * Runs one step of `graph` from `input`, as {@link advanceStep} says. A step that ends the run
+   * done closes its worktree, keeping its branch while it holds work no other ref holds.
+   */
   async function advance(
     graph: CompiledWorkflowGraph,
     store: RunStore,
@@ -185,7 +188,7 @@ export function createGraphWorkflowEngine({
     lease: StepLease,
     options: StepOptions,
   ) {
-    return advanceStep(
+    const stepped = await advanceStep(
       {
         ambientEnvironment,
         secretProviders,
@@ -211,6 +214,12 @@ export function createGraphWorkflowEngine({
         options,
       },
     );
+    const { sandbox } = stepped.record;
+    if (stepped.answer.status === 'done' && sandbox?.kind === 'worktree') {
+      const root = sandbox.openedFrom ?? env.workspace.root;
+      await runSandboxes.close({ runId: record.runId, root, keepWork: true });
+    }
+    return stepped;
   }
 
   /**

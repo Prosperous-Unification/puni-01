@@ -5,7 +5,7 @@ import type { CandidateGit, RecordsRepository } from './contract';
 import { CandidateGitFailed } from './failures';
 
 /** The directory, in the main checkout, that holds the private worktrees. */
-const privateWorktrees = '.git/puni/candidates';
+export const privateWorktrees = '.git/puni/candidates';
 
 /** The value of a git outcome; a failure is thrown, saying what git was `doing`. */
 function orThrow<Value extends object>(

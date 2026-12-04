@@ -510,6 +510,33 @@ describe('the run sandboxes of this host', () => {
     }
   });
 
+  test('closing a run that ended done keeps its branch only while it holds work no other ref holds', async () => {
+    const { root, work } = repository();
+    const before = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandboxes = createRunSandboxes();
+      const kept = await sandboxes.open({ runId: 'run-kept', root: work, kind: 'worktree' });
+      writeFileSync(join(kept.directory, 'b.txt'), 'b\n');
+      git(kept.directory, ['add', 'b.txt']);
+      git(kept.directory, ['commit', '-q', '--no-verify', '-m', 'work only the run holds']);
+      const merged = await sandboxes.open({ runId: 'run-merged', root: work, kind: 'worktree' });
+      writeFileSync(join(merged.directory, 'c.txt'), 'c\n');
+      git(merged.directory, ['add', 'c.txt']);
+      git(merged.directory, ['commit', '-q', '--no-verify', '-m', 'work merged elsewhere']);
+      git(work, ['branch', 'delivered', 'puni/runs/run-merged']);
+
+      await sandboxes.close({ runId: 'run-kept', root: work, keepWork: true });
+      await sandboxes.close({ runId: 'run-merged', root: work, keepWork: true });
+
+      expect([existsSync(kept.directory), existsSync(merged.directory)]).toEqual([false, false]);
+      expect(git(work, ['branch', '--list', 'puni/runs/*']).out.trim()).toBe('puni/runs/run-kept');
+    } finally {
+      if (before === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = before;
+    }
+  });
+
   test('a run whose worktree is gone gets it back on its kept branch, its commits with it', async () => {
     const { root, work } = repository();
     const previous = process.env['PUNI_STATE_HOME'];
