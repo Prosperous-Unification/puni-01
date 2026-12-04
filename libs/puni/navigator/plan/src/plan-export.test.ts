@@ -13,6 +13,7 @@ import { DiBag } from 'di-bag';
 import type { ExportRequest } from './contract';
 import { planCommands } from './group';
 import { navigatorPlanModule } from './module';
+import { document as form2 } from './form-2.test-host';
 import { asInTheCheckout, at, draft, leaf, Run } from './plan.test-host';
 import type { WbsPlan } from './wbs-plan';
 import {
@@ -149,6 +150,12 @@ describe('a file holds', () => {
       workItems.filter(({ typeIds }) => typeIds.includes('type-story')).map(({ id }) => id),
     ).toEqual(['item-010.9', 'item-030.1']);
   });
+});
+
+test('a plan of form 2 its owner accepted is exported too', async () => {
+  const { code, stdout, stderr } = await run(planRecord(form2));
+  expect([code, stderr]).toEqual([0, 'step codes: build\n']);
+  expect((JSON.parse(stdout) as WbsPlan).document).toMatchObject({ format: 'wbs-plan' });
 });
 
 test('the step codes are listed beside the file', async () => {

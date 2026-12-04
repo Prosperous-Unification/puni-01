@@ -9,8 +9,6 @@ import { burokratWikiModule } from '@puni-monorepo/burokrat-wiki';
 import { dashOpsModule } from '@puni-monorepo/dash-ops';
 import { dashResourcesModule } from '@puni-monorepo/dash-resources';
 import { dashRunModule } from '@puni-monorepo/dash-run';
-import { navigatorInspectionModule } from '@puni-monorepo/navigator-inspection';
-import { navigatorIntentModule } from '@puni-monorepo/navigator-intent';
 import { navigatorPlanningModule } from '@puni-monorepo/navigator-planning';
 import { judgeBuildable, navigatorPlanModule } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
@@ -51,8 +49,6 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { workflowRunModule } from '@puni-monorepo/workflow-run';
 import { DiBag } from 'di-bag';
-import type { InspectionExports } from '@puni-monorepo/navigator-inspection';
-import type { IntentExports } from '@puni-monorepo/navigator-intent';
 import type { PlanningRunExports } from '@puni-monorepo/navigator-planning';
 import type { PlanExports } from '@puni-monorepo/navigator-plan';
 import type { ResearchExports } from '@puni-monorepo/navigator-research';
@@ -81,8 +77,6 @@ const acpAgents = ['claude', 'codex', 'gemini'];
 
 /** The services tables of every group, as `puniServices` merges them. */
 type PuniServiceTables = PlanExports &
-  InspectionExports &
-  IntentExports &
   PlanningRunExports &
   ResearchExports &
   OpsExports &
@@ -120,8 +114,6 @@ export const puniGraph = DiBag.createBuilder()
     workflowModule,
   ])
   .withInstalledModules([
-    navigatorInspectionModule,
-    navigatorIntentModule,
     navigatorPlanningModule,
     navigatorPlanModule,
     navigatorResearchModule,
@@ -176,10 +168,6 @@ export const puniGraph = DiBag.createBuilder()
   })
   .withServices({
     puniServices: ({
-      navigatorInspectionServices,
-      navigatorInspectionRunServices,
-      navigatorIntentServices,
-      navigatorIntentRunServices,
       navigatorPlanningServices,
       navigatorPlanServices,
       navigatorPlanRunServices,
@@ -198,10 +186,6 @@ export const puniGraph = DiBag.createBuilder()
       burokratSkillsServices,
       workflowRunServices,
     }: PuniServiceTables): PuniServices => ({
-      ...navigatorInspectionServices,
-      ...navigatorInspectionRunServices,
-      ...navigatorIntentServices,
-      ...navigatorIntentRunServices,
       ...navigatorPlanningServices,
       ...navigatorPlanServices,
       ...navigatorPlanRunServices,

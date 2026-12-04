@@ -6,19 +6,12 @@ import {
   type ServiceResult,
 } from '@puni-monorepo/shared-service';
 import type { CandidateOperations } from '@puni-monorepo/burokrat-record';
-import type { InspectionOperations } from '@puni-monorepo/navigator-inspection';
-import type { IntentOperations } from '@puni-monorepo/navigator-intent';
 import type { PlanOperations } from '@puni-monorepo/navigator-plan';
 import type { PlanningRunOperations } from '@puni-monorepo/navigator-planning';
 import type { PuniLeaves } from './main';
 
 /** What each service of `puni` takes and answers, by path: the leaves, and those only workflows call. */
-type PuniOperations = PuniLeaves &
-  CandidateOperations &
-  InspectionOperations &
-  IntentOperations &
-  PlanOperations &
-  PlanningRunOperations;
+type PuniOperations = PuniLeaves & CandidateOperations & PlanOperations & PlanningRunOperations;
 
 /** Every service of `puni`, by path. */
 export type PuniServices = {
@@ -47,22 +40,8 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
       callService(host, (container) => container.resolve('puniServices')[path], call);
   return {
     navigator: {
-      inspection: {
-        advance: bind('navigator inspection advance'),
-        answer: bind('navigator inspection answer'),
-        answers: bind('navigator inspection answers'),
-        close: bind('navigator inspection close'),
-        pin: bind('navigator inspection pin'),
-        start: bind('navigator inspection start'),
-      },
-      intent: {
-        advance: bind('navigator intent advance'),
-        start: bind('navigator intent start'),
-      },
       planning: {
         pin: {
-          inspect: bind('navigator planning pin inspect'),
-          intent: bind('navigator planning pin intent'),
           plan: bind('navigator planning pin plan'),
         },
         look: bind('navigator planning look'),

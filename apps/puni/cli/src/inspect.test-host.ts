@@ -1,5 +1,5 @@
 import { equal } from 'node:assert/strict';
-import { cpSync, existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRunSandboxes, createRunStores } from '@puni-monorepo/shared-adapters';
 import { formatRegistry } from '@puni-monorepo/shared-checkout';
@@ -197,23 +197,12 @@ export function openInspect(
   const findings: Finding[] = [];
   const agent = fakeAgent(answers);
   let beforeCheck: ((root: string) => void) | undefined;
-  const dying: { at: 'record' | 'checkpoint' | undefined } = { at: undefined };
+  const dying: { at: 'record' | undefined } = { at: undefined };
   const stores = createRunStores();
   const runStores: RunStores = {
     async open(location) {
       const store = await stores.open(location);
-      const { records: kept, checkpointer } = store;
-      // A step that closed the answers file dies as it keeps anything of that.
-      const answersFile = `${location.kind === 'sqlite' ? location.path : ''}.answers.jsonl`;
-      const hasClosed = () =>
-        existsSync(answersFile) && readFileSync(answersFile, 'utf8').includes('"taken"');
-      const put = checkpointer.put.bind(checkpointer);
-      const putWrites = checkpointer.putWrites.bind(checkpointer);
-      const isDying = () => dying.at === 'checkpoint' && hasClosed();
-      checkpointer.put = (...args) =>
-        isDying() ? Promise.reject(new Error('killed')) : put(...args);
-      checkpointer.putWrites = (...args) =>
-        isDying() ? Promise.reject(new Error('killed')) : putWrites(...args);
+      const { records: kept } = store;
       return {
         ...store,
         close: () => store.close(),
@@ -341,11 +330,11 @@ export function openInspect(
       const given = ['--state', file, '--task', task, '--result', replyFile];
       return answer(['workflow', 'submit', ...given], cwd);
     },
-    /** Submits `reply` in a process that dies once the engine kept its checkpoint, or as it would keep one. */
-    async submitAndDie(task: string, reply: unknown, when: 'record' | 'checkpoint' = 'record') {
+    /** Submits `reply` in a process that dies as the engine keeps its record. */
+    async submitAndDie(task: string, reply: unknown) {
       const replyFile = join(parent, 'reply.json');
       writeFileSync(replyFile, JSON.stringify(reply));
-      dying.at = when;
+      dying.at = 'record';
       const given = ['--state', file, '--task', task, '--result', replyFile];
       const died = await run(['workflow', 'submit', ...given]).then(
         () => undefined,
