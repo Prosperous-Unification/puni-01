@@ -188,10 +188,9 @@ describe('puni workflow run build', () => {
     expect(host.held(completed)).toContain('status: 040-completed');
     expect(host.held(report)).toContain('"schema": "puni.assessment/1"');
     const merged = plain(host.state, 'log', '--format=%s', 'origin/trunk', '-2');
-    expect(merged.split('\n')).toEqual([
-      expect.stringMatching(/^Merge pull request of puni\/leaves\/\w+\/010$/u),
-      'Merge leaf 010',
-    ]);
+    const [forged, leafMerge] = merged.split('\n');
+    expect(forged).toMatch(/^Merge pull request of puni\/leaves\/\w+\/010$/u);
+    expect(leafMerge).toBe('Merge leaf 010');
     expect(host.seen.map(({ task }) => task)).toEqual(['leaf', 'score-leaf', 'final-review']);
     const checked = await host.run(['burokrat', 'check', '--repo', 'system-records']);
     const ours = checked.stdout
