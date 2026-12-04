@@ -48,7 +48,8 @@ step prints the run's answer as JSON, with its `runId`.
 For a run with a work item, run `puni workflow sync --state STATE --wbs-mcp-url URL` after each
 step, with the user's WBS API key in `PUNI_WBS_API_KEY`; it posts what the WBS does not have yet.
 `puni workflow status --state STATE` reports each task and its attempts without changing the
-run; `STATE.progress.jsonl` holds a line for each thing a performed task's agent did, which you
+run; `puni workflow cancel --state STATE --reason WHY` ends a run for good when the user asks,
+and removes its worktree and the commits on it; `STATE.progress.jsonl` holds a line for each thing a performed task's agent did, which you
 can follow while a step runs; `puni workflow next --state STATE` resumes it in a new session, running any task that is
 ready. Exit 1 marks a refused reply or a failed or blocked task; exit 2 a refused command line or
 step, printed as one `error:` line; report those as printed.

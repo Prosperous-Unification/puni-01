@@ -51,6 +51,14 @@ export interface RunSandboxes {
     readonly startCommit?: string | undefined;
     readonly opened?: Pick<RunSandbox, 'directory' | 'openedFrom'> | undefined;
   }): Promise<RunSandbox>;
+  /**
+   * Removes the worktree of run `runId` and its branch from the repository at `root`, with the
+   * commits only that branch holds: for a run or an attempt that is over. A run that has neither
+   * is left as it is.
+   *
+   * @throws Error naming the worktree or the branch when git cannot remove it.
+   */
+  close(request: { readonly runId: string; readonly root: string }): Promise<void>;
   /** The full hash of the commit the checkout at `root` is at; none where git has none there. */
   headOf(root: string): Promise<string | undefined>;
   /** The tips of every remote of the repository at `directory`, read from the remotes. */

@@ -758,6 +758,45 @@ describe('a run that performs its agent tasks', () => {
     expect(stopper.stopped).toEqual([[4242, 'started 4242']]);
   });
 
+  test('cancelling a run that works in a worktree removes the worktree', async () => {
+    const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
+    const closed: { readonly runId: string; readonly root: string }[] = [];
+    const { engine, env, journal } = open(
+      fake.entry,
+      { profiles },
+      {
+        runSandboxes: {
+          ...workspaceSandboxes(),
+          open: (request) =>
+            Promise.resolve({
+              kind: request.kind,
+              directory: `${request.root}/sandbox`,
+              openedFrom: request.root,
+              environment: {},
+            }),
+          close: (request) => {
+            closed.push(request);
+            return Promise.resolve();
+          },
+        },
+      },
+    );
+    const workflow = writing({ pin: 'handOut' }, (reply) => ({
+      kind: 'accepted',
+      update: { text: reply.text },
+    }));
+    await engine.start(
+      workflow,
+      {},
+      { inputs: {}, env, state: 'run.sqlite', sandbox: 'worktree', ...choose('writer') },
+    );
+
+    await engine.cancel(workflow, {}, env, 'run.sqlite', 'not needed');
+
+    const { record } = await journal();
+    expect(closed).toEqual([{ runId: String(record['runId']), root: env.workspace.root }]);
+  });
+
   test('a round waits for a slot of its login, and an adopted round has its process stopped first', async () => {
     const slots = memorySlots();
     const stopper = recordingStopper();

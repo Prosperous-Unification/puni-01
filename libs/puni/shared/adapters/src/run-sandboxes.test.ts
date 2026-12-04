@@ -437,6 +437,29 @@ describe('the run sandboxes of this host', () => {
     }
   });
 
+  test('closing a run removes its worktree and its branch, and closing it again does nothing', async () => {
+    const { root, work } = repository();
+    const before = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandboxes = createRunSandboxes();
+      const sandbox = await sandboxes.open({ runId: 'run-closed', root: work, kind: 'worktree' });
+      writeFileSync(join(sandbox.directory, 'b.txt'), 'b\n');
+      git(sandbox.directory, ['add', 'b.txt']);
+      git(sandbox.directory, ['commit', '-q', '--no-verify', '-m', 'work of the run']);
+
+      await sandboxes.close({ runId: 'run-closed', root: work });
+      await sandboxes.close({ runId: 'run-closed', root: work });
+
+      expect(existsSync(sandbox.directory)).toBe(false);
+      expect(git(work, ['branch', '--list', 'puni/runs/run-closed']).out).toBe('');
+      expect(git(work, ['worktree', 'list', '--porcelain']).out).not.toContain('run-closed');
+    } finally {
+      if (before === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = before;
+    }
+  });
+
   test('a run whose worktree is gone gets it back on its kept branch, its commits with it', async () => {
     const { root, work } = repository();
     const previous = process.env['PUNI_STATE_HOME'];

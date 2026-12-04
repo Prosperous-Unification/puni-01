@@ -118,6 +118,7 @@ async function tipsOf(
  * may refuse to write; it is on the branch `puni/runs/<runId>`, with hooks under `puni/hooks` in
  * the repository's git directory that pass through to the repository's own. A run whose worktree
  * is gone but whose branch is kept gets its worktree back on that branch, its commits with it.
+ * Closing a run removes its worktree and deletes its branch.
  * The worktree's own git directory names the checkout it was first opened from in
  * `puni-opened-from`, and keeps naming it when another checkout asks for it or it is made again.
  * Remotes are read with `git ls-remote`, never prompting; a remote that cannot be read is left
@@ -198,6 +199,20 @@ export function createRunSandboxes(): RunSandboxes {
       } finally {
         if (opening.get(request.runId) === mine) opening.delete(request.runId);
       }
+    },
+    async close({ runId, root }) {
+      const directory = join(hostStateDirectory(process.env), 'worktrees', runId);
+      const branch = `refs/heads/puni/runs/${runId}`;
+      if (existsSync(directory)) {
+        const removed = await git(root, ['worktree', 'remove', '--force', directory]);
+        if (removed.code !== 0) {
+          throw new Error(`the worktree ${directory} cannot be removed: ${removed.stderr}`);
+        }
+      }
+      const kept = await git(root, ['rev-parse', '--verify', '--quiet', branch]);
+      if (kept.code !== 0) return;
+      await gitText(root, ['worktree', 'prune']);
+      await gitText(root, ['update-ref', '-d', branch]);
     },
     async headOf(root) {
       const head = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);

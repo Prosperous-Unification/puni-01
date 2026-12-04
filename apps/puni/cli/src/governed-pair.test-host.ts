@@ -227,6 +227,7 @@ export function openPair(
         }
         return Promise.resolve({ kind, directory: worktree, environment: {} });
       },
+      close: () => Promise.resolve(),
       headOf: (root) => Promise.resolve(plain(root, 'rev-parse', 'HEAD')),
       remoteTips: () => Promise.resolve({}),
       pushesSince: () => Promise.resolve([]),

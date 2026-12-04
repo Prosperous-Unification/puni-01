@@ -208,6 +208,29 @@ describe('puni workflow over the LangGraph engine', () => {
     expect([done.code, JSON.parse(done.stdout)]).toMatchObject([0, { status: 'done' }]);
   });
 
+  test('a cancelled run reports why it ended, and refuses its next step', async () => {
+    const { leaf } = open();
+    await leaf('workflow run', {
+      kind: 'workflow run',
+      name: 'greet',
+      state: 'run.sqlite',
+      inputs: ['name=Ada'],
+    });
+
+    const cancelled = await leaf('workflow cancel', {
+      kind: 'workflow cancel',
+      state: 'run.sqlite',
+      reason: 'not needed any more',
+    });
+    const next = await leaf('workflow next', { kind: 'workflow next', state: 'run.sqlite' });
+
+    expect([cancelled.code, JSON.parse(cancelled.stdout)]).toMatchObject([
+      0,
+      { ended: { reason: 'not needed any more' } },
+    ]);
+    expect([next.code, next.stderr]).toMatchObject([2, expect.stringContaining('was cancelled')]);
+  });
+
   test('runs, refuses, accepts, reports, describes and syncs a workflow on LangGraph', async () => {
     const { leaf, reply } = open();
     reply('unkind.json', { kind: false });

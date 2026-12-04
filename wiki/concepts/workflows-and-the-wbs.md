@@ -55,6 +55,10 @@ needs is blocked; `failed` has no node reading of its own.
   [`WorkflowRunReport`](../../libs/puni/shared/workflow/src/contract.ts#WorkflowRunReport): the
   run's id, subject and definition digest, and each task's reading and attempts. It changes
   nothing, so it may be polled.
+- `puni workflow cancel --state FILE --reason TEXT` ends a run for good. Its open attempts end
+  cancelled, its running agents are stopped, and a worktree it worked in is removed with its
+  branch and the commits on it. Every later step, reply and sync is refused; `status` still
+  answers.
 
 A run task that waits on someone outside the run calls
 [`blockTask`](../../libs/puni/shared/workflow/src/failures.ts#blockTask) instead of throwing.

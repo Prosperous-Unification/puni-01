@@ -296,6 +296,10 @@ describe('workflowParser', () => {
       },
     ],
     ['status --state run.json', { kind: 'workflow status', state: 'run.json' }],
+    [
+      'cancel --state run.json --reason gone',
+      { kind: 'workflow cancel', state: 'run.json', reason: 'gone' },
+    ],
     ['describe greet', { kind: 'workflow describe', name: 'greet' }],
     [
       'sync --state run.json --wbs-mcp-url https://wbs.example/mcp',
@@ -325,6 +329,7 @@ describe('workflowParser', () => {
     'submit --state s --task t',
     'submit --state s --task t --attempt 0 --result r',
     'status',
+    'cancel --state run.json',
     'describe',
     'match greet',
     'sync --state run.json',

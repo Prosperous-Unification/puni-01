@@ -74,6 +74,13 @@ export interface SyncRequest {
   readonly mcpUrl: string;
 }
 
+/** A parsed `workflow cancel` request: the state file of the run to cancel, and why. */
+export interface CancelRequest {
+  readonly kind: 'workflow cancel';
+  readonly state: string;
+  readonly reason: string;
+}
+
 /** A parsed `workflow status` request: the state file of the run to report. */
 export interface StatusRequest {
   readonly kind: 'workflow status';
@@ -130,6 +137,8 @@ export interface NextInput {
 export type SubmitInput = Omit<SubmitRequest, 'kind'>;
 /** A `workflow sync` call's input. */
 export type SyncInput = Omit<SyncRequest, 'kind'>;
+/** A `workflow cancel` call's input. */
+export type CancelInput = Omit<CancelRequest, 'kind'>;
 /** A `workflow status` call's input. */
 export type StatusInput = Omit<StatusRequest, 'kind'>;
 /** A `workflow describe` call's input. */
@@ -188,6 +197,11 @@ export interface WorkflowRunLeaves {
     readonly request: SyncRequest;
     readonly input: SyncInput;
     readonly output: WbsSyncReport;
+  };
+  readonly 'workflow cancel': {
+    readonly request: CancelRequest;
+    readonly input: CancelInput;
+    readonly output: WorkflowRunReport;
   };
   readonly 'workflow status': {
     readonly request: StatusRequest;

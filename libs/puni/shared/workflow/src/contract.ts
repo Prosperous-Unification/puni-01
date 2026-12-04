@@ -536,7 +536,7 @@ export interface GraphWorkflowEngine {
    * Cancels the run the store at `state` keeps, holding its lease: its open attempts end
    * `cancelled` with `reason`, the processes of its rounds still running are stopped, and its
    * record ends, so every later step, reply and sync is refused naming why; its report still
-   * answers. Its sandbox is left where it is.
+   * answers. A worktree the run worked in is removed, with its branch and the commits on it.
    */
   cancel<Sdk>(
     workflow: GraphWorkflow<Sdk>,
