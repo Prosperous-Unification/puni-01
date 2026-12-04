@@ -75,10 +75,19 @@ export function repeatedIn(values: readonly string[]): readonly string[] {
   return [...new Set(values.filter((value, index) => values.indexOf(value) !== index))];
 }
 
-/** What can be wrong with the points, design, tests and documentation of a plan of form 2. */
+/**
+ * What can be wrong with the points, design, tests and documentation of a plan of form 2.
+ * `point-forecast` is a forecast whose chances add to more than 1, or whose recommendation or
+ * confidence is not what its chances make; `point-choice` is a chosen option the point does not
+ * offer, or an effect other than that option's; `plan-derived` is a confidence or calibration of
+ * the plan other than what its points make.
+ */
 export type FormCode =
   | 'point-without-options'
   | 'point-without-score'
+  | 'point-forecast'
+  | 'point-choice'
+  | 'plan-derived'
   | 'point-without-resolution'
   | 'unknown-point'
   | 'requirement-without-scenario'

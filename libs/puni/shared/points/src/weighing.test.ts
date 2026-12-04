@@ -99,6 +99,14 @@ describe('forecasts held against the owner', () => {
     expect(brier.of).toBe(2);
     expect(brier.score).toBeCloseTo((0.04 + 0.01 + 0.01 + (0.64 + 0.01 + 0.81)) / 2);
   });
+  test('count no hit where nothing was recommended, though the chosen option leads by a rounding', () => {
+    const forecast = [
+      { option: 'a', chance: 0.4 },
+      { option: 'b', chance: 0.2 },
+    ];
+    const tie = point('f-1', { ...answered(), ...tied, forecast });
+    expect(calibratePoints([tie]).recommended).toEqual({ hits: 0, of: 1 });
+  });
   test('have no measure where the owner answered none', () => {
     expect(calibratePoints([point('f-1')]).brier).toEqual({ score: null, of: 0 });
   });

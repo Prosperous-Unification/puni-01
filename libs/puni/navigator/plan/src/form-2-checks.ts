@@ -1,17 +1,66 @@
-import { needsOwner } from '@puni-monorepo/shared-points';
+import { calibratePoints, needsOwner, planConfidence } from '@puni-monorepo/shared-points';
 import { notInSource, type PlanForm2 } from '@puni-monorepo/shared-records';
 import { type Problem, problemsOf, repeatedIn } from './draft-problem';
 import { judgeWork } from './draft-checks';
 
 type Accepted = Extract<PlanForm2, { readonly outcome: 'accepted' }>;
 type Item = Accepted['plan']['workItems'][number];
-type Judged = Pick<PlanForm2, 'points' | 'reshaped'> & { readonly plan: Accepted['plan'] };
+type Judged = Pick<PlanForm2, 'points' | 'reshaped'> &
+  Partial<Pick<PlanForm2, 'confidence' | 'calibration'>> & { readonly plan: Accepted['plan'] };
+type Judgeable = Judged['points'][number];
 
-/** Whether `list` names anything, or says why it names nothing. */
-function isSaid(list: readonly unknown[] | { readonly none: string } | undefined): boolean {
+/** Whether `text` says something. */
+const isText = (text: string): boolean => text.trim() !== '';
+
+/** Whether `list` names anything, each entry of it saying something, or says why it names nothing. */
+function isSaid(
+  list:
+    | readonly (string | { readonly name: string; readonly proves: string })[]
+    | { readonly none: string }
+    | undefined,
+): boolean {
   if (list === undefined) return false;
-  if ('none' in list) return list.none.trim() !== '';
-  return list.length > 0;
+  if ('none' in list) return isText(list.none);
+  return (
+    list.length > 0 &&
+    list.every((entry) =>
+      typeof entry === 'string' ? isText(entry) : isText(entry.name) && isText(entry.proves),
+    )
+  );
+}
+
+/** Whether `a` and `b` are the same number, but for rounding. */
+const isSame = (a: number | undefined, b: number | undefined): boolean =>
+  a === b || (a !== undefined && b !== undefined && Math.abs(a - b) < 1e-9);
+
+/**
+ * Whether the forecast of `point` adds to 1 at most, and its recommendation and confidence are what
+ * it makes. A point with no forecast has neither, but in a reshaped plan, whose source may lack it.
+ */
+function isForecastTrue(
+  { forecast, recommended, confidence }: Judgeable,
+  reshaped: boolean,
+): boolean {
+  if (forecast === undefined) {
+    return reshaped || (recommended === undefined && confidence === undefined);
+  }
+  const total = forecast.reduce((sum, { chance }) => sum + chance, 0);
+  if (total > 1 + 1e-9) return false;
+  const best = Math.max(...forecast.map(({ chance }) => chance));
+  const leaders = forecast.filter(({ chance }) => isSame(chance, best));
+  // Another answer's chance is rebuilt from the rest, so a tie with it may be off by a rounding.
+  const leader = leaders.length === 1 && best > 1 - total + 1e-9 ? leaders[0] : undefined;
+  return leader?.option === recommended && isSame(leader?.chance, confidence);
+}
+
+/**
+ * Whether the resolution of `point`, where it chose an option, chose one it offers, with that
+ * option's effect. A point of a reshaped plan whose source offered no options is not judged.
+ */
+function isChoiceTrue({ options, resolution }: Judgeable, reshaped: boolean): boolean {
+  if (resolution?.outcome !== 'chosen' || (reshaped && options.length === 0)) return true;
+  const chosen = options.find(({ id }) => id === resolution.option);
+  return chosen !== undefined && (resolution.undo === true || resolution.effect === chosen.effect);
 }
 
 /** Whether `point` has an impact, and a chance for each of its options and nothing else. */
@@ -58,11 +107,13 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly Problem[] {
 
 /**
  * What is wrong with a plan of form 2, of which a leaf may be at most `maxDays`: the work as in form 1, every point scored and
- * settled, every requirement with a scenario and a leaf, every component with a leaf, and for each
- * leaf what it touches, tests and documents. A reshaped plan says of a part its source lacks that it does.
+ * settled, its forecast, recommendation, confidence and choice true to its options, the plan's
+ * confidence and calibration, where given, what its points make, every requirement with a scenario
+ * and a leaf, every component with a leaf, and for each leaf what it touches, tests and documents,
+ * in words that are not blank. A reshaped plan says of a part its source lacks that it does.
  */
 export function judgeForm2(
-  { points, plan, reshaped }: Judged,
+  { points, plan, reshaped, confidence, calibration }: Judged,
   maxDays: number,
 ): readonly Problem[] {
   const { workItems, design, finalReview } = plan;
@@ -115,6 +166,30 @@ export function judgeForm2(
       ({ id }) => `the point ${id} needs an impact and a chance for each of its options`,
     ),
     ...problemsOf(
+      'point-forecast',
+      points.filter((point) => !isForecastTrue(point, reshaped)),
+      ({ id }) =>
+        `the forecast of the point ${id} adds to more than 1, or its recommendation or confidence is not what its chances make`,
+    ),
+    ...problemsOf(
+      'point-choice',
+      points.filter((point) => !isChoiceTrue(point, reshaped)),
+      ({ id }) => `the point ${id} chose an option it does not offer, or with another effect`,
+    ),
+    ...problemsOf(
+      'plan-derived',
+      [
+        ...(confidence === undefined || isSame(confidence, planConfidence(points))
+          ? []
+          : ['confidence']),
+        ...(calibration === undefined ||
+        JSON.stringify(calibration) === JSON.stringify(calibratePoints(points))
+          ? []
+          : ['calibration']),
+      ],
+      (what) => `the ${what} of the plan is not what its points make`,
+    ),
+    ...problemsOf(
       'point-without-resolution',
       points.filter(needsOwner),
       ({ id }) => `the point ${id} has no resolution`,
@@ -126,7 +201,9 @@ export function judgeForm2(
     ),
     ...problemsOf(
       'requirement-without-scenario',
-      design.requirements.filter(({ scenarios }) => scenarios.length === 0),
+      design.requirements.filter(
+        ({ scenarios }) => scenarios.length === 0 || !scenarios.every(isText),
+      ),
       ({ id }) => `the requirement ${id} has no scenario`,
     ),
     ...problemsOf(
@@ -158,6 +235,14 @@ export function judgeForm2(
   ];
 }
 
+/** The codes of what is wrong with the options and scores of points, which a reshaped plan's source may lack. */
+const pointScoreCodes = new Set<Problem['code']>([
+  'point-without-options',
+  'point-without-score',
+  'point-forecast',
+  'point-choice',
+]);
+
 /** Why a build cannot start `document`, beyond what makes a plan invalid: what a reshaped plan may lack, a build needs, but for the options and scores of its points. */
 export function judgeBuildable(document: Judged): readonly Problem[] {
   const { workItems } = document.plan;
@@ -166,8 +251,7 @@ export function judgeBuildable(document: Judged): readonly Problem[] {
   );
   return [
     ...judgeForm2({ ...document, reshaped: false }, Infinity).filter(
-      ({ code }) =>
-        !document.reshaped || (code !== 'point-without-options' && code !== 'point-without-score'),
+      ({ code }) => !document.reshaped || !pointScoreCodes.has(code),
     ),
     ...problemsOf(
       'leaf-without-tests',

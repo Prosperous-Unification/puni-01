@@ -1,7 +1,8 @@
+import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
+import { calibratePoints, type Point } from '@puni-monorepo/shared-points';
 import { judgePlanForm2 } from '@puni-monorepo/shared-records';
 
 const at = '2031-04-05T06:07:08.000Z';
-const hash = 'a'.repeat(64);
 /** An estimate. */
 export const days = { optimistic: 0.1, realistic: 0.2, pessimistic: 0.3 };
 /** A settled point. */
@@ -71,22 +72,35 @@ export const plan = {
   finalReview: { id: 'general', version: '1' },
   mayMerge: false,
 };
-/** An accepted plan of form 2 with nothing wrong, as JSON holds it. */
+const owner = { kind: 'person', id: 'owner' } as const;
+const bound = { replaces: [], reshaped: false, size: 'normal' } as const;
+/** The digest its owner accepted {@link document} by. */
+export const accepted = acceptedForm2Digest(
+  JSON.parse(JSON.stringify({ plan, points: [point], ...bound })) as Parameters<
+    typeof acceptedForm2Digest
+  >[0],
+);
+/** A plan of form 2 with nothing wrong, which its owner accepted as it is, as JSON holds it. */
 export const document = {
   schema: 'puni.plan/2',
   revision: 0,
   run: { id: 'run-1', startedAt: at, endedAt: at },
-  replaces: [],
-  reshaped: false,
-  size: 'normal',
+  ...bound,
   settings: {},
-  rounds: [],
-  reviews: [],
+  rounds: [
+    {
+      ...{ id: 'S1', node: 'review', startedAt: at, endedAt: at, actor: owner, host: 'h' },
+      ...{ puni: '1', head: 'abcdef0', tree: 'b'.repeat(64) },
+      made: { kind: 'handedOut' },
+      refusals: [],
+    },
+  ],
+  reviews: [{ digest: accepted, verdict: 'accept', by: owner, at }],
   points: [point],
   confidence: 1,
-  calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+  calibration: calibratePoints([point as Point]),
   outcome: 'accepted',
-  acceptance: { kind: 'owner', digest: hash, by: { kind: 'person', id: 'owner' } },
+  acceptance: { kind: 'owner', digest: accepted, by: owner },
   plan,
 };
 

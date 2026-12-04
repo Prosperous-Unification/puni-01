@@ -284,8 +284,9 @@ const waiveTask = runTask<Shape, Update>('waive', {
  * scored and settled the same way. A risky plan's owner approves its design before its tasks are
  * drafted, and again whenever it changes. Unless the plan is small, one stress review through the
  * stress template adds its points. Every chosen change is made and seen in the draft. The owner
- * accepts the digest of the draft and its points once the form-2 checks pass; notes send the draft
- * back. A committed file that waives acceptance skips the owner, but never for a risky plan.
+ * accepts the digest of the draft, its points, what it replaces and its size once the form-2 checks
+ * pass; notes send the draft back. A committed file that waives acceptance skips the owner, but
+ * never for a risky plan.
  * `closing` files, checks and publishes the record.
  */
 export const plan: GraphWorkflow<PlanSdk> = {

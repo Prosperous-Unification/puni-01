@@ -2,7 +2,12 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { form2Digest, type LeafEntry, type TakenLeaf } from '@puni-monorepo/shared-plan';
+import {
+  acceptedForm2Digest,
+  form2Digest,
+  type LeafEntry,
+  type TakenLeaf,
+} from '@puni-monorepo/shared-plan';
 import type { BuildReport, PlanForm2, RecordStatus } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
@@ -69,7 +74,13 @@ const work: Built['plan'] = {
 
 /** A plan its owner accepted: its acceptance, last review and last stamp name its digest. */
 function acceptedPlan(): Built {
-  const digest = form2Digest(work, []);
+  const digest = acceptedForm2Digest({
+    plan: work,
+    points: [],
+    replaces: [],
+    reshaped: false,
+    size: 'normal',
+  });
   return {
     schema: 'puni.plan/2',
     revision: 1,
