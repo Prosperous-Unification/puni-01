@@ -131,62 +131,82 @@ async function tipsOf(
  * `puni-opened-from`, and keeps naming it when another checkout asks for it or it is made again.
  * Remotes are read with `git ls-remote`, never prompting; a remote that cannot be read is left
  * out, so its pushes are not seen; when it can be read after a round, each of its refs that the
- * worktree's `HEAD` holds counts as that round's push. Pull requests are asked of GitHub through `gh`, when it is on
+ * worktree's `HEAD` holds counts as that round's push. Opens of one run at once in this
+ * process take turns, so the second finds the worktree the first made. Pull requests are asked of GitHub through `gh`, when it is on
  * this host.
  */
 export function createRunSandboxes(): RunSandboxes {
-  const sandboxes: RunSandboxes = {
-    async open({ runId, root: asking, kind, startCommit, opened }) {
-      if (kind === 'workspace') return workspaceSandbox(asking, opened?.directory);
-      const first = opened?.openedFrom;
-      const root = first !== undefined && existsSync(first) ? first : asking;
-      const common = await git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-      if (common.code !== 0) {
-        throw new Error(
-          `the workspace ${root} is not a git repository, so a run cannot have a worktree of it; run it with --sandbox workspace`,
-        );
-      }
-      const directory = join(hostStateDirectory(process.env), 'worktrees', runId);
-      const branch = `puni/runs/${runId}`;
-      const hooks = join(common.stdout, 'puni', 'hooks');
-      writeHooks(hooks, resolve(root, await gitText(root, ['rev-parse', '--git-path', 'hooks'])));
-      if (!existsSync(directory)) {
-        const kept = await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
-        if (kept.code === 0) {
-          await gitText(root, ['worktree', 'prune']);
-          await gitText(root, ['worktree', 'add', directory, branch]);
-        } else {
-          const base = startCommit ?? (await gitText(root, ['rev-parse', 'HEAD']));
-          if ((await git(root, ['cat-file', '-e', `${base}^{commit}`])).code !== 0) {
-            throw new Error(`the commit ${base} the run started at is gone from ${root}`);
-          }
-          await gitText(root, ['worktree', 'add', '-b', branch, directory, base]);
+  /** Opens the sandbox `request` asks for; see {@link RunSandboxes.open}. */
+  async function openSandbox({
+    runId,
+    root: asking,
+    kind,
+    startCommit,
+    opened,
+  }: Parameters<RunSandboxes['open']>[0]): Promise<RunSandbox> {
+    if (kind === 'workspace') return workspaceSandbox(asking, opened?.directory);
+    const first = opened?.openedFrom;
+    const root = first !== undefined && existsSync(first) ? first : asking;
+    const common = await git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+    if (common.code !== 0) {
+      throw new Error(
+        `the workspace ${root} is not a git repository, so a run cannot have a worktree of it; run it with --sandbox workspace`,
+      );
+    }
+    const directory = join(hostStateDirectory(process.env), 'worktrees', runId);
+    const branch = `puni/runs/${runId}`;
+    const hooks = join(common.stdout, 'puni', 'hooks');
+    writeHooks(hooks, resolve(root, await gitText(root, ['rev-parse', '--git-path', 'hooks'])));
+    if (!existsSync(directory)) {
+      const kept = await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+      if (kept.code === 0) {
+        await gitText(root, ['worktree', 'prune']);
+        await gitText(root, ['worktree', 'add', directory, branch]);
+      } else {
+        const base = startCommit ?? (await gitText(root, ['rev-parse', 'HEAD']));
+        if ((await git(root, ['cat-file', '-e', `${base}^{commit}`])).code !== 0) {
+          throw new Error(`the commit ${base} the run started at is gone from ${root}`);
         }
+        await gitText(root, ['worktree', 'add', '-b', branch, directory, base]);
       }
-      const own = await gitText(directory, ['rev-parse', '--path-format=absolute', '--git-dir']);
-      const note = join(own, 'puni-opened-from');
-      const from = await gitText(asking, ['rev-parse', '--show-toplevel']);
-      const openedFrom = first ?? readPath(note) ?? from;
-      if (readPath(note) !== openedFrom) writeFileSync(note, `${openedFrom}\n`);
-      const isElsewhere =
-        from !== openedFrom &&
-        from !== (await gitText(directory, ['rev-parse', '--show-toplevel']));
-      const baseCommit = (await gitText(directory, ['reflog', 'show', '--format=%H', branch]))
-        .split('\n')
-        .at(-1);
-      return {
-        kind,
-        directory,
-        baseCommit,
-        branch,
-        openedFrom,
-        ...(isElsewhere ? { askedFrom: from } : {}),
-        environment: {
-          GIT_CONFIG_COUNT: '1',
-          GIT_CONFIG_KEY_0: 'core.hooksPath',
-          GIT_CONFIG_VALUE_0: hooks,
-        },
-      } satisfies RunSandbox;
+    }
+    const own = await gitText(directory, ['rev-parse', '--path-format=absolute', '--git-dir']);
+    const note = join(own, 'puni-opened-from');
+    const from = await gitText(asking, ['rev-parse', '--show-toplevel']);
+    const openedFrom = first ?? readPath(note) ?? from;
+    if (readPath(note) !== openedFrom) writeFileSync(note, `${openedFrom}\n`);
+    const isElsewhere =
+      from !== openedFrom && from !== (await gitText(directory, ['rev-parse', '--show-toplevel']));
+    const baseCommit = (await gitText(directory, ['reflog', 'show', '--format=%H', branch]))
+      .split('\n')
+      .at(-1);
+    return {
+      kind,
+      directory,
+      baseCommit,
+      branch,
+      openedFrom,
+      ...(isElsewhere ? { askedFrom: from } : {}),
+      environment: {
+        GIT_CONFIG_COUNT: '1',
+        GIT_CONFIG_KEY_0: 'core.hooksPath',
+        GIT_CONFIG_VALUE_0: hooks,
+      },
+    } satisfies RunSandbox;
+  }
+
+  /** The open in progress of each run, so a second open of it waits for the first. */
+  const opening = new Map<string, Promise<unknown>>();
+  const sandboxes: RunSandboxes = {
+    async open(request) {
+      const earlier = opening.get(request.runId) ?? Promise.resolve();
+      const mine = earlier.catch(() => undefined).then(() => openSandbox(request));
+      opening.set(request.runId, mine);
+      try {
+        return await mine;
+      } finally {
+        if (opening.get(request.runId) === mine) opening.delete(request.runId);
+      }
     },
     async headOf(root) {
       const head = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);

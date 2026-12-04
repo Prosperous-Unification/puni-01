@@ -395,6 +395,23 @@ describe('the run sandboxes of this host', () => {
     }
   });
 
+  test('opened twice at once, answers the same worktree to both', async () => {
+    const { root, work } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandboxes = createRunSandboxes();
+      const ask = { runId: 'run-twice', root: work, kind: 'worktree' } as const;
+
+      const [first, second] = await Promise.all([sandboxes.open(ask), sandboxes.open(ask)]);
+
+      expect(second).toEqual(first);
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
   test('reads a slow remote without holding the event loop', async () => {
     const { root, work } = repository();
     const slow = join(root, 'slow.sh');
