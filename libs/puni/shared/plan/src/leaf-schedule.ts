@@ -56,16 +56,27 @@ const refuse = (reason: string): never => {
  * `path` as a normal path in the repository: no `./`, no `//`, no `a/../`, no trailing `/`; `.`
  * for the whole repository.
  *
- * @throws LeafScheduleRefused for an absolute path, or one that leaves the repository.
+ * @throws LeafScheduleRefused for an absolute path, one that leaves the repository, or a glob,
+ * which names no one path.
  */
 export function normalPath(path: string): string {
   if (posix.isAbsolute(path)) return refuse(`the path ${path} is absolute, not in the repository`);
+  if (/[*?[\]]/u.test(path)) return refuse(`the path ${path} is a glob, not a path`);
   const normal = posix.normalize(path).replace(/\/+$/u, '');
   if (normal === '..' || normal.startsWith('../')) {
     return refuse(`the path ${path} leaves the repository`);
   }
   return normal === '' ? '.' : normal;
 }
+
+/** Whether `path` is `outer` or lies under it, compared as {@link normalPath} makes them; all lies under `.`. */
+export function isWithin(path: string, outer: string): boolean {
+  const [inner, around] = [normalPath(path), normalPath(outer)];
+  return around === '.' || inner === around || inner.startsWith(`${around}/`);
+}
+
+/** The path of a documentation home given as `path` or `path#symbol`. */
+export const homePath = (home: string): string => home.split('#')[0] ?? home;
 
 /** Whether two paths overlap: the same, one a directory the other is under, or either the whole repository. */
 export function overlaps(left: string, right: string): boolean {
@@ -74,9 +85,12 @@ export function overlaps(left: string, right: string): boolean {
   return one === other || one.startsWith(`${other}/`) || other.startsWith(`${one}/`);
 }
 
-/** The lowest confidence of a leaf's estimates; a leaf that gives none counts as the least sure. */
+/** The lowest confidence of a leaf's estimates; an estimate without one, or a leaf that gives none, counts as the least sure. */
 const confidenceOf = ({ estimates }: PlannedLeaf): number =>
-  Math.min(1, ...estimates.map(({ confidence = 0 }) => confidence));
+  Math.min(
+    ...estimates.map(({ confidence = 0 }) => confidence),
+    ...(estimates.length === 0 ? [0] : []),
+  );
 
 /** For each leaf, the leaves it waits for: those at or under what it or any item above it depends on. */
 function needsOf(items: readonly PlannedLeaf[], leaves: readonly PlannedLeaf[]) {
@@ -130,7 +144,8 @@ function chainsOf(
  * the longest chain of days waiting for it, then the least sure, then the lowest number, while
  * fewer than `limits` run. A leaf whose `touches` overlap one running or starting, one whose pull
  * request is pending, or an operation whose end is unknown, is passed over for the next that fits.
- * Paths are compared as {@link normalPath} makes them.
+ * Paths are compared as {@link normalPath} makes them, and a leaf whose documentation home is no path
+ * it touches is refused, since no change it may make could ever change that home.
  */
 export function scheduleLeaves(
   plan: ScheduledPlan,
@@ -159,7 +174,16 @@ export function scheduleLeaves(
         confidenceOf(one) - confidenceOf(other) ||
         one.number.localeCompare(other.number, 'en', { numeric: true }),
     );
-  for (const leaf of leaves) leaf.touches.forEach(normalPath);
+  for (const leaf of leaves) {
+    leaf.touches.forEach(normalPath);
+    const docs = leaf.docs === undefined || 'none' in leaf.docs ? [] : leaf.docs;
+    const outside = docs.find(
+      (home) => !leaf.touches.some((touch) => isWithin(homePath(home), touch)),
+    );
+    if (outside !== undefined) {
+      refuse(`${leaf.number} names the documentation home ${outside}, which is no path it touches`);
+    }
+  }
   const holding = (number: string) =>
     running.has(number) || pending.has(number) || unknownEnds.has(number);
   const taken = leaves.filter(({ number }) => holding(number)).flatMap((leaf) => leaf.touches);

@@ -4,7 +4,9 @@ import {
   type PlanForm2,
   type RecordStatus,
 } from '@puni-monorepo/shared-records';
+import { posix } from 'node:path';
 import { form2Digest, judgeForm2Acceptance } from './acceptance';
+import { leastTakenScore } from './leaf-take';
 
 /** What a build does with a plan, by the plan's status: start it, resume it, or answer its report. */
 export type BuildClaim = 'start' | 'resume' | 'answer';
@@ -32,19 +34,30 @@ export function buildDigest({ plan, points }: Extract<PlanForm2, { plan: unknown
 }
 
 /**
- * Why `report` is no build report of the plan `document`; nothing when it is. It must name the
- * plan's digest and cite, for each leaf, its commits or, for a `record` or `operation`, its
- * result, with its tests and documentation as the plan names them and, for one that changes the
- * repository, its scores.
+ * Why `report` is no build report of the plan `document`, filed at `path`; nothing when it is. It
+ * must name the plan's digest and its file, whatever status directory either path is in, and cite
+ * each leaf once: its commits or, for a `record` or `operation`, its result, with its tests and
+ * documentation as the plan names them and, for one that changes the repository, its scores, the
+ * last of them at least {@link leastTakenScore}, as a leaf is taken.
  */
 export function judgeBuildReport(
   document: Extract<PlanForm2, { plan: unknown }>,
+  path: string,
   report: BuildReport,
 ): string | undefined {
   if (report.plan.digest !== buildDigest(document)) {
     return `it names the digest ${report.plan.digest}, not the plan's`;
   }
+  if (posix.basename(report.plan.path) !== posix.basename(path)) {
+    return `it names the plan ${report.plan.path}, not ${path}`;
+  }
   const cited = new Map(report.leaves.map((leaf) => [leaf.number, leaf]));
+  if (cited.size !== report.leaves.length) {
+    const twice = report.leaves.find(
+      (leaf, index) => report.leaves.findIndex(({ number }) => number === leaf.number) !== index,
+    );
+    return `it cites leaf ${twice?.number ?? ''} more than once`;
+  }
   for (const leaf of leavesOf(document.plan.workItems)) {
     const built = cited.get(leaf.number);
     if (built === undefined) return `it cites nothing of leaf ${leaf.number}`;
@@ -53,7 +66,11 @@ export function judgeBuildReport(
       continue;
     }
     if (built.commits === undefined) return `it cites no commit of leaf ${leaf.number}`;
-    if (built.scores.length === 0) return `it cites no score of leaf ${leaf.number}`;
+    const last = built.scores.at(-1);
+    if (last === undefined) return `it cites no score of leaf ${leaf.number}`;
+    if (last < leastTakenScore) {
+      return `it cites the score ${String(last)} of leaf ${leaf.number}, under ${String(leastTakenScore)}`;
+    }
     const tests = leaf.tests === undefined || 'none' in leaf.tests ? [] : leaf.tests;
     const missing = tests.map(({ name }) => name).find((name) => !built.tests.includes(name));
     if (missing !== undefined) return `it does not cite the test ${missing} of leaf ${leaf.number}`;

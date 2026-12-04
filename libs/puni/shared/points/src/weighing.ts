@@ -165,34 +165,3 @@ export function calibratePoints(points: readonly Point[]) {
   );
   return { brier: meanBrier(judged), recommended: { hits: hits.length, of: answered.length } };
 }
-
-/** A task still to be done, as the next one to start is picked. */
-export interface WaitingTask {
-  readonly id: string;
-  /** The longest estimated chain of work that waits for it, itself included. */
-  readonly chain: number;
-  /** The chance that its time lies between its least and greatest estimate. */
-  readonly confidence: number;
-}
-
-/** `tasks` in the order they are to start: the longest chain, then the least confident, then as given. */
-export function rankTasks<Task extends WaitingTask>(tasks: readonly Task[]): readonly Task[] {
-  return tasks.toSorted(
-    (left, right) => right.chain - left.chain || left.confidence - right.confidence,
-  );
-}
-
-/** The confidence below which a finished task that passed every check gets one more review. */
-export const reviewAgainBelow = 0.8;
-
-/** Whether a finished task that passed every check is reviewed once more, at this `confidence` that it did what was asked. */
-export function needsAnotherReview({ confidence }: { readonly confidence: number }): boolean {
-  return confidence < reviewAgainBelow;
-}
-
-/** Finished tasks, those least sure to have done what was asked first. */
-export function rankFinished<Task extends { readonly confidence: number }>(
-  tasks: readonly Task[],
-): readonly Task[] {
-  return tasks.toSorted((left, right) => left.confidence - right.confidence);
-}

@@ -154,6 +154,24 @@ describe('scheduleLeaves', () => {
     expect(schedule.start).toEqual([]);
   });
 
+  test('a leaf with no estimate counts as the least sure', () => {
+    const plan = planOf(workItem('010', { days: 0, confidence: 0.5 }), workItem('020'));
+    expect(scheduleLeaves(plan, nothingYet, roomy).start).toEqual(['020', '010']);
+  });
+
+  test('it refuses a glob as a path, and a documentation home the leaf does not touch', () => {
+    throws(
+      () =>
+        scheduleLeaves(planOf(workItem('010', { days: 1, touches: ['src/*'] })), nothingYet, roomy),
+      { message: /the path src\/\* is a glob, not a path/u },
+    );
+    const prose = { ...workItem('010', { days: 1 }), docs: ['the wiki page on leaves'] };
+    throws(() => scheduleLeaves(planOf(prose), nothingYet, roomy), {
+      message:
+        /010 names the documentation home the wiki page on leaves, which is no path it touches/u,
+    });
+  });
+
   test('it refuses a dependency on no item, a cycle and a limit below one', () => {
     const refused = (plan: ScheduledPlan, limits = roomy) => {
       throws(() => scheduleLeaves(plan, nothingYet, limits), LeafScheduleRefused);
@@ -332,6 +350,66 @@ describe('runLeaves', () => {
     });
     expect(started).toEqual(['010', '020']);
     expect(merged).toMatchObject({ done: ['010', '020'], pending: [] });
+  });
+
+  test('a journal write that fails starts nothing new, keeps what the leaves beside it did, and is thrown', async () => {
+    const plan = planOf(
+      workItem('010', { days: 2 }),
+      workItem('020', { days: 1 }),
+      workItem('030', { days: 1, dependsOn: ['010'] }),
+    );
+    const journal = memoryJournal();
+    const failing: LeafJournal = {
+      read: journal.read,
+      write: (number, entry) =>
+        number === '010' && entry.state === 'done'
+          ? Promise.reject(new Error('the disk is full'))
+          : journal.write(number, entry),
+    };
+    const started: string[] = [];
+    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+      started.push(number);
+      return new Promise((done) =>
+        setTimeout(
+          () => {
+            done({ delivered: number });
+          },
+          number === '010' ? 1 : 30,
+        ),
+      );
+    };
+    await rejects(
+      runLeaves(plan, roomy, {
+        start,
+        findDelivery: () => Promise.resolve(undefined),
+        journal: failing,
+      }),
+      { message: 'the disk is full' },
+    );
+    expect(started).toEqual(['010', '020']);
+    expect(journal.entries.get('020')).toEqual({ state: 'done', failures: 0, delivery: '020' });
+  });
+
+  test('a leaf the journal has done is not started again, and what waits for it starts', async () => {
+    const plan = planOf(
+      workItem('010', { days: 1 }),
+      workItem('020', { days: 1, dependsOn: ['010'] }),
+    );
+    const journal = memoryJournal(
+      new Map([['010', { state: 'done', failures: 0, delivery: 'merge-1' } as const]]),
+    );
+    const started: string[] = [];
+    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+      started.push(number);
+      return Promise.resolve({ delivered: number });
+    };
+    const report = await runLeaves(plan, roomy, {
+      start,
+      findDelivery: () => Promise.reject(new Error('a done leaf is not looked for')),
+      journal,
+    });
+    expect(started).toEqual(['020']);
+    expect(report.done).toEqual(['010', '020']);
   });
 
   test('a crash starts nothing new, keeps what the leaves beside it did, and is thrown', async () => {

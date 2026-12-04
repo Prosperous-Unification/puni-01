@@ -2,15 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ReplyOrigin } from '@puni-monorepo/shared-workflow';
 import type { Point } from './point';
 import { scorerProblem } from './scorer';
-import {
-  calibratePoints,
-  isBlockingPoint,
-  needsAnotherReview,
-  planConfidence,
-  rankFinished,
-  rankForOwner,
-  rankTasks,
-} from './weighing';
+import { calibratePoints, isBlockingPoint, planConfidence, rankForOwner } from './weighing';
 
 const point = (id: string, over: Partial<Point> = {}): Point => ({
   id,
@@ -140,18 +132,5 @@ describe('who scores', () => {
   test('cannot be told apart where a round was handed out', () => {
     expect(scorerProblem([{ kind: 'handedOut' }], by('one'))).toBeUndefined();
     expect(scorerProblem([by('one')], { kind: 'handedOut' })).toBeUndefined();
-  });
-});
-
-describe('tasks', () => {
-  const task = (id: string, chain: number, confidence: number) => ({ id, chain, confidence });
-  test('start with the longest chain, then the least confident', () => {
-    const tasks = [task('a', 1, 0.1), task('b', 3, 0.9), task('c', 3, 0.5)];
-    expect(rankTasks(tasks).map(({ id }) => id)).toEqual(['c', 'b', 'a']);
-  });
-  test('that are finished show the least confident first, and go to another review under 0.8', () => {
-    const tasks = [task('a', 1, 0.9), task('b', 1, 0.8), task('c', 1, 0.79)];
-    expect(rankFinished(tasks).map(({ id }) => id)).toEqual(['c', 'b', 'a']);
-    expect(tasks.filter(needsAnotherReview).map(({ id }) => id)).toEqual(['c']);
   });
 });
