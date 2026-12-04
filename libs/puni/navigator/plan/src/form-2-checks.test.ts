@@ -7,10 +7,13 @@ import { wbsPlanOf } from './wbs-plan';
 
 const codes = (value: unknown): readonly string[] =>
   judgeForm2(read(value), Infinity).map(({ code }) => code);
+const replaced = { path: 'nav/plans/2031-04-01-a.md', digest: 'a'.repeat(64) };
+/** What the plan says became of the plan it replaces. */
+const dispositions = [{ from: { ref: replaced }, outcome: 'done', items: [], reason: 'Built.' }];
 const withLeaf = (over: object, top: object = {}) => ({
   ...document,
   ...top,
-  plan: { ...plan, workItems: [{ ...leaf, ...over }] },
+  plan: { ...plan, dispositions, workItems: [{ ...leaf, ...over }] },
 });
 const withDesign = (over: object) => ({
   ...document,
@@ -18,10 +21,8 @@ const withDesign = (over: object) => ({
 });
 
 /** What makes a plan reshaped from the plan it replaces. */
-const source = {
-  reshaped: true,
-  replaces: [{ path: 'nav/plans/2031-04-01-a.md', digest: 'a'.repeat(64) }],
-};
+const reshapedFrom = { reshaped: true, replaces: [replaced] };
+const source = { ...reshapedFrom, plan: { ...document.plan, dispositions } };
 
 describe('a plan of form 2', () => {
   test('that says everything has nothing wrong', () => {
@@ -213,17 +214,24 @@ describe('a plan of form 2', () => {
     expect(codes(value)).toContain('reshaped-without-source');
   });
 
+  test('says what became of each plan it replaces', () => {
+    const replaced = 'nav/plans/2031-04-02-b.md';
+    const replaces = [...source.replaces, { path: replaced, digest: 'b'.repeat(64) }];
+    expect(judgeForm2(read({ ...document, ...source, replaces }))).toContainEqual({
+      code: 'replaced-without-disposition',
+      reason: `nothing says what became of the work of ${replaced}, which the plan replaces`,
+    });
+  });
+
   test('that is reshaped is not built with an operation whose result its source lacked', () => {
     const lacking = Object.fromEntries([['result', notInSource]]);
-    const value = { ...withLeaf({ delivery: 'operation', ...lacking }), ...source };
+    const value = withLeaf({ delivery: 'operation', ...lacking }, reshapedFrom);
     expect(judgeBuildable(read(value)).map(({ code }) => code)).toContain('leaf-without-result');
   });
 
   test('that is reshaped may say its source lacks a part, but is not built so', () => {
-    const value = {
-      ...withLeaf({ tests: { none: notInSource }, docs: { none: notInSource }, touches: [] }),
-      ...source,
-    };
+    const lacking = { tests: { none: notInSource }, docs: { none: notInSource }, touches: [] };
+    const value = withLeaf(lacking, reshapedFrom);
     expect(codes(value)).toEqual([]);
     expect(judgeBuildable(read(value)).map(({ code }) => code)).toEqual([
       'leaf-without-touches',
