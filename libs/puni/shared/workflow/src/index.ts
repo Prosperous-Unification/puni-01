@@ -126,11 +126,10 @@ export {
   type GraphWorkflow,
   readGraph,
   readGraphWorkflow,
-  readWorkflowHeading,
   type WorkflowGraph,
-  type WorkflowHeading,
   workflowAuthoringSpecifier,
 } from './graph-description';
+export { readWorkflowHeading, type WorkflowHeading } from './workflow-heading';
 export { Annotation, Command, END, Send, START, StateGraph } from './authoring';
 export * as workflowAuthoring from './authoring';
 export { sha256 } from './sha256';

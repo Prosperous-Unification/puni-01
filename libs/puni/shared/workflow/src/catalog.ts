@@ -1,10 +1,7 @@
 import type { CatalogedWorkflow, GraphWorkflowEngine } from './contract';
-import {
-  describeGraphWorkflow,
-  type GraphWorkflow,
-  type WorkflowHeading,
-} from './graph-description';
+import { describeGraphWorkflow, type GraphWorkflow } from './graph-description';
 import { refuseWorkflow } from './failures';
+import type { WorkflowHeading } from './workflow-heading';
 
 /**
  * The workflow on LangGraph `workflow` bound to `engine` and the SDK `puni` it runs over, as the
