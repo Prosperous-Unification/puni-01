@@ -93,6 +93,21 @@ test('a run is pinned to its commit, its tree and both repositories, and found t
   expect(output).toEqual({ head: pinned.commit, tree: pinned.tree, missing: [] });
 });
 
+test('a run is pinned to the repository it is asked about, though a hook set GIT_DIR to another', async () => {
+  const expected = (await open().pin()).commit;
+  const other = join(parent, 'other');
+  writeRepositoryFile(other, 'other.txt', 'other\n');
+  runGit(other, ['init', '-q', '-b', 'trunk']);
+  runGit(other, ['add', '.']);
+  runGit(other, [...commit, '-m', 'other', '-n']);
+  process.env['GIT_DIR'] = join(other, '.git');
+  try {
+    expect((await open().pin()).commit).toBe(expected);
+  } finally {
+    delete process.env['GIT_DIR'];
+  }
+});
+
 test('a run is pinned with the settings it is given', async () => {
   const { commit: pinned, settings } = await open().pin('{"leaf":{"maxDays":3}}');
   expect(pinned).toBe((await open().pin()).commit);
