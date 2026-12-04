@@ -1,5 +1,23 @@
 export { form2Digest, judgeForm2Acceptance, judgePlanAcceptance } from './acceptance';
-export { PlanStartInvalid } from './failures';
+export { LeafScheduleRefused, PlanStartInvalid } from './failures';
+export {
+  type LeafEntry,
+  type LeafJournal,
+  type LeafOutcome,
+  type LeafRunPorts,
+  type LeafRunReport,
+  runLeaves,
+} from './leaf-runner';
+export {
+  type BlockedLeaf,
+  type LeafLimits,
+  type LeafProgress,
+  type LeafSchedule,
+  type PlannedLeaf,
+  scheduleLeaves,
+  type ScheduledPlan,
+  triesPerLeaf,
+} from './leaf-schedule';
 export {
   type AcceptedIntent,
   draftDigest,

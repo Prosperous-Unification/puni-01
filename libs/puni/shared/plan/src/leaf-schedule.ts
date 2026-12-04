@@ -1,0 +1,156 @@
+import { itemDays, leavesOf, parentOf, type PlanForm2Draft } from '@puni-monorepo/shared-records';
+import { LeafScheduleRefused } from './failures';
+
+/** The part of a plan of form 2 its leaves are scheduled by. */
+export type ScheduledPlan = Pick<PlanForm2Draft, 'workItems' | 'estimating'>;
+
+/** A work item of a plan of form 2. */
+export type PlannedLeaf = PlanForm2Draft['workItems'][number];
+
+/** How many times a leaf is tried, each by a fresh agent, before it waits for the owner: once, then twice more. */
+export const triesPerLeaf = 3;
+
+/** How many leaves may run at once. */
+export interface LeafLimits {
+  /** The most the build runs at once. */
+  readonly atOnce: number;
+  /** The most the login the agents use allows at once. */
+  readonly login: number;
+}
+
+/** What has become of a plan's leaves so far, by number. */
+export interface LeafProgress {
+  /** Leaves whose delivery is recorded. */
+  readonly done: ReadonlySet<string>;
+  readonly running: ReadonlySet<string>;
+  /** How many times each leaf that failed has failed. */
+  readonly failures: ReadonlyMap<string, number>;
+  /** Operations that were started and whose end is not known, as after a crash. */
+  readonly unknownEnds: ReadonlySet<string>;
+}
+
+/** A leaf that cannot go on until someone looks at it. */
+export interface BlockedLeaf {
+  readonly number: string;
+  /** `operation-end-unknown`: an operation was started and nothing shows whether it ended. */
+  readonly reason: 'operation-end-unknown';
+}
+
+/** What to do with a plan's leaves now. */
+export interface LeafSchedule {
+  /** The leaves to start now, the first first. */
+  readonly start: readonly string[];
+  /** Leaves that failed {@link triesPerLeaf} times. */
+  readonly owner: readonly string[];
+  readonly blocked: readonly BlockedLeaf[];
+}
+
+const refuse = (reason: string): never => {
+  throw new LeafScheduleRefused({ details: { reason } });
+};
+
+/** `path` without a leading `./` or a trailing `/`. */
+const plainPath = (path: string): string => path.replace(/^\.\//u, '').replace(/\/+$/u, '');
+
+/** Whether two paths overlap: the same, or one a directory the other is under. */
+function overlaps(left: string, right: string): boolean {
+  const [one, other] = [plainPath(left), plainPath(right)];
+  return one === other || one.startsWith(`${other}/`) || other.startsWith(`${one}/`);
+}
+
+/** The lowest confidence of a leaf's estimates; a leaf that gives none counts as the least sure. */
+const confidenceOf = ({ estimates }: PlannedLeaf): number =>
+  Math.min(1, ...estimates.map(({ confidence = 0 }) => confidence));
+
+/** For each leaf, the leaves it waits for: those at or under what it or any item above it depends on. */
+function needsOf(items: readonly PlannedLeaf[], leaves: readonly PlannedLeaf[]) {
+  const byNumber = new Map(items.map((one) => [one.number, one]));
+  const under = (number: string): readonly string[] => {
+    if (!byNumber.has(number)) return refuse(`a dependency names ${number}, which no item has`);
+    return leaves
+      .map((leaf) => leaf.number)
+      .filter((leaf) => leaf === number || leaf.startsWith(`${number}.`));
+  };
+  return new Map(
+    leaves.map((leaf) => {
+      const needs = new Set<string>();
+      for (let at: string | undefined = leaf.number; at !== undefined; at = parentOf(at)) {
+        const above =
+          byNumber.get(at) ?? refuse(`${leaf.number} is under ${at}, which no item has`);
+        for (const dependency of above.dependsOn)
+          for (const one of under(dependency)) needs.add(one);
+      }
+      return [leaf.number, needs] as const;
+    }),
+  );
+}
+
+/** For each leaf, the days of the longest chain of leaves that waits for it, its own included. */
+function chainsOf(
+  { estimating }: ScheduledPlan,
+  leaves: readonly PlannedLeaf[],
+  needs: ReadonlyMap<string, ReadonlySet<string>>,
+): ReadonlyMap<string, number> {
+  const chains = new Map<string, number>();
+  const visiting = new Set<string>();
+  const chainOf = (leaf: PlannedLeaf): number => {
+    const known = chains.get(leaf.number);
+    if (known !== undefined) return known;
+    if (visiting.has(leaf.number)) return refuse(`${leaf.number} waits for itself`);
+    visiting.add(leaf.number);
+    const after = leaves.filter(({ number }) => needs.get(number)?.has(leaf.number) === true);
+    const chain = itemDays(leaf.estimates, estimating) + Math.max(0, ...after.map(chainOf));
+    visiting.delete(leaf.number);
+    chains.set(leaf.number, chain);
+    return chain;
+  };
+  for (const leaf of leaves) chainOf(leaf);
+  return chains;
+}
+
+/**
+ * What to do with the leaves of `plan` now. A leaf waits for every leaf its own dependencies and
+ * those of each item above it reach. Of those that wait for nothing, it starts first the one with
+ * the longest chain of days waiting for it, then the least sure, then the lowest number, while
+ * fewer than `limits` run. A leaf whose `touches` overlap one running or starting is passed over
+ * for the next that fits.
+ */
+export function scheduleLeaves(
+  plan: ScheduledPlan,
+  progress: LeafProgress,
+  limits: LeafLimits,
+): LeafSchedule {
+  const room = Math.min(limits.atOnce, limits.login);
+  if (!Number.isInteger(room) || room < 1)
+    refuse(`at most ${String(room)} may run at once, not a whole number from 1`);
+  const leaves = leavesOf(plan.workItems);
+  const needs = needsOf(plan.workItems, leaves);
+  const chains = chainsOf(plan, leaves, needs);
+  const { done, running, failures, unknownEnds } = progress;
+  const settled = leaves.filter(({ number }) => done.has(number) || running.has(number));
+  const open = leaves.filter((leaf) => !settled.includes(leaf));
+  const blocked = open.filter(({ number }) => unknownEnds.has(number));
+  const owner = open.filter(({ number }) => (failures.get(number) ?? 0) >= triesPerLeaf);
+  const ready = open
+    .filter((leaf) => !blocked.includes(leaf) && !owner.includes(leaf))
+    .filter(({ number }) => [...(needs.get(number) ?? [])].every((need) => done.has(need)))
+    .sort(
+      (one, other) =>
+        (chains.get(other.number) ?? 0) - (chains.get(one.number) ?? 0) ||
+        confidenceOf(one) - confidenceOf(other) ||
+        one.number.localeCompare(other.number, 'en', { numeric: true }),
+    );
+  const taken = leaves.filter(({ number }) => running.has(number)).flatMap((leaf) => leaf.touches);
+  const start: string[] = [];
+  for (const leaf of ready) {
+    if (running.size + start.length >= room) break;
+    if (leaf.touches.some((path) => taken.some((other) => overlaps(path, other)))) continue;
+    start.push(leaf.number);
+    taken.push(...leaf.touches);
+  }
+  return {
+    start,
+    owner: owner.map(({ number }) => number),
+    blocked: blocked.map(({ number }) => ({ number, reason: 'operation-end-unknown' })),
+  };
+}

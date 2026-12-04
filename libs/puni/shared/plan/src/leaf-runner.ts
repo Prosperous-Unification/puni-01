@@ -1,0 +1,115 @@
+import { leavesOf } from '@puni-monorepo/shared-records';
+import {
+  type BlockedLeaf,
+  type LeafLimits,
+  type PlannedLeaf,
+  type ScheduledPlan,
+  scheduleLeaves,
+} from './leaf-schedule';
+
+/** How one attempt at a leaf ended: what it delivered, such as a pull request, or why it failed. */
+export type LeafOutcome = { readonly delivered: string } | { readonly failed: string };
+
+/** What the journal keeps of one leaf. */
+export type LeafEntry =
+  | { readonly state: 'started'; readonly failures: number }
+  | { readonly state: 'failed'; readonly failures: number; readonly reason: string }
+  | { readonly state: 'done'; readonly failures: number; readonly delivery: string };
+
+/** Where a build keeps what became of each leaf, so a build started again after a crash goes on. */
+export interface LeafJournal {
+  readonly read: () => Promise<ReadonlyMap<string, LeafEntry>>;
+  readonly write: (number: string, entry: LeafEntry) => Promise<void>;
+}
+
+/** What the leaves of a build are run through. */
+export interface LeafRunPorts {
+  /** Performs `attempt` at `leaf` with a fresh agent, in its own worktree. */
+  readonly start: (leaf: PlannedLeaf, attempt: number) => Promise<LeafOutcome>;
+  /** The delivery of `leaf` that already exists, such as its pull request, or none. */
+  readonly findDelivery: (leaf: PlannedLeaf) => Promise<string | undefined>;
+  readonly journal: LeafJournal;
+}
+
+/** What became of the leaves of a build once nothing more can start. */
+export interface LeafRunReport {
+  readonly done: readonly string[];
+  /** Leaves that failed every try. */
+  readonly owner: readonly string[];
+  readonly blocked: readonly BlockedLeaf[];
+  /** Leaves that wait for one of the owner's or a blocked one. */
+  readonly waiting: readonly string[];
+}
+
+type Settled =
+  | { readonly number: string; readonly outcome: LeafOutcome }
+  | { readonly number: string; readonly crash: unknown };
+
+/**
+ * Runs the leaves of `plan` by {@link scheduleLeaves} until nothing more can start. Each leaf's
+ * delivery is written in the journal as the leaf is marked done. A leaf the journal says was
+ * started, as before a crash, is looked for first: a delivery found is recorded and not done
+ * again; an operation with none blocks, since it may have ended; any other leaf starts again. A
+ * failed leaf is tried again while others go on. A crash of `start` stops the run and is thrown.
+ */
+export async function runLeaves(
+  plan: ScheduledPlan,
+  limits: LeafLimits,
+  { start, findDelivery, journal }: LeafRunPorts,
+): Promise<LeafRunReport> {
+  const leaves = new Map(leavesOf(plan.workItems).map((leaf) => [leaf.number, leaf]));
+  const entries = new Map(await journal.read());
+  const record = async (number: string, entry: LeafEntry) => {
+    await journal.write(number, entry);
+    entries.set(number, entry);
+  };
+  const unknownEnds = new Set<string>();
+  for (const [number, entry] of entries) {
+    const leaf = leaves.get(number);
+    if (entry.state !== 'started' || leaf === undefined) continue;
+    const delivery = await findDelivery(leaf);
+    if (delivery !== undefined) await record(number, { ...entry, state: 'done', delivery });
+    else if (leaf.delivery === 'operation') unknownEnds.add(number);
+  }
+  const running = new Map<string, Promise<Settled>>();
+  const failuresOf = (number: string) => entries.get(number)?.failures ?? 0;
+  for (;;) {
+    const done = [...entries].flatMap(([number, { state }]) => (state === 'done' ? [number] : []));
+    const progress = {
+      done: new Set(done),
+      running: new Set(running.keys()),
+      failures: new Map([...entries].map(([number, { failures }]) => [number, failures])),
+      unknownEnds,
+    };
+    const schedule = scheduleLeaves(plan, progress, limits);
+    for (const number of schedule.start) {
+      const leaf = leaves.get(number);
+      if (leaf === undefined) continue;
+      await record(number, { state: 'started', failures: failuresOf(number) });
+      const attempt = start(leaf, failuresOf(number) + 1).then(
+        (outcome) => ({ number, outcome }),
+        (crash: unknown) => ({ number, crash }),
+      );
+      running.set(number, attempt);
+    }
+    if (running.size === 0) {
+      const ended = new Set([...done, ...schedule.owner, ...unknownEnds]);
+      return {
+        done,
+        owner: schedule.owner,
+        blocked: schedule.blocked,
+        waiting: [...leaves.keys()].filter((number) => !ended.has(number)),
+      };
+    }
+    const settled = await Promise.race(running.values());
+    running.delete(settled.number);
+    if ('crash' in settled) throw settled.crash;
+    const { number, outcome } = settled;
+    await record(
+      number,
+      'delivered' in outcome
+        ? { state: 'done', failures: failuresOf(number), delivery: outcome.delivered }
+        : { state: 'failed', failures: failuresOf(number) + 1, reason: outcome.failed },
+    );
+  }
+}

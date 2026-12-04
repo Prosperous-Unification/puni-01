@@ -1,8 +1,7 @@
 import { unresolvedTraces } from '@puni-monorepo/shared-drafting';
 import type { AcceptedIntent, PlanDraftReply, PredecessorItems } from '@puni-monorepo/shared-plan';
-import type { RecordRef } from '@puni-monorepo/shared-records';
+import { leavesOf, type RecordRef } from '@puni-monorepo/shared-records';
 import { type Problem, problemsOf, repeatedIn } from './draft-problem';
-import { leavesOf } from './tree-checks';
 
 /** What is wrong with how a draft covers the intent it delivers. */
 export function judgeCoverage(

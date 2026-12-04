@@ -1,5 +1,5 @@
 import { findCycles } from '@puni-monorepo/shared-graph';
-import type { PlanDraft } from '@puni-monorepo/shared-records';
+import { leavesOf, parentOf, type PlanDraft } from '@puni-monorepo/shared-records';
 import { type Problem, problemsOf, repeatedIn } from './draft-problem';
 
 type StoredItem = PlanDraft['workItems'][number];
@@ -13,18 +13,6 @@ export type WorkItem = Omit<StoredItem, 'type' | 'priority'> & {
 /** The steps and work items of a draft, and how they are estimated. */
 export interface Work extends Pick<PlanDraft, 'steps' | 'estimating'> {
   readonly workItems: readonly WorkItem[];
-}
-
-/** The number of the parent of `number`, or none for one at the top. */
-export function parentOf(number: string): string | undefined {
-  const at = number.lastIndexOf('.');
-  return at === -1 ? undefined : number.slice(0, at);
-}
-
-/** The items no other item is under. */
-export function leavesOf(items: readonly WorkItem[]): readonly WorkItem[] {
-  const parents = new Set(items.map(({ number }) => parentOf(number)));
-  return items.filter(({ number }) => !parents.has(number));
 }
 
 /** The segments of `number` without leading zeros. */
