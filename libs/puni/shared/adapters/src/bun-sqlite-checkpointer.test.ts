@@ -123,6 +123,18 @@ describe('the bun:sqlite checkpointer', () => {
     ]);
   });
 
+  test('gives back the bytes of a pending write that are not UTF-8 as they were written', async () => {
+    const { saver } = fresh();
+    const config = await saver.put(thread('t'), checkpoint('1', 'one'), metadata(0));
+    await saver.putWrites(config, [['answer', new Uint8Array([0, 128, 255])]], 'task-a', 'a');
+
+    const tuple = await saver.getTuple(config);
+    const listed = await Array.fromAsync(saver.list(thread('t')));
+
+    expect(tuple?.pendingWrites).toEqual([['task-a', 'answer', new Uint8Array([0, 128, 255])]]);
+    expect(listed[0]?.pendingWrites).toEqual([['task-a', 'answer', new Uint8Array([0, 128, 255])]]);
+  });
+
   test('deletes a thread and only that thread', async () => {
     const { saver } = fresh();
     await saver.put(thread('gone'), checkpoint('1', 'x'), metadata(0));

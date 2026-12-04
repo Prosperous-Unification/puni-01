@@ -217,6 +217,7 @@ describe('parseEnv', () => {
         state: '/work/run.sqlite',
         task: 'init',
         attempt: 2,
+        executionKey: 'task-key-1',
       },
     };
 
@@ -236,6 +237,7 @@ describe('parseEnv', () => {
       { state: 1 },
       { task: 1 },
       { attempt: '2' },
+      { executionKey: 1 },
     ])
       expect(parseEnv(env(wrong))).toBeUndefined();
   });

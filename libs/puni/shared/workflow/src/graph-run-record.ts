@@ -8,6 +8,7 @@ import {
   readAttempts,
   readProfileChanges,
   readProfileChoice,
+  readRunEnd,
   readSandbox,
   readStrings,
   readSubject,
@@ -20,14 +21,18 @@ export function malformed(path: string, problem: string): never {
 }
 
 /**
- * The run record `value` holds, its store at `path`, refused naming what is wrong: a version 4
- * record, or a version 3 one, from before profiles, read as one that chose none.
+ * The run record `value` holds, its store at `path`, refused naming what is wrong: a version 5
+ * record; a version 4 one, from before run digests, read as one with none; or a version 3 one,
+ * from before profiles too, read as one that chose none.
  */
 export function readRecord(value: unknown, path: string): GraphRunRecord {
-  if (!isRecord(value) || (value['version'] !== 3 && value['version'] !== 4)) {
-    malformed(path, 'is not a version 3 or 4 run record');
+  if (!isRecord(value) || ![3, 4, 5].includes(Number(value['version']))) {
+    malformed(path, 'is not a version 3, 4 or 5 run record');
   }
-  const { runId, workflow, definitionDigest, startedAt, paused } = value;
+  const { runId, workflow, definitionDigest, runDigest, startedAt, paused } = value;
+  if (runDigest !== undefined && (value['version'] !== 5 || typeof runDigest !== 'string')) {
+    malformed(path, "has a run digest that is not a version 5 record's text");
+  }
   const startedBy = readActor(value['startedBy']);
   const inputs = readStrings(value['inputs']);
   const attempts = readAttempts(value['attempts']);
@@ -54,6 +59,10 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
   if (sandboxKind !== undefined && sandboxKind !== 'worktree' && sandboxKind !== 'workspace') {
     malformed(path, 'names a sandbox that is not worktree or workspace');
   }
+  const ended = value['ended'] === undefined ? undefined : readRunEnd(value['ended']);
+  if (value['ended'] !== undefined && (value['version'] !== 5 || ended === undefined)) {
+    malformed(path, "has an end that is not a version 5 record's end of a run");
+  }
   const sandbox = value['sandbox'] === undefined ? undefined : readSandbox(value['sandbox']);
   if (value['sandbox'] !== undefined && sandbox === undefined) {
     malformed(path, 'has a malformed sandbox');
@@ -75,10 +84,11 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
   if (value['wbsSync'] !== undefined && wbsSync === undefined)
     malformed(path, 'has malformed WBS marks');
   return {
-    version: 4,
+    version: 5,
     runId,
     workflow,
     definitionDigest,
+    ...(typeof runDigest === 'string' ? { runDigest } : {}),
     ...(subject === undefined ? {} : { subject }),
     startedAt,
     startedBy,
@@ -92,6 +102,7 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
     ...(profileChanges === undefined ? {} : { profileChanges }),
     ...(sandboxKind === undefined ? {} : { sandboxKind }),
     ...(sandbox === undefined ? {} : { sandbox }),
+    ...(ended === undefined ? {} : { ended }),
   };
 }
 

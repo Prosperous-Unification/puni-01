@@ -25,7 +25,10 @@ interface CheckpointRow {
   readonly pending_writes: string;
 }
 
-/** One pending write as the row's JSON array holds it. */
+/**
+ * One pending write as the row's JSON array holds it, its value's bytes in hex: JSON holds no
+ * bytes, and text would change those that are not UTF-8.
+ */
 interface WriteColumn {
   readonly task_id: string;
   readonly channel: string;
@@ -41,7 +44,7 @@ const selectCheckpoints = `
     (
       SELECT json_group_array(json_object(
         'task_id', pw.task_id, 'channel', pw.channel, 'type', pw.type,
-        'value', CAST(pw.value AS TEXT), 'task_path', pw.task_path, 'idx', pw.idx
+        'value', CASE WHEN pw.value IS NULL THEN NULL ELSE hex(pw.value) END, 'task_path', pw.task_path, 'idx', pw.idx
       ))
       FROM writes AS pw
       WHERE pw.thread_id = checkpoints.thread_id
@@ -115,10 +118,12 @@ function sortedWrites(json: string): WriteColumn[] {
  * host. LangGraph's own SQLite checkpointer loads `better-sqlite3`, which Bun refuses; this is a
  * port of it (MIT, LangChain, `@langchain/langgraph-checkpoint-sqlite` 1.1.1) to `bun:sqlite`,
  * for databases it creates itself: it carries none of the original's upgrades of older
- * databases, and refuses a checkpoint older than version 4 by name. The file is in WAL mode.
+ * databases, and refuses a checkpoint older than version 4 by name. The file is in WAL mode. One
+ * {@link fencedBy} a step's lease holder writes only while that holder holds the run's lease.
  */
 export class BunSqliteCheckpointer extends BaseCheckpointSaver {
   readonly #db: Database;
+  readonly #holder: string | undefined;
   readonly #latest: Statement<CheckpointRow, [string, string]>;
   readonly #exact: Statement<CheckpointRow, [string, string, string]>;
   readonly #put: Statement<
@@ -126,11 +131,20 @@ export class BunSqliteCheckpointer extends BaseCheckpointSaver {
     [string, string, string, string | null, string, Uint8Array, Uint8Array]
   >;
 
-  /** The checkpointer over the SQLite file at `path`, created with its tables when absent. */
-  constructor(path: string) {
+  /**
+   * The checkpointer over the SQLite file at `path`, created with its tables when absent; given an
+   * open database instead, the one over it fenced by `holder`.
+   */
+  constructor(path: string | Database, holder?: string) {
     super();
-    this.#db = new Database(path, { create: true, strict: true });
-    this.#db.run('PRAGMA journal_mode = WAL');
+    this.#holder = holder;
+    if (typeof path !== 'string') {
+      this.#db = path;
+    } else {
+      this.#db = new Database(path, { create: true, strict: true });
+      this.#db.run('PRAGMA journal_mode = WAL');
+      this.#db.run('PRAGMA busy_timeout = 5000');
+    }
     this.#db.run(`CREATE TABLE IF NOT EXISTS checkpoints (
       thread_id TEXT NOT NULL, checkpoint_ns TEXT NOT NULL DEFAULT '', checkpoint_id TEXT NOT NULL,
       parent_checkpoint_id TEXT, type TEXT, checkpoint BLOB, metadata BLOB,
@@ -153,13 +167,46 @@ export class BunSqliteCheckpointer extends BaseCheckpointSaver {
     );
   }
 
+  /**
+   * This checkpointer over the same file, its writes to a thread refused unless `holder` holds
+   * the lease of the run of that id in the file's `puni_runs`, checked in the write's transaction.
+   * Closing it closes the file.
+   */
+  fencedBy(holder: string): BunSqliteCheckpointer {
+    return new BunSqliteCheckpointer(this.#db, holder);
+  }
+
+  /** Runs `write` in one transaction, refused first when this checkpointer's holder lost `threadId`. */
+  #fenced(threadId: string, write: () => void): void {
+    this.#db
+      .transaction(() => {
+        if (this.#holder !== undefined) {
+          const row = this.#db
+            .query<{ lease_holder: string | null }, [string]>(
+              'SELECT lease_holder FROM puni_runs WHERE run_id = ?',
+            )
+            .get(threadId);
+          if (row?.lease_holder !== this.#holder) {
+            throw new Error(
+              `the step ${this.#holder} no longer holds the lease of the run ${threadId}`,
+            );
+          }
+        }
+        write();
+      })
+      .immediate();
+  }
+
   /** `row` as LangGraph's tuple, its writes and checkpoint deserialized. */
   async #tupleOf(row: CheckpointRow, config: RunnableConfig): Promise<CheckpointTuple> {
     const pendingWrites = await Promise.all(
       sortedWrites(row.pending_writes).map(async (write): Promise<[string, string, unknown]> => [
         write.task_id,
         write.channel,
-        await this.serde.loadsTyped(write.type ?? 'json', write.value ?? ''),
+        await this.serde.loadsTyped(
+          write.type ?? 'json',
+          write.value === null ? '' : Buffer.from(write.value, 'hex'),
+        ),
       ]),
     );
     const checkpoint: unknown = await this.serde.loadsTyped(row.type ?? 'json', row.checkpoint);
@@ -283,14 +330,17 @@ export class BunSqliteCheckpointer extends BaseCheckpointSaver {
     if (checkpointType !== metadataType) {
       throw new Error('the checkpoint and its metadata serialized to different types');
     }
-    this.#put.run(
-      configurable.thread_id,
-      namespace,
-      checkpoint.id,
-      configurable.checkpoint_id ?? null,
-      checkpointType,
-      checkpointBytes,
-      metadataBytes,
+    const threadId = configurable.thread_id;
+    this.#fenced(threadId, () =>
+      this.#put.run(
+        threadId,
+        namespace,
+        checkpoint.id,
+        configurable.checkpoint_id ?? null,
+        checkpointType,
+        checkpointBytes,
+        metadataBytes,
+      ),
     );
     return {
       configurable: {
@@ -340,9 +390,9 @@ export class BunSqliteCheckpointer extends BaseCheckpointSaver {
         (thread_id, checkpoint_ns, checkpoint_id, task_id, task_path, idx, channel, type, value)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
-    this.#db.transaction(() => {
+    this.#fenced(threadId, () => {
       for (const row of rows) insert.run(...row);
-    })();
+    });
   }
 
   override deleteThread(threadId: string): Promise<void> {

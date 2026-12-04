@@ -238,7 +238,7 @@ describe('the stamp a judge is given with a reply', () => {
   });
 });
 
-test('the env of a run task and of a judge names the run and when it started', async () => {
+test('the env of a run task and of a judge names the run, when it started, the task and its key', async () => {
   const run = open();
 
   const { runId } = await run.start();
@@ -246,5 +246,9 @@ test('the env of a run task and of a judge names the run and when it started', a
 
   const state = run.stateFile;
   const expected = { runId, workflow: 'writing', startedAt, state };
-  expect(run.runs).toEqual([expected, expected]);
+  const key = expect.any(String) as string;
+  expect(run.runs).toMatchObject([
+    { ...expected, task: 'note', executionKey: key },
+    { ...expected, task: 'write', executionKey: key },
+  ]);
 });

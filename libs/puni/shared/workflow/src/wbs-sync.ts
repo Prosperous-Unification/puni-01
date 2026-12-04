@@ -17,6 +17,8 @@ const platformOutcomes = {
   continued: 'succeeded',
   failed: 'failed',
   blocked: 'cancelled',
+  timed_out: 'failed',
+  cancelled: 'cancelled',
 } as const;
 
 /** `instant`, an ISO 8601 string the run recorded, as epoch milliseconds. */
@@ -69,7 +71,8 @@ function planAttempt(
  * and what the run will then have posted, by task. Only tasks that do a step take part, each on
  * the node of its subject's work item and the step id `stepIdOf` gives its code. For each attempt
  * not yet posted: its start, clearing a blockage posted before it; its end, if it ended, its
- * outcome read as the platform's (`continued` as `succeeded`, `blocked` as `cancelled`), with
+ * outcome read as the platform's (`continued` as `succeeded`, `blocked` as `cancelled`,
+ * `timed_out` as `failed`), with
  * the node then stated blocked; and, once the task is done, the node marked done.
  */
 export function planWbsSync(

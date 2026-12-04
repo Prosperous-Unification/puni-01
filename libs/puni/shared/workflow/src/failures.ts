@@ -37,6 +37,16 @@ export const TaskBlocked = defineException({
 });
 
 /**
+ * A performed round of a task that ran out of time: its attempt ends `timed_out`, not `failed`,
+ * and the next step tries it again.
+ */
+export const RoundTimedOut = defineException({
+  tag: 'puni/shared-workflow/RoundTimedOut',
+  message: ({ afterMs }: { readonly afterMs: number }) =>
+    `the round ran out of time after ${String(afterMs)} ms`,
+});
+
+/**
  * Whether `cause` is {@link TaskBlocked}, by its tag, so one thrown by a repository workflow's own
  * copy of puni's package is known too.
  */

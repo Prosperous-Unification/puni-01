@@ -126,9 +126,12 @@ export interface RunSubject {
 /**
  * How an attempt ended: `succeeded`, its output accepted; `continued`, a reply taken as one round
  * of a task handed out again; `failed`, it threw or its reply was refused; `blocked`, it stopped
- * at an impediment someone outside the run must clear. Absent while the attempt runs.
+ * at an impediment someone outside the run must clear; `timed_out`, its performed round ran out of
+ * time, which the next step tries again; `cancelled`, its run was cancelled while it was open.
+ * Absent while the attempt runs.
  */
-export type AttemptOutcome = 'succeeded' | 'continued' | 'failed' | 'blocked';
+export type AttemptOutcome =
+  'succeeded' | 'continued' | 'failed' | 'blocked' | 'timed_out' | 'cancelled';
 
 /**
  * One attempt at a task, never pruned: its number counted from 1, the instants it started and
@@ -197,13 +200,15 @@ export interface WbsSyncReport {
 
 /**
  * A handed-out task waiting for its reply, as `needs_agent` hands it out: the task, the attempt
- * a reply answers, who performs it, the step it does when it does one, its instructions, input
+ * a reply answers, the id of the pause it waits at, which a reply names to answer this hand-out
+ * and no later one, who performs it, the step it does when it does one, its instructions, input
  * and reply schema, why its last reply was refused, and the directory the run works in when it
  * works in one of its own.
  */
 export interface AgentTicket {
   readonly task: string;
   readonly attempt: number;
+  readonly pause?: string | undefined;
   readonly performer: TaskPerformer;
   readonly step?: TaskStep | undefined;
   readonly instructions: string;
@@ -218,7 +223,9 @@ export interface AgentTicket {
  * `needs_agent`, the handed-out tasks now ready, with `refused` naming a submitted reply that was
  * not accepted and why; `failed`, the task that threw, its attempt and why, the next step running
  * it again; or `blocked`, the task that stopped at an impediment, its attempt and why, the next
- * step trying it again once the impediment is cleared.
+ * step trying it again once the impediment is cleared. A `failed` or `blocked` answer also gives
+ * the tickets ready and the tasks blocked beside it in the same step, which a reply may answer
+ * before the failure is dealt with.
  */
 export type WorkflowAnswer = { readonly runId: string } & (
   | { readonly status: 'done'; readonly outputs: Readonly<Record<string, unknown>> }
@@ -228,11 +235,17 @@ export type WorkflowAnswer = { readonly runId: string } & (
       readonly refused?: { readonly task: string; readonly reason: string } | undefined;
       readonly blocked?: readonly BlockedTask[] | undefined;
     }
-  | ({ readonly status: 'failed'; readonly task: string } & TaskFailure)
+  | ({
+      readonly status: 'failed';
+      readonly task: string;
+      readonly tasks?: readonly AgentTicket[] | undefined;
+      readonly blocked?: readonly BlockedTask[] | undefined;
+    } & TaskFailure)
   | ({
       readonly status: 'blocked';
       readonly task: string;
       readonly impediment?: Impediment | undefined;
+      readonly tasks?: readonly AgentTicket[] | undefined;
       readonly blocked?: readonly BlockedTask[] | undefined;
     } & TaskFailure)
 );
@@ -240,10 +253,12 @@ export type WorkflowAnswer = { readonly runId: string } & (
 /**
  * What a task of a run reads as, derived from the run on every read and never stored: `done`, its
  * output accepted; `in_progress`, an attempt open; `blocked` or `failed`, as its last attempt
- * ended; `ready`, every task it needs done; otherwise `waiting`, a task it needs not done. The
- * platform's node reading `waiting` is this `ready`.
+ * ended, a `timed_out` one reading `failed`; `cancelled`, not done when its run was cancelled;
+ * `ready`, every task it needs done; otherwise `waiting`, a task it needs not done. The platform's
+ * node reading `waiting` is this `ready`.
  */
-export type TaskReading = 'waiting' | 'ready' | 'in_progress' | 'blocked' | 'failed' | 'done';
+export type TaskReading =
+  'waiting' | 'ready' | 'in_progress' | 'blocked' | 'failed' | 'cancelled' | 'done';
 
 /** One task of a run as {@link WorkflowRunReport} reports it. */
 export interface TaskReport {
@@ -255,8 +270,9 @@ export interface TaskReport {
 
 /**
  * A run as a work breakdown structure reads it, without changing it: its id, workflow and
- * definition digest, its subject, when and by whom it started, and each task in the order of
- * {@link WorkflowDescription.tasks}, with what it reads as and every attempt at it.
+ * definition digest, its subject, when and by whom it started, how it ended if it was cancelled,
+ * and each task in the order of {@link WorkflowDescription.tasks}, with what it reads as and every
+ * attempt at it.
  */
 export interface WorkflowRunReport {
   readonly runId: string;
@@ -265,6 +281,7 @@ export interface WorkflowRunReport {
   readonly subject?: RunSubject | undefined;
   readonly startedAt: string;
   readonly startedBy: Actor;
+  readonly ended?: RunEnd | undefined;
   readonly tasks: readonly TaskReport[];
 }
 
@@ -357,20 +374,23 @@ export interface WorkflowStart extends StepOptions {
 
 /**
  * A reply to one handed-out task of a run. With `attempt`, a reply to any other attempt than the
- * one now open is refused as stale. A reply to a task a person performs is refused unless the
- * actor who submits it is a person.
+ * one now open is refused as stale; with `pause`, the id its ticket gave, a reply to a pause that
+ * is no longer waiting is refused as stale, so a reply sent twice is never taken for a later
+ * hand-out of the task. A reply to a task a person performs is refused unless the actor who
+ * submits it is a person.
  */
 export interface WorkflowSubmission {
   readonly state: string;
   readonly task: string;
   readonly attempt?: number | undefined;
+  readonly pause?: string | undefined;
   readonly reply: unknown;
 }
 
 /**
  * A workflow bound to the engine and the SDK it runs over: its name, description and inputs, the
- * three steps of a run and its report without the definition or the SDK to pass, and the
- * workflow as data.
+ * three steps of a run, its report, its sync and its cancelling without the definition or the SDK
+ * to pass, and the workflow as data.
  */
 export interface CatalogedWorkflow {
   readonly name: string;
@@ -381,6 +401,7 @@ export interface CatalogedWorkflow {
   submit(env: Env, submission: WorkflowSubmission, options?: StepOptions): Promise<WorkflowAnswer>;
   report(env: Env, state: string): Promise<WorkflowRunReport>;
   syncToWbs(env: Env, state: string, target: WbsTarget): Promise<WbsSyncReport>;
+  cancel(env: Env, state: string, reason: string): Promise<void>;
   describe(): WorkflowDescription;
 }
 
@@ -394,18 +415,21 @@ export interface WorkflowCatalog {
 
 /**
  * A run of a workflow on LangGraph as puni records it beside LangGraph's checkpoints, which hold
- * the run's state: its id, which is LangGraph's thread id; the workflow's name and the
- * WorkflowDescription digest the run is pinned to; the subject; when and by whom it started; the
- * inputs; the env it started in; every attempt at each task, by task id; the tasks paused at a
- * hand-out, whose attempts stay open; what it has posted to the WBS; and the profiles it performs
- * its agent tasks with, with every change of them, when it chose any. Version 3 is a record from
- * before profiles, read as one that chose none.
+ * the run's state: its id, which is LangGraph's thread id; the workflow's name, the
+ * WorkflowDescription digest it started with, and the run digest it is pinned to (`runDigestOf`:
+ * what the run depends on, without the workflow's wording); the subject; when and by whom it
+ * started; the inputs; the env it started in; every attempt at each task, by task id; the tasks
+ * paused at a hand-out, whose attempts stay open; what it has posted to the WBS; and the profiles
+ * it performs its agent tasks with, with every change of them, when it chose any. A record of
+ * version 3 or 4 has no run digest, so its run stays pinned to the whole description digest, and
+ * never ended; a version 3 one is from before profiles, read as one that chose none.
  */
 export interface GraphRunRecord {
-  readonly version: 4;
+  readonly version: 5;
   readonly runId: string;
   readonly workflow: string;
   readonly definitionDigest: string;
+  readonly runDigest?: string | undefined;
   readonly subject?: RunSubject | undefined;
   readonly startedAt: string;
   readonly startedBy: Actor;
@@ -423,6 +447,15 @@ export interface GraphRunRecord {
   readonly profileChanges?: readonly ProfileChange[] | undefined;
   readonly sandboxKind?: SandboxKind | undefined;
   readonly sandbox?: OpenedSandbox | undefined;
+  /** How the run ended, when it was cancelled: it takes no further step. */
+  readonly ended?: RunEnd | undefined;
+}
+
+/** How a run was cancelled: when, by whom, and why. */
+export interface RunEnd {
+  readonly at: string;
+  readonly by: Actor;
+  readonly reason: string;
 }
 
 /**
@@ -449,7 +482,7 @@ export interface ProfileChange {
  * What a step of a run may change of it, beside running: the profiles it performs its agent tasks
  * with from this step on, `null` to hand every task out; where it reports what its performed
  * rounds do while they run; and a signal its caller stops it with, which leaves a round it was
- * performing for the next step to adopt and keeps nothing else of the step.
+ * performing for the next step to adopt and keeps the attempts of the tasks the step ended.
  */
 export interface StepOptions {
   readonly profileChoice?: ProfileChoice | null | undefined;
@@ -499,6 +532,19 @@ export interface GraphWorkflowEngine {
     state: string,
     target: WbsTarget,
   ): Promise<WbsSyncReport>;
+  /**
+   * Cancels the run the store at `state` keeps, holding its lease: its open attempts end
+   * `cancelled` with `reason`, the processes of its rounds still running are stopped, and its
+   * record ends, so every later step, reply and sync is refused naming why; its report still
+   * answers. Its sandbox is left where it is.
+   */
+  cancel<Sdk>(
+    workflow: GraphWorkflow<Sdk>,
+    sdk: Sdk,
+    env: Env,
+    state: string,
+    reason: string,
+  ): Promise<void>;
   /** The name of the workflow whose run the store at `state` keeps. */
   workflowOf(env: Env, state: string): Promise<string>;
 }

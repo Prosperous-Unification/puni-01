@@ -186,6 +186,31 @@ function resolved(schema: Schema, root: Schema): Schema {
   return isObject(target) ? target : schema;
 }
 
+/**
+ * Whether the object `value` belongs to the object branch `branch`: it names only the branch's
+ * properties, every one the branch requires, and the value each literal property (`const`, `enum`)
+ * allows, or a strict `null` for an optional one, so a reply is read by the branch its
+ * discriminator names.
+ */
+function belongsTo(
+  value: Readonly<Record<string, unknown>>,
+  branch: Schema,
+  root: Schema,
+): boolean {
+  const properties = branch['properties'];
+  if (!isObject(properties)) return false;
+  const required = requiredOf(branch);
+  if (!required.every((name) => typeof name === 'string' && name in value)) return false;
+  return Object.entries(value).every(([name, entry]) => {
+    const property = properties[name];
+    if (!isObject(property)) return false;
+    if (entry === null && !required.includes(name)) return true;
+    const { const: literal, enum: literals } = resolved(property, root);
+    if (literal !== undefined && literal !== entry) return false;
+    return !isList(literals) || literals.includes(entry);
+  });
+}
+
 /** `value` with the nulls a strict reply gave for properties `schema` leaves optional removed. */
 function strippedBy(value: unknown, schema: Schema, root: Schema): unknown {
   const at = resolved(schema, root);
@@ -196,12 +221,9 @@ function strippedBy(value: unknown, schema: Schema, root: Schema): unknown {
   if (!isObject(value)) return value;
   const branches = at['anyOf'] ?? at['oneOf'];
   if (isList(branches)) {
-    const keys = Object.keys(value);
-    const fits = branches.find((branch) => {
-      if (!isObject(branch)) return false;
-      const properties = resolved(branch, root)['properties'];
-      return isObject(properties) && keys.every((key) => key in properties);
-    });
+    const fits = branches.find(
+      (branch) => isObject(branch) && belongsTo(value, resolved(branch, root), root),
+    );
     return isObject(fits) ? strippedBy(value, fits, root) : value;
   }
   const properties = isObject(at['properties']) ? at['properties'] : {};

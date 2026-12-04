@@ -22,15 +22,21 @@ export interface StoredRunRecord {
 export interface RunRecords {
   /** The ids of every run the store holds, sorted. */
   list(): Promise<readonly string[]>;
-  /** Writes the first revision of run `runId`; a run already there is refused naming it. */
+  /**
+   * Writes the first revision of run `runId`, the only run the store keeps: a store that already
+   * keeps a run is refused naming it, checked and written as one step, so of two creates at once
+   * one is refused.
+   */
   create(runId: string, record: unknown): Promise<void>;
   /** The record of run `runId`, or `undefined` when the store holds none. */
   read(runId: string): Promise<StoredRunRecord | undefined>;
   /**
    * Replaces the record of run `runId` at `revision`, making it `revision + 1`; a record at
-   * another revision, which a step it did not see changed, is refused naming both revisions.
+   * another revision, which a step it did not see changed, is refused naming both revisions. With
+   * `holder`, it is also refused unless `holder` still holds the run's lease, checked in the same
+   * write, so a step whose lease another step took writes nothing.
    */
-  replace(runId: string, record: unknown, revision: number): Promise<void>;
+  replace(runId: string, record: unknown, revision: number, holder?: string): Promise<void>;
   /**
    * Takes the lease of run `runId` for `holder` until `until` (epoch milliseconds), when no one
    * else holds an unexpired one; answers the holder and expiry of the lease that stops it, if any.
@@ -106,6 +112,13 @@ export interface RoundJournal {
  */
 export interface RunStore {
   readonly checkpointer: BaseCheckpointSaver;
+  /**
+   * The checkpointer a step holding the lease as `holder` writes with: in a SQLite store, each
+   * checkpoint and pending write is refused unless `holder` still holds the lease of the run
+   * (the thread), checked in the same write. A PostgreSQL store answers its checkpointer
+   * unfenced: LangGraph's own PostgreSQL checkpointer has no place for the check.
+   */
+  checkpointerFor(holder: string): BaseCheckpointSaver;
   readonly records: RunRecords;
   readonly journal: RoundJournal;
   close(): Promise<void>;

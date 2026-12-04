@@ -185,6 +185,35 @@ describe('the lease of a running step', () => {
     run.open();
     await store.close();
   });
+
+  test('taken by another step it never heard of, keeps nothing the step writes after', async () => {
+    const run = open();
+    const answer = run.engine
+      .start(run.workflow, {}, { inputs: {}, env: run.env, state: 'run.sqlite' })
+      .then(
+        () => 'answered',
+        (caught: unknown) => (caught instanceof Error ? caught.message : String(caught)),
+      );
+    await run.started;
+    const store = await run.store();
+    const [runId = ''] = await store.records.list();
+    const before = await store.records.read(runId);
+    const thread = { configurable: { thread_id: runId } };
+    const checkpoint = await store.checkpointer.getTuple(thread);
+
+    run.pass(3 * minute);
+    expect(
+      await store.records.lease(runId, 'another step', run.now(), run.now() + 2 * minute),
+    ).toBe(undefined);
+    run.open();
+
+    expect(await answer).toMatch(/no longer holds the lease of the run/u);
+    expect(await store.records.read(runId)).toEqual(before);
+    expect((await store.checkpointer.getTuple(thread))?.checkpoint.id).toBe(
+      checkpoint?.checkpoint.id ?? '',
+    );
+    await store.close();
+  });
 });
 
 /** The holder of run `runId`'s lease, read as another step would be refused naming it. */

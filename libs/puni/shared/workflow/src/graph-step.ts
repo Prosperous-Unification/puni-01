@@ -123,6 +123,48 @@ async function sandboxed(
   return { record: { ...record, sandbox: opened }, sandbox };
 }
 
+/**
+ * The tickets of the tasks paused at a hand-out among `graphTasks`, and the tasks paused at an
+ * impediment, each at its open attempt in `attempts`.
+ */
+function waitingIn(
+  graphTasks: readonly {
+    readonly name: string;
+    readonly interrupts: readonly { readonly id?: string | undefined; value?: unknown }[];
+  }[],
+  attempts: Readonly<Record<string, readonly TaskAttempt[]>>,
+): { readonly tasks: readonly AgentTicket[]; readonly blocked: readonly BlockedTask[] } {
+  const tasks: AgentTicket[] = [];
+  const blocked: BlockedTask[] = [];
+  for (const task of graphTasks) {
+    const attempt = attemptsAt(attempts, task.name).at(-1)?.number ?? 1;
+    for (const { id, value } of task.interrupts) {
+      if (isBlockage(value)) {
+        blocked.push({
+          task: value.blocked,
+          attempt,
+          reason: impedimentReason(value.impediment),
+          impediment: value.impediment,
+        });
+      } else if (isTicket(value)) {
+        tasks.push({
+          task: value.task,
+          attempt,
+          ...(id === undefined ? {} : { pause: id }),
+          performer: value.performer,
+          ...(value.step === undefined ? {} : { step: value.step }),
+          instructions: value.instructions,
+          input: value.input,
+          replySchema: value.replySchema,
+          ...(value.refusal === undefined ? {} : { refusal: value.refusal }),
+          ...(value.workspace === undefined ? {} : { workspace: value.workspace }),
+        });
+      }
+    }
+  }
+  return { tasks, blocked };
+}
+
 /** What one step runs with: the graph, the run's store and record, and where the step stands. */
 export interface StepRun {
   readonly graph: CompiledWorkflowGraph;
@@ -142,7 +184,10 @@ export interface StepRun {
 /**
  * Runs one step of a run from its input, its env naming the run, recording each task's attempts as its events come and
  * passing what its performed rounds report to the step's observer, writes the record at its
- * revision, and answers where the run stands. A step that lost its lease writes nothing.
+ * revision, and answers where the run stands. A step that lost its lease writes nothing. A step
+ * its caller stopped, or that an error no task reported ended, still writes the record, with the
+ * attempts its tasks ended, the profiles chosen and the sandbox opened, before it throws: its
+ * checkpoints keep those tasks' work, so the record must keep their attempts.
  */
 export async function advanceStep(
   host: Pick<
@@ -221,6 +266,7 @@ export async function advanceStep(
   };
   const config = configOf(record.runId, env, rounds);
   let unsettled = false;
+  let stopped: { readonly cause: unknown } | undefined;
   try {
     const events = await graph.stream(input, {
       ...config,
@@ -242,32 +288,37 @@ export async function advanceStep(
     }
   } catch (cause) {
     if (cause instanceof GraphRecursionError && !lost.aborted) unsettled = true;
-    else if (lost.aborted || recorder.failure() === undefined) throw cause;
+    else if (lost.aborted || recorder.failure() === undefined) stopped = { cause };
   }
-  if (lost.aborted) throw lost.reason;
+  if (step.lost.aborted) throw step.lost.reason;
   const { attempts, paused } = recorder.standing();
   const failure = recorder.failure();
   const next: GraphRunRecord = { ...record, attempts, paused };
-  await store.records.replace(record.runId, next, revision);
+  await store.records.replace(record.runId, next, revision, step.holder);
+  if (stopped !== undefined) throw stopped.cause;
+  if (lost.aborted) throw lost.reason;
   if (unsettled) {
     return refuseWorkflow(
       `the step ran ${String(stepRoundLimit)} rounds without settling; its attempts are kept, and the next step goes on from its last checkpoint`,
     );
   }
+  const state = await graph.getState(config);
+  const { tasks, blocked } = waitingIn(state.tasks, attempts);
   if (failure !== undefined) {
-    const { task, attempt, reason, blocked } = failure;
+    const { task, attempt, reason } = failure;
     return {
       record: next,
       answer: {
         runId: record.runId,
-        status: blocked ? 'blocked' : 'failed',
+        status: failure.blocked ? 'blocked' : 'failed',
         task,
         attempt,
         reason,
+        ...(tasks.length === 0 ? {} : { tasks }),
+        ...(blocked.length === 0 ? {} : { blocked }),
       },
     };
   }
-  const state = await graph.getState(config);
   if (state.next.length === 0) {
     const values = isRecord(state.values) ? state.values : {};
     return {
@@ -280,34 +331,6 @@ export async function advanceStep(
         ),
       },
     };
-  }
-  const tasks: AgentTicket[] = [];
-  const blocked: BlockedTask[] = [];
-  for (const task of state.tasks) {
-    const attempt = attemptsAt(attempts, task.name).at(-1)?.number ?? 1;
-    for (const pause of task.interrupts) {
-      const { value } = pause;
-      if (isBlockage(value)) {
-        blocked.push({
-          task: value.blocked,
-          attempt,
-          reason: impedimentReason(value.impediment),
-          impediment: value.impediment,
-        });
-      } else if (isTicket(value)) {
-        tasks.push({
-          task: value.task,
-          attempt,
-          performer: value.performer,
-          ...(value.step === undefined ? {} : { step: value.step }),
-          instructions: value.instructions,
-          input: value.input,
-          replySchema: value.replySchema,
-          ...(value.refusal === undefined ? {} : { refusal: value.refusal }),
-          ...(value.workspace === undefined ? {} : { workspace: value.workspace }),
-        });
-      }
-    }
   }
   const [first] = blocked;
   if (tasks.length === 0 && first !== undefined) {

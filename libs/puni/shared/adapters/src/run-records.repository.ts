@@ -19,6 +19,25 @@ function storedOf(row: RunRow): StoredRunRecord {
   return { record: JSON.parse(row.record) as unknown, revision: Number(row.revision) };
 }
 
+/**
+ * Why replacing run `runId` at `revision` for `holder` changed nothing, the run's row being `now`:
+ * the store holds no such run, another step took its lease, or another step changed it.
+ */
+function refusedReplace(
+  runId: string,
+  revision: number,
+  holder: string | undefined,
+  now: { readonly revision: number; readonly lease_holder: string | null } | undefined,
+): Error {
+  if (now === undefined) return new Error(`the store holds no run ${runId}`);
+  if (holder !== undefined && now.lease_holder !== holder) {
+    return new Error(`the step ${holder} no longer holds the lease of the run ${runId}`);
+  }
+  return new Error(
+    `the run ${runId} is at revision ${String(now.revision)}, not ${String(revision)}: another step changed it`,
+  );
+}
+
 /** The database's instant in epoch milliseconds, in PostgreSQL. */
 const databaseNow = '(floor(extract(epoch from clock_timestamp()) * 1000))::bigint';
 
@@ -30,7 +49,7 @@ const createTable = `CREATE TABLE IF NOT EXISTS puni_runs (
 /**
  * The {@link RunRecords} of a SQLite file through `bun:sqlite`, beside the checkpoints a
  * `BunSqliteCheckpointer` keeps in the same file. Each change is one statement, so two processes
- * on the file never see half a change.
+ * on the file never see half a change, and a replace for a lease holder checks the lease in it.
  */
 export class BunSqliteRunRecords implements RunRecords {
   readonly #db: Database;
@@ -52,11 +71,15 @@ export class BunSqliteRunRecords implements RunRecords {
 
   create(runId: string, record: unknown): Promise<void> {
     const inserted = this.#db
-      .query('INSERT OR IGNORE INTO puni_runs (run_id, record, revision) VALUES (?, ?, 1)')
+      .query(
+        `INSERT INTO puni_runs (run_id, record, revision)
+          SELECT ?, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM puni_runs)`,
+      )
       .run(runId, JSON.stringify(record));
-    if (inserted.changes === 0)
-      return Promise.reject(new Error(`the store already holds the run ${runId}`));
-    return Promise.resolve();
+    if (inserted.changes === 1) return Promise.resolve();
+    return this.list().then(([held]) =>
+      Promise.reject(new Error(`the store already holds the run ${held ?? runId}`)),
+    );
   }
 
   read(runId: string): Promise<StoredRunRecord | undefined> {
@@ -66,23 +89,20 @@ export class BunSqliteRunRecords implements RunRecords {
     return Promise.resolve(row === null ? undefined : storedOf(row));
   }
 
-  replace(runId: string, record: unknown, revision: number): Promise<void> {
+  replace(runId: string, record: unknown, revision: number, holder?: string): Promise<void> {
     const updated = this.#db
       .query(
-        'UPDATE puni_runs SET record = ?, revision = revision + 1 WHERE run_id = ? AND revision = ?',
+        `UPDATE puni_runs SET record = ?, revision = revision + 1
+          WHERE run_id = ? AND revision = ? AND (? IS NULL OR lease_holder = ?)`,
       )
-      .run(JSON.stringify(record), runId, revision);
+      .run(JSON.stringify(record), runId, revision, holder ?? null, holder ?? null);
     if (updated.changes === 1) return Promise.resolve();
     const now = this.#db
-      .query<{ revision: number }, [string]>('SELECT revision FROM puni_runs WHERE run_id = ?')
+      .query<{ revision: number; lease_holder: string | null }, [string]>(
+        'SELECT revision, lease_holder FROM puni_runs WHERE run_id = ?',
+      )
       .get(runId);
-    return Promise.reject(
-      new Error(
-        now === null
-          ? `the store holds no run ${runId}`
-          : `the run ${runId} is at revision ${String(now.revision)}, not ${String(revision)}: another step changed it`,
-      ),
-    );
+    return Promise.reject(refusedReplace(runId, revision, holder, now ?? undefined));
   }
 
   lease(runId: string, holder: string, now: number, until: number) {
@@ -124,7 +144,10 @@ export class BunSqliteRunRecords implements RunRecords {
   }
 }
 
-/** The {@link RunRecords} of a PostgreSQL database, over the pool its checkpointer shares. */
+/**
+ * The {@link RunRecords} of a PostgreSQL database, over the pool its checkpointer shares; a
+ * replace for a lease holder checks the lease in the same statement.
+ */
 export class PostgresRunRecords implements RunRecords {
   readonly #pool: Pool;
   #ready: Promise<unknown> | undefined;
@@ -147,13 +170,35 @@ export class PostgresRunRecords implements RunRecords {
     return answer.rows.map((row) => row.run_id);
   }
 
+  /**
+   * Creates the run as {@link RunRecords.create} says, the table locked against other writers
+   * while it checks that no run is there, so two creates at once never both see it empty.
+   */
   async create(runId: string, record: unknown): Promise<void> {
     await this.#table();
-    const answer = await this.#pool.query(
-      'INSERT INTO puni_runs (run_id, record, revision) VALUES ($1, $2, 1) ON CONFLICT (run_id) DO NOTHING',
-      [runId, JSON.stringify(record)],
-    );
-    if (answer.rowCount === 0) throw new Error(`the store already holds the run ${runId}`);
+    const client = await this.#pool.connect();
+    let held: string | undefined;
+    try {
+      await client.query('BEGIN');
+      await client.query('LOCK TABLE puni_runs IN EXCLUSIVE MODE');
+      const answer = await client.query<{ run_id: string }>(
+        `INSERT INTO puni_runs (run_id, record, revision)
+          SELECT $1, $2, 1 WHERE NOT EXISTS (SELECT 1 FROM puni_runs)
+          RETURNING run_id`,
+        [runId, JSON.stringify(record)],
+      );
+      if (answer.rowCount === 0) {
+        const kept = await client.query<{ run_id: string }>('SELECT run_id FROM puni_runs LIMIT 1');
+        held = kept.rows[0]?.run_id ?? runId;
+      }
+      await client.query('COMMIT');
+    } catch (cause) {
+      await client.query('ROLLBACK');
+      throw cause;
+    } finally {
+      client.release();
+    }
+    if (held !== undefined) throw new Error(`the store already holds the run ${held}`);
   }
 
   async read(runId: string): Promise<StoredRunRecord | undefined> {
@@ -166,18 +211,24 @@ export class PostgresRunRecords implements RunRecords {
     return row === undefined ? undefined : storedOf(row);
   }
 
-  async replace(runId: string, record: unknown, revision: number): Promise<void> {
+  async replace(runId: string, record: unknown, revision: number, holder?: string): Promise<void> {
     await this.#table();
     const answer = await this.#pool.query(
-      'UPDATE puni_runs SET record = $1, revision = revision + 1 WHERE run_id = $2 AND revision = $3',
-      [JSON.stringify(record), runId, revision],
+      `UPDATE puni_runs SET record = $1, revision = revision + 1
+        WHERE run_id = $2 AND revision = $3 AND ($4::text IS NULL OR lease_holder = $4)`,
+      [JSON.stringify(record), runId, revision, holder ?? null],
     );
     if (answer.rowCount === 1) return;
-    const now = await this.read(runId);
-    throw new Error(
-      now === undefined
-        ? `the store holds no run ${runId}`
-        : `the run ${runId} is at revision ${String(now.revision)}, not ${String(revision)}: another step changed it`,
+    const now = await this.#pool.query<{ revision: number | string; lease_holder: string | null }>(
+      'SELECT revision, lease_holder FROM puni_runs WHERE run_id = $1',
+      [runId],
+    );
+    const [row] = now.rows;
+    throw refusedReplace(
+      runId,
+      revision,
+      holder,
+      row === undefined ? undefined : { ...row, revision: Number(row.revision) },
     );
   }
 

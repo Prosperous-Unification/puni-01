@@ -8,7 +8,9 @@ export interface Actor {
 
 /**
  * The workflow run a call runs for and when that run started, and, where the caller knows them, the
- * absolute path of the run's state file, the task and which attempt at it this is, counted from 1.
+ * absolute path of the run's state file, the task and which attempt at it this is, counted from 1,
+ * and the task's execution key: the same each time the task's run is resumed or replayed, so a call
+ * with an effect outside the run can carry it as an idempotency key.
  */
 export interface RunContext {
   readonly runId: string;
@@ -17,6 +19,7 @@ export interface RunContext {
   readonly state?: string | undefined;
   readonly task?: string | undefined;
   readonly attempt?: number | undefined;
+  readonly executionKey?: string | undefined;
 }
 
 /**
@@ -94,13 +97,14 @@ export function parseEnv(value: unknown): Env | undefined {
   let runContext: Env['run'];
   if (run !== undefined) {
     if (!isRecord(run)) return undefined;
-    const { runId, workflow, startedAt, state, task, attempt } = run;
+    const { runId, workflow, startedAt, state, task, attempt, executionKey } = run;
     if (typeof runId !== 'string' || typeof workflow !== 'string') return undefined;
     if (typeof startedAt !== 'string') return undefined;
     if (state !== undefined && typeof state !== 'string') return undefined;
     if (task !== undefined && typeof task !== 'string') return undefined;
     if (attempt !== undefined && typeof attempt !== 'number') return undefined;
-    runContext = { runId, workflow, startedAt, state, task, attempt };
+    if (executionKey !== undefined && typeof executionKey !== 'string') return undefined;
+    runContext = { runId, workflow, startedAt, state, task, attempt, executionKey };
   }
   return {
     host: { id, platform, labels },
