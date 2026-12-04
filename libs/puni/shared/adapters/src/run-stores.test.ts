@@ -80,7 +80,7 @@ describe('the run stores of this host', () => {
     );
   });
 
-  test('keeps run records at revisions, refusing a stale replace and a second create', async () => {
+  test('keeps one run record at revisions, refusing a stale replace and a second run', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'puni-run-stores-'));
     directories.push(directory);
     const store = await createRunStores().open({
@@ -89,9 +89,11 @@ describe('the run stores of this host', () => {
     });
     const { records } = store;
 
-    await records.create('run-b', { step: 0 });
     await records.create('run-a', { step: 0 });
     await rejects(records.create('run-a', {}), {
+      message: 'the store already holds the run run-a',
+    });
+    await rejects(records.create('run-b', {}), {
       message: 'the store already holds the run run-a',
     });
     await records.replace('run-a', { step: 1 }, 1);
@@ -99,7 +101,7 @@ describe('the run stores of this host', () => {
       message: 'the run run-a is at revision 2, not 1: another step changed it',
     });
 
-    expect(await records.list()).toEqual(['run-a', 'run-b']);
+    expect(await records.list()).toEqual(['run-a']);
     expect(await records.read('run-a')).toEqual({ record: { step: 1 }, revision: 2 });
     expect(await records.read('none')).toBeUndefined();
     await store.close();

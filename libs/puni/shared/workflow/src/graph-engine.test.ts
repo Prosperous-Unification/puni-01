@@ -410,6 +410,19 @@ describe('the LangGraph engine refuses', () => {
     );
   });
 
+  test('the second of two runs started at once in one store', async () => {
+    const { engine, env, sdk } = open();
+    const begin = () =>
+      engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
+
+    const started = await Promise.allSettled([begin(), begin()]);
+
+    expect(started.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await engine.next(shipping, sdk, env, 'run.sqlite')).toMatchObject({
+      status: 'needs_agent',
+    });
+  });
+
   test('a run whose workflow changed since it started', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });

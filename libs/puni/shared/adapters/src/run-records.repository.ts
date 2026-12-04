@@ -52,11 +52,15 @@ export class BunSqliteRunRecords implements RunRecords {
 
   create(runId: string, record: unknown): Promise<void> {
     const inserted = this.#db
-      .query('INSERT OR IGNORE INTO puni_runs (run_id, record, revision) VALUES (?, ?, 1)')
+      .query(
+        `INSERT INTO puni_runs (run_id, record, revision)
+          SELECT ?, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM puni_runs)`,
+      )
       .run(runId, JSON.stringify(record));
-    if (inserted.changes === 0)
-      return Promise.reject(new Error(`the store already holds the run ${runId}`));
-    return Promise.resolve();
+    if (inserted.changes === 1) return Promise.resolve();
+    return this.list().then(([held]) =>
+      Promise.reject(new Error(`the store already holds the run ${held ?? runId}`)),
+    );
   }
 
   read(runId: string): Promise<StoredRunRecord | undefined> {
@@ -147,13 +151,35 @@ export class PostgresRunRecords implements RunRecords {
     return answer.rows.map((row) => row.run_id);
   }
 
+  /**
+   * Creates the run as {@link RunRecords.create} says, the table locked against other writers
+   * while it checks that no run is there, so two creates at once never both see it empty.
+   */
   async create(runId: string, record: unknown): Promise<void> {
     await this.#table();
-    const answer = await this.#pool.query(
-      'INSERT INTO puni_runs (run_id, record, revision) VALUES ($1, $2, 1) ON CONFLICT (run_id) DO NOTHING',
-      [runId, JSON.stringify(record)],
-    );
-    if (answer.rowCount === 0) throw new Error(`the store already holds the run ${runId}`);
+    const client = await this.#pool.connect();
+    let held: string | undefined;
+    try {
+      await client.query('BEGIN');
+      await client.query('LOCK TABLE puni_runs IN EXCLUSIVE MODE');
+      const answer = await client.query<{ run_id: string }>(
+        `INSERT INTO puni_runs (run_id, record, revision)
+          SELECT $1, $2, 1 WHERE NOT EXISTS (SELECT 1 FROM puni_runs)
+          RETURNING run_id`,
+        [runId, JSON.stringify(record)],
+      );
+      if (answer.rowCount === 0) {
+        const kept = await client.query<{ run_id: string }>('SELECT run_id FROM puni_runs LIMIT 1');
+        held = kept.rows[0]?.run_id ?? runId;
+      }
+      await client.query('COMMIT');
+    } catch (cause) {
+      await client.query('ROLLBACK');
+      throw cause;
+    } finally {
+      client.release();
+    }
+    if (held !== undefined) throw new Error(`the store already holds the run ${held}`);
   }
 
   async read(runId: string): Promise<StoredRunRecord | undefined> {

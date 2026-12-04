@@ -22,7 +22,11 @@ export interface StoredRunRecord {
 export interface RunRecords {
   /** The ids of every run the store holds, sorted. */
   list(): Promise<readonly string[]>;
-  /** Writes the first revision of run `runId`; a run already there is refused naming it. */
+  /**
+   * Writes the first revision of run `runId`, the only run the store keeps: a store that already
+   * keeps a run is refused naming it, checked and written as one step, so of two creates at once
+   * one is refused.
+   */
   create(runId: string, record: unknown): Promise<void>;
   /** The record of run `runId`, or `undefined` when the store holds none. */
   read(runId: string): Promise<StoredRunRecord | undefined>;
