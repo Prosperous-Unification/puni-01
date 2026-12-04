@@ -477,6 +477,25 @@ describe('filing at rules epoch 7', () => {
     });
   });
 
+  test('a plan moved back to draft is neither current nor in force for a filing', async () => {
+    pinned();
+    await host.publish(await host.file(stamped('run-one')));
+    const moved = host
+      .held(place('020-confirmed'))
+      .replace(
+        'status: 020-confirmed\nprev-status: none',
+        'status: 010-draft\nprev-status: 020-confirmed',
+      );
+    plain(host.other, 'pull', '-q', '--ff-only', 'origin', 'trunk');
+    plain(host.other, 'rm', '-q', place('020-confirmed'));
+    host.pushOther({ [place('010-draft')]: moved });
+    const current = await host.current('plan');
+    expect(current.find(({ ref }) => ref.path === filed)).toBeUndefined();
+    const sources = [referToRecord(filed, moved)];
+    const request = host.requestOf(inspection('run-two', { groups: [{ id: 'G1', sources }] }));
+    expect((await host.file(request)).conflicts).toEqual([`${filed} is not in force`]);
+  });
+
   test('a plan that ended as a conflict stays a draft', async () => {
     pinned();
     host.pushOther({
