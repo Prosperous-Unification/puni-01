@@ -1,4 +1,5 @@
 import { itemDays, leavesOf, parentOf, type PlanForm2Draft } from '@puni-monorepo/shared-records';
+import { posix } from 'node:path';
 import { LeafScheduleRefused } from './failures';
 
 /** The part of a plan of form 2 its leaves are scheduled by. */
@@ -51,12 +52,25 @@ const refuse = (reason: string): never => {
   throw new LeafScheduleRefused({ details: { reason } });
 };
 
-/** `path` without a leading `./` or a trailing `/`. */
-const plainPath = (path: string): string => path.replace(/^\.\//u, '').replace(/\/+$/u, '');
+/**
+ * `path` as a normal path in the repository: no `./`, no `//`, no `a/../`, no trailing `/`; `.`
+ * for the whole repository.
+ *
+ * @throws LeafScheduleRefused for an absolute path, or one that leaves the repository.
+ */
+export function normalPath(path: string): string {
+  if (posix.isAbsolute(path)) return refuse(`the path ${path} is absolute, not in the repository`);
+  const normal = posix.normalize(path).replace(/\/+$/u, '');
+  if (normal === '..' || normal.startsWith('../')) {
+    return refuse(`the path ${path} leaves the repository`);
+  }
+  return normal === '' ? '.' : normal;
+}
 
-/** Whether two paths overlap: the same, or one a directory the other is under. */
+/** Whether two paths overlap: the same, one a directory the other is under, or either the whole repository. */
 export function overlaps(left: string, right: string): boolean {
-  const [one, other] = [plainPath(left), plainPath(right)];
+  const [one, other] = [normalPath(left), normalPath(right)];
+  if (one === '.' || other === '.') return true;
   return one === other || one.startsWith(`${other}/`) || other.startsWith(`${one}/`);
 }
 
@@ -114,8 +128,9 @@ function chainsOf(
  * What to do with the leaves of `plan` now. A leaf waits for every leaf its own dependencies and
  * those of each item above it reach. Of those that wait for nothing, it starts first the one with
  * the longest chain of days waiting for it, then the least sure, then the lowest number, while
- * fewer than `limits` run. A leaf whose `touches` overlap one running or starting is passed over
- * for the next that fits.
+ * fewer than `limits` run. A leaf whose `touches` overlap one running or starting, one whose pull
+ * request is pending, or an operation whose end is unknown, is passed over for the next that fits.
+ * Paths are compared as {@link normalPath} makes them.
  */
 export function scheduleLeaves(
   plan: ScheduledPlan,
@@ -144,7 +159,10 @@ export function scheduleLeaves(
         confidenceOf(one) - confidenceOf(other) ||
         one.number.localeCompare(other.number, 'en', { numeric: true }),
     );
-  const taken = leaves.filter(({ number }) => running.has(number)).flatMap((leaf) => leaf.touches);
+  for (const leaf of leaves) leaf.touches.forEach(normalPath);
+  const holding = (number: string) =>
+    running.has(number) || pending.has(number) || unknownEnds.has(number);
+  const taken = leaves.filter(({ number }) => holding(number)).flatMap((leaf) => leaf.touches);
   const start: string[] = [];
   for (const leaf of ready) {
     if (running.size + start.length >= room) break;

@@ -34,9 +34,8 @@ A run with a profile works in a worktree in the host's puni state directory (`PU
 else `~/.local/state/puni`), on the branch `puni/runs/<run>`. Every task works there, including
 judges and hand-outs. Its hooks are the repository's own, so its gate still runs there.
 
-A plan's leaves run at once, each in its own worktree.
-[`scheduleLeaves`](../../libs/puni/shared/plan/src/leaf-schedule.ts#scheduleLeaves) picks which
-start, and [`runLeaves`](../../libs/puni/shared/plan/src/leaf-runner.ts#runLeaves) runs them.
+The `build` workflow runs a plan's leaves at once, each in its own worktree:
+[Building a plan](../concepts/building.md).
 
 ## What is kept
 

@@ -63,7 +63,9 @@ type Settled =
  * started, as before a crash, or left pending for the owner, is looked for first: a delivery found is recorded and not done
  * again; an operation with none blocks, since it may have ended; any other leaf starts again. A
  * failed leaf is tried again while others go on, and one whose outcome is the owner's is not tried
- * again. A crash of `start` stops the run and is thrown.
+ * again. A crash of `start` stops the run: nothing more starts, the leaves still running are
+ * awaited and their outcomes kept, so none is started twice when the build resumes, and then the
+ * crash is thrown.
  */
 export async function runLeaves(
   plan: ScheduledPlan,
@@ -87,6 +89,8 @@ export async function runLeaves(
   const pendingOf = () =>
     [...entries].flatMap(([number, entry]) => (entry.state === 'pending' ? [number] : []));
   const running = new Map<string, Promise<Settled>>();
+  /** The first crash of a start: nothing more starts, and it is thrown once the rest settle. */
+  let crash: { readonly cause: unknown } | undefined;
   const failuresOf = (number: string) => entries.get(number)?.failures ?? 0;
   for (;;) {
     const done = [...entries].flatMap(([number, { state }]) => (state === 'done' ? [number] : []));
@@ -98,7 +102,7 @@ export async function runLeaves(
       pending: new Set(pendingOf()),
     };
     const schedule = scheduleLeaves(plan, progress, limits);
-    for (const number of schedule.start) {
+    for (const number of crash === undefined ? schedule.start : []) {
       const leaf = leaves.get(number);
       if (leaf === undefined) continue;
       await record(number, { state: 'started', failures: failuresOf(number) });
@@ -109,6 +113,7 @@ export async function runLeaves(
       running.set(number, attempt);
     }
     if (running.size === 0) {
+      if (crash !== undefined) throw crash.cause;
       const pending = pendingOf();
       const ended = new Set([...done, ...schedule.owner, ...unknownEnds, ...pending]);
       return {
@@ -124,7 +129,10 @@ export async function runLeaves(
     }
     const settled = await Promise.race(running.values());
     running.delete(settled.number);
-    if ('crash' in settled) throw settled.crash;
+    if ('crash' in settled) {
+      crash ??= { cause: settled.crash };
+      continue;
+    }
     const { number, outcome } = settled;
     await record(
       number,
