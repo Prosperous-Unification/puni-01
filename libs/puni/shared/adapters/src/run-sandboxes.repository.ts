@@ -127,7 +127,8 @@ function tipsOf(directory: string, remote: string): Readonly<Record<string, stri
  * The worktree's own git directory names the checkout it was first opened from in
  * `puni-opened-from`, and keeps naming it when another checkout asks for it or it is made again.
  * Remotes are read with `git ls-remote`, never prompting; a remote that cannot be read is left
- * out, and its pushes are not seen. Pull requests are asked of GitHub through `gh`, when it is on
+ * out, so its pushes are not seen; when it can be read after a round, each of its refs that the
+ * worktree's `HEAD` holds counts as that round's push. Pull requests are asked of GitHub through `gh`, when it is on
  * this host.
  */
 export function createRunSandboxes(): RunSandboxes {
@@ -212,8 +213,7 @@ export function createRunSandboxes(): RunSandboxes {
       const after = await this.remoteTips(directory);
       const pushes: PushedRef[] = [];
       for (const [remote, refs] of Object.entries(after)) {
-        const earlier = before[remote];
-        if (earlier === undefined) continue;
+        const earlier = before[remote] ?? {};
         for (const [ref, to] of Object.entries(refs)) {
           const from = earlier[ref];
           if (from === to) continue;

@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { agentEnvironment } from './agent-processes.repository';
 import {
   createProcessStopper,
   createRoundSlots,
@@ -263,6 +264,90 @@ describe('the run sandboxes of this host', () => {
         const ran = where === 'absolute' ? log : join(work, 'configured.log');
         expect(existsSync(ran) ? readFileSync(ran, 'utf8') : 'not run').toBe('ran\n');
       }
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
+  test('an agent that may not push gets no credential or path to push with, and keeps its hooks', async () => {
+    const { root, work, remote, log } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandbox = await createRunSandboxes().open({
+        runId: 'run-unpushed',
+        root: work,
+        kind: 'worktree',
+      });
+      const host = { PATH: process.env['PATH'] ?? '', HOME: root, SSH_AUTH_SOCK: '/agent.sock' };
+      const agentOf = (push: string) =>
+        agentEnvironment(host, [], { ...sandbox.environment, PUNI_PUSH: push }, {});
+      const forbidden = agentOf('forbidden');
+      const asAgent = (args: readonly string[]) => {
+        const run = Bun.spawnSync(['git', '-C', sandbox.directory, ...args], {
+          env: {
+            ...forbidden,
+            GIT_AUTHOR_NAME: 'a',
+            GIT_AUTHOR_EMAIL: 'a@example.invalid',
+            GIT_COMMITTER_NAME: 'a',
+            GIT_COMMITTER_EMAIL: 'a@example.invalid',
+          },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        });
+        return { code: run.exitCode, out: run.stdout.toString().trim() };
+      };
+
+      expect(asAgent(['commit', '-q', '--allow-empty', '-m', 'mine']).code).toBe(0);
+      expect(readFileSync(log, 'utf8')).toBe('ran\n');
+      expect(asAgent(['push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/a']).code).not.toBe(
+        0,
+      );
+      expect(asAgent(['push', '-q', '--no-verify', remote, 'HEAD:refs/heads/b']).code).not.toBe(0);
+      expect(asAgent(['remote', 'add', 'other', remote]).code).toBe(0);
+      expect(asAgent(['push', '-q', '--no-verify', 'other', 'HEAD:refs/heads/c']).code).not.toBe(0);
+      expect(git(root, ['--git-dir', remote, 'branch', '--list']).out).toBe('* main');
+      expect(asAgent(['config', '--get-all', 'credential.helper']).out).toBe('');
+      expect(forbidden['SSH_AUTH_SOCK']).toBeUndefined();
+      expect(agentOf('allowed')).toMatchObject({
+        SSH_AUTH_SOCK: '/agent.sock',
+        GIT_CONFIG_COUNT: '1',
+      });
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
+  test('sees every ref pushed to a remote added during the round', async () => {
+    const { root, work } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandboxes = createRunSandboxes();
+      const sandbox = await sandboxes.open({ runId: 'run-added', root: work, kind: 'worktree' });
+      const before = await sandboxes.remoteTips(sandbox.directory);
+      const other = join(root, 'other.git');
+      git(root, ['init', '-q', '--bare', other]);
+      git(sandbox.directory, ['commit', '-q', '--allow-empty', '-m', 'mine'], sandbox.environment);
+      git(sandbox.directory, ['remote', 'add', 'other', other]);
+      git(sandbox.directory, [
+        'push',
+        '-q',
+        'other',
+        'HEAD:refs/heads/away',
+        'origin/main:refs/heads/old',
+      ]);
+
+      expect(await sandboxes.pushesSince(sandbox.directory, before)).toEqual([
+        {
+          remote: 'other',
+          ref: 'refs/heads/away',
+          to: git(sandbox.directory, ['rev-parse', 'HEAD']).out,
+        },
+        { remote: 'other', ref: 'refs/heads/old', to: git(work, ['rev-parse', 'main']).out },
+      ]);
     } finally {
       if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
       else process.env['PUNI_STATE_HOME'] = previous;
