@@ -23,17 +23,20 @@ through the profile's agent, then checks and judges the reply as it would a hand
 
 1. **Starting.** `puni workflow run NAME --state FILE --profile NAME` starts a run that performs
    its agent tasks. `--profile-for HINT=NAME` overrides a hint, and `--sandbox workspace` works in
-   the workspace rather than a worktree.
+   the workspace.
 2. **Changing the profile.** `puni workflow next --state FILE --profile NAME` changes the profile
-   from that step on. A task already handed out stays handed out until its reply is submitted.
+   from that step on. A task already handed out waits for its reply.
    `--no-profile` hands every task out again. The run record keeps each change and who made it.
 3. **Following a step.** While a step runs, `FILE.progress.jsonl` gets a line for each thing the
    agent does.
 
 A run with a profile works in a worktree in the host's puni state directory (`PUNI_STATE_HOME`,
 else `~/.local/state/puni`), on the branch `puni/runs/<run>`. Every task works there, including
-judges and hand-outs. Its hooks pass through to the repository's own, so the repository's gate
-still runs there.
+judges and hand-outs. Its hooks are the repository's own, so its gate still runs there.
+
+A plan's leaves run at once, each in its own worktree.
+[`scheduleLeaves`](../../libs/puni/shared/plan/src/leaf-schedule.ts#scheduleLeaves) picks which
+start, and [`runLeaves`](../../libs/puni/shared/plan/src/leaf-runner.ts#runLeaves) runs them.
 
 ## What is kept
 
@@ -55,5 +58,5 @@ Write the agent's
 `*.repository.ts` in `libs/puni/shared/adapters`, as
 [`createClaudeCliAgent`](../../libs/puni/shared/adapters/src/claude-cli-agent.repository.ts#createClaudeCliAgent)
 does. Then add an entry for it to `agentAdapters` in
-[`puniGraph`](../../apps/puni/cli/src/composition.ts#puniGraph). Workflows, the engine and existing
-profiles stay as they are.
+[`puniGraph`](../../apps/puni/cli/src/composition.ts#puniGraph). Workflows, the engine and profiles
+stay as they are.

@@ -1,5 +1,4 @@
-import type { PlanDraft, PlanForm2Draft } from '@puni-monorepo/shared-records';
-import { parentOf } from './tree-checks';
+import { parentOf, type PlanDraft, type PlanForm2Draft } from '@puni-monorepo/shared-records';
 import {
   neutralDirectory,
   neutralLists,

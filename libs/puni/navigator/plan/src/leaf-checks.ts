@@ -1,44 +1,10 @@
+import { areWeights, estimateDrift, itemDays, leavesOf } from '@puni-monorepo/shared-records';
 import { isStepCode } from '@puni-monorepo/shared-workflow';
 import { type Problem, problemsOf, repeatedIn } from './draft-problem';
-import { leavesOf, type Work, type WorkItem } from './tree-checks';
-
-type Estimating = Work['estimating'];
-type Estimate = WorkItem['estimates'][number];
-
-const sumOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
-
-/** Whether the platform takes `weights`: none negative, and a sum it can divide by. */
-function areWeights({ optimistic, realistic, pessimistic }: Estimating['pertWeights']): boolean {
-  const weights = [optimistic, realistic, pessimistic];
-  const sum = sumOf(weights);
-  return weights.every((weight) => weight >= 0) && Number.isFinite(sum) && sum > 0;
-}
+import type { Work } from './tree-checks';
 
 /** The most days the platform takes for any one point of an estimate. */
 const mostDays = 44_739_242;
-
-/** How far from a whole number of days a figure still counts as that number, since a weighted mean leaves bits behind. */
-const drift = 1e-9;
-
-/** The days of `estimate` by the plan's own method, before any rounding; none by weights it cannot use. */
-function daysOf(estimate: Estimate, { method, pertWeights }: Estimating): number {
-  if (method !== 'pert') return estimate[method];
-  if (!areWeights(pertWeights)) return 0;
-  const { optimistic, realistic, pessimistic } = pertWeights;
-  const weighted =
-    optimistic * estimate.optimistic +
-    realistic * estimate.realistic +
-    pessimistic * estimate.pessimistic;
-  return weighted / (optimistic + realistic + pessimistic);
-}
-
-/** The days the platform counts for `estimate`: rounded by the plan's own rule, before the steps are added up. */
-function chargedDays(estimate: Estimate, estimating: Estimating): number {
-  const days = daysOf(estimate, estimating);
-  if (estimating.rounding === 'exact') return days;
-  const whole = Math.round(days);
-  return Math.abs(days - whole) < drift ? whole : Math[estimating.rounding](days);
-}
 
 /** What is wrong with the leaves of a draft, none of which may be estimated at more than `maxDays`, and with its parents. */
 export function judgeLeaves(
@@ -73,10 +39,10 @@ export function judgeLeaves(
   const big = leaves
     .map(({ number, estimates }) => ({
       number,
-      days: sumOf(estimates.map((estimate) => chargedDays(estimate, estimating))),
+      days: itemDays(estimates, estimating),
     }))
     // Weighted sums of exact limits may land a hair above them.
-    .filter(({ days }) => days > maxDays + drift);
+    .filter(({ days }) => days > maxDays + estimateDrift);
   const parents = workItems.filter(
     (entry) => !leaves.includes(entry) && entry.estimates.length > 0,
   );

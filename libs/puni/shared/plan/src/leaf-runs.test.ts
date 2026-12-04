@@ -1,0 +1,303 @@
+import { describe, expect, test } from 'bun:test';
+import { throws } from 'node:assert/strict';
+import {
+  type LeafEntry,
+  type LeafJournal,
+  type LeafOutcome,
+  type LeafProgress,
+  LeafScheduleRefused,
+  type PlannedLeaf,
+  runLeaves,
+  scheduleLeaves,
+  type ScheduledPlan,
+} from './index';
+
+interface Shape {
+  readonly dependsOn?: readonly string[];
+  readonly days?: number;
+  readonly confidence?: number;
+  readonly touches?: readonly string[];
+  readonly delivery?: PlannedLeaf['delivery'];
+}
+
+/** A work item: a leaf estimated at `days`, or a parent with no `days`. */
+function workItem(number: string, shape: Shape = {}): PlannedLeaf {
+  const { dependsOn = [], days, confidence, touches = [`src/${number}`] } = shape;
+  const estimate = { step: 'build', optimistic: days ?? 0, realistic: days ?? 0 };
+  return {
+    number,
+    name: `item ${number}`,
+    type: null,
+    notes: '',
+    evidence: ['shown'],
+    delivery: shape.delivery ?? 'pr',
+    dependsOn: [...dependsOn],
+    priority: null,
+    traces: [],
+    estimates:
+      days === undefined
+        ? []
+        : [{ ...estimate, pessimistic: days, ...(confidence === undefined ? {} : { confidence }) }],
+    touches: [...touches],
+  };
+}
+
+const planOf = (...workItems: PlannedLeaf[]): ScheduledPlan => ({
+  workItems,
+  estimating: {
+    method: 'pert',
+    pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+    rounding: 'exact',
+    depReach: 'whole-item',
+  },
+});
+
+const nothingYet: LeafProgress = {
+  done: new Set(),
+  running: new Set(),
+  failures: new Map(),
+  unknownEnds: new Set(),
+};
+const roomy = { atOnce: 4, login: 4 };
+
+describe('scheduleLeaves', () => {
+  test('a leaf waits for what its parent depends on', () => {
+    const plan = planOf(
+      workItem('010', { days: 1 }),
+      workItem('020', { dependsOn: ['010'] }),
+      workItem('020.1', { days: 1 }),
+    );
+    expect(scheduleLeaves(plan, nothingYet, roomy).start).toEqual(['010']);
+    const done = { ...nothingYet, done: new Set(['010']) };
+    expect(scheduleLeaves(plan, done, roomy).start).toEqual(['020.1']);
+  });
+
+  test('a dependency on a parent waits for all its leaves', () => {
+    const plan = planOf(
+      workItem('010'),
+      workItem('010.1', { days: 1 }),
+      workItem('010.2', { days: 1 }),
+      workItem('020', { days: 1, dependsOn: ['010'] }),
+    );
+    const one = { ...nothingYet, done: new Set(['010.1']) };
+    expect(scheduleLeaves(plan, one, roomy).start).toEqual(['010.2']);
+  });
+
+  test('it starts first the leaf with the longest chain waiting for it', () => {
+    const plan = planOf(
+      workItem('010', { days: 3 }),
+      workItem('020', { days: 1 }),
+      workItem('030', { days: 5, dependsOn: ['020'] }),
+    );
+    expect(scheduleLeaves(plan, nothingYet, roomy).start).toEqual(['020', '010']);
+    expect(scheduleLeaves(plan, nothingYet, { atOnce: 1, login: 4 }).start).toEqual(['020']);
+  });
+
+  test('of equal chains, the least sure first, then the lowest number', () => {
+    const plan = planOf(
+      workItem('010', { days: 2, confidence: 0.9 }),
+      workItem('020', { days: 2, confidence: 0.5 }),
+      workItem('030', { days: 2, confidence: 0.9 }),
+    );
+    expect(scheduleLeaves(plan, nothingYet, roomy).start).toEqual(['020', '010', '030']);
+  });
+
+  test('a leaf that fits starts past one whose touches overlap a running leaf', () => {
+    const plan = planOf(
+      workItem('010', { days: 1, touches: ['libs/a'] }),
+      workItem('020', { days: 9, touches: ['libs/a/b.ts'] }),
+      workItem('030', { days: 1, touches: ['libs/c.ts'] }),
+    );
+    const running = { ...nothingYet, running: new Set(['010']) };
+    expect(scheduleLeaves(plan, running, roomy).start).toEqual(['030']);
+  });
+
+  test('two leaves whose touches overlap do not start together', () => {
+    const plan = planOf(
+      workItem('010', { days: 2, touches: ['libs/a/'] }),
+      workItem('020', { days: 1, touches: ['./libs/a/b.ts'] }),
+      workItem('030', { days: 1, touches: ['libs/ab.ts'] }),
+    );
+    expect(scheduleLeaves(plan, nothingYet, roomy).start).toEqual(['010', '030']);
+  });
+
+  test('no more run than the build or the login allows', () => {
+    const plan = planOf(
+      ...['010', '020', '030', '040', '050'].map((n) => workItem(n, { days: 1 })),
+    );
+    expect(scheduleLeaves(plan, nothingYet, { atOnce: 4, login: 9 }).start).toHaveLength(4);
+    expect(scheduleLeaves(plan, nothingYet, { atOnce: 4, login: 2 }).start).toHaveLength(2);
+    const running = { ...nothingYet, running: new Set(['010']) };
+    expect(scheduleLeaves(plan, running, { atOnce: 2, login: 9 }).start).toEqual(['020']);
+  });
+
+  test('a leaf that failed every try waits for the owner; one with tries left starts', () => {
+    const plan = planOf(workItem('010', { days: 1 }), workItem('020', { days: 1 }));
+    const failed = {
+      ...nothingYet,
+      failures: new Map([
+        ['010', 3],
+        ['020', 2],
+      ]),
+    };
+    const schedule = scheduleLeaves(plan, failed, roomy);
+    expect(schedule.owner).toEqual(['010']);
+    expect(schedule.start).toEqual(['020']);
+  });
+
+  test('an operation whose end is unknown is blocked', () => {
+    const plan = planOf(workItem('010', { days: 1, delivery: 'operation' }));
+    const unknown = { ...nothingYet, unknownEnds: new Set(['010']) };
+    const schedule = scheduleLeaves(plan, unknown, roomy);
+    expect(schedule.blocked).toEqual([{ number: '010', reason: 'operation-end-unknown' }]);
+    expect(schedule.start).toEqual([]);
+  });
+
+  test('it refuses a dependency on no item, a cycle and a limit below one', () => {
+    const refused = (plan: ScheduledPlan, limits = roomy) => {
+      throws(() => scheduleLeaves(plan, nothingYet, limits), LeafScheduleRefused);
+    };
+    refused(planOf(workItem('010', { days: 1, dependsOn: ['099'] })));
+    refused(
+      planOf(
+        workItem('010', { days: 1, dependsOn: ['020'] }),
+        workItem('020', { days: 1, dependsOn: ['010'] }),
+      ),
+    );
+    refused(planOf(workItem('010', { days: 1 })), { atOnce: 4, login: 0 });
+  });
+});
+
+/** A journal in memory. */
+function memoryJournal(entries = new Map<string, LeafEntry>()): LeafJournal & {
+  readonly entries: Map<string, LeafEntry>;
+} {
+  return {
+    entries,
+    read: () => Promise.resolve(new Map(entries)),
+    write: (number, entry) => {
+      entries.set(number, entry);
+      return Promise.resolve();
+    },
+  };
+}
+
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
+
+describe('runLeaves', () => {
+  test('fake agents deliver every leaf, in order, never two that overlap at once', async () => {
+    const plan = planOf(
+      workItem('010', { days: 1, touches: ['libs/a'] }),
+      workItem('020', { days: 4, touches: ['libs/a/x.ts'] }),
+      workItem('030', { days: 1, touches: ['libs/b'] }),
+      workItem('040', { days: 1, dependsOn: ['030'], touches: ['libs/c'] }),
+      workItem('050', { days: 1, touches: ['libs/d'] }),
+    );
+    const active = new Set<string>();
+    const together: string[][] = [];
+    const journal = memoryJournal();
+    const start = async ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+      active.add(number);
+      together.push([...active]);
+      await pause();
+      active.delete(number);
+      return { delivered: `pr of ${number}` };
+    };
+    const report = await runLeaves(
+      plan,
+      { atOnce: 2, login: 4 },
+      { start, findDelivery: () => Promise.resolve(undefined), journal },
+    );
+    expect([...report.done].sort()).toEqual(['010', '020', '030', '040', '050']);
+    expect(Math.max(...together.map((one) => one.length))).toBe(2);
+    expect(together.some((one) => one.includes('010') && one.includes('020'))).toBe(false);
+    expect(together.flat().indexOf('040')).toBeGreaterThan(together.flat().indexOf('030'));
+    expect(journal.entries.get('040')).toEqual({
+      state: 'done',
+      failures: 0,
+      delivery: 'pr of 040',
+    });
+  });
+
+  /** A crash on the first run of 010, before or after its pull request exists, then a run again. */
+  async function crashThenRun(deliverFirst: boolean) {
+    const plan = planOf(workItem('010', { days: 1 }));
+    const journal = memoryJournal();
+    const pullRequests = new Map<string, string>();
+    const starts: string[] = [];
+    const findDelivery = ({ number }: PlannedLeaf) => Promise.resolve(pullRequests.get(number));
+    const crashing = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+      starts.push(number);
+      if (deliverFirst) pullRequests.set(number, `pr of ${number}`);
+      return Promise.reject(new Error('the host went down'));
+    };
+    const limits = { atOnce: 4, login: 4 };
+    const crash = await runLeaves(plan, limits, { start: crashing, findDelivery, journal }).catch(
+      (cause: unknown) => cause,
+    );
+    expect(crash instanceof Error && crash.message).toBe('the host went down');
+    expect(journal.entries.get('010')).toEqual({ state: 'started', failures: 0 });
+    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+      starts.push(number);
+      return Promise.resolve({ delivered: `pr again of ${number}` });
+    };
+    const report = await runLeaves(plan, limits, { start, findDelivery, journal });
+    return { report, starts, entry: journal.entries.get('010') };
+  }
+
+  test('a leaf whose delivery was not made before a crash starts again', async () => {
+    const { report, starts, entry } = await crashThenRun(false);
+    expect(report.done).toEqual(['010']);
+    expect(starts).toEqual(['010', '010']);
+    expect(entry).toEqual({ state: 'done', failures: 0, delivery: 'pr again of 010' });
+  });
+
+  test('a delivery made before a crash is found again and not done again', async () => {
+    const { report, starts, entry } = await crashThenRun(true);
+    expect(report.done).toEqual(['010']);
+    expect(starts).toEqual(['010']);
+    expect(entry).toEqual({ state: 'done', failures: 0, delivery: 'pr of 010' });
+  });
+
+  test('an operation started before a crash, with nothing to show it ended, blocks', async () => {
+    const plan = planOf(
+      workItem('010', { days: 1, delivery: 'operation' }),
+      workItem('020', { days: 1, dependsOn: ['010'] }),
+      workItem('030', { days: 1 }),
+    );
+    const journal = memoryJournal(new Map([['010', { state: 'started', failures: 0 } as const]]));
+    const starts: string[] = [];
+    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+      starts.push(number);
+      return Promise.resolve({ delivered: number });
+    };
+    const findDelivery = () => Promise.resolve(undefined);
+    const report = await runLeaves(plan, roomy, { start, findDelivery, journal });
+    expect(report.blocked).toEqual([{ number: '010', reason: 'operation-end-unknown' }]);
+    expect(report.waiting).toEqual(['020']);
+    expect(starts).toEqual(['030']);
+  });
+
+  test('a failing leaf is tried twice more by a fresh agent, then waits; others go on', async () => {
+    const plan = planOf(
+      workItem('010', { days: 5 }),
+      workItem('020', { days: 1, dependsOn: ['010'] }),
+      workItem('030', { days: 1 }),
+    );
+    const journal = memoryJournal();
+    const attempts: string[] = [];
+    const start = ({ number }: PlannedLeaf, attempt: number): Promise<LeafOutcome> => {
+      attempts.push(`${number}#${String(attempt)}`);
+      return Promise.resolve(number === '010' ? { failed: 'tests fail' } : { delivered: number });
+    };
+    const findDelivery = () => Promise.resolve(undefined);
+    const report = await runLeaves(plan, roomy, { start, findDelivery, journal });
+    expect(attempts.filter((one) => one.startsWith('010'))).toEqual(['010#1', '010#2', '010#3']);
+    expect(report).toEqual({ done: ['030'], owner: ['010'], blocked: [], waiting: ['020'] });
+    expect(journal.entries.get('010')).toEqual({
+      state: 'failed',
+      failures: 3,
+      reason: 'tests fail',
+    });
+  });
+});
