@@ -65,7 +65,7 @@ export const requireBuildReports: Rule = {
           },
         ];
       }
-      const problems = named.map((report) => judgeBuildReport(plan, report));
+      const problems = named.map((report) => judgeBuildReport(plan, file.path, report));
       if (problems.includes(undefined)) return [];
       return [
         {

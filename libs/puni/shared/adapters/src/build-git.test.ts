@@ -1,0 +1,98 @@
+import { throws } from 'node:assert/strict';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createBuildGit } from './build-git.repository';
+
+const identity = {
+  GIT_AUTHOR_NAME: 'fixture',
+  GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+  GIT_COMMITTER_NAME: 'fixture',
+  GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+};
+
+/** Runs git in `directory`, answering its output. */
+function git(directory: string, args: readonly string[]): string {
+  const run = Bun.spawnSync(['git', '-C', directory, ...args], {
+    env: { ...process.env, ...identity },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  return run.stdout.toString().trim();
+}
+
+let scratch: string;
+beforeEach(() => {
+  scratch = mkdtempSync(join(tmpdir(), 'puni-build-git-'));
+  for (const [name, value] of Object.entries(identity)) process.env[name] = value;
+});
+afterEach(() => {
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+/** A checkout of a bare test remote, on `main` with one commit pushed and tracked. */
+function checkout(): string {
+  const remote = join(scratch, 'remote.git');
+  const work = join(scratch, 'work');
+  git(scratch, ['init', '-q', '--bare', '-b', 'main', remote]);
+  git(scratch, ['clone', '-q', remote, work]);
+  writeFileSync(join(work, 'a.md'), 'a\n');
+  git(work, ['add', 'a.md']);
+  git(work, ['commit', '-q', '-m', 'base']);
+  git(work, ['push', '-q', '-u', 'origin', 'HEAD:main']);
+  return work;
+}
+
+describe('createBuildGit', () => {
+  test('a push sends the last commit alone, and refuses when other commits wait beneath it', () => {
+    const work = checkout();
+    const buildGit = createBuildGit();
+    writeFileSync(join(work, 'b.md'), 'b\n');
+    buildGit.commit(work, ['b.md'], 'status move');
+    buildGit.push(work);
+    expect(git(join(scratch, 'remote.git'), ['rev-parse', 'main'])).toBe(
+      git(work, ['rev-parse', 'HEAD']),
+    );
+    writeFileSync(join(work, 'unrelated.md'), 'not reviewed\n');
+    git(work, ['add', 'unrelated.md']);
+    git(work, ['commit', '-q', '-m', 'unrelated local work']);
+    writeFileSync(join(work, 'c.md'), 'c\n');
+    buildGit.commit(work, ['c.md'], 'another status move');
+    throws(
+      () => {
+        buildGit.push(work);
+      },
+      { message: /other commits wait unpushed beneath it/u },
+    );
+    expect(git(join(scratch, 'remote.git'), ['log', '--format=%s', 'main'])).not.toContain(
+      'unrelated local work',
+    );
+  });
+
+  test('the gate runs without the host variables, with PUNI_PUSH forbidden', async () => {
+    const work = checkout();
+    process.env['PUNI_HOST_SECRET'] = 'leaked';
+    try {
+      const run = await createBuildGit().runAt(work, 'HEAD', [
+        'sh',
+        '-c',
+        'test -z "$PUNI_HOST_SECRET" && test "$PUNI_PUSH" = forbidden',
+      ]);
+      expect(run.passed).toBe(true);
+    } finally {
+      delete process.env['PUNI_HOST_SECRET'];
+    }
+  });
+
+  test('a file is written whole beside the old one and renamed onto it, never into it', () => {
+    const path = join(scratch, 'journal', 'leaves.json');
+    const buildGit = createBuildGit();
+    buildGit.writeText(path, 'old');
+    const kept = join(scratch, 'kept.json');
+    linkSync(path, kept);
+    buildGit.writeText(path, 'new');
+    expect(readFileSync(path, 'utf8')).toBe('new');
+    expect(readFileSync(kept, 'utf8')).toBe('old');
+  });
+});

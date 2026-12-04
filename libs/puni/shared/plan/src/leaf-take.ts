@@ -1,4 +1,4 @@
-import type { PlannedLeaf } from './leaf-schedule';
+import { homePath, isWithin, normalPath, type PlannedLeaf } from './leaf-schedule';
 
 /**
  * A decision the leaf's agent made that the plan did not: what was asked, what it chose, whether
@@ -71,18 +71,6 @@ export type LeafVerdict =
 /** The least score a leaf that passed every check is taken with. */
 export const leastTakenScore = 0.8;
 
-/** `path` without a leading `./` or a trailing `/`. */
-const plainPath = (path: string): string => path.replace(/^\.\//u, '').replace(/\/+$/u, '');
-
-/** Whether `path` is `touch` or lies under it. */
-function isWithin(path: string, touch: string): boolean {
-  const [inner, outer] = [plainPath(path), plainPath(touch)];
-  return inner === outer || inner.startsWith(`${outer}/`);
-}
-
-/** The path of a documentation home given as `path` or `path#symbol`. */
-const homePath = (home: string): string => home.split('#')[0] ?? home;
-
 /**
  * Takes a leaf's candidate, or says why not. A decision its agent made against the design sends it
  * to the owner, since a new plan is needed. It is refused when the round pushed; when it changes
@@ -123,7 +111,7 @@ export async function takeLeaf(
     }
   }
   const docs = 'none' in leaf.docs ? [] : [...leaf.docs];
-  const unchanged = docs.filter((home) => !candidate.paths.includes(plainPath(homePath(home))));
+  const unchanged = docs.filter((home) => !candidate.paths.includes(normalPath(homePath(home))));
   if (unchanged.length > 0) {
     return { refused: `the change leaves its documentation as it was: ${unchanged.join(', ')}` };
   }
