@@ -3,7 +3,7 @@ import { throws } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { type } from 'arktype';
 import { RecordFrontMatterUnreadable } from './failures';
-import { readRecordData, type RecordDataSchemas } from './record-data';
+import { readRecordData, recordDataSchemas, type RecordDataSchemas } from './record-data';
 import { referToRecord } from './record-ref';
 import { addSupersededBy } from './record-text';
 
@@ -132,4 +132,28 @@ describe('referToRecord', () => {
   test('a record whose front matter does not parse is refused', () => {
     throws(() => referToRecord(path, body), RecordFrontMatterUnreadable);
   });
+});
+
+/**
+ * The digest of the schema of every data version ever filed. Records filed under a version must
+ * stay readable, so a version's schema never changes: a new shape takes a new version number. Only
+ * when arktype itself changes how it writes a schema, and filed records still read, is a digest
+ * pinned again.
+ */
+const frozenSchemas = {
+  'assessment/1': '3ae438aad741520fb2cff02bf72b9ab468160f7663cf0a5ce3f2c0d9eee848aa',
+  'inspection/1': '80e62d1b5ee9868cb7afd3d5a8b96d258e12dfc3d9b0f46bf945cc3784534d0e',
+  'intent/1': '59deb6d0847e2602ab11bdb402a50a85f6d44fda03c122071bd24a2177ca67e4',
+  'plan/1': '390e67f57d1e83016bf6f27a8c3df0635254c2ab6e60f731e9044ef701fe1625',
+  'plan/2': '41392dc0239c2242e431e5afb9dc93f74a50868c2c56a32969bb07bae92d1883',
+};
+
+test('the schema of a data version never changes under its number', () => {
+  const digests = Object.entries(recordDataSchemas).flatMap(([kind, data]) =>
+    Object.entries(data?.versions ?? {}).map(([version, schema]) => [
+      `${kind}/${version}`,
+      createHash('sha256').update(JSON.stringify(schema.json)).digest('hex'),
+    ]),
+  );
+  expect(Object.fromEntries(digests)).toEqual(frozenSchemas);
 });
