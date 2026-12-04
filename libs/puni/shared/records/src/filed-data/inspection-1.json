@@ -1,0 +1,389 @@
+{
+  "schema": "puni.inspection/1",
+  "revision": 1,
+  "run": {
+    "id": "run-1",
+    "startedAt": "2031-04-05T06:07:08.000Z",
+    "endedAt": "2031-04-05T06:07:08.000Z"
+  },
+  "goal": "Do it.",
+  "commit": "abc1234",
+  "tree": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "settings": {
+    "anything": [1]
+  },
+  "supersedes": [],
+  "reconciles": [
+    {
+      "path": "nav/plans/2031-04-01-a.md",
+      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "carriedFrom": {
+    "path": "nav/inspections/2031-04-01-a.md",
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "facts": [
+    {
+      "id": "F1",
+      "statement": "It is so.",
+      "sources": [
+        {
+          "kind": "file",
+          "at": "README.md"
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q1",
+      "text": "Shall we?",
+      "facts": ["F1"],
+      "assumes": [],
+      "options": [
+        {
+          "id": "Q1.a",
+          "text": "Yes",
+          "consequences": "It is done.",
+          "reversible": true,
+          "groups": [
+            {
+              "id": "G1",
+              "sources": [
+                {
+                  "path": "nav/plans/2031-04-01-a.md",
+                  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ],
+              "keep": true
+            }
+          ]
+        }
+      ],
+      "impact": 10,
+      "version": 2,
+      "forecast": {
+        "options": [
+          {
+            "option": "Q1.a",
+            "chance": 0.7
+          }
+        ],
+        "other": 0.3
+      },
+      "recommended": "Q1.a",
+      "rationale": "It costs a week.",
+      "status": "answered",
+      "answer": "answer-1",
+      "origin": "round",
+      "history": [
+        {
+          "version": 1,
+          "forecast": {
+            "options": [
+              {
+                "option": "Q1.a",
+                "chance": 0.7
+              }
+            ],
+            "other": 0.3
+          },
+          "stamp": "S1"
+        }
+      ]
+    },
+    {
+      "id": "Q2",
+      "text": "And this?",
+      "facts": [],
+      "assumes": ["Q1.a"],
+      "options": [],
+      "version": 1,
+      "status": "open",
+      "origin": "reassessment",
+      "history": []
+    }
+  ],
+  "tickets": [
+    {
+      "number": 1,
+      "at": "2031-04-05T06:07:08.000Z",
+      "seed": 7,
+      "shown": [
+        {
+          "question": "Q1",
+          "version": 2,
+          "rank": 1,
+          "suggested": true,
+          "audited": false
+        }
+      ]
+    }
+  ],
+  "answers": [
+    {
+      "id": "answer-1",
+      "ticket": 1,
+      "question": "Q1",
+      "version": 2,
+      "choice": "Q1.a",
+      "other": null,
+      "forecast": {
+        "options": [
+          {
+            "option": "Q1.a",
+            "chance": 0.7
+          }
+        ],
+        "other": 0.3
+      },
+      "applied": true,
+      "by": {
+        "kind": "person",
+        "id": "owner"
+      },
+      "at": "2031-04-05T06:07:08.000Z",
+      "stamp": "S1"
+    }
+  ],
+  "notices": [
+    {
+      "kind": "plan-changes",
+      "text": "The plan changes.",
+      "answer": "answer-1",
+      "shown": 1,
+      "closedBy": 1
+    }
+  ],
+  "reassessments": [
+    {
+      "covers": ["answer-1"],
+      "revisions": [
+        {
+          "question": "Q2",
+          "kind": "add-option",
+          "text": "More",
+          "option": {
+            "id": "Q1.a",
+            "text": "Yes",
+            "consequences": "It is done.",
+            "reversible": true,
+            "groups": [
+              {
+                "id": "G1",
+                "sources": [
+                  {
+                    "path": "nav/plans/2031-04-01-a.md",
+                    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                ],
+                "keep": true
+              }
+            ]
+          }
+        }
+      ],
+      "dropped": [],
+      "changes": [
+        {
+          "answer": "answer-1",
+          "changesPlan": false,
+          "why": "As forecast."
+        }
+      ],
+      "stamp": "S1"
+    }
+  ],
+  "rounds": [
+    {
+      "number": 1,
+      "snapshot": [
+        {
+          "question": "Q1",
+          "version": 2,
+          "impact": 10,
+          "forecast": {
+            "options": [
+              {
+                "option": "Q1.a",
+                "chance": 0.7
+              }
+            ],
+            "other": 0.3
+          },
+          "status": "open"
+        }
+      ],
+      "measures": {
+        "method": "loss/1",
+        "confidence": 0.7,
+        "blockers": 0,
+        "churn": 0,
+        "discovery": 1
+      },
+      "direction": {
+        "rationale": "It fits.",
+        "risks": []
+      },
+      "revisions": [
+        {
+          "question": "Q2",
+          "kind": "clarify",
+          "text": "And this one?"
+        }
+      ],
+      "stamps": ["S1"]
+    }
+  ],
+  "stamps": [
+    {
+      "id": "S1",
+      "node": "ask",
+      "startedAt": "2031-04-05T06:07:08.000Z",
+      "endedAt": "2031-04-05T06:07:08.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "an-agent"
+      },
+      "host": "a-host",
+      "puni": "1.0.0",
+      "head": "abc1234",
+      "tree": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "made": {
+        "kind": "performed",
+        "tries": [
+          {
+            "strategy": "cli",
+            "agent": "an-agent",
+            "model": "a-model",
+            "effort": "high",
+            "tokens": {
+              "input": 10,
+              "output": "missing"
+            }
+          }
+        ]
+      },
+      "refusals": [
+        {
+          "code": "schema",
+          "made": {
+            "kind": "performed",
+            "tries": [
+              {
+                "strategy": "cli",
+                "agent": "an-agent",
+                "model": "a-model",
+                "effort": "high",
+                "tokens": {
+                  "input": 10,
+                  "output": "missing"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "code": "judge",
+          "judged": "duplicates",
+          "made": {
+            "kind": "handedOut"
+          }
+        }
+      ]
+    },
+    {
+      "id": "S2",
+      "node": "ask",
+      "startedAt": "2031-04-05T06:07:08.000Z",
+      "endedAt": "2031-04-05T06:07:08.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "an-agent"
+      },
+      "host": "a-host",
+      "puni": "1.0.0",
+      "head": "abc1234",
+      "tree": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "made": {
+        "kind": "handedOut"
+      },
+      "refusals": [
+        {
+          "code": "schema",
+          "made": {
+            "kind": "performed",
+            "tries": [
+              {
+                "strategy": "cli",
+                "agent": "an-agent",
+                "model": "a-model",
+                "effort": "high",
+                "tokens": {
+                  "input": 10,
+                  "output": "missing"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "code": "judge",
+          "judged": "duplicates",
+          "made": {
+            "kind": "handedOut"
+          }
+        }
+      ]
+    }
+  ],
+  "leftRounds": [
+    {
+      "reason": "threshold",
+      "afterRound": 1
+    }
+  ],
+  "assumptions": [
+    {
+      "question": "Q2",
+      "option": "Q2.a",
+      "ifWrong": "Little.",
+      "reopenedBy": "A fact."
+    }
+  ],
+  "groups": [
+    {
+      "id": "G1",
+      "sources": [
+        {
+          "path": "nav/plans/2031-04-01-a.md",
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "keep": true
+    }
+  ],
+  "calibration": {
+    "brier": {
+      "score": 0.18,
+      "of": 1
+    },
+    "audited": {
+      "hits": 0,
+      "of": 0
+    },
+    "unaudited": {
+      "hits": 1,
+      "of": 1
+    }
+  },
+  "direction": "Do it.",
+  "decision": {
+    "by": "owner",
+    "verdict": "proceed",
+    "reason": "It fits.",
+    "ticket": 1
+  },
+  "outcome": "concluded"
+}

@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  acceptProblem,
   type Point,
   takeChecks,
+  takeDecisions,
   takeClaims,
   takeFound,
   takeRecommendations,
@@ -88,5 +90,50 @@ test('a reply counts for the run it answers alone', () => {
   expect(takeFound(reply, [0], [])).toEqual({
     code: 'run',
     reason: 'the reply answers run 1; this is run 2',
+  });
+});
+
+test('the owner can hold a draft as it is for a point whose change a verifier denies, and accept it', () => {
+  const criteria = [{ id: 'one', goal: 'One.' }];
+  const settled = takeRecommendations([point()]);
+  const claimed = takeClaims(
+    { applied: [{ point: 'f-1', at: 'here' }] },
+    { points: settled, passes: 0 },
+    'd',
+  );
+  if (!('update' in claimed)) throw new Error('the claim was refused');
+  const applied = claimed.update.points ?? [];
+  const { digest } = verifyInput({}, criteria, applied, 'd');
+  const checks = [{ point: 'f-1', holds: false, evidence: 'not there' }];
+  const denied = takeChecks({ digest, checks, noticed: [] }, applied, 'd', criteria);
+  if (!('update' in denied)) throw new Error('the checks were refused');
+  const checked = denied.update.points ?? [];
+  const reply = { decisions: [], notes: '' };
+  expect(acceptProblem(checked, 'd', reply)).toMatchObject({ code: 'open-points' });
+
+  const held = takeDecisions(checked, [{ point: 'f-1', outcome: 'held', reason: 'It is there.' }]);
+
+  expect(held).toMatchObject({
+    update: {
+      points: [
+        {
+          resolution: { outcome: 'chosen', option: 'a' },
+          verification: {
+            holds: true,
+            evidence: 'its owner holds the draft as it is: It is there.',
+            draft: 'd',
+          },
+        },
+      ],
+    },
+  });
+  if (!('update' in held)) throw new Error('the decision was refused');
+  expect(acceptProblem(held.update.points ?? [], 'd', reply)).toBeUndefined();
+  expect(acceptProblem(held.update.points ?? [], 'e', reply)).toMatchObject({
+    code: 'open-points',
+  });
+  expect(takeDecisions(settled, [{ point: 'f-1', outcome: 'held', reason: 'So.' }])).toMatchObject({
+    code: 'decisions',
+    reason: 'f-1 can be held as the draft is only where a verifier found its change missing',
   });
 });

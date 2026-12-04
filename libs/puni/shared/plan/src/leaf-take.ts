@@ -35,13 +35,23 @@ export interface LeafScore {
   readonly reason: string;
 }
 
+/**
+ * How one run of a named test ended: it `passed`; it ran and `failed` on an assertion; or it is
+ * `broken`, because it never ran (it did not load, a module was missing, or no test had its name),
+ * and `why`. Only a failed run shows that the behaviour was missing.
+ */
+export type TestRun =
+  | { readonly kind: 'passed' }
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'broken'; readonly why: string };
+
 /** What judges a leaf's candidate. */
 export interface LeafChecks {
   /**
-   * Whether the test `name` passes on `candidate`: `with` the change, or `without` it, where only
-   * the change's test files are put on its base.
+   * How the test `name` ran on `candidate`: `with` the change, or `without` it, where only the
+   * change's test files are put on its base.
    */
-  passes(candidate: LeafCandidate, name: string, side: 'with' | 'without'): Promise<boolean>;
+  runTest(candidate: LeafCandidate, name: string, side: 'with' | 'without'): Promise<TestRun>;
   /** Why the gate of what `candidate` affects fails; nothing when it passes. */
   gate(candidate: LeafCandidate): Promise<string | undefined>;
   /** Another agent reads `candidate` against the leaf's tests, docs and traces and scores it; `fresh` for the one fresh review. */
@@ -103,10 +113,16 @@ export async function takeLeaf(
   }
   const tests = 'none' in leaf.tests ? [] : leaf.tests.map(({ name }) => name);
   for (const name of tests) {
-    if (await checks.passes(candidate, name, 'without')) {
+    const without = await checks.runTest(candidate, name, 'without');
+    if (without.kind === 'passed') {
       return { refused: `the test ${name} passes without the change` };
     }
-    if (!(await checks.passes(candidate, name, 'with'))) {
+    if (without.kind === 'broken') {
+      return {
+        refused: `the test ${name} did not run without the change, so it proves nothing: ${without.why}`,
+      };
+    }
+    if ((await checks.runTest(candidate, name, 'with')).kind !== 'passed') {
       return { refused: `the test ${name} fails with the change` };
     }
   }

@@ -132,6 +132,11 @@ export type Impediment =
 
 /** What a round ran on and spent: the model, the login, and the usage its agent reported. */
 export interface RoundReceipt {
+  /**
+   * The model that answered, as the agent reports it, its full id where it gives one; the
+   * profile's model where the agent names none. Two rounds of one model can still differ here
+   * where an agent reports none and two profiles name it by an alias and by its id.
+   */
   readonly model: string;
   readonly login: ObservedLogin;
   readonly usage?:

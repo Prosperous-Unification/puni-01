@@ -410,6 +410,27 @@ describe('the Codex CLI agent', () => {
     expect(failed).toMatchObject({ kind: 'blocked', by: { kind: 'login' } });
   });
 
+  test('names the account of a ChatGPT login by the hash of the address its auth file holds', async () => {
+    const codex = fakeCodex();
+    const home = mkdtempSync(join(tmpdir(), 'puni-codex-home-'));
+    const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const token = `${part({ alg: 'none' })}.${part({ email: 'Ann@Example.com' })}.signature`;
+    writeFileSync(join(home, 'auth.json'), JSON.stringify({ tokens: { id_token: token } }));
+    codex.login('Logged in using ChatGPT', 0);
+
+    const observed = await createCodexCliAgent().observeLogin(profileOf(codex.command), {
+      PATH: process.env['PATH'] ?? '',
+      CODEX_HOME: home,
+    });
+
+    const hash = new Bun.CryptoHasher('sha256').update('ann@example.com').digest('hex');
+    expect(observed).toEqual({
+      kind: 'observed',
+      login: { billing: 'subscription', method: 'chatgpt', account: `sha256:${hash.slice(0, 16)}` },
+    });
+    rmSync(home, { recursive: true, force: true });
+  });
+
   test('reads its login from codex login status, and refuses tools it cannot keep apart', async () => {
     const codex = fakeCodex();
     const agent = createCodexCliAgent();

@@ -6,12 +6,12 @@ import type {
   DescribedStep,
   DescribedTask,
   WorkflowDescription,
-  WorkflowInput,
 } from './contract';
 import type { GraphTaskMetadata } from './graph-tasks';
 import { isStepCode } from './definition';
 import { sortJoins, sortRoutes } from './graph-routes';
 import { sha256 } from './sha256';
+import { isObject, readWorkflowHeading, type WorkflowHeading } from './workflow-heading';
 
 /** `value` as JSON with every object's keys sorted, so equal values have equal text. */
 export function canonicalJson(value: unknown): string {
@@ -89,18 +89,11 @@ export interface CompiledWorkflowGraph {
  * puni tasks over the SDK the tasks call and answers it uncompiled; the engine compiles it with
  * the store its runs are kept in. `build` must not call the SDK.
  */
-export interface GraphWorkflow<Sdk, Graph extends WorkflowGraph = WorkflowGraph> {
-  readonly name: string;
-  readonly description: string;
-  readonly inputs: Readonly<Record<string, WorkflowInput>>;
-  /** Raised when what puni cannot read changes, such as a route's or a judge's code, so a run started before is refused rather than misled. */
-  readonly revision?: number | undefined;
+export interface GraphWorkflow<
+  Sdk,
+  Graph extends WorkflowGraph = WorkflowGraph,
+> extends WorkflowHeading {
   build(sdk: Sdk): Graph;
-}
-
-/** Whether `value` is an object that is not an array. */
-function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Whether `value` is what `subgraphTask` keeps of a subgraph: what is inside it, or a problem. */
@@ -407,44 +400,20 @@ const refusingSdk: unknown = new Proxy(
 
 /**
  * The workflow on LangGraph `value` declares, as a module of a repository's `puni-workflows`
- * exports it by default, or what is wrong with it: its shape (a name of lower-case words joined
- * by hyphens, a description, inputs each with a description, `build`, and a whole-number
- * `revision` if any), then its graph, built
- * over an SDK that refuses every use and read by {@link readGraph}.
+ * exports it by default, or what is wrong with it: its heading, as {@link readWorkflowHeading}
+ * judges it, then its graph, built over an SDK that refuses every use and read by
+ * {@link readGraph}.
  */
 export function readGraphWorkflow(
   value: unknown,
 ): { readonly workflow: GraphWorkflow<unknown> } | { readonly problem: string } {
-  if (!isObject(value)) return { problem: 'exports no workflow by default' };
-  const { name, description, inputs, build, revision } = value;
-  if (typeof name !== 'string' || !/^[a-z][a-z0-9-]*$/u.test(name)) {
-    return { problem: 'has no name of lower-case words joined by hyphens' };
-  }
-  if (typeof description !== 'string') return { problem: `workflow ${name} has no description` };
-  const described = (input: unknown) => isObject(input) && typeof input['description'] === 'string';
-  if (!isObject(inputs) || !Object.values(inputs).every(described)) {
-    return { problem: `workflow ${name} has inputs without a description each` };
-  }
+  const heading = readWorkflowHeading(value);
+  if ('problem' in heading) return heading;
+  const { name } = heading.heading;
+  const build: unknown = isObject(value) ? value['build'] : undefined;
   if (typeof build !== 'function') return { problem: `workflow ${name} has no build function` };
-  if (revision !== undefined && !(typeof revision === 'number' && Number.isInteger(revision))) {
-    return { problem: `workflow ${name} has a revision that is not a whole number` };
-  }
   const workflow: GraphWorkflow<unknown> = {
-    name,
-    description,
-    ...(revision === undefined ? {} : { revision }),
-    inputs: Object.fromEntries(
-      Object.entries(inputs).flatMap(([input, declared]) =>
-        isObject(declared) && typeof declared['description'] === 'string'
-          ? [
-              [
-                input,
-                { description: declared['description'], optional: declared['optional'] === true },
-              ],
-            ]
-          : [],
-      ),
-    ),
+    ...heading.heading,
     build: (sdk) => {
       const graph: unknown = Reflect.apply(build, value, [sdk]);
       if (!isWorkflowGraph(graph)) throw new Error(`workflow ${name} built no StateGraph`);

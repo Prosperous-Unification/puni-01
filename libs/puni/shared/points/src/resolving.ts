@@ -137,7 +137,9 @@ function changesOnceHeld(point: Point): readonly string[] | undefined {
 /**
  * `points` with the owner's decisions, which replace any resolution. Where a change for the point is
  * in the draft, a decision that changes nothing asks for it to be taken out, and one that changes
- * something else replaces it.
+ * something else replaces it. A point `held` keeps its resolution, and its verification of the
+ * draft the verifier denied becomes the owner's: it holds, for that draft alone, with the owner's
+ * reason as its evidence.
  */
 export function decidePoints(
   points: readonly Point[],
@@ -148,6 +150,23 @@ export function decidePoints(
     const point = points.find((candidate) => candidate.id === id);
     if (point === undefined) return { problem: `there is no point ${id}` };
     if (decided.has(id)) return { problem: `${id} is decided more than once` };
+    if (outcome === 'held') {
+      const { resolution, verification } = point;
+      if (resolution?.effect !== 'change' || verification?.holds !== false) {
+        return {
+          problem: `${id} can be held as the draft is only where a verifier found its change missing`,
+        };
+      }
+      decided.set(id, {
+        ...point,
+        verification: {
+          holds: true,
+          evidence: `its owner holds the draft as it is: ${reason}`,
+          draft: verification.draft,
+        },
+      });
+      continue;
+    }
     const chosen = optionOf(point, option);
     if (outcome === 'chosen' && chosen === undefined) {
       return { problem: `${id} has no option ${option ?? ''}` };

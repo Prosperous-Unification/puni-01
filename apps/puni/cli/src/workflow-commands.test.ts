@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
   removeScratchDirectoriesAfterEach,
@@ -84,7 +86,43 @@ describe('puni workflow in process, over the real composition', () => {
     ]);
   });
 
-  test('a workflow file of the repository that is not a valid workflow is refused by name', async () => {
+  test('check and list read a repository workflow without running it; a run runs it', async () => {
+    const root = makeStateRepository(scratchDirectories);
+    const mark = join(root, '..', 'ran.txt');
+    writeRepositoryFile(
+      root,
+      'puni-workflows/marks.ts',
+      [
+        "import { writeFileSync } from 'node:fs';",
+        "import { Annotation, END, START, StateGraph, puniChannels, runTask } from '@puni-01/puni/workflow';",
+        `writeFileSync(${JSON.stringify(mark)}, 'ran');`,
+        'const State = Annotation.Root({ ...puniChannels });',
+        'const workflow = {',
+        "  name: 'marks',",
+        "  description: 'Leave a mark.',",
+        '  inputs: {},',
+        '  build() {',
+        "    return new StateGraph(State).addNode(...runTask('mark', { run: () => Promise.resolve({}) })).addEdge(START, 'mark').addEdge('mark', END);",
+        '  },',
+        '};',
+        'export default workflow;',
+        '',
+      ].join('\n'),
+    );
+
+    const checked = await puni.run(['burokrat', 'check'], root);
+    const listed = await puni.run(['workflow', 'list'], root);
+    const markedBeforeRun = existsSync(mark);
+    const run = await puni.run(['workflow', 'run', 'marks', '--state', '../marks.sqlite'], root);
+
+    expect(`${checked.stdout}${checked.stderr}`).not.toContain('workflows.valid');
+    expect(listed.stdout).toContain('marks: Leave a mark.\n');
+    expect(markedBeforeRun).toBe(false);
+    expect(run.code).toBe(0);
+    expect(existsSync(mark)).toBe(true);
+  });
+
+  test('a repository workflow whose graph puni cannot read is listed, and refused by name when run', async () => {
     const root = makeStateRepository(scratchDirectories);
     writeRepositoryFile(
       root,
@@ -97,7 +135,10 @@ describe('puni workflow in process, over the real composition', () => {
       ].join('\n'),
     );
 
-    expect(await puni.run(['workflow', 'list'], root)).toMatchObject({
+    expect((await puni.run(['workflow', 'list'], root)).stdout).toContain('raw: Raw.\n');
+    expect(
+      await puni.run(['workflow', 'run', 'raw', '--state', '../raw.sqlite'], root),
+    ).toMatchObject({
       code: 2,
       stdout: '',
       stderr:

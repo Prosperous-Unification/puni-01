@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { RecordKind } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
 import { RecordFrontMatterUnreadable } from './failures';
 import { readRecordData, recordDataSchemas, type RecordDataSchemas } from './record-data';
@@ -156,4 +159,23 @@ test('the schema of a data version never changes under its number', () => {
     ]),
   );
   expect(Object.fromEntries(digests)).toEqual(frozenSchemas);
+});
+
+/** Where one filed record of each data version keeps its data block, as `<kind>-<version>.json`. */
+const filedData = join(import.meta.dir, 'filed-data');
+
+test('a record filed under each data version still reads', () => {
+  const versions = Object.entries(recordDataSchemas).flatMap(([kind, { versions: byNumber }]) =>
+    Object.keys(byNumber).map((version) => `${kind}-${version}`),
+  );
+  const kept = readdirSync(filedData).map((name) => name.replace(/\.json$/u, ''));
+  expect(kept.toSorted()).toEqual(versions.toSorted());
+  for (const version of versions) {
+    const kind = version.replace(/-\d+$/u, '') as RecordKind;
+    const text = readFileSync(join(filedData, `${version}.json`), 'utf8');
+    expect([version, readRecordData(kind, fence(text), recordDataSchemas).kind]).toEqual([
+      version,
+      'document',
+    ]);
+  }
 });

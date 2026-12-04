@@ -136,7 +136,8 @@ function builds(
     key: 'digest1',
     sandboxes: createRunSandboxes(),
     agent,
-    testCommand: (file) => ['test', '-f', file.replace('.test.ts', '.ts')],
+    testCommand: (file, _, report) =>
+      reported(`test -f ${file.replace('.test.ts', '.ts')}`, report),
     gateCommand: ['true'],
     ...more,
   });
@@ -161,6 +162,21 @@ function builds(
       },
     },
   };
+}
+
+/**
+ * A test command that runs the shell `check` as its one test, and writes a JUnit report to
+ * `report` of that test passing or failing on an assertion.
+ */
+function reported(check: string, report: string): readonly string[] {
+  const passed = '<testcase name="t"/>';
+  const failed = '<testcase name="t"><failure message="it did not hold"/></testcase>';
+  return [
+    'sh',
+    '-c',
+    `if ${check}; then printf '%s' '${passed}' > "$0"; else printf '%s' '${failed}' > "$0"; exit 1; fi`,
+    report,
+  ];
 }
 
 const eight = ['010', '020', '030', '040', '050', '060', '070', '080'].map(leaf);
@@ -308,17 +324,19 @@ describe('a build over git, on a test remote', () => {
     process.env['PUNI_HOST_SECRET'] = 'leaked';
     try {
       const ports = builds(work, honest(0), true, {
-        testCommand: () => [
-          'sh',
-          '-c',
-          'test -z "$PUNI_HOST_SECRET" && test "$PUNI_PUSH" = forbidden && test -n "$GIT_CONFIG_VALUE_0"',
-        ],
+        testCommand: (_, __, report) =>
+          reported(
+            'test -z "$PUNI_HOST_SECRET" && test "$PUNI_PUSH" = forbidden && test -n "$GIT_CONFIG_VALUE_0"',
+            report,
+          ),
         gateCommand: ['sh', '-c', 'sleep 30 & sleep 30'],
         commandTimeLimit: 300,
       });
       const candidate = await ports.work.perform(leaf('010'), 1);
       if ('failed' in candidate) throw new Error(candidate.failed);
-      expect(await ports.checks.passes(candidate, 'libs/010/a.test.ts', 'with')).toBe(true);
+      expect(await ports.checks.runTest(candidate, 'libs/010/a.test.ts', 'with')).toEqual({
+        kind: 'passed',
+      });
       const started = performance.now();
       expect(await ports.checks.gate(candidate)).toBe(
         'sh -c sleep 30 & sleep 30 was killed after 0.3 s',
