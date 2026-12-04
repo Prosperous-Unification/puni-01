@@ -3,6 +3,7 @@ import { rejects } from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { emptyCheckpoint } from '@langchain/langgraph-checkpoint';
 import { RunStoreUnopened } from './failures';
 import { createRunStores } from './run-stores.repository';
 
@@ -192,5 +193,48 @@ describe('the run stores of this host', () => {
     ]);
     expect(await reopened.journal.tries('other', 'key-1')).toEqual([]);
     await reopened.close();
+  });
+
+  test('refuses the writes of a step whose lease another step took', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'puni-run-stores-'));
+    directories.push(directory);
+    const store = await createRunStores().open({
+      kind: 'sqlite',
+      path: join(directory, 'runs.sqlite'),
+    });
+    const { records } = store;
+    await records.create('run', { step: 0 });
+    await records.lease('run', 'step-1', 1_000, 2_000);
+    const old = store.checkpointerFor('step-1');
+    const thread = { configurable: { thread_id: 'run', checkpoint_ns: '' } };
+    const kept = await old.put(
+      thread,
+      { ...emptyCheckpoint(), id: '1' },
+      { source: 'input', step: -1, parents: {} },
+      {},
+    );
+    await records.replace('run', { step: 1 }, 1, 'step-1');
+
+    expect(await records.lease('run', 'step-2', 3_000, 4_000)).toBeUndefined();
+    const taken = /the step step-1 no longer holds the lease of the run run/u;
+    await rejects(records.replace('run', { step: 9 }, 2, 'step-1'), taken);
+    await rejects(
+      old.put(
+        kept,
+        { ...emptyCheckpoint(), id: '2' },
+        { source: 'loop', step: 0, parents: {} },
+        {},
+      ),
+      taken,
+    );
+    await rejects(old.putWrites(kept, [['answer', 'late']], 'task-a', ''), taken);
+    await records.replace('run', { step: 2 }, 2, 'step-2');
+    await store.checkpointerFor('step-2').putWrites(kept, [['answer', 'on time']], 'task-a', '');
+
+    expect(await records.read('run')).toEqual({ record: { step: 2 }, revision: 3 });
+    expect((await store.checkpointer.getTuple(thread))?.pendingWrites).toEqual([
+      ['task-a', 'answer', 'on time'],
+    ]);
+    await store.close();
   });
 });

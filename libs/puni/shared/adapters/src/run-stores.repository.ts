@@ -38,6 +38,7 @@ export function createRunStores(): RunStores {
           const journal = new BunSqliteRoundJournal(location.path);
           return {
             checkpointer,
+            checkpointerFor: (holder) => checkpointer.fencedBy(holder),
             records,
             journal,
             close: () => {
@@ -56,6 +57,7 @@ export function createRunStores(): RunStores {
         await checkpointer.setup();
         return {
           checkpointer,
+          checkpointerFor: () => checkpointer,
           records: new PostgresRunRecords(pool),
           journal: new PostgresRoundJournal(pool),
           close: () => pool.end(),

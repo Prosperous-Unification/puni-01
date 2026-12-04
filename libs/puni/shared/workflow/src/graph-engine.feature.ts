@@ -212,9 +212,19 @@ export function createGraphWorkflowEngine({
     );
   }
 
-  /** The graph of `workflow` over `sdk`, compiled with `store`'s checkpointer. */
-  const compiled = <Sdk>(workflow: GraphWorkflow<Sdk>, sdk: Sdk, store: RunStore) =>
-    workflow.build(sdk).compile({ checkpointer: store.checkpointer });
+  /**
+   * The graph of `workflow` over `sdk`, compiled with `store`'s checkpointer: fenced by the
+   * lease `holder` holds when a step runs it, so nothing it writes is kept once the lease is lost.
+   */
+  const compiled = <Sdk>(
+    workflow: GraphWorkflow<Sdk>,
+    sdk: Sdk,
+    store: RunStore,
+    holder?: string,
+  ) =>
+    workflow.build(sdk).compile({
+      checkpointer: holder === undefined ? store.checkpointer : store.checkpointerFor(holder),
+    });
 
   return {
     async start(workflow, sdk, { inputs, env, state, subject, sandbox, ...options }) {
@@ -249,7 +259,7 @@ export function createGraphWorkflowEngine({
         await profilesFor(record);
         await store.records.create(record.runId, record);
         return leased(store, record.runId, async (lease) => {
-          const graph = compiled(workflow, sdk, store);
+          const graph = compiled(workflow, sdk, store, lease.holder);
           const input = { puniInputs: inputs };
           return (await advance(graph, store, path, env, record, 1, input, lease, options)).answer;
         });
@@ -262,7 +272,7 @@ export function createGraphWorkflowEngine({
         return leased(store, runId, async (lease) => {
           const read = await recordOf(store, path, runId, workflow, description);
           const record = choosing(read.record, env, options);
-          const graph = compiled(workflow, sdk, store);
+          const graph = compiled(workflow, sdk, store, lease.holder);
           const standing = await graph.getState(configOf(runId, env));
           const input = standing.createdAt === undefined ? { puniInputs: record.inputs } : null;
           return (
@@ -279,7 +289,7 @@ export function createGraphWorkflowEngine({
           const read = await recordOf(store, path, runId, workflow, description);
           const { revision } = read;
           const record = choosing(read.record, env, options);
-          const graph = compiled(workflow, sdk, store);
+          const graph = compiled(workflow, sdk, store, lease.holder);
           const standing = await graph.getState(configOf(runId, env));
           const waiting = standing.tasks.flatMap((graphTask) =>
             graphTask.interrupts.flatMap((pause) =>
@@ -365,7 +375,7 @@ export function createGraphWorkflowEngine({
       const { description, steps } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        return leased(store, runId, async ({ lost }) => {
+        return leased(store, runId, async ({ holder, lost }) => {
           const { record, revision } = await recordOf(store, path, runId, workflow, description);
           const finishedTasks = Object.keys(steps).filter(
             (task) => attemptsAt(record.attempts, task).at(-1)?.outcome === 'succeeded',
@@ -373,7 +383,8 @@ export function createGraphWorkflowEngine({
           const synced = await syncRun(steps, { ...record, finishedTasks }, path, target);
           if (lost.aborted) throw lost.reason;
           if (synced.marks !== undefined) {
-            await store.records.replace(runId, { ...record, wbsSync: synced.marks }, revision);
+            const marked = { ...record, wbsSync: synced.marks };
+            await store.records.replace(runId, marked, revision, holder);
           }
           return synced.report;
         });

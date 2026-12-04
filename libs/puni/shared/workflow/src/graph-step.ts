@@ -290,7 +290,7 @@ export async function advanceStep(
   const { attempts, paused } = recorder.standing();
   const failure = recorder.failure();
   const next: GraphRunRecord = { ...record, attempts, paused };
-  await store.records.replace(record.runId, next, revision);
+  await store.records.replace(record.runId, next, revision, step.holder);
   if (unsettled) {
     return refuseWorkflow(
       `the step ran ${String(stepRoundLimit)} rounds without settling; its attempts are kept, and the next step goes on from its last checkpoint`,
