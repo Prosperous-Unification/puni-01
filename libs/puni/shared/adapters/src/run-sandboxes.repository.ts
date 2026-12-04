@@ -64,6 +64,11 @@ function gitText(directory: string, args: readonly string[]): string {
   return run.stdout;
 }
 
+/** `text` as one shell word, whatever characters it holds. */
+function shellWord(text: string): string {
+  return `'${text.replaceAll("'", `'\\''`)}'`;
+}
+
 /**
  * Writes the hooks a sandbox runs with into `hooks`: each runs the repository's own hook of its
  * name from `ownHooks`, when it has one, and `pre-push` first refuses when the round's
@@ -76,8 +81,8 @@ function writeHooks(hooks: string, ownHooks: string): void {
       name === 'pre-push'
         ? 'if [ "$PUNI_PUSH" = "forbidden" ]; then\n  echo "puni: this round may not push" >&2\n  exit 1\nfi\n'
         : '';
-    const own = join(ownHooks, name);
-    const script = `#!/bin/sh\n${guard}if [ -x '${own}' ]; then exec '${own}' "$@"; fi\nexit 0\n`;
+    const own = shellWord(join(ownHooks, name));
+    const script = `#!/bin/sh\n${guard}if [ -x ${own} ]; then exec ${own} "$@"; fi\nexit 0\n`;
     const path = join(hooks, name);
     writeFileSync(path, script);
     chmodSync(path, 0o755);
@@ -144,13 +149,11 @@ export function createRunSandboxes(): RunSandboxes {
       const directory = join(hostStateDirectory(process.env), 'worktrees', runId);
       const branch = `puni/runs/${runId}`;
       const hooks = join(common.stdout, 'puni', 'hooks');
-      const configured = git(root, ['config', 'core.hooksPath']);
-      const ownHooks =
-        configured.code === 0 && configured.stdout !== ''
-          ? join(root, configured.stdout)
-          : join(common.stdout, 'hooks');
       try {
-        writeHooks(hooks, ownHooks);
+        writeHooks(
+          hooks,
+          gitText(root, ['rev-parse', '--path-format=absolute', '--git-path', 'hooks']),
+        );
         if (!existsSync(directory)) {
           if (git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).code === 0) {
             gitText(root, ['worktree', 'prune']);

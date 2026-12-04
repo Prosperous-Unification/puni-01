@@ -232,6 +232,43 @@ describe('the run sandboxes of this host', () => {
     ]);
   });
 
+  test("a worktree runs the hooks core.hooksPath names, absolute or relative, by git's rules", async () => {
+    const previous = process.env['PUNI_STATE_HOME'];
+    try {
+      for (const where of ['absolute', 'relative'] as const) {
+        const { root, work } = repository();
+        process.env['PUNI_STATE_HOME'] = join(root, 'state');
+        const hooks = where === 'absolute' ? join(root, "it's hooks") : join(work, "it's hooks");
+        mkdirSync(hooks);
+        const log = join(root, 'configured.log');
+        writeFileSync(
+          join(hooks, 'pre-commit'),
+          `#!/bin/sh\necho ran >> "$(dirname "$0")/../configured.log"\n`,
+        );
+        chmodSync(join(hooks, 'pre-commit'), 0o755);
+        git(work, ['config', 'core.hooksPath', where === 'absolute' ? hooks : "it's hooks"]);
+        const sandbox = await createRunSandboxes().open({
+          runId: `run-${where}`,
+          root: work,
+          kind: 'worktree',
+        });
+
+        const committed = git(
+          sandbox.directory,
+          ['commit', '-q', '--allow-empty', '-m', 'hooked'],
+          sandbox.environment,
+        );
+
+        expect(committed.code).toBe(0);
+        const ran = where === 'absolute' ? log : join(work, 'configured.log');
+        expect(existsSync(ran) ? readFileSync(ran, 'utf8') : 'not run').toBe('ran\n');
+      }
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
   test('a run whose worktree is gone gets it back on its kept branch, its commits with it', async () => {
     const { root, work } = repository();
     const previous = process.env['PUNI_STATE_HOME'];
