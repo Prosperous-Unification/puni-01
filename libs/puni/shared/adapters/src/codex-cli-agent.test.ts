@@ -21,7 +21,7 @@ afterEach(() => {
  * A stand-in `codex`: `login status` says what `login` gave it; `exec` writes its arguments, its
  * prompt, the schema file it was given and its credential variables beside it, writes `tea.txt` in its
  * working directory when `write` gave it one, then streams a thread, a
- * message and its usage, or the failure `fail` gave it.
+ * message and its usage, or the failure `fail` gave it, and exits with the code `exit` gave it.
  */
 function fakeCodex() {
   const root = mkdtempSync(join(tmpdir(), 'puni-fake-codex-'));
@@ -42,6 +42,7 @@ if [ -f '${root}/write' ]; then cp '${root}/write' tea.txt; fi
 echo '{"type":"item.completed","item":{"type":"command_execution"}}'
 echo "{\\"type\\":\\"item.completed\\",\\"item\\":{\\"type\\":\\"agent_message\\",\\"text\\":$(cat '${root}/message')}}"
 echo '{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":7}}'
+if [ -f '${root}/exit' ]; then exit "$(cat '${root}/exit')"; fi
 `,
   );
   chmodSync(command, 0o755);
@@ -55,6 +56,9 @@ echo '{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":7}}'
     },
     fail: (text: string) => {
       writeFileSync(join(root, 'fail'), text);
+    },
+    exit: (code: number) => {
+      writeFileSync(join(root, 'exit'), String(code));
     },
     login: (text: string, code: number) => {
       writeFileSync(join(root, 'login'), text);
@@ -158,6 +162,22 @@ describe('the Codex CLI agent', () => {
     expect(gitOut(directory, 'show', 'HEAD:tea.txt')).toBe('sencha');
     expect(gitOut(directory, 'status', '--porcelain')).toBe('');
     expect(codex.prompt()).toContain('so do not commit');
+  });
+
+  test('fails, committing nothing, when codex exits unsuccessfully after a reply', async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Sencha"}');
+    codex.write('sencha\n');
+    codex.exit(3);
+    const directory = worktree();
+    const { round } = roundOf(profileOf(codex.command), {
+      workspace: { kind: 'worktree', directory, environment: { PUNI_PUSH: 'allowed' } },
+    });
+
+    const outcome = await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({ kind: 'failed', reason: 'codex: codex exited 3' });
+    expect(gitOut(directory, 'log', '--format=%s')).toBe('start');
   });
 
   test("in a worktree whose hooks refuse puni's commit, fails naming why", async () => {

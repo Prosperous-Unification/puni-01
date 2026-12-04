@@ -372,7 +372,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         if (stopped(signal)) return { kind: 'cancelled' };
         const { message, usage, failure, stderr, code } = answered;
         if (failure !== undefined) return erroredWith(failure);
-        if (message === undefined)
+        if (message === undefined || code !== 0)
           return erroredWith(stderr.trim() || `codex exited ${String(code)}`);
         const receipt = {
           model: profile.model.model,
