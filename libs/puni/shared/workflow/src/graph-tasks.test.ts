@@ -204,6 +204,59 @@ describe('puni tasks on LangGraph', () => {
     expect(refused).toMatchObject({ input: { round: 2 }, refusal: 'it must pass' });
   });
 
+  test('a judge and a run task are told their task and a key that stays the same when replayed', async () => {
+    const seen: unknown[] = [];
+    let failing = true;
+    const graph = new StateGraph(State)
+      .addNode(
+        ...runTask<Shape, Update>('init', {
+          run: (_state, env) => {
+            seen.push(env.run);
+            return Promise.resolve({ log: ['init'] });
+          },
+        }),
+      )
+      .addNode(
+        ...agentTask<Shape, Update>('review', {
+          performer: 'person',
+          instructions: 'Say whether it passed.',
+          input: () => null,
+          reply: {
+            schema: type({ passed: 'boolean' }),
+            judge: (_reply, _state, env) => {
+              seen.push(env.run);
+              if (failing) {
+                failing = false;
+                return Promise.reject(new Error('the judge stopped'));
+              }
+              return Promise.resolve({ kind: 'accepted', update: {} });
+            },
+          },
+          then: END,
+        }),
+      )
+      .addEdge(START, 'init')
+      .addEdge('init', 'review')
+      .compile({ checkpointer: new MemorySaver() });
+    const run = { runId: 'run-1', workflow: 'w', startedAt: '2031-01-01T00:00:00.000Z' };
+    const config = {
+      configurable: { thread_id: 'run-1', [envKey]: { ...testEnv('/w'), run } },
+    };
+    await graph.invoke({}, config);
+
+    await rejects(graph.invoke(new Command({ resume: { passed: true } }), config));
+    await graph.invoke(null, config);
+
+    const key = { executionKey: expect.any(String) as string };
+    expect(seen).toEqual([
+      { ...run, task: 'init', ...key },
+      { ...run, task: 'review', ...key },
+      { ...run, task: 'review', ...key },
+    ]);
+    const [, judged, replayed] = seen as { executionKey: string }[];
+    expect(replayed?.executionKey).toBe(judged?.executionKey ?? '');
+  });
+
   test('the compiled graph holds each task kind and step, and where a handed-out task may go', async () => {
     const { graph } = open(passOrFail);
     const drawn = await graph.getGraphAsync();

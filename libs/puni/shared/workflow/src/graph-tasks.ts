@@ -134,9 +134,28 @@ export function envOf(config: LangGraphRunnableConfig): Env {
 }
 
 /**
+ * The env of the step running the node of task `id`, its run naming the task and the node's
+ * execution key, which LangGraph keeps the same each time it runs the node again from the same
+ * checkpoint. A node run with no run in its env is given none.
+ */
+function taskEnvOf(config: LangGraphRunnableConfig, id: string): Env {
+  const env = envOf(config);
+  if (env.run === undefined) return env;
+  const info: unknown = 'executionInfo' in config ? config.executionInfo : undefined;
+  const key: unknown =
+    typeof info === 'object' && info !== null ? Reflect.get(info, 'taskId') : undefined;
+  return {
+    ...env,
+    run: { ...env.run, task: id, ...(typeof key === 'string' ? { executionKey: key } : {}) },
+  };
+}
+
+/**
  * A task the workflow runs itself: `run` reads the state and the step's env, and answers a state
  * update, as any LangGraph node does. It must be safe to repeat: a run resumed before its update
- * was kept runs it again. One that waits on someone outside the run throws through `blockTask`.
+ * was kept runs it again, with the same `env.run.executionKey`, which a call with an effect
+ * outside the run carries to do it once. One that waits on someone outside the run throws through
+ * `blockTask`.
  */
 export function runTask<State extends PuniState, Update>(
   id: string,
@@ -147,7 +166,7 @@ export function runTask<State extends PuniState, Update>(
 ): GraphTask<State, Update> {
   return [
     id,
-    (state, config) => spec.run(state, envOf(config)),
+    (state, config) => spec.run(state, taskEnvOf(config, id)),
     {
       metadata: { puni: { kind: 'run', ...(spec.step === undefined ? {} : { step: spec.step }) } },
     },
@@ -236,7 +255,9 @@ function replySchemaOf(id: string, schema: ReplySchema): JsonSchema {
  *
  * LangGraph runs a resumed node again from its start, so `input` must be pure: it runs once per
  * round and again on each resume. The judge runs after the reply arrives, once per resume, and
- * may call the SDK. It is told how the reply was made, as a {@link RoundStamp}.
+ * may call the SDK. It is told how the reply was made, as a {@link RoundStamp}. Its env names the
+ * task and its execution key, the same when a lost step makes it judge the same reply again, so a
+ * call with an effect outside the run carries the key to do it once.
  */
 export function agentTask<
   State extends PuniState,
@@ -394,7 +415,7 @@ export function agentTask<
       if (read instanceof arktype.errors) {
         return refuse({ code: 'schema' }, `the reply does not meet its schema: ${read.summary}`);
       }
-      const verdict = await spec.reply.judge(read, state, envOf(config), {
+      const verdict = await spec.reply.judge(read, state, taskEnvOf(config, id), {
         made,
         refusals: turn.visitRefusals ?? [],
       });
