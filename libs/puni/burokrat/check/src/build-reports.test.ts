@@ -84,6 +84,21 @@ describe('records.build-report', () => {
     expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);
   });
 
+  test('a build report naming another plan, citing a leaf twice, or a score under 0.8 is a finding', () => {
+    write(plan, accepted);
+    const good = reportOf(['libs/a/a.test.ts']);
+    const [leaf] = good.leaves;
+    const wrong = [
+      { ...good, plan: { ...good.plan, path: 'nav/plans/040-completed/2031-04-07-another.md' } },
+      { ...good, leaves: [...good.leaves, ...good.leaves] },
+      { ...good, leaves: [{ ...leaf, scores: [0.1] }] },
+    ];
+    for (const held of wrong) {
+      write(report, held);
+      expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);
+    }
+  });
+
   test('an epoch before it does not judge it', () => {
     writeEpochFiles(state, buildReportEpoch - 1);
     write(plan, accepted);
