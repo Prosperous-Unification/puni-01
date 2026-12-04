@@ -1,4 +1,9 @@
-import { type FrontMatter, isRecord, parseFrontMatter } from '@puni-monorepo/shared-checkout';
+import {
+  type FrontMatter,
+  isRecord,
+  parseFrontMatter,
+  type RecordStatus,
+} from '@puni-monorepo/shared-checkout';
 import {
   isRecordKey,
   judgeRecordValue,
@@ -10,6 +15,9 @@ import {
   referToRecord,
 } from '@puni-monorepo/shared-records';
 import type { ListedRecord } from './contract';
+
+/** The status of a record that is not in force yet. */
+const draftStatus: RecordStatus = '010-draft';
 
 /** The outcomes, in a record's data block, of a record that never came into force. */
 const deadOutcomes: readonly unknown[] = ['rejected', 'abandoned', 'conflict'];
@@ -61,14 +69,18 @@ export function readListedRecord(file: RecordFile, text: string): ListedRecordRe
 }
 
 /**
- * Whether the data block of the record `file` holding `text`, read by `schemas`, lets it be
- * current, or what is wrong with that block. A record without one is in force.
+ * Whether the record `file` holding `text` can be current, or what is wrong with its data block,
+ * read by `schemas`. It is `dead` (not in force) when its status is a draft or its data block says
+ * it never came into force. A record with neither a status nor a data block is in force.
  */
 export function judgeOutcome(
   file: RecordFile,
   text: string,
   schemas: RecordDataSchemas,
 ): 'in-force' | 'dead' | { readonly problems: readonly string[] } {
+  const frontMatter = parseFrontMatter(text);
+  const fields = 'fields' in frontMatter ? frontMatter.fields : [];
+  if (fields.some(({ key, value }) => key === 'status' && value === draftStatus)) return 'dead';
   const held = readRecordData(file.kind, readRecordBody(text) ?? '', schemas);
   switch (held.kind) {
     case 'none':

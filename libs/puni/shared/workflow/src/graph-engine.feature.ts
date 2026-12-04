@@ -272,13 +272,23 @@ export function createGraphWorkflowEngine({
           const waiting = standing.tasks.flatMap((graphTask) =>
             graphTask.interrupts.flatMap((pause) =>
               isTicket(pause.value) && pause.value.task === task && pause.id !== undefined
-                ? [{ graphTask: graphTask.name, pauseId: pause.id }]
+                ? [
+                    {
+                      graphTask: graphTask.name,
+                      pauseId: pause.id,
+                      performer: pause.value.performer,
+                    },
+                  ]
                 : [],
             ),
           );
           const [pending] = waiting;
           if (pending === undefined)
             refuseWorkflow(`the task ${task} of this run is not waiting for a reply`);
+          if (pending.performer === 'person' && env.actor.kind !== 'person') {
+            const { kind, id } = env.actor;
+            refuseWorkflow(`the task ${task} is a person's to answer, not the ${kind} ${id}'s`);
+          }
           const open = attemptsAt(record.attempts, pending.graphTask).at(-1);
           if (attempt !== undefined && open !== undefined && attempt !== open.number) {
             refuseWorkflow(

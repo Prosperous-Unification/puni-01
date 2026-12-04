@@ -85,6 +85,20 @@ function checksOf(
   };
 }
 
+describe('takeLeaf compares paths as the scheduler does', () => {
+  test('a touch of the whole repository, or written oddly, holds the paths under it', async () => {
+    const candidate = candidateOf('010', { paths: ['src/lib/a.ts', 'wiki/010.md'] });
+    for (const touch of ['.', 'src//lib', 'src/x/../lib', './src/lib/']) {
+      const verdict = await takeLeaf(
+        leaf('010', { touches: [touch, 'wiki/010.md'], tests: { none: 'shown' } }),
+        candidate,
+        checksOf(),
+      );
+      expect([touch, 'taken' in verdict]).toEqual([touch, true]);
+    }
+  });
+});
+
 describe('takeLeaf refuses', () => {
   test('a round that pushed', async () => {
     const verdict = await takeLeaf(
@@ -170,7 +184,7 @@ describe('takeLeaf scores', () => {
 /** Ports over fakes: each leaf's agent leaves `candidates`' one, deliveries go onto a base list. */
 function portsOf(
   shape: {
-    candidates?: (leaf: PlannedLeaf, attempt: number) => LeafCandidate;
+    candidates?: (leaf: PlannedLeaf, attempt: number) => LeafCandidate | Promise<LeafCandidate>;
     cited?: string;
     checks?: LeafChecks;
     moved?: boolean;
@@ -324,6 +338,76 @@ describe('buildLeaves', () => {
     expect((await ports.journal.read()).get('010')).toMatchObject({
       reason: 'a decision goes against the design, so a new plan is needed: Which store?',
     });
+  });
+
+  test('the paths a decision against the design stops stay stopped when the build starts again', async () => {
+    const against = {
+      question: 'Which store?',
+      decision: 'A new one',
+      againstDesign: true,
+      touches: ['libs/020'],
+    };
+    const started: string[] = [];
+    const merged = new Set<string>();
+    const { ports } = portsOf({
+      candidates: (one) => {
+        started.push(one.number);
+        return candidateOf(one.number, one.number === '010' ? { points: [against] } : {});
+      },
+    });
+    const pendingFirst: BuildLeafPorts = {
+      ...ports,
+      deliveries: {
+        deliver: (one) =>
+          Promise.resolve(
+            one.number === '030' ? { pending: 'pr of 030' } : { delivered: `m${one.number}` },
+          ),
+        find: (one) => Promise.resolve(merged.has(one.number) ? `m${one.number}` : undefined),
+      },
+    };
+    const plan = planOf(leaf('010'), leaf('020', { dependsOn: ['030'] }), leaf('030'));
+    await buildLeaves(plan, { atOnce: 1, login: 1 }, pendingFirst);
+    merged.add('030');
+    const again = await buildLeaves(plan, { atOnce: 1, login: 1 }, pendingFirst);
+    expect(started).not.toContain('020');
+    expect(again.report.owner.toSorted()).toEqual(['010', '020']);
+  });
+
+  test('a leaf already running when a decision stops its paths is not delivered', async () => {
+    const against = {
+      question: 'Which store?',
+      decision: 'A new one',
+      againstDesign: true,
+      touches: ['libs/020'],
+    };
+    const { ports } = portsOf({
+      candidates: (one) =>
+        new Promise<LeafCandidate>((done) =>
+          setTimeout(
+            () => {
+              done(candidateOf(one.number, one.number === '010' ? { points: [against] } : {}));
+            },
+            one.number === '010' ? 10 : 40,
+          ),
+        ),
+    });
+    const delivered: string[] = [];
+    const built = await buildLeaves(
+      planOf(leaf('010'), leaf('020')),
+      { atOnce: 2, login: 2 },
+      {
+        ...ports,
+        deliveries: {
+          ...ports.deliveries,
+          deliver: (one, candidate, recheck) => {
+            delivered.push(one.number);
+            return ports.deliveries.deliver(one, candidate, recheck);
+          },
+        },
+      },
+    );
+    expect(delivered).toEqual([]);
+    expect(built.report.owner.toSorted()).toEqual(['010', '020']);
   });
 
   test('a decision within the design is kept as a point of the leaf', async () => {

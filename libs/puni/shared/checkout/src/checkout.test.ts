@@ -115,6 +115,21 @@ describe('checkoutFiles over a memory file system', () => {
     expect(files.listVisibleEntries()).toContainEqual({ path: 'CLAUDE.md', kind: 'symlink' });
   });
 
+  test('finds the owner of each file once, however many project scopes list it', () => {
+    const { container } = openHost(tree);
+    const files = container.resolve('checkoutFiles').open('/r', 'system-state');
+    const listed = container.resolve('checkoutProjectScope').list(files);
+    let scans = 0;
+    const projects = new Proxy(listed, {
+      get(target, key, receiver) {
+        if (key === Symbol.iterator) scans += 1;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    for (const project of listed) files.listVisible({ kind: 'project', project, projects });
+    expect(scans).toBe(files.listVisibleEntries().length);
+  });
+
   test('a scope lists the index entries it owns, a symlink with its target, a gitlink', () => {
     const { container } = openHost(
       { ...tree, '/r/libs/two/vendor': { directory: true } },

@@ -357,7 +357,8 @@ export interface WorkflowStart extends StepOptions {
 
 /**
  * A reply to one handed-out task of a run. With `attempt`, a reply to any other attempt than the
- * one now open is refused as stale.
+ * one now open is refused as stale. A reply to a task a person performs is refused unless the
+ * actor who submits it is a person.
  */
 export interface WorkflowSubmission {
   readonly state: string;

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { userInfo } from 'node:os';
 import { readWhenRemedy } from '@puni-monorepo/shared-checkout';
 import { readFirstRemedy, scopeRemedy } from '@puni-monorepo/shared-nx';
 import { readInvocation as readProgramInvocation } from '@puni-monorepo/shared-command';
@@ -276,14 +277,14 @@ describe('runPuni runs each leaf in its own call', () => {
     expect(calls.opened).toEqual([]);
   });
 
-  test('names the host and actor local unless PUNI_HOST_ID or PUNI_ACTOR names them', () => {
+  test('names the host local and the actor by its user unless PUNI_HOST_ID or PUNI_ACTOR names them', () => {
     const saved = { host: process.env['PUNI_HOST_ID'], actor: process.env['PUNI_ACTOR'] };
     try {
       restore('PUNI_HOST_ID', undefined);
       restore('PUNI_ACTOR', undefined);
       expect(localCliEnv()).toMatchObject({
         host: { id: 'local' },
-        actor: { kind: 'person', id: 'local' },
+        actor: { kind: 'person', id: userInfo().username },
         secrets: {},
       });
       process.env['PUNI_HOST_ID'] = 'runner-3';

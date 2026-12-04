@@ -115,13 +115,30 @@ export function rankForOwner(points: readonly Point[], blocker: BlockerSettings)
   );
 }
 
-/** The confidence of a plan with `points`: the share of their impact that is not at risk. */
+/**
+ * Whether `point` no longer applies among `points`: it was dismissed, or it assumes an option of a
+ * point that was resolved without choosing that option.
+ */
+function isMoot(point: Point, points: readonly Point[]): boolean {
+  if (point.resolution?.outcome === 'dismissed') return true;
+  return (point.assumes ?? []).some(({ point: id, option }) => {
+    const resolution = points.find((other) => other.id === id)?.resolution;
+    return (
+      resolution !== undefined && !(resolution.outcome === 'chosen' && resolution.option === option)
+    );
+  });
+}
+
+/**
+ * The confidence of a plan with `points`: the share of their impact that is not at risk. A point
+ * that no longer applies counts for nothing.
+ */
 export function planConfidence(points: readonly Point[]): number {
   return shareNotAtRisk(
     points.map((point) => ({
       impact: point.impact ?? 0,
       chance: point.confidence ?? 0,
-      state: needsOwner(point) ? 'live' : 'settled',
+      state: isMoot(point, points) ? 'moot' : needsOwner(point) ? 'live' : 'settled',
     })),
   );
 }
@@ -147,35 +164,4 @@ export function calibratePoints(points: readonly Point[]) {
       recommended !== undefined && resolution?.option === recommended,
   );
   return { brier: meanBrier(judged), recommended: { hits: hits.length, of: answered.length } };
-}
-
-/** A task still to be done, as the next one to start is picked. */
-export interface WaitingTask {
-  readonly id: string;
-  /** The longest estimated chain of work that waits for it, itself included. */
-  readonly chain: number;
-  /** The chance that its time lies between its least and greatest estimate. */
-  readonly confidence: number;
-}
-
-/** `tasks` in the order they are to start: the longest chain, then the least confident, then as given. */
-export function rankTasks<Task extends WaitingTask>(tasks: readonly Task[]): readonly Task[] {
-  return tasks.toSorted(
-    (left, right) => right.chain - left.chain || left.confidence - right.confidence,
-  );
-}
-
-/** The confidence below which a finished task that passed every check gets one more review. */
-export const reviewAgainBelow = 0.8;
-
-/** Whether a finished task that passed every check is reviewed once more, at this `confidence` that it did what was asked. */
-export function needsAnotherReview({ confidence }: { readonly confidence: number }): boolean {
-  return confidence < reviewAgainBelow;
-}
-
-/** Finished tasks, those least sure to have done what was asked first. */
-export function rankFinished<Task extends { readonly confidence: number }>(
-  tasks: readonly Task[],
-): readonly Task[] {
-  return tasks.toSorted((left, right) => left.confidence - right.confidence);
 }
