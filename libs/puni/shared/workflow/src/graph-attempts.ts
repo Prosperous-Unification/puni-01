@@ -3,7 +3,7 @@ import type { Actor } from '@puni-monorepo/shared-service';
 import type { Impediment } from './agent-port';
 import { impedimentReason } from './impediments';
 import type { GraphRunRecord, RoundPointer, TaskAttempt } from './contract';
-import { RoundTimedOut, TaskBlocked } from './failures';
+import { refuseWorkflow, RoundTimedOut, TaskBlocked } from './failures';
 import type { GraphBlockage } from './graph-tasks';
 
 /** Whether `value` is what a blocked `agentTask` pauses its run with. */
@@ -133,4 +133,23 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
     /** The attempts by task and the paused tasks, sorted, as the run's record keeps them. */
     standing: () => ({ attempts, paused: [...paused].sort() }),
   };
+}
+
+/**
+ * Refuses a reply to `task`, a task a person performs, from `actor`: from anyone but a person, and,
+ * where its `open` attempt was handed to a person, from anyone but that person, by id.
+ */
+export function refuseAnotherPerson(
+  task: string,
+  open: TaskAttempt | undefined,
+  actor: Actor,
+): void {
+  if (actor.kind !== 'person') {
+    refuseWorkflow(`the task ${task} is a person's to answer, not the ${actor.kind} ${actor.id}'s`);
+  }
+  if (open?.actor.kind === 'person' && open.actor.id !== actor.id) {
+    refuseWorkflow(
+      `the task ${task} was handed to the person ${open.actor.id}, not to ${actor.id}`,
+    );
+  }
 }

@@ -22,6 +22,7 @@ import { runDigestOf } from './run-digest';
 import { refuseWorkflow, WorkflowStateFailed } from './failures';
 import { judgeSubject } from './run-attempts';
 import { noProfiles, type ProfilesFile, readProfilesFile } from './agent-profiles';
+import { refuseAnotherPerson } from './graph-attempts';
 import { advanceStep, attemptsAt, configOf } from './graph-step';
 import { isTicket, malformed, readRecord } from './graph-run-record';
 import { holdingLease, type StepLease } from './graph-lease';
@@ -325,20 +326,8 @@ export function createGraphWorkflowEngine({
               `the reply is for a pause of the task ${task} that is no longer waiting; it is stale`,
             );
           }
-          if (pending.performer === 'person' && env.actor.kind !== 'person') {
-            const { kind, id } = env.actor;
-            refuseWorkflow(`the task ${task} is a person's to answer, not the ${kind} ${id}'s`);
-          }
           const open = attemptsAt(record.attempts, pending.graphTask).at(-1);
-          if (
-            pending.performer === 'person' &&
-            open?.actor.kind === 'person' &&
-            open.actor.id !== env.actor.id
-          ) {
-            refuseWorkflow(
-              `the task ${task} was handed to the person ${open.actor.id}, not to ${env.actor.id}`,
-            );
-          }
+          if (pending.performer === 'person') refuseAnotherPerson(task, open, env.actor);
           if (attempt !== undefined && open !== undefined && attempt !== open.number) {
             refuseWorkflow(
               `the reply is for attempt ${String(attempt)} of the task ${task}, but attempt ${String(open.number)} is open; it is stale`,
