@@ -126,6 +126,18 @@ describe('who scores', () => {
     expect(scorerProblem([by('one'), by('two')], by('other', 'two'))).toContain('two');
     expect(scorerProblem([by('one')], by('two'))).toBeUndefined();
   });
+  test('is another model however its name is written: an alias, a full id or a provider prefix', () => {
+    expect(scorerProblem([by('opus')], by('claude-opus-5-5'))).toContain('claude-opus-5-5');
+    expect(scorerProblem([by('claude-sonnet-4-5-20250929')], by('Sonnet'))).toContain('Sonnet');
+    expect(scorerProblem([by('us.anthropic.claude-haiku-4-5-v1:0')], by('haiku'))).toContain(
+      'haiku',
+    );
+    expect(scorerProblem([by('claude-opus-5-5[1m]')], by('anthropic/claude-opus-5-5'))).toContain(
+      'anthropic/claude-opus-5-5',
+    );
+    expect(scorerProblem([by('opus')], by('sonnet'))).toBeUndefined();
+    expect(scorerProblem([by('claude-opus-4-1')], by('claude-opus-5-5'))).toBeUndefined();
+  });
   test('goes by the try that gave the reply', () => {
     expect(scorerProblem([by('two', 'one')], by('two'))).toBeUndefined();
   });
