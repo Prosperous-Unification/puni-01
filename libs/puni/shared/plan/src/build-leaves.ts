@@ -85,7 +85,9 @@ const changesCode = (leaf: PlannedLeaf): boolean =>
  * out and judged by the result it cites. Taken leaves are delivered one at a time, each on the
  * base as the one before left it; what was taken of a leaf is kept before it is merged, so a merge
  * found again after a crash still has it. A decision against the design stops the leaves that
- * touch what it bears on, which wait for the owner and a new plan.
+ * touch what it bears on, which wait for the owner and a new plan: the paths it stops are kept in
+ * the journal and read when the build starts again, and a leaf already running that touches them
+ * is stopped before it is delivered.
  */
 export async function buildLeaves(
   plan: ScheduledPlan,
@@ -94,7 +96,13 @@ export async function buildLeaves(
 ): Promise<BuiltLeaves> {
   let turn: Promise<unknown> = Promise.resolve();
   /** Paths a decision against the design bears on: leaves that touch them wait for a new plan. */
-  const stopped: string[] = [];
+  const stopped = [...(await journal.read()).values()].flatMap((entry) =>
+    entry.state === 'failed' ? (entry.stops ?? []) : [],
+  );
+  const stoppedFor = (leaf: PlannedLeaf): LeafOutcome | undefined =>
+    leaf.touches.some((path) => stopped.some((other) => overlaps(path, other)))
+      ? { owner: 'it touches what a decision against the design bears on: a new plan is needed' }
+      : undefined;
   const oneAtATime = <Value>(deliver: () => Promise<Value>): Promise<Value> => {
     const next = turn.then(deliver, deliver);
     turn = next;
@@ -107,18 +115,20 @@ export async function buildLeaves(
   ): Promise<LeafOutcome> => {
     if ('refused' in verdict) return { failed: verdict.refused };
     if ('owner' in verdict) {
-      for (const point of candidate?.points ?? []) {
-        if (point.againstDesign) stopped.push(...leaf.touches, ...point.touches);
-      }
-      return verdict;
+      const stops = (candidate?.points ?? []).flatMap((point) =>
+        point.againstDesign ? [...leaf.touches, ...point.touches] : [],
+      );
+      stopped.push(...stops);
+      return stops.length === 0 ? verdict : { ...verdict, stops };
     }
     if (candidate === undefined) {
       await taken.write(verdict.taken);
       return { delivered: verdict.taken.cited ?? '' };
     }
     await taken.write(verdict.taken);
-    const delivery = await oneAtATime(() =>
-      deliveries.deliver(leaf, candidate, (moved) => checks.gate(moved)),
+    const delivery = await oneAtATime(
+      async () =>
+        stoppedFor(leaf) ?? deliveries.deliver(leaf, candidate, (moved) => checks.gate(moved)),
     );
     if ('delivered' in delivery) {
       await taken.write({ ...verdict.taken, commits: [delivery.delivered] });
@@ -126,11 +136,8 @@ export async function buildLeaves(
     return delivery;
   };
   const start = async (leaf: PlannedLeaf, attempt: number): Promise<LeafOutcome> => {
-    if (leaf.touches.some((path) => stopped.some((other) => overlaps(path, other)))) {
-      return {
-        owner: 'it touches what a decision against the design bears on: a new plan is needed',
-      };
-    }
+    const stop = stoppedFor(leaf);
+    if (stop !== undefined) return stop;
     if (!changesCode(leaf)) {
       const handed = await work.handOut(leaf);
       return 'cited' in handed ? outcomeOf(leaf, takeCited(leaf, handed.cited)) : handed;

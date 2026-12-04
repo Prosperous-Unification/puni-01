@@ -104,7 +104,7 @@ const hintOf = (name: string) => (isProfileHint(name) ? name : undefined);
 /** What the journal keeps of each leaf, as `LeafEntry` says. */
 const leafEntries = type({
   '[string]': type({ state: "'started'", failures: 'number' })
-    .or({ state: "'failed'", failures: 'number', reason: 'string' })
+    .or({ state: "'failed'", failures: 'number', reason: 'string', 'stops?': 'string[]' })
     .or({ state: "'done' | 'pending'", failures: 'number', delivery: 'string' }),
 });
 
