@@ -36,6 +36,15 @@ export interface LeafBuildOptions {
     directory: string,
     branch: string,
   ) => Promise<{ readonly merged: string } | { readonly closed: string } | undefined>;
+  readonly pullRequestChecks: (
+    directory: string,
+    branch: string,
+  ) => Promise<{ readonly passed: true } | { readonly failed: string } | undefined>;
+  readonly mergePullRequest: (
+    directory: string,
+    branch: string,
+    head: string,
+  ) => Promise<{ readonly merged: string } | { readonly refused: string }>;
   readonly agent: (
     leaf: { readonly number: string },
     attempt: number,
@@ -76,6 +85,15 @@ export interface BuildHostRequirements {
       directory: string,
       head: string,
     ): Promise<{ readonly merged: string } | { readonly closed: string } | undefined>;
+    pullRequestChecks(
+      directory: string,
+      head: string,
+    ): Promise<{ readonly passed: true } | { readonly failed: string } | undefined>;
+    mergePullRequest(
+      directory: string,
+      head: string,
+      commit: string,
+    ): Promise<{ readonly merged: string } | { readonly refused: string }>;
     readText(path: string): string | undefined;
     writeText(path: string, text: string): void;
   };
@@ -254,6 +272,8 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         mayMerge: plan.plan.mayMerge,
         openPullRequest: (at, head, title) => git.openPullRequest(at, head, branch, title),
         pullRequestEnd: (at, head) => git.pullRequestEnd(at, head),
+        pullRequestChecks: (at, head) => git.pullRequestChecks(at, head),
+        mergePullRequest: (at, head, commit) => git.mergePullRequest(at, head, commit),
         agent: async (leaf, attempt, workspace) => {
           const round = await rounds.perform({
             task: 'leaf',

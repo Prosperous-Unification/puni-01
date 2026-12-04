@@ -15,6 +15,7 @@ import { runAwaited } from './bun-process-runner.repository';
 import {
   ambientEnvironment,
   commandTimeLimit,
+  type PullRequestChecks,
   type PullRequestEnd,
   runCommand,
 } from './git-leaf-builds.repository';
@@ -47,6 +48,21 @@ export interface BuildGit {
   ): Promise<{ readonly passed: boolean; readonly output: string }>;
   /** Opens a pull request of `head` onto `base` through `gh`, from `directory`, and answers its URL. */
   openPullRequest(directory: string, head: string, base: string, title: string): Promise<string>;
+  /**
+   * Where the required checks of the pull request of `head` stand, asked of `gh` from
+   * `directory`, as {@link PullRequestChecks} says. A pull request with no check reported yet is
+   * still waiting, so a build that may merge needs CI.
+   */
+  pullRequestChecks(directory: string, head: string): Promise<PullRequestChecks>;
+  /**
+   * Has `gh` merge the pull request of `head` with a merge commit, from `directory`, only while its
+   * head is still `commit`; answers the commit that merged it, or what `gh` said when it refused.
+   */
+  mergePullRequest(
+    directory: string,
+    head: string,
+    commit: string,
+  ): Promise<{ readonly merged: string } | { readonly refused: string }>;
   /** How the pull request of `head` ended, asked of `gh` from `directory`, as {@link PullRequestEnd} says. */
   pullRequestEnd(directory: string, head: string): Promise<PullRequestEnd>;
   /** The text of the file at `path`, or none when there is none. */
@@ -66,9 +82,9 @@ async function git(directory: string, args: readonly string[]): Promise<string> 
 
 /**
  * Runs `gh` with `args` in `directory`, without blocking and never prompting, killed after
- * `gitTimeLimit`; its output, or an error naming why it failed.
+ * `gitTimeLimit`: what it printed and its exit code, or an error naming why it could not run.
  */
-async function gh(directory: string, args: readonly string[]): Promise<string> {
+async function ghRun(directory: string, args: readonly string[]) {
   const started = performance.now();
   const run = await runAwaited(['gh', ...args], {
     cwd: directory,
@@ -79,10 +95,35 @@ async function gh(directory: string, args: readonly string[]): Promise<string> {
   if (run.code === 137 && performance.now() - started >= gitTimeLimit) {
     throw new Error(`gh ${args.join(' ')} was killed after ${String(gitTimeLimit / 1000)} s`);
   }
+  return run;
+}
+
+/** Runs `gh` as {@link ghRun} does; its output, or an error naming why it failed. */
+async function gh(directory: string, args: readonly string[]): Promise<string> {
+  const run = await ghRun(directory, args);
   if (run.code !== 0) {
     throw new Error(`gh ${args[0] ?? ''} ${args[1] ?? ''} failed: ${run.stderr.trim()}`);
   }
   return run.stdout.trim();
+}
+
+/** How the pull request of `head` ended, asked of `gh` from `directory`. */
+async function pullRequestEnd(directory: string, head: string): Promise<PullRequestEnd> {
+  const viewed: unknown = JSON.parse(
+    await gh(directory, ['pr', 'view', head, '--json', 'state,mergeCommit,url']),
+  );
+  if (!isRecord(viewed)) throw new Error(`gh says nothing readable of the pull request of ${head}`);
+  if (viewed['state'] === 'CLOSED') {
+    const url = typeof viewed['url'] === 'string' ? `${viewed['url']} ` : '';
+    return { closed: `the pull request ${url}of ${head} was closed without being merged` };
+  }
+  if (viewed['state'] !== 'MERGED') return undefined;
+  const merge = viewed['mergeCommit'];
+  const oid = isRecord(merge) ? merge['oid'] : undefined;
+  if (typeof oid !== 'string') {
+    throw new Error(`gh says the pull request of ${head} is merged, but names no merge commit`);
+  }
+  return { merged: oid };
 }
 
 /** The {@link BuildGit} of this host, over git, `gh` and its file system. */
@@ -169,24 +210,57 @@ export function createBuildGit(): BuildGit {
         title,
       ]);
     },
-    async pullRequestEnd(directory, head) {
-      const viewed: unknown = JSON.parse(
-        await gh(directory, ['pr', 'view', head, '--json', 'state,mergeCommit,url']),
+    async pullRequestChecks(directory, head) {
+      // gh exits 8 while a check is pending and 1 when one failed, with the checks as JSON still.
+      const run = await ghRun(directory, [
+        'pr',
+        'checks',
+        head,
+        '--required',
+        '--json',
+        'name,bucket,description,link',
+      ]);
+      let listed: unknown;
+      try {
+        listed = JSON.parse(run.stdout);
+      } catch {
+        if (/no (required )?checks reported/u.test(run.stderr)) return undefined;
+        throw new Error(`gh pr checks failed for ${head}: ${run.stderr.trim()}`);
+      }
+      if (!Array.isArray(listed)) throw new Error(`gh pr checks gave no list for ${head}`);
+      const checks = listed.filter(isRecord);
+      const failed = checks.filter(
+        (check) => check['bucket'] === 'fail' || check['bucket'] === 'cancel',
       );
-      if (!isRecord(viewed))
-        throw new Error(`gh says nothing readable of the pull request of ${head}`);
-      if (viewed['state'] === 'CLOSED') {
-        const url = typeof viewed['url'] === 'string' ? `${viewed['url']} ` : '';
-        return { closed: `the pull request ${url}of ${head} was closed without being merged` };
+      if (failed.length > 0) {
+        const said = failed.map((check) =>
+          [check['name'], check['description'], check['link']]
+            .filter((part) => typeof part === 'string' && part !== '')
+            .join(': '),
+        );
+        return { failed: said.join('; ') };
       }
-      if (viewed['state'] !== 'MERGED') return undefined;
-      const merge = viewed['mergeCommit'];
-      const oid = isRecord(merge) ? merge['oid'] : undefined;
-      if (typeof oid !== 'string') {
-        throw new Error(`gh says the pull request of ${head} is merged, but names no merge commit`);
-      }
-      return { merged: oid };
+      const pending = checks.length === 0 || checks.some((check) => check['bucket'] === 'pending');
+      return pending ? undefined : { passed: true };
     },
+    async mergePullRequest(directory, head, commit) {
+      const run = await ghRun(directory, [
+        'pr',
+        'merge',
+        head,
+        '--merge',
+        '--match-head-commit',
+        commit,
+      ]);
+      if (run.code !== 0)
+        return { refused: run.stderr.trim() || `gh pr merge exited ${String(run.code)}` };
+      const ended = await pullRequestEnd(directory, head);
+      if (ended === undefined || !('merged' in ended)) {
+        throw new Error(`gh merged the pull request of ${head}, but does not say it is merged`);
+      }
+      return ended;
+    },
+    pullRequestEnd,
     readText: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     writeText(path, text) {
       mkdirSync(dirname(path), { recursive: true });

@@ -103,6 +103,57 @@ function commitFiles(
   git(directory, ['commit', '-q', '-m', message], environment);
 }
 
+/**
+ * A fake forge over the test remote: each pull request's required checks stand as `checks` says
+ * for its branch (passed when it names none), the pull requests opened are kept in `opened`, and a
+ * merge is made for real on the remote, with a merge commit, from a clone of its own.
+ */
+function fakeForge() {
+  const checks = new Map<
+    string,
+    Awaited<ReturnType<Parameters<typeof createGitLeafBuilds>[0]['pullRequestChecks']>>
+  >();
+  const opened: string[] = [];
+  const merged: string[] = [];
+  const clone = join(scratch, 'forge');
+  const merge = (branch: string, head: string) => {
+    if (merged.length === 0) git(scratch, ['clone', '-q', join(scratch, 'remote.git'), clone]);
+    git(clone, ['fetch', '-q', 'origin']);
+    if (git(clone, ['rev-parse', `origin/${branch}`]).out !== head) {
+      return { refused: 'the head of the pull request moved' };
+    }
+    git(clone, ['checkout', '-q', '-B', 'main', 'origin/main']);
+    git(clone, [
+      'merge',
+      '-q',
+      '--no-ff',
+      '-m',
+      `Merge pull request of ${branch}`,
+      `origin/${branch}`,
+    ]);
+    const pushed = git(clone, ['push', '-q', 'origin', 'main']);
+    if (pushed.code !== 0) return { refused: pushed.err.trim() };
+    merged.push(branch);
+    return { merged: git(clone, ['rev-parse', 'HEAD']).out };
+  };
+  return {
+    checks,
+    opened,
+    merged,
+    options: {
+      openPullRequest: (_: string, branch: string) => {
+        opened.push(branch);
+        return Promise.resolve(`pull request of ${branch}`);
+      },
+      pullRequestChecks: (_: string, branch: string) =>
+        Promise.resolve(checks.has(branch) ? checks.get(branch) : { passed: true as const }),
+      mergePullRequest: (_: string, branch: string, head: string) =>
+        Promise.resolve(merge(branch, head)),
+      checksPollMs: 10,
+    },
+  };
+}
+
 /** An agent that takes `ms`, then writes a leaf's code, test and page and commits them. */
 const honest = (ms: number) => async (one: GitLeaf, attempt: number, workspace: LeafWorkspace) => {
   await Bun.sleep(ms);
@@ -127,7 +178,7 @@ function builds(
 ) {
   const git = createGitLeafBuilds({
     mayMerge,
-    openPullRequest: (_, branch) => Promise.resolve(`pull request of ${branch}`),
+    ...fakeForge().options,
     pullRequestEnd: () => Promise.resolve(undefined),
     root: work,
     remote: 'origin',
@@ -192,7 +243,9 @@ describe('a build over git, on a test remote', () => {
     expect(most).toBe(3);
     git(work, ['fetch', '-q', 'origin']);
     const merges = git(work, ['log', '--merges', '--format=%s', 'origin/main']).out.split('\n');
-    expect(merges.toSorted()).toEqual(eight.map(({ number }) => `Merge leaf ${number}`));
+    expect(merges.filter((subject) => subject.startsWith('Merge leaf')).toSorted()).toEqual(
+      eight.map(({ number }) => `Merge leaf ${number}`),
+    );
     git(work, ['push', '-q', '--force', 'origin', 'HEAD:main']);
     const oneAtATime = await timed(() =>
       buildLeaves(planOf(eight), { atOnce: 1, login: 1 }, builds(work, honest(400))),
@@ -389,6 +442,45 @@ describe('a build over git, on a test remote', () => {
     expect(delivered).toEqual({
       failed: 'merged onto the moved main, the gate fails: the gate fails on the merge',
     });
+    git(work, ['fetch', '-q', 'origin']);
+    expect(git(work, ['rev-parse', 'origin/main']).out).toBe(tip);
+  }, 30_000);
+
+  test('a plan that may merge delivers each leaf through a pull request the forge merges once its checks pass', async () => {
+    const work = repository();
+    const forge = fakeForge();
+    const ports = builds(work, honest(0), true, forge.options);
+    const built = await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, ports);
+    expect(built.report.done).toEqual(['010']);
+    expect(forge.opened).toEqual(['puni/leaves/digest1/010']);
+    expect(forge.merged).toEqual(['puni/leaves/digest1/010']);
+    git(work, ['fetch', '-q', 'origin']);
+    expect(git(work, ['log', '-1', '--format=%s', 'origin/main']).out).toBe(
+      'Merge pull request of puni/leaves/digest1/010',
+    );
+  }, 30_000);
+
+  test('a check that fails, or checks that never end, fail the leaf with what CI said, and nothing merges', async () => {
+    const work = repository();
+    const forge = fakeForge();
+    forge.checks.set('puni/leaves/digest1/010', { failed: 'gate: 3 tests failed' });
+    forge.checks.set('puni/leaves/digest1/020', undefined);
+    const ports = builds(work, honest(0), true, { ...forge.options, checksTimeLimit: 100 });
+    const tip = git(work, ['rev-parse', 'HEAD']).out;
+    for (const number of ['010', '020']) {
+      const candidate = await ports.work.perform(leaf(number), 1);
+      if ('failed' in candidate) throw new Error(candidate.failed);
+      const delivered = await ports.deliveries.deliver(leaf(number), candidate, () =>
+        Promise.resolve(undefined),
+      );
+      expect(delivered).toEqual({
+        failed:
+          number === '010'
+            ? 'CI failed on pull request of puni/leaves/digest1/010: gate: 3 tests failed'
+            : 'the checks of pull request of puni/leaves/digest1/020 had not passed after 0.1 s',
+      });
+    }
+    expect(forge.merged).toEqual([]);
     git(work, ['fetch', '-q', 'origin']);
     expect(git(work, ['rev-parse', 'origin/main']).out).toBe(tip);
   }, 30_000);

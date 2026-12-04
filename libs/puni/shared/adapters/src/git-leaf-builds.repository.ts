@@ -35,6 +35,12 @@ export interface GitCandidate {
  */
 export type PullRequestEnd = { readonly merged: string } | { readonly closed: string } | undefined;
 
+/**
+ * Where the required checks of a pull request stand: all `passed`, or one `failed` with what CI
+ * said of it; `undefined` while any is still running or none has reported yet.
+ */
+export type PullRequestChecks = { readonly passed: true } | { readonly failed: string } | undefined;
+
 /** Why a leaf's work or delivery failed. */
 type Failure = { readonly failed: string };
 
@@ -66,7 +72,10 @@ export interface GitLeafBuildOptions {
     attempt: number,
     workspace: LeafWorkspace,
   ) => Promise<{ readonly points: readonly GitPoint[] } | Failure>;
-  /** Whether taken leaves merge; when not, each is pushed to a branch of its own and its pull request left for the owner. */
+  /**
+   * Whether puni merges each taken leaf's pull request itself once its checks pass; when not, the
+   * pull request is left for the owner. Either way a leaf reaches the base branch only through one.
+   */
   readonly mayMerge: boolean;
   /** Opens a pull request of `branch` onto the base branch, from `directory`, and answers where it is. */
   readonly openPullRequest: (directory: string, branch: string, title: string) => Promise<string>;
@@ -76,6 +85,22 @@ export interface GitLeafBuildOptions {
    * was closed without being merged; none while it is open.
    */
   readonly pullRequestEnd: (directory: string, branch: string) => Promise<PullRequestEnd>;
+  /** Where the required checks of the pull request of `branch` stand, asked of the forge from `directory`. */
+  readonly pullRequestChecks: (directory: string, branch: string) => Promise<PullRequestChecks>;
+  /**
+   * Has the forge merge the pull request of `branch` with a merge commit, from `directory`, only
+   * while its head is still `head`; answers the commit that merged it, or what the forge said
+   * when it refused.
+   */
+  readonly mergePullRequest: (
+    directory: string,
+    branch: string,
+    head: string,
+  ) => Promise<{ readonly merged: string } | { readonly refused: string }>;
+  /** How long a pull request's checks may run, in milliseconds, before the leaf fails: by default {@link checksTimeLimit}. */
+  readonly checksTimeLimit?: number;
+  /** How often the forge is asked about a pull request's checks, in milliseconds: by default {@link checksPollMs}. */
+  readonly checksPollMs?: number;
   /** The command that runs the test `file`, or only its test `title` when given. */
   readonly testCommand: (file: string, title: string | undefined) => readonly string[];
   /** The command that runs the gate of what a change affects, in a checkout of it. */
@@ -83,6 +108,12 @@ export interface GitLeafBuildOptions {
   /** How long a test or the gate may run, in milliseconds, before it is killed: by default {@link commandTimeLimit}. */
   readonly commandTimeLimit?: number;
 }
+
+/** How long a pull request's checks may run by default, in milliseconds: an hour. */
+export const checksTimeLimit = 3_600_000;
+
+/** How often the forge is asked about a pull request's checks by default, in milliseconds. */
+export const checksPollMs = 30_000;
 
 /** How long a leaf's test or gate may run by default, in milliseconds: half an hour. */
 export const commandTimeLimit = 1_800_000;
@@ -191,11 +222,14 @@ async function docsNoneOf(directory: string, base: string, commit: string): Prom
  * test files alone. The gate runs by `gateCommand` in a worktree of the commit it judges. A test
  * and the gate run as an agent does: with the ambient variables `agentEnvironment` keeps alone, the
  * sandbox's hooks and `PUNI_PUSH=forbidden`, and are killed with every process they started after
- * `commandTimeLimit`. A taken leaf is merged onto the base branch as the remote holds it, checked
- * again when that moved, and pushed with a lease on the tip it was merged onto; a merge the remote
- * refuses because the branch moved meanwhile is made again, and any other refusal is the owner's,
- * with what git said. Where the plan may not merge, a taken leaf is pushed to
- * `puni/leaves/<key>/<number>` and its pull request left pending; the leaf is delivered once the
+ * `commandTimeLimit`. Every taken leaf goes through a pull request of the branch
+ * `puni/leaves/<key>/<number>`, since a base branch may take changes only that way. Where the plan
+ * may merge, the leaf is merged onto the base branch as the remote holds it, checked again when that
+ * moved, and pushed to that branch; once the pull request's required checks pass, the forge merges
+ * it while its head is still that merge. A check that fails, or checks still running after
+ * `checksTimeLimit`, fail the leaf with what CI said; a base that moved meanwhile has the merge made
+ * again; a push or merge refused for another reason is the owner's, with what was said. Where the
+ * plan may not merge, the candidate is pushed to that branch and its pull request left pending; the leaf is delivered once the
  * base holds that branch's commit, or the forge says its pull request was merged; a pull request
  * closed without being merged is the owner's, with what the forge says.
  */
@@ -203,7 +237,8 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   const { root, remote, branch, runId, key, sandboxes } = options;
   const timeLimit = options.commandTimeLimit ?? commandTimeLimit;
   const fetchBase = async (directory: string): Promise<string> => {
-    await gitText(directory, ['fetch', '--quiet', remote, branch]);
+    // No remote-tracking ref is updated: fetches at once in several worktrees would contend for it.
+    await gitText(directory, ['fetch', '--quiet', '--refmap=', remote, `refs/heads/${branch}`]);
     return gitText(directory, ['rev-parse', 'FETCH_HEAD']);
   };
   /** Runs `work` in a detached worktree at `commit`, removed after. */
@@ -333,6 +368,17 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   };
 
   const triesToPush = 3;
+  const checksLimit = options.checksTimeLimit ?? checksTimeLimit;
+  const pollMs = options.checksPollMs ?? checksPollMs;
+  /** The checks of the pull request of `head` once they end, or `undefined` when they outlast `checksLimit`. */
+  const checksOf = async (directory: string, head: string): Promise<PullRequestChecks> => {
+    const until = performance.now() + checksLimit;
+    for (;;) {
+      const checked = await options.pullRequestChecks(directory, head);
+      if (checked !== undefined || performance.now() >= until) return checked;
+      await Bun.sleep(Math.min(pollMs, Math.max(0, until - performance.now())));
+    }
+  };
 
   /** Delivers `candidate` of `leaf`, as `deliveries.deliver` says, without closing its worktree. */
   const deliverOnce = async (
@@ -357,6 +403,8 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       if (pushed.code !== 0) return { failed: `${remote} refused ${branch}: ${pushed.stderr}` };
       return { pending: await options.openPullRequest(directory, branch, `Leaf ${leaf.number}`) };
     }
+    const head = leafBranch(leaf);
+    let opened: string | undefined;
     for (let tried = 0; tried < triesToPush; tried += 1) {
       const tip = await fetchBase(directory);
       await gitText(directory, ['reset', '--quiet', '--hard', tip]);
@@ -383,19 +431,27 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       const pushed = await git(directory, [
         'push',
         '--porcelain',
-        `--force-with-lease=refs/heads/${branch}:${tip}`,
+        '--force',
         remote,
-        `${commit}:refs/heads/${branch}`,
+        `${commit}:refs/heads/${head}`,
       ]);
-      if (pushed.code === 0) return { delivered: commit };
-      const refusal = /^!\t[^\t]*\t(\[.*)$/mu.exec(pushed.stdout)?.[1] ?? '';
-      const moved =
-        refusal.startsWith('[rejected] (stale info)') ||
-        refusal.startsWith('[rejected] (fetch first)') ||
-        (refusal.startsWith('[remote rejected]') && (await fetchBase(directory)) !== tip);
-      if (!moved) {
+      if (pushed.code !== 0) {
         const said = hideCredentials([pushed.stdout, pushed.stderr].join('\n').trim());
-        return { owner: `${remote} refused the merge onto ${branch}: ${said}` };
+        return { owner: `${remote} refused ${head}: ${said}` };
+      }
+      opened ??= await options.openPullRequest(directory, head, `Leaf ${leaf.number}`);
+      const checked = await checksOf(directory, head);
+      if (checked === undefined) {
+        return {
+          failed: `the checks of ${opened} had not passed after ${String(checksLimit / 1000)} s`,
+        };
+      }
+      if ('failed' in checked) return { failed: `CI failed on ${opened}: ${checked.failed}` };
+      if ((await fetchBase(directory)) !== tip) continue;
+      const ended = await options.mergePullRequest(directory, head, commit);
+      if ('merged' in ended) return { delivered: ended.merged };
+      if ((await fetchBase(directory)) === tip) {
+        return { owner: `the forge refused to merge ${opened}: ${ended.refused}` };
       }
     }
     return {

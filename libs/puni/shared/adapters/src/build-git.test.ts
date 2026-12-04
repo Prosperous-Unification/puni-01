@@ -1,6 +1,14 @@
 import { rejects } from 'node:assert/strict';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBuildGit } from './build-git.repository';
@@ -94,6 +102,42 @@ describe('createBuildGit', () => {
       clearInterval(timer);
     }
     expect(beats).toBeGreaterThan(5);
+  });
+
+  test("a pull request's checks are read from gh: still running, failed with what CI said, or passed; a merge gh refuses says why", async () => {
+    const bin = join(scratch, 'bin');
+    mkdirSync(bin);
+    const gh = join(bin, 'gh');
+    writeFileSync(
+      gh,
+      [
+        '#!/bin/sh',
+        'case "$1 $2 $3" in',
+        `  "pr checks running") echo '[{"name":"gate","bucket":"pending"}]'; exit 8 ;;`,
+        `  "pr checks failing") echo '[{"name":"gate","bucket":"fail","description":"3 tests failed","link":"ci/1"}]'; exit 1 ;;`,
+        `  "pr checks passing") echo '[{"name":"gate","bucket":"pass"}]' ;;`,
+        `  "pr checks silent") echo 'no required checks reported on the silent branch' >&2; exit 1 ;;`,
+        `  "pr merge passing") echo 'the head moved' >&2; exit 1 ;;`,
+        'esac',
+      ].join('\n'),
+    );
+    chmodSync(gh, 0o755);
+    const path = process.env['PATH'];
+    process.env['PATH'] = `${bin}:${path ?? ''}`;
+    try {
+      const buildGit = createBuildGit();
+      expect(await buildGit.pullRequestChecks(scratch, 'running')).toBeUndefined();
+      expect(await buildGit.pullRequestChecks(scratch, 'silent')).toBeUndefined();
+      expect(await buildGit.pullRequestChecks(scratch, 'failing')).toEqual({
+        failed: 'gate: 3 tests failed: ci/1',
+      });
+      expect(await buildGit.pullRequestChecks(scratch, 'passing')).toEqual({ passed: true });
+      expect(await buildGit.mergePullRequest(scratch, 'passing', 'abc')).toEqual({
+        refused: 'the head moved',
+      });
+    } finally {
+      process.env['PATH'] = path;
+    }
   });
 
   test('a file is written whole beside the old one and renamed onto it, never into it', () => {
