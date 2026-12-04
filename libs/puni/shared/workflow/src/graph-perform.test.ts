@@ -673,7 +673,8 @@ describe('a run that performs its agent tasks', () => {
         performanceLog: log,
         runSandboxes: {
           ...workspaceSandboxes(),
-          remoteTips: () => Promise.resolve({ origin: { 'refs/heads/main': 'abc' } }),
+          remoteTips: () =>
+            Promise.resolve({ origin: { url: 'origin.git', tips: { 'refs/heads/main': 'abc' } } }),
           pushesSince: () => Promise.resolve([push]),
           pullRequestsFor: () => Promise.resolve(undefined),
         },
@@ -692,7 +693,7 @@ describe('a run that performs its agent tasks', () => {
       reason: 'the round pushed origin refs/heads/puni/runs/r, which its profile forbids',
     });
     expect((await journal()).rounds[0]?.entry).toMatchObject({
-      remoteTips: { origin: { 'refs/heads/main': 'abc' } },
+      remoteTips: { origin: { url: 'origin.git', tips: { 'refs/heads/main': 'abc' } } },
       pushes: [push],
       pullRequests: 'unobserved',
     });

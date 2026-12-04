@@ -10,6 +10,7 @@ import {
   type ScheduledPlan,
   type TakenLeaf,
   takeLeaf,
+  type TestRun,
 } from './index';
 
 /** A leaf touching `libs/<number>`, naming the test `libs/<number>/a.test.ts` and the home `wiki/<number>.md`. */
@@ -57,13 +58,13 @@ function candidateOf(number: string, shape: Partial<LeafCandidate> = {}): LeafCa
 }
 
 /**
- * Checks under which a test fails without the change and passes with it, the gate passes, and each
- * score is the next of `scores`, or 0.9 when none are given.
+ * Checks under which a test fails on an assertion without the change and passes with it, the gate
+ * passes, and each score is the next of `scores`, or 0.9 when none are given.
  */
 function checksOf(
   shape: {
-    passesWithout?: boolean;
-    passesWith?: boolean;
+    without?: TestRun;
+    with?: TestRun;
     gate?: string;
     scores?: number[];
   } = {},
@@ -72,9 +73,11 @@ function checksOf(
   const fresh: boolean[] = [];
   return {
     fresh,
-    passes: (_, __, side) =>
+    runTest: (_, __, side) =>
       Promise.resolve(
-        side === 'without' ? (shape.passesWithout ?? false) : (shape.passesWith ?? true),
+        side === 'without'
+          ? (shape.without ?? { kind: 'failed' })
+          : (shape.with ?? { kind: 'passed' }),
       ),
     gate: () => Promise.resolve(shape.gate),
     score: (_, __, isFresh) => {
@@ -122,13 +125,21 @@ describe('takeLeaf refuses', () => {
 
   test('a named test that passes without the change', async () => {
     expect(
-      await takeLeaf(leaf('010'), candidateOf('010'), checksOf({ passesWithout: true })),
+      await takeLeaf(leaf('010'), candidateOf('010'), checksOf({ without: { kind: 'passed' } })),
     ).toEqual({ refused: 'the test libs/010/a.test.ts passes without the change' });
+  });
+
+  test('a named test that did not run without the change, though the run failed', async () => {
+    const broken = { kind: 'broken', why: 'Cannot find module ./helper' } as const;
+    expect(await takeLeaf(leaf('010'), candidateOf('010'), checksOf({ without: broken }))).toEqual({
+      refused:
+        'the test libs/010/a.test.ts did not run without the change, so it proves nothing: Cannot find module ./helper',
+    });
   });
 
   test('a named test that fails with the change', async () => {
     expect(
-      await takeLeaf(leaf('010'), candidateOf('010'), checksOf({ passesWith: false })),
+      await takeLeaf(leaf('010'), candidateOf('010'), checksOf({ with: { kind: 'failed' } })),
     ).toEqual({ refused: 'the test libs/010/a.test.ts fails with the change' });
   });
 

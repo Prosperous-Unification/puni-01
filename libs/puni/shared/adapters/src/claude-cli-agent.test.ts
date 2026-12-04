@@ -184,6 +184,25 @@ describe('the Claude Code CLI agent', () => {
     expect(claude.env()).toBe('PUNI_PUSH=forbidden\n');
   });
 
+  test('its receipt names the model Claude Code says answered, not the alias the profile gave', async () => {
+    const claude = fakeClaude();
+    const { round } = roundOf(profileOf(claude.command), { PATH: process.env['PATH'] ?? '' });
+    const answered = JSON.parse(success({ text: 'green tea' })) as Record<string, unknown>;
+    claude.answer(
+      JSON.stringify({
+        ...answered,
+        modelUsage: {
+          'claude-haiku-9-small': { inputTokens: 3, outputTokens: 1 },
+          'claude-haiku-9-20990101': { inputTokens: 10, outputTokens: 5 },
+        },
+      }),
+    );
+
+    const outcome = await createClaudeCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({ receipt: { model: 'claude-haiku-9-20990101' } });
+  });
+
   test('continues a session with the refusal, and passes a secret as the variable its use names', async () => {
     const claude = fakeClaude();
     const agent = createClaudeCliAgent();

@@ -42,6 +42,7 @@ import { build, createBuildHost, plan, review } from '@puni-monorepo/workflow-bu
 import {
   type AgentAdapterEntry,
   catalogGraphWorkflow,
+  catalogOnUse,
   workflowAuthoring,
   workflowAuthoringSpecifier,
   type WorkflowCatalog,
@@ -302,7 +303,11 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
           ...container
             .resolve('workflowRepositoryWorkflows')
             .load(env)
-            .map((workflow) => catalogGraphWorkflow(graphEngine, workflow, puni)),
+            .map((declared) =>
+              catalogOnUse(declared.heading, () =>
+                catalogGraphWorkflow(graphEngine, declared.load(), puni),
+              ),
+            ),
         ]),
     };
     catalogs.set(container, catalog);

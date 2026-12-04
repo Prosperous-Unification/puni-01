@@ -1,0 +1,206 @@
+{
+  "schema": "puni.plan/2",
+  "revision": 0,
+  "run": {
+    "id": "run-1",
+    "startedAt": "2031-04-05T06:07:08.000Z",
+    "endedAt": "2031-04-05T06:07:08.000Z"
+  },
+  "replaces": [],
+  "reshaped": false,
+  "size": "normal",
+  "settings": {},
+  "rounds": [
+    {
+      "id": "S1",
+      "node": "review",
+      "startedAt": "2031-04-05T06:07:08.000Z",
+      "endedAt": "2031-04-05T06:07:08.000Z",
+      "actor": {
+        "kind": "person",
+        "id": "owner"
+      },
+      "host": "h",
+      "puni": "1",
+      "head": "abcdef0",
+      "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "made": {
+        "kind": "handedOut"
+      },
+      "refusals": []
+    }
+  ],
+  "reviews": [
+    {
+      "digest": "e2fcf8a07aeb21d55a0726e7ebfe2d32ec649043f6aaab62b44b405eafbc13d6",
+      "verdict": "accept",
+      "by": {
+        "kind": "person",
+        "id": "owner"
+      },
+      "at": "2031-04-05T06:07:08.000Z"
+    }
+  ],
+  "points": [
+    {
+      "id": "f-1",
+      "kind": "decision",
+      "title": "Tea?",
+      "criteria": [],
+      "evidence": [],
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes",
+          "consequences": "So.",
+          "effect": "none",
+          "reversible": true
+        },
+        {
+          "id": "b",
+          "text": "No",
+          "consequences": "So.",
+          "effect": "none",
+          "reversible": true
+        }
+      ],
+      "impact": 5,
+      "forecast": [
+        {
+          "option": "a",
+          "chance": 0.7
+        },
+        {
+          "option": "b",
+          "chance": 0.2
+        }
+      ],
+      "recommended": "a",
+      "confidence": 0.7,
+      "resolution": {
+        "outcome": "chosen",
+        "option": "a",
+        "effect": "none",
+        "reason": "So.",
+        "by": "owner"
+      }
+    }
+  ],
+  "confidence": 1,
+  "calibration": {
+    "brier": {
+      "score": 0.14000000000000007,
+      "of": 1
+    },
+    "recommended": {
+      "hits": 1,
+      "of": 1
+    }
+  },
+  "outcome": "accepted",
+  "acceptance": {
+    "kind": "owner",
+    "digest": "e2fcf8a07aeb21d55a0726e7ebfe2d32ec649043f6aaab62b44b405eafbc13d6",
+    "by": {
+      "kind": "person",
+      "id": "owner"
+    }
+  },
+  "plan": {
+    "record": {
+      "title": "Tea",
+      "topics": "tea",
+      "summary": "Tea."
+    },
+    "goal": "Tea.",
+    "scope": {
+      "includes": ["Tea."],
+      "leavesOut": []
+    },
+    "design": {
+      "overview": "A pot.",
+      "requirements": [
+        {
+          "id": "R1",
+          "text": "Hot.",
+          "scenarios": ["Poured, it steams."]
+        }
+      ],
+      "components": [
+        {
+          "id": "C1",
+          "purpose": "Brews.",
+          "paths": ["src/tea.ts"]
+        }
+      ],
+      "interfaces": [],
+      "risks": [],
+      "leftOut": []
+    },
+    "steps": [
+      {
+        "code": "build",
+        "title": "Build"
+      }
+    ],
+    "estimating": {
+      "method": "pert",
+      "pertWeights": {
+        "optimistic": 1,
+        "realistic": 4,
+        "pessimistic": 1
+      },
+      "rounding": "exact",
+      "depReach": "whole-item"
+    },
+    "workItems": [
+      {
+        "number": "1",
+        "name": "Brew",
+        "type": null,
+        "notes": "",
+        "evidence": ["Tea."],
+        "delivery": "pr",
+        "dependsOn": [],
+        "priority": null,
+        "traces": [
+          {
+            "kind": "requirement",
+            "id": "R1"
+          },
+          {
+            "kind": "component",
+            "id": "C1"
+          },
+          {
+            "kind": "point",
+            "id": "f-1"
+          }
+        ],
+        "estimates": [
+          {
+            "step": "build",
+            "optimistic": 0.1,
+            "realistic": 0.2,
+            "pessimistic": 0.3,
+            "confidence": 0.8
+          }
+        ],
+        "touches": ["src/tea.ts"],
+        "tests": [
+          {
+            "name": "tea.test.ts",
+            "proves": "it is hot"
+          }
+        ],
+        "docs": ["src/tea.ts#brew"]
+      }
+    ],
+    "dispositions": [],
+    "finalReview": {
+      "id": "general",
+      "version": "1"
+    },
+    "mayMerge": false
+  }
+}

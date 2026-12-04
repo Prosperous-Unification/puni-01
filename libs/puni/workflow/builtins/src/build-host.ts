@@ -53,7 +53,12 @@ export interface LeafBuildOptions {
       readonly environment: Readonly<Record<string, string>>;
     },
   ) => Promise<{ readonly points: readonly RunPoint[] } | { readonly failed: string }>;
-  readonly testCommand: (file: string, title: string | undefined) => readonly string[];
+  /** The command that runs a leaf's test, and writes its JUnit report to the path `report`. */
+  readonly testCommand: (
+    file: string,
+    title: string | undefined,
+    report: string,
+  ) => readonly string[];
   readonly gateCommand: readonly string[];
 }
 
@@ -286,11 +291,13 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
           });
           return 'failed' in round ? round : round.reply;
         },
-        testCommand: (file, title) => [
+        testCommand: (file, title, report) => [
           'bun',
           'test',
           `./${file}`,
           ...(title === undefined ? [] : ['-t', title]),
+          '--reporter=junit',
+          `--reporter-outfile=${report}`,
         ],
         gateCommand: affectedGate(`origin/${branch}`),
       });
@@ -327,7 +334,7 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
           },
         },
         checks: {
-          passes: (candidate, name, side) => builds.checks.passes(candidate, name, side),
+          runTest: (candidate, name, side) => builds.checks.runTest(candidate, name, side),
           gate: (candidate) => builds.checks.gate(candidate),
           score: scored,
         },

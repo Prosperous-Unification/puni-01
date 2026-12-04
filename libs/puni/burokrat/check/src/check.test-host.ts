@@ -144,7 +144,7 @@ export function openCheckHost(
         projectSources: container.resolve('projectSources'),
         sources,
         records: container.resolve('recordsCatalog'),
-        workflowModules: container.resolve('workflowModules'),
+        workflowDeclarations: container.resolve('workflowDeclarations'),
       });
     },
     /** Runs `puni burokrat check` with the options of `request` from `cwd`, in a call rooted there. */

@@ -121,9 +121,9 @@ async function tipsOf(
  * Closing a run removes its worktree and deletes its branch.
  * The worktree's own git directory names the checkout it was first opened from in
  * `puni-opened-from`, and keeps naming it when another checkout asks for it or it is made again.
- * Remotes are read with `git ls-remote`, never prompting; a remote that cannot be read is left
- * out, so its pushes are not seen; when it can be read after a round, each of its refs that the
- * worktree's `HEAD` holds counts as that round's push. Opens of one run at once in this
+ * Remotes are read with `git ls-remote`, never prompting, and each one's push URL with
+ * `git remote get-url --push`; a round's pushes are judged as {@link RunSandboxes.pushesSince}
+ * says, `HEAD`'s past read from the worktree's own reflog. Opens of one run at once in this
  * process take turns, so the second finds the worktree the first made. Pull requests are asked of GitHub through `gh`, when it is on
  * this host.
  */
@@ -222,24 +222,58 @@ export function createRunSandboxes(): RunSandboxes {
       const remotes = (await git(directory, ['remote'])).stdout
         .split('\n')
         .filter((name) => name !== '');
-      const tips: Record<string, Readonly<Record<string, string>>> = {};
+      const read: Record<string, RemoteTips[string]> = {};
       for (const remote of remotes) {
-        const read = await tipsOf(directory, remote);
-        if (read !== undefined) tips[remote] = read;
+        const url = (await git(directory, ['remote', 'get-url', '--push', remote])).stdout;
+        const tips = await tipsOf(directory, remote);
+        read[remote] = { url, ...(tips === undefined ? {} : { tips }) };
       }
-      return tips;
+      return read;
     },
     async pushesSince(directory, before: RemoteTips) {
       const after = await sandboxes.remoteTips(directory);
+      const reached = [
+        'HEAD',
+        ...new Set(
+          (await git(directory, ['reflog', 'show', '--format=%H', 'HEAD'])).stdout
+            .split('\n')
+            .filter((commit) => commit !== ''),
+        ),
+      ];
+      /** Whether `commit` is one `HEAD` holds, or held since the worktree was made. */
+      const isOurs = async (commit: string): Promise<boolean> => {
+        for (const tip of reached) {
+          if ((await git(directory, ['merge-base', '--is-ancestor', commit, tip])).code === 0) {
+            return true;
+          }
+        }
+        return false;
+      };
       const pushes: PushedRef[] = [];
-      for (const [remote, refs] of Object.entries(after)) {
-        const earlier = before[remote] ?? {};
+      const unseen = (remote: string, why: string) => {
+        pushes.push({ remote, ref: `(${why})`, to: '' });
+      };
+      for (const [remote, then] of Object.entries(before)) {
+        const now = after[remote];
+        const hadTips = typeof then.url === 'string' && then.tips !== undefined;
+        if (now === undefined) unseen(remote, 'it was removed during the round');
+        else if (hadTips && now.url !== then.url) {
+          unseen(remote, 'the URL it pushes to changed during the round');
+        } else if (hadTips && now.tips === undefined) {
+          unseen(remote, 'it could not be read after the round');
+        }
+      }
+      for (const [remote, { tips: refs }] of Object.entries(after)) {
+        if (refs === undefined) continue;
+        const earlier = before[remote]?.tips ?? {};
+        for (const [ref, from] of Object.entries(earlier)) {
+          if (refs[ref] === undefined && (await isOurs(from))) {
+            pushes.push({ remote, ref, from, to: '0'.repeat(40) });
+          }
+        }
         for (const [ref, to] of Object.entries(refs)) {
           const from = earlier[ref];
-          if (from === to) continue;
-          if ((await git(directory, ['merge-base', '--is-ancestor', to, 'HEAD'])).code !== 0) {
-            continue;
-          }
+          if (from === to || !(await isOurs(to))) continue;
           let already = false;
           for (const tip of Object.values(earlier)) {
             if ((await git(directory, ['merge-base', '--is-ancestor', to, tip])).code === 0) {

@@ -63,7 +63,7 @@ describe('the repository check turns defect kinds into findings', () => {
       projectSources: container.resolve('projectSources'),
       sourceReaders: container.resolve('sourceReaders'),
       recordsCatalog: container.resolve('recordsCatalog'),
-      workflowModules: container.resolve('workflowModules'),
+      workflowDeclarations: container.resolve('workflowDeclarations'),
       commandCatalog: { list: () => [] },
       programSource: { version: fixtureVersion, agents: '', owner: 'acme' },
       checkRules: fixtureCheckRules(),

@@ -161,7 +161,8 @@ function fakeSdk(
             handOut: () => Promise.resolve({ failed: 'none here' }),
           },
           checks: {
-            passes: (_, __, side) => Promise.resolve(side === 'with'),
+            runTest: (_, __, side) =>
+              Promise.resolve(side === 'with' ? { kind: 'passed' } : { kind: 'failed' }),
             gate: () => Promise.resolve(undefined),
             score: (leaf) =>
               Promise.resolve({ confidence: leaf.number === shape.owner ? 0.5 : 0.9, reason: 'r' }),

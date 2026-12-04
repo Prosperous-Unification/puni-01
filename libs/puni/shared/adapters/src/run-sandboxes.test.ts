@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -370,6 +371,55 @@ describe('the run sandboxes of this host', () => {
     }
   });
 
+  test('sees a deleted ref, a push its HEAD was reset from, a changed URL and a remote it can no longer read', async () => {
+    const { root, work, remote } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandboxes = createRunSandboxes();
+      const sandbox = await sandboxes.open({ runId: 'run-routes', root: work, kind: 'worktree' });
+      const { directory, environment } = sandbox;
+      const base = git(directory, ['rev-parse', 'HEAD']).out;
+      git(work, ['push', '-q', 'origin', 'main:refs/heads/old']);
+
+      const beforeDelete = await sandboxes.remoteTips(directory);
+      git(directory, ['push', '-q', 'origin', ':refs/heads/old'], environment);
+      expect(await sandboxes.pushesSince(directory, beforeDelete)).toEqual([
+        { remote: 'origin', ref: 'refs/heads/old', from: base, to: '0'.repeat(40) },
+      ]);
+
+      const beforeReset = await sandboxes.remoteTips(directory);
+      git(directory, ['commit', '-q', '--allow-empty', '-m', 'mine'], environment);
+      const mine = git(directory, ['rev-parse', 'HEAD']).out;
+      git(directory, ['push', '-q', 'origin', 'HEAD:refs/heads/away'], environment);
+      git(directory, ['reset', '-q', '--hard', base], environment);
+      expect(await sandboxes.pushesSince(directory, beforeReset)).toEqual([
+        { remote: 'origin', ref: 'refs/heads/away', to: mine },
+      ]);
+
+      const beforeUrl = await sandboxes.remoteTips(directory);
+      const elsewhere = join(root, 'elsewhere.git');
+      git(root, ['init', '-q', '--bare', elsewhere]);
+      git(directory, ['remote', 'set-url', 'origin', elsewhere]);
+      git(directory, ['push', '-q', 'origin', `${base}:refs/heads/copy`], environment);
+      expect(await sandboxes.pushesSince(directory, beforeUrl)).toContainEqual({
+        remote: 'origin',
+        ref: '(the URL it pushes to changed during the round)',
+        to: '',
+      });
+      git(directory, ['remote', 'set-url', 'origin', remote]);
+
+      const beforeGone = await sandboxes.remoteTips(directory);
+      renameSync(remote, `${remote}.moved`);
+      expect(await sandboxes.pushesSince(directory, beforeGone)).toEqual([
+        { remote: 'origin', ref: '(it could not be read after the round)', to: '' },
+      ]);
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
   test('opens from a linked worktree whose relative core.hooksPath names no directory there', async () => {
     const { root, work } = repository();
     const previous = process.env['PUNI_STATE_HOME'];
@@ -431,7 +481,7 @@ describe('the run sandboxes of this host', () => {
     process.env['GIT_DIR'] = join(other, '.git');
     try {
       const tips = await createRunSandboxes().remoteTips(work);
-      expect(tips).toEqual({ origin: { 'refs/heads/main': main } });
+      expect(tips['origin']?.tips).toEqual({ 'refs/heads/main': main });
     } finally {
       delete process.env['GIT_DIR'];
     }

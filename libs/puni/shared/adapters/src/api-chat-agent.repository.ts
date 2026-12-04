@@ -146,12 +146,21 @@ function textOf(message: AIMessage): string {
   return call === undefined ? message.text : JSON.stringify(call.args);
 }
 
-/** The receipt of a round on `profile` that answered `raw`, with the tokens the provider reported. */
+/**
+ * The receipt of a round on `profile` that answered `raw`, with the model and the tokens the
+ * provider reported: the model as its response names it (`model_name` or `model` of LangChain's
+ * response metadata), else the profile's.
+ */
 function receiptOf(profile: AgentProfile, raw: unknown, method: string): RoundReceipt {
   const usage = isRecord(raw) && isRecord(raw['usage_metadata']) ? raw['usage_metadata'] : {};
   const { input_tokens: inputTokens, output_tokens: outputTokens } = usage;
+  const metadata =
+    isRecord(raw) && isRecord(raw['response_metadata']) ? raw['response_metadata'] : {};
+  const named = [metadata['model_name'], metadata['model']].find(
+    (model): model is string => typeof model === 'string' && model !== '',
+  );
   return {
-    model: profile.model.model,
+    model: named ?? profile.model.model,
     login: { billing: 'metered', method },
     ...(typeof inputTokens === 'number' && typeof outputTokens === 'number'
       ? { usage: { inputTokens, outputTokens } }
