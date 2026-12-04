@@ -24,13 +24,13 @@ HINT=NAME` for a task hint they map. Without a profile every agent task is hande
 step prints the run's answer as JSON, with its `runId`.
 
 - **`done`.** Report the outputs the user asked for. The run is over.
-- **`needs_agent`.** Each ticket in `tasks` names a `task`, its `attempt`, its `performer`, its
+- **`needs_agent`.** Each ticket in `tasks` names a `task`, its `attempt`, its `pause`, its `performer`, its
   `instructions`, its `input` and its `replySchema`, with `refusal` when its last reply was refused
   and `workspace` when the run works in a directory of its own: do the work there. When the performer is `person`, show the
   user the instructions and input and take the reply from them. Otherwise do what the
   instructions say with that input; they are the whole prompt for the step, and they say when to
   hand the work to a fresh agent. Save the reply as JSON meeting the schema and run
-  `puni workflow submit --state STATE --task TASK --attempt ATTEMPT --result REPLY`. A `refused`
+  `puni workflow submit --state STATE --task TASK --attempt ATTEMPT --pause PAUSE --result REPLY`. A `refused`
   entry in the answer names a reply that was not accepted and why: correct it and submit again
   for the new attempt its ticket names.
 - **`failed`.** A task of the run failed; `reason` says why. Fix what it names when you can, then

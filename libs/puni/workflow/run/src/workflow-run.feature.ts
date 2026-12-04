@@ -189,7 +189,13 @@ export function createWorkflowRunServices({
           const reply = jsonFiles.read(resolve(env.workspace.root, input.replyFile), 'the reply');
           return workflow.submit(
             env,
-            { state: input.state, task: input.task, attempt: input.attempt, reply },
+            {
+              state: input.state,
+              task: input.task,
+              attempt: input.attempt,
+              pause: input.pause,
+              reply,
+            },
             { observe: progressOf(jsonFiles, env, input.state) },
           );
         }),

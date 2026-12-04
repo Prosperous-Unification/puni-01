@@ -179,6 +179,35 @@ describe('puni workflow over the LangGraph engine', () => {
     ]);
   });
 
+  test('a reply names the pause its ticket gave, and one naming another pause is refused', async () => {
+    const { leaf, reply } = open();
+    reply('kind.json', { kind: true });
+    const started = await leaf('workflow run', {
+      kind: 'workflow run',
+      name: 'greet',
+      state: 'run.sqlite',
+      inputs: ['name=Ada'],
+    });
+    const stale = await leaf('workflow submit', {
+      kind: 'workflow submit',
+      state: 'run.sqlite',
+      task: 'review',
+      pause: 'a pause long gone',
+      replyFile: 'kind.json',
+    });
+    const [ticket] = (JSON.parse(started.stdout) as { tasks: { pause: string }[] }).tasks;
+    const done = await leaf('workflow submit', {
+      kind: 'workflow submit',
+      state: 'run.sqlite',
+      task: 'review',
+      pause: ticket?.pause,
+      replyFile: 'kind.json',
+    });
+
+    expect([stale.code, stale.stderr]).toMatchObject([2, expect.stringContaining('it is stale')]);
+    expect([done.code, JSON.parse(done.stdout)]).toMatchObject([0, { status: 'done' }]);
+  });
+
   test('runs, refuses, accepts, reports, describes and syncs a workflow on LangGraph', async () => {
     const { leaf, reply } = open();
     reply('unkind.json', { kind: false });

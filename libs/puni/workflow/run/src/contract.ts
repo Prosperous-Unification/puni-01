@@ -52,14 +52,15 @@ export interface NextRequest {
 }
 
 /**
- * A parsed `workflow submit` request: the run, the agent task, the attempt the reply answers when
- * given, and the file holding the reply.
+ * A parsed `workflow submit` request: the run, the agent task, the attempt and the pause the reply
+ * answers when given, and the file holding the reply.
  */
 export interface SubmitRequest {
   readonly kind: 'workflow submit';
   readonly state: string;
   readonly task: string;
   readonly attempt?: number | undefined;
+  readonly pause?: string | undefined;
   readonly replyFile: string;
 }
 
