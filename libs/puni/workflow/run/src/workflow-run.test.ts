@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
@@ -330,6 +338,23 @@ describe('puni workflow', () => {
         inputs: { name: { description: 'Whom to greet.' } },
       },
     ]);
+  });
+
+  test('next refuses a paused run whose workflow this host no longer ships, naming it', async () => {
+    const before = open();
+    expect((await before.leaf('workflow run', startAda)).code).toBe(0);
+    const after = open({}, undefined, 0);
+    for (const name of readdirSync(before.root).filter((each) => each.startsWith('run.sqlite'))) {
+      copyFileSync(join(before.root, name), join(after.root, name));
+    }
+
+    expect(
+      await after.leaf('workflow next', { kind: 'workflow next', state: 'run.sqlite' }),
+    ).toEqual({
+      code: 2,
+      stdout: '',
+      stderr: 'error: there is no workflow greet; the workflows: none\n',
+    });
   });
 
   test('run, next and submit carry a run from start to done, printing each answer as JSON', async () => {

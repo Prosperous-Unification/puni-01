@@ -49,10 +49,10 @@ const answers = {
   ],
 };
 
-/** A performed run of `findings`, scored by another model, or by the one that found its points. */
+/** A performed `review`, scored by another model, or by the one that found its points. */
 async function review(oneModel?: true) {
   const host = openInspect(scratch, template, answers, {
-    workflow: 'findings',
+    workflow: 'review',
     ...(oneModel === undefined ? {} : { oneModel }),
   });
   const request = join(host.parent, 'request.json');

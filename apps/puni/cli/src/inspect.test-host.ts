@@ -170,7 +170,7 @@ export function publishedOf(answered: Answered): {
 
 /**
  * A copy of `template` and the commands run in it as `puni` is, over the real services but the
- * records check, which finds what `findings` holds, and the sandboxes, unless `real` names them, and it runs `inspect` unless `real` says so. Every command gets a container of its own, as
+ * records check, which finds what `findings` holds, and the sandboxes, unless `real` names them, and it runs the workflow `real` names. Every command gets a container of its own, as
  * every process does.
  */
 export function openInspect(
@@ -180,10 +180,10 @@ export function openInspect(
   real: {
     readonly check?: true;
     readonly sandboxes?: true;
-    readonly workflow?: 'inspect' | 'intent' | 'plan' | 'build' | 'findings';
+    readonly workflow: 'plan' | 'build' | 'review';
     /** Scores with the profile that asks, so one model writes and scores. */
     readonly oneModel?: true;
-  } = {},
+  },
 ) {
   const parent = scratch.createDirectory('puni-inspect-');
   cpSync(template, parent, { recursive: true, verbatimSymlinks: true });
@@ -330,7 +330,7 @@ export function openInspect(
     },
     start: (inputs: Readonly<Record<string, string>>, ...more: readonly string[]) =>
       answer([
-        ...['workflow', 'run', real.workflow ?? 'inspect', '--state', file],
+        ...['workflow', 'run', real.workflow, '--state', file],
         ...Object.entries(inputs).flatMap(([name, value]) => ['--input', `${name}=${value}`]),
         ...more,
       ]),

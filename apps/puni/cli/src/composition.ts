@@ -40,19 +40,7 @@ import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { planningModule } from '@puni-monorepo/shared-planning';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import { type Env, envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';
-import {
-  assessment,
-  findings,
-  initRepo,
-  inspect,
-  intent,
-  plan,
-  planStressTest,
-  review,
-  quickPlan,
-  build,
-  createBuildHost,
-} from '@puni-monorepo/workflow-builtins';
+import { build, createBuildHost, plan, review } from '@puni-monorepo/workflow-builtins';
 import {
   type AgentAdapterEntry,
   catalogGraphWorkflow,
@@ -299,21 +287,10 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
     const graphEngine = container.resolve('graphWorkflowEngine');
     const puni = createPuniSdk(puniHostOf(container));
     const shipped = [
-      catalogGraphWorkflow(graphEngine, initRepo, puni),
-      catalogGraphWorkflow(graphEngine, findings, puni),
-      catalogGraphWorkflow(graphEngine, assessment, puni),
-      catalogGraphWorkflow(graphEngine, inspect, puni),
-      catalogGraphWorkflow(graphEngine, intent, puni),
       catalogGraphWorkflow(graphEngine, plan, {
         ...puni,
         checkoutRegistry: container.resolve('checkoutRegistry'),
         reviewTemplates: container.resolve('reviewTemplates'),
-      }),
-      catalogGraphWorkflow(graphEngine, quickPlan, puni),
-      catalogGraphWorkflow(graphEngine, planStressTest, {
-        ...puni,
-        checkoutRegistry: container.resolve('checkoutRegistry'),
-        fileSystem: container.resolve('fileSystem'),
       }),
       catalogGraphWorkflow(graphEngine, build, {
         build: createBuildHost({

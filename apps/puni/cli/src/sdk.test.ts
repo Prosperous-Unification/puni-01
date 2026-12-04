@@ -72,7 +72,7 @@ describe('the puni SDK', () => {
       ...envAt(state),
       run: {
         runId: 'run-1',
-        workflow: 'init-repo',
+        workflow: 'build',
         startedAt: '2031-01-01T00:00:00.000Z',
         task: 'init',
         attempt: 1,

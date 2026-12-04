@@ -28,17 +28,7 @@ beforeEach(() => {
 test('installs the bundled skills for both project discovery directories', async () => {
   const installed = await puni.run(['burokrat', 'skills', 'install'], root);
   expect([installed.code, installed.stderr]).toEqual([0, '']);
-  for (const skill of [
-    'puni-findings',
-    'puni-assessment',
-    'puni-init-repo',
-    'puni-inspect',
-    'puni-intent',
-    'puni-plan',
-    'puni-build',
-    'puni-review',
-    'puni-workflow',
-  ]) {
+  for (const skill of ['puni-plan', 'puni-build', 'puni-review', 'puni-workflow']) {
     const portablePath = `.agents/skills/${skill}/SKILL.md`;
     const claudePath = `.claude/skills/${skill}/SKILL.md`;
     const text = readFileSync(join(root, portablePath), 'utf8');
@@ -62,7 +52,7 @@ test('selects a harness and refuses to replace an edited skill', async () => {
   );
   expect([onlyClaude.code, onlyClaude.stderr]).toEqual([0, '']);
 
-  const path = '.claude/skills/puni-findings/SKILL.md';
+  const path = '.claude/skills/puni-review/SKILL.md';
   writeFileSync(join(root, path), 'authored locally\n');
   const conflicted = await puni.run(['burokrat', 'skills', 'install'], root);
   expect(conflicted.code).toBe(1);
@@ -96,7 +86,7 @@ test('every workflow puni ships is started by a skill of at most 300 words that 
   const workflows = [...listed.stdout.matchAll(/"name":\s*"([a-z-]+)","description"/gu)].map(
     ([, name]) => name ?? '',
   );
-  expect(workflows).toContain('init-repo');
+  expect(workflows.toSorted()).toEqual(['build', 'plan', 'review']);
   const wrappers = readdirSync(join(root, '.claude/skills'))
     .filter((skill) => skill !== 'puni-workflow')
     .map((skill) => ({
@@ -119,14 +109,8 @@ test('no installed skill holds a step prompt a workflow carries: each paragraph 
   await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
   const checkout = new URL('../../../../', import.meta.url).pathname;
   const paragraphs = [
-    'inspect-ask',
-    'inspect-assess',
-    'inspect-conclude',
-    'inspect-reassess',
-    'intent-draft',
-    'quick-plan-inspect',
     'plan-draft',
-    'quick-plan-draft',
+    'plan-explore',
     'point-find',
     'point-merge',
     'point-score',

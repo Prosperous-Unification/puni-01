@@ -27,8 +27,7 @@ and offer to resume or drop each. A run an earlier puni started is refused by th
 so. Finish it with that puni, or drop it. Delete a run's files only once it is reported, or when the
 user agrees to drop it.
 
-`quick-plan` with `goal` suits a small change in prose. `plan-stress-test` with `subject` tests a
-goal or draft.
+To stress-test a goal or draft alone, review it with the `stress` template (`puni-review`).
 
 **Done.** The run pushed its record: report `published` and `alsoFound`. To export a plan, save what
 `puni navigator plan export --format wbs-plan PATH` prints.

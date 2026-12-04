@@ -1,14 +1,14 @@
 ---
 puni-doc-type: wiki-page
 title: Points
-read-when: building a workflow that finds, ranks or resolves points, such as findings or a stress test
+read-when: building a workflow that finds, ranks or resolves points, such as a review or a stress test
 ---
 
 # Points
 
 A [`Point`](../../libs/puni/shared/points/src/point.ts#Point) is one thing that needs a resolution: a
 bug, an improvement, a decision or a question. Points come in a list about one subject: code, a
-document or a goal. Findings, assessments and the stress test of a plan are all lists of points.
+document or a goal. A review's findings and the stress test of a plan are both lists of points.
 
 Deciding is not doing. A resolution says what was decided. A verification says whether the change is
 there.

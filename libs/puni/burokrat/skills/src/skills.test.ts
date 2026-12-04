@@ -14,10 +14,10 @@ import { burokratSkillsModule } from './module';
 
 const track = closeAfterEach();
 const root = '/work/demo';
-const findings = '.agents/skills/puni-findings/SKILL.md';
-const assessment = '.agents/skills/puni-assessment/SKILL.md';
-const claudeFindings = '.claude/skills/puni-findings/SKILL.md';
-const claudeAssessment = '.claude/skills/puni-assessment/SKILL.md';
+const findings = '.agents/skills/puni-review/SKILL.md';
+const assessment = '.agents/skills/puni-build/SKILL.md';
+const claudeFindings = '.claude/skills/puni-review/SKILL.md';
+const claudeAssessment = '.claude/skills/puni-build/SKILL.md';
 const plan = '.agents/skills/puni-plan/SKILL.md';
 const claudePlan = '.claude/skills/puni-plan/SKILL.md';
 
@@ -55,8 +55,8 @@ describe('skills install', () => {
     expect(run.stderr).toBe('');
     expect(run.stdout).toContain(findings);
     expect(run.stdout).toContain(claudeAssessment);
-    expect(repo.get(findings)).toMatch(/^---\nname: puni-findings\n/u);
-    expect(repo.get(assessment)).toMatch(/^---\nname: puni-assessment\n/u);
+    expect(repo.get(findings)).toMatch(/^---\nname: puni-review\n/u);
+    expect(repo.get(assessment)).toMatch(/^---\nname: puni-build\n/u);
     expect(repo.get(claudeFindings)).toBe(repo.get(findings));
     expect(repo.get(claudeAssessment)).toBe(repo.get(assessment));
     expect(repo.get(plan)).toMatch(/^---\nname: puni-plan\n/u);
@@ -105,7 +105,7 @@ describe('skills install', () => {
     expect(repo.get(claudeFindings)).toBeUndefined();
   });
 
-  test.each(['.agents', '.agents/skills/puni-findings', findings])(
+  test.each(['.agents', '.agents/skills/puni-review', findings])(
     'refuses to install through a symlink at %s',
     async (path) => {
       const target = { symlink: '/work/other' };

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { recordedSubject } from './plan-stress-test';
+import { recordedSubject } from './stress';
 
 const home = '/home/ada';
 const worktree = `${home}/.state/worktrees/r`;

@@ -5,8 +5,6 @@ import {
 } from '@puni-monorepo/shared-adapters/api-agents';
 import type { AgentRound, ConversationId, ExecutionKey } from '@puni-monorepo/shared-workflow';
 
-/** The API agents of a cloud, whose requests are built and never sent. */
-export const cloudAgents = ['bedrock', 'vertex'] as const;
 /** The API agents whose requests a test can read. */
 export const httpAgents = apiAgentNames.filter(
   (agent) => agent !== 'bedrock' && agent !== 'vertex',
