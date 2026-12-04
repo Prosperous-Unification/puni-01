@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { type GitAnswer, runGitAwaited } from './bun-git-run.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { hostStateDirectory } from './round-slots.repository';
+import { prepareDependencies } from './worktree-dependencies.repository';
 import type {
   OpenedPullRequest,
   PushedRef,
@@ -162,6 +163,7 @@ export function createRunSandboxes(): RunSandboxes {
         await gitText(root, ['worktree', 'add', '-b', branch, directory, base]);
       }
     }
+    await prepareDependencies(root, directory, process.env);
     const own = await gitText(directory, ['rev-parse', '--path-format=absolute', '--git-dir']);
     const note = join(own, 'puni-opened-from');
     const from = await gitText(asking, ['rev-parse', '--show-toplevel']);
