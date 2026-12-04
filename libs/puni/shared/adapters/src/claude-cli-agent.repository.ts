@@ -20,6 +20,7 @@ import {
   stopOnAbort,
 } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
+import { accountOf } from './login-account';
 
 /** A profile's agent on the Claude Code CLI: `command`, `claude` on the `PATH` unless named. */
 export interface ClaudeCliSpec extends AgentSpec {
@@ -67,13 +68,6 @@ function billingOf(authMethod: unknown): ObservedLogin['billing'] | undefined {
   if (authMethod === 'claude.ai' || authMethod === 'oauth_token') return 'subscription';
   if (authMethod === 'api_key' || authMethod === 'third_party') return 'metered';
   return undefined;
-}
-
-/** The account `email` names, as {@link ObservedLogin} keeps one, or none where it is no address. */
-function accountOf(email: unknown): Pick<ObservedLogin, 'account'> {
-  if (typeof email !== 'string' || email === '') return {};
-  const hash = new Bun.CryptoHasher('sha256').update(email.toLowerCase()).digest('hex');
-  return { account: `sha256:${hash.slice(0, 16)}` };
 }
 
 /**

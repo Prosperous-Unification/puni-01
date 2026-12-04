@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
@@ -19,6 +19,7 @@ import {
   stopOnAbort,
 } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
+import { accountOf } from './login-account';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 
 /** A profile's agent on the Codex CLI: `command`, `codex` on the `PATH` unless named. */
@@ -134,6 +135,35 @@ async function commitRound(round: AgentRound<CodexCliSpec>): Promise<string | un
   if (committed.code !== 0)
     return committed.said.slice(0, 1000) || `git commit exited ${String(committed.code)}`;
   return undefined;
+}
+
+/**
+ * The address of the ChatGPT account Codex is logged in with: the `email` claim of the ID token in
+ * `auth.json` of its home, `CODEX_HOME` or else `.codex` in `HOME`, both as `ambient` names them.
+ * Only that claim is read; the token is not checked or kept. `undefined` where there is no such
+ * file or claim, as on a host that logs in another way.
+ */
+function codexEmail(ambient: Readonly<Record<string, string>>): string | undefined {
+  const home =
+    ambient['CODEX_HOME'] ??
+    (ambient['HOME'] === undefined ? undefined : join(ambient['HOME'], '.codex'));
+  if (home === undefined) return undefined;
+  let auth: unknown;
+  try {
+    auth = JSON.parse(readFileSync(join(home, 'auth.json'), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  const tokens = isRecord(auth) ? auth['tokens'] : undefined;
+  const token = isRecord(tokens) ? tokens['id_token'] : undefined;
+  const payload = typeof token === 'string' ? token.split('.')[1] : undefined;
+  if (payload === undefined) return undefined;
+  try {
+    const claims: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return isRecord(claims) && typeof claims['email'] === 'string' ? claims['email'] : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -310,7 +340,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
       return {
         kind: 'observed',
         login: /chatgpt/iu.test(said)
-          ? { billing: 'subscription', method: 'chatgpt' }
+          ? { billing: 'subscription', method: 'chatgpt', ...accountOf(codexEmail(ambient)) }
           : { billing: 'metered', method: 'apiKey' },
       };
     },
