@@ -164,6 +164,13 @@ describe('a file git changes between a commit and the worktree', () => {
     await expectDefect(() => host.check(candidate), planB);
   });
 
+  test('only because this host converts line endings is not one: filing works', async () => {
+    plain(host.root, 'config', 'core.autocrlf', 'true');
+    const candidate = await host.file(request());
+    expect(candidate.outcome).toBe('filed');
+    await host.check(candidate);
+  });
+
   test('as it is committed is refused by name', async () => {
     plain(host.root, 'config', 'filter.loud.clean', 'tr a-z A-Z');
     host.pushOther({ '.gitattributes': 'nav/plans/*-new-thing.md filter=loud\n' });
