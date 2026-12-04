@@ -96,13 +96,14 @@ export function pathProblem(reply: object, env: Env): string | undefined {
  * The nodes `find`, `merge`, `score` and `settle`: independent discovery runs until one after the
  * first adds nothing or `maxRuns` is reached, each run's candidates merged into the points, then
  * an independent scorer, then the settling rules, unless `settings` answers none. A discovery that finds no point goes to `none`.
+ * `alwaysEvidence` answers, for each state, whether every point must cite evidence.
  * The workflow enters at `find` and draws the edge out of `settle`.
  */
 export function findingTasks<State extends PointState>(
   spec: PointSubject<State> & {
     readonly maxRuns: (state: State) => number;
-    /** Whether a point of any kind must cite evidence. */
-    readonly alwaysEvidence?: boolean | undefined;
+    /** Whether a point of any kind must cite evidence in `state`; by default only some kinds must. */
+    readonly alwaysEvidence?: ((state: State) => boolean) | undefined;
     readonly none: string;
     readonly settings: (state: State) => SettleSettings | undefined;
   },
@@ -126,7 +127,9 @@ export function findingTasks<State extends PointState>(
         judge: (reply, state, env) => {
           const path = pathProblem(reply.candidates, env);
           if (path !== undefined) return Promise.resolve(refused('host-path', path));
-          return verdict(takeFound(reply, state.added, criteria(state), spec.alwaysEvidence));
+          return verdict(
+            takeFound(reply, state.added, criteria(state), spec.alwaysEvidence?.(state)),
+          );
         },
       },
       then: {

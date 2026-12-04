@@ -1,0 +1,258 @@
+import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import { formatPoints, type PointCriterion } from '@puni-monorepo/shared-points';
+import type { Env } from '@puni-monorepo/shared-service';
+import { type GraphWorkflow, puniChannels, runTask } from '@puni-monorepo/shared-workflow';
+import { type FindingsSdk, findingsOf } from './findings';
+import {
+  type PlanStressTestSdk,
+  recordedSubject,
+  repositoryPlaces,
+  stressBody,
+} from './plan-stress-test';
+import {
+  findingTasks,
+  pointChannels,
+  readResolve,
+  resolveInput,
+  resolveTask,
+  settleSettingsOf,
+  waitsForOwner,
+} from './point-tasks';
+import { checkTask, fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
+
+/** The template that stress-tests a goal or a plan rather than reviewing code. */
+const stressTemplate = 'stress';
+
+/** How many discovery runs a stress test takes at most. */
+const stressRuns = 3;
+
+/**
+ * The part of the `puni.*` SDK `review` calls, and the review templates it loads the stress
+ * template from, as `puni burokrat assess templates` lists them.
+ */
+export type ReviewSdk = FindingsSdk &
+  PlanStressTestSdk & {
+    readonly reviewTemplates: {
+      load(
+        root: string,
+        id: string,
+        version?: string,
+      ): { readonly criteria: readonly PointCriterion[] };
+    };
+  };
+
+const latest = <Value>() =>
+  Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
+
+/** `review`'s state: puni's channels, the points, what is reviewed and by which criteria, the report, the filed record and the check's summary. */
+const ReviewState = Annotation.Root({
+  ...puniChannels,
+  ...pointChannels,
+  ...recordChannels,
+  /** The subject of a stress test, as its record may hold it. */
+  subject: latest<string>(),
+  /** What a code review started, or the stress template's criteria and run limit. */
+  review: latest<{ readonly criteria?: readonly PointCriterion[]; readonly maxRuns?: number }>(),
+  report: latest<string>(),
+  filed: latest<{ readonly path: string }>(),
+  checkSummary: latest<string>(),
+});
+type Shape = typeof ReviewState.State;
+type Update = Partial<Shape>;
+
+/** The template input as its id and, when given, its version. */
+function templateOf(inputs: Readonly<Record<string, string>>) {
+  const [id = '', version] = (inputs['template'] ?? '').split('@');
+  return { id, version };
+}
+
+/** Whether a run stress-tests its subject rather than reviewing code. */
+const isStress = (inputs: Readonly<Record<string, string>>): boolean =>
+  templateOf(inputs).id === stressTemplate;
+
+/** Whether a run files its record: `save` is `on`, the default, or `off`. */
+const saves = (inputs: Readonly<Record<string, string>>): boolean => inputs['save'] !== 'off';
+
+/** Why `inputs` cannot be used, or `undefined`. */
+export function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | undefined {
+  readResolve(inputs);
+  const given = (name: string) => (inputs[name] ?? '').trim() !== '';
+  const { save = 'on' } = inputs;
+  if (save !== 'on' && save !== 'off') {
+    return `the input save is ${save}, which is neither on nor off`;
+  }
+  if (given('template') === given('request')) {
+    return 'give exactly one of the inputs template and request';
+  }
+  if (given('request')) {
+    const named = ['subject', 'instruction'].find(given);
+    if (named !== undefined) return `the input ${named} is in the request file, not an input`;
+  } else {
+    const needed = isStress(inputs) ? ['subject'] : ['subject', 'instruction'];
+    const missing = needed.find((name) => !given(name));
+    if (missing !== undefined) {
+      return `the input ${missing} is missing, which template=${inputs['template'] ?? ''} needs`;
+    }
+  }
+  if (!isStress(inputs) && !given('journal')) {
+    return 'the input journal is missing, which a code review needs';
+  }
+  const missing = ['title', 'topics', 'summary'].find((name) => !given(name));
+  return save === 'on' && missing !== undefined
+    ? `the input ${missing} is missing, which save=on needs`
+    : undefined;
+}
+
+/**
+ * `subject` as a stress test's record holds it. A path in the code repository is refused: the
+ * stress template is not for code.
+ *
+ * @throws Error naming why the subject cannot be stress-tested.
+ */
+function stressSubject(puni: ReviewSdk, subject: string, env: Env): string {
+  const recorded = recordedSubject(subject, repositoryPlaces(puni.checkoutRegistry, env), (path) =>
+    puni.fileSystem.exists(path),
+  );
+  if ('problem' in recorded) throw new Error(recorded.problem);
+  if (recorded.text.startsWith('code: ')) {
+    throw new Error(
+      `the stress template is not for code, and the subject is ${recorded.text}, a path in the code repository; review code with another template, such as code-quality`,
+    );
+  }
+  return recorded.text;
+}
+
+/**
+ * `review`: one review of a subject against a template, by `id` or `id@version`, or against the
+ * criteria of a request file. Fresh agents find points, another scores them, the rules settle the
+ * small ones and, when `resolve` asks, the owner decides the rest. With `save` on, the default, it
+ * files a review record (a `finding`, or an `assessment-review` naming its template) whose findings
+ * keep their points' confidence; with `save=off` it files nothing and ends with the ranked points.
+ * The `stress` template, which a team replaces by filing a higher version, stress-tests a goal or
+ * a plan instead: its subject is text or a record, never code, and it files a research record.
+ */
+export const review: GraphWorkflow<ReviewSdk> = {
+  name: 'review',
+  description:
+    'Review a subject against a template or criteria with fresh agents, and file or show the ranked points.',
+  inputs: {
+    subject: {
+      description: 'What is reviewed: paths, commits, a record or a goal.',
+      optional: true,
+    },
+    template: {
+      description: 'The template, as id@version or id for its latest; stress for a goal or plan.',
+      optional: true,
+    },
+    request: {
+      description: 'The review request JSON file, instead of a template.',
+      optional: true,
+    },
+    instruction: {
+      description: 'What the reviewers are asked to do, but for stress.',
+      optional: true,
+    },
+    journal: {
+      description: 'Where a code review keeps what it reviews, outside the checkout.',
+      optional: true,
+    },
+    resolve: resolveInput,
+    save: { description: 'on (the default) or off: whether the record is filed.', optional: true },
+    title: { description: 'The title of the record.', optional: true },
+    topics: { description: 'The comma-separated topics of the record.', optional: true },
+    summary: { description: 'The one-line summary of the record.', optional: true },
+  },
+  build: (puni) => {
+    const tasks = findingTasks<Shape>({
+      subject: ({ puniInputs, subject, review: started }) =>
+        isStress(puniInputs) ? subject : started,
+      criteria: ({ review: started }) => started?.criteria ?? [],
+      maxRuns: ({ review: started }) => started?.maxRuns ?? 1,
+      alwaysEvidence: ({ puniInputs }) => !isStress(puniInputs),
+      none: 'conclude',
+      settings: ({ puniInputs }) => settleSettingsOf(puniInputs),
+    });
+    return new StateGraph(ReviewState)
+      .addNode(
+        ...runTask<Shape, Update>('start', {
+          run: async ({ puniInputs }, env) => {
+            const problem = reviewInputProblem(puniInputs);
+            if (problem !== undefined) throw new Error(problem);
+            const { id, version } = templateOf(puniInputs);
+            if (isStress(puniInputs)) {
+              const subject = stressSubject(puni, puniInputs['subject'] ?? '', env);
+              const found = puni.checkoutRegistry.locate(env.workspace.root);
+              const root = puni.checkoutRegistry.resolve(found, 'system-state').root;
+              const { criteria } = puni.reviewTemplates.load(root, id, version);
+              return { subject, review: { criteria, maxRuns: stressRuns } };
+            }
+            const request =
+              puniInputs['request'] === undefined
+                ? {
+                    requested: {
+                      subject: puniInputs['subject'],
+                      instruction: puniInputs['instruction'],
+                      template: version === undefined ? { id } : { id, version },
+                    },
+                  }
+                : { request: puniInputs['request'] };
+            const { output } = await puni.burokrat.review.start({
+              input: { ...request, state: puniInputs['journal'] ?? '' },
+              env,
+            });
+            return { review: output };
+          },
+        }),
+      )
+      .addNode(...tasks.find)
+      .addNode(...tasks.merge)
+      .addNode(...tasks.score)
+      .addNode(...tasks.settle)
+      .addNode(...resolveTask<Shape>('conclude'))
+      .addNode(
+        ...runTask<Shape, Update>('conclude', {
+          run: ({ points }) => Promise.resolve({ report: formatPoints(points) }),
+        }),
+      )
+      .addNode(
+        ...runTask<Shape, Update>('file', {
+          run: (state, env) => {
+            const values = recordValuesOf(state);
+            if (!isStress(state.puniInputs)) {
+              return fileOrAsk(() =>
+                puni.burokrat.review.file({
+                  input: {
+                    state: state.puniInputs['journal'] ?? '',
+                    ...values,
+                    completed: { runs: state.added, findings: findingsOf(state.points) },
+                  },
+                  env,
+                }),
+              );
+            }
+            const body = stressBody(values.title, state.subject ?? '', state.report ?? '');
+            return fileOrAsk(() =>
+              puni.navigator.research.add({ input: { ...values, body }, env }),
+            );
+          },
+        }),
+      )
+      .addNode(...recordTask<Shape>())
+      .addNode(...checkTask<Shape>(puni))
+      .addEdge(START, 'start')
+      .addEdge('start', 'find')
+      .addConditionalEdges('settle', (state) => (waitsForOwner(state) ? 'resolve' : 'conclude'), [
+        'resolve',
+        'conclude',
+      ])
+      .addConditionalEdges('conclude', ({ puniInputs }) => (saves(puniInputs) ? 'file' : END), [
+        'file',
+        END,
+      ])
+      .addConditionalEdges('file', ({ filed }) => (filed === undefined ? 'record' : 'check'), [
+        'record',
+        'check',
+      ])
+      .addEdge('check', END);
+  },
+};

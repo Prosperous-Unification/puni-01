@@ -3,13 +3,8 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { nameRepository, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { formatPoints, hostPathIn, planCriteria } from '@puni-monorepo/shared-points';
 import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
-import {
-  blockTask,
-  type GraphWorkflow,
-  puniChannels,
-  runTask,
-} from '@puni-monorepo/shared-workflow';
-import { fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
+import { type GraphWorkflow, puniChannels, runTask } from '@puni-monorepo/shared-workflow';
+import { checkTask, fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
 import {
   findingTasks,
   pointChannels,
@@ -70,7 +65,7 @@ const revision = 1;
 const recordInputs = ['title', 'topics', 'summary'] as const;
 
 /** A directory of one of a run's repositories, and how a record names that repository. */
-interface RepositoryPlace {
+export interface RepositoryPlace {
   readonly name: 'code' | 'records';
   readonly root: string;
 }
@@ -79,7 +74,7 @@ interface RepositoryPlace {
  * The directories of the repositories a run in `env` works for: the code checkout it works in, the
  * records repository, and the code checkout beside that, which a run's own worktree is made from.
  */
-function repositoryPlaces(
+export function repositoryPlaces(
   registry: RepositoryRegistryResource,
   { workspace }: Env,
 ): readonly RepositoryPlace[] {
@@ -123,6 +118,12 @@ export function recordedSubject(
   return places.some(({ root }) => hostPathIn([subject], root) !== undefined)
     ? { problem }
     : { text: subject };
+}
+
+/** The body of a stress test's research record: its `title`, the quoted `subject` and the `report` of its points. */
+export function stressBody(title: string, subject: string, report: string): string {
+  const quoted = subject.replaceAll(/^/gmu, '> ');
+  return `# ${title}\n\n## Subject\n\n${quoted}\n\n## Points\n\n${report}\n`;
 }
 
 /** Why `inputs` cannot be used, or `undefined`. */
@@ -197,37 +198,15 @@ export const planStressTest: GraphWorkflow<PlanStressTestSdk> = {
       .addNode(
         ...runTask<Shape, Update>('file', {
           run: (state, env) => {
-            const { subject = '', report = '' } = state;
             const values = recordValuesOf(state);
-            const quoted = subject.replaceAll(/^/gmu, '> ');
+            const body = stressBody(values.title, state.subject ?? '', state.report ?? '');
             return fileOrAsk(() =>
-              puni.navigator.research.add({
-                input: {
-                  ...values,
-                  body: `# ${values.title}\n\n## Subject\n\n${quoted}\n\n## Points\n\n${report}\n`,
-                },
-                env,
-              }),
+              puni.navigator.research.add({ input: { ...values, body }, env }),
             );
           },
         }),
       )
-      .addNode(
-        ...runTask<Shape, Update>('check', {
-          run: async (_state, env) => {
-            const { output } = await puni.burokrat.check({
-              input: { repo: 'system-records' },
-              env,
-            });
-            if (output.findings.length > 0) {
-              blockTask(
-                `the records check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
-              );
-            }
-            return { checkSummary: output.summary };
-          },
-        }),
-      )
+      .addNode(...checkTask<Shape>(puni))
       .addEdge(START, 'settings')
       .addEdge('settings', 'find')
       .addConditionalEdges('settle', (state) => (waitsForOwner(state) ? 'resolve' : 'conclude'), [

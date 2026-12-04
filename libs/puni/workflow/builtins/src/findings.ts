@@ -1,12 +1,7 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import type { Point, PointCriterion } from '@puni-monorepo/shared-points';
 import type { ServiceCall } from '@puni-monorepo/shared-service';
-import {
-  blockTask,
-  type GraphWorkflow,
-  puniChannels,
-  runTask,
-} from '@puni-monorepo/shared-workflow';
+import { type GraphWorkflow, puniChannels, runTask } from '@puni-monorepo/shared-workflow';
 import {
   findingTasks,
   pointChannels,
@@ -16,7 +11,7 @@ import {
   settleSettingsOf,
   waitsForOwner,
 } from './point-tasks';
-import { fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
+import { checkTask, fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
 type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
@@ -28,7 +23,7 @@ interface ReviewTask {
 }
 
 /** A finding as a review record holds it. */
-interface Finding {
+export interface Finding {
   readonly id: string;
   readonly title: string;
   readonly criteria: readonly string[];
@@ -36,6 +31,8 @@ interface Finding {
   readonly improvement: string;
   readonly impact: number;
   readonly rationale: string;
+  /** The point's confidence, to two places, when an option leads. */
+  readonly confidence?: number;
 }
 
 /**
@@ -114,8 +111,8 @@ function improvementOf(point: Point): string {
   ].join(' ');
 }
 
-/** The scored `points` as a record's findings, by descending impact. */
-function findingsOf(points: readonly Point[]): readonly Finding[] {
+/** The scored `points` as a record's findings, by descending impact, each with its point's confidence. */
+export function findingsOf(points: readonly Point[]): readonly Finding[] {
   return points
     .map((point) => ({
       id: point.id,
@@ -125,6 +122,9 @@ function findingsOf(points: readonly Point[]): readonly Finding[] {
       improvement: improvementOf(point),
       impact: point.impact ?? 0,
       rationale: point.rationale ?? '',
+      ...(point.confidence === undefined
+        ? {}
+        : { confidence: Math.round(point.confidence * 100) / 100 }),
     }))
     .toSorted((left, right) => right.impact - left.impact);
 }
@@ -153,7 +153,7 @@ function reviewWorkflow(options: {
         subject: ({ review }) => review,
         criteria: ({ review }) => review?.criteria ?? [],
         maxRuns: ({ review }) => review?.maxRuns ?? 1,
-        alwaysEvidence: true,
+        alwaysEvidence: () => true,
         none: 'file',
         settings: ({ puniInputs }) => settleSettingsOf(puniInputs),
       });
@@ -190,22 +190,7 @@ function reviewWorkflow(options: {
               ),
           }),
         )
-        .addNode(
-          ...runTask<Shape, Update>('check', {
-            run: async (_state, env) => {
-              const { output } = await puni.burokrat.check({
-                input: { repo: 'system-records' },
-                env,
-              });
-              if (output.findings.length > 0) {
-                blockTask(
-                  `the records check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
-                );
-              }
-              return { checkSummary: output.summary };
-            },
-          }),
-        )
+        .addNode(...checkTask<Shape>(puni))
         .addEdge(START, 'start')
         .addEdge('start', 'find')
         .addConditionalEdges('settle', (state) => (waitsForOwner(state) ? 'resolve' : 'file'), [

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   removeScratchDirectoriesAfterEach,
@@ -272,13 +272,17 @@ test('a supplied run cap or working tree setting must have its declared type', a
   );
 });
 
-/** A run of `workflow`, whose record inputs are given, and a driver of its tickets. */
+let runs = 0;
+
+/** A run of `workflow`, with a run file and a journal of its own, whose record inputs are given, and a driver of its tickets. */
 async function reviewing(workflow: string, ...inputs: string[]) {
-  const run = join(dirname(root), 'run.sqlite');
+  runs += 1;
+  const run = join(dirname(root), `run-${String(runs)}.sqlite`);
+  const journal = join(dirname(root), `review-${String(runs)}.json`);
   const at = ['--state', run];
   const named = (each: string) => each.slice(0, each.indexOf('='));
   const given = [
-    ...[`journal=${state}`, 'title=Review', 'topics=review', 'summary=Check it.'].filter(
+    ...[`journal=${journal}`, 'title=Review', 'topics=review', 'summary=Check it.'].filter(
       (each) => !inputs.some((own) => named(own) === named(each)),
     ),
     ...inputs,
@@ -288,7 +292,7 @@ async function reviewing(workflow: string, ...inputs: string[]) {
       status: string;
       refused?: { reason: string };
       tasks?: { task: string; performer: string; input: Record<string, unknown> }[];
-      outputs?: { filed?: { path: string }; checkSummary?: string };
+      outputs?: { filed?: { path: string }; checkSummary?: string; report?: string };
     };
   const started = read(
     await puni.run(
@@ -450,4 +454,132 @@ test('the assessment workflow assesses against the bundled code-quality@1 and fi
   expect(done.status).toBe('done');
   expect(recordOf(done)).toContain('code-quality');
   expect(recordOf(done)).toContain('- Template version: 1');
+});
+
+test('the shipped templates and a team template load unchanged, and a team stress template replaces the shipped one', async () => {
+  const diagnostics = [{ id: 'actionable', goal: 'Name the next step.' }];
+  const teamStress = [{ id: 'is-funded', goal: 'Someone pays for it.' }];
+  writeRepositoryFile(
+    root,
+    'puni-assessments/diagnostics/1.json',
+    JSON.stringify({ criteria: diagnostics }),
+  );
+  writeRepositoryFile(
+    root,
+    'puni-assessments/stress/2.json',
+    JSON.stringify({ criteria: teamStress }),
+  );
+  const listed = await puni.run(['burokrat', 'assess', 'templates'], root);
+  const coded = await reviewing(
+    'review',
+    'template=diagnostics',
+    'subject=The CLI',
+    'instruction=Check it.',
+  );
+  const shipped = await reviewing(
+    'review',
+    'template=code-quality',
+    'subject=The CLI',
+    'instruction=Check it.',
+  );
+  const stressed = await reviewing('review', 'template=stress', 'subject=Sell tea');
+  const first = await reviewing('review', 'template=stress@1', 'subject=Sell tea');
+
+  expect(listed.stdout).toBe('code-quality@1\ndiagnostics@1\nstress@1\nstress@2\n');
+  expect(coded.started.tasks).toMatchObject([{ task: 'find', input: { criteria: diagnostics } }]);
+  expect(shipped.started.tasks?.[0]?.input['criteria']).toMatchObject([
+    { id: 'correctness' },
+    { id: 'maintainability' },
+    { id: 'verification' },
+  ]);
+  expect(stressed.started.tasks).toMatchObject([
+    { task: 'find', input: { subject: 'Sell tea', criteria: teamStress } },
+  ]);
+  expect(first.started.tasks?.[0]?.input['criteria']).toContainEqual({
+    id: 'fits-the-facts',
+    goal: 'Nothing contradicts the code, the docs or the records.',
+  });
+});
+
+test('a review files its findings with their criteria, fields and confidence, and the record reads back', async () => {
+  const { started, reply, recordOf } = await reviewing(
+    'review',
+    `request=${input('request.json', adHoc)}`,
+  );
+  await reply('find', { run: 1, candidates: [pointOf('Explain timeouts', 'b.ts:2')] });
+  await reply('merge', { duplicates: [] });
+  await reply('find', { run: 2, candidates: [] });
+  const done = await reply('score', { scores: [scoreOf('f-1', 6)] });
+
+  expect(started.tasks).toMatchObject([{ task: 'find', input: { criteria: adHoc.criteria } }]);
+  expect(done.status).toBe('done');
+  expect(done.outputs?.filed?.path).toMatch(/^bur\/findings\//u);
+  const text = recordOf(done);
+  expect(text).toContain('### clarity\n- Goal: Make diagnostics actionable.');
+  expect(text).toContain(
+    [
+      '### f-1',
+      '- Title: Explain timeouts',
+      '- Criteria: clarity',
+      '- Evidence: b.ts:2',
+      '- Improvement: Recommended: Say it. Option a: Say it. Clear. Option b: Leave it. Unclear.',
+      '- Impact: 6',
+      '- Confidence: 0.8',
+      '- Rationale: People read it.',
+    ].join('\n'),
+  );
+  const checked = await puni.run(['burokrat', 'check', '--repo', 'system-records'], root);
+  expect(checked.code).toBe(0);
+  expect(checked.stdout).toStartWith('ok: system-records, ');
+});
+
+test('a review with save=off files nothing and ends with the ranked points', async () => {
+  const { reply } = await reviewing(
+    'review',
+    `request=${input('request.json', adHoc)}`,
+    'save=off',
+  );
+  await reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Big')] });
+  await reply('merge', { duplicates: [] });
+  await reply('find', { run: 2, candidates: [] });
+  const done = await reply('score', { scores: [scoreOf('f-1', 3), scoreOf('f-2', 9)] });
+
+  expect(done.status).toBe('done');
+  expect(done.outputs?.filed).toBeUndefined();
+  expect(done.outputs?.report?.indexOf('### f-2 Big')).toBe(0);
+  expect(done.outputs?.report).toContain('(recommended, confidence 0.80)');
+  expect(readdirSync(records)).toEqual(['.git', 'AGENTS.md', 'CLAUDE.md']);
+});
+
+test('a stress review files a research record whose points carry their confidence', async () => {
+  const { reply, recordOf } = await reviewing('review', 'template=stress', 'subject=Sell tea');
+  await reply('find', {
+    run: 1,
+    candidates: [{ ...pointOf('Milk'), criteria: ['fits-the-facts'] }],
+  });
+  await reply('merge', { duplicates: [] });
+  await reply('find', { run: 2, candidates: [] });
+  const done = await reply('score', { scores: [scoreOf('f-1', 7)] });
+
+  expect(done.status).toBe('done');
+  expect(done.outputs?.filed?.path).toMatch(/^nav\/research\//u);
+  expect(recordOf(done)).toContain('## Subject\n\n> Sell tea');
+  expect(recordOf(done)).toContain('- Option a: Say it. Clear. (recommended, confidence 0.80)');
+});
+
+test('a stress review refuses a subject that is code, and a review refuses unclear inputs', async () => {
+  const code = await reviewing('review', 'template=stress', `subject=${join(root, 'tea.md')}`);
+  expect(code.started.status).toBe('failed');
+  expect(JSON.stringify(code.started)).toContain(
+    'the stress template is not for code, and the subject is code: tea.md',
+  );
+  for (const [inputs, problem] of [
+    [['subject=Sell tea'], 'give exactly one of the inputs template and request'],
+    [['template=code-quality', 'subject=The CLI'], 'the input instruction is missing'],
+    [['template=stress', 'subject=Sell tea', 'save=maybe'], 'the input save is maybe'],
+    [['template=stress', 'subject=Sell tea', 'title='], 'the input title is missing'],
+  ] as const) {
+    const { started } = await reviewing('review', ...inputs);
+    expect(JSON.stringify(started)).toContain(problem);
+  }
 });

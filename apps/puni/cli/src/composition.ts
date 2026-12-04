@@ -46,6 +46,7 @@ import {
   intent,
   plan,
   planStressTest,
+  review,
   quickPlan,
 } from '@puni-monorepo/workflow-builtins';
 import {
@@ -305,6 +306,12 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
         ...puni,
         checkoutRegistry: container.resolve('checkoutRegistry'),
         fileSystem: container.resolve('fileSystem'),
+      }),
+      catalogGraphWorkflow(graphEngine, review, {
+        ...puni,
+        checkoutRegistry: container.resolve('checkoutRegistry'),
+        fileSystem: container.resolve('fileSystem'),
+        reviewTemplates: container.resolve('reviewTemplates'),
       }),
     ];
     catalog = {

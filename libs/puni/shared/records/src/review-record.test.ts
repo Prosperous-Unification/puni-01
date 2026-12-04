@@ -71,6 +71,36 @@ describe('review record', () => {
     expect(judgeReviewBody('finding', body)).toContain('template');
   });
 
+  test('keeps the confidence of a finding through its Markdown', () => {
+    const body = formatReviewBody({ ...review, findings: [{ ...finding, confidence: 0.83 }] });
+    expect(body).toContain('- Impact: 8\n- Confidence: 0.83\n- Rationale: ');
+    expect(judgeReviewBody('finding', body)).toBeUndefined();
+    expect(judgeReviewBody('finding', body.replace('0.83', '0.84'))).toBeUndefined();
+    expect(judgeReviewBody('finding', body.replace('0.83', '1.5'))).toContain('confidence');
+    expect(judgeReviewBody('finding', body.replace('0.83', 'high'))).toContain('confidence');
+  });
+
+  test('reads a review filed before findings carried a confidence', () => {
+    const old = [
+      '# Review\n- Subject: Review the example\n- Instruction: Use the supplied criteria.',
+      '## Criteria',
+      '### reliability\n- Goal: Reproduce the outcome.',
+      '## Runs\n- New findings per run: 1, 0\n- Run limit: 3\n- Stop: no-new-findings',
+      '## Findings',
+      [
+        '### f-1',
+        '- Title: The initial state is missing',
+        '- Criteria: reliability',
+        '- Evidence: The first line\\nThe second line',
+        '- Improvement: Start with a named state.',
+        '- Impact: 8',
+        '- Rationale: The reader cannot reproduce the outcome.',
+      ].join('\n'),
+    ].join('\n\n');
+    expect(judgeReviewBody('finding', `${old}\n`)).toBeUndefined();
+    expect(parseReviewRecord(review).findings[0]).not.toHaveProperty('confidence');
+  });
+
   test('accepts an empty review only when a run produced zero new findings', () => {
     const empty = formatReviewBody({ ...review, runs: [0, 0], findings: [] });
     expect(empty).toContain('## Findings\n\nNo findings.');
@@ -86,6 +116,7 @@ describe('review record', () => {
     [{ findings: [{ ...finding, impact: 11 }] }, /impact/u],
     [{ findings: [{ ...finding, impact: 8.5 }] }, /impact/u],
     [{ findings: [{ ...finding, rationale: '' }] }, /rationale/u],
+    [{ findings: [{ ...finding, confidence: -0.1 }] }, /confidence/u],
     [{ findings: [{ ...finding, evidence: [] }] }, /evidence/u],
     [{ findings: [{ ...finding, improvement: '' }] }, /improvement/u],
     [{ findings: [{ ...finding, criteria: ['unknown'] }] }, /criteria/u],

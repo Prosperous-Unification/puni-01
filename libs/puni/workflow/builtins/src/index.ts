@@ -5,3 +5,4 @@ export { initRepo, type InitRepoSdk } from './init-repo';
 export { plan, type PlanSdk } from './plan';
 export { quickPlan, type QuickPlanSdk } from './quick-plan';
 export { planStressTest, type PlanStressTestSdk } from './plan-stress-test';
+export { review, type ReviewSdk } from './review';
