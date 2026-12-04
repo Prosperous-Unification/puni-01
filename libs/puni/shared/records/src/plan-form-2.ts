@@ -2,7 +2,7 @@ import { type } from 'arktype';
 import {
   acceptance,
   count,
-  ordinal,
+  impact,
   recordRef,
   review,
   run,
@@ -22,7 +22,7 @@ const planPoint = type({
   'assumes?': type({ '+': 'reject', point: text, option: text }).array().or('undefined'),
   'history?': type({
     '+': 'reject',
-    impact: ordinal,
+    impact,
     forecast: type({ '+': 'reject', option: text, chance: share }).array(),
   })
     .array()

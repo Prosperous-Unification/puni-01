@@ -11,8 +11,18 @@ export const point = {
   title: 'Tea?',
   criteria: [],
   evidence: [],
-  options: [{ id: 'a', text: 'Yes', consequences: 'So.', effect: 'change', reversible: true }],
-  resolution: { outcome: 'chosen', option: 'a', effect: 'change', reason: 'So.', by: 'owner' },
+  options: [
+    { id: 'a', text: 'Yes', consequences: 'So.', effect: 'none', reversible: true },
+    { id: 'b', text: 'No', consequences: 'So.', effect: 'none', reversible: true },
+  ],
+  impact: 5,
+  forecast: [
+    { option: 'a', chance: 0.7 },
+    { option: 'b', chance: 0.2 },
+  ],
+  recommended: 'a',
+  confidence: 0.7,
+  resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
 };
 /** A leaf that says everything. */
 export const leaf = {
