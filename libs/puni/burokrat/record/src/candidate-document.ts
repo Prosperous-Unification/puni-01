@@ -181,6 +181,8 @@ function isFilingOf(text: string, held: Record<string, unknown>, request: Candid
       kind,
       supersedes:
         superseded.length === 0 ? undefined : superseded.map(({ path }) => path).join(', '),
+      // A record filed with a status was written in YAML, as the records service writes them.
+      isYaml: hasStatusField(text),
     }),
     filed,
   );
@@ -191,6 +193,12 @@ function isFilingOf(text: string, held: Record<string, unknown>, request: Candid
       canonicalJson(JSON.parse(JSON.stringify(held))) &&
     wordsOf(text) === wordsOf(expected)
   );
+}
+
+/** Whether the front matter of `text` holds a `status`, as a record filed since statuses does. */
+function hasStatusField(text: string): boolean {
+  const frontMatter = parseFrontMatter(text);
+  return 'fields' in frontMatter && frontMatter.fields.some(({ key }) => key === 'status');
 }
 
 /** The record of `kind` that the run of `request` filed, its data, and whether it is this filing. */

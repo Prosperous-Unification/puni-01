@@ -676,6 +676,60 @@ describe('records from rules epoch 7', () => {
     );
   });
 
+  test('a move that stopped after its new copy is finished by the same move', () => {
+    const { host, file, changeStatus } = open({}, { now });
+    file(stamped);
+    const before = textAt(host, `/r/${draftPath}`);
+    const confirmed = name.replace('plans/', 'plans/020-confirmed/');
+    changeStatus({ record: draftPath, status: '020-confirmed', author: other });
+    host.nodes.set(`/r/${draftPath}`, before);
+    expect(changeStatus({ record: draftPath, status: '020-confirmed', author: other })).toEqual({
+      path: confirmed,
+      from: draftPath,
+      previous: '010-draft',
+    });
+    expect(host.nodes.get(`/r/${draftPath}`)).toBeUndefined();
+  });
+
+  test('a record that lies in two places is not moved', () => {
+    const { host, file, changeStatus } = open({}, { now });
+    file(stamped);
+    const elsewhere = name.replace('plans/', 'plans/030-in-progress/');
+    host.nodes.set(`/r/${elsewhere}`, textAt(host, `/r/${draftPath}`));
+    throws(
+      () => changeStatus({ record: draftPath, status: '020-confirmed', author: other }),
+      (caught) =>
+        caught instanceof RecordStatusRefused &&
+        caught.message.includes(`lies in more than one place: ${draftPath}, ${elsewhere}`),
+    );
+  });
+
+  test('of two moves at once to other statuses, one that sees the other undoes its own', () => {
+    const confirmed = name.replace('plans/', 'plans/020-confirmed/');
+    const elsewhere = name.replace('plans/', 'plans/030-in-progress/');
+    let isRacing = false;
+    const { host, file, changeStatus } = open(
+      {},
+      {
+        now,
+        atWrite: (path, at, write) => {
+          write();
+          if (isRacing && path === `/r/${confirmed}`) {
+            at.nodes.set(`/r/${elsewhere}`, textAt(at, `/r/${draftPath}`));
+          }
+        },
+      },
+    );
+    file(stamped);
+    isRacing = true;
+    throws(
+      () => changeStatus({ record: draftPath, status: '020-confirmed', author: other }),
+      (caught) => caught instanceof RecordStatusRefused && caught.message.includes('another move'),
+    );
+    expect(host.nodes.get(`/r/${confirmed}`)).toBeUndefined();
+    expect(host.nodes.get(`/r/${draftPath}`)).toBeString();
+  });
+
   test.each([
     ['one it has', draftPath, '010-draft', 'is 010-draft already'],
     ['one of no record', 'nav/plans/2031-04-05-gone.md', '010-draft', 'is no record'],

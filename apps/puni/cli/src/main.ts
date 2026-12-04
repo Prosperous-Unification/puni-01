@@ -86,8 +86,8 @@ export type PuniHost = ServiceHost<{ readonly puniServices: Services<PuniLeaves>
 export type CliEnv = Omit<Env, 'workspace'>;
 
 /**
- * The env of a command line on this machine. The host and the actor are named `local` unless
- * `PUNI_HOST_ID` or `PUNI_ACTOR` names them. The labels of the host say who a plan is filed by: the
+ * The env of a command line on this machine. The host is named `local` unless `PUNI_HOST_ID` names
+ * it, and the actor, a person, by `PUNI_ACTOR` or else by the user's own name. The labels of the host say who a plan is filed by: the
  * machine and its user, by those variables or else by their own names, and the agent, as
  * `PUNI_HARNESS`, `PUNI_MODEL` and `PUNI_EFFORT` name it. It declares one secret, by reference only: the WBS API key `wbs`, as
  * the variable `PUNI_WBS_API_KEY`, when that variable is set.
@@ -105,7 +105,7 @@ export function localCliEnv(): CliEnv {
   );
   return {
     host: { id: process.env['PUNI_HOST_ID'] ?? 'local', platform: process.platform, labels },
-    actor: { kind: 'person', id: process.env['PUNI_ACTOR'] ?? 'local' },
+    actor: { kind: 'person', id: named.user },
     secrets:
       process.env['PUNI_WBS_API_KEY'] === undefined
         ? {}

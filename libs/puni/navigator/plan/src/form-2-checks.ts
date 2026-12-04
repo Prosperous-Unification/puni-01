@@ -112,8 +112,8 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly Problem[] {
  * settled, its forecast, recommendation, confidence and choice true to its options, the plan's
  * confidence and calibration, where given, what its points make, every requirement with a scenario
  * and a leaf, every component with a leaf, and for each leaf what it touches, tests and documents,
- * in words that are not blank. A reshaped plan replaces a plan, and says of a part its source
- * lacks that it does.
+ * in words that are not blank. A disposition says what became of each plan it replaces. A reshaped
+ * plan replaces a plan, and says of a part its source lacks that it does.
  */
 export function judgeForm2(
   { points, plan, reshaped, confidence, calibration, replaces }: Judged,
@@ -196,6 +196,13 @@ export function judgeForm2(
       'reshaped-without-source',
       reshaped && replaces?.length === 0 ? ['plan'] : [],
       () => 'the plan is reshaped but replaces no plan whose parts it could lack',
+    ),
+    ...problemsOf(
+      'replaced-without-disposition',
+      (replaces ?? []).filter(
+        ({ path }) => !plan.dispositions.some(({ from }) => from.ref.path === path),
+      ),
+      ({ path }) => `nothing says what became of the work of ${path}, which the plan replaces`,
     ),
     ...problemsOf(
       'point-without-resolution',

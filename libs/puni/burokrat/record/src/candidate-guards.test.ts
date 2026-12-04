@@ -2,8 +2,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { rejects } from 'node:assert/strict';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
 import { inspectSettings, intentSettings } from '@puni-monorepo/shared-planning';
-import { referToRecord } from '@puni-monorepo/shared-records';
+import { type PlanForm2Draft, referToRecord } from '@puni-monorepo/shared-records';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
@@ -51,6 +52,65 @@ function request(): CandidateRequest {
   const refs = [host.refTo(planA), host.refTo(planB)];
   return host.requestOf(plan('run-one', host.refTo(intended), refs), refs);
 }
+
+/** A plan of form 2 of the run `id` that its owner accepted, by the digest `digest` when given. */
+function form2Plan(id: string, digest?: string): CandidateRequest['document'] {
+  const at = '2031-04-05T06:07:08.000Z';
+  const owner = { kind: 'person', id: 'owner' } as const;
+  const work: PlanForm2Draft = {
+    record: { title: 'New thing', topics: 'fixtures', summary: 'A new thing.' },
+    ...{ goal: 'Do it.', steps: [], dispositions: [], workItems: [] },
+    estimating: {
+      ...{ method: 'pert', rounding: 'exact', depReach: 'whole-item' },
+      pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+    },
+    scope: { includes: ['It.'], leavesOut: [] },
+    design: {
+      ...{ overview: 'It.', requirements: [], components: [] },
+      ...{ interfaces: [], risks: [], leftOut: [] },
+    },
+    mayMerge: false,
+  };
+  const bound = { replaces: [], reshaped: false, size: 'normal' } as const;
+  const made = digest ?? acceptedForm2Digest({ plan: work, points: [], ...bound });
+  return {
+    ...{ schema: 'puni.plan/2', revision: 1, run: { id, startedAt: at, endedAt: at }, ...bound },
+    settings: {},
+    rounds: [
+      {
+        ...{ id: 'S1', node: 'review', startedAt: at, endedAt: at, actor: owner, host: 'h' },
+        ...{ puni: '1', head: 'abcdef0', tree: 'b'.repeat(64) },
+        made: { kind: 'handedOut' },
+        refusals: [],
+      },
+    ],
+    reviews: [{ digest: made, verdict: 'accept', by: owner, at }],
+    ...{ points: [], confidence: 1 },
+    calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+    outcome: 'accepted',
+    acceptance: { kind: 'owner', digest: made, by: owner },
+    plan: work,
+  };
+}
+
+describe('a plan of form 2 that says it is accepted', () => {
+  test('is filed when what it holds accepts it', async () => {
+    const filed = await host.file(host.requestOf(form2Plan('run-one')));
+    expect(filed.outcome).toBe('filed');
+  });
+
+  test('is refused when what it holds does not accept it', async () => {
+    const other = 'c'.repeat(64);
+    await rejects(
+      host.file(host.requestOf(form2Plan('run-one', other))),
+      (caught) =>
+        caught instanceof CallRefused &&
+        caught.message.includes(
+          `the plan is not accepted by what it holds: its owner accepted ${other}`,
+        ),
+    );
+  });
+});
 
 /** Has `work` fail as a defect that names `reason`, and no `secret`. */
 async function expectDefect(work: () => Promise<unknown>, reason: string, secret = '\0') {
@@ -102,6 +162,13 @@ describe('a file git changes between a commit and the worktree', () => {
     plain(host.root, 'config', 'core.attributesFile', attributes);
     writeFileSync(attributes, 'nav/plans/*-b.md text eol=crlf\n');
     await expectDefect(() => host.check(candidate), planB);
+  });
+
+  test('only because this host converts line endings is not one: filing works', async () => {
+    plain(host.root, 'config', 'core.autocrlf', 'true');
+    const candidate = await host.file(request());
+    expect(candidate.outcome).toBe('filed');
+    await host.check(candidate);
   });
 
   test('as it is committed is refused by name', async () => {

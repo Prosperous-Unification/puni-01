@@ -155,6 +155,22 @@ describe('the LangGraph engine', () => {
     });
   });
 
+  test('a reply to a task a person performs is refused from an agent', async () => {
+    const { engine, env, sdk } = open();
+    await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
+    const agent = testEnv(env.workspace.root, { actor: { kind: 'agent', id: 'bot' } });
+    const submitted = engine.submit(shipping, sdk, agent, {
+      state: 'run.sqlite',
+      task: 'review',
+      attempt: 1,
+      reply: { verdict: 'ok' },
+    });
+    await rejects(
+      submitted,
+      refusal(/^the task review is a person's to answer, not the agent bot's$/u),
+    );
+  });
+
   test('a refused reply ends its attempt failed and hands the task out again; an accepted one finishes the run', async () => {
     const { engine, env, as, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });

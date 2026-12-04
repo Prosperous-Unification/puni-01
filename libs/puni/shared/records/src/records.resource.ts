@@ -81,19 +81,31 @@ function readBody(
 
 /** The record files of `files`, by path or by name, as {@link RecordsCatalog.locate} says. */
 function locate(files: CheckoutFiles, path: string): RecordFile | undefined {
+  return locateAll(files, path)[0];
+}
+
+/** Every file of `files` that holds the record `path` names: the path itself first, if it is one. */
+function locateAll(files: CheckoutFiles, path: string): readonly RecordFile[] {
   const normal = posix.normalize(path);
-  if (leavesRoot(normal) || posix.isAbsolute(normal)) return undefined;
+  if (leavesRoot(normal) || posix.isAbsolute(normal)) return [];
   const name = placeRecord(normal)?.name;
-  if (name === undefined) return undefined;
+  if (name === undefined) return [];
   const base = posix.basename(name);
-  return [normal, ...recordPlaces.map((place) => `${place}/${base}`)]
+  return [...new Set([normal, ...recordPlaces.map((place) => `${place}/${base}`)])]
     .filter((candidate) => placeRecord(candidate)?.name === name)
     .filter((candidate) => files.describe(candidate) === 'file')
     .map((candidate) => ({
       path: candidate,
       kind: placeRecord(candidate)?.kind ?? 'plan',
       name,
-    }))[0];
+    }));
+}
+
+/** The status the front matter of `text` says, or `''` when it says none. */
+function statusIn(text: string, key: 'status' | 'prev-status' = 'status'): string {
+  const frontMatter = parseFrontMatter(text);
+  const fields = 'fields' in frontMatter ? frontMatter.fields : [];
+  return fields.find((field) => field.key === key)?.value ?? '';
 }
 
 /** A record to be superseded: its path, its text as it was read, and that text with its backlink. */
@@ -366,23 +378,42 @@ export function createRecordsCatalog({
       const refuse = (problem: string): never => {
         throw new RecordStatusRefused({ details: { path: named, problem } });
       };
-      const record = locate(files, named);
-      if (record === undefined) return refuse('is no record');
-      const { kind } = record;
+      const copies = locateAll(files, named);
+      const [first] = copies;
+      if (first === undefined) return refuse('is no record');
+      const { kind } = first;
       if (!isRecordStatus(status)) {
         return refuse(
           `has no status ${JSON.stringify(status)}; it is one of ${recordStatuses.join(', ')}`,
         );
       }
-      const text = files.readText(record.path);
-      const frontMatter = parseFrontMatter(text);
-      const fields = 'fields' in frontMatter ? frontMatter.fields : [];
-      const previous = fields.find(({ key }) => key === 'status')?.value ?? '';
+      const path = `${statusDirectory(kind, status)}/${posix.basename(first.path)}`;
+      const record = copies.length === 2 ? copies.find((copy) => copy.path !== path) : first;
+      const text = record === undefined ? '' : files.readText(record.path);
+      const previous = statusIn(text);
+      const remove = (gone: string) => {
+        fileSystem.remove(join(files.root, gone));
+      };
+      // A move that stopped after its new copy: the copy says it came from where the record lies.
+      if (
+        record !== undefined &&
+        copies.length === 2 &&
+        copies.some((copy) => copy.path === path)
+      ) {
+        const held = files.readText(path);
+        const isCopy = statusIn(held) === status && statusIn(held, 'prev-status') === previous;
+        if (isCopy && isRecordStatus(previous)) {
+          remove(record.path);
+          return { path, from: record.path, previous };
+        }
+      }
+      if (record === undefined || copies.length > 1) {
+        return refuse(`lies in more than one place: ${copies.map((copy) => copy.path).join(', ')}`);
+      }
       if (!isRecordStatus(previous)) return refuse('holds no status');
       if (previous === status) return refuse(`is ${status} already`);
       const lies = placeRecord(record.path)?.status;
       if (lies !== previous) return refuse(`says it is ${previous} and lies elsewhere`);
-      const path = `${statusDirectory(kind, status)}/${posix.basename(record.path)}`;
       const at = formatInstant(clock.now());
       const changed = changeFields(text, {
         status,
@@ -392,10 +423,18 @@ export function createRecordsCatalog({
         'updated-at': at,
         'updated-by': author,
       });
-      // The old file goes last: a move that stops between leaves two, which the records check names.
+      // The old file goes last: a move that stops between leaves two, which the records check
+      // names and the same move finishes.
       if (files.createFile(path, changed) === 'exists')
         return refuse(`cannot move: ${path} exists`);
-      fileSystem.remove(join(files.root, record.path));
+      const now = locateAll(files, named).map((copy) => copy.path);
+      if (now.length !== 2 || !now.includes(record.path)) {
+        remove(path);
+        return refuse(
+          `cannot move: another move made ${now.filter((at) => at !== path).join(', ')}`,
+        );
+      }
+      remove(record.path);
       return { path, from: record.path, previous };
     },
   };

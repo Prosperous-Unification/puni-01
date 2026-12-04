@@ -115,13 +115,30 @@ export function rankForOwner(points: readonly Point[], blocker: BlockerSettings)
   );
 }
 
-/** The confidence of a plan with `points`: the share of their impact that is not at risk. */
+/**
+ * Whether `point` no longer applies among `points`: it was dismissed, or it assumes an option of a
+ * point that was resolved without choosing that option.
+ */
+function isMoot(point: Point, points: readonly Point[]): boolean {
+  if (point.resolution?.outcome === 'dismissed') return true;
+  return (point.assumes ?? []).some(({ point: id, option }) => {
+    const resolution = points.find((other) => other.id === id)?.resolution;
+    return (
+      resolution !== undefined && !(resolution.outcome === 'chosen' && resolution.option === option)
+    );
+  });
+}
+
+/**
+ * The confidence of a plan with `points`: the share of their impact that is not at risk. A point
+ * that no longer applies counts for nothing.
+ */
 export function planConfidence(points: readonly Point[]): number {
   return shareNotAtRisk(
     points.map((point) => ({
       impact: point.impact ?? 0,
       chance: point.confidence ?? 0,
-      state: needsOwner(point) ? 'live' : 'settled',
+      state: isMoot(point, points) ? 'moot' : needsOwner(point) ? 'live' : 'settled',
     })),
   );
 }
