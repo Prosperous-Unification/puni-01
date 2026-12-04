@@ -151,6 +151,31 @@ describe.each([
   });
 });
 
+describe('the bun adapter lists the paths a commit changes', () => {
+  test('with its parents: a renamed file as its old path and its new one, a root against nothing', () => {
+    const { root, git, commit, write } = makeRepository('puni-git-paths-');
+    write('a b.txt', 'a\n');
+    commit('base');
+    git('mv', 'a b.txt', 'c.txt');
+    commit('rename');
+    const hashes = bunGit().listCommits(root, 'HEAD~1', 'HEAD');
+    if (!('commits' in hashes)) throw new Error(JSON.stringify(hashes));
+    const listed = bunGit().listCommitPaths(root, hashes.commits[0]?.fullHash ?? '');
+    if (!('paths' in listed)) throw new Error(listed.failure);
+    expect([...listed.paths].sort()).toEqual(['a b.txt', 'c.txt']);
+    expect(listed.parents).toHaveLength(1);
+    const first = bunGit().listCommitPaths(root, listed.parents[0] ?? '');
+    if (!('paths' in first)) throw new Error(first.failure);
+    expect([first.parents, first.paths.includes('a b.txt')]).toEqual([[], true]);
+  });
+
+  test('and fails for what is no commit', () => {
+    const { root, commit } = makeRepository('puni-git-paths-');
+    commit('base');
+    expect(bunGit().listCommitPaths(root, 'no-such-commit')).toHaveProperty('failure');
+  });
+});
+
 describe('the bun adapter reads what a commit adds, whatever the repository says', () => {
   const token = 'secret-line';
 

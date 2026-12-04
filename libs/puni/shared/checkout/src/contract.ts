@@ -138,6 +138,25 @@ export interface CommitCheckout {
   readonly shortHash: string;
   readonly files: CheckoutFiles;
   readonly message: CheckoutFiles;
+  /**
+   * What it changes, read when asked.
+   *
+   * @throws CommitsUnlistable (the `repository.git` defect) when git cannot read it.
+   */
+  readonly readChange: () => CommitChange;
+}
+
+/** One file a commit changes: its text before and after, each absent where it was not there or is no regular file. */
+export interface ChangedFile {
+  readonly path: string;
+  readonly before?: string | undefined;
+  readonly after?: string | undefined;
+}
+
+/** What one commit changes against its parent; a merge, whose commits are judged apart, changes nothing of its own. */
+export interface CommitChange {
+  readonly message: string;
+  readonly files: readonly ChangedFile[];
 }
 
 /** Opens checkouts. */
@@ -275,6 +294,8 @@ export interface SourceReading {
    * names are its declarations too, which one text cannot list.
    */
   readonly reexports: readonly string[];
+  /** What the text offers to others (see {@link SourceSignature}); none where its reader reads no types. */
+  readonly signatures?: readonly SourceSignature[] | undefined;
   /** The doc comments of the text, in order. */
   readonly docComments: readonly DocComment[];
   /** The inline links of its doc comments, in order (see {@link DocLink}). */
@@ -287,6 +308,16 @@ export interface SourceReading {
    * {@link Augmentation}).
    */
   readonly augmented: readonly Augmentation[];
+}
+
+/**
+ * One thing a text offers to others: an exported declaration, or an option of a command. Its
+ * `signature` is its declared type alone, empty where none is declared; `doc` is what documents it.
+ */
+export interface SourceSignature {
+  readonly name: string;
+  readonly signature: string;
+  readonly doc: string;
 }
 
 /** One name a module augments: the module as the augmentation names it, and the name. */

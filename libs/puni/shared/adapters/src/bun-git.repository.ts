@@ -4,6 +4,7 @@ import type {
   GitBranches,
   GitChange,
   GitCommit,
+  GitCommitPaths,
   GitCommits,
   GitIndexEntries,
   GitIndexEntry,
@@ -358,6 +359,33 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
         commits.push({ fullHash, shortHash, message, addedLines });
       }
       return { commits };
+    },
+    listCommitPaths(root, fullHash): GitCommitPaths {
+      const listed = run(root, [
+        'rev-list',
+        '--parents',
+        '--max-count=1',
+        '--end-of-options',
+        fullHash,
+        '--',
+      ]);
+      if ('failure' in listed) return listed;
+      const [, ...parents] = listed.stdout.trim().split(' ');
+      const changed = run(root, [
+        'diff-tree',
+        '--name-only',
+        '-z',
+        '-r',
+        '--root',
+        '--no-commit-id',
+        '--diff-merges=first-parent',
+        '--no-renames',
+        '--end-of-options',
+        fullHash,
+        '--',
+      ]);
+      if ('failure' in changed) return changed;
+      return { parents, paths: changed.stdout.split('\0').filter((path) => path !== '') };
     },
     addWorktree: (root, path, branch, from) =>
       change(root, ['worktree', 'add', '-q', '-b', branch, path, from]),

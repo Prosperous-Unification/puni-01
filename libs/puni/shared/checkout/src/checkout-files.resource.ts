@@ -3,6 +3,7 @@ import { compareBytes } from './byte-order';
 import type {
   CheckoutFiles,
   CheckoutFilesResource,
+  ChangedFile,
   CommitCheckout,
   FileSystem,
   Git,
@@ -217,6 +218,30 @@ function openStaged(root: string, fileSystem: FileSystem, git: Git): CheckoutFil
   };
 }
 
+/** The files the commit `fullHash` of the checkout at `root` changes; none for a merge. */
+function readChangedFiles(root: string, fullHash: string, git: Git): readonly ChangedFile[] {
+  const refuseCommit = (reason: string): never => {
+    throw new CommitsUnlistable({
+      details: { rule: 'repository.git', path: '.', range: fullHash, reason },
+    });
+  };
+  const listed = git.listCommitPaths(root, fullHash);
+  if ('failure' in listed) return refuseCommit(listed.failure);
+  const { parents, paths } = listed;
+  if (parents.length > 1) return [];
+  const [parent] = parents;
+  const textAt = (commit: string | undefined, path: string): string | undefined => {
+    if (commit === undefined) return undefined;
+    const read = git.readCommittedText(root, commit, path);
+    return 'text' in read ? read.text : undefined;
+  };
+  return paths.map((path) => ({
+    path,
+    before: textAt(parent, path),
+    after: textAt(fullHash, path),
+  }));
+}
+
 /**
  * The commits of `base..head` in the checkout at `root`, each as its view, as
  * {@link CheckoutFilesResource.openCommits} says.
@@ -274,6 +299,7 @@ function openCommits(
       shortHash,
       files: view(shortHash, addedLinesByPath),
       message: view(shortHash, new Map([[commitMessagePath, message.split('\n')]])),
+      readChange: () => ({ message, files: readChangedFiles(root, fullHash, git) }),
     };
   });
 }

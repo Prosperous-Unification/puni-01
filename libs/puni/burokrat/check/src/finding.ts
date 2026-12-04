@@ -2,6 +2,7 @@ import type { CommandBrief } from '@puni-monorepo/shared-command';
 import {
   type CheckoutFiles,
   type CheckScope,
+  type CommitChange,
   findOwner,
   type Project,
   type ProjectSource,
@@ -46,6 +47,8 @@ export interface RuleReading {
    * default. Absent where the files are not on disk, as a staged or commit view's are not.
    */
   readonly workflowModules?: { load(path: string): unknown } | undefined;
+  /** What the commit judged changes. Absent where no commit is judged. */
+  readonly change?: CommitChange | undefined;
 }
 
 /** One place a rule does not hold; `remedy` replaces the rule's own for this breach alone. */
@@ -104,6 +107,8 @@ export interface CheckRules {
   readonly sets: Readonly<Record<RepositoryType, readonly LeveledRule[]>>;
   readonly crossProject: readonly Rule[];
   readonly secrets: Readonly<Record<RepositoryType, readonly Rule[]>>;
+  /** The rules `--commits` judges each commit's change by, beside the secret rules. */
+  readonly changes: Readonly<Record<RepositoryType, readonly Rule[]>>;
   readonly agentsRulesDigests: Readonly<Record<number, string>>;
 }
 
@@ -113,6 +118,7 @@ export function listEveryRule(rules: CheckRules): Rule[] {
     ...Object.values(rules.sets).flatMap((set) => set.map(({ rule }) => rule)),
     ...rules.crossProject,
     ...Object.values(rules.secrets).flat(),
+    ...Object.values(rules.changes).flat(),
   ];
 }
 

@@ -37,6 +37,8 @@ files, and [check-targets.test.ts](../tests/check-targets.test.ts) holds the sha
   rotate a credential first, then do what the remedy says: rewrite an unmerged branch, or, with
   `--merged` (main and tags), open a pull request removing it. Locally it needs `NX_BASE`:
   `NX_BASE=origin/main bun run gate:affected`.
+  Its [`requireChangedDocs`](../libs/puni/burokrat/check/src/rules/changes.rule.ts#requireChangedDocs) finds a
+  commit that changes a declared type or an option and not its documentation.
 - **lint, typecheck, test or build**: Nx names the failed task. Re-run it alone to see its output:
   `bunx nx run <project>:<target> --output-style=static`. Lint messages say which rule of
   `eslint.config.js` refused the code and why.

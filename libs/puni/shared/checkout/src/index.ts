@@ -10,6 +10,8 @@ export type {
   CheckoutEntry,
   CheckoutFiles,
   CheckoutFilesResource,
+  ChangedFile,
+  CommitChange,
   CommitCheckout,
   DocComment,
   DocLink,
@@ -24,6 +26,7 @@ export type {
   SourceRange,
   SourceReader,
   SourceReading,
+  SourceSignature,
   SourceRegistry,
 } from './contract';
 export {

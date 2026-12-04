@@ -1,6 +1,7 @@
 import {
   type CheckoutFiles,
   type CheckScope,
+  type CommitCheckout,
   compareBytes,
   findCheckoutDefect,
   isRepositoryLevel,
@@ -267,23 +268,32 @@ export function createRepositoryCheck(services: CheckServices): RepositoryCheck 
         requirePinReached(registry, latest, programSource.version);
         const pin = registry.rules;
         const pinned = (all: readonly Rule[]): readonly Rule[] => {
-          const ids = listNewer(all, pin);
+          const ids = [...(newer?.ids ?? []), ...listNewer(all, pin)];
           if (ids.length > 0) newer = { pin, ids };
           return all.filter((rule) => appliesAt(rule, pin));
         };
         if (mode.kind === 'commits') {
           const rules = pinned(checkRules.secrets[type]);
+          const changes = pinned(checkRules.changes[type]);
           const commits = checkoutFiles.openCommits(root, mode.base, mode.head);
           const count = `${String(commits.length)} ${commits.length === 1 ? 'commit' : 'commits'}`;
-          summary = `${type}, commits ${mode.base}..${mode.head}, ${count}, ${countRules(rules)}`;
-          return commits.flatMap(({ shortHash, files, message }) =>
-            [files, message]
+          summary = `${type}, commits ${mode.base}..${mode.head}, ${count}, ${countRules([...rules, ...changes])}`;
+          const judgeChange = ({ shortHash, files, readChange }: CommitCheckout) => {
+            if (changes.length === 0) return [];
+            const reading = { ...readWhole(services, files, registry), change: readChange() };
+            return changes
+              .flatMap((rule) => applyRule(rule, reading))
+              .map((finding) => ({ ...finding, path: `${shortHash}:${finding.path}` }));
+          };
+          return commits.flatMap((commit) => [
+            ...judgeChange(commit),
+            ...[commit.files, commit.message]
               .flatMap((view) => {
                 const reading = readWhole(services, view, registry);
                 return rules.flatMap((rule) => applyRule(rule, reading));
               })
-              .map((finding) => locateInCommit(finding, shortHash, mode.base, mode.merged)),
-          );
+              .map((finding) => locateInCommit(finding, commit.shortHash, mode.base, mode.merged)),
+          ]);
         }
         const files =
           mode.kind === 'staged' ? checkoutFiles.openStaged(root) : checkoutFiles.open(root, type);

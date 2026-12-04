@@ -1,3 +1,4 @@
+import { requireChangedDocs } from './rules/changes.rule';
 import type { RepositoryType } from '@puni-monorepo/shared-checkout';
 import { agentsRulesDigests } from './agents-rules';
 import {
@@ -211,11 +212,18 @@ export const secretRules: Readonly<Record<RepositoryType, readonly Rule[]>> = {
   'system-records': [forbidPlaintextSecrets, forbidRecordsAddresses],
 };
 
+/** The rules judging what each commit of `check --commits` changes, by the type of the repository judged. */
+export const changeRules: Readonly<Record<RepositoryType, readonly Rule[]>> = {
+  'system-state': [requireChangedDocs],
+  'system-records': [],
+};
+
 /** Every rule `puni burokrat check` judges by, as the module supplies it. */
 export const checkRules: CheckRules = {
   sets: ruleSets,
   crossProject: crossProjectRules,
   secrets: secretRules,
+  changes: changeRules,
   agentsRulesDigests,
 };
 

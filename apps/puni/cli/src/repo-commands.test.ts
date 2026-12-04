@@ -93,7 +93,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     runGit(state, ['init', '-q']);
     const pinned = readFileSync(join(state, 'puni.json'), 'utf8');
     const { rules } = JSON.parse(pinned) as { rules: number };
-    expect(rules).toBe(7);
+    expect(rules).toBe(8);
     expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
       stdout: `ok: rules epoch ${String(rules)} is already the latest this puni knows\n`,
@@ -113,12 +113,12 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     }
   });
 
-  test('a pair at 5 upgrades to 7 once a supersession across kinds, which 5 accepts, is undone and its records have statuses', async () => {
+  test('a pair at 5 upgrades to 8 once a supersession across kinds, which 5 accepts, is undone and its records have statuses', async () => {
     await runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state);
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
     const pin = join(state, 'puni.json');
-    const pinned = readFileSync(pin, 'utf8').replace('"rules":7', '"rules":5');
+    const pinned = readFileSync(pin, 'utf8').replace('"rules":8', '"rules":5');
     writeFileSync(pin, pinned);
     const agents = readFileSync(join(records, 'AGENTS.md'), 'utf8');
     const plan = 'nav/plans/2031-04-06-new.md';
@@ -158,7 +158,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     }
     expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
-      stdout: 'upgraded: rules epoch 5 -> 7\n',
+      stdout: 'upgraded: rules epoch 5 -> 8\n',
       stderr: '',
     });
     expect(readFileSync(join(records, 'AGENTS.md'), 'utf8')).toBe(agents);
