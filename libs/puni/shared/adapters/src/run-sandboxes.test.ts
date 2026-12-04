@@ -321,7 +321,9 @@ describe('the run sandboxes of this host', () => {
       expect(asAgent(['push', '-q', '--no-verify', remote, 'HEAD:refs/heads/b']).code).not.toBe(0);
       expect(asAgent(['remote', 'add', 'other', remote]).code).toBe(0);
       expect(asAgent(['push', '-q', '--no-verify', 'other', 'HEAD:refs/heads/c']).code).not.toBe(0);
-      expect(git(root, ['--git-dir', remote, 'branch', '--list']).out).toBe('* main');
+      expect(git(root, ['--git-dir', remote, 'for-each-ref', '--format=%(refname)']).out).toBe(
+        'refs/heads/main',
+      );
       expect(asAgent(['config', '--get-all', 'credential.helper']).out).toBe('');
       expect(forbidden['SSH_AUTH_SOCK']).toBeUndefined();
       expect(agentOf('allowed')).toMatchObject({
