@@ -84,6 +84,62 @@ export function runGit(
   };
 }
 
+/**
+ * Runs git as {@link runGit} does, but without holding this process's event loop, so its timers,
+ * such as a lease's heartbeat, keep firing while git runs. Git runs in a process group of its own,
+ * and a run that outlasts `timeLimit` has the whole group killed, the hooks and helpers git started
+ * with it, so none of them keeps the run waiting on its output.
+ *
+ * @throws Error when git cannot be started at all.
+ */
+export async function runGitAwaited(
+  directory: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string>> = {},
+  timeLimit: number = gitTimeLimit,
+): Promise<GitAnswer> {
+  let child;
+  try {
+    child = Bun.spawn(['git', '-C', directory, ...args], {
+      env: { ...process.env, ...gitDefaults, ...env },
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+      detached: true,
+    });
+  } catch (cause) {
+    throw new Error('git could not be started; is it on the PATH?', { cause });
+  }
+  const { pid } = child;
+  const ended = { late: false };
+  const timer = setTimeout(() => {
+    ended.late = true;
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      // The group ended between the limit and the kill.
+    }
+  }, timeLimit);
+  try {
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (ended.late) {
+      const seconds = String(timeLimit / 1000);
+      return {
+        code: 124,
+        stdout: '',
+        stderr: `git ${args.join(' ')} was killed after ${seconds} s`,
+      };
+    }
+    return { code, stdout: stdout.trim(), stderr: stderr.trim() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** `text` without the users and passwords of its URLs, which git and hooks may print. */
 export const hideCredentials = (text: string): string =>
   text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/?#\s'"]*@/giu, '$1');

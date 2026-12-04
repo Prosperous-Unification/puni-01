@@ -11,7 +11,6 @@ DiBag.createBuilder()
     checkoutRegistry: () => requirements.checkoutRegistry,
     planningSettings: () => requirements.planningSettings,
     git: () => requirements.git,
-    processRunner: () => requirements.processRunner,
     workingTreeDigest: () => requirements.workingTreeDigest,
   })
   .verifyGraphAtCompileTime() satisfies void;

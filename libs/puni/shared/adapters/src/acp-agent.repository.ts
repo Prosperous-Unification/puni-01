@@ -1,6 +1,6 @@
 import type { AgentAdapter, AgentName } from '@puni-monorepo/shared-ports';
 import { hostLoginReplacingAgents } from './acp-choices.repository';
-import { isRecord, shellProblem } from './agent-processes.repository';
+import { isRecord, processAmbientNames, shellProblem } from './agent-processes.repository';
 import { type AcpSpec, afterDenialMs, performAcpRound } from './acp-session.repository';
 
 /**
@@ -75,6 +75,7 @@ export function createAcpAgent(
       }
       return { value: { model: value['model'], ...(effort === undefined ? {} : { effort }) } };
     },
+    ambientNames: (profile) => processAmbientNames(agent, profile),
     readPermissions(tools) {
       const problem = shellProblem(tools);
       return problem === undefined ? { value: tools } : { problem };

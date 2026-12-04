@@ -473,6 +473,43 @@ describe('the run sandboxes of this host', () => {
     expect(await ticksDuring(() => createRunSandboxes().remoteTips(work))).toBeGreaterThan(10);
   });
 
+  test('reads the remotes of its own directory, though a hook set GIT_DIR to another repository', async () => {
+    const { root, work } = repository();
+    const other = join(root, 'other');
+    git(root, ['init', '-q', other]);
+    const main = git(work, ['rev-parse', 'main']).out;
+    process.env['GIT_DIR'] = join(other, '.git');
+    try {
+      const tips = await createRunSandboxes().remoteTips(work);
+      expect(tips['origin']?.tips).toEqual({ 'refs/heads/main': main });
+    } finally {
+      delete process.env['GIT_DIR'];
+    }
+  });
+
+  test('closing a run removes its worktree and its branch, and closing it again does nothing', async () => {
+    const { root, work } = repository();
+    const before = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandboxes = createRunSandboxes();
+      const sandbox = await sandboxes.open({ runId: 'run-closed', root: work, kind: 'worktree' });
+      writeFileSync(join(sandbox.directory, 'b.txt'), 'b\n');
+      git(sandbox.directory, ['add', 'b.txt']);
+      git(sandbox.directory, ['commit', '-q', '--no-verify', '-m', 'work of the run']);
+
+      await sandboxes.close({ runId: 'run-closed', root: work });
+      await sandboxes.close({ runId: 'run-closed', root: work });
+
+      expect(existsSync(sandbox.directory)).toBe(false);
+      expect(git(work, ['branch', '--list', 'puni/runs/run-closed']).out).toBe('');
+      expect(git(work, ['worktree', 'list', '--porcelain']).out).not.toContain('run-closed');
+    } finally {
+      if (before === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = before;
+    }
+  });
+
   test('a run whose worktree is gone gets it back on its kept branch, its commits with it', async () => {
     const { root, work } = repository();
     const previous = process.env['PUNI_STATE_HOME'];
@@ -538,9 +575,11 @@ describe('the run sandboxes of this host', () => {
   });
 
   test('stopping a process that is gone is no failure', async () => {
-    const child = Bun.spawn(['sleep', '30']);
-    await createProcessStopper().stop(child.pid);
+    const stopper = createProcessStopper();
+    const child = Bun.spawn(['sleep', '30'], { detached: true });
+    const identity = (await stopper.identify(child.pid)) ?? '';
+    await stopper.stop(child.pid, identity);
     expect(await child.exited).not.toBe(0);
-    await createProcessStopper().stop(child.pid);
+    await stopper.stop(child.pid, identity);
   });
 });

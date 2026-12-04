@@ -1,19 +1,61 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { buildPairTemplate, openPair, plain } from './governed-pair.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
+
+/**
+ * A fake `gh` for a build whose plan may merge: it opens a pull request, says its checks passed,
+ * and merges it on the remote of the directory it runs in, with a merge commit, as the forge would.
+ * It keeps the base and the merge commit in `$FAKE_GH_STATE`.
+ */
+const fakeGh = `#!/bin/sh
+set -e
+st="$FAKE_GH_STATE"
+export GIT_AUTHOR_NAME=forge GIT_AUTHOR_EMAIL=forge@example.invalid
+export GIT_COMMITTER_NAME=forge GIT_COMMITTER_EMAIL=forge@example.invalid
+case "$1 $2" in
+  "pr create")
+    while [ $# -gt 0 ]; do [ "$1" = --base ] && echo "$2" > "$st/base"; shift; done
+    echo "https://forge.example/pull/1" ;;
+  "pr checks") echo '[{"name":"gate","bucket":"pass"}]' ;;
+  "pr merge")
+    base=$(cat "$st/base")
+    git fetch -q origin "refs/heads/$base"; tip=$(git rev-parse FETCH_HEAD)
+    git fetch -q origin "refs/heads/$3"; head=$(git rev-parse FETCH_HEAD)
+    merge=$(git commit-tree "$head^{tree}" -p "$tip" -p "$head" -m "Merge pull request of $3")
+    git push -q --no-verify origin "$merge:refs/heads/$base"
+    echo "$merge" > "$st/merged" ;;
+  "pr view")
+    if [ -f "$st/merged" ]; then
+      printf '{"state":"MERGED","mergeCommit":{"oid":"%s"}}\\n' "$(cat "$st/merged")"
+    else
+      echo '{"state":"OPEN"}'
+    fi ;;
+  *) echo "the fake gh has no $1 $2" >&2; exit 1 ;;
+esac
+`;
+
 let stateHome: string | undefined;
+let path: string | undefined;
 beforeEach(() => {
   stateHome = process.env['PUNI_STATE_HOME'];
+  path = process.env['PATH'];
   process.env['PUNI_STATE_HOME'] = scratchDirectories.createDirectory('puni-build-state-');
+  const bin = scratchDirectories.createDirectory('puni-build-gh-');
+  writeFileSync(join(bin, 'gh'), fakeGh);
+  chmodSync(join(bin, 'gh'), 0o755);
+  process.env['FAKE_GH_STATE'] = bin;
+  process.env['PATH'] = `${bin}:${path ?? ''}`;
 });
 afterEach(() => {
   if (stateHome === undefined) delete process.env['PUNI_STATE_HOME'];
   else process.env['PUNI_STATE_HOME'] = stateHome;
+  process.env['PATH'] = path;
+  delete process.env['FAKE_GH_STATE'];
 });
 
 const at = '2026-01-02T10:00:00Z';
@@ -148,8 +190,10 @@ describe('puni workflow run build', () => {
     expect(plain(host.records, 'status', '--porcelain')).toBe('');
     expect(host.held(completed)).toContain('status: 040-completed');
     expect(host.held(report)).toContain('"schema": "puni.assessment/1"');
-    const merged = plain(host.state, 'log', '--format=%s', 'origin/trunk', '-1');
-    expect(merged).toBe('Merge leaf 010');
+    const merged = plain(host.state, 'log', '--format=%s', 'origin/trunk', '-2');
+    const [forged, leafMerge] = merged.split('\n');
+    expect(forged).toMatch(/^Merge pull request of puni\/leaves\/\w+\/010$/u);
+    expect(leafMerge).toBe('Merge leaf 010');
     expect(host.seen.map(({ task }) => task)).toEqual(['leaf', 'score-leaf', 'final-review']);
     const checked = await host.run(['burokrat', 'check', '--repo', 'system-records']);
     const ours = checked.stdout

@@ -213,6 +213,31 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       const blob = runStaged(root, ['cat-file', 'blob', `:${path}`]);
       return 'failure' in blob ? blob : { text: blob.stdout };
     },
+    readFullHead(root): GitText {
+      const head = run(root, ['rev-parse', '--verify', 'HEAD']);
+      if ('failure' in head) return head;
+      const text = head.stdout.trim();
+      return /^[0-9a-f]{40,64}$/u.test(text)
+        ? { text }
+        : { failure: 'git rev-parse gave no full hash of a commit' };
+    },
+    listCommittedFiles(root, commit) {
+      const listed = run(root, ['ls-tree', '-r', '-z', '--full-tree', commit]);
+      if ('failure' in listed) return listed;
+      const entries = split(listed.stdout).filter((entry) => entry.startsWith('100'));
+      return { files: entries.map((entry) => entry.slice(entry.indexOf('\t') + 1)) };
+    },
+    findCommittedBlob(root, commit, path) {
+      const listed = run(root, ['ls-tree', '-z', '--full-tree', commit, '--', path]);
+      if ('failure' in listed) return listed;
+      const blob = /^100\d{3} blob ([0-9a-f]+)\t/u.exec(listed.stdout)?.[1];
+      return blob === undefined ? { absent: true } : { blob };
+    },
+    readRemoteUrls(root, remote) {
+      const read = run(root, ['config', '--get-all', '-z', `remote.${remote}.url`]);
+      if ('failure' in read) return read;
+      return { urls: split(read.stdout) };
+    },
     readHeadCommit(root): GitText {
       const head = run(root, ['rev-parse', '--short', '--verify', 'HEAD']);
       return 'failure' in head ? head : { text: head.stdout.trim() };

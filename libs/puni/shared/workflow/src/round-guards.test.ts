@@ -64,6 +64,7 @@ describe('a round through its adapter', () => {
     rememberProcess: () => Promise.resolve(),
   } as unknown as Parameters<typeof runAdapter>[4];
   const stuck = {
+    ambientNames: () => [],
     performRound: () => new Promise<never>(() => undefined),
   } as unknown as AgentAdapter;
 

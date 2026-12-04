@@ -111,6 +111,13 @@ export type GitNewCommit = { readonly commit: string } | { readonly failure: str
 export type GitPush =
   { readonly pushed: true } | { readonly moved: true } | { readonly failure: string };
 
+/** The URLs a remote's configuration names, as it names them; or why git gave none. */
+export type GitUrls = { readonly urls: readonly string[] } | { readonly failure: string };
+
+/** The id of the blob a commit holds at a path; `absent` when it holds no regular file there; or why git gave none. */
+export type GitBlob =
+  { readonly blob: string } | { readonly absent: true } | { readonly failure: string };
+
 /** Raw access to git. */
 export interface Git {
   /**
@@ -137,6 +144,14 @@ export interface Git {
    * repository with no commit is a `failure`.
    */
   readHeadCommit(root: string): GitText;
+  /** The full hash of the commit `HEAD` names in the repository at `root`, as its text. */
+  readFullHead(root: string): GitText;
+  /** The paths of the regular files `commit` holds, relative to the top of its repository. */
+  listCommittedFiles(root: string, commit: string): GitListing;
+  /** The blob `commit` holds at `path`, relative to the top of the repository. */
+  findCommittedBlob(root: string, commit: string, path: string): GitBlob;
+  /** The URLs `remote.<remote>.url` is set to in the repository at `root`, none set a `failure`. */
+  readRemoteUrls(root: string, remote: string): GitUrls;
   /** The worktrees of the repository at `root`, any of them: the main worktree first. */
   listWorktrees(root: string): GitWorktrees;
   /**

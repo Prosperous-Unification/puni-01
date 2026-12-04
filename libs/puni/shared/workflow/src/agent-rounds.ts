@@ -18,23 +18,21 @@ import {
   type RoundAsk,
   type RoundOutcome,
   type RoundProgress,
-  type SessionHandle,
   type TaskPin,
 } from './agent-port';
 import { type ProfilesFile, profileNameFor, resolveProfile } from './agent-profiles';
 import type {
   JournalledRound,
-  OpenedPullRequest,
   PerformanceLog,
   ProcessStopper,
-  PushedRef,
-  RemoteTips,
   RoundJournal,
   RoundSlots,
   RunSandboxes,
   SandboxKind,
 } from './contract';
-import { breachOf, logLine, runAdapter, takeSlot, withLogin } from './round-guards';
+import { ambientFor, breachOf, logLine, runAdapter, takeSlot, withLogin } from './round-guards';
+import { entryOf, type RoundEntry } from './round-entry';
+import { stopKept } from './run-cancel';
 
 /** The key of a step's {@link RoundContext} in LangGraph's `configurable`, set by the engine. */
 export const roundsKey = 'puni_rounds';
@@ -96,51 +94,6 @@ export function executionKeyOf(config: LangGraphRunnableConfig): ExecutionKey {
     throw new Error("LangGraph gave the node no execution key; run it through puni's engine");
   }
   return key;
-}
-
-/**
- * A round's row in the journal, as JSON: whether the round was handed out or performed, with the
- * profile as resolved and its digest, the task, who performed it on which host, the conversation
- * and the agent's session in it, the agent's process, when it began and ended, and how; the tips
- * of the sandbox's remotes before it ran, and the pushes and pull requests it made.
- */
-export interface RoundEntry {
-  readonly decision: 'handOut' | 'perform';
-  readonly task: string;
-  readonly host: string;
-  readonly actor: Actor;
-  readonly startedAt: string;
-  readonly profile?: AgentProfile | undefined;
-  readonly digest?: string | undefined;
-  readonly conversation?: ConversationId | undefined;
-  readonly session?: SessionHandle | undefined;
-  readonly pid?: number | undefined;
-  readonly endedAt?: string | undefined;
-  readonly outcome?: RoundOutcome | undefined;
-  readonly remoteTips?: RemoteTips | undefined;
-  readonly pushes?: readonly PushedRef[] | undefined;
-  readonly pullRequests?: readonly OpenedPullRequest[] | 'unobserved' | undefined;
-}
-
-/** The entry `round` holds, or `undefined` when it is not a {@link RoundEntry}. */
-function entryOf(round: JournalledRound | undefined): RoundEntry | undefined {
-  const entry = round?.entry;
-  return isRoundEntry(entry) ? entry : undefined;
-}
-
-/**
- * Whether `value` is a {@link RoundEntry}: the journal keeps only what puni wrote, so its
- * decision, task, host, actor and start are checked and the rest is taken as written.
- */
-function isRoundEntry(value: unknown): value is RoundEntry {
-  return (
-    isRecord(value) &&
-    (value['decision'] === 'handOut' || value['decision'] === 'perform') &&
-    typeof value['task'] === 'string' &&
-    typeof value['host'] === 'string' &&
-    isRecord(value['actor']) &&
-    typeof value['startedAt'] === 'string'
-  );
 }
 
 /** How a round is decided: handed out, performed with a profile and its adapter, or blocked. */
@@ -378,7 +331,10 @@ export async function performRound(
     return { outcome, conversation: conversation.id, tryNumber };
   };
 
-  const observed = await adapter.observeLogin(profile, context.ambient);
+  const observed = await adapter.observeLogin(
+    profile,
+    ambientFor(adapter, profile, context.ambient),
+  );
   if (observed.kind === 'observed') observedLogin = observed.login;
   if (observed.kind === 'blocked') return finish({ kind: 'blocked', by: observed.by });
   if (
@@ -392,7 +348,7 @@ export async function performRound(
     });
   }
 
-  if (opened?.pid !== undefined) await context.stopper.stop(opened.pid);
+  await stopKept(context.stopper, opened);
   const slot = await takeSlot(context, profile, signal);
   if (slot === undefined) return finish({ kind: 'cancelled' });
   try {
@@ -412,7 +368,10 @@ export async function performRound(
         input: round.input,
         replySchema: round.replySchema,
         rememberSession: (session) => write({ ...current, session }, false),
-        rememberProcess: (pid) => write({ ...current, pid }, false),
+        rememberProcess: async (pid) => {
+          const pidIdentity = await context.stopper.identify(pid);
+          await write({ ...current, pid, pidIdentity }, false);
+        },
       });
       const pushes = await context.sandboxes.pushesSince(directory, before);
       const pullRequests =

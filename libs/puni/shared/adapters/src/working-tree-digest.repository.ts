@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readSync, readlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ProcessRunner, WorkingTreeDigest } from '@puni-monorepo/shared-ports';
+import { startGit } from './bun-git-run.repository';
 
 function hashFile(path: string, buffer: Buffer): string {
   const hash = createHash('sha256');
@@ -16,7 +17,10 @@ function hashFile(path: string, buffer: Buffer): string {
   return hash.digest('hex');
 }
 
-/** Hashes the raw paths, modes, and contents of tracked and visible untracked working-tree files. */
+/**
+ * Hashes the raw paths, modes, and contents of tracked and visible untracked working-tree files,
+ * listed by git in `root` whatever repository a hook's variables point at (see {@link startGit}).
+ */
 export function createWorkingTreeDigest({
   processRunner,
 }: {
@@ -24,10 +28,13 @@ export function createWorkingTreeDigest({
 }): WorkingTreeDigest {
   return {
     read(root, commit) {
-      const listed = processRunner.run(
-        ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
-        { cwd: root },
-      );
+      const listed = startGit(processRunner, root, [
+        'ls-files',
+        '--cached',
+        '--others',
+        '--exclude-standard',
+        '-z',
+      ]);
       if (listed.kind === 'unstarted') throw new Error(`git ls-files: ${listed.reason}`);
       if (listed.exitCode !== 0) throw new Error(`git ls-files: ${listed.stderr.trim()}`);
       const paths = [...new Set(listed.stdout.split('\0').filter(Boolean))].sort();

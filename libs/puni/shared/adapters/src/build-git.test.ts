@@ -1,6 +1,14 @@
-import { throws } from 'node:assert/strict';
+import { rejects } from 'node:assert/strict';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBuildGit } from './build-git.repository';
@@ -45,12 +53,12 @@ function checkout(): string {
 }
 
 describe('createBuildGit', () => {
-  test('a push sends the last commit alone, and refuses when other commits wait beneath it', () => {
+  test('a push sends the last commit alone, and refuses when other commits wait beneath it', async () => {
     const work = checkout();
     const buildGit = createBuildGit();
     writeFileSync(join(work, 'b.md'), 'b\n');
-    buildGit.commit(work, ['b.md'], 'status move');
-    buildGit.push(work);
+    await buildGit.commit(work, ['b.md'], 'status move');
+    await buildGit.push(work);
     expect(git(join(scratch, 'remote.git'), ['rev-parse', 'main'])).toBe(
       git(work, ['rev-parse', 'HEAD']),
     );
@@ -58,13 +66,8 @@ describe('createBuildGit', () => {
     git(work, ['add', 'unrelated.md']);
     git(work, ['commit', '-q', '-m', 'unrelated local work']);
     writeFileSync(join(work, 'c.md'), 'c\n');
-    buildGit.commit(work, ['c.md'], 'another status move');
-    throws(
-      () => {
-        buildGit.push(work);
-      },
-      { message: /other commits wait unpushed beneath it/u },
-    );
+    await buildGit.commit(work, ['c.md'], 'another status move');
+    await rejects(buildGit.push(work), { message: /other commits wait unpushed beneath it/u });
     expect(git(join(scratch, 'remote.git'), ['log', '--format=%s', 'main'])).not.toContain(
       'unrelated local work',
     );
@@ -82,6 +85,58 @@ describe('createBuildGit', () => {
       expect(run.passed).toBe(true);
     } finally {
       delete process.env['PUNI_HOST_SECRET'];
+    }
+  });
+
+  test("a fetch lets this process's timers fire while it runs, as a lease's heartbeat must", async () => {
+    const work = checkout();
+    git(work, ['config', 'remote.origin.uploadpack', 'sleep 1; git-upload-pack']);
+    let beats = 0;
+    const timer = setInterval(() => {
+      beats += 1;
+    }, 50);
+    try {
+      const tip = await createBuildGit().fetchTip(work, 'main');
+      expect(tip).toBe(git(work, ['rev-parse', 'HEAD']));
+    } finally {
+      clearInterval(timer);
+    }
+    expect(beats).toBeGreaterThan(5);
+  });
+
+  test("a pull request's checks are read from gh: still running, failed with what CI said, or passed; a merge gh refuses says why", async () => {
+    const bin = join(scratch, 'bin');
+    mkdirSync(bin);
+    const gh = join(bin, 'gh');
+    writeFileSync(
+      gh,
+      [
+        '#!/bin/sh',
+        'case "$1 $2 $3" in',
+        `  "pr checks running") echo '[{"name":"gate","bucket":"pending"}]'; exit 8 ;;`,
+        `  "pr checks failing") echo '[{"name":"gate","bucket":"fail","description":"3 tests failed","link":"ci/1"}]'; exit 1 ;;`,
+        `  "pr checks passing") echo '[{"name":"gate","bucket":"pass"}]' ;;`,
+        `  "pr checks silent") echo 'no required checks reported on the silent branch' >&2; exit 1 ;;`,
+        `  "pr merge passing") echo 'the head moved' >&2; exit 1 ;;`,
+        'esac',
+      ].join('\n'),
+    );
+    chmodSync(gh, 0o755);
+    const path = process.env['PATH'];
+    process.env['PATH'] = `${bin}:${path ?? ''}`;
+    try {
+      const buildGit = createBuildGit();
+      expect(await buildGit.pullRequestChecks(scratch, 'running')).toBeUndefined();
+      expect(await buildGit.pullRequestChecks(scratch, 'silent')).toBeUndefined();
+      expect(await buildGit.pullRequestChecks(scratch, 'failing')).toEqual({
+        failed: 'gate: 3 tests failed: ci/1',
+      });
+      expect(await buildGit.pullRequestChecks(scratch, 'passing')).toEqual({ passed: true });
+      expect(await buildGit.mergePullRequest(scratch, 'passing', 'abc')).toEqual({
+        refused: 'the head moved',
+      });
+    } finally {
+      process.env['PATH'] = path;
     }
   });
 

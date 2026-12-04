@@ -63,7 +63,7 @@ export interface BuildSdk {
       journal: string,
       env: Env,
       rounds: AgentRounds,
-    ): BuildLeafPorts;
+    ): Promise<BuildLeafPorts>;
     /** Runs the plan's final review over what the build delivered. */
     review(plan: BuiltPlan, env: Env, rounds: AgentRounds): Promise<FinalReview>;
     /** Runs the whole gate on the final revision of the base: its commit, or why it fails. */
@@ -178,7 +178,7 @@ export const build: GraphWorkflow<BuildSdk> = {
             const { document } = await planOf(puni, state, env);
             const atOnce = atOnceOf(state.puniInputs);
             const journal = inputOf(state.puniInputs, 'journal');
-            const ports = puni.build.leaves(
+            const ports = await puni.build.leaves(
               document,
               state.plan?.digest ?? '',
               journal,

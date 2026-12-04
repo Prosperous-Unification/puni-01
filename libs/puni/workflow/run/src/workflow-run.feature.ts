@@ -103,7 +103,8 @@ function progressOf(jsonFiles: JsonFiles, env: Env, state: string) {
  * file relative to the call's workspace root, and answers where the run stands; an unknown
  * workflow is refused naming every one there is. `workflow next` continues the run its state file
  * holds. `workflow submit` reads the reply file, relative to the call's workspace root, and
- * submits it for the task of the run its state file holds. `workflow status` reports the run its
+ * submits it for the task of the run its state file holds. `workflow cancel` cancels the run its
+ * state file holds and reports it. `workflow status` reports the run its
  * state file holds without changing it, `workflow describe` answers a workflow as data, and
  * `workflow match` matches its steps to those a step manifest file resolves, and `workflow sync`
  * posts what a run has done to its subject's work package through a WBS server's MCP endpoint,
@@ -189,7 +190,13 @@ export function createWorkflowRunServices({
           const reply = jsonFiles.read(resolve(env.workspace.root, input.replyFile), 'the reply');
           return workflow.submit(
             env,
-            { state: input.state, task: input.task, attempt: input.attempt, reply },
+            {
+              state: input.state,
+              task: input.task,
+              attempt: input.attempt,
+              pause: input.pause,
+              reply,
+            },
             { observe: progressOf(jsonFiles, env, input.state) },
           );
         }),
@@ -221,6 +228,20 @@ export function createWorkflowRunServices({
             input.state,
           ),
         ),
+    },
+    'workflow cancel': {
+      name: 'workflow cancel',
+      run: async ({ input, env }) =>
+        answering(async () => {
+          const workflow = await workflowOfRun(
+            workflowCatalog,
+            workflowRunLocator,
+            env,
+            input.state,
+          );
+          await workflow.cancel(env, input.state, input.reason);
+          return workflow.report(env, input.state);
+        }),
     },
     'workflow describe': {
       name: 'workflow describe',

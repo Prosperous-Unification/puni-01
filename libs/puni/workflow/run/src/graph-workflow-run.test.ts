@@ -180,6 +180,58 @@ describe('puni workflow over the LangGraph engine', () => {
     ]);
   });
 
+  test('a reply names the pause its ticket gave, and one naming another pause is refused', async () => {
+    const { leaf, reply } = open();
+    reply('kind.json', { kind: true });
+    const started = await leaf('workflow run', {
+      kind: 'workflow run',
+      name: 'greet',
+      state: 'run.sqlite',
+      inputs: ['name=Ada'],
+    });
+    const stale = await leaf('workflow submit', {
+      kind: 'workflow submit',
+      state: 'run.sqlite',
+      task: 'review',
+      pause: 'a pause long gone',
+      replyFile: 'kind.json',
+    });
+    const [ticket] = (JSON.parse(started.stdout) as { tasks: { pause: string }[] }).tasks;
+    const done = await leaf('workflow submit', {
+      kind: 'workflow submit',
+      state: 'run.sqlite',
+      task: 'review',
+      pause: ticket?.pause,
+      replyFile: 'kind.json',
+    });
+
+    expect([stale.code, stale.stderr]).toMatchObject([2, expect.stringContaining('it is stale')]);
+    expect([done.code, JSON.parse(done.stdout)]).toMatchObject([0, { status: 'done' }]);
+  });
+
+  test('a cancelled run reports why it ended, and refuses its next step', async () => {
+    const { leaf } = open();
+    await leaf('workflow run', {
+      kind: 'workflow run',
+      name: 'greet',
+      state: 'run.sqlite',
+      inputs: ['name=Ada'],
+    });
+
+    const cancelled = await leaf('workflow cancel', {
+      kind: 'workflow cancel',
+      state: 'run.sqlite',
+      reason: 'not needed any more',
+    });
+    const next = await leaf('workflow next', { kind: 'workflow next', state: 'run.sqlite' });
+
+    expect([cancelled.code, JSON.parse(cancelled.stdout)]).toMatchObject([
+      0,
+      { ended: { reason: 'not needed any more' } },
+    ]);
+    expect([next.code, next.stderr]).toMatchObject([2, expect.stringContaining('was cancelled')]);
+  });
+
   test('runs, refuses, accepts, reports, describes and syncs a workflow on LangGraph', async () => {
     const { leaf, reply } = open();
     reply('unkind.json', { kind: false });

@@ -103,6 +103,7 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
       submit: bind('workflow submit'),
       sync: bind('workflow sync'),
       status: bind('workflow status'),
+      cancel: bind('workflow cancel'),
       describe: bind('workflow describe'),
       match: bind('workflow match'),
     },

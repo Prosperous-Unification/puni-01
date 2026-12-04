@@ -278,6 +278,31 @@ describe('runLeaves', () => {
     expect(entry).toEqual({ state: 'done', failures: 0, delivery: 'pr of 010' });
   });
 
+  test('a pending leaf whose pull request was closed unmerged waits for the owner, with why, and is not started again', async () => {
+    const plan = planOf(
+      workItem('010', { days: 1 }),
+      workItem('020', { days: 1, dependsOn: ['010'] }),
+    );
+    const journal = memoryJournal(
+      new Map([['010', { state: 'pending', failures: 0, delivery: 'pr of 010' } as const]]),
+    );
+    const starts: string[] = [];
+    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+      starts.push(number);
+      return Promise.resolve({ delivered: number });
+    };
+    const findDelivery = () =>
+      Promise.resolve({ owner: 'pr of 010 was closed without being merged' });
+    const report = await runLeaves(plan, roomy, { start, findDelivery, journal });
+    expect(report.owner).toEqual(['010']);
+    expect(report.pending).toEqual([]);
+    expect(starts).toEqual([]);
+    expect(journal.entries.get('010')).toMatchObject({
+      state: 'failed',
+      reason: 'pr of 010 was closed without being merged',
+    });
+  });
+
   test('an operation started before a crash, with nothing to show it ended, blocks', async () => {
     const plan = planOf(
       workItem('010', { days: 1, delivery: 'operation' }),
