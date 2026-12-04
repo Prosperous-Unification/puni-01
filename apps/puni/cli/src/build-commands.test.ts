@@ -102,7 +102,7 @@ function planRecord(): string {
   );
 }
 
-/** The leaf's agent: it writes `a.ts`, its test and a README line in its worktree, and commits. */
+/** The leaf's agent: it sets `a` to 1 in `a.ts`, writes its test and a README line in its worktree, and commits. */
 function doLeaf(input: unknown): unknown {
   const { directory } = input as { directory: string };
   mkdirSync(join(directory, 'apps/one/src'), { recursive: true });
@@ -120,7 +120,10 @@ function doLeaf(input: unknown): unknown {
 describe('puni workflow run build', () => {
   test('builds a confirmed plan through the run profile, files its report and completes the plan', async () => {
     const template = buildPairTemplate(scratchDirectories, 9, {
-      state: { 'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }) },
+      state: {
+        'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }),
+        'apps/one/src/a.ts': 'export const a = 0;\n',
+      },
       records: { [confirmed]: planRecord() },
     });
     const host = openPair(
@@ -160,7 +163,10 @@ describe('puni workflow run build', () => {
 
   test('stops at the claim, naming why, when the records cannot be pushed', async () => {
     const template = buildPairTemplate(scratchDirectories, 9, {
-      state: { 'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }) },
+      state: {
+        'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }),
+        'apps/one/src/a.ts': 'export const a = 0;\n',
+      },
       records: { [confirmed]: planRecord() },
     });
     const host = openPair(
