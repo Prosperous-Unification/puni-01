@@ -161,4 +161,32 @@ describe('the strict form of a reply schema', () => {
       kept: null,
     });
   });
+
+  test('keeps the nulls the branch a union reply belongs to requires, in either order', () => {
+    const a = {
+      type: 'object',
+      properties: { kind: { const: 'a' }, note: { type: 'string' }, tag: { enum: ['x'] } },
+      required: ['kind'],
+      additionalProperties: false,
+    };
+    const b = {
+      type: 'object',
+      properties: { kind: { const: 'b' }, note: { type: 'null' } },
+      required: ['kind', 'note'],
+      additionalProperties: false,
+    };
+
+    for (const anyOf of [
+      [a, b],
+      [b, a],
+    ]) {
+      expect(withoutStrictNulls({ kind: 'b', note: null }, { anyOf })).toEqual({
+        kind: 'b',
+        note: null,
+      });
+      expect(withoutStrictNulls({ kind: 'a', note: null, tag: null }, { anyOf })).toEqual({
+        kind: 'a',
+      });
+    }
+  });
 });
