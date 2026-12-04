@@ -261,6 +261,21 @@ describe('a build over git, on a test remote', () => {
     expect(built.report.owner).toEqual(['010']);
   }, 30_000);
 
+  test('the worktree and branch of each attempt are removed once the attempt is over', async () => {
+    const work = repository();
+    const ports = builds(work, async (one, attempt, workspace) => {
+      if (attempt === 1) return { points: [] };
+      return honest(0)(one, attempt, workspace);
+    });
+    const built = await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, ports);
+    expect(built.report.done).toEqual(['010']);
+    const branches = git(work, ['branch', '--list', '--format=%(refname:short)', 'puni/runs/*'])
+      .out.split('\n')
+      .filter((name) => name !== '');
+    expect(branches.filter((name) => !name.endsWith('-delivery'))).toEqual([]);
+    expect(git(work, ['worktree', 'list']).out).not.toMatch(/-010-\d/u);
+  }, 30_000);
+
   test('a delivered leaf is found again after a crash, and not done twice', async () => {
     const work = repository();
     const first = builds(work, honest(0));

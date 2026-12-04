@@ -239,46 +239,71 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
     return runCommand(directory, command, environment, timeLimit);
   };
 
-  const work = {
-    async perform(leaf: GitLeaf, attempt: number): Promise<GitCandidate | Failure> {
-      const sandbox: RunSandbox = await sandboxes.open({
-        runId: `${runId}-${leaf.number}-${String(attempt)}`,
-        root,
-        kind: 'worktree',
-        startCommit: await fetchBase(root),
-      });
-      const { directory, baseCommit: base } = sandbox;
-      if (base === undefined) {
-        throw new Error(
-          `the worktree ${directory} of leaf ${leaf.number} names no commit it was made from`,
-        );
-      }
-      const environment = { ...sandbox.environment, PUNI_PUSH: 'forbidden' };
-      const tips = await sandboxes.remoteTips(directory);
-      const done = await options.agent(leaf, attempt, { directory, environment });
-      if ('failed' in done) return done;
-      const pushes = await sandboxes.pushesSince(directory, tips);
-      if ((await gitText(directory, ['status', '--porcelain'])) !== '') {
-        return { failed: `the agent left changes it did not commit in ${directory}` };
-      }
-      const commit = await gitText(directory, ['rev-parse', 'HEAD']);
-      if (commit === base) return { failed: 'the agent made no commit' };
-      if ((await git(directory, ['merge-base', '--is-ancestor', base, commit])).code !== 0) {
-        return {
-          failed: `the agent's commit ${commit} does not reach ${base}, which it was given`,
-        };
-      }
+  /** The run id of the worktree of `attempt` at `leaf`. */
+  const attemptRun = (leaf: GitLeaf, attempt: number) =>
+    `${runId}-${leaf.number}-${String(attempt)}`;
+  /** The run id of the worktree each candidate not yet delivered was made in, by its commit. */
+  const madeIn = new Map<string, string>();
+  /** Does `attempt` at `leaf` in the worktree of run `attemptId`, as `perform` says. */
+  const performIn = async (
+    leaf: GitLeaf,
+    attempt: number,
+    attemptId: string,
+  ): Promise<GitCandidate | Failure> => {
+    const sandbox: RunSandbox = await sandboxes.open({
+      runId: attemptId,
+      root,
+      kind: 'worktree',
+      startCommit: await fetchBase(root),
+    });
+    const { directory, baseCommit: base } = sandbox;
+    if (base === undefined) {
+      throw new Error(
+        `the worktree ${directory} of leaf ${leaf.number} names no commit it was made from`,
+      );
+    }
+    const environment = { ...sandbox.environment, PUNI_PUSH: 'forbidden' };
+    const tips = await sandboxes.remoteTips(directory);
+    const done = await options.agent(leaf, attempt, { directory, environment });
+    if ('failed' in done) return done;
+    const pushes = await sandboxes.pushesSince(directory, tips);
+    if ((await gitText(directory, ['status', '--porcelain'])) !== '') {
+      return { failed: `the agent left changes it did not commit in ${directory}` };
+    }
+    const commit = await gitText(directory, ['rev-parse', 'HEAD']);
+    if (commit === base) return { failed: 'the agent made no commit' };
+    if ((await git(directory, ['merge-base', '--is-ancestor', base, commit])).code !== 0) {
       return {
-        base,
-        commit,
-        commits: (await gitText(directory, ['rev-list', '--reverse', `${base}..${commit}`])).split(
-          '\n',
-        ),
-        paths: await changedPaths(directory, base, commit),
-        pushes: pushes.map(({ remote: pushedTo, ref }) => `${pushedTo} ${ref}`),
-        docsNone: await docsNoneOf(directory, base, commit),
-        points: done.points,
+        failed: `the agent's commit ${commit} does not reach ${base}, which it was given`,
       };
+    }
+    return {
+      base,
+      commit,
+      commits: (await gitText(directory, ['rev-list', '--reverse', `${base}..${commit}`])).split(
+        '\n',
+      ),
+      paths: await changedPaths(directory, base, commit),
+      pushes: pushes.map(({ remote: pushedTo, ref }) => `${pushedTo} ${ref}`),
+      docsNone: await docsNoneOf(directory, base, commit),
+      points: done.points,
+    };
+  };
+
+  const work = {
+    /**
+     * Does `attempt` at `leaf` in a worktree of its own. The worktrees of the leaf's earlier
+     * attempts are removed first, as those attempts are over; a failed attempt's is removed at once.
+     */
+    async perform(leaf: GitLeaf, attempt: number): Promise<GitCandidate | Failure> {
+      for (let earlier = 1; earlier < attempt; earlier += 1) {
+        await sandboxes.close({ runId: attemptRun(leaf, earlier), root });
+      }
+      const attemptId = attemptRun(leaf, attempt);
+      const made = await performIn(leaf, attempt, attemptId);
+      if ('failed' in made) await sandboxes.close({ runId: attemptId, root });
+      else madeIn.set(made.commit, attemptId);
+      return made;
     },
   };
 
@@ -309,73 +334,94 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
 
   const triesToPush = 3;
 
+  /** Delivers `candidate` of `leaf`, as `deliveries.deliver` says, without closing its worktree. */
+  const deliverOnce = async (
+    leaf: GitLeaf,
+    candidate: GitCandidate,
+    recheck: (moved: GitCandidate) => Promise<string | undefined>,
+  ): Promise<
+    | { readonly delivered: string }
+    | { readonly pending: string }
+    | { readonly owner: string }
+    | Failure
+  > => {
+    const { directory } = await deliverySandbox();
+    if (!options.mayMerge) {
+      const branch = leafBranch(leaf);
+      const pushed = await git(directory, [
+        'push',
+        '--quiet',
+        remote,
+        `${candidate.commit}:refs/heads/${branch}`,
+      ]);
+      if (pushed.code !== 0) return { failed: `${remote} refused ${branch}: ${pushed.stderr}` };
+      return { pending: await options.openPullRequest(directory, branch, `Leaf ${leaf.number}`) };
+    }
+    for (let tried = 0; tried < triesToPush; tried += 1) {
+      const tip = await fetchBase(directory);
+      await gitText(directory, ['reset', '--quiet', '--hard', tip]);
+      const message = `Merge leaf ${leaf.number}\n\n${mark(leaf)}`;
+      const merged = await git(directory, [
+        'merge',
+        '--quiet',
+        '--no-ff',
+        '-m',
+        message,
+        candidate.commit,
+      ]);
+      if (merged.code !== 0) {
+        await git(directory, ['merge', '--abort']);
+        return { failed: `the leaf does not merge onto ${branch}: ${merged.stdout}` };
+      }
+      const commit = await gitText(directory, ['rev-parse', 'HEAD']);
+      if (tip !== candidate.base) {
+        const failure = await recheck({ ...candidate, base: tip, commit });
+        if (failure !== undefined) {
+          return { failed: `merged onto the moved ${branch}, the gate fails: ${failure}` };
+        }
+      }
+      const pushed = await git(directory, [
+        'push',
+        '--porcelain',
+        `--force-with-lease=refs/heads/${branch}:${tip}`,
+        remote,
+        `${commit}:refs/heads/${branch}`,
+      ]);
+      if (pushed.code === 0) return { delivered: commit };
+      const refusal = /^!\t[^\t]*\t(\[.*)$/mu.exec(pushed.stdout)?.[1] ?? '';
+      const moved =
+        refusal.startsWith('[rejected] (stale info)') ||
+        refusal.startsWith('[rejected] (fetch first)') ||
+        (refusal.startsWith('[remote rejected]') && (await fetchBase(directory)) !== tip);
+      if (!moved) {
+        const said = hideCredentials([pushed.stdout, pushed.stderr].join('\n').trim());
+        return { owner: `${remote} refused the merge onto ${branch}: ${said}` };
+      }
+    }
+    return {
+      failed: `${branch} on ${remote} moved ${String(triesToPush)} times while the leaf was merged`,
+    };
+  };
+
   const deliveries = {
+    /**
+     * Delivers `candidate` of `leaf`, then removes the worktree it was made in, however the
+     * delivery ended: the candidate's attempt is over.
+     */
     async deliver(
       leaf: GitLeaf,
       candidate: GitCandidate,
       recheck: (moved: GitCandidate) => Promise<string | undefined>,
-    ): Promise<
-      | { readonly delivered: string }
-      | { readonly pending: string }
-      | { readonly owner: string }
-      | Failure
-    > {
-      const { directory } = await deliverySandbox();
-      if (!options.mayMerge) {
-        const branch = leafBranch(leaf);
-        const pushed = await git(directory, [
-          'push',
-          '--quiet',
-          remote,
-          `${candidate.commit}:refs/heads/${branch}`,
-        ]);
-        if (pushed.code !== 0) return { failed: `${remote} refused ${branch}: ${pushed.stderr}` };
-        return { pending: await options.openPullRequest(directory, branch, `Leaf ${leaf.number}`) };
-      }
-      for (let tried = 0; tried < triesToPush; tried += 1) {
-        const tip = await fetchBase(directory);
-        await gitText(directory, ['reset', '--quiet', '--hard', tip]);
-        const message = `Merge leaf ${leaf.number}\n\n${mark(leaf)}`;
-        const merged = await git(directory, [
-          'merge',
-          '--quiet',
-          '--no-ff',
-          '-m',
-          message,
-          candidate.commit,
-        ]);
-        if (merged.code !== 0) {
-          await git(directory, ['merge', '--abort']);
-          return { failed: `the leaf does not merge onto ${branch}: ${merged.stdout}` };
-        }
-        const commit = await gitText(directory, ['rev-parse', 'HEAD']);
-        if (tip !== candidate.base) {
-          const failure = await recheck({ ...candidate, base: tip, commit });
-          if (failure !== undefined) {
-            return { failed: `merged onto the moved ${branch}, the gate fails: ${failure}` };
-          }
-        }
-        const pushed = await git(directory, [
-          'push',
-          '--porcelain',
-          `--force-with-lease=refs/heads/${branch}:${tip}`,
-          remote,
-          `${commit}:refs/heads/${branch}`,
-        ]);
-        if (pushed.code === 0) return { delivered: commit };
-        const refusal = /^!\t[^\t]*\t(\[.*)$/mu.exec(pushed.stdout)?.[1] ?? '';
-        const moved =
-          refusal.startsWith('[rejected] (stale info)') ||
-          refusal.startsWith('[rejected] (fetch first)') ||
-          (refusal.startsWith('[remote rejected]') && (await fetchBase(directory)) !== tip);
-        if (!moved) {
-          const said = hideCredentials([pushed.stdout, pushed.stderr].join('\n').trim());
-          return { owner: `${remote} refused the merge onto ${branch}: ${said}` };
+    ): Promise<Awaited<ReturnType<typeof deliverOnce>>> {
+      try {
+        return await deliverOnce(leaf, candidate, recheck);
+      } finally {
+        const attemptId = madeIn.get(candidate.commit);
+        if (attemptId !== undefined) {
+          madeIn.delete(candidate.commit);
+          await sandboxes.close({ runId: attemptId, root });
         }
       }
-      return {
-        failed: `${branch} on ${remote} moved ${String(triesToPush)} times while the leaf was merged`,
-      };
     },
     async find(leaf: GitLeaf): Promise<string | { readonly owner: string } | undefined> {
       const tip = await fetchBase(root);
