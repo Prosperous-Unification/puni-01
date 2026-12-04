@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunSandbox, RunSandboxes } from '@puni-monorepo/shared-ports';
+import { agentEnvironment } from './agent-processes.repository';
+import { type GitAnswer, hideCredentials, runGit } from './bun-git-run.repository';
 
 /** The part of a plan's leaf the git side of a build reads. */
 export interface GitLeaf {
@@ -62,36 +64,25 @@ export interface GitLeafBuildOptions {
   readonly mayMerge: boolean;
   /** Opens a pull request of `branch` onto the base branch, from `directory`, and answers where it is. */
   readonly openPullRequest: (directory: string, branch: string, title: string) => Promise<string>;
+  /**
+   * The commit that merged the pull request of `branch`, asked of the forge from `directory`; none
+   * while it is not merged. It finds a pull request squashed, or whose branch was deleted.
+   */
+  readonly pullRequestMerge: (directory: string, branch: string) => Promise<string | undefined>;
   /** The command that runs the test `file`, or only its test `title` when given. */
   readonly testCommand: (file: string, title: string | undefined) => readonly string[];
   /** The command that runs the gate of what a change affects, in a checkout of it. */
   readonly gateCommand: readonly string[];
+  /** How long a test or the gate may run, in milliseconds, before it is killed: by default {@link commandTimeLimit}. */
+  readonly commandTimeLimit?: number;
 }
 
-/** What git answered. */
-interface GitRun {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
+/** How long a leaf's test or gate may run by default, in milliseconds: half an hour. */
+export const commandTimeLimit = 1_800_000;
 
-/** Runs git with `args` in `directory`, never prompting, with `env` added. */
-function git(
-  directory: string,
-  args: readonly string[],
-  env: Readonly<Record<string, string>> = {},
-): GitRun {
-  const run = Bun.spawnSync(['git', '-C', directory, ...args], {
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'true', ...env },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  return {
-    code: run.exitCode,
-    stdout: run.stdout.toString().trim(),
-    stderr: run.stderr.toString().trim(),
-  };
-}
+/** Runs git with `args` in `directory` by `runGit`, never asking for a password. */
+const git = (directory: string, args: readonly string[]): GitAnswer =>
+  runGit(directory, args, { GIT_ASKPASS: 'true' });
 
 /** The output of git with `args` in `directory`, or an error naming why it failed. */
 function gitText(directory: string, args: readonly string[]): string {
@@ -102,32 +93,76 @@ function gitText(directory: string, args: readonly string[]): string {
   return run.stdout;
 }
 
-/** Runs `command` in `directory` without blocking, answering whether it exited 0, and what it printed last. */
-async function runCommand(
+/**
+ * Runs `command` in `directory` without blocking, with `environment` alone, in a process group of
+ * its own, which is killed when it outlasts `timeLimit` milliseconds; answers whether it exited 0,
+ * and what it printed last.
+ */
+export async function runCommand(
   directory: string,
   command: readonly string[],
+  environment: Readonly<Record<string, string>>,
+  timeLimit: number,
 ): Promise<{ readonly passed: boolean; readonly output: string }> {
-  const child = Bun.spawn([...command], { cwd: directory, stdout: 'pipe', stderr: 'pipe' });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  const output = `${stdout}\n${stderr}`.trim().split('\n').slice(-3).join(' / ');
-  return { passed: code === 0, output };
+  const child = Bun.spawn([...command], {
+    cwd: directory,
+    env: environment,
+    stdout: 'pipe',
+    stderr: 'pipe',
+    detached: true,
+  });
+  const ended = { late: false };
+  const timer = setTimeout(() => {
+    ended.late = true;
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+    } catch {
+      // The group ended between the limit and the kill.
+    }
+  }, timeLimit);
+  try {
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (ended.late) {
+      return {
+        passed: false,
+        output: `${command.join(' ')} was killed after ${String(timeLimit / 1000)} s`,
+      };
+    }
+    const output = `${stdout}\n${stderr}`.trim().split('\n').slice(-3).join(' / ');
+    return { passed: code === 0, output };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-/** Every path `base..commit` adds, changes or removes in `directory`: both paths of a rename or copy. */
-function changedPaths(directory: string, base: string, commit: string): string[] {
-  const listed = gitText(directory, ['diff', '--name-status', '-M', '-C', base, commit]);
-  return [
-    ...new Set(
-      listed
-        .split('\n')
-        .filter((line) => line !== '')
-        .flatMap((line) => line.split('\t').slice(1)),
+/** This process's environment, without the variables it does not set. */
+export const ambientEnvironment = (): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
     ),
-  ].sort();
+  );
+
+/**
+ * Every path `base..commit` adds, changes or removes in `directory`, as git names it, read from
+ * NUL-separated output: both paths of a rename or copy.
+ */
+function changedPaths(directory: string, base: string, commit: string): string[] {
+  const fields = gitText(directory, ['diff', '--name-status', '-z', '-M', '-C', base, commit])
+    .split('\0')
+    .filter((field) => field !== '');
+  const paths = new Set<string>();
+  for (let index = 0; index < fields.length;) {
+    const status = fields[index] ?? '';
+    const count = /^[RC]/u.test(status) ? 2 : 1;
+    for (const path of fields.slice(index + 1, index + 1 + count)) paths.add(path);
+    index += 1 + count;
+  }
+  return [...paths].sort();
 }
 
 /** The `Docs: none - reason` lines of the messages of `base..commit`. */
@@ -140,16 +175,23 @@ function docsNoneOf(directory: string, base: string, commit: string): string[] {
  * The work, checks and deliveries of a build over git: `LeafWork`, `LeafChecks` but for its
  * score, and `LeafDeliveries` of the plan library. Each attempt at a leaf gets a worktree of its own
  * from the base branch as the remote holds it then, through `sandboxes`, whose hook refuses a push;
- * a push made all the same is reported in the candidate. A test runs by `testCommand` in a
+ * a push made all the same is reported in the candidate. An attempt started again after a crash
+ * finds its worktree as it was left, and its candidate's base is the commit that worktree was
+ * made from; a candidate that does not reach its base fails. A test runs by `testCommand` in a
  * worktree of its own: with the change at the candidate, without it at the base with the change's
- * test files alone. The gate runs by `gateCommand` in a worktree of the commit it judges. A taken
- * leaf is merged onto the base branch as the remote holds it, checked again when that moved, and
- * pushed; a merge the remote refuses because the branch moved meanwhile is made again. Where the
- * plan may not merge, a taken leaf is pushed to `puni/leaves/<key>/<number>` and its pull request
- * left pending; the leaf is delivered once the base holds that branch's commit.
+ * test files alone. The gate runs by `gateCommand` in a worktree of the commit it judges. A test
+ * and the gate run as an agent does: with the ambient variables `agentEnvironment` keeps alone, the
+ * sandbox's hooks and `PUNI_PUSH=forbidden`, and are killed with every process they started after
+ * `commandTimeLimit`. A taken leaf is merged onto the base branch as the remote holds it, checked
+ * again when that moved, and pushed with a lease on the tip it was merged onto; a merge the remote
+ * refuses because the branch moved meanwhile is made again, and any other refusal is the owner's,
+ * with what git said. Where the plan may not merge, a taken leaf is pushed to
+ * `puni/leaves/<key>/<number>` and its pull request left pending; the leaf is delivered once the
+ * base holds that branch's commit, or the forge says its pull request was merged.
  */
 export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   const { root, remote, branch, runId, key, sandboxes } = options;
+  const timeLimit = options.commandTimeLimit ?? commandTimeLimit;
   const fetchBase = (directory: string): string => {
     gitText(directory, ['fetch', '--quiet', remote, branch]);
     return gitText(directory, ['rev-parse', 'FETCH_HEAD']);
@@ -172,16 +214,35 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   const leafBranch = (leaf: GitLeaf) => `puni/leaves/${key}/${leaf.number}`;
   const isTestFile = (path: string) => /\.test\.[cm]?[jt]sx?$/u.test(path);
 
+  /** The worktree taken leaves are merged in, on a branch of the build's own; its hooks guard every test and gate. */
+  let delivery: RunSandbox | undefined;
+  const deliverySandbox = async (): Promise<RunSandbox> => {
+    delivery ??= await sandboxes.open({ runId: `${runId}-delivery`, root, kind: 'worktree' });
+    return delivery;
+  };
+  /** Runs a test or the gate in `directory`, as an agent would run it. */
+  const runChecked = async (directory: string, command: readonly string[]) => {
+    const { environment: hooks } = await deliverySandbox();
+    const environment = agentEnvironment(ambientEnvironment(), [], hooks, {
+      PUNI_PUSH: 'forbidden',
+    });
+    return runCommand(directory, command, environment, timeLimit);
+  };
+
   const work = {
     async perform(leaf: GitLeaf, attempt: number): Promise<GitCandidate | Failure> {
-      const base = fetchBase(root);
       const sandbox: RunSandbox = await sandboxes.open({
         runId: `${runId}-${leaf.number}-${String(attempt)}`,
         root,
         kind: 'worktree',
-        startCommit: base,
+        startCommit: fetchBase(root),
       });
-      const { directory } = sandbox;
+      const { directory, baseCommit: base } = sandbox;
+      if (base === undefined) {
+        throw new Error(
+          `the worktree ${directory} of leaf ${leaf.number} names no commit it was made from`,
+        );
+      }
       const environment = { ...sandbox.environment, PUNI_PUSH: 'forbidden' };
       const tips = await sandboxes.remoteTips(directory);
       const done = await options.agent(leaf, attempt, { directory, environment });
@@ -192,6 +253,11 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       }
       const commit = gitText(directory, ['rev-parse', 'HEAD']);
       if (commit === base) return { failed: 'the agent made no commit' };
+      if (git(directory, ['merge-base', '--is-ancestor', base, commit]).code !== 0) {
+        return {
+          failed: `the agent's commit ${commit} does not reach ${base}, which it was given`,
+        };
+      }
       return {
         base,
         commit,
@@ -217,24 +283,17 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
           );
           if (tests.length > 0) gitText(directory, ['checkout', candidate.commit, '--', ...tests]);
         }
-        return (await runCommand(directory, options.testCommand(file, title))).passed;
+        return (await runChecked(directory, options.testCommand(file, title))).passed;
       });
     },
     gate(candidate: GitCandidate): Promise<string | undefined> {
       return inWorktree(candidate.commit, async (directory) => {
-        const run = await runCommand(directory, options.gateCommand);
+        const run = await runChecked(directory, options.gateCommand);
         return run.passed ? undefined : run.output;
       });
     },
   };
 
-  /** The worktree taken leaves are merged in, on a branch of the build's own. */
-  let delivery: string | undefined;
-  const deliveryDirectory = async (): Promise<string> => {
-    delivery ??= (await sandboxes.open({ runId: `${runId}-delivery`, root, kind: 'worktree' }))
-      .directory;
-    return delivery;
-  };
   const triesToPush = 3;
 
   const deliveries = {
@@ -242,8 +301,13 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       leaf: GitLeaf,
       candidate: GitCandidate,
       recheck: (moved: GitCandidate) => Promise<string | undefined>,
-    ): Promise<{ readonly delivered: string } | { readonly pending: string } | Failure> {
-      const directory = await deliveryDirectory();
+    ): Promise<
+      | { readonly delivered: string }
+      | { readonly pending: string }
+      | { readonly owner: string }
+      | Failure
+    > {
+      const { directory } = await deliverySandbox();
       if (!options.mayMerge) {
         const branch = leafBranch(leaf);
         const pushed = git(directory, [
@@ -278,24 +342,43 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
             return { failed: `merged onto the moved ${branch}, the gate fails: ${failure}` };
           }
         }
-        const pushed = git(directory, ['push', '--quiet', remote, `HEAD:refs/heads/${branch}`]);
+        const pushed = git(directory, [
+          'push',
+          '--porcelain',
+          `--force-with-lease=refs/heads/${branch}:${tip}`,
+          remote,
+          `${commit}:refs/heads/${branch}`,
+        ]);
         if (pushed.code === 0) return { delivered: commit };
+        const refusal = /^!\t[^\t]*\t(\[.*)$/mu.exec(pushed.stdout)?.[1] ?? '';
+        const moved =
+          refusal.startsWith('[rejected] (stale info)') ||
+          refusal.startsWith('[rejected] (fetch first)') ||
+          (refusal.startsWith('[remote rejected]') && fetchBase(directory) !== tip);
+        if (!moved) {
+          const said = hideCredentials([pushed.stdout, pushed.stderr].join('\n').trim());
+          return { owner: `${remote} refused the merge onto ${branch}: ${said}` };
+        }
       }
-      return { failed: `${remote} refused the merge onto ${branch} ${String(triesToPush)} times` };
+      return {
+        failed: `${branch} on ${remote} moved ${String(triesToPush)} times while the leaf was merged`,
+      };
     },
-    find(leaf: GitLeaf): Promise<string | undefined> {
+    async find(leaf: GitLeaf): Promise<string | undefined> {
       const tip = fetchBase(root);
       const pattern = `^${mark(leaf).replace(/[.[\]*^$\\]/gu, '\\$&')}$`;
       const found = gitText(root, ['log', '--format=%H', `--grep=${pattern}`, tip]);
       const merged = found.split('\n').find((hash) => hash !== '');
-      if (merged !== undefined) return Promise.resolve(merged);
+      if (merged !== undefined) return merged;
+      const onBase = (commit: string) =>
+        git(root, ['cat-file', '-e', `${commit}^{commit}`]).code === 0 &&
+        git(root, ['merge-base', '--is-ancestor', commit, tip]).code === 0;
       const branch = git(root, ['ls-remote', remote, `refs/heads/${leafBranch(leaf)}`]).stdout;
       const head = branch.split('\t')[0] ?? '';
-      const isMerged =
-        head !== '' &&
-        git(root, ['cat-file', '-e', `${head}^{commit}`]).code === 0 &&
-        git(root, ['merge-base', '--is-ancestor', head, tip]).code === 0;
-      return Promise.resolve(isMerged ? head : undefined);
+      if (head !== '' && onBase(head)) return head;
+      if (options.mayMerge) return undefined;
+      const mergedBy = await options.pullRequestMerge(root, leafBranch(leaf));
+      return mergedBy !== undefined && onBase(mergedBy) ? mergedBy : undefined;
     },
   };
 

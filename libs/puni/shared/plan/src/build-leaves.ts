@@ -34,13 +34,19 @@ export interface LeafDeliveries {
    * Merges `candidate` onto the base as it is now. When the base moved since the candidate was
    * made, the merged change is checked again by `recheck`, and a failure is not merged. Answers the
    * delivered commit; or, where the plan may not merge, the pull request left `pending` for the
-   * owner; or why it was not delivered.
+   * owner; or why it was not delivered: as a failure, which a fresh agent tries again, or as the
+   * `owner`'s, such as a push the remote refuses whatever the change, which no try mends.
    */
   deliver(
     leaf: PlannedLeaf,
     candidate: LeafCandidate,
     recheck: (moved: LeafCandidate) => Promise<string | undefined>,
-  ): Promise<{ readonly delivered: string } | { readonly pending: string } | LeafFailure>;
+  ): Promise<
+    | { readonly delivered: string }
+    | { readonly pending: string }
+    | { readonly owner: string }
+    | LeafFailure
+  >;
   /**
    * The commit on the base that delivered `leaf`, as after a crash or once the owner merged its
    * pull request; none when the base holds none.

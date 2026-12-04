@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -123,10 +123,12 @@ function builds(
   work: string,
   agent: Parameters<typeof createGitLeafBuilds>[0]['agent'],
   mayMerge = true,
+  more: Partial<Parameters<typeof createGitLeafBuilds>[0]> = {},
 ) {
   const git = createGitLeafBuilds({
     mayMerge,
     openPullRequest: (_, branch) => Promise.resolve(`pull request of ${branch}`),
+    pullRequestMerge: () => Promise.resolve(undefined),
     root: work,
     remote: 'origin',
     branch: 'main',
@@ -136,6 +138,7 @@ function builds(
     agent,
     testCommand: (file) => ['test', '-f', file.replace('.test.ts', '.ts')],
     gateCommand: ['true'],
+    ...more,
   });
   const entries = new Map<string, LeafEntry>();
   const kept = new Map<string, TakenLeaf>();
@@ -298,5 +301,113 @@ describe('a build over git, on a test remote', () => {
       done: ['010'],
       pending: ['020: pull request of puni/leaves/digest1/020'],
     });
+  }, 30_000);
+
+  test("a leaf's test and the gate run without the host's variables, may not push, and are killed when they hang", async () => {
+    const work = repository();
+    process.env['PUNI_HOST_SECRET'] = 'leaked';
+    try {
+      const ports = builds(work, honest(0), true, {
+        testCommand: () => [
+          'sh',
+          '-c',
+          'test -z "$PUNI_HOST_SECRET" && test "$PUNI_PUSH" = forbidden && test -n "$GIT_CONFIG_VALUE_0"',
+        ],
+        gateCommand: ['sh', '-c', 'sleep 30 & sleep 30'],
+        commandTimeLimit: 300,
+      });
+      const candidate = await ports.work.perform(leaf('010'), 1);
+      if ('failed' in candidate) throw new Error(candidate.failed);
+      expect(await ports.checks.passes(candidate, 'libs/010/a.test.ts', 'with')).toBe(true);
+      const started = performance.now();
+      expect(await ports.checks.gate(candidate)).toBe(
+        'sh -c sleep 30 & sleep 30 was killed after 0.3 s',
+      );
+      expect(performance.now() - started).toBeLessThan(10_000);
+    } finally {
+      delete process.env['PUNI_HOST_SECRET'];
+    }
+  }, 30_000);
+
+  test('an attempt started again after the base moved keeps the base it was made from, and its merge is checked again', async () => {
+    const work = repository();
+    let tries = 0;
+    const ports = builds(work, async (one, attempt, workspace) => {
+      tries += 1;
+      if (tries === 1) await honest(0)(one, attempt, workspace);
+      return { points: [] };
+    });
+    const first = await ports.work.perform(leaf('010'), 1);
+    if ('failed' in first) throw new Error(first.failed);
+    writeFileSync(join(work, 'other.txt'), 'another change\n');
+    git(work, ['add', 'other.txt']);
+    git(work, ['commit', '-q', '-m', 'another change lands']);
+    git(work, ['push', '-q', 'origin', 'HEAD:main']);
+    const again = await ports.work.perform(leaf('010'), 1);
+    if ('failed' in again) throw new Error(again.failed);
+    expect(again.base).toBe(first.base);
+    expect(again.paths).toEqual(['libs/010/a.test.ts', 'libs/010/a.ts', 'wiki/010.md']);
+    const rechecked: string[] = [];
+    const delivered = await ports.deliveries.deliver(leaf('010'), again, (moved) => {
+      rechecked.push(moved.base);
+      return Promise.resolve(undefined);
+    });
+    expect('delivered' in delivered).toBe(true);
+    expect(rechecked).toEqual([git(work, ['rev-parse', 'HEAD']).out]);
+  }, 30_000);
+
+  test('paths git would quote are read as they are named', async () => {
+    const work = repository();
+    const names = ['libs/010/tab\there.ts', 'libs/010/naïve.ts', 'libs/010/"quoted".ts'];
+    const ports = builds(work, (_, attempt, workspace) => {
+      commitFiles(
+        workspace,
+        Object.fromEntries(names.map((name) => [name, `${name}\n`])),
+        `odd names, attempt ${String(attempt)}`,
+      );
+      git(
+        workspace.directory,
+        ['mv', names[1] ?? '', 'libs/010/renamed ü.ts'],
+        workspace.environment,
+      );
+      git(workspace.directory, ['commit', '-q', '-m', 'rename'], workspace.environment);
+      return Promise.resolve({ points: [] });
+    });
+    const candidate = await ports.work.perform(leaf('010'), 1);
+    if ('failed' in candidate) throw new Error(candidate.failed);
+    expect(candidate.paths).toEqual(
+      ['libs/010/"quoted".ts', 'libs/010/renamed ü.ts', 'libs/010/tab\there.ts'].sort(),
+    );
+  }, 30_000);
+
+  test('a push the remote refuses for another reason than a moved branch goes to the owner with what git said', async () => {
+    const work = repository();
+    const hook = join(scratch, 'remote.git', 'hooks', 'pre-receive');
+    writeFileSync(hook, '#!/bin/sh\necho "the base branch is protected" >&2\nexit 1\n');
+    chmodSync(hook, 0o755);
+    const ports = builds(work, honest(0));
+    const candidate = await ports.work.perform(leaf('010'), 1);
+    if ('failed' in candidate) throw new Error(candidate.failed);
+    const delivered = await ports.deliveries.deliver(leaf('010'), candidate, () =>
+      Promise.resolve(undefined),
+    );
+    expect('owner' in delivered ? delivered.owner : '').toContain('the base branch is protected');
+  }, 30_000);
+
+  test('a pull request squashed and its branch deleted is found merged through the forge', async () => {
+    const work = repository();
+    const forge: { merged?: string } = {};
+    const ports = builds(work, honest(0), false, {
+      pullRequestMerge: () => Promise.resolve(forge.merged),
+    });
+    const plan = planOf([leaf('010')]);
+    await buildLeaves(plan, { atOnce: 1, login: 1 }, ports);
+    git(work, ['fetch', '-q', 'origin']);
+    git(work, ['merge', '-q', '--squash', 'origin/puni/leaves/digest1/010']);
+    git(work, ['commit', '-q', '-m', 'owner squashes']);
+    git(work, ['push', '-q', 'origin', 'HEAD:main', ':puni/leaves/digest1/010']);
+    expect((await buildLeaves(plan, { atOnce: 1, login: 1 }, ports)).report.done).toEqual([]);
+    forge.merged = git(work, ['rev-parse', 'HEAD']).out;
+    expect((await buildLeaves(plan, { atOnce: 1, login: 1 }, ports)).report.done).toEqual(['010']);
   }, 30_000);
 });

@@ -20,7 +20,10 @@ import { isProfileHint } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
 import type { BuildSdk, ReadPlan } from './build';
 
-/** What the git side of a build is made from, as the host's `createGitLeafBuilds` takes it, but its sandboxes. */
+/**
+ * What the git side of a build is made from, as the host's `createGitLeafBuilds` takes it, but its
+ * sandboxes: with how to open a pull request and ask the forge whether one merged.
+ */
 export interface LeafBuildOptions {
   readonly root: string;
   readonly remote: string;
@@ -29,6 +32,7 @@ export interface LeafBuildOptions {
   readonly key: string;
   readonly mayMerge: boolean;
   readonly openPullRequest: (directory: string, branch: string, title: string) => Promise<string>;
+  readonly pullRequestMerge: (directory: string, branch: string) => Promise<string | undefined>;
   readonly agent: (
     leaf: { readonly number: string },
     attempt: number,
@@ -41,7 +45,10 @@ export interface LeafBuildOptions {
   readonly gateCommand: readonly string[];
 }
 
-/** What the build host needs: the records services, and the host's git (which pushes the records), files and leaf builds. */
+/**
+ * What the build host needs: the records services, and the host's git (which pushes each records
+ * commit alone and runs the whole gate guarded), files and leaf builds.
+ */
 export interface BuildHostRequirements {
   readonly checkoutRegistry: RepositoryRegistryResource;
   readonly checkoutFiles: CheckoutFilesResource;
@@ -60,8 +67,9 @@ export interface BuildHostRequirements {
       root: string,
       revision: string,
       command: readonly string[],
-    ): { readonly passed: boolean; readonly output: string };
+    ): Promise<{ readonly passed: boolean; readonly output: string }>;
     openPullRequest(directory: string, head: string, base: string, title: string): Promise<string>;
+    pullRequestMerge(directory: string, head: string): Promise<string | undefined>;
     readText(path: string): string | undefined;
     writeText(path: string, text: string): void;
   };
@@ -239,6 +247,7 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         key,
         mayMerge: plan.plan.mayMerge,
         openPullRequest: (at, head, title) => git.openPullRequest(at, head, branch, title),
+        pullRequestMerge: (at, head) => git.pullRequestMerge(at, head),
         agent: async (leaf, attempt, workspace) => {
           const round = await rounds.perform({
             task: 'leaf',
@@ -359,12 +368,12 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
           .map(({ what, seen }) => ({ what, seen })),
       };
     },
-    gate(env) {
+    async gate(env) {
       const root = env.workspace.root;
       const revision = git.fetchTip(root, git.baseBranch(root));
       const command = ['sh', '-c', 'bun install --frozen-lockfile >/dev/null && bun run gate'];
-      const run = git.runAt(root, revision, command);
-      return Promise.resolve(run.passed ? { revision } : { failed: run.output });
+      const run = await git.runAt(root, revision, command);
+      return run.passed ? { revision } : { failed: run.output };
     },
     complete(path, report, env) {
       const { root, files, rules } = recordsOf(env);
