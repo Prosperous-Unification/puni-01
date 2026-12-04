@@ -1,0 +1,227 @@
+{
+  "revision": 1,
+  "run": {
+    "id": "run-1",
+    "startedAt": "2031-04-05T06:07:08.000Z",
+    "endedAt": "2031-04-05T06:07:08.000Z"
+  },
+  "derivedFrom": {
+    "path": "nav/inspections/2031-04-01-a.md",
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "replaces": [
+    {
+      "path": "nav/plans/2031-04-01-a.md",
+      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "settings": {
+    "anything": true
+  },
+  "rounds": [
+    {
+      "id": "S1",
+      "node": "ask",
+      "startedAt": "2031-04-05T06:07:08.000Z",
+      "endedAt": "2031-04-05T06:07:08.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "an-agent"
+      },
+      "host": "a-host",
+      "puni": "1.0.0",
+      "head": "abc1234",
+      "tree": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "made": {
+        "kind": "performed",
+        "tries": [
+          {
+            "strategy": "cli",
+            "agent": "an-agent",
+            "model": "a-model",
+            "effort": "high",
+            "tokens": {
+              "input": 10,
+              "output": "missing"
+            }
+          }
+        ]
+      },
+      "refusals": [
+        {
+          "code": "schema",
+          "made": {
+            "kind": "performed",
+            "tries": [
+              {
+                "strategy": "cli",
+                "agent": "an-agent",
+                "model": "a-model",
+                "effort": "high",
+                "tokens": {
+                  "input": 10,
+                  "output": "missing"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "code": "judge",
+          "judged": "duplicates",
+          "made": {
+            "kind": "handedOut"
+          }
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "verdict": "accept",
+      "by": {
+        "kind": "person",
+        "id": "owner"
+      },
+      "at": "2031-04-05T06:07:08.000Z"
+    }
+  ],
+  "schema": "puni.intent/1",
+  "goal": "Do it.",
+  "direction": "This way.",
+  "basis": [
+    {
+      "question": "Q1",
+      "text": "Shall we?",
+      "impact": 9,
+      "answer": "Yes",
+      "note": "Soon.",
+      "by": "owner"
+    },
+    {
+      "question": "Q2",
+      "text": "And this?",
+      "by": "nobody"
+    }
+  ],
+  "outcome": "accepted",
+  "acceptance": {
+    "kind": "owner",
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "by": {
+      "kind": "person",
+      "id": "owner"
+    }
+  },
+  "intent": {
+    "record": {
+      "title": "A title",
+      "topics": "planning",
+      "summary": "What it says."
+    },
+    "problem": "It is missing.",
+    "outcome": "It is there.",
+    "requirements": [
+      {
+        "id": "R1",
+        "statement": "It exists.",
+        "priority": "must",
+        "change": "add",
+        "affects": [
+          "README.md"
+        ],
+        "scenarios": [
+          {
+            "given": "a",
+            "when": "b",
+            "then": "c"
+          }
+        ],
+        "traces": [
+          {
+            "kind": "goal"
+          },
+          {
+            "kind": "question",
+            "id": "Q1"
+          }
+        ]
+      }
+    ],
+    "nonGoals": [
+      {
+        "id": "N1",
+        "statement": "Not that.",
+        "traces": [
+          {
+            "kind": "goal"
+          },
+          {
+            "kind": "question",
+            "id": "Q1"
+          }
+        ]
+      }
+    ],
+    "constraints": [
+      {
+        "id": "C1",
+        "statement": "Only this.",
+        "traces": []
+      }
+    ],
+    "design": {
+      "overview": "Simple.",
+      "components": [
+        {
+          "name": "a",
+          "responsibility": "b",
+          "change": "modify",
+          "paths": []
+        }
+      ],
+      "interfaces": [
+        {
+          "name": "a",
+          "shape": "b"
+        }
+      ],
+      "decisions": [
+        {
+          "id": "D1",
+          "choice": "a",
+          "because": "b",
+          "rejected": [
+            "c"
+          ],
+          "reversible": false,
+          "traces": [
+            {
+              "kind": "goal"
+            },
+            {
+              "kind": "question",
+              "id": "Q1"
+            }
+          ]
+        }
+      ]
+    },
+    "risks": [
+      {
+        "risk": "a",
+        "likelihood": 0.1,
+        "impact": 10,
+        "mitigation": "b"
+      }
+    ],
+    "assumptions": [
+      {
+        "statement": "a",
+        "ifWrong": "b",
+        "reopenedBy": "c"
+      }
+    ]
+  }
+}

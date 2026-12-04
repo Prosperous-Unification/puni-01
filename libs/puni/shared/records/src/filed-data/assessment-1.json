@@ -1,0 +1,34 @@
+{
+  "schema": "puni.assessment/1",
+  "plan": {
+    "path": "nav/plans/040-completed/2031-04-05-a-plan.md",
+    "digest": "9252546bfe5803fd24b8d0e9790bf4713c6e68e5f57cee23e81fc5bcf7dd7255"
+  },
+  "gate": {
+    "revision": "abcdef1",
+    "passed": true
+  },
+  "review": {
+    "record": "bur/findings/020-confirmed/2031-04-08-review.md",
+    "required": []
+  },
+  "leaves": [
+    {
+      "number": "010",
+      "commits": [
+        "abcdef0"
+      ],
+      "tests": [
+        "libs/a/src/a.test.ts"
+      ],
+      "docs": [
+        "wiki/a.md"
+      ],
+      "scores": [
+        0.9
+      ],
+      "points": [],
+      "docsNone": []
+    }
+  ]
+}
