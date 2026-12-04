@@ -102,6 +102,7 @@ const base: CheckRules = {
     'system-state': capRules(fixture.secrets['system-state']),
     'system-records': capRules(fixture.secrets['system-records']),
   },
+  changes: { 'system-state': [], 'system-records': [] },
 };
 const project = (rule: Rule): LeveledRule => ({ level: 'project', rule });
 

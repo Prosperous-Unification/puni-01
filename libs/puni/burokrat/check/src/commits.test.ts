@@ -7,6 +7,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { type CheckHost, openCheckHost } from './check.test-host';
 import { makeRepository } from './repository-pair.test-host';
+import { latestRulesEpoch } from './rule-set.rule';
 import { credentialLookalikes, credentialSamples, forbiddenAddress } from './secrets.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -22,7 +23,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
-  root = makeRepository(scratchDirectories);
+  root = makeRepository(scratchDirectories, latestRulesEpoch);
   commit('base');
 });
 
@@ -75,7 +76,7 @@ describe('check --commits', () => {
     expect((await host.runCheck({}, root)).code).toBe(0);
     expect(await host.runCheck({ commits: 'base..HEAD' }, root)).toEqual({
       code: 1,
-      stdout: `secrets.plaintext ${added}:apps/one/src/env.ts: line 2 holds what looks like a GitHub token; fix: ${inCommit(credentialRemedy, added)}\nfail: system-state, commits base..HEAD, 2 commits, 2 rules, 1 finding.\n`,
+      stdout: `secrets.plaintext ${added}:apps/one/src/env.ts: line 2 holds what looks like a GitHub token; fix: ${inCommit(credentialRemedy, added)}\nfail: system-state, commits base..HEAD, 2 commits, 3 rules, 1 finding.\n`,
       stderr: '',
     });
   });
@@ -84,7 +85,7 @@ describe('check --commits', () => {
     const added = addThenRemove('apps/one/hosts.txt', `host ${forbiddenAddress}`);
     expect((await host.runCheck({}, root)).code).toBe(0);
     expect((await host.runCheck({ commits: 'base..HEAD' }, root)).stdout).toBe(
-      `secrets.addresses ${added}:apps/one/hosts.txt: line 2 holds an IPv4 address; fix: ${inCommit(addressRemedy, added)}\nfail: system-state, commits base..HEAD, 2 commits, 2 rules, 1 finding.\n`,
+      `secrets.addresses ${added}:apps/one/hosts.txt: line 2 holds an IPv4 address; fix: ${inCommit(addressRemedy, added)}\nfail: system-state, commits base..HEAD, 2 commits, 3 rules, 1 finding.\n`,
     );
   });
 
@@ -92,7 +93,7 @@ describe('check --commits', () => {
     const hash = commit(`deploy\n\nused ${githubToken} for it`);
     expect((await host.runCheck({}, root)).code).toBe(0);
     expect((await host.runCheck({ commits: 'base..HEAD' }, root)).stdout).toBe(
-      `secrets.plaintext ${hash}:(commit message): line 3 holds what looks like a GitHub token; fix: ${inCommit(credentialRemedy, hash)}\nfail: system-state, commits base..HEAD, 1 commit, 2 rules, 1 finding.\n`,
+      `secrets.plaintext ${hash}:(commit message): line 3 holds what looks like a GitHub token; fix: ${inCommit(credentialRemedy, hash)}\nfail: system-state, commits base..HEAD, 1 commit, 3 rules, 1 finding.\n`,
     );
   });
 
@@ -116,14 +117,14 @@ describe('check --commits', () => {
     commit(`near misses\n\n${credentialLookalikes.join('\n')}`);
     expect(await host.runCheck({ commits: 'base..HEAD' }, root)).toEqual({
       code: 0,
-      stdout: 'ok: system-state, commits base..HEAD, 1 commit, 2 rules, no findings.\n',
+      stdout: 'ok: system-state, commits base..HEAD, 1 commit, 3 rules, no findings.\n',
       stderr: '',
     });
   });
 
   test('an empty range passes', async () => {
     expect((await host.runCheck({ commits: 'HEAD..HEAD' }, root)).stdout).toBe(
-      'ok: system-state, commits HEAD..HEAD, 0 commits, 2 rules, no findings.\n',
+      'ok: system-state, commits HEAD..HEAD, 0 commits, 3 rules, no findings.\n',
     );
   });
 
@@ -165,7 +166,7 @@ describe('check --commits', () => {
   test('with --merged the remedy opens a removal pull request and rewrites nothing', async () => {
     const added = addThenRemove('apps/one/src/env.ts', githubToken);
     expect((await host.runCheck({ commits: 'base..HEAD', merged: true }, root)).stdout).toBe(
-      `secrets.plaintext ${added}:apps/one/src/env.ts: line 2 holds what looks like a GitHub token; fix: ${credentialRemedy}; ${added} is merged, so it is public and stays in history: rotate any credential it exposed, and open a pull request that removes it\nfail: system-state, commits base..HEAD, 2 commits, 2 rules, 1 finding.\n`,
+      `secrets.plaintext ${added}:apps/one/src/env.ts: line 2 holds what looks like a GitHub token; fix: ${credentialRemedy}; ${added} is merged, so it is public and stays in history: rotate any credential it exposed, and open a pull request that removes it\nfail: system-state, commits base..HEAD, 2 commits, 3 rules, 1 finding.\n`,
     );
   });
 

@@ -11,6 +11,7 @@ import { type Compiler, declare, listReexports, listTopLevel } from './declarati
 import { findDocComments, listLinkTags, listNodes } from './doc-comments';
 import { listExpandos } from './expandos';
 import { listTemplateNames } from './jsdoc-tags';
+import { listSignatures } from './signatures';
 import {
   headOf,
   isJudgedTarget,
@@ -67,6 +68,7 @@ function readFile(compiler: Compiler, file: ts.SourceFile, javascript: boolean):
   return {
     declarations: declare(compiler, file, topLevel),
     reexports: listReexports(compiler, file),
+    signatures: listSignatures(compiler, file, nodes),
     docComments,
     links: hosted.flatMap(({ comment: { line, text }, host }) =>
       listLinkTags(text)

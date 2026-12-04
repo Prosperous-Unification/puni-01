@@ -1,0 +1,192 @@
+import type { SourceSignature } from '@puni-monorepo/shared-checkout';
+import type ts from 'typescript';
+import { type Compiler, nameOf } from './declarations';
+
+/** The doc comments that lead `node`, as one text. */
+function docOf(compiler: Compiler, file: ts.SourceFile, node: ts.Node): string {
+  return (compiler.getLeadingCommentRanges(file.text, node.pos) ?? [])
+    .map(({ pos, end }) => file.text.slice(pos, end))
+    .filter((raw) => raw.startsWith('/**'))
+    .join('\n');
+}
+
+/**
+ * The tokens of `node` without its comments and without the parts `skip` picks, so that two texts
+ * that differ only in layout are the same.
+ */
+function tokensOf(
+  compiler: Compiler,
+  file: ts.SourceFile,
+  node: ts.Node,
+  skip: (part: ts.Node, parent: ts.Node | undefined) => boolean,
+): string {
+  const tokens: string[] = [];
+  const visit = (part: ts.Node, parent: ts.Node | undefined): void => {
+    if (skip(part, parent) || compiler.isJSDoc(part)) return;
+    const children = part.getChildren(file);
+    if (children.length > 0) {
+      for (const child of children) visit(child, part);
+      return;
+    }
+    const text = part.getText(file);
+    if (text !== '' && text !== ';') tokens.push(text);
+  };
+  visit(node, undefined);
+  return tokens
+    .filter((token, at) => {
+      const next = tokens[at + 1] ?? '';
+      const before = tokens[at - 1] ?? '';
+      if (token === ',') return !['}', ')', ']', '>'].includes(next);
+      return token !== '|' || !['=', ':', '(', '<'].includes(before);
+    })
+    .join(' ');
+}
+
+/** Whether `member` is one no other file can use. */
+function isPrivate(compiler: Compiler, member: ts.Node): boolean {
+  if (compiler.canHaveModifiers(member)) {
+    const kinds = (compiler.getModifiers(member) ?? []).map(({ kind }) => kind);
+    if (kinds.includes(compiler.SyntaxKind.PrivateKeyword)) return true;
+  }
+  const named: { readonly name?: ts.Node | undefined } = compiler.isClassElement(member)
+    ? member
+    : {};
+  return named.name !== undefined && compiler.isPrivateIdentifier(named.name);
+}
+
+/** Whether `part` of a declaration says what it does rather than what its type is. */
+function isBehaviour(compiler: Compiler, part: ts.Node, parent: ts.Node | undefined): boolean {
+  if (compiler.isBlock(part)) return true;
+  if (compiler.isClassElement(part) && isPrivate(compiler, part)) return true;
+  if (compiler.isClassStaticBlockDeclaration(part)) return true;
+  if (parent === undefined) return false;
+  // How a function takes a typed parameter apart is its own affair.
+  const isPattern = compiler.isObjectBindingPattern(part) || compiler.isArrayBindingPattern(part);
+  if (isPattern && compiler.isParameter(parent) && parent.type !== undefined) return true;
+  const isInitializer =
+    (compiler.isPropertyDeclaration(parent) || compiler.isParameter(parent)) &&
+    parent.initializer === part;
+  return isInitializer;
+}
+
+/** What the type of the variable `declaration` is declared as; empty where nothing declares it. */
+function variableSignature(
+  compiler: Compiler,
+  file: ts.SourceFile,
+  { type, initializer }: ts.VariableDeclaration,
+): string {
+  const skip = (part: ts.Node, parent: ts.Node | undefined) => isBehaviour(compiler, part, parent);
+  if (type !== undefined) return tokensOf(compiler, file, type, skip);
+  if (
+    initializer === undefined ||
+    !(compiler.isArrowFunction(initializer) || compiler.isFunctionExpression(initializer))
+  ) {
+    return '';
+  }
+  return tokensOf(
+    compiler,
+    file,
+    initializer,
+    (part, parent) => skip(part, parent) || part === initializer.body,
+  );
+}
+
+/** The names `file` exports in a list, as `export { a, b as c }` names its own. */
+function listedExports(compiler: Compiler, file: ts.SourceFile): ReadonlySet<string> {
+  return new Set(
+    file.statements.flatMap((statement) => {
+      if (!compiler.isExportDeclaration(statement) || statement.moduleSpecifier !== undefined) {
+        return [];
+      }
+      const { exportClause } = statement;
+      if (exportClause === undefined || !compiler.isNamedExports(exportClause)) return [];
+      return exportClause.elements.map(
+        ({ name, propertyName }) => nameOf(compiler, propertyName ?? name) ?? '',
+      );
+    }),
+  );
+}
+
+/** The exported declarations of `file`, overloads of one name together. */
+function exportedSignatures(compiler: Compiler, file: ts.SourceFile): readonly SourceSignature[] {
+  const listed = listedExports(compiler, file);
+  const found = new Map<string, { signature: string; doc: string }>();
+  const add = (name: string, signature: string, doc: string) => {
+    const earlier = found.get(name);
+    found.set(name, {
+      signature: [earlier?.signature, signature].filter((part) => part !== undefined).join(' ; '),
+      doc: [earlier?.doc, doc].filter((part) => part !== undefined).join('\n'),
+    });
+  };
+  for (const statement of file.statements) {
+    const modifiers = compiler.canHaveModifiers(statement)
+      ? (compiler.getModifiers(statement) ?? []).map(({ kind }) => kind)
+      : [];
+    const isExported = modifiers.includes(compiler.SyntaxKind.ExportKeyword);
+    const doc = docOf(compiler, file, statement);
+    if (compiler.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        const name = nameOf(compiler, declaration.name);
+        if (name === undefined || !(isExported || listed.has(name))) continue;
+        add(name, variableSignature(compiler, file, declaration), doc);
+      }
+      continue;
+    }
+    if (!(
+      compiler.isFunctionDeclaration(statement) ||
+      compiler.isClassDeclaration(statement) ||
+      compiler.isInterfaceDeclaration(statement) ||
+      compiler.isTypeAliasDeclaration(statement) ||
+      compiler.isEnumDeclaration(statement)
+    )) {
+      continue;
+    }
+    const name = nameOf(compiler, statement.name) ?? 'default';
+    if (!(isExported || listed.has(name))) continue;
+    const members: readonly ts.Node[] = 'members' in statement ? [...statement.members] : [];
+    const memberDocs = members.map((member) => docOf(compiler, file, member));
+    add(
+      name,
+      tokensOf(compiler, file, statement, (part, parent) => isBehaviour(compiler, part, parent)),
+      [doc, ...memberDocs].join('\n'),
+    );
+  }
+  return [...found].map(([name, { signature, doc }]) => ({ name, signature, doc }));
+}
+
+/** The options `nodes` declare with an `option('--name', …)` call, each with its `description` as its documentation. */
+function optionSignatures(
+  compiler: Compiler,
+  file: ts.SourceFile,
+  nodes: readonly ts.Node[],
+): readonly SourceSignature[] {
+  return nodes.flatMap((node) => {
+    if (!compiler.isCallExpression(node) || node.expression.getText(file) !== 'option') return [];
+    const names = node.arguments.flatMap((argument) =>
+      compiler.isStringLiteral(argument) && argument.text.startsWith('-') ? [argument.text] : [],
+    );
+    const [name] = names;
+    if (name === undefined) return [];
+    const isDescription = (part: ts.Node) =>
+      compiler.isPropertyAssignment(part) && nameOf(compiler, part.name) === 'description';
+    const described: string[] = [];
+    const signature = tokensOf(compiler, file, node, (part) => {
+      if (!isDescription(part)) return false;
+      described.push(part.getText(file));
+      return true;
+    });
+    return [{ name, signature, doc: described.join('\n') }];
+  });
+}
+
+/**
+ * What `file`, whose nodes are `nodes`, offers to others: each exported declaration with its
+ * declared type, without what it does, and each option of a command.
+ */
+export function listSignatures(
+  compiler: Compiler,
+  file: ts.SourceFile,
+  nodes: readonly ts.Node[],
+): readonly SourceSignature[] {
+  return [...exportedSignatures(compiler, file), ...optionSignatures(compiler, file, nodes)];
+}

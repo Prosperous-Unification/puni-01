@@ -73,6 +73,11 @@ export type GitCommits =
   | { readonly unknown: string }
   | { readonly failure: string };
 
+/** The paths a commit adds, changes or removes against its first parent, and its parents' full hashes; or why git gave none. */
+export type GitCommitPaths =
+  | { readonly parents: readonly string[]; readonly paths: readonly string[] }
+  | { readonly failure: string };
+
 /** A change git made, or why it made none. */
 export type GitChange = { readonly changed: true } | { readonly failure: string };
 
@@ -155,6 +160,8 @@ export interface Git {
    * `unknown`, naming it.
    */
   listCommits(root: string, base: string, head: string): GitCommits;
+  /** The paths of the commit `fullHash` of the repository at `root`; a renamed file is its old path and its new one. */
+  listCommitPaths(root: string, fullHash: string): GitCommitPaths;
   /** Adds a worktree at `path`, checking out a new `branch` that starts at the commit `from`. */
   addWorktree(root: string, path: string, branch: string, from: string): GitChange;
   /** Adds a worktree at `path` with `HEAD` detached at `commit`. */

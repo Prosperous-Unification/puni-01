@@ -320,6 +320,7 @@ export function createMemoryGit(
       const commits = history.commits?.[root]?.[`${base}..${head}`];
       return commits === undefined ? { unknown: head } : { commits: [...commits] };
     },
+    listCommitPaths: () => ({ failure: 'the memory git holds no commit paths' }),
     readHeadCommit(root): GitText {
       const head = heads[root];
       return head === undefined ? { failure: `${root} has no commit` } : { text: head };

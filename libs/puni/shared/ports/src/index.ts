@@ -18,6 +18,7 @@ export type {
   GitBranches,
   GitChange,
   GitCommit,
+  GitCommitPaths,
   GitCommits,
   GitCommittedText,
   GitIndexEntries,
