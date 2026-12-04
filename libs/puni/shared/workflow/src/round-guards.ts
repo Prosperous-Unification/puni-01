@@ -8,7 +8,8 @@ import type {
   ObservedLogin,
   RoundOutcome,
 } from './agent-port';
-import type { RoundContext, RoundEntry } from './agent-rounds';
+import type { RoundContext } from './agent-rounds';
+import type { RoundEntry } from './round-entry';
 import type { OpenedPullRequest, PushedRef } from './contract';
 
 /**

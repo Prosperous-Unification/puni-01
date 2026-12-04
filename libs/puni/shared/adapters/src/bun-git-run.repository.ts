@@ -111,9 +111,9 @@ export async function runGitAwaited(
     throw new Error('git could not be started; is it on the PATH?', { cause });
   }
   const { pid } = child;
-  let late = false;
+  const ended = { late: false };
   const timer = setTimeout(() => {
-    late = true;
+    ended.late = true;
     try {
       process.kill(-pid, 'SIGKILL');
     } catch {
@@ -126,7 +126,7 @@ export async function runGitAwaited(
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    if (late) {
+    if (ended.late) {
       const seconds = String(timeLimit / 1000);
       return {
         code: 124,

@@ -90,13 +90,13 @@ function brewing(
         .addNode(
           ...roundsTask<Shape, Update>('brew', {
             run: async (_state, _env, rounds) => {
-              const result = await rounds.perform({ ...request, replySchema });
-              results.push(result);
+              const left = await rounds.perform({ ...request, replySchema });
+              results.push(left);
               if (crashes.left > 0) {
                 crashes.left -= 1;
                 throw new Error('the host went down after the round');
               }
-              return { text: 'reply' in result ? result.reply.text : result.failed };
+              return { text: 'reply' in left ? left.reply.text : left.failed };
             },
           }),
         )
