@@ -19,8 +19,20 @@ export interface RunSandbox {
   readonly environment: Readonly<Record<string, string>>;
 }
 
-/** The tip of each ref of each remote, as `git ls-remote` reads them, by remote then ref. */
-export type RemoteTips = Readonly<Record<string, Readonly<Record<string, string>>>>;
+/**
+ * Each remote of a repository as read at one time, by name: the URL git pushes to, after any
+ * `insteadOf` rewrite, and the tip of each ref as `git ls-remote` reads them, by ref; no `tips`
+ * where the remote could not be read.
+ */
+export type RemoteTips = Readonly<
+  Record<
+    string,
+    {
+      readonly url: string;
+      readonly tips?: Readonly<Record<string, string>> | undefined;
+    }
+  >
+>;
 
 /** A ref a round moved on a remote: which, from what tip to what. */
 export interface PushedRef {
@@ -56,11 +68,14 @@ export interface RunSandboxes {
   /** The tips of every remote of the repository at `directory`, read from the remotes. */
   remoteTips(directory: string): Promise<RemoteTips>;
   /**
-   * The refs that moved since `before` to a commit the `HEAD` of `directory` holds and no tip of
-   * that remote in `before` does: the pushes of its work, and not those of work made elsewhere,
-   * which worktrees of one repository share, nor a tag or branch someone else put on a commit that
-   * was already there. A remote `before` does not have was added since, or could not be read, so
-   * each of its refs that `HEAD` holds counts as pushed.
+   * The refs that moved since `before` to a commit the `HEAD` of `directory` holds, or held since
+   * it was made, and no tip of that remote in `before` does: the pushes of its work, and not those
+   * of work made elsewhere, which worktrees of one repository share, nor a tag or branch someone
+   * else put on a commit that was already there. A ref deleted since whose tip `HEAD` held counts
+   * as pushed, to the all-zero id. A remote `before` does not have or could not read was added
+   * since, or could not be read, so each of its refs that `HEAD` holds counts as pushed. Where
+   * what was pushed cannot be seen, the remote counts as pushed to, with no tip and a `ref` that
+   * says why: its push URL changed, it was removed, or it cannot be read now.
    */
   pushesSince(directory: string, before: RemoteTips): Promise<readonly PushedRef[]>;
   /**

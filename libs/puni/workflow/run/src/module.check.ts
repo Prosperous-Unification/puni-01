@@ -16,6 +16,7 @@ DiBag.createBuilder()
   .withServices({
     fileSystem: () => requirements.fileSystem,
     workflowModules: () => requirements.workflowModules,
+    workflowDeclarations: () => requirements.workflowDeclarations,
     checkoutRegistry: () => requirements.checkoutRegistry,
     workflowRunLocator: () => requirements.workflowRunLocator,
     wbsPlans: () => requirements.wbsPlans,

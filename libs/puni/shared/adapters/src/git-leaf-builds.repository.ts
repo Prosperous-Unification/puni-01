@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunSandbox, RunSandboxes } from '@puni-monorepo/shared-ports';
@@ -69,8 +69,15 @@ export interface GitLeafBuildOptions {
    * while it is not merged. It finds a pull request squashed, or whose branch was deleted.
    */
   readonly pullRequestMerge: (directory: string, branch: string) => Promise<string | undefined>;
-  /** The command that runs the test `file`, or only its test `title` when given. */
-  readonly testCommand: (file: string, title: string | undefined) => readonly string[];
+  /**
+   * The command that runs the test `file`, or only its test `title` when given, and writes a JUnit
+   * XML report of the run to the absolute path `report`.
+   */
+  readonly testCommand: (
+    file: string,
+    title: string | undefined,
+    report: string,
+  ) => readonly string[];
   /** The command that runs the gate of what a change affects, in a checkout of it. */
   readonly gateCommand: readonly string[];
   /** How long a test or the gate may run, in milliseconds, before it is killed: by default {@link commandTimeLimit}. */
@@ -139,6 +146,56 @@ export async function runCommand(
   }
 }
 
+/** How one run of a named test ended: as `TestRun` of the plan library says. */
+export type GitTestRun =
+  | { readonly kind: 'passed' }
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'broken'; readonly why: string };
+
+/** The text of an XML attribute value, its entities read. */
+function xmlText(value: string): string {
+  return value
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&#10;', '\n')
+    .replaceAll('&amp;', '&');
+}
+
+/**
+ * How a test run ended, by the JUnit XML report `xml` it wrote and whether its command `passed`.
+ * It failed only where a test case that ran, not skipped, failed: a run whose cases were all
+ * skipped, whose file did not load (Bun reports that as the case `(unhandled error)`), or that
+ * failed with no failed case is broken. A run that wrote no report is broken too.
+ */
+export function readTestReport(
+  xml: string | undefined,
+  passed: boolean,
+  output: string,
+): GitTestRun {
+  if (xml === undefined) return { kind: 'broken', why: `it wrote no test report: ${output}` };
+  const cases = [...xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/gu)].map(
+    ([, attributes = '', body = '']) => ({
+      name: xmlText(/\bname="([^"]*)"/u.exec(attributes)?.[1] ?? ''),
+      skipped: /<skipped\b/u.test(body),
+      failure:
+        /<failure\b[^>]*?message="([^"]*)"/u.exec(body)?.[1] ??
+        (/<failure\b/u.test(body) ? '' : undefined),
+    }),
+  );
+  const unhandled = cases.find(({ name }) => name === '(unhandled error)');
+  if (unhandled !== undefined) {
+    return { kind: 'broken', why: xmlText(unhandled.failure ?? 'an error outside every test') };
+  }
+  const ran = cases.filter(({ skipped }) => !skipped);
+  if (ran.length === 0) return { kind: 'broken', why: 'no test of that name ran' };
+  if (ran.some(({ failure }) => failure !== undefined)) return { kind: 'failed' };
+  return passed
+    ? { kind: 'passed' }
+    : { kind: 'broken', why: `no test failed, yet the run did: ${output}` };
+}
+
 /** This process's environment, without the variables it does not set. */
 export const ambientEnvironment = (): Record<string, string> =>
   Object.fromEntries(
@@ -179,7 +236,7 @@ function docsNoneOf(directory: string, base: string, commit: string): string[] {
  * finds its worktree as it was left, and its candidate's base is the commit that worktree was
  * made from; a candidate that does not reach its base fails. A test runs by `testCommand` in a
  * worktree of its own: with the change at the candidate, without it at the base with the change's
- * test files alone. The gate runs by `gateCommand` in a worktree of the commit it judges. A test
+ * test files alone; how it ended is read from its JUnit report by {@link readTestReport}. The gate runs by `gateCommand` in a worktree of the commit it judges. A test
  * and the gate run as an agent does: with the ambient variables `agentEnvironment` keeps alone, the
  * sandbox's hooks and `PUNI_PUSH=forbidden`, and are killed with every process they started after
  * `commandTimeLimit`. A taken leaf is merged onto the base branch as the remote holds it, checked
@@ -271,10 +328,11 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   };
 
   const checks = {
-    passes(candidate: GitCandidate, name: string, side: 'with' | 'without'): Promise<boolean> {
+    runTest(candidate: GitCandidate, name: string, side: 'with' | 'without'): Promise<GitTestRun> {
       const [file = name, title] = name.split(' > ');
       const at = side === 'with' ? candidate.commit : candidate.base;
       return inWorktree(at, async (directory) => {
+        const report = join(directory, '..', 'test-report.xml');
         if (side === 'without') {
           const tests = candidate.paths.filter(
             (path) =>
@@ -283,7 +341,9 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
           );
           if (tests.length > 0) gitText(directory, ['checkout', candidate.commit, '--', ...tests]);
         }
-        return (await runChecked(directory, options.testCommand(file, title))).passed;
+        const run = await runChecked(directory, options.testCommand(file, title, report));
+        const xml = existsSync(report) ? readFileSync(report, 'utf8') : undefined;
+        return readTestReport(xml, run.passed, run.output);
       });
     },
     gate(candidate: GitCandidate): Promise<string | undefined> {

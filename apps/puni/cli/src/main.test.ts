@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { rejects } from 'node:assert/strict';
+import { rejects, throws } from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { userInfo } from 'node:os';
@@ -243,7 +243,10 @@ describe('runPuni runs each leaf in its own call', () => {
     return { host, opened, closed: () => closed };
   }
   const quiet = { stdout: () => undefined, stderr: () => undefined };
-  function restore(key: 'PUNI_HOST_ID' | 'PUNI_ACTOR', value: string | undefined) {
+  function restore(
+    key: 'PUNI_HOST_ID' | 'PUNI_ACTOR' | 'PUNI_ACTOR_KIND' | 'PUNI_HARNESS',
+    value: string | undefined,
+  ) {
     if (value === undefined) Reflect.deleteProperty(process.env, key);
     else process.env[key] = value;
   }
@@ -293,6 +296,28 @@ describe('runPuni runs each leaf in its own call', () => {
     } finally {
       restore('PUNI_HOST_ID', saved.host);
       restore('PUNI_ACTOR', saved.actor);
+    }
+  });
+
+  test('says the caller is an agent where PUNI_HARNESS names one, and PUNI_ACTOR_KIND names its kind outright', () => {
+    const saved = { kind: process.env['PUNI_ACTOR_KIND'], harness: process.env['PUNI_HARNESS'] };
+    try {
+      restore('PUNI_ACTOR_KIND', undefined);
+      restore('PUNI_HARNESS', undefined);
+      expect(localCliEnv().actor.kind).toBe('person');
+      process.env['PUNI_HARNESS'] = 'claude-code';
+      expect(localCliEnv().actor.kind).toBe('agent');
+      process.env['PUNI_ACTOR_KIND'] = 'worker';
+      expect(localCliEnv().actor.kind).toBe('worker');
+      process.env['PUNI_ACTOR_KIND'] = 'person';
+      expect(localCliEnv().actor.kind).toBe('person');
+      process.env['PUNI_ACTOR_KIND'] = 'robot';
+      throws(() => localCliEnv(), {
+        message: 'PUNI_ACTOR_KIND is robot; it names the caller as person, agent or worker',
+      });
+    } finally {
+      restore('PUNI_ACTOR_KIND', saved.kind);
+      restore('PUNI_HARNESS', saved.harness);
     }
   });
 });

@@ -1,15 +1,14 @@
-import { join } from 'node:path';
 import { repositoryScope } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import { readGraphWorkflow } from '@puni-monorepo/shared-workflow';
+import { readWorkflowHeading } from '@puni-monorepo/shared-workflow';
 import type { Breach, Rule, RuleReading } from '../finding';
 
 /** Where a system-state repository declares its own workflows. */
 const workflowsDirectory = 'puni-workflows/';
 
-/** The breaches of the workflows `files` declares, each module loaded through `workflowModules`. */
-function judgeWorkflows({ files, workflowModules }: RuleReading): Breach[] {
-  if (workflowModules === undefined) return [];
+/** The breaches of the workflows `files` declares, each module's text read by `workflowDeclarations`. */
+function judgeWorkflows({ files, workflowDeclarations }: RuleReading): Breach[] {
+  if (workflowDeclarations === undefined) return [];
   return files
     .listVisible(repositoryScope)
     .filter((path) => path.startsWith(workflowsDirectory))
@@ -19,20 +18,21 @@ function judgeWorkflows({ files, workflowModules }: RuleReading): Breach[] {
       }
       let value: unknown;
       try {
-        value = workflowModules.load(join(files.root, path));
+        value = workflowDeclarations.read(files.readText(path));
       } catch (cause) {
-        return [{ path, message: `cannot be loaded: ${describeCause(cause)}` }];
+        return [{ path, message: `cannot be read: ${describeCause(cause)}` }];
       }
-      const read = readGraphWorkflow(value);
+      const read = readWorkflowHeading(value);
       return 'problem' in read ? [{ path, message: read.problem }] : [];
     });
 }
 
 /**
- * Every file of `puni-workflows/` is a TypeScript module whose default export is a workflow on
- * LangGraph puni can read: its name, description and inputs, and a `build` making a `StateGraph`
- * of nodes made by puni's task factories, as `readGraphWorkflow` judges it. Judged on the working
- * tree only, where the modules can be loaded.
+ * Every file of `puni-workflows/` is a TypeScript module whose default export is an object literal
+ * declaring a workflow: its name, description and inputs as literals, and a `build` function, as
+ * `readWorkflowHeading` judges it. The rule reads each module's source and runs none of it, so
+ * checking a checkout runs none of its code; the graph `build` makes is judged when a run of the
+ * workflow starts. Judged on the working tree only.
  */
 export const requireValidWorkflows: Rule = {
   id: 'workflows.valid',

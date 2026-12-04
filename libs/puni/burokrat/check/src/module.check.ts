@@ -15,6 +15,6 @@ DiBag.createBuilder()
     recordsCatalog: () => requirements.recordsCatalog,
     commandCatalog: () => requirements.commandCatalog,
     programSource: () => requirements.programSource,
-    workflowModules: () => requirements.workflowModules,
+    workflowDeclarations: () => requirements.workflowDeclarations,
   })
   .verifyGraphAtCompileTime() satisfies void;

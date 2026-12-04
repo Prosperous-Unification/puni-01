@@ -37,6 +37,7 @@ export {
 export {
   type LeafCandidate,
   type LeafChecks,
+  type TestRun,
   type LeafScore,
   type LeafVerdict,
   leastTakenScore,
