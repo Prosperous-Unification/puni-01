@@ -20,7 +20,8 @@ afterEach(() => {
 /**
  * A stand-in `claude`: `auth status --json` answers what `authenticate` gave it; a turn writes its
  * arguments, its prompt and its environment's credential variables to files beside it, streams a
- * text, then answers what `answer` gave it, or sleeps when that is `sleep`.
+ * text, then answers what `answer` gave it, or sleeps when that is `sleep`, or sleeps deaf to
+ * SIGTERM when it is `stubborn`.
  */
 function fakeClaude() {
   const root = mkdtempSync(join(tmpdir(), 'puni-fake-claude-'));
@@ -36,6 +37,7 @@ env | grep -E '^(ANTHROPIC|CLAUDE_CODE|PUNI_PUSH|SECRET_LEAK)' | sort > '${root}
 echo '{"type":"system","subtype":"init"}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"brewing"},{"type":"tool_use","name":"Read"}]}}'
 if [ "$(cat '${root}/result')" = sleep ]; then exec sleep 30; fi
+if [ "$(cat '${root}/result')" = stubborn ]; then trap '' TERM; sleep 30; fi
 cat '${root}/result'
 `,
   );
@@ -245,6 +247,43 @@ describe('the Claude Code CLI agent', () => {
 
     expect(await outcome).toEqual({ kind: 'cancelled' });
   });
+
+  test('an agent that ignores SIGTERM is killed, with its process group, after a grace', async () => {
+    const claude = fakeClaude();
+    const { round } = roundOf(profileOf(claude.command), { PATH: process.env['PATH'] ?? '' });
+    const controller = new AbortController();
+    claude.answer('stubborn');
+    const started = Date.now();
+
+    const outcome = createClaudeCliAgent().performRound(round, controller.signal);
+    await Bun.sleep(200);
+    controller.abort();
+
+    expect(await outcome).toEqual({ kind: 'cancelled' });
+    expect(Date.now() - started).toBeLessThan(5000);
+  }, 15_000);
+
+  test('a stop that comes while puni keeps the pid still stops the agent', async () => {
+    const claude = fakeClaude();
+    const controller = new AbortController();
+    const { round } = roundOf(
+      profileOf(claude.command),
+      { PATH: process.env['PATH'] ?? '' },
+      {
+        rememberProcess: () => {
+          controller.abort();
+          return Promise.resolve();
+        },
+      },
+    );
+    claude.answer('sleep');
+    const started = Date.now();
+
+    expect(await createClaudeCliAgent().performRound(round, controller.signal)).toEqual({
+      kind: 'cancelled',
+    });
+    expect(Date.now() - started).toBeLessThan(5000);
+  }, 15_000);
 
   test('observes the login a round would bill without performing', async () => {
     const claude = fakeClaude();

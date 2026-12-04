@@ -144,6 +144,47 @@ export function allowedKinds(tools: ToolPermissions): (keyof ToolPermissions)[] 
   );
 }
 
+/** How long a stopped agent has to end on SIGTERM before its process group is killed. */
+export const stopGraceMs = 2000;
+
+/**
+ * Stops the process group of `pid`, an agent started in a group of its own: SIGTERM, then
+ * SIGKILL when it has not ended {@link stopGraceMs} later.
+ */
+export async function stopGroup(pid: number, exited: Promise<number>): Promise<void> {
+  const signalGroup = (signal: NodeJS.Signals) => {
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      // The group has ended already.
+    }
+  };
+  signalGroup('SIGTERM');
+  const ended = await Promise.race([
+    exited.then(() => true),
+    Bun.sleep(stopGraceMs).then(() => false),
+  ]);
+  if (!ended) signalGroup('SIGKILL');
+}
+
+/**
+ * Stops the process group of `child` (see {@link stopGroup}) once `signal` aborts, at once when it
+ * has aborted already; answers the function that stops watching.
+ */
+export function stopOnAbort(
+  child: { readonly pid: number; readonly exited: Promise<number> },
+  signal: AbortSignal,
+): () => void {
+  const stop = () => {
+    void stopGroup(child.pid, child.exited);
+  };
+  signal.addEventListener('abort', stop, { once: true });
+  if (signal.aborted) stop();
+  return () => {
+    signal.removeEventListener('abort', stop);
+  };
+}
+
 /** Whether `value` names a session: a string that is not empty. */
 function isSessionHandle(value: unknown): value is SessionHandle {
   return typeof value === 'string' && value !== '';

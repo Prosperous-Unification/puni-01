@@ -16,6 +16,8 @@ import {
   roundPrompt,
   sessionNamed,
   shellProblem,
+  stopGroup,
+  stopOnAbort,
 } from './agent-processes.repository';
 
 /** A profile's agent on the Claude Code CLI: `command`, `claude` on the `PATH` unless named. */
@@ -123,15 +125,19 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         stdin: new Blob([prompt]),
         stdout: 'pipe',
         stderr: 'pipe',
+        detached: true,
       });
     } catch {
       return 'missing';
     }
-    await round.rememberProcess(child.pid);
-    const stop = () => {
-      child.kill('SIGTERM');
-    };
-    signal.addEventListener('abort', stop);
+    const unwatch = stopOnAbort(child, signal);
+    try {
+      await round.rememberProcess(child.pid);
+    } catch (cause) {
+      unwatch();
+      await stopGroup(child.pid, child.exited);
+      throw cause;
+    }
     let ending: Readonly<Record<string, unknown>> | undefined;
     let buffered = '';
     const decoder = new TextDecoder();
@@ -166,7 +172,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
     }
     take(buffered);
     const code = await child.exited;
-    signal.removeEventListener('abort', stop);
+    unwatch();
     const stderr = await new Response(child.stderr).text();
     return { ending, stderr, code };
   }

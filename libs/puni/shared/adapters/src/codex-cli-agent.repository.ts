@@ -15,6 +15,8 @@ import {
   agentVariables,
   isRecord,
   roundPrompt,
+  stopGroup,
+  stopOnAbort,
 } from './agent-processes.repository';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 
@@ -162,15 +164,19 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         stdin: new Blob([prompt]),
         stdout: 'pipe',
         stderr: 'pipe',
+        detached: true,
       });
     } catch {
       return 'missing';
     }
-    await round.rememberProcess(child.pid);
-    const stop = () => {
-      child.kill('SIGTERM');
-    };
-    signal.addEventListener('abort', stop);
+    const unwatch = stopOnAbort(child, signal);
+    try {
+      await round.rememberProcess(child.pid);
+    } catch (cause) {
+      unwatch();
+      await stopGroup(child.pid, child.exited);
+      throw cause;
+    }
     let thread: SessionHandle | undefined;
     let message: string | undefined;
     let usage: Readonly<Record<string, unknown>> | undefined;
@@ -214,7 +220,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
     }
     if (buffered.trim() !== '') take(buffered);
     const code = await child.exited;
-    signal.removeEventListener('abort', stop);
+    unwatch();
     await Promise.all(remembering);
     const stderr = await new Response(child.stderr).text();
     return { thread, message, usage, failure, stderr, code };

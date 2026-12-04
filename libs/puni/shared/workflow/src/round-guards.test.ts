@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
 import { memorySlots } from '@puni-monorepo/shared-testing';
-import type { AgentProfile } from './agent-port';
+import type { AgentAdapter, AgentProfile } from './agent-port';
 import { noProfiles } from './agent-profiles';
-import { slotMs, takeSlot } from './round-guards';
+import type { RoundContext } from './agent-rounds';
+import { runAdapter, slotMs, takeSlot } from './round-guards';
 
 const profile = {
   name: 'writer',
@@ -41,5 +42,54 @@ describe('the slot of a host login', () => {
     now += slotMs + 1;
     expect(await slots.acquire('cli/fake', 1, 'another round', now, now + slotMs)).toBe(true);
     await free?.();
+  });
+});
+
+describe('a round through its adapter', () => {
+  const context = {
+    workspace: { kind: 'workspace', directory: '/nowhere', environment: {} },
+    ambient: {},
+    observe: () => undefined,
+    resolveSecret: () => Promise.reject(new Error('no secret is asked')),
+  } as unknown as RoundContext;
+  const round = {
+    executionKey: 'k',
+    conversation: { kind: 'opening', id: 'c' },
+    ask: { kind: 'task' },
+    task: 'write',
+    instructions: 'Write.',
+    input: {},
+    replySchema: {},
+    rememberSession: () => Promise.resolve(),
+    rememberProcess: () => Promise.resolve(),
+  } as unknown as Parameters<typeof runAdapter>[4];
+  const stuck = {
+    performRound: () => new Promise<never>(() => undefined),
+  } as unknown as AgentAdapter;
+
+  test('ends timed out when its adapter does not stop within the grace after its limit', async () => {
+    const limited = { ...profile, limits: { refusals: 3, roundTimeoutMs: 50 } } as AgentProfile;
+
+    const outcome = await runAdapter(
+      context,
+      stuck,
+      limited,
+      new AbortController().signal,
+      round,
+      50,
+    );
+
+    expect(outcome).toEqual({ kind: 'timedOut', afterMs: 50 });
+  });
+
+  test('ends cancelled when its adapter does not stop within the grace after a cancel', async () => {
+    const controller = new AbortController();
+    setTimeout(() => {
+      controller.abort();
+    }, 20);
+
+    expect(await runAdapter(context, stuck, profile, controller.signal, round, 50)).toEqual({
+      kind: 'cancelled',
+    });
   });
 });

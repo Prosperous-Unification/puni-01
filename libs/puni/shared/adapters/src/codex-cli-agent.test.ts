@@ -21,7 +21,8 @@ afterEach(() => {
  * A stand-in `codex`: `login status` says what `login` gave it; `exec` writes its arguments, its
  * prompt, the schema file it was given and its credential variables beside it, writes `tea.txt` in its
  * working directory when `write` gave it one, then streams a thread, a
- * message and its usage, or the failure `fail` gave it, and exits with the code `exit` gave it.
+ * message and its usage, or the failure `fail` gave it, and exits with the code `exit` gave it;
+ * once `stubborn` is called, it sleeps deaf to SIGTERM before it answers.
  */
 function fakeCodex() {
   const root = mkdtempSync(join(tmpdir(), 'puni-fake-codex-'));
@@ -37,6 +38,7 @@ while [ "$#" -gt 0 ]; do if [ "$1" = --output-schema ]; then cp "$2" '${root}/sc
 env | grep -E '^(CODEX|OPENAI|PUNI_PUSH)' | sort > '${root}/env'
 echo '{"type":"thread.started","thread_id":"0190aaaa-bbbb-7ccc-8ddd-eeeeffff0000"}'
 echo '{"type":"turn.started"}'
+if [ -f '${root}/stubborn' ]; then trap '' TERM; sleep 30; fi
 if [ -f '${root}/fail' ]; then echo "{\\"type\\":\\"turn.failed\\",\\"error\\":{\\"message\\":\\"$(cat '${root}/fail')\\"}}"; exit 1; fi
 if [ -f '${root}/write' ]; then cp '${root}/write' tea.txt; fi
 echo '{"type":"item.completed","item":{"type":"command_execution"}}'
@@ -56,6 +58,9 @@ if [ -f '${root}/exit' ]; then exit "$(cat '${root}/exit')"; fi
     },
     fail: (text: string) => {
       writeFileSync(join(root, 'fail'), text);
+    },
+    stubborn: () => {
+      writeFileSync(join(root, 'stubborn'), '');
     },
     exit: (code: number) => {
       writeFileSync(join(root, 'exit'), String(code));
@@ -206,6 +211,24 @@ describe('the Codex CLI agent', () => {
     expect(gitOut(directory, 'show', 'HEAD:tea.txt')).toBe('sencha');
     expect(readFileSync(seen, 'utf8')).not.toContain('SECRET_LEAK');
   });
+
+  test('a stop that comes while puni keeps the pid kills an agent that ignores SIGTERM', async () => {
+    const codex = fakeCodex();
+    codex.stubborn();
+    const controller = new AbortController();
+    const { round } = roundOf(profileOf(codex.command), {
+      rememberProcess: () => {
+        controller.abort();
+        return Promise.resolve();
+      },
+    });
+    const started = Date.now();
+
+    expect(await createCodexCliAgent().performRound(round, controller.signal)).toEqual({
+      kind: 'cancelled',
+    });
+    expect(Date.now() - started).toBeLessThan(5000);
+  }, 15_000);
 
   test("in a worktree whose hooks refuse puni's commit, fails naming why", async () => {
     const codex = fakeCodex();

@@ -21,6 +21,7 @@ import {
   agentVariables,
   isRecord,
   roundPrompt,
+  stopGroup,
 } from './agent-processes.repository';
 import { choiceSetters, type SessionChoices, sessionChoicesOf } from './acp-choices.repository';
 import { permissionAnswer, ToolGuard } from './acp-tool-guard.repository';
@@ -99,20 +100,6 @@ class RoundEnded extends Error {
     super(`the round ended ${outcome.kind}`);
     this.outcome = outcome;
   }
-}
-
-/** The process group of `pid` is stopped: asked to end, then killed if it has not. */
-async function stopGroup(pid: number, exited: Promise<number>): Promise<void> {
-  const signalGroup = (signal: NodeJS.Signals) => {
-    try {
-      process.kill(-pid, signal);
-    } catch {
-      // The group has ended already.
-    }
-  };
-  signalGroup('SIGTERM');
-  const ended = await Promise.race([exited.then(() => true), Bun.sleep(2000).then(() => false)]);
-  if (!ended) signalGroup('SIGKILL');
 }
 
 /**
