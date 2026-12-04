@@ -19,6 +19,12 @@ export interface SettleSettings {
   readonly agentFrom: number;
   /** The impact below which a point is only noted. */
   readonly minImpact: number;
+  /**
+   * The confidence below which a point under `ownerAt` is only noted, as too unsure to act on; 0,
+   * the meaning when left out, notes none for its confidence. A point with no confidence is never
+   * noted for it.
+   */
+  readonly minConfidence?: number;
 }
 
 /** The settings a workflow settles points with unless told otherwise. */
@@ -52,17 +58,15 @@ const optionOf = (point: Point, id: string | undefined): PointOption | undefined
 /** How the rules settle the scored, unresolved `point`, or `undefined` when it is its owner's. */
 function settlement(point: Point, settings: SettleSettings): PointResolution | undefined {
   const { impact = 0, confidence = 0 } = point;
-  const noted: PointResolution = {
-    outcome: 'noted',
-    effect: 'none',
-    reason: `its impact ${String(impact)} is below ${String(settings.minImpact)}`,
-    by: 'rule',
-  };
-  const isSmall = impact < settings.minImpact;
-  if (settings.resolve === 'owner') return isSmall ? noted : undefined;
+  const noted = minorReason(point, settings);
+  const minor: PointResolution | undefined =
+    noted === undefined
+      ? undefined
+      : { outcome: 'noted', effect: 'none', reason: noted, by: 'rule' };
+  if (settings.resolve === 'owner') return minor;
   const option = optionOf(point, point.recommended);
   if (option === undefined || !option.reversible) return undefined;
-  if (isSmall) return noted;
+  if (minor !== undefined) return minor;
   if (impact >= settings.ownerAt || confidence < settings.agentFrom) return undefined;
   return {
     outcome: 'chosen',
@@ -73,12 +77,23 @@ function settlement(point: Point, settings: SettleSettings): PointResolution | u
   };
 }
 
+/** Why the scored `point` is only noted: its impact is under `minImpact`, or it is under `ownerAt` and its confidence is under `minConfidence`. */
+function minorReason(point: Point, settings: SettleSettings): string | undefined {
+  const { impact = 0, confidence } = point;
+  const { minImpact, ownerAt, minConfidence = 0 } = settings;
+  if (impact < minImpact) return `its impact ${String(impact)} is below ${String(minImpact)}`;
+  if (confidence !== undefined && confidence < minConfidence && impact < ownerAt) {
+    return `its confidence ${confidence.toFixed(2)} is below ${String(minConfidence)}, and its impact ${String(impact)} is below ${String(ownerAt)}`;
+  }
+  return undefined;
+}
+
 /**
  * `points` with the rules' resolutions. Under `mixed`, a point without a recommendation, one
- * whose recommendation cannot be undone stay their owner's; of the rest, small ones are noted, one
- * of high impact and one of low confidence stay their owner's, and the others take the
- * recommendation. Under
- * `owner`, all but the small ones stay their owner's.
+ * whose recommendation cannot be undone stay their owner's; of the rest, minor ones (see
+ * {@link SettleSettings}) are noted, one of high impact and one of low confidence stay their
+ * owner's, and the others take the recommendation. Under `owner`, all but the minor ones stay
+ * their owner's.
  */
 export function settlePoints(points: readonly Point[], settings: SettleSettings): readonly Point[] {
   return points.map((point) => {

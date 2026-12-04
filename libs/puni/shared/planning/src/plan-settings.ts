@@ -30,6 +30,8 @@ const schema = arktype({
     minImpact: impact,
     ownerAt: impact,
     agentFrom: share,
+    /** The confidence below which a point under `ownerAt` is only noted; left out, none is. */
+    'minConfidence?': share,
   },
   /** How often publishing tries again when the remote has moved. */
   publish: { '+': 'reject', retries: 'number.integer >= 0' },

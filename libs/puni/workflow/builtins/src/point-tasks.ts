@@ -247,12 +247,58 @@ export function readResolve(inputs: Readonly<Record<string, string>>): 'off' | '
   return resolve;
 }
 
-/** The settling settings the input `resolve` asks for, none when it is off. */
+/** The inputs that cut minor points: below them a point is only noted, as {@link SettleSettings} says. */
+export const cutInputs = {
+  'min-impact': {
+    description: `An impact from 1 to 10 (default ${String(defaultSettleSettings.minImpact)}): a point below it is only noted.`,
+    optional: true,
+  },
+  'min-confidence': {
+    description: `A confidence from 0 to 1 (default 0): a point below it, and below impact ${String(defaultSettleSettings.ownerAt)}, is only noted.`,
+    optional: true,
+  },
+} as const;
+
+/**
+ * The inputs `min-impact` and `min-confidence`, each left out when not given.
+ *
+ * @throws Error naming an input that is not a number in its range.
+ */
+export function readCuts(
+  inputs: Readonly<Record<string, string>>,
+): Pick<SettleSettings, 'minConfidence'> & Partial<Pick<SettleSettings, 'minImpact'>> {
+  const read = (name: string, valid: (value: number) => boolean, range: string) => {
+    const text = inputs[name];
+    if (text === undefined) return undefined;
+    const value = Number(text);
+    if (text.trim() === '' || !valid(value)) {
+      throw new Error(`the input ${name} is ${text}, which is not ${range}`);
+    }
+    return value;
+  };
+  const minImpact = read(
+    'min-impact',
+    (value) => Number.isInteger(value) && value >= 1 && value <= 10,
+    'a whole number from 1 to 10',
+  );
+  const minConfidence = read(
+    'min-confidence',
+    (value) => value >= 0 && value <= 1,
+    'a number from 0 to 1',
+  );
+  return {
+    ...(minImpact === undefined ? {} : { minImpact }),
+    ...(minConfidence === undefined ? {} : { minConfidence }),
+  };
+}
+
+/** The settling settings the inputs `resolve`, `min-impact` and `min-confidence` ask for, none when `resolve` is off. */
 export function settleSettingsOf(
   inputs: Readonly<Record<string, string>>,
 ): SettleSettings | undefined {
   const resolve = readResolve(inputs);
-  return resolve === 'off' ? undefined : { ...defaultSettleSettings, resolve };
+  const cuts = readCuts(inputs);
+  return resolve === 'off' ? undefined : { ...defaultSettleSettings, ...cuts, resolve };
 }
 
 /** Whether the owner still has points to decide in a run that resolves its points. */

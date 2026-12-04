@@ -22,6 +22,8 @@ import {
   findingTasks,
   pointChannels,
   readResolve,
+  cutInputs,
+  readCuts,
   resolveInput,
   resolveTask,
   settleSettingsOf,
@@ -50,8 +52,23 @@ function checkedFirst<State, Update>(
 
 /** The template that stress-tests a goal or a plan rather than reviewing code. */
 
-/** How many discovery runs a stress test takes at most. */
+/** How many discovery runs a stress test takes at most, unless the input `runs` says. */
 const stressRuns = 3;
+
+/**
+ * The input `runs`, or `undefined` when it is not given.
+ *
+ * @throws Error when it is not a whole number of at least 1.
+ */
+function readRuns(inputs: Readonly<Record<string, string>>): number | undefined {
+  const text = inputs['runs'];
+  if (text === undefined) return undefined;
+  const runs = Number(text);
+  if (text.trim() === '' || !Number.isInteger(runs) || runs < 1) {
+    throw new Error(`the input runs is ${text}, which is not a whole number of at least 1`);
+  }
+  return runs;
+}
 
 /**
  * The part of the `puni.*` SDK `review` calls, and the review templates it loads the stress
@@ -111,7 +128,12 @@ const saves = (inputs: Readonly<Record<string, string>>): boolean => inputs['sav
 /** Why `inputs` cannot be used, or `undefined`. */
 export function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | undefined {
   readResolve(inputs);
+  readCuts(inputs);
+  readRuns(inputs);
   const given = (name: string) => (inputs[name] ?? '').trim() !== '';
+  if (given('runs') && given('request')) {
+    return 'the input runs is in the request file, as maxRuns, not an input';
+  }
   const { save = 'on' } = inputs;
   if (save !== 'on' && save !== 'off') {
     return `the input save is ${save}, which is neither on nor off`;
@@ -236,6 +258,11 @@ export const review: GraphWorkflow<ReviewSdk> = {
       optional: true,
     },
     resolve: resolveInput,
+    ...cutInputs,
+    runs: {
+      description: `The most discovery runs (default ${String(stressRuns)} for stress, else the review's own default); not with request, whose file holds it.`,
+      optional: true,
+    },
     save: { description: 'on (the default) or off: whether the record is filed.', optional: true },
     title: { description: 'The title of the record.', optional: true },
     topics: { description: 'The comma-separated topics of the record.', optional: true },
@@ -276,8 +303,9 @@ export const review: GraphWorkflow<ReviewSdk> = {
               const found = puni.checkoutRegistry.locate(env.workspace.root);
               const root = puni.checkoutRegistry.resolve(found, 'system-state').root;
               const { criteria } = puni.reviewTemplates.load(root, id, version);
-              return { subject, review: { criteria, maxRuns: stressRuns } };
+              return { subject, review: { criteria, maxRuns: readRuns(puniInputs) ?? stressRuns } };
             }
+            const runs = readRuns(puniInputs);
             const request =
               puniInputs['request'] === undefined
                 ? {
@@ -285,6 +313,7 @@ export const review: GraphWorkflow<ReviewSdk> = {
                       subject: puniInputs['subject'],
                       instruction: puniInputs['instruction'],
                       template: version === undefined ? { id } : { id, version },
+                      ...(runs === undefined ? {} : { maxRuns: runs }),
                     },
                   }
                 : { request: puniInputs['request'] };

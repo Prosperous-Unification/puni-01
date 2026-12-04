@@ -34,6 +34,7 @@ const committed = {
   'intent/waived.json': '{"acceptance":"waived"}',
   'plan/waived.json': '{"acceptance":"waived","stress":{"enabled":false}}',
   'plan/edited.json': '{}',
+  'plan/lean.json': '{"stress":{"rounds":1,"minImpact":5,"minConfidence":0.5}}',
   'plan/text.json': 'not json',
   'plan/list.json': '[]',
 };
@@ -108,6 +109,14 @@ describe('precedence', () => {
         interview: { ...defaults.interview, top: 3, mode: 'all' },
       },
     });
+  });
+
+  test('a lean file makes changes once and notes small or unsure points', () => {
+    const settings = 'puni-planning/plan/lean.json';
+    const { stress } = resolve({ definition: planSettings, settings }).values;
+    expect(stress).toMatchObject({ rounds: 1, minImpact: 5, minConfidence: 0.5, ownerAt: 7 });
+    expect(resolve({ definition: planSettings }).values.stress.minConfidence).toBeUndefined();
+    refuses({ definition: planSettings, set: '{"stress":{"minConfidence":1.5}}' }, /minConfidence/);
   });
 
   test('a single value replaces an object', () => {

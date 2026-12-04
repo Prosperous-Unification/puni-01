@@ -196,8 +196,14 @@ export const criteriaOf = ({ stressCriteria = [] }: Shape): readonly PointCriter
 
 /** `points` with what the rules settle, under the run's settings. */
 export function settled(points: readonly Point[], state: Shape): readonly Point[] {
-  const { resolve, ownerAt, agentFrom, minImpact } = valuesOf(state).stress;
-  return settlePoints(points, { resolve, ownerAt, agentFrom, minImpact });
+  const { resolve, ownerAt, agentFrom, minImpact, minConfidence } = valuesOf(state).stress;
+  return settlePoints(points, {
+    resolve,
+    ownerAt,
+    agentFrom,
+    minImpact,
+    ...(minConfidence === undefined ? {} : { minConfidence }),
+  });
 }
 
 /**
