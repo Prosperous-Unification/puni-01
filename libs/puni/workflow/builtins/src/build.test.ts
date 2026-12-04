@@ -1,0 +1,320 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { form2Digest, type LeafEntry, type TakenLeaf } from '@puni-monorepo/shared-plan';
+import type { BuildReport, PlanForm2, RecordStatus } from '@puni-monorepo/shared-records';
+import {
+  closeAfterEach,
+  hostFileSystem,
+  hostRunStores,
+  manualTimers,
+  noCheckouts,
+  performingProviders,
+  testEnv,
+} from '@puni-monorepo/shared-testing';
+import { workflowModule } from '@puni-monorepo/shared-workflow';
+import { DiBag } from 'di-bag';
+import { build, type BuildSdk, type FinalReview } from './build';
+
+const track = closeAfterEach();
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+type Built = Extract<PlanForm2, { plan: unknown }>;
+const owner = { kind: 'person', id: 'owner' } as const;
+const at = '2031-04-07T00:00:00Z';
+
+/** The work of a plan with the leaves `010` and `020`, which waits for it. */
+const work: Built['plan'] = {
+  record: { title: 'Ship it', topics: 'ship', summary: 'Ship it.' },
+  goal: 'Ship it.',
+  steps: [],
+  dispositions: [],
+  estimating: {
+    method: 'pert',
+    rounding: 'exact',
+    depReach: 'whole-item',
+    pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+  },
+  workItems: ['010', '020'].map((number) => ({
+    number,
+    name: `Ship ${number}`,
+    type: null,
+    notes: '',
+    evidence: ['shown'],
+    delivery: 'pr' as const,
+    dependsOn: number === '020' ? ['010'] : [],
+    priority: null,
+    traces: [],
+    estimates: [],
+    touches: [`libs/${number}`],
+    tests: [{ name: `libs/${number}/a.test.ts`, proves: 'it ships' }],
+    docs: [`libs/${number}/README.md`],
+  })),
+  scope: { includes: [], leavesOut: [] },
+  design: {
+    overview: 'A.',
+    requirements: [],
+    components: [],
+    interfaces: [],
+    risks: [],
+    leftOut: [],
+  },
+  finalReview: { id: 'code-quality', version: '1' },
+  mayMerge: true,
+};
+
+/** A plan its owner accepted: its acceptance, last review and last stamp name its digest. */
+function acceptedPlan(): Built {
+  const digest = form2Digest(work, []);
+  return {
+    schema: 'puni.plan/2',
+    revision: 1,
+    run: { id: 'r', startedAt: at, endedAt: at },
+    replaces: [],
+    reshaped: false,
+    size: 'normal',
+    settings: {},
+    rounds: [
+      {
+        ...{ id: 'S1', node: 'review', startedAt: at, endedAt: at, actor: owner, host: 'h' },
+        ...{ puni: '1', head: 'abcdef0', tree: 'b'.repeat(64) },
+        made: { kind: 'handedOut' },
+        refusals: [],
+      },
+    ],
+    reviews: [{ digest, verdict: 'accept', by: owner, at }],
+    points: [],
+    confidence: 1,
+    calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+    outcome: 'accepted',
+    acceptance: { kind: 'owner', digest, by: owner },
+    plan: work,
+  };
+}
+
+/** A fake host: the plan at `status`, leaves each delivered unless `owner` names it, and what it was asked. */
+function fakeSdk(
+  shape: {
+    status?: RecordStatus;
+    document?: Built;
+    unbuildable?: string[];
+    held?: string;
+    report?: string;
+    owner?: string;
+    review?: FinalReview;
+    gate?: string;
+  } = {},
+) {
+  const calls: string[] = [];
+  let completed: BuildReport | undefined;
+  const entries = new Map<string, LeafEntry>();
+  const kept = new Map<string, TakenLeaf>();
+  const puni: BuildSdk = {
+    build: {
+      readPlan: (path) =>
+        Promise.resolve({
+          path,
+          status: shape.status ?? '020-confirmed',
+          document: shape.document ?? acceptedPlan(),
+          unbuildable: shape.unbuildable ?? [],
+        }),
+      claim: (digest) => {
+        calls.push(`claim ${digest.slice(0, 6)}`);
+        return Promise.resolve(shape.held);
+      },
+      moveTo: (path, status) => {
+        calls.push(`move to ${status}`);
+        return Promise.resolve(path);
+      },
+      findReport: () => Promise.resolve(shape.report),
+      leaves: () => ({
+        work: {
+          perform: (leaf) => {
+            calls.push(`leaf ${leaf.number}`);
+            return Promise.resolve({
+              base: 'b0',
+              commit: `c${leaf.number}`,
+              commits: [`c${leaf.number}`],
+              paths: [`libs/${leaf.number}/a.test.ts`, `libs/${leaf.number}/README.md`],
+              pushes: [],
+              docsNone: [],
+            });
+          },
+          handOut: () => Promise.resolve({ failed: 'none here' }),
+        },
+        checks: {
+          passes: (_, __, side) => Promise.resolve(side === 'with'),
+          gate: () => Promise.resolve(undefined),
+          score: (leaf) =>
+            Promise.resolve({ confidence: leaf.number === shape.owner ? 0.5 : 0.9, reason: 'r' }),
+        },
+        deliveries: {
+          deliver: (leaf) => Promise.resolve({ delivered: `m${leaf.number}0000` }),
+          find: () => Promise.resolve(undefined),
+        },
+        journal: {
+          read: () => Promise.resolve(entries),
+          write: (number, entry) => Promise.resolve(void entries.set(number, entry)),
+        },
+        taken: {
+          read: () => Promise.resolve(kept),
+          write: (taken) => Promise.resolve(void kept.set(taken.number, taken)),
+        },
+      }),
+      review: () => {
+        calls.push('review');
+        return Promise.resolve(shape.review ?? { record: 'bur/findings/r.md', required: [] });
+      },
+      gate: () => {
+        calls.push('gate');
+        return Promise.resolve(
+          shape.gate === undefined ? { revision: 'abcdef1' } : { failed: shape.gate },
+        );
+      },
+      complete: (path, report) => {
+        calls.push(`complete ${path}`);
+        completed = report;
+        return Promise.resolve('bur/assessments/040-completed/2031-04-08-build.md');
+      },
+    },
+  };
+  return { puni, calls, completed: () => completed };
+}
+
+/** The engine, and a workspace a run starts in, its store beside it. */
+function openEngine() {
+  const root = mkdtempSync(join(tmpdir(), 'puni-build-'));
+  roots.push(root);
+  const shop = join(root, 'shop');
+  mkdirSync(shop);
+  const engine = track(
+    DiBag.createBuilder()
+      .withInstalledModules([workflowModule])
+      .withServices({
+        fileSystem: hostFileSystem,
+        clock: () => ({ now: () => new Date(Date.UTC(2031, 0, 1)) }),
+        runStores: hostRunStores,
+        timers: () => manualTimers().timers,
+        ...performingProviders(),
+        checkoutRegistry: noCheckouts,
+      })
+      .buildContainer(),
+  ).resolve('graphWorkflowEngine');
+  return { engine, shop };
+}
+
+/** Starts `build` over `puni` on the plan `nav/plans/p.md`, with `inputs` added. */
+function run(puni: BuildSdk, inputs: Record<string, string> = {}) {
+  const { engine, shop } = openEngine();
+  return engine.start(build, puni, {
+    inputs: { plan: 'nav/plans/p.md', journal: '../journal', ...inputs },
+    env: testEnv(shop),
+    state: '../build.sqlite',
+  });
+}
+
+describe('build', () => {
+  test('a confirmed plan moves to in progress, its leaves are delivered, and it is reported complete', async () => {
+    const { puni, calls, completed } = fakeSdk();
+    const answer = await run(puni);
+    expect(answer).toMatchObject({
+      status: 'done',
+      outputs: { filed: 'bur/assessments/040-completed/2031-04-08-build.md' },
+    });
+    const digest = form2Digest(work, []);
+    expect(calls).toEqual([
+      `claim ${digest.slice(0, 6)}`,
+      'move to 030-in-progress',
+      'leaf 010',
+      'leaf 020',
+      'review',
+      'gate',
+      'complete nav/plans/p.md',
+    ]);
+    expect(completed()).toMatchObject({
+      plan: { digest },
+      gate: { revision: 'abcdef1', passed: true },
+      leaves: [
+        { number: '010', commits: ['m0100000'], tests: ['libs/010/a.test.ts'], scores: [0.9] },
+        { number: '020', commits: ['m0200000'] },
+      ],
+    });
+  });
+
+  test('a plan in progress resumes without moving', async () => {
+    const { puni, calls } = fakeSdk({ status: '030-in-progress' });
+    expect(await run(puni)).toMatchObject({ status: 'done' });
+    expect(calls).not.toContain('move to 030-in-progress');
+  });
+
+  test('a completed plan answers its report and builds nothing', async () => {
+    const { puni, calls } = fakeSdk({ status: '040-completed', report: 'bur/assessments/x.md' });
+    expect(await run(puni)).toMatchObject({
+      status: 'done',
+      outputs: { filed: 'bur/assessments/x.md' },
+    });
+    expect(calls).toEqual([]);
+  });
+
+  test.each<[string, Parameters<typeof fakeSdk>[0], string]>([
+    [
+      'a plan its owner did not accept',
+      { document: { ...acceptedPlan(), reviews: [] } },
+      'the plan is not accepted',
+    ],
+    ['a draft', { status: '010-draft' }, 'not a confirmed one'],
+    [
+      'a plan a build cannot start',
+      { unbuildable: ['010 lacks tests'] },
+      'the plan cannot be built: 010 lacks tests',
+    ],
+    ['a digest another run claimed', { held: 'another build holds it' }, 'another build holds it'],
+    [
+      'a completed plan without a report',
+      { status: '040-completed' },
+      'no build report names its digest',
+    ],
+  ])('refuses %s', async (_, shape, reason) => {
+    const { puni, calls } = fakeSdk(shape);
+    const answer = await run(puni);
+    expect(answer).toMatchObject({ status: 'failed' });
+    expect(JSON.stringify(answer)).toContain(reason);
+    expect(calls.filter((call) => call.startsWith('leaf'))).toEqual([]);
+  });
+
+  test('refuses an atOnce that is no whole number from 1', async () => {
+    const answer = await run(fakeSdk().puni, { atOnce: '0' });
+    expect(JSON.stringify(answer)).toContain('the input atOnce is 0, not a whole number from 1');
+  });
+
+  test('a leaf that waits for the owner blocks the leaves, and what waits for it waits', async () => {
+    const { puni, calls } = fakeSdk({ owner: '010' });
+    expect(await run(puni)).toMatchObject({
+      status: 'blocked',
+      task: 'leaves',
+      reason: 'not every leaf is delivered: 010 waits for the owner, 020 waits for those',
+    });
+    expect(calls).not.toContain('review');
+  });
+
+  test('a final review whose requirement is not seen blocks before the gate', async () => {
+    const review = { record: 'bur/findings/r.md', required: [{ what: 'name the timeout' }] };
+    const { puni, calls } = fakeSdk({ review });
+    expect(await run(puni)).toMatchObject({ status: 'blocked', task: 'review' });
+    expect(calls).not.toContain('gate');
+  });
+
+  test('a whole gate that fails blocks before the report', async () => {
+    const { puni, calls } = fakeSdk({ gate: 'lint found 1' });
+    expect(await run(puni)).toMatchObject({
+      status: 'blocked',
+      task: 'gate',
+      reason: 'the whole gate fails on the final revision: lint found 1',
+    });
+    expect(calls.some((call) => call.startsWith('complete'))).toBe(false);
+  });
+});

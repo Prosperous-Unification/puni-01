@@ -1,3 +1,4 @@
+export { build, type BuildSdk, type FinalReview, type ReadPlan } from './build';
 export { assessment, findings, type FindingsSdk } from './findings';
 export { inspect, type InspectSdk } from './inspect';
 export { intent, type IntentSdk } from './intent';

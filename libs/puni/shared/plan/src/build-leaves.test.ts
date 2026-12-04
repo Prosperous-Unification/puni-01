@@ -1,0 +1,299 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  type BuildLeafPorts,
+  buildLeaves,
+  type LeafCandidate,
+  type LeafChecks,
+  type LeafEntry,
+  type PlannedLeaf,
+  type ScheduledPlan,
+  type TakenLeaf,
+  takeLeaf,
+} from './index';
+
+/** A leaf touching `libs/<number>`, naming the test `libs/<number>/a.test.ts` and the home `wiki/<number>.md`. */
+function leaf(number: string, shape: Partial<PlannedLeaf> = {}): PlannedLeaf {
+  return {
+    number,
+    name: `item ${number}`,
+    type: null,
+    notes: '',
+    evidence: ['shown'],
+    delivery: 'pr',
+    dependsOn: [],
+    priority: null,
+    traces: [],
+    estimates: [{ step: 'build', optimistic: 1, realistic: 1, pessimistic: 1 }],
+    touches: [`libs/${number}`, `wiki/${number}.md`],
+    tests: [{ name: `libs/${number}/a.test.ts`, proves: 'it works' }],
+    docs: [`wiki/${number}.md#Building`],
+    ...shape,
+  };
+}
+
+const planOf = (...workItems: PlannedLeaf[]): ScheduledPlan => ({
+  workItems,
+  estimating: {
+    method: 'pert',
+    pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+    rounding: 'exact',
+    depReach: 'whole-item',
+  },
+});
+
+/** A candidate of `leaf` that changes its test, its code and its page. */
+function candidateOf(number: string, shape: Partial<LeafCandidate> = {}): LeafCandidate {
+  return {
+    base: 'b0',
+    commit: `c${number}`,
+    commits: [`c${number}`],
+    paths: [`libs/${number}/a.test.ts`, `libs/${number}/a.ts`, `wiki/${number}.md`],
+    pushes: [],
+    docsNone: [],
+    ...shape,
+  };
+}
+
+/**
+ * Checks under which a test fails without the change and passes with it, the gate passes, and each
+ * score is the next of `scores`, or 0.9 when none are given.
+ */
+function checksOf(
+  shape: {
+    passesWithout?: boolean;
+    passesWith?: boolean;
+    gate?: string;
+    scores?: number[];
+  } = {},
+): LeafChecks & { readonly fresh: boolean[] } {
+  const scores = [...(shape.scores ?? [0.9])];
+  const fresh: boolean[] = [];
+  return {
+    fresh,
+    passes: (_, __, side) =>
+      Promise.resolve(
+        side === 'without' ? (shape.passesWithout ?? false) : (shape.passesWith ?? true),
+      ),
+    gate: () => Promise.resolve(shape.gate),
+    score: (_, __, isFresh) => {
+      fresh.push(isFresh);
+      const confidence = scores.shift() ?? (shape.scores === undefined ? 0.9 : 0);
+      return Promise.resolve({ confidence, reason: 'read it' });
+    },
+  };
+}
+
+describe('takeLeaf refuses', () => {
+  test('a round that pushed', async () => {
+    const verdict = await takeLeaf(
+      leaf('010'),
+      candidateOf('010', { pushes: ['origin refs/heads/main'] }),
+      checksOf(),
+    );
+    expect(verdict).toEqual({
+      refused: 'the round pushed, which it may not: origin refs/heads/main',
+    });
+  });
+
+  test('a change beyond its touches, either path of a rename', async () => {
+    const renamed = candidateOf('010', {
+      paths: ['libs/elsewhere/old.ts', 'libs/010/old.ts', 'wiki/010.md'],
+    });
+    expect(await takeLeaf(leaf('010'), renamed, checksOf())).toEqual({
+      refused: "the change goes beyond the leaf's touches: libs/elsewhere/old.ts",
+    });
+  });
+
+  test('a named test that passes without the change', async () => {
+    expect(
+      await takeLeaf(leaf('010'), candidateOf('010'), checksOf({ passesWithout: true })),
+    ).toEqual({ refused: 'the test libs/010/a.test.ts passes without the change' });
+  });
+
+  test('a named test that fails with the change', async () => {
+    expect(
+      await takeLeaf(leaf('010'), candidateOf('010'), checksOf({ passesWith: false })),
+    ).toEqual({ refused: 'the test libs/010/a.test.ts fails with the change' });
+  });
+
+  test('a named documentation home left as it was', async () => {
+    const unchanged = candidateOf('010', { paths: ['libs/010/a.test.ts', 'libs/010/a.ts'] });
+    expect(await takeLeaf(leaf('010'), unchanged, checksOf())).toEqual({
+      refused: 'the change leaves its documentation as it was: wiki/010.md#Building',
+    });
+  });
+
+  test('a change the affected gate fails', async () => {
+    expect(
+      await takeLeaf(leaf('010'), candidateOf('010'), checksOf({ gate: 'lint found 2' })),
+    ).toEqual({ refused: 'the affected gate fails: lint found 2' });
+  });
+});
+
+describe('takeLeaf scores', () => {
+  test('takes a leaf scored 0.8 or more, citing its evidence', async () => {
+    const checks = checksOf({ scores: [0.85] });
+    expect(await takeLeaf(leaf('010'), candidateOf('010'), checks)).toEqual({
+      taken: {
+        number: '010',
+        commits: ['c010'],
+        tests: ['libs/010/a.test.ts'],
+        docs: ['wiki/010.md#Building'],
+        scores: [0.85],
+        docsNone: [],
+      },
+    });
+    expect(checks.fresh).toEqual([false]);
+  });
+
+  test('one under 0.8 gets one fresh review, and under it again waits for the owner', async () => {
+    const checks = checksOf({ scores: [0.6, 0.7] });
+    expect(await takeLeaf(leaf('010'), candidateOf('010'), checks)).toEqual({
+      owner: 'scored 0.7 after a fresh review, under 0.8: read it',
+    });
+    expect(checks.fresh).toEqual([false, true]);
+  });
+
+  test('a fresh review of 0.8 or more takes it', async () => {
+    const verdict = await takeLeaf(
+      leaf('010'),
+      candidateOf('010'),
+      checksOf({ scores: [0.6, 0.9] }),
+    );
+    expect(verdict).toMatchObject({ taken: { scores: [0.6, 0.9] } });
+  });
+});
+
+/** Ports over fakes: each leaf's agent leaves `candidates`' one, deliveries go onto a base list. */
+function portsOf(
+  shape: {
+    candidates?: (leaf: PlannedLeaf, attempt: number) => LeafCandidate;
+    cited?: string;
+    checks?: LeafChecks;
+    moved?: boolean;
+  } = {},
+) {
+  const entries = new Map<string, LeafEntry>();
+  const kept = new Map<string, TakenLeaf>();
+  const base: string[] = [];
+  const delivering: string[] = [];
+  const rechecked: string[] = [];
+  const ports: BuildLeafPorts = {
+    work: {
+      perform: (one, attempt) =>
+        Promise.resolve((shape.candidates ?? ((at) => candidateOf(at.number)))(one, attempt)),
+      handOut: () => Promise.resolve({ cited: shape.cited ?? 'the record nav/x.md' }),
+    },
+    checks: shape.checks ?? checksOf(),
+    deliveries: {
+      deliver: async (one, candidate, recheck) => {
+        delivering.push(one.number);
+        if (delivering.length > 1) throw new Error('two deliveries at once');
+        await new Promise((done) => setTimeout(done, 5));
+        if (shape.moved === true) {
+          rechecked.push(one.number);
+          const failure = await recheck({ ...candidate, base: base.at(-1) ?? 'b0' });
+          if (failure !== undefined) {
+            delivering.pop();
+            return { failed: failure };
+          }
+        }
+        base.push(`m${one.number}`);
+        delivering.pop();
+        return { delivered: `m${one.number}` };
+      },
+      find: (one) => Promise.resolve(base.find((merge) => merge === `m${one.number}`)),
+    },
+    journal: {
+      read: () => Promise.resolve(entries),
+      write: (number, entry) => {
+        entries.set(number, entry);
+        return Promise.resolve();
+      },
+    },
+    taken: {
+      read: () => Promise.resolve(kept),
+      write: (taken) => {
+        kept.set(taken.number, taken);
+        return Promise.resolve();
+      },
+    },
+  };
+  return { ports, base, entries, rechecked };
+}
+
+describe('buildLeaves', () => {
+  test('delivers taken leaves one at a time and keeps what it took of each', async () => {
+    const { ports, base } = portsOf();
+    const built = await buildLeaves(
+      planOf(leaf('010'), leaf('020'), leaf('030')),
+      {
+        atOnce: 3,
+        login: 3,
+      },
+      ports,
+    );
+    expect(built.report.done.toSorted()).toEqual(['010', '020', '030']);
+    expect(base.toSorted()).toEqual(['m010', 'm020', 'm030']);
+    expect(built.taken.get('020')).toMatchObject({ commits: ['m020'], scores: [0.9] });
+  });
+
+  test('a refused leaf is tried by a fresh agent twice more, then waits for the owner', async () => {
+    const attempts: number[] = [];
+    const { ports, entries } = portsOf({
+      candidates: (one, attempt) => {
+        attempts.push(attempt);
+        return candidateOf(one.number, { pushes: ['origin refs/heads/x'] });
+      },
+    });
+    const built = await buildLeaves(planOf(leaf('010')), { atOnce: 4, login: 4 }, ports);
+    expect(attempts).toEqual([1, 2, 3]);
+    expect(built.report.owner).toEqual(['010']);
+    expect(entries.get('010')).toMatchObject({ state: 'failed', failures: 3 });
+  });
+
+  test('a leaf scored low after its fresh review waits for the owner, tried once', async () => {
+    const attempts: number[] = [];
+    const { ports } = portsOf({
+      candidates: (one, attempt) => {
+        attempts.push(attempt);
+        return candidateOf(one.number);
+      },
+      checks: checksOf({ scores: [0.5, 0.5] }),
+    });
+    const built = await buildLeaves(planOf(leaf('010')), { atOnce: 4, login: 4 }, ports);
+    expect(attempts).toEqual([1]);
+    expect(built.report.owner).toEqual(['010']);
+  });
+
+  test('a moved base is checked again, and a failed check is not delivered', async () => {
+    const { ports, base, rechecked } = portsOf({
+      moved: true,
+    });
+    let gates = 0;
+    const checks: LeafChecks = {
+      ...ports.checks,
+      gate: () => Promise.resolve((gates += 1) === 2 ? 'the merged change fails' : undefined),
+    };
+    const built = await buildLeaves(
+      planOf(leaf('010'), leaf('020', { dependsOn: ['010'] })),
+      { atOnce: 4, login: 4 },
+      { ...ports, checks },
+    );
+    expect(rechecked).toEqual(['010', '010', '020']);
+    expect(base).toEqual(['m010', 'm020']);
+    expect(built.report.done).toEqual(['010', '020']);
+  });
+
+  test('a record is handed out and needs its result cited', async () => {
+    const record = leaf('010', { delivery: 'record', tests: { none: 'a record' } });
+    const cited = await buildLeaves(planOf(record), { atOnce: 4, login: 4 }, portsOf().ports);
+    expect(cited.taken.get('010')).toMatchObject({ cited: 'the record nav/x.md' });
+    const empty = await buildLeaves(
+      planOf(record),
+      { atOnce: 4, login: 4 },
+      portsOf({ cited: ' ' }).ports,
+    );
+    expect(empty.report.owner).toEqual(['010']);
+  });
+});

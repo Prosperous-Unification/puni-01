@@ -70,7 +70,7 @@ describe.each([
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 15 rules, no findings.\n',
+      stdout: 'ok: system-records, 16 rules, no findings.\n',
       stderr: '',
     });
     expect(await runPuni(add, state)).toEqual({
@@ -127,7 +127,7 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 15 rules, no findings.\n',
+      stdout: 'ok: system-records, 16 rules, no findings.\n',
       stderr: '',
     });
     const list = ['burokrat', 'record', 'list', '--kind', 'plan', '--current', '--json'];
@@ -149,7 +149,7 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
     expect((await runPuni(fourth, state)).code).toBe(0);
     const pin = join(state, 'puni.json');
     const pinned = readFileSync(pin, 'utf8');
-    writeFileSync(pin, pinned.replace('"rules":7', '"rules":5'));
+    writeFileSync(pin, pinned.replace('"rules":9', '"rules":5'));
     const refused = await runPuni(merge, state);
     expect(refused.code).toBe(2);
     expect(refused.stderr).toEndWith('puni.json pins 5\n');

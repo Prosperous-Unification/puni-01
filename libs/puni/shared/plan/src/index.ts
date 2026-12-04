@@ -1,4 +1,14 @@
 export { form2Digest, judgeForm2Acceptance, judgePlanAcceptance } from './acceptance';
+export {
+  type BuildLeafPorts,
+  buildLeaves,
+  type BuiltLeaves,
+  type LeafDeliveries,
+  type LeafFailure,
+  type LeafWork,
+  type TakenLeaves,
+} from './build-leaves';
+export { type BuildClaim, buildDigest, claimOf, judgeBuildReport } from './build-report';
 export { LeafScheduleRefused, PlanStartInvalid } from './failures';
 export {
   type LeafEntry,
@@ -18,6 +28,16 @@ export {
   type ScheduledPlan,
   triesPerLeaf,
 } from './leaf-schedule';
+export {
+  type LeafCandidate,
+  type LeafChecks,
+  type LeafScore,
+  type LeafVerdict,
+  leastTakenScore,
+  type TakenLeaf,
+  takeCited,
+  takeLeaf,
+} from './leaf-take';
 export {
   type AcceptedIntent,
   draftDigest,

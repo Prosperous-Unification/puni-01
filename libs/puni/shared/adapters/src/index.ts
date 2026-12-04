@@ -10,6 +10,13 @@ export {
   hostConfigurationDirectory,
 } from './host-configuration.repository';
 export { createRunSandboxes } from './run-sandboxes.repository';
+export {
+  createGitLeafBuilds,
+  type GitCandidate,
+  type GitLeaf,
+  type GitLeafBuildOptions,
+  type LeafWorkspace,
+} from './git-leaf-builds.repository';
 export { type ClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
 export { createAcpAgent } from './acp-agent.repository';
 export type { AcpSpec } from './acp-session.repository';

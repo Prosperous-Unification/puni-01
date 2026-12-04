@@ -1,3 +1,4 @@
+import { requireBuildReports } from './rules/builds.rule';
 import { requireChangedDocs } from './rules/changes.rule';
 import type { RepositoryType } from '@puni-monorepo/shared-checkout';
 import { agentsRulesDigests } from './agents-rules';
@@ -165,6 +166,7 @@ export const recordsRules: readonly LeveledRule[] = [
   judgeReviewRecords,
   judgeSupersession,
   judgeSupersessionLists,
+  requireBuildReports,
   judgeRecordsDocTypes,
   forbidPlaintextSecrets,
   forbidRecordsAddresses,

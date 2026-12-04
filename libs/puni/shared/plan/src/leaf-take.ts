@@ -1,0 +1,151 @@
+import type { PlannedLeaf } from './leaf-schedule';
+
+/** A leaf's change as its agent left it in its worktree, before puni takes it. */
+export interface LeafCandidate {
+  /** The commit the change was made from. */
+  readonly base: string;
+  /** The last commit of the change. */
+  readonly commit: string;
+  /** The commits of the change, oldest first. */
+  readonly commits: readonly string[];
+  /** Every path the change adds, changes or removes: both paths of a rename. */
+  readonly paths: readonly string[];
+  /** Each ref the round moved on a remote, though pushing was forbidden. */
+  readonly pushes: readonly string[];
+  /** The `Docs: none - reason` lines of its commit messages. */
+  readonly docsNone: readonly string[];
+}
+
+/** Another agent's score of a finished leaf: the chance it does what was asked, and why. */
+export interface LeafScore {
+  readonly confidence: number;
+  readonly reason: string;
+}
+
+/** What judges a leaf's candidate. */
+export interface LeafChecks {
+  /**
+   * Whether the test `name` passes on `candidate`: `with` the change, or `without` it, where only
+   * the change's test files are put on its base.
+   */
+  passes(candidate: LeafCandidate, name: string, side: 'with' | 'without'): Promise<boolean>;
+  /** Why the gate of what `candidate` affects fails; nothing when it passes. */
+  gate(candidate: LeafCandidate): Promise<string | undefined>;
+  /** Another agent reads `candidate` against the leaf's tests, docs and traces and scores it; `fresh` for the one fresh review. */
+  score(leaf: PlannedLeaf, candidate: LeafCandidate, fresh: boolean): Promise<LeafScore>;
+}
+
+/** What puni keeps of a leaf it took, for the build report. */
+export interface TakenLeaf {
+  readonly number: string;
+  readonly commits?: readonly string[] | undefined;
+  readonly cited?: string | undefined;
+  readonly tests: readonly string[];
+  readonly docs: readonly string[];
+  readonly scores: readonly number[];
+  readonly docsNone: readonly string[];
+}
+
+/**
+ * What puni makes of a leaf's candidate: `taken`; `refused`, so the attempt fails and a fresh
+ * agent tries again; or `owner`, so it waits for the owner.
+ */
+export type LeafVerdict =
+  { readonly taken: TakenLeaf } | { readonly refused: string } | { readonly owner: string };
+
+/** The least score a leaf that passed every check is taken with. */
+export const leastTakenScore = 0.8;
+
+/** `path` without a leading `./` or a trailing `/`. */
+const plainPath = (path: string): string => path.replace(/^\.\//u, '').replace(/\/+$/u, '');
+
+/** Whether `path` is `touch` or lies under it. */
+function isWithin(path: string, touch: string): boolean {
+  const [inner, outer] = [plainPath(path), plainPath(touch)];
+  return inner === outer || inner.startsWith(`${outer}/`);
+}
+
+/** The path of a documentation home given as `path` or `path#symbol`. */
+const homePath = (home: string): string => home.split('#')[0] ?? home;
+
+/**
+ * Takes a leaf's candidate, or says why not. It is refused when the round pushed; when it changes
+ * a path, either one of a rename, outside the leaf's `touches`; when a named test passes without
+ * the change or fails with it; when a named documentation home is unchanged; or when the affected
+ * gate fails. Then another agent scores it: under {@link leastTakenScore} it gets one fresh
+ * review, and under it again it waits for the owner. A score never clears a failed check.
+ */
+export async function takeLeaf(
+  leaf: PlannedLeaf,
+  candidate: LeafCandidate,
+  checks: LeafChecks,
+): Promise<LeafVerdict> {
+  if (candidate.pushes.length > 0) {
+    return { refused: `the round pushed, which it may not: ${candidate.pushes.join(', ')}` };
+  }
+  const beyond = candidate.paths.filter(
+    (path) => !leaf.touches.some((touch) => isWithin(path, touch)),
+  );
+  if (beyond.length > 0) {
+    return { refused: `the change goes beyond the leaf's touches: ${beyond.join(', ')}` };
+  }
+  if (leaf.tests === undefined || leaf.docs === undefined) {
+    return { refused: `${leaf.number} names no tests or no documentation` };
+  }
+  const tests = 'none' in leaf.tests ? [] : leaf.tests.map(({ name }) => name);
+  for (const name of tests) {
+    if (await checks.passes(candidate, name, 'without')) {
+      return { refused: `the test ${name} passes without the change` };
+    }
+    if (!(await checks.passes(candidate, name, 'with'))) {
+      return { refused: `the test ${name} fails with the change` };
+    }
+  }
+  const docs = 'none' in leaf.docs ? [] : [...leaf.docs];
+  const unchanged = docs.filter((home) => !candidate.paths.includes(plainPath(homePath(home))));
+  if (unchanged.length > 0) {
+    return { refused: `the change leaves its documentation as it was: ${unchanged.join(', ')}` };
+  }
+  const failure = await checks.gate(candidate);
+  if (failure !== undefined) return { refused: `the affected gate fails: ${failure}` };
+  const scores = [await checks.score(leaf, candidate, false)];
+  if ((scores[0]?.confidence ?? 0) < leastTakenScore) {
+    scores.push(await checks.score(leaf, candidate, true));
+  }
+  const last = scores.at(-1) ?? { confidence: 0, reason: 'no score' };
+  if (last.confidence < leastTakenScore) {
+    return {
+      owner: `scored ${String(last.confidence)} after a fresh review, under ${String(leastTakenScore)}: ${last.reason}`,
+    };
+  }
+  return {
+    taken: {
+      number: leaf.number,
+      commits: candidate.commits,
+      tests,
+      docs,
+      scores: scores.map(({ confidence }) => confidence),
+      docsNone: candidate.docsNone,
+    },
+  };
+}
+
+/**
+ * Takes a `record` or `operation` leaf, which is handed out: by the result it cites, which must
+ * not be empty, or refused.
+ */
+export function takeCited(leaf: PlannedLeaf, cited: string): LeafVerdict {
+  if (cited.trim() === '') {
+    return { refused: `${leaf.number} cites no result` };
+  }
+  return {
+    taken: {
+      number: leaf.number,
+      cited: cited.trim(),
+      tests: [],
+      docs: [],
+      scores: [],
+      docsNone: [],
+    },
+  };
+}
