@@ -1,5 +1,5 @@
 import { equal } from 'node:assert/strict';
-import { cpSync, existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRunSandboxes, createRunStores } from '@puni-monorepo/shared-adapters';
 import { formatRegistry } from '@puni-monorepo/shared-checkout';
@@ -47,7 +47,7 @@ export const legacy = (path: string) =>
  * A pair pinned at rules epoch `rules`, each a clone of a bare remote of its own with the default
  * branch `trunk`, its identity in its own configuration, with the `extra` files by their paths: the directory that holds them.
  */
-export function buildInspectTemplate(
+export function buildPairTemplate(
   scratch: ScratchDirectoryOwner,
   rules = 6,
   extra: {
@@ -55,7 +55,7 @@ export function buildInspectTemplate(
     readonly records?: Readonly<Record<string, string>>;
   } = {},
 ): string {
-  const parent = scratch.createDirectory('puni-inspect-');
+  const parent = scratch.createDirectory('puni-pair-');
   const state = join(parent, 'demo');
   const records = join(parent, 'demo-records');
   const registry = formatRegistry(
@@ -69,12 +69,6 @@ export function buildInspectTemplate(
   writeRepositoryFile(state, 'README.md', 'Read me.\n');
   writeRepositoryFile(records, 'AGENTS.md', '---\npuni-doc-type: agents\n---\n\n# records\n');
   symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
-  const waived = { acceptance: 'waived', interview: { mode: 'none' }, minRounds: 1, threshold: 0 };
-  writeRepositoryFile(
-    state,
-    'puni-planning/inspect/unattended.json',
-    JSON.stringify({ ...waived, questions: { min: 1, max: 4 } }),
-  );
   writeProject(state, 'apps/one', 'one', { readWhen: 'changing one', readFirst: 'src/index.ts' });
   for (const path of [planA, planB]) writeRepositoryFile(records, path, legacy(path));
   for (const [path, text] of Object.entries(extra.state ?? {})) {
@@ -170,22 +164,22 @@ export function publishedOf(answered: Answered): {
 
 /**
  * A copy of `template` and the commands run in it as `puni` is, over the real services but the
- * records check, which finds what `findings` holds, and the sandboxes, unless `real` names them, and it runs `inspect` unless `real` says so. Every command gets a container of its own, as
+ * records check, which finds what `findings` holds, and the sandboxes, unless `real` names them, and it runs the workflow `real` names. Every command gets a container of its own, as
  * every process does.
  */
-export function openInspect(
+export function openPair(
   scratch: ScratchDirectoryOwner,
   template: string,
   answers: AgentAnswers = {},
   real: {
     readonly check?: true;
     readonly sandboxes?: true;
-    readonly workflow?: 'inspect' | 'intent' | 'plan' | 'build' | 'findings';
+    readonly workflow: 'plan' | 'build' | 'review';
     /** Scores with the profile that asks, so one model writes and scores. */
     readonly oneModel?: true;
-  } = {},
+  },
 ) {
-  const parent = scratch.createDirectory('puni-inspect-');
+  const parent = scratch.createDirectory('puni-pair-');
   cpSync(template, parent, { recursive: true, verbatimSymlinks: true });
   for (const name of ['demo', 'demo-records']) {
     const config = join(parent, name, '.git', 'config');
@@ -197,23 +191,12 @@ export function openInspect(
   const findings: Finding[] = [];
   const agent = fakeAgent(answers);
   let beforeCheck: ((root: string) => void) | undefined;
-  const dying: { at: 'record' | 'checkpoint' | undefined } = { at: undefined };
+  const dying: { at: 'record' | undefined } = { at: undefined };
   const stores = createRunStores();
   const runStores: RunStores = {
     async open(location) {
       const store = await stores.open(location);
-      const { records: kept, checkpointer } = store;
-      // A step that closed the answers file dies as it keeps anything of that.
-      const answersFile = `${location.kind === 'sqlite' ? location.path : ''}.answers.jsonl`;
-      const hasClosed = () =>
-        existsSync(answersFile) && readFileSync(answersFile, 'utf8').includes('"taken"');
-      const put = checkpointer.put.bind(checkpointer);
-      const putWrites = checkpointer.putWrites.bind(checkpointer);
-      const isDying = () => dying.at === 'checkpoint' && hasClosed();
-      checkpointer.put = (...args) =>
-        isDying() ? Promise.reject(new Error('killed')) : put(...args);
-      checkpointer.putWrites = (...args) =>
-        isDying() ? Promise.reject(new Error('killed')) : putWrites(...args);
+      const { records: kept } = store;
       return {
         ...store,
         close: () => store.close(),
@@ -330,7 +313,7 @@ export function openInspect(
     },
     start: (inputs: Readonly<Record<string, string>>, ...more: readonly string[]) =>
       answer([
-        ...['workflow', 'run', real.workflow ?? 'inspect', '--state', file],
+        ...['workflow', 'run', real.workflow, '--state', file],
         ...Object.entries(inputs).flatMap(([name, value]) => ['--input', `${name}=${value}`]),
         ...more,
       ]),
@@ -341,11 +324,11 @@ export function openInspect(
       const given = ['--state', file, '--task', task, '--result', replyFile];
       return answer(['workflow', 'submit', ...given], cwd);
     },
-    /** Submits `reply` in a process that dies once the engine kept its checkpoint, or as it would keep one. */
-    async submitAndDie(task: string, reply: unknown, when: 'record' | 'checkpoint' = 'record') {
+    /** Submits `reply` in a process that dies as the engine keeps its record. */
+    async submitAndDie(task: string, reply: unknown) {
       const replyFile = join(parent, 'reply.json');
       writeFileSync(replyFile, JSON.stringify(reply));
-      dying.at = when;
+      dying.at = 'record';
       const given = ['--state', file, '--task', task, '--result', replyFile];
       const died = await run(['workflow', 'submit', ...given]).then(
         () => undefined,
@@ -375,8 +358,8 @@ export function openInspect(
   };
 }
 
-/** What {@link openInspect} gives. */
-export type InspectHost = ReturnType<typeof openInspect>;
+/** What {@link openPair} gives. */
+export type PairHost = ReturnType<typeof openPair>;
 
 /** The one ticket `answered` hands out. */
 export function ticketOf(answered: Answered) {

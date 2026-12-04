@@ -23,7 +23,8 @@ import {
 } from '@puni-monorepo/shared-points';
 import {
   type PlanForm2Draft,
-  planForm2Draft,
+  draftOfReply,
+  planForm2DraftReply,
   stressTemplateId,
 } from '@puni-monorepo/shared-records';
 import { agentTask, type GraphWorkflow, runTask } from '@puni-monorepo/shared-workflow';
@@ -72,7 +73,7 @@ const exploreReply = type({
 });
 const draftReply = type({
   '+': 'reject',
-  draft: planForm2Draft,
+  draft: planForm2DraftReply,
   'choices?': pointCandidate.array(),
   'applied?': type({ '+': 'reject', point: 'string > 0', at: 'string > 0' }).array(),
   'cannot?': type({ '+': 'reject', point: 'string > 0', why: 'string > 0' }).array(),
@@ -157,7 +158,10 @@ function draftStepOf(puni: PlanSdk): Task {
     reply: {
       schema: draftReply,
       judge: stamped(puni, 'draft', async (reply, state, { env, made }) => {
-        const { draft, choices = [] } = reply;
+        const { choices = [] } = reply;
+        const taken = draftOfReply(reply.draft);
+        if ('problem' in taken) return refused('draft', taken.problem);
+        const { draft } = taken;
         const shape = shapeProblem(state, draft);
         if (shape !== undefined) return shape;
         const judged = judgeCandidates(choices, idsOf(planCriteria));

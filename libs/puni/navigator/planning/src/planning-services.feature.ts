@@ -1,7 +1,5 @@
 import { explainDefect, type Repository } from '@puni-monorepo/shared-checkout';
 import {
-  inspectSettings,
-  intentSettings,
   planSettings,
   type SettingsDefinition,
   SettingsRefused,
@@ -170,14 +168,6 @@ export function createPlanningServices({
         return { commit: head, tree, settings, repositories: withBranches(places) };
       });
   return {
-    'navigator planning pin inspect': serviceOf(
-      'navigator planning pin inspect',
-      pin(inspectSettings),
-    ),
-    'navigator planning pin intent': serviceOf(
-      'navigator planning pin intent',
-      pin(intentSettings),
-    ),
     'navigator planning pin plan': serviceOf('navigator planning pin plan', pin(planSettings)),
     'navigator planning look': serviceOf(
       'navigator planning look',

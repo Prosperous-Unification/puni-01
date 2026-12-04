@@ -22,9 +22,10 @@ Reply with the whole `draft`:
   has them.
 - `workItems`, each parent before what is under it, numbered `010`, then `010.1` under it. A leaf
   has `evidence`, one estimate in days for every step, `traces` naming the `goal`, a `point`, a
-  `requirement` or a `component` by its id, the paths it `touches`, the `tests` it adds with what
-  each proves (or `none` with why), the `docs` it changes as `path` or `path#symbol` (or `none` with
-  why), and, for a `record` or an `operation`, its `result`. Every requirement and component is
+  `requirement` or a `component` by its id, the paths it `touches`, the `tests` it adds as a `list`
+  of each with what it proves (or an empty `list` and `none` with why), the `docs` it changes as a
+  `list` of `path` or `path#symbol` (or an empty `list` and `none` with why), and, for a `record` or
+  an `operation`, its `result`. Every requirement and component is
   traced by a leaf. `type` and `priority` are `null` where there are none.
 - `finalReview`: the template of the final review, such as `code-quality` at version `1`, and
   `mayMerge`: whether its build may merge.

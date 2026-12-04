@@ -3,7 +3,7 @@ import { rejects } from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
-import { intentSettings, planningModule } from '@puni-monorepo/shared-planning';
+import { planningModule, planSettings } from '@puni-monorepo/shared-planning';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
 import {
   closeAfterEach,
@@ -60,11 +60,9 @@ function open(root = state) {
   const env = testEnv(root);
   return {
     pin: async (set?: string) =>
-      (await services['navigator planning pin inspect'].run({ input: { set }, env })).output,
-    pinIntent: async (set?: string) =>
-      (await services['navigator planning pin intent'].run({ input: { set }, env })).output,
+      (await services['navigator planning pin plan'].run({ input: { set }, env })).output,
     waivedBy: async (settings: string) =>
-      (await services['navigator planning pin intent'].run({ input: { settings }, env })).output,
+      (await services['navigator planning pin plan'].run({ input: { settings }, env })).output,
     look: services['navigator planning look'],
     env,
   };
@@ -95,12 +93,10 @@ test('a run is pinned to its commit, its tree and both repositories, and found t
   expect(output).toEqual({ head: pinned.commit, tree: pinned.tree, missing: [] });
 });
 
-test('each workflow is pinned with its own settings', async () => {
-  const set = '{"traceAt":3}';
-  const { commit: pinned, settings } = await open().pinIntent(set);
+test('a run is pinned with the settings it is given', async () => {
+  const { commit: pinned, settings } = await open().pin('{"leaf":{"maxDays":3}}');
   expect(pinned).toBe((await open().pin()).commit);
-  expect(settings.values).toEqual({ ...intentSettings.defaults, traceAt: 3 });
-  await rejects(open().pin(set), CallRefused);
+  expect(settings.values).toEqual({ ...planSettings.defaults, leaf: { maxDays: 3 } });
 });
 
 test('pinning names what was asked wrongly apart from what is defective', async () => {
@@ -159,7 +155,7 @@ describe('the records repository must be the registered one, by its configured U
 });
 
 test('a waiver counts only from a file the default branch of the state remote holds', async () => {
-  const settings = 'puni-planning/intent/ours.json';
+  const settings = 'puni-planning/plan/ours.json';
   writeRepositoryFile(state, settings, '{"acceptance":"waived"}');
   runGit(state, ['add', settings]);
   runGit(state, [...commit, '-m', 'waive', '-n']);
@@ -180,7 +176,7 @@ test('a waiver counts only from a file the default branch of the state remote ho
   runGit(state, [...commit, '-m', 'unrelated', '-n']);
   expect((await waivedBy(settings)).settings.commit).toBe((await open().pin()).commit);
 
-  writeRepositoryFile(state, settings, '{"acceptance":"waived","traceAt":10}');
+  writeRepositoryFile(state, settings, '{"acceptance":"waived","leaf":{"maxDays":3}}');
   runGit(state, ['add', settings]);
   runGit(state, [...commit, '-m', 'change', '-n']);
   await rejects(waivedBy(settings), (caught) => caught instanceof CallRefused);

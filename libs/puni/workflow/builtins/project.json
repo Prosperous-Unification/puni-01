@@ -4,7 +4,7 @@
   "projectType": "library",
   "tags": ["scope:workflow", "type:group"],
   "metadata": {
-    "readWhen": "changing or adding a workflow puni ships, such as init-repo",
+    "readWhen": "changing or adding a workflow puni ships, such as plan",
     "readFirst": "src/index.ts"
   },
   "sourceRoot": "libs/puni/workflow/builtins/src",

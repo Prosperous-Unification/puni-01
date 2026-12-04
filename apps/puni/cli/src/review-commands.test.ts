@@ -339,9 +339,9 @@ const scoreOf = (point: string, impact: number) => ({
   other: 0,
 });
 
-test('the findings workflow finds, merges, ranks and files findings with options and a recommendation', async () => {
+test('a review finds, merges, ranks and files findings with options and a recommendation', async () => {
   const { started, reply, recordOf } = await reviewing(
-    'findings',
+    'review',
     `request=${input('request.json', adHoc)}`,
   );
   expect(started.tasks).toMatchObject([
@@ -383,9 +383,9 @@ test('the findings workflow finds, merges, ranks and files findings with options
   expect(text).not.toContain('Resolution:');
 });
 
-test('a findings run asked to resolve ends with every point resolved, and files how', async () => {
+test('a review asked to resolve ends with every point resolved, and files how', async () => {
   const { reply, recordOf } = await reviewing(
-    'findings',
+    'review',
     `request=${input('request.json', adHoc)}`,
     'resolve=mixed',
   );
@@ -405,9 +405,9 @@ test('a findings run asked to resolve ends with every point resolved, and files 
   expect(recordOf(done)).toContain('Resolution: chosen a by rule: ');
 });
 
-test('a findings record that cannot be filed asks for other values, and loses nothing', async () => {
+test('a review record that cannot be filed asks for other values, and loses nothing', async () => {
   const { reply, recordOf } = await reviewing(
-    'findings',
+    'review',
     `request=${input('request.json', adHoc)}`,
     'topics=a,b,c,d,e,f',
   );
@@ -423,18 +423,18 @@ test('a findings record that cannot be filed asks for other values, and loses no
   expect(recordOf(done)).toContain('- Title: Small');
 });
 
-test('findings refuses an unknown resolve setting', async () => {
+test('a review refuses an unknown resolve setting', async () => {
   const { started } = await reviewing(
-    'findings',
+    'review',
     `request=${input('request.json', adHoc)}`,
     'resolve=all',
   );
   expect(JSON.stringify(started)).toContain('the input resolve is all');
 });
 
-test('a findings run whose working tree changed files nothing', async () => {
+test('a review whose working tree changed files nothing', async () => {
   const { reply } = await reviewing(
-    'findings',
+    'review',
     `request=${input('request.json', { ...adHoc, workingTree: true })}`,
   );
   await reply('find', { run: 1, candidates: [] });
@@ -461,9 +461,9 @@ test('a review with save=off whose working tree changed ends with no points', as
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
 });
 
-test('the assessment workflow assesses against the bundled code-quality@1 and files a record naming it', async () => {
+test('a review assesses against the bundled code-quality@1 and files a record naming it', async () => {
   const { started, reply, recordOf } = await reviewing(
-    'assessment',
+    'review',
     'template=code-quality@1',
     'subject=The CLI',
     'instruction=Assess the code.',

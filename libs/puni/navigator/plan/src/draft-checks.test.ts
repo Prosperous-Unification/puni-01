@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { PlanDraftReply } from '@puni-monorepo/shared-plan';
-import type { PlanDocument } from '@puni-monorepo/shared-records';
-import { draft, drafted, hash, leaf, parent, planRef, Run, settings } from './plan.test-host';
-
-type Item = PlanDraftReply['workItems'][number];
+import { judgeWork } from './draft-checks';
+import type { DraftCode } from './draft-problem';
+import { type Draft, draft, leaf, parent, type WorkItem as Item } from './plan.test-host';
+import type { Work } from './tree-checks';
 const of = (...workItems: readonly Item[]) => draft({ workItems: [...workItems] });
 const base = draft();
 const estimate = { step: 'build', optimistic: 0.5, realistic: 1, pessimistic: 1.5 };
@@ -42,26 +41,20 @@ const steps = (...given: readonly (readonly [string, string])[]) =>
       }),
     ],
   });
-const tracing = (
-  kind: 'goal' | 'requirement' | 'constraint' | 'question' | 'decision',
-  id?: string,
-) =>
-  of(
-    leaf('010', {
-      traces: [
-        { kind: 'requirement', id: 'R1' },
-        { kind, ...(id === undefined ? {} : { id }) },
-      ],
-    }),
-  );
-const asking = (...blocks: readonly string[]) =>
-  draft({ openQuestions: [{ question: 'Which?', decider: 'owner', blocks: [...blocks] }] });
+/** The work of `reply` as `judgeWork` takes it: a type or priority that is none is left out. */
+const workOf = ({ workItems, ...rest }: Draft): Work => ({
+  ...rest,
+  workItems: workItems.map(({ type, priority, ...entry }) => ({
+    ...entry,
+    ...(type === undefined || type === null ? {} : { type }),
+    ...(priority === undefined || priority === null ? {} : { priority }),
+  })),
+});
+/** The codes of what is wrong with the work of `reply`, whose leaves may be two days. */
+const codesOf = (reply: Draft) => judgeWork(workOf(reply), 2).map(({ code }) => code);
 
-describe('a draft is refused as', () => {
-  test.each<[string, object]>([
-    ['schema', { ...base, extra: 1 }],
-    ['schema', of(leaf('010', { delivery: 'email' as never }))],
-    ['record-value', draft({ record: { ...base.record, topics: 'Two Words' } })],
+describe('the work of a plan is refused as', () => {
+  test.each<[DraftCode, Draft]>([
     ['malformed-number', of(leaf('010'), leaf('a'))],
     ['malformed-number', of(leaf('010'), leaf('020.'))],
     ['repeated-number', of(leaf('010'), leaf('010'))],
@@ -156,59 +149,37 @@ describe('a draft is refused as', () => {
     ['priority', of(leaf('010', { priority: 1.5 }))],
     ['pert-weights', weights(0, 0, 0)],
     ['pert-weights', weights(-1, 4, 1)],
-    ['uncovered-requirement', of(leaf('010', { traces: [{ kind: 'requirement', id: 'R2' }] }))],
-    [
-      'uncovered-requirement',
-      of(
-        parent('010', { traces: [{ kind: 'requirement', id: 'R1' }] }),
-        leaf('010.1', { traces: [{ kind: 'goal' }] }),
-      ),
-    ],
-    ['untraced-leaf', of(leaf('010'), leaf('020', { traces: [] }))],
-    ['unresolved-reference', tracing('requirement', 'R9')],
-    ['unresolved-reference', tracing('decision', 'R1')],
-    ['unresolved-reference', tracing('constraint')],
-    ['unresolved-reference', tracing('question', 'Q9')],
-    ['unresolved-reference', tracing('goal', 'R1')],
-    ['question-blocks-nothing', asking()],
-    ['question-blocks-unknown', asking('020')],
   ])('%s', (code, reply) => {
-    expect(new Run().refuse({ draft: reply })).toEqual([code]);
+    expect(codesOf(reply)).toEqual([code]);
   });
 
   test('everything that is wrong with it, at once', () => {
     const bad = leaf('010', { evidence: [], dependsOn: ['020'], name: ' ', traces: [] });
-    const reply = { ...of(bad), record: { ...base.record, title: ' ' }, steps: [] };
-    expect(new Run().refuse({ draft: reply })).toEqual([
-      'record-value',
+    expect(codesOf({ ...of(bad), steps: [] })).toEqual([
       'leaf-without-evidence',
       'estimate-of-unknown-step',
       'unknown-dependency',
       'blank-name',
-      'uncovered-requirement',
-      'untraced-leaf',
     ]);
   });
 });
 
 test('a cycle is told by the leaves that are in it', () => {
-  const answer = new Run().take({
-    draft: of(
-      parent('010'),
-      leaf('010.1', { dependsOn: ['020'] }),
-      leaf('010.2'),
-      parent('020'),
-      leaf('020.1', { dependsOn: ['010'] }),
-      leaf('030', { dependsOn: ['020'] }),
-    ),
-  });
-  expect(answer).toMatchObject({
-    problems: [{ reason: 'these leaves wait for one another: 010.1, 020.1' }],
-  });
+  const work = of(
+    parent('010'),
+    leaf('010.1', { dependsOn: ['020'] }),
+    leaf('010.2'),
+    parent('020'),
+    leaf('020.1', { dependsOn: ['010'] }),
+    leaf('030', { dependsOn: ['020'] }),
+  );
+  expect(judgeWork(workOf(work), 2).map(({ reason }) => reason)).toEqual([
+    'these leaves wait for one another: 010.1, 020.1',
+  ]);
 });
 
-describe('a draft is taken when', () => {
-  test.each<[string, object]>([
+describe('the work of a plan is taken when', () => {
+  test.each<[string, Draft]>([
     [
       'its numbers are in order as numbers are',
       of(parent('010'), leaf('010.9'), leaf('010.10'), leaf('100'), leaf('0200')),
@@ -241,63 +212,7 @@ describe('a draft is taken when', () => {
     ],
     ['titles differ in case', steps(['build', 'Build'], ['ship', 'build'])],
     ['a point counts for nothing', weights(0, 1, 0)],
-    ['it traces the goal', tracing('goal')],
-    ['it traces a decision', tracing('decision', 'D1')],
-    ['it traces a constraint', tracing('constraint', 'C1')],
-    ['it traces a question', tracing('question', 'Q1')],
-    ['an open question blocks an item', asking('010')],
   ])('%s', (_, reply) => {
-    expect(new Run().send({ draft: reply })).toBe('review');
-  });
-
-  test('its record values are trimmed, as they are filed', () => {
-    const run = new Run();
-    run.send({ draft: draft({ record: { ...base.record, title: ' A title ' } }) });
-    expect(run.document.plan?.record.title).toBe('A title');
-  });
-});
-
-describe('the dispositions', () => {
-  type Disposition = PlanDraftReply['dispositions'][number];
-  const held = drafted();
-  held.review('accept');
-  const before: PlanDocument = held.document;
-  const [structured, legacy] = [planRef('a'), planRef('b')];
-  const say = (ref: typeof legacy, workItem?: string, over: Partial<Disposition> = {}) => ({
-    from: { ref, ...(workItem === undefined ? {} : { workItem }) },
-    outcome: 'became' as const,
-    items: ['010'],
-    reason: 'So.',
-    ...over,
-  });
-  const whole = [say(structured, '010'), say(legacy)];
-  const run = () => new Run(settings, [{ ref: structured, document: before }, { ref: legacy }]);
-
-  test('cover every item of a plan with data, and one without as a whole', () => {
-    const taken = run();
-    expect(taken.send({ draft: draft({ dispositions: whole }) })).toBe('review');
-    expect(taken.document.unchecked).toEqual([legacy]);
-  });
-
-  test.each<[string, readonly Disposition[]]>([
-    ['missing-disposition', [say(legacy)]],
-    ['missing-disposition', [say(legacy), say(structured)]],
-    ['missing-disposition', [say(structured, '010'), say(legacy, '7')]],
-    ['repeated-disposition', [...whole, say(structured, '010')]],
-    ['repeated-disposition', [...whole, say(legacy)]],
-    ['unknown-predecessor', [...whole, say(planRef('c'))]],
-    ['unknown-predecessor', [...whole, say({ ...legacy, digest: 'b'.repeat(64) })]],
-    ['unknown-predecessor-item', [...whole, say(structured, '020')]],
-    ['disposition-items', [say(structured, '010', { items: ['020'] }), say(legacy)]],
-    ['disposition-items', [say(structured, '010', { items: [] }), say(legacy)]],
-    ['disposition-items', [say(structured, '010', { outcome: 'done' }), say(legacy)]],
-    ['form', [...whole, say(legacy, 'seven')]],
-  ])('are refused as %s', (code, dispositions) => {
-    expect(run().refuse({ draft: draft({ dispositions: [...dispositions] }) })).toEqual([code]);
-  });
-
-  test('a plan that replaces none has none', () => {
-    const reply = draft({ dispositions: [say({ path: legacy.path, digest: hash })] });
-    expect(new Run().refuse({ draft: reply })).toEqual(['unknown-predecessor']);
+    expect(codesOf(reply)).toEqual([]);
   });
 });

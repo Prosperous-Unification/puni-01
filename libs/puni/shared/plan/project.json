@@ -4,8 +4,8 @@
   "projectType": "library",
   "tags": ["scope:shared", "type:shared"],
   "metadata": {
-    "readWhen": "changing what a plan is while it runs, where its replies may lead, or the form of its replies",
-    "readFirst": "src/plan.ts"
+    "readWhen": "changing how a plan is accepted, how risky it is, or how its leaves are built",
+    "readFirst": "src/index.ts"
   },
   "sourceRoot": "libs/puni/shared/plan/src",
   "targets": {

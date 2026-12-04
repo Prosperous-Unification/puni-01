@@ -31,10 +31,6 @@ const exportedKeys = [
   'graphWorkflowEngine',
   'hostConfiguration',
   'latestRules',
-  'navigatorInspectionRunServices',
-  'navigatorInspectionServices',
-  'navigatorIntentRunServices',
-  'navigatorIntentServices',
   'navigatorPlanRunServices',
   'navigatorPlanServices',
   'navigatorPlanningServices',
@@ -109,17 +105,7 @@ describe('the services of the leaves', () => {
         ...['current', 'input', 'claims', 'file', 'check', 'publish'].map(
           (name) => `burokrat record ${name}`,
         ),
-        ...[
-          'inspection answers',
-          'inspection close',
-          'inspection pin',
-          'inspection start',
-          'intent start',
-          'plan judge',
-          'plan start',
-          'planning look',
-        ].map((name) => `navigator ${name}`),
-        ...['inspect', 'intent', 'plan'].map((name) => `navigator planning pin ${name}`),
+        ...['plan judge', 'planning look', 'planning pin plan'].map((name) => `navigator ${name}`),
       ];
       expect(Object.keys(services).sort()).toEqual(
         [...Object.keys(puniCommands), ...uncommanded].sort(),

@@ -135,7 +135,7 @@ describe('readInvocation', () => {
 
   test.each([
     ['d ops', ['ssh', 'k3s']],
-    ['n plan', ['add', 'advance', 'export']],
+    ['n plan', ['add', 'export']],
     ['n research', ['add']],
     ['b repo', ['init', 'upgrade']],
     ['b adr', ['add']],
@@ -146,7 +146,7 @@ describe('readInvocation', () => {
       'd',
       ['ops', 'run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'],
     ],
-    ['n', ['inspection', 'intent', 'plan', 'research', 'progress']],
+    ['n', ['plan', 'research', 'progress']],
   ])('%s --help lists %j', (line, names) => {
     expect(readListedNames(readPrinted([...line.split(' '), '--help']))).toEqual(names);
   });
@@ -247,29 +247,8 @@ describe('listCommands', () => {
   test('walks the parser tree: every group and leaf by canonical path, with its brief', () => {
     expect(listCommands(puniProgram)).toEqual([
       { path: 'puni navigator', brief: 'Plan: decide what to do.' },
-      {
-        path: 'puni navigator inspection',
-        brief: 'Take the replies and answers of an inspection.',
-      },
-      {
-        path: 'puni navigator inspection advance',
-        brief: 'Take one reply of an inspection and say where it leads.',
-      },
-      {
-        path: 'puni navigator inspection answer',
-        brief: "Keep one answer of an inspection's owner.",
-      },
-      { path: 'puni navigator intent', brief: 'Take the replies of an intent.' },
-      {
-        path: 'puni navigator intent advance',
-        brief: 'Take one reply of an intent and say where it leads.',
-      },
-      { path: 'puni navigator plan', brief: 'File plans, take their replies and export them.' },
+      { path: 'puni navigator plan', brief: 'File plans and export them.' },
       { path: 'puni navigator plan add', brief: 'File a plan in the records repository.' },
-      {
-        path: 'puni navigator plan advance',
-        brief: 'Take one reply of a plan and say where it leads.',
-      },
       {
         path: 'puni navigator plan export',
         brief: 'Write a filed plan as a file the WBS platform imports.',

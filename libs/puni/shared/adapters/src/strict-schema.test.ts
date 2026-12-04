@@ -68,6 +68,29 @@ describe('the strict form of a reply schema', () => {
     });
   });
 
+  test('a plain value or null is one nullable type, and other unions stay unions', () => {
+    const cup = {
+      type: 'object',
+      properties: {
+        size: { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'null' }] },
+        kind: { anyOf: [{ type: 'string', enum: ['green'] }, { type: 'null' }] },
+        rest: { anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }] },
+      },
+      required: ['size', 'kind', 'rest'],
+      additionalProperties: false,
+    };
+    expect(strictReplySchema(cup)).toEqual({
+      schema: {
+        ...cup,
+        properties: {
+          size: { type: ['integer', 'null'], minimum: 1 },
+          kind: cup.properties.kind,
+          rest: cup.properties.rest,
+        },
+      },
+    });
+  });
+
   test('a reply can leave out an optional literal, and a required one stays itself', () => {
     const task = type({ '+': 'reject', 'keep?': 'true', 'word?': "'a'", kind: "'b'" });
     const json = { ...task.toJsonSchema({ dialect: null }) };

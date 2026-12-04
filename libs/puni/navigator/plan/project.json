@@ -4,8 +4,8 @@
   "projectType": "library",
   "tags": ["scope:navigator", "type:group"],
   "metadata": {
-    "readWhen": "changing how a plan takes its replies, is checked or is exported, or the plan add command",
-    "readFirst": "src/advance.ts"
+    "readWhen": "changing how a plan is checked or exported, or the plan add command",
+    "readFirst": "src/plan-export.ts"
   },
   "sourceRoot": "libs/puni/navigator/plan/src",
   "targets": {

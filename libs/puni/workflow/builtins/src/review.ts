@@ -6,12 +6,12 @@ import { stressTemplateId } from '@puni-monorepo/shared-records';
 import { type GraphWorkflow, puniChannels, runTask } from '@puni-monorepo/shared-workflow';
 import { type FindingsSdk, findingsOf } from './findings';
 import {
-  type PlanStressTestSdk,
+  type StressSdk,
   recordedSubject,
   type RepositoryPlace,
   repositoryPlaces,
   stressBody,
-} from './plan-stress-test';
+} from './stress';
 import {
   findingTasks,
   pointChannels,
@@ -34,7 +34,7 @@ const stressRuns = 3;
  * review's journal, which refuses a working tree that changed since the review started.
  */
 export type ReviewSdk = FindingsSdk &
-  PlanStressTestSdk & {
+  StressSdk & {
     readonly burokrat: {
       readonly review: {
         readonly next: (

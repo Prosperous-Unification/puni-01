@@ -29,7 +29,7 @@ runs it and records each task's attempts, and [`readGraphWorkflow`](../../libs/p
 
 1. `libs/puni/workflow/builtins/src/<name>.ts`: the workflow, typed over an interface naming
    only the part of the SDK it calls, as
-   [`InitRepoSdk`](../../libs/puni/workflow/builtins/src/init-repo.ts#InitRepoSdk) does.
+   [`ReviewSdk`](../../libs/puni/workflow/builtins/src/review.ts#ReviewSdk) does.
    - A task that throws fails its attempt, and `next` runs it again.
    - A task that waits on a person calls
      [`blockTask`](../../libs/puni/shared/workflow/src/failures.ts#blockTask).
@@ -40,8 +40,8 @@ runs it and records each task's attempts, and [`readGraphWorkflow`](../../libs/p
 3. `apps/puni/cli/src/composition.ts`: bind it in `catalogOf` with
    [`catalogGraphWorkflow`](../../libs/puni/shared/workflow/src/catalog.ts#catalogGraphWorkflow).
    The compiler checks the SDK has the shape the workflow names.
-4. A test that runs it through `puni workflow` in process, as `workflow-commands.test.ts` does for
-   `init-repo`.
+4. A test that runs it through `puni workflow` in process, as `review-commands.test.ts` does for
+   `review`.
 
 ## A repository's own workflow
 

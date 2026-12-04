@@ -1,7 +1,5 @@
 import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
-  InspectSettings,
-  IntentSettings,
   PlanningSettings,
   PlanSettings,
   ResolvedSettings,
@@ -74,14 +72,6 @@ export interface Look {
 
 /** What the services of planning runs take and answer. Only workflows call them; none is a command. */
 export interface PlanningRunOperations {
-  readonly 'navigator planning pin inspect': {
-    readonly input: PinInput;
-    readonly output: Pinned<InspectSettings>;
-  };
-  readonly 'navigator planning pin intent': {
-    readonly input: PinInput;
-    readonly output: Pinned<IntentSettings>;
-  };
   readonly 'navigator planning pin plan': {
     readonly input: PinInput;
     readonly output: Pinned<PlanSettings>;

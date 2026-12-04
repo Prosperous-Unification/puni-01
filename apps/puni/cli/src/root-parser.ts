@@ -26,8 +26,6 @@ import { progressParser as dashProgressParser } from '@puni-monorepo/dash-progre
 import { releaseParser } from '@puni-monorepo/dash-release';
 import { resourcesParser } from '@puni-monorepo/dash-resources';
 import { runParser } from '@puni-monorepo/dash-run';
-import { inspectionParser } from '@puni-monorepo/navigator-inspection';
-import { intentParser } from '@puni-monorepo/navigator-intent';
 import { planParser } from '@puni-monorepo/navigator-plan';
 import { progressParser as navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
@@ -44,12 +42,8 @@ const groupHelp: HelpRequest = { kind: 'help', path: [] };
 export const navigatorParser = map(
   optional(
     or(
-      command('inspection', inspectionParser, {
-        brief: message`Take the replies and answers of an inspection.`,
-      }),
-      command('intent', intentParser, { brief: message`Take the replies of an intent.` }),
       command('plan', planParser, {
-        brief: message`File plans, take their replies and export them.`,
+        brief: message`File plans and export them.`,
       }),
       command('research', researchParser, {
         brief: message`File research in the records repository.`,

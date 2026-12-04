@@ -47,17 +47,7 @@ describe('the puni SDK', () => {
       ...['current', 'input', 'claims', 'file', 'check', 'publish'].map(
         (name) => `burokrat record ${name}`,
       ),
-      ...[
-        'inspection answers',
-        'inspection close',
-        'inspection pin',
-        'inspection start',
-        'intent start',
-        'plan judge',
-        'plan start',
-        'planning look',
-      ].map((name) => `navigator ${name}`),
-      ...['inspect', 'intent', 'plan'].map((name) => `navigator planning pin ${name}`),
+      ...['plan judge', 'planning look', 'planning pin plan'].map((name) => `navigator ${name}`),
     ];
     expect(listPaths(sdk.puni).sort()).toEqual(
       [...Object.keys(puniCommands), ...uncommanded].sort(),
@@ -72,7 +62,7 @@ describe('the puni SDK', () => {
       ...envAt(state),
       run: {
         runId: 'run-1',
-        workflow: 'init-repo',
+        workflow: 'build',
         startedAt: '2031-01-01T00:00:00.000Z',
         task: 'init',
         attempt: 1,

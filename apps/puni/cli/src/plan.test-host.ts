@@ -2,23 +2,23 @@ import type { ScratchDirectoryOwner } from '@puni-monorepo/shared-testing';
 import {
   type AgentAnswers,
   type Answered,
-  buildInspectTemplate,
-  openInspect,
+  buildPairTemplate,
+  openPair,
   ticketOf,
-} from './inspect.test-host';
+} from './governed-pair.test-host';
 
 /** A committed settings file that waives the owner's review. */
 export const waived = 'puni-planning/plan/waived.json';
 
 /** The pair `plan` runs in, with {@link waived}. */
 export function buildPlanTemplate(scratch: ScratchDirectoryOwner): string {
-  return buildInspectTemplate(scratch, 6, {
+  return buildPairTemplate(scratch, 6, {
     state: { [waived]: JSON.stringify({ acceptance: 'waived' }) },
   });
 }
 
 /**
- * A copy of `template`, as `openInspect` gives it, that runs `plan` and the real records check;
+ * A copy of `template`, as `openPair` gives it, that runs `plan` and the real records check;
  * with `oneModel`, the model that writes points scores them too.
  */
 export function openPlan(
@@ -27,7 +27,7 @@ export function openPlan(
   answers: AgentAnswers = {},
   oneModel?: true,
 ) {
-  return openInspect(scratch, template, answers, {
+  return openPair(scratch, template, answers, {
     workflow: 'plan',
     check: true,
     ...(oneModel === undefined ? {} : { oneModel }),
@@ -47,7 +47,7 @@ export const fullDesign = {
 /** A design of one line, which is enough for a small plan. */
 export const lineDesign = { ...fullDesign, requirements: [], components: [] };
 
-/** A leaf that says what it touches, tests and documents, over any changes. */
+/** A leaf as the `draft` step replies with it, saying what it touches, tests and documents, over any changes. */
 export const leaf = (number: string, over: object = {}) => ({
   number,
   name: `Tea ${number} is served`,
@@ -63,8 +63,8 @@ export const leaf = (number: string, over: object = {}) => ({
   ],
   estimates: [{ step: 'build', optimistic: 0.5, realistic: 1, pessimistic: 1.5 }],
   touches: ['src/tea.ts'],
-  tests: [{ name: 'tea.test.ts', proves: 'tea is served hot' }],
-  docs: ['src/tea.ts#serve'],
+  tests: { list: [{ name: 'tea.test.ts', proves: 'tea is served hot' }] },
+  docs: { list: ['src/tea.ts#serve'] },
   ...over,
 });
 

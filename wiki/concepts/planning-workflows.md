@@ -1,19 +1,13 @@
 ---
 puni-doc-type: wiki-page
 title: Planning workflows and their settings
-read-when: planning through plan, inspect or intent, choosing quick-plan instead, writing a planning settings file, or changing one of these workflows
+read-when: planning through the plan workflow, writing a planning settings file, or changing that workflow
 ---
 
 # Planning workflows and their settings
 
-| Workflow     | Made from              | Files            | Its routes are decided by      |
-| ------------ | ---------------------- | ---------------- | ------------------------------ |
-| `plan`       | a goal                 | a plan of form 2 | its own graph                  |
-| `inspect`    | a goal                 | an inspection    | `navigator inspection advance` |
-| `intent`     | a concluded inspection | an intent        | `navigator intent advance`     |
-| `quick-plan` | a goal                 | a plan in prose  | its own graph                  |
-
-A [form 2 plan](../../libs/puni/shared/records/src/plan-form-2.ts#PlanForm2) holds its points, design
+`plan` is the one planning workflow puni ships. From a goal, it files a plan of form 2. A
+[form 2 plan](../../libs/puni/shared/records/src/plan-form-2.ts#PlanForm2) holds its points, design
 and tasks.
 
 ## `plan`, one run
@@ -41,12 +35,6 @@ risky; neither the input `size` nor a waiver makes such a plan less.
 
 A paused run keeps the definition that started it: a changed one refuses to resume it, and says so.
 
-## `inspect` and `intent`
-
-`context` pins the repositories, the commit and the settings. Each reply goes to the `advance`
-command above; a refusal names what is wrong under fixed codes. `closing` ends the run, filing a
-conflict when another record took what it needs.
-
 Agent tasks carry the hint `propose` or `score`, which a host maps to
 [profiles](../how-to/write-agent-profiles.md) of different models.
 
@@ -57,8 +45,6 @@ Each is resolved by
 then the file the input `settings` names, then the JSON object of the input `set`. `settings` is
 `default`, `quick` or `puni-planning/<workflow>/<name>.json`, read as committed at the run's commit.
 What can be set is in
-[`inspectSettings`](../../libs/puni/shared/planning/src/inspect-settings.ts#inspectSettings),
-[`intentSettings`](../../libs/puni/shared/planning/src/intent-settings.ts#intentSettings) and
 [`planSettings`](../../libs/puni/shared/planning/src/plan-settings.ts#planSettings).
 
 `acceptance: waived` skips the owner, but never for a risky plan. It counts only from a committed

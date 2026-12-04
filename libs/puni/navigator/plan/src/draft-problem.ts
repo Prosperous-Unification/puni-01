@@ -1,20 +1,7 @@
 import type { DraftProblem } from '@puni-monorepo/shared-drafting';
 
-/**
- * What can be wrong with a draft. `form` is a value its document cannot keep that no other check
- * names; `record-value` is something it cannot be filed under.
- */
-export type DraftCode =
-  | 'form'
-  | 'record-value'
-  | NumberCode
-  | LeafCode
-  | DependencyCode
-  | StepCode
-  | LimitCode
-  | CoverageCode
-  | DispositionCode
-  | FormCode;
+/** What can be wrong with the work of a plan. */
+export type DraftCode = NumberCode | LeafCode | DependencyCode | StepCode | LimitCode | FormCode;
 
 /** What can be wrong with the numbers: each is well formed and unique, after its parent, in order. */
 export type NumberCode =
@@ -41,22 +28,6 @@ export type StepCode = 'step-code' | 'repeated-step-code' | 'repeated-step-title
 
 /** What the platform would refuse. */
 export type LimitCode = 'blank-name' | 'token-count' | 'priority' | 'pert-weights';
-
-/** What can be wrong with how the plan covers its intent. */
-export type CoverageCode =
-  | 'uncovered-requirement'
-  | 'untraced-leaf'
-  | 'unresolved-reference'
-  | 'question-blocks-nothing'
-  | 'question-blocks-unknown';
-
-/** What can be wrong with what became of the plans it replaces. */
-export type DispositionCode =
-  | 'unknown-predecessor'
-  | 'unknown-predecessor-item'
-  | 'missing-disposition'
-  | 'repeated-disposition'
-  | 'disposition-items';
 
 /** One thing a draft must change. */
 export type Problem = DraftProblem<DraftCode>;
