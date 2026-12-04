@@ -149,8 +149,8 @@ const frozenSchemas = {
 };
 
 test('the schema of a data version never changes under its number', () => {
-  const digests = Object.entries(recordDataSchemas).flatMap(([kind, data]) =>
-    Object.entries(data?.versions ?? {}).map(([version, schema]) => [
+  const digests = Object.entries(recordDataSchemas).flatMap(([kind, { versions }]) =>
+    Object.entries(versions).map(([version, schema]) => [
       `${kind}/${version}`,
       createHash('sha256').update(JSON.stringify(schema.json)).digest('hex'),
     ]),
