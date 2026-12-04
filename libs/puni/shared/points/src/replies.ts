@@ -70,11 +70,14 @@ export const verifyReply = type({
   noticed: pointCandidate.array(),
 });
 
-/** One decision of the owner about a point. */
+/**
+ * One decision of the owner about a point. `held` keeps the point's resolution and overrules a
+ * verifier that found its change missing: the owner holds the draft as it is.
+ */
 export const ownerDecision = type({
   '+': 'reject',
   point: text,
-  outcome: "'chosen' | 'other' | 'dismissed' | 'deferred'",
+  outcome: "'chosen' | 'other' | 'dismissed' | 'deferred' | 'held'",
   'option?': 'string',
   'text?': 'string',
   reason: text,
