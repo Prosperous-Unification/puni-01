@@ -464,7 +464,7 @@ export interface ProfileChange {
  * What a step of a run may change of it, beside running: the profiles it performs its agent tasks
  * with from this step on, `null` to hand every task out; where it reports what its performed
  * rounds do while they run; and a signal its caller stops it with, which leaves a round it was
- * performing for the next step to adopt and keeps nothing else of the step.
+ * performing for the next step to adopt and keeps the attempts of the tasks the step ended.
  */
 export interface StepOptions {
   readonly profileChoice?: ProfileChoice | null | undefined;

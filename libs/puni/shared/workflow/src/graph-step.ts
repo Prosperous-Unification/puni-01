@@ -184,7 +184,10 @@ export interface StepRun {
 /**
  * Runs one step of a run from its input, its env naming the run, recording each task's attempts as its events come and
  * passing what its performed rounds report to the step's observer, writes the record at its
- * revision, and answers where the run stands. A step that lost its lease writes nothing.
+ * revision, and answers where the run stands. A step that lost its lease writes nothing. A step
+ * its caller stopped, or that an error no task reported ended, still writes the record, with the
+ * attempts its tasks ended, the profiles chosen and the sandbox opened, before it throws: its
+ * checkpoints keep those tasks' work, so the record must keep their attempts.
  */
 export async function advanceStep(
   host: Pick<
@@ -263,6 +266,7 @@ export async function advanceStep(
   };
   const config = configOf(record.runId, env, rounds);
   let unsettled = false;
+  let stopped: { readonly cause: unknown } | undefined;
   try {
     const events = await graph.stream(input, {
       ...config,
@@ -284,13 +288,15 @@ export async function advanceStep(
     }
   } catch (cause) {
     if (cause instanceof GraphRecursionError && !lost.aborted) unsettled = true;
-    else if (lost.aborted || recorder.failure() === undefined) throw cause;
+    else if (lost.aborted || recorder.failure() === undefined) stopped = { cause };
   }
-  if (lost.aborted) throw lost.reason;
+  if (step.lost.aborted) throw step.lost.reason;
   const { attempts, paused } = recorder.standing();
   const failure = recorder.failure();
   const next: GraphRunRecord = { ...record, attempts, paused };
   await store.records.replace(record.runId, next, revision, step.holder);
+  if (stopped !== undefined) throw stopped.cause;
+  if (lost.aborted) throw lost.reason;
   if (unsettled) {
     return refuseWorkflow(
       `the step ran ${String(stepRoundLimit)} rounds without settling; its attempts are kept, and the next step goes on from its last checkpoint`,

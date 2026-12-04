@@ -296,6 +296,62 @@ describe('the LangGraph engine', () => {
     });
   });
 
+  test('a step its caller stops keeps the attempts of the tasks it ended', async () => {
+    const { engine, env, sdk } = open();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let waiting: () => void = () => undefined;
+    const reached = new Promise<void>((resolve) => {
+      waiting = resolve;
+    });
+    const stopping: GraphWorkflow<Sdk> = {
+      name: 'stopping',
+      description: 'A first task, then one that waits.',
+      inputs: {},
+      build: () =>
+        new StateGraph(State)
+          .addNode(
+            ...runTask<Shape, Update>('first', { run: () => Promise.resolve({ log: ['1'] }) }),
+          )
+          .addNode(
+            ...runTask<Shape, Update>('second', {
+              run: async () => {
+                waiting();
+                await held;
+                return { log: ['2'] };
+              },
+            }),
+          )
+          .addEdge(START, 'first')
+          .addEdge('first', 'second')
+          .addEdge('second', END),
+    };
+    const controller = new AbortController();
+
+    const stopped = engine
+      .start(stopping, sdk, { inputs: {}, env, state: 'run.sqlite', signal: controller.signal })
+      .then(
+        () => 'finished',
+        (caught: unknown) => (caught instanceof Error ? caught.message : String(caught)),
+      );
+    await reached;
+    controller.abort(new Error('the person stopped the step'));
+    expect(await stopped).toMatch(/the person stopped the step/u);
+    release();
+    const report = await engine.report(stopping, sdk, env, 'run.sqlite');
+    const done = await engine.next(stopping, sdk, env, 'run.sqlite');
+
+    expect(
+      report.tasks.map(({ task, attempts }) => [task, attempts.map((a) => a.outcome)]),
+    ).toEqual([
+      ['first', ['succeeded']],
+      ['second', []],
+    ]);
+    expect(done).toMatchObject({ status: 'done', outputs: { log: ['1', '2'] } });
+  });
+
   test('a task that blocks ends its attempt blocked, and the next step tries it again', async () => {
     const { engine, env, sdk } = open();
     let cleared = false;
