@@ -197,13 +197,15 @@ export interface WbsSyncReport {
 
 /**
  * A handed-out task waiting for its reply, as `needs_agent` hands it out: the task, the attempt
- * a reply answers, who performs it, the step it does when it does one, its instructions, input
+ * a reply answers, the id of the pause it waits at, which a reply names to answer this hand-out
+ * and no later one, who performs it, the step it does when it does one, its instructions, input
  * and reply schema, why its last reply was refused, and the directory the run works in when it
  * works in one of its own.
  */
 export interface AgentTicket {
   readonly task: string;
   readonly attempt: number;
+  readonly pause?: string | undefined;
   readonly performer: TaskPerformer;
   readonly step?: TaskStep | undefined;
   readonly instructions: string;
@@ -365,12 +367,15 @@ export interface WorkflowStart extends StepOptions {
 
 /**
  * A reply to one handed-out task of a run. With `attempt`, a reply to any other attempt than the
- * one now open is refused as stale.
+ * one now open is refused as stale; with `pause`, the id its ticket gave, a reply to a pause that
+ * is no longer waiting is refused as stale, so a reply sent twice is never taken for a later
+ * hand-out of the task.
  */
 export interface WorkflowSubmission {
   readonly state: string;
   readonly task: string;
   readonly attempt?: number | undefined;
+  readonly pause?: string | undefined;
   readonly reply: unknown;
 }
 

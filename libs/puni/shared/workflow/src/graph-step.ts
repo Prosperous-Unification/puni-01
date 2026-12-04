@@ -130,7 +130,7 @@ async function sandboxed(
 function waitingIn(
   graphTasks: readonly {
     readonly name: string;
-    readonly interrupts: readonly { value?: unknown }[];
+    readonly interrupts: readonly { readonly id?: string | undefined; value?: unknown }[];
   }[],
   attempts: Readonly<Record<string, readonly TaskAttempt[]>>,
 ): { readonly tasks: readonly AgentTicket[]; readonly blocked: readonly BlockedTask[] } {
@@ -138,7 +138,7 @@ function waitingIn(
   const blocked: BlockedTask[] = [];
   for (const task of graphTasks) {
     const attempt = attemptsAt(attempts, task.name).at(-1)?.number ?? 1;
-    for (const { value } of task.interrupts) {
+    for (const { id, value } of task.interrupts) {
       if (isBlockage(value)) {
         blocked.push({
           task: value.blocked,
@@ -150,6 +150,7 @@ function waitingIn(
         tasks.push({
           task: value.task,
           attempt,
+          ...(id === undefined ? {} : { pause: id }),
           performer: value.performer,
           ...(value.step === undefined ? {} : { step: value.step }),
           instructions: value.instructions,

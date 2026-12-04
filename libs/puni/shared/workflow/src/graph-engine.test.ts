@@ -140,6 +140,7 @@ describe('the LangGraph engine', () => {
         {
           task: 'review',
           attempt: 1,
+          pause: expect.any(String) as string,
           performer: 'person',
           step: { code: 'qa', title: 'QA' },
           instructions: 'Review what init made.',
@@ -512,6 +513,33 @@ describe('the LangGraph engine refuses', () => {
     await rejects(
       engine.start(shipping, sdk, { inputs: {}, env, state: 'new.sqlite' }),
       refusal(/needs the input name/u),
+    );
+  });
+
+  test('a reply to a pause that is no longer waiting', async () => {
+    const { engine, env, sdk } = open();
+    const started = await engine.start(shipping, sdk, {
+      inputs: { name: 'x' },
+      env,
+      state: 'run.sqlite',
+    });
+    const first = started.status === 'needs_agent' ? started.tasks[0]?.pause : undefined;
+    const reply = { state: 'run.sqlite', task: 'review', pause: first, reply: {} };
+
+    const refused = await engine.submit(shipping, sdk, env, {
+      ...reply,
+      reply: { verdict: 'banned' },
+    });
+    const again = refused.status === 'needs_agent' ? refused.tasks[0]?.pause : undefined;
+
+    expect(first).toEqual(expect.any(String));
+    expect(again).toEqual(expect.any(String));
+    expect(again).not.toBe(first);
+    await rejects(
+      engine.submit(shipping, sdk, env, { ...reply, reply: { verdict: 'ok' } }),
+      refusal(
+        /the reply is for a pause of the task review that is no longer waiting; it is stale/u,
+      ),
     );
   });
 

@@ -259,7 +259,7 @@ export function createGraphWorkflowEngine({
         });
       });
     },
-    async submit(workflow, sdk, env, { state, task, attempt, reply }, options = {}) {
+    async submit(workflow, sdk, env, { state, task, attempt, pause, reply }, options = {}) {
       const { description } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
@@ -276,9 +276,15 @@ export function createGraphWorkflowEngine({
                 : [],
             ),
           );
-          const [pending] = waiting;
-          if (pending === undefined)
+          if (waiting.length === 0)
             refuseWorkflow(`the task ${task} of this run is not waiting for a reply`);
+          const [pending] =
+            pause === undefined ? waiting : waiting.filter(({ pauseId }) => pauseId === pause);
+          if (pending === undefined) {
+            return refuseWorkflow(
+              `the reply is for a pause of the task ${task} that is no longer waiting; it is stale`,
+            );
+          }
           const open = attemptsAt(record.attempts, pending.graphTask).at(-1);
           if (attempt !== undefined && open !== undefined && attempt !== open.number) {
             refuseWorkflow(
