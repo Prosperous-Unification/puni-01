@@ -85,6 +85,20 @@ function checksOf(
   };
 }
 
+describe('takeLeaf compares paths as the scheduler does', () => {
+  test('a touch of the whole repository, or written oddly, holds the paths under it', async () => {
+    const candidate = candidateOf('010', { paths: ['src/lib/a.ts', 'wiki/010.md'] });
+    for (const touch of ['.', 'src//lib', 'src/x/../lib', './src/lib/']) {
+      const verdict = await takeLeaf(
+        leaf('010', { touches: [touch, 'wiki/010.md'], tests: { none: 'shown' } }),
+        candidate,
+        checksOf(),
+      );
+      expect([touch, 'taken' in verdict]).toEqual([touch, true]);
+    }
+  });
+});
+
 describe('takeLeaf refuses', () => {
   test('a round that pushed', async () => {
     const verdict = await takeLeaf(

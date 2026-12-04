@@ -154,6 +154,24 @@ describe('scheduleLeaves', () => {
     expect(schedule.start).toEqual([]);
   });
 
+  test('a leaf with no estimate counts as the least sure', () => {
+    const plan = planOf(workItem('010', { days: 0, confidence: 0.5 }), workItem('020'));
+    expect(scheduleLeaves(plan, nothingYet, roomy).start).toEqual(['020', '010']);
+  });
+
+  test('it refuses a glob as a path, and a documentation home the leaf does not touch', () => {
+    throws(
+      () =>
+        scheduleLeaves(planOf(workItem('010', { days: 1, touches: ['src/*'] })), nothingYet, roomy),
+      { message: /the path src\/\* is a glob, not a path/u },
+    );
+    const prose = { ...workItem('010', { days: 1 }), docs: ['the wiki page on leaves'] };
+    throws(() => scheduleLeaves(planOf(prose), nothingYet, roomy), {
+      message:
+        /010 names the documentation home the wiki page on leaves, which is no path it touches/u,
+    });
+  });
+
   test('it refuses a dependency on no item, a cycle and a limit below one', () => {
     const refused = (plan: ScheduledPlan, limits = roomy) => {
       throws(() => scheduleLeaves(plan, nothingYet, limits), LeafScheduleRefused);
