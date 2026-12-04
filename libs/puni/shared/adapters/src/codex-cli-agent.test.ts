@@ -180,6 +180,33 @@ describe('the Codex CLI agent', () => {
     expect(gitOut(directory, 'log', '--format=%s')).toBe('start');
   });
 
+  test("commits with the agent's environment, so hooks see no other host variable", async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Sencha"}');
+    codex.write('sencha\n');
+    const directory = worktree();
+    const seen = join(directory, '..', `${directory.split('/').at(-1) ?? ''}.env`);
+    directories.push(seen);
+    const hook = join(directory, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, `#!/bin/sh\nenv > '${seen}'\n`);
+    chmodSync(hook, 0o755);
+    const { round } = roundOf(profileOf(codex.command), {
+      workspace: { kind: 'worktree', directory, environment: { PUNI_PUSH: 'allowed' } },
+      ambient: {
+        PATH: process.env['PATH'] ?? '',
+        HOME: process.env['HOME'] ?? '',
+        SECRET_LEAK: 'host-only',
+        GIT_DIR: join(directory, 'elsewhere'),
+      },
+    });
+
+    const outcome = await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({ kind: 'replied' });
+    expect(gitOut(directory, 'show', 'HEAD:tea.txt')).toBe('sencha');
+    expect(readFileSync(seen, 'utf8')).not.toContain('SECRET_LEAK');
+  });
+
   test("in a worktree whose hooks refuse puni's commit, fails naming why", async () => {
     const codex = fakeCodex();
     codex.say('{"tea":"Sencha"}');

@@ -95,19 +95,21 @@ const commitNote =
 
 /**
  * Commits every change a Codex round left in its worktree, as {@link committedByPuni} says, with
- * the run's hooks and the host's variables, so the repository's own hooks judge the commit as
- * they would the agent's; answers why it could not, or `undefined` when it did or had nothing to
+ * the run's hooks and the agent's own environment (see {@link agentEnvironment}) less its
+ * credential, so the repository's own hooks judge the commit as they would the agent's and see no
+ * other host variable; answers why it could not, or `undefined` when it did or had nothing to
  * commit. Codex cannot commit itself: its sandbox keeps the git directory a worktree's `.git` file
  * names read-only, however writable the worktree is.
  */
 function commitRound(round: AgentRound<CodexCliSpec>): string | undefined {
   const git = (args: readonly string[]) => {
     const run = Bun.spawnSync(['git', '-C', round.workspace.directory, ...args], {
-      env: {
-        ...round.ambient,
-        ...round.workspace.environment,
-        GIT_TERMINAL_PROMPT: '0',
-      },
+      env: agentEnvironment(
+        round.ambient,
+        agentVariables('codex', round.profile),
+        round.workspace.environment,
+        { GIT_TERMINAL_PROMPT: '0' },
+      ),
       stdout: 'pipe',
       stderr: 'pipe',
     });
