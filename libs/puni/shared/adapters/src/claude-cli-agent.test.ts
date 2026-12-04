@@ -285,6 +285,26 @@ describe('the Claude Code CLI agent', () => {
     expect(Date.now() - started).toBeLessThan(5000);
   }, 15_000);
 
+  test('names the account of its login by a hash of its address, never the address', async () => {
+    const claude = fakeClaude();
+    claude.authenticate('{"authMethod":"claude.ai","email":"Someone@Example.test"}');
+
+    const observed = await createClaudeCliAgent().observeLogin(profileOf(claude.command), {
+      PATH: process.env['PATH'] ?? '',
+    });
+
+    const hash = new Bun.CryptoHasher('sha256').update('someone@example.test').digest('hex');
+    expect(observed).toEqual({
+      kind: 'observed',
+      login: {
+        billing: 'subscription',
+        method: 'claude.ai',
+        account: `sha256:${hash.slice(0, 16)}`,
+      },
+    });
+    expect(JSON.stringify(observed)).not.toContain('xample');
+  });
+
   test('observes the login a round would bill without performing', async () => {
     const claude = fakeClaude();
     const agent = createClaudeCliAgent();

@@ -65,6 +65,13 @@ function billingOf(authMethod: unknown): ObservedLogin['billing'] | undefined {
   return undefined;
 }
 
+/** The account `email` names, as {@link ObservedLogin} keeps one, or none where it is no address. */
+function accountOf(email: unknown): Pick<ObservedLogin, 'account'> {
+  if (typeof email !== 'string' || email === '') return {};
+  const hash = new Bun.CryptoHasher('sha256').update(email.toLowerCase()).digest('hex');
+  return { account: `sha256:${hash.slice(0, 16)}` };
+}
+
 /** The impediment or failure a Claude Code error `text` is. */
 function erroredWith(text: string, profile: AgentProfile): RoundOutcome {
   if (/not logged in|please run \/login|invalid api key|oauth token has expired/iu.test(text)) {
@@ -267,7 +274,8 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
           },
         });
       }
-      return Promise.resolve({ kind: 'observed', login: { billing, method } });
+      const account = accountOf(isRecord(reading) ? reading['email'] : undefined);
+      return Promise.resolve({ kind: 'observed', login: { billing, method, ...account } });
     },
     async performRound(round, signal) {
       if (signal.aborted) return { kind: 'cancelled' };

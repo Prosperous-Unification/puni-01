@@ -104,11 +104,14 @@ export type Readable<Value> = { readonly value: Value } | { readonly problem: st
 
 /**
  * The login a round would run on, found without performing and without reading a secret: how it
- * bills, `unknown` taken as a subscription, and the agent's own name for its method.
+ * bills, `unknown` taken as a subscription, the agent's own name for its method, and the account
+ * where the agent names one: `sha256:` and the first 16 hex digits of the hash of an address,
+ * lower-cased, so two accounts can be told apart without the address being kept.
  */
 export interface ObservedLogin {
   readonly billing: 'subscription' | 'metered' | 'unknown';
   readonly method: string;
+  readonly account?: string | undefined;
 }
 
 /** What stops a round until someone outside the run acts, each naming what is wanting. */
