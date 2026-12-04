@@ -1,6 +1,7 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { formatPoints, type PointCriterion } from '@puni-monorepo/shared-points';
 import type { Env } from '@puni-monorepo/shared-service';
+import { stressTemplateId } from '@puni-monorepo/shared-records';
 import { type GraphWorkflow, puniChannels, runTask } from '@puni-monorepo/shared-workflow';
 import { type FindingsSdk, findingsOf } from './findings';
 import {
@@ -21,7 +22,6 @@ import {
 import { checkTask, fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
 
 /** The template that stress-tests a goal or a plan rather than reviewing code. */
-const stressTemplate = 'stress';
 
 /** How many discovery runs a stress test takes at most. */
 const stressRuns = 3;
@@ -68,7 +68,7 @@ function templateOf(inputs: Readonly<Record<string, string>>) {
 
 /** Whether a run stress-tests its subject rather than reviewing code. */
 const isStress = (inputs: Readonly<Record<string, string>>): boolean =>
-  templateOf(inputs).id === stressTemplate;
+  templateOf(inputs).id === stressTemplateId;
 
 /** Whether a run files its record: `save` is `on`, the default, or `off`. */
 const saves = (inputs: Readonly<Record<string, string>>): boolean => inputs['save'] !== 'off';

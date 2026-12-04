@@ -272,6 +272,13 @@ test('a supplied run cap or working tree setting must have its declared type', a
   );
 });
 
+test('a code review refuses the stress template, which judges a goal or a plan', async () => {
+  const { subject, instruction } = adHoc;
+  expect((await start({ subject, instruction, template: { id: 'stress' } })).stderr).toBe(
+    'error: template stress judges a goal or a plan, not code; run the review workflow with it\n',
+  );
+});
+
 let runs = 0;
 
 /** A run of `workflow`, with a run file and a journal of its own, whose record inputs are given, and a driver of its tickets. */

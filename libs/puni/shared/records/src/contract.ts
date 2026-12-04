@@ -270,6 +270,9 @@ export interface ReviewTemplate extends ReviewTemplateReference {
   readonly criteria: readonly ReviewCriterion[];
 }
 
+/** The id of the stress template, which judges a goal or a plan and never code. */
+export const stressTemplateId = 'stress';
+
 /** The criteria maps shipped by PUNI and those in a governed repository. */
 export interface ReviewTemplates {
   /** Lists available template versions, sorted by ID then numeric version. */

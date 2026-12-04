@@ -3,7 +3,12 @@ import { compareBytes, isRecord, parseJson, requireOnlyKeys } from '@puni-monore
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { planCriteria } from '@puni-monorepo/shared-points';
 import type { FileSystem } from '@puni-monorepo/shared-ports';
-import type { ReviewTemplate, ReviewTemplateReference, ReviewTemplates } from './contract';
+import {
+  type ReviewTemplate,
+  type ReviewTemplateReference,
+  type ReviewTemplates,
+  stressTemplateId,
+} from './contract';
 import { ReviewTemplateFailed } from './failures';
 import { parseReviewCriteria } from './review-record';
 
@@ -34,7 +39,7 @@ const codeQuality: ReviewTemplate = {
  * The criteria a stress test of a goal or a plan judges it by. It is not for code. A team replaces
  * it by filing `puni-assessments/stress/2.json`, whose criteria then win as the higher version.
  */
-const stress: ReviewTemplate = { id: 'stress', version: '1', criteria: planCriteria };
+const stress: ReviewTemplate = { id: stressTemplateId, version: '1', criteria: planCriteria };
 
 /** The templates PUNI ships, which a team's files may not repeat. */
 const bundled: readonly ReviewTemplate[] = [codeQuality, stress];
