@@ -25,6 +25,7 @@ const container = DiBag.createBuilder()
     programSource: () => ({ version: 'test', agents: '', owner: 'test' }),
     projectSources: () => [],
     sourceReaders: () => [],
+    workflowDeclarations: () => ({ read: () => undefined }),
   })
   .withServices(testEnvServices)
   .buildContainer();
