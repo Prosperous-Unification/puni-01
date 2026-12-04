@@ -16,7 +16,10 @@ import {
   roundPrompt,
   sessionNamed,
   shellProblem,
+  stopGroup,
+  stopOnAbort,
 } from './agent-processes.repository';
+import { runAwaited } from './bun-process-runner.repository';
 
 /** A profile's agent on the Claude Code CLI: `command`, `claude` on the `PATH` unless named. */
 export interface ClaudeCliSpec extends AgentSpec {
@@ -56,11 +59,21 @@ function credentialEnvironment(
   return added;
 }
 
+/** How long `claude auth status` may take before it is killed. */
+const statusTimeoutMs = 30_000;
+
 /** How Claude Code bills `authMethod`, as `claude auth status --json` names it. */
 function billingOf(authMethod: unknown): ObservedLogin['billing'] | undefined {
   if (authMethod === 'claude.ai' || authMethod === 'oauth_token') return 'subscription';
   if (authMethod === 'api_key' || authMethod === 'third_party') return 'metered';
   return undefined;
+}
+
+/** The account `email` names, as {@link ObservedLogin} keeps one, or none where it is no address. */
+function accountOf(email: unknown): Pick<ObservedLogin, 'account'> {
+  if (typeof email !== 'string' || email === '') return {};
+  const hash = new Bun.CryptoHasher('sha256').update(email.toLowerCase()).digest('hex');
+  return { account: `sha256:${hash.slice(0, 16)}` };
 }
 
 /** The impediment or failure a Claude Code error `text` is. */
@@ -123,15 +136,19 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         stdin: new Blob([prompt]),
         stdout: 'pipe',
         stderr: 'pipe',
+        detached: true,
       });
     } catch {
       return 'missing';
     }
-    await round.rememberProcess(child.pid);
-    const stop = () => {
-      child.kill('SIGTERM');
-    };
-    signal.addEventListener('abort', stop);
+    const unwatch = stopOnAbort(child, signal);
+    try {
+      await round.rememberProcess(child.pid);
+    } catch (cause) {
+      unwatch();
+      await stopGroup(child.pid, child.exited);
+      throw cause;
+    }
     let ending: Readonly<Record<string, unknown>> | undefined;
     let buffered = '';
     const decoder = new TextDecoder();
@@ -166,7 +183,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
     }
     take(buffered);
     const code = await child.exited;
-    signal.removeEventListener('abort', stop);
+    unwatch();
     const stderr = await new Response(child.stderr).text();
     return { ending, stderr, code };
   }
@@ -206,22 +223,22 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
       const problem = shellProblem(tools);
       return problem === undefined ? { value: tools } : { problem };
     },
-    observeLogin(profile, ambient) {
+    async observeLogin(profile, ambient) {
       const { credential } = profile;
       if (credential.source === 'secret') {
-        return Promise.resolve({
+        return {
           kind: 'observed',
           login: {
             billing: credential.use === 'subscriptionToken' ? 'subscription' : 'metered',
             method: credential.use,
           },
-        });
+        };
       }
       if (credential.source === 'cloudIdentity') {
-        return Promise.resolve({
+        return {
           kind: 'observed',
           login: { billing: 'metered', method: credential.cloud },
-        });
+        };
       }
       const environment = agentEnvironment(
         ambient,
@@ -229,29 +246,23 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         {},
         credentialEnvironment(profile, undefined),
       );
-      let status;
-      try {
-        status = Bun.spawnSync([commandOf(profile), 'auth', 'status', '--json'], {
-          env: environment,
-          stdout: 'pipe',
-          stderr: 'pipe',
-        });
-      } catch {
-        return Promise.resolve({
-          kind: 'blocked',
-          by: { kind: 'agentCommand', command: commandOf(profile) },
-        });
+      const status = await runAwaited([commandOf(profile), 'auth', 'status', '--json'], {
+        env: environment,
+        timeoutMs: statusTimeoutMs,
+      });
+      if (status === 'unstarted') {
+        return { kind: 'blocked', by: { kind: 'agentCommand', command: commandOf(profile) } };
       }
       let reading: unknown;
       try {
-        reading = JSON.parse(status.stdout.toString());
+        reading = JSON.parse(status.stdout);
       } catch {
         reading = undefined;
       }
       const method = isRecord(reading) ? reading['authMethod'] : undefined;
       const billing = billingOf(method);
       if (billing === undefined || typeof method !== 'string') {
-        return Promise.resolve({
+        return {
           kind: 'blocked',
           by: {
             kind: 'login',
@@ -259,9 +270,10 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
             found: typeof method === 'string' ? method : undefined,
             how: 'sign in with claude /login on this host',
           },
-        });
+        };
       }
-      return Promise.resolve({ kind: 'observed', login: { billing, method } });
+      const account = accountOf(isRecord(reading) ? reading['email'] : undefined);
+      return { kind: 'observed', login: { billing, method, ...account } };
     },
     async performRound(round, signal) {
       if (signal.aborted) return { kind: 'cancelled' };

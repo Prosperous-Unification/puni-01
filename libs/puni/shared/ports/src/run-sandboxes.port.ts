@@ -56,9 +56,11 @@ export interface RunSandboxes {
   /** The tips of every remote of the repository at `directory`, read from the remotes. */
   remoteTips(directory: string): Promise<RemoteTips>;
   /**
-   * The refs that moved since `before` to a commit the `HEAD` of `directory` holds and no tip in
-   * `before` does: the pushes of its work, and not those of work made elsewhere, which worktrees of
-   * one repository share, nor a tag or branch someone else put on a commit that was already there.
+   * The refs that moved since `before` to a commit the `HEAD` of `directory` holds and no tip of
+   * that remote in `before` does: the pushes of its work, and not those of work made elsewhere,
+   * which worktrees of one repository share, nor a tag or branch someone else put on a commit that
+   * was already there. A remote `before` does not have was added since, or could not be read, so
+   * each of its refs that `HEAD` holds counts as pushed.
    */
   pushesSince(directory: string, before: RemoteTips): Promise<readonly PushedRef[]>;
   /**

@@ -126,10 +126,14 @@ export function logLine(
   };
 }
 
+/** How long a round waits for its adapter to stop once it is cancelled or out of time. */
+export const stopWaitMs = 10_000;
+
 /**
  * Performs one round through `adapter`, under the step's `signal` and the profile's own timeout,
  * told apart, with the profile's secret resolved for the round and released after, in the run's
- * workspace with its environment and what the profile permits pushing.
+ * workspace with its environment and what the profile permits pushing. An adapter still running
+ * `graceMs` after either stops it is left behind, and the round ends cancelled or timed out.
  */
 export async function runAdapter(
   context: RoundContext,
@@ -148,14 +152,28 @@ export async function runAdapter(
     | 'rememberSession'
     | 'rememberProcess'
   >,
+  graceMs: number = stopWaitMs,
 ): Promise<RoundOutcome> {
   let secret: { readonly value: string; release(): Promise<void> } | undefined;
   const timeout = new AbortController();
   const timer = setTimeout(() => {
     timeout.abort(new Error('the round ran out of time'));
   }, profile.limits.roundTimeoutMs);
+  const stopping = AbortSignal.any([signal, timeout.signal]);
+  let abandon: ReturnType<typeof setTimeout> | undefined;
+  const abandoned = new Promise<RoundOutcome>((resolve) => {
+    stopping.addEventListener(
+      'abort',
+      () => {
+        abandon = setTimeout(() => {
+          resolve({ kind: 'cancelled' });
+        }, graceMs);
+      },
+      { once: true },
+    );
+  });
   try {
-    const outcome = await adapter.performRound(
+    const performing = adapter.performRound(
       {
         ...round,
         profile,
@@ -182,8 +200,9 @@ export async function runAdapter(
         },
         ambient: context.ambient,
       },
-      AbortSignal.any([signal, timeout.signal]),
+      stopping,
     );
+    const outcome = await Promise.race([performing, abandoned]);
     if (outcome.kind === 'cancelled' && timeout.signal.aborted && !signal.aborted) {
       return { kind: 'timedOut', afterMs: profile.limits.roundTimeoutMs };
     }
@@ -195,6 +214,7 @@ export async function runAdapter(
     return { kind: 'failed', reason: describeCause(cause) };
   } finally {
     clearTimeout(timer);
+    clearTimeout(abandon);
     await secret?.release();
   }
 }
