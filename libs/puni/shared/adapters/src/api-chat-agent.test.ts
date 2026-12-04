@@ -135,6 +135,15 @@ function roundOf(
 const go = new AbortController().signal;
 
 describe('the API chat-model agents', () => {
+  test('its receipt names the model the provider says answered', async () => {
+    const answered = { ...completion({ tea: 'sencha' }), model: 'gpt-test-2099-01-01' };
+    const agent = createApiChatAgent('openai', { fetch: fakeFetch(200, answered).fetcher });
+
+    const outcome = await agent.performRound(roundOf(profileOf('openai')).round, go);
+
+    expect(outcome).toMatchObject({ receipt: { model: 'gpt-test-2099-01-01' } });
+  });
+
   test('OpenAI holds the reply to a strict schema, strips its nulls, and reports usage', async () => {
     const transport = fakeFetch(200, completion({ tea: 'sencha', note: null }));
     const agent = createApiChatAgent('openai', { fetch: transport.fetcher });
@@ -252,7 +261,7 @@ describe('the API chat-model agents', () => {
       kind: 'replied',
       reply: { tea: 'darjeeling' },
       receipt: {
-        model: 'gpt-test',
+        model: 'claude-test',
         login: { billing: 'metered', method: 'apiKey' },
         usage: { inputTokens: 20, outputTokens: 9 },
       },

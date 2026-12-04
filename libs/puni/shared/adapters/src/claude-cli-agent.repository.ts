@@ -76,6 +76,20 @@ function accountOf(email: unknown): Pick<ObservedLogin, 'account'> {
   return { account: `sha256:${hash.slice(0, 16)}` };
 }
 
+/**
+ * The model Claude Code says answered, by the `modelUsage` of its final message: the one that wrote
+ * the most output tokens, its full id. `undefined` where it names none.
+ */
+function answeringModel(ending: Readonly<Record<string, unknown>>): string | undefined {
+  const used = ending['modelUsage'];
+  if (!isRecord(used)) return undefined;
+  const written = (model: string): number => {
+    const usage = used[model];
+    return isRecord(usage) && typeof usage['outputTokens'] === 'number' ? usage['outputTokens'] : 0;
+  };
+  return Object.keys(used).toSorted((left, right) => written(right) - written(left))[0];
+}
+
 /** The impediment or failure a Claude Code error `text` is. */
 function erroredWith(text: string, profile: AgentProfile): RoundOutcome {
   if (/not logged in|please run \/login|invalid api key|oauth token has expired/iu.test(text)) {
@@ -360,7 +374,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
       if (ending['is_error'] === true) return erroredWith(text, profile);
       const usage = isRecord(ending['usage']) ? ending['usage'] : {};
       const receipt = {
-        model: profile.model.model,
+        model: answeringModel(ending) ?? profile.model.model,
         login: { billing: 'unknown', method: 'claude' } satisfies ObservedLogin,
         usage: {
           ...(typeof usage['input_tokens'] === 'number'
