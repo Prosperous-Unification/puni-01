@@ -1,14 +1,20 @@
-import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { readTestReport } from './git-leaf-builds.repository';
 
-const scratchDirectories = removeScratchDirectoriesAfterEach();
+const directories: string[] = [];
+
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
 
 /** How Bun's run of the test `title` in `file`, written as `text`, ended, by its JUnit report. */
 function runBun(files: Readonly<Record<string, string>>, file: string, title: string) {
-  const directory = scratchDirectories.createDirectory('puni-test-report-');
+  const directory = mkdtempSync(join(tmpdir(), 'puni-test-report-'));
+  directories.push(directory);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
   const report = join(directory, 'report.xml');
   const run = Bun.spawnSync(

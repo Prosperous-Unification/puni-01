@@ -114,9 +114,7 @@
     },
     "goal": "Tea.",
     "scope": {
-      "includes": [
-        "Tea."
-      ],
+      "includes": ["Tea."],
       "leavesOut": []
     },
     "design": {
@@ -125,18 +123,14 @@
         {
           "id": "R1",
           "text": "Hot.",
-          "scenarios": [
-            "Poured, it steams."
-          ]
+          "scenarios": ["Poured, it steams."]
         }
       ],
       "components": [
         {
           "id": "C1",
           "purpose": "Brews.",
-          "paths": [
-            "src/tea.ts"
-          ]
+          "paths": ["src/tea.ts"]
         }
       ],
       "interfaces": [],
@@ -165,9 +159,7 @@
         "name": "Brew",
         "type": null,
         "notes": "",
-        "evidence": [
-          "Tea."
-        ],
+        "evidence": ["Tea."],
         "delivery": "pr",
         "dependsOn": [],
         "priority": null,
@@ -194,18 +186,14 @@
             "confidence": 0.8
           }
         ],
-        "touches": [
-          "src/tea.ts"
-        ],
+        "touches": ["src/tea.ts"],
         "tests": [
           {
             "name": "tea.test.ts",
             "proves": "it is hot"
           }
         ],
-        "docs": [
-          "src/tea.ts#brew"
-        ]
+        "docs": ["src/tea.ts#brew"]
       }
     ],
     "dispositions": [],

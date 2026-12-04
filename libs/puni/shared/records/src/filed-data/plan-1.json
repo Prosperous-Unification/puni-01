@@ -100,9 +100,7 @@
         "id": "f-1",
         "kind": "decision",
         "title": "Undecided",
-        "criteria": [
-          "decided"
-        ],
+        "criteria": ["decided"],
         "evidence": [],
         "options": [
           {
@@ -128,18 +126,12 @@
           "option": "a",
           "effect": "change",
           "undo": true,
-          "removed": [
-            "Serve it cold."
-          ],
-          "replaces": [
-            "Do a."
-          ],
+          "removed": ["Serve it cold."],
+          "replaces": ["Do a."],
           "reason": "b",
           "by": "rule"
         },
-        "inDraft": [
-          "Do a."
-        ],
+        "inDraft": ["Do a."],
         "verification": {
           "holds": true,
           "evidence": "b",
@@ -192,9 +184,7 @@
             "id": "R1"
           }
         ],
-        "evidence": [
-          "a test"
-        ],
+        "evidence": ["a test"],
         "delivery": "pr",
         "estimates": [
           {
@@ -219,9 +209,7 @@
           "workItem": "020"
         },
         "outcome": "became",
-        "items": [
-          "010.1"
-        ],
+        "items": ["010.1"],
         "reason": "b"
       }
     ],
@@ -229,9 +217,7 @@
       {
         "question": "a",
         "decider": "owner",
-        "blocks": [
-          "010.1"
-        ]
+        "blocks": ["010.1"]
       }
     ]
   }

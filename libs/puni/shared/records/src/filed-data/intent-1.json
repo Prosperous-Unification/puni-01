@@ -128,9 +128,7 @@
         "statement": "It exists.",
         "priority": "must",
         "change": "add",
-        "affects": [
-          "README.md"
-        ],
+        "affects": ["README.md"],
         "scenarios": [
           {
             "given": "a",
@@ -192,9 +190,7 @@
           "id": "D1",
           "choice": "a",
           "because": "b",
-          "rejected": [
-            "c"
-          ],
+          "rejected": ["c"],
           "reversible": false,
           "traces": [
             {

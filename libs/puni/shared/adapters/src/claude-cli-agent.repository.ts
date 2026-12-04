@@ -20,7 +20,7 @@ import {
   stopOnAbort,
 } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
-import { accountOf } from './login-account';
+import { accountOf } from './login-account.repository';
 
 /** A profile's agent on the Claude Code CLI: `command`, `claude` on the `PATH` unless named. */
 export interface ClaudeCliSpec extends AgentSpec {

@@ -10,9 +10,7 @@
   "commit": "abc1234",
   "tree": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "settings": {
-    "anything": [
-      1
-    ]
+    "anything": [1]
   },
   "supersedes": [],
   "reconciles": [
@@ -41,9 +39,7 @@
     {
       "id": "Q1",
       "text": "Shall we?",
-      "facts": [
-        "F1"
-      ],
+      "facts": ["F1"],
       "assumes": [],
       "options": [
         {
@@ -101,9 +97,7 @@
       "id": "Q2",
       "text": "And this?",
       "facts": [],
-      "assumes": [
-        "Q1.a"
-      ],
+      "assumes": ["Q1.a"],
       "options": [],
       "version": 1,
       "status": "open",
@@ -164,9 +158,7 @@
   ],
   "reassessments": [
     {
-      "covers": [
-        "answer-1"
-      ],
+      "covers": ["answer-1"],
       "revisions": [
         {
           "question": "Q2",
@@ -241,9 +233,7 @@
           "text": "And this one?"
         }
       ],
-      "stamps": [
-        "S1"
-      ]
+      "stamps": ["S1"]
     }
   ],
   "stamps": [

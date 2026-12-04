@@ -19,7 +19,7 @@ import {
   stopOnAbort,
 } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
-import { accountOf } from './login-account';
+import { accountOf } from './login-account.repository';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 
 /** A profile's agent on the Codex CLI: `command`, `codex` on the `PATH` unless named. */

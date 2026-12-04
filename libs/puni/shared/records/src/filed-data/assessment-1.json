@@ -15,18 +15,10 @@
   "leaves": [
     {
       "number": "010",
-      "commits": [
-        "abcdef0"
-      ],
-      "tests": [
-        "libs/a/src/a.test.ts"
-      ],
-      "docs": [
-        "wiki/a.md"
-      ],
-      "scores": [
-        0.9
-      ],
+      "commits": ["abcdef0"],
+      "tests": ["libs/a/src/a.test.ts"],
+      "docs": ["wiki/a.md"],
+      "scores": [0.9],
       "points": [],
       "docsNone": []
     }
