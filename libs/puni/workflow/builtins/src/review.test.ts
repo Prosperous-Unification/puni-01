@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
 import { envKey } from '@puni-monorepo/shared-workflow';
 import { review, type ReviewSdk } from './review';
 
@@ -21,11 +22,14 @@ test('a code review checks its working tree before it settles the points it scor
       },
     },
   } as unknown as ReviewSdk;
-  const settle = review.build(puni).nodes['settle'];
+  /** The settle node as LangGraph holds it, which the workflow's own type does not show. */
+  const settle = review.build(puni).nodes['settle'] as unknown as {
+    readonly runnable: { invoke(state: unknown, config: object): Promise<unknown> };
+  };
   const state = { puniInputs: { journal: '/repo/review.json' }, points: [] };
 
-  const settled = settle?.runnable.invoke(state, { configurable: { [envKey]: env } });
+  const settled = settle.runnable.invoke(state, { configurable: { [envKey]: env } });
 
-  await expect(settled).rejects.toThrow('the working tree changed since the review started');
+  await rejects(settled, /the working tree changed since the review started/u);
   expect(checked).toEqual(['/repo/review.json']);
 });
