@@ -102,10 +102,12 @@ export interface RecordsCatalog {
   /**
    * Gives the record `change.record`, a path or name, the status `change.status`: moves it to that
    * status's directory, its name kept, and writes its status, the one before, when and by whom. Its
-   * body is kept. Nothing is committed.
+   * body is kept. Nothing is committed. The same move, asked again after it stopped with both
+   * copies left, only removes the old copy.
    *
-   * @throws RecordStatusRefused when it is no record, its kind has no such status, it holds none, has that one already, or a file
-   *   has its new path.
+   * @throws RecordStatusRefused when it is no record, its kind has no such status, it holds none, has that one already, it lies
+   *   in more than one place, a file has its new path, or another move made a copy meanwhile (its
+   *   own copy is then removed).
    */
   changeStatus(files: CheckoutFiles, change: RecordStatusChange): RecordStatusChanged;
 }

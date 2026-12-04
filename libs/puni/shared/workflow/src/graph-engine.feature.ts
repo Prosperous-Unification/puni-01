@@ -297,7 +297,13 @@ export function createGraphWorkflowEngine({
           const waiting = standing.tasks.flatMap((graphTask) =>
             graphTask.interrupts.flatMap((pause) =>
               isTicket(pause.value) && pause.value.task === task && pause.id !== undefined
-                ? [{ graphTask: graphTask.name, pauseId: pause.id }]
+                ? [
+                    {
+                      graphTask: graphTask.name,
+                      pauseId: pause.id,
+                      performer: pause.value.performer,
+                    },
+                  ]
                 : [],
             ),
           );
@@ -309,6 +315,10 @@ export function createGraphWorkflowEngine({
             return refuseWorkflow(
               `the reply is for a pause of the task ${task} that is no longer waiting; it is stale`,
             );
+          }
+          if (pending.performer === 'person' && env.actor.kind !== 'person') {
+            const { kind, id } = env.actor;
+            refuseWorkflow(`the task ${task} is a person's to answer, not the ${kind} ${id}'s`);
           }
           const open = attemptsAt(record.attempts, pending.graphTask).at(-1);
           if (attempt !== undefined && open !== undefined && attempt !== open.number) {

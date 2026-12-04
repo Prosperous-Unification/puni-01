@@ -258,7 +258,7 @@ export const build: GraphWorkflow<BuildSdk> = {
                 docsNone: leaf.docsNone,
               })),
             };
-            const problem = judgeBuildReport(document, report);
+            const problem = judgeBuildReport(document, path, report);
             if (problem !== undefined)
               throw new Error(`the build report is incomplete: ${problem}`);
             return { filed: await puni.build.complete(path, report, env) };

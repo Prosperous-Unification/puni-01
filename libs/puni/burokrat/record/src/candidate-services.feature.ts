@@ -5,6 +5,7 @@ import {
   RulesPinAhead,
 } from '@puni-monorepo/shared-checkout';
 import type { Finding } from '@puni-monorepo/shared-failures';
+import { judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
 import {
   authorOf,
   hasStatus,
@@ -83,13 +84,20 @@ function judgeRunId(run: string): void {
   }
 }
 
-/** The kind of record `request` files; a request that is not whole is refused. */
+/**
+ * The kind of record `request` files. A request that is not whole is refused, and so is a plan of
+ * form 2 that says it is accepted when what it holds does not accept it.
+ */
 function judgeRequest({ document, body, predecessors }: CandidateRequest): PlanningKind {
   const kind = kindOf(document);
   if (kind === undefined) return refuseCall(`${document.schema} is the data of no planning record`);
   const held = readRecordData(kind, renderBody(body, document), recordDataSchemas);
   if (held.kind === 'none') return refuseCall('the body hides the data block that follows it');
   if (held.kind === 'invalid') return refuseCall(`the ${kind} ${held.problems.join('; ')}`);
+  if (document.schema === 'puni.plan/2' && document.outcome === 'accepted') {
+    const problem = judgeForm2Acceptance(document);
+    if (problem !== undefined) refuseCall(`the plan is not accepted by what it holds: ${problem}`);
+  }
   judgeRunId(document.run.id);
   const { supersedes } = linksOf(document);
   if (supersedes !== undefined && sorted(supersedes) !== sorted(predecessors)) {
@@ -165,7 +173,7 @@ export function createCandidateServices({
       .list(files)
       .map((record) => ({ file: record, text: files.readText(record.path) }));
     const { superseded } = readSupersessions(
-      records.map((record) => ({ ...record.file, text: record.text, isListed: false })),
+      records.map(({ file, text }) => ({ path: file.name, text, isListed: false })),
     );
     return { records, superseded };
   };

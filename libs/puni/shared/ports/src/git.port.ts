@@ -167,7 +167,10 @@ export interface Git {
   listCommitPaths(root: string, fullHash: string): GitCommitPaths;
   /** Adds a worktree at `path`, checking out a new `branch` that starts at the commit `from`. */
   addWorktree(root: string, path: string, branch: string, from: string): GitChange;
-  /** Adds a worktree at `path` with `HEAD` detached at `commit`. */
+  /**
+   * Adds a worktree at `path` with `HEAD` detached at `commit`, its files as committed whatever
+   * `core.autocrlf` this host sets.
+   */
   addDetachedWorktree(root: string, path: string, commit: string): GitChange;
   /**
    * Removes the worktree at `path`; refused for a worktree with changes unless `force`, which

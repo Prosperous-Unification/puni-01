@@ -24,14 +24,64 @@ export const unpointed = {
   GIT_WORK_TREE: undefined,
 };
 
-/** Starts git with `args` in `root`, its repository found from there alone, with `env` added. */
+/**
+ * What every run of git puni starts has: no {@link unpointed} variable, the C locale, so git's
+ * words are the ones puni reads, no optional lock, so a read never takes the index's lock from
+ * another git, and no prompt.
+ */
+export const gitDefaults = {
+  ...unpointed,
+  LC_ALL: 'C',
+  GIT_OPTIONAL_LOCKS: '0',
+  GIT_TERMINAL_PROMPT: '0',
+};
+
+/** Starts git with `args` in `root`, as {@link gitDefaults} says, with `env` added. */
 export function startGit(
   processRunner: ProcessRunner,
   root: string,
   args: readonly string[],
   env: Readonly<Record<string, string>> = {},
 ): ProcessOutcome {
-  return processRunner.run(['git', ...args], { cwd: root, env: { ...unpointed, ...env } });
+  return processRunner.run(['git', ...args], { cwd: root, env: { ...gitDefaults, ...env } });
+}
+
+/** How long one run of git may take, in milliseconds, before it is killed: ten minutes. */
+export const gitTimeLimit = 600_000;
+
+/** What a run of {@link runGit} answered: its exit code and its output, trimmed. */
+export interface GitAnswer {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/**
+ * Runs git with `args` in `directory`, as {@link gitDefaults} says, with `env` added. A run that
+ * outlasts `timeLimit` milliseconds is killed, and answers exit code 124 with a reason naming it.
+ */
+export function runGit(
+  directory: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string>> = {},
+  timeLimit: number = gitTimeLimit,
+): GitAnswer {
+  const run = Bun.spawnSync(['git', '-C', directory, ...args], {
+    env: { ...process.env, ...gitDefaults, ...env },
+    stdout: 'pipe',
+    stderr: 'pipe',
+    timeout: timeLimit,
+    killSignal: 'SIGKILL',
+  });
+  if (run.exitedDueToTimeout === true) {
+    const seconds = String(timeLimit / 1000);
+    return { code: 124, stdout: '', stderr: `git ${args.join(' ')} was killed after ${seconds} s` };
+  }
+  return {
+    code: run.exitCode,
+    stdout: run.stdout.toString().trim(),
+    stderr: run.stderr.toString().trim(),
+  };
 }
 
 /** `text` without the users and passwords of its URLs, which git and hooks may print. */

@@ -174,7 +174,11 @@ export function createGitPublishing({
     addDetachedWorktree(root, path, commit) {
       const at = resolve(root, commit);
       if ('failure' in at) return at;
-      const added = run(root, ['worktree', 'add', '-q', '--detach', '--', path, at.stdout]);
+      // This host's own line-ending setting is not the repository's: files are written as committed.
+      const added = run(root, [
+        ...['-c', 'core.autocrlf=false', 'worktree', 'add', '-q', '--detach'],
+        ...['--', path, at.stdout],
+      ]);
       return 'failure' in added ? added : { changed: true };
     },
     readCommittedText(root, commit, path) {

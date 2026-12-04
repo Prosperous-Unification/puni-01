@@ -10,19 +10,28 @@ import {
 
 /**
  * How one attempt at a leaf ended: what it delivered, such as a merge; why it failed, so a fresh
- * agent tries again; why it waits for the owner, tried no more; or the pull request left `pending`
- * for the owner to merge, which is looked for again on the next run.
+ * agent tries again; why it waits for the owner, tried no more, with the paths that stops for
+ * every other leaf, as a decision against the design does; or the pull request left `pending` for
+ * the owner to merge, which is looked for again on the next run.
  */
 export type LeafOutcome =
   | { readonly delivered: string }
   | { readonly failed: string }
-  | { readonly owner: string }
+  | { readonly owner: string; readonly stops?: readonly string[] }
   | { readonly pending: string };
 
-/** What the journal keeps of one leaf: started, failed, done with its delivery, or pending on its pull request. */
+/**
+ * What the journal keeps of one leaf: started, failed (with the paths its outcome stops, when it
+ * stops any), done with its delivery, or pending on its pull request.
+ */
 export type LeafEntry =
   | { readonly state: 'started'; readonly failures: number }
-  | { readonly state: 'failed'; readonly failures: number; readonly reason: string }
+  | {
+      readonly state: 'failed';
+      readonly failures: number;
+      readonly reason: string;
+      readonly stops?: readonly string[];
+    }
   | { readonly state: 'done'; readonly failures: number; readonly delivery: string }
   | { readonly state: 'pending'; readonly failures: number; readonly delivery: string };
 
@@ -63,9 +72,9 @@ type Settled =
  * started, as before a crash, or left pending for the owner, is looked for first: a delivery found is recorded and not done
  * again; an operation with none blocks, since it may have ended; any other leaf starts again. A
  * failed leaf is tried again while others go on, and one whose outcome is the owner's is not tried
- * again. A crash of `start` stops the run: nothing more starts, the leaves still running are
- * awaited and their outcomes kept, so none is started twice when the build resumes, and then the
- * crash is thrown.
+ * again. A crash of `start`, or a journal write that fails, stops the run: nothing more starts,
+ * the leaves still running are awaited and their outcomes kept as far as the journal takes them, so
+ * none is started twice when the build resumes, and then the first such error is thrown.
  */
 export async function runLeaves(
   plan: ScheduledPlan,
@@ -89,8 +98,18 @@ export async function runLeaves(
   const pendingOf = () =>
     [...entries].flatMap(([number, entry]) => (entry.state === 'pending' ? [number] : []));
   const running = new Map<string, Promise<Settled>>();
-  /** The first crash of a start: nothing more starts, and it is thrown once the rest settle. */
+  /** The first crash of a start or a journal write: nothing more starts, and it is thrown once the rest settle. */
   let crash: { readonly cause: unknown } | undefined;
+  /** Records `entry`, answering whether it was; a failed write is kept as the run's crash. */
+  const kept = async (number: string, entry: LeafEntry): Promise<boolean> => {
+    try {
+      await record(number, entry);
+      return true;
+    } catch (cause) {
+      crash ??= { cause };
+      return false;
+    }
+  };
   const failuresOf = (number: string) => entries.get(number)?.failures ?? 0;
   for (;;) {
     const done = [...entries].flatMap(([number, { state }]) => (state === 'done' ? [number] : []));
@@ -105,7 +124,7 @@ export async function runLeaves(
     for (const number of crash === undefined ? schedule.start : []) {
       const leaf = leaves.get(number);
       if (leaf === undefined) continue;
-      await record(number, { state: 'started', failures: failuresOf(number) });
+      if (!(await kept(number, { state: 'started', failures: failuresOf(number) }))) break;
       const attempt = start(leaf, failuresOf(number) + 1).then(
         (outcome) => ({ number, outcome }),
         (crash: unknown) => ({ number, crash }),
@@ -134,12 +153,17 @@ export async function runLeaves(
       continue;
     }
     const { number, outcome } = settled;
-    await record(
+    await kept(
       number,
       'delivered' in outcome
         ? { state: 'done', failures: failuresOf(number), delivery: outcome.delivered }
         : 'owner' in outcome
-          ? { state: 'failed', failures: triesPerLeaf, reason: outcome.owner }
+          ? {
+              state: 'failed',
+              failures: triesPerLeaf,
+              reason: outcome.owner,
+              ...(outcome.stops === undefined ? {} : { stops: outcome.stops }),
+            }
           : 'pending' in outcome
             ? { state: 'pending', failures: failuresOf(number), delivery: outcome.pending }
             : { state: 'failed', failures: failuresOf(number) + 1, reason: outcome.failed },

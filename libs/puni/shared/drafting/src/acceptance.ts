@@ -14,8 +14,8 @@ interface KeptAcceptance {
 
 /**
  * Why the acceptance a document keeps is not one of what it holds, whose digest is `digest`; nothing
- * when it is. An owner's names that digest and repeats the last review, which accepts it, and whose
- * reply the last stamp says was handed out and made by them. A waiver names the settings file
+ * when it is. An owner's is a person's, names that digest and repeats the last review, which accepts
+ * it, and whose reply the last stamp says was handed out and made by them. A waiver names the settings file
  * that the document keeps its settings from, and that waives acceptance.
  */
 export function judgeAcceptance(
@@ -24,6 +24,9 @@ export function judgeAcceptance(
   digest: string,
 ): string | undefined {
   if (acceptance.kind === 'owner') {
+    if (acceptance.by.kind !== 'person') {
+      return `its owner is the ${acceptance.by.kind} ${acceptance.by.id}, not a person`;
+    }
     if (acceptance.digest !== digest) {
       return `its owner accepted ${acceptance.digest}, and it holds ${digest}`;
     }

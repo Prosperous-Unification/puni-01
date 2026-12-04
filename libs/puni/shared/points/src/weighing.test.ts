@@ -2,15 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ReplyOrigin } from '@puni-monorepo/shared-workflow';
 import type { Point } from './point';
 import { scorerProblem } from './scorer';
-import {
-  calibratePoints,
-  isBlockingPoint,
-  needsAnotherReview,
-  planConfidence,
-  rankFinished,
-  rankForOwner,
-  rankTasks,
-} from './weighing';
+import { calibratePoints, isBlockingPoint, planConfidence, rankForOwner } from './weighing';
 
 const point = (id: string, over: Partial<Point> = {}): Point => ({
   id,
@@ -49,6 +41,14 @@ describe('the confidence of a plan', () => {
   test('counts a point without a recommendation as 0, and is 1 without points', () => {
     expect(planConfidence([point('f-1', tied)])).toBe(0);
     expect(planConfidence([])).toBe(1);
+  });
+  test('leaves out a point that no longer applies: dismissed, or assuming an option not chosen', () => {
+    const live = point('f-1');
+    const dismissed = point('f-2', answered({ outcome: 'dismissed', option: undefined }));
+    const chosenB = point('f-3', answered({ option: 'b' }));
+    const assumesA = point('f-4', { assumes: [{ point: 'f-3', option: 'a' }] });
+    expect(planConfidence([live, dismissed])).toBeCloseTo(0.8);
+    expect(planConfidence([live, chosenB, assumesA])).toBeCloseTo(0.9);
   });
 });
 
@@ -132,18 +132,5 @@ describe('who scores', () => {
   test('cannot be told apart where a round was handed out', () => {
     expect(scorerProblem([{ kind: 'handedOut' }], by('one'))).toBeUndefined();
     expect(scorerProblem([by('one')], { kind: 'handedOut' })).toBeUndefined();
-  });
-});
-
-describe('tasks', () => {
-  const task = (id: string, chain: number, confidence: number) => ({ id, chain, confidence });
-  test('start with the longest chain, then the least confident', () => {
-    const tasks = [task('a', 1, 0.1), task('b', 3, 0.9), task('c', 3, 0.5)];
-    expect(rankTasks(tasks).map(({ id }) => id)).toEqual(['c', 'b', 'a']);
-  });
-  test('that are finished show the least confident first, and go to another review under 0.8', () => {
-    const tasks = [task('a', 1, 0.9), task('b', 1, 0.8), task('c', 1, 0.79)];
-    expect(rankFinished(tasks).map(({ id }) => id)).toEqual(['c', 'b', 'a']);
-    expect(tasks.filter(needsAnotherReview).map(({ id }) => id)).toEqual(['c']);
   });
 });

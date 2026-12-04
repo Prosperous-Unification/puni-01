@@ -376,7 +376,8 @@ export interface WorkflowStart extends StepOptions {
  * A reply to one handed-out task of a run. With `attempt`, a reply to any other attempt than the
  * one now open is refused as stale; with `pause`, the id its ticket gave, a reply to a pause that
  * is no longer waiting is refused as stale, so a reply sent twice is never taken for a later
- * hand-out of the task.
+ * hand-out of the task. A reply to a task a person performs is refused unless the actor who
+ * submits it is a person.
  */
 export interface WorkflowSubmission {
   readonly state: string;
