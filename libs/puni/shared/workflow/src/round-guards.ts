@@ -130,6 +130,23 @@ export function logLine(
 export const stopWaitMs = 10_000;
 
 /**
+ * The variables of `ambient` that `adapter` names for `profile` (see
+ * {@link AgentAdapter.ambientNames}), those set: all an adapter is given of the host's.
+ */
+export function ambientFor(
+  adapter: AgentAdapter,
+  profile: AgentProfile,
+  ambient: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  const named: Record<string, string> = {};
+  for (const name of adapter.ambientNames(profile)) {
+    const value = ambient[name];
+    if (value !== undefined) named[name] = value;
+  }
+  return named;
+}
+
+/**
  * Performs one round through `adapter`, under the step's `signal` and the profile's own timeout,
  * told apart, with the profile's secret resolved for the round and released after, in the run's
  * workspace with its environment and what the profile permits pushing. An adapter still running
@@ -198,7 +215,7 @@ export async function runAdapter(
         reportProgress: (progress) => {
           context.observe({ task: round.task, ...progress });
         },
-        ambient: context.ambient,
+        ambient: ambientFor(adapter, profile, context.ambient),
       },
       stopping,
     );

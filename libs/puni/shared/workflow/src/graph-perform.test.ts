@@ -76,6 +76,7 @@ function fakeAdapter(
         ? { value: { model: (value as { model: string }).model } }
         : { problem: 'names no model' },
     readPermissions: (tools) => ({ value: tools }),
+    ambientNames: () => [],
     observeLogin: () => Promise.resolve({ kind: 'observed', login }),
     async performRound(round, signal) {
       if (round.conversation.kind === 'opening') {
@@ -239,6 +240,36 @@ describe('a run that performs its agent tasks', () => {
     );
 
     expect(heard).toEqual([{ task: 'write', kind: 'text', text: 'brewing' }]);
+  });
+
+  test('an adapter is given only the host variables it names, at its login and its round', async () => {
+    const seen: Readonly<Record<string, string>>[] = [];
+    const fake = fakeAdapter((round) => {
+      seen.push(round.ambient);
+      return Promise.resolve(replied('green tea'));
+    });
+    const loaded = await fake.entry.load();
+    const naming: AgentAdapter = {
+      ...loaded,
+      ambientNames: () => ['FAKE_HOME', 'FAKE_UNSET'],
+      observeLogin: (profile, ambient) => {
+        seen.push(ambient);
+        return loaded.observeLogin(profile, ambient);
+      },
+    };
+    const { engine, env } = open(
+      { ...fake.entry, load: () => Promise.resolve(naming) },
+      { profiles },
+      { ambient: { FAKE_HOME: '/home/fake', OTHER_TOKEN: 'not for the agent' } },
+    );
+
+    await engine.start(
+      writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } })),
+      {},
+      { inputs: {}, env, state: 'run.sqlite', ...choose('writer') },
+    );
+
+    expect(seen).toEqual([{ FAKE_HOME: '/home/fake' }, { FAKE_HOME: '/home/fake' }]);
   });
 
   test('a refused reply is asked again in the same session with the reason and that reply', async () => {
@@ -844,6 +875,7 @@ describe('a run that performs its agent tasks', () => {
           readSpec: (value: unknown) => ({ value: value as { strategy: string; agent: string } }),
           readModel: () => ({ value: { model: 'm-1' } }),
           readPermissions: (tools) => ({ value: tools }),
+          ambientNames: () => [],
           observeLogin: () =>
             Promise.resolve({ kind: 'observed', login: { billing: 'metered', method: 'key' } }),
           async performRound(round, signal) {

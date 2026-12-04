@@ -34,7 +34,7 @@ import type {
   RunSandboxes,
   SandboxKind,
 } from './contract';
-import { breachOf, logLine, runAdapter, takeSlot, withLogin } from './round-guards';
+import { ambientFor, breachOf, logLine, runAdapter, takeSlot, withLogin } from './round-guards';
 
 /** The key of a step's {@link RoundContext} in LangGraph's `configurable`, set by the engine. */
 export const roundsKey = 'puni_rounds';
@@ -380,7 +380,10 @@ export async function performRound(
     return { outcome, conversation: conversation.id, tryNumber };
   };
 
-  const observed = await adapter.observeLogin(profile, context.ambient);
+  const observed = await adapter.observeLogin(
+    profile,
+    ambientFor(adapter, profile, context.ambient),
+  );
   if (observed.kind === 'observed') observedLogin = observed.login;
   if (observed.kind === 'blocked') return finish({ kind: 'blocked', by: observed.by });
   if (

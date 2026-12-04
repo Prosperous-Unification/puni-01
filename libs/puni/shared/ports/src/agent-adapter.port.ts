@@ -190,7 +190,7 @@ export interface AgentRound<Spec extends AgentSpec = AgentSpec> {
     readonly directory: string;
     readonly environment: Readonly<Record<string, string>>;
   };
-  /** The variables of the host's process, from which an adapter keeps what its agent needs. */
+  /** The variables of the host's process that {@link AgentAdapter.ambientNames} names, those set. */
   readonly ambient: Readonly<Record<string, string>>;
   /** The profile's secret credential, resolved for this round, or `undefined` for one it has none of. */
   credential(): Promise<string | undefined>;
@@ -243,6 +243,11 @@ export interface AgentAdapter<Spec extends AgentSpec = AgentSpec> {
   readSpec(value: unknown): Readable<Spec>;
   readModel(value: unknown): Readable<ModelChoice>;
   readPermissions(tools: ToolPermissions): Readable<ToolPermissions>;
+  /**
+   * The host variables this adapter reads for a round or a login of `profile`. The engine hands it
+   * those alone, so no other host variable, such as an unrelated credential, reaches it.
+   */
+  ambientNames(profile: AgentProfile<Spec>): readonly string[];
   observeLogin(
     profile: AgentProfile<Spec>,
     ambient: Readonly<Record<string, string>>,

@@ -18,6 +18,7 @@ import {
   shellProblem,
   stopGroup,
   stopOnAbort,
+  processAmbientNames,
 } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
 
@@ -219,6 +220,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         },
       };
     },
+    ambientNames: (profile) => processAmbientNames('claude', profile),
     readPermissions(tools) {
       const problem = shellProblem(tools);
       return problem === undefined ? { value: tools } : { problem };

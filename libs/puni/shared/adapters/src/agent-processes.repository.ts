@@ -141,6 +141,17 @@ export function agentVariables(
 }
 
 /**
+ * The host variables an agent run as a process reads on a round of `profile`: the {@link kept}
+ * ones, and {@link agentVariables}.
+ */
+export function processAmbientNames(
+  agent: string,
+  profile: Pick<AgentProfile, 'credential'>,
+): readonly string[] {
+  return [...kept, ...agentVariables(agent, profile)];
+}
+
+/**
  * The prompt of a round: the task with its input and reply schema; or, in a conversation the agent
  * already had, what follows its last turn. A conversation only now opening gets the whole task
  * whatever the round asks, with the reason its last reply was refused when it was.
