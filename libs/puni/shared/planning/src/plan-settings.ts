@@ -14,12 +14,16 @@ const schema = arktype({
   acceptance,
   /** The most days a leaf may be estimated at. */
   leaf: { '+': 'reject', maxDays: '0 < number <= 365' },
-  /** The stress test: whether and how long it runs, and the points library's settle settings. */
+  /**
+   * The stress test and the points library's settle settings. `enabled` (on when left out) and
+   * `runs` (at most {@link stressRunsByDefault} when left out) count only for plans of form 1; the
+   * `plan` workflow refuses them.
+   */
   stress: {
     '+': 'reject',
-    enabled: 'boolean',
+    'enabled?': 'boolean',
     /** The most discovery runs. */
-    runs: count,
+    'runs?': count,
     /** The most times the decided changes are made before the owner is asked. */
     rounds: count,
     resolve: "'mixed' | 'owner'",
@@ -34,6 +38,9 @@ const schema = arktype({
 /** What a plan can be told: who accepts it, how big a leaf may be and how it is stress-tested. */
 export type PlanSettings = typeof schema.infer;
 
+/** The most discovery runs of a stress test of a plan of form 1 whose settings name none. */
+export const stressRunsByDefault = 3;
+
 /** The settings of `plan`. */
 export const planSettings: SettingsDefinition<PlanSettings> = {
   workflow: 'plan',
@@ -41,10 +48,10 @@ export const planSettings: SettingsDefinition<PlanSettings> = {
   defaults: {
     acceptance: 'owner',
     leaf: { maxDays: 2 },
-    stress: { enabled: true, runs: 3, rounds: 2, ...defaultSettleSettings },
+    stress: { rounds: 2, ...defaultSettleSettings },
     publish: { retries: 5 },
   },
-  quick: { stress: { enabled: false } },
+  quick: { stress: { rounds: 1 } },
   judgeSettings: ({ stress }) =>
     judgeOrder(['stress.minImpact', stress.minImpact], ['stress.ownerAt', stress.ownerAt]),
 };

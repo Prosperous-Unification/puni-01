@@ -3,7 +3,7 @@ import {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
 } from '@puni-monorepo/shared-testing';
-import { type Answered, publishedOf, ticketOf } from './inspect.test-host';
+import { type Answered, planA, planB, publishedOf, ticketOf } from './inspect.test-host';
 import {
   applied,
   buildPlanTemplate,
@@ -261,5 +261,33 @@ describe('plan, resumed', () => {
     await host.submitAndDie('review', verdictOn(shown, 'accept'));
     const { path } = publishedOf(await host.next());
     expect(host.recorded(path)).toMatchObject({ outcome: 'accepted', size: 'risky' });
+  });
+});
+
+describe('plan, over what it replaces and how it is set', () => {
+  test('supersedes the current plans it names, and refuses a path that is none', async () => {
+    const { host, reach, go } = opened();
+    await reach(host.start({ ...goal, supersedes: `${planA},${planB}` }), 'explore');
+    await go('explore', { facts, points: [] }, 'draft');
+    const shown = await go('draft', { draft: smallDraft() }, 'review');
+    const { path } = publishedOf(await host.submit('review', verdictOn(shown, 'accept')));
+    expect(host.recorded(path)).toMatchObject({ replaces: [{ path: planA }, { path: planB }] });
+    expect(host.held(path)).toContain(`\nsupersedes: ${planA}, ${planB}\n`);
+    for (const old of [planA, planB]) {
+      expect(host.held(old)).toContain(`\nsuperseded-by: ${path}\n`);
+    }
+    const none = 'nav/plans/2031-04-01-none.md';
+    const refused = await opened().host.start({ ...goal, supersedes: none });
+    expect(JSON.stringify(refused)).toContain(`${none} is not a current plan`);
+  });
+
+  test('refuses the settings stress.enabled and stress.runs, which it does not use', async () => {
+    for (const [set, name] of [
+      ['{"stress":{"enabled":false}}', 'stress.enabled'],
+      ['{"stress":{"runs":1}}', 'stress.runs'],
+    ] as const) {
+      const refused = await opened().host.start({ ...goal, set });
+      expect(JSON.stringify(refused)).toContain(`the setting ${name} is not used by plan`);
+    }
   });
 });

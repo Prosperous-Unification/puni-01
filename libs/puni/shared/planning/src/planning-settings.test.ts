@@ -117,7 +117,7 @@ describe('precedence', () => {
     expect(resolve({ ...asked, set: '{"stop":{"gate":null}}' }).values.stop.gate).toBeNull();
   });
 
-  test('quick is short, asks its owner a few questions, stress-tests nothing and keeps acceptance', () => {
+  test('quick is short, asks its owner a few questions, makes changes once and keeps acceptance', () => {
     const settings = 'quick';
     const inspect = resolve({ definition: inspectSettings, settings });
     const intent = resolve({ definition: intentSettings, settings });
@@ -131,7 +131,7 @@ describe('precedence', () => {
     const { minRounds, maxRounds, interview, questions } = inspect.values;
     expect([minRounds, maxRounds, interview.mode]).toEqual([1, 1, 'top']);
     expect(interview.top).toBe(questions.max);
-    expect(plan.values.stress).toEqual({ ...planSettings.defaults.stress, enabled: false });
+    expect(plan.values.stress).toEqual({ ...planSettings.defaults.stress, rounds: 1 });
     expect(plan.digest).not.toBe(resolve({ definition: planSettings }).digest);
   });
 });

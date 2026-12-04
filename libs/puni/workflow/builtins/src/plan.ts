@@ -49,9 +49,11 @@ import {
   settled,
   type Shape,
   sizeNow,
+  replacedPlans,
   stamped,
   subjectOf,
   type Task,
+  unusedSettingProblem,
   type Update,
   valuesOf,
 } from './plan-run';
@@ -237,12 +239,17 @@ function contextTask(puni: PlanSdk) {
       });
       const read = readDraftedSettings(planSettings, output.settings);
       if ('problem' in read) throw new Error(`the settings of the run: ${read.problem}`);
+      const unused = unusedSettingProblem(read.settings.values);
+      if (unused !== undefined) throw new Error(unused);
       const leak = leakIn({ goal: puniInputs['goal'] }, hostRoots(output.repositories, env));
       if (leak !== undefined) throw new Error(`the goal cannot be kept: ${leak.problem}`);
       const found = puni.checkoutRegistry.locate(env.workspace.root);
       const { root } = puni.checkoutRegistry.resolve(found, 'system-state');
       const { criteria } = puni.reviewTemplates.load(root, stressTemplateId);
+      const supersedes = puniInputs['supersedes'] ?? '';
+      const replaces = await replacedPlans(puni, supersedes, output.repositories, runId, env);
       return {
+        replaces,
         repositories: output.repositories,
         commit: output.commit,
         settings: output.settings,
@@ -288,6 +295,10 @@ export const plan: GraphWorkflow<PlanSdk> = {
   revision,
   inputs: {
     goal: { description: 'What the plan is for, with the artifacts it names.' },
+    supersedes: {
+      description: 'The comma-separated paths of the current plans this one replaces.',
+      optional: true,
+    },
     size: {
       description:
         'small, normal or risky: the size the owner sets. Left out, puni proposes one. A plan puni finds risky stays risky.',
@@ -299,7 +310,8 @@ export const plan: GraphWorkflow<PlanSdk> = {
       optional: true,
     },
     set: {
-      description: 'A JSON object of settings merged on top, such as {"stress":{"rounds":1}}.',
+      description:
+        'A JSON object of settings merged on top, such as {"stress":{"rounds":1}}; stress.enabled and stress.runs are refused.',
       optional: true,
     },
   },

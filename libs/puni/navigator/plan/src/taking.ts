@@ -14,7 +14,11 @@ import {
   pointsOf,
   unsettled,
 } from '@puni-monorepo/shared-plan';
-import type { PlanSettings, ResolvedSettings } from '@puni-monorepo/shared-planning';
+import {
+  type PlanSettings,
+  type ResolvedSettings,
+  stressRunsByDefault,
+} from '@puni-monorepo/shared-planning';
 import {
   acceptProblem,
   afterDiscovery,
@@ -154,7 +158,7 @@ function changed<Code extends PlanProblem['code']>(
 
 /** To another run of discovery, to the scorer, or to the owner where nothing was found. */
 function onward(taking: Taking, drafted: Drafted): Plan {
-  const next = afterDiscovery(drafted, taking.settings.values.stress.runs);
+  const next = afterDiscovery(drafted, taking.settings.values.stress.runs ?? stressRunsByDefault);
   return next === 'none' ? toOwner(taking, drafted) : goTo(taking, next, drafted);
 }
 

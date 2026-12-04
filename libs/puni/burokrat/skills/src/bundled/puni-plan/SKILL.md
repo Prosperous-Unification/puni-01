@@ -11,7 +11,7 @@ To drive it, activate the installed `puni-workflow` skill.
 
 Start it with `goal`: what the plan is for, with the files and records it names. Add `size=small`,
 `size=normal` or `size=risky` only when the user sets one; puni proposes a size, and a plan it finds
-risky stays risky. `settings` names a committed settings file; `set` lays JSON over it.
+risky stays risky. `supersedes` lists the paths of the plans it replaces.
 
 The run explores the goal, asks the user, drafts the plan and checks it. The user alone answers
 these tickets:

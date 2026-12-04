@@ -17,11 +17,12 @@ import {
   maskPlanNumbers,
   type PlanForm2,
   type PlanForm2Draft,
+  type RecordRef,
   type StoredAcceptance,
   type StoredReview,
   withoutPlanNumbers,
 } from '@puni-monorepo/shared-records';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
 import {
   type GraphTask,
   puniChannels,
@@ -33,6 +34,8 @@ import {
 import {
   closingChannels,
   type ClosingSdk,
+  type FiledIn,
+  filedIn,
   kept,
   latest,
   type RunFiling,
@@ -57,12 +60,24 @@ export interface Problem {
 }
 
 /**
- * The part of the `puni.*` SDK `plan` calls, by the shape it relies on, and the review templates it
- * loads the stress template from. The app binds the workflow to the real SDK, so the compiler
+ * The part of the `puni.*` SDK `plan` calls, by the shape it relies on, among it the current plans
+ * it may supersede, and the review templates it loads the stress template from. The app binds the workflow to the real SDK, so the compiler
  * checks that SDK has this shape.
  */
 export interface PlanSdk {
-  readonly burokrat: ClosingSdk['burokrat'];
+  readonly burokrat: ClosingSdk['burokrat'] & {
+    readonly record: {
+      readonly current: (
+        call: ServiceCall<{
+          readonly repository: FiledIn;
+          readonly run: string;
+          readonly kind: 'plan';
+        }>,
+      ) => Promise<{
+        readonly output: readonly { readonly ref: RecordRef; readonly path: string }[];
+      }>;
+    };
+  };
   readonly navigator: {
     readonly planning: {
       readonly pin: {
@@ -126,6 +141,7 @@ export const PlanState = Annotation.Root({
   run: latest<{ readonly id: string; readonly startedAt: string }>(),
   settings: latest<ResolvedSettings<PlanSettings>>(),
   stressCriteria: latest<readonly PointCriterion[]>(),
+  replaces: latest<readonly RecordRef[]>(),
   facts: latest<readonly string[]>(),
   authors: appended<ReplyOrigin>(),
   asked: latest<number>(),
@@ -230,7 +246,7 @@ export function documentOf(
     schema: 'puni.plan/2',
     revision,
     run: { ...kept(state.run, 'run'), endedAt: at },
-    replaces: [],
+    replaces: state.replaces ?? [],
     reshaped: false,
     size: sizeNow(state),
     settings: kept(state.settings, 'settings'),
@@ -253,7 +269,7 @@ export function filingOf(state: Shape, document: PlanForm2, at: string): RunFili
     commit: kept(state.commit, 'commit').slice(0, 40),
     body: renderPlanForm2(document),
     document,
-    predecessors: [],
+    predecessors: state.replaces ?? [],
   };
 }
 
@@ -341,3 +357,40 @@ export const subjectOf = (state: Shape) => ({
   facts: state.facts ?? [],
   ...(state.proposal === undefined ? {} : { draft: state.proposal }),
 });
+
+/** Why `values` cannot be the settings of `plan`: it names a setting only a plan of form 1 uses. */
+export function unusedSettingProblem({ stress }: PlanSettings): string | undefined {
+  const named = (['enabled', 'runs'] as const).find((key) => stress[key] !== undefined);
+  return named === undefined
+    ? undefined
+    : `the setting stress.${named} is not used by plan; take it out of the settings`;
+}
+
+/**
+ * The current plans `given`, a comma-separated list of their paths, names, as the records remote of
+ * `repositories` holds them.
+ *
+ * @throws Error naming a path that is no current plan.
+ */
+export async function replacedPlans(
+  puni: PlanSdk,
+  given: string,
+  repositories: RunRepositories,
+  run: string,
+  env: Env,
+): Promise<readonly RecordRef[]> {
+  const paths = given
+    .split(',')
+    .map((path) => path.trim())
+    .filter((path) => path !== '');
+  if (paths.length === 0) return [];
+  const { output } = await puni.burokrat.record.current({
+    input: { repository: filedIn(repositories), run, kind: 'plan' },
+    env,
+  });
+  return paths.map((path) => {
+    const found = output.find((plan) => plan.path === path || plan.ref.path === path);
+    if (found === undefined) throw new Error(`${path} is not a current plan`);
+    return found.ref;
+  });
+}

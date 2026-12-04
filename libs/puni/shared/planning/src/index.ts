@@ -15,5 +15,5 @@ export {
 } from './inspect-settings';
 export { type IntentSettings, intentSettings } from './intent-settings';
 export { planningModule } from './module';
-export { type PlanSettings, planSettings } from './plan-settings';
+export { type PlanSettings, planSettings, stressRunsByDefault } from './plan-settings';
 export type { SettingsDefinition, SettingsOverlay, WithAcceptance } from './settings-definition';
