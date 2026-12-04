@@ -406,18 +406,21 @@ export interface WorkflowCatalog {
 
 /**
  * A run of a workflow on LangGraph as puni records it beside LangGraph's checkpoints, which hold
- * the run's state: its id, which is LangGraph's thread id; the workflow's name and the
- * WorkflowDescription digest the run is pinned to; the subject; when and by whom it started; the
- * inputs; the env it started in; every attempt at each task, by task id; the tasks paused at a
- * hand-out, whose attempts stay open; what it has posted to the WBS; and the profiles it performs
- * its agent tasks with, with every change of them, when it chose any. Version 3 is a record from
- * before profiles, read as one that chose none.
+ * the run's state: its id, which is LangGraph's thread id; the workflow's name, the
+ * WorkflowDescription digest it started with, and the run digest it is pinned to (`runDigestOf`:
+ * what the run depends on, without the workflow's wording); the subject; when and by whom it
+ * started; the inputs; the env it started in; every attempt at each task, by task id; the tasks
+ * paused at a hand-out, whose attempts stay open; what it has posted to the WBS; and the profiles
+ * it performs its agent tasks with, with every change of them, when it chose any. A record of
+ * version 3 or 4 has no run digest, so its run stays pinned to the whole description digest; a
+ * version 3 one is from before profiles, read as one that chose none.
  */
 export interface GraphRunRecord {
-  readonly version: 4;
+  readonly version: 5;
   readonly runId: string;
   readonly workflow: string;
   readonly definitionDigest: string;
+  readonly runDigest?: string | undefined;
   readonly subject?: RunSubject | undefined;
   readonly startedAt: string;
   readonly startedBy: Actor;

@@ -61,10 +61,15 @@ const verdictOf = (reply: unknown): ReplyVerdict<Update> => {
   return { kind: 'accepted', update: { verdict } };
 };
 
-/** init, then check and a person's review side by side, then report. */
-const shipping: GraphWorkflow<Sdk> = {
+/**
+ * init, then check and a person's review side by side, then report; `wording` changes the
+ * description, the review's step title and its instructions.
+ */
+const shippingWorded = (
+  wording = { description: '', title: 'QA', instructions: 'Review what init made.' },
+): GraphWorkflow<Sdk> => ({
   name: 'shipping',
-  description: 'Init, then check and review, then report.',
+  description: `Init, then check and review, then report.${wording.description}`,
   inputs: { name: { description: 'The name.' } },
   build: (sdk) =>
     new StateGraph(State)
@@ -84,8 +89,8 @@ const shipping: GraphWorkflow<Sdk> = {
       .addNode(
         ...agentTask<Shape, Update>('review', {
           performer: 'person',
-          step: { code: 'qa', title: 'QA' },
-          instructions: 'Review what init made.',
+          step: { code: 'qa', title: wording.title },
+          instructions: wording.instructions,
           input: (state) => ({ made: state.log }),
           reply: {
             schema: type({ verdict: 'string' }),
@@ -103,7 +108,8 @@ const shipping: GraphWorkflow<Sdk> = {
       .addEdge('init', 'check')
       .addEdge('init', 'review')
       .addEdge('report', END),
-};
+});
+const shipping = shippingWorded();
 
 function open() {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-engine-'));
@@ -424,17 +430,64 @@ describe('the LangGraph engine refuses', () => {
     });
   });
 
-  test('a run whose workflow changed since it started', async () => {
+  test('a run whose workflow changed what it runs since it started, but not its wording', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
+    const reworded = shippingWorded({
+      description: ' Reworded.',
+      title: 'Quality',
+      instructions: 'Review what init made, carefully.',
+    });
+    const rerouted: GraphWorkflow<Sdk> = {
+      ...shipping,
+      inputs: { ...shipping.inputs, more: { description: 'One more.' } },
+    };
 
+    expect(await engine.next(reworded, sdk, env, 'run.sqlite')).toMatchObject({
+      status: 'needs_agent',
+    });
+    expect((await engine.report(reworded, sdk, env, 'run.sqlite')).tasks).toHaveLength(4);
     await rejects(
-      engine.next({ ...shipping, description: 'Changed.' }, sdk, env, 'run.sqlite'),
+      engine.next(rerouted, sdk, env, 'run.sqlite'),
       refusal(/changed since the run kept in .* started/u),
     );
+    expect(
+      await engine.submit(reworded, sdk, env, {
+        state: 'run.sqlite',
+        task: 'review',
+        reply: { verdict: 'ok' },
+      }),
+    ).toMatchObject({ status: 'done' });
   });
 
-  test('a paused run whose subgraph, pin, hint or revision changed since it started', async () => {
+  test('a run kept by a version 4 record, whose wording changed since it started', async () => {
+    const { engine, env, sdk } = open();
+    await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
+    const store = await hostRunStores().open({
+      kind: 'sqlite',
+      path: join(env.workspace.root, 'run.sqlite'),
+    });
+    const [runId = ''] = await store.records.list();
+    const kept = await store.records.read(runId);
+    const older = Object.fromEntries(
+      Object.entries(kept?.record as Record<string, unknown>).filter(
+        ([key]) => key !== 'runDigest',
+      ),
+    );
+    await store.records.replace(runId, { ...older, version: 4 }, kept?.revision ?? 0);
+    await store.close();
+    const reworded = shippingWorded({ description: ' Reworded.', title: 'QA', instructions: '' });
+
+    await rejects(
+      engine.next(reworded, sdk, env, 'run.sqlite'),
+      refusal(/changed since the run kept in .* started/u),
+    );
+    expect(await engine.next(shipping, sdk, env, 'run.sqlite')).toMatchObject({
+      status: 'needs_agent',
+    });
+  });
+
+  test('a paused run whose subgraph schema, pin, hint or revision changed, but not one whose instructions did', async () => {
     const holding = (
       spec: {
         instructions?: string;
@@ -478,8 +531,10 @@ describe('the LangGraph engine refuses', () => {
     await engine.start(holding(), sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
     const submission = { state: 'run.sqlite', task: 'look', reply: 'tea' };
 
+    expect(
+      await engine.next(holding({ instructions: 'Look again.' }), sdk, env, 'run.sqlite'),
+    ).toMatchObject({ status: 'needs_agent' });
     for (const changed of [
-      holding({ instructions: 'Look again.' }),
       holding({ reply: 'number' }),
       holding({ pin: 'perform' }),
       holding({ profileHint: 'score' }),
@@ -532,8 +587,8 @@ describe('the LangGraph engine refuses', () => {
     });
     const again = refused.status === 'needs_agent' ? refused.tasks[0]?.pause : undefined;
 
-    expect(first).toEqual(expect.any(String));
-    expect(again).toEqual(expect.any(String));
+    expect(first).toEqual(expect.any(String) as string);
+    expect(again).toEqual(expect.any(String) as string);
     expect(again).not.toBe(first);
     await rejects(
       engine.submit(shipping, sdk, env, { ...reply, reply: { verdict: 'ok' } }),

@@ -10,6 +10,7 @@ import type {
   StepOptions,
   TaskReading,
   TaskStep,
+  WorkflowDescription,
 } from './contract';
 import { judgeInputs } from './definition';
 import {
@@ -17,6 +18,7 @@ import {
   describeGraphWorkflow,
   type GraphWorkflow,
 } from './graph-description';
+import { runDigestOf } from './run-digest';
 import { refuseWorkflow, WorkflowStateFailed } from './failures';
 import { judgeSubject } from './run-attempts';
 import { noProfiles, type ProfilesFile, readProfilesFile } from './agent-profiles';
@@ -41,7 +43,8 @@ function workspaceOf(env: Env): string {
  * saved writes on resume starts and never ends, and records nothing), and its end closes it as
  * `succeeded`, `continued` or `failed` by the reply its `agentTask` took, `failed` or `blocked` by
  * the error it threw, or leaves it open at a hand-out. LangGraph runs independent tasks of a step
- * together. A run is pinned to its workflow's description digest: any change refuses it.
+ * together. A run is pinned to its workflow's run digest: a change to what it runs refuses it,
+ * and a change to the workflow's wording does not.
  */
 export function createGraphWorkflowEngine({
   runStores,
@@ -95,13 +98,17 @@ export function createGraphWorkflowEngine({
     work: (lease: StepLease) => Promise<Value>,
   ): Promise<Value> => holdingLease({ records: store.records, clock, timers }, runId, work);
 
-  /** The record of run `runId` at its revision, refused when it is another workflow's or definition's. */
+  /**
+   * The record of run `runId` at its revision, refused when it is another workflow's, or when what
+   * the run depends on changed: its run digest, or, for a record from before run digests, the
+   * whole description digest.
+   */
   async function recordOf<Sdk>(
     store: RunStore,
     path: string,
     runId: string,
     workflow: GraphWorkflow<Sdk>,
-    digest: string,
+    description: WorkflowDescription,
   ) {
     const stored = await store.records.read(runId);
     if (stored === undefined)
@@ -112,7 +119,11 @@ export function createGraphWorkflowEngine({
         `the run kept in ${path} is a run of ${record.workflow}, not ${workflow.name}`,
       );
     }
-    if (record.definitionDigest !== digest) {
+    const changed =
+      record.runDigest === undefined
+        ? record.definitionDigest !== description.digest
+        : record.runDigest !== runDigestOf(description);
+    if (changed) {
       refuseWorkflow(
         `the workflow ${workflow.name} changed since the run kept in ${path} started; finish it with the earlier definition or start a new run`,
       );
@@ -217,11 +228,12 @@ export function createGraphWorkflowEngine({
         const startCommit = await runSandboxes.headOf(workspaceOf(env));
         const record: GraphRunRecord = choosing(
           {
-            version: 4,
+            version: 5,
             ...(sandbox === undefined ? {} : { sandboxKind: sandbox }),
             runId: crypto.randomUUID(),
             workflow: workflow.name,
             definitionDigest: description.digest,
+            runDigest: runDigestOf(description),
             ...(subject === undefined ? {} : { subject }),
             startedAt: now(),
             startedBy: env.actor,
@@ -248,7 +260,7 @@ export function createGraphWorkflowEngine({
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
         return leased(store, runId, async (lease) => {
-          const read = await recordOf(store, path, runId, workflow, description.digest);
+          const read = await recordOf(store, path, runId, workflow, description);
           const record = choosing(read.record, env, options);
           const graph = compiled(workflow, sdk, store);
           const standing = await graph.getState(configOf(runId, env));
@@ -264,7 +276,7 @@ export function createGraphWorkflowEngine({
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
         return leased(store, runId, async (lease) => {
-          const read = await recordOf(store, path, runId, workflow, description.digest);
+          const read = await recordOf(store, path, runId, workflow, description);
           const { revision } = read;
           const record = choosing(read.record, env, options);
           const graph = compiled(workflow, sdk, store);
@@ -320,7 +332,7 @@ export function createGraphWorkflowEngine({
       const { description } = describe(workflow, sdk);
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
-        const { record } = await recordOf(store, path, runId, workflow, description.digest);
+        const { record } = await recordOf(store, path, runId, workflow, description);
         const standing = await compiled(workflow, sdk, store).getState(configOf(runId, env));
         const readingOf = (task: string): TaskReading => {
           const last = attemptsAt(record.attempts, task).at(-1);
@@ -354,13 +366,7 @@ export function createGraphWorkflowEngine({
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
         return leased(store, runId, async ({ lost }) => {
-          const { record, revision } = await recordOf(
-            store,
-            path,
-            runId,
-            workflow,
-            description.digest,
-          );
+          const { record, revision } = await recordOf(store, path, runId, workflow, description);
           const finishedTasks = Object.keys(steps).filter(
             (task) => attemptsAt(record.attempts, task).at(-1)?.outcome === 'succeeded',
           );

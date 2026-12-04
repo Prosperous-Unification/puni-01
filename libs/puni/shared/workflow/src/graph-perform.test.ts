@@ -210,7 +210,7 @@ describe('a run that performs its agent tasks', () => {
       session: expect.stringMatching(/^s-/u) as string,
       outcome: { kind: 'replied', receipt: { login: { billing: 'subscription' } } },
     });
-    expect(record['version']).toBe(4);
+    expect(record['version']).toBe(5);
     expect(record['attempts']).toMatchObject({
       write: [
         { outcome: 'succeeded', round: { executionKey: rounds[0]?.executionKey, tryNumber: 1 } },
