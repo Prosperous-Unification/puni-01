@@ -6,6 +6,7 @@ import initRepo from './bundled/puni-init-repo/SKILL.md' with { type: 'text' };
 import inspect from './bundled/puni-inspect/SKILL.md' with { type: 'text' };
 import intent from './bundled/puni-intent/SKILL.md' with { type: 'text' };
 import plan from './bundled/puni-plan/SKILL.md' with { type: 'text' };
+import review from './bundled/puni-review/SKILL.md' with { type: 'text' };
 import workflow from './bundled/puni-workflow/SKILL.md' with { type: 'text' };
 import type { SkillFiles, SkillsInstallOutcome, SkillsInstallRequest } from './contract';
 
@@ -16,6 +17,7 @@ const bundledSkills = [
   { name: 'puni-inspect', text: inspect },
   { name: 'puni-intent', text: intent },
   { name: 'puni-plan', text: plan },
+  { name: 'puni-review', text: review },
   { name: 'puni-workflow', text: workflow },
 ] as const;
 

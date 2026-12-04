@@ -16,7 +16,7 @@ export interface ReviewCandidate {
   readonly improvement: string;
 }
 
-/** The inputs, runs and scored findings of one review. */
+/** The inputs, runs and scored findings of one review, each finding with its confidence when it has one. */
 export interface ReviewRecord {
   readonly subject: string;
   readonly instruction: string;
@@ -34,6 +34,8 @@ export interface ReviewRecord {
     readonly id: string;
     readonly impact: number;
     readonly rationale: string;
+    /** The chance, from 0 to 1, of the option the scorer recommends; absent where none leads, and in records filed before findings carried it. */
+    readonly confidence?: number;
   })[];
 }
 
@@ -67,6 +69,12 @@ function integer(
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
     ? value
     : refuse(field, `be an integer from ${String(min)} to ${String(max)}`);
+}
+
+function fraction(value: unknown, field: string): number {
+  return typeof value === 'number' && value >= 0 && value <= 1
+    ? value
+    : refuse(field, 'be a number from 0 to 1');
 }
 
 function string(value: unknown, field: string): string {
@@ -170,6 +178,9 @@ function readFinding(
     ...readCandidate(finding, field, criterionIds),
     impact: integer(finding['impact'], `${field}.impact`, 1, 10),
     rationale: string(finding['rationale'], `${field}.rationale`),
+    ...(finding['confidence'] === undefined
+      ? {}
+      : { confidence: fraction(finding['confidence'], `${field}.confidence`) }),
   };
 }
 

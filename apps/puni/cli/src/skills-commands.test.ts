@@ -35,6 +35,7 @@ test('installs the bundled skills for both project discovery directories', async
     'puni-inspect',
     'puni-intent',
     'puni-plan',
+    'puni-review',
     'puni-workflow',
   ]) {
     const portablePath = `.agents/skills/${skill}/SKILL.md`;

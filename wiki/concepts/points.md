@@ -35,6 +35,20 @@ Plans, questions and points are weighed by the same formulas, in
 [`weighing.ts`](../../libs/puni/shared/points/src/weighing.ts). Who may score what another wrote is
 [`scorerProblem`](../../libs/puni/shared/points/src/scorer.ts#scorerProblem).
 
+A point's confidence is the chance that its owner picks the option it recommends. Findings keep
+it: a finding in a review record has a `confidence`, and the stress test's report shows it next to
+the recommended option.
+
+## Review
+
+The [`review`](../../libs/puni/workflow/builtins/src/review.ts#review) workflow runs the steps
+once on a subject. It judges the subject by a template or by the criteria in a request file. It
+files a review record, or nothing with `save=off`. The template `stress` holds the criteria of a
+plan's stress test. It is for a goal or a plan, never code, and its run files a research record.
+A team replaces it with a version 2 of its own, which
+[`createReviewTemplates`](../../libs/puni/shared/records/src/review-templates.resource.ts#createReviewTemplates)
+then loads instead.
+
 ## A workflow of points
 
 1. Spread [`pointChannels`](../../libs/puni/workflow/builtins/src/point-tasks.ts#pointChannels) into the workflow's state.

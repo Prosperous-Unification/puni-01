@@ -1,8 +1,14 @@
 import { join } from 'node:path';
 import { compareBytes, isRecord, parseJson, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
+import { planCriteria } from '@puni-monorepo/shared-points';
 import type { FileSystem } from '@puni-monorepo/shared-ports';
-import type { ReviewTemplate, ReviewTemplateReference, ReviewTemplates } from './contract';
+import {
+  type ReviewTemplate,
+  type ReviewTemplateReference,
+  type ReviewTemplates,
+  stressTemplateId,
+} from './contract';
 import { ReviewTemplateFailed } from './failures';
 import { parseReviewCriteria } from './review-record';
 
@@ -10,7 +16,7 @@ const templateDirectory = 'puni-assessments';
 const localTemplateId = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const templateVersion = /^[1-9][0-9]*$/u;
 
-const bundled: ReviewTemplate = {
+const codeQuality: ReviewTemplate = {
   id: 'code-quality',
   version: '1',
   criteria: [
@@ -29,6 +35,18 @@ const bundled: ReviewTemplate = {
   ],
 };
 
+/**
+ * The criteria a stress test of a goal or a plan judges it by. It is not for code. A team replaces
+ * it by filing `puni-assessments/stress/2.json`, whose criteria then win as the higher version.
+ */
+const stress: ReviewTemplate = { id: stressTemplateId, version: '1', criteria: planCriteria };
+
+/** The templates PUNI ships, which a team's files may not repeat. */
+const bundled: readonly ReviewTemplate[] = [codeQuality, stress];
+
+const bundledAs = (id: string, version: string): ReviewTemplate | undefined =>
+  bundled.find((template) => template.id === id && template.version === version);
+
 function failTemplate(reason: string, cause?: unknown): never {
   throw new ReviewTemplateFailed({
     details: { reason },
@@ -40,7 +58,7 @@ function byVersion(left: ReviewTemplateReference, right: ReviewTemplateReference
   return left.version.length - right.version.length || compareBytes(left.version, right.version);
 }
 
-/** Reads maps in `puni-assessments/<id>/<version>.json` alongside the built-in map. */
+/** Reads maps in `puni-assessments/<id>/<version>.json` alongside the built-in maps. */
 export function createReviewTemplates({
   fileSystem,
 }: {
@@ -72,7 +90,7 @@ export function createReviewTemplates({
             `${templateDirectory}/${entry.name}/${file.name} must be a regular JSON file named by a positive integer version`,
           );
         }
-        if (entry.name === bundled.id && version === bundled.version) {
+        if (bundledAs(entry.name, version) !== undefined) {
           failTemplate(`template ${entry.name}@${version} is already bundled with PUNI`);
         }
         return [{ id: entry.name, version }];
@@ -81,8 +99,7 @@ export function createReviewTemplates({
   }
 
   function list(root: string): ReviewTemplateReference[] {
-    const { id, version } = bundled;
-    return [{ id, version }, ...local(root)].sort(
+    return [...bundled.map(({ id, version }) => ({ id, version })), ...local(root)].sort(
       (left, right) => compareBytes(left.id, right.id) || byVersion(left, right),
     );
   }
@@ -97,7 +114,8 @@ export function createReviewTemplates({
         failTemplate(
           `assessment template ${id}${version === undefined ? '' : `@${version}`} was not found`,
         );
-      if (reference.id === bundled.id && reference.version === bundled.version) return bundled;
+      const shipped = bundledAs(reference.id, reference.version);
+      if (shipped !== undefined) return shipped;
       const path = join(root, templateDirectory, reference.id, `${reference.version}.json`);
       const parsed = parseJson(readPath(path, () => fileSystem.readText(path)));
       if ('problem' in parsed) failTemplate(`${path} ${parsed.problem}`);

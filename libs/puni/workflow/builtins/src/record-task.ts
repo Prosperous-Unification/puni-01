@@ -1,7 +1,13 @@
 import { Annotation } from '@langchain/langgraph';
-import { CallRefused } from '@puni-monorepo/shared-service';
+import { CallRefused, type ServiceCall } from '@puni-monorepo/shared-service';
 import { type } from 'arktype';
-import { agentTask, type GraphTask, type PuniState } from '@puni-monorepo/shared-workflow';
+import {
+  agentTask,
+  blockTask,
+  type GraphTask,
+  type PuniState,
+  runTask,
+} from '@puni-monorepo/shared-workflow';
 
 /** The title, topics and summary a record is filed under. */
 export interface RecordValues {
@@ -69,5 +75,31 @@ export function recordTask<State extends RecordState>(): GraphTask<
         Promise.resolve({ kind: 'accepted', update: { recordValues } } as const),
     },
     then: 'file',
+  });
+}
+
+/** The part of the `puni.*` SDK {@link checkTask} calls. */
+export interface RecordsCheckSdk {
+  readonly burokrat: {
+    readonly check: (call: ServiceCall<{ readonly repo: 'system-records' }>) => Promise<{
+      readonly output: { readonly summary: string; readonly findings: readonly unknown[] };
+    }>;
+  };
+}
+
+/** The node `check`: the records repository is checked once a record is filed, and findings block the run until they are fixed. */
+export function checkTask<State extends PuniState>(
+  puni: RecordsCheckSdk,
+): GraphTask<State, { readonly checkSummary?: string }> {
+  return runTask<State, { readonly checkSummary?: string }>('check', {
+    run: async (_state, env) => {
+      const { output } = await puni.burokrat.check({ input: { repo: 'system-records' }, env });
+      if (output.findings.length > 0) {
+        blockTask(
+          `the records check found findings: ${output.summary}, ${String(output.findings.length)} findings`,
+        );
+      }
+      return { checkSummary: output.summary };
+    },
   });
 }

@@ -57,6 +57,10 @@ function renderBody(review: ReviewRecord): string {
             ...finding.evidence.map((value) => bullet('Evidence', value)),
             bullet('Improvement', finding.improvement),
             bullet('Impact', String(finding.impact)),
+            ...optionalBullet(
+              'Confidence',
+              finding.confidence === undefined ? undefined : String(finding.confidence),
+            ),
             bullet('Rationale', finding.rationale),
           ].join('\n'),
         )),
@@ -109,13 +113,21 @@ function readFinding(block: string) {
   if (!heading.startsWith('### '))
     throw new Error('each Findings entry must have a ### ID heading');
   const fields = readBlock(lines);
+  const id = heading.slice(4);
+  const title = fields.take('Title');
+  const criteria = fields.take('Criteria').split(', ');
+  const evidence = fields.repeated('Evidence');
+  const improvement = fields.take('Improvement');
+  const impact = Number(fields.take('Impact'));
+  const confidence = fields.optional('Confidence');
   const finding = {
-    id: heading.slice(4),
-    title: fields.take('Title'),
-    criteria: fields.take('Criteria').split(', '),
-    evidence: fields.repeated('Evidence'),
-    improvement: fields.take('Improvement'),
-    impact: Number(fields.take('Impact')),
+    id,
+    title,
+    criteria,
+    evidence,
+    improvement,
+    impact,
+    ...(confidence === undefined ? {} : { confidence: Number(confidence) }),
     rationale: fields.take('Rationale'),
   };
   fields.finish('the finding');

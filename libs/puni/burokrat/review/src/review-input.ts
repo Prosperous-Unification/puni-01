@@ -1,5 +1,9 @@
 import { isRecord, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
-import { parseReviewCriteria, type ReviewTemplates } from '@puni-monorepo/shared-records';
+import {
+  parseReviewCriteria,
+  type ReviewTemplates,
+  stressTemplateId,
+} from '@puni-monorepo/shared-records';
 import type { ReviewInput } from './contract';
 import { refuseReview } from './failures';
 
@@ -62,6 +66,10 @@ export function readReviewRequest(value: unknown, root: string, templates: Revie
     return { ...base, criteria: checkedCriteria(value['criteria']), workingTree };
   if (value['criteria'] !== undefined) refuseReview('choose exactly one of criteria and template');
   const { id, version } = templateReference(reference);
+  if (id === stressTemplateId)
+    refuseReview(
+      `template ${id} judges a goal or a plan, not code; run the review workflow with it`,
+    );
   const { criteria, ...template } = templates.load(root, id, version);
   return { ...base, criteria, template, workingTree };
 }
