@@ -29,9 +29,21 @@ export interface RepositoryDeclarations {
 }
 
 /**
+ * What a workflow module's text exports by default, read without running it: an object literal,
+ * given directly or through a `const` of the module, as plain data. A string, number or boolean
+ * literal is its value, an object literal is read the same way, a function or method is a
+ * function that throws when called, and any other value is left out. `undefined` when the text
+ * exports no object literal by default.
+ */
+export interface WorkflowDeclarations {
+  read(text: string): unknown;
+}
+
+/**
  * What the TypeScript module exports: the source readers of TypeScript and JavaScript, one per
- * way the compiler parses a file.
+ * way the compiler parses a file, and the reader of what a workflow module declares.
  */
 export interface TypescriptExports {
   readonly typescriptSourceReaders: readonly SourceReader[];
+  readonly workflowDeclarations: WorkflowDeclarations;
 }

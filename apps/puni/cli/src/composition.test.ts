@@ -59,6 +59,7 @@ const exportedKeys = [
   'typescriptSourceReaders',
   'wbsPlans',
   'workflowCatalog',
+  'workflowDeclarations',
   'workflowModules',
   'workflowRepositoryWorkflows',
   'workflowRunLocator',

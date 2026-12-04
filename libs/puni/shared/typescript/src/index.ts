@@ -1,2 +1,2 @@
-export type { TypescriptExports } from './contract';
+export type { TypescriptExports, WorkflowDeclarations } from './contract';
 export { typescriptModule } from './module';

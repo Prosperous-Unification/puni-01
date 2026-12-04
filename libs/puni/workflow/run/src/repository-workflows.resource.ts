@@ -15,15 +15,19 @@ const workflowsDirectory = 'puni-workflows';
 export interface RepositoryWorkflowFilesRequirements {
   readonly fileSystem: FileSystem;
   readonly workflowModules: WorkflowModules;
+  /** What a workflow module's text exports by default, read without running it. */
+  readonly workflowDeclarations: { read(text: string): unknown };
 }
 
 /**
  * The {@link RepositoryWorkflowFiles} on the host's file system: each heading read from its
- * module's source by `workflowModules`, and the module run only when its workflow is loaded.
+ * module's text by `workflowDeclarations`, and the module run by `workflowModules` only when its
+ * workflow is loaded.
  */
 export function createRepositoryWorkflowFiles({
   fileSystem,
   workflowModules,
+  workflowDeclarations,
 }: RepositoryWorkflowFilesRequirements): RepositoryWorkflowFiles {
   const refuse = (path: string, problem: string): never => {
     throw new WorkflowRefused({ details: { reason: `${workflowsDirectory}/${path} ${problem}` } });
@@ -38,7 +42,7 @@ export function createRepositoryWorkflowFiles({
         const path = join(directory, name);
         let declared: unknown;
         try {
-          declared = workflowModules.declared(path);
+          declared = workflowDeclarations.read(fileSystem.readText(path));
         } catch (cause) {
           return refuse(name, `cannot be read: ${describeCause(cause)}`);
         }

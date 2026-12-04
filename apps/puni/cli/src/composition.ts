@@ -303,8 +303,10 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
           ...container
             .resolve('workflowRepositoryWorkflows')
             .load(env)
-            .map(({ heading, load }) =>
-              catalogOnUse(heading, () => catalogGraphWorkflow(graphEngine, load(), puni)),
+            .map((declared) =>
+              catalogOnUse(declared.heading, () =>
+                catalogGraphWorkflow(graphEngine, declared.load(), puni),
+              ),
             ),
         ]),
     };

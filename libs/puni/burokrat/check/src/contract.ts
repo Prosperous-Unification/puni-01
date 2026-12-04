@@ -81,8 +81,8 @@ export interface CheckRequirements {
   readonly recordsCatalog: RecordsCatalog;
   readonly commandCatalog: CommandCatalog;
   readonly programSource: ProgramSource;
-  /** How the working tree's workflow modules are read, unrun, for the `workflows.valid` rule. */
-  readonly workflowModules: { declared(path: string): unknown };
+  /** How a workflow module's text is read, unrun, for the `workflows.valid` rule. */
+  readonly workflowDeclarations: { read(text: string): unknown };
 }
 
 /** The leaves of the check group, by command path. */
