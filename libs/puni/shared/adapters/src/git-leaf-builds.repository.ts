@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunSandbox, RunSandboxes } from '@puni-monorepo/shared-ports';
 import { agentEnvironment } from './agent-processes.repository';
+import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
 import { type GitAnswer, hideCredentials, runGitAwaited } from './bun-git-run.repository';
 
 /** The part of a plan's leaf the git side of a build reads. */
@@ -122,9 +123,6 @@ export const checksTimeLimit = 3_600_000;
 /** How often the forge is asked about a pull request's checks by default, in milliseconds. */
 export const checksPollMs = 30_000;
 
-/** How long a leaf's test or gate may run by default, in milliseconds: half an hour. */
-export const commandTimeLimit = 1_800_000;
-
 /** Runs git with `args` in `directory` by `runGitAwaited`, never asking for a password. */
 const git = (directory: string, args: readonly string[]): Promise<GitAnswer> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' });
@@ -136,52 +134,6 @@ async function gitText(directory: string, args: readonly string[]): Promise<stri
     throw new Error(`git ${args.join(' ')} failed in ${directory}: ${run.stderr}`);
   }
   return run.stdout;
-}
-
-/**
- * Runs `command` in `directory` without blocking, with `environment` alone, in a process group of
- * its own, which is killed when it outlasts `timeLimit` milliseconds; answers whether it exited 0,
- * and what it printed last.
- */
-export async function runCommand(
-  directory: string,
-  command: readonly string[],
-  environment: Readonly<Record<string, string>>,
-  timeLimit: number,
-): Promise<{ readonly passed: boolean; readonly output: string }> {
-  const child = Bun.spawn([...command], {
-    cwd: directory,
-    env: environment,
-    stdout: 'pipe',
-    stderr: 'pipe',
-    detached: true,
-  });
-  const ended = { late: false };
-  const timer = setTimeout(() => {
-    ended.late = true;
-    try {
-      process.kill(-child.pid, 'SIGKILL');
-    } catch {
-      // The group ended between the limit and the kill.
-    }
-  }, timeLimit);
-  try {
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    if (ended.late) {
-      return {
-        passed: false,
-        output: `${command.join(' ')} was killed after ${String(timeLimit / 1000)} s`,
-      };
-    }
-    const output = `${stdout}\n${stderr}`.trim().split('\n').slice(-3).join(' / ');
-    return { passed: code === 0, output };
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /** How one run of a named test ended: as `TestRun` of the plan library says. */
@@ -234,14 +186,6 @@ export function readTestReport(
     : { kind: 'broken', why: `no test failed, yet the run did: ${output}` };
 }
 
-/** This process's environment, without the variables it does not set. */
-export const ambientEnvironment = (): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(process.env).filter(
-      (entry): entry is [string, string] => entry[1] !== undefined,
-    ),
-  );
-
 /**
  * Every path `base..commit` adds, changes or removes in `directory`, as git names it, read from
  * NUL-separated output: both paths of a rename or copy.
@@ -293,22 +237,36 @@ async function docsNoneOf(directory: string, base: string, commit: string): Prom
 export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   const { root, remote, branch, runId, key, sandboxes } = options;
   const timeLimit = options.commandTimeLimit ?? commandTimeLimit;
-  const fetchBase = async (directory: string): Promise<string> => {
-    // No remote-tracking ref is updated: fetches at once in several worktrees would contend for it.
-    await gitText(directory, ['fetch', '--quiet', '--refmap=', remote, `refs/heads/${branch}`]);
-    return gitText(directory, ['rev-parse', 'FETCH_HEAD']);
+  /** The last step that fetches, or adds or removes a worktree, in the build's repository. */
+  let turn: Promise<unknown> = Promise.resolve();
+  /**
+   * Runs `step` once every earlier such step has ended. A fetch reads the HEAD of every worktree,
+   * and a worktree being added has not written a valid one yet, so the two must not overlap.
+   */
+  const inTurn = <Value>(step: () => Promise<Value>): Promise<Value> => {
+    const next = turn.then(step, step);
+    turn = next.catch(() => undefined);
+    return next;
   };
+  const fetchBase = (directory: string): Promise<string> =>
+    inTurn(async () => {
+      // No remote-tracking ref is updated: fetches at once in several worktrees would contend for it.
+      await gitText(directory, ['fetch', '--quiet', '--refmap=', remote, `refs/heads/${branch}`]);
+      return gitText(directory, ['rev-parse', 'FETCH_HEAD']);
+    });
   /** Runs `work` in a detached worktree at `commit`, removed after. */
   const inWorktree = async <Value>(
     commit: string,
     work: (directory: string) => Promise<Value>,
   ): Promise<Value> => {
     const directory = join(mkdtempSync(join(tmpdir(), 'puni-leaf-check-')), 'checkout');
-    await gitText(root, ['worktree', 'add', '--quiet', '--detach', directory, commit]);
+    await inTurn(() =>
+      gitText(root, ['worktree', 'add', '--quiet', '--detach', directory, commit]),
+    );
     try {
       return await work(directory);
     } finally {
-      await git(root, ['worktree', 'remove', '--force', directory]);
+      await inTurn(() => git(root, ['worktree', 'remove', '--force', directory]));
       rmSync(join(directory, '..'), { recursive: true, force: true });
     }
   };
@@ -319,7 +277,9 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   /** The worktree taken leaves are merged in, on a branch of the build's own; its hooks guard every test and gate. */
   let delivery: RunSandbox | undefined;
   const deliverySandbox = async (): Promise<RunSandbox> => {
-    delivery ??= await sandboxes.open({ runId: `${runId}-delivery`, root, kind: 'worktree' });
+    delivery ??= await inTurn(() =>
+      sandboxes.open({ runId: `${runId}-delivery`, root, kind: 'worktree' }),
+    );
     return delivery;
   };
   /** Runs a test or the gate in `directory`, as an agent would run it. */
@@ -342,12 +302,10 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
     attempt: number,
     attemptId: string,
   ): Promise<GitCandidate | Failure> => {
-    const sandbox: RunSandbox = await sandboxes.open({
-      runId: attemptId,
-      root,
-      kind: 'worktree',
-      startCommit: await fetchBase(root),
-    });
+    const startCommit = await fetchBase(root);
+    const sandbox: RunSandbox = await inTurn(() =>
+      sandboxes.open({ runId: attemptId, root, kind: 'worktree', startCommit }),
+    );
     const { directory, baseCommit: base } = sandbox;
     if (base === undefined) {
       throw new Error(
@@ -389,11 +347,11 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
      */
     async perform(leaf: GitLeaf, attempt: number): Promise<GitCandidate | Failure> {
       for (let earlier = 1; earlier < attempt; earlier += 1) {
-        await sandboxes.close({ runId: attemptRun(leaf, earlier), root });
+        await inTurn(() => sandboxes.close({ runId: attemptRun(leaf, earlier), root }));
       }
       const attemptId = attemptRun(leaf, attempt);
       const made = await performIn(leaf, attempt, attemptId);
-      if ('failed' in made) await sandboxes.close({ runId: attemptId, root });
+      if ('failed' in made) await inTurn(() => sandboxes.close({ runId: attemptId, root }));
       else madeIn.set(made.commit, attemptId);
       return made;
     },
@@ -535,7 +493,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
         const attemptId = madeIn.get(candidate.commit);
         if (attemptId !== undefined) {
           madeIn.delete(candidate.commit);
-          await sandboxes.close({ runId: attemptId, root });
+          await inTurn(() => sandboxes.close({ runId: attemptId, root }));
         }
       }
     },

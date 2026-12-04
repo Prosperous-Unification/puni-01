@@ -12,13 +12,8 @@ import { basename, dirname, join } from 'node:path';
 import { agentEnvironment, isRecord } from './agent-processes.repository';
 import { gitTimeLimit, runGitAwaited } from './bun-git-run.repository';
 import { runAwaited } from './bun-process-runner.repository';
-import {
-  ambientEnvironment,
-  commandTimeLimit,
-  type PullRequestChecks,
-  type PullRequestEnd,
-  runCommand,
-} from './git-leaf-builds.repository';
+import { type PullRequestChecks, type PullRequestEnd } from './git-leaf-builds.repository';
+import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
 
 /** What a build does on this host beside its leaves: git in its checkouts, its journal files, and commands in a worktree. */
 export interface BuildGit {
