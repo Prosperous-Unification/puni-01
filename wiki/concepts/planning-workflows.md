@@ -20,23 +20,23 @@ and tasks.
 
 [`plan`](../../libs/puni/workflow/builtins/src/plan.ts#plan) goes through these steps:
 
-| Step      | Who           | What                                                           |
-| --------- | ------------- | -------------------------------------------------------------- |
-| `explore` | agent         | facts, and [points](points.md) with options                    |
-| `score`   | another model | scores, then the rules settle what they may                    |
-| `ask`     | owner         | the owner's points, ranked, until confident or out of rounds   |
-| `draft`   | agent         | design and tasks; a new choice in them is a point              |
-| `design`  | owner         | a risky plan's design, before its tasks and on each change     |
-| `stress`  | fresh agent   | one review through the `stress` template                       |
-| `verify`  | another agent | each chosen change is seen in the draft, else made again       |
-| `review`  | owner         | accepts the digest of draft and points after the form-2 checks |
+| Step      | Who           | What                                                         |
+| --------- | ------------- | ------------------------------------------------------------ |
+| `explore` | agent         | facts, and [points](points.md) with options                  |
+| `score`   | another model | scores, then the rules settle what they may                  |
+| `ask`     | owner         | the owner's points, ranked, until confident or out of rounds |
+| `draft`   | agent         | design and tasks; a new choice in them is a point            |
+| `design`  | owner         | a risky plan's design, before its tasks and on each change   |
+| `stress`  | fresh agent   | one review through the `stress` template                     |
+| `verify`  | another agent | each chosen change is seen in the draft, else made again     |
+| `review`  | owner         | accepts the digest of draft, points, replaced plans and size |
 
 Then [`closing`](../../libs/puni/workflow/builtins/src/closing.ts#closing) files, checks and pushes the
 record. Notes in `review` send the draft back.
 
 [`sizes`](../../libs/puni/workflow/builtins/src/plan-size.ts#sizes) says what `small`, `normal` and
 `risky` change. Puni proposes the size again whenever the points change.
-[`riskOf`](../../libs/puni/workflow/builtins/src/plan-size.ts#riskOf) says which points make a plan
+[`riskOf`](../../libs/puni/shared/plan/src/plan-risk.ts#riskOf) says which points make a plan
 risky; neither the input `size` nor a waiver makes such a plan less.
 
 A paused run keeps the definition that started it: a changed one refuses to resume it, and says so.

@@ -1,4 +1,10 @@
-export { form2Digest, judgeForm2Acceptance, judgePlanAcceptance } from './acceptance';
+export { riskOf, riskyBelow, riskyFrom } from './plan-risk';
+export {
+  acceptedForm2Digest,
+  form2Digest,
+  judgeForm2Acceptance,
+  judgePlanAcceptance,
+} from './acceptance';
 export {
   type BuildLeafPorts,
   buildLeaves,

@@ -127,7 +127,7 @@ describe('a file at a commit', () => {
     },
   );
 
-  test('a symlink or a directory is a failure, not a text', () => {
+  test('a symlink or a directory is irregular, neither a text nor a failure', () => {
     const { work } = repositories();
     mkdirSync(join(work, 'dir'));
     writeFileSync(join(work, 'dir', 'f.txt'), 'f');
@@ -135,9 +135,7 @@ describe('a file at a commit', () => {
     const made = git.commitPaths(work, ['dir/f.txt', 'link'], 'more');
     ok('commit' in made, JSON.stringify(made));
     for (const path of ['dir', 'link']) {
-      expect(git.readCommittedText(work, made.commit, path)).toEqual({
-        failure: `${path} is not a regular file at ${made.commit}`,
-      });
+      expect(git.readCommittedText(work, made.commit, path)).toEqual({ irregular: true });
     }
   });
 });

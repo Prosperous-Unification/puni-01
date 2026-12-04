@@ -1,5 +1,5 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import type { Point, PointCriterion } from '@puni-monorepo/shared-points';
+import { type Point, type PointCriterion, rankPoints } from '@puni-monorepo/shared-points';
 import type { ServiceCall } from '@puni-monorepo/shared-service';
 import { type GraphWorkflow, puniChannels, runTask } from '@puni-monorepo/shared-workflow';
 import {
@@ -111,22 +111,20 @@ function improvementOf(point: Point): string {
   ].join(' ');
 }
 
-/** The scored `points` as a record's findings, by descending impact, each with its point's confidence. */
+/** The scored `points` as a record's findings, in the order `rankPoints` gives, each with its point's confidence. */
 export function findingsOf(points: readonly Point[]): readonly Finding[] {
-  return points
-    .map((point) => ({
-      id: point.id,
-      title: point.title,
-      criteria: point.criteria,
-      evidence: point.evidence,
-      improvement: improvementOf(point),
-      impact: point.impact ?? 0,
-      rationale: point.rationale ?? '',
-      ...(point.confidence === undefined
-        ? {}
-        : { confidence: Math.round(point.confidence * 100) / 100 }),
-    }))
-    .toSorted((left, right) => right.impact - left.impact);
+  return rankPoints(points).map((point) => ({
+    id: point.id,
+    title: point.title,
+    criteria: point.criteria,
+    evidence: point.evidence,
+    improvement: improvementOf(point),
+    impact: point.impact ?? 0,
+    rationale: point.rationale ?? '',
+    ...(point.confidence === undefined
+      ? {}
+      : { confidence: Math.round(point.confidence * 100) / 100 }),
+  }));
 }
 
 /**

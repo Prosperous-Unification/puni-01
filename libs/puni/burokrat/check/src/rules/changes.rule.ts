@@ -4,6 +4,11 @@ import type { Breach, Rule, RuleReading } from '../finding';
 /** The line of a commit message that says a change needs no documentation, and why. */
 const exemption = /^Docs: none - \S.*$/mu;
 
+/** Whether the file at `path` is TypeScript, the only language the rule judges. */
+function isTypeScript(path: string): boolean {
+  return /\.[cm]?tsx?$/u.test(path);
+}
+
 /** Whether the file at `path` is one only tests read. */
 function isTestFile(path: string): boolean {
   return /\.(?:test|test-host|check)\.[cm]?[jt]sx?$/u.test(path);
@@ -45,30 +50,94 @@ function offers(
   return sources.readerOf(path, registry.rules)?.read(text).signatures ?? [];
 }
 
-/** What `file` offers otherwise than before, without other documentation of its own. */
-function undocumented(reading: RuleReading, { path, before, after }: ChangedFile): string[] {
-  if (before === undefined || after === undefined || isTestFile(path)) return [];
-  const [old, now] = [offers(reading, path, before), offers(reading, path, after)];
-  const changed = old.flatMap((was) => {
-    const is = now.find(({ name }) => name === was.name);
-    if (is === undefined) return was.name.startsWith('-') ? [was.name] : [];
+/** Which time, from 0, `signatures` holds the name of its entry at `at`. */
+const occurrence = (signatures: readonly SourceSignature[], at: number): number =>
+  signatures.slice(0, at).filter(({ name }) => name === signatures[at]?.name).length;
+
+/** A name of something offered, and the other names it is known by. */
+interface Named {
+  readonly name: string;
+  readonly aliases: readonly string[];
+}
+
+/** `signature` by its names, with `more` aliases. */
+const namedOf = ({ name, aliases = [] }: SourceSignature, more: readonly string[] = []): Named => ({
+  name,
+  aliases: [...new Set([...aliases, ...more])],
+});
+
+/**
+ * What `now` offers otherwise than `old`, without other documentation of its own, by its names.
+ * Where a name is offered more than once, each is held against the one offered as many times
+ * before it.
+ */
+function undocumented(
+  old: readonly SourceSignature[],
+  now: readonly SourceSignature[],
+): readonly Named[] {
+  const changed = old.flatMap((was, at) => {
+    const nth = occurrence(old, at);
+    const is = now.find(({ name }, there) => name === was.name && occurrence(now, there) === nth);
+    if (is === undefined) return was.name.startsWith('-') ? [namedOf(was)] : [];
     return is.signature !== was.signature && (is.doc === was.doc || is.doc.trim() === '')
-      ? [was.name]
+      ? [namedOf(was, is.aliases)]
       : [];
   });
   const added = now.filter(
-    ({ name, doc }) =>
-      name.startsWith('-') && doc.trim() === '' && !old.some((was) => was.name === name),
+    ({ name, doc }, at) =>
+      name.startsWith('-') &&
+      doc.trim() === '' &&
+      old.filter((was) => was.name === name).length <= occurrence(now, at),
   );
-  return [...changed, ...added.map(({ name }) => name)];
+  return [...changed, ...added.map((is) => namedOf(is))];
 }
 
 /**
- * A commit that changes the declared type of an exported declaration, or an option of a command,
+ * Each name `files` change without other documentation of their own, with the path it is found
+ * at. A file that stays is judged against each version a parent held, and a name counts only
+ * where every one finds it: a merge brings its parents' changes, judged in their own commits. The
+ * files that are new or gone are judged together, as one, so that a moved declaration is judged
+ * where it went and a gone command file loses its options.
+ */
+function undocumentedIn(
+  reading: RuleReading,
+  files: readonly ChangedFile[],
+): readonly (Named & { readonly path: string })[] {
+  const judged = files.filter(({ path }) => isTypeScript(path) && !isTestFile(path));
+  const versionsOf = ({ before, others = [] }: ChangedFile) =>
+    [before, ...others].filter((text) => text !== undefined);
+  const stays = judged.filter((file) => file.after !== undefined && versionsOf(file).length > 0);
+  const kept = stays.flatMap((file) => {
+    const now = offers(reading, file.path, file.after ?? '');
+    const [first = [], ...rest] = versionsOf(file).map((text) =>
+      undocumented(offers(reading, file.path, text), now),
+    );
+    return first
+      .filter(({ name }) => rest.every((others) => others.some((other) => other.name === name)))
+      .map((named) => ({ ...named, path: file.path }));
+  });
+  const moved = judged.filter((file) => !stays.includes(file));
+  const gone = moved.flatMap(({ path, before }) =>
+    before === undefined ? [] : offers(reading, path, before).map((each) => ({ ...each, path })),
+  );
+  const made = moved.flatMap(({ path, after }) =>
+    after === undefined ? [] : offers(reading, path, after).map((each) => ({ ...each, path })),
+  );
+  const pathOf = (name: string) =>
+    (made.find((each) => each.name === name) ?? gone.find((each) => each.name === name))?.path ??
+    '.';
+  return [
+    ...kept,
+    ...undocumented(gone, made).map((named) => ({ ...named, path: pathOf(named.name) })),
+  ];
+}
+
+/**
+ * A commit that changes the declared type of an exported TypeScript declaration, or an option of a command,
  * changes its documentation too: its JSDoc or description, or a passage of a page that names it.
  * A commit that says `Docs: none - reason` on a line of its message is let through. Each commit is
- * judged by itself, what a merge brings by the commits it brings. It cannot tell a true line from a
- * touched one.
+ * judged by itself, what a merge brings by the commits it brings, and a merge by what it changes
+ * against every parent. It cannot tell a true line from a touched one.
  */
 export const requireChangedDocs: Rule = {
   id: 'changes.docs',
@@ -79,13 +148,11 @@ export const requireChangedDocs: Rule = {
     const { change } = reading;
     if (change === undefined || exemption.test(change.message)) return [];
     const passages = changedPassages(change.files);
-    return change.files.flatMap((file) =>
-      undocumented(reading, file)
-        .filter((name) => !passages.some((passage) => names(passage, name)))
-        .map((name) => ({
-          path: file.path,
-          message: `changes ${name} and not its documentation`,
-        })),
-    );
+    return undocumentedIn(reading, change.files)
+      .filter(
+        ({ name, aliases }) =>
+          !passages.some((passage) => [name, ...aliases].some((each) => names(passage, each))),
+      )
+      .map(({ path, name }) => ({ path, message: `changes ${name} and not its documentation` }));
   },
 };

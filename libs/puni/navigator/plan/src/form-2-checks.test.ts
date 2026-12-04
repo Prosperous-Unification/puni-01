@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { calibratePoints, type Point } from '@puni-monorepo/shared-points';
 import { judgePlanDraft, judgePlanForm2, notInSource } from '@puni-monorepo/shared-records';
 import { days, design, document, leaf, plan, point, read } from './form-2.test-host';
 import { judgeBuildable, judgeForm2 } from './form-2-checks';
@@ -15,6 +16,12 @@ const withDesign = (over: object) => ({
   ...document,
   plan: { ...plan, design: { ...design, ...over } },
 });
+
+/** What makes a plan reshaped from the plan it replaces. */
+const source = {
+  reshaped: true,
+  replaces: [{ path: 'nav/plans/2031-04-01-a.md', digest: 'a'.repeat(64) }],
+};
 
 describe('a plan of form 2', () => {
   test('that says everything has nothing wrong', () => {
@@ -118,8 +125,72 @@ describe('a plan of form 2', () => {
       { ...document, plan: { ...plan, finalReview: undefined } },
       'plan-without-review-template',
     ],
+    [
+      'the chances of a point add to more than 1',
+      {
+        ...document,
+        points: [{ ...point, forecast: [point.forecast[0], { option: 'b', chance: 0.9 }] }],
+      },
+      'point-forecast',
+    ],
+    [
+      'a point recommends what its chances do not',
+      { ...document, points: [{ ...point, recommended: 'b' }] },
+      'point-forecast',
+    ],
+    [
+      'a point has a confidence its chances do not make',
+      { ...document, points: [{ ...point, confidence: 0.9 }] },
+      'point-forecast',
+    ],
+    [
+      'a point chose an option it does not offer',
+      {
+        ...document,
+        points: [{ ...point, resolution: { ...point.resolution, option: 'z' } }],
+      },
+      'point-choice',
+    ],
+    [
+      'a point chose an option with another effect',
+      {
+        ...document,
+        points: [{ ...point, resolution: { ...point.resolution, effect: 'change' } }],
+      },
+      'point-choice',
+    ],
+    ['the plan has a made-up confidence', { ...document, confidence: 0.5 }, 'plan-derived'],
+    [
+      'the plan has a made-up calibration',
+      {
+        ...document,
+        calibration: { ...document.calibration, recommended: { hits: 0, of: 1 } },
+      },
+      'plan-derived',
+    ],
+    [
+      'a leaf names a blank test',
+      withLeaf({ tests: [{ name: ' ', proves: ' ' }] }),
+      'leaf-without-tests',
+    ],
+    ['a leaf names a blank home', withLeaf({ docs: [' '] }), 'leaf-without-docs'],
+    [
+      'a requirement has a blank scenario',
+      withDesign({ requirements: [{ id: 'R1', text: 'Hot.', scenarios: [' '] }] }),
+      'requirement-without-scenario',
+    ],
   ])('has a problem where %s', (_what, value, code) => {
     expect(codes(value)).toContain(code);
+  });
+
+  test('takes a point that recommends nothing where an option ties with another answer', () => {
+    const forecast = [
+      { option: 'a', chance: 2 / 5 },
+      { option: 'b', chance: 1 / 5 },
+    ];
+    const tied = { ...point, forecast, recommended: undefined, confidence: undefined };
+    const value = { ...document, points: [tied], calibration: calibratePoints([tied as Point]) };
+    expect(codes(value)).toEqual([]);
   });
 
   test('takes a leaf that says why it has no tests or documentation', () => {
@@ -130,15 +201,28 @@ describe('a plan of form 2', () => {
 
   test('that is reshaped takes a point its source did not score', () => {
     const bare = { ...point, options: [], impact: undefined, forecast: undefined };
-    expect(codes({ ...document, reshaped: true, points: [bare] })).toEqual([]);
-    expect(judgeBuildable(read({ ...document, reshaped: true, points: [bare] }))).toEqual([]);
-    expect(judgeBuildable(read({ ...document, points: [bare] }))).toHaveLength(2);
+    const unjudged = { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } };
+    const reshaped = { ...document, ...source, points: [bare], calibration: unjudged };
+    expect(codes(reshaped)).toEqual([]);
+    expect(judgeBuildable(read(reshaped))).toEqual([]);
+    expect(judgeBuildable(read({ ...reshaped, reshaped: false }))).toHaveLength(4);
+  });
+
+  test('that is reshaped replaces a plan, or it may not lack what its source lacked', () => {
+    const value = { ...withLeaf({ touches: [] }), reshaped: true, replaces: [] };
+    expect(codes(value)).toContain('reshaped-without-source');
+  });
+
+  test('that is reshaped is not built with an operation whose result its source lacked', () => {
+    const lacking = Object.fromEntries([['result', notInSource]]);
+    const value = { ...withLeaf({ delivery: 'operation', ...lacking }), ...source };
+    expect(judgeBuildable(read(value)).map(({ code }) => code)).toContain('leaf-without-result');
   });
 
   test('that is reshaped may say its source lacks a part, but is not built so', () => {
     const value = {
       ...withLeaf({ tests: { none: notInSource }, docs: { none: notInSource }, touches: [] }),
-      reshaped: true,
+      ...source,
     };
     expect(codes(value)).toEqual([]);
     expect(judgeBuildable(read(value)).map(({ code }) => code)).toEqual([

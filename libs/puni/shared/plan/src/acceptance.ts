@@ -2,6 +2,7 @@ import { digestOfDraft, judgeAcceptance } from '@puni-monorepo/shared-drafting';
 import { openPoints } from '@puni-monorepo/shared-points';
 import type { PlanDocument, PlanForm2, PlanForm2Draft } from '@puni-monorepo/shared-records';
 import { draftDigest, pointsOf, reviewDigest } from './plan';
+import { riskOf } from './plan-risk';
 
 /** Why `document` is no accepted plan by what it holds, whatever it says; nothing when it is. */
 export function judgePlanAcceptance(document: PlanDocument): string | undefined {
@@ -13,17 +14,40 @@ export function judgePlanAcceptance(document: PlanDocument): string | undefined 
     : judgeAcceptance('plan', document, reviewDigest(document.plan, points));
 }
 
-/** The digest of the work of a plan of form 2 and its points together, which its owner accepts. */
+/** The digest of the work of a plan of form 2 and its points together, which a build claims it by. */
 export function form2Digest(plan: PlanForm2Draft, points: PlanForm2['points']): string {
   return digestOfDraft([plan, points]);
 }
 
-/** Why `document` is no accepted plan of form 2 by what it holds; nothing when it is. */
+/**
+ * The digest its owner accepts a plan of form 2 by: its work and points, and what else changes
+ * what the acceptance means: the plans it replaces, whether it is reshaped, which lets parts be
+ * missing, and its size.
+ */
+export function acceptedForm2Digest({
+  plan,
+  points,
+  replaces,
+  reshaped,
+  size,
+}: Pick<PlanForm2, 'points' | 'replaces' | 'reshaped' | 'size'> & {
+  readonly plan: PlanForm2Draft;
+}): string {
+  return digestOfDraft([plan, points, { replaces, reshaped, size }]);
+}
+
+/**
+ * Why `document` is no accepted plan of form 2 by what it holds; nothing when it is. A plan that
+ * one of its points makes risky, as `riskOf` says, is accepted by its owner, never under a waiver.
+ */
 export function judgeForm2Acceptance(document: PlanForm2): string | undefined {
   if (document.outcome !== 'accepted') return `it is ${document.outcome}`;
-  const { plan, points } = document;
+  const { plan, points, acceptance } = document;
   const open = openPoints(points, digestOfDraft(plan)).map(({ id }) => id);
-  return open.length > 0
-    ? `these points are not resolved and done: ${open.join(', ')}`
-    : judgeAcceptance('plan', document, form2Digest(plan, points));
+  if (open.length > 0) return `these points are not resolved and done: ${open.join(', ')}`;
+  const risky = points.flatMap((point) => riskOf(point) ?? []);
+  if (acceptance.kind === 'waived' && risky.length > 0) {
+    return `a risky plan is accepted by its owner, never under a waiver: ${risky.join('; ')}`;
+  }
+  return judgeAcceptance('plan', document, acceptedForm2Digest({ ...document, plan }));
 }

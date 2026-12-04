@@ -50,6 +50,7 @@ export function createPlanningSettings({ git }: { git: Git }): PlanningSettings 
           throw new SettingsUnreadable({ details: { path: settings, reason: file.failure } });
         }
         if ('absent' in file) return refuse(`the commit ${commit} has no file ${settings}`);
+        if ('irregular' in file) return refuse(`${settings} is not a regular file at ${commit}`);
         const overlay = readObject(settings, file.text);
         return { source: settings, commit, digest: sha256(file.text), overlay };
       };

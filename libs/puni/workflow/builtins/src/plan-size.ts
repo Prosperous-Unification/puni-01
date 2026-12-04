@@ -1,3 +1,4 @@
+import { riskOf } from '@puni-monorepo/shared-plan';
 import { needsOwner, type Point, planConfidence } from '@puni-monorepo/shared-points';
 
 /** How much care a plan takes: see {@link sizes}. */
@@ -28,33 +29,7 @@ export const sizes: Readonly<
 /** The plan confidence at which the owner is asked no more rounds. */
 export const wantedConfidence = 0.8;
 
-/** A point of this impact or more makes a plan risky unless it recommends an option at least {@link riskyBelow} likely. */
-export const riskyFrom = 8;
-
-/** See {@link riskyFrom}. */
-export const riskyBelow = 0.7;
-
-/**
- * Why `point` makes its plan risky, or `undefined`: the option it recommends or the one chosen
- * cannot be undone, or it is of impact {@link riskyFrom} or more with no recommendation or one
- * under {@link riskyBelow}.
- */
-export function riskOf(point: Point): string | undefined {
-  const { options, recommended, resolution, impact = 0, confidence = 0 } = point;
-  const chosen = resolution?.outcome === 'chosen' ? resolution.option : undefined;
-  const lasting = options.find(
-    ({ id, reversible }) => !reversible && (id === recommended || id === chosen),
-  );
-  if (lasting !== undefined) return `${point.id}: its option ${lasting.id} cannot be undone`;
-  if (impact < riskyFrom) return undefined;
-  return recommended === undefined
-    ? `${point.id}: impact ${String(impact)} and no recommendation`
-    : confidence < riskyBelow
-      ? `${point.id}: impact ${String(impact)} and a recommendation of ${confidence.toFixed(2)}`
-      : undefined;
-}
-
-/** The size puni proposes: `risky` as {@link riskOf} says, `small` when every point is under `ownerAt`, the impact from which the owner settles a point, else `normal`. */
+/** The size puni proposes: `risky` as `riskOf` says, `small` when every point is under `ownerAt`, the impact from which the owner settles a point, else `normal`. */
 export function proposeSize(points: readonly Point[], ownerAt: number): PlanSize {
   if (points.some((point) => riskOf(point) !== undefined)) return 'risky';
   return points.every(({ impact = 0 }) => impact < ownerAt) ? 'small' : 'normal';

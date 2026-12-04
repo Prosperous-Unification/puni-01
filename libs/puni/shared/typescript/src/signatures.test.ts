@@ -84,6 +84,14 @@ describe('what a text offers', () => {
     expect(found?.doc).toContain('Two.');
   });
 
+  test('holds the same documentation when a member without any is added or removed', () => {
+    const [before] = read('/** One. */\nexport interface a {\n  /** Two. */\n  x: string;\n}');
+    const [after] = read(
+      '/** One. */\nexport interface a {\n  /** Two. */\n  x: string;\n  y: string;\n}',
+    );
+    expect(after?.doc).toBe(before?.doc);
+  });
+
   test('holds each option of a command, its description as its documentation', () => {
     const text = (kind: string, words: string) =>
       `const p = { x: option('-x', '--x', ${kind}(), { description: message\`${words}\` }) };`;

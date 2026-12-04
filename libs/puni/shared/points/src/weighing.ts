@@ -126,15 +126,27 @@ export function planConfidence(points: readonly Point[]): number {
   );
 }
 
-/** How good the forecasts of `points` were, over those their owner answered with an option or another answer. */
+/**
+ * How good the forecasts of `points` were, over those their owner answered with an option or
+ * another answer. A hit is a point whose stored `recommended` option was chosen; one with none
+ * recommended is never a hit.
+ */
 export function calibratePoints(points: readonly Point[]) {
-  const judged = points.flatMap(({ forecast, resolution }): readonly JudgedForecast[] => {
-    if (forecast === undefined || resolution?.by !== 'owner') return [];
-    if (resolution.outcome !== 'chosen' && resolution.outcome !== 'other') return [];
+  const answered = points.filter(
+    ({ forecast, resolution }) =>
+      forecast !== undefined &&
+      resolution?.by === 'owner' &&
+      (resolution.outcome === 'chosen' || resolution.outcome === 'other'),
+  );
+  const judged = answered.map(({ forecast = [], resolution }): JudgedForecast => {
     const other = Math.max(0, 1 - forecast.reduce((sum, { chance }) => sum + chance, 0));
-    return [{ options: forecast, other, choice: resolution.option ?? null }];
+    return { options: forecast, other, choice: resolution?.option ?? null };
   });
-  return { brier: meanBrier(judged), recommended: countHits(judged) };
+  const hits = answered.filter(
+    ({ recommended, resolution }) =>
+      recommended !== undefined && resolution?.option === recommended,
+  );
+  return { brier: meanBrier(judged), recommended: { hits: hits.length, of: answered.length } };
 }
 
 /** A task still to be done, as the next one to start is picked. */

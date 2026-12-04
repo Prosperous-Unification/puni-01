@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { form2Digest } from '@puni-monorepo/shared-plan';
+import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { buildInspectTemplate, openInspect, plain } from './inspect.test-host';
 
@@ -58,7 +58,13 @@ const work = {
 
 /** The confirmed record of a plan its owner accepted. */
 function planRecord(): string {
-  const digest = form2Digest(work as never, []);
+  const digest = acceptedForm2Digest({
+    plan: work as never,
+    points: [],
+    replaces: [],
+    reshaped: false,
+    size: 'normal',
+  });
   const document = {
     ...{ schema: 'puni.plan/2', revision: 1, replaces: [], reshaped: false, size: 'normal' },
     run: { id: 'r', startedAt: at, endedAt: at },

@@ -143,7 +143,6 @@ export const PlanState = Annotation.Root({
   stressCriteria: latest<readonly PointCriterion[]>(),
   replaces: latest<readonly RecordRef[]>(),
   facts: latest<readonly string[]>(),
-  authors: appended<ReplyOrigin>(),
   asked: latest<number>(),
   chosenSize: latest<PlanSize>(),
   proposal: latest<PlanForm2Draft>(),

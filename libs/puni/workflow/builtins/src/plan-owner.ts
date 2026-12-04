@@ -1,4 +1,4 @@
-import { form2Digest } from '@puni-monorepo/shared-plan';
+import { acceptedForm2Digest, riskOf, riskyBelow, riskyFrom } from '@puni-monorepo/shared-plan';
 import {
   acceptProblem,
   needsOwner,
@@ -30,7 +30,7 @@ import {
   type Update,
   valuesOf,
 } from './plan-run';
-import { riskOf, riskyBelow, riskyFrom, sizes } from './plan-size';
+import { sizes } from './plan-size';
 import { refused } from './reply-round';
 
 const askReply = type({
@@ -120,7 +120,14 @@ export function ownerSteps(puni: PlanSdk): readonly Task[] {
 
 /** The step `review`: the owner accepts, revises or abandons the draft with its points. */
 export function reviewStep(puni: PlanSdk): Task {
-  const digestOf = (state: Shape) => form2Digest(kept(state.proposal, 'draft'), state.points);
+  const digestOf = (state: Shape) =>
+    acceptedForm2Digest({
+      plan: kept(state.proposal, 'draft'),
+      points: state.points,
+      replaces: state.replaces ?? [],
+      reshaped: false,
+      size: sizeNow(state),
+    });
   return agentTask<Shape, Update, typeof reviewReply>('review', {
     performer: 'person',
     instructions:

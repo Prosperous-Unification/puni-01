@@ -88,3 +88,35 @@ test('the body names no replaced plan where there is none, and says how a plan w
     'The plan ended `abandoned`: No tea.',
   );
 });
+
+test('the body shows how each point was scored over time, and what would reopen it', () => {
+  const point = {
+    id: 'f-1',
+    kind: 'decision',
+    title: 'Which pot?',
+    criteria: [],
+    evidence: [],
+    options: [
+      { id: 'a', text: 'Clay.', consequences: 'Slow.', effect: 'none', reversible: true },
+      { id: 'b', text: 'Steel.', consequences: 'Fast.', effect: 'none', reversible: true },
+    ],
+    impact: 6,
+    forecast: [
+      { option: 'a', chance: 0.6 },
+      { option: 'b', chance: 0.4 },
+    ],
+    history: [
+      {
+        impact: 4,
+        forecast: [
+          { option: 'a', chance: 0.3 },
+          { option: 'b', chance: 0.7 },
+        ],
+      },
+    ],
+    reopenedBy: 'The shop sells no clay pots.',
+  } as const;
+  const text = renderPlanForm2({ ...document, points: [point] });
+  expect(text).toContain('- Scored before: impact 4; a 0.30, b 0.70\n');
+  expect(text).toContain('- Reopened by: The shop sells no clay pots.');
+});

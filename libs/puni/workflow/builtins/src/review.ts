@@ -1,12 +1,14 @@
+import { isAbsolute, relative, resolve } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { formatPoints, type PointCriterion } from '@puni-monorepo/shared-points';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
 import { stressTemplateId } from '@puni-monorepo/shared-records';
 import { type GraphWorkflow, puniChannels, runTask } from '@puni-monorepo/shared-workflow';
 import { type FindingsSdk, findingsOf } from './findings';
 import {
   type PlanStressTestSdk,
   recordedSubject,
+  type RepositoryPlace,
   repositoryPlaces,
   stressBody,
 } from './plan-stress-test';
@@ -28,10 +30,18 @@ const stressRuns = 3;
 
 /**
  * The part of the `puni.*` SDK `review` calls, and the review templates it loads the stress
- * template from, as `puni burokrat assess templates` lists them.
+ * template from, as `puni burokrat assess templates` lists them. `review.next` reopens a code
+ * review's journal, which refuses a working tree that changed since the review started.
  */
 export type ReviewSdk = FindingsSdk &
   PlanStressTestSdk & {
+    readonly burokrat: {
+      readonly review: {
+        readonly next: (
+          call: ServiceCall<{ readonly state: string }>,
+        ) => Promise<{ readonly output: unknown }>;
+      };
+    };
     readonly reviewTemplates: {
       load(
         root: string,
@@ -103,22 +113,65 @@ export function reviewInputProblem(inputs: Readonly<Record<string, string>>): st
     : undefined;
 }
 
+/** A word that names a commit id, or a range of commits such as `main..HEAD`. */
+const revisionWord = /^(?:[^\s.]\S*\.{2,3}\S+|[0-9a-f]{7,40})$/u;
+
 /**
- * `subject` as a stress test's record holds it. A path in the code repository is refused: the
- * stress template is not for code.
+ * What `subject` names in a code repository of `places`, or `undefined` when it is not code alone.
+ * It is code when the whole of it is a path there, as {@link recordedSubject} reads one, or when
+ * each of its words is such a path, a path from the code checkout that `exists`, a commit id or a
+ * range of commits. A goal that mentions a file is not code.
+ */
+export function codeIn(
+  subject: string,
+  places: readonly RepositoryPlace[],
+  exists: (path: string) => boolean,
+): string | undefined {
+  const code = (text: string) => {
+    const recorded = recordedSubject(text, places, exists);
+    return 'text' in recorded && recorded.text.startsWith('code: ')
+      ? recorded.text.slice('code: '.length)
+      : undefined;
+  };
+  const fromCheckout = (word: string) => {
+    const root = places[0]?.root;
+    if (root === undefined || isAbsolute(word)) return undefined;
+    const way = relative(root, resolve(root, word));
+    if (way === '..' || way.startsWith('../') || !exists(resolve(root, word))) return undefined;
+    return way === '' ? '.' : way;
+  };
+  const whole = code(subject);
+  if (whole !== undefined) return whole;
+  const words = subject
+    .trim()
+    .split(/\s+/u)
+    .filter((word) => word !== '');
+  const named = words.map((word) =>
+    revisionWord.test(word) ? word : (code(word) ?? fromCheckout(word)),
+  );
+  return words.length > 0 && named.every((each) => each !== undefined)
+    ? named.join(', ')
+    : undefined;
+}
+
+/**
+ * `subject` as a stress test's record holds it when `save` is on, else as it is given. Code, as
+ * {@link codeIn} reads it, is refused either way: the stress template is not for code.
  *
  * @throws Error naming why the subject cannot be stress-tested.
  */
-function stressSubject(puni: ReviewSdk, subject: string, env: Env): string {
-  const recorded = recordedSubject(subject, repositoryPlaces(puni.checkoutRegistry, env), (path) =>
-    puni.fileSystem.exists(path),
-  );
-  if ('problem' in recorded) throw new Error(recorded.problem);
-  if (recorded.text.startsWith('code: ')) {
+function stressSubject(puni: ReviewSdk, subject: string, env: Env, save: boolean): string {
+  const places = repositoryPlaces(puni.checkoutRegistry, env);
+  const exists = (path: string) => puni.fileSystem.exists(path);
+  const code = codeIn(subject, places, exists);
+  if (code !== undefined) {
     throw new Error(
-      `the stress template is not for code, and the subject is ${recorded.text}, a path in the code repository; review code with another template, such as code-quality`,
+      `the stress template is not for code, and the subject is code: ${code}; review code with another template, such as code-quality`,
     );
   }
+  if (!save) return subject;
+  const recorded = recordedSubject(subject, places, exists);
+  if ('problem' in recorded) throw new Error(recorded.problem);
   return recorded.text;
 }
 
@@ -127,7 +180,8 @@ function stressSubject(puni: ReviewSdk, subject: string, env: Env): string {
  * criteria of a request file. Fresh agents find points, another scores them, the rules settle the
  * small ones and, when `resolve` asks, the owner decides the rest. With `save` on, the default, it
  * files a review record (a `finding`, or an `assessment-review` naming its template) whose findings
- * keep their points' confidence; with `save=off` it files nothing and ends with the ranked points.
+ * keep their points' confidence; with `save=off` it files nothing and ends with the ranked points. A code
+ * review of the working tree fails when that tree changed since it started, saved or not.
  * The `stress` template, which a team replaces by filing a higher version, stress-tests a goal or
  * a plan instead: its subject is text or a record, never code, and it files a research record.
  */
@@ -180,7 +234,12 @@ export const review: GraphWorkflow<ReviewSdk> = {
             if (problem !== undefined) throw new Error(problem);
             const { id, version } = templateOf(puniInputs);
             if (isStress(puniInputs)) {
-              const subject = stressSubject(puni, puniInputs['subject'] ?? '', env);
+              const subject = stressSubject(
+                puni,
+                puniInputs['subject'] ?? '',
+                env,
+                saves(puniInputs),
+              );
               const found = puni.checkoutRegistry.locate(env.workspace.root);
               const root = puni.checkoutRegistry.resolve(found, 'system-state').root;
               const { criteria } = puni.reviewTemplates.load(root, id, version);
@@ -211,7 +270,15 @@ export const review: GraphWorkflow<ReviewSdk> = {
       .addNode(...resolveTask<Shape>('conclude'))
       .addNode(
         ...runTask<Shape, Update>('conclude', {
-          run: ({ points }) => Promise.resolve({ report: formatPoints(points) }),
+          run: async ({ points, puniInputs }, env) => {
+            if (!isStress(puniInputs)) {
+              await puni.burokrat.review.next({
+                input: { state: puniInputs['journal'] ?? '' },
+                env,
+              });
+            }
+            return { report: formatPoints(points) };
+          },
         }),
       )
       .addNode(

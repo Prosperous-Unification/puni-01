@@ -9,6 +9,7 @@ import { fixtureRemotes, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { createFiledPlans } from './filed-plans.resource';
 import { draft, Run, settings, stressed, waive } from './plan.test-host';
+import { document as form2 } from './form-2.test-host';
 import { accepted, planRecord } from './wbs-plan.test-host';
 
 type Accepted = Extract<PlanDocument, { outcome: 'accepted' }>;
@@ -20,7 +21,7 @@ afterEach(async () => {
 });
 
 /** Reads the plan record of `document`, which the remote has and the checkout does not. */
-function read(document: PlanDocument, link = '', others: Readonly<Record<string, string>> = {}) {
+function read(document: unknown, link = '', others: Readonly<Record<string, string>> = {}) {
   const host = memoryHost({
     '/w/demo/puni.json': formatRegistry('system-state', fixtureRemotes, 6),
     '/w/demo-records/AGENTS.md': '# records\n',
@@ -122,5 +123,29 @@ test.each<[string, (document: Accepted) => object, () => PlanDocument]>([
     (caught) =>
       caught instanceof CallDefective &&
       caught.message.startsWith(`${path} was not accepted as it is: `),
+  );
+});
+
+test('a plan of form 2 its owner accepted as it is is read', () => {
+  expect(read(form2).plan.goal).toBe('Tea.');
+});
+
+test('a plan of form 2 that is not accepted is refused', () => {
+  throws(
+    () => read({ ...form2, outcome: 'rejected', acceptance: undefined }),
+    (caught) =>
+      caught instanceof CallRefused &&
+      caught.message === `${path} is rejected; only an accepted plan is exported`,
+  );
+});
+
+test.each<[string, object, string]>([
+  ['fails its checks', { points: [{ ...form2.points[0], confidence: 0.9 }] }, 'cannot be exported'],
+  ['holds other work than its owner accepted', { size: 'small' }, 'was not accepted as it is'],
+])('a plan of form 2 that %s is not exported', (_what, change, problem) => {
+  throws(
+    () => read({ ...form2, ...change }),
+    (caught) =>
+      caught instanceof CallDefective && caught.message.startsWith(`${path} ${problem}: `),
   );
 });
