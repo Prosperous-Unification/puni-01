@@ -247,6 +247,48 @@ describe('the LangGraph engine', () => {
     ]);
   });
 
+  test('a failing task answers beside the tickets ready in the same step', async () => {
+    const { engine, env, sdk } = open();
+    sdk.failOnce();
+    const beside: GraphWorkflow<Sdk> = {
+      name: 'beside',
+      description: 'A check that fails beside a question.',
+      inputs: {},
+      build: () =>
+        new StateGraph(State)
+          .addNode(
+            ...runTask<Shape, Update>('check', {
+              run: async (_s, env) => ({ log: [await sdk.say('check', env)] }),
+            }),
+          )
+          .addNode(
+            ...agentTask<Shape, Update>('ask', {
+              performer: 'person',
+              instructions: 'Say a verdict.',
+              input: () => null,
+              reply: {
+                schema: type({ verdict: 'string' }),
+                judge: (reply) => Promise.resolve(verdictOf(reply)),
+              },
+              then: END,
+            }),
+          )
+          .addEdge(START, 'check')
+          .addEdge(START, 'ask')
+          .addEdge('check', END),
+    };
+
+    const failed = await engine.start(beside, sdk, { inputs: {}, env, state: 'run.sqlite' });
+
+    expect(failed).toMatchObject({
+      status: 'failed',
+      task: 'check',
+      attempt: 1,
+      reason: 'check failed',
+      tasks: [{ task: 'ask', attempt: 1, instructions: 'Say a verdict.' }],
+    });
+  });
+
   test('a task that blocks ends its attempt blocked, and the next step tries it again', async () => {
     const { engine, env, sdk } = open();
     let cleared = false;

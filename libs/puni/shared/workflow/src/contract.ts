@@ -218,7 +218,9 @@ export interface AgentTicket {
  * `needs_agent`, the handed-out tasks now ready, with `refused` naming a submitted reply that was
  * not accepted and why; `failed`, the task that threw, its attempt and why, the next step running
  * it again; or `blocked`, the task that stopped at an impediment, its attempt and why, the next
- * step trying it again once the impediment is cleared.
+ * step trying it again once the impediment is cleared. A `failed` or `blocked` answer also gives
+ * the tickets ready and the tasks blocked beside it in the same step, which a reply may answer
+ * before the failure is dealt with.
  */
 export type WorkflowAnswer = { readonly runId: string } & (
   | { readonly status: 'done'; readonly outputs: Readonly<Record<string, unknown>> }
@@ -228,11 +230,17 @@ export type WorkflowAnswer = { readonly runId: string } & (
       readonly refused?: { readonly task: string; readonly reason: string } | undefined;
       readonly blocked?: readonly BlockedTask[] | undefined;
     }
-  | ({ readonly status: 'failed'; readonly task: string } & TaskFailure)
+  | ({
+      readonly status: 'failed';
+      readonly task: string;
+      readonly tasks?: readonly AgentTicket[] | undefined;
+      readonly blocked?: readonly BlockedTask[] | undefined;
+    } & TaskFailure)
   | ({
       readonly status: 'blocked';
       readonly task: string;
       readonly impediment?: Impediment | undefined;
+      readonly tasks?: readonly AgentTicket[] | undefined;
       readonly blocked?: readonly BlockedTask[] | undefined;
     } & TaskFailure)
 );
