@@ -105,6 +105,7 @@ function fakeSdk(
     held?: string;
     report?: string;
     owner?: string;
+    pending?: boolean;
     review?: FinalReview;
     gate?: string;
   } = {},
@@ -142,6 +143,7 @@ function fakeSdk(
               paths: [`libs/${leaf.number}/a.test.ts`, `libs/${leaf.number}/README.md`],
               pushes: [],
               docsNone: [],
+              points: [],
             });
           },
           handOut: () => Promise.resolve({ failed: 'none here' }),
@@ -153,7 +155,12 @@ function fakeSdk(
             Promise.resolve({ confidence: leaf.number === shape.owner ? 0.5 : 0.9, reason: 'r' }),
         },
         deliveries: {
-          deliver: (leaf) => Promise.resolve({ delivered: `m${leaf.number}0000` }),
+          deliver: (leaf) =>
+            Promise.resolve(
+              shape.pending === true
+                ? { pending: `pull request ${leaf.number}` }
+                : { delivered: `m${leaf.number}0000` },
+            ),
           find: () => Promise.resolve(undefined),
         },
         journal: {
@@ -316,5 +323,14 @@ describe('build', () => {
       reason: 'the whole gate fails on the final revision: lint found 1',
     });
     expect(calls.some((call) => call.startsWith('complete'))).toBe(false);
+  });
+
+  test('a pull request the plan may not merge blocks the leaves until the owner merges it', async () => {
+    expect(await run(fakeSdk({ pending: true }).puni)).toMatchObject({
+      status: 'blocked',
+      task: 'leaves',
+      reason:
+        'not every leaf is delivered: 010: pull request 010 waits for the owner to merge it, 020 waits for those',
+    });
   });
 });

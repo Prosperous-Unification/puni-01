@@ -57,6 +57,7 @@ const nothingYet: LeafProgress = {
   running: new Set(),
   failures: new Map(),
   unknownEnds: new Set(),
+  pending: new Set(),
 };
 const roomy = { atOnce: 4, login: 4 };
 
@@ -293,11 +294,43 @@ describe('runLeaves', () => {
     const findDelivery = () => Promise.resolve(undefined);
     const report = await runLeaves(plan, roomy, { start, findDelivery, journal });
     expect(attempts.filter((one) => one.startsWith('010'))).toEqual(['010#1', '010#2', '010#3']);
-    expect(report).toEqual({ done: ['030'], owner: ['010'], blocked: [], waiting: ['020'] });
+    expect(report).toEqual({
+      done: ['030'],
+      owner: ['010'],
+      pending: [],
+      blocked: [],
+      waiting: ['020'],
+    });
     expect(journal.entries.get('010')).toEqual({
       state: 'failed',
       failures: 3,
       reason: 'tests fail',
     });
+  });
+
+  test('a pull request left pending holds what waits for it, until the owner merges it', async () => {
+    const plan = planOf(
+      workItem('010', { days: 1 }),
+      workItem('020', { days: 1, dependsOn: ['010'] }),
+    );
+    const journal = memoryJournal();
+    const started: string[] = [];
+    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+      started.push(number);
+      return Promise.resolve(number === '010' ? { pending: 'pr/1' } : { delivered: number });
+    };
+    const first = await runLeaves(plan, roomy, {
+      start,
+      findDelivery: () => Promise.resolve(undefined),
+      journal,
+    });
+    expect(first).toMatchObject({ done: [], pending: ['010: pr/1'], waiting: ['020'] });
+    const merged = await runLeaves(plan, roomy, {
+      start,
+      findDelivery: ({ number }) => Promise.resolve(number === '010' ? 'merge-1' : undefined),
+      journal,
+    });
+    expect(started).toEqual(['010', '020']);
+    expect(merged).toMatchObject({ done: ['010', '020'], pending: [] });
   });
 });

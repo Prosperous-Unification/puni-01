@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
 import {
   type BuildLeafPorts,
   buildLeaves,
@@ -50,6 +51,7 @@ function candidateOf(number: string, shape: Partial<LeafCandidate> = {}): LeafCa
     paths: [`libs/${number}/a.test.ts`, `libs/${number}/a.ts`, `wiki/${number}.md`],
     pushes: [],
     docsNone: [],
+    points: [],
     ...shape,
   };
 }
@@ -141,6 +143,7 @@ describe('takeLeaf scores', () => {
         docs: ['wiki/010.md#Building'],
         scores: [0.85],
         docsNone: [],
+        points: [],
       },
     });
     expect(checks.fresh).toEqual([false]);
@@ -295,5 +298,102 @@ describe('buildLeaves', () => {
       portsOf({ cited: ' ' }).ports,
     );
     expect(empty.report.owner).toEqual(['010']);
+  });
+
+  test('a decision against the design waits for a new plan, and stops the leaves it bears on', async () => {
+    const started: string[] = [];
+    const against = {
+      question: 'Which store?',
+      decision: 'A new one',
+      againstDesign: true,
+      touches: ['libs/030'],
+    };
+    const { ports } = portsOf({
+      candidates: (one) => {
+        started.push(one.number);
+        return candidateOf(one.number, one.number === '010' ? { points: [against] } : {});
+      },
+    });
+    const built = await buildLeaves(
+      planOf(leaf('010'), leaf('030', { dependsOn: ['020'] }), leaf('020')),
+      { atOnce: 1, login: 1 },
+      ports,
+    );
+    expect(built.report.owner.toSorted()).toEqual(['010', '030']);
+    expect(started.toSorted()).toEqual(['010', '020']);
+    expect((await ports.journal.read()).get('010')).toMatchObject({
+      reason: 'a decision goes against the design, so a new plan is needed: Which store?',
+    });
+  });
+
+  test('a decision within the design is kept as a point of the leaf', async () => {
+    const within = { question: 'Which name?', decision: 'a.ts', againstDesign: false, touches: [] };
+    const { ports } = portsOf({
+      candidates: (one) => candidateOf(one.number, { points: [within] }),
+    });
+    const built = await buildLeaves(planOf(leaf('010')), { atOnce: 1, login: 1 }, ports);
+    expect(built.taken.get('010')?.points).toEqual(['Which name?: a.ts']);
+  });
+
+  test('a pull request a plan may not merge is left pending for the owner', async () => {
+    const { ports } = portsOf();
+    const pending = {
+      ...ports,
+      deliveries: { ...ports.deliveries, deliver: () => Promise.resolve({ pending: 'pr/7' }) },
+    };
+    const built = await buildLeaves(
+      planOf(leaf('010'), leaf('020', { dependsOn: ['010'] })),
+      { atOnce: 1, login: 1 },
+      pending,
+    );
+    expect(built.report).toMatchObject({ done: [], pending: ['010: pr/7'], waiting: ['020'] });
+  });
+
+  test('a merge whose record a crash lost is found again, with what was taken of it', async () => {
+    const { ports } = portsOf();
+    let crashes = 1;
+    const crashing = {
+      ...ports,
+      taken: {
+        ...ports.taken,
+        write: (one: TakenLeaf) => {
+          if (one.commits?.includes('m010') === true && crashes > 0) {
+            crashes -= 1;
+            return Promise.reject(new Error('crashed'));
+          }
+          return ports.taken.write(one);
+        },
+      },
+    };
+    await rejects(buildLeaves(planOf(leaf('010')), { atOnce: 1, login: 1 }, crashing), {
+      message: 'crashed',
+    });
+    const built = await buildLeaves(planOf(leaf('010')), { atOnce: 1, login: 1 }, crashing);
+    expect(built.report.done).toEqual(['010']);
+    expect(built.taken.get('010')).toMatchObject({ commits: ['m010'], scores: [0.9] });
+  });
+
+  test('a record whose result is still awaited is pending, and taken once it is cited', async () => {
+    const awaited: { cited?: string } = {};
+    const { ports } = portsOf();
+    const awaiting = {
+      ...ports,
+      work: {
+        ...ports.work,
+        handOut: () =>
+          Promise.resolve(
+            awaited.cited === undefined
+              ? { pending: 'write it in r.txt' }
+              : { cited: awaited.cited },
+          ),
+      },
+    };
+    const record = leaf('010', { delivery: 'record', tests: { none: 'a record' } });
+    const first = await buildLeaves(planOf(record), { atOnce: 1, login: 1 }, awaiting);
+    expect(first.report.pending).toEqual(['010: write it in r.txt']);
+    awaited.cited = 'the record nav/y.md';
+    const second = await buildLeaves(planOf(record), { atOnce: 1, login: 1 }, awaiting);
+    expect(second.report.done).toEqual(['010']);
+    expect(second.taken.get('010')).toMatchObject({ cited: 'the record nav/y.md' });
   });
 });

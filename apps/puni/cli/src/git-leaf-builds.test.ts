@@ -104,25 +104,29 @@ function commitFiles(
 }
 
 /** An agent that takes `ms`, then writes a leaf's code, test and page and commits them. */
-const honest =
-  (ms: number) =>
-  async (one: GitLeaf, attempt: number, workspace: LeafWorkspace): Promise<undefined> => {
-    await Bun.sleep(ms);
-    commitFiles(
-      workspace,
-      {
-        [`libs/${one.number}/a.ts`]: 'export {};\n',
-        [`libs/${one.number}/a.test.ts`]: 'test\n',
-        [`wiki/${one.number}.md`]: `# ${one.number}\n`,
-      },
-      `leaf ${one.number}, attempt ${String(attempt)}`,
-    );
-    return undefined;
-  };
+const honest = (ms: number) => async (one: GitLeaf, attempt: number, workspace: LeafWorkspace) => {
+  await Bun.sleep(ms);
+  commitFiles(
+    workspace,
+    {
+      [`libs/${one.number}/a.ts`]: 'export {};\n',
+      [`libs/${one.number}/a.test.ts`]: 'test\n',
+      [`wiki/${one.number}.md`]: `# ${one.number}\n`,
+    },
+    `leaf ${one.number}, attempt ${String(attempt)}`,
+  );
+  return { points: [] };
+};
 
 /** A build over the checkout `work` whose agent is `agent`; its test passes when the code beside it exists. */
-function builds(work: string, agent: Parameters<typeof createGitLeafBuilds>[0]['agent']) {
+function builds(
+  work: string,
+  agent: Parameters<typeof createGitLeafBuilds>[0]['agent'],
+  mayMerge = true,
+) {
   const git = createGitLeafBuilds({
+    mayMerge,
+    openPullRequest: (_, branch) => Promise.resolve(`pull request of ${branch}`),
     root: work,
     remote: 'origin',
     branch: 'main',
@@ -170,16 +174,11 @@ describe('a build over git, on a test remote', () => {
     const work = repository();
     let running = 0;
     let most = 0;
-    const counted = async (
-      one: GitLeaf,
-      attempt: number,
-      workspace: LeafWorkspace,
-    ): Promise<undefined> => {
+    const counted = async (one: GitLeaf, attempt: number, workspace: LeafWorkspace) => {
       running += 1;
       most = Math.max(most, running);
       try {
-        await honest(400)(one, attempt, workspace);
-        return undefined;
+        return await honest(400)(one, attempt, workspace);
       } finally {
         running -= 1;
       }
@@ -208,7 +207,7 @@ describe('a build over git, on a test remote', () => {
         { 'libs/010/a.ts': '', 'libs/010/a.test.ts': '', 'wiki/010.md': '' },
         `move, attempt ${String(attempt)}`,
       );
-      return Promise.resolve(undefined);
+      return Promise.resolve({ points: [] });
     });
     const built = await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, ports);
     expect(built.report.owner).toEqual(['010']);
@@ -232,7 +231,7 @@ describe('a build over git, on a test remote', () => {
         ['push', '--no-verify', '-q', 'origin', `HEAD:refs/heads/side-${String(attempt)}`],
         workspace.environment,
       );
-      return undefined;
+      return { points: [] };
     });
     const built = await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, ports);
     expect(refusals).toEqual(['hook', 'hook', 'hook']);
@@ -253,7 +252,7 @@ describe('a build over git, on a test remote', () => {
       builds(work, async (one, attempt, workspace) => {
         await honest(0)(one, attempt, workspace);
         commitFiles(workspace, { 'README.test.ts': '' }, 'a test of what is');
-        return undefined;
+        return { points: [] };
       }),
     );
     expect(built.report.owner).toEqual(['010']);
@@ -266,7 +265,7 @@ describe('a build over git, on a test remote', () => {
     let started = 0;
     const again = builds(work, () => {
       started += 1;
-      return Promise.resolve(undefined);
+      return Promise.resolve({ points: [] });
     });
     await again.journal.write('010', { state: 'started', failures: 0 });
     const built = await buildLeaves(
@@ -279,5 +278,25 @@ describe('a build over git, on a test remote', () => {
     );
     expect(started).toBe(0);
     expect(built.report.done).toEqual(['010']);
+  }, 30_000);
+
+  test('a plan that may not merge leaves the pull request pending until the owner merges it', async () => {
+    const work = repository();
+    const ports = builds(work, honest(0), false);
+    const plan = planOf([leaf('010'), { ...leaf('020'), dependsOn: ['010'] }]);
+    const first = await buildLeaves(plan, { atOnce: 1, login: 1 }, ports);
+    expect(first.report).toMatchObject({
+      done: [],
+      pending: ['010: pull request of puni/leaves/digest1/010'],
+      waiting: ['020'],
+    });
+    git(work, ['fetch', '-q', 'origin']);
+    git(work, ['merge', '-q', '--no-ff', '-m', 'owner merges', 'origin/puni/leaves/digest1/010']);
+    git(work, ['push', '-q', 'origin', 'HEAD:main']);
+    const merged = await buildLeaves(plan, { atOnce: 1, login: 1 }, ports);
+    expect(merged.report).toMatchObject({
+      done: ['010'],
+      pending: ['020: pull request of puni/leaves/digest1/020'],
+    });
   }, 30_000);
 });

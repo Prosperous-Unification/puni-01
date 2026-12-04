@@ -1,0 +1,151 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { form2Digest } from '@puni-monorepo/shared-plan';
+import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
+import { buildInspectTemplate, openInspect, plain } from './inspect.test-host';
+
+const scratchDirectories = removeScratchDirectoriesAfterEach();
+let stateHome: string | undefined;
+beforeEach(() => {
+  stateHome = process.env['PUNI_STATE_HOME'];
+  process.env['PUNI_STATE_HOME'] = scratchDirectories.createDirectory('puni-build-state-');
+});
+afterEach(() => {
+  if (stateHome === undefined) delete process.env['PUNI_STATE_HOME'];
+  else process.env['PUNI_STATE_HOME'] = stateHome;
+});
+
+const at = '2026-01-02T10:00:00Z';
+const owner = { kind: 'person', id: 'owner' } as const;
+const confirmed = 'nav/plans/020-confirmed/2026-01-02-ship-a.md';
+const completed = 'nav/plans/040-completed/2026-01-02-ship-a.md';
+
+/** The work of a plan with one leaf, `010`, that adds `a.ts` with its test and README line. */
+const work = {
+  record: { title: 'Ship a', topics: 'ship', summary: 'Ship a.' },
+  goal: 'Ship a.',
+  steps: [{ code: 'build', title: 'Build' }],
+  dispositions: [],
+  estimating: {
+    method: 'pert',
+    rounding: 'exact',
+    depReach: 'whole-item',
+    pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+  },
+  workItems: [
+    {
+      ...{ number: '010', name: 'Ship a', type: null, notes: '', evidence: ['shown'] },
+      ...{ delivery: 'pr', dependsOn: [], priority: null, traces: [] },
+      estimates: [{ step: 'build', optimistic: 1, realistic: 1, pessimistic: 2, confidence: 0.9 }],
+      touches: ['apps/one/src', 'apps/one/README.md'],
+      tests: [{ name: 'apps/one/src/a.test.ts', proves: 'a is 1' }],
+      docs: ['apps/one/README.md'],
+    },
+  ],
+  scope: { includes: [], leavesOut: [] },
+  design: {
+    overview: 'A.',
+    requirements: [],
+    components: [],
+    interfaces: [],
+    risks: [],
+    leftOut: [],
+  },
+  finalReview: { id: 'code-quality', version: '1' },
+  mayMerge: true,
+} as const;
+
+/** The confirmed record of a plan its owner accepted. */
+function planRecord(): string {
+  const digest = form2Digest(work as never, []);
+  const document = {
+    ...{ schema: 'puni.plan/2', revision: 1, replaces: [], reshaped: false, size: 'normal' },
+    run: { id: 'r', startedAt: at, endedAt: at },
+    settings: {},
+    rounds: [
+      {
+        ...{ id: 'S1', node: 'review', startedAt: at, endedAt: at, actor: owner, host: 'h' },
+        ...{ puni: '1', head: 'abcdef0', tree: 'b'.repeat(64), made: { kind: 'handedOut' } },
+        refusals: [],
+      },
+    ],
+    reviews: [{ digest, verdict: 'accept', by: owner, at }],
+    points: [],
+    confidence: 1,
+    calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+    outcome: 'accepted',
+    acceptance: { kind: 'owner', digest, by: owner },
+    plan: work,
+  };
+  const by = 'h_host/u_user/w_none/h_claude-code/m_model-1/e_high';
+  const fields = {
+    'puni-doc-type': 'record',
+    kind: 'plan',
+    title: 'Ship a',
+    status: '020-confirmed',
+    'prev-status': 'none',
+    ...{ 'status-changed-at': at, 'status-changed-by': by, 'created-at': at, 'created-by': by },
+    ...{ 'updated-at': at, 'updated-by': by, commit: 'abc1234', topics: 'ship' },
+    summary: 'Ship a.',
+  };
+  const front = Object.entries(fields).map(([key, value]) => `${key}: ${value}`);
+  const json = JSON.stringify(document, null, 2);
+  return ['---', ...front, '---', '', '# Ship a', '', '```json puni-data', json, '```', ''].join(
+    '\n',
+  );
+}
+
+/** The leaf's agent: it writes `a.ts`, its test and a README line in its worktree, and commits. */
+function doLeaf(input: unknown): unknown {
+  const { directory } = input as { directory: string };
+  mkdirSync(join(directory, 'apps/one/src'), { recursive: true });
+  writeFileSync(join(directory, 'apps/one/src/a.ts'), 'export const a = 1;\n');
+  writeFileSync(
+    join(directory, 'apps/one/src/a.test.ts'),
+    "import { expect, test } from 'bun:test';\nimport { a } from './a';\n\ntest('a', () => {\n  expect(a).toBe(1);\n});\n",
+  );
+  writeFileSync(join(directory, 'apps/one/README.md'), '# one\n\nIt has a.\n');
+  plain(directory, 'add', '-A');
+  plain(directory, 'commit', '-qm', 'feat: a');
+  return { points: [] };
+}
+
+describe('puni workflow run build', () => {
+  test('builds a confirmed plan through the run profile, files its report and completes the plan', async () => {
+    const template = buildInspectTemplate(scratchDirectories, 9, {
+      state: { 'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }) },
+      records: { [confirmed]: planRecord() },
+    });
+    const host = openInspect(
+      scratchDirectories,
+      template,
+      {
+        leaf: [doLeaf],
+        'score-leaf': [{ confidence: 0.9, reason: 'It does what was asked.' }],
+        'final-review': [{ findings: [] }],
+      },
+      { check: true, sandboxes: true, workflow: 'build' },
+    );
+    const journal = join(host.parent, 'journal');
+    const answered = await host.start({ plan: confirmed, journal }, '--profile', 'asking');
+    expect(answered).toMatchObject({ status: 'done' });
+    const report = (answered.outputs?.['filed'] ?? '') as string;
+    expect(report).toStartWith('bur/assessments/040-completed/');
+    expect(existsSync(join(host.records, completed))).toBe(true);
+    const held = readFileSync(join(host.records, report), 'utf8');
+    expect(held).toContain('"tests": [\n        "apps/one/src/a.test.ts"');
+    expect(plain(host.records, 'status', '--porcelain')).toBe('');
+    const merged = plain(host.state, 'log', '--format=%s', 'origin/trunk', '-1');
+    expect(merged).toBe('Merge leaf 010');
+    expect(host.seen.map(({ task }) => task)).toEqual(['leaf', 'score-leaf', 'final-review']);
+    const checked = await host.run(['burokrat', 'check', '--repo', 'system-records']);
+    const ours = checked.stdout
+      .split('\n')
+      .filter((line) => /ship-a|build-of|assessments/u.test(line));
+    expect(ours).toEqual([]);
+    host.useState('again.sqlite');
+    const again = await host.start({ plan: completed, journal }, '--profile', 'asking');
+    expect(again).toMatchObject({ status: 'done', outputs: { filed: report } });
+  }, 60_000);
+});

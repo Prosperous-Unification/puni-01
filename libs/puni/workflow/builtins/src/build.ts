@@ -17,7 +17,9 @@ import type { Env } from '@puni-monorepo/shared-service';
 import {
   blockTask,
   type GraphWorkflow,
+  type AgentRounds,
   puniChannels,
+  roundsTask,
   runTask,
 } from '@puni-monorepo/shared-workflow';
 
@@ -41,7 +43,8 @@ export interface FinalReview {
 
 /**
  * What `build` needs from its host. The app binds each part to the records repository, git and
- * the agents; a test binds fakes.
+ * the agents, as `createBuildHost` does; a test binds fakes. The leaves and the final review get
+ * the step's agent rounds, so they run through the run's profiles.
  */
 export interface BuildSdk {
   readonly build: {
@@ -54,9 +57,15 @@ export interface BuildSdk {
     /** The build report filed for `digest`; none when there is none. */
     findReport(digest: string, env: Env): Promise<string | undefined>;
     /** What the leaves of `plan` run through, keeping their journal in `journal`. */
-    leaves(plan: BuiltPlan, digest: string, journal: string, env: Env): BuildLeafPorts;
+    leaves(
+      plan: BuiltPlan,
+      digest: string,
+      journal: string,
+      env: Env,
+      rounds: AgentRounds,
+    ): BuildLeafPorts;
     /** Runs the plan's final review over what the build delivered. */
-    review(plan: BuiltPlan, env: Env): Promise<FinalReview>;
+    review(plan: BuiltPlan, env: Env, rounds: AgentRounds): Promise<FinalReview>;
     /** Runs the whole gate on the final revision of the base: its commit, or why it fails. */
     gate(env: Env): Promise<{ readonly revision: string } | { readonly failed: string }>;
     /** Files `report` and moves the plan at `path` to `040-completed`, in one commit; answers the report's path. */
@@ -164,12 +173,18 @@ export const build: GraphWorkflow<BuildSdk> = {
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('leaves', {
-          run: async (state, env) => {
+        ...roundsTask<Shape, Update>('leaves', {
+          run: async (state, env, rounds) => {
             const { document } = await planOf(puni, state, env);
             const atOnce = atOnceOf(state.puniInputs);
             const journal = inputOf(state.puniInputs, 'journal');
-            const ports = puni.build.leaves(document, state.plan?.digest ?? '', journal, env);
+            const ports = puni.build.leaves(
+              document,
+              state.plan?.digest ?? '',
+              journal,
+              env,
+              rounds,
+            );
             const { report, taken } = await buildLeaves(
               document.plan,
               { atOnce, login: atOnce },
@@ -177,6 +192,7 @@ export const build: GraphWorkflow<BuildSdk> = {
             );
             const open = [
               ...report.owner.map((number) => `${number} waits for the owner`),
+              ...report.pending.map((pull) => `${pull} waits for the owner to merge it`),
               ...report.blocked.map(({ number }) => `${number} may have ended; look at it`),
               ...report.waiting.map((number) => `${number} waits for those`),
             ];
@@ -192,10 +208,10 @@ export const build: GraphWorkflow<BuildSdk> = {
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('review', {
-          run: async (state, env) => {
+        ...roundsTask<Shape, Update>('review', {
+          run: async (state, env, rounds) => {
             const { document } = await planOf(puni, state, env);
-            const review = await puni.build.review(document, env);
+            const review = await puni.build.review(document, env, rounds);
             const unseen = review.required.filter(({ seen }) => seen === undefined);
             if (unseen.length > 0) {
               blockTask(
@@ -238,7 +254,7 @@ export const build: GraphWorkflow<BuildSdk> = {
                 tests: leaf.tests,
                 docs: leaf.docs,
                 scores: leaf.scores,
-                points: [],
+                points: leaf.points,
                 docsNone: leaf.docsNone,
               })),
             };

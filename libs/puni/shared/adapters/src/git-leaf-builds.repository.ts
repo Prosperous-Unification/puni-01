@@ -8,6 +8,14 @@ export interface GitLeaf {
   readonly number: string;
 }
 
+/** A decision a leaf's agent made that the plan did not: as `RunPoint` of the plan library says. */
+export interface GitPoint {
+  readonly question: string;
+  readonly decision: string;
+  readonly againstDesign: boolean;
+  readonly touches: readonly string[];
+}
+
 /** A leaf's change in git: as `LeafCandidate` of the plan library says. */
 export interface GitCandidate {
   readonly base: string;
@@ -16,6 +24,7 @@ export interface GitCandidate {
   readonly paths: readonly string[];
   readonly pushes: readonly string[];
   readonly docsNone: readonly string[];
+  readonly points: readonly GitPoint[];
 }
 
 /** Why a leaf's work or delivery failed. */
@@ -40,12 +49,19 @@ export interface GitLeafBuildOptions {
   /** Marks each delivered merge, so a build started again finds it: the plan's digest. */
   readonly key: string;
   readonly sandboxes: RunSandboxes;
-  /** Has a fresh agent do `attempt` at `leaf` in `workspace`, and commit what it made. */
+  /**
+   * Has a fresh agent do `attempt` at `leaf` in `workspace` and commit what it made; answers the
+   * decisions it made that the plan did not, or why it failed.
+   */
   readonly agent: (
     leaf: GitLeaf,
     attempt: number,
     workspace: LeafWorkspace,
-  ) => Promise<undefined | Failure>;
+  ) => Promise<{ readonly points: readonly GitPoint[] } | Failure>;
+  /** Whether taken leaves merge; when not, each is pushed to a branch of its own and its pull request left for the owner. */
+  readonly mayMerge: boolean;
+  /** Opens a pull request of `branch` onto the base branch, from `directory`, and answers where it is. */
+  readonly openPullRequest: (directory: string, branch: string, title: string) => Promise<string>;
   /** The command that runs the test `file`, or only its test `title` when given. */
   readonly testCommand: (file: string, title: string | undefined) => readonly string[];
   /** The command that runs the gate of what a change affects, in a checkout of it. */
@@ -128,7 +144,9 @@ function docsNoneOf(directory: string, base: string, commit: string): string[] {
  * worktree of its own: with the change at the candidate, without it at the base with the change's
  * test files alone. The gate runs by `gateCommand` in a worktree of the commit it judges. A taken
  * leaf is merged onto the base branch as the remote holds it, checked again when that moved, and
- * pushed; a merge the remote refuses because the branch moved meanwhile is made again.
+ * pushed; a merge the remote refuses because the branch moved meanwhile is made again. Where the
+ * plan may not merge, a taken leaf is pushed to `puni/leaves/<key>/<number>` and its pull request
+ * left pending; the leaf is delivered once the base holds that branch's commit.
  */
 export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   const { root, remote, branch, runId, key, sandboxes } = options;
@@ -151,6 +169,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
     }
   };
   const mark = (leaf: GitLeaf) => `Puni-Leaf: ${key} ${leaf.number}`;
+  const leafBranch = (leaf: GitLeaf) => `puni/leaves/${key}/${leaf.number}`;
   const isTestFile = (path: string) => /\.test\.[cm]?[jt]sx?$/u.test(path);
 
   const work = {
@@ -165,8 +184,8 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       const { directory } = sandbox;
       const environment = { ...sandbox.environment, PUNI_PUSH: 'forbidden' };
       const tips = await sandboxes.remoteTips(directory);
-      const failure = await options.agent(leaf, attempt, { directory, environment });
-      if (failure !== undefined) return failure;
+      const done = await options.agent(leaf, attempt, { directory, environment });
+      if ('failed' in done) return done;
       const pushes = await sandboxes.pushesSince(directory, tips);
       if (gitText(directory, ['status', '--porcelain']) !== '') {
         return { failed: `the agent left changes it did not commit in ${directory}` };
@@ -180,6 +199,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
         paths: changedPaths(directory, base, commit),
         pushes: pushes.map(({ remote: pushedTo, ref }) => `${pushedTo} ${ref}`),
         docsNone: docsNoneOf(directory, base, commit),
+        points: done.points,
       };
     },
   };
@@ -222,8 +242,19 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       leaf: GitLeaf,
       candidate: GitCandidate,
       recheck: (moved: GitCandidate) => Promise<string | undefined>,
-    ): Promise<{ readonly delivered: string } | Failure> {
+    ): Promise<{ readonly delivered: string } | { readonly pending: string } | Failure> {
       const directory = await deliveryDirectory();
+      if (!options.mayMerge) {
+        const branch = leafBranch(leaf);
+        const pushed = git(directory, [
+          'push',
+          '--quiet',
+          remote,
+          `${candidate.commit}:refs/heads/${branch}`,
+        ]);
+        if (pushed.code !== 0) return { failed: `${remote} refused ${branch}: ${pushed.stderr}` };
+        return { pending: await options.openPullRequest(directory, branch, `Leaf ${leaf.number}`) };
+      }
       for (let tried = 0; tried < triesToPush; tried += 1) {
         const tip = fetchBase(directory);
         gitText(directory, ['reset', '--quiet', '--hard', tip]);
@@ -256,7 +287,15 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       const tip = fetchBase(root);
       const pattern = `^${mark(leaf).replace(/[.[\]*^$\\]/gu, '\\$&')}$`;
       const found = gitText(root, ['log', '--format=%H', `--grep=${pattern}`, tip]);
-      return Promise.resolve(found.split('\n').find((hash) => hash !== ''));
+      const merged = found.split('\n').find((hash) => hash !== '');
+      if (merged !== undefined) return Promise.resolve(merged);
+      const branch = git(root, ['ls-remote', remote, `refs/heads/${leafBranch(leaf)}`]).stdout;
+      const head = branch.split('\t')[0] ?? '';
+      const isMerged =
+        head !== '' &&
+        git(root, ['cat-file', '-e', `${head}^{commit}`]).code === 0 &&
+        git(root, ['merge-base', '--is-ancestor', head, tip]).code === 0;
+      return Promise.resolve(isMerged ? head : undefined);
     },
   };
 

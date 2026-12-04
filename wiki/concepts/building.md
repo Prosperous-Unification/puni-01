@@ -8,6 +8,9 @@ read-when: building an accepted plan, changing how a leaf is taken or delivered,
 
 The workflow [`build`](../../libs/puni/workflow/builtins/src/build.ts#build) turns an accepted plan
 of form 2 into delivered work. Its steps are `claim`, `leaves`, `review`, `gate` and `report`.
+`puni workflow run build --profile NAME` runs it; the skill `puni-build` says how.
+[`createBuildHost`](../../libs/puni/workflow/builtins/src/build-host.ts#createBuildHost) binds it to the records
+repository, git and the run's agent profiles.
 
 ## Claim
 
@@ -26,8 +29,16 @@ worktree of its own, and a hook there refuses a push.
 and when it refuses it. A refused leaf is tried twice more by a fresh agent, then waits for the
 owner. A `record` or `operation` leaf is handed out and needs its result cited.
 
+The leaf's agent, the agent that scores it and the final review are rounds of the run's profiles,
+through [`roundsTask`](../../libs/puni/shared/workflow/src/graph-rounds.ts#roundsTask). The hints
+`score` and `review` choose their profiles. A leaf's agent reports each decision the plan did not
+make. A decision against the design stops every leaf that touches what it bears on, and the owner
+needs a new plan.
+
 Taken leaves are merged one at a time. When the base moved since the leaf began, the merged change
-is checked again first.
+is checked again first. When the plan may not merge, the leaf's branch is pushed and its pull
+request waits for the owner; the leaf is delivered once the base holds it. What was taken of a leaf
+is kept before it is merged, so a merge found again after a crash still has its evidence.
 [`createGitLeafBuilds`](../../libs/puni/shared/adapters/src/git-leaf-builds.repository.ts#createGitLeafBuilds)
 does this over git.
 

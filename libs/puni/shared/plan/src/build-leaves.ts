@@ -1,5 +1,5 @@
 import { type LeafJournal, type LeafOutcome, type LeafRunReport, runLeaves } from './leaf-runner';
-import type { LeafLimits, PlannedLeaf, ScheduledPlan } from './leaf-schedule';
+import { type LeafLimits, overlaps, type PlannedLeaf, type ScheduledPlan } from './leaf-schedule';
 import {
   type LeafCandidate,
   type LeafChecks,
@@ -19,8 +19,13 @@ export interface LeafWork {
    * with pushing and pull requests forbidden; answers what it left, or why it failed.
    */
   perform(leaf: PlannedLeaf, attempt: number): Promise<LeafCandidate | LeafFailure>;
-  /** Hands a `record` or `operation` leaf out, and answers the result its doer cites. */
-  handOut(leaf: PlannedLeaf): Promise<{ readonly cited: string } | LeafFailure>;
+  /**
+   * Hands a `record` or `operation` leaf out: answers the result its doer cites, or where the
+   * result is still awaited, `pending`, which is asked for again on the next run.
+   */
+  handOut(
+    leaf: PlannedLeaf,
+  ): Promise<{ readonly cited: string } | { readonly pending: string } | LeafFailure>;
 }
 
 /** Where taken leaves are delivered: the base branch of the remote. */
@@ -28,14 +33,18 @@ export interface LeafDeliveries {
   /**
    * Merges `candidate` onto the base as it is now. When the base moved since the candidate was
    * made, the merged change is checked again by `recheck`, and a failure is not merged. Answers the
-   * delivered commit, or why it was not delivered.
+   * delivered commit; or, where the plan may not merge, the pull request left `pending` for the
+   * owner; or why it was not delivered.
    */
   deliver(
     leaf: PlannedLeaf,
     candidate: LeafCandidate,
     recheck: (moved: LeafCandidate) => Promise<string | undefined>,
-  ): Promise<{ readonly delivered: string } | LeafFailure>;
-  /** The delivered commit of `leaf` the base already holds, as after a crash; none when it holds none. */
+  ): Promise<{ readonly delivered: string } | { readonly pending: string } | LeafFailure>;
+  /**
+   * The commit on the base that delivered `leaf`, as after a crash or once the owner merged its
+   * pull request; none when the base holds none.
+   */
   find(leaf: PlannedLeaf): Promise<string | undefined>;
 }
 
@@ -68,7 +77,9 @@ const changesCode = (leaf: PlannedLeaf): boolean =>
  * Runs the leaves of `plan` by {@link runLeaves}. A leaf that changes the repository is done by an
  * agent in its own worktree and judged by {@link takeLeaf}; a `record` or `operation` is handed
  * out and judged by the result it cites. Taken leaves are delivered one at a time, each on the
- * base as the one before left it.
+ * base as the one before left it; what was taken of a leaf is kept before it is merged, so a merge
+ * found again after a crash still has it. A decision against the design stops the leaves that
+ * touch what it bears on, which wait for the owner and a new plan.
  */
 export async function buildLeaves(
   plan: ScheduledPlan,
@@ -76,6 +87,8 @@ export async function buildLeaves(
   { work, checks, deliveries, journal, taken }: BuildLeafPorts,
 ): Promise<BuiltLeaves> {
   let turn: Promise<unknown> = Promise.resolve();
+  /** Paths a decision against the design bears on: leaves that touch them wait for a new plan. */
+  const stopped: string[] = [];
   const oneAtATime = <Value>(deliver: () => Promise<Value>): Promise<Value> => {
     const next = turn.then(deliver, deliver);
     turn = next;
@@ -87,29 +100,56 @@ export async function buildLeaves(
     candidate?: LeafCandidate,
   ): Promise<LeafOutcome> => {
     if ('refused' in verdict) return { failed: verdict.refused };
-    if ('owner' in verdict) return verdict;
+    if ('owner' in verdict) {
+      for (const point of candidate?.points ?? []) {
+        if (point.againstDesign) stopped.push(...leaf.touches, ...point.touches);
+      }
+      return verdict;
+    }
     if (candidate === undefined) {
       await taken.write(verdict.taken);
       return { delivered: verdict.taken.cited ?? '' };
     }
+    await taken.write(verdict.taken);
     const delivery = await oneAtATime(() =>
       deliveries.deliver(leaf, candidate, (moved) => checks.gate(moved)),
     );
-    if ('failed' in delivery) return delivery;
-    await taken.write({ ...verdict.taken, commits: [delivery.delivered] });
+    if ('delivered' in delivery) {
+      await taken.write({ ...verdict.taken, commits: [delivery.delivered] });
+    }
     return delivery;
   };
   const start = async (leaf: PlannedLeaf, attempt: number): Promise<LeafOutcome> => {
+    if (leaf.touches.some((path) => stopped.some((other) => overlaps(path, other)))) {
+      return {
+        owner: 'it touches what a decision against the design bears on: a new plan is needed',
+      };
+    }
     if (!changesCode(leaf)) {
       const handed = await work.handOut(leaf);
-      return 'failed' in handed ? handed : outcomeOf(leaf, takeCited(leaf, handed.cited));
+      return 'cited' in handed ? outcomeOf(leaf, takeCited(leaf, handed.cited)) : handed;
     }
     const candidate = await work.perform(leaf, attempt);
     if ('failed' in candidate) return candidate;
     return outcomeOf(leaf, await takeLeaf(leaf, candidate, checks), candidate);
   };
-  const findDelivery = async (leaf: PlannedLeaf) =>
-    changesCode(leaf) ? deliveries.find(leaf) : (await taken.read()).get(leaf.number)?.cited;
+  const findDelivery = async (leaf: PlannedLeaf): Promise<string | undefined> => {
+    if (changesCode(leaf)) return deliveries.find(leaf);
+    const handed = await work.handOut(leaf);
+    if (!('cited' in handed)) return undefined;
+    const verdict = takeCited(leaf, handed.cited);
+    if (!('taken' in verdict)) return undefined;
+    await taken.write(verdict.taken);
+    return handed.cited;
+  };
   const report = await runLeaves(plan, limits, { start, findDelivery, journal });
+  const kept = await taken.read();
+  for (const [number, entry] of await journal.read()) {
+    const leaf = kept.get(number);
+    if (entry.state !== 'done' || leaf?.commits === undefined) continue;
+    if (!leaf.commits.includes(entry.delivery)) {
+      await taken.write({ ...leaf, commits: [entry.delivery] });
+    }
+  }
   return { report, taken: await taken.read() };
 }

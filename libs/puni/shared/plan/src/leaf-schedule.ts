@@ -27,6 +27,8 @@ export interface LeafProgress {
   readonly failures: ReadonlyMap<string, number>;
   /** Operations that were started and whose end is not known, as after a crash. */
   readonly unknownEnds: ReadonlySet<string>;
+  /** Leaves whose pull request waits for the owner to merge it. */
+  readonly pending: ReadonlySet<string>;
 }
 
 /** A leaf that cannot go on until someone looks at it. */
@@ -53,7 +55,7 @@ const refuse = (reason: string): never => {
 const plainPath = (path: string): string => path.replace(/^\.\//u, '').replace(/\/+$/u, '');
 
 /** Whether two paths overlap: the same, or one a directory the other is under. */
-function overlaps(left: string, right: string): boolean {
+export function overlaps(left: string, right: string): boolean {
   const [one, other] = [plainPath(left), plainPath(right)];
   return one === other || one.startsWith(`${other}/`) || other.startsWith(`${one}/`);
 }
@@ -126,8 +128,10 @@ export function scheduleLeaves(
   const leaves = leavesOf(plan.workItems);
   const needs = needsOf(plan.workItems, leaves);
   const chains = chainsOf(plan, leaves, needs);
-  const { done, running, failures, unknownEnds } = progress;
-  const settled = leaves.filter(({ number }) => done.has(number) || running.has(number));
+  const { done, running, failures, unknownEnds, pending } = progress;
+  const settled = leaves.filter(
+    ({ number }) => done.has(number) || running.has(number) || pending.has(number),
+  );
   const open = leaves.filter((leaf) => !settled.includes(leaf));
   const blocked = open.filter(({ number }) => unknownEnds.has(number));
   const owner = open.filter(({ number }) => (failures.get(number) ?? 0) >= triesPerLeaf);

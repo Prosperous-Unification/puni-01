@@ -12,9 +12,11 @@ import { dashRunModule } from '@puni-monorepo/dash-run';
 import { navigatorInspectionModule } from '@puni-monorepo/navigator-inspection';
 import { navigatorIntentModule } from '@puni-monorepo/navigator-intent';
 import { navigatorPlanningModule } from '@puni-monorepo/navigator-planning';
-import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
+import { judgeBuildable, navigatorPlanModule } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
 import {
+  createBuildGit,
+  createGitLeafBuilds,
   createAcpAgent,
   createClaudeCliAgent,
   createCodexCliAgent,
@@ -48,6 +50,8 @@ import {
   planStressTest,
   review,
   quickPlan,
+  build,
+  createBuildHost,
 } from '@puni-monorepo/workflow-builtins';
 import {
   type AgentAdapterEntry,
@@ -310,6 +314,18 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
         ...puni,
         checkoutRegistry: container.resolve('checkoutRegistry'),
         fileSystem: container.resolve('fileSystem'),
+      }),
+      catalogGraphWorkflow(graphEngine, build, {
+        build: createBuildHost({
+          checkoutRegistry: container.resolve('checkoutRegistry'),
+          checkoutFiles: container.resolve('checkoutFiles'),
+          recordsCatalog: container.resolve('recordsCatalog'),
+          reviewTemplates: container.resolve('reviewTemplates'),
+          judgeBuildable: (document) => judgeBuildable(document).map(({ reason }) => reason),
+          git: createBuildGit(),
+          leafBuilds: (options) =>
+            createGitLeafBuilds({ ...options, sandboxes: container.resolve('runSandboxes') }),
+        }),
       }),
       catalogGraphWorkflow(graphEngine, review, {
         ...puni,
