@@ -74,6 +74,24 @@ function nullable(schema: Schema): Schema {
   return { anyOf: [schema, { type: 'null' }] };
 }
 
+/**
+ * `branches` as one schema when they are a value of one plain type and `null`, as
+ * `{ type: [type, 'null'] }` with that value's keywords, which hold for that type alone; else
+ * `undefined`. The two mean the same, and providers that take no union take this.
+ */
+function plainOrNull(branches: readonly Schema[]): Schema | undefined {
+  if (branches.length !== 2) return undefined;
+  const value = branches.find((branch) => branch['type'] !== 'null');
+  const empty = branches.find(
+    (branch) => branch['type'] === 'null' && Object.keys(branch).length === 1,
+  );
+  if (value === undefined || empty === undefined) return undefined;
+  const { type } = value;
+  const plain = typeof type === 'string' && !['object', 'array', 'null'].includes(type);
+  const plainKeywords = !['anyOf', 'oneOf', 'enum', 'const'].some((keyword) => keyword in value);
+  return plain && plainKeywords ? { ...value, type: [type, 'null'] } : undefined;
+}
+
 /** Each schema of the record `value` at `path`, derived strict, or the first problem. */
 function strictMap(value: unknown, path: string): Record<string, Schema> | string {
   if (!isObject(value)) return `${path} is not a map of schemas`;
@@ -127,6 +145,8 @@ function strictNode(node: unknown, path: string): Schema | string {
       if (typeof strict === 'string') return strict;
       strictBranches.push(strict);
     }
+    const plain = plainOrNull(strictBranches);
+    if (plain !== undefined) return { ...derived, ...plain };
     derived['anyOf'] = strictBranches;
   }
   for (const keyword of ['$defs', 'definitions']) {

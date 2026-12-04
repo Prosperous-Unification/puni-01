@@ -30,8 +30,11 @@ const planPoint = type({
   'reopenedBy?': 'string | undefined',
 });
 
+/** A test a leaf adds, and what it proves. */
+const test = type({ '+': 'reject', name: text, proves: text });
+
 /** What a leaf's change proves, or why it needs no test. */
-const tests = type({ '+': 'reject', name: text, proves: text }).array().or(none);
+const tests = test.array().or(none);
 
 /** The homes a leaf changes, each as `path` or `path#symbol`, or why it changes none. */
 const docs = texts.or(none);
@@ -116,6 +119,52 @@ export const planForm2 = type({
 
 /** A plan of form 2. */
 export type PlanForm2 = Stored<typeof planForm2.infer>;
+
+/**
+ * A leaf as an agent drafts it: its `tests` and `docs` are each a `list`, or an empty one and `none`
+ * with why. A reply schema then holds no union, which some providers cannot take.
+ */
+const draftedWorkItem = workItem.omit('tests', 'docs').merge({
+  '+': 'reject',
+  'tests?': { '+': 'reject', list: test.array(), 'none?': text },
+  'docs?': { '+': 'reject', list: texts, 'none?': text },
+});
+
+/** The work of a plan of form 2 as the `plan` workflow's `draft` step replies with it. */
+export const planForm2DraftReply = planForm2Draft
+  .omit('workItems')
+  .merge({ '+': 'reject', workItems: draftedWorkItem.array() });
+
+/** A list a drafted leaf gives, or an empty one and why it has none. */
+interface Said<Item> {
+  readonly list: readonly Item[];
+  readonly none?: string | undefined;
+}
+
+/**
+ * `reply` as the work of a plan of form 2, each leaf's `tests` and `docs` the list or `{ none }`;
+ * or the problem, when a leaf gives both a list and why it has none.
+ */
+export function draftOfReply(
+  reply: typeof planForm2DraftReply.infer,
+): { readonly draft: PlanForm2Draft } | { readonly problem: string } {
+  const problems: string[] = [];
+  const stored = <Item>(number: string, name: string, said: Said<Item> | undefined) => {
+    if (said === undefined) return {};
+    if (said.none === undefined) return { [name]: said.list };
+    if (said.list.length > 0) {
+      problems.push(`the leaf ${number} gives ${name} and says why it has none`);
+    }
+    return { [name]: { none: said.none } };
+  };
+  const workItems = reply.workItems.map(({ tests: testsSaid, docs: docsSaid, ...rest }) => ({
+    ...rest,
+    ...stored(rest.number, 'tests', testsSaid),
+    ...stored(rest.number, 'docs', docsSaid),
+  }));
+  const [problem] = problems;
+  return problem === undefined ? { draft: { ...reply, workItems } } : { problem };
+}
 
 /** The work of a plan of form 2, as {@link planForm2Draft} checks it. */
 export type PlanForm2Draft = Stored<typeof planForm2Draft.infer>;

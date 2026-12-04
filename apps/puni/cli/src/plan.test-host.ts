@@ -47,7 +47,7 @@ export const fullDesign = {
 /** A design of one line, which is enough for a small plan. */
 export const lineDesign = { ...fullDesign, requirements: [], components: [] };
 
-/** A leaf that says what it touches, tests and documents, over any changes. */
+/** A leaf as the `draft` step replies with it, saying what it touches, tests and documents, over any changes. */
 export const leaf = (number: string, over: object = {}) => ({
   number,
   name: `Tea ${number} is served`,
@@ -63,8 +63,8 @@ export const leaf = (number: string, over: object = {}) => ({
   ],
   estimates: [{ step: 'build', optimistic: 0.5, realistic: 1, pessimistic: 1.5 }],
   touches: ['src/tea.ts'],
-  tests: [{ name: 'tea.test.ts', proves: 'tea is served hot' }],
-  docs: ['src/tea.ts#serve'],
+  tests: { list: [{ name: 'tea.test.ts', proves: 'tea is served hot' }] },
+  docs: { list: ['src/tea.ts#serve'] },
   ...over,
 });
 

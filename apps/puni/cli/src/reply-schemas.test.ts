@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { strictReplySchema } from '@puni-monorepo/shared-adapters';
 import type { WorkflowDescription } from '@puni-monorepo/shared-workflow';
-import { httpAgents, performApiRound } from './api-rounds.test-host';
+import { cloudAgents, httpAgents, performApiRound } from './api-rounds.test-host';
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
 
 let puni: InProcessPuni;
@@ -25,8 +26,16 @@ afterAll(async () => {
 });
 
 describe('the reply schemas of the shipped workflows', () => {
-  test('there are some', () => {
-    expect(tasks.length).toBeGreaterThan(0);
+  test('include the draft of plan', () => {
+    expect(tasks.map(({ id }) => id)).toContain('plan draft');
+  });
+
+  test('each has a strict form with no union', () => {
+    for (const { id, schema } of tasks) {
+      const strict = strictReplySchema(schema);
+      expect([id, 'schema' in strict]).toEqual([id, true]);
+      expect([id, /"(?:anyOf|oneOf)"/u.test(JSON.stringify(strict))]).toEqual([id, false]);
+    }
   });
 
   test.each(httpAgents)('api %s sends every one of them to its provider', async (agent) => {
@@ -41,5 +50,18 @@ describe('the reply schemas of the shipped workflows', () => {
         expect([id, JSON.stringify(holding).includes(`"${key}"`)]).toEqual([id, true]);
       }
     }
+  });
+
+  test.each(cloudAgents)('api %s builds a request for every one of them', async (agent) => {
+    for (const { id, schema } of tasks) {
+      const { outcome } = await performApiRound(agent, schema);
+      expect([id, outcome.kind]).toEqual([id, 'cancelled']);
+    }
+  });
+
+  test('api vertex builds none for a union, so the test above can fail', async () => {
+    const one = (name: string) => ({ type: 'object', properties: { [name]: { type: 'string' } } });
+    const union = { type: 'object', properties: { a: { anyOf: [one('b'), one('c')] } } };
+    expect((await performApiRound('vertex', union)).outcome.kind).toBe('unsupported');
   });
 });

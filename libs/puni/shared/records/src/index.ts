@@ -54,11 +54,13 @@ export {
 } from './plan-document';
 export { type BuildReport, buildReport, type BuiltLeaf } from './build-report';
 export {
+  draftOfReply,
   judgePlanForm2,
   notInSource,
   type PlanForm2,
   type PlanForm2Draft,
   planForm2Draft,
+  planForm2DraftReply,
 } from './plan-form-2';
 export { namedTexts, oneLine, planForm2Lines, planLines, threeDays, tracedIds } from './plan-lines';
 export { maskPlanNumbers, withoutPlanNumbers } from './plan-numbers';
