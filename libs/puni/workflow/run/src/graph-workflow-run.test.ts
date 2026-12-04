@@ -79,6 +79,10 @@ const greet: GraphWorkflow<null> = {
 };
 
 /** The workflow commands over the LangGraph engine and a catalog holding `greet`, in a real directory. */
+/** The pause the first ticket of a printed answer names. */
+const pauseOf = (answered: { readonly stdout: string }): string =>
+  (JSON.parse(answered.stdout) as { tasks: { pause: string }[] }).tasks[0]?.pause ?? '';
+
 function open() {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-run-'));
   roots.push(root);
@@ -196,12 +200,11 @@ describe('puni workflow over the LangGraph engine', () => {
       pause: 'a pause long gone',
       replyFile: 'kind.json',
     });
-    const [ticket] = (JSON.parse(started.stdout) as { tasks: { pause: string }[] }).tasks;
     const done = await leaf('workflow submit', {
       kind: 'workflow submit',
       state: 'run.sqlite',
       task: 'review',
-      pause: ticket?.pause,
+      pause: pauseOf(started),
       replyFile: 'kind.json',
     });
 
@@ -250,6 +253,7 @@ describe('puni workflow over the LangGraph engine', () => {
       state: 'run.sqlite',
       task: 'review',
       attempt: 1,
+      pause: pauseOf(started),
       replyFile: 'unkind.json',
     });
     const done = await leaf('workflow submit', {
@@ -257,6 +261,7 @@ describe('puni workflow over the LangGraph engine', () => {
       state: 'run.sqlite',
       task: 'review',
       attempt: 2,
+      pause: pauseOf(refused),
       replyFile: 'kind.json',
     });
     const status = await leaf('workflow status', { kind: 'workflow status', state: 'run.sqlite' });

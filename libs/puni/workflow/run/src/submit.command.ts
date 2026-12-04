@@ -3,8 +3,8 @@ import type { WorkflowRunCommands } from './contract';
 import { printAnswer } from './output.command';
 
 /**
- * `submit --state FILE --task ID [--attempt N] [--pause ID] --result FILE`: give an agent task of a
- * run its reply, for the attempt and the pause its ticket names when given.
+ * `submit --state FILE --task ID [--attempt N] --pause ID --result FILE`: give an agent task of a
+ * run its reply, for the pause its ticket names, and the attempt when given.
  */
 export const submitParser = object({
   kind: constant('workflow submit'),
@@ -19,11 +19,9 @@ export const submitParser = object({
       description: message`Refuse the reply unless this attempt of the task, as its ticket says, is open.`,
     }),
   ),
-  pause: optional(
-    option('--pause', string({ metavar: 'ID' }), {
-      description: message`Refuse the reply unless the pause its ticket names still waits for it.`,
-    }),
-  ),
+  pause: option('--pause', string({ metavar: 'ID' }), {
+    description: message`The pause the task's ticket names; the reply is refused unless it still waits.`,
+  }),
   replyFile: option('--result', string({ metavar: 'FILE' }), {
     description: message`Read the reply from this JSON file.`,
   }),
@@ -35,7 +33,7 @@ export const workflowSubmitCommand: WorkflowRunCommands['workflow submit'] = {
     state,
     task,
     ...(attempt === undefined ? {} : { attempt }),
-    ...(pause === undefined ? {} : { pause }),
+    pause,
     replyFile,
   }),
   print: printAnswer,
