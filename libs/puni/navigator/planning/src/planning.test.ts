@@ -154,6 +154,20 @@ describe('the records repository must be the registered one, by its configured U
   });
 });
 
+test('the state repository must be the registered one too, by its configured URL', async () => {
+  const foreign = 'https://example.invalid/acme/demo';
+  runGit(state, ['remote', 'set-url', 'origin', foreign]);
+  runGit(state, ['config', `url.${join(parent, 'demo.git')}.insteadOf`, foreign]);
+  await rejects(
+    open().pin(),
+    (caught) =>
+      caught instanceof CallRefused &&
+      caught.message.includes(
+        `is not ${fixtureRemotes['system-state']}, the system-state repository puni.json registers`,
+      ),
+  );
+});
+
 test('a waiver counts only from a file the default branch of the state remote holds', async () => {
   const settings = 'puni-planning/plan/ours.json';
   writeRepositoryFile(state, settings, '{"acceptance":"waived"}');

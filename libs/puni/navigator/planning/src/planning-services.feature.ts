@@ -114,14 +114,20 @@ export function createPlanningServices({
       },
     };
   };
-  /** Refuses a records checkout whose remote is not the repository `puni.json` registers. */
-  const judgeRegistered = ({ root, url }: ReturnType<typeof locate>['places']['records']) => {
+  /**
+   * Refuses a checkout of the `type` repository whose remote is not the repository `puni.json`
+   * registers for it.
+   */
+  const judgeRegistered = (
+    type: 'system-state' | 'system-records',
+    { root, url }: { readonly root: string; readonly url: string },
+  ) => {
     const registered = identityOf(url);
     const configured = checkoutState.configuredUrls(root, remote);
     const isRegistered = configured.length === 1 && identityOf(configured[0] ?? '') === registered;
     if (registered === undefined || !isRegistered) {
       refuseCall(
-        `${remote} of ${root} is not ${url}, the records repository puni.json registers; use a checkout of that one, or, where this is one under an alias, set its URL to the registered one and map that with git config url.<alias>.insteadOf`,
+        `${remote} of ${root} is not ${url}, the ${type} repository puni.json registers; use a checkout of that one, or, where this is one under an alias, set its URL to the registered one and map that with git config url.<alias>.insteadOf`,
       );
     }
   };
@@ -145,7 +151,8 @@ export function createPlanningServices({
             `puni.json pins rules epoch ${String(rules)}, and ${definition.workflow} files records of epoch ${String(planningKindsEpoch)}; pin that epoch first`,
           );
         }
-        judgeRegistered(places.records);
+        judgeRegistered('system-state', places.state);
+        judgeRegistered('system-records', places.records);
         const { head, tree } = checkoutState.read(state.root);
         const settings = planningSettings.resolve({
           definition,
