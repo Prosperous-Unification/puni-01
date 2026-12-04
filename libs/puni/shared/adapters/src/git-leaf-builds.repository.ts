@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunSandbox, RunSandboxes } from '@puni-monorepo/shared-ports';
+import { prepareDependencies } from './worktree-dependencies.repository';
 import { agentEnvironment } from './agent-processes.repository';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
 import { type GitAnswer, hideCredentials, runGitAwaited } from './bun-git-run.repository';
@@ -264,6 +265,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       gitText(root, ['worktree', 'add', '--quiet', '--detach', directory, commit]),
     );
     try {
+      await prepareDependencies(root, directory, ambientEnvironment());
       return await work(directory);
     } finally {
       await inTurn(() => git(root, ['worktree', 'remove', '--force', directory]));
