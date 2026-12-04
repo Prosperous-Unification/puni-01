@@ -1,5 +1,10 @@
 import { PlanStartInvalid, readPlan, startPlan } from '@puni-monorepo/shared-plan';
-import { judgeIntentDocument, judgePlanDocument } from '@puni-monorepo/shared-records';
+import {
+  judgeIntentDocument,
+  judgePlanDocument,
+  planForm2Draft,
+} from '@puni-monorepo/shared-records';
+import { type } from 'arktype';
 import { refuseCall, type Services } from '@puni-monorepo/shared-service';
 import { advance } from './advance';
 import type {
@@ -10,6 +15,7 @@ import type {
   PlanStarted,
   PlanStartInput,
 } from './contract';
+import { judgeForm2 } from './form-2-checks';
 import { nextOf } from './next';
 import { planAdd } from './plan-add';
 import { planExport } from './plan-export';
@@ -37,8 +43,10 @@ function start({ intent: given, predecessors, ...rest }: PlanStartInput): PlanSt
 }
 
 /**
- * The service of a run: `navigator plan start` starts the plan of an intent, whose fitness for one
+ * The services of a run: `navigator plan start` starts the plan of an intent, whose fitness for one
  * is the caller's to judge, over the plans it replaces. Where it cannot, it is refused.
+ * `navigator plan judge` answers what `judgeForm2` finds in a drafted plan of form 2; a plan of
+ * another shape is refused.
  */
 export function createPlanRunServices(): PlanRunServices {
   return {
@@ -52,6 +60,17 @@ export function createPlanRunServices(): PlanRunServices {
             if (caught instanceof PlanStartInvalid) return refuseCall(caught.message, caught);
             throw caught;
           }
+        }),
+    },
+    'navigator plan judge': {
+      name: 'navigator plan judge',
+      run: ({ input: { plan, points, maxDays } }) =>
+        Promise.resolve().then(() => {
+          const read = planForm2Draft(plan);
+          if (read instanceof type.errors) {
+            return refuseCall(`the plan is not one of form 2: ${read.summary}`);
+          }
+          return { output: { problems: judgeForm2({ plan, points, reshaped: false }, maxDays) } };
         }),
     },
   };

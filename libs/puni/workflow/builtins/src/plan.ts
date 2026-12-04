@@ -1,202 +1,342 @@
-import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import { readDraftedSettings } from '@puni-monorepo/shared-drafting';
-import { type Plan, planReplies, type PlanTarget, planTargets } from '@puni-monorepo/shared-plan';
+import { END, START, StateGraph } from '@langchain/langgraph';
+import { readDraftedSettings, waive } from '@puni-monorepo/shared-drafting';
+import { planSettings } from '@puni-monorepo/shared-planning';
 import {
-  type PlanSettings,
-  planSettings,
-  type ResolvedSettings,
-} from '@puni-monorepo/shared-planning';
-import type { Env } from '@puni-monorepo/shared-service';
-import { type GraphWorkflow, puniChannels, runTask } from '@puni-monorepo/shared-workflow';
-import { closing, kept, type PinCall } from './closing';
+  addPoints,
+  changesToMake,
+  findInput,
+  findReply,
+  judgeCandidates,
+  leakIn,
+  planCriteria,
+  pointCandidate,
+  rankPoints,
+  scorePoints,
+  scoreReply,
+  scorerProblem,
+  takeChecks,
+  takeClaims,
+  takeFound,
+  verifyInput,
+  verifyReply,
+} from '@puni-monorepo/shared-points';
 import {
-  type Drafting,
-  draftingChannels,
-  type DraftingNext,
-  type DraftingSdk,
-  draftingTask,
-  performDraft,
-} from './drafting';
-import {
-  type DraftingStart,
-  type HeldRecord,
-  type InputSdk,
-  pinDrafting,
-} from './drafting-context';
-import { renderPlan, renderPlanDraft } from './plan-body';
+  type PlanForm2Draft,
+  planForm2Draft,
+  stressTemplateId,
+} from '@puni-monorepo/shared-records';
+import { agentTask, type GraphWorkflow, runTask } from '@puni-monorepo/shared-workflow';
+import { type } from 'arktype';
+import { closing, kept } from './closing';
 import draftStep from './plan-draft.md' with { type: 'text' };
+import exploreStep from './plan-explore.md' with { type: 'text' };
+import { ownerSteps, reviewStep } from './plan-owner';
+import {
+  accept,
+  criteriaOf,
+  documentOf,
+  draftDigest,
+  filingOf,
+  idsOf,
+  isDesignOnly,
+  onward,
+  onwardTargets,
+  type PlanSdk,
+  PlanState,
+  pointCodes,
+  refuseProblems,
+  revision,
+  settled,
+  type Shape,
+  sizeNow,
+  replacedPlans,
+  stamped,
+  subjectOf,
+  type Task,
+  unusedSettingProblem,
+  type Update,
+  valuesOf,
+} from './plan-run';
+import { riskOf, sizes } from './plan-size';
 import { performPoints } from './point-tasks';
-import type { StampedCall } from './reply-round';
+import { hostRoots, refused } from './reply-round';
+import { stepText } from './step-text';
 
-/** Where a reply of a plan leads. */
-type PlanNext = DraftingNext<PlanTarget>;
+export type { PlanSdk } from './plan-run';
 
-/**
- * The part of the `puni.*` SDK `plan` calls, by the shape it relies on. The app binds the workflow
- * to the real SDK, so the compiler checks that SDK has this shape.
- */
-export interface PlanSdk extends DraftingSdk, InputSdk {
-  readonly navigator: DraftingSdk['navigator'] & {
-    readonly planning: { readonly pin: { readonly plan: PinCall<PlanSettings> } };
-    readonly plan: {
-      readonly start: StampedCall<
-        {
-          readonly revision: number;
-          readonly run: { readonly id: string; readonly startedAt: string };
-          readonly intent: HeldRecord;
-          readonly predecessors: readonly HeldRecord[];
-          readonly settings: ResolvedSettings<PlanSettings>;
-        },
-        { readonly plan: Plan; readonly next: PlanNext }
-      >;
-      readonly advance: StampedCall<
-        {
-          readonly plan: unknown;
-          readonly reply: unknown;
-          readonly stamp: unknown;
-          readonly at: unknown;
-        },
-        | { readonly kind: 'advanced'; readonly plan: Plan; readonly next: PlanNext }
-        | {
-            readonly kind: 'refused';
-            readonly problems: readonly { readonly code: string; readonly reason: string }[];
-          }
-      >;
-    };
-  };
-  readonly burokrat: DraftingSdk['burokrat'] & InputSdk['burokrat'];
+const exploreReply = type({
+  '+': 'reject',
+  facts: type('string > 0').array(),
+  points: pointCandidate.array(),
+});
+const draftReply = type({
+  '+': 'reject',
+  draft: planForm2Draft,
+  'choices?': pointCandidate.array(),
+  'applied?': type({ '+': 'reject', point: 'string > 0', at: 'string > 0' }).array(),
+  'cannot?': type({ '+': 'reject', point: 'string > 0', why: 'string > 0' }).array(),
+});
+/** The steps `explore` and `score`. */
+function pointSteps(puni: PlanSdk): readonly Task[] {
+  const unscored = ({ points }: Shape) => points.filter(({ impact }) => impact === undefined);
+  return [
+    agentTask<Shape, Update, typeof exploreReply>('explore', {
+      profileHint: 'propose',
+      instructions: stepText(exploreStep),
+      input: (state) => ({
+        goal: state.puniInputs['goal'],
+        criteria: planCriteria,
+        ...(state.chosenSize === undefined ? {} : { size: state.chosenSize }),
+      }),
+      reply: {
+        schema: exploreReply,
+        judge: stamped(puni, 'explore', ({ facts, points }, state, { made }) => {
+          const judged = judgeCandidates(points, idsOf(planCriteria));
+          if (judged.problem !== undefined) return refused('candidates', judged.problem);
+          return accept({ facts, points: addPoints(state.points, points), authors: [made] });
+        }),
+      },
+      then: { targets: onwardTargets, route: (update, state) => onward({ ...state, ...update }) },
+    }),
+    agentTask<Shape, Update, typeof scoreReply>('score', {
+      ...performPoints.score,
+      input: (state) => ({
+        subject: subjectOf(state),
+        criteria: criteriaOf(state),
+        points: unscored(state),
+      }),
+      reply: {
+        schema: scoreReply,
+        judge: stamped(puni, 'score', ({ scores }, state, { made }) => {
+          const scorer = scorerProblem(state.authors, made);
+          if (scorer !== undefined) return refused('scorer', scorer);
+          const scored = scorePoints(unscored(state), scores);
+          if (scored.problem !== undefined) return refused('scores', scored.problem);
+          const byId = new Map(scored.value.map((point) => [point.id, point]));
+          const points = state.points.map((point) => byId.get(point.id) ?? point);
+          return accept({ points: settled(points, state) });
+        }),
+      },
+      then: { targets: onwardTargets, route: (update, state) => onward({ ...state, ...update }) },
+    }),
+  ];
 }
 
-const PlanState = Annotation.Root({ ...puniChannels, ...draftingChannels<Plan, PlanTarget>() });
-type Shape = typeof PlanState.State;
-type Update = Partial<Shape>;
+/** Why the draft `draft` of a plan of `size` is refused before it is checked, or `undefined`. */
+function shapeProblem(state: Shape, { design, workItems }: PlanForm2Draft) {
+  const size = sizeNow(state);
+  if (isDesignOnly(state) && workItems.length > 0) {
+    return refused(
+      'design-first',
+      'a risky plan drafts its design alone first; its tasks follow once its owner approves it',
+    );
+  }
+  const isThin = design.requirements.length === 0 || design.components.length === 0;
+  return sizes[size].fullDesign && isThin
+    ? refused('design', `a ${size} plan needs a design with a requirement and a component`)
+    : undefined;
+}
 
-/** Raised when a route, a judge or `navigator plan advance` changes what a run in flight would do. */
-const revision = 3;
+/** The step `draft`. */
+function draftStepOf(puni: PlanSdk): Task {
+  return agentTask<Shape, Update, typeof draftReply>('draft', {
+    profileHint: 'propose',
+    instructions: stepText(draftStep),
+    input: (state) => ({
+      goal: state.puniInputs['goal'],
+      facts: state.facts ?? [],
+      size: sizeNow(state),
+      designOnly: isDesignOnly(state),
+      leaf: valuesOf(state).leaf,
+      points: rankPoints(state.points),
+      ...(state.proposal === undefined ? {} : { draft: state.proposal }),
+      ...(state.feedback === undefined ? {} : { feedback: state.feedback }),
+      changes: changesToMake(state.points, draftDigest(state)),
+    }),
+    reply: {
+      schema: draftReply,
+      judge: stamped(puni, 'draft', async (reply, state, { env, made }) => {
+        const { draft, choices = [] } = reply;
+        const shape = shapeProblem(state, draft);
+        if (shape !== undefined) return shape;
+        const judged = judgeCandidates(choices, idsOf(planCriteria));
+        if (judged.problem !== undefined) return refused('choices', judged.problem);
+        const claimed = takeClaims(reply, state, draftDigest(state));
+        if ('code' in claimed) return refused(claimed.code, claimed.reason);
+        const points = addPoints(claimed.update.points ?? state.points, choices);
+        if (draft.workItems.length > 0) {
+          const { output } = await puni.navigator.plan.judge({
+            input: { plan: draft, points, maxDays: valuesOf(state).leaf.maxDays },
+            env,
+          });
+          const problems = output.problems.filter(({ code }) => !pointCodes.has(code));
+          if (problems.length > 0) return refuseProblems(problems);
+        }
+        return accept({
+          ...claimed.update,
+          points,
+          proposal: draft,
+          feedback: undefined,
+          authors: [made],
+        });
+      }),
+    },
+    then: {
+      targets: ['verify', ...onwardTargets],
+      route: (update, state) => {
+        const next = { ...state, ...update };
+        return changesToMake(next.points, draftDigest(next)).length > 0 ? 'verify' : onward(next);
+      },
+    },
+  });
+}
 
-/** How a plan is drafted, tested, reviewed and filed. */
-function draftingOf(puni: PlanSdk): Drafting<Plan, PlanTarget> {
-  return {
-    async advance({ drafted, ...given }, env) {
-      const { output } = await puni.navigator.plan.advance({
-        input: { ...given, plan: drafted },
+/** The steps `stress` and `verify`. */
+function checkSteps(puni: PlanSdk): readonly Task[] {
+  return [
+    agentTask<Shape, Update, typeof findReply>('stress', {
+      ...performPoints.find,
+      input: (state) => findInput(subjectOf(state), state.stressCriteria ?? [], []),
+      reply: {
+        schema: findReply,
+        judge: stamped(puni, 'stress', (reply, state, { made }) => {
+          const found = takeFound(reply, [], state.stressCriteria ?? []);
+          if ('code' in found) return refused(found.code, found.reason);
+          const points = addPoints(state.points, found.update.candidates ?? []);
+          return accept({ points, stressed: true, authors: [made] });
+        }),
+      },
+      then: { targets: onwardTargets, route: (update, state) => onward({ ...state, ...update }) },
+    }),
+    agentTask<Shape, Update, typeof verifyReply>('verify', {
+      ...performPoints.verify,
+      input: (state) =>
+        verifyInput(subjectOf(state), criteriaOf(state), state.points, draftDigest(state)),
+      reply: {
+        schema: verifyReply,
+        judge: stamped(puni, 'verify', (reply, state) => {
+          const checked = takeChecks(reply, state.points, draftDigest(state), criteriaOf(state));
+          return 'code' in checked ? refused(checked.code, checked.reason) : accept(checked.update);
+        }),
+      },
+      then: { targets: onwardTargets, route: (update, state) => onward({ ...state, ...update }) },
+    }),
+  ];
+}
+
+/** The node `context`: pins the repositories, the commit and the settings, and loads the stress template. */
+function contextTask(puni: PlanSdk) {
+  return runTask<Shape, Update>('context', {
+    run: async ({ puniInputs }, env) => {
+      const { size } = puniInputs;
+      if (size !== undefined && size !== 'small' && size !== 'normal' && size !== 'risky') {
+        throw new Error(`the input size is ${size}, which is not small, normal or risky`);
+      }
+      const { runId, startedAt } = kept(env.run, 'run in its env');
+      const { output, meta } = await puni.navigator.planning.pin.plan({
+        input: { settings: puniInputs['settings'], set: puniInputs['set'] },
         env,
       });
-      return output.kind === 'refused'
-        ? output
-        : { kind: 'advanced', drafted: output.plan, next: output.next };
+      const read = readDraftedSettings(planSettings, output.settings);
+      if ('problem' in read) throw new Error(`the settings of the run: ${read.problem}`);
+      const unused = unusedSettingProblem(read.settings.values);
+      if (unused !== undefined) throw new Error(unused);
+      const leak = leakIn({ goal: puniInputs['goal'] }, hostRoots(output.repositories, env));
+      if (leak !== undefined) throw new Error(`the goal cannot be kept: ${leak.problem}`);
+      const found = puni.checkoutRegistry.locate(env.workspace.root);
+      const { root } = puni.checkoutRegistry.resolve(found, 'system-state');
+      const { criteria } = puni.reviewTemplates.load(root, stressTemplateId);
+      const supersedes = puniInputs['supersedes'] ?? '';
+      const replaces = await replacedPlans(puni, supersedes, output.repositories, runId, env);
+      return {
+        replaces,
+        repositories: output.repositories,
+        commit: output.commit,
+        settings: output.settings,
+        run: { id: runId, startedAt },
+        stressCriteria: criteria,
+        ...(size === undefined ? {} : { chosenSize: size }),
+        reachedAt: meta.finishedAt,
+      };
     },
-    text: ({ document }) => renderPlanDraft(kept(document.plan, 'draft')),
-    filed: ({ document }) => ({
-      ...kept(document.plan, 'draft').record,
-      body: renderPlan(document),
-    }),
-  };
-}
-
-/** Starts the plan of the intent, over the plans it replaces. */
-async function start(
-  puni: PlanSdk,
-  { run, from, settings }: DraftingStart<PlanSettings>,
-  env: Env,
-) {
-  const { claims, ...intent } = from;
-  const { output, meta } = await puni.navigator.plan.start({
-    input: { revision, run, intent, predecessors: claims, settings },
-    env,
   });
-  return {
-    drafted: output.plan,
-    next: output.next,
-    predecessors: output.plan.document.replaces,
-    startedAt: meta.finishedAt,
-  };
 }
 
-/** How `review` is performed and what its owner is told. Only a person performs it. */
-const performPlanReview = {
-  performer: 'person',
-  instructions:
-    'Read the draft, its open questions and the points of its stress test, those that need you first. Give the digest shown, which names exactly this draft and these points. Accept, once no point is open and every change is in the draft; revise, with notes, decisions on points or both; reject; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason; it may overrule one already made. An accepted plan is in force; a rejected or abandoned one is filed and changes nothing.',
-} as const;
-
-/** How each node is performed, what it is told and where it may lead. */
-const nodes = {
-  draft: {
-    ...performDraft(draftStep),
-    schema: planReplies.draft,
-    targets: planTargets.draft,
+/** The node `waive`: a plan that is not risky is accepted under the committed file that waives its review. */
+const waiveTask = runTask<Shape, Update>('waive', {
+  run: (state) => {
+    const at = kept(state.reachedAt, 'time');
+    const irreversible = state.points.flatMap((point) =>
+      riskOf(point) === undefined ? [] : [point.id],
+    );
+    const acceptance = waive(kept(state.settings, 'settings'), irreversible);
+    if (acceptance === undefined) throw new Error('the settings of the run waive nothing');
+    const document = documentOf(state, at, { outcome: 'accepted', acceptance }, []);
+    return Promise.resolve({ filing: filingOf(state, document, at) });
   },
-  find: { ...performPoints.find, schema: planReplies.find, targets: planTargets.find },
-  merge: { ...performPoints.merge, schema: planReplies.merge, targets: planTargets.merge },
-  score: { ...performPoints.score, schema: planReplies.score, targets: planTargets.score },
-  verify: { ...performPoints.verify, schema: planReplies.verify, targets: planTargets.verify },
-  review: { ...performPlanReview, schema: planReplies.review, targets: planTargets.review },
-} as const;
+});
 
 /**
- * `plan`: drafts the work that delivers an accepted intent, stress-tests the first draft unless its
- * settings say not to, has its owner review the draft with its points, and files it as a plan record
- * that supersedes the plans its intent claims. Settings in a committed file can waive the review.
- * `navigator plan advance` decides every route. `closing` files the record.
+ * `plan`: one run from a goal to a filed plan of form 2. An agent explores the goal, finding facts
+ * and points with options; another agent scores them, and the rules settle what they may. The
+ * owner is asked the rest, the most important first, until the plan is confident enough or its
+ * size's rounds are used. An agent drafts the design and tasks; a new choice in them is a point,
+ * scored and settled the same way. A risky plan's owner approves its design before its tasks are
+ * drafted, and again whenever it changes. Unless the plan is small, one stress review through the
+ * stress template adds its points. Every chosen change is made and seen in the draft. The owner
+ * accepts the digest of the draft and its points once the form-2 checks pass; notes send the draft
+ * back. A committed file that waives acceptance skips the owner, but never for a risky plan.
+ * `closing` files, checks and publishes the record.
  */
 export const plan: GraphWorkflow<PlanSdk> = {
   name: 'plan',
   description:
-    'Plan the work of an accepted intent, stress-tested, for its owner to accept, and file it. For a small change without an intent, use quick-plan.',
+    'Plan work from a goal in one run: explore, score, ask the owner, draft the design and tasks, stress-test it, have the owner accept it, and file a plan of form 2.',
   revision,
   inputs: {
-    intent: { description: 'The records-repository path of the intent it delivers.' },
+    goal: { description: 'What the plan is for, with the artifacts it names.' },
+    supersedes: {
+      description: 'The comma-separated paths of the current plans this one replaces.',
+      optional: true,
+    },
+    size: {
+      description:
+        'small, normal or risky: the size the owner sets. Left out, puni proposes one. A plan puni finds risky stays risky.',
+      optional: true,
+    },
     settings: {
       description:
         'default (when left out), quick, or a committed settings file, puni-planning/plan/<name>.json.',
       optional: true,
     },
     set: {
-      description: 'A JSON object of settings merged on top, such as {"stress":{"enabled":false}}.',
+      description:
+        'A JSON object of settings merged on top, such as {"stress":{"rounds":1}}; stress.enabled and stress.runs are refused.',
       optional: true,
     },
   },
   build: (puni) => {
-    const drafting = draftingOf(puni);
-    const task = (node: keyof typeof nodes) =>
-      draftingTask<Plan, PlanTarget, Shape>(puni, drafting, node, nodes[node]);
     const end = closing<Shape>(puni, {
       end: END,
-      retries: ({ drafted }) => {
-        const { settings } = kept(drafted, 'document').document;
-        const read = readDraftedSettings(planSettings, settings);
-        if ('problem' in read) throw new Error(`the settings of the run: ${read.problem}`);
-        return read.settings.values.publish.retries;
-      },
+      retries: (state) => valuesOf(state).publish.retries,
     });
-    return new StateGraph(PlanState)
-      .addNode(
-        ...runTask<Shape, Update>('context', {
-          run: (state, env) =>
-            pinDrafting(
-              puni,
-              {
-                pin: puni.navigator.planning.pin.plan,
-                from: 'intent',
-                start: (given, callEnv) => start(puni, given, callEnv),
-              },
-              state,
-              env,
-            ),
-        }),
-      )
-      .addNode(...task('draft'))
-      .addNode(...task('find'))
-      .addNode(...task('merge'))
-      .addNode(...task('score'))
-      .addNode(...task('verify'))
-      .addNode(...task('review'))
+    const graph = new StateGraph(PlanState).addNode(...contextTask(puni));
+    const tasks = [
+      ...pointSteps(puni),
+      draftStepOf(puni),
+      ...checkSteps(puni),
+      ...ownerSteps(puni),
+      reviewStep(puni),
+      waiveTask,
+    ];
+    for (const task of tasks) graph.addNode(...task);
+    return graph
       .addNode(...end.file)
       .addNode(...end.check)
       .addNode(...end.publish)
       .addEdge(START, 'context')
-      .addEdge('context', 'draft')
+      .addEdge('context', 'explore')
+      .addEdge('waive', 'file')
       .addEdge('file', 'check')
       .addEdge('check', 'publish')
       .addConditionalEdges('publish', end.routePublished, end.publishTargets);

@@ -1,5 +1,7 @@
 import type { Commands } from '@puni-monorepo/shared-command';
 import type {
+  PlanForm2,
+  PlanForm2Draft,
   RecordAddLeafTypes,
   RecordAddRequest,
   RecordFiling,
@@ -8,6 +10,7 @@ import type {
 import type { Service, Services } from '@puni-monorepo/shared-service';
 import type { Plan, PlanStart } from '@puni-monorepo/shared-plan';
 import type { Advanced, AdvanceInput } from './advance';
+import type { Problem } from './draft-problem';
 import type { PlanNext } from './next';
 import type { ExportedPlan, WbsPlan } from './wbs-plan';
 
@@ -93,11 +96,25 @@ export interface PlanStarted {
   readonly next: PlanNext;
 }
 
-/** What the service that starts a plan takes and answers. Only workflows call it; it is no command. */
+/** A drafted plan of form 2 and its points, judged as `judgeForm2` judges a filed one, no leaf over `maxDays`. */
+export interface PlanJudgeInput {
+  readonly plan: PlanForm2Draft;
+  readonly points: PlanForm2['points'];
+  readonly maxDays: number;
+}
+
+/**
+ * What the services only workflows call take and answer; they are no commands. `navigator plan
+ * start` starts a plan of form 1. `navigator plan judge` answers what is wrong with a plan of form 2.
+ */
 export interface PlanOperations {
   readonly 'navigator plan start': {
     readonly input: PlanStartInput;
     readonly output: PlanStarted;
+  };
+  readonly 'navigator plan judge': {
+    readonly input: PlanJudgeInput;
+    readonly output: { readonly problems: readonly Problem[] };
   };
 }
 

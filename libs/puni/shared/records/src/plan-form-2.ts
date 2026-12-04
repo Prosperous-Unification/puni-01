@@ -72,7 +72,8 @@ const design = type({
   leftOut: texts,
 });
 
-const draft = type({
+/** The work of a plan of form 2, as an agent drafts it: scope, design, tasks and how they are reviewed. */
+export const planForm2Draft = type({
   ...draftFields,
   scope: { '+': 'reject', includes: texts, leavesOut: texts },
   design,
@@ -104,15 +105,20 @@ const common = {
 } as const;
 
 /** The data of a `plan` record, version 2: points, design and tasks in one. It checks shape alone. */
-export const planForm2 = type({ ...common, outcome: "'accepted'", plan: draft, acceptance })
-  .or({ ...common, outcome: "'rejected'", plan: draft })
-  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': draft });
+export const planForm2 = type({
+  ...common,
+  outcome: "'accepted'",
+  plan: planForm2Draft,
+  acceptance,
+})
+  .or({ ...common, outcome: "'rejected'", plan: planForm2Draft })
+  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': planForm2Draft });
 
 /** A plan of form 2. */
 export type PlanForm2 = Stored<typeof planForm2.infer>;
 
-/** The work of a plan of form 2. */
-export type PlanForm2Draft = Stored<typeof draft.infer>;
+/** The work of a plan of form 2, as {@link planForm2Draft} checks it. */
+export type PlanForm2Draft = Stored<typeof planForm2Draft.infer>;
 
 /** `value` as a plan of form 2, or what is wrong with it. */
 export function judgePlanForm2(

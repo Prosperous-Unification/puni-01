@@ -11,7 +11,8 @@ const option = type({
   reversible: 'boolean',
 });
 
-const candidate = type({
+/** A point as an agent proposes it, before it has an id: its kind, title, criteria, evidence and options. */
+export const pointCandidate = type({
   '+': 'reject',
   kind: "'bug' | 'improvement' | 'decision' | 'question'",
   title: text,
@@ -24,7 +25,7 @@ const candidate = type({
 export const findReply = type({
   '+': 'reject',
   run: 'number.integer',
-  candidates: candidate.array(),
+  candidates: pointCandidate.array(),
 });
 
 /**
@@ -66,7 +67,7 @@ export const verifyReply = type({
   '+': 'reject',
   digest: text,
   checks: type({ '+': 'reject', point: text, holds: 'boolean', evidence: text }).array(),
-  noticed: candidate.array(),
+  noticed: pointCandidate.array(),
 });
 
 /** One decision of the owner about a point. */

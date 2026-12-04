@@ -53,6 +53,7 @@ describe('the puni SDK', () => {
         'inspection pin',
         'inspection start',
         'intent start',
+        'plan judge',
         'plan start',
         'planning look',
       ].map((name) => `navigator ${name}`),

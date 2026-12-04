@@ -53,7 +53,13 @@ export {
   type PlanDraft,
 } from './plan-document';
 export { type BuildReport, buildReport, type BuiltLeaf } from './build-report';
-export { judgePlanForm2, notInSource, type PlanForm2, type PlanForm2Draft } from './plan-form-2';
+export {
+  judgePlanForm2,
+  notInSource,
+  type PlanForm2,
+  type PlanForm2Draft,
+  planForm2Draft,
+} from './plan-form-2';
 export { namedTexts, oneLine, planForm2Lines, planLines, threeDays, tracedIds } from './plan-lines';
 export { maskPlanNumbers, withoutPlanNumbers } from './plan-numbers';
 export { areWeights, estimateDrift, itemDays, leavesOf, parentOf } from './plan-tree';

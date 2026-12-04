@@ -19,6 +19,7 @@ export {
   findReply,
   mergeReply,
   ownerDecision,
+  pointCandidate,
   scoreReply,
   verifyReply,
 } from './replies';

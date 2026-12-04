@@ -142,7 +142,7 @@ export function startPlan({ revision, run, intent, predecessors, settings }: Pla
     settings,
     rounds: [],
     reviews: [],
-    stress: settings.values.stress.enabled ? { points: [] } : 'off',
+    stress: settings.values.stress.enabled === false ? 'off' : { points: [] },
     ...unsettled(),
   };
   return {
@@ -199,7 +199,7 @@ export function readPlan(
   const stored = readDraftedSettings(planSettings, document.settings);
   if ('problem' in stored) return { problem: `its settings: ${stored.problem}` };
   const { settings } = stored;
-  if (settings.values.stress.enabled === (document.stress === 'off')) {
+  if ((settings.values.stress.enabled !== false) === (document.stress === 'off')) {
     return { problem: 'its stress test is not on or off as its settings say' };
   }
   return { plan: { document, intent, predecessors, work: kept }, settings };

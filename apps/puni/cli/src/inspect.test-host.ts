@@ -181,6 +181,8 @@ export function openInspect(
     readonly check?: true;
     readonly sandboxes?: true;
     readonly workflow?: 'inspect' | 'intent' | 'plan';
+    /** Scores with the profile that asks, so one model writes and scores. */
+    readonly oneModel?: true;
   } = {},
 ) {
   const parent = scratch.createDirectory('puni-inspect-');
@@ -230,7 +232,9 @@ export function openInspect(
   };
   const worktree = join(parent, 'sandbox');
   const host = performingHost<AgentAdapterEntry>({
-    configuration: { profiles },
+    configuration: {
+      profiles: real.oneModel === true ? { ...profiles, hints: { score: 'asking' } } : profiles,
+    },
     agentAdapters: [{ strategy: 'cli', agent: 'fake', load: () => Promise.resolve(agent.adapter) }],
     runSandboxes: {
       open({ root, kind }) {
