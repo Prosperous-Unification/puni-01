@@ -17,6 +17,7 @@ import {
   type PointProgress,
   rankPoints,
   scoreReply,
+  scorerProblem,
   settlePoints,
   type SettleSettings,
   takeChecks,
@@ -33,6 +34,7 @@ import {
   agentTask,
   type GraphTask,
   type PuniState,
+  type ReplyOrigin,
   type ReplyVerdict,
   runTask,
 } from '@puni-monorepo/shared-workflow';
@@ -46,19 +48,29 @@ import { stepText } from './step-text';
 const last = <Value>(initial: () => Value) =>
   Annotation<Value>({ reducer: (_, next) => next, default: initial });
 
-/** The channels of a workflow that finds and resolves points, spread into its `Annotation.Root`: its `PointProgress`. */
+/**
+ * The channels of a workflow that finds and resolves points, spread into its `Annotation.Root`: its
+ * `PointProgress`, and `authors`, how each reply that wrote points was made, which keeps every value
+ * written to it.
+ */
 export const pointChannels = {
   points: last<readonly Point[]>(() => []),
   candidates: last<readonly PointCandidate[]>(() => []),
   added: last<readonly number[]>(() => []),
   passes: last<number>(() => 0),
+  authors: Annotation<readonly ReplyOrigin[]>({
+    reducer: (current, added) => [...current, ...added],
+    default: () => [],
+  }),
 };
 
-/** The part of a state {@link pointChannels} gives. */
-export interface PointState extends PuniState, PointProgress {}
+/** The part of a state {@link pointChannels} gives: the progress of its points, and their authors. */
+export interface PointState extends PuniState, PointProgress {
+  readonly authors: readonly ReplyOrigin[];
+}
 
-/** What a point task writes. */
-export type PointUpdate = Partial<PointProgress>;
+/** What a point task writes: its progress, and how a reply that wrote points was made. */
+export type PointUpdate = Partial<PointProgress> & { readonly authors?: readonly ReplyOrigin[] };
 
 /** How each step of points is performed and what it is told. */
 export const performPoints = {
@@ -80,9 +92,13 @@ const refused = (code: string, reason: string): ReplyVerdict<PointUpdate> => ({
   reason,
   code,
 });
-/** What a step made of a reply, as its judge answers it. */
-const verdict = (taken: Taken<string>): Promise<ReplyVerdict<PointUpdate>> =>
-  Promise.resolve('update' in taken ? accepted(taken.update) : refused(taken.code, taken.reason));
+/** What a step made of a reply, as its judge answers it; one that wrote points adds how it was made, `made`, to the authors. */
+const verdict = (taken: Taken<string>, made?: ReplyOrigin): Promise<ReplyVerdict<PointUpdate>> =>
+  Promise.resolve(
+    'update' in taken
+      ? accepted({ ...taken.update, ...(made === undefined ? {} : { authors: [made] }) })
+      : refused(taken.code, taken.reason),
+  );
 
 /** Why a reply that names a path of the host the run works on is refused, or `undefined`. */
 export function pathProblem(reply: object, env: Env): string | undefined {
@@ -124,11 +140,12 @@ export function findingTasks<State extends PointState>(
       input: (state) => findInput(subject(state), criteria(state), state.added),
       reply: {
         schema: findReply,
-        judge: (reply, state, env) => {
+        judge: (reply, state, env, { made }) => {
           const path = pathProblem(reply.candidates, env);
           if (path !== undefined) return Promise.resolve(refused('host-path', path));
           return verdict(
             takeFound(reply, state.added, criteria(state), spec.alwaysEvidence?.(state)),
+            made,
           );
         },
       },
@@ -141,7 +158,10 @@ export function findingTasks<State extends PointState>(
     merge: agentTask<State, PointUpdate, typeof mergeReply>('merge', {
       ...performPoints.merge,
       input: mergeInput,
-      reply: { schema: mergeReply, judge: (reply, state) => verdict(takeMerged(reply, state)) },
+      reply: {
+        schema: mergeReply,
+        judge: (reply, state, _env, { made }) => verdict(takeMerged(reply, state), made),
+      },
       then: {
         targets: ['find', 'score', none],
         route: ({ added = [], points = [] }, state) => onward(state, added, points),
@@ -156,7 +176,9 @@ export function findingTasks<State extends PointState>(
       }),
       reply: {
         schema: scoreReply,
-        judge: (reply, { points }, env) => {
+        judge: (reply, { points, authors }, env, { made }) => {
+          const scorer = scorerProblem(authors, made);
+          if (scorer !== undefined) return Promise.resolve(refused('scorer', scorer));
           const path = pathProblem(reply.scores, env);
           if (path !== undefined) return Promise.resolve(refused('host-path', path));
           return verdict(takeScores(reply, points));

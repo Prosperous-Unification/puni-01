@@ -445,6 +445,22 @@ test('a findings run whose working tree changed files nothing', async () => {
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
 });
 
+test('a review with save=off whose working tree changed ends with no points', async () => {
+  const { reply } = await reviewing(
+    'review',
+    `request=${input('request.json', { ...adHoc, workingTree: true })}`,
+    'save=off',
+  );
+  await reply('find', { run: 1, candidates: [pointOf('Small')] });
+  await reply('merge', { duplicates: [] });
+  writeRepositoryFile(root, 'new.txt', 'new\n');
+  await reply('find', { run: 2, candidates: [] });
+  const answered = await reply('score', { scores: [scoreOf('f-1', 3)] });
+
+  expect(answered.status).not.toBe('done');
+  expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
+});
+
 test('the assessment workflow assesses against the bundled code-quality@1 and files a record naming it', async () => {
   const { started, reply, recordOf } = await reviewing(
     'assessment',
@@ -506,6 +522,27 @@ test('the shipped templates and a team template load unchanged, and a team stres
     id: 'fits-the-facts',
     goal: 'Nothing contradicts the code, the docs or the records.',
   });
+});
+
+test('a team stress@1 from before stress was shipped replaces the shipped one, and every template still loads', async () => {
+  const teamStress = [{ id: 'is-funded', goal: 'Someone pays for it.' }];
+  writeRepositoryFile(
+    root,
+    'puni-assessments/stress/1.json',
+    JSON.stringify({ criteria: teamStress }),
+  );
+  const listed = await puni.run(['burokrat', 'assess', 'templates'], root);
+  const shipped = await reviewing(
+    'review',
+    'template=code-quality',
+    'subject=The CLI',
+    'instruction=Check it.',
+  );
+  const stressed = await reviewing('review', 'template=stress@1', 'subject=Sell tea');
+
+  expect(listed.stdout).toBe('code-quality@1\nstress@1\n');
+  expect(shipped.started.tasks).toMatchObject([{ task: 'find' }]);
+  expect(stressed.started.tasks).toMatchObject([{ task: 'find', input: { criteria: teamStress } }]);
 });
 
 test('a review files its findings with their criteria, fields and confidence, and the record reads back', async () => {
@@ -580,6 +617,24 @@ test('a stress review refuses a subject that is code, and a review refuses uncle
   expect(JSON.stringify(code.started)).toContain(
     'the stress template is not for code, and the subject is code: tea.md',
   );
+  for (const [subject, named] of [
+    ['apps/one/src/index.ts', 'apps/one/src/index.ts'],
+    ['./apps/one/src/index.ts', 'apps/one/src/index.ts'],
+    ['apps/one/src/index.ts  apps/one', 'apps/one/src/index.ts, apps/one'],
+    ['54dc59a..f319b32', '54dc59a..f319b32'],
+  ] as const) {
+    const { started } = await reviewing('review', 'template=stress', `subject=${subject}`);
+    expect(JSON.stringify(started)).toContain(`and the subject is code: ${named};`);
+  }
+  for (const subject of ['Make apps/one/src/index.ts say why', join(dirname(root), 'plan.md')]) {
+    const { started } = await reviewing(
+      'review',
+      'template=stress',
+      `subject=${subject}`,
+      'save=off',
+    );
+    expect(started.tasks).toMatchObject([{ task: 'find', input: { subject } }]);
+  }
   for (const [inputs, problem] of [
     [['subject=Sell tea'], 'give exactly one of the inputs template and request'],
     [['template=code-quality', 'subject=The CLI'], 'the input instruction is missing'],

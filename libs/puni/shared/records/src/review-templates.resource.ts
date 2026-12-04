@@ -41,7 +41,7 @@ const codeQuality: ReviewTemplate = {
  */
 const stress: ReviewTemplate = { id: stressTemplateId, version: '1', criteria: planCriteria };
 
-/** The templates PUNI ships, which a team's files may not repeat. */
+/** The templates PUNI ships. A team's file of the same id and version replaces one. */
 const bundled: readonly ReviewTemplate[] = [codeQuality, stress];
 
 const bundledAs = (id: string, version: string): ReviewTemplate | undefined =>
@@ -90,16 +90,17 @@ export function createReviewTemplates({
             `${templateDirectory}/${entry.name}/${file.name} must be a regular JSON file named by a positive integer version`,
           );
         }
-        if (bundledAs(entry.name, version) !== undefined) {
-          failTemplate(`template ${entry.name}@${version} is already bundled with PUNI`);
-        }
         return [{ id: entry.name, version }];
       });
     });
   }
 
   function list(root: string): ReviewTemplateReference[] {
-    return [...bundled.map(({ id, version }) => ({ id, version })), ...local(root)].sort(
+    const team = local(root);
+    const shipped = bundled
+      .filter(({ id, version }) => !team.some((own) => own.id === id && own.version === version))
+      .map(({ id, version }) => ({ id, version }));
+    return [...shipped, ...team].sort(
       (left, right) => compareBytes(left.id, right.id) || byVersion(left, right),
     );
   }
@@ -114,8 +115,11 @@ export function createReviewTemplates({
         failTemplate(
           `assessment template ${id}${version === undefined ? '' : `@${version}`} was not found`,
         );
+      const isTeams = local(root).some(
+        (own) => own.id === reference.id && own.version === reference.version,
+      );
       const shipped = bundledAs(reference.id, reference.version);
-      if (shipped !== undefined) return shipped;
+      if (shipped !== undefined && !isTeams) return shipped;
       const path = join(root, templateDirectory, reference.id, `${reference.version}.json`);
       const parsed = parseJson(readPath(path, () => fileSystem.readText(path)));
       if ('problem' in parsed) failTemplate(`${path} ${parsed.problem}`);

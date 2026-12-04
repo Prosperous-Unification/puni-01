@@ -180,7 +180,7 @@ export function openInspect(
   real: {
     readonly check?: true;
     readonly sandboxes?: true;
-    readonly workflow?: 'inspect' | 'intent' | 'plan' | 'build';
+    readonly workflow?: 'inspect' | 'intent' | 'plan' | 'build' | 'findings';
     /** Scores with the profile that asks, so one model writes and scores. */
     readonly oneModel?: true;
   } = {},
