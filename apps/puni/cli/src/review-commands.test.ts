@@ -423,6 +423,76 @@ test('a review record that cannot be filed asks for other values, and loses noth
   expect(recordOf(done)).toContain('- Title: Small');
 });
 
+test('a review with min-impact and min-confidence notes small and unsure points instead of asking', async () => {
+  const unsure = {
+    ...scoreOf('f-2', 6),
+    weights: [
+      { option: 'a', weight: 4 },
+      { option: 'b', weight: 2 },
+    ],
+    other: 3,
+  };
+  const asked = await reviewing(
+    'review',
+    `request=${input('request.json', adHoc)}`,
+    'resolve=mixed',
+  );
+  await asked.reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Unsure')] });
+  await asked.reply('merge', { duplicates: [] });
+  await asked.reply('find', { run: 2, candidates: [] });
+  const owner = await asked.reply('score', { scores: [scoreOf('f-1', 4), unsure] });
+  expect(owner.tasks).toMatchObject([{ task: 'resolve', input: { needsYou: [{ id: 'f-2' }] } }]);
+
+  const lean = await reviewing(
+    'review',
+    `request=${input('request.json', adHoc)}`,
+    'resolve=mixed',
+    'min-impact=5',
+    'min-confidence=0.5',
+  );
+  await lean.reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Unsure')] });
+  await lean.reply('merge', { duplicates: [] });
+  await lean.reply('find', { run: 2, candidates: [] });
+  const done = await lean.reply('score', { scores: [scoreOf('f-1', 4), unsure] });
+  expect(done.status).toBe('done');
+  expect(lean.recordOf(done)).toContain('its impact 4 is below 5');
+  expect(lean.recordOf(done)).toContain('its confidence 0.44 is below 0.5');
+});
+
+test('a stress review with runs=1 scores after one discovery run', async () => {
+  const { started, reply } = await reviewing(
+    'review',
+    'template=stress',
+    'subject=Sell tea',
+    'runs=1',
+  );
+  expect(started.tasks).toMatchObject([{ task: 'find', input: { run: 1 } }]);
+  await reply('find', {
+    run: 1,
+    candidates: [{ ...pointOf('Who buys it'), criteria: ['fits-the-facts'] }],
+  });
+  const merged = await reply('merge', { duplicates: [] });
+  expect(merged.tasks).toMatchObject([{ task: 'score' }]);
+});
+
+test.each([
+  ['min-impact=11', 'the input min-impact is 11'],
+  ['min-confidence=2', 'the input min-confidence is 2'],
+  ['runs=0', 'the input runs is 0'],
+])('a review refuses %s', async (given, problem) => {
+  const { started } = await reviewing('review', 'template=stress', 'subject=Sell tea', given);
+  expect(JSON.stringify(started)).toContain(problem);
+});
+
+test('a review refuses runs beside a request file, which holds maxRuns', async () => {
+  const { started } = await reviewing(
+    'review',
+    `request=${input('request.json', adHoc)}`,
+    'runs=2',
+  );
+  expect(JSON.stringify(started)).toContain('the input runs is in the request file');
+});
+
 test('a review refuses an unknown resolve setting', async () => {
   const { started } = await reviewing(
     'review',

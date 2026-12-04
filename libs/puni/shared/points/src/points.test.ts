@@ -185,6 +185,23 @@ describe('scoring and settling points', () => {
     if (expected !== 'owner') expect(settled.resolution).toEqual(expected);
   });
 
+  test('minConfidence notes an unsure point under ownerAt, and nothing else', () => {
+    const lean = { ...defaultSettleSettings, minImpact: 5, minConfidence: 0.5 };
+    const unsure = valueOf(scorePoints([point()], [score(5, [4, 3], 3)]));
+    expect(unsure[0]?.confidence).toBe(0.4);
+    expect(settlePoints(unsure, lean)[0]?.resolution).toMatchObject({
+      outcome: 'noted',
+      reason: expect.stringContaining('confidence 0.40 is below 0.5') as string,
+    });
+    expect(settlePoints(unsure, defaultSettleSettings)[0]?.resolution).toBeUndefined();
+    const unsureAndBig = valueOf(scorePoints([point()], [score(8, [4, 3], 3)]));
+    expect(settlePoints(unsureAndBig, lean).map(needsOwner)).toEqual([true]);
+    expect(settlePoints(scored(4, [9, 1]), lean)[0]?.resolution?.outcome).toBe('noted');
+    expect(settlePoints(scored(2, [1, 1]), lean).map(needsOwner)).toEqual([true]);
+    const owner = { ...lean, resolve: 'owner' as const };
+    expect(settlePoints(unsure, owner)[0]?.resolution?.outcome).toBe('noted');
+  });
+
   test('under owner, every point but a small one is the owner’s', () => {
     const settings = { ...defaultSettleSettings, resolve: 'owner' as const };
     expect(settlePoints(scored(5, [9, 1]), settings).map(needsOwner)).toEqual([true]);

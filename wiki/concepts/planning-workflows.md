@@ -46,6 +46,8 @@ then the file the input `settings` names, then the JSON object of the input `set
 `default`, `quick` or `puni-planning/<workflow>/<name>.json`, read as committed at the run's commit.
 What can be set is in
 [`planSettings`](../../libs/puni/shared/planning/src/plan-settings.ts#planSettings).
+`puni-planning/plan/lean.json` keeps a run short: changes are made once before the owner is
+asked, and a point below impact 5, or below confidence 0.5 and under `ownerAt`, is only noted.
 
 `acceptance: waived` skips the owner, but never for a risky plan. It counts only from a committed
 file, and `set` may then change nothing but take the waiver back. Settings name no agent or model.
