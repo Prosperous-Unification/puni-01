@@ -3,7 +3,7 @@ import type { Actor } from '@puni-monorepo/shared-service';
 import type { Impediment } from './agent-port';
 import { impedimentReason } from './impediments';
 import type { GraphRunRecord, RoundPointer, TaskAttempt } from './contract';
-import { TaskBlocked } from './failures';
+import { RoundTimedOut, TaskBlocked } from './failures';
 import type { GraphBlockage } from './graph-tasks';
 
 /** Whether `value` is what a blocked `agentTask` pauses its run with. */
@@ -30,7 +30,8 @@ export interface TaskFailureEvent {
  * ended by `actor` at `now()`. An attempt is recorded when its task's run ends, from the instant
  * its start event came: a task paused at a hand-out keeps its open attempt, and one LangGraph only
  * replays from its saved writes on resume starts and never ends, so records nothing. An end with
- * an error ends the attempt `blocked` for `TaskBlocked`, else `failed`; one with interrupts leaves
+ * an error ends the attempt `blocked` for `TaskBlocked`, `timed_out` for `RoundTimedOut`, else
+ * `failed`; one with interrupts leaves
  * it open, unless one of them is a {@link GraphBlockage}, which ends it `blocked` naming its
  * impediment; one with an update ends it by the reply its `agentTask` took: `failed` with the
  * reason it was refused, `continued` for a round, else `succeeded`. An attempt whose task
@@ -98,8 +99,9 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
       if (isRecord(error)) {
         paused.delete(task);
         const blocked = error['name'] === TaskBlocked.tag;
+        const timedOut = error['name'] === RoundTimedOut.tag;
         const reason = typeof error['message'] === 'string' ? error['message'] : 'the task failed';
-        const ended = end(task, blocked ? 'blocked' : 'failed', reason);
+        const ended = end(task, blocked ? 'blocked' : timedOut ? 'timed_out' : 'failed', reason);
         const aborted = error['name'] === 'AbortError';
         if (failure === undefined || (failure.aborted && !aborted)) {
           failure = { task, attempt: ended?.number ?? list.length, reason, blocked, aborted };

@@ -39,3 +39,12 @@ test('a version 4 record reads with no run digest, and one that claims a run dig
     /x\.sqlite has a run digest that is not a version 5 record's text/u,
   );
 });
+
+test('a version 5 record keeps how its run ended, and an older one that claims an end is refused', () => {
+  const ended = { at: '2031-04-05T07:00:00.000Z', by: env.actor, reason: 'not needed' };
+  expect(readRecord({ ...record, ended }, 'x.sqlite').ended).toEqual(ended);
+  throws(
+    () => readRecord({ ...record, version: 4, ended }, 'x.sqlite'),
+    /x\.sqlite has an end that is not a version 5 record's end of a run/u,
+  );
+});

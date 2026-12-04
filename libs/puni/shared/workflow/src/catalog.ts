@@ -20,6 +20,7 @@ export function catalogGraphWorkflow<Sdk>(
     submit: (env, submission, options) => engine.submit(workflow, puni, env, submission, options),
     report: (env, state) => engine.report(workflow, puni, env, state),
     syncToWbs: (env, state, target) => engine.syncToWbs(workflow, puni, env, state, target),
+    cancel: (env, state, reason) => engine.cancel(workflow, puni, env, state, reason),
     describe: () => {
       const read = describeGraphWorkflow(workflow, puni);
       return 'problem' in read ? refuseWorkflow(read.problem) : read.description;

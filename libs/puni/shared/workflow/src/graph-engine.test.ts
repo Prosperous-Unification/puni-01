@@ -352,6 +352,27 @@ describe('the LangGraph engine', () => {
     expect(done).toMatchObject({ status: 'done', outputs: { log: ['1', '2'] } });
   });
 
+  test('a cancelled run ends its open attempts cancelled and takes no further step', async () => {
+    const { engine, env, sdk } = open();
+    await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
+
+    await engine.cancel(shipping, sdk, env, 'run.sqlite', 'not needed any more');
+    const report = await engine.report(shipping, sdk, env, 'run.sqlite');
+
+    expect(report.ended).toMatchObject({ by: env.actor, reason: 'not needed any more' });
+    expect(report.tasks.find((task) => task.task === 'review')).toMatchObject({
+      reading: 'cancelled',
+      attempts: [{ number: 1, outcome: 'cancelled', reason: 'not needed any more' }],
+    });
+    const ended = refusal(/the run kept in .* was cancelled at .*: not needed any more/u);
+    await rejects(engine.next(shipping, sdk, env, 'run.sqlite'), ended);
+    await rejects(
+      engine.submit(shipping, sdk, env, { state: 'run.sqlite', task: 'review', reply: {} }),
+      ended,
+    );
+    await rejects(engine.cancel(shipping, sdk, env, 'run.sqlite', 'again'), ended);
+  });
+
   test('a task that blocks ends its attempt blocked, and the next step tries it again', async () => {
     const { engine, env, sdk } = open();
     let cleared = false;

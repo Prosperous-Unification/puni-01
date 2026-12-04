@@ -18,6 +18,7 @@ import {
 } from './agent-rounds';
 import type { DescribedInside, TaskPerformer, TaskStep } from './contract';
 import { describeInside, type WorkflowGraph } from './graph-description';
+import { RoundTimedOut } from './failures';
 
 /** What refused a reply, as {@link ReplyRefusal} says. */
 type RefusalCode =
@@ -366,7 +367,7 @@ export function agentTask<
         if (outcome.kind === 'blocked') return blocked(outcome.by);
         if (outcome.kind === 'failed') throw new Error(outcome.reason);
         if (outcome.kind === 'timedOut') {
-          throw new Error(`the round ran out of time after ${String(outcome.afterMs)} ms`);
+          throw new RoundTimedOut({ details: { afterMs: outcome.afterMs } });
         }
         if (outcome.kind === 'cancelled') throw config.signal?.reason ?? new Error('cancelled');
         if (outcome.kind === 'unsupported') {

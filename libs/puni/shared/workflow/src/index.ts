@@ -55,6 +55,7 @@ export type {
   DescribedRoute,
   DescribedStep,
   DescribedTask,
+  RunEnd,
   RunSubject,
   TaskAttempt,
   TaskFailure,
@@ -83,6 +84,7 @@ export { catalogGraphWorkflow } from './catalog';
 export { matchSteps, readStepManifest, type StepManifest, type StepMatch } from './step-manifest';
 export {
   blockTask,
+  RoundTimedOut,
   TaskBlocked,
   WbsSyncFailed,
   WorkflowRefused,

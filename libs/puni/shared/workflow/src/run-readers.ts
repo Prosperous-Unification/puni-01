@@ -3,6 +3,7 @@ import type { Actor } from '@puni-monorepo/shared-service';
 import { type Impediment, isImpediment, isProfileName, type ProfileChoice } from './agent-port';
 import { namesOf } from './agent-profiles';
 import type {
+  RunEnd,
   AttemptOutcome,
   OpenedSandbox,
   ProfileChange,
@@ -79,6 +80,15 @@ export function readStrings(value: unknown): Record<string, string> | undefined 
   return strings;
 }
 
+/** How a run ended, as `value` holds it, or `undefined` when it is not that. */
+export function readRunEnd(value: unknown): RunEnd | undefined {
+  if (!isRecord(value)) return undefined;
+  const { at, reason } = value;
+  const by = readActor(value['by']);
+  if (typeof at !== 'string' || typeof reason !== 'string' || by === undefined) return undefined;
+  return { at, by, reason };
+}
+
 /** The actor `value` holds, or `undefined` when it is not one. */
 export function readActor(value: unknown): Actor | undefined {
   if (!isRecord(value)) return undefined;
@@ -87,7 +97,14 @@ export function readActor(value: unknown): Actor | undefined {
   return typeof id === 'string' ? { kind, id } : undefined;
 }
 
-const outcomes: readonly AttemptOutcome[] = ['succeeded', 'continued', 'failed', 'blocked'];
+const outcomes: readonly AttemptOutcome[] = [
+  'succeeded',
+  'continued',
+  'failed',
+  'blocked',
+  'timed_out',
+  'cancelled',
+];
 
 /** The attempt `value` holds, or `undefined` when it is not one. */
 export function readAttempt(value: unknown): TaskAttempt | undefined {

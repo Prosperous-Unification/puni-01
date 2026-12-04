@@ -26,6 +26,7 @@ import { advanceStep, attemptsAt, configOf } from './graph-step';
 import { isTicket, malformed, readRecord } from './graph-run-record';
 import { holdingLease, type StepLease } from './graph-lease';
 import { syncRun } from './wbs-sync';
+import { cancelledRecord, refuseEnded, stopRounds } from './run-cancel';
 
 /** The workspace root of `env`, refused unless absolute. */
 function workspaceOf(env: Env): string {
@@ -271,6 +272,7 @@ export function createGraphWorkflowEngine({
         const runId = await runIdOf(store, path);
         return leased(store, runId, async (lease) => {
           const read = await recordOf(store, path, runId, workflow, description);
+          refuseEnded(read.record, path);
           const record = choosing(read.record, env, options);
           const graph = compiled(workflow, sdk, store, lease.holder);
           const standing = await graph.getState(configOf(runId, env));
@@ -287,6 +289,7 @@ export function createGraphWorkflowEngine({
         const runId = await runIdOf(store, path);
         return leased(store, runId, async (lease) => {
           const read = await recordOf(store, path, runId, workflow, description);
+          refuseEnded(read.record, path);
           const { revision } = read;
           const record = choosing(read.record, env, options);
           const graph = compiled(workflow, sdk, store, lease.holder);
@@ -346,14 +349,13 @@ export function createGraphWorkflowEngine({
         const standing = await compiled(workflow, sdk, store).getState(configOf(runId, env));
         const readingOf = (task: string): TaskReading => {
           const last = attemptsAt(record.attempts, task).at(-1);
-          if (last !== undefined && last.outcome === undefined) return 'in_progress';
-          if (standing.next.includes(task))
-            return last?.outcome === 'blocked' || last?.outcome === 'failed'
-              ? last.outcome
-              : 'ready';
-          if (last?.outcome === 'succeeded') return 'done';
-          if (last?.outcome === 'blocked' || last?.outcome === 'failed') return last.outcome;
-          return 'waiting';
+          const outcome = last?.outcome === 'timed_out' ? 'failed' : last?.outcome;
+          if (record.ended !== undefined) return outcome === 'succeeded' ? 'done' : 'cancelled';
+          if (last !== undefined && outcome === undefined) return 'in_progress';
+          const stopped = outcome === 'blocked' || outcome === 'failed' ? outcome : undefined;
+          if (standing.next.includes(task)) return stopped ?? 'ready';
+          if (outcome === 'succeeded') return 'done';
+          return stopped ?? 'waiting';
         };
         return {
           runId,
@@ -362,6 +364,7 @@ export function createGraphWorkflowEngine({
           ...(record.subject === undefined ? {} : { subject: record.subject }),
           startedAt: record.startedAt,
           startedBy: record.startedBy,
+          ...(record.ended === undefined ? {} : { ended: record.ended }),
           tasks: description.tasks.map(({ id, step }) => ({
             task: id,
             ...(step === undefined ? {} : { step }),
@@ -377,6 +380,7 @@ export function createGraphWorkflowEngine({
         const runId = await runIdOf(store, path);
         return leased(store, runId, async ({ holder, lost }) => {
           const { record, revision } = await recordOf(store, path, runId, workflow, description);
+          refuseEnded(record, path);
           const finishedTasks = Object.keys(steps).filter(
             (task) => attemptsAt(record.attempts, task).at(-1)?.outcome === 'succeeded',
           );
@@ -387,6 +391,19 @@ export function createGraphWorkflowEngine({
             await store.records.replace(runId, marked, revision, holder);
           }
           return synced.report;
+        });
+      });
+    },
+    async cancel(workflow, sdk, env, state, reason) {
+      const { description } = describe(workflow, sdk);
+      await withStore(env, state, async (store, path) => {
+        const runId = await runIdOf(store, path);
+        await leased(store, runId, async ({ holder }) => {
+          const { record, revision } = await recordOf(store, path, runId, workflow, description);
+          refuseEnded(record, path);
+          await stopRounds(store.journal, processStopper, runId);
+          const cancelled = cancelledRecord(record, env.actor, now(), reason);
+          await store.records.replace(runId, cancelled, revision, holder);
         });
       });
     },

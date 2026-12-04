@@ -126,9 +126,12 @@ export interface RunSubject {
 /**
  * How an attempt ended: `succeeded`, its output accepted; `continued`, a reply taken as one round
  * of a task handed out again; `failed`, it threw or its reply was refused; `blocked`, it stopped
- * at an impediment someone outside the run must clear. Absent while the attempt runs.
+ * at an impediment someone outside the run must clear; `timed_out`, its performed round ran out of
+ * time, which the next step tries again; `cancelled`, its run was cancelled while it was open.
+ * Absent while the attempt runs.
  */
-export type AttemptOutcome = 'succeeded' | 'continued' | 'failed' | 'blocked';
+export type AttemptOutcome =
+  'succeeded' | 'continued' | 'failed' | 'blocked' | 'timed_out' | 'cancelled';
 
 /**
  * One attempt at a task, never pruned: its number counted from 1, the instants it started and
@@ -250,10 +253,12 @@ export type WorkflowAnswer = { readonly runId: string } & (
 /**
  * What a task of a run reads as, derived from the run on every read and never stored: `done`, its
  * output accepted; `in_progress`, an attempt open; `blocked` or `failed`, as its last attempt
- * ended; `ready`, every task it needs done; otherwise `waiting`, a task it needs not done. The
- * platform's node reading `waiting` is this `ready`.
+ * ended, a `timed_out` one reading `failed`; `cancelled`, not done when its run was cancelled;
+ * `ready`, every task it needs done; otherwise `waiting`, a task it needs not done. The platform's
+ * node reading `waiting` is this `ready`.
  */
-export type TaskReading = 'waiting' | 'ready' | 'in_progress' | 'blocked' | 'failed' | 'done';
+export type TaskReading =
+  'waiting' | 'ready' | 'in_progress' | 'blocked' | 'failed' | 'cancelled' | 'done';
 
 /** One task of a run as {@link WorkflowRunReport} reports it. */
 export interface TaskReport {
@@ -265,8 +270,9 @@ export interface TaskReport {
 
 /**
  * A run as a work breakdown structure reads it, without changing it: its id, workflow and
- * definition digest, its subject, when and by whom it started, and each task in the order of
- * {@link WorkflowDescription.tasks}, with what it reads as and every attempt at it.
+ * definition digest, its subject, when and by whom it started, how it ended if it was cancelled,
+ * and each task in the order of {@link WorkflowDescription.tasks}, with what it reads as and every
+ * attempt at it.
  */
 export interface WorkflowRunReport {
   readonly runId: string;
@@ -275,6 +281,7 @@ export interface WorkflowRunReport {
   readonly subject?: RunSubject | undefined;
   readonly startedAt: string;
   readonly startedBy: Actor;
+  readonly ended?: RunEnd | undefined;
   readonly tasks: readonly TaskReport[];
 }
 
@@ -381,8 +388,8 @@ export interface WorkflowSubmission {
 
 /**
  * A workflow bound to the engine and the SDK it runs over: its name, description and inputs, the
- * three steps of a run and its report without the definition or the SDK to pass, and the
- * workflow as data.
+ * three steps of a run, its report, its sync and its cancelling without the definition or the SDK
+ * to pass, and the workflow as data.
  */
 export interface CatalogedWorkflow {
   readonly name: string;
@@ -393,6 +400,7 @@ export interface CatalogedWorkflow {
   submit(env: Env, submission: WorkflowSubmission, options?: StepOptions): Promise<WorkflowAnswer>;
   report(env: Env, state: string): Promise<WorkflowRunReport>;
   syncToWbs(env: Env, state: string, target: WbsTarget): Promise<WbsSyncReport>;
+  cancel(env: Env, state: string, reason: string): Promise<void>;
   describe(): WorkflowDescription;
 }
 
@@ -412,8 +420,8 @@ export interface WorkflowCatalog {
  * started; the inputs; the env it started in; every attempt at each task, by task id; the tasks
  * paused at a hand-out, whose attempts stay open; what it has posted to the WBS; and the profiles
  * it performs its agent tasks with, with every change of them, when it chose any. A record of
- * version 3 or 4 has no run digest, so its run stays pinned to the whole description digest; a
- * version 3 one is from before profiles, read as one that chose none.
+ * version 3 or 4 has no run digest, so its run stays pinned to the whole description digest, and
+ * never ended; a version 3 one is from before profiles, read as one that chose none.
  */
 export interface GraphRunRecord {
   readonly version: 5;
@@ -438,6 +446,15 @@ export interface GraphRunRecord {
   readonly profileChanges?: readonly ProfileChange[] | undefined;
   readonly sandboxKind?: SandboxKind | undefined;
   readonly sandbox?: OpenedSandbox | undefined;
+  /** How the run ended, when it was cancelled: it takes no further step. */
+  readonly ended?: RunEnd | undefined;
+}
+
+/** How a run was cancelled: when, by whom, and why. */
+export interface RunEnd {
+  readonly at: string;
+  readonly by: Actor;
+  readonly reason: string;
 }
 
 /**
@@ -514,6 +531,19 @@ export interface GraphWorkflowEngine {
     state: string,
     target: WbsTarget,
   ): Promise<WbsSyncReport>;
+  /**
+   * Cancels the run the store at `state` keeps, holding its lease: its open attempts end
+   * `cancelled` with `reason`, the processes of its rounds still running are stopped, and its
+   * record ends, so every later step, reply and sync is refused naming why; its report still
+   * answers. Its sandbox is left where it is.
+   */
+  cancel<Sdk>(
+    workflow: GraphWorkflow<Sdk>,
+    sdk: Sdk,
+    env: Env,
+    state: string,
+    reason: string,
+  ): Promise<void>;
   /** The name of the workflow whose run the store at `state` keeps. */
   workflowOf(env: Env, state: string): Promise<string>;
 }

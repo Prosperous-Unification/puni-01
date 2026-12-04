@@ -8,6 +8,7 @@ import {
   readAttempts,
   readProfileChanges,
   readProfileChoice,
+  readRunEnd,
   readSandbox,
   readStrings,
   readSubject,
@@ -58,6 +59,10 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
   if (sandboxKind !== undefined && sandboxKind !== 'worktree' && sandboxKind !== 'workspace') {
     malformed(path, 'names a sandbox that is not worktree or workspace');
   }
+  const ended = value['ended'] === undefined ? undefined : readRunEnd(value['ended']);
+  if (value['ended'] !== undefined && (value['version'] !== 5 || ended === undefined)) {
+    malformed(path, "has an end that is not a version 5 record's end of a run");
+  }
   const sandbox = value['sandbox'] === undefined ? undefined : readSandbox(value['sandbox']);
   if (value['sandbox'] !== undefined && sandbox === undefined) {
     malformed(path, 'has a malformed sandbox');
@@ -97,6 +102,7 @@ export function readRecord(value: unknown, path: string): GraphRunRecord {
     ...(profileChanges === undefined ? {} : { profileChanges }),
     ...(sandboxKind === undefined ? {} : { sandboxKind }),
     ...(sandbox === undefined ? {} : { sandbox }),
+    ...(ended === undefined ? {} : { ended }),
   };
 }
 

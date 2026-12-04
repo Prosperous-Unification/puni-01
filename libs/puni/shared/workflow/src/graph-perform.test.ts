@@ -333,6 +333,52 @@ describe('a run that performs its agent tasks', () => {
     });
   });
 
+  test('a round that runs out of time ends its attempt timed out, and the next step tries again', async () => {
+    let calls = 0;
+    const fake = fakeAdapter(async (_round, _seen, signal) => {
+      calls += 1;
+      if (calls > 1) return replied('green tea');
+      await new Promise((resolve) => {
+        signal.addEventListener('abort', resolve);
+      });
+      return { kind: 'cancelled' };
+    });
+    const hasty = {
+      profiles: {
+        writer: {
+          agent: { strategy: 'cli', agent: 'fake' },
+          model: { model: 'm-1' },
+          limits: { roundTimeoutMs: 5 },
+        },
+      },
+    };
+    const { engine, env, journal } = open(fake.entry, { profiles: hasty });
+    const workflow = writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } }));
+
+    const failed = await engine.start(
+      workflow,
+      {},
+      {
+        inputs: {},
+        env,
+        state: 'run.sqlite',
+        ...choose('writer'),
+      },
+    );
+    const done = await engine.next(workflow, {}, env, 'run.sqlite');
+
+    expect(failed).toMatchObject({
+      status: 'failed',
+      task: 'write',
+      reason: 'the round ran out of time after 5 ms',
+    });
+    expect(done).toMatchObject({ status: 'done', outputs: { text: 'green tea' } });
+    const { record } = await journal();
+    expect(record['attempts']).toMatchObject({
+      write: [{ outcome: 'timed_out' }, { outcome: 'succeeded' }],
+    });
+  });
+
   test('a task pinned to be handed out is never performed; a run without a profile hands tasks out', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const pinned = open(fake.entry);
@@ -637,6 +683,48 @@ describe('a run that performs its agent tasks', () => {
       pushes: [push],
       pullRequests: 'unobserved',
     });
+  });
+
+  test('cancelling a run stops the process of a round it left running', async () => {
+    const stopper = recordingStopper();
+    let remembered: () => void = () => undefined;
+    const running = new Promise<void>((resolve) => {
+      remembered = resolve;
+    });
+    const fake = fakeAdapter(async (round, _seen, signal) => {
+      await round.rememberProcess(4242);
+      remembered();
+      await new Promise((resolve) => {
+        signal.addEventListener('abort', resolve);
+      });
+      return { kind: 'cancelled' };
+    });
+    const { engine, env } = open(fake.entry, { profiles }, { processStopper: stopper });
+    const workflow = writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } }));
+    const controller = new AbortController();
+
+    const stopped = engine
+      .start(
+        workflow,
+        {},
+        {
+          inputs: {},
+          env,
+          state: 'run.sqlite',
+          ...choose('writer'),
+          signal: controller.signal,
+        },
+      )
+      .then(
+        () => 'finished',
+        (caught: unknown) => (caught instanceof Error ? caught.message : ''),
+      );
+    await running;
+    controller.abort(new Error('stopped'));
+    await stopped;
+    await engine.cancel(workflow, {}, env, 'run.sqlite', 'not needed');
+
+    expect(stopper.stopped).toEqual([4242]);
   });
 
   test('a round waits for a slot of its login, and an adopted round has its process stopped first', async () => {
