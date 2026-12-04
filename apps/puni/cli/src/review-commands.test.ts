@@ -555,7 +555,7 @@ test('a review with save=off files nothing and ends with the ranked points', asy
   expect(done.outputs?.filed).toBeUndefined();
   expect(done.outputs?.report?.indexOf('### f-2 Big')).toBe(0);
   expect(done.outputs?.report).toContain('(recommended, confidence 0.80)');
-  expect(readdirSync(records)).toEqual(['.git', 'AGENTS.md', 'CLAUDE.md']);
+  expect(readdirSync(records).toSorted()).toEqual(['.git', 'AGENTS.md', 'CLAUDE.md']);
 });
 
 test('a stress review files a research record whose points carry their confidence', async () => {
