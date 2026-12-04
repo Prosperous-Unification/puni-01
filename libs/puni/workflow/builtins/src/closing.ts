@@ -4,6 +4,7 @@ import type {
   InspectionDocument,
   IntentDocument,
   PlanDocument,
+  PlanForm2,
   RecordRef,
 } from '@puni-monorepo/shared-records';
 import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
@@ -44,7 +45,7 @@ export type PinCall<Settings extends WithAcceptance> = Call<
   }
 >;
 
-/** What a run files, frozen by the judge of its last reply. */
+/** What a run files, frozen by the judge of its last reply: an inspection, an intent, or a plan of form 1 or 2. */
 export interface RunFiling {
   readonly date: string;
   /** When it was frozen, as an ISO time; none in a run that froze it before it was kept. */
@@ -54,7 +55,7 @@ export interface RunFiling {
   readonly summary: string;
   readonly commit: string;
   readonly body: string;
-  readonly document: InspectionDocument | IntentDocument | PlanDocument;
+  readonly document: InspectionDocument | IntentDocument | PlanDocument | PlanForm2;
   readonly predecessors: readonly RecordRef[];
 }
 

@@ -71,6 +71,7 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
         add: bind('navigator plan add'),
         advance: bind('navigator plan advance'),
         export: bind('navigator plan export'),
+        judge: bind('navigator plan judge'),
         start: bind('navigator plan start'),
       },
       research: { add: bind('navigator research add') },
