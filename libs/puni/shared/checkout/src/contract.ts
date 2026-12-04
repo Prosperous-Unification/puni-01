@@ -146,14 +146,23 @@ export interface CommitCheckout {
   readonly readChange: () => CommitChange;
 }
 
-/** One file a commit changes: its text before and after, each absent where it was not there or is no regular file. */
+/**
+ * One file a commit changes: its text before, at the first parent, and after, each absent where it
+ * was not there or is no regular file. A merge's file also has `others`, its texts at the other
+ * parents.
+ */
 export interface ChangedFile {
   readonly path: string;
   readonly before?: string | undefined;
   readonly after?: string | undefined;
+  readonly others?: readonly (string | undefined)[];
 }
 
-/** What one commit changes against its parent; a merge, whose commits are judged apart, changes nothing of its own. */
+/**
+ * What one commit changes against its parent. A merge, whose commits are judged apart, changes
+ * only the files whose text it holds differs from that of every parent, such as one where it
+ * resolves a conflict.
+ */
 export interface CommitChange {
   readonly message: string;
   readonly files: readonly ChangedFile[];
@@ -311,7 +320,7 @@ export interface SourceReading {
 }
 
 /**
- * One thing a text offers to others: an exported declaration, or an option of a command. Its
+ * One thing a text offers to others: an exported declaration, or an option, flag or argument of a command. Its
  * `signature` is its declared type alone, empty where none is declared; `doc` is what documents it.
  */
 export interface SourceSignature {

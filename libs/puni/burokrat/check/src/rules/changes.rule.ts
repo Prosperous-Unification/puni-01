@@ -45,10 +45,11 @@ function offers(
   return sources.readerOf(path, registry.rules)?.read(text).signatures ?? [];
 }
 
-/** What `file` offers otherwise than before, without other documentation of its own. */
-function undocumented(reading: RuleReading, { path, before, after }: ChangedFile): string[] {
-  if (before === undefined || after === undefined || isTestFile(path)) return [];
-  const [old, now] = [offers(reading, path, before), offers(reading, path, after)];
+/** The names of what `now` offers otherwise than `old`, without other documentation of its own. */
+function undocumented(
+  old: readonly SourceSignature[],
+  now: readonly SourceSignature[],
+): readonly string[] {
   const changed = old.flatMap((was) => {
     const is = now.find(({ name }) => name === was.name);
     if (is === undefined) return was.name.startsWith('-') ? [was.name] : [];
@@ -64,11 +65,48 @@ function undocumented(reading: RuleReading, { path, before, after }: ChangedFile
 }
 
 /**
+ * Each name `files` change without other documentation of their own, with the path it is found
+ * at. A file that stays is judged against each version a parent held, and a name counts only
+ * where every one finds it: a merge brings its parents' changes, judged in their own commits. The
+ * files that are new or gone are judged together, as one, so that a moved declaration is judged
+ * where it went and a gone command file loses its options.
+ */
+function undocumentedIn(
+  reading: RuleReading,
+  files: readonly ChangedFile[],
+): readonly { readonly path: string; readonly name: string }[] {
+  const judged = files.filter(({ path }) => !isTestFile(path));
+  const versionsOf = ({ before, others = [] }: ChangedFile) =>
+    [before, ...others].filter((text) => text !== undefined);
+  const stays = judged.filter((file) => file.after !== undefined && versionsOf(file).length > 0);
+  const kept = stays.flatMap((file) => {
+    const now = offers(reading, file.path, file.after ?? '');
+    const [first = [], ...rest] = versionsOf(file).map((text) =>
+      undocumented(offers(reading, file.path, text), now),
+    );
+    return first
+      .filter((name) => rest.every((names) => names.includes(name)))
+      .map((name) => ({ path: file.path, name }));
+  });
+  const moved = judged.filter((file) => !stays.includes(file));
+  const gone = moved.flatMap(({ path, before }) =>
+    before === undefined ? [] : offers(reading, path, before).map((each) => ({ ...each, path })),
+  );
+  const made = moved.flatMap(({ path, after }) =>
+    after === undefined ? [] : offers(reading, path, after).map((each) => ({ ...each, path })),
+  );
+  const pathOf = (name: string) =>
+    (made.find((each) => each.name === name) ?? gone.find((each) => each.name === name))?.path ??
+    '.';
+  return [...kept, ...undocumented(gone, made).map((name) => ({ path: pathOf(name), name }))];
+}
+
+/**
  * A commit that changes the declared type of an exported declaration, or an option of a command,
  * changes its documentation too: its JSDoc or description, or a passage of a page that names it.
  * A commit that says `Docs: none - reason` on a line of its message is let through. Each commit is
- * judged by itself, what a merge brings by the commits it brings. It cannot tell a true line from a
- * touched one.
+ * judged by itself, what a merge brings by the commits it brings, and a merge by what it changes
+ * against every parent. It cannot tell a true line from a touched one.
  */
 export const requireChangedDocs: Rule = {
   id: 'changes.docs',
@@ -79,13 +117,8 @@ export const requireChangedDocs: Rule = {
     const { change } = reading;
     if (change === undefined || exemption.test(change.message)) return [];
     const passages = changedPassages(change.files);
-    return change.files.flatMap((file) =>
-      undocumented(reading, file)
-        .filter((name) => !passages.some((passage) => names(passage, name)))
-        .map((name) => ({
-          path: file.path,
-          message: `changes ${name} and not its documentation`,
-        })),
-    );
+    return undocumentedIn(reading, change.files)
+      .filter(({ name }) => !passages.some((passage) => names(passage, name)))
+      .map(({ path, name }) => ({ path, message: `changes ${name} and not its documentation` }));
   },
 };

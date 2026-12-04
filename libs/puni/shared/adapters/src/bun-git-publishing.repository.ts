@@ -186,7 +186,7 @@ export function createGitPublishing({
       const entry = listed.stdout.split('\0').find((line) => line.endsWith(`\t${path}`));
       if (entry === undefined) return { absent: true };
       const [mode = '', , object = ''] = (entry.split('\t')[0] ?? '').split(' ');
-      if (!mode.startsWith('100')) return { failure: `${path} is not a regular file at ${commit}` };
+      if (!mode.startsWith('100')) return { irregular: true };
       const blob = run(root, ['cat-file', 'blob', object]);
       return 'failure' in blob ? blob : { text: blob.stdout };
     },

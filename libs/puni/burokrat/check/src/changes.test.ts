@@ -123,6 +123,25 @@ describe('a commit that changes what a file offers', () => {
     git('merge', '-q', '--no-ff', '-m', 'merge', 'side');
     expect(await found()).toEqual(['brew']);
   });
+
+  test('is found where a merge resolves a conflict with a type neither side has', async () => {
+    git('checkout', '-q', '-b', 'side');
+    commit({ [source]: code('x: number') }, 'side\n\nDocs: none - a test');
+    git('checkout', '-q', '-');
+    commit({ [source]: code('x: boolean') }, 'main\n\nDocs: none - a test');
+    const merge = Bun.spawnSync(['git', 'merge', '-q', 'side'], { cwd: root, stderr: 'pipe' });
+    expect(merge.exitCode).not.toBe(0);
+    commit({ [source]: code('x: bigint') }, 'merge');
+    expect(await found()).toEqual(['brew']);
+  });
+
+  test('is found where a moved file changes it, and passes a move alone', async () => {
+    const moved = 'apps/one/src/pot.ts';
+    commit({ [source]: undefined, [moved]: code('x: string') });
+    expect(await found()).toEqual([]);
+    commit({ [moved]: undefined, [source]: code('x: number') });
+    expect(await found()).toEqual(['brew']);
+  });
 });
 
 describe("a commit that changes a command's options", () => {
@@ -139,6 +158,43 @@ describe("a commit that changes a command's options", () => {
   ])('is found where %s', async (_what, text) => {
     commit({ [source]: text });
     expect(await found()).toEqual([text.includes('--cup') ? '--cup' : '--leaf']);
+  });
+
+  test.each<[string, string, string, string]>([
+    [
+      'a flag is removed',
+      "flag('--defer', { description: message`Later.` })",
+      "constant('now')",
+      '--defer',
+    ],
+    [
+      'an optional option becomes required',
+      "optional(option('--size', string()))",
+      "option('--size', string())",
+      '--size',
+    ],
+    [
+      'a default changes',
+      "withDefault(option('--from', string()), 'HEAD')",
+      "withDefault(option('--from', string()), 'main')",
+      '--from',
+    ],
+    [
+      'an argument takes another value',
+      "argument(string({ metavar: 'NAME' }), { description: message`Its name.` })",
+      "argument(integer({ metavar: 'NAME' }), { description: message`Its name.` })",
+      'NAME',
+    ],
+  ])('is found where %s', async (_what, before, after, name) => {
+    commit({ [source]: `const q = { y: ${before} };\n` }, 'Docs: none - the start');
+    git('tag', '-f', 'base');
+    commit({ [source]: `const q = { y: ${after} };\n` });
+    expect(await found()).toEqual([name]);
+  });
+
+  test('is found where the file that declares one is gone', async () => {
+    commit({ [source]: undefined });
+    expect(await found()).toEqual(['--leaf']);
   });
 
   test('passes where its description or the page that names it changes', async () => {

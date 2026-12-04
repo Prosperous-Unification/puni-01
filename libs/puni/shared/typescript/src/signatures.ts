@@ -154,18 +154,53 @@ function exportedSignatures(compiler: Compiler, file: ts.SourceFile): readonly S
   return [...found].map(([name, { signature, doc }]) => ({ name, signature, doc }));
 }
 
-/** The options `nodes` declare with an `option('--name', …)` call, each with its `description` as its documentation. */
+/** The calls that declare an option, a flag or an argument of a command. */
+const declaring = new Set(['option', 'flag', 'argument']);
+/** The calls that wrap such a declaration, as its first argument, and change how it is given. */
+const wrapping = new Set(['optional', 'withDefault', 'multiple']);
+
+/** The name of what `call` declares: its first name that starts with `-`, else its `metavar`. */
+function declaredName(compiler: Compiler, file: ts.SourceFile, call: ts.CallExpression) {
+  const flagged = call.arguments.find(
+    (argument) => compiler.isStringLiteral(argument) && argument.text.startsWith('-'),
+  );
+  if (flagged !== undefined && compiler.isStringLiteral(flagged)) return flagged.text;
+  return /\bmetavar:\s*['"]([^'"]+)['"]/u.exec(call.getText(file))?.[1];
+}
+
+/**
+ * The options, flags and arguments `nodes` declare with an `option('--name', …)`, `flag(…)` or
+ * `argument(…)` call, each with the wrappers around it, such as `optional(…)` or
+ * `withDefault(…)`, and each with its descriptions as its documentation. An option or flag is
+ * named by its first name; an argument by its `metavar`.
+ */
 function optionSignatures(
   compiler: Compiler,
   file: ts.SourceFile,
   nodes: readonly ts.Node[],
 ): readonly SourceSignature[] {
+  const calleeOf = (node: ts.Node) =>
+    compiler.isCallExpression(node) ? node.expression.getText(file) : undefined;
+  const wrapped = new Set(
+    nodes.flatMap((node) =>
+      compiler.isCallExpression(node) && wrapping.has(calleeOf(node) ?? '')
+        ? node.arguments.slice(0, 1)
+        : [],
+    ),
+  );
   return nodes.flatMap((node) => {
-    if (!compiler.isCallExpression(node) || node.expression.getText(file) !== 'option') return [];
-    const names = node.arguments.flatMap((argument) =>
-      compiler.isStringLiteral(argument) && argument.text.startsWith('-') ? [argument.text] : [],
-    );
-    const [name] = names;
+    if (!compiler.isCallExpression(node) || wrapped.has(node)) return [];
+    let inner: ts.Node | undefined = node;
+    while (
+      inner !== undefined &&
+      compiler.isCallExpression(inner) &&
+      wrapping.has(calleeOf(inner) ?? '')
+    ) {
+      inner = inner.arguments[0];
+    }
+    if (inner === undefined || !compiler.isCallExpression(inner)) return [];
+    if (!declaring.has(calleeOf(inner) ?? '')) return [];
+    const name = declaredName(compiler, file, inner);
     if (name === undefined) return [];
     const isDescription = (part: ts.Node) =>
       compiler.isPropertyAssignment(part) && nameOf(compiler, part.name) === 'description';
@@ -181,7 +216,7 @@ function optionSignatures(
 
 /**
  * What `file`, whose nodes are `nodes`, offers to others: each exported declaration with its
- * declared type, without what it does, and each option of a command.
+ * declared type, without what it does, and each option, flag and argument of a command.
  */
 export function listSignatures(
   compiler: Compiler,

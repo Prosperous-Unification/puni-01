@@ -81,8 +81,11 @@ export type GitCommitPaths =
 /** A change git made, or why it made none. */
 export type GitChange = { readonly changed: true } | { readonly failure: string };
 
-/** The text of a file in a commit; or `absent` when the commit has no such path; or why git gave none. */
-export type GitCommittedText = GitText | { readonly absent: true };
+/**
+ * The text of a file in a commit; or `absent` when the commit has no such path; or `irregular` when
+ * the path is no regular file there, such as a link; or why git gave none.
+ */
+export type GitCommittedText = GitText | { readonly absent: true } | { readonly irregular: true };
 
 /** A branch of a remote and the full hash of its tip, or why git gave none. */
 export type GitRemoteTip =
@@ -178,7 +181,7 @@ export interface Git {
   deleteBranch(root: string, branch: string, force: boolean): GitChange;
   /**
    * The text `commit` holds for `path`, relative to the top of the repository. A `commit` git does
-   * not have, and a `path` that is not normalised or not a regular file, are failures.
+   * not have, and a `path` that is not normalised, are failures.
    */
   readCommittedText(root: string, commit: string, path: string): GitCommittedText;
   /**

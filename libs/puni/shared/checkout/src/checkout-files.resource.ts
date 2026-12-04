@@ -218,7 +218,11 @@ function openStaged(root: string, fileSystem: FileSystem, git: Git): CheckoutFil
   };
 }
 
-/** The files the commit `fullHash` of the checkout at `root` changes; none for a merge. */
+/**
+ * The files the commit `fullHash` of the checkout at `root` changes, as `CommitChange` says.
+ *
+ * @throws CommitsUnlistable when git cannot list the commit's paths or read one of its texts.
+ */
 function readChangedFiles(root: string, fullHash: string, git: Git): readonly ChangedFile[] {
   const refuseCommit = (reason: string): never => {
     throw new CommitsUnlistable({
@@ -228,18 +232,17 @@ function readChangedFiles(root: string, fullHash: string, git: Git): readonly Ch
   const listed = git.listCommitPaths(root, fullHash);
   if ('failure' in listed) return refuseCommit(listed.failure);
   const { parents, paths } = listed;
-  if (parents.length > 1) return [];
-  const [parent] = parents;
-  const textAt = (commit: string | undefined, path: string): string | undefined => {
-    if (commit === undefined) return undefined;
+  const textAt = (commit: string, path: string): string | undefined => {
     const read = git.readCommittedText(root, commit, path);
+    if ('failure' in read) return refuseCommit(`cannot read ${path} at ${commit}: ${read.failure}`);
     return 'text' in read ? read.text : undefined;
   };
-  return paths.map((path) => ({
-    path,
-    before: textAt(parent, path),
-    after: textAt(fullHash, path),
-  }));
+  return paths.flatMap((path) => {
+    const after = textAt(fullHash, path);
+    const [before, ...others] = parents.map((parent) => textAt(parent, path));
+    if (others.length > 0 && [before, ...others].includes(after)) return [];
+    return [{ path, before, after, ...(others.length > 0 ? { others } : {}) }];
+  });
 }
 
 /**
