@@ -22,6 +22,7 @@ import { runDigestOf } from './run-digest';
 import { refuseWorkflow, WorkflowStateFailed } from './failures';
 import { judgeSubject } from './run-attempts';
 import { noProfiles, type ProfilesFile, readProfilesFile } from './agent-profiles';
+import { refuseAnotherPerson } from './graph-attempts';
 import { advanceStep, attemptsAt, configOf } from './graph-step';
 import { isTicket, malformed, readRecord } from './graph-run-record';
 import { holdingLease, type StepLease } from './graph-lease';
@@ -173,7 +174,10 @@ export function createGraphWorkflowEngine({
     };
   }
 
-  /** Runs one step of `graph` from `input`, as {@link advanceStep} says. */
+  /**
+   * Runs one step of `graph` from `input`, as {@link advanceStep} says. A step that ends the run
+   * done closes its worktree, keeping its branch while it holds work no other ref holds.
+   */
   async function advance(
     graph: CompiledWorkflowGraph,
     store: RunStore,
@@ -185,7 +189,7 @@ export function createGraphWorkflowEngine({
     lease: StepLease,
     options: StepOptions,
   ) {
-    return advanceStep(
+    const stepped = await advanceStep(
       {
         ambientEnvironment,
         secretProviders,
@@ -211,6 +215,12 @@ export function createGraphWorkflowEngine({
         options,
       },
     );
+    const { sandbox } = stepped.record;
+    if (stepped.answer.status === 'done' && sandbox?.kind === 'worktree') {
+      const root = sandbox.openedFrom ?? env.workspace.root;
+      await runSandboxes.close({ runId: record.runId, root, keepWork: true });
+    }
+    return stepped;
   }
 
   /**
@@ -316,11 +326,8 @@ export function createGraphWorkflowEngine({
               `the reply is for a pause of the task ${task} that is no longer waiting; it is stale`,
             );
           }
-          if (pending.performer === 'person' && env.actor.kind !== 'person') {
-            const { kind, id } = env.actor;
-            refuseWorkflow(`the task ${task} is a person's to answer, not the ${kind} ${id}'s`);
-          }
           const open = attemptsAt(record.attempts, pending.graphTask).at(-1);
+          if (pending.performer === 'person') refuseAnotherPerson(task, open, env.actor);
           if (attempt !== undefined && open !== undefined && attempt !== open.number) {
             refuseWorkflow(
               `the reply is for attempt ${String(attempt)} of the task ${task}, but attempt ${String(open.number)} is open; it is stale`,

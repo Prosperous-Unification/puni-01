@@ -24,6 +24,7 @@ import type {
   RoundOutcome,
   SessionHandle,
 } from './agent-port';
+import type { RunSandboxes } from './contract';
 import type { AgentTaskPerforming, ReplyVerdict } from './graph-tasks';
 import type { GraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
@@ -796,6 +797,47 @@ describe('a run that performs its agent tasks', () => {
 
     const { record } = await journal();
     expect(closed).toEqual([{ runId: String(record['runId']), root: env.workspace.root }]);
+  });
+
+  test('a run that works in a worktree and ends done removes its worktree, keeping work only its branch holds', async () => {
+    const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
+    const closed: Parameters<RunSandboxes['close']>[0][] = [];
+    const { engine, env, journal } = open(
+      fake.entry,
+      { profiles },
+      {
+        runSandboxes: {
+          ...workspaceSandboxes(),
+          open: (request) =>
+            Promise.resolve({
+              kind: request.kind,
+              directory: `${request.root}/sandbox`,
+              openedFrom: request.root,
+              environment: {},
+            }),
+          close: (request) => {
+            closed.push(request);
+            return Promise.resolve();
+          },
+        },
+      },
+    );
+    const workflow = writing({ pin: 'perform' }, (reply) => ({
+      kind: 'accepted',
+      update: { text: reply.text },
+    }));
+
+    const answer = await engine.start(
+      workflow,
+      {},
+      { inputs: {}, env, state: 'run.sqlite', sandbox: 'worktree', ...choose('writer') },
+    );
+
+    const { record } = await journal();
+    expect(answer).toMatchObject({ status: 'done' });
+    expect(closed).toEqual([
+      { runId: String(record['runId']), root: env.workspace.root, keepWork: true },
+    ]);
   });
 
   test('a round waits for a slot of its login, and an adopted round has its process stopped first', async () => {

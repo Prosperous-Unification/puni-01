@@ -286,6 +286,14 @@ describe('the ACP agent client', () => {
     });
   });
 
+  test("its receipt names the model the agent says it set, not the profile's alias for it", async () => {
+    const fake = fakeAgent('resolves');
+    const { round } = roundOf(profileOf(fake.spec));
+
+    const outcome = await agent.performRound(round, go());
+
+    expect(outcome).toMatchObject({ kind: 'replied', receipt: { model: 'claude-haiku-4-5' } });
+  });
   test('sets model and mode through set_model and set_mode on an agent with no config options', async () => {
     const fake = fakeAgent('legacy');
     const { round } = roundOf(profileOf(fake.spec, { source: 'hostLogin' }, { model: 'haiku' }));

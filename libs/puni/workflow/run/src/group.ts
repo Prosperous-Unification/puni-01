@@ -24,7 +24,10 @@ export const workflowParser = map(
       command('list', listParser, { brief: message`List the workflows this puni can run.` }),
       command('run', runParser, { brief: message`Start a run of a workflow.` }),
       command('next', nextParser, { brief: message`Continue a run as far as it can go.` }),
-      command('submit', submitParser, { brief: message`Give an agent task of a run its reply.` }),
+      command('submit', submitParser, {
+        brief: message`Give an agent task of a run its reply.`,
+        description: message`Give an agent task of a run its reply. A task a person performs takes a reply only from a person, and only from the person it was handed to, by the id PUNI_ACTOR or the user name gives. puni cannot tell whether a person is at the keyboard: a terminal or a user name is the same for an agent's shell. So the caller counts as an agent unless PUNI_ACTOR_KIND says person (or worker); a person answering their own task sets PUNI_ACTOR_KIND=person.`,
+      }),
       command('sync', syncParser, {
         brief: message`Post what a run has done to its WBS work item.`,
       }),

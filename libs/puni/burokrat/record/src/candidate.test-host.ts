@@ -316,6 +316,8 @@ export function openCandidates(scratch: ScratchDirectoryOwner, template: string)
     other,
     remote,
     repository,
+    /** The records of the remote, read with the same git. */
+    remoteRecords: tested.resolve('remoteRecords'),
     findings,
     refTo,
     pushOther,

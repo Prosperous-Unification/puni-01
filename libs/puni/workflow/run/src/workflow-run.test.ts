@@ -182,6 +182,10 @@ function open(
   return { leaf, bytes, root };
 }
 
+/** The pause the first ticket of a printed answer names. */
+const pauseOf = (answered: { readonly stdout: string }): string =>
+  (JSON.parse(answered.stdout) as { tasks: { pause: string }[] }).tasks[0]?.pause ?? '';
+
 const subject = { project: 'shop', projectRevision: 4, workPackage: 'wp-1', workItem: 'wi-7' };
 const startAda = {
   kind: 'workflow run',
@@ -264,24 +268,13 @@ describe('workflowParser', () => {
       },
     ],
     [
-      'submit --state run.json --task review --result reply.json',
+      'submit --state run.json --task review --pause p-1 --result reply.json',
       {
         kind: 'workflow submit',
         state: 'run.json',
         task: 'review',
         attempt: undefined,
-        pause: undefined,
-        replyFile: 'reply.json',
-      },
-    ],
-    [
-      'submit --state run.json --task review --attempt 2 --result reply.json',
-      {
-        kind: 'workflow submit',
-        state: 'run.json',
-        task: 'review',
-        attempt: 2,
-        pause: undefined,
+        pause: 'p-1',
         replyFile: 'reply.json',
       },
     ],
@@ -328,7 +321,8 @@ describe('workflowParser', () => {
     'run greet --state s --project-revision -1',
     'next',
     'submit --state s --task t',
-    'submit --state s --task t --attempt 0 --result r',
+    'submit --state s --task t --attempt 0 --pause p --result r',
+    'submit --state s --task t --result r',
     'status',
     'cancel --state run.json',
     'describe',
@@ -391,6 +385,7 @@ describe('puni workflow', () => {
       kind: 'workflow submit',
       state: 'run.sqlite',
       task: 'review',
+      pause: pauseOf(started),
       replyFile: 'wrong.json',
     });
     expect(refused.code).toBe(1);
@@ -405,6 +400,7 @@ describe('puni workflow', () => {
       kind: 'workflow submit',
       state: 'run.sqlite',
       task: 'review',
+      pause: pauseOf(refused),
       replyFile: 'reply.json',
     });
     expect(JSON.parse(done.stdout)).toEqual({
@@ -453,11 +449,12 @@ describe('puni workflow', () => {
   test('sync posts the run to its WBS work item once: attempt start and end, then done', async () => {
     const wbs = fakeWbs();
     const { leaf } = open({ 'reply.json': '{"kind": true}\n' }, undefined, 1, wbs);
-    await leaf('workflow run', { ...startAda, ...subject });
+    const started = await leaf('workflow run', { ...startAda, ...subject });
     await leaf('workflow submit', {
       kind: 'workflow submit',
       state: 'run.sqlite',
       task: 'review',
+      pause: pauseOf(started),
       replyFile: 'reply.json',
     });
     const sync = {
@@ -615,7 +612,7 @@ describe('puni workflow', () => {
 
   test('a missing run, a state file of the earlier engine and an unreadable reply are each one error line', async () => {
     const { leaf, root } = open({ 'old.json': '{"workflow": "greet"}\n', 'bad.json': 'not json' });
-    await leaf('workflow run', startAda);
+    const started = await leaf('workflow run', startAda);
 
     const missing = await leaf('workflow next', { kind: 'workflow next', state: 'gone.sqlite' });
     const earlier = await leaf('workflow next', { kind: 'workflow next', state: 'old.json' });
@@ -623,6 +620,7 @@ describe('puni workflow', () => {
       kind: 'workflow submit',
       state: 'run.sqlite',
       task: 'review',
+      pause: pauseOf(started),
       replyFile: 'bad.json',
     });
 

@@ -287,7 +287,7 @@ describe('runPuni runs each leaf in its own call', () => {
       restore('PUNI_ACTOR', undefined);
       expect(localCliEnv()).toMatchObject({
         host: { id: 'local' },
-        actor: { kind: 'person', id: userInfo().username },
+        actor: { kind: 'agent', id: userInfo().username },
         secrets: {},
       });
       process.env['PUNI_HOST_ID'] = 'runner-3';
@@ -299,12 +299,12 @@ describe('runPuni runs each leaf in its own call', () => {
     }
   });
 
-  test('says the caller is an agent where PUNI_HARNESS names one, and PUNI_ACTOR_KIND names its kind outright', () => {
+  test('says the caller is an agent unless PUNI_ACTOR_KIND names its kind outright', () => {
     const saved = { kind: process.env['PUNI_ACTOR_KIND'], harness: process.env['PUNI_HARNESS'] };
     try {
       restore('PUNI_ACTOR_KIND', undefined);
       restore('PUNI_HARNESS', undefined);
-      expect(localCliEnv().actor.kind).toBe('person');
+      expect(localCliEnv().actor.kind).toBe('agent');
       process.env['PUNI_HARNESS'] = 'claude-code';
       expect(localCliEnv().actor.kind).toBe('agent');
       process.env['PUNI_ACTOR_KIND'] = 'worker';

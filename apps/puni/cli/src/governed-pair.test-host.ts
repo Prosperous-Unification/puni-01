@@ -289,10 +289,19 @@ export function openPair(
     }
   };
   let file = join(parent, 'run.sqlite');
+  let last: Answered | undefined;
   const answer = async (args: readonly string[], cwd = state): Promise<Answered> => {
     const ran = await run(args, cwd);
     equal(ran.stderr, '');
-    return JSON.parse(ran.stdout) as Answered;
+    last = JSON.parse(ran.stdout) as Answered;
+    return last;
+  };
+  /** The pause the last answer's ticket for `task` names, as every reply must. */
+  const pauseFor = (task: string): string => {
+    const tickets = last?.status === 'needs_agent' ? last.tasks : [];
+    const pause = tickets.find((ticket) => ticket.task === task)?.pause;
+    if (pause === undefined) throw new Error(`the last answer hands out no ${task} with a pause`);
+    return pause;
   };
   return {
     parent,
@@ -323,16 +332,16 @@ export function openPair(
     async submit(task: string, reply: unknown, cwd = state) {
       const replyFile = join(parent, 'reply.json');
       writeFileSync(replyFile, JSON.stringify(reply));
-      const given = ['--state', file, '--task', task, '--result', replyFile];
-      return answer(['workflow', 'submit', ...given], cwd);
+      const given = ['--state', file, '--task', task, '--pause', pauseFor(task)];
+      return answer(['workflow', 'submit', ...given, '--result', replyFile], cwd);
     },
     /** Submits `reply` in a process that dies as the engine keeps its record. */
     async submitAndDie(task: string, reply: unknown) {
       const replyFile = join(parent, 'reply.json');
       writeFileSync(replyFile, JSON.stringify(reply));
       dying.at = 'record';
-      const given = ['--state', file, '--task', task, '--result', replyFile];
-      const died = await run(['workflow', 'submit', ...given]).then(
+      const given = ['--state', file, '--task', task, '--pause', pauseFor(task)];
+      const died = await run(['workflow', 'submit', ...given, '--result', replyFile]).then(
         () => undefined,
         (caught: unknown) => caught,
       );

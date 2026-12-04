@@ -236,10 +236,20 @@ export async function performAcpRound(
       }
     });
 
-  const receiptOf = (response: unknown) => {
+  /**
+   * The receipt of a turn that answered `response`: the model the agent's own model option says it
+   * set, when it says, as an agent may answer an alias with the model it stands for; else the
+   * profile's.
+   */
+  const receiptOf = (response: unknown, options: readonly SessionConfigOption[]) => {
     const usage = isRecord(response) && isRecord(response['usage']) ? response['usage'] : {};
+    const set = options.find((option) => option.category === 'model');
+    const named =
+      set?.type === 'select' && typeof set.currentValue === 'string' && set.currentValue !== ''
+        ? set.currentValue
+        : profile.model.model;
     return {
-      model: profile.model.model,
+      model: named,
       login: { billing: 'unknown', method: `acp:${agent}` } satisfies ObservedLogin,
       usage: {
         ...(typeof usage['inputTokens'] === 'number' ? { inputTokens: usage['inputTokens'] } : {}),
@@ -365,7 +375,8 @@ export async function performAcpRound(
     const { model, effort } = profile.model;
     let options = await choose(ctx, session.options, 'model', model);
     if (effort !== undefined) options = await choose(ctx, options, 'thought_level', effort);
-    if (profile.agent.mode !== undefined) await choose(ctx, options, 'mode', profile.agent.mode);
+    if (profile.agent.mode !== undefined)
+      options = await choose(ctx, options, 'mode', profile.agent.mode);
     const prompt = roundPrompt(
       session.fresh
         ? { ...round, conversation: { kind: 'opening', id: round.conversation.id } }
@@ -401,7 +412,7 @@ export async function performAcpRound(
             : `${name} ended its turn when puni denied ${guard.denied.join('; ')}`,
       };
     }
-    const receipt = receiptOf(response);
+    const receipt = receiptOf(response, options);
     const found = replyIn(turn.text, turn.last);
     if (found === undefined) return { kind: 'unreadable', text: turn.text, receipt };
     return { kind: 'replied', reply: found.reply, receipt };

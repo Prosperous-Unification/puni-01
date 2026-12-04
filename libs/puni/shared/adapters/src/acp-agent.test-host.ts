@@ -18,7 +18,8 @@ import {
  * asking, as codex-acp's default mode edits), `stopOnDenial` (asks for an edit offering no
  * decline, and ends its turn cancelled when refused, as codex-acp does), `wanderOnDenial` (asks
  * for an edit and, refused, streams until cancelled, as Gemini CLI searches for a way around a
- * denial), `legacy` (offers its
+ * denial), `resolves` (answers a model it is set to with the full id it stands for, as an agent
+ * resolving an alias does), `legacy` (offers its
  * models and modes outside config options, set by session/set_model and session/set_mode, as
  * Gemini CLI does). Like codex-acp, it does not exit when its input closes.
  */
@@ -113,6 +114,9 @@ const connection = agent({ name: 'fake-acp' })
     log({ set: params.configId, value: params.value });
     if (params.configId === 'model' || params.configId === 'effort' || params.configId === 'mode') {
       current[params.configId] = String(params.value);
+    }
+    if (behaviour === 'resolves' && params.configId === 'model') {
+      current.model = `claude-${String(params.value)}-4-5`;
     }
     return { configOptions: configOptions() };
   })

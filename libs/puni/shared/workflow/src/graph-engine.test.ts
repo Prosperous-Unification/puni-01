@@ -178,17 +178,32 @@ describe('the LangGraph engine', () => {
     );
   });
 
-  test('a refused reply ends its attempt failed and hands the task out again; an accepted one finishes the run', async () => {
+  test('a reply to a task a person performs is refused from another person than the one it was handed to', async () => {
     const { engine, env, as, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
+    const submitted = engine.submit(shipping, sdk, as('bob'), {
+      state: 'run.sqlite',
+      task: 'review',
+      attempt: 1,
+      reply: { verdict: 'ok' },
+    });
+    await rejects(
+      submitted,
+      refusal(/^the task review was handed to the person ada, not to bob$/u),
+    );
+  });
 
-    const refused = await engine.submit(shipping, sdk, as('bob'), {
+  test('a refused reply ends its attempt failed and hands the task out again; an accepted one finishes the run', async () => {
+    const { engine, env, sdk } = open();
+    await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
+
+    const refused = await engine.submit(shipping, sdk, env, {
       state: 'run.sqlite',
       task: 'review',
       attempt: 1,
       reply: { verdict: 'banned' },
     });
-    const done = await engine.submit(shipping, sdk, as('cy'), {
+    const done = await engine.submit(shipping, sdk, env, {
       state: 'run.sqlite',
       task: 'review',
       attempt: 2,
@@ -219,8 +234,8 @@ describe('the LangGraph engine', () => {
         endedBy?.id,
       ]),
     ).toEqual([
-      [1, 'failed', 'ada', 'bob'],
-      [2, 'succeeded', 'bob', 'cy'],
+      [1, 'failed', 'ada', 'ada'],
+      [2, 'succeeded', 'ada', 'ada'],
     ]);
   });
 

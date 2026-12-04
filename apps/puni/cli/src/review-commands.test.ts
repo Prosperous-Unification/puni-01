@@ -6,9 +6,10 @@ import {
   runGit,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
+import { callerIsAPerson, type InProcessPuni, openInProcessPuni } from './in-process.test-host';
 import { makeStateRepository } from './repository.test-host';
 
+callerIsAPerson();
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 let puni: InProcessPuni;
@@ -249,6 +250,21 @@ test('a working tree review refuses a changed snapshot rather than mixing eviden
   expect(next.stderr).toContain('working tree changed');
 });
 
+test('a working tree review reads HEAD of its own repository, though a hook set GIT_DIR to another', async () => {
+  writeRepositoryFile(root, 'local.txt', 'First');
+  const head = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: root }).stdout.toString().trim();
+  const hooked = process.env['GIT_DIR'];
+  process.env['GIT_DIR'] = join(records, '.git');
+  try {
+    const started = await start({ ...adHoc, workingTree: true });
+    expect([started.code, started.stderr]).toEqual([0, '']);
+    expect((JSON.parse(started.stdout) as { readonly commit: string }).commit).toBe(head);
+  } finally {
+    if (hooked === undefined) delete process.env['GIT_DIR'];
+    else process.env['GIT_DIR'] = hooked;
+  }
+});
+
 test('working tree verification detects tracked edits hidden by assume-unchanged', async () => {
   writeRepositoryFile(root, 'tracked.txt', 'First');
   runGit(root, ['add', 'tracked.txt']);
@@ -298,7 +314,12 @@ async function reviewing(workflow: string, ...inputs: string[]) {
     JSON.parse(answered.stdout) as {
       status: string;
       refused?: { reason: string };
-      tasks?: { task: string; performer: string; input: Record<string, unknown> }[];
+      tasks?: {
+        task: string;
+        pause?: string;
+        performer: string;
+        input: Record<string, unknown>;
+      }[];
       outputs?: { filed?: { path: string }; checkSummary?: string; report?: string };
     };
   const started = read(
@@ -307,13 +328,13 @@ async function reviewing(workflow: string, ...inputs: string[]) {
       root,
     ),
   );
-  const reply = async (task: string, value: unknown) =>
-    read(
-      await puni.run(
-        ['workflow', 'submit', ...at, '--task', task, '--result', input('reply.json', value)],
-        root,
-      ),
-    );
+  let last = started;
+  const reply = async (task: string, value: unknown) => {
+    const pause = last.tasks?.find((ticket) => ticket.task === task)?.pause ?? 'none handed out';
+    const given = ['--task', task, '--pause', pause, '--result', input('reply.json', value)];
+    last = read(await puni.run(['workflow', 'submit', ...at, ...given], root));
+    return last;
+  };
   const recordOf = (done: { outputs?: { filed?: { path: string } } }) =>
     readFileSync(join(records, done.outputs?.filed?.path ?? ''), 'utf8');
   return { started, reply, recordOf };

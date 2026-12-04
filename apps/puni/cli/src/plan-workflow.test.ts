@@ -18,7 +18,9 @@ import {
   verdictOn,
   waived,
 } from './plan.test-host';
+import { callerIsAPerson } from './in-process.test-host';
 
+callerIsAPerson();
 const templates = removeScratchDirectoriesAfterAll();
 const scratch = removeScratchDirectoriesAfterEach();
 let template = '';

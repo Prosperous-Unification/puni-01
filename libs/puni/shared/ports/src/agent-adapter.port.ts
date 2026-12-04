@@ -134,8 +134,9 @@ export type Impediment =
 export interface RoundReceipt {
   /**
    * The model that answered, as the agent reports it, its full id where it gives one; the
-   * profile's model where the agent names none. Two rounds of one model can still differ here
-   * where an agent reports none and two profiles name it by an alias and by its id.
+   * profile's model where the agent names none, as `codex exec` does. Two rounds of one model can
+   * still differ here, one naming it by an alias and one by its id, so whoever compares receipts
+   * resolves the names first, as the scorer check does.
    */
   readonly model: string;
   readonly login: ObservedLogin;

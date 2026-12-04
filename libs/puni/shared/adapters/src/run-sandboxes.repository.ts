@@ -202,7 +202,7 @@ export function createRunSandboxes(): RunSandboxes {
         if (opening.get(request.runId) === mine) opening.delete(request.runId);
       }
     },
-    async close({ runId, root }) {
+    async close({ runId, root, keepWork = false }) {
       const directory = join(hostStateDirectory(process.env), 'worktrees', runId);
       const branch = `refs/heads/puni/runs/${runId}`;
       if (existsSync(directory)) {
@@ -214,6 +214,11 @@ export function createRunSandboxes(): RunSandboxes {
       const kept = await git(root, ['rev-parse', '--verify', '--quiet', branch]);
       if (kept.code !== 0) return;
       await gitText(root, ['worktree', 'prune']);
+      if (keepWork) {
+        const others = ['--not', `--exclude=${branch}`, '--all'];
+        const own = await gitText(root, ['rev-list', '--max-count=1', branch, ...others]);
+        if (own !== '') return;
+      }
       await gitText(root, ['update-ref', '-d', branch]);
     },
     async headOf(root) {

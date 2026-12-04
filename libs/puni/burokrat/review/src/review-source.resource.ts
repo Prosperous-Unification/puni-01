@@ -1,14 +1,14 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { ProcessRunner, WorkingTreeDigest } from '@puni-monorepo/shared-ports';
+import type { Git, WorkingTreeDigest } from '@puni-monorepo/shared-ports';
 import type { ReviewSource } from './contract';
 import { ReviewInputFailed } from './failures';
 
 /** Pins the full commit and fingerprints explicit working tree reviews. */
 export function createReviewSource({
-  processRunner,
+  git,
   workingTreeDigest,
 }: {
-  readonly processRunner: ProcessRunner;
+  readonly git: Git;
   readonly workingTreeDigest: WorkingTreeDigest;
 }): ReviewSource {
   function snapshotOf(root: string, commit: string): string {
@@ -25,20 +25,12 @@ export function createReviewSource({
   }
 
   function head(root: string): string {
-    const git = processRunner.run(['git', 'rev-parse', '--verify', 'HEAD'], { cwd: root });
-    if (git.kind === 'unstarted')
+    const read = git.readFullHead(root);
+    if ('failure' in read)
       throw new ReviewInputFailed({
-        details: { reason: `cannot read HEAD in ${root}: ${git.reason}` },
+        details: { reason: `cannot read HEAD in ${root}: ${read.failure}` },
       });
-    const commit = git.stdout.trim();
-    if (git.exitCode !== 0 || !/^[a-f0-9]{40}$/u.test(commit)) {
-      throw new ReviewInputFailed({
-        details: {
-          reason: `cannot read HEAD in ${root}: ${git.stderr.trim() || 'expected a full git commit hash'}`,
-        },
-      });
-    }
-    return commit;
+    return read.text;
   }
 
   return {
