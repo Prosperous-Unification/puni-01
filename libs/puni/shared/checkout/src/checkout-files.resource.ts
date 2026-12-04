@@ -21,7 +21,7 @@ import {
   RevisionUnknown,
   StagedTextUnreadable,
 } from './failures';
-import { ownsPath } from './ownership';
+import { type CheckScope, findOwner, ownsPath, type Project } from './ownership';
 import { commitMessagePath, leavesRoot } from './paths';
 import { recordDirectories, recordPlaces } from './record-directories';
 import type { RepositoryType } from './registry';
@@ -146,6 +146,18 @@ function openCheckout(
 ): CheckoutFiles {
   const listGit = listOnce(() => git.listVisibleFiles(root));
   const listIndex = listIndexOnce(git, root);
+  // The owner of each path, found once for each list of projects a scope names.
+  const owners = new WeakMap<readonly Project[], Map<string, string | undefined>>();
+  const owns = (scope: CheckScope, path: string): boolean => {
+    if (scope.kind === 'repository') return true;
+    let known = owners.get(scope.projects);
+    if (known === undefined) {
+      known = new Map();
+      owners.set(scope.projects, known);
+    }
+    if (!known.has(path)) known.set(path, findOwner(scope.projects, path));
+    return known.get(path) === scope.project.directory;
+  };
   const absolute = (path: string): string => join(root, normalise(path));
   const describe: CheckoutFiles['describe'] = (path) =>
     fileSystem.stat(absolute(path), 'no-follow');
@@ -160,13 +172,13 @@ function openCheckout(
     isShown: (path) => isShownIn(listGit(), path, (shown) => describe(shown) === 'file'),
     readLinkTarget: (path) => fileSystem.readLink(absolute(path)),
     listVisible: (scope) =>
-      listGit().filter((path) => ownsPath(scope, path) && describe(path) === 'file'),
+      listGit().filter((path) => owns(scope, path) && describe(path) === 'file'),
     listVisibleEntries: () =>
       listGit().flatMap((path) => {
         const kind = describe(path);
         return kind === 'absent' ? [] : [{ path, kind }];
       }),
-    listIndexEntries: (scope) => listIndex().filter(({ path }) => ownsPath(scope, path)),
+    listIndexEntries: (scope) => listIndex().filter(({ path }) => owns(scope, path)),
     readHeadCommit() {
       const head = git.readHeadCommit(root);
       if ('failure' in head) {
