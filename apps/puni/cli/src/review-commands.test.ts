@@ -445,6 +445,18 @@ test('a review whose working tree changed files nothing', async () => {
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
 });
 
+test('a review whose working tree changed is refused before the next round is handed out', async () => {
+  const { reply } = await reviewing(
+    'review',
+    `request=${input('request.json', { ...adHoc, workingTree: true })}`,
+  );
+  writeRepositoryFile(root, 'new.txt', 'new\n');
+  const answered = await reply('find', { run: 1, candidates: [pointOf('Small')] });
+
+  expect(answered.status).toBe('failed');
+  expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
+});
+
 test('a review with save=off whose working tree changed ends with no points', async () => {
   const { reply } = await reviewing(
     'review',
@@ -454,8 +466,7 @@ test('a review with save=off whose working tree changed ends with no points', as
   await reply('find', { run: 1, candidates: [pointOf('Small')] });
   await reply('merge', { duplicates: [] });
   writeRepositoryFile(root, 'new.txt', 'new\n');
-  await reply('find', { run: 2, candidates: [] });
-  const answered = await reply('score', { scores: [scoreOf('f-1', 3)] });
+  const answered = await reply('find', { run: 2, candidates: [] });
 
   expect(answered.status).not.toBe('done');
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
