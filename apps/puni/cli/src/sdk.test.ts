@@ -47,9 +47,7 @@ describe('the puni SDK', () => {
       ...['current', 'input', 'claims', 'file', 'check', 'publish'].map(
         (name) => `burokrat record ${name}`,
       ),
-      ...['plan judge', 'plan start', 'planning look', 'planning pin plan'].map(
-        (name) => `navigator ${name}`,
-      ),
+      ...['plan judge', 'planning look', 'planning pin plan'].map((name) => `navigator ${name}`),
     ];
     expect(listPaths(sdk.puni).sort()).toEqual(
       [...Object.keys(puniCommands), ...uncommanded].sort(),

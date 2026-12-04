@@ -3,7 +3,7 @@ import {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
 } from '@puni-monorepo/shared-testing';
-import { type Answered, planA, planB, publishedOf, ticketOf } from './inspect.test-host';
+import { type Answered, planA, planB, publishedOf, ticketOf } from './governed-pair.test-host';
 import {
   applied,
   buildPlanTemplate,

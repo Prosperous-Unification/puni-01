@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
-import { buildInspectTemplate, openInspect, plain } from './inspect.test-host';
+import { buildPairTemplate, openPair, plain } from './governed-pair.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let stateHome: string | undefined;
@@ -119,11 +119,11 @@ function doLeaf(input: unknown): unknown {
 
 describe('puni workflow run build', () => {
   test('builds a confirmed plan through the run profile, files its report and completes the plan', async () => {
-    const template = buildInspectTemplate(scratchDirectories, 9, {
+    const template = buildPairTemplate(scratchDirectories, 9, {
       state: { 'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }) },
       records: { [confirmed]: planRecord() },
     });
-    const host = openInspect(
+    const host = openPair(
       scratchDirectories,
       template,
       {
@@ -159,11 +159,11 @@ describe('puni workflow run build', () => {
   }, 60_000);
 
   test('stops at the claim, naming why, when the records cannot be pushed', async () => {
-    const template = buildInspectTemplate(scratchDirectories, 9, {
+    const template = buildPairTemplate(scratchDirectories, 9, {
       state: { 'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }) },
       records: { [confirmed]: planRecord() },
     });
-    const host = openInspect(
+    const host = openPair(
       scratchDirectories,
       template,
       {},

@@ -8,7 +8,7 @@ import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
 import { fixtureRemotes, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { createFiledPlans } from './filed-plans.resource';
-import { draft, Run, settings, stressed, waive } from './plan.test-host';
+import { draft, filed, settings, stressed, waive } from './plan.test-host';
 import { document as form2 } from './form-2.test-host';
 import { accepted, planRecord } from './wbs-plan.test-host';
 
@@ -50,18 +50,12 @@ function read(document: unknown, link = '', others: Readonly<Record<string, stri
 
 /** A plan whose stress test found nothing, which its owner accepted. */
 function tested(): PlanDocument {
-  const run = new Run(stressed);
-  run.send({ draft: draft() });
-  run.send({ run: 1, candidates: [] });
-  run.review('accept');
-  return run.document;
+  return filed(draft(), { resolved: stressed, stress: 'none found' });
 }
 
 /** A plan a committed settings file put in force. */
 function unattended(): PlanDocument {
-  const run = new Run(waive(settings));
-  run.send({ draft: draft() });
-  return run.document;
+  return filed(draft(), { resolved: waive(settings) });
 }
 
 test('a plan accepted as it is, by its owner or a waiver, is read', () => {

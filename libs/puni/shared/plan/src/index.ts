@@ -15,7 +15,7 @@ export {
   type TakenLeaves,
 } from './build-leaves';
 export { type BuildClaim, buildDigest, claimOf, judgeBuildReport } from './build-report';
-export { LeafScheduleRefused, PlanStartInvalid } from './failures';
+export { LeafScheduleRefused } from './failures';
 export {
   type LeafEntry,
   type LeafJournal,
@@ -45,20 +45,4 @@ export {
   takeCited,
   takeLeaf,
 } from './leaf-take';
-export {
-  type AcceptedIntent,
-  draftDigest,
-  type Plan,
-  type PlanNode,
-  type PlanStart,
-  type PlanTarget,
-  planTargets,
-  type PlanWork,
-  pointsOf,
-  type PredecessorItems,
-  readPlan,
-  reviewDigest,
-  startPlan,
-  unsettled,
-} from './plan';
-export { type PlanDraftReply, planReplies, type PlanReply } from './replies';
+export { draftDigest, pointsOf, reviewDigest } from './plan';

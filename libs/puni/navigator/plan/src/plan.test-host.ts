@@ -1,21 +1,16 @@
 import type { CheckoutFilesResource } from '@puni-monorepo/shared-checkout';
 import type { RemoteRecords } from '@puni-monorepo/shared-records';
-import { equal } from 'node:assert/strict';
-import {
-  type AcceptedIntent,
-  type Plan,
-  type PlanDraftReply,
-  startPlan,
-} from '@puni-monorepo/shared-plan';
+import { reviewDigest } from '@puni-monorepo/shared-plan';
 import {
   type PlanSettings,
   planSettings,
   type ResolvedSettings,
 } from '@puni-monorepo/shared-planning';
-import type { Point } from '@puni-monorepo/shared-points';
-import type { PlanDocument, RecordRef } from '@puni-monorepo/shared-records';
-import { advance, type AdvanceInput } from './advance';
-import type { PlanNext } from './next';
+import {
+  judgePlanDocument,
+  type PlanDocument,
+  type PlanDraft,
+} from '@puni-monorepo/shared-records';
 
 /** The records of a remote that has what the checkout holds. */
 export const asInTheCheckout = (given: {
@@ -67,59 +62,14 @@ export const stampOf = (node: string) => ({
   refusals: [],
 });
 
-/** The record at `nav/plans/2031-04-01-<name>.md`. */
-export const planRef = (name: string): RecordRef => ({
-  path: `nav/plans/2031-04-01-${name}.md`,
-  digest: hash,
-});
-
-const requirement = (id: string, priority: 'must' | 'should') =>
-  ({
-    id,
-    statement: 'It exists.',
-    priority,
-    change: 'add',
-    affects: [],
-    scenarios: [],
-    traces: [],
-  }) as const;
-
-/** An accepted intent with the must `R1`, the should `R2`, `C1`, `D1` and `Q1`, which replaces `replaces`. */
-export const intentOf = (replaces: readonly RecordRef[]): AcceptedIntent => ({
-  schema: 'puni.intent/1',
-  revision: 1,
-  run: { id: 'run-1', startedAt: at, endedAt: at },
-  derivedFrom: { path: 'nav/inspections/2031-04-01-a.md', digest: hash },
-  replaces,
-  goal: 'Do it.',
-  direction: 'This way.',
-  basis: [{ question: 'Q1', text: 'Shall we?', by: 'nobody' }],
-  settings: {},
-  rounds: [],
-  reviews: [],
-  outcome: 'accepted',
-  acceptance: { kind: 'owner', digest: hash, by: actor },
-  intent: {
-    record: { title: 'A title', topics: 'planning', summary: 'What it says.' },
-    problem: 'It is missing.',
-    outcome: 'It is there.',
-    requirements: [requirement('R1', 'must'), requirement('R2', 'should')],
-    nonGoals: [{ id: 'N1', statement: 'Not that.', traces: [] }],
-    constraints: [{ id: 'C1', statement: 'Only this.', traces: [] }],
-    design: {
-      overview: 'Simple.',
-      components: [],
-      interfaces: [],
-      decisions: [
-        { id: 'D1', choice: 'a', because: 'b', rejected: [], reversible: true, traces: [] },
-      ],
-    },
-    risks: [],
-    assumptions: [],
-  },
-});
-
-type WorkItem = PlanDraftReply['workItems'][number];
+type StoredItem = PlanDraft['workItems'][number];
+/** A work item of a form 1 plan, its `type` and `priority` none when left out. */
+export type WorkItem = Omit<StoredItem, 'type' | 'priority'> & {
+  readonly type?: StoredItem['type'];
+  readonly priority?: StoredItem['priority'];
+};
+/** The work of a form 1 plan, its work items as {@link WorkItem} gives them. */
+export type Draft = Omit<PlanDraft, 'workItems'> & { readonly workItems: readonly WorkItem[] };
 
 /** A leaf that passes every check, over any changes. */
 export const leaf = (number: string, over: Partial<WorkItem> = {}): WorkItem => ({
@@ -139,7 +89,7 @@ export const parent = (number: string, over: Partial<WorkItem> = {}): WorkItem =
   leaf(number, { traces: [], evidence: [], estimates: [], ...over });
 
 /** A draft that passes every check, over any changes. */
-export const draft = (over: Partial<PlanDraftReply> = {}): PlanDraftReply => ({
+export const draft = (over: Partial<Draft> = {}): Draft => ({
   record: { title: 'A title', topics: 'planning', summary: 'What it says.' },
   goal: 'Do it.',
   steps: [{ code: 'build', title: 'Build' }],
@@ -155,111 +105,64 @@ export const draft = (over: Partial<PlanDraftReply> = {}): PlanDraftReply => ({
   ...over,
 });
 
-/** A candidate point with the options `a`, which changes the draft, and `b`, which does not. */
-export const candidate = (title: string, reversible = true) => ({
-  kind: 'decision',
-  title,
-  criteria: ['can-be-proved'],
-  evidence: [],
-  options: [
-    { id: 'a', text: `Do ${title}.`, consequences: 'So.', effect: 'change', reversible },
-    { id: 'b', text: 'Leave it.', consequences: 'So.', effect: 'none', reversible: true },
-  ],
+/** `plan` as a plan of form 1 holds it: a type or priority left out is none. */
+export const stored = (plan: Draft): PlanDraft => ({
+  ...plan,
+  workItems: plan.workItems.map((entry) => ({
+    ...entry,
+    type: entry.type ?? null,
+    priority: entry.priority ?? null,
+  })),
 });
 
-/** A score of `point` with the weights of its options `a` and `b`. */
-export const score = (point: string, impact: number, weights: readonly [number, number]) => ({
-  point,
-  impact,
-  rationale: 'It matters.',
-  weights: [
-    { option: 'a', weight: weights[0] },
-    { option: 'b', weight: weights[1] },
-  ],
-  other: 0,
-});
-
-/** A run from an accepted intent, of the plans it replaces. */
-export class Run {
-  plan: Plan;
-  next: PlanNext | undefined;
-
-  constructor(
+/**
+ * The data of a plan record of form 1 that a run filed for `plan` under `resolved`, with its stress
+ * test off, or on and finding nothing. With acceptance waived, it is accepted with no review;
+ * otherwise its owner gave `verdict` on what they were shown. A document that is not a plan
+ * record throws.
+ */
+export function filed(
+  plan: Draft,
+  {
     resolved = settings,
-    predecessors: readonly { ref: RecordRef; document?: PlanDocument }[] = [],
-  ) {
-    this.plan = startPlan({
-      revision: 1,
-      run: { id: 'run-2', startedAt: '2031-04-05T06:00:00.000Z' },
-      intent: {
-        ref: { path: 'nav/intents/2031-04-02-a.md', digest: hash },
-        document: intentOf(predecessors.map(({ ref }) => ref)),
-      },
-      predecessors,
-      settings: resolved,
-    });
-  }
-
-  get document() {
-    return this.plan.document;
-  }
-
-  /** The digest the review is shown. */
-  get digest(): unknown {
-    return this.next?.input['digest'];
-  }
-
-  get points(): readonly Point[] {
-    const { stress } = this.document;
-    return stress === 'off' ? [] : stress.points;
-  }
-
-  /** What `reply` of the next node makes of the plan. */
-  take(reply: unknown, over: Partial<AdvanceInput> = {}) {
-    const plan: unknown = JSON.parse(JSON.stringify(this.plan));
-    return advance({ plan, reply, stamp: stampOf(this.plan.work.next), at, ...over });
-  }
-
-  /** Sends `reply`, which must be taken, and answers where it led. */
-  send(reply: unknown): string {
-    const answer = this.take(reply);
-    equal(answer.kind, 'advanced', JSON.stringify(answer));
-    ({ plan: this.plan, next: this.next } = answer);
-    return this.next.node;
-  }
-
-  /** The check of the change of `f-1` that the verifier replies to what it is shown. */
-  check(holds: boolean, noticed: readonly object[] = []) {
-    const digest = this.next?.input['digest'];
-    return { digest, checks: [{ point: 'f-1', holds, evidence: 'its goal' }], noticed };
-  }
-
-  /** Sends the review `verdict` of the draft and points shown. */
-  review(verdict: string, over: object = {}): string {
-    return this.send({ digest: this.digest, verdict, ...over });
-  }
-
-  /** The codes of what is wrong with `reply`. */
-  refuse(reply: unknown): readonly string[] {
-    const answer = this.take(reply);
-    equal(answer.kind, 'refused', JSON.stringify(answer));
-    return answer.problems.map(({ code }) => code);
-  }
-}
-
-/** A run whose first draft waits for its review, its stress test off. */
-export function drafted(): Run {
-  const run = new Run();
-  equal(run.send({ draft: draft() }), 'review');
-  return run;
-}
-
-/** A run whose points were found and scored as `scores`, each one's title its id. */
-export function tested(scores: readonly ReturnType<typeof score>[], resolved = stressed): Run {
-  const run = new Run(resolved);
-  equal(run.send({ draft: draft() }), 'find');
-  equal(run.send({ run: 1, candidates: scores.map(({ point }) => candidate(point)) }), 'merge');
-  equal(run.send({ duplicates: [] }), 'score');
-  run.send({ scores });
-  return run;
+    stress = 'off',
+    verdict = 'accept',
+  }: {
+    readonly resolved?: ResolvedSettings<PlanSettings>;
+    readonly stress?: 'off' | 'none found';
+    readonly verdict?: 'accept' | 'reject';
+  } = {},
+): PlanDocument {
+  const held = stored(plan);
+  const digest = reviewDigest(held, []);
+  const waived = resolved.values.acceptance === 'waived';
+  const nodes = ['draft', ...(stress === 'off' ? [] : ['find']), ...(waived ? [] : ['review'])];
+  const common = {
+    schema: 'puni.plan/1',
+    revision: 1,
+    run: { id: 'run-2', startedAt: '2031-04-05T06:00:00.000Z', endedAt: at },
+    derivedFrom: { path: 'nav/intents/2031-04-02-a.md', digest: hash },
+    replaces: [],
+    unchecked: [],
+    settings: resolved,
+    rounds: nodes.map((node, index) => ({ ...stampOf(node), id: `S${String(index + 1)}` })),
+    reviews: waived ? [] : [{ digest, verdict, by: actor, at }],
+    stress: stress === 'off' ? 'off' : { points: [] },
+    plan: held,
+  };
+  const outcome = waived
+    ? {
+        outcome: 'accepted',
+        acceptance: {
+          kind: 'waived',
+          settings: { path: resolved.source, commit: resolved.commit, digest: resolved.digest },
+          irreversible: [],
+        },
+      }
+    : verdict === 'accept'
+      ? { outcome: 'accepted', acceptance: { kind: 'owner', digest, by: actor } }
+      : { outcome: 'rejected' };
+  const judged = judgePlanDocument({ ...common, ...outcome });
+  if ('problem' in judged) throw new Error(`the fixture is no plan record: ${judged.problem}`);
+  return judged.document;
 }

@@ -189,7 +189,6 @@ describe('navigatorParser', () => {
   test.each([
     ['', { kind: 'help', path: [] }],
     ['plan', { kind: 'help', path: ['plan'] }],
-    ['plan advance --input {}', { kind: 'navigator plan advance', input: '{}' }],
     [
       'plan export --format wbs-plan nav/plans/x.md',
       {
@@ -270,7 +269,6 @@ describe('navigatorParser', () => {
   test.each([
     'stray',
     'plan stray',
-    'plan advance',
     'plan export nav/plans/x.md',
     'plan export --format wbs-plan',
     'plan export --format csv nav/plans/x.md',

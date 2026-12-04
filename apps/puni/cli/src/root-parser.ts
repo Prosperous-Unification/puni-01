@@ -43,7 +43,7 @@ export const navigatorParser = map(
   optional(
     or(
       command('plan', planParser, {
-        brief: message`File plans, take their replies and export them.`,
+        brief: message`File plans and export them.`,
       }),
       command('research', researchParser, {
         brief: message`File research in the records repository.`,

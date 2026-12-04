@@ -14,7 +14,7 @@ import type { ExportRequest } from './contract';
 import { planCommands } from './group';
 import { navigatorPlanModule } from './module';
 import { document as form2 } from './form-2.test-host';
-import { asInTheCheckout, at, draft, leaf, Run } from './plan.test-host';
+import { asInTheCheckout, at, draft, filed, leaf } from './plan.test-host';
 import type { WbsPlan } from './wbs-plan';
 import {
   accepted,
@@ -176,9 +176,7 @@ test.each([0.001, 1000])('a factor of %d is taken', async (budgetFactor) => {
 
 describe('refused, exit 2:', () => {
   const good = planRecord(accepted(singlePlan));
-  const rejected = new Run();
-  rejected.send({ draft: draft() });
-  rejected.review('reject');
+  const rejected = filed(draft(), { verdict: 'reject' });
 
   test.each<[string, string, Partial<ExportRequest>, string]>([
     ['a time zone that is none', good, { timezone: 'Mars/Base' }, 'Mars/Base is not an IANA'],
@@ -190,7 +188,7 @@ describe('refused, exit 2:', () => {
     ['a path with no plan', good, { path: 'nav/plans/b.md' }, 'nav/plans/b.md is not a plan'],
     ['a record of another kind', good, { path: research }, `${research} is not a plan`],
     ['a plan with no data', planRecord(), {}, `${path} holds no data`],
-    ['a plan not accepted', planRecord(rejected.document), {}, `${path} is rejected; only`],
+    ['a plan not accepted', planRecord(rejected), {}, `${path} is rejected; only`],
   ])('%s', async (_, text, over, reason) => {
     const { code, stdout, stderr } = await run(text, over);
     expect([code, stdout]).toEqual([2, '']);

@@ -27,7 +27,7 @@ Each step is a node a workflow adds to its own graph, so it can leave out the on
   has made the decided changes, a fresh agent looks for each.
 
 What a step makes of a reply is in [`PointProgress`](../../libs/puni/shared/points/src/steps.ts#PointProgress)
-and the functions beside it, which workflows and `navigator plan advance` share.
+and the functions beside it, which the workflows share.
 
 ## Confidence
 

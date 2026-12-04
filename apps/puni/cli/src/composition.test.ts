@@ -105,9 +105,7 @@ describe('the services of the leaves', () => {
         ...['current', 'input', 'claims', 'file', 'check', 'publish'].map(
           (name) => `burokrat record ${name}`,
         ),
-        ...['plan judge', 'plan start', 'planning look', 'planning pin plan'].map(
-          (name) => `navigator ${name}`,
-        ),
+        ...['plan judge', 'planning look', 'planning pin plan'].map((name) => `navigator ${name}`),
       ];
       expect(Object.keys(services).sort()).toEqual(
         [...Object.keys(puniCommands), ...uncommanded].sort(),

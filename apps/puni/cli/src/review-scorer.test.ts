@@ -5,14 +5,14 @@ import {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
 } from '@puni-monorepo/shared-testing';
-import { buildInspectTemplate, openInspect, ticketOf } from './inspect.test-host';
+import { buildPairTemplate, openPair, ticketOf } from './governed-pair.test-host';
 
 const templates = removeScratchDirectoriesAfterAll();
 const scratch = removeScratchDirectoriesAfterEach();
 let template = '';
 
 beforeAll(() => {
-  template = buildInspectTemplate(templates);
+  template = buildPairTemplate(templates);
 });
 
 const point = {
@@ -51,7 +51,7 @@ const answers = {
 
 /** A performed `review`, scored by another model, or by the one that found its points. */
 async function review(oneModel?: true) {
-  const host = openInspect(scratch, template, answers, {
+  const host = openPair(scratch, template, answers, {
     workflow: 'review',
     ...(oneModel === undefined ? {} : { oneModel }),
   });

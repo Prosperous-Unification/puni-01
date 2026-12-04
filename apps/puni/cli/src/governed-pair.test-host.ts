@@ -47,7 +47,7 @@ export const legacy = (path: string) =>
  * A pair pinned at rules epoch `rules`, each a clone of a bare remote of its own with the default
  * branch `trunk`, its identity in its own configuration, with the `extra` files by their paths: the directory that holds them.
  */
-export function buildInspectTemplate(
+export function buildPairTemplate(
   scratch: ScratchDirectoryOwner,
   rules = 6,
   extra: {
@@ -55,7 +55,7 @@ export function buildInspectTemplate(
     readonly records?: Readonly<Record<string, string>>;
   } = {},
 ): string {
-  const parent = scratch.createDirectory('puni-inspect-');
+  const parent = scratch.createDirectory('puni-pair-');
   const state = join(parent, 'demo');
   const records = join(parent, 'demo-records');
   const registry = formatRegistry(
@@ -69,12 +69,6 @@ export function buildInspectTemplate(
   writeRepositoryFile(state, 'README.md', 'Read me.\n');
   writeRepositoryFile(records, 'AGENTS.md', '---\npuni-doc-type: agents\n---\n\n# records\n');
   symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
-  const waived = { acceptance: 'waived', interview: { mode: 'none' }, minRounds: 1, threshold: 0 };
-  writeRepositoryFile(
-    state,
-    'puni-planning/inspect/unattended.json',
-    JSON.stringify({ ...waived, questions: { min: 1, max: 4 } }),
-  );
   writeProject(state, 'apps/one', 'one', { readWhen: 'changing one', readFirst: 'src/index.ts' });
   for (const path of [planA, planB]) writeRepositoryFile(records, path, legacy(path));
   for (const [path, text] of Object.entries(extra.state ?? {})) {
@@ -173,7 +167,7 @@ export function publishedOf(answered: Answered): {
  * records check, which finds what `findings` holds, and the sandboxes, unless `real` names them, and it runs the workflow `real` names. Every command gets a container of its own, as
  * every process does.
  */
-export function openInspect(
+export function openPair(
   scratch: ScratchDirectoryOwner,
   template: string,
   answers: AgentAnswers = {},
@@ -185,7 +179,7 @@ export function openInspect(
     readonly oneModel?: true;
   },
 ) {
-  const parent = scratch.createDirectory('puni-inspect-');
+  const parent = scratch.createDirectory('puni-pair-');
   cpSync(template, parent, { recursive: true, verbatimSymlinks: true });
   for (const name of ['demo', 'demo-records']) {
     const config = join(parent, name, '.git', 'config');
@@ -364,8 +358,8 @@ export function openInspect(
   };
 }
 
-/** What {@link openInspect} gives. */
-export type InspectHost = ReturnType<typeof openInspect>;
+/** What {@link openPair} gives. */
+export type PairHost = ReturnType<typeof openPair>;
 
 /** The one ticket `answered` hands out. */
 export function ticketOf(answered: Answered) {
