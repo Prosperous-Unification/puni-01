@@ -423,6 +423,20 @@ describe('the run sandboxes of this host', () => {
     expect(await ticksDuring(() => createRunSandboxes().remoteTips(work))).toBeGreaterThan(10);
   });
 
+  test('reads the remotes of its own directory, though a hook set GIT_DIR to another repository', async () => {
+    const { root, work } = repository();
+    const other = join(root, 'other');
+    git(root, ['init', '-q', other]);
+    const main = git(work, ['rev-parse', 'main']).out;
+    process.env['GIT_DIR'] = join(other, '.git');
+    try {
+      const tips = await createRunSandboxes().remoteTips(work);
+      expect(tips).toEqual({ origin: { 'refs/heads/main': main } });
+    } finally {
+      delete process.env['GIT_DIR'];
+    }
+  });
+
   test('a run whose worktree is gone gets it back on its kept branch, its commits with it', async () => {
     const { root, work } = repository();
     const previous = process.env['PUNI_STATE_HOME'];

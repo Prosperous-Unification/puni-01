@@ -32,7 +32,10 @@ export interface LeafBuildOptions {
   readonly key: string;
   readonly mayMerge: boolean;
   readonly openPullRequest: (directory: string, branch: string, title: string) => Promise<string>;
-  readonly pullRequestMerge: (directory: string, branch: string) => Promise<string | undefined>;
+  readonly pullRequestEnd: (
+    directory: string,
+    branch: string,
+  ) => Promise<{ readonly merged: string } | { readonly closed: string } | undefined>;
   readonly agent: (
     leaf: { readonly number: string },
     attempt: number,
@@ -59,17 +62,20 @@ export interface BuildHostRequirements {
   /** Why a build cannot start a plan, as the plan checks say. */
   readonly judgeBuildable: (document: Extract<PlanForm2, { plan: unknown }>) => readonly string[];
   readonly git: {
-    baseBranch(root: string): string;
-    fetchTip(root: string, branch: string): string;
-    commit(root: string, paths: readonly string[], message: string): void;
-    push(root: string): void;
+    baseBranch(root: string): Promise<string>;
+    fetchTip(root: string, branch: string): Promise<string>;
+    commit(root: string, paths: readonly string[], message: string): Promise<void>;
+    push(root: string): Promise<void>;
     runAt(
       root: string,
       revision: string,
       command: readonly string[],
     ): Promise<{ readonly passed: boolean; readonly output: string }>;
     openPullRequest(directory: string, head: string, base: string, title: string): Promise<string>;
-    pullRequestMerge(directory: string, head: string): Promise<string | undefined>;
+    pullRequestEnd(
+      directory: string,
+      head: string,
+    ): Promise<{ readonly merged: string } | { readonly closed: string } | undefined>;
     readText(path: string): string | undefined;
     writeText(path: string, text: string): void;
   };
@@ -212,16 +218,16 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
       git.writeText(path, JSON.stringify({ digest }));
       return Promise.resolve(undefined);
     },
-    moveTo(path, status, env) {
+    async moveTo(path, status, env) {
       const { root, files } = recordsOf(env);
       const moved = recordsCatalog.changeStatus(files, {
         record: path,
         status,
         author: authorOf(env),
       });
-      git.commit(root, [moved.from, moved.path], `Move ${moved.path} to ${status}`);
-      git.push(root);
-      return Promise.resolve(moved.path);
+      await git.commit(root, [moved.from, moved.path], `Move ${moved.path} to ${status}`);
+      await git.push(root);
+      return moved.path;
     },
     findReport(digest, env) {
       const { files } = recordsOf(env);
@@ -234,10 +240,10 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         });
       return Promise.resolve(found?.path);
     },
-    leaves(plan, digest, journal, env, rounds) {
+    async leaves(plan, digest, journal, env, rounds) {
       const directory = journalOf(env, journal);
       const root = env.workspace.root;
-      const branch = git.baseBranch(root);
+      const branch = await git.baseBranch(root);
       const key = digest.slice(0, 12);
       const builds = needs.leafBuilds({
         root,
@@ -247,7 +253,7 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         key,
         mayMerge: plan.plan.mayMerge,
         openPullRequest: (at, head, title) => git.openPullRequest(at, head, branch, title),
-        pullRequestMerge: (at, head) => git.pullRequestMerge(at, head),
+        pullRequestEnd: (at, head) => git.pullRequestEnd(at, head),
         agent: async (leaf, attempt, workspace) => {
           const round = await rounds.perform({
             task: 'leaf',
@@ -332,7 +338,10 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         throw new Error('the plan names no template for its final review');
       const { root, files, state, rules } = recordsOf(env);
       const { criteria } = needs.reviewTemplates.load(state, template.id, template.version);
-      const revision = git.fetchTip(env.workspace.root, git.baseBranch(env.workspace.root));
+      const revision = await git.fetchTip(
+        env.workspace.root,
+        await git.baseBranch(env.workspace.root),
+      );
       const round = await rounds.perform({
         task: 'final-review',
         key: revision,
@@ -359,8 +368,8 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         body: `# ${title}\n\n${lines.join('\n') || 'Nothing found.'}\n`,
         author: authorOf(env),
       });
-      git.commit(root, [record], `File ${record}`);
-      git.push(root);
+      await git.commit(root, [record], `File ${record}`);
+      await git.push(root);
       return {
         record,
         required: findings
@@ -370,12 +379,12 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
     },
     async gate(env) {
       const root = env.workspace.root;
-      const revision = git.fetchTip(root, git.baseBranch(root));
+      const revision = await git.fetchTip(root, await git.baseBranch(root));
       const command = ['sh', '-c', 'bun install --frozen-lockfile >/dev/null && bun run gate'];
       const run = await git.runAt(root, revision, command);
       return run.passed ? { revision } : { failed: run.output };
     },
-    complete(path, report, env) {
+    async complete(path, report, env) {
       const { root, files, rules } = recordsOf(env);
       const title = `Build of ${placeRecord(path)?.name.split('/').at(-1)?.replace(/\.md$/u, '') ?? path}`;
       const record = recordsCatalog.file(files, {
@@ -393,13 +402,13 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         status: '040-completed',
         author: authorOf(env),
       });
-      git.commit(
+      await git.commit(
         root,
         [record, moved.from, moved.path],
         `File ${record}, and complete ${moved.path}`,
       );
-      git.push(root);
-      return Promise.resolve(record);
+      await git.push(root);
+      return record;
     },
   };
 }

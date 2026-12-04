@@ -128,7 +128,7 @@ function builds(
   const git = createGitLeafBuilds({
     mayMerge,
     openPullRequest: (_, branch) => Promise.resolve(`pull request of ${branch}`),
-    pullRequestMerge: () => Promise.resolve(undefined),
+    pullRequestEnd: () => Promise.resolve(undefined),
     root: work,
     remote: 'origin',
     branch: 'main',
@@ -398,7 +398,8 @@ describe('a build over git, on a test remote', () => {
     const work = repository();
     const forge: { merged?: string } = {};
     const ports = builds(work, honest(0), false, {
-      pullRequestMerge: () => Promise.resolve(forge.merged),
+      pullRequestEnd: () =>
+        Promise.resolve(forge.merged === undefined ? undefined : { merged: forge.merged }),
     });
     const plan = planOf([leaf('010')]);
     await buildLeaves(plan, { atOnce: 1, login: 1 }, ports);
@@ -409,5 +410,23 @@ describe('a build over git, on a test remote', () => {
     expect((await buildLeaves(plan, { atOnce: 1, login: 1 }, ports)).report.done).toEqual([]);
     forge.merged = git(work, ['rev-parse', 'HEAD']).out;
     expect((await buildLeaves(plan, { atOnce: 1, login: 1 }, ports)).report.done).toEqual(['010']);
+  }, 30_000);
+
+  test('a pull request closed without being merged leaves the leaf to the owner, with what the forge says', async () => {
+    const work = repository();
+    const forge: { closed?: string } = {};
+    const ports = builds(work, honest(0), false, {
+      pullRequestEnd: () =>
+        Promise.resolve(forge.closed === undefined ? undefined : { closed: forge.closed }),
+    });
+    const plan = planOf([leaf('010')]);
+    expect((await buildLeaves(plan, { atOnce: 1, login: 1 }, ports)).report.pending).toHaveLength(
+      1,
+    );
+    git(work, ['push', '-q', 'origin', ':puni/leaves/digest1/010']);
+    forge.closed = 'the pull request of puni/leaves/digest1/010 was closed without being merged';
+    const { report } = await buildLeaves(plan, { atOnce: 1, login: 1 }, ports);
+    expect(report.owner).toEqual(['010']);
+    expect(report.pending).toEqual([]);
   }, 30_000);
 });

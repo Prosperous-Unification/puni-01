@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { type GitAnswer, runGitAwaited } from './bun-git-run.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { hostStateDirectory } from './round-slots.repository';
 import type {
@@ -33,25 +34,15 @@ const hookNames = [
   'prepare-commit-msg',
 ] as const;
 
-/** What git answered: its exit code and its output. */
-interface GitRun {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
 /** How long one git or gh call may run before it is killed. */
 const callTimeoutMs = 5 * 60 * 1000;
 
-/** Runs git with `args` in `directory`, never prompting for a credential, nor holding the event loop. */
-async function git(directory: string, args: readonly string[]): Promise<GitRun> {
-  const run = await runAwaited(['git', '-C', directory, ...args], {
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'true' },
-    timeoutMs: callTimeoutMs,
-  });
-  if (run === 'unstarted') throw new Error('git could not be started; is it on the PATH?');
-  return { code: run.code, stdout: run.stdout.trim(), stderr: run.stderr.trim() };
-}
+/**
+ * Runs git with `args` in `directory` by `runGitAwaited`, never prompting for a credential, nor
+ * holding the event loop.
+ */
+const git = (directory: string, args: readonly string[]): Promise<GitAnswer> =>
+  runGitAwaited(directory, args, { GIT_ASKPASS: 'true' }, callTimeoutMs);
 
 /** The output of git with `args` in `directory`, or an error naming why it failed. */
 async function gitText(directory: string, args: readonly string[]): Promise<string> {

@@ -49,9 +49,10 @@ export interface LeafDeliveries {
   >;
   /**
    * The commit on the base that delivered `leaf`, as after a crash or once the owner merged its
-   * pull request; none when the base holds none.
+   * pull request; why it is the `owner`'s, as when its pull request was closed without being
+   * merged; none when the base holds none.
    */
-  find(leaf: PlannedLeaf): Promise<string | undefined>;
+  find(leaf: PlannedLeaf): Promise<string | { readonly owner: string } | undefined>;
 }
 
 /** Where a build keeps what it took of each leaf, so its report has it after a crash. */
@@ -146,7 +147,9 @@ export async function buildLeaves(
     if ('failed' in candidate) return candidate;
     return outcomeOf(leaf, await takeLeaf(leaf, candidate, checks), candidate);
   };
-  const findDelivery = async (leaf: PlannedLeaf): Promise<string | undefined> => {
+  const findDelivery = async (
+    leaf: PlannedLeaf,
+  ): Promise<string | { readonly owner: string } | undefined> => {
     if (changesCode(leaf)) return deliveries.find(leaf);
     const handed = await work.handOut(leaf);
     if (!('cited' in handed)) return undefined;

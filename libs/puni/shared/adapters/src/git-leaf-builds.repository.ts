@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunSandbox, RunSandboxes } from '@puni-monorepo/shared-ports';
 import { agentEnvironment } from './agent-processes.repository';
-import { type GitAnswer, hideCredentials, runGit } from './bun-git-run.repository';
+import { type GitAnswer, hideCredentials, runGitAwaited } from './bun-git-run.repository';
 
 /** The part of a plan's leaf the git side of a build reads. */
 export interface GitLeaf {
@@ -28,6 +28,12 @@ export interface GitCandidate {
   readonly docsNone: readonly string[];
   readonly points: readonly GitPoint[];
 }
+
+/**
+ * How a pull request ended: `merged` by a commit, or `closed` without being merged, with what the
+ * forge says of it; `undefined` while it is open.
+ */
+export type PullRequestEnd = { readonly merged: string } | { readonly closed: string } | undefined;
 
 /** Why a leaf's work or delivery failed. */
 type Failure = { readonly failed: string };
@@ -65,10 +71,11 @@ export interface GitLeafBuildOptions {
   /** Opens a pull request of `branch` onto the base branch, from `directory`, and answers where it is. */
   readonly openPullRequest: (directory: string, branch: string, title: string) => Promise<string>;
   /**
-   * The commit that merged the pull request of `branch`, asked of the forge from `directory`; none
-   * while it is not merged. It finds a pull request squashed, or whose branch was deleted.
+   * How the pull request of `branch` ended, asked of the forge from `directory`: the commit that
+   * merged it, which it finds for a pull request squashed or whose branch was deleted; or why it
+   * was closed without being merged; none while it is open.
    */
-  readonly pullRequestMerge: (directory: string, branch: string) => Promise<string | undefined>;
+  readonly pullRequestEnd: (directory: string, branch: string) => Promise<PullRequestEnd>;
   /** The command that runs the test `file`, or only its test `title` when given. */
   readonly testCommand: (file: string, title: string | undefined) => readonly string[];
   /** The command that runs the gate of what a change affects, in a checkout of it. */
@@ -80,13 +87,13 @@ export interface GitLeafBuildOptions {
 /** How long a leaf's test or gate may run by default, in milliseconds: half an hour. */
 export const commandTimeLimit = 1_800_000;
 
-/** Runs git with `args` in `directory` by `runGit`, never asking for a password. */
-const git = (directory: string, args: readonly string[]): GitAnswer =>
-  runGit(directory, args, { GIT_ASKPASS: 'true' });
+/** Runs git with `args` in `directory` by `runGitAwaited`, never asking for a password. */
+const git = (directory: string, args: readonly string[]): Promise<GitAnswer> =>
+  runGitAwaited(directory, args, { GIT_ASKPASS: 'true' });
 
 /** The output of git with `args` in `directory`, or an error naming why it failed. */
-function gitText(directory: string, args: readonly string[]): string {
-  const run = git(directory, args);
+async function gitText(directory: string, args: readonly string[]): Promise<string> {
+  const run = await git(directory, args);
   if (run.code !== 0) {
     throw new Error(`git ${args.join(' ')} failed in ${directory}: ${run.stderr}`);
   }
@@ -151,8 +158,10 @@ export const ambientEnvironment = (): Record<string, string> =>
  * Every path `base..commit` adds, changes or removes in `directory`, as git names it, read from
  * NUL-separated output: both paths of a rename or copy.
  */
-function changedPaths(directory: string, base: string, commit: string): string[] {
-  const fields = gitText(directory, ['diff', '--name-status', '-z', '-M', '-C', base, commit])
+async function changedPaths(directory: string, base: string, commit: string): Promise<string[]> {
+  const fields = (
+    await gitText(directory, ['diff', '--name-status', '-z', '-M', '-C', base, commit])
+  )
     .split('\0')
     .filter((field) => field !== '');
   const paths = new Set<string>();
@@ -166,8 +175,8 @@ function changedPaths(directory: string, base: string, commit: string): string[]
 }
 
 /** The `Docs: none - reason` lines of the messages of `base..commit`. */
-function docsNoneOf(directory: string, base: string, commit: string): string[] {
-  const messages = gitText(directory, ['log', '--format=%B', `${base}..${commit}`]);
+async function docsNoneOf(directory: string, base: string, commit: string): Promise<string[]> {
+  const messages = await gitText(directory, ['log', '--format=%B', `${base}..${commit}`]);
   return messages.split('\n').filter((line) => /^Docs: none - \S/u.test(line));
 }
 
@@ -187,13 +196,14 @@ function docsNoneOf(directory: string, base: string, commit: string): string[] {
  * refuses because the branch moved meanwhile is made again, and any other refusal is the owner's,
  * with what git said. Where the plan may not merge, a taken leaf is pushed to
  * `puni/leaves/<key>/<number>` and its pull request left pending; the leaf is delivered once the
- * base holds that branch's commit, or the forge says its pull request was merged.
+ * base holds that branch's commit, or the forge says its pull request was merged; a pull request
+ * closed without being merged is the owner's, with what the forge says.
  */
 export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   const { root, remote, branch, runId, key, sandboxes } = options;
   const timeLimit = options.commandTimeLimit ?? commandTimeLimit;
-  const fetchBase = (directory: string): string => {
-    gitText(directory, ['fetch', '--quiet', remote, branch]);
+  const fetchBase = async (directory: string): Promise<string> => {
+    await gitText(directory, ['fetch', '--quiet', remote, branch]);
     return gitText(directory, ['rev-parse', 'FETCH_HEAD']);
   };
   /** Runs `work` in a detached worktree at `commit`, removed after. */
@@ -202,11 +212,11 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
     work: (directory: string) => Promise<Value>,
   ): Promise<Value> => {
     const directory = join(mkdtempSync(join(tmpdir(), 'puni-leaf-check-')), 'checkout');
-    gitText(root, ['worktree', 'add', '--quiet', '--detach', directory, commit]);
+    await gitText(root, ['worktree', 'add', '--quiet', '--detach', directory, commit]);
     try {
       return await work(directory);
     } finally {
-      git(root, ['worktree', 'remove', '--force', directory]);
+      await git(root, ['worktree', 'remove', '--force', directory]);
       rmSync(join(directory, '..'), { recursive: true, force: true });
     }
   };
@@ -235,7 +245,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
         runId: `${runId}-${leaf.number}-${String(attempt)}`,
         root,
         kind: 'worktree',
-        startCommit: fetchBase(root),
+        startCommit: await fetchBase(root),
       });
       const { directory, baseCommit: base } = sandbox;
       if (base === undefined) {
@@ -248,12 +258,12 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       const done = await options.agent(leaf, attempt, { directory, environment });
       if ('failed' in done) return done;
       const pushes = await sandboxes.pushesSince(directory, tips);
-      if (gitText(directory, ['status', '--porcelain']) !== '') {
+      if ((await gitText(directory, ['status', '--porcelain'])) !== '') {
         return { failed: `the agent left changes it did not commit in ${directory}` };
       }
-      const commit = gitText(directory, ['rev-parse', 'HEAD']);
+      const commit = await gitText(directory, ['rev-parse', 'HEAD']);
       if (commit === base) return { failed: 'the agent made no commit' };
-      if (git(directory, ['merge-base', '--is-ancestor', base, commit]).code !== 0) {
+      if ((await git(directory, ['merge-base', '--is-ancestor', base, commit])).code !== 0) {
         return {
           failed: `the agent's commit ${commit} does not reach ${base}, which it was given`,
         };
@@ -261,10 +271,12 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       return {
         base,
         commit,
-        commits: gitText(directory, ['rev-list', '--reverse', `${base}..${commit}`]).split('\n'),
-        paths: changedPaths(directory, base, commit),
+        commits: (await gitText(directory, ['rev-list', '--reverse', `${base}..${commit}`])).split(
+          '\n',
+        ),
+        paths: await changedPaths(directory, base, commit),
         pushes: pushes.map(({ remote: pushedTo, ref }) => `${pushedTo} ${ref}`),
-        docsNone: docsNoneOf(directory, base, commit),
+        docsNone: await docsNoneOf(directory, base, commit),
         points: done.points,
       };
     },
@@ -276,12 +288,13 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       const at = side === 'with' ? candidate.commit : candidate.base;
       return inWorktree(at, async (directory) => {
         if (side === 'without') {
-          const tests = candidate.paths.filter(
-            (path) =>
-              isTestFile(path) &&
-              git(root, ['cat-file', '-e', `${candidate.commit}:${path}`]).code === 0,
-          );
-          if (tests.length > 0) gitText(directory, ['checkout', candidate.commit, '--', ...tests]);
+          const tests: string[] = [];
+          for (const path of candidate.paths.filter(isTestFile)) {
+            const held = await git(root, ['cat-file', '-e', `${candidate.commit}:${path}`]);
+            if (held.code === 0) tests.push(path);
+          }
+          if (tests.length > 0)
+            await gitText(directory, ['checkout', candidate.commit, '--', ...tests]);
         }
         return (await runChecked(directory, options.testCommand(file, title))).passed;
       });
@@ -310,7 +323,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       const { directory } = await deliverySandbox();
       if (!options.mayMerge) {
         const branch = leafBranch(leaf);
-        const pushed = git(directory, [
+        const pushed = await git(directory, [
           'push',
           '--quiet',
           remote,
@@ -320,10 +333,10 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
         return { pending: await options.openPullRequest(directory, branch, `Leaf ${leaf.number}`) };
       }
       for (let tried = 0; tried < triesToPush; tried += 1) {
-        const tip = fetchBase(directory);
-        gitText(directory, ['reset', '--quiet', '--hard', tip]);
+        const tip = await fetchBase(directory);
+        await gitText(directory, ['reset', '--quiet', '--hard', tip]);
         const message = `Merge leaf ${leaf.number}\n\n${mark(leaf)}`;
-        const merged = git(directory, [
+        const merged = await git(directory, [
           'merge',
           '--quiet',
           '--no-ff',
@@ -332,17 +345,17 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
           candidate.commit,
         ]);
         if (merged.code !== 0) {
-          git(directory, ['merge', '--abort']);
+          await git(directory, ['merge', '--abort']);
           return { failed: `the leaf does not merge onto ${branch}: ${merged.stdout}` };
         }
-        const commit = gitText(directory, ['rev-parse', 'HEAD']);
+        const commit = await gitText(directory, ['rev-parse', 'HEAD']);
         if (tip !== candidate.base) {
           const failure = await recheck({ ...candidate, base: tip, commit });
           if (failure !== undefined) {
             return { failed: `merged onto the moved ${branch}, the gate fails: ${failure}` };
           }
         }
-        const pushed = git(directory, [
+        const pushed = await git(directory, [
           'push',
           '--porcelain',
           `--force-with-lease=refs/heads/${branch}:${tip}`,
@@ -354,7 +367,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
         const moved =
           refusal.startsWith('[rejected] (stale info)') ||
           refusal.startsWith('[rejected] (fetch first)') ||
-          (refusal.startsWith('[remote rejected]') && fetchBase(directory) !== tip);
+          (refusal.startsWith('[remote rejected]') && (await fetchBase(directory)) !== tip);
         if (!moved) {
           const said = hideCredentials([pushed.stdout, pushed.stderr].join('\n').trim());
           return { owner: `${remote} refused the merge onto ${branch}: ${said}` };
@@ -364,21 +377,23 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
         failed: `${branch} on ${remote} moved ${String(triesToPush)} times while the leaf was merged`,
       };
     },
-    async find(leaf: GitLeaf): Promise<string | undefined> {
-      const tip = fetchBase(root);
+    async find(leaf: GitLeaf): Promise<string | { readonly owner: string } | undefined> {
+      const tip = await fetchBase(root);
       const pattern = `^${mark(leaf).replace(/[.[\]*^$\\]/gu, '\\$&')}$`;
-      const found = gitText(root, ['log', '--format=%H', `--grep=${pattern}`, tip]);
+      const found = await gitText(root, ['log', '--format=%H', `--grep=${pattern}`, tip]);
       const merged = found.split('\n').find((hash) => hash !== '');
       if (merged !== undefined) return merged;
-      const onBase = (commit: string) =>
-        git(root, ['cat-file', '-e', `${commit}^{commit}`]).code === 0 &&
-        git(root, ['merge-base', '--is-ancestor', commit, tip]).code === 0;
-      const branch = git(root, ['ls-remote', remote, `refs/heads/${leafBranch(leaf)}`]).stdout;
-      const head = branch.split('\t')[0] ?? '';
-      if (head !== '' && onBase(head)) return head;
+      const onBase = async (commit: string) =>
+        (await git(root, ['cat-file', '-e', `${commit}^{commit}`])).code === 0 &&
+        (await git(root, ['merge-base', '--is-ancestor', commit, tip])).code === 0;
+      const listed = await git(root, ['ls-remote', remote, `refs/heads/${leafBranch(leaf)}`]);
+      const head = listed.stdout.split('\t')[0] ?? '';
+      if (head !== '' && (await onBase(head))) return head;
       if (options.mayMerge) return undefined;
-      const mergedBy = await options.pullRequestMerge(root, leafBranch(leaf));
-      return mergedBy !== undefined && onBase(mergedBy) ? mergedBy : undefined;
+      const ended = await options.pullRequestEnd(root, leafBranch(leaf));
+      if (ended === undefined) return undefined;
+      if ('closed' in ended) return { owner: ended.closed };
+      return (await onBase(ended.merged)) ? ended.merged : undefined;
     },
   };
 

@@ -1,4 +1,4 @@
-import { throws } from 'node:assert/strict';
+import { rejects } from 'node:assert/strict';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,12 +45,12 @@ function checkout(): string {
 }
 
 describe('createBuildGit', () => {
-  test('a push sends the last commit alone, and refuses when other commits wait beneath it', () => {
+  test('a push sends the last commit alone, and refuses when other commits wait beneath it', async () => {
     const work = checkout();
     const buildGit = createBuildGit();
     writeFileSync(join(work, 'b.md'), 'b\n');
-    buildGit.commit(work, ['b.md'], 'status move');
-    buildGit.push(work);
+    await buildGit.commit(work, ['b.md'], 'status move');
+    await buildGit.push(work);
     expect(git(join(scratch, 'remote.git'), ['rev-parse', 'main'])).toBe(
       git(work, ['rev-parse', 'HEAD']),
     );
@@ -58,13 +58,8 @@ describe('createBuildGit', () => {
     git(work, ['add', 'unrelated.md']);
     git(work, ['commit', '-q', '-m', 'unrelated local work']);
     writeFileSync(join(work, 'c.md'), 'c\n');
-    buildGit.commit(work, ['c.md'], 'another status move');
-    throws(
-      () => {
-        buildGit.push(work);
-      },
-      { message: /other commits wait unpushed beneath it/u },
-    );
+    await buildGit.commit(work, ['c.md'], 'another status move');
+    await rejects(buildGit.push(work), { message: /other commits wait unpushed beneath it/u });
     expect(git(join(scratch, 'remote.git'), ['log', '--format=%s', 'main'])).not.toContain(
       'unrelated local work',
     );
@@ -83,6 +78,22 @@ describe('createBuildGit', () => {
     } finally {
       delete process.env['PUNI_HOST_SECRET'];
     }
+  });
+
+  test("a fetch lets this process's timers fire while it runs, as a lease's heartbeat must", async () => {
+    const work = checkout();
+    git(work, ['config', 'remote.origin.uploadpack', 'sleep 1; git-upload-pack']);
+    let beats = 0;
+    const timer = setInterval(() => {
+      beats += 1;
+    }, 50);
+    try {
+      const tip = await createBuildGit().fetchTip(work, 'main');
+      expect(tip).toBe(git(work, ['rev-parse', 'HEAD']));
+    } finally {
+      clearInterval(timer);
+    }
+    expect(beats).toBeGreaterThan(5);
   });
 
   test('a file is written whole beside the old one and renamed onto it, never into it', () => {
