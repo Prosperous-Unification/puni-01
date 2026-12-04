@@ -25,7 +25,10 @@ interface CheckpointRow {
   readonly pending_writes: string;
 }
 
-/** One pending write as the row's JSON array holds it. */
+/**
+ * One pending write as the row's JSON array holds it, its value's bytes in hex: JSON holds no
+ * bytes, and text would change those that are not UTF-8.
+ */
 interface WriteColumn {
   readonly task_id: string;
   readonly channel: string;
@@ -41,7 +44,7 @@ const selectCheckpoints = `
     (
       SELECT json_group_array(json_object(
         'task_id', pw.task_id, 'channel', pw.channel, 'type', pw.type,
-        'value', CAST(pw.value AS TEXT), 'task_path', pw.task_path, 'idx', pw.idx
+        'value', CASE WHEN pw.value IS NULL THEN NULL ELSE hex(pw.value) END, 'task_path', pw.task_path, 'idx', pw.idx
       ))
       FROM writes AS pw
       WHERE pw.thread_id = checkpoints.thread_id
@@ -159,7 +162,10 @@ export class BunSqliteCheckpointer extends BaseCheckpointSaver {
       sortedWrites(row.pending_writes).map(async (write): Promise<[string, string, unknown]> => [
         write.task_id,
         write.channel,
-        await this.serde.loadsTyped(write.type ?? 'json', write.value ?? ''),
+        await this.serde.loadsTyped(
+          write.type ?? 'json',
+          write.value === null ? '' : Buffer.from(write.value, 'hex'),
+        ),
       ]),
     );
     const checkpoint: unknown = await this.serde.loadsTyped(row.type ?? 'json', row.checkpoint);
