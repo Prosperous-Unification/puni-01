@@ -9,7 +9,11 @@ import type {
   ExecutionKey,
   SessionHandle,
 } from '@puni-monorepo/shared-ports';
-import { type ClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
+import {
+  type ClaudeCliSpec,
+  claudeSessionOf,
+  createClaudeCliAgent,
+} from './claude-cli-agent.repository';
 
 const directories: string[] = [];
 
@@ -144,6 +148,30 @@ const success = (reply: unknown) =>
   });
 
 describe('the Claude Code CLI agent', () => {
+  test('a conversation id that is not a UUID opens a session under one fixed UUID made from it', async () => {
+    const claude = fakeClaude();
+    const agent = createClaudeCliAgent();
+    const ambient = { PATH: process.env['PATH'] ?? '', HOME: tmpdir() };
+    const id = '3f2b9c1e-run-task/010#1' as ConversationId;
+    const { round, remembered } = roundOf(profileOf(claude.command), ambient, {
+      conversation: { kind: 'opening', id },
+    });
+    claude.answer(success({ text: 'green tea' }));
+
+    await agent.performRound(round, new AbortController().signal);
+
+    const args = claude.args();
+    const session = args[args.indexOf('--session-id') + 1] ?? '';
+    expect(session).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+    );
+    expect(remembered.sessions.map(String)).toEqual([session]);
+    expect(String(claudeSessionOf(id))).toBe(session);
+    expect(String(claudeSessionOf('0c4a1c6e-7a9b-5d3e-9f00-1b2c3d4e5f60'))).toBe(
+      '0c4a1c6e-7a9b-5d3e-9f00-1b2c3d4e5f60',
+    );
+  });
+
   test('opens a session of its own, holds the reply to the schema, and keeps credentials out', async () => {
     const claude = fakeClaude();
     const agent = createClaudeCliAgent();

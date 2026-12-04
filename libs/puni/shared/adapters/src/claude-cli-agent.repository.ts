@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type {
   AgentAdapter,
   AgentProfile,
@@ -6,6 +7,7 @@ import type {
   ObservedLogin,
   RoundOutcome,
   SecretUse,
+  SessionHandle,
   ToolPermissions,
 } from '@puni-monorepo/shared-ports';
 import {
@@ -22,6 +24,22 @@ import {
 } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/**
+ * The Claude session that holds the conversation `id`. Claude takes only a UUID as a session id, so
+ * an id that is not one becomes the same UUID every time: one made from its SHA-256, as a name-based
+ * UUID (version 5 layout) is.
+ */
+export function claudeSessionOf(id: string): SessionHandle {
+  if (uuidPattern.test(id)) return sessionNamed(id);
+  const hex = createHash('sha256').update(id).digest('hex');
+  const variant = ((Number.parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
+  return sessionNamed(
+    `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`,
+  );
+}
 
 /** A profile's agent on the Claude Code CLI: `command`, `claude` on the `PATH` unless named. */
 export interface ClaudeCliSpec extends AgentSpec {
@@ -314,7 +332,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         '',
       ];
       const opening = async (ask: AgentRound['ask']) => {
-        const session = sessionNamed(round.conversation.id);
+        const session = claudeSessionOf(round.conversation.id);
         await round.rememberSession(session);
         return run(
           round,
@@ -338,14 +356,14 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         if (/already in use/u.test(answered.stderr)) {
           answered = await run(
             round,
-            [...common, '--resume', round.conversation.id],
+            [...common, '--resume', claudeSessionOf(round.conversation.id)],
             roundPrompt({
               ...round,
               ask: { kind: 'unfinished' },
               conversation: {
                 kind: 'continuing',
                 id: round.conversation.id,
-                session: sessionNamed(round.conversation.id),
+                session: claudeSessionOf(round.conversation.id),
               },
             }),
             environment,
