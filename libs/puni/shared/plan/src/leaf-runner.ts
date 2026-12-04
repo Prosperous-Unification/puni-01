@@ -5,10 +5,15 @@ import {
   type PlannedLeaf,
   type ScheduledPlan,
   scheduleLeaves,
+  triesPerLeaf,
 } from './leaf-schedule';
 
-/** How one attempt at a leaf ended: what it delivered, such as a pull request, or why it failed. */
-export type LeafOutcome = { readonly delivered: string } | { readonly failed: string };
+/**
+ * How one attempt at a leaf ended: what it delivered, such as a pull request; why it failed, so a
+ * fresh agent tries again; or why it waits for the owner, tried no more.
+ */
+export type LeafOutcome =
+  { readonly delivered: string } | { readonly failed: string } | { readonly owner: string };
 
 /** What the journal keeps of one leaf. */
 export type LeafEntry =
@@ -50,7 +55,8 @@ type Settled =
  * delivery is written in the journal as the leaf is marked done. A leaf the journal says was
  * started, as before a crash, is looked for first: a delivery found is recorded and not done
  * again; an operation with none blocks, since it may have ended; any other leaf starts again. A
- * failed leaf is tried again while others go on. A crash of `start` stops the run and is thrown.
+ * failed leaf is tried again while others go on, and one whose outcome is the owner's is not tried
+ * again. A crash of `start` stops the run and is thrown.
  */
 export async function runLeaves(
   plan: ScheduledPlan,
@@ -109,7 +115,9 @@ export async function runLeaves(
       number,
       'delivered' in outcome
         ? { state: 'done', failures: failuresOf(number), delivery: outcome.delivered }
-        : { state: 'failed', failures: failuresOf(number) + 1, reason: outcome.failed },
+        : 'owner' in outcome
+          ? { state: 'failed', failures: triesPerLeaf, reason: outcome.owner }
+          : { state: 'failed', failures: failuresOf(number) + 1, reason: outcome.failed },
     );
   }
 }

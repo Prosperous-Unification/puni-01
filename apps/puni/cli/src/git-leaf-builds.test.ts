@@ -1,0 +1,266 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import {
+  buildLeaves,
+  type LeafEntry,
+  type PlannedLeaf,
+  type ScheduledPlan,
+  type TakenLeaf,
+} from '@puni-monorepo/shared-plan';
+import {
+  createGitLeafBuilds,
+  createRunSandboxes,
+  type GitLeaf,
+  type LeafWorkspace,
+} from '@puni-monorepo/shared-adapters';
+
+const identity = {
+  GIT_AUTHOR_NAME: 'fixture',
+  GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+  GIT_COMMITTER_NAME: 'fixture',
+  GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+};
+
+/** Runs git in `directory` with `env` added, answering its exit code and output. */
+function git(directory: string, args: readonly string[], env: Record<string, string> = {}) {
+  const run = Bun.spawnSync(['git', '-C', directory, ...args], {
+    env: { ...process.env, ...identity, ...env },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  return { code: run.exitCode, out: run.stdout.toString().trim(), err: run.stderr.toString() };
+}
+
+let scratch: string;
+let stateHome: string | undefined;
+beforeEach(() => {
+  scratch = mkdtempSync(join(tmpdir(), 'puni-leaf-builds-'));
+  stateHome = process.env['PUNI_STATE_HOME'];
+  process.env['PUNI_STATE_HOME'] = join(scratch, 'state');
+  for (const [name, value] of Object.entries(identity)) process.env[name] = value;
+});
+afterEach(() => {
+  if (stateHome === undefined) delete process.env['PUNI_STATE_HOME'];
+  else process.env['PUNI_STATE_HOME'] = stateHome;
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+/** A checkout with one commit, cloned from a bare test remote whose `main` it pushed. */
+function repository(): string {
+  const remote = join(scratch, 'remote.git');
+  const work = join(scratch, 'work');
+  git(scratch, ['init', '-q', '--bare', '-b', 'main', remote]);
+  git(scratch, ['clone', '-q', remote, work]);
+  writeFileSync(join(work, 'README.md'), 'base\n');
+  git(work, ['add', 'README.md']);
+  git(work, ['commit', '-q', '-m', 'base']);
+  git(work, ['push', '-q', 'origin', 'HEAD:main']);
+  return work;
+}
+
+/** A leaf `number` touching `libs/<number>` and `wiki/<number>.md`, testing `libs/<number>/a.test.ts`. */
+function leaf(number: string): PlannedLeaf {
+  return {
+    number,
+    name: `item ${number}`,
+    type: null,
+    notes: '',
+    evidence: ['shown'],
+    delivery: 'pr',
+    dependsOn: [],
+    priority: null,
+    traces: [],
+    estimates: [{ step: 'build', optimistic: 1, realistic: 1, pessimistic: 1 }],
+    touches: [`libs/${number}`, `wiki/${number}.md`],
+    tests: [{ name: `libs/${number}/a.test.ts`, proves: 'a.ts exists' }],
+    docs: [`wiki/${number}.md`],
+  };
+}
+
+const planOf = (workItems: PlannedLeaf[]): ScheduledPlan => ({
+  workItems,
+  estimating: {
+    method: 'pert',
+    pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+    rounding: 'exact',
+    depReach: 'whole-item',
+  },
+});
+
+/** Writes `files` in `workspace` and commits them with `message`. */
+function commitFiles(
+  { directory, environment }: LeafWorkspace,
+  files: Readonly<Record<string, string>>,
+  message: string,
+) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(directory, path)), { recursive: true });
+    writeFileSync(join(directory, path), text);
+  }
+  git(directory, ['add', '-A'], environment);
+  git(directory, ['commit', '-q', '-m', message], environment);
+}
+
+/** An agent that takes `ms`, then writes a leaf's code, test and page and commits them. */
+const honest =
+  (ms: number) =>
+  async (one: GitLeaf, attempt: number, workspace: LeafWorkspace): Promise<undefined> => {
+    await Bun.sleep(ms);
+    commitFiles(
+      workspace,
+      {
+        [`libs/${one.number}/a.ts`]: 'export {};\n',
+        [`libs/${one.number}/a.test.ts`]: 'test\n',
+        [`wiki/${one.number}.md`]: `# ${one.number}\n`,
+      },
+      `leaf ${one.number}, attempt ${String(attempt)}`,
+    );
+    return undefined;
+  };
+
+/** A build over the checkout `work` whose agent is `agent`; its test passes when the code beside it exists. */
+function builds(work: string, agent: Parameters<typeof createGitLeafBuilds>[0]['agent']) {
+  const git = createGitLeafBuilds({
+    root: work,
+    remote: 'origin',
+    branch: 'main',
+    runId: `run-${String(Math.random()).slice(2, 8)}`,
+    key: 'digest1',
+    sandboxes: createRunSandboxes(),
+    agent,
+    testCommand: (file) => ['test', '-f', file.replace('.test.ts', '.ts')],
+    gateCommand: ['true'],
+  });
+  const entries = new Map<string, LeafEntry>();
+  const kept = new Map<string, TakenLeaf>();
+  return {
+    ...git,
+    work: { ...git.work, handOut: () => Promise.resolve({ failed: 'no hand-outs here' }) },
+    checks: { ...git.checks, score: () => Promise.resolve({ confidence: 0.9, reason: 'fine' }) },
+    journal: {
+      read: () => Promise.resolve(entries),
+      write: (number: string, entry: LeafEntry) => {
+        entries.set(number, entry);
+        return Promise.resolve();
+      },
+    },
+    taken: {
+      read: () => Promise.resolve(kept),
+      write: (taken: TakenLeaf) => {
+        kept.set(taken.number, taken);
+        return Promise.resolve();
+      },
+    },
+  };
+}
+
+const eight = ['010', '020', '030', '040', '050', '060', '070', '080'].map(leaf);
+
+/** How long `work` takes, in milliseconds. */
+async function timed(work: () => Promise<unknown>): Promise<number> {
+  const started = performance.now();
+  await work();
+  return performance.now() - started;
+}
+
+describe('a build over git, on a test remote', () => {
+  test('eight leaves, three at once, are delivered faster than one at a time', async () => {
+    const work = repository();
+    const threeAtOnce = await timed(() =>
+      buildLeaves(planOf(eight), { atOnce: 3, login: 3 }, builds(work, honest(400))),
+    );
+    git(work, ['fetch', '-q', 'origin']);
+    const merges = git(work, ['log', '--merges', '--format=%s', 'origin/main']).out.split('\n');
+    expect(merges.toSorted()).toEqual(eight.map(({ number }) => `Merge leaf ${number}`));
+    git(work, ['push', '-q', '--force', 'origin', 'HEAD:main']);
+    const oneAtATime = await timed(() =>
+      buildLeaves(planOf(eight), { atOnce: 1, login: 1 }, builds(work, honest(400))),
+    );
+    expect(threeAtOnce).toBeLessThan(oneAtATime * 0.6);
+  }, 60_000);
+
+  test('a change that renames a path from outside its touches is refused', async () => {
+    const work = repository();
+    const ports = builds(work, (_, attempt, workspace) => {
+      mkdirSync(join(workspace.directory, 'libs/010'), { recursive: true });
+      git(workspace.directory, ['mv', 'README.md', 'libs/010/README.md'], workspace.environment);
+      commitFiles(
+        workspace,
+        { 'libs/010/a.ts': '', 'libs/010/a.test.ts': '', 'wiki/010.md': '' },
+        `move, attempt ${String(attempt)}`,
+      );
+      return Promise.resolve(undefined);
+    });
+    const built = await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, ports);
+    expect(built.report.owner).toEqual(['010']);
+    const [[, entry] = []] = await ports.journal.read();
+    expect(entry).toMatchObject({ reason: "the change goes beyond the leaf's touches: README.md" });
+  }, 30_000);
+
+  test('a push is refused by the hook, and one forced past it fails the leaf', async () => {
+    const work = repository();
+    const refusals: string[] = [];
+    const ports = builds(work, async (one, attempt, workspace) => {
+      await honest(0)(one, attempt, workspace);
+      const hooked = git(
+        workspace.directory,
+        ['push', 'origin', 'HEAD:refs/heads/side'],
+        workspace.environment,
+      );
+      refusals.push(hooked.err.includes('may not push') ? 'hook' : `pushed ${String(hooked.code)}`);
+      git(
+        workspace.directory,
+        ['push', '--no-verify', '-q', 'origin', `HEAD:refs/heads/side-${String(attempt)}`],
+        workspace.environment,
+      );
+      return undefined;
+    });
+    const built = await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, ports);
+    expect(refusals).toEqual(['hook', 'hook', 'hook']);
+    expect(built.report.owner).toEqual(['010']);
+  }, 30_000);
+
+  test('a test that passes without the change is refused', async () => {
+    const work = repository();
+    const built = await buildLeaves(
+      planOf([
+        {
+          ...leaf('010'),
+          tests: [{ name: 'README.test.ts', proves: 'nothing new' }],
+          touches: ['libs/010', 'wiki/010.md', 'README.test.ts'],
+        },
+      ]),
+      { atOnce: 1, login: 1 },
+      builds(work, async (one, attempt, workspace) => {
+        await honest(0)(one, attempt, workspace);
+        commitFiles(workspace, { 'README.test.ts': '' }, 'a test of what is');
+        return undefined;
+      }),
+    );
+    expect(built.report.owner).toEqual(['010']);
+  }, 30_000);
+
+  test('a delivered leaf is found again after a crash, and not done twice', async () => {
+    const work = repository();
+    const first = builds(work, honest(0));
+    await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, first);
+    let started = 0;
+    const again = builds(work, () => {
+      started += 1;
+      return Promise.resolve(undefined);
+    });
+    await again.journal.write('010', { state: 'started', failures: 0 });
+    const built = await buildLeaves(
+      planOf([leaf('010')]),
+      { atOnce: 1, login: 1 },
+      {
+        ...again,
+        deliveries: { ...again.deliveries, find: (one) => first.deliveries.find(one) },
+      },
+    );
+    expect(started).toBe(0);
+    expect(built.report.done).toEqual(['010']);
+  }, 30_000);
+});

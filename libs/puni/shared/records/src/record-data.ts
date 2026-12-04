@@ -1,6 +1,7 @@
 import { isRecord, type RecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
+import { buildReport } from './build-report';
 import { inspectionDocument } from './inspection-document';
 import { intentDocument } from './intent-document';
 import { planDocument } from './plan-document';
@@ -19,9 +20,10 @@ export type RecordDataSchemas = Readonly<Partial<Record<RecordKind, RecordKindDa
 
 /**
  * The data schemas of the records this `puni` knows. A plan may go without a block: those filed
- * before plans had one hold none.
+ * before plans had one hold none. An assessment holds one only when it is a build report.
  */
 export const recordDataSchemas: RecordDataSchemas = {
+  assessment: { presence: 'optional', versions: { 1: buildReport } },
   inspection: { presence: 'required', versions: { 1: inspectionDocument } },
   intent: { presence: 'required', versions: { 1: intentDocument } },
   plan: { presence: 'optional', versions: { 1: planDocument, 2: planForm2 } },

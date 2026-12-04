@@ -172,7 +172,7 @@ describe('the check of a records worktree', () => {
   });
 
   test('a pin later than every rule is refused', () => {
-    writeEpochFiles(state, 9);
+    writeEpochFiles(state, 10);
     throws(judge, (caught) => caught instanceof RulesPinAhead);
   });
 });

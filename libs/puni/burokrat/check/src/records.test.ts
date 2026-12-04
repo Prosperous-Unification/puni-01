@@ -28,7 +28,9 @@ import {
 import { type CheckHost, dropRemedies, type Judged, openCheckHost } from './check.test-host';
 import type { CheckInput } from './contract';
 import { appliesAt, type Rule } from './finding';
+import { acceptedPlan, completedPlanBody } from './build-reports.test-host';
 import { recordsRules } from './rule-set.rule';
+import { requireBuildReports } from './rules/builds.rule';
 import {
   agentsExists,
   agentsWords,
@@ -77,7 +79,7 @@ const earlierRules = recordsRules.flatMap(({ rule }) =>
 const latestRules = recordsRules.flatMap(({ rule }) => (rule.until === undefined ? [rule] : []));
 
 const newerRecords =
-  'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.data, records.front-matter, records.layout, records.supersession; run puni burokrat repo upgrade\n';
+  'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.build-report, records.data, records.front-matter, records.layout, records.supersession; run puni burokrat repo upgrade\n';
 
 let root = '';
 let host: CheckHost;
@@ -731,6 +733,13 @@ const breaches: readonly (readonly [Rule, () => void])[] = [
     judgeSupersessionLists,
     () => {
       writeAdr({ supersedes: `${supersededRecord}, ${supersededRecord}` });
+    },
+  ],
+  [
+    requireBuildReports,
+    () => {
+      const completed = 'nav/plans/040-completed/2031-04-07-ship-it.md';
+      writeRecord(root, completed, describeRecord(completed), completedPlanBody(acceptedPlan));
     },
   ],
   [
