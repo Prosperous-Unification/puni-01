@@ -124,6 +124,23 @@ describe('a commit that changes what a file offers', () => {
     expect(await found()).toEqual(['brew']);
   });
 
+  test('passes where the passage names it by the name it is exported as', async () => {
+    const aliased = (parameter: string) =>
+      `type Local = (${parameter}) => void;\nexport { Local as Brewer };\n`;
+    commit({ [source]: aliased('x: string') }, 'Docs: none - the start');
+    git('tag', '-f', 'base');
+    commit({ [source]: aliased('x: number'), [page]: '# Tea\n\nUse `Brewer`.\n\nMore.\n' });
+    expect(await found()).toEqual([]);
+  });
+
+  test('passes in a JavaScript file, which the rule does not judge', async () => {
+    const script = 'apps/one/src/lib.js';
+    commit({ [script]: '/** Brews. */\nexport function brew(x) {}\n' }, 'Docs: none - the start');
+    git('tag', '-f', 'base');
+    commit({ [script]: '/** Brews. */\nexport function brew(x, y) {}\n' });
+    expect(await found()).toEqual([]);
+  });
+
   test('is found where a merge resolves a conflict with a type neither side has', async () => {
     git('checkout', '-q', '-b', 'side');
     commit({ [source]: code('x: number') }, 'side\n\nDocs: none - a test');
@@ -190,6 +207,25 @@ describe("a commit that changes a command's options", () => {
     git('tag', '-f', 'base');
     commit({ [source]: `const q = { y: ${after} };\n` });
     expect(await found()).toEqual([name]);
+  });
+
+  test('passes where the passage names it by another of its names', async () => {
+    const both = (kind: string) => `const p = { x: option('-l', '--leaf', ${kind}()) };\n`;
+    commit({ [source]: both('string') }, 'Docs: none - the start');
+    git('tag', '-f', 'base');
+    commit({ [source]: both('integer'), [page]: '# Tea\n\nGive `--leaf` a number.\n\nMore.\n' });
+    expect(await found()).toEqual([]);
+  });
+
+  test('of one name twice in a file is judged by each, not against the other', async () => {
+    const two = (second: string, more = '') =>
+      `${command('string')}const q = { y: option('--leaf', ${second}()) };\n${more}`;
+    commit({ [source]: two('integer') }, 'Docs: none - the start');
+    git('tag', '-f', 'base');
+    commit({ [source]: two('integer', 'const r = 1;\n') });
+    expect(await found()).toEqual([]);
+    commit({ [source]: two('boolean') });
+    expect(await found()).toEqual(['--leaf']);
   });
 
   test('is found where the file that declares one is gone', async () => {

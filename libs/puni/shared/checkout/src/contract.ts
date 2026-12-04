@@ -322,11 +322,13 @@ export interface SourceReading {
 /**
  * One thing a text offers to others: an exported declaration, or an option, flag or argument of a command. Its
  * `signature` is its declared type alone, empty where none is declared; `doc` is what documents it.
+ * `aliases` are the other names it is known by: those it is exported as, or an option's other flags.
  */
 export interface SourceSignature {
   readonly name: string;
   readonly signature: string;
   readonly doc: string;
+  readonly aliases?: readonly string[];
 }
 
 /** One name a module augments: the module as the augmentation names it, and the name. */

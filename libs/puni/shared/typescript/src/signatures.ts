@@ -91,20 +91,27 @@ function variableSignature(
   );
 }
 
-/** The names `file` exports in a list, as `export { a, b as c }` names its own. */
-function listedExports(compiler: Compiler, file: ts.SourceFile): ReadonlySet<string> {
-  return new Set(
-    file.statements.flatMap((statement) => {
-      if (!compiler.isExportDeclaration(statement) || statement.moduleSpecifier !== undefined) {
-        return [];
-      }
-      const { exportClause } = statement;
-      if (exportClause === undefined || !compiler.isNamedExports(exportClause)) return [];
-      return exportClause.elements.map(
-        ({ name, propertyName }) => nameOf(compiler, propertyName ?? name) ?? '',
-      );
-    }),
-  );
+/**
+ * The names `file` exports in a list, each by its own name with the names it is exported as:
+ * `export { a, b as c }` gives `a` as `a` and `b` as `c`.
+ */
+function listedExports(
+  compiler: Compiler,
+  file: ts.SourceFile,
+): ReadonlyMap<string, readonly string[]> {
+  const listed = new Map<string, string[]>();
+  for (const statement of file.statements) {
+    if (!compiler.isExportDeclaration(statement) || statement.moduleSpecifier !== undefined) {
+      continue;
+    }
+    const { exportClause } = statement;
+    if (exportClause === undefined || !compiler.isNamedExports(exportClause)) continue;
+    for (const { name, propertyName } of exportClause.elements) {
+      const own = nameOf(compiler, propertyName ?? name) ?? '';
+      listed.set(own, [...(listed.get(own) ?? []), nameOf(compiler, name) ?? '']);
+    }
+  }
+  return listed;
 }
 
 /** The exported declarations of `file`, overloads of one name together. */
@@ -144,14 +151,20 @@ function exportedSignatures(compiler: Compiler, file: ts.SourceFile): readonly S
     const name = nameOf(compiler, statement.name) ?? 'default';
     if (!(isExported || listed.has(name))) continue;
     const members: readonly ts.Node[] = 'members' in statement ? [...statement.members] : [];
-    const memberDocs = members.map((member) => docOf(compiler, file, member));
+    // A member without a comment adds nothing to the documentation, so adding one is no doc change.
+    const memberDocs = members
+      .map((member) => docOf(compiler, file, member))
+      .filter((text) => text !== '');
     add(
       name,
       tokensOf(compiler, file, statement, (part, parent) => isBehaviour(compiler, part, parent)),
       [doc, ...memberDocs].join('\n'),
     );
   }
-  return [...found].map(([name, { signature, doc }]) => ({ name, signature, doc }));
+  return [...found].map(([name, { signature, doc }]) => {
+    const aliases = (listed.get(name) ?? []).filter((alias) => alias !== name);
+    return { name, signature, doc, ...(aliases.length > 0 ? { aliases } : {}) };
+  });
 }
 
 /** The calls that declare an option, a flag or an argument of a command. */
@@ -159,20 +172,25 @@ const declaring = new Set(['option', 'flag', 'argument']);
 /** The calls that wrap such a declaration, as its first argument, and change how it is given. */
 const wrapping = new Set(['optional', 'withDefault', 'multiple']);
 
-/** The name of what `call` declares: its first name that starts with `-`, else its `metavar`. */
-function declaredName(compiler: Compiler, file: ts.SourceFile, call: ts.CallExpression) {
-  const flagged = call.arguments.find(
-    (argument) => compiler.isStringLiteral(argument) && argument.text.startsWith('-'),
+/** The names of what `call` declares: each name that starts with `-`, else its `metavar`. */
+function declaredNames(
+  compiler: Compiler,
+  file: ts.SourceFile,
+  call: ts.CallExpression,
+): readonly string[] {
+  const flags = call.arguments.flatMap((argument) =>
+    compiler.isStringLiteral(argument) && argument.text.startsWith('-') ? [argument.text] : [],
   );
-  if (flagged !== undefined && compiler.isStringLiteral(flagged)) return flagged.text;
-  return /\bmetavar:\s*['"]([^'"]+)['"]/u.exec(call.getText(file))?.[1];
+  if (flags.length > 0) return flags;
+  const metavar = /\bmetavar:\s*['"]([^'"]+)['"]/u.exec(call.getText(file))?.[1];
+  return metavar === undefined ? [] : [metavar];
 }
 
 /**
  * The options, flags and arguments `nodes` declare with an `option('--name', …)`, `flag(…)` or
  * `argument(…)` call, each with the wrappers around it, such as `optional(…)` or
  * `withDefault(…)`, and each with its descriptions as its documentation. An option or flag is
- * named by its first name; an argument by its `metavar`.
+ * named by its first name, its other names its aliases; an argument by its `metavar`.
  */
 function optionSignatures(
   compiler: Compiler,
@@ -200,7 +218,7 @@ function optionSignatures(
     }
     if (inner === undefined || !compiler.isCallExpression(inner)) return [];
     if (!declaring.has(calleeOf(inner) ?? '')) return [];
-    const name = declaredName(compiler, file, inner);
+    const [name, ...aliases] = declaredNames(compiler, file, inner);
     if (name === undefined) return [];
     const isDescription = (part: ts.Node) =>
       compiler.isPropertyAssignment(part) && nameOf(compiler, part.name) === 'description';
@@ -210,7 +228,9 @@ function optionSignatures(
       described.push(part.getText(file));
       return true;
     });
-    return [{ name, signature, doc: described.join('\n') }];
+    return [
+      { name, signature, doc: described.join('\n'), ...(aliases.length > 0 ? { aliases } : {}) },
+    ];
   });
 }
 
