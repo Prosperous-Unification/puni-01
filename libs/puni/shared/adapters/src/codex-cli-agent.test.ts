@@ -12,13 +12,28 @@ import type {
 import { type CodexCliSpec, createCodexCliAgent } from './codex-cli-agent.repository';
 
 const directories: string[] = [];
+
+/** How often a 20 ms timer fired while `work` ran: near none when `work` held the event loop. */
+async function ticksDuring(work: () => Promise<unknown>): Promise<number> {
+  let ticks = 0;
+  const timer = setInterval(() => {
+    ticks += 1;
+  }, 20);
+  try {
+    await work();
+  } finally {
+    clearInterval(timer);
+  }
+  return ticks;
+}
 afterEach(() => {
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 });
 
 /**
- * A stand-in `codex`: `login status` says what `login` gave it; `exec` writes its arguments, its
+ * A stand-in `codex`: `login status` says what `login` gave it, half a second late once `slow` is
+ * called; `exec` writes its arguments, its
  * prompt, the schema file it was given and its credential variables beside it, writes `tea.txt` in its
  * working directory when `write` gave it one, then streams a thread, a
  * message and its usage, or the failure `fail` gave it, and exits with the code `exit` gave it;
@@ -31,7 +46,7 @@ function fakeCodex() {
   writeFileSync(
     command,
     `#!/bin/sh
-if [ "$1" = login ]; then cat '${root}/login' >&2; exit "$(cat '${root}/login-code')"; fi
+if [ "$1" = login ]; then if [ -f '${root}/slow' ]; then sleep 0.5; fi; cat '${root}/login' >&2; exit "$(cat '${root}/login-code')"; fi
 printf '%s\\n' "$@" > '${root}/args'
 cat > '${root}/prompt'
 while [ "$#" -gt 0 ]; do if [ "$1" = --output-schema ]; then cp "$2" '${root}/schema'; fi; shift; done
@@ -58,6 +73,9 @@ if [ -f '${root}/exit' ]; then exit "$(cat '${root}/exit')"; fi
     },
     fail: (text: string) => {
       writeFileSync(join(root, 'fail'), text);
+    },
+    slow: () => {
+      writeFileSync(join(root, 'slow'), '');
     },
     stubborn: () => {
       writeFileSync(join(root, 'stubborn'), '');
@@ -229,6 +247,30 @@ describe('the Codex CLI agent', () => {
     });
     expect(Date.now() - started).toBeLessThan(5000);
   }, 15_000);
+
+  test('observes a slow login, and commits through a slow hook, without holding the event loop', async () => {
+    const codex = fakeCodex();
+    codex.login('Logged in using ChatGPT', 0);
+    codex.slow();
+    const observe = () =>
+      createCodexCliAgent().observeLogin(profileOf(codex.command), {
+        PATH: process.env['PATH'] ?? '',
+      });
+    codex.say('{"tea":"Sencha"}');
+    codex.write('sencha\n');
+    const directory = worktree();
+    const hook = join(directory, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, '#!/bin/sh\nsleep 0.5\n');
+    chmodSync(hook, 0o755);
+    const { round } = roundOf(profileOf(codex.command), {
+      workspace: { kind: 'worktree', directory, environment: { PUNI_PUSH: 'allowed' } },
+    });
+    const perform = () => createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(await ticksDuring(observe)).toBeGreaterThan(10);
+    expect(await ticksDuring(perform)).toBeGreaterThan(10);
+    expect(gitOut(directory, 'show', 'HEAD:tea.txt')).toBe('sencha');
+  });
 
   test("in a worktree whose hooks refuse puni's commit, fails naming why", async () => {
     const codex = fakeCodex();

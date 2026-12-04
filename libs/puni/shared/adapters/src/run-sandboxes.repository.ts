@@ -6,7 +6,8 @@ import {
   realpathSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { runAwaited } from './bun-process-runner.repository';
 import { hostStateDirectory } from './round-slots.repository';
 import type {
   OpenedPullRequest,
@@ -39,23 +40,22 @@ interface GitRun {
   readonly stderr: string;
 }
 
-/** Runs git with `args` in `directory`, never prompting for a credential. */
-function git(directory: string, args: readonly string[]): GitRun {
-  const run = Bun.spawnSync(['git', '-C', directory, ...args], {
+/** How long one git or gh call may run before it is killed. */
+const callTimeoutMs = 5 * 60 * 1000;
+
+/** Runs git with `args` in `directory`, never prompting for a credential, nor holding the event loop. */
+async function git(directory: string, args: readonly string[]): Promise<GitRun> {
+  const run = await runAwaited(['git', '-C', directory, ...args], {
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'true' },
-    stdout: 'pipe',
-    stderr: 'pipe',
+    timeoutMs: callTimeoutMs,
   });
-  return {
-    code: run.exitCode,
-    stdout: run.stdout.toString().trim(),
-    stderr: run.stderr.toString().trim(),
-  };
+  if (run === 'unstarted') throw new Error('git could not be started; is it on the PATH?');
+  return { code: run.code, stdout: run.stdout.trim(), stderr: run.stderr.trim() };
 }
 
 /** The output of git with `args` in `directory`, or an error naming why it failed. */
-function gitText(directory: string, args: readonly string[]): string {
-  const run = git(directory, args);
+async function gitText(directory: string, args: readonly string[]): Promise<string> {
+  const run = await git(directory, args);
   if (run.code !== 0) {
     throw new Error(
       `git ${args.join(' ')} failed in ${directory}: ${run.stderr || `exit ${String(run.code)}`}`,
@@ -107,8 +107,11 @@ function workspaceSandbox(root: string, opened: string = root): RunSandbox {
 }
 
 /** The tips `git ls-remote` reads of `remote` from `directory`, or `undefined` when it cannot. */
-function tipsOf(directory: string, remote: string): Readonly<Record<string, string>> | undefined {
-  const run = git(directory, ['ls-remote', '--heads', '--tags', remote]);
+async function tipsOf(
+  directory: string,
+  remote: string,
+): Promise<Readonly<Record<string, string>> | undefined> {
+  const run = await git(directory, ['ls-remote', '--heads', '--tags', remote]);
   if (run.code !== 0) return undefined;
   const tips: Record<string, string> = {};
   for (const line of run.stdout.split('\n')) {
@@ -132,127 +135,116 @@ function tipsOf(directory: string, remote: string): Readonly<Record<string, stri
  * this host.
  */
 export function createRunSandboxes(): RunSandboxes {
-  return {
-    open({ runId, root: asking, kind, startCommit, opened }) {
-      if (kind === 'workspace') {
-        return Promise.try(() => workspaceSandbox(asking, opened?.directory));
-      }
+  const sandboxes: RunSandboxes = {
+    async open({ runId, root: asking, kind, startCommit, opened }) {
+      if (kind === 'workspace') return workspaceSandbox(asking, opened?.directory);
       const first = opened?.openedFrom;
       const root = first !== undefined && existsSync(first) ? first : asking;
-      const common = git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+      const common = await git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
       if (common.code !== 0) {
-        return Promise.reject(
-          new Error(
-            `the workspace ${root} is not a git repository, so a run cannot have a worktree of it; run it with --sandbox workspace`,
-          ),
+        throw new Error(
+          `the workspace ${root} is not a git repository, so a run cannot have a worktree of it; run it with --sandbox workspace`,
         );
       }
       const directory = join(hostStateDirectory(process.env), 'worktrees', runId);
       const branch = `puni/runs/${runId}`;
       const hooks = join(common.stdout, 'puni', 'hooks');
-      try {
-        writeHooks(
-          hooks,
-          gitText(root, ['rev-parse', '--path-format=absolute', '--git-path', 'hooks']),
-        );
-        if (!existsSync(directory)) {
-          if (git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).code === 0) {
-            gitText(root, ['worktree', 'prune']);
-            gitText(root, ['worktree', 'add', directory, branch]);
-          } else {
-            const base = startCommit ?? gitText(root, ['rev-parse', 'HEAD']);
-            if (git(root, ['cat-file', '-e', `${base}^{commit}`]).code !== 0) {
-              throw new Error(`the commit ${base} the run started at is gone from ${root}`);
-            }
-            gitText(root, ['worktree', 'add', '-b', branch, directory, base]);
+      writeHooks(hooks, resolve(root, await gitText(root, ['rev-parse', '--git-path', 'hooks'])));
+      if (!existsSync(directory)) {
+        const kept = await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+        if (kept.code === 0) {
+          await gitText(root, ['worktree', 'prune']);
+          await gitText(root, ['worktree', 'add', directory, branch]);
+        } else {
+          const base = startCommit ?? (await gitText(root, ['rev-parse', 'HEAD']));
+          if ((await git(root, ['cat-file', '-e', `${base}^{commit}`])).code !== 0) {
+            throw new Error(`the commit ${base} the run started at is gone from ${root}`);
           }
+          await gitText(root, ['worktree', 'add', '-b', branch, directory, base]);
         }
-        const own = gitText(directory, ['rev-parse', '--path-format=absolute', '--git-dir']);
-        const note = join(own, 'puni-opened-from');
-        const from = gitText(asking, ['rev-parse', '--show-toplevel']);
-        const openedFrom = first ?? readPath(note) ?? from;
-        if (readPath(note) !== openedFrom) writeFileSync(note, `${openedFrom}\n`);
-        const isElsewhere =
-          from !== openedFrom && from !== gitText(directory, ['rev-parse', '--show-toplevel']);
-        const baseCommit = gitText(directory, ['reflog', 'show', '--format=%H', branch])
-          .split('\n')
-          .at(-1);
-        return Promise.resolve({
-          kind,
-          directory,
-          baseCommit,
-          branch,
-          openedFrom,
-          ...(isElsewhere ? { askedFrom: from } : {}),
-          environment: {
-            GIT_CONFIG_COUNT: '1',
-            GIT_CONFIG_KEY_0: 'core.hooksPath',
-            GIT_CONFIG_VALUE_0: hooks,
-          },
-        } satisfies RunSandbox);
-      } catch (cause) {
-        return Promise.reject(cause instanceof Error ? cause : new Error(String(cause)));
       }
+      const own = await gitText(directory, ['rev-parse', '--path-format=absolute', '--git-dir']);
+      const note = join(own, 'puni-opened-from');
+      const from = await gitText(asking, ['rev-parse', '--show-toplevel']);
+      const openedFrom = first ?? readPath(note) ?? from;
+      if (readPath(note) !== openedFrom) writeFileSync(note, `${openedFrom}\n`);
+      const isElsewhere =
+        from !== openedFrom &&
+        from !== (await gitText(directory, ['rev-parse', '--show-toplevel']));
+      const baseCommit = (await gitText(directory, ['reflog', 'show', '--format=%H', branch]))
+        .split('\n')
+        .at(-1);
+      return {
+        kind,
+        directory,
+        baseCommit,
+        branch,
+        openedFrom,
+        ...(isElsewhere ? { askedFrom: from } : {}),
+        environment: {
+          GIT_CONFIG_COUNT: '1',
+          GIT_CONFIG_KEY_0: 'core.hooksPath',
+          GIT_CONFIG_VALUE_0: hooks,
+        },
+      } satisfies RunSandbox;
     },
-    headOf(root) {
-      const head = git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
-      return Promise.resolve(head.code === 0 ? head.stdout : undefined);
+    async headOf(root) {
+      const head = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+      return head.code === 0 ? head.stdout : undefined;
     },
-    remoteTips(directory) {
-      const remotes = git(directory, ['remote'])
-        .stdout.split('\n')
+    async remoteTips(directory) {
+      const remotes = (await git(directory, ['remote'])).stdout
+        .split('\n')
         .filter((name) => name !== '');
       const tips: Record<string, Readonly<Record<string, string>>> = {};
       for (const remote of remotes) {
-        const read = tipsOf(directory, remote);
+        const read = await tipsOf(directory, remote);
         if (read !== undefined) tips[remote] = read;
       }
-      return Promise.resolve(tips);
+      return tips;
     },
     async pushesSince(directory, before: RemoteTips) {
-      const after = await this.remoteTips(directory);
+      const after = await sandboxes.remoteTips(directory);
       const pushes: PushedRef[] = [];
       for (const [remote, refs] of Object.entries(after)) {
         const earlier = before[remote] ?? {};
         for (const [ref, to] of Object.entries(refs)) {
           const from = earlier[ref];
           if (from === to) continue;
-          if (git(directory, ['merge-base', '--is-ancestor', to, 'HEAD']).code !== 0) continue;
-          const tipsBefore = Object.values(earlier);
-          const already = tipsBefore.some(
-            (tip) => git(directory, ['merge-base', '--is-ancestor', to, tip]).code === 0,
-          );
+          if ((await git(directory, ['merge-base', '--is-ancestor', to, 'HEAD'])).code !== 0) {
+            continue;
+          }
+          let already = false;
+          for (const tip of Object.values(earlier)) {
+            if ((await git(directory, ['merge-base', '--is-ancestor', to, tip])).code === 0) {
+              already = true;
+              break;
+            }
+          }
           if (already) continue;
           pushes.push({ remote, ref, ...(from === undefined ? {} : { from }), to });
         }
       }
       return pushes;
     },
-    pullRequestsFor(directory, pushes, since) {
+    async pullRequestsFor(directory, pushes, since) {
       const heads = pushes
         .map((push) => push.ref)
         .filter((ref) => ref.startsWith('refs/heads/'))
         .map((ref) => ref.slice('refs/heads/'.length));
-      if (heads.length === 0) return Promise.resolve([]);
       const found: OpenedPullRequest[] = [];
       for (const head of heads) {
-        let run;
-        try {
-          run = Bun.spawnSync(
-            ['gh', 'pr', 'list', '--head', head, '--state', 'all', '--json', 'url,createdAt'],
-            {
-              cwd: directory,
-              env: { ...process.env, GH_PROMPT_DISABLED: '1' },
-              stdout: 'pipe',
-              stderr: 'pipe',
-            },
-          );
-        } catch {
-          return Promise.resolve(undefined);
-        }
-        if (run.exitCode !== 0) return Promise.resolve(undefined);
-        const listed: unknown = JSON.parse(run.stdout.toString() || '[]');
-        if (!Array.isArray(listed)) return Promise.resolve(undefined);
+        const run = await runAwaited(
+          ['gh', 'pr', 'list', '--head', head, '--state', 'all', '--json', 'url,createdAt'],
+          {
+            cwd: directory,
+            env: { ...process.env, GH_PROMPT_DISABLED: '1' },
+            timeoutMs: callTimeoutMs,
+          },
+        );
+        if (run === 'unstarted' || run.code !== 0) return undefined;
+        const listed: unknown = JSON.parse(run.stdout || '[]');
+        if (!Array.isArray(listed)) return undefined;
         for (const entry of listed) {
           const url: unknown =
             typeof entry === 'object' && entry !== null ? Reflect.get(entry, 'url') : undefined;
@@ -264,7 +256,8 @@ export function createRunSandboxes(): RunSandboxes {
           if (typeof url === 'string' && recent) found.push({ url, head });
         }
       }
-      return Promise.resolve(found);
+      return found;
     },
   };
+  return sandboxes;
 }

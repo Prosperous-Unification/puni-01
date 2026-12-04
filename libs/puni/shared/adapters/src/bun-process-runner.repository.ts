@@ -54,3 +54,45 @@ export function createBunProcessRunner(): ProcessRunner {
     },
   };
 }
+
+/** How an awaited child ended: its exit code (128 plus the signal's number when one killed it) and what it printed. */
+export interface AwaitedRun {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/**
+ * Runs `argv` to its end without holding this process's event loop, so its timers, such as a
+ * lease's heartbeat, keep firing; kills it with SIGKILL after `timeoutMs`. Answers `unstarted`
+ * when it could not start, its command missing, say.
+ */
+export async function runAwaited(
+  argv: readonly string[],
+  options: {
+    readonly cwd?: string | undefined;
+    readonly env: Readonly<Record<string, string | undefined>>;
+    readonly timeoutMs: number;
+  },
+): Promise<AwaitedRun | 'unstarted'> {
+  let child;
+  try {
+    child = Bun.spawn([...argv], {
+      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+      env: options.env,
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: options.timeoutMs,
+      killSignal: 'SIGKILL',
+    });
+  } catch {
+    return 'unstarted';
+  }
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { code, stdout, stderr };
+}

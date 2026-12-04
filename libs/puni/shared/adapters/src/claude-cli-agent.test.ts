@@ -12,13 +12,28 @@ import type {
 import { type ClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
 
 const directories: string[] = [];
+
+/** How often a 20 ms timer fired while `work` ran: near none when `work` held the event loop. */
+async function ticksDuring(work: () => Promise<unknown>): Promise<number> {
+  let ticks = 0;
+  const timer = setInterval(() => {
+    ticks += 1;
+  }, 20);
+  try {
+    await work();
+  } finally {
+    clearInterval(timer);
+  }
+  return ticks;
+}
 afterEach(() => {
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 });
 
 /**
- * A stand-in `claude`: `auth status --json` answers what `authenticate` gave it; a turn writes its
+ * A stand-in `claude`: `auth status --json` answers what `authenticate` gave it, half a second
+ * late once `slow` is called; a turn writes its
  * arguments, its prompt and its environment's credential variables to files beside it, streams a
  * text, then answers what `answer` gave it, or sleeps when that is `sleep`, or sleeps deaf to
  * SIGTERM when it is `stubborn`.
@@ -30,7 +45,7 @@ function fakeClaude() {
   writeFileSync(
     command,
     `#!/bin/sh
-if [ "$1" = auth ]; then cat '${root}/auth'; exit 0; fi
+if [ "$1" = auth ]; then if [ -f '${root}/slow' ]; then sleep 0.5; fi; cat '${root}/auth'; exit 0; fi
 printf '%s\\n' "$@" > '${root}/args'
 cat > '${root}/prompt'
 env | grep -E '^(ANTHROPIC|CLAUDE_CODE|PUNI_PUSH|SECRET_LEAK)' | sort > '${root}/env'
@@ -46,6 +61,9 @@ cat '${root}/result'
     command,
     answer: (ending: string) => {
       writeFileSync(join(root, 'result'), `${ending}\n`);
+    },
+    slow: () => {
+      writeFileSync(join(root, 'slow'), '');
     },
     authenticate: (auth: string) => {
       writeFileSync(join(root, 'auth'), `${auth}\n`);
@@ -303,6 +321,18 @@ describe('the Claude Code CLI agent', () => {
       },
     });
     expect(JSON.stringify(observed)).not.toContain('xample');
+  });
+
+  test('observes a slow login without holding the event loop', async () => {
+    const claude = fakeClaude();
+    claude.authenticate('{"authMethod":"claude.ai"}');
+    claude.slow();
+    const observe = () =>
+      createClaudeCliAgent().observeLogin(profileOf(claude.command), {
+        PATH: process.env['PATH'] ?? '',
+      });
+
+    expect(await ticksDuring(observe)).toBeGreaterThan(10);
   });
 
   test('observes the login a round would bill without performing', async () => {

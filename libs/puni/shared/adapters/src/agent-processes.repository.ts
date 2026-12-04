@@ -45,7 +45,9 @@ const unpushable: readonly (readonly [string, string])[] = [
  * `GIT_CONFIG_*` settings it has.
  */
 function withoutPushing(environment: Readonly<Record<string, string>>): Record<string, string> {
-  const { SSH_AUTH_SOCK: _agent, ...rest } = environment;
+  const rest = Object.fromEntries(
+    Object.entries(environment).filter(([name]) => name !== 'SSH_AUTH_SOCK'),
+  );
   const counted = rest['GIT_CONFIG_COUNT'] ?? '0';
   const count = Number(counted);
   if (!Number.isInteger(count) || count < 0) {

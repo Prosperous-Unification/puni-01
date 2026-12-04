@@ -26,6 +26,20 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
+/** How often a 20 ms timer fired while `work` ran: near none when `work` held the event loop. */
+async function ticksDuring(work: () => Promise<unknown>): Promise<number> {
+  let ticks = 0;
+  const timer = setInterval(() => {
+    ticks += 1;
+  }, 20);
+  try {
+    await work();
+  } finally {
+    clearInterval(timer);
+  }
+  return ticks;
+}
+
 /** Runs git in `directory` with `env` added, answering its exit code and output. */
 function git(
   directory: string,
@@ -352,6 +366,42 @@ describe('the run sandboxes of this host', () => {
       if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
       else process.env['PUNI_STATE_HOME'] = previous;
     }
+  });
+
+  test('opens from a linked worktree whose relative core.hooksPath names no directory there', async () => {
+    const { root, work } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      git(work, ['config', 'core.hooksPath', '.git/hooks']);
+      const linked = join(root, 'linked');
+      git(work, ['worktree', 'add', '-q', '-b', 'linked', linked]);
+
+      const sandbox = await createRunSandboxes().open({
+        runId: 'run-linked-hooks',
+        root: linked,
+        kind: 'worktree',
+      });
+
+      expect(
+        git(sandbox.directory, ['commit', '-q', '--allow-empty', '-m', 'x'], sandbox.environment)
+          .code,
+      ).toBe(0);
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
+  test('reads a slow remote without holding the event loop', async () => {
+    const { root, work } = repository();
+    const slow = join(root, 'slow.sh');
+    writeFileSync(slow, '#!/bin/sh\nsleep 0.5\nexit 1\n');
+    chmodSync(slow, 0o755);
+    git(work, ['config', 'protocol.ext.allow', 'always']);
+    git(work, ['remote', 'add', 'slow', `ext::${slow}`]);
+
+    expect(await ticksDuring(() => createRunSandboxes().remoteTips(work))).toBeGreaterThan(10);
   });
 
   test('a run whose worktree is gone gets it back on its kept branch, its commits with it', async () => {
