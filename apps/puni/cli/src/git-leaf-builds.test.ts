@@ -371,6 +371,28 @@ describe('a build over git, on a test remote', () => {
     expect(rechecked).toEqual([git(work, ['rev-parse', 'HEAD']).out]);
   }, 30_000);
 
+  test('a leaf merged onto a moved base whose gate then fails is not pushed, and fails naming why', async () => {
+    const work = repository();
+    const ports = builds(work, honest(0));
+    const candidate = await ports.work.perform(leaf('010'), 1);
+    if ('failed' in candidate) throw new Error(candidate.failed);
+    writeFileSync(join(work, 'other.txt'), 'another change\n');
+    git(work, ['add', 'other.txt']);
+    git(work, ['commit', '-q', '-m', 'another change lands']);
+    git(work, ['push', '-q', 'origin', 'HEAD:main']);
+    const tip = git(work, ['rev-parse', 'HEAD']).out;
+
+    const delivered = await ports.deliveries.deliver(leaf('010'), candidate, () =>
+      Promise.resolve('the gate fails on the merge'),
+    );
+
+    expect(delivered).toEqual({
+      failed: 'merged onto the moved main, the gate fails: the gate fails on the merge',
+    });
+    git(work, ['fetch', '-q', 'origin']);
+    expect(git(work, ['rev-parse', 'origin/main']).out).toBe(tip);
+  }, 30_000);
+
   test('paths git would quote are read as they are named', async () => {
     const work = repository();
     const names = ['libs/010/tab\there.ts', 'libs/010/naïve.ts', 'libs/010/"quoted".ts'];
