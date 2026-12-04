@@ -249,6 +249,21 @@ test('a working tree review refuses a changed snapshot rather than mixing eviden
   expect(next.stderr).toContain('working tree changed');
 });
 
+test('a working tree review reads HEAD of its own repository, though a hook set GIT_DIR to another', async () => {
+  writeRepositoryFile(root, 'local.txt', 'First');
+  const head = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: root }).stdout.toString().trim();
+  const hooked = process.env['GIT_DIR'];
+  process.env['GIT_DIR'] = join(records, '.git');
+  try {
+    const started = await start({ ...adHoc, workingTree: true });
+    expect([started.code, started.stderr]).toEqual([0, '']);
+    expect((JSON.parse(started.stdout) as { readonly commit: string }).commit).toBe(head);
+  } finally {
+    if (hooked === undefined) delete process.env['GIT_DIR'];
+    else process.env['GIT_DIR'] = hooked;
+  }
+});
+
 test('working tree verification detects tracked edits hidden by assume-unchanged', async () => {
   writeRepositoryFile(root, 'tracked.txt', 'First');
   runGit(root, ['add', 'tracked.txt']);

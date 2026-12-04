@@ -16,7 +16,7 @@ DiBag.createBuilder()
     recordsCatalog: () => requirements.recordsCatalog,
     reviewTemplates: () => requirements.reviewTemplates,
     fileSystem: () => requirements.fileSystem,
-    processRunner: () => requirements.processRunner,
+    git: () => requirements.git,
     workingTreeDigest: () => requirements.workingTreeDigest,
   })
   .verifyGraphAtCompileTime() satisfies void;
