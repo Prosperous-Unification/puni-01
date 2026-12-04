@@ -485,4 +485,23 @@ describe('filing at rules epoch 7', () => {
     const candidate = await host.file(stamped('run-one'));
     expect(candidate).toMatchObject({ outcome: 'conflict', path: place('010-draft') });
   });
+
+  test('a retry of a published filing whose title is quoted is the same filing', async () => {
+    pinned();
+    const request = { ...stamped('run-one'), title: '"Quoted"' };
+    const candidate = await host.file(request);
+    expectPublished(await host.publish(candidate));
+    expect(await host.file(request)).toMatchObject({ record: candidate.record });
+  });
+
+  test('a predecessor in a status directory that alone says it is superseded is superseded', async () => {
+    pinned();
+    const moved = planA.replace('plans/', 'plans/020-confirmed/');
+    const text = recordText(planA, undefined, 'superseded-by: nav/plans/2031-04-02-x.md\n');
+    plain(host.other, 'pull', '-q', '--ff-only', 'origin', 'trunk');
+    plain(host.other, 'rm', '-q', planA);
+    host.pushOther({ [moved]: text });
+    const candidate = await host.file(stamped('run-one'));
+    expect(candidate.conflicts).toContain(`${planA} is superseded`);
+  });
 });

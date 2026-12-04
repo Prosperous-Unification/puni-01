@@ -165,7 +165,7 @@ export function createCandidateServices({
       .list(files)
       .map((record) => ({ file: record, text: files.readText(record.path) }));
     const { superseded } = readSupersessions(
-      records.map((record) => ({ ...record.file, text: record.text, isListed: false })),
+      records.map(({ file, text }) => ({ path: file.name, text, isListed: false })),
     );
     return { records, superseded };
   };
