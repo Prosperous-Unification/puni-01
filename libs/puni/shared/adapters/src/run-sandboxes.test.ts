@@ -488,9 +488,11 @@ describe('the run sandboxes of this host', () => {
   });
 
   test('stopping a process that is gone is no failure', async () => {
-    const child = Bun.spawn(['sleep', '30']);
-    await createProcessStopper().stop(child.pid);
+    const stopper = createProcessStopper();
+    const child = Bun.spawn(['sleep', '30'], { detached: true });
+    const identity = (await stopper.identify(child.pid)) ?? '';
+    await stopper.stop(child.pid, identity);
     expect(await child.exited).not.toBe(0);
-    await createProcessStopper().stop(child.pid);
+    await stopper.stop(child.pid, identity);
   });
 });

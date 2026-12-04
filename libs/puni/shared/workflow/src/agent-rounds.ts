@@ -115,6 +115,8 @@ export interface RoundEntry {
   readonly conversation?: ConversationId | undefined;
   readonly session?: SessionHandle | undefined;
   readonly pid?: number | undefined;
+  /** What told the process `pid` apart when it was kept (see {@link ProcessStopper.identify}). */
+  readonly pidIdentity?: string | undefined;
   readonly endedAt?: string | undefined;
   readonly outcome?: RoundOutcome | undefined;
   readonly remoteTips?: RemoteTips | undefined;
@@ -392,7 +394,9 @@ export async function performRound(
     });
   }
 
-  if (opened?.pid !== undefined) await context.stopper.stop(opened.pid);
+  if (opened?.pid !== undefined && opened.pidIdentity !== undefined) {
+    await context.stopper.stop(opened.pid, opened.pidIdentity);
+  }
   const slot = await takeSlot(context, profile, signal);
   if (slot === undefined) return finish({ kind: 'cancelled' });
   try {
@@ -412,7 +416,10 @@ export async function performRound(
         input: round.input,
         replySchema: round.replySchema,
         rememberSession: (session) => write({ ...current, session }, false),
-        rememberProcess: (pid) => write({ ...current, pid }, false),
+        rememberProcess: async (pid) => {
+          const pidIdentity = await context.stopper.identify(pid);
+          await write({ ...current, pid, pidIdentity }, false);
+        },
       });
       const pushes = await context.sandboxes.pushesSince(directory, before);
       const pullRequests =

@@ -724,7 +724,7 @@ describe('a run that performs its agent tasks', () => {
     await stopped;
     await engine.cancel(workflow, {}, env, 'run.sqlite', 'not needed');
 
-    expect(stopper.stopped).toEqual([4242]);
+    expect(stopper.stopped).toEqual([[4242, 'started 4242']]);
   });
 
   test('a round waits for a slot of its login, and an adopted round has its process stopped first', async () => {
@@ -777,7 +777,7 @@ describe('a run that performs its agent tasks', () => {
     const done = await engine.next(workflow, {}, env, 'run.sqlite');
 
     expect(done).toMatchObject({ status: 'done' });
-    expect(stopper.stopped).toEqual([4242]);
+    expect(stopper.stopped).toEqual([[4242, 'started 4242']]);
   });
 
   test('a round blocked by its profile is decided again: another profile performs it, no profile hands it out', async () => {
