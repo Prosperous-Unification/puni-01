@@ -361,6 +361,7 @@ export function agentTask<
           );
         }
       }
+      /** The task handed out again with `reason`, on the same input, a follow-up's kept. */
       function refuse(refusal: RefusalCode, reason: string): Command {
         const performed = made.kind === 'performed';
         const visitRefusals = [...(turn.visitRefusals ?? []), { ...refusal, made }];
@@ -371,10 +372,17 @@ export function agentTask<
               `the agent's reply was refused ${String(refusals)} times in a row: ${reason}`,
             );
           }
-          return again({ refusal: reason, conversation, visitRefusals, handOutNow: true });
+          return again({
+            refusal: reason,
+            nextInput: turn.nextInput,
+            conversation,
+            visitRefusals,
+            handOutNow: true,
+          });
         }
         return again({
           refusal: reason,
+          nextInput: turn.nextInput,
           ...(answer === undefined ? {} : { refused: answer }),
           conversation,
           refusals,

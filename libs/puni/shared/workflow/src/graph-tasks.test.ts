@@ -185,6 +185,25 @@ describe('puni tasks on LangGraph', () => {
     expect((await ticket())?.refusal).toBeUndefined();
   });
 
+  test('a follow-up the judge asked for keeps its input through a refused reply', async () => {
+    let rounds = 0;
+    const { graph, config, ticket, resume } = open(() =>
+      rounds++ === 0
+        ? { kind: 'again', nextInput: { round: 2 } }
+        : { kind: 'refused', reason: 'it must pass' },
+    );
+    await graph.invoke({}, config);
+
+    await resume({ passed: false });
+    await resume({ passed: 'yes' });
+    const shapeless = await ticket();
+    await resume({ passed: false });
+    const refused = await ticket();
+
+    expect(shapeless).toMatchObject({ input: { round: 2 } });
+    expect(refused).toMatchObject({ input: { round: 2 }, refusal: 'it must pass' });
+  });
+
   test('the compiled graph holds each task kind and step, and where a handed-out task may go', async () => {
     const { graph } = open(passOrFail);
     const drawn = await graph.getGraphAsync();
