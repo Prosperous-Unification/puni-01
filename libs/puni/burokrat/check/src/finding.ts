@@ -43,10 +43,11 @@ export interface RuleReading {
   readonly sources: SourceRegistry;
   readonly records: RecordsCatalog;
   /**
-   * How the working tree's workflow modules load: what the module at an absolute path exports by
-   * default. Absent where the files are not on disk, as a staged or commit view's are not.
+   * How the working tree's workflow modules are read: what the source of the module at an
+   * absolute path exports by default, read without running it. Absent where the files are not on
+   * disk, as a staged or commit view's are not.
    */
-  readonly workflowModules?: { load(path: string): unknown } | undefined;
+  readonly workflowModules?: { declared(path: string): unknown } | undefined;
   /** What the commit judged changes. Absent where no commit is judged. */
   readonly change?: CommitChange | undefined;
 }

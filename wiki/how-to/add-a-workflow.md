@@ -46,7 +46,9 @@ runs it and records each task's attempts, and [`readGraphWorkflow`](../../libs/p
 ## A repository's own workflow
 
 A governed repository declares its own workflows in `puni-workflows/<name>.ts`, each exporting a
-workflow by default. They are trusted as the repository's own code.
+workflow by default as an object literal, directly or through a `const`, whose name, description
+and inputs are literals. puni reads that much from the source without running it, and runs the
+module only when a run of the workflow starts or goes on, or it is described.
 
 - **Authoring.** A module imports what it builds with from `@puni-01/puni/workflow`, as
   [`package-workflow.ts`](../../apps/puni/cli/src/package-workflow.ts) lists it: the factories,
@@ -55,6 +57,7 @@ workflow by default. They are trusted as the repository's own code.
   module from its own copy, so the graph is one puni's LangGraph runs, even where the repository
   installs no package.
 - **Listing.** `puni workflow list` shows them beside the workflows puni ships, and their tasks
-  call the same SDK.
-- **Checking.** `burokrat check` refuses a file that is not a workflow puni can read
-  (`workflows.valid`, from rules epoch 5).
+  call the same SDK. Listing one runs none of its code.
+- **Checking.** `burokrat check` refuses a file whose source declares no workflow puni can read
+  (`workflows.valid`, from rules epoch 5), and runs none of its code. A graph puni cannot read is
+  refused when a run of the workflow starts.

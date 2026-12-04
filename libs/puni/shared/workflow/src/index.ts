@@ -80,7 +80,7 @@ export type {
   WorkflowStart,
   WorkflowSubmission,
 } from './contract';
-export { catalogGraphWorkflow } from './catalog';
+export { catalogGraphWorkflow, catalogOnUse } from './catalog';
 export { matchSteps, readStepManifest, type StepManifest, type StepMatch } from './step-manifest';
 export {
   blockTask,
@@ -126,7 +126,9 @@ export {
   type GraphWorkflow,
   readGraph,
   readGraphWorkflow,
+  readWorkflowHeading,
   type WorkflowGraph,
+  type WorkflowHeading,
   workflowAuthoringSpecifier,
 } from './graph-description';
 export { Annotation, Command, END, Send, START, StateGraph } from './authoring';

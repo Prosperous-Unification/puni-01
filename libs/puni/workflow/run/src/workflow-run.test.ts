@@ -142,7 +142,7 @@ function open(
       .withServices({
         runStores: () => hostRunStores(),
         ...performingProviders(),
-        workflowModules: () => ({ load: () => undefined }),
+        workflowModules: () => ({ declared: () => undefined, load: () => undefined }),
         wbsPlans: () => wbs.plans,
         serviceSecrets: () => ({
           get: (name: string) =>

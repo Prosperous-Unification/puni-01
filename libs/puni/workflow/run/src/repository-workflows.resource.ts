@@ -1,7 +1,11 @@
 import { join } from 'node:path';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { FileSystem, WorkflowModules } from '@puni-monorepo/shared-ports';
-import { readGraphWorkflow, WorkflowRefused } from '@puni-monorepo/shared-workflow';
+import {
+  readGraphWorkflow,
+  readWorkflowHeading,
+  WorkflowRefused,
+} from '@puni-monorepo/shared-workflow';
 import type { RepositoryWorkflowFiles } from './contract';
 
 /** Where a system-state repository declares its own workflows. */
@@ -13,7 +17,10 @@ export interface RepositoryWorkflowFilesRequirements {
   readonly workflowModules: WorkflowModules;
 }
 
-/** The {@link RepositoryWorkflowFiles} on the host's file system, loaded by `workflowModules`. */
+/**
+ * The {@link RepositoryWorkflowFiles} on the host's file system: each heading read from its
+ * module's source by `workflowModules`, and the module run only when its workflow is loaded.
+ */
 export function createRepositoryWorkflowFiles({
   fileSystem,
   workflowModules,
@@ -28,14 +35,36 @@ export function createRepositoryWorkflowFiles({
       return fileSystem.list(directory).map(({ name }) => {
         if (!name.endsWith('.ts'))
           return refuse(name, 'is not a workflow module: puni-workflows holds .ts files only');
-        let value: unknown;
+        const path = join(directory, name);
+        let declared: unknown;
         try {
-          value = workflowModules.load(join(directory, name));
+          declared = workflowModules.declared(path);
         } catch (cause) {
-          return refuse(name, `cannot be loaded: ${describeCause(cause)}`);
+          return refuse(name, `cannot be read: ${describeCause(cause)}`);
         }
-        const read = readGraphWorkflow(value);
-        return 'problem' in read ? refuse(name, read.problem) : read.workflow;
+        const read = readWorkflowHeading(declared);
+        if ('problem' in read) return refuse(name, read.problem);
+        const { heading } = read;
+        return {
+          heading,
+          load: () => {
+            let value: unknown;
+            try {
+              value = workflowModules.load(path);
+            } catch (cause) {
+              return refuse(name, `cannot be loaded: ${describeCause(cause)}`);
+            }
+            const loaded = readGraphWorkflow(value);
+            if ('problem' in loaded) return refuse(name, loaded.problem);
+            if (loaded.workflow.name !== heading.name) {
+              return refuse(
+                name,
+                `runs as the workflow ${loaded.workflow.name}, but its source declares ${heading.name}`,
+              );
+            }
+            return loaded.workflow;
+          },
+        };
       });
     },
   };

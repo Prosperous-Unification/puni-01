@@ -405,16 +405,19 @@ const refusingSdk: unknown = new Proxy(
   },
 );
 
+/** What a workflow says of itself without its graph: its name, description, inputs and revision. */
+export type WorkflowHeading = Omit<GraphWorkflow<unknown>, 'build'>;
+
 /**
- * The workflow on LangGraph `value` declares, as a module of a repository's `puni-workflows`
- * exports it by default, or what is wrong with it: its shape (a name of lower-case words joined
- * by hyphens, a description, inputs each with a description, `build`, and a whole-number
- * `revision` if any), then its graph, built
- * over an SDK that refuses every use and read by {@link readGraph}.
+ * The heading of the workflow `value` declares, as a module of a repository's `puni-workflows`
+ * exports it by default, or what is wrong with its shape: a name of lower-case words joined by
+ * hyphens, a description, inputs each with a description, a `build` function, and a
+ * whole-number `revision` if any. It reads values only, so it judges a module's source read
+ * without running it as well as the module loaded.
  */
-export function readGraphWorkflow(
+export function readWorkflowHeading(
   value: unknown,
-): { readonly workflow: GraphWorkflow<unknown> } | { readonly problem: string } {
+): { readonly heading: WorkflowHeading } | { readonly problem: string } {
   if (!isObject(value)) return { problem: 'exports no workflow by default' };
   const { name, description, inputs, build, revision } = value;
   if (typeof name !== 'string' || !/^[a-z][a-z0-9-]*$/u.test(name)) {
@@ -429,22 +432,43 @@ export function readGraphWorkflow(
   if (revision !== undefined && !(typeof revision === 'number' && Number.isInteger(revision))) {
     return { problem: `workflow ${name} has a revision that is not a whole number` };
   }
-  const workflow: GraphWorkflow<unknown> = {
-    name,
-    description,
-    ...(revision === undefined ? {} : { revision }),
-    inputs: Object.fromEntries(
-      Object.entries(inputs).flatMap(([input, declared]) =>
-        isObject(declared) && typeof declared['description'] === 'string'
-          ? [
-              [
-                input,
-                { description: declared['description'], optional: declared['optional'] === true },
-              ],
-            ]
-          : [],
+  return {
+    heading: {
+      name,
+      description,
+      ...(revision === undefined ? {} : { revision }),
+      inputs: Object.fromEntries(
+        Object.entries(inputs).flatMap(([input, declared]) =>
+          isObject(declared) && typeof declared['description'] === 'string'
+            ? [
+                [
+                  input,
+                  { description: declared['description'], optional: declared['optional'] === true },
+                ],
+              ]
+            : [],
+        ),
       ),
-    ),
+    },
+  };
+}
+
+/**
+ * The workflow on LangGraph `value` declares, as a module of a repository's `puni-workflows`
+ * exports it by default, or what is wrong with it: its heading, as {@link readWorkflowHeading}
+ * judges it, then its graph, built over an SDK that refuses every use and read by
+ * {@link readGraph}.
+ */
+export function readGraphWorkflow(
+  value: unknown,
+): { readonly workflow: GraphWorkflow<unknown> } | { readonly problem: string } {
+  const heading = readWorkflowHeading(value);
+  if ('problem' in heading) return heading;
+  const { name } = heading.heading;
+  const build: unknown = isObject(value) ? value['build'] : undefined;
+  if (typeof build !== 'function') return { problem: `workflow ${name} has no build function` };
+  const workflow: GraphWorkflow<unknown> = {
+    ...heading.heading,
     build: (sdk) => {
       const graph: unknown = Reflect.apply(build, value, [sdk]);
       if (!isWorkflowGraph(graph)) throw new Error(`workflow ${name} built no StateGraph`);

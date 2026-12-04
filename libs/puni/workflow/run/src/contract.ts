@@ -10,6 +10,7 @@ import type {
   GraphWorkflow,
   WorkflowCatalog,
   WorkflowDescription,
+  WorkflowHeading,
   WorkflowInput,
   WorkflowRunReport,
 } from '@puni-monorepo/shared-workflow';
@@ -136,20 +137,33 @@ export type DescribeInput = Omit<DescribeRequest, 'kind'>;
 /** A `workflow match` call's input. */
 export type MatchInput = Omit<MatchRequest, 'kind'>;
 
+/**
+ * One workflow a system-state repository declares: its heading, read from its module's source
+ * without running it, and `load`, which runs the module and answers its workflow. `load` refuses
+ * a module that is no workflow puni can read, or whose workflow is named other than its heading.
+ */
+export interface RepositoryWorkflow {
+  readonly heading: WorkflowHeading;
+  load(): GraphWorkflow<unknown>;
+}
+
 /** The workflows a system-state repository declares, read from its checkout. */
 export interface RepositoryWorkflowFiles {
   /**
    * The workflows of the repository at `root`, one per `.ts` file of its `puni-workflows`, none
-   * when it has no such directory. A file that is not a module of a valid workflow, or that cannot
-   * be loaded, is refused naming it and what is wrong, as `burokrat check`'s `workflows.valid`
-   * judges it.
+   * when it has no such directory. Reading them runs none of their modules. A file whose heading
+   * cannot be read is refused naming it and what is wrong, as `burokrat check`'s
+   * `workflows.valid` judges it.
    */
-  load(root: string): readonly GraphWorkflow<unknown>[];
+  load(root: string): readonly RepositoryWorkflow[];
 }
 
-/** The workflows the governed repository of a call's workspace declares. */
+/**
+ * The workflows the governed repository of a call's workspace declares, each by its heading and
+ * a way to load it; none outside a governed repository.
+ */
 export interface RepositoryWorkflows {
-  load(env: Env): readonly GraphWorkflow<unknown>[];
+  load(env: Env): readonly RepositoryWorkflow[];
 }
 
 /**
