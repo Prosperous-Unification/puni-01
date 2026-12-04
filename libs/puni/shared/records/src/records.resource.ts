@@ -395,9 +395,14 @@ export function createRecordsCatalog({
         fileSystem.remove(join(files.root, gone));
       };
       // A move that stopped after its new copy: the copy says it came from where the record lies.
-      if (record !== undefined && copies.length === 2 && copies.some((copy) => copy.path === path)) {
+      if (
+        record !== undefined &&
+        copies.length === 2 &&
+        copies.some((copy) => copy.path === path)
+      ) {
         const held = files.readText(path);
-        if (statusIn(held) === status && statusIn(held, 'prev-status') === previous) {
+        const isCopy = statusIn(held) === status && statusIn(held, 'prev-status') === previous;
+        if (isCopy && isRecordStatus(previous)) {
           remove(record.path);
           return { path, from: record.path, previous };
         }
@@ -425,7 +430,9 @@ export function createRecordsCatalog({
       const now = locateAll(files, named).map((copy) => copy.path);
       if (now.length !== 2 || !now.includes(record.path)) {
         remove(path);
-        return refuse(`cannot move: another move made ${now.filter((at) => at !== path).join(', ')}`);
+        return refuse(
+          `cannot move: another move made ${now.filter((at) => at !== path).join(', ')}`,
+        );
       }
       remove(record.path);
       return { path, from: record.path, previous };

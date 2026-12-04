@@ -217,7 +217,7 @@ describe('a plan of form 2', () => {
   test('says what became of each plan it replaces', () => {
     const replaced = 'nav/plans/2031-04-02-b.md';
     const replaces = [...source.replaces, { path: replaced, digest: 'b'.repeat(64) }];
-    expect(judgeForm2(read({ ...document, ...source, replaces }))).toContainEqual({
+    expect(judgeForm2(read({ ...document, ...source, replaces }), Infinity)).toContainEqual({
       code: 'replaced-without-disposition',
       reason: `nothing says what became of the work of ${replaced}, which the plan replaces`,
     });

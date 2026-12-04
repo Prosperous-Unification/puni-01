@@ -73,7 +73,7 @@ test('a plan an agent accepted as its owner is not accepted', () => {
     ...plan,
     rounds: [{ ...round, actor: agent }],
     reviews: [{ ...review, by: agent }],
-    acceptance: { ...plan.acceptance, by: agent },
+    acceptance: { kind: 'owner', digest: review.digest, by: agent },
   };
   expect(judgeForm2Acceptance(byAgent)).toBe('its owner is the agent owner, not a person');
 });

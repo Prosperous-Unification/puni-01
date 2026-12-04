@@ -724,8 +724,7 @@ describe('records from rules epoch 7', () => {
     isRacing = true;
     throws(
       () => changeStatus({ record: draftPath, status: '020-confirmed', author: other }),
-      (caught) =>
-        caught instanceof RecordStatusRefused && caught.message.includes('another move'),
+      (caught) => caught instanceof RecordStatusRefused && caught.message.includes('another move'),
     );
     expect(host.nodes.get(`/r/${confirmed}`)).toBeUndefined();
     expect(host.nodes.get(`/r/${draftPath}`)).toBeString();

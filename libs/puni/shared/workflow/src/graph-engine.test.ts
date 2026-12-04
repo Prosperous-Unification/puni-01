@@ -165,7 +165,8 @@ describe('the LangGraph engine', () => {
       attempt: 1,
       reply: { verdict: 'ok' },
     });
-    await expect(submitted).rejects.toSatisfy(
+    await rejects(
+      submitted,
       refusal(/^the task review is a person's to answer, not the agent bot's$/u),
     );
   });

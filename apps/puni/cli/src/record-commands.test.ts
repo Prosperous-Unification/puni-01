@@ -131,6 +131,10 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
       stderr: '',
     });
     const list = ['burokrat', 'record', 'list', '--kind', 'plan', '--current', '--json'];
+    const drafts = await runPuni(list, state);
+    expect([drafts.code, drafts.stderr, JSON.parse(drafts.stdout)]).toEqual([0, '', []]);
+    const confirm = ['burokrat', 'record', 'status', placeOf(second), '020-confirmed'];
+    expect((await runPuni(confirm, state)).code).toBe(0);
     const current = await runPuni(list, state);
     expect([current.code, current.stderr]).toEqual([0, '']);
     expect(JSON.parse(current.stdout)).toMatchObject([

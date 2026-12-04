@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
 import { inspectSettings, intentSettings } from '@puni-monorepo/shared-planning';
-import { referToRecord } from '@puni-monorepo/shared-records';
+import { type PlanForm2Draft, referToRecord } from '@puni-monorepo/shared-records';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
@@ -57,7 +57,7 @@ function request(): CandidateRequest {
 function form2Plan(id: string, digest?: string): CandidateRequest['document'] {
   const at = '2031-04-05T06:07:08.000Z';
   const owner = { kind: 'person', id: 'owner' } as const;
-  const work = {
+  const work: PlanForm2Draft = {
     record: { title: 'New thing', topics: 'fixtures', summary: 'A new thing.' },
     ...{ goal: 'Do it.', steps: [], dispositions: [], workItems: [] },
     estimating: {
@@ -70,7 +70,7 @@ function form2Plan(id: string, digest?: string): CandidateRequest['document'] {
       ...{ interfaces: [], risks: [], leftOut: [] },
     },
     mayMerge: false,
-  } as const;
+  };
   const bound = { replaces: [], reshaped: false, size: 'normal' } as const;
   const made = digest ?? acceptedForm2Digest({ plan: work, points: [], ...bound });
   return {
@@ -105,7 +105,9 @@ describe('a plan of form 2 that says it is accepted', () => {
       host.file(host.requestOf(form2Plan('run-one', other))),
       (caught) =>
         caught instanceof CallRefused &&
-        caught.message.includes(`the plan is not accepted by what it holds: its owner accepted ${other}`),
+        caught.message.includes(
+          `the plan is not accepted by what it holds: its owner accepted ${other}`,
+        ),
     );
   });
 });
