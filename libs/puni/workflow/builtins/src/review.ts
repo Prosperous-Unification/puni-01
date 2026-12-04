@@ -33,7 +33,7 @@ import { checkTask, fileOrAsk, recordChannels, recordTask, recordValuesOf } from
 
 /**
  * `task` with `check` run first, each time its node runs: before each round an agent is paid for,
- * and before a reply handed back is judged.
+ * before a reply handed back is judged, and before the rules settle the points scored.
  */
 function checkedFirst<State, Update>(
   task: GraphTask<State, Update>,
@@ -328,7 +328,7 @@ export const review: GraphWorkflow<ReviewSdk> = {
       .addNode(...checkedFirst(tasks.find, unchanged))
       .addNode(...checkedFirst(tasks.merge, unchanged))
       .addNode(...checkedFirst(tasks.score, unchanged))
-      .addNode(...tasks.settle)
+      .addNode(...checkedFirst(tasks.settle, unchanged))
       .addNode(...resolveTask<Shape>('conclude'))
       .addNode(
         ...runTask<Shape, Update>('conclude', {
