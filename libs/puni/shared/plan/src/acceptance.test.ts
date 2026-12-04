@@ -63,6 +63,21 @@ test('a plan its owner accepted as it is is accepted', () => {
   expect(judgeForm2Acceptance(accepted())).toBeUndefined();
 });
 
+test('a plan an agent accepted as its owner is not accepted', () => {
+  const agent = { kind: 'agent', id: 'owner' } as const;
+  const plan = accepted();
+  const [round] = plan.rounds;
+  const [review] = plan.reviews;
+  if (round === undefined || review === undefined) throw new Error('the fixture has no review');
+  const byAgent: Accepted = {
+    ...plan,
+    rounds: [{ ...round, actor: agent }],
+    reviews: [{ ...review, by: agent }],
+    acceptance: { ...plan.acceptance, by: agent },
+  };
+  expect(judgeForm2Acceptance(byAgent)).toBe('its owner is the agent owner, not a person');
+});
+
 test.each<[string, Partial<Accepted>]>([
   ['replaces another plan', { replaces: [{ path: 'nav/plans/2031-04-01-a.md', digest: hash }] }],
   ['is reshaped, which lets parts be missing', { reshaped: true }],
