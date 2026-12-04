@@ -170,11 +170,16 @@ describe('a build over git, on a test remote', () => {
     const work = repository();
     let running = 0;
     let most = 0;
-    const counted = async (one: GitLeaf, attempt: number, workspace: LeafWorkspace) => {
+    const counted = async (
+      one: GitLeaf,
+      attempt: number,
+      workspace: LeafWorkspace,
+    ): Promise<undefined> => {
       running += 1;
       most = Math.max(most, running);
       try {
-        return await honest(400)(one, attempt, workspace);
+        await honest(400)(one, attempt, workspace);
+        return undefined;
       } finally {
         running -= 1;
       }
