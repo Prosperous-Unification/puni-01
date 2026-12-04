@@ -90,12 +90,14 @@ export type CliEnv = Omit<Env, 'workspace'>;
 const actorKinds: readonly Actor['kind'][] = ['person', 'agent', 'worker'];
 
 /**
- * The kind of the actor calling the command line: as `PUNI_ACTOR_KIND` names it, else an agent
- * where `harness` names the harness running it, else a person.
+ * The kind of the actor calling the command line: as `PUNI_ACTOR_KIND` names it, else an agent.
+ * The command line cannot tell that a person is at it: a terminal, a user name or the absence of
+ * `PUNI_HARNESS` is as true for an agent's shell. So where nothing says, the caller has the least
+ * power, an agent's, and a person says `PUNI_ACTOR_KIND=person` to answer a person's task.
  */
-function actorKind(harness: string | undefined): Actor['kind'] {
+function actorKind(): Actor['kind'] {
   const named = process.env['PUNI_ACTOR_KIND'];
-  if (named === undefined) return harness === undefined ? 'person' : 'agent';
+  if (named === undefined) return 'agent';
   const kind = actorKinds.find((known) => known === named);
   if (kind === undefined) {
     throw new Error(
@@ -108,8 +110,7 @@ function actorKind(harness: string | undefined): Actor['kind'] {
 /**
  * The env of a command line on this machine. The host is named `local` unless `PUNI_HOST_ID` names
  * it, and the actor by `PUNI_ACTOR` or else by the user's own name. The actor is of the kind
- * `PUNI_ACTOR_KIND` names (person, agent or worker); without it, an agent where `PUNI_HARNESS`
- * names the harness running it, and a person otherwise. The labels of the host say who a plan is filed by: the
+ * `PUNI_ACTOR_KIND` names (person, agent or worker), and an agent without it. The labels of the host say who a plan is filed by: the
  * machine and its user, by those variables or else by their own names, and the agent, as
  * `PUNI_HARNESS`, `PUNI_MODEL` and `PUNI_EFFORT` name it. It declares one secret, by reference only: the WBS API key `wbs`, as
  * the variable `PUNI_WBS_API_KEY`, when that variable is set.
@@ -129,7 +130,7 @@ export function localCliEnv(): CliEnv {
   );
   return {
     host: { id: process.env['PUNI_HOST_ID'] ?? 'local', platform: process.platform, labels },
-    actor: { kind: actorKind(named.harness), id: named.user },
+    actor: { kind: actorKind(), id: named.user },
     secrets:
       process.env['PUNI_WBS_API_KEY'] === undefined
         ? {}

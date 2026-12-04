@@ -321,6 +321,15 @@ export function createGraphWorkflowEngine({
             refuseWorkflow(`the task ${task} is a person's to answer, not the ${kind} ${id}'s`);
           }
           const open = attemptsAt(record.attempts, pending.graphTask).at(-1);
+          if (
+            pending.performer === 'person' &&
+            open?.actor.kind === 'person' &&
+            open.actor.id !== env.actor.id
+          ) {
+            refuseWorkflow(
+              `the task ${task} was handed to the person ${open.actor.id}, not to ${env.actor.id}`,
+            );
+          }
           if (attempt !== undefined && open !== undefined && attempt !== open.number) {
             refuseWorkflow(
               `the reply is for attempt ${String(attempt)} of the task ${task}, but attempt ${String(open.number)} is open; it is stale`,

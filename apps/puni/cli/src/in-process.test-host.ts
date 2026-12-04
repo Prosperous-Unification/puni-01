@@ -1,3 +1,4 @@
+import { afterAll, beforeAll } from 'bun:test';
 import { createPuniContainer, puniHostOf } from './composition';
 import { runPuni } from './main';
 
@@ -44,4 +45,20 @@ export function openInProcessPuni(): InProcessPuni {
     },
     close: () => container.close(),
   };
+}
+
+/**
+ * Makes the caller of each command line in this test file a person, as `PUNI_ACTOR_KIND=person`
+ * says, so it may answer a person's task; puni counts a caller as an agent where nothing says.
+ * The variable is put back as it was once the file is done.
+ */
+export function callerIsAPerson(): void {
+  const saved = process.env['PUNI_ACTOR_KIND'];
+  beforeAll(() => {
+    process.env['PUNI_ACTOR_KIND'] = 'person';
+  });
+  afterAll(() => {
+    if (saved === undefined) Reflect.deleteProperty(process.env, 'PUNI_ACTOR_KIND');
+    else process.env['PUNI_ACTOR_KIND'] = saved;
+  });
 }
