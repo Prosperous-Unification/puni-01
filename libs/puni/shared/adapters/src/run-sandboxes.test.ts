@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { agentEnvironment } from './agent-processes.repository';
 import {
   createProcessStopper,
   createRoundSlots,
@@ -24,6 +25,20 @@ afterEach(() => {
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 });
+
+/** How often a 20 ms timer fired while `work` ran: near none when `work` held the event loop. */
+async function ticksDuring(work: () => Promise<unknown>): Promise<number> {
+  let ticks = 0;
+  const timer = setInterval(() => {
+    ticks += 1;
+  }, 20);
+  try {
+    await work();
+  } finally {
+    clearInterval(timer);
+  }
+  return ticks;
+}
 
 /** Runs git in `directory` with `env` added, answering its exit code and output. */
 function git(
@@ -230,6 +245,182 @@ describe('the run sandboxes of this host', () => {
         to: git(sandbox.directory, ['rev-parse', 'HEAD']).out,
       },
     ]);
+  });
+
+  test("a worktree runs the hooks core.hooksPath names, absolute or relative, by git's rules", async () => {
+    const previous = process.env['PUNI_STATE_HOME'];
+    try {
+      for (const where of ['absolute', 'relative'] as const) {
+        const { root, work } = repository();
+        process.env['PUNI_STATE_HOME'] = join(root, 'state');
+        const hooks = where === 'absolute' ? join(root, "it's hooks") : join(work, "it's hooks");
+        mkdirSync(hooks);
+        const log = join(root, 'configured.log');
+        writeFileSync(
+          join(hooks, 'pre-commit'),
+          `#!/bin/sh\necho ran >> "$(dirname "$0")/../configured.log"\n`,
+        );
+        chmodSync(join(hooks, 'pre-commit'), 0o755);
+        git(work, ['config', 'core.hooksPath', where === 'absolute' ? hooks : "it's hooks"]);
+        const sandbox = await createRunSandboxes().open({
+          runId: `run-${where}`,
+          root: work,
+          kind: 'worktree',
+        });
+
+        const committed = git(
+          sandbox.directory,
+          ['commit', '-q', '--allow-empty', '-m', 'hooked'],
+          sandbox.environment,
+        );
+
+        expect(committed.code).toBe(0);
+        const ran = where === 'absolute' ? log : join(work, 'configured.log');
+        expect(existsSync(ran) ? readFileSync(ran, 'utf8') : 'not run').toBe('ran\n');
+      }
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
+  test('an agent that may not push gets no credential or path to push with, and keeps its hooks', async () => {
+    const { root, work, remote, log } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandbox = await createRunSandboxes().open({
+        runId: 'run-unpushed',
+        root: work,
+        kind: 'worktree',
+      });
+      const host = { PATH: process.env['PATH'] ?? '', HOME: root, SSH_AUTH_SOCK: '/agent.sock' };
+      const agentOf = (push: string) =>
+        agentEnvironment(host, [], { ...sandbox.environment, PUNI_PUSH: push }, {});
+      const forbidden = agentOf('forbidden');
+      const asAgent = (args: readonly string[]) => {
+        const run = Bun.spawnSync(['git', '-C', sandbox.directory, ...args], {
+          env: {
+            ...forbidden,
+            GIT_AUTHOR_NAME: 'a',
+            GIT_AUTHOR_EMAIL: 'a@example.invalid',
+            GIT_COMMITTER_NAME: 'a',
+            GIT_COMMITTER_EMAIL: 'a@example.invalid',
+          },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        });
+        return { code: run.exitCode, out: run.stdout.toString().trim() };
+      };
+
+      expect(asAgent(['commit', '-q', '--allow-empty', '-m', 'mine']).code).toBe(0);
+      expect(readFileSync(log, 'utf8')).toBe('ran\n');
+      expect(asAgent(['push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/a']).code).not.toBe(
+        0,
+      );
+      expect(asAgent(['push', '-q', '--no-verify', remote, 'HEAD:refs/heads/b']).code).not.toBe(0);
+      expect(asAgent(['remote', 'add', 'other', remote]).code).toBe(0);
+      expect(asAgent(['push', '-q', '--no-verify', 'other', 'HEAD:refs/heads/c']).code).not.toBe(0);
+      expect(git(root, ['--git-dir', remote, 'for-each-ref', '--format=%(refname)']).out).toBe(
+        'refs/heads/main',
+      );
+      expect(asAgent(['config', '--get-all', 'credential.helper']).out).toBe('');
+      expect(forbidden['SSH_AUTH_SOCK']).toBeUndefined();
+      expect(agentOf('allowed')).toMatchObject({
+        SSH_AUTH_SOCK: '/agent.sock',
+        GIT_CONFIG_COUNT: '1',
+      });
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
+  test('sees every ref pushed to a remote added during the round', async () => {
+    const { root, work } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandboxes = createRunSandboxes();
+      const sandbox = await sandboxes.open({ runId: 'run-added', root: work, kind: 'worktree' });
+      const before = await sandboxes.remoteTips(sandbox.directory);
+      const other = join(root, 'other.git');
+      git(root, ['init', '-q', '--bare', other]);
+      git(sandbox.directory, ['commit', '-q', '--allow-empty', '-m', 'mine'], sandbox.environment);
+      git(sandbox.directory, ['remote', 'add', 'other', other]);
+      git(sandbox.directory, [
+        'push',
+        '-q',
+        'other',
+        'HEAD:refs/heads/away',
+        'origin/main:refs/heads/old',
+      ]);
+
+      expect(await sandboxes.pushesSince(sandbox.directory, before)).toEqual([
+        {
+          remote: 'other',
+          ref: 'refs/heads/away',
+          to: git(sandbox.directory, ['rev-parse', 'HEAD']).out,
+        },
+        { remote: 'other', ref: 'refs/heads/old', to: git(work, ['rev-parse', 'main']).out },
+      ]);
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
+  test('opens from a linked worktree whose relative core.hooksPath names no directory there', async () => {
+    const { root, work } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      git(work, ['config', 'core.hooksPath', '.git/hooks']);
+      const linked = join(root, 'linked');
+      git(work, ['worktree', 'add', '-q', '-b', 'linked', linked]);
+
+      const sandbox = await createRunSandboxes().open({
+        runId: 'run-linked-hooks',
+        root: linked,
+        kind: 'worktree',
+      });
+
+      expect(
+        git(sandbox.directory, ['commit', '-q', '--allow-empty', '-m', 'x'], sandbox.environment)
+          .code,
+      ).toBe(0);
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
+  test('opened twice at once, answers the same worktree to both', async () => {
+    const { root, work } = repository();
+    const previous = process.env['PUNI_STATE_HOME'];
+    process.env['PUNI_STATE_HOME'] = join(root, 'state');
+    try {
+      const sandboxes = createRunSandboxes();
+      const ask = { runId: 'run-twice', root: work, kind: 'worktree' } as const;
+
+      const [first, second] = await Promise.all([sandboxes.open(ask), sandboxes.open(ask)]);
+
+      expect(second).toEqual(first);
+    } finally {
+      if (previous === undefined) delete process.env['PUNI_STATE_HOME'];
+      else process.env['PUNI_STATE_HOME'] = previous;
+    }
+  });
+
+  test('reads a slow remote without holding the event loop', async () => {
+    const { root, work } = repository();
+    const slow = join(root, 'slow.sh');
+    writeFileSync(slow, '#!/bin/sh\nsleep 0.5\nexit 1\n');
+    chmodSync(slow, 0o755);
+    git(work, ['config', 'protocol.ext.allow', 'always']);
+    git(work, ['remote', 'add', 'slow', `ext::${slow}`]);
+
+    expect(await ticksDuring(() => createRunSandboxes().remoteTips(work))).toBeGreaterThan(10);
   });
 
   test('a run whose worktree is gone gets it back on its kept branch, its commits with it', async () => {

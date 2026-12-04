@@ -15,7 +15,10 @@ import {
   agentVariables,
   isRecord,
   roundPrompt,
+  stopGroup,
+  stopOnAbort,
 } from './agent-processes.repository';
+import { runAwaited } from './bun-process-runner.repository';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 
 /** A profile's agent on the Codex CLI: `command`, `codex` on the `PATH` unless named. */
@@ -42,6 +45,12 @@ function credentialEnvironment(
   if (profile.endpoint.kind === 'gateway') added['OPENAI_BASE_URL'] = profile.endpoint.baseUrl;
   return added;
 }
+
+/** How long `codex login status` may take before it is killed. */
+const statusTimeoutMs = 30_000;
+
+/** How long each git call of puni's commit, its hooks with it, may take before it is killed. */
+const commitTimeoutMs = 30 * 60 * 1000;
 
 /** Whether `value` names a thread: a string that is not empty. */
 function isThread(value: unknown): value is SessionHandle {
@@ -95,32 +104,33 @@ const commitNote =
 
 /**
  * Commits every change a Codex round left in its worktree, as {@link committedByPuni} says, with
- * the run's hooks and the host's variables, so the repository's own hooks judge the commit as
- * they would the agent's; answers why it could not, or `undefined` when it did or had nothing to
+ * the run's hooks and the agent's own environment (see {@link agentEnvironment}) less its
+ * credential, so the repository's own hooks judge the commit as they would the agent's and see no
+ * other host variable; answers why it could not, or `undefined` when it did or had nothing to
  * commit. Codex cannot commit itself: its sandbox keeps the git directory a worktree's `.git` file
  * names read-only, however writable the worktree is.
  */
-function commitRound(round: AgentRound<CodexCliSpec>): string | undefined {
-  const git = (args: readonly string[]) => {
-    const run = Bun.spawnSync(['git', '-C', round.workspace.directory, ...args], {
-      env: {
-        ...round.ambient,
-        ...round.workspace.environment,
-        GIT_TERMINAL_PROMPT: '0',
-      },
-      stdout: 'pipe',
-      stderr: 'pipe',
+async function commitRound(round: AgentRound<CodexCliSpec>): Promise<string | undefined> {
+  const git = async (args: readonly string[]) => {
+    const run = await runAwaited(['git', '-C', round.workspace.directory, ...args], {
+      env: agentEnvironment(
+        round.ambient,
+        agentVariables('codex', round.profile),
+        round.workspace.environment,
+        { GIT_TERMINAL_PROMPT: '0' },
+      ),
+      timeoutMs: commitTimeoutMs,
     });
-    const said = `${run.stderr.toString()}${run.stdout.toString()}`.trim();
-    return { code: run.exitCode, said };
+    if (run === 'unstarted') return { code: -1, said: 'git could not be started' };
+    return { code: run.code, said: `${run.stderr}${run.stdout}`.trim() };
   };
-  const status = git(['status', '--porcelain']);
+  const status = await git(['status', '--porcelain']);
   if (status.code !== 0) return `git status failed: ${status.said.slice(0, 500)}`;
   if (status.said === '') return undefined;
-  const added = git(['add', '--all']);
+  const added = await git(['add', '--all']);
   if (added.code !== 0) return `git add failed: ${added.said.slice(0, 500)}`;
   const message = `${round.task}: what codex changed (${round.profile.model.model})`;
-  const committed = git(['commit', '--quiet', '-m', message]);
+  const committed = await git(['commit', '--quiet', '-m', message]);
   if (committed.code !== 0)
     return committed.said.slice(0, 1000) || `git commit exited ${String(committed.code)}`;
   return undefined;
@@ -160,15 +170,19 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         stdin: new Blob([prompt]),
         stdout: 'pipe',
         stderr: 'pipe',
+        detached: true,
       });
     } catch {
       return 'missing';
     }
-    await round.rememberProcess(child.pid);
-    const stop = () => {
-      child.kill('SIGTERM');
-    };
-    signal.addEventListener('abort', stop);
+    const unwatch = stopOnAbort(child, signal);
+    try {
+      await round.rememberProcess(child.pid);
+    } catch (cause) {
+      unwatch();
+      await stopGroup(child.pid, child.exited);
+      throw cause;
+    }
     let thread: SessionHandle | undefined;
     let message: string | undefined;
     let usage: Readonly<Record<string, unknown>> | undefined;
@@ -212,7 +226,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
     }
     if (buffered.trim() !== '') take(buffered);
     const code = await child.exited;
-    signal.removeEventListener('abort', stop);
+    unwatch();
     await Promise.all(remembering);
     const stderr = await new Response(child.stderr).text();
     return { thread, message, usage, failure, stderr, code };
@@ -252,19 +266,19 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
       }
       return { value: tools };
     },
-    observeLogin(profile, ambient) {
+    async observeLogin(profile, ambient) {
       const { credential } = profile;
       if (credential.source === 'secret') {
-        return Promise.resolve({
+        return {
           kind: 'observed',
           login: {
             billing: credential.use === 'subscriptionToken' ? 'subscription' : 'metered',
             method: credential.use,
           },
-        });
+        };
       }
       if (credential.source === 'cloudIdentity') {
-        return Promise.resolve({
+        return {
           kind: 'blocked',
           by: {
             kind: 'login',
@@ -272,24 +286,18 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
             found: credential.cloud,
             how: 'codex takes no cloud identity; give the profile a host login or an API key',
           },
-        });
+        };
       }
-      let status;
-      try {
-        status = Bun.spawnSync([commandOf(profile), 'login', 'status'], {
-          env: agentEnvironment(ambient, agentVariables('codex', profile), {}, {}),
-          stdout: 'pipe',
-          stderr: 'pipe',
-        });
-      } catch {
-        return Promise.resolve({
-          kind: 'blocked',
-          by: { kind: 'agentCommand', command: commandOf(profile) },
-        });
+      const status = await runAwaited([commandOf(profile), 'login', 'status'], {
+        env: agentEnvironment(ambient, agentVariables('codex', profile), {}, {}),
+        timeoutMs: statusTimeoutMs,
+      });
+      if (status === 'unstarted') {
+        return { kind: 'blocked', by: { kind: 'agentCommand', command: commandOf(profile) } };
       }
-      const said = `${status.stdout.toString()}${status.stderr.toString()}`.trim();
-      if (status.exitCode !== 0 || !/logged in/iu.test(said) || /not logged in/iu.test(said)) {
-        return Promise.resolve({
+      const said = `${status.stdout}${status.stderr}`.trim();
+      if (status.code !== 0 || !/logged in/iu.test(said) || /not logged in/iu.test(said)) {
+        return {
           kind: 'blocked',
           by: {
             kind: 'login',
@@ -297,14 +305,14 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
             found: undefined,
             how: 'sign in with codex login on this host',
           },
-        });
+        };
       }
-      return Promise.resolve({
+      return {
         kind: 'observed',
         login: /chatgpt/iu.test(said)
           ? { billing: 'subscription', method: 'chatgpt' }
           : { billing: 'metered', method: 'apiKey' },
-      });
+      };
     },
     async performRound(round, signal) {
       if (signal.aborted) return { kind: 'cancelled' };
@@ -372,7 +380,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         if (stopped(signal)) return { kind: 'cancelled' };
         const { message, usage, failure, stderr, code } = answered;
         if (failure !== undefined) return erroredWith(failure);
-        if (message === undefined)
+        if (message === undefined || code !== 0)
           return erroredWith(stderr.trim() || `codex exited ${String(code)}`);
         const receipt = {
           model: profile.model.model,
@@ -386,7 +394,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
               : {}),
           },
         };
-        const uncommitted = committedByPuni(round) ? commitRound(round) : undefined;
+        const uncommitted = committedByPuni(round) ? await commitRound(round) : undefined;
         if (uncommitted !== undefined) {
           return {
             kind: 'failed',

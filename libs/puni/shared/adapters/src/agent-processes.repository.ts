@@ -31,9 +31,48 @@ const kept = new Set([
 ]);
 
 /**
+ * The git settings of an agent that may not push: no credential helper, and no pushing to a
+ * path on this host, which needs no credential.
+ */
+const unpushable: readonly (readonly [string, string])[] = [
+  ['credential.helper', ''],
+  ['protocol.file.allow', 'never'],
+];
+
+/**
+ * `environment` with git's means of pushing taken away: no SSH agent, ssh that always fails,
+ * no prompt for a password, and the {@link unpushable} settings added after any
+ * `GIT_CONFIG_*` settings it has.
+ */
+function withoutPushing(environment: Readonly<Record<string, string>>): Record<string, string> {
+  const rest = Object.fromEntries(
+    Object.entries(environment).filter(([name]) => name !== 'SSH_AUTH_SOCK'),
+  );
+  const counted = rest['GIT_CONFIG_COUNT'] ?? '0';
+  const count = Number(counted);
+  if (!Number.isInteger(count) || count < 0) {
+    throw new Error(`GIT_CONFIG_COUNT is ${counted}, which is not a count of git settings`);
+  }
+  const settings: Record<string, string> = {};
+  unpushable.forEach(([key, value], index) => {
+    settings[`GIT_CONFIG_KEY_${String(count + index)}`] = key;
+    settings[`GIT_CONFIG_VALUE_${String(count + index)}`] = value;
+  });
+  return {
+    ...rest,
+    ...settings,
+    GIT_CONFIG_COUNT: String(count + unpushable.length),
+    GIT_SSH_COMMAND: 'false',
+    GIT_TERMINAL_PROMPT: '0',
+  };
+}
+
+/**
  * The environment of an agent's process: the kept ambient variables, the ones the agent itself
  * names in `agentOwn` (where it keeps its login, say), the run's workspace's own, and `added`,
- * which the profile's credential and endpoint decide.
+ * which the profile's credential and endpoint decide. Where the workspace's `PUNI_PUSH` is
+ * `forbidden`, git gets no way to push (see {@link withoutPushing}); a round's push check still
+ * looks for pushes, as an agent with a shell can undo what its environment says.
  */
 export function agentEnvironment(
   ambient: Readonly<Record<string, string>>,
@@ -45,7 +84,8 @@ export function agentEnvironment(
   for (const [name, value] of Object.entries(ambient)) {
     if (kept.has(name) || agentOwn.includes(name)) environment[name] = value;
   }
-  return { ...environment, ...workspace, ...added };
+  const whole = { ...environment, ...workspace, ...added };
+  return workspace['PUNI_PUSH'] === 'forbidden' ? withoutPushing(whole) : whole;
 }
 
 /**
@@ -142,6 +182,47 @@ export function allowedKinds(tools: ToolPermissions): (keyof ToolPermissions)[] 
   return (['read', 'edit', 'execute', 'fetch'] as const).filter(
     (kind) => tools[kind] === 'allowed',
   );
+}
+
+/** How long a stopped agent has to end on SIGTERM before its process group is killed. */
+export const stopGraceMs = 2000;
+
+/**
+ * Stops the process group of `pid`, an agent started in a group of its own: SIGTERM, then
+ * SIGKILL when it has not ended {@link stopGraceMs} later.
+ */
+export async function stopGroup(pid: number, exited: Promise<number>): Promise<void> {
+  const signalGroup = (signal: NodeJS.Signals) => {
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      // The group has ended already.
+    }
+  };
+  signalGroup('SIGTERM');
+  const ended = await Promise.race([
+    exited.then(() => true),
+    Bun.sleep(stopGraceMs).then(() => false),
+  ]);
+  if (!ended) signalGroup('SIGKILL');
+}
+
+/**
+ * Stops the process group of `child` (see {@link stopGroup}) once `signal` aborts, at once when it
+ * has aborted already; answers the function that stops watching.
+ */
+export function stopOnAbort(
+  child: { readonly pid: number; readonly exited: Promise<number> },
+  signal: AbortSignal,
+): () => void {
+  const stop = () => {
+    void stopGroup(child.pid, child.exited);
+  };
+  signal.addEventListener('abort', stop, { once: true });
+  if (signal.aborted) stop();
+  return () => {
+    signal.removeEventListener('abort', stop);
+  };
 }
 
 /** Whether `value` names a session: a string that is not empty. */

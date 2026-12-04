@@ -12,16 +12,32 @@ import type {
 import { type CodexCliSpec, createCodexCliAgent } from './codex-cli-agent.repository';
 
 const directories: string[] = [];
+
+/** How often a 20 ms timer fired while `work` ran: near none when `work` held the event loop. */
+async function ticksDuring(work: () => Promise<unknown>): Promise<number> {
+  let ticks = 0;
+  const timer = setInterval(() => {
+    ticks += 1;
+  }, 20);
+  try {
+    await work();
+  } finally {
+    clearInterval(timer);
+  }
+  return ticks;
+}
 afterEach(() => {
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 });
 
 /**
- * A stand-in `codex`: `login status` says what `login` gave it; `exec` writes its arguments, its
+ * A stand-in `codex`: `login status` says what `login` gave it, half a second late once `slow` is
+ * called; `exec` writes its arguments, its
  * prompt, the schema file it was given and its credential variables beside it, writes `tea.txt` in its
  * working directory when `write` gave it one, then streams a thread, a
- * message and its usage, or the failure `fail` gave it.
+ * message and its usage, or the failure `fail` gave it, and exits with the code `exit` gave it;
+ * once `stubborn` is called, it sleeps deaf to SIGTERM before it answers.
  */
 function fakeCodex() {
   const root = mkdtempSync(join(tmpdir(), 'puni-fake-codex-'));
@@ -30,18 +46,20 @@ function fakeCodex() {
   writeFileSync(
     command,
     `#!/bin/sh
-if [ "$1" = login ]; then cat '${root}/login' >&2; exit "$(cat '${root}/login-code')"; fi
+if [ "$1" = login ]; then if [ -f '${root}/slow' ]; then sleep 0.5; fi; cat '${root}/login' >&2; exit "$(cat '${root}/login-code')"; fi
 printf '%s\\n' "$@" > '${root}/args'
 cat > '${root}/prompt'
 while [ "$#" -gt 0 ]; do if [ "$1" = --output-schema ]; then cp "$2" '${root}/schema'; fi; shift; done
 env | grep -E '^(CODEX|OPENAI|PUNI_PUSH)' | sort > '${root}/env'
 echo '{"type":"thread.started","thread_id":"0190aaaa-bbbb-7ccc-8ddd-eeeeffff0000"}'
 echo '{"type":"turn.started"}'
+if [ -f '${root}/stubborn' ]; then trap '' TERM; sleep 30; fi
 if [ -f '${root}/fail' ]; then echo "{\\"type\\":\\"turn.failed\\",\\"error\\":{\\"message\\":\\"$(cat '${root}/fail')\\"}}"; exit 1; fi
 if [ -f '${root}/write' ]; then cp '${root}/write' tea.txt; fi
 echo '{"type":"item.completed","item":{"type":"command_execution"}}'
 echo "{\\"type\\":\\"item.completed\\",\\"item\\":{\\"type\\":\\"agent_message\\",\\"text\\":$(cat '${root}/message')}}"
 echo '{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":7}}'
+if [ -f '${root}/exit' ]; then exit "$(cat '${root}/exit')"; fi
 `,
   );
   chmodSync(command, 0o755);
@@ -55,6 +73,15 @@ echo '{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":7}}'
     },
     fail: (text: string) => {
       writeFileSync(join(root, 'fail'), text);
+    },
+    slow: () => {
+      writeFileSync(join(root, 'slow'), '');
+    },
+    stubborn: () => {
+      writeFileSync(join(root, 'stubborn'), '');
+    },
+    exit: (code: number) => {
+      writeFileSync(join(root, 'exit'), String(code));
     },
     login: (text: string, code: number) => {
       writeFileSync(join(root, 'login'), text);
@@ -158,6 +185,91 @@ describe('the Codex CLI agent', () => {
     expect(gitOut(directory, 'show', 'HEAD:tea.txt')).toBe('sencha');
     expect(gitOut(directory, 'status', '--porcelain')).toBe('');
     expect(codex.prompt()).toContain('so do not commit');
+  });
+
+  test('fails, committing nothing, when codex exits unsuccessfully after a reply', async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Sencha"}');
+    codex.write('sencha\n');
+    codex.exit(3);
+    const directory = worktree();
+    const { round } = roundOf(profileOf(codex.command), {
+      workspace: { kind: 'worktree', directory, environment: { PUNI_PUSH: 'allowed' } },
+    });
+
+    const outcome = await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({ kind: 'failed', reason: 'codex: codex exited 3' });
+    expect(gitOut(directory, 'log', '--format=%s')).toBe('start');
+  });
+
+  test("commits with the agent's environment, so hooks see no other host variable", async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Sencha"}');
+    codex.write('sencha\n');
+    const directory = worktree();
+    const seen = join(directory, '..', `${directory.split('/').at(-1) ?? ''}.env`);
+    directories.push(seen);
+    const hook = join(directory, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, `#!/bin/sh\nenv > '${seen}'\n`);
+    chmodSync(hook, 0o755);
+    const { round } = roundOf(profileOf(codex.command), {
+      workspace: { kind: 'worktree', directory, environment: { PUNI_PUSH: 'allowed' } },
+      ambient: {
+        PATH: process.env['PATH'] ?? '',
+        HOME: process.env['HOME'] ?? '',
+        SECRET_LEAK: 'host-only',
+        GIT_DIR: join(directory, 'elsewhere'),
+      },
+    });
+
+    const outcome = await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(outcome).toMatchObject({ kind: 'replied' });
+    expect(gitOut(directory, 'show', 'HEAD:tea.txt')).toBe('sencha');
+    expect(readFileSync(seen, 'utf8')).not.toContain('SECRET_LEAK');
+  });
+
+  test('a stop that comes while puni keeps the pid kills an agent that ignores SIGTERM', async () => {
+    const codex = fakeCodex();
+    codex.stubborn();
+    const controller = new AbortController();
+    const { round } = roundOf(profileOf(codex.command), {
+      rememberProcess: () => {
+        controller.abort();
+        return Promise.resolve();
+      },
+    });
+    const started = Date.now();
+
+    expect(await createCodexCliAgent().performRound(round, controller.signal)).toEqual({
+      kind: 'cancelled',
+    });
+    expect(Date.now() - started).toBeLessThan(5000);
+  }, 15_000);
+
+  test('observes a slow login, and commits through a slow hook, without holding the event loop', async () => {
+    const codex = fakeCodex();
+    codex.login('Logged in using ChatGPT', 0);
+    codex.slow();
+    const observe = () =>
+      createCodexCliAgent().observeLogin(profileOf(codex.command), {
+        PATH: process.env['PATH'] ?? '',
+      });
+    codex.say('{"tea":"Sencha"}');
+    codex.write('sencha\n');
+    const directory = worktree();
+    const hook = join(directory, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, '#!/bin/sh\nsleep 0.5\n');
+    chmodSync(hook, 0o755);
+    const { round } = roundOf(profileOf(codex.command), {
+      workspace: { kind: 'worktree', directory, environment: { PUNI_PUSH: 'allowed' } },
+    });
+    const perform = () => createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(await ticksDuring(observe)).toBeGreaterThan(10);
+    expect(await ticksDuring(perform)).toBeGreaterThan(10);
+    expect(gitOut(directory, 'show', 'HEAD:tea.txt')).toBe('sencha');
   });
 
   test("in a worktree whose hooks refuse puni's commit, fails naming why", async () => {
