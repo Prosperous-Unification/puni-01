@@ -41,7 +41,7 @@ export interface LeafBuildOptions {
   readonly gateCommand: readonly string[];
 }
 
-/** What the build host needs: the records services, and the host's git, files and leaf builds. */
+/** What the build host needs: the records services, and the host's git (which pushes the records), files and leaf builds. */
 export interface BuildHostRequirements {
   readonly checkoutRegistry: RepositoryRegistryResource;
   readonly checkoutFiles: CheckoutFilesResource;
@@ -55,6 +55,7 @@ export interface BuildHostRequirements {
     baseBranch(root: string): string;
     fetchTip(root: string, branch: string): string;
     commit(root: string, paths: readonly string[], message: string): void;
+    push(root: string): void;
     runAt(
       root: string,
       revision: string,
@@ -143,7 +144,8 @@ const affectedGate = (base: string) => [
 
 /**
  * The host `build` runs on: plans and reports in the records repository of the call's workspace,
- * each move and filing in a commit of its own; leaves through git and the run's agent profiles; the
+ * each move and filing in a commit of its own, pushed to the checkout's upstream, a failed push
+ * stopping the run; leaves through git and the run's agent profiles; the
  * whole gate as `bun run gate` in a worktree of the remote's base branch.
  */
 export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build'] {
@@ -210,6 +212,7 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         author: authorOf(env),
       });
       git.commit(root, [moved.from, moved.path], `Move ${moved.path} to ${status}`);
+      git.push(root);
       return Promise.resolve(moved.path);
     },
     findReport(digest, env) {
@@ -348,6 +351,7 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         author: authorOf(env),
       });
       git.commit(root, [record], `File ${record}`);
+      git.push(root);
       return {
         record,
         required: findings
@@ -385,6 +389,7 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         [record, moved.from, moved.path],
         `File ${record}, and complete ${moved.path}`,
       );
+      git.push(root);
       return Promise.resolve(record);
     },
   };

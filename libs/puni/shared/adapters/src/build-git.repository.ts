@@ -10,6 +10,12 @@ export interface BuildGit {
   fetchTip(root: string, branch: string): string;
   /** Commits exactly `paths`, added, changed or removed, in the repository at `root`. */
   commit(root: string, paths: readonly string[], message: string): void;
+  /**
+   * Pushes the branch of the checkout at `root` to its upstream.
+   *
+   * @throws Error naming the checkout when it has no upstream, or why the push failed.
+   */
+  push(root: string): void;
   /** Runs `command` in a worktree of `root` at `revision`, removed after: whether it passed, and its last lines. */
   runAt(
     root: string,
@@ -58,6 +64,17 @@ export function createBuildGit(): BuildGit {
     commit(root, paths, message) {
       git(root, ['add', '-A', '--', ...paths]);
       git(root, ['commit', '--quiet', '-m', message, '--', ...paths]);
+    },
+    push(root) {
+      const upstream = Bun.spawnSync(
+        ['git', '-C', root, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'],
+        { stdout: 'pipe', stderr: 'pipe' },
+      );
+      const [remote, ...branch] = upstream.stdout.toString().trim().split('/');
+      if (upstream.exitCode !== 0 || remote === undefined || branch.length === 0) {
+        throw new Error(`the checkout ${root} has no upstream to push to`);
+      }
+      git(root, ['push', '--quiet', remote, `HEAD:refs/heads/${branch.join('/')}`]);
     },
     runAt(root, revision, command) {
       const directory = join(mkdtempSync(join(tmpdir(), 'puni-build-')), 'checkout');

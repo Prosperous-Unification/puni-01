@@ -46,7 +46,8 @@ does this over git.
 
 The plan's final review runs, and each thing it requires must be seen in a commit. Then the whole
 gate runs on the final revision. Last, the build report and the plan's move to `040-completed` go in
-one commit.
+one commit. Each records commit is pushed to the records checkout's upstream; a failed push stops
+the run.
 
 The build report is an `assessment` whose data is a
 [`buildReport`](../../libs/puni/shared/records/src/build-report.ts#buildReport).

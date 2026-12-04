@@ -7,9 +7,9 @@ puni-doc-type: product
 # PUNI build
 
 A build runs as the `build` workflow; activate the installed `puni-workflow` skill to drive it.
-Run it from the governed system-state checkout, on its base branch, with a profile. Agents do the
-leaves, score them and run the final review, so the run needs `--profile`. Map the hints `score`
-and `review` to a profile of another model than the one that writes the leaves.
+Run it from the governed system-state checkout with `--profile`: agents do the leaves, score
+them and run the final review. Map the hints `score` and `review` to another model than the one
+that writes the leaves. The records checkout needs an upstream; the build pushes its records there.
 
 Start the workflow with these inputs:
 
@@ -17,7 +17,7 @@ Start the workflow with these inputs:
   completed. A completed plan only answers its build report.
 - `journal`: a directory outside the checkout. The build keeps each leaf's state there. Use the
   same one to resume.
-- `atOnce`: how many leaves run at once, when the user wants another number than 4.
+- `atOnce`: how many leaves run at once, if not 4.
 
 When a step is `blocked`, report its reason to the user and stop:
 

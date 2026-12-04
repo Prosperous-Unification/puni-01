@@ -127,6 +127,7 @@ describe('puni workflow run build', () => {
       },
       { check: true, sandboxes: true, workflow: 'build' },
     );
+    plain(host.records, 'branch', '--set-upstream-to=origin/trunk', 'trunk');
     const journal = join(host.parent, 'journal');
     const answered = await host.start({ plan: confirmed, journal }, '--profile', 'asking');
     expect(answered).toMatchObject({ status: 'done' });
@@ -136,6 +137,8 @@ describe('puni workflow run build', () => {
     const held = readFileSync(join(host.records, report), 'utf8');
     expect(held).toContain('"tests": [\n        "apps/one/src/a.test.ts"');
     expect(plain(host.records, 'status', '--porcelain')).toBe('');
+    expect(host.held(completed)).toContain('status: 040-completed');
+    expect(host.held(report)).toContain('"schema": "puni.assessment/1"');
     const merged = plain(host.state, 'log', '--format=%s', 'origin/trunk', '-1');
     expect(merged).toBe('Merge leaf 010');
     expect(host.seen.map(({ task }) => task)).toEqual(['leaf', 'score-leaf', 'final-review']);
@@ -147,5 +150,27 @@ describe('puni workflow run build', () => {
     host.useState('again.sqlite');
     const again = await host.start({ plan: completed, journal }, '--profile', 'asking');
     expect(again).toMatchObject({ status: 'done', outputs: { filed: report } });
+  }, 60_000);
+
+  test('stops at the claim, naming why, when the records cannot be pushed', async () => {
+    const template = buildInspectTemplate(scratchDirectories, 9, {
+      state: { 'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }) },
+      records: { [confirmed]: planRecord() },
+    });
+    const host = openInspect(
+      scratchDirectories,
+      template,
+      {},
+      {
+        check: true,
+        sandboxes: true,
+        workflow: 'build',
+      },
+    );
+    const journal = join(host.parent, 'journal');
+    const answered = await host.start({ plan: confirmed, journal }, '--profile', 'asking');
+    expect(answered).toMatchObject({ status: 'failed', task: 'claim' });
+    expect(JSON.stringify(answered)).toContain('has no upstream to push to');
+    expect(host.seen).toEqual([]);
   }, 60_000);
 });
