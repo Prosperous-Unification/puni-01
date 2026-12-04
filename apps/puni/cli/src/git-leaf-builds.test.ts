@@ -168,9 +168,21 @@ async function timed(work: () => Promise<unknown>): Promise<number> {
 describe('a build over git, on a test remote', () => {
   test('eight leaves, three at once, are delivered faster than one at a time', async () => {
     const work = repository();
+    let running = 0;
+    let most = 0;
+    const counted = async (one: GitLeaf, attempt: number, workspace: LeafWorkspace) => {
+      running += 1;
+      most = Math.max(most, running);
+      try {
+        return await honest(400)(one, attempt, workspace);
+      } finally {
+        running -= 1;
+      }
+    };
     const threeAtOnce = await timed(() =>
-      buildLeaves(planOf(eight), { atOnce: 3, login: 3 }, builds(work, honest(400))),
+      buildLeaves(planOf(eight), { atOnce: 3, login: 3 }, builds(work, counted)),
     );
+    expect(most).toBe(3);
     git(work, ['fetch', '-q', 'origin']);
     const merges = git(work, ['log', '--merges', '--format=%s', 'origin/main']).out.split('\n');
     expect(merges.toSorted()).toEqual(eight.map(({ number }) => `Merge leaf ${number}`));
@@ -178,7 +190,7 @@ describe('a build over git, on a test remote', () => {
     const oneAtATime = await timed(() =>
       buildLeaves(planOf(eight), { atOnce: 1, login: 1 }, builds(work, honest(400))),
     );
-    expect(threeAtOnce).toBeLessThan(oneAtATime * 0.6);
+    expect(threeAtOnce).toBeLessThan(oneAtATime);
   }, 60_000);
 
   test('a change that renames a path from outside its touches is refused', async () => {
