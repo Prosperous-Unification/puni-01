@@ -1,3 +1,4 @@
+export { riskOf, riskyBelow, riskyFrom } from './plan-risk';
 export {
   acceptedForm2Digest,
   form2Digest,

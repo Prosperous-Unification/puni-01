@@ -1,4 +1,4 @@
-import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
+import { acceptedForm2Digest, riskOf, riskyBelow, riskyFrom } from '@puni-monorepo/shared-plan';
 import {
   acceptProblem,
   needsOwner,
@@ -30,7 +30,7 @@ import {
   type Update,
   valuesOf,
 } from './plan-run';
-import { riskOf, riskyBelow, riskyFrom, sizes } from './plan-size';
+import { sizes } from './plan-size';
 import { refused } from './reply-round';
 
 const askReply = type({

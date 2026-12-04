@@ -80,7 +80,8 @@ export function repeatedIn(values: readonly string[]): readonly string[] {
  * `point-forecast` is a forecast whose chances add to more than 1, or whose recommendation or
  * confidence is not what its chances make; `point-choice` is a chosen option the point does not
  * offer, or an effect other than that option's; `plan-derived` is a confidence or calibration of
- * the plan other than what its points make.
+ * the plan other than what its points make; `reshaped-without-source` is a reshaped plan that
+ * replaces no plan, so nothing can have lacked what it says its source lacked.
  */
 export type FormCode =
   | 'point-without-options'
@@ -88,6 +89,7 @@ export type FormCode =
   | 'point-forecast'
   | 'point-choice'
   | 'plan-derived'
+  | 'reshaped-without-source'
   | 'point-without-resolution'
   | 'unknown-point'
   | 'requirement-without-scenario'

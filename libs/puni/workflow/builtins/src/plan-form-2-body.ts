@@ -1,4 +1,4 @@
-import { formatPoints } from '@puni-monorepo/shared-points';
+import { formatPoints, rankPoints } from '@puni-monorepo/shared-points';
 import {
   namedTexts,
   oneLine,
@@ -51,6 +51,29 @@ function tasksSection(plan: PlanForm2Draft): string {
   ].join('\n\n');
 }
 
+/**
+ * The points of a plan, the most important first, each as `formatPoints` shows it, then how it was
+ * scored before, oldest first, and what would reopen it.
+ */
+function pointsText(points: PlanForm2['points']): string {
+  if (points.length === 0) return formatPoints(points);
+  const byId = new Map(points.map((point) => [point.id, point]));
+  return rankPoints(points)
+    .flatMap(({ id }) => byId.get(id) ?? [])
+    .map((point) => {
+      const before = (point.history ?? []).map(
+        ({ impact, forecast }) =>
+          `- Scored before: impact ${String(impact)}; ${forecast
+            .map(({ option, chance }) => `${option} ${chance.toFixed(2)}`)
+            .join(', ')}`,
+      );
+      const reopen =
+        point.reopenedBy === undefined ? [] : [`- Reopened by: ${oneLine(point.reopenedBy)}`];
+      return [formatPoints([point]), ...before, ...reopen].join('\n');
+    })
+    .join('\n\n');
+}
+
 /** The body of the record of `document`, before its data block: every section, in the one order. */
 export function renderPlanForm2(document: PlanForm2): string {
   const { plan, points } = document;
@@ -63,7 +86,7 @@ export function renderPlanForm2(document: PlanForm2): string {
     opening,
     list('Goal', [plan.goal]),
     `${list('Scope', plan.scope.includes)}\n\n${list('Leaves out', plan.scope.leavesOut).replace(/^## /u, '### ')}`,
-    `## Points\n\nConfidence of the plan: ${document.confidence.toFixed(2)}. Recommendations the owner took: ${String(recommended.hits)} of ${String(recommended.of)}. Mean error of the forecasts: ${brier.score === null ? 'none' : brier.score.toFixed(2)}.\n\n${formatPoints(points)}`,
+    `## Points\n\nConfidence of the plan: ${document.confidence.toFixed(2)}. Recommendations the owner took: ${String(recommended.hits)} of ${String(recommended.of)}. Mean error of the forecasts: ${brier.score === null ? 'none' : brier.score.toFixed(2)}.\n\n${pointsText(points)}`,
     designSection(plan),
     tasksSection(plan),
     ...(document.replaces.length === 0

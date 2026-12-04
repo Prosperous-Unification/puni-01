@@ -1,5 +1,6 @@
 import { END, START, StateGraph } from '@langchain/langgraph';
 import { readDraftedSettings, waive } from '@puni-monorepo/shared-drafting';
+import { riskOf } from '@puni-monorepo/shared-plan';
 import { planSettings } from '@puni-monorepo/shared-planning';
 import {
   addPoints,
@@ -57,7 +58,7 @@ import {
   type Update,
   valuesOf,
 } from './plan-run';
-import { riskOf, sizes } from './plan-size';
+import { sizes } from './plan-size';
 import { performPoints } from './point-tasks';
 import { hostRoots, refused } from './reply-round';
 import { stepText } from './step-text';

@@ -17,6 +17,12 @@ const withDesign = (over: object) => ({
   plan: { ...plan, design: { ...design, ...over } },
 });
 
+/** What makes a plan reshaped from the plan it replaces. */
+const source = {
+  reshaped: true,
+  replaces: [{ path: 'nav/plans/2031-04-01-a.md', digest: 'a'.repeat(64) }],
+};
+
 describe('a plan of form 2', () => {
   test('that says everything has nothing wrong', () => {
     expect(codes(document)).toEqual([]);
@@ -196,16 +202,27 @@ describe('a plan of form 2', () => {
   test('that is reshaped takes a point its source did not score', () => {
     const bare = { ...point, options: [], impact: undefined, forecast: undefined };
     const unjudged = { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } };
-    const reshaped = { ...document, reshaped: true, points: [bare], calibration: unjudged };
+    const reshaped = { ...document, ...source, points: [bare], calibration: unjudged };
     expect(codes(reshaped)).toEqual([]);
     expect(judgeBuildable(read(reshaped))).toEqual([]);
     expect(judgeBuildable(read({ ...reshaped, reshaped: false }))).toHaveLength(4);
   });
 
+  test('that is reshaped replaces a plan, or it may not lack what its source lacked', () => {
+    const value = { ...withLeaf({ touches: [] }), reshaped: true, replaces: [] };
+    expect(codes(value)).toContain('reshaped-without-source');
+  });
+
+  test('that is reshaped is not built with an operation whose result its source lacked', () => {
+    const lacking = Object.fromEntries([['result', notInSource]]);
+    const value = { ...withLeaf({ delivery: 'operation', ...lacking }), ...source };
+    expect(judgeBuildable(read(value)).map(({ code }) => code)).toContain('leaf-without-result');
+  });
+
   test('that is reshaped may say its source lacks a part, but is not built so', () => {
     const value = {
       ...withLeaf({ tests: { none: notInSource }, docs: { none: notInSource }, touches: [] }),
-      reshaped: true,
+      ...source,
     };
     expect(codes(value)).toEqual([]);
     expect(judgeBuildable(read(value)).map(({ code }) => code)).toEqual([

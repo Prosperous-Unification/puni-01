@@ -70,3 +70,36 @@ test.each<[string, Partial<Accepted>]>([
 ])('a plan that %s after its owner accepted it is not accepted', (_what, changed) => {
   expect(judgeForm2Acceptance({ ...accepted(), ...changed })).toStartWith('its owner accepted ');
 });
+
+test('a risky plan is not accepted under a waiver, whatever its waiver says', () => {
+  const settings = {
+    ...{ source: 'puni-planning/plan/waived.json', commit: 'c'.repeat(40), digest: hash },
+    ...{ overrides: {}, values: { acceptance: 'waived' } },
+  };
+  const lasting = {
+    id: 'f-1',
+    kind: 'decision',
+    title: 'Drop the table?',
+    criteria: [],
+    evidence: [],
+    options: [
+      { id: 'a', text: 'Drop it.', consequences: 'Gone.', effect: 'none', reversible: false },
+      { id: 'b', text: 'Keep it.', consequences: 'Kept.', effect: 'none', reversible: true },
+    ],
+    resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
+  } as const;
+  const waived: Accepted = {
+    ...accepted(),
+    settings,
+    points: [lasting],
+    acceptance: {
+      kind: 'waived',
+      settings: { path: settings.source, commit: settings.commit, digest: hash },
+      irreversible: [],
+    },
+  };
+  expect(judgeForm2Acceptance({ ...waived, points: [] })).toBeUndefined();
+  expect(judgeForm2Acceptance(waived)).toBe(
+    'a risky plan is accepted by its owner, never under a waiver: f-1: its option a cannot be undone',
+  );
+});

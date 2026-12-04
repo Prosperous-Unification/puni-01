@@ -6,7 +6,9 @@ import { judgeWork } from './draft-checks';
 type Accepted = Extract<PlanForm2, { readonly outcome: 'accepted' }>;
 type Item = Accepted['plan']['workItems'][number];
 type Judged = Pick<PlanForm2, 'points' | 'reshaped'> &
-  Partial<Pick<PlanForm2, 'confidence' | 'calibration'>> & { readonly plan: Accepted['plan'] };
+  Partial<Pick<PlanForm2, 'confidence' | 'calibration' | 'replaces'>> & {
+    readonly plan: Accepted['plan'];
+  };
 type Judgeable = Judged['points'][number];
 
 /** Whether `text` says something. */
@@ -110,10 +112,11 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly Problem[] {
  * settled, its forecast, recommendation, confidence and choice true to its options, the plan's
  * confidence and calibration, where given, what its points make, every requirement with a scenario
  * and a leaf, every component with a leaf, and for each leaf what it touches, tests and documents,
- * in words that are not blank. A reshaped plan says of a part its source lacks that it does.
+ * in words that are not blank. A reshaped plan replaces a plan, and says of a part its source
+ * lacks that it does.
  */
 export function judgeForm2(
-  { points, plan, reshaped, confidence, calibration }: Judged,
+  { points, plan, reshaped, confidence, calibration, replaces }: Judged,
   maxDays: number,
 ): readonly Problem[] {
   const { workItems, design, finalReview } = plan;
@@ -190,6 +193,11 @@ export function judgeForm2(
       (what) => `the ${what} of the plan is not what its points make`,
     ),
     ...problemsOf(
+      'reshaped-without-source',
+      reshaped && replaces?.length === 0 ? ['plan'] : [],
+      () => 'the plan is reshaped but replaces no plan whose parts it could lack',
+    ),
+    ...problemsOf(
       'point-without-resolution',
       points.filter(needsOwner),
       ({ id }) => `the point ${id} has no resolution`,
@@ -249,6 +257,9 @@ export function judgeBuildable(document: Judged): readonly Problem[] {
   const lacking = workItems.filter(
     ({ tests, docs }) => isMissingInSource(tests, true) || isMissingInSource(docs, true),
   );
+  const resultless = workItems.filter(
+    (leaf) => leaf.delivery !== 'pr' && leaf.result === notInSource,
+  );
   return [
     ...judgeForm2({ ...document, reshaped: false }, Infinity).filter(
       ({ code }) => !document.reshaped || !pointScoreCodes.has(code),
@@ -257,6 +268,11 @@ export function judgeBuildable(document: Judged): readonly Problem[] {
       'leaf-without-tests',
       lacking,
       ({ number }) => `${number} still lacks tests or documentation its source did not have`,
+    ),
+    ...problemsOf(
+      'leaf-without-result',
+      resultless,
+      ({ number }) => `${number} still lacks the result its source did not name`,
     ),
   ];
 }

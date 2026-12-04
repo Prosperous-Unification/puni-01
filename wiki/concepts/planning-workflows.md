@@ -36,7 +36,7 @@ record. Notes in `review` send the draft back.
 
 [`sizes`](../../libs/puni/workflow/builtins/src/plan-size.ts#sizes) says what `small`, `normal` and
 `risky` change. Puni proposes the size again whenever the points change.
-[`riskOf`](../../libs/puni/workflow/builtins/src/plan-size.ts#riskOf) says which points make a plan
+[`riskOf`](../../libs/puni/shared/plan/src/plan-risk.ts#riskOf) says which points make a plan
 risky; neither the input `size` nor a waiver makes such a plan less.
 
 A paused run keeps the definition that started it: a changed one refuses to resume it, and says so.
