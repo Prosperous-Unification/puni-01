@@ -28,6 +28,7 @@ Start the workflow with these inputs:
   record, with no credentials, private identifiers or raw logs.
 - `resolve=mixed` or `resolve=owner` to resolve each point. A `resolve` ticket's reply is the
   user's own.
+- Short review: `runs=N`; with `resolve`, `min-impact` and `min-confidence`.
 
 When the run is `done`, report the record path from the `file` output, or the `report` output
 with `save=off`, the points by impact, highest first, with their confidence, and the records check
