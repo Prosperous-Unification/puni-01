@@ -1,4 +1,5 @@
 import type { Commands } from '@puni-monorepo/shared-command';
+import type { Problem } from '@puni-monorepo/shared-plan';
 import type {
   PlanForm2,
   PlanForm2Draft,
@@ -7,7 +8,6 @@ import type {
   RecordFiling,
 } from '@puni-monorepo/shared-records';
 import type { Service, Services } from '@puni-monorepo/shared-service';
-import type { Problem } from './draft-problem';
 import type { ExportedPlan, WbsPlan } from './wbs-plan';
 
 /** A parsed `plan add` request: the plan's title, topics and summary, and its body file. */

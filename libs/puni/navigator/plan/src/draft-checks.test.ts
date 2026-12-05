@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { judgeWork } from './draft-checks';
-import type { DraftCode } from './draft-problem';
+import { type DraftCode, judgeWork, type Work } from '@puni-monorepo/shared-plan';
 import { type Draft, draft, leaf, parent, type WorkItem as Item } from './plan.test-host';
-import type { Work } from './tree-checks';
 const of = (...workItems: readonly Item[]) => draft({ workItems: [...workItems] });
 const base = draft();
 const estimate = { step: 'build', optimistic: 0.5, realistic: 1, pessimistic: 1.5 };
