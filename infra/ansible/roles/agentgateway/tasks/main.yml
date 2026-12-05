@@ -1,0 +1,124 @@
+---
+- name: Refuse OpenRouter models without the OpenRouter key
+  ansible.builtin.assert:
+    that: >-
+      agentgateway_models | selectattr('openrouter', 'defined') | selectattr('openrouter')
+      | list | length == 0 or agentgateway_openrouter_key | length > 0
+    fail_msg: a model uses OpenRouter, so agentgateway_openrouter_key must be given
+    quiet: true
+
+- name: Refuse a profile key that is not a SHA-256
+  ansible.builtin.assert:
+    that: item.key_sha256 is match('^[0-9a-f]{64}$')
+    fail_msg: 'the profile {{ item.name }} needs key_sha256: the SHA-256 of its key, 64 hex digits'
+    quiet: true
+  loop: '{{ agentgateway_profiles }}'
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Make agentgateway's user
+  ansible.builtin.user:
+    name: agentgateway
+    system: true
+    home: /var/lib/agentgateway
+    shell: /usr/sbin/nologin
+  register: agentgateway_user
+
+- name: Make agentgateway's data directory, which only it reads and writes
+  ansible.builtin.file:
+    path: /var/lib/agentgateway
+    state: directory
+    owner: agentgateway
+    group: agentgateway
+    mode: '0700'
+  when: not (ansible_check_mode and agentgateway_user is changed)
+
+- name: Make agentgateway's settings directory, which it reads but can't change
+  ansible.builtin.file:
+    path: /etc/agentgateway
+    state: directory
+    owner: root
+    group: agentgateway
+    mode: '0750'
+  when: not (ansible_check_mode and agentgateway_user is changed)
+
+- name: Download the locked agentgateway binary
+  ansible.builtin.get_url:
+    url: '{{ agentgateway_package.url }}'
+    checksum: '{{ agentgateway_package.checksum }}'
+    dest: /usr/local/bin/agentgateway
+    mode: '0755'
+  notify: Restart agentgateway
+
+- name: Write the OpenRouter key where only agentgateway and root read it
+  ansible.builtin.copy:
+    dest: /etc/agentgateway/env
+    content: "OPENROUTER_API_KEY={{ agentgateway_openrouter_key }}\n"
+    owner: root
+    group: agentgateway
+    mode: '0640'
+  no_log: true
+  when: not (ansible_check_mode and agentgateway_user is changed)
+  notify: Restart agentgateway
+
+- name: Make agentgateway's session key once
+  ansible.builtin.shell:
+    cmd: umask 077 && openssl rand -hex 32 > /var/lib/agentgateway/session.key
+    creates: /var/lib/agentgateway/session.key
+  when: not (ansible_check_mode and agentgateway_user is changed)
+
+- name: Read agentgateway's session key
+  ansible.builtin.slurp:
+    src: /var/lib/agentgateway/session.key
+  register: agentgateway_session_key
+  no_log: true
+  when: not ansible_check_mode or agentgateway_user is not changed
+  failed_when: false
+
+# agentgateway writes a session key into its own configuration when it finds none, so the key is
+# made here and given to it, and the file is left read-only to agentgateway.
+- name: Write agentgateway's configuration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/agentgateway/config.yaml
+    owner: root
+    group: agentgateway
+    mode: '0640'
+    validate: /usr/local/bin/agentgateway -f %s --validate-only
+  no_log: true
+  when: agentgateway_session_key.content is defined
+  notify: Restart agentgateway
+
+- name: Point agentgateway's name at loopback, for Clawpatrol and for Caddy's certificate
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: '127.0.0.1 {{ agentgateway_name }}'
+
+- name: Write agentgateway's service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/agentgateway.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=agentgateway, written by puni
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      User=agentgateway
+      Group=agentgateway
+      EnvironmentFile=/etc/agentgateway/env
+      ExecStart=/usr/local/bin/agentgateway -f /etc/agentgateway/config.yaml
+      Restart=on-failure
+
+      [Install]
+      WantedBy=multi-user.target
+  notify: Restart agentgateway
+
+- name: Run agentgateway from boot
+  ansible.builtin.systemd_service:
+    name: agentgateway
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and agentgateway_user is changed)

@@ -1,0 +1,92 @@
+---
+- name: Refuse a Docker Hub login with only one of its two parts
+  ansible.builtin.assert:
+    that: (k3s_server_dockerhub_username | length > 0) == (k3s_server_dockerhub_token | length > 0)
+    fail_msg: give both k3s_server_dockerhub_username and k3s_server_dockerhub_token, or neither
+
+- name: Download the locked k3s binary
+  ansible.builtin.get_url:
+    url: '{{ k3s_server_package.url }}'
+    checksum: '{{ k3s_server_package.checksum }}'
+    dest: /usr/local/bin/k3s
+    mode: '0755'
+  notify: Restart k3s
+
+- name: Make the directories k3s reads its settings and manifests from
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    mode: '0700'
+  loop:
+    - /etc/rancher/k3s
+    - /var/lib/rancher/k3s/server/manifests
+  register: k3s_server_directories
+
+- name: Write the k3s server's settings
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    mode: '0600'
+  when: not (ansible_check_mode and k3s_server_directories is changed)
+  notify: Restart k3s
+
+- name: Log in to Docker Hub when a pull token is given
+  ansible.builtin.template:
+    src: registries.yaml.j2
+    dest: /etc/rancher/k3s/registries.yaml
+    mode: '0600'
+  when:
+    - k3s_server_dockerhub_token | length > 0
+    - not (ansible_check_mode and k3s_server_directories is changed)
+  no_log: true
+  notify: Restart k3s
+
+- name: Remove the Docker Hub login when no pull token is given
+  ansible.builtin.file:
+    path: /etc/rancher/k3s/registries.yaml
+    state: absent
+  when: k3s_server_dockerhub_token | length == 0
+  notify: Restart k3s
+
+- name: Configure Traefik and the cluster's collector
+  ansible.builtin.template:
+    src: '{{ item }}.j2'
+    dest: '/var/lib/rancher/k3s/server/manifests/{{ item }}'
+    mode: '0600'
+  loop:
+    - puni-traefik-config.yaml
+    - puni-cluster-collector.yaml
+  when: not (ansible_check_mode and k3s_server_directories is changed)
+
+- name: Write the k3s service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/k3s.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=k3s server, written by puni
+      Wants=network-online.target
+      After=network-online.target
+
+      [Service]
+      Type=notify
+      ExecStart=/usr/local/bin/k3s server
+      KillMode=process
+      Delegate=yes
+      LimitNOFILE=1048576
+      LimitNPROC=infinity
+      TasksMax=infinity
+      TimeoutStartSec=0
+      Restart=always
+      RestartSec=5s
+
+      [Install]
+      WantedBy=multi-user.target
+  notify: Restart k3s
+
+- name: Run k3s from boot
+  ansible.builtin.systemd_service:
+    name: k3s
+    enabled: true
+    state: started
+    daemon_reload: true

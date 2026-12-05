@@ -1,0 +1,7 @@
+---
+# The locked Clawpatrol release, from infra/ansible/versions.json. This is the stock release: the
+# owner's fork (proxy plan decision 13) replaces it before Clawpatrol may run.
+clawpatrol_package: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).clawpatrol }}"
+# The SHA-256 of the fork's binary the owner approved. Empty means no approved build, and the
+# service refuses to start.
+clawpatrol_approved_sha256: ''

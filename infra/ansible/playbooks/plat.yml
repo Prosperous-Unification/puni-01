@@ -1,8 +1,13 @@
 ---
-# The plat node: what every node has, then its own roles.
+# The platform server: what every node has, then k3s with Traefik, and Caddy in front for TLS.
 - name: Converge a plat node
   hosts: plat
   become: true
+  vars:
+    base_open_tcp_ports: [80, 443]
+    base_trusted_interfaces: [cni0, flannel.1]
   roles:
     - base
     - otel_collector
+    - k3s_server
+    - caddy

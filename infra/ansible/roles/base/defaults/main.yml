@@ -3,3 +3,5 @@
 base_open_tcp_ports: []
 # UDP ports the firewall opens.
 base_open_udp_ports: []
+# Interfaces whose traffic the firewall lets in, such as the cluster's pod network on a k3s node.
+base_trusted_interfaces: []
