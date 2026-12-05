@@ -18,6 +18,7 @@ import {
   stopGroup,
   stopOnAbort,
   processAmbientNames,
+  sessionVariables,
 } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
@@ -357,7 +358,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         round.ambient,
         agentVariables('codex', profile),
         round.workspace.environment,
-        credentialEnvironment(profile, secret),
+        { ...sessionVariables(round.session), ...credentialEnvironment(profile, secret) },
       );
       const scratch = mkdtempSync(join(tmpdir(), 'puni-codex-'));
       const schemaFile = join(scratch, 'schema.json');

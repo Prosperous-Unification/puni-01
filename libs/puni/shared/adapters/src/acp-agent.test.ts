@@ -69,6 +69,7 @@ function roundOf(profile: AgentProfile<AcpSpec>, overrides: Partial<AgentRound<A
   };
   const round: AgentRound<AcpSpec> = {
     profile,
+    session: {},
     executionKey: 'k-1' as ExecutionKey,
     conversation: { kind: 'opening', id: 'c-1' as ConversationId },
     ask: { kind: 'task' },
@@ -144,6 +145,15 @@ describe('the ACP agent client', () => {
     );
     expect(remembered.pids).toHaveLength(1);
     expect(alive(remembered.pids[0] ?? 0)).toBe(false);
+  });
+
+  test("tells the agent its round's run in its telemetry's resource attributes", async () => {
+    const fake = fakeAgent('reply');
+    const { round } = roundOf(profileOf(fake.spec), { session: { 'puni.run.id': 'run-1' } });
+
+    await agent.performRound(round, go());
+
+    expect(fake.calls()).toContainEqual({ env: ['PUNI_PUSH', 'OTEL_RESOURCE_ATTRIBUTES'] });
   });
 
   test('answers permission requests by the profile tool kinds, never by asking', async () => {

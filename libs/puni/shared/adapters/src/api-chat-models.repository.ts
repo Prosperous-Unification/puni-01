@@ -115,6 +115,11 @@ export interface ChatModelSettings {
   readonly secret: string | undefined;
   readonly ambient: Readonly<Record<string, string>>;
   readonly transport: ApiTransport;
+  /**
+   * Headers added to every request, so a gateway logs the run each call was for. Anthropic and
+   * OpenAI-style providers send them; Bedrock and Vertex sign their requests and send none.
+   */
+  readonly headers: Readonly<Record<string, string>>;
 }
 
 /**
@@ -157,7 +162,7 @@ function picked(
  * to Anthropic as `output_config.effort` and to OpenAI as `reasoning_effort`.
  */
 export function chatModelOf(agent: ApiAgentName, settings: ChatModelSettings): BaseChatModel {
-  const { profile, ambient, transport } = settings;
+  const { profile, ambient, transport, headers } = settings;
   const { model, effort } = profile.model;
   const fetchOf = transport.fetch === undefined ? {} : { fetch: transport.fetch };
   switch (agent) {
@@ -175,7 +180,7 @@ export function chatModelOf(agent: ApiAgentName, settings: ChatModelSettings): B
                 new Anthropic({ ...options, apiKey: null, authToken: secret }),
             }
           : { apiKey: secret }),
-        clientOptions: { ...fetchOf },
+        clientOptions: { ...fetchOf, defaultHeaders: { ...headers } },
         ...(effort !== undefined && isAnthropicEffort(effort) ? { outputConfig: { effort } } : {}),
       });
     }
@@ -187,6 +192,7 @@ export function chatModelOf(agent: ApiAgentName, settings: ChatModelSettings): B
         apiKey: secretOf(settings),
         configuration: {
           baseURL: baseUrlOf(settings, vendorUrls.get(agent)),
+          defaultHeaders: { ...headers },
           ...fetchOf,
         },
         ...(effort === undefined ? {} : { modelKwargs: { reasoning_effort: effort } }),

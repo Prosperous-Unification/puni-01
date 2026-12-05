@@ -10,7 +10,7 @@ import type {
   RoundOutcome,
   RoundReceipt,
 } from '@puni-monorepo/shared-ports';
-import { isRecord } from './agent-processes.repository';
+import { isRecord, sessionHeaders } from './agent-processes.repository';
 import {
   anthropicEfforts,
   apiAmbientNames,
@@ -283,7 +283,13 @@ export function createApiChatAgent(
       let structured;
       try {
         structured = structuredOf(
-          chatModelOf(agent, { profile, secret, ambient: round.ambient, transport }),
+          chatModelOf(agent, {
+            profile,
+            secret,
+            ambient: round.ambient,
+            transport,
+            headers: sessionHeaders(round.session, profile.endpoint),
+          }),
           derived.schema,
           strict ? 'strict' : nativeSchemaAgents.has(agent) ? 'native' : 'toolCall',
         );
