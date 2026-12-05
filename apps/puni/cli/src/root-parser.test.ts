@@ -134,7 +134,7 @@ describe('readInvocation', () => {
   });
 
   test.each([
-    ['d ops', ['ssh', 'k3s', 'converge', 'vm']],
+    ['d ops', ['ssh', 'k3s', 'converge', 'vm', 'certs']],
     ['d ops vm', ['up', 'down']],
     ['n plan', ['add', 'export']],
     ['n research', ['add']],
@@ -280,6 +280,18 @@ describe('listCommands', () => {
         brief: "Start a throwaway test VM and add it to the test VMs' inventory.",
       },
       { path: 'puni dash ops vm down', brief: 'Remove a test VM, or every one.' },
+      {
+        path: 'puni dash ops certs',
+        brief: 'Make the certificates servers send their telemetry with.',
+      },
+      {
+        path: 'puni dash ops certs ca',
+        brief: "Make a certificate authority the proxy server's collectors trust.",
+      },
+      {
+        path: 'puni dash ops certs issue',
+        brief: "Issue a node's or a collector's certificate, signed by an authority.",
+      },
       { path: 'puni dash run', brief: 'Record runs and their outcomes.' },
       {
         path: 'puni dash run log',
