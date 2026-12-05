@@ -10,6 +10,7 @@
     caddy_sites:
       - host: "{{ agentgateway_name | default('llm.puni.internal') }}"
         tls: internal
+        bind: '{{ agentgateway_address | default(ansible_facts.default_ipv4.address) }}'
         upstream: '127.0.0.1:{{ agentgateway_port | default(4000) }}'
   roles:
     - base

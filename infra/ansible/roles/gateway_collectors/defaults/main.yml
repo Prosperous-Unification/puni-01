@@ -19,3 +19,9 @@ gateway_collectors_tls: {}
 # How big each output file may grow, in megabytes, and how many old files are kept.
 gateway_collectors_file_max_megabytes: 200
 gateway_collectors_file_max_backups: 10
+# The servers that send to these collectors: each `name` with the `address` its data comes from.
+# A collector names every record by where it really came from, not by the name the sender gives:
+# a listed address gets that server's name, this server's own addresses get this server's, and
+# anything else gets `unknown`. The name the sender gave is kept as `puni.node.claimed_name`.
+# Addresses are server facts, so the list comes from the records repository.
+gateway_collectors_senders: []

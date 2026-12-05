@@ -5,11 +5,16 @@ agentgateway_package: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../ve
 # agentgateway_name, which this host's resolver points at loopback.
 agentgateway_port: 4000
 agentgateway_name: llm.puni.internal
+# The address agentgateway's name points at: this server's own private address. Clawpatrol answers
+# a device's lookups with what this server resolves, so loopback would send a device to itself.
+# Caddy serves the name there, and the firewall keeps port 443 closed to everyone else.
+agentgateway_address: '{{ ansible_facts.default_ipv4.address }}'
 # One key per agent profile: its name, the SHA-256 of the key (never the key itself), and how many
 # US dollars it may spend in a rolling day.
 agentgateway_profiles: []
 # The models agentgateway serves. Each has a name pattern and either `openrouter: true`, which
-# uses the OpenRouter key below, or a `base_url` of an OpenAI-compatible server.
+# uses the OpenRouter key below, or a `base_url` of a server of its own. Such a server may list the
+# `formats` it takes (`completions` for OpenAI's, `messages` for Anthropic's); OpenAI's is assumed.
 agentgateway_models:
   - name: '*'
     openrouter: true
