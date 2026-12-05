@@ -20,5 +20,6 @@ DiBag.createBuilder()
     performanceLog: () => requirements.performanceLog,
     processStopper: () => requirements.processStopper,
     runStores: () => requirements.runStores,
+    traceSender: () => requirements.traceSender,
   })
   .verifyGraphAtCompileTime() satisfies void;

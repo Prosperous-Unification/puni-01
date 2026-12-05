@@ -57,6 +57,7 @@ const exportedKeys = [
   'serviceSecrets',
   'sourceReaders',
   'timers',
+  'traceSender',
   'typescriptSourceReaders',
   'wbsPlans',
   'workflowCatalog',

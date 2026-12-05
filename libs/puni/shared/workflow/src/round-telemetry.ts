@@ -3,12 +3,13 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 import type { ExecutionKey, Readable, RoundTelemetry } from './agent-port';
 import type { GraphEngineRequirements } from './contract';
 import { refuseWorkflow } from './failures';
-import { sha256 } from './sha256';
+import { attemptSpanIds } from './run-spans';
 
 /**
  * The host's telemetry, read from its `telemetry.json`: `off` when the host has no such file, so
- * no round gets a telemetry setting; `on`, with the OTLP/HTTP base address of the collector every
- * round's agent sends to, such as `http://127.0.0.1:4318`.
+ * no span is sent and no round gets a telemetry setting; `on`, with the OTLP/HTTP base address of
+ * the collector that every run's spans and every round's agent go to, such as
+ * `http://127.0.0.1:4318`.
  */
 export type TelemetrySettings =
   { readonly kind: 'off' } | { readonly kind: 'on'; readonly endpoint: string };
@@ -71,33 +72,20 @@ export async function hostTelemetry(
 }
 
 /**
- * The W3C `traceparent` of try `tryNumber` of round `executionKey` in run `runId`:
- * `00-<trace id>-<span id>-01`. The trace id is the first 16 bytes of the SHA-256 of the run id,
- * so every round of a run is in one trace; the span id is the first 8 bytes of the SHA-256 of the
- * execution key and the try, so each try is its own span. The same inputs always give the same
- * value, so a resumed round is the same span and nothing needs storing.
- */
-export function traceparentOf(runId: string, executionKey: string, tryNumber: number): string {
-  const traceId = sha256(runId).slice(0, 32);
-  const spanId = sha256(`${executionKey}#${String(tryNumber)}`).slice(0, 16);
-  return `00-${traceId}-${spanId}-01`;
-}
-
-/**
- * The {@link RoundTelemetry} of try `tryNumber` of round `executionKey` in run `runId` on a host
- * whose telemetry is `settings`: off when the host's is, else its collector and the try's
- * {@link traceparentOf}.
+ * The {@link RoundTelemetry} of a round of run `runId` on a host whose telemetry is `settings`:
+ * off when the host's is, else its collector and, as its `traceparent`, the span of the task
+ * attempt the round belongs to, whose node run LangGraph gave the key `attemptKey`. Every try of
+ * the round is under that span, so an agent's spans nest under the attempt that asked for them.
  */
 export function roundTelemetry(
   settings: TelemetrySettings,
   runId: string,
-  executionKey: ExecutionKey,
-  tryNumber: number,
+  attemptKey: ExecutionKey,
 ): RoundTelemetry {
   if (settings.kind === 'off') return settings;
   return {
     kind: 'on',
     endpoint: settings.endpoint,
-    traceparent: traceparentOf(runId, executionKey, tryNumber),
+    traceparent: attemptSpanIds(runId, attemptKey).traceparent,
   };
 }

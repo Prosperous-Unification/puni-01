@@ -10,6 +10,7 @@ import {
 } from './agent-port';
 import {
   decideRound,
+  attemptKeyOf,
   executionKeyOf,
   performRound,
   type ReplyOrigin,
@@ -342,6 +343,7 @@ export function agentTask<
           {
             task: id,
             executionKey,
+            attemptKey: attemptKeyOf(config),
             conversation,
             ask:
               turn.refusal === undefined

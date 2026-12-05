@@ -21,7 +21,8 @@ export function catalogGraphWorkflow<Sdk>(
     submit: (env, submission, options) => engine.submit(workflow, puni, env, submission, options),
     report: (env, state) => engine.report(workflow, puni, env, state),
     syncToWbs: (env, state, target) => engine.syncToWbs(workflow, puni, env, state, target),
-    cancel: (env, state, reason) => engine.cancel(workflow, puni, env, state, reason),
+    cancel: (env, state, reason, options) =>
+      engine.cancel(workflow, puni, env, state, reason, options),
     describe: () => {
       const read = describeGraphWorkflow(workflow, puni);
       return 'problem' in read ? refuseWorkflow(read.problem) : read.description;
@@ -49,7 +50,7 @@ export function catalogOnUse(
     submit: (env, submission, options) => use().submit(env, submission, options),
     report: (env, state) => use().report(env, state),
     syncToWbs: (env, state, target) => use().syncToWbs(env, state, target),
-    cancel: (env, state, reason) => use().cancel(env, state, reason),
+    cancel: (env, state, reason, options) => use().cancel(env, state, reason, options),
     describe: () => use().describe(),
   };
 }

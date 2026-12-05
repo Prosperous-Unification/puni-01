@@ -1,6 +1,6 @@
 import type { AuthorityName, CertificateUse, IssuedCertificate } from './certificates';
 import type { Env, Services } from '@puni-monorepo/shared-service';
-import type { WorkflowCatalog } from '@puni-monorepo/shared-workflow';
+import type { TraceSender, WorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { NodeType } from './nodes';
 import type { PlayReport } from './play-report';
 import type { SshTarget } from './ssh-target';
@@ -236,12 +236,6 @@ export interface ConvergeControllerResource {
    * @throws ConvergeRefused naming why, before anything runs.
    */
   play(target: ConvergeTarget, run: ControllerRun): Promise<ControllerReport>;
-  /**
-   * Sends an OTLP/HTTP JSON body to the collector at `endpoint`.
-   *
-   * @throws when the collector cannot be reached or refuses it.
-   */
-  send(endpoint: string, body: unknown): void;
   /** A path for a new run's state, in puni's cache directory, named for `node` and the time. */
   newRunState(node: string): string;
 }
@@ -261,7 +255,7 @@ export interface ConvergeHost {
   prepare(target: ConvergeTarget, commit: string, env: Env, signal?: AbortSignal): Promise<void>;
   /** As {@link ConvergeControllerResource.play}. */
   play(target: ConvergeTarget, run: ControllerRun, env: Env): Promise<ControllerReport>;
-  /** Sends an OTLP/HTTP JSON body of spans to the collector at `endpoint`. */
+  /** As {@link TraceSender.send}. */
   send(endpoint: string, body: unknown): Promise<void>;
   /** The time now. */
   now(): Date;
@@ -300,13 +294,15 @@ export interface NodeShell {
 
 /**
  * What the ops module needs from its host: these checkout resources; the call's workflows, from
- * which `ops converge --apply` starts `converge`; and the ports its resources name in their own
- * requirements, because only a resource sees the ports.
+ * which `ops converge --apply` starts `converge`; the trace sender converge's spans go out
+ * through; and the ports its resources name in their own requirements, because only a resource
+ * sees the ports.
  */
 export interface OpsRequirements {
   readonly checkoutRegistry: RepositoryRegistryResource;
   readonly checkoutFiles: CheckoutFilesResource;
   readonly workflowCatalog: WorkflowCatalog;
+  readonly traceSender: TraceSender;
 }
 
 /** An `ops ssh` call's input: the node, and the command to run there or none for a shell. */

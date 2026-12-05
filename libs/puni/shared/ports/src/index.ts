@@ -1,4 +1,5 @@
 export type { Clock } from './clock.port';
+export type { TraceSender } from './trace-sender.port';
 export type { RepeatingCall, Timers } from './timers.port';
 export type { AmbientEnvironment, HostConfiguration } from './host-configuration.port';
 export type {

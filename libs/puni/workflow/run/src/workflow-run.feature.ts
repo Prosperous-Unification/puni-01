@@ -86,9 +86,9 @@ async function answering<Output>(
 }
 
 /**
- * Where a step of the run at `state` reports what its performed rounds do while they run: a line
- * of JSON each, appended to `<state>.progress.jsonl` beside the state file, which a person follows
- * as the run goes.
+ * Where a step or cancel of the run at `state` reports what its performed rounds do while they
+ * run, and spans it could not send: a line of JSON each, appended to `<state>.progress.jsonl`
+ * beside the state file, which a person follows as the run goes.
  */
 function progressOf(jsonFiles: JsonFiles, env: Env, state: string) {
   const path = resolve(env.workspace.root, `${state}.progress.jsonl`);
@@ -239,7 +239,9 @@ export function createWorkflowRunServices({
             env,
             input.state,
           );
-          await workflow.cancel(env, input.state, input.reason);
+          await workflow.cancel(env, input.state, input.reason, {
+            observe: progressOf(jsonFiles, env, input.state),
+          });
           return workflow.report(env, input.state);
         }),
     },

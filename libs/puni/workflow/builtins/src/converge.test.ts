@@ -9,12 +9,12 @@ import {
   manualTimers,
   noCheckouts,
   performingProviders,
+  recordingTraceSender,
   testEnv,
 } from '@puni-monorepo/shared-testing';
-import { workflowModule } from '@puni-monorepo/shared-workflow';
+import { runSpanIds, workflowModule } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
 import { type AppliedTarget, converge, type ConvergeNode, type ConvergeSdk } from './converge';
-import { convergeIdsOf, otlpTraceBody } from './converge-trace';
 
 const track = closeAfterEach();
 const roots: string[] = [];
@@ -123,10 +123,14 @@ function fakeHost(
   return { puni, host };
 }
 
-/** The engine, and a workspace a run starts in. */
+/**
+ * The engine, whose host has a collector and keeps the spans the engine sends in `engineSpans`,
+ * and a workspace a run starts in.
+ */
 function openEngine() {
   const root = mkdtempSync(join(tmpdir(), 'puni-converge-'));
   roots.push(root);
+  const traceSender = recordingTraceSender();
   const engine = track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule])
@@ -135,13 +139,22 @@ function openEngine() {
         clock: () => ({ now: () => new Date(Date.UTC(2031, 0, 1)) }),
         runStores: hostRunStores,
         timers: () => manualTimers().timers,
-        ...performingProviders(),
+        ...performingProviders({
+          configuration: { telemetry: { endpoint: 'http://127.0.0.1:4318' } },
+          traceSender,
+        }),
         checkoutRegistry: noCheckouts,
       })
       .buildContainer(),
   ).resolve('graphWorkflowEngine');
   const env = testEnv(root);
+  const engineSpans = () =>
+    traceSender.sent.flatMap(({ body }) => {
+      const sent = body as { resourceSpans: { scopeSpans: { spans: SentSpan[] }[] }[] };
+      return sent.resourceSpans[0]?.scopeSpans[0]?.spans ?? [];
+    });
   return {
+    engineSpans,
     start: (puni: ConvergeSdk) =>
       engine.start(converge, puni, {
         inputs: { node: 't1bast1', inventory: 'test-vms' },
@@ -186,33 +199,29 @@ describe('converge', () => {
         untraced: [],
       },
     });
-    const ids = convergeIdsOf(paused.runId);
+    const { traceId } = runSpanIds(paused.runId);
+    const spanOf = (name: string) => host.spans.find((span) => span.name === name)?.spanId ?? '';
+    const traceparentOf = (step: string) => `00-${traceId}-${spanOf(`converge ${step}`)}-01`;
     expect(host.plays).toEqual([
       'prepare',
-      `preview c1 ${ids.stepTraceparent('preview')}`,
-      `preview c1 ${ids.stepTraceparent('apply')}`,
-      `apply c1 ${ids.stepTraceparent('apply')}`,
-      `apply c1 ${ids.stepTraceparent('verify')}`,
+      `preview c1 ${traceparentOf('preview')}`,
+      `preview c1 ${traceparentOf('apply')}`,
+      `apply c1 ${traceparentOf('apply')}`,
+      `apply c1 ${traceparentOf('verify')}`,
     ]);
     expect(host.expected).toEqual([undefined, machine]);
+    const attemptOf = (step: string) =>
+      run.engineSpans().find(({ name }) => name === `${step} #1`)?.spanId;
+    const steps = ['prepare', 'preview', 'approve', 'apply', 'verify', 'check'];
     expect(
-      host.spans.map(({ name, traceId, spanId, parentSpanId, status }) => [
+      host.spans.map(({ name, traceId: trace, parentSpanId, status }) => [
         name,
-        traceId === ids.traceId,
-        spanId,
+        trace === traceId,
         parentSpanId,
         status.code,
       ]),
-    ).toEqual([
-      ...['prepare', 'preview', 'approve', 'apply', 'verify', 'check'].map((step) => [
-        `converge ${step}`,
-        true,
-        ids.stepSpanId(step),
-        ids.runSpanId,
-        1,
-      ]),
-      ['converge t1bast1', true, ids.runSpanId, undefined, 1],
-    ]);
+    ).toEqual(steps.map((step) => [`converge ${step}`, true, attemptOf(step), 1]));
+    expect(new Set(host.spans.map(({ spanId }) => spanId)).size).toBe(steps.length);
   });
 
   test('an approval naming another digest is refused, and nothing is applied', async () => {
@@ -252,7 +261,7 @@ describe('converge', () => {
     expect(resumed).toMatchObject({ status: 'failed', task: 'apply' });
     expect(JSON.stringify(resumed)).toContain(reason);
     expect(host.plays).toHaveLength(2);
-    expect(host.spans.at(-1)).toMatchObject({ name: 'converge t1bast1', status: { code: 2 } });
+    expect(host.spans.at(-1)).toMatchObject({ name: 'converge apply', status: { code: 2 } });
   });
 
   test('a node that stops being a test machine after its run started is refused at apply', async () => {
@@ -338,55 +347,5 @@ describe('converge', () => {
     expect(answer).toMatchObject({ status: 'failed', task: 'prepare' });
     expect(JSON.stringify(answer)).toContain('the host has no telemetry.json');
     expect(host.plays).toEqual([]);
-  });
-});
-
-describe('the spans converge sends', () => {
-  test('are OTLP/HTTP JSON: hex ids, times in nanoseconds, a parent, and a status', () => {
-    const ids = convergeIdsOf('run-1');
-    expect(ids.traceId).toMatch(/^[0-9a-f]{32}$/u);
-    expect(ids.runSpanId).toMatch(/^[0-9a-f]{16}$/u);
-    expect(ids.stepTraceparent('apply')).toBe(`00-${ids.traceId}-${ids.stepSpanId('apply')}-01`);
-    expect(convergeIdsOf('run-2').traceId).not.toBe(ids.traceId);
-    expect(
-      otlpTraceBody([
-        {
-          name: 'converge apply',
-          traceId: ids.traceId,
-          spanId: ids.stepSpanId('apply'),
-          parentSpanId: ids.runSpanId,
-          start: new Date(Date.UTC(2031, 0, 1)),
-          end: new Date(Date.UTC(2031, 0, 1, 0, 0, 1)),
-          error: 'refused',
-          attributes: { 'puni.step': 'apply' },
-        },
-      ]),
-    ).toEqual({
-      resourceSpans: [
-        {
-          resource: {
-            attributes: [{ key: 'service.name', value: { stringValue: 'puni-converge' } }],
-          },
-          scopeSpans: [
-            {
-              scope: { name: 'puni-converge' },
-              spans: [
-                {
-                  traceId: ids.traceId,
-                  spanId: ids.stepSpanId('apply'),
-                  parentSpanId: ids.runSpanId,
-                  name: 'converge apply',
-                  kind: 1,
-                  startTimeUnixNano: '1924992000000000000',
-                  endTimeUnixNano: '1924992001000000000',
-                  attributes: [{ key: 'puni.step', value: { stringValue: 'apply' } }],
-                  status: { code: 2, message: 'refused' },
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    });
   });
 });

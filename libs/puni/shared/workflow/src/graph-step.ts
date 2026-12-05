@@ -6,6 +6,7 @@ import type { SessionAttributes } from './agent-port';
 import { labelsOfAgent, type ProfilesFile } from './agent-profiles';
 import { type RoundContext, roundsKey } from './agent-rounds';
 import type { TelemetrySettings } from './round-telemetry';
+import { attemptSpan, runSpan, sendSpans, stepSpan, stepSpanIds } from './run-spans';
 import type {
   AgentTicket,
   BlockedTask,
@@ -223,6 +224,11 @@ export function runSession(
  * its caller stopped, or that an error no task reported ended, still writes the record, with the
  * attempts its tasks ended, the profiles chosen and the sandbox opened, before it throws: its
  * checkpoints keep those tasks' work, so the record must keep their attempts.
+ *
+ * Once the record is written, where the host has telemetry, the step sends a span for each attempt
+ * it ended, a child of the step's span; the step's own span, a child of the run's; and, when the
+ * run is done, the run's span. A send that fails is reported to the step's observer and never
+ * fails the step.
  */
 export async function advanceStep(
   host: Pick<
@@ -235,10 +241,14 @@ export async function advanceStep(
     | 'roundSlots'
     | 'performanceLog'
     | 'processStopper'
-  > & { readonly now: () => string },
+    | 'traceSender'
+    | 'clock'
+  >,
   step: StepRun,
 ): Promise<{ readonly answer: WorkflowAnswer; readonly record: GraphRunRecord }> {
   const { graph, store, revision, input } = step;
+  const now = () => host.clock.now().toISOString();
+  const began = host.clock.now();
   const { record, sandbox } = await sandboxed(host, step);
   const { runId, workflow, startedAt } = record;
   const env: Env = {
@@ -258,7 +268,7 @@ export async function advanceStep(
     step.options.signal === undefined
       ? step.lost
       : AbortSignal.any([step.lost, step.options.signal]);
-  const recorder = recordTaskEvents(record, env.actor, host.now);
+  const recorder = recordTaskEvents(record, env.actor, now);
   const rounds: RoundContext = {
     runId: record.runId,
     session: runSession(record, env),
@@ -285,7 +295,7 @@ export async function advanceStep(
       turn = next.catch(() => undefined);
       return next;
     },
-    now: host.now,
+    now,
     observe: (progress) => step.options.observe?.(progress),
     async resolveSecret(ref) {
       const provider = host.secretProviders.find((candidate) => candidate.name === ref.provider);
@@ -332,65 +342,77 @@ export async function advanceStep(
   const failure = recorder.failure();
   const next: GraphRunRecord = { ...record, attempts, paused };
   await store.records.replace(record.runId, next, revision, step.holder);
-  if (stopped !== undefined) throw stopped.cause;
-  if (lost.aborted) throw lost.reason;
-  if (unsettled) {
-    return refuseWorkflow(
-      `the step ran ${String(stepRoundLimit)} rounds without settling; its attempts are kept, and the next step goes on from its last checkpoint`,
-    );
+  const session = runSession(next, env);
+  const sendStepSpans = async (status: string): Promise<void> => {
+    const end = host.clock.now();
+    const parent = stepSpanIds(runId, revision).spanId;
+    const spans = [
+      ...recorder.ended().map((ended) => attemptSpan(runId, parent, session, ended, end)),
+      stepSpan(record, revision, session, { start: began, end }, status),
+      ...(status === 'done' ? [runSpan(record, session, end, 'done')] : []),
+    ];
+    await sendSpans(host.traceSender, step.telemetry, spans, step.options.observe);
+  };
+  let answer: WorkflowAnswer;
+  try {
+    answer = await answerOf();
+  } catch (cause) {
+    await sendStepSpans('stopped');
+    throw cause;
   }
-  const state = await graph.getState(config);
-  const { tasks, blocked } = waitingIn(state.tasks, attempts);
-  if (failure !== undefined) {
-    const { task, attempt, reason } = failure;
-    return {
-      record: next,
-      answer: {
-        runId: record.runId,
+  await sendStepSpans(answer.status);
+  return { answer, record: next };
+
+  /** Where the run stands once the step wrote its record; throws when the step ended in error. */
+  async function answerOf(): Promise<WorkflowAnswer> {
+    if (stopped !== undefined) throw stopped.cause;
+    if (lost.aborted) throw lost.reason;
+    if (unsettled) {
+      return refuseWorkflow(
+        `the step ran ${String(stepRoundLimit)} rounds without settling; its attempts are kept, and the next step goes on from its last checkpoint`,
+      );
+    }
+    const state = await graph.getState(config);
+    const { tasks, blocked } = waitingIn(state.tasks, attempts);
+    if (failure !== undefined) {
+      const { task, attempt, reason } = failure;
+      return {
+        runId,
         status: failure.blocked ? 'blocked' : 'failed',
         task,
         attempt,
         reason,
         ...(tasks.length === 0 ? {} : { tasks }),
         ...(blocked.length === 0 ? {} : { blocked }),
-      },
-    };
-  }
-  if (state.next.length === 0) {
-    const values = isRecord(state.values) ? state.values : {};
-    return {
-      record: next,
-      answer: {
-        runId: record.runId,
+      };
+    }
+    if (state.next.length === 0) {
+      const values = isRecord(state.values) ? state.values : {};
+      return {
+        runId,
         status: 'done',
         outputs: Object.fromEntries(
           Object.entries(values).filter(([key]) => !puniChannelNames.has(key)),
         ),
-      },
-    };
-  }
-  const [first] = blocked;
-  if (tasks.length === 0 && first !== undefined) {
-    return {
-      record: next,
-      answer: {
-        runId: record.runId,
+      };
+    }
+    const [first] = blocked;
+    if (tasks.length === 0 && first !== undefined) {
+      return {
+        runId,
         status: 'blocked',
         task: first.task,
         attempt: first.attempt,
         reason: first.reason,
         impediment: first.impediment,
         ...(blocked.length > 1 ? { blocked } : {}),
-      },
-    };
-  }
-  return {
-    record: next,
-    answer: {
-      runId: record.runId,
+      };
+    }
+    return {
+      runId,
       status: 'needs_agent',
       tasks,
       ...(blocked.length === 0 ? {} : { blocked }),
-    },
-  };
+    };
+  }
 }
