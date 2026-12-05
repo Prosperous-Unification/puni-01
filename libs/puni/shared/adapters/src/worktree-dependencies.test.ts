@@ -7,8 +7,11 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,6 +57,24 @@ describe('the packages of a worktree', () => {
       realpathSync(join(root, 'node_modules', 'tea', 'index.js')),
     );
     expect(existsSync(bun.note)).toBe(false);
+  });
+
+  test('a checkout whose packages are a link gives the worktree a link to the packages themselves', async () => {
+    const { scratch, root, worktree } = checkoutAndWorktree('pinned\n');
+    const packages = join(scratch, 'packages');
+    renameSync(join(root, 'node_modules'), packages);
+    symlinkSync(packages, join(root, 'node_modules'), 'dir');
+    await prepareDependencies(root, worktree, fakeBun(scratch).env);
+    expect(readlinkSync(join(worktree, 'node_modules'))).toBe(realpathSync(packages));
+  });
+
+  test('a worktree whose link names packages that are gone gets a new link', async () => {
+    const { scratch, root, worktree } = checkoutAndWorktree('pinned\n');
+    symlinkSync(join(scratch, 'closed-worktree', 'node_modules'), join(worktree, 'node_modules'));
+    await prepareDependencies(root, worktree, fakeBun(scratch).env);
+    expect(realpathSync(join(worktree, 'node_modules', 'tea', 'index.js'))).toBe(
+      realpathSync(join(root, 'node_modules', 'tea', 'index.js')),
+    );
   });
 
   test('a worktree whose lockfile differs installs its own, frozen', async () => {
