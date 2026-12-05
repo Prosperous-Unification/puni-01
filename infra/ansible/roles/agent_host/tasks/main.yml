@@ -9,6 +9,17 @@
       (private, link-local and metadata); they live with the node's facts in the records repository
     quiet: true
 
+- name: Refuse to bring the tunnel up without its DNS server and Clawpatrol's certificate
+  ansible.builtin.assert:
+    that:
+      - agent_host_tunnel_dns | length > 0
+      - agent_host_proxy_ca | length > 0
+    fail_msg: >-
+      with agent_host_tunnel_up, agent_host_tunnel_dns and agent_host_proxy_ca must be given:
+      lookups and HTTPS go through Clawpatrol once the tunnel is up
+    quiet: true
+  when: agent_host_tunnel_up
+
 - name: Refuse a tunnel with a missing part
   ansible.builtin.assert:
     that: lookup('ansible.builtin.vars', item) | length > 0
@@ -33,6 +44,7 @@
   ansible.builtin.apt:
     name: [wireguard-tools, xz-utils, libatomic1]
     state: present
+  register: agent_host_packages
 
 - name: Make the operators' accounts
   ansible.builtin.user:
@@ -221,6 +233,8 @@
   vars:
     agent_host_claude_telemetry:
       CLAUDE_CODE_ENABLE_TELEMETRY: '1'
+      # Startup calls to api.anthropic.com, which Clawpatrol refuses, would stall every session.
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
       CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1'
       OTEL_METRICS_EXPORTER: otlp
       OTEL_LOGS_EXPORTER: otlp
@@ -253,6 +267,44 @@
       trace_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/traces", protocol = "binary" } }
       metrics_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/metrics", protocol = "binary" } }
 
+- name: Trust Clawpatrol's certificate on this host
+  ansible.builtin.copy:
+    dest: /usr/local/share/ca-certificates/puni-proxy.crt
+    content: '{{ agent_host_proxy_ca }}'
+    mode: '0644'
+  when: agent_host_proxy_ca | length > 0
+  notify: Update the trusted certificates
+
+- name: Have Node trust it too, as Node keeps its own list
+  ansible.builtin.lineinfile:
+    path: /etc/environment
+    regexp: '^NODE_EXTRA_CA_CERTS='
+    line: NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/puni-proxy.crt
+  when: agent_host_proxy_ca | length > 0
+
+- name: Mark connections that come in from outside the tunnel, so their replies stay off it
+  ansible.builtin.copy:
+    dest: /etc/puni/nftables.d/agent-tunnel.nft
+    mode: '0644'
+    content: |
+      # Written by puni's agent_host role. Do not edit.
+      # A connection that starts on any interface but the tunnel is marked, and every packet of it
+      # this host sends carries the mark, which the tunnel's rule keeps on the main route.
+      table inet puni-agent-tunnel
+      delete table inet puni-agent-tunnel
+      table inet puni-agent-tunnel {
+        chain incoming {
+          type filter hook input priority mangle; policy accept;
+          ct state new iifname != { "lo", "wg0" } ct mark set {{ agent_host_reply_mark }}
+        }
+        chain outgoing {
+          type route hook output priority mangle; policy accept;
+          ct mark {{ agent_host_reply_mark }} meta mark set {{ agent_host_reply_mark }}
+        }
+      }
+    validate: /usr/sbin/nft -c -f %s
+  notify: Reload the firewall
+
 - name: Write the tunnel to the proxy server
   ansible.builtin.template:
     src: wg0.conf.j2
@@ -261,8 +313,15 @@
   no_log: true
   notify: Restart the tunnel
 
+# The firewall must mark connections before the tunnel takes the host's traffic, or SSH replies
+# would go into the tunnel and the host would be cut off.
+- name: Load the firewall's marking before the tunnel starts
+  ansible.builtin.meta: flush_handlers
+
 - name: Run the tunnel from boot once the proxy takes the host's traffic
   ansible.builtin.systemd_service:
     name: wg-quick@wg0
     enabled: '{{ agent_host_tunnel_up }}'
     state: "{{ 'started' if agent_host_tunnel_up else 'stopped' }}"
+  # A preview on a blank machine has no WireGuard yet, so its service is not there to ask about.
+  when: not (ansible_check_mode and agent_host_packages is changed)

@@ -1,12 +1,17 @@
 # Written by puni's agent_host role. Do not edit: it holds the host's private key.
-# Once up, every packet leaves through the proxy server.
+# Once up, every packet leaves through the proxy server, with two exceptions kept on the main route:
+# - replies on connections that came in from outside the tunnel, such as SSH to the host. The
+#   firewall marks those connections (see agent-tunnel.nft), so this holds whatever the host's
+#   address is, and keeps holding after a reboot. The tunnel loads that marking itself before it
+#   comes up, so it never runs without it, whatever order the firewall and the tunnel start in;
+# - traffic to the proxy server itself, so the host's telemetry reaches its collectors directly.
+# Name lookups go through the tunnel too, where Clawpatrol answers them.
 [Interface]
 PrivateKey = {{ agent_host_wireguard_private_key }}
 Address = {{ agent_host_wireguard_address }}
-# Replies from the host's own address keep the main route, so SSH to the host still works once
-# the tunnel carries everything else.
-PostUp = ip rule add from {{ ansible_facts.default_ipv4.address }} table main priority 100
-PreDown = ip rule del from {{ ansible_facts.default_ipv4.address }} table main priority 100
+PreUp = nft -f /etc/puni/nftables.d/agent-tunnel.nft
+PostUp = ip rule add fwmark {{ agent_host_reply_mark }} table main priority 100; ip -6 rule add fwmark {{ agent_host_reply_mark }} table main priority 100; ip rule add to {{ agent_host_proxy_address }} table main priority 99; resolvectl dns %i {{ agent_host_tunnel_dns }}; resolvectl domain %i '~.'
+PreDown = ip rule del fwmark {{ agent_host_reply_mark }} table main priority 100; ip -6 rule del fwmark {{ agent_host_reply_mark }} table main priority 100; ip rule del to {{ agent_host_proxy_address }} table main priority 99
 
 [Peer]
 PublicKey = {{ agent_host_proxy_public_key }}
