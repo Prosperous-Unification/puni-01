@@ -1,0 +1,48 @@
+# Written by puni's agent_host role. Do not edit.
+# The tunnel loads this file itself before it comes up (PreUp in wg0.conf), and the firewall loads
+# it at boot, so the tunnel never runs without it.
+{% set collector_targets = [otel_collector_gateway | default(''), otel_collector_sessions_gateway | default('')] | select | list %}
+table inet puni-agent-tunnel
+delete table inet puni-agent-tunnel
+table inet puni-agent-tunnel {
+  # Mark each connection by where its packets come in: through the tunnel, or from outside it,
+  # such as SSH to the host. The mark goes on as the packet arrives, before the kernel checks its
+  # return route, so that check passes too. This does not rely on which side opened the
+  # connection: on a fresh machine, the kernel starts tracking connections only once the first
+  # firewall rule loads, and then may take an SSH session already open for one this host opened.
+  chain arriving {
+    type filter hook prerouting priority mangle; policy accept;
+    ct mark 0 iifname "wg0" ct mark set {{ agent_host_tunnel_mark }}
+    ct mark 0 iifname != { "lo", "wg0" } ct mark set {{ agent_host_reply_mark }}
+    ct mark {{ agent_host_reply_mark }} meta mark set {{ agent_host_reply_mark }}
+  }
+
+  # Packets carrying the reply mark keep the main route (a rule in wg0.conf), not the tunnel.
+  chain marking {
+    type route hook output priority mangle; policy accept;
+    # An SSH session open before this loaded, such as the one applying it, may have no mark yet,
+    # if this host sends on it before anything arrives. SSH comes only from outside the tunnel.
+    ct mark 0 tcp sport {{ base_ssh_port | default(22) }} ct mark set {{ agent_host_reply_mark }}
+    ct mark {{ agent_host_reply_mark }} meta mark set {{ agent_host_reply_mark }}
+{% for target in collector_targets %}
+    # The collector sends its telemetry to the proxy server directly, and only it, only there.
+    meta skuid "otelcol-contrib" ip daddr {{ target | regex_replace(':[0-9]+$', '') }} tcp dport {{ target | regex_replace('^.*:', '') }} meta mark set {{ agent_host_reply_mark }}
+{% endfor %}
+  }
+{% if agent_host_tunnel_up %}
+
+  # With the tunnel on, nothing else leaves: not to the local network, and not by the normal route
+  # if the tunnel is down or failed to start. What may leave without the tunnel: what the reply
+  # mark keeps on the main route (replies, and the collector's telemetry), WireGuard's own packets
+  # (which carry its mark, 51820), and what the network itself needs (DHCP, and IPv6 neighbour
+  # and router discovery).
+  chain leaving {
+    type filter hook output priority filter; policy drop;
+    oifname { "lo", "wg0" } accept
+    meta mark { {{ agent_host_reply_mark }}, 51820 } accept
+    udp sport 68 udp dport 67 accept
+    ip6 daddr ff02::1:2 udp dport 547 accept
+    icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept
+  }
+{% endif %}
+}

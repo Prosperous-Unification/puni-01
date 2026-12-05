@@ -15,10 +15,12 @@
       - agent_host_tunnel_dns | length > 0
       - agent_host_proxy_ca | length > 0
       - agent_host_gateway_address | length > 0
+      - agent_host_proxy_endpoint is match('^[0-9]{1,3}(\\.[0-9]{1,3}){3}:[0-9]+$')
     fail_msg: >-
       with agent_host_tunnel_up, agent_host_tunnel_dns, agent_host_proxy_ca and
       agent_host_gateway_address must be given: lookups, HTTPS and model calls go through
-      Clawpatrol once the tunnel is up
+      Clawpatrol once the tunnel is up; and agent_host_proxy_endpoint must be an IPv4 address
+      and port, since no name can be looked up before the tunnel is up
     quiet: true
   when: agent_host_tunnel_up
 
@@ -177,44 +179,81 @@
   loop: [node, npm, npx]
   when: not (ansible_check_mode and agent_host_cache is changed)
 
-- name: Make the harnesses' directory
+# Each lock is installed in a directory of its own, named by the lock's hash, and the harnesses
+# switch to it only once it is installed and checked. So a failed install of a new lock leaves
+# the working harnesses in place.
+- name: Make the directory for this lock's harnesses
   ansible.builtin.file:
-    path: /opt/puni-harnesses
+    path: '{{ agent_host_harness_home }}'
     state: directory
     mode: '0755'
+  register: agent_host_harness_directory
 
 # package-lock.json pins every package the harnesses install, each with its checksum, down to
 # the native programs they run, such as Codex's.
 - name: Copy the harnesses' package and lock files
   ansible.builtin.copy:
     src: 'harnesses/{{ item }}'
-    dest: '/opt/puni-harnesses/{{ item }}'
+    dest: '{{ agent_host_harness_home }}/{{ item }}'
     mode: '0644'
   loop: [package.json, package-lock.json, check-installed.js]
 
 # npm ci installs exactly what the lock names, and refuses any package whose checksum differs
-# from the lock. It reinstalls whenever the lock changes, since the marker is named by the lock.
-# The check then fails the install if npm skipped a package this machine needs.
+# from the lock. The check then fails the install if npm skipped a package this machine needs.
+# The marker is written only after both pass, so a failed install is tried again next time.
 - name: Install the locked agent harnesses
   ansible.builtin.shell:
     cmd: |
       set -eu
       PATH=/usr/local/bin:$PATH npm ci --omit=dev --no-fund --no-audit
       /usr/local/bin/node check-installed.js
-      touch 'node_modules/.puni-lock-{{ agent_host_harness_lock }}'
-    chdir: /opt/puni-harnesses
+      touch .puni-installed
+    chdir: '{{ agent_host_harness_home }}'
     executable: /bin/bash
-    creates: '/opt/puni-harnesses/node_modules/.puni-lock-{{ agent_host_harness_lock }}'
-  when: not (ansible_check_mode and agent_host_cache is changed)
+    creates: '{{ agent_host_harness_home }}/.puni-installed'
+  # A preview made neither the download directory nor this one, so it has nothing to install into.
+  when: not (ansible_check_mode and (agent_host_cache is changed or agent_host_harness_directory is changed))
 
 - name: Put the harnesses on everyone's path
   ansible.builtin.file:
-    src: '/opt/puni-harnesses/node_modules/.bin/{{ item }}'
+    src: '{{ agent_host_harness_home }}/node_modules/.bin/{{ item }}'
     dest: '/usr/local/bin/{{ item }}'
     state: link
     force: true
   loop: [claude, codex]
-  when: not (ansible_check_mode and agent_host_cache is changed)
+  when: not (ansible_check_mode and (agent_host_cache is changed or agent_host_harness_directory is changed))
+
+# The lock's check sees each package's files, not whether the harness runs: Claude Code, say, also
+# needs its install step. So each harness must run and report its locked version, on every apply.
+- name: Check that each harness runs at its locked version
+  ansible.builtin.command: '/usr/local/bin/{{ item.command }} --version'
+  register: agent_host_harness_version
+  changed_when: false
+  failed_when: >-
+    agent_host_harness_version.rc != 0 or
+    agent_host_harness_packages.dependencies[item.package] not in agent_host_harness_version.stdout
+  check_mode: false
+  loop:
+    - { command: claude, package: '@anthropic-ai/claude-code' }
+    - { command: codex, package: '@openai/codex' }
+  loop_control:
+    label: '{{ item.command }}'
+  when: not (ansible_check_mode and (agent_host_cache is changed or agent_host_harness_directory is changed))
+
+- name: Find the harnesses of earlier locks
+  ansible.builtin.find:
+    paths: /opt/puni-harnesses
+    file_type: directory
+    excludes: ['{{ agent_host_harness_lock }}']
+  register: agent_host_old_harnesses
+
+- name: Remove the harnesses of earlier locks, now that this lock's run
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    state: absent
+  loop: '{{ agent_host_old_harnesses.files }}'
+  loop_control:
+    label: '{{ item.path }}'
 
 - name: Make Claude Code's managed settings directory
   ansible.builtin.file:
@@ -284,33 +323,20 @@
 
 # Codex looks names up with its own resolver, which gets no answer for the gateway's name through
 # the tunnel, though the system's lookup does. A line in /etc/hosts answers both the same way.
+# The pattern finds any line naming the gateway, so there is never a second one; with no address
+# given, that line is removed.
 - name: Point the model gateway's name at the address Clawpatrol relays to it
   ansible.builtin.lineinfile:
     path: /etc/hosts
-    regexp: '\s{{ agent_host_gateway_name | regex_escape }}$'
+    regexp: '^[^#\s]\S*\s+(.*\s)?{{ agent_host_gateway_name | regex_escape }}(\s|$)'
     line: '{{ agent_host_gateway_address }} {{ agent_host_gateway_name }}'
-  when: agent_host_gateway_address | length > 0
+    state: "{{ 'present' if agent_host_gateway_address | length > 0 else 'absent' }}"
 
-- name: Mark connections that come in from outside the tunnel, so their replies stay off it
-  ansible.builtin.copy:
+- name: Mark connections from outside the tunnel, and with the tunnel on, let nothing else out
+  ansible.builtin.template:
+    src: agent-tunnel.nft.j2
     dest: /etc/puni/nftables.d/agent-tunnel.nft
     mode: '0644'
-    content: |
-      # Written by puni's agent_host role. Do not edit.
-      # A connection that starts on any interface but the tunnel is marked, and every packet of it
-      # this host sends carries the mark, which the tunnel's rule keeps on the main route.
-      table inet puni-agent-tunnel
-      delete table inet puni-agent-tunnel
-      table inet puni-agent-tunnel {
-        chain incoming {
-          type filter hook input priority mangle; policy accept;
-          ct state new iifname != { "lo", "wg0" } ct mark set {{ agent_host_reply_mark }}
-        }
-        chain outgoing {
-          type route hook output priority mangle; policy accept;
-          ct mark {{ agent_host_reply_mark }} meta mark set {{ agent_host_reply_mark }}
-        }
-      }
     validate: /usr/sbin/nft -c -f %s
   notify: Reload the firewall
 
