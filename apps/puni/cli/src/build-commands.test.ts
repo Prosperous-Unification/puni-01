@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
+import { acceptedForm2Digest, judgeForm2 } from '@puni-monorepo/shared-plan';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { buildPairTemplate, openPair, plain } from './governed-pair.test-host';
 
@@ -98,8 +98,8 @@ const work = {
   mayMerge: true,
 } as const;
 
-/** The confirmed record of a plan its owner accepted. */
-function planRecord(): string {
+/** The data of a plan its owner accepted. */
+function planDocument() {
   const digest = acceptedForm2Digest({
     plan: work as never,
     points: [],
@@ -126,6 +126,11 @@ function planRecord(): string {
     acceptance: { kind: 'owner', digest, by: owner },
     plan: work,
   };
+  return document;
+}
+
+/** The confirmed record of {@link planDocument}. */
+function planRecord(): string {
   const by = 'h_host/u_user/w_none/h_claude-code/m_model-1/e_high';
   const fields = {
     'puni-doc-type': 'record',
@@ -138,7 +143,7 @@ function planRecord(): string {
     summary: 'Ship a.',
   };
   const front = Object.entries(fields).map(([key, value]) => `${key}: ${value}`);
-  const json = JSON.stringify(document, null, 2);
+  const json = JSON.stringify(planDocument(), null, 2);
   return ['---', ...front, '---', '', '# Ship a', '', '```json puni-data', json, '```', ''].join(
     '\n',
   );
@@ -160,6 +165,11 @@ function doLeaf(input: unknown): unknown {
 }
 
 describe('puni workflow run build', () => {
+  test('builds a valid plan of form 2', () => {
+    const held = JSON.parse(JSON.stringify(planDocument())) as Parameters<typeof judgeForm2>[0];
+    expect(judgeForm2(held, Infinity)).toEqual([]);
+  });
+
   test('builds a confirmed plan through the run profile, files its report and completes the plan', async () => {
     const template = buildPairTemplate(scratchDirectories, 9, {
       state: {
@@ -196,10 +206,7 @@ describe('puni workflow run build', () => {
     expect(leafMerge).toBe('Merge leaf 010');
     expect(host.seen.map(({ task }) => task)).toEqual(['leaf', 'score-leaf', 'final-review']);
     const checked = await host.run(['burokrat', 'check', '--repo', 'system-records']);
-    const ours = checked.stdout
-      .split('\n')
-      .filter((line) => /ship-a|build-of|assessments/u.test(line));
-    expect(ours).toEqual([]);
+    expect(checked).toMatchObject({ code: 0, stderr: '' });
     host.useState('again.sqlite');
     const again = await host.start({ plan: completed, journal }, '--profile', 'asking');
     expect(again).toMatchObject({ status: 'done', outputs: { filed: report } });

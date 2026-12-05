@@ -38,6 +38,7 @@ const reply = (said: object) =>
     },
     workItems: [leaf(said)],
     dispositions: [],
+    finalReview: { id: 'code-quality', version: '1' },
     mayMerge: false,
   });
 const leafOf = (taken: ReturnType<typeof draftOfReply>) =>

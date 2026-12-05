@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { throws } from 'node:assert/strict';
 import { join } from 'node:path';
 import { RulesPinAhead } from '@puni-monorepo/shared-checkout';
+import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { recordDirectories } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { type CheckHost, openCheckHost } from './check.test-host';
@@ -120,36 +121,56 @@ describe('the check of a records worktree', () => {
       expect(rules(listed, whole)).toEqual([]);
     });
 
-    /** The rules a plan of form 2 with `workItems` and the text `text` breaks. */
-    const rulesOfForm2 = (text: string, workItems: readonly object[]) => {
-      const { plan, reason, outcome, run } = planOf(workItems);
-      const json = JSON.stringify({
+    /** A plan of form 2 with `workItems`, as JSON holds it; with {@link work2}'s leaves, a valid one. */
+    const form2Of = (workItems: readonly object[]) => {
+      const { plan, run } = planOf(workItems);
+      return {
         ...{ schema: 'puni.plan/2', revision: 1, run, replaces: [], reshaped: false },
         ...{ size: 'normal', settings: {}, rounds: [], reviews: [], points: [], confidence: 1 },
         calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
-        ...{ outcome, reason },
+        ...{ outcome: 'abandoned', reason: 'So.' },
         plan: {
-          ...{ record: plan.record, goal: plan.goal, steps: plan.steps },
+          ...{ record: plan.record, goal: plan.goal, steps: [{ code: 'build', title: 'Build' }] },
           ...{ workItems, dispositions: [], estimating: plan.estimating },
           scope: { includes: [], leavesOut: [] },
           design: {
             ...{ overview: 'A.', requirements: [], components: [] },
             ...{ interfaces: [], risks: [], leftOut: [] },
           },
+          finalReview: { id: 'code-quality', version: '1' },
           mayMerge: false,
         },
-      });
+      };
+    };
+    /** The rules a plan of form 2 with `workItems` and the text `text` breaks. */
+    const rulesOfForm2 = (text: string, workItems: readonly object[]) => {
+      const json = JSON.stringify(form2Of(workItems));
       const path = `${recordDirectories.plan}/2031-04-07-third-plan.md`;
       const fields = { 'puni-doc-type': 'record', ...describeRecord(path, {}) };
       writeRecord(worktree, path, fields, `${text}\n\n\`\`\`json puni-data\n${json}\n\`\`\``);
       return judge().map(({ rule }) => rule);
     };
-    const work2 = (of: string, over: object = {}) => work(of, { touches: [], ...over });
+    const work2 = (of: string) => work(of, { touches: [] });
+    /** A leaf of form 2 that is estimated, and says what it rests on, touches, proves and documents. */
+    const leaf2 = (of: string) =>
+      work(of, {
+        ...{ evidence: ['shown'], touches: ['libs/a'], docs: ['wiki/a.md'] },
+        estimates: [{ step: 'build', optimistic: 0.5, realistic: 1, pessimistic: 2 }],
+        tests: [{ name: 'libs/a/a.test.ts', proves: 'it is' }],
+      });
+    const whole2 = [work2('010'), work2('010.1'), work2('010.1.1'), leaf2(number)];
+
+    test('the plan of form 2 it judges them in is a valid one', () => {
+      const judged = JSON.parse(JSON.stringify(form2Of(whole2))) as Parameters<
+        typeof judgeForm2
+      >[0];
+      expect(judgeForm2(judged, Infinity)).toEqual([]);
+    });
 
     test('passes them in form 2, and finds an address there', () => {
-      const whole = [work2('010'), work2('010.1'), work2('010.1.1'), work2(number)];
-      expect(rulesOfForm2(`- ${number} (pr): It is`, whole)).toEqual([]);
-      expect(rulesOfForm2(`At ${address}.`, whole)).toContain('secrets.addresses');
+      const listed = `- ${number} (pr): It is Days: build 0.5/1/2. Evidence: shown. Touches: libs/a. Tests: libs/a/a.test.ts proves it is. Docs: wiki/a.md.`;
+      expect(rulesOfForm2(listed, whole2)).toEqual([]);
+      expect(rulesOfForm2(`At ${address}.`, whole2)).toEqual(['secrets.addresses']);
     });
 
     test.each<[string, string, readonly object[]]>([

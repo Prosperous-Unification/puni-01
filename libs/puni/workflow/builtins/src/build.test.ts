@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   acceptedForm2Digest,
   form2Digest,
+  judgeForm2,
   type LeafEntry,
   type TakenLeaf,
 } from '@puni-monorepo/shared-plan';
@@ -36,7 +37,7 @@ const at = '2031-04-07T00:00:00Z';
 const work: Built['plan'] = {
   record: { title: 'Ship it', topics: 'ship', summary: 'Ship it.' },
   goal: 'Ship it.',
-  steps: [],
+  steps: [{ code: 'build', title: 'Build' }],
   dispositions: [],
   estimating: {
     method: 'pert',
@@ -54,7 +55,7 @@ const work: Built['plan'] = {
     dependsOn: number === '020' ? ['010'] : [],
     priority: null,
     traces: [],
-    estimates: [],
+    estimates: [{ step: 'build', optimistic: 0.5, realistic: 1, pessimistic: 2 }],
     touches: [`libs/${number}`],
     tests: [{ name: `libs/${number}/a.test.ts`, proves: 'it ships' }],
     docs: [`libs/${number}/README.md`],
@@ -238,6 +239,10 @@ function run(puni: BuildSdk, inputs: Record<string, string> = {}) {
 }
 
 describe('build', () => {
+  test('its plan is a valid plan of form 2', () => {
+    expect(judgeForm2(acceptedPlan(), Infinity)).toEqual([]);
+  });
+
   test('a confirmed plan moves to in progress, its leaves are delivered, and it is reported complete', async () => {
     const { puni, calls, completed } = fakeSdk();
     const answer = await run(puni);
@@ -280,29 +285,42 @@ describe('build', () => {
     expect(calls).toEqual([]);
   });
 
-  test.each<[string, Parameters<typeof fakeSdk>[0], string]>([
+  test.each<[string, Parameters<typeof fakeSdk>[0], string, string]>([
     [
       'a plan its owner did not accept',
       { document: { ...acceptedPlan(), reviews: [] } },
-      'the plan is not accepted',
+      'claim',
+      'the plan is not accepted: its last review is not the acceptance it names',
     ],
-    ['a draft', { status: '010-draft' }, 'not a confirmed one'],
+    [
+      'a draft',
+      { status: '010-draft' },
+      'claim',
+      'the plan is a 010-draft record, not a confirmed one',
+    ],
     [
       'a plan a build cannot start',
       { unbuildable: ['010 lacks tests'] },
+      'claim',
       'the plan cannot be built: 010 lacks tests',
     ],
-    ['a digest another run claimed', { held: 'another build holds it' }, 'another build holds it'],
+    [
+      'a digest another run claimed',
+      { held: 'another build holds it' },
+      'claim',
+      'another build holds it',
+    ],
     [
       'a completed plan without a report',
       { status: '040-completed' },
-      'no build report names its digest',
+      'claim',
+      'the plan at nav/plans/p.md is completed, but no build report names its digest',
     ],
-  ])('refuses %s', async (_, shape, reason) => {
+  ])('refuses %s', async (_, shape, task, reason) => {
     const { puni, calls } = fakeSdk(shape);
     const answer = await run(puni);
-    expect(answer).toMatchObject({ status: 'failed' });
-    expect(JSON.stringify(answer)).toContain(reason);
+    if (answer.status !== 'failed') throw new Error(`the build ended ${answer.status}`);
+    expect({ task: answer.task, reason: answer.reason }).toEqual({ task, reason });
     expect(calls.filter((call) => call.startsWith('leaf'))).toEqual([]);
   });
 

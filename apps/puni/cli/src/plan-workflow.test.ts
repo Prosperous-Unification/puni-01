@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { nameRecord } from '@puni-monorepo/shared-checkout';
 import {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
 } from '@puni-monorepo/shared-testing';
-import { type Answered, planA, planB, publishedOf, ticketOf } from './governed-pair.test-host';
+import { type Answered, publishedOf, seedAt, ticketOf } from './governed-pair.test-host';
 import {
   applied,
   buildPlanTemplate,
@@ -13,6 +14,7 @@ import {
   draft,
   fullDesign,
   openPlan,
+  planPin,
   score,
   smallDraft,
   verdictOn,
@@ -269,14 +271,16 @@ describe('plan, resumed', () => {
 describe('plan, over what it replaces and how it is set', () => {
   test('supersedes the current plans it names, and refuses a path that is none', async () => {
     const { host, reach, go } = opened();
+    const [planA, planB] = [seedAt('planA', planPin), seedAt('planB', planPin)];
+    const [nameA, nameB] = [nameRecord(planA), nameRecord(planB)];
     await reach(host.start({ ...goal, supersedes: `${planA},${planB}` }), 'explore');
     await go('explore', { facts, points: [] }, 'draft');
     const shown = await go('draft', { draft: smallDraft() }, 'review');
     const { path } = publishedOf(await host.submit('review', verdictOn(shown, 'accept')));
-    expect(host.recorded(path)).toMatchObject({ replaces: [{ path: planA }, { path: planB }] });
-    expect(host.held(path)).toContain(`\nsupersedes: ${planA}, ${planB}\n`);
+    expect(host.recorded(path)).toMatchObject({ replaces: [{ path: nameA }, { path: nameB }] });
+    expect(host.held(path)).toContain(`\nsupersedes: ${nameA}, ${nameB}\n`);
     for (const old of [planA, planB]) {
-      expect(host.held(old)).toContain(`\nsuperseded-by: ${path}\n`);
+      expect(host.held(old)).toContain(`\nsuperseded-by: ${nameRecord(path)}\n`);
     }
     const none = 'nav/plans/2031-04-01-none.md';
     const refused = await opened().host.start({ ...goal, supersedes: none });
