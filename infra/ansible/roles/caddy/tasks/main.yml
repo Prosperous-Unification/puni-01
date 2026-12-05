@@ -17,6 +17,11 @@
     mode: '0644'
   when: not (ansible_check_mode and caddy_directories is changed)
 
+- name: See whether the Caddy release is downloaded
+  ansible.builtin.stat:
+    path: '/var/cache/puni/caddy_{{ caddy_package.version }}.tar.gz'
+  register: caddy_archive
+
 - name: Install Caddy
   ansible.builtin.unarchive:
     src: '/var/cache/puni/caddy_{{ caddy_package.version }}.tar.gz'
@@ -24,7 +29,7 @@
     remote_src: true
     include: [caddy]
     creates: '/var/cache/puni/caddy_{{ caddy_package.version }}.installed'
-  when: not (ansible_check_mode and caddy_directories is changed)
+  when: caddy_archive.stat.exists
   register: caddy_unpacked
   notify: Restart Caddy
 
@@ -75,7 +80,9 @@
       Group=caddy
       ExecStartPre=/usr/local/bin/caddy validate --config /etc/caddy/Caddyfile
       ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile
-      ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --force
+      ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --address unix//run/caddy/admin.sock --force
+      RuntimeDirectory=caddy
+      RuntimeDirectoryMode=0700
       AmbientCapabilities=CAP_NET_BIND_SERVICE
       Environment=XDG_DATA_HOME=/var/lib/caddy XDG_CONFIG_HOME=/var/lib/caddy
       Restart=on-failure

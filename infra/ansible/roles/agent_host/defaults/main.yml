@@ -16,3 +16,7 @@ agent_host_proxy_endpoint: ''
 # Whether the tunnel is brought up. It stays down until the proxy server takes the host's traffic,
 # since bringing it up sends everything through the proxy.
 agent_host_tunnel_up: false
+# The address ranges OpenClaw's account may not reach: private, link-local and metadata ranges,
+# IPv4 and IPv6. They come with the node's facts from the records repository, as addresses may
+# not be written here.
+agent_host_openclaw_refused: []

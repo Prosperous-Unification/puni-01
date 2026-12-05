@@ -19,6 +19,7 @@
   loop:
     - /etc/systemd/journald.conf.d
     - /etc/puni
+    - /etc/puni/nftables.d
   register: base_directories
 
 - name: Keep the system journal on disk across reboots
@@ -47,6 +48,7 @@
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PermitRootLogin prohibit-password
+    validate: /usr/sbin/sshd -t -f %s
   notify: Reload sshd
 
 - name: Write the firewall, which refuses all inbound traffic except SSH and the type's ports
