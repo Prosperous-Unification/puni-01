@@ -470,6 +470,7 @@ describe('the test VMs', () => {
       nodeShell: {} as never,
       dashOpsConvergeHost: {} as never,
       convergeController: {} as never,
+      certificates: {} as never,
       workflowCatalog: {} as never,
       testVms: {
         directory: () => directory,

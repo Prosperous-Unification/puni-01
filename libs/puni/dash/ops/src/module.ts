@@ -1,4 +1,5 @@
 import { DiBag } from 'di-bag';
+import { createCertificates } from './certificates.resource';
 import { createConvergeController } from './converge-controller.resource';
 import { createConvergeHost } from './converge.feature';
 import { createNodeInventory } from './node-inventory.resource';
@@ -16,6 +17,7 @@ export const dashOpsModule = DiBag.createBuilder()
     nodeInventory: createNodeInventory,
     remoteShell: createRemoteShell,
     testVms: createTestVms,
+    certificates: createCertificates,
   })
   .withServices({ convergeController: createConvergeController })
   .withServices({ nodeShell: createNodeShell, dashOpsConvergeHost: createConvergeHost })

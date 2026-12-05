@@ -36,16 +36,35 @@ export function sshConfigText(directory: string, ports: ReadonlyMap<string, stri
 }
 
 /**
+ * The ports a test VM's container forwards into the VM, so other VMs on the test network reach
+ * them at the container's address: SSH, web (80, 443), the proxy server's two collectors (4328,
+ * 4338), Clawpatrol's WireGuard (51820/udp), and Clawpatrol's dashboard (8080), which a test
+ * device joins through. A real proxy server keeps its dashboard on loopback.
+ */
+export const forwardedPorts: readonly {
+  readonly protocol: 'tcp' | 'udp';
+  readonly port: number;
+}[] = [
+  { protocol: 'tcp', port: 22 },
+  { protocol: 'tcp', port: 80 },
+  { protocol: 'tcp', port: 443 },
+  { protocol: 'tcp', port: 4328 },
+  { protocol: 'tcp', port: 4338 },
+  { protocol: 'tcp', port: 8080 },
+  { protocol: 'udp', port: 51820 },
+];
+
+/**
  * The shell script the VM's container runs: make its disk on top of the base image once, make the
- * cloud-init seed, then run QEMU with KVM, forwarding the VM's SSH, web and collector ports to the
+ * cloud-init seed, then run QEMU with KVM, forwarding the {@link forwardedPorts} to the
  * container's.
  */
-const bootScript = [
+export const bootScript = [
   'test -f /vm/disk.qcow2 || qemu-img create -q -f qcow2 -F qcow2 -b /base.img /vm/disk.qcow2 20G',
   'cloud-localds /vm/seed.img /vm/user-data /vm/meta-data',
   'exec qemu-system-x86_64 -enable-kvm -cpu host -m 3072 -smp 2 -nographic -serial file:/vm/console.log -monitor none' +
     ' -drive file=/vm/disk.qcow2,if=virtio -drive file=/vm/seed.img,if=virtio,format=raw' +
-    ' -netdev user,id=n0,hostfwd=tcp::22-:22,hostfwd=tcp::80-:80,hostfwd=tcp::443-:443,hostfwd=tcp::4328-:4328,hostfwd=tcp::4338-:4338 -device virtio-net-pci,netdev=n0',
+    ` -netdev user,id=n0,${forwardedPorts.map(({ protocol, port }) => `hostfwd=${protocol}::${String(port)}-:${String(port)}`).join(',')} -device virtio-net-pci,netdev=n0`,
 ].join(' && ');
 
 /**

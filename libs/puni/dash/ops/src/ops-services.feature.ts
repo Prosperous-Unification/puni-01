@@ -17,6 +17,7 @@ import {
   WorkflowRefused,
 } from '@puni-monorepo/shared-workflow';
 import { ansibleDirectoryOf } from './ansible-directory';
+import type { CertificatesResource } from './certificates';
 import type {
   ConvergeControllerResource,
   ConvergeHost,
@@ -114,13 +115,15 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
  * node's playbook. With `apply` it starts the `converge` workflow. With `yes` too, it approves
  * the preview, but only when the node is a test machine and the caller is a person; otherwise it
  * says why it did not. `dash ops vm up` and `vm down` start and remove test VMs; a VM that fails
- * to start is one error line (exit 1).
+ * to start is one error line (exit 1). `dash ops certs ca` and `certs issue` make a certificate
+ * authority and the certificates it signs; a refused one is one error line (exit 2).
  */
 export function createOpsServices({
   nodeShell,
   dashOpsConvergeHost: convergeHost,
   convergeController,
   testVms,
+  certificates,
   workflowCatalog,
   checkoutRegistry,
   checkoutFiles,
@@ -129,6 +132,7 @@ export function createOpsServices({
   readonly dashOpsConvergeHost: ConvergeHost;
   readonly convergeController: ConvergeControllerResource;
   readonly testVms: TestVmsResource;
+  readonly certificates: CertificatesResource;
   readonly workflowCatalog: WorkflowCatalog;
   readonly checkoutRegistry: RepositoryRegistryResource;
   readonly checkoutFiles: CheckoutFilesResource;
@@ -236,6 +240,26 @@ export function createOpsServices({
           }),
         );
         return { output: { removed } };
+      },
+    },
+    'dash ops certs ca': {
+      name: 'dash ops certs ca',
+      run: ({ input }) => {
+        try {
+          return Promise.resolve({ output: certificates.makeAuthority(input.authority) });
+        } catch (caught) {
+          return refuseCall(caught instanceof Error ? caught.message : String(caught));
+        }
+      },
+    },
+    'dash ops certs issue': {
+      name: 'dash ops certs issue',
+      run: ({ input }) => {
+        try {
+          return Promise.resolve({ output: certificates.issue(input) });
+        } catch (caught) {
+          return refuseCall(caught instanceof Error ? caught.message : String(caught));
+        }
       },
     },
   };
