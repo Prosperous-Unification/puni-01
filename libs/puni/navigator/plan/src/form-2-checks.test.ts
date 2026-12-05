@@ -1,24 +1,69 @@
 import { describe, expect, test } from 'bun:test';
-import { calibratePoints, type Point } from '@puni-monorepo/shared-points';
-import { judgeBuildable, judgeForm2 } from '@puni-monorepo/shared-plan';
-import { judgePlanDraft, judgePlanForm2, notInSource } from '@puni-monorepo/shared-records';
-import { days, design, document, leaf, plan, point, read } from './form-2.test-host';
+import { calibratePoints, planConfidence, type Point } from '@puni-monorepo/shared-points';
+import { judgeBuildable, judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
+import {
+  judgePlanDraft,
+  judgePlanForm2,
+  notInSource,
+  type PlanForm2,
+} from '@puni-monorepo/shared-records';
+import { days, design, document, leaf, plan, point, read, reaccepted } from './form-2.test-host';
 import { wbsPlanOf } from './wbs-plan';
 
-const codes = (value: unknown): readonly string[] =>
-  judgeForm2(read(value), Infinity).map(({ code }) => code);
+/**
+ * The code of every problem `judgeForm2` finds in `value`, which its owner accepted as it is: an
+ * input carries no defect but the ones its test declares, so its acceptance holds, or gives
+ * exactly `refusal` where that follows from its declared defect.
+ */
+const codes = (value: unknown, refusal?: string): readonly string[] => {
+  const held = read(value);
+  expect(judgeForm2Acceptance(held)).toBe(refusal);
+  return judgeForm2(held, Infinity).map(({ code }) => code);
+};
 const replaced = { path: 'nav/plans/2031-04-01-a.md', digest: 'a'.repeat(64) };
 /** What the plan says became of the plan it replaces. */
 const dispositions = [{ from: { ref: replaced }, outcome: 'done', items: [], reason: 'Built.' }];
-const withLeaf = (over: object, top: object = {}) => ({
-  ...document,
-  ...top,
-  plan: { ...plan, dispositions, workItems: [{ ...leaf, ...over }] },
-});
-const withDesign = (over: object) => ({
-  ...document,
-  plan: { ...plan, design: { ...design, ...over } },
-});
+/** {@link document} with its leaf changed by `over` and its top by `top`, accepted as it now is. */
+const withLeaf = (over: object, top: object = {}) =>
+  reaccepted({
+    ...document,
+    ...top,
+    plan: { ...plan, dispositions, workItems: [{ ...leaf, ...over }] },
+  });
+/** {@link document} with its design changed by `over`, accepted as it now is. */
+const withDesign = (over: object) =>
+  reaccepted({ ...document, plan: { ...plan, design: { ...design, ...over } } });
+
+/** {@link document} with `points`, the confidence and calibration they make, accepted as it now is. */
+const withPoints = (points: readonly object[]) =>
+  reaccepted({
+    ...document,
+    points,
+    confidence: planConfidence(points as readonly Point[]),
+    calibration: calibratePoints(points as readonly Point[]),
+  });
+
+type Semantic = Parameters<typeof judgeForm2>[0];
+/** The fields `judgeForm2` reads, its plan optional, as a plan the schema refuses may hold them. */
+type Parsed = Omit<Semantic, 'plan'> & { readonly plan?: Semantic['plan'] };
+/** `value` as JSON holds it, which keeps no undefined field. */
+const reparse = (value: object): Parsed => JSON.parse(JSON.stringify(value)) as Parsed;
+/** `value` as JSON holds it, read as the accepted branch of a plan of form 2. */
+const reparseAccepted = (value: object) =>
+  JSON.parse(JSON.stringify(value)) as Extract<PlanForm2, { readonly outcome: 'accepted' }>;
+
+/** A plan the schema refuses for the one field it breaks. */
+interface Malformed {
+  readonly what: string;
+  readonly value: object;
+  /** The whole diagnostic of the schema. */
+  readonly problem: string;
+  /** The code of every problem `judgeForm2` finds in its plan. */
+  readonly codes: readonly string[];
+}
+/** A {@link Malformed} plan, which keeps its acceptance or has it removed. */
+type Refused =
+  (Malformed & { readonly acceptance: 'kept' }) | (Malformed & { readonly acceptance: 'removed' });
 
 /** What makes a plan reshaped from the plan it replaces. */
 const reshapedFrom = { reshaped: true, replaces: [replaced] };
@@ -30,159 +75,191 @@ describe('a plan of form 2', () => {
     expect(judgeBuildable(read(document))).toEqual([]);
   });
 
-  test.each([
-    ['a field it does not know', { ...document, more: 1 }],
-    ['a confidence above 1', { ...document, confidence: 1.1 }],
-    [
-      'an estimate with a confidence above 1',
-      withLeaf({ estimates: [{ step: 'build', ...days, confidence: 2 }] }),
-    ],
-    ['an accepted plan without its acceptance', { ...document, acceptance: undefined }],
-  ])('is refused for %s', (_what, value) => {
-    expect('problem' in judgePlanForm2(JSON.parse(JSON.stringify(value)))).toBe(true);
+  test.each<Refused>([
+    {
+      what: 'a field it does not know',
+      value: { ...document, more: 1 },
+      problem: 'more must be removed',
+      codes: [],
+      acceptance: 'kept',
+    },
+    {
+      what: 'a confidence above 1',
+      value: { ...document, confidence: 1.1 },
+      problem: 'confidence must be at most 1',
+      codes: ['plan-derived'],
+      acceptance: 'kept',
+    },
+    {
+      what: 'an estimate with a confidence above 1',
+      value: withLeaf({ estimates: [{ step: 'build', ...days, confidence: 2 }] }),
+      problem: 'plan.workItems[0].estimates[0].confidence must be at most 1',
+      codes: [],
+      acceptance: 'kept',
+    },
+    {
+      what: 'an accepted plan without its acceptance',
+      value: { ...document, acceptance: undefined },
+      problem: 'acceptance must be an object (was missing)',
+      codes: [],
+      acceptance: 'removed',
+    },
+  ])('is refused for $what', (row) => {
+    const parsed = reparse(row.value);
+    expect(judgePlanForm2(parsed)).toEqual({ problem: row.problem });
+    const { plan: held } = parsed;
+    expect(held).toBeDefined();
+    if (held === undefined) return;
+    const found: readonly string[] = judgeForm2({ ...parsed, plan: held }, Infinity).map(
+      ({ code }) => code,
+    );
+    expect(found).toEqual(row.codes);
+    if (row.acceptance === 'kept') {
+      expect(judgeForm2Acceptance(reparseAccepted(row.value))).toBeUndefined();
+    }
   });
 
-  test.each<[string, unknown, string]>([
+  test.each<[string, unknown, readonly string[]]>([
     [
       'a point has one option',
-      { ...document, points: [{ ...point, options: point.options.slice(0, 1) }] },
-      'point-without-options',
+      withPoints([
+        { ...point, options: point.options.slice(0, 1), forecast: point.forecast.slice(0, 1) },
+      ]),
+      ['point-without-options'],
     ],
     [
       'a point has no impact',
-      { ...document, points: [{ ...point, impact: undefined }] },
-      'point-without-score',
+      withPoints([{ ...point, impact: undefined }]),
+      ['point-without-score'],
     ],
     [
       'a point has no chance for an option',
-      { ...document, points: [{ ...point, forecast: point.forecast.slice(0, 1) }] },
-      'point-without-score',
+      withPoints([{ ...point, forecast: point.forecast.slice(0, 1) }]),
+      ['point-without-score'],
     ],
     [
       'a point has a chance for what is no option',
-      {
-        ...document,
-        points: [{ ...point, forecast: [...point.forecast, { option: 'c', chance: 0.1 }] }],
-      },
-      'point-without-score',
+      withPoints([{ ...point, forecast: [...point.forecast, { option: 'c', chance: 0.1 }] }]),
+      ['point-without-score'],
     ],
     [
       'a point has a chance for an option twice',
-      {
-        ...document,
-        points: [{ ...point, forecast: [point.forecast[0], point.forecast[0]] }],
-      },
-      'point-without-score',
-    ],
-    [
-      'a point is open',
-      { ...document, points: [{ ...point, resolution: undefined }] },
-      'point-without-resolution',
+      withPoints([
+        {
+          ...point,
+          forecast: [point.forecast[0], { option: 'a', chance: 0.2 }],
+        },
+      ]),
+      ['point-without-score'],
     ],
     [
       'a point assumes what is not there',
-      { ...document, points: [{ ...point, assumes: [{ point: 'f-2', option: 'a' }] }] },
-      'unknown-point',
+      withPoints([{ ...point, assumes: [{ point: 'f-2', option: 'a' }] }]),
+      ['unknown-point'],
     ],
     [
       'a requirement has no scenario',
       withDesign({ requirements: [{ id: 'R1', text: 'Hot.', scenarios: [] }] }),
-      'requirement-without-scenario',
+      ['requirement-without-scenario'],
     ],
     [
       'a requirement has no leaf',
       withLeaf({ traces: [{ kind: 'component', id: 'C1' }] }),
-      'requirement-without-leaf',
+      ['requirement-without-leaf'],
     ],
     [
       'a component has no leaf',
       withLeaf({ traces: [{ kind: 'requirement', id: 'R1' }] }),
-      'component-without-leaf',
+      ['component-without-leaf'],
     ],
-    ['an id is repeated', { ...document, points: [point, point] }, 'repeated-id'],
+    ['an id is repeated', withPoints([point, point]), ['repeated-id']],
     [
       'a leaf traces what is not there',
       withLeaf({ traces: [...leaf.traces, { kind: 'point', id: 'f-9' }] }),
-      'unresolved-trace',
+      ['unresolved-trace'],
     ],
-    ['a leaf touches nothing', withLeaf({ touches: [] }), 'leaf-without-touches'],
-    ['a leaf has no tests', withLeaf({ tests: undefined }), 'leaf-without-tests'],
-    ['a leaf names no test', withLeaf({ tests: [] }), 'leaf-without-tests'],
+    ['a leaf touches nothing', withLeaf({ touches: [] }), ['leaf-without-touches']],
+    ['a leaf has no tests', withLeaf({ tests: undefined }), ['leaf-without-tests']],
+    ['a leaf names no test', withLeaf({ tests: [] }), ['leaf-without-tests']],
     [
       'a leaf has blank reasons for no tests',
       withLeaf({ tests: { none: ' ' } }),
-      'leaf-without-tests',
+      ['leaf-without-tests'],
     ],
-    ['a leaf has no docs', withLeaf({ docs: undefined }), 'leaf-without-docs'],
+    ['a leaf has no docs', withLeaf({ docs: undefined }), ['leaf-without-docs']],
     [
       'a leaf has blank reasons for no docs',
       withLeaf({ docs: { none: ' ' } }),
-      'leaf-without-docs',
+      ['leaf-without-docs'],
     ],
-    ['a record names no result', withLeaf({ delivery: 'record' }), 'leaf-without-result'],
-    ['the work is wrong as in form 1', withLeaf({ evidence: [] }), 'leaf-without-evidence'],
+    ['a record names no result', withLeaf({ delivery: 'record' }), ['leaf-without-result']],
+    ['the work is wrong as in form 1', withLeaf({ evidence: [] }), ['leaf-without-evidence']],
     [
       'no final review is named',
-      { ...document, plan: { ...plan, finalReview: undefined } },
-      'plan-without-review-template',
+      reaccepted({ ...document, plan: { ...plan, finalReview: undefined } }),
+      ['plan-without-review-template'],
     ],
     [
       'the chances of a point add to more than 1',
-      {
-        ...document,
-        points: [{ ...point, forecast: [point.forecast[0], { option: 'b', chance: 0.9 }] }],
-      },
-      'point-forecast',
+      withPoints([{ ...point, forecast: [point.forecast[0], { option: 'b', chance: 0.9 }] }]),
+      ['point-forecast'],
     ],
     [
       'a point recommends what its chances do not',
-      { ...document, points: [{ ...point, recommended: 'b' }] },
-      'point-forecast',
+      withPoints([{ ...point, recommended: 'b' }]),
+      ['point-forecast'],
     ],
     [
       'a point has a confidence its chances do not make',
-      { ...document, points: [{ ...point, confidence: 0.9 }] },
-      'point-forecast',
+      withPoints([{ ...point, confidence: 0.9 }]),
+      ['point-forecast'],
     ],
     [
       'a point chose an option it does not offer',
-      {
-        ...document,
-        points: [{ ...point, resolution: { ...point.resolution, option: 'z' } }],
-      },
-      'point-choice',
+      withPoints([{ ...point, resolution: { ...point.resolution, option: 'z' } }]),
+      ['point-choice'],
     ],
-    [
-      'a point chose an option with another effect',
-      {
-        ...document,
-        points: [{ ...point, resolution: { ...point.resolution, effect: 'change' } }],
-      },
-      'point-choice',
-    ],
-    ['the plan has a made-up confidence', { ...document, confidence: 0.5 }, 'plan-derived'],
+    ['the plan has a made-up confidence', { ...document, confidence: 0.5 }, ['plan-derived']],
     [
       'the plan has a made-up calibration',
       {
         ...document,
         calibration: { ...document.calibration, recommended: { hits: 0, of: 1 } },
       },
-      'plan-derived',
+      ['plan-derived'],
     ],
     [
       'a leaf names a blank test',
       withLeaf({ tests: [{ name: ' ', proves: ' ' }] }),
-      'leaf-without-tests',
+      ['leaf-without-tests'],
     ],
-    ['a leaf names a blank home', withLeaf({ docs: [' '] }), 'leaf-without-docs'],
+    ['a leaf names a blank home', withLeaf({ docs: [' '] }), ['leaf-without-docs']],
     [
       'a requirement has a blank scenario',
       withDesign({ requirements: [{ id: 'R1', text: 'Hot.', scenarios: [' '] }] }),
-      'requirement-without-scenario',
+      ['requirement-without-scenario'],
     ],
-  ])('has a problem where %s', (_what, value, code) => {
-    expect(codes(value)).toContain(code);
+  ])('has a problem where %s', (_what, value, expected) => {
+    expect(codes(value)).toEqual(expected);
   });
+
+  test.each<[string, unknown, readonly string[]]>([
+    [
+      'a point is open',
+      withPoints([{ ...point, resolution: undefined }]),
+      ['point-without-resolution'],
+    ],
+    [
+      'a point chose an option with another effect',
+      withPoints([{ ...point, resolution: { ...point.resolution, effect: 'change' } }]),
+      ['point-choice'],
+    ],
+  ])(
+    'has a problem where %s, so its point is not settled for its acceptance',
+    (_what, value, expected) => {
+      expect(codes(value, 'these points are not resolved and done: f-1')).toEqual(expected);
+    },
+  );
 
   test('takes a point that recommends nothing where an option ties with another answer', () => {
     const forecast = [
@@ -190,7 +267,11 @@ describe('a plan of form 2', () => {
       { option: 'b', chance: 1 / 5 },
     ];
     const tied = { ...point, forecast, recommended: undefined, confidence: undefined };
-    const value = { ...document, points: [tied], calibration: calibratePoints([tied as Point]) };
+    const value = reaccepted({
+      ...document,
+      points: [tied],
+      calibration: calibratePoints([tied as Point]),
+    });
     expect(codes(value)).toEqual([]);
   });
 
@@ -203,30 +284,44 @@ describe('a plan of form 2', () => {
   test('that is reshaped takes a point its source did not score', () => {
     const bare = { ...point, options: [], impact: undefined, forecast: undefined };
     const unjudged = { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } };
-    const reshaped = { ...document, ...source, points: [bare], calibration: unjudged };
+    const reshaped = reaccepted({ ...document, ...source, points: [bare], calibration: unjudged });
     expect(codes(reshaped)).toEqual([]);
     expect(judgeBuildable(read(reshaped))).toEqual([]);
-    expect(judgeBuildable(read({ ...reshaped, reshaped: false }))).toHaveLength(4);
+    const unreshaped = read(reaccepted({ ...reshaped, reshaped: false }));
+    expect(judgeForm2Acceptance(unreshaped)).toBeUndefined();
+    expect(judgeBuildable(unreshaped).map(({ code }) => code)).toEqual([
+      'point-without-options',
+      'point-without-score',
+      'point-forecast',
+      'point-choice',
+    ]);
   });
 
   test('that is reshaped replaces a plan, or it may not lack what its source lacked', () => {
-    const value = { ...withLeaf({ touches: [] }), reshaped: true, replaces: [] };
-    expect(codes(value)).toContain('reshaped-without-source');
+    const value = withLeaf({ touches: [] }, { reshaped: true, replaces: [] });
+    expect(codes(value)).toEqual(['reshaped-without-source']);
   });
 
   test('says what became of each plan it replaces', () => {
     const replaced = 'nav/plans/2031-04-02-b.md';
     const replaces = [...source.replaces, { path: replaced, digest: 'b'.repeat(64) }];
-    expect(judgeForm2(read({ ...document, ...source, replaces }), Infinity)).toContainEqual({
-      code: 'replaced-without-disposition',
-      reason: `nothing says what became of the work of ${replaced}, which the plan replaces`,
-    });
+    const held = read(reaccepted({ ...document, ...source, replaces }));
+    expect(judgeForm2Acceptance(held)).toBeUndefined();
+    expect(judgeForm2(held, Infinity)).toEqual([
+      {
+        code: 'replaced-without-disposition',
+        reason: `nothing says what became of the work of ${replaced}, which the plan replaces`,
+      },
+    ]);
   });
 
   test('that is reshaped is not built with an operation whose result its source lacked', () => {
     const lacking = Object.fromEntries([['result', notInSource]]);
     const value = withLeaf({ delivery: 'operation', ...lacking }, reshapedFrom);
-    expect(judgeBuildable(read(value)).map(({ code }) => code)).toContain('leaf-without-result');
+    expect(codes(value)).toEqual([]);
+    expect(judgeBuildable(read(value))).toEqual([
+      { code: 'leaf-without-result', reason: '1 still lacks the result its source did not name' },
+    ]);
   });
 
   test('that is reshaped may say its source lacks a part, but is not built so', () => {

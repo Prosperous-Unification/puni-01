@@ -74,12 +74,19 @@ export const plan = {
 };
 const owner = { kind: 'person', id: 'owner' } as const;
 const bound = { replaces: [], reshaped: false, size: 'normal' } as const;
+/** The digest its owner accepts `work` by, read as JSON holds it, which keeps no undefined field. */
+export const acceptedDigestOf = (work: {
+  readonly plan: object;
+  readonly points: readonly object[];
+  readonly replaces: readonly object[];
+  readonly reshaped: boolean;
+  readonly size: string;
+}): string =>
+  acceptedForm2Digest(
+    JSON.parse(JSON.stringify(work)) as Parameters<typeof acceptedForm2Digest>[0],
+  );
 /** The digest its owner accepted {@link document} by. */
-export const accepted = acceptedForm2Digest(
-  JSON.parse(JSON.stringify({ plan, points: [point], ...bound })) as Parameters<
-    typeof acceptedForm2Digest
-  >[0],
-);
+export const accepted = acceptedDigestOf({ plan, points: [point], ...bound });
 /** A plan of form 2 with nothing wrong, which its owner accepted as it is, as JSON holds it. */
 export const document = {
   schema: 'puni.plan/2',
@@ -103,6 +110,25 @@ export const document = {
   acceptance: { kind: 'owner', digest: accepted, by: owner },
   plan,
 };
+
+/**
+ * `value`, a plan its owner accepted whose accepted work changed, as its owner accepts it as it
+ * now is: its acceptance and the review that accepts it name {@link acceptedDigestOf} its work.
+ */
+export function reaccepted<
+  T extends Parameters<typeof acceptedDigestOf>[0] & {
+    readonly reviews: readonly { readonly digest: string }[];
+    readonly acceptance: { readonly digest: string };
+  },
+>(value: T): T {
+  const { plan: work, points, replaces, reshaped, size } = value;
+  const digest = acceptedDigestOf({ plan: work, points, replaces, reshaped, size });
+  return {
+    ...value,
+    reviews: value.reviews.map((review) => ({ ...review, digest })),
+    acceptance: { ...value.acceptance, digest },
+  };
+}
 
 /** The plan `value` is once filed as JSON, which keeps no undefined field. */
 export const read = (value: unknown) => {

@@ -10,9 +10,12 @@ import {
 /** A committed settings file that waives the owner's review. */
 export const waived = 'puni-planning/plan/waived.json';
 
-/** The pair `plan` runs in, with {@link waived}. */
+/** The rules epoch {@link buildPlanTemplate} pins its pair at. */
+export const planPin = 6;
+
+/** The pair `plan` runs in, pinned at {@link planPin}, with {@link waived}. */
 export function buildPlanTemplate(scratch: ScratchDirectoryOwner): string {
-  return buildPairTemplate(scratch, 6, {
+  return buildPairTemplate(scratch, planPin, {
     state: { [waived]: JSON.stringify({ acceptance: 'waived' }) },
   });
 }
