@@ -13,6 +13,13 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import { readTelemetryFile, sha256 } from '@puni-monorepo/shared-workflow';
 import { ansibleDirectoryOf } from './ansible-directory';
+import {
+  controllerArguments,
+  controllerContainerOf,
+  describeTarget,
+  sameTarget,
+  testVmSshArguments,
+} from './controller-run';
 import { ensureImage, mustRun } from './container-images.resource';
 import type {
   AppliedTarget,
@@ -43,65 +50,6 @@ export interface ConvergeControllerRequirements {
   readonly nodeInventory: NodeInventoryResource;
   readonly testVms: TestVmsResource;
 }
-
-/** The name of the container a node's playbook runs in; one runs at a time per node. */
-export function controllerContainerOf(node: string): string {
-  return `puni-converge-${node}`;
-}
-
-/**
- * The SSH arguments of an apply to `target`: no SSH configuration, no jump host and no proxy
- * command, so SSH connects to the address and port Ansible is given and nowhere else; and only
- * the test VMs' own key and known hosts, in `directory`, with the host key required to match.
- */
-export function applySshArguments(directory: string): string {
-  return [
-    '-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes',
-    `-o UserKnownHostsFile=${join(directory, 'known_hosts')}`,
-    `-o IdentitiesOnly=yes -i ${join(directory, 'id_ed25519')}`,
-  ].join(' ');
-}
-
-/**
- * The `docker run` argument vector that runs `command` in the controller image `image` for the
- * node `node`. The container is named for the node and uses the host's network. It sees the
- * pinned playbooks `ansible` at `/work` and the run's own files `files` at `/puni`, read-only; each
- * directory of `mounts`, read-only at its own path; and `env` beside `ANSIBLE_CONFIG`.
- */
-export function controllerArguments(run: {
-  readonly image: string;
-  readonly node: string;
-  readonly ansible: string;
-  readonly files: string;
-  readonly mounts: readonly (readonly [string, string])[];
-  readonly env: Readonly<Record<string, string>>;
-  readonly command: readonly string[];
-}): string[] {
-  const volume = ([from, to]: readonly [string, string]) => ['--volume', `${from}:${to}:ro`];
-  return [
-    ...['docker', 'run', '--rm', '--name', controllerContainerOf(run.node)],
-    ...['--network', 'host', '--workdir', '/work'],
-    ...volume([run.ansible, '/work']),
-    ...volume([run.files, '/puni']),
-    ...run.mounts.flatMap(volume),
-    ...Object.entries({ ANSIBLE_CONFIG: '/work/ansible.cfg', ...run.env }).flatMap(
-      ([key, value]) => ['--env', `${key}=${value}`],
-    ),
-    run.image,
-    ...run.command,
-  ];
-}
-
-/** Whether `one` and `other` are the same machine: address, port, user and host keys. */
-const sameTarget = (one: AppliedTarget, other: AppliedTarget) =>
-  one.address === other.address &&
-  one.port === other.port &&
-  one.user === other.user &&
-  one.hostKey === other.hostKey;
-
-/** `target` as one line, its host key shortened: `ops@127.0.0.1:2204 (key 1a2b3c4d)`. */
-const describeTarget = (target: AppliedTarget) =>
-  `${target.user}@${target.address}:${String(target.port)} (key ${target.hostKey.slice(0, 8)})`;
 
 /**
  * The {@link ConvergeControllerResource}. The playbooks are taken from the pinned commit with
@@ -359,10 +307,18 @@ export function createConvergeController({
       return withTree(target.cwd, request.commit, async (directory, ansible) => {
         const read = node(target);
         const vms = testVms.directory();
-        let connection: Readonly<Record<string, string | number>>;
-        let mounts: (readonly [string, string])[];
-        let sshArgs: Readonly<Record<string, string>>;
         let applied: AppliedTarget | undefined;
+        /** How a test VM is reached: exactly the checked address, port and user. */
+        const reach = (checked: SshTarget) => ({
+          connection: { ansible_host: checked.address, ansible_user: checked.user },
+          mounts: [[vms, vms] as const],
+          sshArgs: { ANSIBLE_SSH_ARGS: testVmSshArguments(vms, checked.port) },
+        });
+        let way: {
+          readonly connection: Readonly<Record<string, string>>;
+          readonly mounts: readonly (readonly [string, string])[];
+          readonly sshArgs: Readonly<Record<string, string>>;
+        };
         if (request.mode === 'apply') {
           applied = appliedTargetOf(read, target.inventory);
           const { expected } = request;
@@ -371,22 +327,21 @@ export function createConvergeController({
               `${read.name} is not the machine the apply changed: that was ${describeTarget(expected)}, and its alias now leads to ${describeTarget(applied)}`,
             );
           }
-          connection = {
-            ansible_host: applied.address,
-            ansible_port: applied.port,
-            ansible_user: applied.user,
-          };
-          mounts = [[vms, vms]];
-          sshArgs = { ANSIBLE_SSH_ARGS: applySshArguments(vms) };
+          way = reach(applied);
         } else if (target.inventory === 'test-vms') {
-          connection = { ansible_host: read.ssh };
-          mounts = [[vms, vms]];
-          sshArgs = { ANSIBLE_SSH_ARGS: `-F ${join(vms, 'ssh_config')}` };
+          // A preview of a test VM reaches it as its apply will, so the digest a person approves
+          // is what the apply does.
+          const checked = readSshTarget(read.ssh, sshSettings(read.ssh, target.inventory));
+          if ('refused' in checked) return refuse(checked.refused);
+          way = reach(checked.target);
         } else {
-          connection = { ansible_host: read.ssh };
-          mounts = [[join(home(), '.ssh'), '/home/controller/.ssh']];
-          sshArgs = {};
+          way = {
+            connection: { ansible_host: read.ssh },
+            mounts: [[join(home(), '.ssh'), '/home/controller/.ssh']],
+            sshArgs: {},
+          };
         }
+        const { connection, mounts, sshArgs } = way;
         const files = join(directory, 'puni');
         fileSystem.write(
           join(files, 'inventory.yml'),

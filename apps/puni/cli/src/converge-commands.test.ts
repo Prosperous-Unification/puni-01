@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   removeScratchDirectoriesAfterEach,
@@ -324,7 +324,7 @@ describe('puni dash ops converge, over the real composition with a fake docker',
     expect(existsSync(join(fake, 'runs.log'))).toBe(false);
   });
 
-  test('--apply --yes applies to the checked address of a test VM, applies again, and sends every span', async () => {
+  test('--apply --yes reaches a test VM at its checked address, in its previews and applies alike, and sends every span', async () => {
     plays('t1bast1', [true, false]);
     const run = await applyVm();
     expect([run.code, run.stderr]).toEqual([0, '']);
@@ -343,7 +343,7 @@ describe('puni dash ops converge, over the real composition with a fake docker',
     const vms = join(fake, 'cache', 'puni', 'test-vms');
     const checked = {
       mode: 'apply',
-      sshArgs: `-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${vms}/known_hosts -o IdentitiesOnly=yes -i ${vms}/id_ed25519`,
+      sshArgs: `-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o Port=2204 -o UserKnownHostsFile=${vms}/known_hosts -o IdentitiesOnly=yes -i ${vms}/id_ed25519`,
       inventory: {
         all: {
           children: {
@@ -351,9 +351,14 @@ describe('puni dash ops converge, over the real composition with a fake docker',
           },
         },
       },
-      connection: { ansible_host: '127.0.0.1', ansible_port: 2204, ansible_user: 'ops' },
+      connection: { ansible_host: '127.0.0.1', ansible_user: 'ops' },
     };
-    expect(runs().filter(({ mode }) => mode === 'apply')).toEqual([checked, checked]);
+    expect(runs()).toEqual([
+      { ...checked, mode: 'preview' },
+      { ...checked, mode: 'preview' },
+      checked,
+      checked,
+    ]);
     const log = readFileSync(join(fake, 'docker.log'), 'utf8');
     expect(log).not.toContain('/home/controller/.ssh');
     expect(log.match(/--env TRACEPARENT=00-[0-9a-f]{32}-[0-9a-f]{16}-01/gu)).toHaveLength(4);
@@ -362,12 +367,19 @@ describe('puni dash ops converge, over the real composition with a fake docker',
   test.each([
     ['proxyjump gate\n', 'the SSH alias t1bast1 goes through the jump host gate'],
     ['proxycommand nc %h %p\n', 'the SSH alias t1bast1 connects through a proxy command'],
-  ])('refuses to apply through %j', async (extra, why) => {
+  ])('refuses a test VM reached through %j, in its preview and at apply', async (extra, why) => {
     plays('t1bast1', [true, false]);
     writeFileSync(join(fake, 'ssh-extra'), extra);
-    const run = await applyVm();
-    expect(run.code).toBe(1);
-    expect(run.stderr).toContain(`error: the run failed at apply: ${why}`);
+    const previewed = await converge('t1bast1', '--test-vms');
+    expect(previewed).toMatchObject({ code: 2, stderr: `error: ${why}\n` });
+    rmSync(join(fake, 'ssh-extra'));
+    const state = join(fake, 'run.sqlite');
+    const started = await converge('t1bast1', '--test-vms', '--apply', '--state', state);
+    expect(started.code).toBe(0);
+    writeFileSync(join(fake, 'ssh-extra'), extra);
+    const refused = await approve(state, started.stdout);
+    expect(refused.stdout).toContain(why);
+    expect(refused.stdout).toContain('"task":"apply"');
     expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
 

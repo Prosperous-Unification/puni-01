@@ -3,11 +3,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
 import { memoryHost } from '@puni-monorepo/shared-testing';
-import {
-  applySshArguments,
-  controllerArguments,
-  createConvergeController,
-} from './converge-controller.resource';
+import { controllerArguments, testVmSshArguments } from './controller-run';
+import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
 import { createNodeInventory } from './node-inventory.resource';
 import { testInventoryText } from './nodes';
@@ -193,9 +190,9 @@ describe("the controller's inventory and container", () => {
     ]);
   });
 
-  test("an apply's SSH reads no configuration and goes through no proxy, with the test VMs' key", () => {
-    expect(applySshArguments('/cache/vms')).toBe(
-      '-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/cache/vms/known_hosts -o IdentitiesOnly=yes -i /cache/vms/id_ed25519',
+  test("a test VM's SSH reads no configuration, goes through no proxy, and uses the VMs' key", () => {
+    expect(testVmSshArguments('/cache/vms', 2204)).toBe(
+      '-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o Port=2204 -o UserKnownHostsFile=/cache/vms/known_hosts -o IdentitiesOnly=yes -i /cache/vms/id_ed25519',
     );
   });
 });
