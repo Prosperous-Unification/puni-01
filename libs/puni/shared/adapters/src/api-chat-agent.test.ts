@@ -114,6 +114,7 @@ function roundOf(
   const progress: unknown[] = [];
   const round: AgentRound<ApiChatSpec> = {
     profile,
+    session: {},
     executionKey: 'k-1' as ExecutionKey,
     conversation: { kind: 'opening', id: 'c-1' as ConversationId },
     ask: { kind: 'task' },
@@ -187,6 +188,29 @@ describe('the API chat-model agents', () => {
         ],
       },
     ]);
+  });
+
+  test("sends the round's run as x-puni headers to a gateway, and none to a vendor", async () => {
+    const session = { 'puni.run.id': 'run-1', 'gen_ai.request.model': 'm 1' };
+    const gateway = { kind: 'gateway', baseUrl: 'https://gateway.example.test' } as const;
+    const sent = async (agent: 'openai' | 'anthropic', endpoint: AgentProfile['endpoint']) => {
+      const transport =
+        agent === 'openai'
+          ? fakeFetch(200, completion({ tea: 'sencha', note: null }))
+          : fakeFetch(200, { content: [] });
+      await createApiChatAgent(agent, { fetch: transport.fetcher }).performRound(
+        roundOf(profileOf(agent, undefined, endpoint), { session }).round,
+        go,
+      );
+      return transport.sent[0]?.headers;
+    };
+
+    for (const agent of ['openai', 'anthropic'] as const) {
+      const toGateway = await sent(agent, gateway);
+      expect(toGateway?.get('x-puni-run-id')).toBe('run-1');
+      expect(toGateway?.get('x-puni-gen-ai-request-model')).toBe('m%201');
+      expect((await sent(agent, { kind: 'vendor' }))?.get('x-puni-run-id')).toBeNull();
+    }
   });
 
   test('an OpenAI-compatible gateway is the base URL, and a refusal follows in the user turn', async () => {
@@ -415,6 +439,7 @@ describe('the API chat-model agents', () => {
       secret: undefined,
       ambient: { AWS_REGION: 'eu-west-1' },
       transport: {},
+      headers: {},
     });
     const vertex = chatModelOf('vertex', {
       profile: {
@@ -428,6 +453,7 @@ describe('the API chat-model agents', () => {
       secret: undefined,
       ambient: { GOOGLE_CLOUD_LOCATION: 'europe-west4' },
       transport: {},
+      headers: {},
     });
 
     expect(bedrock).toMatchObject({ model: 'gpt-test', region: 'eu-west-1' });

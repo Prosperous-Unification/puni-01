@@ -50,7 +50,7 @@ if [ "$1" = login ]; then if [ -f '${root}/slow' ]; then sleep 0.5; fi; cat '${r
 printf '%s\\n' "$@" > '${root}/args'
 cat > '${root}/prompt'
 while [ "$#" -gt 0 ]; do if [ "$1" = --output-schema ]; then cp "$2" '${root}/schema'; fi; shift; done
-env | grep -E '^(CODEX|OPENAI|PUNI_PUSH)' | sort > '${root}/env'
+env | grep -E '^(CODEX|OPENAI|PUNI_PUSH|OTEL_RESOURCE_ATTRIBUTES)' | sort > '${root}/env'
 echo '{"type":"thread.started","thread_id":"0190aaaa-bbbb-7ccc-8ddd-eeeeffff0000"}'
 echo '{"type":"turn.started"}'
 if [ -f '${root}/stubborn' ]; then trap '' TERM; sleep 30; fi
@@ -127,6 +127,7 @@ function roundOf(
   const sessions: SessionHandle[] = [];
   const round: AgentRound<CodexCliSpec> = {
     profile,
+    session: {},
     executionKey: 'k' as ExecutionKey,
     conversation: { kind: 'opening', id: 'c' as ConversationId },
     ask: { kind: 'task' },
@@ -315,6 +316,20 @@ describe('the Codex CLI agent', () => {
     expect(gitOut(directory, 'log', '--format=%s')).toBe('start');
     expect(gitOut(directory, 'status', '--porcelain')).toBe('?? tea.txt');
     expect(codex.prompt()).not.toContain('so do not commit');
+  });
+
+  test("tells Codex its round's run in its telemetry's resource attributes", async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Gyokuro","note":null}');
+    const { round } = roundOf(profileOf(codex.command), {
+      session: { 'puni.run.id': 'run-1', 'puni.task.name': 'brew' },
+    });
+
+    await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(codex.env()).toBe(
+      'OTEL_RESOURCE_ATTRIBUTES=puni.run.id=run-1,puni.task.name=brew\nPUNI_PUSH=allowed\n',
+    );
   });
 
   test('takes a prompt longer than Linux lets one argument be', async () => {

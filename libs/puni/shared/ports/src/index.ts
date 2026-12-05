@@ -81,6 +81,7 @@ export type {
   RoundProgress,
   RoundReceipt,
   SecretUse,
+  SessionAttributes,
   SessionHandle,
   StrategyName,
   TaskPin,

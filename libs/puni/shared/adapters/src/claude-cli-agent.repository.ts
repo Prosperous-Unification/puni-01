@@ -7,6 +7,7 @@ import type {
   ObservedLogin,
   RoundOutcome,
   SecretUse,
+  SessionAttributes,
   SessionHandle,
   ToolPermissions,
 } from '@puni-monorepo/shared-ports';
@@ -16,7 +17,9 @@ import {
   allowedKinds,
   isRecord,
   roundPrompt,
+  sessionHeaders,
   sessionNamed,
+  sessionVariables,
   shellProblem,
   stopGroup,
   stopOnAbort,
@@ -77,6 +80,24 @@ function credentialEnvironment(
   }
   if (endpoint.kind === 'gateway') added['ANTHROPIC_BASE_URL'] = endpoint.baseUrl;
   return added;
+}
+
+/**
+ * The variables that tell Claude Code what a round's `session` belongs to: its telemetry's
+ * resource attributes, and, to a gateway only, the same as `ANTHROPIC_CUSTOM_HEADERS`, one
+ * `name: value` per line on every request, so the gateway logs the run each call was for.
+ */
+function sessionEnvironment(
+  session: SessionAttributes,
+  endpoint: AgentProfile['endpoint'],
+): Record<string, string> {
+  const headers = Object.entries(sessionHeaders(session, endpoint)).map(
+    ([name, value]) => `${name}: ${value}`,
+  );
+  return {
+    ...sessionVariables(session),
+    ...(headers.length === 0 ? {} : { ANTHROPIC_CUSTOM_HEADERS: headers.join('\n') }),
+  };
 }
 
 /** How long `claude auth status` may take before it is killed. */
@@ -311,7 +332,10 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         round.ambient,
         agentVariables('claude', profile),
         round.workspace.environment,
-        credentialEnvironment(profile, secret),
+        {
+          ...sessionEnvironment(round.session, profile.endpoint),
+          ...credentialEnvironment(profile, secret),
+        },
       );
       const tools = allowedKinds(profile.permissions.tools).flatMap((kind) => toolsByKind[kind]);
       const common = [

@@ -45,7 +45,7 @@ const configOptions = () => [
 const cancelled = Promise.withResolvers<undefined>();
 const authRequired = () => new RequestError(-32000, 'Authentication required');
 
-log({ env: Object.keys(process.env).filter((name) => /SECRET|PUNI_PUSH/u.test(name)) });
+log({ env: Object.keys(process.env).filter((name) => /SECRET|PUNI_PUSH|OTEL_/u.test(name)) });
 const connection = agent({ name: 'fake-acp' })
   .onRequest(methods.agent.initialize, ({ params }) => {
     log({ initialize: params.clientCapabilities });

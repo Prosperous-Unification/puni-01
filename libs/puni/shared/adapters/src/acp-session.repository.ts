@@ -22,6 +22,7 @@ import {
   isRecord,
   roundPrompt,
   stopGroup,
+  sessionVariables,
 } from './agent-processes.repository';
 import { choiceSetters, type SessionChoices, sessionChoicesOf } from './acp-choices.repository';
 import { permissionAnswer, ToolGuard } from './acp-tool-guard.repository';
@@ -138,7 +139,7 @@ export async function performAcpRound(
         round.ambient,
         agentVariables(agent, profile),
         round.workspace.environment,
-        {},
+        sessionVariables(round.session),
       ),
       stdin: 'pipe',
       stdout: 'pipe',
