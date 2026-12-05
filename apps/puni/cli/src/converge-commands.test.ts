@@ -13,29 +13,53 @@ callerIsAPerson();
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 /**
- * A fake `docker`: it has every image, runs no container, and in place of `ansible-playbook`
+ * A fake `docker`: it has every image and runs no container. In place of `ansible-playbook` it
  * prints the report in `$FAKE/preview.json` for a preview and `$FAKE/apply-<n>.json` for the
- * n-th apply, logging each run's arguments to `$FAKE/docker.log`.
+ * n-th apply. For each playbook run it appends to `$FAKE/runs.log` the SSH arguments, the
+ * inventory and the connection settings it was given; after the first apply it swaps the host
+ * key when `$FAKE/swap-key` exists.
  */
 const fakeDocker = `#!/bin/sh
 echo "$*" >> "$FAKE/docker.log"
 case "$1" in
-  image|build) exit 0 ;;
-  ps) exit 0 ;;
-  run)
-    case "$*" in
-      *--syntax-check*|*ansible-lint*) exit 0 ;;
-      *--check*) cat "$FAKE/preview.json" ;;
-      *)
-        n=$(( $(cat "$FAKE/applies" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAKE/applies"
-        cat "$FAKE/apply-$n.json" ;;
-    esac ;;
+  image|build|ps|stop) exit 0 ;;
 esac
+files=""; ssh_args=""; prev=""
+for arg in "$@"; do
+  case "$prev:$arg" in
+    --volume:*:/puni:ro) files=\${arg%%:/puni:ro} ;;
+    --env:ANSIBLE_SSH_ARGS=*) ssh_args=\${arg#ANSIBLE_SSH_ARGS=} ;;
+  esac
+  prev=$arg
+done
+case "$*" in
+  *--syntax-check*|*ansible-lint*) exit 0 ;;
+esac
+case "$*" in
+  *--check*) mode=preview ;;
+  *) mode=apply ;;
+esac
+printf '%s|%s|%s|%s\\n' "$mode" "$ssh_args" "$(cat "$files/inventory.yml")" "$(cat "$files/connection.json")" >> "$FAKE/runs.log"
+if [ "$mode" = preview ]; then cat "$FAKE/preview.json"; exit 0; fi
+n=$(( $(cat "$FAKE/applies" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAKE/applies"
+cat "$FAKE/apply-$n.json"
+if [ -f "$FAKE/swap-key" ]; then echo AAAAother > "$FAKE/hostkey"; fi
 `;
 
-/** A fake `ssh` that answers `ssh -G` with the address in `$FAKE/address`. */
+/**
+ * A fake `ssh` that answers `ssh -G` with the user `ops`, the address in `$FAKE/address`, the
+ * port 2204, and the lines in `$FAKE/ssh-extra`, if there are any.
+ */
 const fakeSsh = `#!/bin/sh
-printf 'user ops\\nhostname %s\\nport 22\\n' "$(cat "$FAKE/address")"
+printf 'user ops\\nhostname %s\\nport 2204\\n' "$(cat "$FAKE/address")"
+cat "$FAKE/ssh-extra" 2>/dev/null
+exit 0
+`;
+
+/** A fake `ssh-keygen -F` that knows one host key, the one in `$FAKE/hostkey`. */
+const fakeKeygen = `#!/bin/sh
+echo "# Host found: line 1"
+echo "[127.0.0.1]:2204 ssh-ed25519 $(cat "$FAKE/hostkey")"
 `;
 
 /** A fake `curl` that keeps each body it would send, one per line of `$FAKE/spans.jsonl`. */
@@ -43,7 +67,7 @@ const fakeCurl = `#!/bin/sh
 while [ $# -gt 0 ]; do [ "$1" = --data-raw ] && echo "$2" >> "$FAKE/spans.jsonl"; shift; done
 `;
 
-/** Ansible's JSON report for the node `t1bast1` or `m1bast1`, one task changing or not. */
+/** Ansible's JSON report for `node`, one task changing or not, writing `after`. */
 function report(node: string, changed: boolean, after = 'new'): string {
   return JSON.stringify({
     plays: [
@@ -51,7 +75,13 @@ function report(node: string, changed: boolean, after = 'new'): string {
         tasks: [
           {
             task: { name: 'base : Write the config' },
-            hosts: { [node]: { changed, diff: { before: 'old', after } } },
+            hosts: {
+              [node]: {
+                changed,
+                invocation: { module_args: { dest: '/etc/puni/config' } },
+                diff: { before: 'old', after },
+              },
+            },
           },
         ],
       },
@@ -73,18 +103,23 @@ afterAll(async () => {
   await puni.close();
 });
 
+/** Commits every change of the state repository. */
+const commit = () => {
+  runGit(root, ['add', '-A']);
+  runGit(root, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
+};
+
 /**
- * A state repository holding `infra/ansible`, its records beside it with two nodes that are not
- * test machines (`m1bast1`, and `alpha` with no type), a test VMs' inventory naming `t1bast1`,
- * a host configuration naming a collector, and the fakes first on the `PATH`.
+ * A state repository holding a committed `infra/ansible`; its records beside it, with two nodes
+ * that are not test machines (`m1bast1`, and `alpha` with no type); a test VMs' inventory naming
+ * `t1bast1`; a host configuration naming a collector; and the fakes first on the `PATH`.
  */
 beforeEach(() => {
   for (const name of variables) saved[name] = process.env[name];
   root = makeStateRepository(scratchDirectories);
   writeRepositoryFile(root, 'infra/ansible/controller/Containerfile', 'FROM scratch\n');
   writeRepositoryFile(root, 'infra/ansible/playbooks/bast.yml', '- hosts: bast\n');
-  runGit(root, ['add', '-A']);
-  runGit(root, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'state']);
+  commit();
   const records = join(dirname(root), 'demo-records');
   writeRepositoryFile(records, 'AGENTS.md', '# records\n');
   writeRepositoryFile(
@@ -116,12 +151,14 @@ beforeEach(() => {
   for (const [name, script] of [
     ['docker', fakeDocker],
     ['ssh', fakeSsh],
+    ['ssh-keygen', fakeKeygen],
     ['curl', fakeCurl],
   ] as const) {
     writeFileSync(join(fake, 'bin', name), script);
     chmodSync(join(fake, 'bin', name), 0o755);
   }
   writeFileSync(join(fake, 'address'), '127.0.0.1');
+  writeFileSync(join(fake, 'hostkey'), 'AAAAfirst');
   process.env['PATH'] = `${join(fake, 'bin')}:${saved['PATH'] ?? ''}`;
   process.env['FAKE'] = fake;
   process.env['PUNI_CONFIG_HOME'] = join(fake, 'config');
@@ -141,6 +178,24 @@ function plays(node: string, applies: readonly boolean[], after = 'new') {
   for (const [index, changed] of applies.entries()) {
     writeFileSync(join(fake, `apply-${String(index + 1)}.json`), report(node, changed));
   }
+}
+
+/** Each playbook run the fake docker saw: its mode, SSH arguments, inventory and connection. */
+function runs() {
+  const path = join(fake, 'runs.log');
+  if (!existsSync(path)) return [];
+  return readFileSync(path, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => {
+      const [mode, sshArgs, inventory, connection] = line.split('|');
+      return {
+        mode,
+        sshArgs,
+        inventory: JSON.parse(inventory ?? '') as unknown,
+        connection: JSON.parse(connection ?? '') as unknown,
+      };
+    });
 }
 
 /** The names of every span the fake collector received, in order. */
@@ -175,13 +230,16 @@ const approve = (state: string, said: string) => {
   );
 };
 
+const converge = (...args: string[]) => puni.run(['dash', 'ops', 'converge', ...args], root);
+const applyVm = () => converge('t1bast1', '--test-vms', '--apply', '--yes');
+
 describe('puni dash ops converge, over the real composition with a fake docker', () => {
-  test('previews a test VM: the tasks that would change, and their digest', async () => {
+  test('previews a test VM: the tasks that would change, their digest, and where the output is', async () => {
     plays('t1bast1', []);
-    const run = await puni.run(['dash', 'ops', 'converge', 't1bast1', '--test-vms'], root);
+    const run = await converge('t1bast1', '--test-vms');
     expect([run.code, run.stderr]).toEqual([0, '']);
     expect(run.stdout).toMatch(
-      /^t1bast1 would change 1 tasks:\n {2}base : Write the config\ndigest: [0-9a-f]{64}\n$/u,
+      /^t1bast1 would change 1 tasks:\n {2}base : Write the config\ndigest: [0-9a-f]{64}\nAnsible's whole output: .*\/puni\/converge-runs\/logs\/t1bast1-[0-9TZ-]+-preview\.log\n$/u,
     );
     const log = readFileSync(join(fake, 'docker.log'), 'utf8');
     expect(log).toContain('--name puni-converge-t1bast1 --network host');
@@ -190,48 +248,85 @@ describe('puni dash ops converge, over the real composition with a fake docker',
     expect(log).toContain('--check --diff playbooks/bast.yml');
   });
 
-  test('the same changes give the same digest, whatever temporary paths Ansible used', async () => {
-    plays('t1bast1', [], '/home/controller/.ansible/tmp/ansible-local-1abc/tmpx');
-    const first = await puni.run(['dash', 'ops', 'converge', 't1bast1', '--test-vms'], root);
-    plays('t1bast1', [], '/home/controller/.ansible/tmp/ansible-local-9xyz/tmpy');
-    const second = await puni.run(['dash', 'ops', 'converge', 't1bast1', '--test-vms'], root);
-    plays('t1bast1', [], 'other');
-    const third = await puni.run(['dash', 'ops', 'converge', 't1bast1', '--test-vms'], root);
-    expect(second.stdout).toBe(first.stdout);
-    expect(third.stdout).not.toBe(first.stdout);
+  test('the same changes give the same digest; other content gives another', async () => {
+    plays('t1bast1', [], '/tmp/tmp-a');
+    const first = await converge('t1bast1', '--test-vms');
+    plays('t1bast1', [], '/tmp/tmp-a');
+    const second = await converge('t1bast1', '--test-vms');
+    plays('t1bast1', [], '/tmp/tmp-b');
+    const third = await converge('t1bast1', '--test-vms');
+    const digest = (said: string) => /digest: (\S+)/u.exec(said)?.[1];
+    expect(digest(second.stdout)).toBe(digest(first.stdout));
+    expect(digest(third.stdout)).not.toBe(digest(first.stdout));
   });
 
   test('refuses to run with no collector, naming telemetry.json', async () => {
     process.env['PUNI_CONFIG_HOME'] = join(fake, 'nothing');
-    const run = await puni.run(['dash', 'ops', 'converge', 't1bast1', '--test-vms'], root);
+    const run = await converge('t1bast1', '--test-vms');
     expect(run.code).toBe(2);
     expect(run.stderr).toContain('add telemetry.json to its puni configuration');
     expect(existsSync(join(fake, 'docker.log'))).toBe(false);
   });
 
   test('--test-vms never names a node of the records inventory', async () => {
-    const run = await puni.run(['dash', 'ops', 'converge', 'm1bast1', '--test-vms'], root);
-    expect(run).toMatchObject({
+    expect(await converge('m1bast1', '--test-vms')).toMatchObject({
       code: 2,
       stderr: 'error: no node named m1bast1; the nodes are t1bast1\n',
     });
   });
 
   test('refuses a node with no type, naming the field', async () => {
-    const run = await puni.run(['dash', 'ops', 'converge', 'alpha'], root);
-    expect(run).toMatchObject({
+    expect(await converge('alpha')).toMatchObject({
       code: 2,
       stderr:
         'error: the node alpha has no type in its inventory, and the type chooses its playbook; add "type" to it\n',
     });
   });
 
-  test('--apply --yes applies to a test VM, applies again to see nothing change, and sends every span', async () => {
-    plays('t1bast1', [true, false]);
-    const run = await puni.run(
-      ['dash', 'ops', 'converge', 't1bast1', '--test-vms', '--apply', '--yes'],
+  test('refuses playbooks with changes not committed, naming infra/ansible', async () => {
+    writeRepositoryFile(root, 'infra/ansible/playbooks/bast.yml', '- hosts: bast\n  roles: [x]\n');
+    const run = await converge('t1bast1', '--test-vms');
+    expect(run.code).toBe(2);
+    expect(run.stderr).toContain('infra/ansible in ');
+    expect(run.stderr).toContain('has changes that are not committed');
+    expect(existsSync(join(fake, 'runs.log'))).toBe(false);
+  });
+
+  test('refuses a committed playbook that runs something off the node, naming the file and line', async () => {
+    writeRepositoryFile(
       root,
+      'infra/ansible/playbooks/bast.yml',
+      '- hosts: bast\n  tasks:\n    - ansible.builtin.command: id\n      delegate_to: localhost\n',
     );
+    commit();
+    const run = await converge('t1bast1', '--test-vms');
+    expect(run.code).toBe(2);
+    expect(run.stderr).toContain(
+      'infra/ansible/playbooks/bast.yml:4: delegate_to runs a task on another host',
+    );
+    expect(existsSync(join(fake, 'runs.log'))).toBe(false);
+  });
+
+  test.each([
+    ['{"ansible_host": "elsewhere"}', 'ansible_host is an Ansible setting, which puni sets itself'],
+    [
+      '{"keys": ["{{ lookup(\'pipe\', \'id\') }}"]}',
+      'keys[0] holds a template ({{ or {%), which would run on the controller',
+    ],
+  ])('refuses the vars file %s, even for a preview', async (text, why) => {
+    const vars = join(fake, 'vars.json');
+    writeFileSync(vars, text);
+    const run = await converge('t1bast1', '--test-vms', '--vars', vars);
+    expect(run).toMatchObject({
+      code: 2,
+      stderr: `error: the vars file ${vars} may not be used: ${why}\n`,
+    });
+    expect(existsSync(join(fake, 'runs.log'))).toBe(false);
+  });
+
+  test('--apply --yes applies to the checked address of a test VM, applies again, and sends every span', async () => {
+    plays('t1bast1', [true, false]);
+    const run = await applyVm();
     expect([run.code, run.stderr]).toEqual([0, '']);
     expect(run.stdout).toMatch(
       /^run state: .*\/puni\/converge-runs\/t1bast1-[0-9TZ-]+\.sqlite\nt1bast1: applied, and a second apply changed nothing\n$/u,
@@ -242,10 +337,60 @@ describe('puni dash ops converge, over the real composition with a fake docker',
       'converge approve',
       'converge apply',
       'converge verify',
+      'converge check',
       'converge t1bast1',
     ]);
+    const vms = join(fake, 'cache', 'puni', 'test-vms');
+    const checked = {
+      mode: 'apply',
+      sshArgs: `-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${vms}/known_hosts -o IdentitiesOnly=yes -i ${vms}/id_ed25519`,
+      inventory: {
+        all: {
+          children: {
+            bast: { hosts: { t1bast1: { puni_node_type: 'bast', ansible_host: '127.0.0.1' } } },
+          },
+        },
+      },
+      connection: { ansible_host: '127.0.0.1', ansible_port: 2204, ansible_user: 'ops' },
+    };
+    expect(runs().filter(({ mode }) => mode === 'apply')).toEqual([checked, checked]);
     const log = readFileSync(join(fake, 'docker.log'), 'utf8');
+    expect(log).not.toContain('/home/controller/.ssh');
     expect(log.match(/--env TRACEPARENT=00-[0-9a-f]{32}-[0-9a-f]{16}-01/gu)).toHaveLength(4);
+  });
+
+  test.each([
+    ['proxyjump gate\n', 'the SSH alias t1bast1 goes through the jump host gate'],
+    ['proxycommand nc %h %p\n', 'the SSH alias t1bast1 connects through a proxy command'],
+  ])('refuses to apply through %j', async (extra, why) => {
+    plays('t1bast1', [true, false]);
+    writeFileSync(join(fake, 'ssh-extra'), extra);
+    const run = await applyVm();
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain(`error: the run failed at apply: ${why}`);
+    expect(existsSync(join(fake, 'applies'))).toBe(false);
+  });
+
+  test('refuses to apply to a test VM whose alias points at an address that is not loopback', async () => {
+    plays('t1bast1', [true, false]);
+    writeFileSync(join(fake, 'address'), '192.0.2.7');
+    const run = await applyVm();
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain(
+      'the SSH alias t1bast1 points at 192.0.2.7, which is not a loopback address; in this build changes are applied only to test VMs',
+    );
+    expect(existsSync(join(fake, 'applies'))).toBe(false);
+  });
+
+  test('refuses the second apply when the machine changed after the first', async () => {
+    plays('t1bast1', [true, false]);
+    writeFileSync(join(fake, 'swap-key'), '');
+    const run = await applyVm();
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain(
+      'error: the run failed at verify: t1bast1 is not the machine the apply changed',
+    );
+    expect(readFileSync(join(fake, 'applies'), 'utf8').trim()).toBe('1');
   });
 
   test('--yes does not approve for a caller that is not a person, and says where the run waits', async () => {
@@ -253,10 +398,7 @@ describe('puni dash ops converge, over the real composition with a fake docker',
     const kind = process.env['PUNI_ACTOR_KIND'];
     process.env['PUNI_ACTOR_KIND'] = 'agent';
     try {
-      const run = await puni.run(
-        ['dash', 'ops', 'converge', 't1bast1', '--test-vms', '--apply', '--yes'],
-        root,
-      );
+      const run = await applyVm();
       expect([run.code, run.stderr]).toEqual([0, '']);
       expect(run.stdout).toContain(
         "--yes did not approve it: approve is a person's task, and the caller is not a person (agent)\n",
@@ -271,10 +413,7 @@ describe('puni dash ops converge, over the real composition with a fake docker',
   test('--yes never approves a node that is not a test machine, and its apply is refused once a person approves', async () => {
     plays('m1bast1', [true, false]);
     const state = join(fake, 'records-run.sqlite');
-    const started = await puni.run(
-      ['dash', 'ops', 'converge', 'm1bast1', '--apply', '--yes', '--state', state],
-      root,
-    );
+    const started = await converge('m1bast1', '--apply', '--yes', '--state', state);
     expect([started.code, started.stderr]).toEqual([0, '']);
     expect(started.stdout).toContain(
       '--yes did not approve it: m1bast1 is not a test machine, so a person approves it\n',
@@ -296,20 +435,6 @@ describe('puni dash ops converge, over the real composition with a fake docker',
     expect(started.code).toBe(0);
     const refused = await approve(state, started.stdout);
     expect(refused.stdout).toContain('m1bast1 is not a test machine');
-    expect(existsSync(join(fake, 'applies'))).toBe(false);
-  });
-
-  test('refuses to apply to a test VM whose alias points at a public address', async () => {
-    plays('t1bast1', [true, false]);
-    writeFileSync(join(fake, 'address'), '203.0.113.7');
-    const run = await puni.run(
-      ['dash', 'ops', 'converge', 't1bast1', '--test-vms', '--apply', '--yes'],
-      root,
-    );
-    expect(run.code).toBe(1);
-    expect(run.stderr).toContain(
-      'error: the run failed at apply: t1bast1 is marked test, but its SSH alias points at 203.0.113.7',
-    );
     expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
 });

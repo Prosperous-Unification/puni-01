@@ -31,6 +31,7 @@ const git = createBunGit({
   processRunner: {
     run: (argv, { cwd, env }) => runner.run(argv, { cwd, env: { ...isolated, ...env } }),
     runAttached: (argv, options) => runner.runAttached(argv, options),
+    runAwaited: (argv, options) => runner.runAwaited(argv, options),
   },
 });
 

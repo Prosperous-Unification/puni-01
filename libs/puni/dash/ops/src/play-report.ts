@@ -2,13 +2,21 @@ import { sha256 } from '@puni-monorepo/shared-workflow';
 
 /**
  * What one run of a playbook did to one node, read from Ansible's JSON output: the names of the
- * tasks that changed (or would change, in a preview), the digest of those changes, and why the
- * run failed, when it did.
+ * tasks that changed (or would change, in a preview); how many changed tasks Ansible's recap
+ * counts; the digest of those changes; and why the run failed, when it did. A reason names only a
+ * task and what kind of failure it was, never what a module printed, which can hold secrets.
  */
 export interface PlayReport {
   readonly changed: readonly string[];
+  readonly recapChanged: number;
   readonly digest: string;
   readonly failed?: string | undefined;
+}
+
+/** What a digest covers besides the changes: the commit the playbooks came from, and the vars file. */
+export interface DigestInputs {
+  readonly commit: string;
+  readonly varsSha256: string;
 }
 
 /** A value of Ansible's JSON output, read without trusting its shape. */
@@ -22,49 +30,67 @@ const objectsOf = (value: unknown): readonly Json[] =>
   Array.isArray(value) ? value.filter(isJson) : [];
 
 /**
- * Paths of the files Ansible writes for one run, which differ every run: its `ansible-tmp-…`
- * and `ansible-local-…` directories and the files under them, and Python's `/tmp/tmp…` files.
+ * The fields where Ansible writes a path of its own temporary files, which differ every run:
+ * the headers of a diff, and the `src` a copy or template uploads. Nothing else is touched, so
+ * a file's content always counts.
  */
-const temporaryPaths = /[^\s"'\\]*(?:ansible-(?:tmp|local)-|\/tmp\/tmp)[^\s"'\\]*/gu;
+const temporaryFields = new Set(['before_header', 'after_header', 'src']);
+
+/** A path under one of Ansible's temporary directories, or Python's `/tmp/tmp…` files. */
+const temporaryPath = /(?:^|\/)(?:ansible-(?:tmp|local)-[^/]*|tmp[a-z0-9_]{6,})(?:\/|$)/u;
 
 /**
- * `text` with every temporary path Ansible made replaced by `<tmp>`, so the same changes give
- * the same text in every run.
+ * `value` with every known temporary field (see {@link temporaryFields}) that holds a temporary
+ * path replaced by `<tmp>`, at any depth.
  */
-export function withoutTemporaryPaths(text: string): string {
-  return text.replaceAll(temporaryPaths, '<tmp>');
+export function withoutTemporaryPaths(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutTemporaryPaths);
+  if (!isJson(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      key,
+      temporaryFields.has(key) && typeof entry === 'string' && temporaryPath.test(entry)
+        ? '<tmp>'
+        : withoutTemporaryPaths(entry),
+    ]),
+  );
 }
 
-/** The diffs of `outcome` that changed: its own, or those of each changed entry of a loop. */
-function diffsOf(outcome: Json): readonly unknown[] {
+/**
+ * What one changed result counts for in a digest: its module's arguments as Ansible resolved
+ * them, and its diff. A `no_log` result shows neither, so its censored result is hashed instead.
+ */
+function changeOf(outcome: Json): unknown {
+  if (outcome['censored'] !== undefined) {
+    return { censored: sha256(JSON.stringify(outcome)) };
+  }
+  const invocation = isJson(outcome['invocation']) ? outcome['invocation'] : {};
+  return { args: invocation['module_args'] ?? null, diff: outcome['diff'] ?? null };
+}
+
+/** The changes of `outcome`: its own, or those of each changed entry of a loop. */
+function changesOf(outcome: Json): readonly unknown[] {
   const entries = objectsOf(outcome['results']);
   if (entries.length > 0) {
-    return entries
-      .filter((entry) => entry['changed'] === true)
-      .map((entry) => entry['diff'] ?? null);
+    return entries.filter((entry) => entry['changed'] === true).map(changeOf);
   }
-  return [outcome['diff'] ?? null];
-}
-
-/** The first line of `text` that says what went wrong, or the last line when none does. */
-function lastWords(text: string): string {
-  const lines = text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
-  return lines.find((line) => /ERROR|fatal/u.test(line)) ?? lines.at(-1) ?? 'no output';
+  return [changeOf(outcome)];
 }
 
 /**
  * The {@link PlayReport} for `node` of a run of `ansible-playbook` with the JSON callback, whose
- * standard output is `stdout`, standard error `stderr`, and exit code `exitCode`. The digest is
- * the SHA-256 of the changed tasks' names and diffs, in order, with temporary paths removed; the
- * same changes give the same digest. A run that failed, could not reach the node, or gave no JSON
- * names why: the first failed task and its message, else the last words of its errors.
+ * standard output is `stdout` and exit code `exitCode`. The digest is the SHA-256 of `inputs` and,
+ * in order, each changed task's name, resolved module arguments and diff, with only Ansible's own
+ * temporary paths removed: the same changes from the same commit and vars give the same digest,
+ * and any other change gives another. The run fails when it printed no report; when the recap has
+ * no line for the node, or no task ran there; when the recap's count of changed tasks is not the
+ * number of changed task rows; when a task failed or could not reach the node; or when
+ * `ansible-playbook` exited other than 0.
  */
 export function readPlayReport(
   node: string,
-  run: { readonly stdout: string; readonly stderr: string; readonly exitCode: number | null },
+  run: { readonly stdout: string; readonly exitCode: number | null },
+  inputs: DigestInputs,
 ): PlayReport {
   let parsed: unknown;
   try {
@@ -72,60 +98,70 @@ export function readPlayReport(
   } catch {
     parsed = undefined;
   }
+  const failed = (reason: string, changed: readonly string[] = [], recapChanged = 0) => ({
+    changed,
+    recapChanged,
+    digest: '',
+    failed: reason,
+  });
   if (!isJson(parsed)) {
-    return {
-      changed: [],
-      digest: '',
-      failed: `ansible-playbook exited ${String(run.exitCode)} with no report: ${lastWords(run.stderr)}`,
-    };
+    return failed(`ansible-playbook exited ${String(run.exitCode)} without a report`);
   }
-  const changes: { readonly task: string; readonly diffs: readonly unknown[] }[] = [];
+  const changes: { readonly task: string; readonly changes: readonly unknown[] }[] = [];
   let failure: string | undefined;
+  let ran = 0;
   for (const play of objectsOf(parsed['plays'])) {
     for (const task of objectsOf(play['tasks'])) {
       const hosts = isJson(task['hosts']) ? task['hosts'] : {};
       const outcome = hosts[node];
       if (!isJson(outcome)) continue;
+      ran += 1;
       const name = isJson(task['task']) ? String(task['task']['name']) : '(a task with no name)';
-      if (outcome['changed'] === true) changes.push({ task: name, diffs: diffsOf(outcome) });
-      if (
-        (outcome['failed'] === true || outcome['unreachable'] === true) &&
-        failure === undefined
-      ) {
-        const said = typeof outcome['msg'] === 'string' ? outcome['msg'] : 'no message';
-        failure = `the task "${name}" failed: ${said}`;
+      if (outcome['changed'] === true) changes.push({ task: name, changes: changesOf(outcome) });
+      if (failure === undefined && outcome['unreachable'] === true) {
+        failure = `the node could not be reached at the task "${name}"`;
+      } else if (failure === undefined && outcome['failed'] === true) {
+        failure = `the task "${name}" failed`;
       }
     }
   }
-  if (failure === undefined && run.exitCode !== 0) {
-    failure = `ansible-playbook exited ${String(run.exitCode)}: ${lastWords(run.stderr)}`;
+  const names = changes.map(({ task }) => task);
+  const stats = isJson(parsed['stats']) ? parsed['stats'] : {};
+  const recap = stats[node];
+  if (!isJson(recap)) return failed(`the report has no recap for ${node}`, names);
+  const recapChanged = typeof recap['changed'] === 'number' ? recap['changed'] : Number.NaN;
+  failure ??= ran === 0 ? `the report shows no task run on ${node}` : undefined;
+  if (failure === undefined && recapChanged !== changes.length) {
+    failure = `the recap counts ${String(recapChanged)} changed tasks on ${node}, but the task rows show ${String(changes.length)}`;
   }
+  if (failure === undefined && run.exitCode !== 0) {
+    failure = `ansible-playbook exited ${String(run.exitCode)}`;
+  }
+  if (failure !== undefined) return failed(failure, names, recapChanged);
   return {
-    changed: changes.map(({ task }) => task),
-    digest: sha256(withoutTemporaryPaths(JSON.stringify(changes))),
-    ...(failure === undefined ? {} : { failed: failure }),
+    changed: names,
+    recapChanged,
+    digest: sha256(JSON.stringify(withoutTemporaryPaths({ inputs, changes }))),
   };
 }
 
 /**
- * The Ansible inventory for one node: a group named for its type, holding the node, its type as
- * `puni_node_type`, and its SSH alias as `ansible_host`.
+ * The Ansible inventory for one node, as JSON, which Ansible's YAML inventory reads: a group
+ * named for its type holding the node, with its type as `puni_node_type` and `host` as
+ * `ansible_host`. Every value is a JSON string, so nothing in it is read as anything else.
  */
 export function inventoryText(node: {
   readonly name: string;
   readonly type: string;
-  readonly ssh: string;
+  readonly host: string;
 }): string {
-  return `[${node.type}]\n${node.name} puni_node_type=${node.type} ansible_host=${node.ssh}\n`;
-}
-
-/**
- * The `hostname` that `ssh -G` printed for an alias: the address SSH connects to.
- *
- * @throws naming the alias when the output has no `hostname` line.
- */
-export function hostnameOf(alias: string, sshG: string): string {
-  const line = sshG.split('\n').find((candidate) => candidate.startsWith('hostname '));
-  if (line === undefined) throw new Error(`ssh -G ${alias} printed no hostname`);
-  return line.slice('hostname '.length).trim();
+  return `${JSON.stringify({
+    all: {
+      children: {
+        [node.type]: {
+          hosts: { [node.name]: { puni_node_type: node.type, ansible_host: node.host } },
+        },
+      },
+    },
+  })}\n`;
 }

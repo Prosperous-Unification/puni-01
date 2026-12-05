@@ -110,7 +110,7 @@ function readNode(value: unknown, where: string, refuse: Refuse): OpsNode {
       value['ssh'],
       sshDestinationPattern,
       `${where}.ssh`,
-      'an alias from your SSH configuration: one token, no whitespace, not starting with -',
+      'an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
       refuse,
     ),
     roles: readRoles(value['roles'], `${where}.roles`, refuse),

@@ -2,6 +2,7 @@ import type { Env, Services } from '@puni-monorepo/shared-service';
 import type { WorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { NodeType } from './nodes';
 import type { PlayReport } from './play-report';
+import type { SshTarget } from './ssh-target';
 import type { Commands } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFiles,
@@ -107,66 +108,117 @@ export interface TestVmsResource {
    * @throws naming what failed: the disk image's download or checksum, a build, or a VM that never answered.
    */
   up(ansible: string, name: string, port: number): void;
-  /** Removes the VM `name` and its disk; answers whether it was there. */
-  down(name: string): boolean;
-  /** Removes every VM, their SSH key and what SSH learned of them; answers their names. */
+  /**
+   * Removes the VM `name` and its disk.
+   *
+   * @throws ConvergeRefused when `name` is not the name of a VM that `up` started.
+   */
+  down(name: string): void;
+  /**
+   * Removes every VM `up` started, their SSH key and what SSH learned of them; answers their names.
+   */
   downAll(): readonly string[];
 }
 
 /**
- * How the controller reaches a node: through the SSH configuration file `config` (the test VMs'
- * own), or through the operator's `~/.ssh` when there is none.
+ * The node a converge run works on, as a call names it: its name; which inventory names it; the
+ * file of extra Ansible variables, as an absolute path, when one is given; and the directory the
+ * call works in, from which the puni repository and its records are found.
  */
-export interface SshAccess {
-  readonly config?: string | undefined;
-}
-
-/**
- * One run of a node's playbook: the `infra/ansible` directory, the node, how SSH reaches it, and
- * a file of extra Ansible variables, when one is given.
- */
-export interface ControllerPlay {
-  readonly ansible: string;
-  readonly node: { readonly name: string; readonly type: string; readonly ssh: string };
-  readonly access: SshAccess;
+export interface ConvergeTarget {
+  readonly node: string;
+  readonly inventory: 'records' | 'test-vms';
   readonly vars?: string | undefined;
+  readonly cwd: string;
 }
 
 /**
- * The Ansible controller: an image built from `infra/ansible/controller` and tagged by a hash of
- * that directory, run in a container named `puni-converge-<node>`, so one node has one run at a
- * time.
+ * A node as converge reads it: its name, its type, whether it is a test machine, its SSH alias,
+ * the address that alias points at, and why changes may not be applied through that alias, when
+ * they may not (see `readSshTarget`).
+ */
+export interface ConvergeNode {
+  readonly name: string;
+  readonly type: string;
+  readonly test: boolean;
+  readonly ssh: string;
+  readonly address: string;
+  readonly addressRefusal?: string | undefined;
+}
+
+/**
+ * The machine an apply changed: where its SSH alias pointed when it was checked, and the SHA-256
+ * of the host keys SSH knows it by. A later apply that finds anything else is refused.
+ */
+export interface AppliedTarget extends SshTarget {
+  readonly hostKey: string;
+}
+
+/**
+ * What one run of a node's playbook did, as {@link PlayReport} says, with the private file that
+ * holds Ansible's whole output, and for an apply, the machine it changed.
+ */
+export interface ControllerReport extends PlayReport {
+  readonly log: string;
+  readonly applied?: AppliedTarget | undefined;
+}
+
+/**
+ * How a playbook is run: as a preview or an apply; from which commit of the puni repository;
+ * where Ansible sends its spans; for an apply after another, the machine that one changed; and
+ * the signal that stops it.
+ */
+export interface ControllerRun {
+  readonly mode: 'preview' | 'apply';
+  readonly commit: string;
+  readonly telemetry: { readonly endpoint: string; readonly traceparent?: string | undefined };
+  readonly expected?: AppliedTarget | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+/**
+ * The Ansible controller. Every run uses the playbooks of one commit of the puni repository,
+ * taken with `git archive` into a private directory, never the working tree. It runs in an image
+ * built from that commit's `infra/ansible/controller` and tagged by a hash of it, in a container
+ * named `puni-converge-<node>`, so a node has one run at a time.
  */
 export interface ConvergeControllerResource {
   /**
    * The collector's OTLP/HTTP base address from the host's `telemetry.json`.
    *
-   * @throws naming `telemetry.json` when the host has none, or it cannot be used.
+   * @throws CollectorMissing naming `telemetry.json` when the host has none, or it cannot be used.
    */
   collector(): Promise<string>;
   /**
-   * The address the SSH alias `alias` points at, as `ssh -G` reads it through `access`.
+   * The commit of the puni repository found from `cwd`, which every later run uses.
    *
-   * @throws naming the alias when `ssh -G` fails.
+   * @throws ConvergeRefused naming `infra/ansible` when it has changes not committed.
    */
-  address(alias: string, access: SshAccess): string;
+  pin(cwd: string): string;
   /**
-   * Checks the playbook's syntax, then lints it with `ansible-lint --offline`.
+   * The node `target` names, read from its inventory again.
    *
-   * @throws with what failed.
+   * @throws NodeUnknown when its inventory does not name it.
+   * @throws NodeTypeMissing when it has no `type`.
    */
-  check(play: ControllerPlay): void;
+  node(target: ConvergeTarget): ConvergeNode;
   /**
-   * Runs the playbook in check mode with a diff (`preview`), or applies it. Ansible sends a span
-   * for each task to `telemetry.endpoint`, each a child of `telemetry.traceparent` when given.
+   * Checks the playbook of `commit`: its syntax, then `ansible-lint --offline`.
    *
-   * @throws when a container for the node is already running.
+   * @throws ConvergeRefused naming the check that failed and the file holding its output.
    */
-  play(
-    play: ControllerPlay,
-    mode: 'preview' | 'apply',
-    telemetry: { readonly endpoint: string; readonly traceparent?: string | undefined },
-  ): PlayReport;
+  check(target: ConvergeTarget, commit: string, signal?: AbortSignal): Promise<void>;
+  /**
+   * Runs the node's playbook as `run` says, after refusing a playbook or vars file that could run
+   * anything outside the node (see `scanPlaybooks` and `readVars`). An apply reads
+   * the node again just before it starts, and refuses one that is not a test machine, or whose
+   * alias does not point at a loopback address directly; it then connects to exactly the address,
+   * port and user it checked, with the test VMs' own key and known hosts, and nothing of the
+   * operator's SSH configuration. When `run.expected` is given, a different machine is refused.
+   *
+   * @throws ConvergeRefused naming why, before anything runs.
+   */
+  play(target: ConvergeTarget, run: ControllerRun): Promise<ControllerReport>;
   /**
    * Sends an OTLP/HTTP JSON body to the collector at `endpoint`.
    *
@@ -178,55 +230,20 @@ export interface ConvergeControllerResource {
 }
 
 /**
- * The node a converge run works on: its name, which inventory names it, and a file of extra
- * Ansible variables, when one is given.
- */
-export interface ConvergeTarget {
-  readonly node: string;
-  readonly inventory: 'records' | 'test-vms';
-  readonly vars?: string | undefined;
-}
-
-/**
- * A node as converge reads it: its name, its type, whether it is a test machine, its SSH alias,
- * and the address that alias points at.
- */
-export interface ConvergeNode {
-  readonly name: string;
-  readonly type: string;
-  readonly test: boolean;
-  readonly ssh: string;
-  readonly address: string;
-}
-
-/**
  * The host the `converge` workflow runs over, which `ops converge` previews with too. Each call
- * that reads the node reads its inventory again.
+ * goes to the {@link ConvergeControllerResource}, which reads the node again every time.
  */
 export interface ConvergeHost {
-  /**
-   * The collector's OTLP/HTTP base address from the host's `telemetry.json`.
-   *
-   * @throws naming `telemetry.json` when the host has none.
-   */
+  /** As {@link ConvergeControllerResource.collector}. */
   collector(env: Env): Promise<string>;
-  /**
-   * The node `target` names.
-   *
-   * @throws NodeUnknown when its inventory does not name it.
-   * @throws NodeTypeMissing when it has no `type`.
-   */
+  /** As {@link ConvergeControllerResource.node}. */
   node(target: ConvergeTarget, env: Env): Promise<ConvergeNode>;
-  /** Checks the node's playbook: its syntax, then `ansible-lint`. */
-  prepare(target: ConvergeTarget, node: ConvergeNode, env: Env): Promise<void>;
-  /** Previews or applies the node's playbook; Ansible's spans are children of `telemetry.traceparent`. */
-  play(
-    target: ConvergeTarget,
-    node: ConvergeNode,
-    mode: 'preview' | 'apply',
-    telemetry: { readonly endpoint: string; readonly traceparent?: string | undefined },
-    env: Env,
-  ): Promise<PlayReport>;
+  /** As {@link ConvergeControllerResource.pin}. */
+  pin(target: ConvergeTarget, env: Env): Promise<string>;
+  /** As {@link ConvergeControllerResource.check}. */
+  prepare(target: ConvergeTarget, commit: string, env: Env, signal?: AbortSignal): Promise<void>;
+  /** As {@link ConvergeControllerResource.play}. */
+  play(target: ConvergeTarget, run: ControllerRun, env: Env): Promise<ControllerReport>;
   /** Sends an OTLP/HTTP JSON body of spans to the collector at `endpoint`. */
   send(endpoint: string, body: unknown): Promise<void>;
   /** The time now. */
@@ -300,8 +317,9 @@ export type ConvergeRunStatus =
   | { readonly status: 'failed' | 'blocked'; readonly task: string; readonly reason: string };
 
 /**
- * What `ops converge` did: `previewed`, the tasks that would change and their digest; or `ran`,
- * an applying run, with its state file and where it stands.
+ * What `ops converge` did: `previewed`, the tasks that would change, their digest, and the file
+ * holding Ansible's whole output; or `ran`, an applying run, with its state file and where it
+ * stands.
  */
 export type ConvergeOutcome =
   | {
@@ -309,6 +327,7 @@ export type ConvergeOutcome =
       readonly node: string;
       readonly changed: readonly string[];
       readonly digest: string;
+      readonly log: string;
     }
   | {
       readonly kind: 'ran';

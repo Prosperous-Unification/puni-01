@@ -88,3 +88,12 @@ export const AnsibleMissing = defineException({
   message: ({ path }: { path: string }) =>
     `${path} is not a directory; converge and the test VMs run from the puni repository, which holds infra/ansible`,
 });
+
+/**
+ * A converge step puni refuses before anything runs on the node: the playbooks or the vars file
+ * could run something outside it, `infra/ansible` is not committed, or the node may not be changed.
+ */
+export const ConvergeRefused = defineException({
+  tag: 'puni/dash-ops/ConvergeRefused',
+  message: ({ reason }: { reason: string }) => reason,
+});

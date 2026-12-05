@@ -16,8 +16,8 @@ export const dashOpsModule = DiBag.createBuilder()
     nodeInventory: createNodeInventory,
     remoteShell: createRemoteShell,
     testVms: createTestVms,
-    convergeController: createConvergeController,
   })
+  .withServices({ convergeController: createConvergeController })
   .withServices({ nodeShell: createNodeShell, dashOpsConvergeHost: createConvergeHost })
   .withServices({ dashOpsServices: createOpsServices })
   .buildModule({

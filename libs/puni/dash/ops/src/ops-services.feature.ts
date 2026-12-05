@@ -32,6 +32,7 @@ import type {
 import {
   AnsibleMissing,
   CollectorMissing,
+  ConvergeRefused,
   NodeTypeMissing,
   NodeUnknown,
   opsDefects,
@@ -83,7 +84,7 @@ function runStatusOf(answer: WorkflowAnswer): ConvergeRunStatus {
 
 /**
  * What `work` answers. A node the inventory does not name, a node with no type, a host with no
- * collector and a refused workflow are thrown as `CallRefused`; a defective inventory or
+ * collector, a step converge refuses and a refused workflow are thrown as `CallRefused`; a defective inventory or
  * repository as `CallDefective`. Anything else propagates.
  */
 async function converging<Output>(work: () => Promise<Output>): Promise<Output> {
@@ -94,6 +95,7 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
       caught instanceof NodeUnknown ||
       caught instanceof NodeTypeMissing ||
       caught instanceof CollectorMissing ||
+      caught instanceof ConvergeRefused ||
       caught instanceof WorkflowRefused
     ) {
       return refuseCall(caught.message, caught);
@@ -137,14 +139,26 @@ export function createOpsServices({
     const target = {
       node: input.node,
       inventory: input.testVms ? ('test-vms' as const) : ('records' as const),
+      cwd: root,
       ...(vars === undefined ? {} : { vars }),
     };
     const endpoint = await convergeHost.collector(env);
     const node = await convergeHost.node(target, env);
     if (!input.apply) {
-      const report = await convergeHost.play(target, node, 'preview', { endpoint }, env);
+      const commit = await convergeHost.pin(target, env);
+      const report = await convergeHost.play(
+        target,
+        { mode: 'preview', commit, telemetry: { endpoint } },
+        env,
+      );
       if (report.failed !== undefined) return defectCall(`the preview failed: ${report.failed}`);
-      return { kind: 'previewed', node: node.name, changed: report.changed, digest: report.digest };
+      return {
+        kind: 'previewed',
+        node: node.name,
+        changed: report.changed,
+        digest: report.digest,
+        log: report.log,
+      };
     }
     const workflow = (await workflowCatalog.list(env)).find(({ name }) => name === 'converge');
     if (workflow === undefined) return defectCall('this host lists no converge workflow');
@@ -205,13 +219,19 @@ export function createOpsServices({
         return { output: { directory: testVms.directory() } };
       },
     },
-    'dash ops vm down': serviceOf('dash ops vm down', (_, input) => ({
-      removed:
-        'all' in input.target
-          ? testVms.downAll()
-          : testVms.down(input.target.name)
-            ? [input.target.name]
-            : [],
-    })),
+    'dash ops vm down': {
+      name: 'dash ops vm down',
+      run: async ({ input }) => {
+        const { target } = input;
+        const removed = await converging(() =>
+          Promise.resolve().then(() => {
+            if ('all' in target) return testVms.downAll();
+            testVms.down(target.name);
+            return [target.name];
+          }),
+        );
+        return { output: { removed } };
+      },
+    },
   };
 }

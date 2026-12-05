@@ -54,6 +54,48 @@ describe('the bun adapter run', () => {
   });
 });
 
+describe('the bun adapter run awaited', () => {
+  test('a child runs while this process keeps working, and its output comes back', async () => {
+    let beats = 0;
+    const timer = setInterval(() => {
+      beats += 1;
+    }, 10);
+    const outcome = await createBunProcessRunner().runAwaited(
+      ['sh', '-c', 'sleep 0.2; echo "out $PUNI_ADDED"; echo err >&2; exit 3'],
+      { cwd: tmpdir(), env: { PUNI_ADDED: 'added' } },
+    );
+    clearInterval(timer);
+    expect(outcome).toEqual({
+      kind: 'exited',
+      exitCode: 3,
+      stdout: 'out added\n',
+      stderr: 'err\n',
+    });
+    expect(beats).toBeGreaterThan(5);
+  });
+
+  test('aborting its signal kills the child', async () => {
+    const stop = new AbortController();
+    const started = Date.now();
+    const awaited = createBunProcessRunner().runAwaited(['sleep', '30'], {
+      cwd: tmpdir(),
+      signal: stop.signal,
+    });
+    setTimeout(() => {
+      stop.abort();
+    }, 50);
+    const outcome = await awaited;
+    expect(outcome.kind === 'exited' && outcome.exitCode !== 0).toBe(true);
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  test('a program that cannot start is unstarted', async () => {
+    expect(
+      (await createBunProcessRunner().runAwaited(['puni-no-such-program'], { cwd: tmpdir() })).kind,
+    ).toBe('unstarted');
+  });
+});
+
 describe('the bun adapter run attached', () => {
   test('a child a signal ended exits 128 plus the signal number', () => {
     const outcome = createBunProcessRunner().runAttached(['sh', '-c', 'kill -TERM $$'], {

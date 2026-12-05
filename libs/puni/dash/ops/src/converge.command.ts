@@ -15,7 +15,7 @@ export const convergeParser = object({
   }),
   vars: optional(
     option('--vars', string({ metavar: 'FILE' }), {
-      description: message`A JSON or YAML file of extra Ansible variables for the playbook.`,
+      description: message`A JSON file of extra Ansible variables for the playbook.`,
     }),
   ),
   apply: option('--apply', {
@@ -32,11 +32,12 @@ export const convergeParser = object({
 });
 
 /**
- * The `ops converge` command. A preview prints the tasks that would change and their digest, and
- * returns 0. An applying run prints its state file and where it stands: done (0); waiting for a
- * person to approve the digest, with the command that does it (0); or failed or blocked at a
- * task, with why (1). The service refuses an unknown node, a node with no type, and a host with
- * no `telemetry.json` (2).
+ * The `ops converge` command. A preview prints the tasks that would change, their digest and
+ * the file holding Ansible's whole output, and returns 0. An applying run prints its state file
+ * and where it stands: done (0); waiting for a person to approve the digest, with the command
+ * that does it (0); or failed or blocked at a task, with why (1). The service refuses (2) an
+ * unknown node, a node with no type, a host with no `telemetry.json`, and anything converge
+ * refuses before it runs, such as uncommitted playbooks or a vars file that sets `ansible_` keys.
  */
 export const convergeCommand: OpsCommands['dash ops converge'] = {
   input: ({ node, testVms, vars, apply, yes, state }) => ({
@@ -55,7 +56,7 @@ export const convergeCommand: OpsCommands['dash ops converge'] = {
           ? `${node} would change nothing\n`
           : `${node} would change ${String(changed.length)} tasks:\n${changed.map((task) => `  ${task}\n`).join('')}`,
       );
-      io.stdout(`digest: ${digest}\n`);
+      io.stdout(`digest: ${digest}\nAnsible's whole output: ${outcome.log}\n`);
       return 0;
     }
     const { node, state, run } = outcome;

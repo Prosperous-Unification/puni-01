@@ -156,18 +156,20 @@ function taskEnvOf(config: LangGraphRunnableConfig, id: string): Env {
  * update, as any LangGraph node does. It must be safe to repeat: a run resumed before its update
  * was kept runs it again, with the same `env.run.executionKey`, which a call with an effect
  * outside the run carries to do it once. One that waits on someone outside the run throws through
- * `blockTask`.
+ * `blockTask`. `run` is also given the step's signal, aborted when the step loses its run's lease
+ * or is cancelled, so work outside this process, such as a container, can be stopped.
  */
 export function runTask<State extends PuniState, Update>(
   id: string,
   spec: {
     readonly step?: TaskStep | undefined;
-    readonly run: (state: State, env: Env) => Promise<Update>;
+    readonly run: (state: State, env: Env, signal: AbortSignal) => Promise<Update>;
   },
 ): GraphTask<State, Update> {
   return [
     id,
-    (state, config) => spec.run(state, taskEnvOf(config, id)),
+    (state, config) =>
+      spec.run(state, taskEnvOf(config, id), config.signal ?? new AbortController().signal),
     {
       metadata: { puni: { kind: 'run', ...(spec.step === undefined ? {} : { step: spec.step }) } },
     },

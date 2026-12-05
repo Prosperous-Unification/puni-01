@@ -1,3 +1,4 @@
+import { isAbsolute, resolve } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import type { Env } from '@puni-monorepo/shared-service';
 import {
@@ -8,23 +9,24 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
 import { type ConvergeSpan, convergeIdsOf, otlpTraceBody } from './converge-trace';
-import { isPrivateAddress } from './private-address';
 
 /**
  * The node a converge run works on: its name, which inventory names it (the records
- * repository's, or the test VMs' that `puni dash ops vm up` writes), and the file of extra
- * Ansible variables, when one is given.
+ * repository's, or the test VMs' that `puni dash ops vm up` writes), the file of extra Ansible
+ * variables as an absolute path, when one is given, and the directory the run works in.
  */
 export interface ConvergeTarget {
   readonly node: string;
   readonly inventory: 'records' | 'test-vms';
   readonly vars?: string | undefined;
+  readonly cwd: string;
 }
 
 /**
  * A node as its inventory gives it, read again each time a step asks: its name, its type (which
  * chooses the playbook), whether it is a throwaway test machine, the SSH alias that reaches it,
- * and the address that alias points at, as `ssh -G` reads it.
+ * the address that alias points at, and why changes may not be applied through that alias, when
+ * the host says they may not.
  */
 export interface ConvergeNode {
   readonly name: string;
@@ -32,27 +34,49 @@ export interface ConvergeNode {
   readonly test: boolean;
   readonly ssh: string;
   readonly address: string;
+  readonly addressRefusal?: string | undefined;
 }
 
-/** Where Ansible sends its spans: the collector's OTLP/HTTP base address, and the parent span. */
-export interface ConvergeTelemetry {
-  readonly endpoint: string;
-  readonly traceparent: string;
+/** The machine an apply changed: its address, port and SSH user, and a hash of its host keys. */
+export interface AppliedTarget {
+  readonly address: string;
+  readonly port: number;
+  readonly user: string;
+  readonly hostKey: string;
 }
 
 /**
  * What one run of the playbook did, or would do in a preview: the names of the tasks that
- * changed, the digest of what changed (see the host), and why it failed, when it did.
+ * changed, how many changed tasks Ansible's recap counts, the digest of the changes, why it
+ * failed when it did, the file holding Ansible's whole output, and for an apply, the machine it
+ * changed.
  */
 export interface ConvergePlay {
   readonly changed: readonly string[];
+  readonly recapChanged: number;
   readonly digest: string;
   readonly failed?: string | undefined;
+  readonly log: string;
+  readonly applied?: AppliedTarget | undefined;
+}
+
+/**
+ * How the host runs the playbook: as a preview or an apply, from the pinned commit, sending
+ * Ansible's spans as children of `telemetry.traceparent`; for the second apply, the machine the
+ * first changed, which it must find again; and the step's signal, which stops it.
+ */
+export interface ConvergeRun {
+  readonly mode: 'preview' | 'apply';
+  readonly commit: string;
+  readonly telemetry: { readonly endpoint: string; readonly traceparent?: string | undefined };
+  readonly expected?: AppliedTarget | undefined;
+  readonly signal?: AbortSignal | undefined;
 }
 
 /**
  * The part of the host `converge` calls. Each call that reads the node reads its inventory again,
- * so a node that stopped being a test machine is seen at once.
+ * so a node that stopped being a test machine is seen at once; and the host's `play` guards an
+ * apply itself, so these checks are not the only ones.
  */
 export interface ConvergeSdk {
   readonly converge: {
@@ -69,19 +93,23 @@ export interface ConvergeSdk {
      */
     node(target: ConvergeTarget, env: Env): Promise<ConvergeNode>;
     /**
-     * Checks the node's playbook: its syntax, then `ansible-lint`.
+     * The commit of the puni repository the playbooks are taken from.
+     *
+     * @throws when `infra/ansible` has changes not committed.
+     */
+    pin(target: ConvergeTarget, env: Env): Promise<string>;
+    /**
+     * Checks the playbook of `commit`: its syntax, then `ansible-lint`.
      *
      * @throws with what failed.
      */
-    prepare(target: ConvergeTarget, node: ConvergeNode, env: Env): Promise<void>;
-    /** Runs the node's playbook as a preview (check mode with a diff), or applies it. */
-    play(
-      target: ConvergeTarget,
-      node: ConvergeNode,
-      mode: 'preview' | 'apply',
-      telemetry: ConvergeTelemetry,
-      env: Env,
-    ): Promise<ConvergePlay>;
+    prepare(target: ConvergeTarget, commit: string, env: Env, signal?: AbortSignal): Promise<void>;
+    /**
+     * Runs the playbook as `run` says.
+     *
+     * @throws when the host refuses it before anything runs.
+     */
+    play(target: ConvergeTarget, run: ConvergeRun, env: Env): Promise<ConvergePlay>;
     /** Sends an OTLP/HTTP JSON body of spans to the collector at `endpoint`. */
     send(endpoint: string, body: unknown): Promise<void>;
     /** The time now, which each span's start and end are read from. */
@@ -92,57 +120,68 @@ export interface ConvergeSdk {
 const latest = <Value>() =>
   Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
 
-/** What a preview found: the tasks that would change, and their digest. */
-interface Preview {
-  readonly changed: readonly string[];
-  readonly digest: string;
-}
-
 /**
- * `converge`'s state: puni's channels; the preview and when it ended; the digest a person
- * approved; and what the apply and the second apply changed.
+ * `converge`'s state: puni's channels; the pinned commit; the preview, when it ended, and the
+ * digest a person approved; what the apply changed and on which machine; what the second apply
+ * did, kept before it is judged; and the steps whose spans could not be sent.
  */
 const ConvergeState = Annotation.Root({
   ...puniChannels,
-  previewed: latest<Preview>(),
+  commit: latest<string>(),
+  previewed: latest<{ readonly changed: readonly string[]; readonly digest: string }>(),
   previewedAt: latest<string>(),
   approved: latest<string>(),
-  applied: latest<readonly string[]>(),
-  verified: latest<readonly string[]>(),
+  applied: latest<{ readonly changed: readonly string[]; readonly target: AppliedTarget }>(),
+  verified: latest<{
+    readonly changed: readonly string[];
+    readonly recapChanged: number;
+    readonly failed?: string | undefined;
+  }>(),
+  untraced: Annotation<readonly string[]>({
+    reducer: (current, update) => [...current, ...update],
+    default: () => [],
+  }),
 });
 type Shape = typeof ConvergeState.State;
 type Update = typeof ConvergeState.Update;
 
 /**
- * The target the run's inputs name.
+ * The target the run's inputs name, its vars file read from the run's workspace when relative.
  *
  * @throws naming the input that is missing or not one of its values.
  */
-export function convergeTargetOf(inputs: Readonly<Record<string, string>>): ConvergeTarget {
+export function convergeTargetOf(
+  inputs: Readonly<Record<string, string>>,
+  env: Env,
+): ConvergeTarget {
   const node = (inputs['node'] ?? '').trim();
   if (node === '') throw new Error('the input node is missing');
   const inventory = inputs['inventory'] ?? 'records';
   if (inventory !== 'records' && inventory !== 'test-vms') {
     throw new Error(`the input inventory is ${inventory}, which is neither records nor test-vms`);
   }
-  const vars = inputs['vars'];
-  return { node, inventory, ...(vars === undefined || vars === '' ? {} : { vars }) };
+  const cwd = env.workspace.root;
+  const given = inputs['vars'];
+  const vars =
+    given === undefined || given === ''
+      ? undefined
+      : isAbsolute(given)
+        ? given
+        : resolve(cwd, given);
+  return { node, inventory, cwd, ...(vars === undefined ? {} : { vars }) };
 }
 
 /**
  * Why changes may not be applied to `node`, or `undefined` when they may. In this build they may
  * be applied only to a throwaway test machine (`test: true` in its inventory) whose SSH alias
- * points at a loopback or private address, so a real server marked `test` by mistake is refused
- * too. Real servers are only ever previewed.
+ * points straight at a loopback address, as the host checks it; so a real server marked `test` by
+ * mistake is refused too. Real servers are only ever previewed.
  */
 export function applyRefusal(node: ConvergeNode): string | undefined {
   if (!node.test) {
     return `${node.name} is not a test machine (its inventory does not say test: true); changes are applied only to test machines, and a real server is only previewed`;
   }
-  if (!isPrivateAddress(node.address)) {
-    return `${node.name} is marked test, but its SSH alias points at ${node.address}, which is not a loopback or private address; a test machine must be one`;
-  }
-  return undefined;
+  return node.addressRefusal;
 }
 
 /** The run id of `env`, which every span's ids come from. */
@@ -153,24 +192,29 @@ function runIdOf(env: Env): string {
 }
 
 /**
- * Runs `work` as the step `step` of the run, sending the step's span to the collector when it
- * ends, as a child of the run's span; `work` is given the step's `traceparent`, which Ansible's
- * spans are children of. A step that fails also sends the run's span, ended in error; `last`
- * sends it ended well once the step succeeds.
+ * Runs `work` as the step `step` of the run, then sends the step's span to the collector, as a
+ * child of the run's span; `work` is given the step's `traceparent`, which Ansible's spans are
+ * children of. A step that fails also sends the run's span, ended in error; `last` sends it ended
+ * well once the step succeeds. Once `work` has succeeded, a span that cannot be sent never undoes
+ * it: the step is named in `untraced` instead.
  */
-async function traced<Value>(
+async function traced(
   puni: ConvergeSdk,
   state: Shape,
   env: Env,
   step: string,
-  work: (telemetry: ConvergeTelemetry, node: ConvergeNode) => Promise<Value>,
+  work: (
+    telemetry: ConvergeRun['telemetry'],
+    node: ConvergeNode,
+    target: ConvergeTarget,
+  ) => Promise<Update>,
   options: { readonly last?: boolean; readonly start?: Date } = {},
-): Promise<Value> {
+): Promise<Update> {
   const endpoint = await puni.converge.collector(env);
   const start = options.start ?? puni.converge.now();
   const runId = runIdOf(env);
   const ids = convergeIdsOf(runId);
-  const target = convergeTargetOf(state.puniInputs);
+  const target = convergeTargetOf(state.puniInputs, env);
   const node = await puni.converge.node(target, env);
   const attributes = {
     'puni.run.id': runId,
@@ -201,16 +245,20 @@ async function traced<Value>(
     };
     return withRun ? [stepSpan, runSpan] : [stepSpan];
   };
-  let value: Value;
+  let update: Update;
   try {
-    value = await work({ endpoint, traceparent: ids.stepTraceparent(step) }, node);
+    update = await work({ endpoint, traceparent: ids.stepTraceparent(step) }, node, target);
   } catch (caught) {
     const reason = caught instanceof Error ? caught.message : String(caught);
     await puni.converge.send(endpoint, otlpTraceBody(spans(reason, true))).catch(() => undefined);
     throw caught;
   }
-  await puni.converge.send(endpoint, otlpTraceBody(spans(undefined, options.last === true)));
-  return value;
+  try {
+    await puni.converge.send(endpoint, otlpTraceBody(spans(undefined, options.last === true)));
+    return update;
+  } catch {
+    return { ...update, untraced: [step] };
+  }
 }
 
 /**
@@ -224,18 +272,41 @@ function applicable(node: ConvergeNode): ConvergeNode {
   return node;
 }
 
+/**
+ * The commit the run pinned, once the puni repository is still at it.
+ *
+ * @throws when the run pinned none, or the repository moved since.
+ */
+async function pinned(puni: ConvergeSdk, state: Shape, target: ConvergeTarget, env: Env) {
+  if (state.commit === undefined) throw new Error('the run pinned no commit in prepare');
+  const now = await puni.converge.pin(target, env);
+  if (now !== state.commit) {
+    throw new Error(
+      `the puni repository moved from ${state.commit.slice(0, 12)} to ${now.slice(0, 12)} since the run was prepared; start a new run`,
+    );
+  }
+  return state.commit;
+}
+
 const approveReply = type({ '+': 'reject', digest: 'string' });
 
 /**
- * `converge`: brings a node to what its type's playbook says, in five steps. `prepare` checks the
- * playbook's syntax and lints it. `preview` runs it in check mode with a diff, and keeps the
- * digest of what would change. `approve` is a person's: they read the preview and answer with its
- * digest. `apply` refuses a node that is not a test machine, or whose SSH alias does not point at
- * a loopback or private address; previews again, and refuses when the digest is not the approved
- * one; then applies. `verify` applies again, which must change nothing. Every step reads the
- * collector's address from the host's `telemetry.json` and refuses without one, sends its span
- * as a child of the run's span, and gives Ansible its span as `TRACEPARENT`, so each Ansible task
- * is a child of the step.
+ * `converge`: brings a node to what its type's playbook says, in six steps.
+ *
+ * 1. `prepare` pins the puni repository's commit, refusing uncommitted playbooks, then checks
+ *    the playbook's syntax and lints it. Every later step uses that commit's playbooks.
+ * 2. `preview` runs it in check mode with a diff, and keeps the digest of what would change.
+ * 3. `approve` is a person's: they read the preview and answer with its digest.
+ * 4. `apply` refuses a node that is not a test machine, or whose alias does not point straight at
+ *    a loopback address; refuses a repository that moved; previews again and refuses a digest
+ *    that is not the approved one; then applies, and keeps what it changed and on which machine.
+ * 5. `verify` applies again, on the same machine, and keeps what that did.
+ * 6. `check` fails unless the second apply succeeded and changed nothing.
+ *
+ * A step already done is not done again when a run is continued: `apply` and `verify` keep their
+ * outcome before anything judges it. Every step reads the collector's address from the host's
+ * `telemetry.json` and refuses without one, sends its span as a child of the run's span, and gives
+ * Ansible its span as `TRACEPARENT`, so each Ansible task is under its step.
  */
 export const converge: GraphWorkflow<ConvergeSdk> = {
   name: 'converge',
@@ -249,7 +320,7 @@ export const converge: GraphWorkflow<ConvergeSdk> = {
       optional: true,
     },
     vars: {
-      description: 'A JSON or YAML file of extra Ansible variables for the playbook.',
+      description: 'A JSON file of extra Ansible variables for the playbook.',
       optional: true,
     },
   },
@@ -257,19 +328,24 @@ export const converge: GraphWorkflow<ConvergeSdk> = {
     new StateGraph(ConvergeState)
       .addNode(
         ...runTask<Shape, Update>('prepare', {
-          run: async (state, env) =>
-            traced(puni, state, env, 'prepare', async (_, node) => {
-              await puni.converge.prepare(convergeTargetOf(state.puniInputs), node, env);
-              return {};
+          run: async (state, env, signal) =>
+            traced(puni, state, env, 'prepare', async (_, __, target) => {
+              const commit = await puni.converge.pin(target, env);
+              await puni.converge.prepare(target, commit, env, signal);
+              return { commit };
             }),
         }),
       )
       .addNode(
         ...runTask<Shape, Update>('preview', {
-          run: async (state, env) =>
-            traced(puni, state, env, 'preview', async (telemetry, node) => {
-              const target = convergeTargetOf(state.puniInputs);
-              const play = await puni.converge.play(target, node, 'preview', telemetry, env);
+          run: async (state, env, signal) =>
+            traced(puni, state, env, 'preview', async (telemetry, _, target) => {
+              const commit = await pinned(puni, state, target, env);
+              const play = await puni.converge.play(
+                target,
+                { mode: 'preview', commit, telemetry, signal },
+                env,
+              );
               if (play.failed !== undefined) throw new Error(`the preview failed: ${play.failed}`);
               return {
                 previewed: { changed: play.changed, digest: play.digest },
@@ -299,7 +375,7 @@ export const converge: GraphWorkflow<ConvergeSdk> = {
               }
               const start =
                 state.previewedAt === undefined ? undefined : new Date(state.previewedAt);
-              await traced(puni, state, env, 'approve', () => Promise.resolve(undefined), {
+              await traced(puni, state, env, 'approve', () => Promise.resolve({}), {
                 ...(start === undefined ? {} : { start }),
               });
               return { kind: 'accepted', update: { approved: digest } };
@@ -310,11 +386,16 @@ export const converge: GraphWorkflow<ConvergeSdk> = {
       )
       .addNode(
         ...runTask<Shape, Update>('apply', {
-          run: async (state, env) =>
-            traced(puni, state, env, 'apply', async (telemetry, read) => {
-              const node = applicable(read);
-              const target = convergeTargetOf(state.puniInputs);
-              const again = await puni.converge.play(target, node, 'preview', telemetry, env);
+          run: async (state, env, signal) => {
+            if (state.applied !== undefined) return {};
+            return traced(puni, state, env, 'apply', async (telemetry, read, target) => {
+              applicable(read);
+              const commit = await pinned(puni, state, target, env);
+              const again = await puni.converge.play(
+                target,
+                { mode: 'preview', commit, telemetry, signal },
+                env,
+              );
               if (again.failed !== undefined) {
                 throw new Error(`the preview before applying failed: ${again.failed}`);
               }
@@ -323,33 +404,65 @@ export const converge: GraphWorkflow<ConvergeSdk> = {
                   `the preview changed since it was approved: approved ${state.approved ?? '(none)'}, now ${again.digest}; start a new run to approve the new one`,
                 );
               }
-              const play = await puni.converge.play(target, node, 'apply', telemetry, env);
+              const play = await puni.converge.play(
+                target,
+                { mode: 'apply', commit, telemetry, signal },
+                env,
+              );
               if (play.failed !== undefined) throw new Error(`the apply failed: ${play.failed}`);
-              return { applied: play.changed };
-            }),
+              if (play.applied === undefined) {
+                throw new Error('the host did not say which machine the apply changed');
+              }
+              return { applied: { changed: play.changed, target: play.applied } };
+            });
+          },
         }),
       )
       .addNode(
         ...runTask<Shape, Update>('verify', {
+          run: async (state, env, signal) => {
+            if (state.verified !== undefined) return {};
+            return traced(puni, state, env, 'verify', async (telemetry, read, target) => {
+              applicable(read);
+              if (state.applied === undefined) throw new Error('nothing was applied to verify');
+              const commit = await pinned(puni, state, target, env);
+              const play = await puni.converge.play(
+                target,
+                { mode: 'apply', commit, telemetry, expected: state.applied.target, signal },
+                env,
+              );
+              return {
+                verified: {
+                  changed: play.changed,
+                  recapChanged: play.recapChanged,
+                  ...(play.failed === undefined ? {} : { failed: play.failed }),
+                },
+              };
+            });
+          },
+        }),
+      )
+      .addNode(
+        ...runTask<Shape, Update>('check', {
           run: async (state, env) =>
             traced(
               puni,
               state,
               env,
-              'verify',
-              async (telemetry, read) => {
-                const node = applicable(read);
-                const target = convergeTargetOf(state.puniInputs);
-                const play = await puni.converge.play(target, node, 'apply', telemetry, env);
-                if (play.failed !== undefined) {
-                  throw new Error(`the second apply failed: ${play.failed}`);
+              'check',
+              () => {
+                const { verified } = state;
+                if (verified === undefined) throw new Error('the second apply never ran');
+                if (verified.failed !== undefined) {
+                  throw new Error(`the second apply failed: ${verified.failed}`);
                 }
-                if (play.changed.length > 0) {
+                const count = Math.max(verified.changed.length, verified.recapChanged);
+                if (count > 0) {
                   throw new Error(
-                    `the second apply changed ${String(play.changed.length)} tasks, where it must change none: ${play.changed.join('; ')}`,
+                    `the second apply changed ${String(count)} tasks, where it must change none: ${verified.changed.join('; ')}`,
                   );
                 }
-                return { verified: play.changed };
+                return Promise.resolve({});
               },
               { last: true },
             ),
@@ -359,5 +472,6 @@ export const converge: GraphWorkflow<ConvergeSdk> = {
       .addEdge('prepare', 'preview')
       .addEdge('preview', 'approve')
       .addEdge('apply', 'verify')
-      .addEdge('verify', END),
+      .addEdge('verify', 'check')
+      .addEdge('check', END),
 };

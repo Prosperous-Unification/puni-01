@@ -1,9 +1,10 @@
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import type { AmbientEnvironment, FileSystem, ProcessRunner } from '@puni-monorepo/shared-ports';
 import { ensureImage, mustRun } from './container-images.resource';
 import type { TestVmsResource } from './contract';
-import { puniCacheDirectory, testInventoryFile, testInventoryText } from './nodes';
+import { ConvergeRefused } from './failures';
+import { nodeNamePattern, puniCacheDirectory, testInventoryFile, testInventoryText } from './nodes';
 
 /** What the test VMs need from their host. */
 export interface TestVmsRequirements {
@@ -74,12 +75,13 @@ export function createTestVms({
   const run = (argv: readonly string[]) => mustRun(processRunner, argv);
   const tryRun = (argv: readonly string[]) => processRunner.run(argv, { cwd: '/' });
 
-  /** The names of the VMs that are up, each with its SSH port. */
+  /** The VMs `up` started: each directory with a node's name and a port file, with that port. */
   const ports = (): Map<string, string> => {
     if (!fileSystem.exists(vms())) return new Map();
     return new Map(
       fileSystem
         .list(vms())
+        .filter((entry) => entry.kind === 'directory' && nodeNamePattern.test(entry.name))
         .map((entry) => entry.name)
         .toSorted()
         .flatMap((name) => {
@@ -130,12 +132,23 @@ export function createTestVms({
     return path;
   };
 
-  const down = (name: string): boolean => {
-    const there = fileSystem.exists(join(vms(), name));
+  /** Removes the VM `name`, which must be one `up` started: its container, then its directory. */
+  const down = (name: string): void => {
+    if (!nodeNamePattern.test(name) || !ports().has(name)) {
+      const known = [...ports().keys()];
+      throw new ConvergeRefused({
+        details: {
+          reason: `${name} is not a test VM that puni dash ops vm up started; the VMs are ${known.length === 0 ? 'none' : known.join(', ')}`,
+        },
+      });
+    }
+    const path = join(vms(), name);
+    if (dirname(path) !== vms()) {
+      throw new ConvergeRefused({ details: { reason: `${path} is not inside ${vms()}` } });
+    }
     tryRun(['docker', 'rm', '--force', containerOf(name)]);
-    tryRun(['rm', '-rf', '--', join(vms(), name)]);
+    tryRun(['rm', '-rf', '--', path]);
     writeNames();
-    return there;
   };
 
   return {

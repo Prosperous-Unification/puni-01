@@ -13,9 +13,8 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { workflowModule } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import { converge, type ConvergeNode, type ConvergeSdk } from './converge';
+import { type AppliedTarget, converge, type ConvergeNode, type ConvergeSdk } from './converge';
 import { convergeIdsOf, otlpTraceBody } from './converge-trace';
-import { isPrivateAddress } from './private-address';
 
 const track = closeAfterEach();
 const roots: string[] = [];
@@ -31,6 +30,8 @@ const testNode: ConvergeNode = {
   address: '127.0.0.1',
 };
 
+const machine: AppliedTarget = { address: '127.0.0.1', port: 2204, user: 'ops', hostKey: 'k1' };
+
 /** One OTLP span as the fake collector received it. */
 interface SentSpan {
   readonly name: string;
@@ -40,25 +41,37 @@ interface SentSpan {
   readonly status: { readonly code: number; readonly message?: string };
 }
 
+/** What one apply of the fake host does: the tasks it changes, or why it fails. */
+interface FakeApply {
+  readonly changed: readonly string[];
+  readonly failed?: string;
+}
+
 /**
- * A fake host. `node` is what the inventory says now, and a test may change it; `previews` are
- * the digests each preview gives in turn (the last repeats); `applies` the tasks each apply
- * changes in turn. It keeps every play, with the traceparent Ansible was given, and every span sent.
+ * A fake host. `node` is what the inventory says now and `commit` where the repository is, and a
+ * test may change either; `previews` are the digests each preview gives in turn (the last
+ * repeats), and `applies` what each apply does. It keeps every play, with the traceparent and
+ * the machine Ansible was told to expect, and every span sent; `failSends` names the steps whose
+ * spans the collector refuses.
  */
 function fakeHost(
   shape: {
     previews?: string[];
-    applies?: string[][];
+    applies?: FakeApply[];
     collector?: string;
+    failSends?: string[];
   } = {},
 ) {
   const host = {
     node: testNode,
+    commit: 'c1',
     plays: [] as string[],
+    expected: [] as (AppliedTarget | undefined)[],
     spans: [] as SentSpan[],
   };
   const previews = [...(shape.previews ?? ['d1'])];
-  const applies = [...(shape.applies ?? [['write the config'], []])];
+  const applies = [...(shape.applies ?? [{ changed: ['write the config'] }, { changed: [] }])];
+  const next = <Value>(list: Value[]): Value => (list.length > 1 ? list.shift() : list[0]) as Value;
   let tick = 0;
   const puni: ConvergeSdk = {
     converge: {
@@ -67,24 +80,41 @@ function fakeHost(
           ? Promise.resolve('http://127.0.0.1:4318')
           : Promise.reject(new Error(shape.collector)),
       node: () => Promise.resolve(host.node),
+      pin: () => Promise.resolve(host.commit),
       prepare: () => {
         host.plays.push('prepare');
         return Promise.resolve();
       },
-      play: (_, node, mode, telemetry) => {
-        host.plays.push(`${mode} ${node.name} ${telemetry.traceparent}`);
-        if (mode === 'preview') {
-          const digest = previews.length > 1 ? (previews.shift() ?? '') : (previews[0] ?? '');
-          return Promise.resolve({ changed: ['write the config'], digest });
+      play: (_, run) => {
+        host.plays.push(`${run.mode} ${run.commit} ${run.telemetry.traceparent ?? ''}`);
+        if (run.mode === 'preview') {
+          return Promise.resolve({
+            changed: ['write the config'],
+            recapChanged: 1,
+            digest: next(previews),
+            log: '/logs/preview.log',
+          });
         }
-        const changed = applies.length > 1 ? (applies.shift() ?? []) : (applies[0] ?? []);
-        return Promise.resolve({ changed, digest: 'applied' });
+        host.expected.push(run.expected);
+        const apply = next(applies);
+        return Promise.resolve({
+          changed: apply.changed,
+          recapChanged: apply.changed.length,
+          digest: 'applied',
+          log: '/logs/apply.log',
+          applied: machine,
+          ...(apply.failed === undefined ? {} : { failed: apply.failed }),
+        });
       },
       send: (_, body) => {
         const sent = body as {
           resourceSpans: { scopeSpans: { spans: SentSpan[] }[] }[];
         };
-        host.spans.push(...(sent.resourceSpans[0]?.scopeSpans[0]?.spans ?? []));
+        const spans = sent.resourceSpans[0]?.scopeSpans[0]?.spans ?? [];
+        if (spans.some(({ name }) => (shape.failSends ?? []).includes(name.slice(9)))) {
+          return Promise.reject(new Error('the collector is down'));
+        }
+        host.spans.push(...spans);
         return Promise.resolve();
       },
       now: () => new Date(Date.UTC(2031, 0, 1, 0, 0, tick++)),
@@ -128,8 +158,11 @@ function openEngine() {
   };
 }
 
+/** How many plays of `host` were applies. */
+const appliesOf = (plays: readonly string[]) => plays.filter((play) => play.startsWith('apply'));
+
 describe('converge', () => {
-  test('a test node is previewed, approved by its digest, applied, and applied again with no change', async () => {
+  test('a test node is previewed, approved by its digest, applied, applied again, and checked', async () => {
     const { puni, host } = fakeHost();
     const run = openEngine();
     const paused = await run.start(puni);
@@ -145,16 +178,23 @@ describe('converge', () => {
     });
     expect(await run.approve(puni, 'd1')).toMatchObject({
       status: 'done',
-      outputs: { approved: 'd1', applied: ['write the config'], verified: [] },
+      outputs: {
+        commit: 'c1',
+        approved: 'd1',
+        applied: { changed: ['write the config'], target: machine },
+        verified: { changed: [], recapChanged: 0 },
+        untraced: [],
+      },
     });
     const ids = convergeIdsOf(paused.runId);
     expect(host.plays).toEqual([
       'prepare',
-      `preview t1bast1 ${ids.stepTraceparent('preview')}`,
-      `preview t1bast1 ${ids.stepTraceparent('apply')}`,
-      `apply t1bast1 ${ids.stepTraceparent('apply')}`,
-      `apply t1bast1 ${ids.stepTraceparent('verify')}`,
+      `preview c1 ${ids.stepTraceparent('preview')}`,
+      `preview c1 ${ids.stepTraceparent('apply')}`,
+      `apply c1 ${ids.stepTraceparent('apply')}`,
+      `apply c1 ${ids.stepTraceparent('verify')}`,
     ]);
+    expect(host.expected).toEqual([undefined, machine]);
     expect(
       host.spans.map(({ name, traceId, spanId, parentSpanId, status }) => [
         name,
@@ -164,7 +204,7 @@ describe('converge', () => {
         status.code,
       ]),
     ).toEqual([
-      ...['prepare', 'preview', 'approve', 'apply', 'verify'].map((step) => [
+      ...['prepare', 'preview', 'approve', 'apply', 'verify', 'check'].map((step) => [
         `converge ${step}`,
         true,
         ids.stepSpanId(step),
@@ -186,7 +226,7 @@ describe('converge', () => {
         reason: "the reply names the digest other, not the preview's d1",
       },
     });
-    expect(host.plays.filter((play) => play.startsWith('apply'))).toEqual([]);
+    expect(appliesOf(host.plays)).toEqual([]);
   });
 
   test.each<[string, Partial<ConvergeNode>, string]>([
@@ -196,9 +236,9 @@ describe('converge', () => {
       't1bast1 is not a test machine (its inventory does not say test: true)',
     ],
     [
-      'a test node whose alias points at a public address',
-      { address: '203.0.113.7' },
-      't1bast1 is marked test, but its SSH alias points at 203.0.113.7',
+      'a test node whose alias does not point straight at a loopback address',
+      { addressRefusal: 'the SSH alias t1bast1 goes through the jump host gate' },
+      'the SSH alias t1bast1 goes through the jump host gate',
     ],
   ])('refuses at apply %s, started directly, and again when resumed', async (_, change, reason) => {
     const { puni, host } = fakeHost();
@@ -211,9 +251,6 @@ describe('converge', () => {
     const resumed = await run.next(puni);
     expect(resumed).toMatchObject({ status: 'failed', task: 'apply' });
     expect(JSON.stringify(resumed)).toContain(reason);
-    expect(host.plays.filter((play) => !play.startsWith('preview t1bast1 00-'))).toEqual([
-      'prepare',
-    ]);
     expect(host.plays).toHaveLength(2);
     expect(host.spans.at(-1)).toMatchObject({ name: 'converge t1bast1', status: { code: 2 } });
   });
@@ -223,9 +260,8 @@ describe('converge', () => {
     const run = openEngine();
     await run.start(puni);
     host.node = { ...testNode, test: false };
-    const answer = await run.approve(puni, 'd1');
-    expect(answer).toMatchObject({ status: 'failed', task: 'apply' });
-    expect(host.plays.filter((play) => play.startsWith('apply'))).toEqual([]);
+    expect(await run.approve(puni, 'd1')).toMatchObject({ status: 'failed', task: 'apply' });
+    expect(appliesOf(host.plays)).toEqual([]);
   });
 
   test('a preview whose digest changed since it was approved is refused, and nothing is applied', async () => {
@@ -237,18 +273,63 @@ describe('converge', () => {
     expect(JSON.stringify(answer)).toContain(
       'the preview changed since it was approved: approved d1, now d2',
     );
-    expect(host.plays.filter((play) => play.startsWith('apply'))).toEqual([]);
+    expect(appliesOf(host.plays)).toEqual([]);
   });
 
-  test('a second apply that changes something fails verify', async () => {
-    const { puni } = fakeHost({ applies: [['write the config'], ['restart the collector']] });
+  test('a repository that moved between the approval and the apply is refused, and nothing is applied', async () => {
+    const { puni, host } = fakeHost();
+    const run = openEngine();
+    await run.start(puni);
+    host.commit = 'c2';
+    const answer = await run.approve(puni, 'd1');
+    expect(answer).toMatchObject({ status: 'failed', task: 'apply' });
+    expect(JSON.stringify(answer)).toContain('the puni repository moved from c1 to c2');
+    expect(appliesOf(host.plays)).toEqual([]);
+  });
+
+  test('a second apply that changes something fails check, and stays failed when resumed, with no third apply', async () => {
+    const { puni, host } = fakeHost({
+      applies: [
+        { changed: ['write the config'] },
+        { changed: ['restart the collector'] },
+        { changed: [] },
+      ],
+    });
     const run = openEngine();
     await run.start(puni);
     const answer = await run.approve(puni, 'd1');
-    expect(answer).toMatchObject({ status: 'failed', task: 'verify' });
+    expect(answer).toMatchObject({ status: 'failed', task: 'check' });
     expect(JSON.stringify(answer)).toContain(
       'the second apply changed 1 tasks, where it must change none: restart the collector',
     );
+    const resumed = await run.next(puni);
+    expect(resumed).toMatchObject({ status: 'failed', task: 'check' });
+    expect(appliesOf(host.plays)).toHaveLength(2);
+  });
+
+  test('a second apply that fails fails check, naming only why', async () => {
+    const { puni } = fakeHost({
+      applies: [{ changed: [] }, { changed: [], failed: 'the task "base : Install" failed' }],
+    });
+    const run = openEngine();
+    await run.start(puni);
+    const answer = await run.approve(puni, 'd1');
+    expect(answer).toMatchObject({
+      status: 'failed',
+      task: 'check',
+      reason: 'the second apply failed: the task "base : Install" failed',
+    });
+  });
+
+  test('a span the collector refuses after an apply is noted, and never applies again', async () => {
+    const { puni, host } = fakeHost({ failSends: ['apply'] });
+    const run = openEngine();
+    await run.start(puni);
+    expect(await run.approve(puni, 'd1')).toMatchObject({
+      status: 'done',
+      outputs: { untraced: ['apply'] },
+    });
+    expect(appliesOf(host.plays)).toHaveLength(2);
   });
 
   test('a host with no collector fails the first step, naming why', async () => {
@@ -307,41 +388,5 @@ describe('the spans converge sends', () => {
         },
       ],
     });
-  });
-});
-
-/**
- * The IPv4 address of `octets`, built here rather than written out: the check forbids address
- * literals outside the documentation ranges, and these test the private ranges themselves.
- */
-const dotted = (...octets: readonly number[]) => octets.join('.');
-
-describe('a private address', () => {
-  test.each([
-    ['127.0.0.1', true],
-    ['127.255.1.2', true],
-    [dotted(10, 1, 2, 3), true],
-    [dotted(172, 16, 0, 1), true],
-    [dotted(172, 31, 255, 255), true],
-    [dotted(192, 168, 1, 1), true],
-    ['::1', true],
-    ['0:0:0:0:0:0:0:1', true],
-    ['fd12:3456::1', true],
-    ['fc00::1', true],
-    [dotted(172, 15, 0, 1), false],
-    [dotted(172, 32, 0, 1), false],
-    [dotted(192, 169, 1, 1), false],
-    [dotted(8, 8, 8, 8), false],
-    ['203.0.113.7', false],
-    [dotted(256, 0, 0, 1), false],
-    [['010', '0', '0', '1'].join('.'), false],
-    ['fc::1', false],
-    ['fe80::1', false],
-    ['2001:db8::1', false],
-    ['localhost', false],
-    ['t1bast1', false],
-    ['', false],
-  ])('%s is %p', (address, expected) => {
-    expect(isPrivateAddress(address)).toBe(expected);
   });
 });

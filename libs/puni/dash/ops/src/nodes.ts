@@ -10,10 +10,12 @@ export const k3sServerRole = 'k3s-server';
 export const nodeNamePattern = /^[a-z0-9][a-z0-9-]*$/u;
 
 /**
- * An SSH destination: one token from the operator's own SSH configuration, no whitespace, not
- * starting with `-`, so `ssh` can never read it as an option.
+ * An SSH destination: an alias from the operator's own SSH configuration, made only of letters,
+ * digits, dots, underscores and hyphens, and not starting with `-`. So `ssh` never reads it as
+ * an option, and Ansible's inventory reads it exactly as `ssh -G` does: a `#` or an `@` could
+ * make the two see different hosts.
  */
-export const sshDestinationPattern = /^[^\s-]\S*$/u;
+export const sshDestinationPattern = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/u;
 
 /** A role: words of lower-case letters and digits joined by single hyphens, such as `k3s-server`. */
 export const rolePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;

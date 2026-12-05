@@ -8,7 +8,8 @@
   ansible.builtin.apt:
     name: [nftables, unattended-upgrades, ca-certificates, curl]
     state: present
-    update_cache: true
+    # apt refreshes its package lists even in check mode, so a preview would change the node.
+    update_cache: '{{ not ansible_check_mode }}'
     cache_valid_time: 3600
 
 - name: Make the directories base writes into

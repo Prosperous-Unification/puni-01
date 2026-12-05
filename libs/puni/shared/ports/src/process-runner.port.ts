@@ -35,4 +35,17 @@ export interface ProcessRunner {
    * input, output and error, and waits for it.
    */
   runAttached(argv: readonly string[], options: { readonly cwd: string }): AttachedOutcome;
+  /**
+   * Runs `argv` as {@link ProcessRunner.run} does, but without blocking this process, so its
+   * timers keep firing (a run's lease keeps renewing, say). It has no time limit. When `signal`
+   * is aborted, the child is killed and the answer is its exit as it then ends.
+   */
+  runAwaited(
+    argv: readonly string[],
+    options: {
+      readonly cwd: string;
+      readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+      readonly signal?: AbortSignal | undefined;
+    },
+  ): Promise<ProcessOutcome>;
 }

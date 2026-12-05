@@ -26,4 +26,16 @@ describe('the playbooks', () => {
       expect(readFileSync(join(playbooks, `${type}.yml`), 'utf8')).toContain(`hosts: ${type}\n`);
     }
   });
+
+  test('no apt task refreshes its package lists in a preview, which would change the node', () => {
+    const roles = join(playbooks, '..', 'roles');
+    const lines = readdirSync(roles, { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.yml'))
+      .flatMap((path) => readFileSync(join(roles, path), 'utf8').split('\n'))
+      .filter((line) => /^\s*update_cache:/u.test(line));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line.trim()).toBe("update_cache: '{{ not ansible_check_mode }}'");
+    }
+  });
 });
