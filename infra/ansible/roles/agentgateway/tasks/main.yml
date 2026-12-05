@@ -89,10 +89,11 @@
   when: agentgateway_session_key.content is defined
   notify: Restart agentgateway
 
-- name: Point agentgateway's name at loopback, for Clawpatrol and for Caddy's certificate
+- name: Point agentgateway's name at this server's private address, for Clawpatrol and Caddy
   ansible.builtin.lineinfile:
     path: /etc/hosts
-    line: '127.0.0.1 {{ agentgateway_name }}'
+    regexp: '\s{{ agentgateway_name | regex_escape }}$'
+    line: '{{ agentgateway_address }} {{ agentgateway_name }}'
 
 - name: Write agentgateway's service
   ansible.builtin.copy:

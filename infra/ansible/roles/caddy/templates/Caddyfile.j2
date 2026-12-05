@@ -11,7 +11,7 @@
 {% for site in caddy_sites %}
 {{ site.host }} {
 {% if site.tls | default('') == 'internal' %}
-	bind 127.0.0.1
+	bind {{ site.bind | default('127.0.0.1') }}
 	tls internal
 {% endif %}
 	reverse_proxy {{ site.upstream | default(caddy_upstream) }}

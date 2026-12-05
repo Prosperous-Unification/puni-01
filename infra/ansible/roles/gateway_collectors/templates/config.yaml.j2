@@ -39,6 +39,20 @@ processors:
       - key: puni.sender.address
         from_context: client.address
         action: upsert
+  # Names each record by the address it came from, never by the name the sender claims.
+  transform/sender:
+    error_mode: ignore
+{% set own = [{'name': inventory_hostname, 'address': '127.0.0.1'}, {'name': inventory_hostname, 'address': gateway_collectors_listen_address}] %}
+{% for signal in ['trace', 'metric', 'log'] %}
+    {{ signal }}_statements:
+      - context: resource
+        statements:
+          - set(attributes["puni.node.claimed_name"], attributes["puni.node.name"])
+          - set(attributes["puni.node.name"], "unknown")
+{% for sender in own + gateway_collectors_senders %}
+          - set(attributes["puni.node.name"], {{ sender.name | to_json }}) where attributes["puni.sender.address"] == {{ sender.address | to_json }}
+{% endfor %}
+{% endfor %}
 
 exporters:
   file/out:
@@ -57,6 +71,6 @@ service:
 {% for signal in ['traces', 'metrics', 'logs'] %}
     {{ signal }}:
       receivers: [otlp/nodes{% if collector.local_port %}, otlp/local{% endif %}]
-      processors: [memory_limiter, resource/collector]
+      processors: [memory_limiter, resource/collector, transform/sender]
       exporters: [file/out]
 {% endfor %}

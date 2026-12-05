@@ -74,7 +74,9 @@ llm:
       provider:
         custom:
           formats:
-            - type: completions
+{% for format in model.formats | default(['completions']) %}
+            - type: {{ format }}
+{% endfor %}
       params:
         baseUrl: {{ model.base_url }}
 {% endif %}
