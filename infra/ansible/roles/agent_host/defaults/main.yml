@@ -13,6 +13,18 @@ agent_host_wireguard_private_key: ''
 agent_host_wireguard_address: ''
 agent_host_proxy_public_key: ''
 agent_host_proxy_endpoint: ''
+# The proxy server's address, taken from the endpoint. Traffic to it stays outside the tunnel.
+agent_host_proxy_address: "{{ agent_host_proxy_endpoint | regex_replace(':[0-9]+$', '') }}"
+# A DNS server the tunnel sends name lookups to. Any address works: Clawpatrol answers every
+# lookup that comes through the tunnel. It comes from the records repository, as addresses may
+# not be written here. Needed when the tunnel is up.
+agent_host_tunnel_dns: ''
+# Clawpatrol's CA certificate (PEM), which signs what it shows agents when it inspects their
+# HTTPS. The host and Node trust it. Needed when the tunnel is up.
+agent_host_proxy_ca: ''
+# The firewall mark on connections that came in from outside the tunnel. Replies on them keep
+# the main route, so SSH to the host still works with the tunnel up.
+agent_host_reply_mark: '0x7075'
 # Whether the tunnel is brought up. It stays down until the proxy server takes the host's traffic,
 # since bringing it up sends everything through the proxy.
 agent_host_tunnel_up: false
