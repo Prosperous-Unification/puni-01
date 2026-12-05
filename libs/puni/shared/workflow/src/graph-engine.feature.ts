@@ -24,7 +24,8 @@ import { judgeSubject } from './run-attempts';
 import { noProfiles, type ProfilesFile, readProfilesFile } from './agent-profiles';
 import { hostTelemetry } from './round-telemetry';
 import { refuseAnotherPerson } from './graph-attempts';
-import { advanceStep, attemptsAt, configOf } from './graph-step';
+import { advanceStep, attemptsAt, configOf, runSession } from './graph-step';
+import { cancelSpans, sendSpans } from './run-spans';
 import { isTicket, malformed, readRecord } from './graph-run-record';
 import { holdingLease, type StepLease } from './graph-lease';
 import { syncRun } from './wbs-sync';
@@ -47,22 +48,12 @@ function workspaceOf(env: Env): string {
  * `succeeded`, `continued` or `failed` by the reply its `agentTask` took, `failed` or `blocked` by
  * the error it threw, or leaves it open at a hand-out. LangGraph runs independent tasks of a step
  * together. A run is pinned to its workflow's run digest: a change to what it runs refuses it,
- * and a change to the workflow's wording does not.
+ * and a change to the workflow's wording does not. Where the host has a `telemetry.json`, every
+ * step and cancel sends the run's spans through `traceSender`, as {@link advanceStep} says.
  */
-export function createGraphWorkflowEngine({
-  runStores,
-  clock,
-  timers,
-  hostConfiguration,
-  ambientEnvironment,
-  secretProviders,
-  agentAdapters,
-  runSandboxes,
-  checkoutRegistry,
-  roundSlots,
-  performanceLog,
-  processStopper,
-}: GraphEngineRequirements): GraphWorkflowEngine {
+export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphWorkflowEngine {
+  const { runStores, clock, timers, hostConfiguration, runSandboxes } = host;
+  const { processStopper, traceSender } = host;
   const now = () => clock.now().toISOString();
 
   /** Opens the store at `state` for `work`, closed after it; a store that cannot open is a defect. */
@@ -190,33 +181,20 @@ export function createGraphWorkflowEngine({
     lease: StepLease,
     options: StepOptions,
   ) {
-    const stepped = await advanceStep(
-      {
-        ambientEnvironment,
-        secretProviders,
-        agentAdapters,
-        runSandboxes,
-        checkoutRegistry,
-        roundSlots,
-        performanceLog,
-        processStopper,
-        now,
-      },
-      {
-        graph,
-        store,
-        state,
-        env,
-        record,
-        revision,
-        input,
-        holder: lease.holder,
-        lost: lease.lost,
-        profiles: await profilesFor(record),
-        telemetry: await hostTelemetry(hostConfiguration),
-        options,
-      },
-    );
+    const stepped = await advanceStep(host, {
+      graph,
+      store,
+      state,
+      env,
+      record,
+      revision,
+      input,
+      holder: lease.holder,
+      lost: lease.lost,
+      profiles: await profilesFor(record),
+      telemetry: await hostTelemetry(hostConfiguration),
+      options,
+    });
     const { sandbox } = stepped.record;
     if (stepped.answer.status === 'done' && sandbox?.kind === 'worktree') {
       const root = sandbox.openedFrom ?? env.workspace.root;
@@ -414,13 +392,14 @@ export function createGraphWorkflowEngine({
         });
       });
     },
-    async cancel(workflow, sdk, env, state, reason) {
+    async cancel(workflow, sdk, env, state, reason, options = {}) {
       const { description } = describe(workflow, sdk);
       await withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
         await leased(store, runId, async ({ holder }) => {
           const { record, revision } = await recordOf(store, path, runId, workflow, description);
           refuseEnded(record, path);
+          const telemetry = await hostTelemetry(hostConfiguration);
           await stopRounds(store.journal, processStopper, runId);
           const cancelled = cancelledRecord(record, env.actor, now(), reason);
           await store.records.replace(runId, cancelled, revision, holder);
@@ -428,6 +407,8 @@ export function createGraphWorkflowEngine({
           if (sandbox?.kind === 'worktree') {
             await runSandboxes.close({ runId, root: sandbox.openedFrom ?? env.workspace.root });
           }
+          const spans = cancelSpans(record, cancelled, runSession(cancelled, env), clock.now());
+          await sendSpans(traceSender, telemetry, spans, options.observe);
         });
       });
     },

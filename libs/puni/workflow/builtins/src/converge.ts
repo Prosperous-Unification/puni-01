@@ -3,12 +3,15 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import type { Env } from '@puni-monorepo/shared-service';
 import {
   agentTask,
+  attemptSpanIds,
   type GraphWorkflow,
+  otlpTraceBody,
   puniChannels,
   runTask,
+  type Span,
+  spanIdsOf,
 } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
-import { type ConvergeSpan, convergeIdsOf, otlpTraceBody } from './converge-trace';
 
 /**
  * The node a converge run works on: its name, which inventory names it (the records
@@ -184,19 +187,29 @@ export function applyRefusal(node: ConvergeNode): string | undefined {
   return node.addressRefusal;
 }
 
-/** The run id of `env`, which every span's ids come from. */
-function runIdOf(env: Env): string {
+/**
+ * The run id of `env` and the key of the task attempt it runs, which every span's ids come from.
+ *
+ * @throws when `env` is not a task's in a workflow run, which has both.
+ */
+function runOf(env: Env): { readonly runId: string; readonly executionKey: string } {
   const runId = env.run?.runId;
-  if (runId === undefined) throw new Error('converge runs only as a workflow run, which has an id');
-  return runId;
+  const executionKey = env.run?.executionKey;
+  if (runId === undefined || executionKey === undefined) {
+    throw new Error('converge runs only as a task of a workflow run, which has an id and a key');
+  }
+  return { runId, executionKey };
 }
+
+/** The service converge sends its spans as. */
+const convergeService = 'puni-converge';
 
 /**
  * Runs `work` as the step `step` of the run, then sends the step's span to the collector, as a
- * child of the run's span; `work` is given the step's `traceparent`, which Ansible's spans are
- * children of. A step that fails also sends the run's span, ended in error; `last` sends it ended
- * well once the step succeeds. Once `work` has succeeded, a span that cannot be sent never undoes
- * it: the step is named in `untraced` instead.
+ * child of the span of the task attempt that runs it, which the engine sends; `work` is given the
+ * step's `traceparent`, which Ansible's spans are children of. A step that fails sends its span
+ * ended in error. Once `work` has succeeded, a span that cannot be sent never undoes it: the step
+ * is named in `untraced` instead.
  */
 async function traced(
   puni: ConvergeSdk,
@@ -208,12 +221,12 @@ async function traced(
     node: ConvergeNode,
     target: ConvergeTarget,
   ) => Promise<Update>,
-  options: { readonly last?: boolean; readonly start?: Date } = {},
+  options: { readonly start?: Date } = {},
 ): Promise<Update> {
   const endpoint = await puni.converge.collector(env);
   const start = options.start ?? puni.converge.now();
-  const runId = runIdOf(env);
-  const ids = convergeIdsOf(runId);
+  const { runId, executionKey } = runOf(env);
+  const ids = spanIdsOf(runId, `converge:${executionKey}`);
   const target = convergeTargetOf(state.puniInputs, env);
   const node = await puni.converge.node(target, env);
   const attributes = {
@@ -221,40 +234,29 @@ async function traced(
     'puni.node': node.name,
     'puni.node.type': node.type,
   };
-  const spans = (error: string | undefined, withRun: boolean): ConvergeSpan[] => {
-    const end = puni.converge.now();
-    const stepSpan: ConvergeSpan = {
+  const body = (error: string | undefined): unknown => {
+    const span: Span = {
       name: `converge ${step}`,
       traceId: ids.traceId,
-      spanId: ids.stepSpanId(step),
-      parentSpanId: ids.runSpanId,
+      spanId: ids.spanId,
+      parentSpanId: attemptSpanIds(runId, executionKey).spanId,
       start,
-      end,
+      end: puni.converge.now(),
       error,
       attributes: { ...attributes, 'puni.step': step },
     };
-    const runStart = env.run === undefined ? start : new Date(env.run.startedAt);
-    const runSpan: ConvergeSpan = {
-      name: `converge ${node.name}`,
-      traceId: ids.traceId,
-      spanId: ids.runSpanId,
-      start: runStart,
-      end,
-      error: error === undefined ? undefined : `${step}: ${error}`,
-      attributes,
-    };
-    return withRun ? [stepSpan, runSpan] : [stepSpan];
+    return otlpTraceBody(convergeService, [span]);
   };
   let update: Update;
   try {
-    update = await work({ endpoint, traceparent: ids.stepTraceparent(step) }, node, target);
+    update = await work({ endpoint, traceparent: ids.traceparent }, node, target);
   } catch (caught) {
     const reason = caught instanceof Error ? caught.message : String(caught);
-    await puni.converge.send(endpoint, otlpTraceBody(spans(reason, true))).catch(() => undefined);
+    await puni.converge.send(endpoint, body(reason)).catch(() => undefined);
     throw caught;
   }
   try {
-    await puni.converge.send(endpoint, otlpTraceBody(spans(undefined, options.last === true)));
+    await puni.converge.send(endpoint, body(undefined));
     return update;
   } catch {
     return { ...update, untraced: [step] };
@@ -305,8 +307,8 @@ const approveReply = type({ '+': 'reject', digest: 'string' });
  *
  * A step already done is not done again when a run is continued: `apply` and `verify` keep their
  * outcome before anything judges it. Every step reads the collector's address from the host's
- * `telemetry.json` and refuses without one, sends its span as a child of the run's span, and gives
- * Ansible its span as `TRACEPARENT`, so each Ansible task is under its step.
+ * `telemetry.json` and refuses without one, sends its span as a child of its task attempt's span,
+ * and gives Ansible its span as `TRACEPARENT`, so each Ansible task is under its step.
  */
 export const converge: GraphWorkflow<ConvergeSdk> = {
   name: 'converge',
@@ -445,27 +447,20 @@ export const converge: GraphWorkflow<ConvergeSdk> = {
       .addNode(
         ...runTask<Shape, Update>('check', {
           run: async (state, env) =>
-            traced(
-              puni,
-              state,
-              env,
-              'check',
-              () => {
-                const { verified } = state;
-                if (verified === undefined) throw new Error('the second apply never ran');
-                if (verified.failed !== undefined) {
-                  throw new Error(`the second apply failed: ${verified.failed}`);
-                }
-                const count = Math.max(verified.changed.length, verified.recapChanged);
-                if (count > 0) {
-                  throw new Error(
-                    `the second apply changed ${String(count)} tasks, where it must change none: ${verified.changed.join('; ')}`,
-                  );
-                }
-                return Promise.resolve({});
-              },
-              { last: true },
-            ),
+            traced(puni, state, env, 'check', () => {
+              const { verified } = state;
+              if (verified === undefined) throw new Error('the second apply never ran');
+              if (verified.failed !== undefined) {
+                throw new Error(`the second apply failed: ${verified.failed}`);
+              }
+              const count = Math.max(verified.changed.length, verified.recapChanged);
+              if (count > 0) {
+                throw new Error(
+                  `the second apply changed ${String(count)} tasks, where it must change none: ${verified.changed.join('; ')}`,
+                );
+              }
+              return Promise.resolve({});
+            }),
         }),
       )
       .addEdge(START, 'prepare')

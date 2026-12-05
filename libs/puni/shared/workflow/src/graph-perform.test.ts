@@ -30,7 +30,7 @@ import type { AgentTaskPerforming, ReplyVerdict } from './graph-tasks';
 import type { GraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { agentTask, puniChannels, runTask } from './graph-tasks';
-import { traceparentOf } from './round-telemetry';
+import { attemptSpanIds } from './run-spans';
 import { WorkflowRefused } from './failures';
 
 const directories: string[] = [];
@@ -274,7 +274,7 @@ describe('a run that performs its agent tasks', () => {
     expect(seen?.telemetry).toEqual({
       kind: 'on',
       endpoint: 'http://127.0.0.1:4318',
-      traceparent: traceparentOf(answer.runId, seen?.executionKey ?? '', 1),
+      traceparent: attemptSpanIds(answer.runId, seen?.executionKey ?? '').traceparent,
     });
   });
 

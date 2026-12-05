@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { ExecutionKey } from './agent-port';
-import { readTelemetryFile, roundTelemetry, traceparentOf } from './round-telemetry';
+import { readTelemetryFile, roundTelemetry } from './round-telemetry';
+import { attemptSpanIds } from './run-spans';
 
 describe("a host's telemetry.json", () => {
   test('a host without the file has telemetry off', () => {
@@ -28,23 +29,19 @@ describe("a host's telemetry.json", () => {
   });
 });
 
-describe("a round's traceparent", () => {
-  test('is a W3C traceparent, sampled', () => {
-    expect(traceparentOf('run-1', 'k-1', 1)).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/u);
-  });
-
-  test('is the same for the same round and try, in one trace per run, one span per try', () => {
-    const [, trace, span] = traceparentOf('run-1', 'k-1', 1).split('-');
-
-    expect(traceparentOf('run-1', 'k-1', 1)).toBe(`00-${trace ?? ''}-${span ?? ''}-01`);
-    expect(traceparentOf('run-1', 'k-2', 1).split('-')[1]).toBe(trace);
-    expect(traceparentOf('run-1', 'k-1', 2).split('-')[2]).not.toBe(span);
-    expect(traceparentOf('run-1', 'k-2', 1).split('-')[2]).not.toBe(span);
-    expect(traceparentOf('run-2', 'k-1', 1).split('-')[1]).not.toBe(trace);
+describe("a round's telemetry", () => {
+  test("points at its task attempt's span, so the agent's spans nest under the attempt", () => {
+    expect(
+      roundTelemetry({ kind: 'on', endpoint: 'http://c:4318' }, 'run-1', 'k-1' as ExecutionKey),
+    ).toEqual({
+      kind: 'on',
+      endpoint: 'http://c:4318',
+      traceparent: attemptSpanIds('run-1', 'k-1').traceparent,
+    });
   });
 
   test('a round on a host with telemetry off gets none', () => {
-    expect(roundTelemetry({ kind: 'off' }, 'run-1', 'k-1' as ExecutionKey, 1)).toEqual({
+    expect(roundTelemetry({ kind: 'off' }, 'run-1', 'k-1' as ExecutionKey)).toEqual({
       kind: 'off',
     });
   });

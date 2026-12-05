@@ -6,6 +6,7 @@ import {
   type MemoryHost,
   memoryHost,
   type MemoryTree,
+  recordingTraceSender,
   runTestLeaf,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
@@ -49,6 +50,7 @@ function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {})
         ambientEnvironment: () => ({ variables: () => ({}) }),
         hostConfiguration: () => ({ read: () => Promise.resolve(undefined) }),
         workflowCatalog: () => ({ list: () => Promise.resolve([]) }),
+        traceSender: () => recordingTraceSender(),
       })
       .buildContainer(),
   );

@@ -6,6 +6,7 @@ import type {
   RoundSlots,
   RunSandboxes,
   SecretProvider,
+  TraceSender,
 } from '@puni-monorepo/shared-ports';
 
 /**
@@ -71,6 +72,24 @@ export function memoryPerformanceLog(): PerformanceLog & {
 }
 
 /**
+ * A trace sender that keeps what it was given in `sent`, each body with its collector, or, when
+ * given `failure`, keeps nothing and throws it, as a collector that cannot be reached would.
+ */
+export function recordingTraceSender(failure?: string): TraceSender & {
+  readonly sent: { readonly endpoint: string; readonly body: unknown }[];
+} {
+  const sent: { readonly endpoint: string; readonly body: unknown }[] = [];
+  return {
+    sent,
+    send(endpoint, body) {
+      if (failure !== undefined) return Promise.reject(new Error(failure));
+      sent.push({ endpoint, body });
+      return Promise.resolve();
+    },
+  };
+}
+
+/**
  * A process stopper that stops nothing, identifies process `pid` as `started <pid>`, and keeps
  * each id it was asked to stop, with the identity it was given, in `stopped`.
  */
@@ -88,7 +107,7 @@ export function recordingStopper(): ProcessStopper & {
   };
 }
 
-/** What a test gives {@link performingHost} beside its defaults. */
+/** What a test gives {@link performingHost} in place of its defaults, the trace sender included. */
 export interface PerformingHostGiven<Adapter> {
   readonly configuration?: Readonly<Record<string, unknown>>;
   readonly ambient?: Readonly<Record<string, string>>;
@@ -98,13 +117,14 @@ export interface PerformingHostGiven<Adapter> {
   readonly roundSlots?: RoundSlots;
   readonly performanceLog?: PerformanceLog;
   readonly processStopper?: ProcessStopper;
+  readonly traceSender?: TraceSender;
 }
 
 /**
  * What the workflow engine needs of a host to perform agent tasks, for a test that builds the
  * engine itself: the host's configuration files by name, its ambient variables, its secret
- * providers, the agent adapters it installs, its sandboxes, a registry of no repository, login slots, log of rounds and
- * process stopper; none or a memory one of each unless given, sandboxes in the workspace.
+ * providers, the agent adapters it installs, its sandboxes, a registry of no repository, login slots, log of rounds,
+ * process stopper and trace sender; none or a memory one of each unless given, sandboxes in the workspace.
  */
 export function performingHost<Adapter = never>(
   given: PerformingHostGiven<Adapter> = {},
@@ -118,6 +138,7 @@ export function performingHost<Adapter = never>(
   readonly roundSlots: RoundSlots;
   readonly performanceLog: PerformanceLog;
   readonly processStopper: ProcessStopper;
+  readonly traceSender: TraceSender;
 } {
   return {
     hostConfiguration: { read: (name) => Promise.resolve(given.configuration?.[name]) },
@@ -129,6 +150,7 @@ export function performingHost<Adapter = never>(
     roundSlots: given.roundSlots ?? memorySlots(),
     performanceLog: given.performanceLog ?? memoryPerformanceLog(),
     processStopper: given.processStopper ?? recordingStopper(),
+    traceSender: given.traceSender ?? recordingTraceSender(),
   };
 }
 
@@ -147,5 +169,6 @@ export function performingProviders<Adapter = never>(given: PerformingHostGiven<
     roundSlots: () => host.roundSlots,
     performanceLog: () => host.performanceLog,
     processStopper: () => host.processStopper,
+    traceSender: () => host.traceSender,
   };
 }

@@ -15,6 +15,7 @@ import type {
   Timers,
   FileSystem,
   RunStores,
+  TraceSender,
   WbsCommand,
   WbsStep,
 } from '@puni-monorepo/shared-ports';
@@ -79,6 +80,7 @@ export type {
   RunStore,
   RunStores,
   Timers,
+  TraceSender,
   WbsCommand,
   WbsPlans,
   WbsServer,
@@ -392,7 +394,8 @@ export interface WorkflowSubmission {
 /**
  * A workflow bound to the engine and the SDK it runs over: its name, description and inputs, the
  * three steps of a run, its report, its sync and its cancelling without the definition or the SDK
- * to pass, and the workflow as data.
+ * to pass, and the workflow as data. A cancel, like a step, reports spans it could not send to
+ * `options.observe`.
  */
 export interface CatalogedWorkflow {
   readonly name: string;
@@ -403,7 +406,12 @@ export interface CatalogedWorkflow {
   submit(env: Env, submission: WorkflowSubmission, options?: StepOptions): Promise<WorkflowAnswer>;
   report(env: Env, state: string): Promise<WorkflowRunReport>;
   syncToWbs(env: Env, state: string, target: WbsTarget): Promise<WbsSyncReport>;
-  cancel(env: Env, state: string, reason: string): Promise<void>;
+  cancel(
+    env: Env,
+    state: string,
+    reason: string,
+    options?: Pick<StepOptions, 'observe'>,
+  ): Promise<void>;
   describe(): WorkflowDescription;
 }
 
@@ -492,9 +500,12 @@ export interface StepOptions {
   readonly signal?: AbortSignal | undefined;
 }
 
-/** What a performed round reported while it ran, for the task it performs. */
+/**
+ * What a step reported while it ran: what a performed round did, for the task it performs; or,
+ * with no task, something about the whole step, such as spans it could not send.
+ */
 export interface RoundReport {
-  readonly task: string;
+  readonly task?: string | undefined;
   readonly kind: string;
   readonly text?: string | undefined;
 }
@@ -539,6 +550,8 @@ export interface GraphWorkflowEngine {
    * `cancelled` with `reason`, the processes of its rounds still running are stopped, and its
    * record ends, so every later step, reply and sync is refused naming why; its report still
    * answers. A worktree the run worked in is removed, with its branch and the commits on it.
+   * Where the host has telemetry, the run's span and the spans of the attempts it ended are sent;
+   * a send that fails is reported to `options.observe`.
    */
   cancel<Sdk>(
     workflow: GraphWorkflow<Sdk>,
@@ -546,6 +559,7 @@ export interface GraphWorkflowEngine {
     env: Env,
     state: string,
     reason: string,
+    options?: Pick<StepOptions, 'observe'>,
   ): Promise<void>;
   /** The name of the workflow whose run the store at `state` keeps. */
   workflowOf(env: Env, state: string): Promise<string>;
@@ -557,7 +571,8 @@ export interface GraphWorkflowEngine {
  * configuration, where its profiles are; its ambient variables, which agents' logins are observed
  * in; the secret providers a profile's credential is resolved through; the agent adapters the
  * host installs; the sandboxes runs work in, and the registry their records repositories are found by; the slots that bound the rounds a login runs at once;
- * the log every performed round is appended to; and what stops a round's process left running.
+ * the log every performed round is appended to; what stops a round's process left running; and
+ * what sends a run's spans to the collector the host's `telemetry.json` names.
  */
 export interface GraphEngineRequirements {
   readonly runStores: RunStores;
@@ -572,6 +587,7 @@ export interface GraphEngineRequirements {
   readonly roundSlots: RoundSlots;
   readonly performanceLog: PerformanceLog;
   readonly processStopper: ProcessStopper;
+  readonly traceSender: TraceSender;
 }
 
 /**

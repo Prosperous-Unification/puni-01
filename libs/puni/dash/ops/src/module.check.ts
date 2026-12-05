@@ -21,5 +21,6 @@ DiBag.createBuilder()
     ambientEnvironment: () => requirements.ambientEnvironment,
     hostConfiguration: () => requirements.hostConfiguration,
     clock: () => requirements.clock,
+    traceSender: () => requirements.traceSender,
   })
   .verifyGraphAtCompileTime() satisfies void;

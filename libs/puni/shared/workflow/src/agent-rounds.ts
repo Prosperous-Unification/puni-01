@@ -102,6 +102,25 @@ export function executionKeyOf(config: LangGraphRunnableConfig): ExecutionKey {
   return key;
 }
 
+/**
+ * The key of the task attempt the node `config` runs belongs to: the key LangGraph gave the
+ * run's own node that the node runs under, the first part of its checkpoint namespace,
+ * `<node>:<key>`. A node of the run's own graph is its own attempt; a node of a subgraph belongs
+ * to the attempt of the node that runs the subgraph. Refused when LangGraph gives no namespace.
+ */
+export function attemptKeyOf(config: LangGraphRunnableConfig): ExecutionKey {
+  const info: unknown = 'executionInfo' in config ? config.executionInfo : undefined;
+  const namespace: unknown = isRecord(info) ? info['checkpointNs'] : undefined;
+  const outer = typeof namespace === 'string' ? (namespace.split('|')[0] ?? '') : '';
+  const key = outer.slice(outer.lastIndexOf(':') + 1);
+  if (!outer.includes(':') || !isExecutionKey(key)) {
+    throw new Error(
+      "LangGraph gave the node no checkpoint namespace naming its task; run it through puni's engine",
+    );
+  }
+  return key;
+}
+
 /** How a round is decided: handed out, performed with a profile and its adapter, or blocked. */
 export type RoundDecision =
   | { readonly kind: 'handOut' }
@@ -247,7 +266,8 @@ async function conversationOf(
  * asking for its final reply, and blocks naming its host on another; otherwise a new try begins.
  * The login is observed first and refused when the profile forbids a subscription; the round's
  * secret is resolved for it and released after; the round runs under the step's signal and its
- * own timeout, told apart. Every write is made under the step's lease.
+ * own timeout, told apart. Every write is made under the step's lease. Its agent's telemetry is
+ * under the span of the task attempt `attemptKey` names (see {@link roundTelemetry}).
  */
 export async function performRound(
   context: RoundContext,
@@ -255,6 +275,7 @@ export async function performRound(
   round: {
     readonly task: string;
     readonly executionKey: ExecutionKey;
+    readonly attemptKey: ExecutionKey;
     readonly conversation: ConversationId | undefined;
     readonly ask: RoundAsk;
     readonly instructions: string;
@@ -373,7 +394,7 @@ export async function performRound(
         instructions: round.instructions,
         input: round.input,
         replySchema: round.replySchema,
-        telemetry: roundTelemetry(context.telemetry, runId, round.executionKey, tryNumber),
+        telemetry: roundTelemetry(context.telemetry, runId, round.attemptKey),
         rememberSession: (session) => write({ ...current, session }, false),
         rememberProcess: async (pid) => {
           const pidIdentity = await context.stopper.identify(pid);

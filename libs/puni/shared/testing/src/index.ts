@@ -28,5 +28,6 @@ export {
   type PerformingHostGiven,
   performingProviders,
   recordingStopper,
+  recordingTraceSender,
   workspaceSandboxes,
 } from './performing-host';

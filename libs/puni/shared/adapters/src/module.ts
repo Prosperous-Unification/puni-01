@@ -17,14 +17,15 @@ import { createRunStores } from './run-stores.repository';
 import { createWbsPlans } from './wbs-plans.repository';
 import { createWorkflowModules } from './workflow-modules.repository';
 import { createWorkingTreeDigest } from './working-tree-digest.repository';
+import { createTraceSender } from './trace-sender.repository';
 
 /** One instance for the whole container tree, shared by every call's child container. */
 const shared = 'singleton:one-per-container-tree';
 
 /**
  * The host services of this machine, `fileSystem`, `processRunner`, `git`, `clock`, `timers`, the
- * `secretProviders` it resolves secrets from, the `wbsPlans` of WBS servers and the `runStores`
- * workflow runs are kept in, as one module. Each is a singleton: a call's child container shares them, since none depends on a
+ * `secretProviders` it resolves secrets from, the `wbsPlans` of WBS servers, the `runStores`
+ * workflow runs are kept in and the `traceSender` their spans go out through, as one module. Each is a singleton: a call's child container shares them, since none depends on a
  * call's env.
  */
 export const nodeHostModule = DiBag.createBuilder()
@@ -58,6 +59,7 @@ export const nodeHostModule = DiBag.createBuilder()
       provider: createHostSecretProviders,
       lifetime: shared,
     }),
+    traceSender: DiBag.providerWithLifetime({ provider: createTraceSender, lifetime: shared }),
   })
   .withServices({
     git: DiBag.providerWithLifetime({ provider: createBunGit, lifetime: shared }),
@@ -87,6 +89,7 @@ export const nodeHostModule = DiBag.createBuilder()
       'runStores',
       'secretProviders',
       'timers',
+      'traceSender',
       'wbsPlans',
       'workflowModules',
       'workingTreeDigest',

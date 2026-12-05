@@ -2,7 +2,13 @@ import type { LangGraphRunnableConfig } from '@langchain/langgraph';
 import type { Env } from '@puni-monorepo/shared-service';
 import { type as arktype } from 'arktype';
 import { isExecutionKey, type ProfileHint } from './agent-port';
-import { decideRound, executionKeyOf, performRound, roundContextOf } from './agent-rounds';
+import {
+  attemptKeyOf,
+  decideRound,
+  executionKeyOf,
+  performRound,
+  roundContextOf,
+} from './agent-rounds';
 import { envOf, type GraphTask, type PuniState, type ReplySchema } from './graph-tasks';
 import { impedimentReason } from './impediments';
 
@@ -94,6 +100,7 @@ function roundsOf(config: LangGraphRunnableConfig): AgentRounds {
         {
           task: request.task,
           executionKey,
+          attemptKey: attemptKeyOf(config),
           conversation: undefined,
           ask: { kind: 'task' },
           instructions: request.instructions,

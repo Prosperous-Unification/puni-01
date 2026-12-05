@@ -57,7 +57,7 @@ export interface ConvergeControllerRequirements {
  * callback gives the report; its OpenTelemetry callback, switched on by `PUNI_ANSIBLE_TRACING=true`,
  * sends each task's span as `puni-converge`. Ansible's whole output goes to a file in a private
  * directory of puni's cache, never to a reason or a span. The container runs without blocking this
- * process, and is stopped by name when the run's signal is aborted. Spans are sent with `curl`.
+ * process, and is stopped by name when the run's signal is aborted.
  */
 export function createConvergeController({
   processRunner,
@@ -394,13 +394,6 @@ export function createConvergeController({
           ...(applied === undefined ? {} : { applied }),
         };
       });
-    },
-    send(endpoint, body) {
-      run([
-        ...['curl', '--silent', '--show-error', '--fail', '--max-time', '10'],
-        ...['--header', 'content-type: application/json'],
-        ...['--data-raw', JSON.stringify(body), `${endpoint}/v1/traces`],
-      ]);
     },
     newRunState(name) {
       const directory = join(cache(), 'converge-runs');

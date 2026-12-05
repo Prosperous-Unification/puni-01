@@ -12,8 +12,8 @@ Run it from this repository. Ansible runs in a container of the controller image
 
 ## Before you start
 
-- **A collector.** converge sends a span for each step, and Ansible sends one for each task.
-  With no collector named, converge refuses to run. Name one in `telemetry.json` in puni's
+- **A collector.** converge sends a span for each step, under its task attempt's span, and
+  Ansible sends one for each task. With no collector named, converge refuses to run. Name one in `telemetry.json` in puni's
   configuration directory ([`hostConfigurationDirectory`](../../libs/puni/shared/adapters/src/host-configuration.repository.ts#hostConfigurationDirectory)):
   `{"endpoint": "http://127.0.0.1:4318"}`.
 - **A node with a type.** The node's entry in its inventory needs `type`, which picks the playbook.

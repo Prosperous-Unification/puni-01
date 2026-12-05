@@ -5,6 +5,7 @@ import { impedimentReason } from './impediments';
 import type { GraphRunRecord, RoundPointer, TaskAttempt } from './contract';
 import { refuseWorkflow, RoundTimedOut, TaskBlocked } from './failures';
 import type { GraphBlockage } from './graph-tasks';
+import type { EndedAttempt } from './run-spans';
 
 /** Whether `value` is what a blocked `agentTask` pauses its run with. */
 export function isBlockage(value: unknown): value is GraphBlockage {
@@ -37,6 +38,8 @@ export interface TaskFailureEvent {
  * reason it was refused, `continued` for a round, else `succeeded`. An attempt whose task
  * performed a round names that round's try, as the task reported it while running. Of a step
  * where several tasks threw, the failure kept is the first that is not an abort another caused.
+ * Each attempt ended is kept, in the order it ended, with the key LangGraph gave the node run it
+ * was, so its span can be sent.
  */
 export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () => string) {
   const attempts: Record<string, TaskAttempt[]> = Object.fromEntries(
@@ -45,6 +48,7 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
   const paused = new Set(record.paused);
   const startedAt = new Map<string, string>();
   const rounds = new Map<string, RoundPointer>();
+  const endedNow: EndedAttempt[] = [];
   let failure: TaskFailureEvent | undefined;
   const listOf = (task: string) => {
     const existing = Object.hasOwn(attempts, task) ? attempts[task] : undefined;
@@ -55,6 +59,7 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
   };
   const end = (
     task: string,
+    executionKey: string | undefined,
     outcome: TaskAttempt['outcome'],
     reason?: string,
     impediment?: Impediment,
@@ -74,6 +79,11 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
       ...(impediment === undefined ? {} : { impediment }),
     };
     list[list.length - 1] = ended;
+    endedNow.push({
+      task,
+      attempt: ended,
+      ...(executionKey === undefined ? {} : { executionKey }),
+    });
     return ended;
   };
   return {
@@ -85,6 +95,7 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
     take(event: unknown): void {
       if (!isRecord(event) || typeof event['name'] !== 'string') return;
       const task = event['name'];
+      const key = typeof event['id'] === 'string' ? event['id'] : undefined;
       if ('triggers' in event) {
         if (!startedAt.has(task)) startedAt.set(task, now());
         return;
@@ -101,7 +112,8 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
         const blocked = error['name'] === TaskBlocked.tag;
         const timedOut = error['name'] === RoundTimedOut.tag;
         const reason = typeof error['message'] === 'string' ? error['message'] : 'the task failed';
-        const ended = end(task, blocked ? 'blocked' : timedOut ? 'timed_out' : 'failed', reason);
+        const outcome = blocked ? 'blocked' : timedOut ? 'timed_out' : 'failed';
+        const ended = end(task, key, outcome, reason);
         const aborted = error['name'] === 'AbortError';
         if (failure === undefined || (failure.aborted && !aborted)) {
           failure = { task, attempt: ended?.number ?? list.length, reason, blocked, aborted };
@@ -114,7 +126,7 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
           .find(isBlockage);
         if (blockage !== undefined) {
           paused.delete(task);
-          end(task, 'blocked', impedimentReason(blockage.impediment), blockage.impediment);
+          end(task, key, 'blocked', impedimentReason(blockage.impediment), blockage.impediment);
           return;
         }
         paused.add(task);
@@ -124,10 +136,12 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
       const turns = isRecord(update) && isRecord(update['puniTurns']) ? update['puniTurns'] : {};
       const turn = Object.hasOwn(turns, task) ? turns[task] : undefined;
       if (isRecord(turn) && typeof turn['refusal'] === 'string')
-        end(task, 'failed', turn['refusal']);
-      else if (isRecord(turn) && turn['nextInput'] !== undefined) end(task, 'continued');
-      else end(task, 'succeeded');
+        end(task, key, 'failed', turn['refusal']);
+      else if (isRecord(turn) && turn['nextInput'] !== undefined) end(task, key, 'continued');
+      else end(task, key, 'succeeded');
     },
+    /** The attempts ended so far, in the order they ended. */
+    ended: (): readonly EndedAttempt[] => endedNow,
     /** The task the step stopped at with an error, if it did. */
     failure: (): TaskFailureEvent | undefined => failure,
     /** The attempts by task and the paused tasks, sorted, as the run's record keeps them. */

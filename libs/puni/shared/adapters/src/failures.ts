@@ -44,3 +44,10 @@ export const RunStoreUnopened = defineException({
   message: ({ store, reason }: { store: string; reason: string }) =>
     `cannot open the run store ${store}: ${reason}`,
 });
+
+/** Spans the collector at `address` did not take, and why. */
+export const TraceUnsent = defineException({
+  tag: 'puni/shared-adapters/TraceUnsent',
+  message: ({ address, reason }: { address: string; reason: string }) =>
+    `the collector at ${address} did not take the spans: ${reason}`,
+});
