@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { buildDigest } from '@puni-monorepo/shared-plan';
+import { buildDigest, judgeForm2 } from '@puni-monorepo/shared-plan';
 import type { PlanForm2 } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { type CheckHost, openCheckHost } from './check.test-host';
@@ -67,6 +67,12 @@ function judge() {
 }
 
 describe('records.build-report', () => {
+  test('its accepted plan is a valid plan of form 2', () => {
+    expect(judgeForm2(accepted as unknown as Parameters<typeof judgeForm2>[0], Infinity)).toEqual(
+      [],
+    );
+  });
+
   test('a completed plan of form 2 without a build report of its digest is a finding', () => {
     write(plan, accepted);
     expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);

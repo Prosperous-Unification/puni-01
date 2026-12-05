@@ -2,7 +2,12 @@ import { equal } from 'node:assert/strict';
 import { cpSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRunSandboxes, createRunStores } from '@puni-monorepo/shared-adapters';
-import { formatRegistry } from '@puni-monorepo/shared-checkout';
+import {
+  formatRegistry,
+  recordDirectories,
+  recordStatusEpoch,
+  statusDirectory,
+} from '@puni-monorepo/shared-checkout';
 import type { Finding } from '@puni-monorepo/shared-failures';
 import {
   fixtureRemotes,
@@ -23,10 +28,21 @@ import type {
 import { DiBag } from 'di-bag';
 import { createPuniContainer, type PuniContainer, puniHostOf } from './composition';
 import { runPuni } from './main';
+import { stampedRecord } from './stamped-record.test-host';
 
-/** The plans the fixture records repository holds. */
-export const planA = 'nav/plans/2031-04-01-a.md';
-export const planB = 'nav/plans/2031-04-01-b.md';
+/** The file names of the two plans the fixture records repository holds. */
+const seeds = { planA: '2031-04-01-a.md', planB: '2031-04-01-b.md' } as const;
+
+/**
+ * Where the fixture records repository pinned at rules epoch `rules` holds the plan `seed`:
+ * directly under `nav/plans` below {@link recordStatusEpoch}, as a legacy record, and from it in
+ * the directory of its status, `040-completed`.
+ */
+export function seedAt(seed: keyof typeof seeds, rules: number): string {
+  const directory =
+    rules < recordStatusEpoch ? recordDirectories.plan : statusDirectory('plan', '040-completed');
+  return `${directory}/${seeds[seed]}`;
+}
 
 /** What git printed for `args` in `directory`, whatever the host's own configuration. */
 export function plain(directory: string, ...args: string[]): string {
@@ -70,7 +86,14 @@ export function buildPairTemplate(
   writeRepositoryFile(records, 'AGENTS.md', '---\npuni-doc-type: agents\n---\n\n# records\n');
   symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
   writeProject(state, 'apps/one', 'one', { readWhen: 'changing one', readFirst: 'src/index.ts' });
-  for (const path of [planA, planB]) writeRepositoryFile(records, path, legacy(path));
+  for (const seed of ['planA', 'planB'] as const) {
+    const path = seedAt(seed, rules);
+    writeRepositoryFile(
+      records,
+      path,
+      rules < recordStatusEpoch ? legacy(path) : stampedRecord(path),
+    );
+  }
   for (const [path, text] of Object.entries(extra.state ?? {})) {
     writeRepositoryFile(state, path, text);
   }

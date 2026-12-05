@@ -1,7 +1,13 @@
 import { afterEach, expect, test } from 'bun:test';
 import { equal, throws } from 'node:assert/strict';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
-import { reviewDigest } from '@puni-monorepo/shared-plan';
+import { calibratePoints, planConfidence, type Point } from '@puni-monorepo/shared-points';
+import {
+  acceptedForm2Digest,
+  judgeForm2,
+  judgeForm2Acceptance,
+  reviewDigest,
+} from '@puni-monorepo/shared-plan';
 import type { PlanDocument } from '@puni-monorepo/shared-records';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
@@ -9,7 +15,12 @@ import { fixtureRemotes, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { createFiledPlans } from './filed-plans.resource';
 import { draft, filed, settings, stressed, waive } from './plan.test-host';
-import { document as form2 } from './form-2.test-host';
+import {
+  document as form2,
+  reaccepted,
+  point as settled,
+  read as readForm2,
+} from './form-2.test-host';
 import { accepted, planRecord } from './wbs-plan.test-host';
 
 type Accepted = Extract<PlanDocument, { outcome: 'accepted' }>;
@@ -133,13 +144,37 @@ test('a plan of form 2 that is not accepted is refused', () => {
   );
 });
 
-test.each<[string, object, string]>([
-  ['fails its checks', { points: [{ ...form2.points[0], confidence: 0.9 }] }, 'cannot be exported'],
-  ['holds other work than its owner accepted', { size: 'small' }, 'was not accepted as it is'],
-])('a plan of form 2 that %s is not exported', (_what, change, problem) => {
+test('a plan of form 2 its owner accepted that fails its checks is not exported', () => {
+  const points = [{ ...settled, confidence: 0.9 }];
+  const scored = points as readonly Point[];
+  const failing = reaccepted({
+    ...form2,
+    points,
+    confidence: planConfidence(scored),
+    calibration: calibratePoints(scored),
+  });
+  const held = readForm2(failing);
+  expect(judgeForm2Acceptance(held)).toBeUndefined();
+  const reason =
+    'the forecast of the point f-1 adds to more than 1, or its recommendation or confidence is not what its chances make';
+  expect(judgeForm2(held, Infinity)).toEqual([{ code: 'point-forecast', reason }]);
   throws(
-    () => read({ ...form2, ...change }),
+    () => read(failing),
     (caught) =>
-      caught instanceof CallDefective && caught.message.startsWith(`${path} ${problem}: `),
+      caught instanceof CallDefective && caught.message === `${path} cannot be exported: ${reason}`,
+  );
+});
+
+test('a plan of form 2 that holds other work than its owner accepted is not exported', () => {
+  const resized = { ...form2, size: 'small' } as const;
+  const held = readForm2(resized);
+  expect(judgeForm2(held, Infinity)).toEqual([]);
+  const holds = acceptedForm2Digest(held);
+  const problem = `its owner accepted ${form2.acceptance.digest}, and it holds ${holds}`;
+  throws(
+    () => read(resized),
+    (caught) =>
+      caught instanceof CallDefective &&
+      caught.message === `${path} was not accepted as it is: ${problem}`,
   );
 });

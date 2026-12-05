@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { rejects } from 'node:assert/strict';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
+import { acceptedForm2Digest, judgeForm2 } from '@puni-monorepo/shared-plan';
 import { inspectSettings, intentSettings } from '@puni-monorepo/shared-planning';
 import { type PlanForm2Draft, referToRecord } from '@puni-monorepo/shared-records';
 import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
@@ -69,6 +69,7 @@ function form2Plan(id: string, digest?: string): CandidateRequest['document'] {
       ...{ overview: 'It.', requirements: [], components: [] },
       ...{ interfaces: [], risks: [], leftOut: [] },
     },
+    finalReview: { id: 'code-quality', version: '1' },
     mayMerge: false,
   };
   const bound = { replaces: [], reshaped: false, size: 'normal' } as const;
@@ -95,19 +96,30 @@ function form2Plan(id: string, digest?: string): CandidateRequest['document'] {
 
 describe('a plan of form 2 that says it is accepted', () => {
   test('is filed when what it holds accepts it', async () => {
-    const filed = await host.file(host.requestOf(form2Plan('run-one')));
+    const document = form2Plan('run-one');
+    if (document.schema !== 'puni.plan/2' || document.outcome !== 'accepted') {
+      throw new Error('form2Plan is not an accepted plan of form 2');
+    }
+    expect(judgeForm2(document, Infinity)).toEqual([]);
+    const filed = await host.file(host.requestOf(document));
     expect(filed.outcome).toBe('filed');
   });
 
   test('is refused when what it holds does not accept it', async () => {
     const other = 'c'.repeat(64);
-    await rejects(
-      host.file(host.requestOf(form2Plan('run-one', other))),
-      (caught) =>
-        caught instanceof CallRefused &&
-        caught.message.includes(
-          `the plan is not accepted by what it holds: its owner accepted ${other}`,
-        ),
+    const document = form2Plan('run-one', other);
+    if (document.schema !== 'puni.plan/2' || document.outcome !== 'accepted') {
+      throw new Error('form2Plan is not an accepted plan of form 2');
+    }
+    const { plan: work, points, replaces, reshaped, size } = document;
+    const made = acceptedForm2Digest({ plan: work, points, replaces, reshaped, size });
+    const caught = await host.file(host.requestOf(document)).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    if (!(caught instanceof CallRefused)) throw new Error('the plan was not refused');
+    expect(caught.details.reason).toBe(
+      `the plan is not accepted by what it holds: its owner accepted ${other}, and it holds ${made}`,
     );
   });
 });

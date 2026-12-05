@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Repository } from '@puni-monorepo/shared-checkout';
+import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { planSettings } from '@puni-monorepo/shared-planning';
 import { judgePlanForm2 } from '@puni-monorepo/shared-records';
 import {
@@ -176,6 +177,7 @@ const drafted = {
       },
     ],
     dispositions: [],
+    finalReview: { id: 'code-quality', version: '1' },
     mayMerge: false,
   },
 };
@@ -274,6 +276,8 @@ describe('plan', () => {
       acceptance: { kind: 'owner', digest: again['digest'] },
       plan: { record: drafted.draft.record, workItems: [{ number: '010' }] },
     });
+    if (document?.outcome !== 'accepted') throw new Error('the filed plan is not accepted');
+    expect(judgeForm2(document, Infinity)).toEqual([]);
   });
 });
 

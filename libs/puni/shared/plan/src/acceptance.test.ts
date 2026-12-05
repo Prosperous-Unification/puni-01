@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
+import { calibratePoints, planConfidence } from '@puni-monorepo/shared-points';
 import type { PlanForm2 } from '@puni-monorepo/shared-records';
 import { acceptedForm2Digest, judgeForm2Acceptance } from './acceptance';
+import { judgeForm2 } from './form-2-checks';
 
 type Accepted = Extract<PlanForm2, { readonly outcome: 'accepted' }>;
 const owner = { kind: 'person', id: 'owner' } as const;
@@ -28,13 +30,29 @@ const work: Accepted['plan'] = {
     risks: [],
     leftOut: [],
   },
+  finalReview: { id: 'code-quality', version: '1' },
   mayMerge: false,
 };
 
-/** A plan its owner accepted as it is: its acceptance, last review and last stamp name its digest. */
-function accepted(): Accepted {
-  const bound = { replaces: [], reshaped: false, size: 'normal' } as const;
-  const digest = acceptedForm2Digest({ plan: work, points: [], ...bound });
+const predecessor = 'nav/plans/2031-04-01-a.md';
+const another = 'nav/plans/2031-04-02-b.md';
+/** {@link work} as it says what became of {@link predecessor} and {@link another}, the plans it may replace. */
+const successor: Accepted['plan'] = {
+  ...work,
+  dispositions: [predecessor, another].map((path) => ({
+    ...{ from: { ref: { path, digest: hash } }, outcome: 'dropped' },
+    ...{ items: [], reason: 'So.' },
+  })),
+};
+type Bound = Pick<Accepted, 'replaces' | 'reshaped' | 'size'>;
+const unbound: Bound = { replaces: [], reshaped: false, size: 'normal' };
+
+/**
+ * A plan of `plan` its owner accepted as it is, bound to `bound`: its acceptance, last review and
+ * last stamp name its digest.
+ */
+function accepted(plan = work, bound = unbound): Accepted {
+  const digest = acceptedForm2Digest({ plan, points: [], ...bound });
   return {
     schema: 'puni.plan/2',
     revision: 1,
@@ -55,9 +73,18 @@ function accepted(): Accepted {
     calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
     outcome: 'accepted',
     acceptance: { kind: 'owner', digest, by: owner },
-    plan: work,
+    plan,
   };
 }
+
+/** A plan of {@link successor} its owner accepted as it replaces {@link predecessor}. */
+const following = () =>
+  accepted(successor, { ...unbound, replaces: [{ path: predecessor, digest: hash }] });
+
+test('the plans it judges are valid plans of form 2', () => {
+  expect(judgeForm2(accepted(), Infinity)).toEqual([]);
+  expect(judgeForm2(following(), Infinity)).toEqual([]);
+});
 
 test('a plan its owner accepted as it is is accepted', () => {
   expect(judgeForm2Acceptance(accepted())).toBeUndefined();
@@ -75,15 +102,22 @@ test('a plan an agent accepted as its owner is not accepted', () => {
     reviews: [{ ...review, by: agent }],
     acceptance: { kind: 'owner', digest: review.digest, by: agent },
   };
+  expect(judgeForm2(byAgent, Infinity)).toEqual([]);
   expect(judgeForm2Acceptance(byAgent)).toBe('its owner is the agent owner, not a person');
 });
 
-test.each<[string, Partial<Accepted>]>([
-  ['replaces another plan', { replaces: [{ path: 'nav/plans/2031-04-01-a.md', digest: hash }] }],
-  ['is reshaped, which lets parts be missing', { reshaped: true }],
-  ['is of another size', { size: 'small' }],
+test.each<[string, Accepted]>([
+  ['replaces another plan', { ...following(), replaces: [{ path: another, digest: hash }] }],
+  ['is reshaped, which lets parts be missing', { ...following(), reshaped: true }],
+  ['is of another size', { ...accepted(), size: 'small' }],
 ])('a plan that %s after its owner accepted it is not accepted', (_what, changed) => {
-  expect(judgeForm2Acceptance({ ...accepted(), ...changed })).toStartWith('its owner accepted ');
+  expect(judgeForm2(changed, Infinity)).toEqual([]);
+  const { acceptance, plan, points, replaces, reshaped, size } = changed;
+  if (acceptance.kind !== 'owner') throw new Error('the fixture is not accepted by its owner');
+  const holds = acceptedForm2Digest({ plan, points, replaces, reshaped, size });
+  expect(judgeForm2Acceptance(changed)).toBe(
+    `its owner accepted ${acceptance.digest}, and it holds ${holds}`,
+  );
 });
 
 test('a risky plan is not accepted under a waiver, whatever its waiver says', () => {
@@ -101,19 +135,32 @@ test('a risky plan is not accepted under a waiver, whatever its waiver says', ()
       { id: 'a', text: 'Drop it.', consequences: 'Gone.', effect: 'none', reversible: false },
       { id: 'b', text: 'Keep it.', consequences: 'Kept.', effect: 'none', reversible: true },
     ],
+    impact: 5,
+    forecast: [
+      { option: 'a', chance: 0.7 },
+      { option: 'b', chance: 0.3 },
+    ],
+    recommended: 'a',
+    confidence: 0.7,
     resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
   } as const;
+  const derivedOfNoPoints = { confidence: planConfidence([]), calibration: calibratePoints([]) };
   const waived: Accepted = {
     ...accepted(),
     settings,
     points: [lasting],
+    confidence: planConfidence([lasting]),
+    calibration: calibratePoints([lasting]),
     acceptance: {
       kind: 'waived',
       settings: { path: settings.source, commit: settings.commit, digest: hash },
       irreversible: [],
     },
   };
-  expect(judgeForm2Acceptance({ ...waived, points: [] })).toBeUndefined();
+  const pointless: Accepted = { ...waived, points: [], ...derivedOfNoPoints };
+  expect(judgeForm2(waived, Infinity)).toEqual([]);
+  expect(judgeForm2(pointless, Infinity)).toEqual([]);
+  expect(judgeForm2Acceptance(pointless)).toBeUndefined();
   expect(judgeForm2Acceptance(waived)).toBe(
     'a risky plan is accepted by its owner, never under a waiver: f-1: its option a cannot be undone',
   );
