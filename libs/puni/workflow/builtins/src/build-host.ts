@@ -19,6 +19,7 @@ import type { Env } from '@puni-monorepo/shared-service';
 import { isProfileHint } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
 import type { BuildSdk, ReadPlan } from './build';
+import { leafReply, reviewReply, scoreReply } from './build-replies';
 
 /**
  * What the git side of a build is made from, as the host's `createGitLeafBuilds` takes it, but its
@@ -108,24 +109,6 @@ export interface BuildHostRequirements {
     readonly deliveries: LeafDeliveries;
   };
 }
-
-/** The reply of a leaf's agent: the decisions it made that the plan did not. */
-const leafReply = type({
-  points: type({
-    question: 'string > 0',
-    decision: 'string > 0',
-    againstDesign: 'boolean',
-    touches: 'string[]',
-  }).array(),
-});
-
-/** The reply of the agent that scores a finished leaf. */
-const scoreReply = type({ confidence: '0 <= number <= 1', reason: 'string > 0' });
-
-/** The reply of the final review: what it found, whether each is required, and the commit it is seen at. */
-const reviewReply = type({
-  findings: type({ what: 'string > 0', required: 'boolean', 'seen?': 'string' }).array(),
-});
 
 /** The profile hint `name`, which every hint a task gives is. */
 const hintOf = (name: string) => (isProfileHint(name) ? name : undefined);
