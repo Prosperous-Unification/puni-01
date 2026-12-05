@@ -1,8 +1,8 @@
+import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { planForm2Draft } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
 import { refuseCall, type Services } from '@puni-monorepo/shared-service';
 import type { FiledPlans, PlanLeaves, PlanRequirements, PlanRunServices } from './contract';
-import { judgeForm2 } from './form-2-checks';
 import { planAdd } from './plan-add';
 import { planExport } from './plan-export';
 

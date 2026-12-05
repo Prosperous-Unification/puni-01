@@ -10,7 +10,7 @@ import { dashOpsModule } from '@puni-monorepo/dash-ops';
 import { dashResourcesModule } from '@puni-monorepo/dash-resources';
 import { dashRunModule } from '@puni-monorepo/dash-run';
 import { navigatorPlanningModule } from '@puni-monorepo/navigator-planning';
-import { judgeBuildable, navigatorPlanModule } from '@puni-monorepo/navigator-plan';
+import { navigatorPlanModule } from '@puni-monorepo/navigator-plan';
 import { navigatorResearchModule } from '@puni-monorepo/navigator-research';
 import {
   createBuildGit,
@@ -35,6 +35,7 @@ import {
 } from '@puni-monorepo/shared-command';
 import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
+import { judgeBuildable } from '@puni-monorepo/shared-plan';
 import { planningModule } from '@puni-monorepo/shared-planning';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import { type Env, envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';

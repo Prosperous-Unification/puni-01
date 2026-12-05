@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { calibratePoints, type Point } from '@puni-monorepo/shared-points';
+import { judgeBuildable, judgeForm2 } from '@puni-monorepo/shared-plan';
 import { judgePlanDraft, judgePlanForm2, notInSource } from '@puni-monorepo/shared-records';
 import { days, design, document, leaf, plan, point, read } from './form-2.test-host';
-import { judgeBuildable, judgeForm2 } from './form-2-checks';
 import { wbsPlanOf } from './wbs-plan';
 
 const codes = (value: unknown): readonly string[] =>
