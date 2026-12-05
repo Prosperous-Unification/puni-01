@@ -38,7 +38,7 @@ afterEach(() => {
 /**
  * A stand-in `claude`: `auth status --json` answers what `authenticate` gave it, half a second
  * late once `slow` is called; a turn writes its
- * arguments, its prompt and its environment's credential variables to files beside it, streams a
+ * arguments, its prompt, its environment's credential and telemetry variables to files beside it, streams a
  * text, then answers what `answer` gave it, or sleeps when that is `sleep`, or sleeps deaf to
  * SIGTERM when it is `stubborn`.
  */
@@ -55,6 +55,7 @@ cat > '${root}/prompt'
 env | grep -E '^(ANTHROPIC|CLAUDE_CODE|PUNI_PUSH|SECRET_LEAK)' | grep -v '^ANTHROPIC_CUSTOM_HEADERS=' | sort > '${root}/env'
 printf '%s' "$ANTHROPIC_CUSTOM_HEADERS" > '${root}/headers'
 printf '%s' "$OTEL_RESOURCE_ATTRIBUTES" > '${root}/attributes'
+env | grep -E '^(OTEL_|TRACEPARENT=|CLAUDE_CODE_(ENABLE|ENHANCED)_TELEMETRY)' | grep -v '^OTEL_RESOURCE_ATTRIBUTES=' | sort > '${root}/telemetry'
 echo '{"type":"system","subtype":"init"}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"brewing"},{"type":"tool_use","name":"Read"}]}}'
 if [ "$(cat '${root}/result')" = sleep ]; then exec sleep 30; fi
@@ -79,6 +80,7 @@ cat '${root}/result'
     env: () => readFileSync(join(root, 'env'), 'utf8'),
     headers: () => readFileSync(join(root, 'headers'), 'utf8'),
     attributes: () => readFileSync(join(root, 'attributes'), 'utf8'),
+    telemetry: () => readFileSync(join(root, 'telemetry'), 'utf8'),
   };
 }
 
@@ -114,6 +116,7 @@ function roundOf(
   const round: AgentRound<ClaudeCliSpec> = {
     profile,
     session: {},
+    telemetry: { kind: 'off' },
     executionKey: 'k-1' as ExecutionKey,
     conversation: { kind: 'opening', id: '0c4a1c6e-7a9b-5d3e-9f00-1b2c3d4e5f60' as ConversationId },
     ask: { kind: 'task' },
@@ -296,6 +299,44 @@ describe('the Claude Code CLI agent', () => {
 
     expect(claude.attributes()).toBe('puni.run.id=run-1');
     expect(claude.headers()).toBe('');
+  });
+
+  test("sends Claude Code's logs, metrics and traces, with all their content, to the round's collector", async () => {
+    const claude = fakeClaude();
+    claude.answer(success({ text: 'oolong' }));
+    const { round } = roundOf(
+      profileOf(claude.command),
+      { PATH: process.env['PATH'] ?? '' },
+      { telemetry: { kind: 'on', endpoint: 'http://127.0.0.1:4318', traceparent: 'tp-1' } },
+    );
+
+    await createClaudeCliAgent().performRound(round, new AbortController().signal);
+
+    expect(claude.telemetry().split('\n').slice(0, -1)).toEqual([
+      'CLAUDE_CODE_ENABLE_TELEMETRY=1',
+      'CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1',
+      'OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318',
+      'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf',
+      'OTEL_LOGS_EXPORTER=otlp',
+      'OTEL_LOG_ASSISTANT_RESPONSES=1',
+      'OTEL_LOG_RAW_API_BODIES=1',
+      'OTEL_LOG_TOOL_CONTENT=1',
+      'OTEL_LOG_TOOL_DETAILS=1',
+      'OTEL_LOG_USER_PROMPTS=1',
+      'OTEL_METRICS_EXPORTER=otlp',
+      'OTEL_TRACES_EXPORTER=otlp',
+      'TRACEPARENT=tp-1',
+    ]);
+  });
+
+  test('a round whose telemetry is off gives Claude Code no telemetry setting', async () => {
+    const claude = fakeClaude();
+    claude.answer(success({ text: 'oolong' }));
+    const { round } = roundOf(profileOf(claude.command), { PATH: process.env['PATH'] ?? '' });
+
+    await createClaudeCliAgent().performRound(round, new AbortController().signal);
+
+    expect(claude.telemetry()).toBe('');
   });
 
   test('a round with no session sets neither its telemetry nor its headers', async () => {

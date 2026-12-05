@@ -173,8 +173,9 @@ export function sessionOf(
 /**
  * Performs one round through `adapter`, under the step's `signal` and the profile's own timeout,
  * told apart, with the profile's secret resolved for the round and released after, in the run's
- * workspace with its environment and what the profile permits pushing. An adapter still running
- * `graceMs` after either stops it is left behind, and the round ends cancelled or timed out.
+ * workspace with its environment and what the profile permits pushing, and with the round's own
+ * telemetry setting. An adapter still running `graceMs` after either stops it is left behind, and
+ * the round ends cancelled or timed out.
  */
 export async function runAdapter(
   context: RoundContext,
@@ -190,6 +191,7 @@ export async function runAdapter(
     | 'instructions'
     | 'input'
     | 'replySchema'
+    | 'telemetry'
     | 'rememberSession'
     | 'rememberProcess'
   >,

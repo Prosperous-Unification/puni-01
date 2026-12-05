@@ -115,6 +115,7 @@ function roundOf(
   const round: AgentRound<ApiChatSpec> = {
     profile,
     session: {},
+    telemetry: { kind: 'off' },
     executionKey: 'k-1' as ExecutionKey,
     conversation: { kind: 'opening', id: 'c-1' as ConversationId },
     ask: { kind: 'task' },

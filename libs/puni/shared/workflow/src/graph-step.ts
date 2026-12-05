@@ -5,6 +5,7 @@ import type { Env } from '@puni-monorepo/shared-service';
 import type { SessionAttributes } from './agent-port';
 import { labelsOfAgent, type ProfilesFile } from './agent-profiles';
 import { type RoundContext, roundsKey } from './agent-rounds';
+import type { TelemetrySettings } from './round-telemetry';
 import type {
   AgentTicket,
   BlockedTask,
@@ -166,7 +167,10 @@ function waitingIn(
   return { tasks, blocked };
 }
 
-/** What one step runs with: the graph, the run's store and record, and where the step stands. */
+/**
+ * What one step runs with: the graph, the run's store and record, where the step stands, and the
+ * host's telemetry settings, which decide whether its rounds send telemetry and where.
+ */
 export interface StepRun {
   readonly graph: CompiledWorkflowGraph;
   readonly store: RunStore;
@@ -179,6 +183,7 @@ export interface StepRun {
   readonly holder: string;
   readonly lost: AbortSignal;
   readonly profiles: ProfilesFile;
+  readonly telemetry: TelemetrySettings;
   readonly options: StepOptions;
 }
 
@@ -257,6 +262,7 @@ export async function advanceStep(
   const rounds: RoundContext = {
     runId: record.runId,
     session: runSession(record, env),
+    telemetry: step.telemetry,
     holder: step.holder,
     journal: store.journal,
     choice: record.profileChoice,
