@@ -232,7 +232,6 @@
   failed_when: >-
     agent_host_harness_version.rc != 0 or
     agent_host_harness_packages.dependencies[item.package] not in agent_host_harness_version.stdout
-  check_mode: false
   loop:
     - { command: claude, package: '@anthropic-ai/claude-code' }
     - { command: codex, package: '@openai/codex' }
