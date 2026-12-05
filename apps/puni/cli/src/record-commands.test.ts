@@ -2,8 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { formatScalar } from '@puni-monorepo/shared-checkout';
-import { firstStatuses } from '@puni-monorepo/shared-records';
-import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
+import { firstStatuses, type PlanForm2 } from '@puni-monorepo/shared-records';
+import { removeScratchDirectoriesAfterEach, runGit, testEnv } from '@puni-monorepo/shared-testing';
+import { sha256 } from '@puni-monorepo/shared-workflow';
+import { openPuniSdk } from './composition';
 import { makeStateRepository } from './repository.test-host';
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
 
@@ -70,7 +72,7 @@ describe.each([
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 16 rules, no findings.\n',
+      stdout: 'ok: system-records, 17 rules, no findings.\n',
       stderr: '',
     });
     expect(await runPuni(add, state)).toEqual({
@@ -127,7 +129,7 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
     );
     expect(await runPuni(['burokrat', 'check', '--repo', 'system-records'], state)).toEqual({
       code: 0,
-      stdout: 'ok: system-records, 16 rules, no findings.\n',
+      stdout: 'ok: system-records, 17 rules, no findings.\n',
       stderr: '',
     });
     const list = ['burokrat', 'record', 'list', '--kind', 'plan', '--current', '--json'];
@@ -153,7 +155,7 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
     expect((await runPuni(fourth, state)).code).toBe(0);
     const pin = join(state, 'puni.json');
     const pinned = readFileSync(pin, 'utf8');
-    writeFileSync(pin, pinned.replace('"rules":9', '"rules":5'));
+    writeFileSync(pin, pinned.replace('"rules":10', '"rules":5'));
     const refused = await runPuni(merge, state);
     expect(refused.code).toBe(2);
     expect(refused.stderr).toEndWith('puni.json pins 5\n');
@@ -163,5 +165,102 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
       stdout: `nav/plans/010-draft/${today}-merged-note.md\n`,
       stderr: '',
     });
+  });
+});
+
+describe('burokrat record check in process, demo beside demo-records', () => {
+  test('blocks a candidate whose plan of form 2 the form-2 checks reject, with the records.plan finding about it', async () => {
+    const state = makeStateRepository(scratchDirectories);
+    const records = join(dirname(state), 'demo-records');
+    const remote = join(dirname(state), 'remote.git');
+    mkdirSync(records);
+    writeFileSync(join(records, 'AGENTS.md'), '---\npuni-doc-type: agents\n---\n\n# records\n');
+    symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
+    runGit(records, ['init', '-q', '-b', 'trunk']);
+    for (const [key, value] of [
+      ['user.name', 't'],
+      ['user.email', 't@t'],
+      ['commit.gpgSign', 'false'],
+      ['core.hooksPath', '.git/hooks'],
+    ] as const) {
+      runGit(records, ['config', key, value]);
+    }
+    runGit(records, ['add', '-A']);
+    runGit(records, ['commit', '-qm', 'records']);
+    runGit(dirname(state), ['init', '-q', '--bare', '-b', 'trunk', remote]);
+    runGit(records, ['remote', 'add', 'origin', remote]);
+    runGit(records, ['push', '-q', 'origin', 'trunk']);
+    expect(JSON.parse(readFileSync(join(state, 'puni.json'), 'utf8'))).toMatchObject({ rules: 10 });
+    const at = '2031-04-05T06:07:08.000Z';
+    const document: PlanForm2 = {
+      schema: 'puni.plan/2',
+      revision: 1,
+      run: { id: 'run-one', startedAt: at, endedAt: at },
+      replaces: [],
+      reshaped: false,
+      size: 'normal',
+      settings: {},
+      rounds: [],
+      reviews: [],
+      points: [],
+      confidence: 1,
+      outcome: 'rejected',
+      calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+      plan: {
+        record: { title: 'Tea', topics: 'tea', summary: 'Tea.' },
+        ...{ goal: 'Tea.', steps: [{ code: 'build', title: 'Build' }], dispositions: [] },
+        estimating: {
+          method: 'pert',
+          rounding: 'exact',
+          depReach: 'whole-item',
+          pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+        },
+        workItems: [
+          {
+            ...{ number: '010', name: 'Brew', type: null, notes: '', evidence: ['shown'] },
+            delivery: 'pr',
+            ...{ dependsOn: [], priority: null, traces: [], estimates: [] },
+            touches: ['libs/a'],
+            tests: [{ name: 'libs/a/a.test.ts', proves: 'it brews' }],
+            docs: ['wiki/a.md'],
+          },
+        ],
+        scope: { includes: [], leavesOut: [] },
+        design: {
+          ...{ overview: 'A.', requirements: [], components: [] },
+          ...{ interfaces: [], risks: [], leftOut: [] },
+        },
+        finalReview: { id: 'code-quality', version: '1' },
+        mayMerge: false,
+      },
+    };
+
+    const sdk = openPuniSdk();
+    try {
+      const env = testEnv(state);
+      const repository = { root: records, remote: 'origin', branch: 'trunk' };
+      const { output: candidate } = await sdk.puni.burokrat.record.file({
+        input: {
+          repository: { ...repository, destination: sha256(remote) },
+          ...{ date: '2031-04-05', title: 'Tea', topics: 'tea', summary: 'Tea.' },
+          ...{ commit: 'abc1234', body: '# Tea\n', document, predecessors: [] },
+        },
+        env,
+      });
+      const { output: verdict } = await sdk.puni.burokrat.record.check({ input: candidate, env });
+      const { path } = candidate;
+      if (path === undefined) throw new Error('the candidate names no path');
+      expect(path).toStartWith('nav/plans/010-draft/');
+      expect(path).toEndWith('-tea.md');
+      expect({
+        blocks: verdict.blocks.map(({ rule, path, message }) => ({ rule, path, message })),
+        others: verdict.others,
+      }).toEqual({
+        blocks: [{ rule: 'records.plan', path, message: '010 has no estimate of build' }],
+        others: [],
+      });
+    } finally {
+      await sdk.close();
+    }
   });
 });

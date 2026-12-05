@@ -11,7 +11,7 @@ import {
 export const waived = 'puni-planning/plan/waived.json';
 
 /** The rules epoch {@link buildPlanTemplate} pins its pair at. */
-export const planPin = 6;
+export const planPin = 10;
 
 /** The pair `plan` runs in, pinned at {@link planPin}, with {@link waived}. */
 export function buildPlanTemplate(scratch: ScratchDirectoryOwner): string {

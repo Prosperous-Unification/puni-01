@@ -82,7 +82,9 @@ describe('records.data', () => {
     file(body);
     const { code, stdout } = await host.runCheck({ repo: 'system-records' }, state);
     expect(stdout).not.toContain(path);
-    expect(stdout).toContain('later epochs add or change: records.build-report, records.data, ');
+    expect(stdout).toContain(
+      'later epochs add or change: records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; ',
+    );
     expect(code).toBe(0);
   });
 

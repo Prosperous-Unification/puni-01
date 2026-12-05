@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { nameRecord } from '@puni-monorepo/shared-checkout';
 import {
   removeScratchDirectoriesAfterAll,
@@ -225,6 +225,31 @@ describe('plan, as its draft goes', () => {
   });
 });
 
+describe('plan, abandoned', () => {
+  test('a draft abandoned with a point open is filed without its draft, and passes the closing check', async () => {
+    const { host, reach, go } = opened();
+    await reach(host.start(goal), 'explore');
+    const points = [candidate('Which cup?'), candidate('Which pot?')];
+    await go('explore', { facts, points }, 'score');
+    const tied = [score('f-1', 5, [5, 5]), score('f-2', 4, [5, 5])];
+    await go('score', { scores: tied }, 'ask');
+    const decisions = [decide('f-1', 'chosen', { option: 'b' })];
+    await go('ask', { decisions }, 'draft');
+    const shown = await go('draft', { draft: smallDraft() }, 'review');
+    expect(ticketOf(shown).input).toMatchObject({ needsYou: [{ id: 'f-2' }] });
+    const notes = 'The shop will not sell tea after all.';
+    const { path } = publishedOf(
+      await host.submit('review', verdictOn(shown, 'abandon', { notes })),
+    );
+    const stored = host.recorded(path);
+    expect(stored).toMatchObject({ outcome: 'abandoned', reason: notes });
+    expect(stored).not.toHaveProperty('plan');
+    const [, open] = stored['points'] as { readonly id: string; readonly resolution?: object }[];
+    expect(open).toMatchObject({ id: 'f-2' });
+    expect(open?.resolution).toBeUndefined();
+  });
+});
+
 describe('plan, performed', () => {
   test('another model scores the points: one that wrote them is refused, and the round is handed out', async () => {
     const answers = {
@@ -269,13 +294,23 @@ describe('plan, resumed', () => {
 });
 
 describe('plan, over what it replaces and how it is set', () => {
+  afterEach(() => {
+    setSystemTime();
+  });
+
   test('supersedes the current plans it names, and refuses a path that is none', async () => {
+    // The seeds were completed on 2031-04-01, so the plans that replace them are filed after.
+    setSystemTime(new Date('2031-04-02T10:00:00Z'));
     const { host, reach, go } = opened();
     const [planA, planB] = [seedAt('planA', planPin), seedAt('planB', planPin)];
     const [nameA, nameB] = [nameRecord(planA), nameRecord(planB)];
     await reach(host.start({ ...goal, supersedes: `${planA},${planB}` }), 'explore');
     await go('explore', { facts, points: [] }, 'draft');
-    const shown = await go('draft', { draft: smallDraft() }, 'review');
+    const dispositions = [nameA, nameB].map((name) => ({
+      from: { ref: { path: name, digest: 'a'.repeat(64) } },
+      ...{ outcome: 'dropped', items: [], reason: 'Tea replaces it.' },
+    }));
+    const shown = await go('draft', { draft: { ...smallDraft(), dispositions } }, 'review');
     const { path } = publishedOf(await host.submit('review', verdictOn(shown, 'accept')));
     expect(host.recorded(path)).toMatchObject({ replaces: [{ path: nameA }, { path: nameB }] });
     expect(host.held(path)).toContain(`\nsupersedes: ${nameA}, ${nameB}\n`);
