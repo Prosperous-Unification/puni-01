@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { strictReplySchema } from '@puni-monorepo/shared-adapters';
 import type { WorkflowDescription } from '@puni-monorepo/shared-workflow';
+import { buildHostReplies } from '@puni-monorepo/workflow-builtins';
 import { cloudAgents, httpAgents, performApiRound } from './api-rounds.test-host';
 import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
 
 let puni: InProcessPuni;
-/** Every agent task of every workflow puni ships, as `workflow describe` gives it. */
+/** Every agent task of every workflow puni ships, as `workflow describe` gives it, and the build host's rounds. */
 let tasks: { readonly id: string; readonly schema: Record<string, unknown> }[];
 
 beforeAll(async () => {
@@ -19,6 +20,9 @@ beforeAll(async () => {
       if (kind === 'agent') tasks.push({ id: `${workflow} ${id}`, schema: replySchema ?? {} });
     }
   }
+  for (const [id, schema] of Object.entries(buildHostReplies)) {
+    tasks.push({ id: `build host ${id}`, schema });
+  }
 });
 
 afterAll(async () => {
@@ -26,8 +30,16 @@ afterAll(async () => {
 });
 
 describe('the reply schemas of the shipped workflows', () => {
-  test('include the draft of plan', () => {
-    expect(tasks.map(({ id }) => id)).toContain('plan draft');
+  test('include the draft of plan and the rounds the build host performs', () => {
+    const ids = tasks.map(({ id }) => id);
+    for (const id of [
+      'plan draft',
+      'build host leaf',
+      'build host score-leaf',
+      'build host review',
+    ]) {
+      expect(ids).toContain(id);
+    }
   });
 
   test('each has a strict form with no union', () => {
