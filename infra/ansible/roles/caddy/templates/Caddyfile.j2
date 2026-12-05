@@ -1,0 +1,15 @@
+# Written by puni's caddy role for {{ inventory_hostname }}. Do not edit.
+# Caddy owns ports 80 and 443 and every public certificate, and passes each site to Traefik.
+{
+	acme_ca {{ caddy_acme_directory }}
+{% if caddy_acme_ca_root %}
+	acme_ca_root /etc/caddy/acme-ca.pem
+{% endif %}
+	admin localhost:2019
+}
+
+{% for site in caddy_sites %}
+{{ site }} {
+	reverse_proxy {{ caddy_upstream }}
+}
+{% endfor %}
