@@ -22,6 +22,11 @@ agent_host_tunnel_dns: ''
 # Clawpatrol's CA certificate (PEM), which signs what it shows agents when it inspects their
 # HTTPS. The host and Node trust it. Needed when the tunnel is up.
 agent_host_proxy_ca: ''
+# The model gateway's name, which agents call, and the proxy server's private address that
+# Clawpatrol relays it to (agentgateway_name and agentgateway_address on the proxy server). The
+# address comes from the records repository. Needed when the tunnel is up.
+agent_host_gateway_name: llm.puni.internal
+agent_host_gateway_address: ''
 # The firewall mark on connections that came in from outside the tunnel. Replies on them keep
 # the main route, so SSH to the host still works with the tunnel up.
 agent_host_reply_mark: '0x7075'

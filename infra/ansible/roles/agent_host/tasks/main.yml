@@ -9,14 +9,16 @@
       (private, link-local and metadata); they live with the node's facts in the records repository
     quiet: true
 
-- name: Refuse to bring the tunnel up without its DNS server and Clawpatrol's certificate
+- name: Refuse to bring the tunnel up without its DNS server, Clawpatrol's certificate and the gateway's address
   ansible.builtin.assert:
     that:
       - agent_host_tunnel_dns | length > 0
       - agent_host_proxy_ca | length > 0
+      - agent_host_gateway_address | length > 0
     fail_msg: >-
-      with agent_host_tunnel_up, agent_host_tunnel_dns and agent_host_proxy_ca must be given:
-      lookups and HTTPS go through Clawpatrol once the tunnel is up
+      with agent_host_tunnel_up, agent_host_tunnel_dns, agent_host_proxy_ca and
+      agent_host_gateway_address must be given: lookups, HTTPS and model calls go through
+      Clawpatrol once the tunnel is up
     quiet: true
   when: agent_host_tunnel_up
 
@@ -281,6 +283,15 @@
     regexp: '^NODE_EXTRA_CA_CERTS='
     line: NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/puni-proxy.crt
   when: agent_host_proxy_ca | length > 0
+
+# Codex looks names up with its own resolver, which gets no answer for the gateway's name through
+# the tunnel, though the system's lookup does. A line in /etc/hosts answers both the same way.
+- name: Point the model gateway's name at the address Clawpatrol relays to it
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '\s{{ agent_host_gateway_name | regex_escape }}$'
+    line: '{{ agent_host_gateway_address }} {{ agent_host_gateway_name }}'
+  when: agent_host_gateway_address | length > 0
 
 - name: Mark connections that come in from outside the tunnel, so their replies stay off it
   ansible.builtin.copy:
