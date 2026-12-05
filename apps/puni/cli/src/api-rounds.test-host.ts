@@ -49,6 +49,7 @@ export async function performApiRound(
       },
       limits: { refusals: 3, roundTimeoutMs: 1000 },
     },
+    session: {},
     executionKey: 'k' as ExecutionKey,
     conversation: { kind: 'opening', id: 'c' as ConversationId },
     ask: { kind: 'task' },

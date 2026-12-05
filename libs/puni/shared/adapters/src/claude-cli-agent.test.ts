@@ -52,7 +52,9 @@ function fakeClaude() {
 if [ "$1" = auth ]; then if [ -f '${root}/slow' ]; then sleep 0.5; fi; cat '${root}/auth'; exit 0; fi
 printf '%s\\n' "$@" > '${root}/args'
 cat > '${root}/prompt'
-env | grep -E '^(ANTHROPIC|CLAUDE_CODE|PUNI_PUSH|SECRET_LEAK)' | sort > '${root}/env'
+env | grep -E '^(ANTHROPIC|CLAUDE_CODE|PUNI_PUSH|SECRET_LEAK)' | grep -v '^ANTHROPIC_CUSTOM_HEADERS=' | sort > '${root}/env'
+printf '%s' "$ANTHROPIC_CUSTOM_HEADERS" > '${root}/headers'
+printf '%s' "$OTEL_RESOURCE_ATTRIBUTES" > '${root}/attributes'
 echo '{"type":"system","subtype":"init"}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"brewing"},{"type":"tool_use","name":"Read"}]}}'
 if [ "$(cat '${root}/result')" = sleep ]; then exec sleep 30; fi
@@ -75,6 +77,8 @@ cat '${root}/result'
     prompt: () => readFileSync(join(root, 'prompt'), 'utf8'),
     args: () => readFileSync(join(root, 'args'), 'utf8').split('\n').slice(0, -1),
     env: () => readFileSync(join(root, 'env'), 'utf8'),
+    headers: () => readFileSync(join(root, 'headers'), 'utf8'),
+    attributes: () => readFileSync(join(root, 'attributes'), 'utf8'),
   };
 }
 
@@ -109,6 +113,7 @@ function roundOf(
   };
   const round: AgentRound<ClaudeCliSpec> = {
     profile,
+    session: {},
     executionKey: 'k-1' as ExecutionKey,
     conversation: { kind: 'opening', id: '0c4a1c6e-7a9b-5d3e-9f00-1b2c3d4e5f60' as ConversationId },
     ask: { kind: 'task' },
@@ -258,6 +263,51 @@ describe('the Claude Code CLI agent', () => {
     expect(args[args.indexOf('--resume') + 1]).toBe('s-1');
     expect(claude.prompt()).toContain('Your reply was refused: coffee is not tea');
     expect(claude.env()).toBe('ANTHROPIC_API_KEY=sk-test\nPUNI_PUSH=forbidden\n');
+  });
+
+  test("tells Claude Code its round's run, in its telemetry and on every request", async () => {
+    const claude = fakeClaude();
+    const agent = createClaudeCliAgent();
+    claude.answer(success({ text: 'oolong' }));
+    const session = { 'puni.run.id': 'run-1', 'gen_ai.request.model': 'a,b=c' };
+    const gateway = {
+      ...profileOf(claude.command),
+      endpoint: { kind: 'gateway', baseUrl: 'https://gateway.example.test' },
+    } as const;
+    const { round } = roundOf(gateway, { PATH: process.env['PATH'] ?? '' }, { session });
+
+    await agent.performRound(round, new AbortController().signal);
+
+    expect(claude.attributes()).toBe('puni.run.id=run-1,gen_ai.request.model=a%2Cb%3Dc');
+    expect(claude.headers()).toBe('x-puni-run-id: run-1\nx-puni-gen-ai-request-model: a%2Cb%3Dc');
+  });
+
+  test("tells a vendor nothing of the round's run: no headers leave without a gateway", async () => {
+    const claude = fakeClaude();
+    const agent = createClaudeCliAgent();
+    claude.answer(success({ text: 'oolong' }));
+    const { round } = roundOf(
+      profileOf(claude.command),
+      { PATH: process.env['PATH'] ?? '' },
+      { session: { 'puni.run.id': 'run-1' } },
+    );
+
+    await agent.performRound(round, new AbortController().signal);
+
+    expect(claude.attributes()).toBe('puni.run.id=run-1');
+    expect(claude.headers()).toBe('');
+  });
+
+  test('a round with no session sets neither its telemetry nor its headers', async () => {
+    const claude = fakeClaude();
+    const agent = createClaudeCliAgent();
+    claude.answer(success({ text: 'oolong' }));
+    const { round } = roundOf(profileOf(claude.command), { PATH: process.env['PATH'] ?? '' });
+
+    await agent.performRound(round, new AbortController().signal);
+
+    expect(claude.attributes()).toBe('');
+    expect(claude.headers()).toBe('');
   });
 
   test('takes a prompt longer than Linux lets one argument be', async () => {
