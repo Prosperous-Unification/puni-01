@@ -1,0 +1,64 @@
+---
+- name: Refuse a node without a type
+  ansible.builtin.assert:
+    that: (puni_node_type | default('')) in ['bast', 'plat', 'agent', 'agentproxy']
+    fail_msg: '{{ inventory_hostname }} has no node type; the inventory puni writes sets puni_node_type'
+
+- name: Install the packages every node needs
+  ansible.builtin.apt:
+    name: [nftables, unattended-upgrades, ca-certificates, curl]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Make the directories base writes into
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    mode: '0755'
+  loop:
+    - /etc/systemd/journald.conf.d
+    - /etc/puni
+  register: base_directories
+
+- name: Keep the system journal on disk across reboots
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/10-puni.conf
+    mode: '0644'
+    content: |
+      [Journal]
+      Storage=persistent
+      SystemMaxUse=1G
+  when: not (ansible_check_mode and base_directories is changed)
+  notify: Restart journald
+
+- name: Say what node this is, for the collector and for people
+  ansible.builtin.copy:
+    dest: /etc/puni/node.json
+    mode: '0644'
+    content: "{{ {'name': inventory_hostname, 'type': puni_node_type} | to_nice_json }}\n"
+  when: not (ansible_check_mode and base_directories is changed)
+
+- name: Allow SSH by key only, and root by key only
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/10-puni.conf
+    mode: '0644'
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin prohibit-password
+  notify: Reload sshd
+
+- name: Write the firewall, which refuses all inbound traffic except SSH and the type's ports
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: '0644'
+    validate: /usr/sbin/nft -c -f %s
+  notify: Reload the firewall
+
+- name: Run the firewall from boot
+  ansible.builtin.systemd_service:
+    name: nftables
+    enabled: true
+    state: started

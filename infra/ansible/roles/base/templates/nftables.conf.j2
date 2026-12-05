@@ -1,0 +1,26 @@
+#!/usr/sbin/nft -f
+# Written by puni's base role for {{ inventory_hostname }} ({{ puni_node_type }}). Do not edit.
+flush ruleset
+
+table inet puni {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iif "lo" accept
+    ct state established,related accept
+    ct state invalid drop
+    meta l4proto { icmp, ipv6-icmp } accept
+    tcp dport 22 accept
+{% if base_open_tcp_ports %}
+    tcp dport { {{ base_open_tcp_ports | join(', ') }} } accept
+{% endif %}
+{% if base_open_udp_ports %}
+    udp dport { {{ base_open_udp_ports | join(', ') }} } accept
+{% endif %}
+  }
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+  }
+  chain output {
+    type filter hook output priority filter; policy accept;
+  }
+}

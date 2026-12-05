@@ -1,0 +1,6 @@
+# Runs one throwaway Ubuntu VM under QEMU with KVM, so playbooks are proven on a real kernel
+# without installing anything on the laptop. The VM's SSH is forwarded to the container's port 22.
+FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils \
+  && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,8 @@
+---
+# The bast node: what every node has, then its own roles.
+- name: Converge a bast node
+  hosts: bast
+  become: true
+  roles:
+    - base
+    - otel_collector

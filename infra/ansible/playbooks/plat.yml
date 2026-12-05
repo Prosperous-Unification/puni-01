@@ -1,0 +1,8 @@
+---
+# The plat node: what every node has, then its own roles.
+- name: Converge a plat node
+  hosts: plat
+  become: true
+  roles:
+    - base
+    - otel_collector

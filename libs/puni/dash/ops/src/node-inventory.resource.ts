@@ -13,11 +13,19 @@ import {
   NodeRoleNotSingle,
   NodeUnknown,
 } from './failures';
-import { nodeInventoryPath, nodeNamePattern, rolePattern, sshDestinationPattern } from './nodes';
+import {
+  nodeInventoryPath,
+  nodeNamePattern,
+  type NodeType,
+  nodeTypes,
+  rolePattern,
+  sshDestinationPattern,
+  typeInName,
+} from './nodes';
 
 type Refuse = (problem: string, cause?: unknown) => never;
 
-const nodeKeys = ['name', 'ssh', 'roles'];
+const nodeKeys = ['name', 'ssh', 'roles', 'type', 'test'];
 
 function readString(
   value: unknown,
@@ -52,17 +60,49 @@ function readRoles(value: unknown, where: string, refuse: Refuse): readonly stri
   return roles;
 }
 
+/** The type of the node named `name`, which its name must repeat, or none where `value` is absent. */
+function readType(
+  value: unknown,
+  name: string,
+  where: string,
+  refuse: Refuse,
+): NodeType | undefined {
+  if (value === undefined) return undefined;
+  const type = nodeTypes.find((known) => known === value);
+  if (type === undefined) {
+    return refuse(`${where} is ${describeValue(value)}; expected one of ${nodeTypes.join(', ')}`);
+  }
+  const named = typeInName(name);
+  if (named !== type) {
+    refuse(
+      `${where} is ${type}, but the name ${name} says ${named ?? 'no type'}; a name repeats its type, as m1${type}1 does`,
+    );
+  }
+  return type;
+}
+
+/** Whether the node is a throwaway test machine, which changes may be applied to. */
+function readTest(value: unknown, where: string, refuse: Refuse): Pick<OpsNode, 'test'> {
+  if (value === undefined) return {};
+  if (value !== true) refuse(`${where} is ${describeValue(value)}; expected true, or no test key`);
+  return { test: true };
+}
+
 function readNode(value: unknown, where: string, refuse: Refuse): OpsNode {
   if (!isRecord(value)) return refuse(`${where} is ${describeValue(value)}; expected an object`);
   requireOnlyKeys(value, nodeKeys, where, refuse);
+  const name = readString(
+    value['name'],
+    nodeNamePattern,
+    `${where}.name`,
+    'lower-case letters, digits and hyphens, starting with a letter or digit',
+    refuse,
+  );
+  const type = readType(value['type'], name, `${where}.type`, refuse);
   return {
-    name: readString(
-      value['name'],
-      nodeNamePattern,
-      `${where}.name`,
-      'lower-case letters, digits and hyphens, starting with a letter or digit',
-      refuse,
-    ),
+    ...(type === undefined ? {} : { type }),
+    ...readTest(value['test'], `${where}.test`, refuse),
+    name,
     ssh: readString(
       value['ssh'],
       sshDestinationPattern,
@@ -76,7 +116,7 @@ function readNode(value: unknown, where: string, refuse: Refuse): OpsNode {
 
 /**
  * The nodes the inventory text `text` of `file` lists: exactly `{ "nodes": [...] }`, each node
- * exactly `name` (unique), `ssh` and `roles`.
+ * `name` (unique), `ssh` and `roles`, and optionally `type` and `test`.
  *
  * @throws NodeInventoryInvalid naming the file and the first problem, with the node's index.
  */
