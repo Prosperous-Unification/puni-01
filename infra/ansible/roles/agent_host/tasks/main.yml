@@ -177,41 +177,39 @@
   loop: [node, npm, npx]
   when: not (ansible_check_mode and agent_host_cache is changed)
 
-- name: Install the locked agent harnesses, refusing a package whose published hash differs from the lock
+- name: Make the harnesses' directory
+  ansible.builtin.file:
+    path: /opt/puni-harnesses
+    state: directory
+    mode: '0755'
+
+# package-lock.json pins every package the harnesses install, each with its checksum, down to
+# the native programs they run, such as Codex's.
+- name: Copy the harnesses' package and lock files
+  ansible.builtin.copy:
+    src: 'harnesses/{{ item }}'
+    dest: '/opt/puni-harnesses/{{ item }}'
+    mode: '0644'
+  loop: [package.json, package-lock.json, check-installed.js]
+
+# npm ci installs exactly what the lock names, and refuses any package whose checksum differs
+# from the lock. It reinstalls whenever the lock changes, since the marker is named by the lock.
+# The check then fails the install if npm skipped a package this machine needs.
+- name: Install the locked agent harnesses
   ansible.builtin.shell:
     cmd: |
       set -eu
-      found=$(/usr/local/bin/npm view "{{ item.package }}@{{ item.version }}" dist.integrity)
-      if [ "$found" != "{{ item.integrity }}" ]; then
-        echo "{{ item.package }}@{{ item.version }} is published as $found, not the locked {{ item.integrity }}" >&2
-        exit 1
-      fi
-      /usr/local/bin/npm install --global --no-fund --no-audit "{{ item.package }}@{{ item.version }}"
+      PATH=/usr/local/bin:$PATH npm ci --omit=dev --no-fund --no-audit
+      /usr/local/bin/node check-installed.js
+      touch 'node_modules/.puni-lock-{{ agent_host_harness_lock }}'
+    chdir: /opt/puni-harnesses
     executable: /bin/bash
-    creates: '/opt/node-{{ agent_host_versions.node.version }}-linux-x64/lib/node_modules/{{ item.package }}/.puni-{{ item.version }}'
-  loop:
-    - '{{ agent_host_versions.claudeCode }}'
-    - '{{ agent_host_versions.codex }}'
-  loop_control:
-    label: '{{ item.package }}@{{ item.version }}'
-  register: agent_host_harnesses
-  when: not (ansible_check_mode and agent_host_cache is changed)
-
-- name: Mark each harness version as installed
-  ansible.builtin.copy:
-    dest: '/opt/node-{{ agent_host_versions.node.version }}-linux-x64/lib/node_modules/{{ item.package }}/.puni-{{ item.version }}'
-    content: "{{ item.integrity }}\n"
-    mode: '0644'
-  loop:
-    - '{{ agent_host_versions.claudeCode }}'
-    - '{{ agent_host_versions.codex }}'
-  loop_control:
-    label: '{{ item.package }}@{{ item.version }}'
+    creates: '/opt/puni-harnesses/node_modules/.puni-lock-{{ agent_host_harness_lock }}'
   when: not (ansible_check_mode and agent_host_cache is changed)
 
 - name: Put the harnesses on everyone's path
   ansible.builtin.file:
-    src: '/opt/node-{{ agent_host_versions.node.version }}-linux-x64/bin/{{ item }}'
+    src: '/opt/puni-harnesses/node_modules/.bin/{{ item }}'
     dest: '/usr/local/bin/{{ item }}'
     state: link
     force: true
