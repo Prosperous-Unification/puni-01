@@ -220,6 +220,37 @@ describe('a run that performs its agent tasks', () => {
     });
   });
 
+  test("a round's session names its run, workflow, starter, host, task and profile", async () => {
+    let session: Readonly<Record<string, string>> = {};
+    const fake = fakeAdapter((round) => {
+      session = round.session;
+      return Promise.resolve(replied('green tea'));
+    });
+    const { engine, env } = open(fake.entry);
+
+    const answer = await engine.start(
+      writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } })),
+      {},
+      { inputs: {}, env, state: 'run.sqlite', ...choose('writer') },
+    );
+
+    expect(session).toEqual({
+      'puni.run.id': answer.runId,
+      'puni.workflow.name': 'writing',
+      'enduser.id': env.actor.id,
+      'puni.started_by.kind': env.actor.kind,
+      'puni.actor.id': env.actor.id,
+      'puni.actor.kind': env.actor.kind,
+      'host.name': env.host.id,
+      'puni.task.name': 'write',
+      'puni.task.execution_key': expect.any(String) as string,
+      'puni.profile.name': 'writer',
+      'puni.agent.name': 'fake',
+      'puni.agent.strategy': 'cli',
+      'gen_ai.request.model': 'm-1',
+    });
+  });
+
   test('what a round reports while it runs reaches the observer of its step', async () => {
     const fake = fakeAdapter((round) => {
       round.reportProgress({ kind: 'text', text: 'brewing' });

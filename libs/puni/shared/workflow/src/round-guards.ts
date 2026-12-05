@@ -7,6 +7,7 @@ import type {
   Impediment,
   ObservedLogin,
   RoundOutcome,
+  SessionAttributes,
 } from './agent-port';
 import type { RoundContext } from './agent-rounds';
 import type { RoundEntry } from './round-entry';
@@ -148,6 +149,28 @@ export function ambientFor(
 }
 
 /**
+ * What one round's session belongs to (see `SessionAttributes`): the run's attributes, then the
+ * task, its execution key, and the profile, its agent, how it is run, its model and its effort.
+ */
+export function sessionOf(
+  context: Pick<RoundContext, 'session'>,
+  profile: AgentProfile,
+  round: Pick<AgentRound, 'task' | 'executionKey'>,
+): SessionAttributes {
+  const { effort } = profile.model;
+  return {
+    ...context.session,
+    'puni.task.name': round.task,
+    'puni.task.execution_key': round.executionKey,
+    'puni.profile.name': profile.name,
+    'puni.agent.name': profile.agent.agent,
+    'puni.agent.strategy': profile.agent.strategy,
+    'gen_ai.request.model': profile.model.model,
+    ...(effort === undefined ? {} : { 'puni.agent.effort': effort }),
+  };
+}
+
+/**
  * Performs one round through `adapter`, under the step's `signal` and the profile's own timeout,
  * told apart, with the profile's secret resolved for the round and released after, in the run's
  * workspace with its environment and what the profile permits pushing. An adapter still running
@@ -195,6 +218,7 @@ export async function runAdapter(
       {
         ...round,
         profile,
+        session: sessionOf(context, profile, round),
         workspace: {
           kind: context.workspace.kind,
           directory: context.workspace.directory,

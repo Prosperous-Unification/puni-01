@@ -177,9 +177,20 @@ export interface RoundProgress {
 /** A JSON schema, as a task's reply is checked against. */
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
+/**
+ * What a round's session belongs to, as OpenTelemetry attribute names and their values: the run,
+ * its workflow, the WBS project, package and item it works on, who started it, the host, the task,
+ * and the profile's agent, model and effort. A value the run does not have is left out, never made
+ * up. Adapters give it to the agent as `OTEL_RESOURCE_ATTRIBUTES` and as `x-puni-*` request
+ * headers, so the agent's own telemetry and a gateway's log both say which run a call was for.
+ */
+export type SessionAttributes = Readonly<Record<string, string>>;
+
 /** One round of a task, as its adapter performs it. */
 export interface AgentRound<Spec extends AgentSpec = AgentSpec> {
   readonly profile: AgentProfile<Spec>;
+  /** What the round's session belongs to: see {@link SessionAttributes}. */
+  readonly session: SessionAttributes;
   readonly executionKey: ExecutionKey;
   readonly conversation: Conversation;
   readonly ask: RoundAsk;

@@ -1,6 +1,7 @@
 import type {
   AgentProfile,
   AgentRound,
+  SessionAttributes,
   SessionHandle,
   ToolPermissions,
 } from '@puni-monorepo/shared-ports';
@@ -86,6 +87,38 @@ export function agentEnvironment(
   }
   const whole = { ...environment, ...workspace, ...added };
   return workspace['PUNI_PUSH'] === 'forbidden' ? withoutPushing(whole) : whole;
+}
+
+/**
+ * The variable that tells an agent's OpenTelemetry what its session belongs to: `session` as
+ * `OTEL_RESOURCE_ATTRIBUTES`. Each value is percent-encoded, as the OpenTelemetry specification
+ * asks, so a comma or an equals sign in a value can't split it. None when `session` is empty.
+ */
+export function sessionVariables(session: SessionAttributes): Record<string, string> {
+  const pairs = Object.entries(session).map(
+    ([name, value]) => `${name}=${encodeURIComponent(value)}`,
+  );
+  return pairs.length === 0 ? {} : { OTEL_RESOURCE_ATTRIBUTES: pairs.join(',') };
+}
+
+/**
+ * `session` as request headers a gateway can log: `puni.run.id` becomes `x-puni-run-id`, and
+ * `gen_ai.request.model` becomes `x-puni-gen-ai-request-model`. Values are percent-encoded, so
+ * none can end a header early. Only a gateway the profile names gets them: a vendor is never told
+ * who started a run or what it works on. They describe the call and prove nothing, since an agent
+ * with a shell can send any header.
+ */
+export function sessionHeaders(
+  session: SessionAttributes,
+  endpoint: AgentProfile['endpoint'],
+): Record<string, string> {
+  if (endpoint.kind !== 'gateway') return {};
+  return Object.fromEntries(
+    Object.entries(session).map(([name, value]) => [
+      `x-puni-${name.replace(/^puni\./u, '').replaceAll(/[._]/gu, '-')}`,
+      encodeURIComponent(value),
+    ]),
+  );
 }
 
 /**

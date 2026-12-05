@@ -2,6 +2,7 @@ import { GraphRecursionError } from '@langchain/langgraph';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { Env } from '@puni-monorepo/shared-service';
+import type { SessionAttributes } from './agent-port';
 import { labelsOfAgent, type ProfilesFile } from './agent-profiles';
 import { type RoundContext, roundsKey } from './agent-rounds';
 import type {
@@ -182,6 +183,35 @@ export interface StepRun {
 }
 
 /**
+ * What every agent round of the run `record` belongs to, with `env` its step's: the run, its
+ * workflow, the WBS project (the plan), package and item of its subject when it has one, the
+ * person or agent who started it and who runs this step, and the host.
+ */
+export function runSession(
+  record: Pick<GraphRunRecord, 'runId' | 'workflow' | 'subject' | 'startedBy'>,
+  env: Pick<Env, 'actor' | 'host'>,
+): SessionAttributes {
+  const { subject } = record;
+  return {
+    'puni.run.id': record.runId,
+    'puni.workflow.name': record.workflow,
+    ...(subject === undefined
+      ? {}
+      : {
+          'puni.project.id': subject.projectId,
+          'puni.project.revision': String(subject.projectRevision),
+          'puni.work_package.id': subject.workPackageId,
+          'puni.work_item.id': subject.workItemId,
+        }),
+    'enduser.id': record.startedBy.id,
+    'puni.started_by.kind': record.startedBy.kind,
+    'puni.actor.id': env.actor.id,
+    'puni.actor.kind': env.actor.kind,
+    'host.name': env.host.id,
+  };
+}
+
+/**
  * Runs one step of a run from its input, its env naming the run, recording each task's attempts as its events come and
  * passing what its performed rounds report to the step's observer, writes the record at its
  * revision, and answers where the run stands. A step that lost its lease writes nothing. A step
@@ -226,6 +256,7 @@ export async function advanceStep(
   const recorder = recordTaskEvents(record, env.actor, host.now);
   const rounds: RoundContext = {
     runId: record.runId,
+    session: runSession(record, env),
     holder: step.holder,
     journal: store.journal,
     choice: record.profileChoice,

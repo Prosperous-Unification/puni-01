@@ -18,6 +18,7 @@ import {
   type RoundAsk,
   type RoundOutcome,
   type RoundProgress,
+  type SessionAttributes,
   type TaskPin,
 } from './agent-port';
 import { type ProfilesFile, profileNameFor, resolveProfile } from './agent-profiles';
@@ -46,6 +47,8 @@ export const roundsKey = 'puni_rounds';
  */
 export interface RoundContext {
   readonly runId: string;
+  /** What every round of the run belongs to, which each round adds its own to: see `sessionOf`. */
+  readonly session: SessionAttributes;
   readonly holder: string;
   readonly journal: RoundJournal;
   readonly choice: ProfileChoice | undefined;
