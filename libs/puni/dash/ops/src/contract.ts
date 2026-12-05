@@ -1,3 +1,4 @@
+import type { AuthorityName, CertificateUse, IssuedCertificate } from './certificates';
 import type { Env, Services } from '@puni-monorepo/shared-service';
 import type { WorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { NodeType } from './nodes';
@@ -57,6 +58,21 @@ export interface VmUpRequest {
   readonly kind: 'dash ops vm up';
   readonly name: string;
   readonly port: number;
+}
+
+/** A parsed `ops certs ca` request: the certificate authority to make. */
+export interface CertsCaRequest {
+  readonly kind: 'dash ops certs ca';
+  readonly authority: AuthorityName;
+}
+
+/** A parsed `ops certs issue` request: the certificate to issue, who signs it and its use. */
+export interface CertsIssueRequest {
+  readonly kind: 'dash ops certs issue';
+  readonly name: string;
+  readonly authority: AuthorityName;
+  readonly use: CertificateUse;
+  readonly addresses: readonly string[];
 }
 
 /** A parsed `ops vm down` request: the VM to remove, or every one. */
@@ -343,12 +359,19 @@ export type VmUpInput = Omit<VmUpRequest, 'kind'>;
 /** An `ops vm down` call's input. */
 export type VmDownInput = Omit<VmDownRequest, 'kind'>;
 
+/** An `ops certs ca` call's input. */
+export type CertsCaInput = Omit<CertsCaRequest, 'kind'>;
+
+/** An `ops certs issue` call's input. */
+export type CertsIssueInput = Omit<CertsIssueRequest, 'kind'>;
+
 /** How a remote command ended once `ssh` started: the exit code it returned. */
 export type RemoteShellExited = Extract<RemoteShellOutcome, { readonly kind: 'exited' }>;
 
 /**
- * The leaves of the ops group, by command path: a shell or `kubectl` on a node, `converge`, and
- * starting and removing test VMs.
+ * The leaves of the ops group, by command path: a shell or `kubectl` on a node, `converge`,
+ * starting and removing test VMs, and making certificate authorities and the certificates they
+ * issue.
  */
 export interface OpsLeaves {
   readonly 'dash ops ssh': {
@@ -375,6 +398,16 @@ export interface OpsLeaves {
     readonly request: VmDownRequest;
     readonly input: VmDownInput;
     readonly output: { readonly removed: readonly string[] };
+  };
+  readonly 'dash ops certs ca': {
+    readonly request: CertsCaRequest;
+    readonly input: CertsCaInput;
+    readonly output: IssuedCertificate;
+  };
+  readonly 'dash ops certs issue': {
+    readonly request: CertsIssueRequest;
+    readonly input: CertsIssueInput;
+    readonly output: IssuedCertificate;
   };
 }
 

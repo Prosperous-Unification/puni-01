@@ -1,6 +1,12 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
 import type { OpsCommands } from './contract';
+import {
+  certsCaCommand,
+  certsCaParser,
+  certsIssueCommand,
+  certsIssueParser,
+} from './certs.command';
 import { convergeCommand, convergeParser } from './converge.command';
 import { k3sCommand, k3sParser } from './k3s.command';
 import { sshCommand, sshParser } from './ssh.command';
@@ -8,6 +14,22 @@ import { vmDownCommand, vmDownParser, vmUpCommand, vmUpParser } from './vm.comma
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['ops'] };
 const vmHelpRequest: HelpRequest = { kind: 'help', path: ['ops', 'vm'] };
+const certsHelpRequest: HelpRequest = { kind: 'help', path: ['ops', 'certs'] };
+
+/** The `ops certs` sub-group, parsed after its name. A bare `ops certs` yields its help. */
+const certsParser = map(
+  optional(
+    or(
+      command('ca', certsCaParser, {
+        brief: message`Make a certificate authority the proxy server's collectors trust.`,
+      }),
+      command('issue', certsIssueParser, {
+        brief: message`Issue a node's or a collector's certificate, signed by an authority.`,
+      }),
+    ),
+  ),
+  (leaf) => leaf ?? certsHelpRequest,
+);
 
 /** The `ops vm` sub-group, parsed after its name. A bare `ops vm` yields its help. */
 const vmParser = map(
@@ -39,6 +61,9 @@ export const opsParser = map(
         brief: message`Preview a node's playbook, or apply it to a test machine.`,
       }),
       command('vm', vmParser, { brief: message`Start and remove throwaway test VMs.` }),
+      command('certs', certsParser, {
+        brief: message`Make the certificates servers send their telemetry with.`,
+      }),
     ),
   ),
   (leaf) => leaf ?? helpRequest,
@@ -51,4 +76,6 @@ export const opsCommands: OpsCommands = {
   'dash ops converge': convergeCommand,
   'dash ops vm up': vmUpCommand,
   'dash ops vm down': vmDownCommand,
+  'dash ops certs ca': certsCaCommand,
+  'dash ops certs issue': certsIssueCommand,
 };
