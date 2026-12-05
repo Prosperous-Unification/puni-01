@@ -66,13 +66,15 @@ export interface GitLeafBuildOptions {
   readonly key: string;
   readonly sandboxes: RunSandboxes;
   /**
-   * Has a fresh agent do `attempt` at `leaf` in `workspace` and commit what it made; answers the
-   * decisions it made that the plan did not, or why it failed.
+   * Has a fresh agent do `attempt` at `leaf` in `workspace` and commit what it made, told
+   * `earlier`, why the attempt before failed, when one did; answers the decisions it made that the
+   * plan did not, or why it failed.
    */
   readonly agent: (
     leaf: GitLeaf,
     attempt: number,
     workspace: LeafWorkspace,
+    earlier?: string,
   ) => Promise<{ readonly points: readonly GitPoint[] } | Failure>;
   /**
    * Whether puni merges each taken leaf's pull request itself once its checks pass; when not, the
@@ -298,6 +300,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
     leaf: GitLeaf,
     attempt: number,
     attemptId: string,
+    earlier?: string,
   ): Promise<GitCandidate | Failure> => {
     const startCommit = await fetchBase(root);
     const sandbox: RunSandbox = await inTurn(() =>
@@ -311,7 +314,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
     }
     const environment = { ...sandbox.environment, PUNI_PUSH: 'forbidden' };
     const tips = await sandboxes.remoteTips(directory);
-    const done = await options.agent(leaf, attempt, { directory, environment });
+    const done = await options.agent(leaf, attempt, { directory, environment }, earlier);
     if ('failed' in done) return done;
     const pushes = await sandboxes.pushesSince(directory, tips);
     if ((await gitText(directory, ['status', '--porcelain'])) !== '') {
@@ -342,12 +345,16 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
      * Does `attempt` at `leaf` in a worktree of its own. The worktrees of the leaf's earlier
      * attempts are removed first, as those attempts are over; a failed attempt's is removed at once.
      */
-    async perform(leaf: GitLeaf, attempt: number): Promise<GitCandidate | Failure> {
+    async perform(
+      leaf: GitLeaf,
+      attempt: number,
+      earlier?: string,
+    ): Promise<GitCandidate | Failure> {
       for (let earlier = 1; earlier < attempt; earlier += 1) {
         await inTurn(() => sandboxes.close({ runId: attemptRun(leaf, earlier), root }));
       }
       const attemptId = attemptRun(leaf, attempt);
-      const made = await performIn(leaf, attempt, attemptId);
+      const made = await performIn(leaf, attempt, attemptId, earlier);
       if ('failed' in made) await inTurn(() => sandboxes.close({ runId: attemptId, root }));
       else madeIn.set(made.commit, attemptId);
       return made;
