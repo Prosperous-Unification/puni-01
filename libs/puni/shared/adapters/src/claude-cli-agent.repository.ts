@@ -25,6 +25,7 @@ import {
   stopOnAbort,
   processAmbientNames,
 } from './agent-processes.repository';
+import { claudeTelemetryVariables } from './agent-telemetry.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
 
@@ -334,6 +335,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         round.workspace.environment,
         {
           ...sessionEnvironment(round.session, profile.endpoint),
+          ...claudeTelemetryVariables(round.telemetry),
           ...credentialEnvironment(profile, secret),
         },
       );

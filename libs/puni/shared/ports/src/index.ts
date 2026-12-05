@@ -80,6 +80,7 @@ export type {
   RoundOutcome,
   RoundProgress,
   RoundReceipt,
+  RoundTelemetry,
   SecretUse,
   SessionAttributes,
   SessionHandle,

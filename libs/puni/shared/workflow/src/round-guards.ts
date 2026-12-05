@@ -190,6 +190,7 @@ export async function runAdapter(
     | 'instructions'
     | 'input'
     | 'replySchema'
+    | 'telemetry'
     | 'rememberSession'
     | 'rememberProcess'
   >,

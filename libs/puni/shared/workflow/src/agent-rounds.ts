@@ -31,6 +31,7 @@ import type {
   RunSandboxes,
   SandboxKind,
 } from './contract';
+import { roundTelemetry, type TelemetrySettings } from './round-telemetry';
 import { ambientFor, breachOf, logLine, runAdapter, takeSlot, withLogin } from './round-guards';
 import { entryOf, type RoundEntry } from './round-entry';
 import { stopKept } from './run-cancel';
@@ -49,6 +50,8 @@ export interface RoundContext {
   readonly runId: string;
   /** What every round of the run belongs to, which each round adds its own to: see `sessionOf`. */
   readonly session: SessionAttributes;
+  /** Where the host's collector is, which each round's agent sends its telemetry to, if anywhere. */
+  readonly telemetry: TelemetrySettings;
   readonly holder: string;
   readonly journal: RoundJournal;
   readonly choice: ProfileChoice | undefined;
@@ -370,6 +373,7 @@ export async function performRound(
         instructions: round.instructions,
         input: round.input,
         replySchema: round.replySchema,
+        telemetry: roundTelemetry(context.telemetry, runId, round.executionKey, tryNumber),
         rememberSession: (session) => write({ ...current, session }, false),
         rememberProcess: async (pid) => {
           const pidIdentity = await context.stopper.identify(pid);

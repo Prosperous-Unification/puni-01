@@ -70,6 +70,7 @@ function roundOf(profile: AgentProfile<AcpSpec>, overrides: Partial<AgentRound<A
   const round: AgentRound<AcpSpec> = {
     profile,
     session: {},
+    telemetry: { kind: 'off' },
     executionKey: 'k-1' as ExecutionKey,
     conversation: { kind: 'opening', id: 'c-1' as ConversationId },
     ask: { kind: 'task' },
@@ -154,6 +155,30 @@ describe('the ACP agent client', () => {
     await agent.performRound(round, go());
 
     expect(fake.calls()).toContainEqual({ env: ['PUNI_PUSH', 'OTEL_RESOURCE_ATTRIBUTES'] });
+  });
+
+  test("sends the agent's telemetry to the round's collector, and none when it is off", async () => {
+    const on = fakeAgent('reply');
+    const { round } = roundOf(profileOf(on.spec), {
+      telemetry: { kind: 'on', endpoint: 'http://127.0.0.1:4318', traceparent: 'tp-1' },
+    });
+    const off = fakeAgent('reply');
+
+    await agent.performRound(round, go());
+    await agent.performRound(roundOf(profileOf(off.spec)).round, go());
+
+    expect(on.calls()).toContainEqual({
+      env: [
+        'PUNI_PUSH',
+        'OTEL_METRICS_EXPORTER',
+        'OTEL_LOGS_EXPORTER',
+        'OTEL_TRACES_EXPORTER',
+        'OTEL_EXPORTER_OTLP_PROTOCOL',
+        'OTEL_EXPORTER_OTLP_ENDPOINT',
+        'TRACEPARENT',
+      ],
+    });
+    expect(off.calls()).toContainEqual({ env: ['PUNI_PUSH'] });
   });
 
   test('answers permission requests by the profile tool kinds, never by asking', async () => {

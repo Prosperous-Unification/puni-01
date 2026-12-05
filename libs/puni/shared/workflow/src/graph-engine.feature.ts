@@ -22,6 +22,7 @@ import { runDigestOf } from './run-digest';
 import { refuseWorkflow, WorkflowStateFailed } from './failures';
 import { judgeSubject } from './run-attempts';
 import { noProfiles, type ProfilesFile, readProfilesFile } from './agent-profiles';
+import { hostTelemetry } from './round-telemetry';
 import { refuseAnotherPerson } from './graph-attempts';
 import { advanceStep, attemptsAt, configOf } from './graph-step';
 import { isTicket, malformed, readRecord } from './graph-run-record';
@@ -212,6 +213,7 @@ export function createGraphWorkflowEngine({
         holder: lease.holder,
         lost: lease.lost,
         profiles: await profilesFor(record),
+        telemetry: await hostTelemetry(hostConfiguration),
         options,
       },
     );
@@ -268,6 +270,7 @@ export function createGraphWorkflowEngine({
           options,
         );
         await profilesFor(record);
+        await hostTelemetry(hostConfiguration);
         await store.records.create(record.runId, record);
         return leased(store, record.runId, async (lease) => {
           const graph = compiled(workflow, sdk, store, lease.holder);

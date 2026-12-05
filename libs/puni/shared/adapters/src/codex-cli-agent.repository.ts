@@ -20,6 +20,7 @@ import {
   processAmbientNames,
   sessionVariables,
 } from './agent-processes.repository';
+import { codexTelemetryOptions } from './agent-telemetry.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
@@ -358,7 +359,11 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         round.ambient,
         agentVariables('codex', profile),
         round.workspace.environment,
-        { ...sessionVariables(round.session), ...credentialEnvironment(profile, secret) },
+        {
+          ...sessionVariables(round.session),
+          ...(round.telemetry.kind === 'on' ? { TRACEPARENT: round.telemetry.traceparent } : {}),
+          ...credentialEnvironment(profile, secret),
+        },
       );
       const scratch = mkdtempSync(join(tmpdir(), 'puni-codex-'));
       const schemaFile = join(scratch, 'schema.json');
@@ -380,6 +385,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         'approval_policy="never"',
         '-c',
         `sandbox_workspace_write.network_access=${tools.fetch === 'allowed' ? 'true' : 'false'}`,
+        ...codexTelemetryOptions(round.telemetry),
       ];
       const promptOf = (asked: AgentRound<CodexCliSpec>) =>
         committedByPuni(asked) ? `${roundPrompt(asked)}\n\n${commitNote}` : roundPrompt(asked);

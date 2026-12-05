@@ -5,6 +5,7 @@ import type { Env } from '@puni-monorepo/shared-service';
 import type { SessionAttributes } from './agent-port';
 import { labelsOfAgent, type ProfilesFile } from './agent-profiles';
 import { type RoundContext, roundsKey } from './agent-rounds';
+import type { TelemetrySettings } from './round-telemetry';
 import type {
   AgentTicket,
   BlockedTask,
@@ -179,6 +180,7 @@ export interface StepRun {
   readonly holder: string;
   readonly lost: AbortSignal;
   readonly profiles: ProfilesFile;
+  readonly telemetry: TelemetrySettings;
   readonly options: StepOptions;
 }
 
@@ -257,6 +259,7 @@ export async function advanceStep(
   const rounds: RoundContext = {
     runId: record.runId,
     session: runSession(record, env),
+    telemetry: step.telemetry,
     holder: step.holder,
     journal: store.journal,
     choice: record.profileChoice,
