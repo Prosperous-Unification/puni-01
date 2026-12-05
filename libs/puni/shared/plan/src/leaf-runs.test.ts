@@ -351,6 +351,21 @@ describe('runLeaves', () => {
     });
   });
 
+  test('a leaf tried again is told why the attempt before it failed; a first attempt is told nothing', async () => {
+    const plan = planOf(workItem('010', { days: 1 }));
+    const journal = memoryJournal();
+    const told: (string | undefined)[] = [];
+    const start = (_: PlannedLeaf, attempt: number, earlier?: string): Promise<LeafOutcome> => {
+      told.push(earlier);
+      return Promise.resolve(
+        attempt < 3 ? { failed: `scored low on try ${String(attempt)}` } : { delivered: '010' },
+      );
+    };
+    const findDelivery = () => Promise.resolve(undefined);
+    await runLeaves(plan, roomy, { start, findDelivery, journal });
+    expect(told).toEqual([undefined, 'scored low on try 1', 'scored low on try 2']);
+  });
+
   test('a pull request left pending holds what waits for it, until the owner merges it', async () => {
     const plan = planOf(
       workItem('010', { days: 1 }),

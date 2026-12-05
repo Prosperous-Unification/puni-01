@@ -46,6 +46,10 @@ export interface LeafBuildOptions {
     branch: string,
     head: string,
   ) => Promise<{ readonly merged: string } | { readonly refused: string }>;
+  /**
+   * Has a fresh agent do `attempt` at `leaf` in `workspace`, told `earlier`, why the attempt
+   * before failed, when one did; answers the decisions it made that the plan did not.
+   */
   readonly agent: (
     leaf: { readonly number: string },
     attempt: number,
@@ -53,6 +57,7 @@ export interface LeafBuildOptions {
       readonly directory: string;
       readonly environment: Readonly<Record<string, string>>;
     },
+    earlier?: string,
   ) => Promise<{ readonly points: readonly RunPoint[] } | { readonly failed: string }>;
   /** The command that runs a leaf's test, and writes its JUnit report to the path `report`. */
   readonly testCommand: (
@@ -262,13 +267,19 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
         pullRequestEnd: (at, head) => git.pullRequestEnd(at, head),
         pullRequestChecks: (at, head) => git.pullRequestChecks(at, head),
         mergePullRequest: (at, head, commit) => git.mergePullRequest(at, head, commit),
-        agent: async (leaf, attempt, workspace) => {
+        agent: async (leaf, attempt, workspace, earlier) => {
           const round = await rounds.perform({
             task: 'leaf',
             key: `${leaf.number}#${String(attempt)}`,
             instructions:
-              'Do this leaf of the plan in the directory given: change only the paths it touches, write its tests and documentation, and commit. Do not push. Reply with each decision you made that the plan did not, saying whether it goes against the design.',
-            input: { leaf, attempt, directory: workspace.directory, goal: plan.plan.goal },
+              'Do this leaf of the plan in the directory given: change only the paths it touches, write its tests and documentation, and commit. Do not push. Where earlier says why the attempt before this one failed, do not fail that way again. Reply with each decision you made that the plan did not, saying whether it goes against the design.',
+            input: {
+              leaf,
+              attempt,
+              directory: workspace.directory,
+              goal: plan.plan.goal,
+              ...(earlier === undefined ? {} : { earlier }),
+            },
             replySchema: leafReply,
             workspace,
           });
@@ -305,7 +316,7 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
       const takenFile = join(directory, 'taken.json');
       return {
         work: {
-          perform: (leaf, attempt) => builds.work.perform(leaf, attempt),
+          perform: (leaf, attempt, earlier) => builds.work.perform(leaf, attempt, earlier),
           handOut: (leaf) => {
             const path = join(directory, 'cited', `${leaf.number}.txt`);
             const cited = git.readText(path)?.trim();
