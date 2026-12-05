@@ -5,3 +5,6 @@ write-kubeconfig-mode: "0600"
 # which would expose Traefik on those ports, is off.
 disable:
   - servicelb
+# Pods in ordinary namespaces may not use the host's network, files or privileges.
+kube-apiserver-arg:
+  - admission-control-config-file=/etc/rancher/k3s/pod-security.yaml

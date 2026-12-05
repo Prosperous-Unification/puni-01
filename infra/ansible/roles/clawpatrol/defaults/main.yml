@@ -5,3 +5,6 @@ clawpatrol_package: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vers
 # The SHA-256 of the fork's binary the owner approved. Empty means no approved build, and the
 # service refuses to start.
 clawpatrol_approved_sha256: ''
+# Where the approved fork's binary is downloaded from. Given with its SHA-256 above, it replaces the
+# stock release; without them the stock release is installed and stays off.
+clawpatrol_fork_url: ''

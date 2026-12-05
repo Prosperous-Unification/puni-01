@@ -5,6 +5,19 @@
     fail_msg: bastion_forward_to must list the SSH addresses the jump user may reach
     quiet: true
 
+- name: Refuse a forward address without a port, which would stop the SSH server
+  ansible.builtin.assert:
+    that: item is match('^[^\s:]+:[0-9]+$')
+    fail_msg: 'bastion_forward_to has {{ item }}; each entry is host:port'
+    quiet: true
+  loop: '{{ bastion_forward_to }}'
+
+- name: Refuse a bastion with no jump keys, which would remove every key
+  ansible.builtin.assert:
+    that: bastion_jump_keys | length > 0
+    fail_msg: bastion_jump_keys must list at least one key
+    quiet: true
+
 - name: Make the jump user, who has no shell
   ansible.builtin.user:
     name: jump
@@ -37,4 +50,5 @@
           AllowStreamLocalForwarding no
           PermitTunnel no
           ForceCommand /usr/sbin/nologin
+    validate: /usr/sbin/sshd -t -f %s
   notify: Reload sshd

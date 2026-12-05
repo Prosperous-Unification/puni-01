@@ -7,20 +7,34 @@
     shell: /usr/sbin/nologin
   register: clawpatrol_user
 
-- name: Make Clawpatrol's directories
+- name: Make Clawpatrol's data directory, which only it writes
   ansible.builtin.file:
-    path: '{{ item }}'
+    path: /var/lib/clawpatrol
     state: directory
     owner: clawpatrol
     group: clawpatrol
     mode: '0700'
-  loop: [/var/lib/clawpatrol, /etc/clawpatrol]
   when: not (ansible_check_mode and clawpatrol_user is changed)
 
-- name: Download the locked Clawpatrol binary
+- name: Make Clawpatrol's settings directory, which it reads but can't change
+  ansible.builtin.file:
+    path: /etc/clawpatrol
+    state: directory
+    owner: root
+    group: clawpatrol
+    mode: '0750'
+  when: not (ansible_check_mode and clawpatrol_user is changed)
+
+- name: Refuse an approved build without its address
+  ansible.builtin.assert:
+    that: (clawpatrol_approved_sha256 | length > 0) == (clawpatrol_fork_url | length > 0)
+    fail_msg: give both clawpatrol_approved_sha256 and clawpatrol_fork_url, or neither
+    quiet: true
+
+- name: Download the approved fork, or else the locked stock release
   ansible.builtin.get_url:
-    url: '{{ clawpatrol_package.url }}'
-    checksum: '{{ clawpatrol_package.checksum }}'
+    url: '{{ clawpatrol_fork_url if clawpatrol_approved_sha256 else clawpatrol_package.url }}'
+    checksum: "{{ 'sha256:' ~ clawpatrol_approved_sha256 if clawpatrol_approved_sha256 else clawpatrol_package.checksum }}"
     dest: /usr/local/bin/clawpatrol
     mode: '0755'
 
@@ -54,15 +68,24 @@
       Group=clawpatrol
       ExecStartPre=+/usr/local/sbin/puni-clawpatrol-guard
       ExecStart=/usr/local/bin/clawpatrol gateway /etc/clawpatrol/policy.hcl
+      WorkingDirectory=/var/lib/clawpatrol
       Environment=OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4319
       Restart=on-failure
 
       [Install]
       WantedBy=multi-user.target
 
-- name: Keep Clawpatrol off until the owner approves its build
+- name: See whether Clawpatrol has a policy
+  ansible.builtin.stat:
+    path: /etc/clawpatrol/policy.hcl
+  register: clawpatrol_policy
+
+- name: Run Clawpatrol only with an approved build and a policy; otherwise stop it
   ansible.builtin.systemd_service:
     name: clawpatrol
-    enabled: '{{ clawpatrol_approved_sha256 | length > 0 }}'
+    enabled: '{{ clawpatrol_runs }}'
+    state: "{{ omit if clawpatrol_runs else 'stopped' }}"
     daemon_reload: true
+  vars:
+    clawpatrol_runs: '{{ clawpatrol_approved_sha256 | length > 0 and clawpatrol_policy.stat.exists }}'
   when: not (ansible_check_mode and clawpatrol_user is changed)

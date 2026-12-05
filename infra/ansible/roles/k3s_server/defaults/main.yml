@@ -4,11 +4,10 @@ k3s_server_package: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vers
 # The port Traefik listens on, on the host network. Only Caddy on this host reaches it: the
 # firewall refuses it from outside.
 k3s_server_traefik_port: 8000
-# The version of the OpenTelemetry Collector chart for the collector inside the cluster.
-k3s_server_collector_chart_version: 0.184.3
 # Docker Hub pull login. Both empty means k3s pulls without logging in (with Docker Hub's
 # anonymous limits); both set means registries.yaml logs in with them.
 k3s_server_dockerhub_username: ''
 k3s_server_dockerhub_token: ''
-# The collector image's version inside the cluster: the same as on the host.
-k3s_server_collector_version: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).otelcolContrib.version }}"
+# The collector inside the cluster: its chart and image, locked in versions.json.
+k3s_server_collector_chart: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).otelCollectorChart }}"
+k3s_server_collector_image: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).otelcolContribImage }}"

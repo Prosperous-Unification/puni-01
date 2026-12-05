@@ -3,6 +3,10 @@
 [Interface]
 PrivateKey = {{ agent_host_wireguard_private_key }}
 Address = {{ agent_host_wireguard_address }}
+# Replies from the host's own address keep the main route, so SSH to the host still works once
+# the tunnel carries everything else.
+PostUp = ip rule add from {{ ansible_facts.default_ipv4.address }} table main priority 100
+PreDown = ip rule del from {{ ansible_facts.default_ipv4.address }} table main priority 100
 
 [Peer]
 PublicKey = {{ agent_host_proxy_public_key }}

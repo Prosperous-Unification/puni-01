@@ -3,5 +3,9 @@
 base_open_tcp_ports: []
 # UDP ports the firewall opens.
 base_open_udp_ports: []
-# Interfaces whose traffic the firewall lets in, such as the cluster's pod network on a k3s node.
-base_trusted_interfaces: []
+# The cluster's pod network interfaces on a k3s node, and the node's TCP ports pods may reach
+# through them. Nothing else on the node is open to pods.
+base_pod_interfaces: []
+base_pod_tcp_ports: []
+# The port this node's SSH server listens on, which the firewall keeps open.
+base_ssh_port: '{{ ansible_port | default(22) }}'

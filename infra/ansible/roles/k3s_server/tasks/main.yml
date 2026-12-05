@@ -30,6 +30,31 @@
   when: not (ansible_check_mode and k3s_server_directories is changed)
   notify: Restart k3s
 
+- name: Write the pod security policy
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/pod-security.yaml
+    mode: '0600'
+    content: |
+      # Written by puni's k3s_server role. Do not edit.
+      apiVersion: apiserver.config.k8s.io/v1
+      kind: AdmissionConfiguration
+      plugins:
+        - name: PodSecurity
+          configuration:
+            apiVersion: pod-security.admission.config.k8s.io/v1
+            kind: PodSecurityConfiguration
+            defaults:
+              enforce: baseline
+              enforce-version: latest
+              warn: restricted
+              warn-version: latest
+              audit: restricted
+              audit-version: latest
+            exemptions:
+              namespaces: [kube-system, puni-telemetry]
+  when: not (ansible_check_mode and k3s_server_directories is changed)
+  notify: Restart k3s
+
 - name: Log in to Docker Hub when a pull token is given
   ansible.builtin.template:
     src: registries.yaml.j2
@@ -59,6 +84,7 @@
   when: not (ansible_check_mode and k3s_server_directories is changed)
 
 - name: Write the k3s service
+  register: k3s_server_unit
   ansible.builtin.copy:
     dest: /etc/systemd/system/k3s.service
     mode: '0644'
@@ -90,3 +116,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and k3s_server_unit is changed)

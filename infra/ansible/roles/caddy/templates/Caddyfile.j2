@@ -5,12 +5,13 @@
 {% if caddy_acme_ca_root %}
 	acme_ca_root /etc/caddy/acme-ca.pem
 {% endif %}
-	admin localhost:2019
+	admin unix//run/caddy/admin.sock|0600
 }
 
 {% for site in caddy_sites %}
 {{ site.host }} {
 {% if site.tls | default('') == 'internal' %}
+	bind 127.0.0.1
 	tls internal
 {% endif %}
 	reverse_proxy {{ site.upstream | default(caddy_upstream) }}
