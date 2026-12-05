@@ -3,7 +3,9 @@ import { rejects } from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import type { Repository } from '@puni-monorepo/shared-checkout';
+import { planSettings } from '@puni-monorepo/shared-planning';
+import { judgePlanForm2 } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
   hostFileSystem,
@@ -14,13 +16,12 @@ import {
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import {
-  agentTask,
   type GraphWorkflow,
-  puniChannels,
+  type WorkflowAnswer,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
-import { type } from 'arktype';
 import { DiBag } from 'di-bag';
+import type { RunFiling } from './closing';
 import { plan, type PlanSdk } from './plan';
 
 const track = closeAfterEach();
@@ -29,33 +30,169 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const State = Annotation.Root({ ...puniChannels });
-type Shape = typeof State.State;
-
-/** A `plan` of an earlier shape: it waits for its owner's review of an intent's plan. */
-const earlier: GraphWorkflow<PlanSdk> = {
-  name: 'plan',
-  description: 'Plan the work of an accepted intent.',
-  revision: 3,
-  inputs: { intent: { description: 'The intent.' } },
-  build: () =>
-    new StateGraph(State)
-      .addNode(
-        ...agentTask<Shape, object>('review', {
-          performer: 'person',
-          instructions: 'Review the plan.',
-          input: () => null,
-          reply: {
-            schema: type({ verdict: 'string' }),
-            judge: () => Promise.resolve({ kind: 'accepted', update: {} }),
-          },
-          then: END,
-        }),
-      )
-      .addEdge(START, 'review'),
+const at = '2031-01-01T00:00:00.000Z';
+const meta = { finishedAt: at, puniVersion: '1.0.0' };
+const look = { head: 'abcdef0', tree: 'b'.repeat(64), missing: [] };
+const repository = (name: string) => ({
+  root: `/srv/${name}`,
+  remote: 'origin',
+  url: `https://example.test/${name}.git`,
+  branch: 'main',
+});
+const repositories = {
+  state: repository('state'),
+  records: { ...repository('records'), destination: 'nav' },
 };
 
-function openEngine() {
+/**
+ * A fake host for `plan`: it pins the default settings, finds no stress criteria and no problem in
+ * a draft, and files, checks and publishes whatever it is given; `filed` keeps what it was asked to
+ * file.
+ */
+function fakeSdk() {
+  const filed: RunFiling[] = [];
+  const found = { root: '/srv/state', type: 'system-state' } as Repository;
+  const puni: PlanSdk = {
+    navigator: {
+      planning: {
+        pin: {
+          plan: () =>
+            Promise.resolve({
+              output: {
+                commit: 'c'.repeat(40),
+                repositories,
+                settings: {
+                  source: 'default',
+                  commit: null,
+                  digest: 'd'.repeat(64),
+                  overrides: {},
+                  values: planSettings.defaults,
+                },
+              },
+              meta,
+            }),
+        },
+        look: () => Promise.resolve({ output: look, meta }),
+      },
+      plan: { judge: () => Promise.resolve({ output: { problems: [] }, meta }) },
+    },
+    burokrat: {
+      record: {
+        current: () => Promise.resolve({ output: [] }),
+        file: ({ input }) => {
+          filed.push(input);
+          const path = `nav/plans/${input.date}-tea.md`;
+          return Promise.resolve({
+            output: {
+              ...{ outcome: 'filed', conflicts: [], repository: input.repository, run: 'r' },
+              ...{ base: 'e'.repeat(40), commit: 'f'.repeat(40), path, predecessors: [] },
+              record: { path, digest: 'a'.repeat(64) },
+              inputs: [],
+            },
+          });
+        },
+        check: () => Promise.resolve({ output: { blocks: [], others: [] } }),
+        publish: ({ input }) =>
+          Promise.resolve({
+            output: {
+              ...{ kind: 'published', commit: input.commit, branch: 'main' },
+              ...{ checkout: 'kept', notes: [] },
+            },
+          }),
+      },
+    },
+    checkoutRegistry: { locate: () => found, resolve: () => found },
+    reviewTemplates: { load: () => ({ criteria: [] }) },
+  };
+  return { puni, filed };
+}
+
+const option = (id: string, text: string) => ({
+  ...{ id, text, consequences: `${text} it is.` },
+  ...{ effect: 'none', reversible: true },
+});
+const decision = (title: string, ids: readonly [string, string]) => ({
+  ...{ kind: 'decision', title, criteria: ['leaves-nothing-undecided'], evidence: [] },
+  options: ids.map((id) => option(id, `${title}: ${id}`)),
+});
+
+/**
+ * Two points: which kettle, f-1, scored too unsure for the rules, waits for the owner; which cup,
+ * f-2, is settled by them. Together they leave the plan confident enough that its owner is not asked
+ * before the draft, and small, so nothing stress-tests it.
+ */
+const explored = {
+  facts: ['The office has a kettle.'],
+  points: [decision('Which kettle', ['k1', 'k2']), decision('Which cup', ['c1', 'c2'])],
+};
+const scored = {
+  scores: [
+    {
+      ...{ point: 'f-1', impact: 5, rationale: 'Tea tastes of it.' },
+      ...{
+        weights: [
+          { option: 'k1', weight: 6 },
+          { option: 'k2', weight: 4 },
+        ],
+        other: 0,
+      },
+    },
+    {
+      ...{ point: 'f-2', impact: 6, rationale: 'Tea is drunk from it.' },
+      ...{
+        weights: [
+          { option: 'c1', weight: 9 },
+          { option: 'c2', weight: 1 },
+        ],
+        other: 0,
+      },
+    },
+  ],
+};
+const drafted = {
+  draft: {
+    record: { title: 'Tea at the office', topics: 'tea', summary: 'Brew tea at the office.' },
+    goal: 'Brew tea.',
+    scope: { includes: ['Tea.'], leavesOut: ['Coffee.'] },
+    design: {
+      ...{ overview: 'A kettle and a cup.', requirements: [], components: [] },
+      ...{ interfaces: [], risks: [], leftOut: [] },
+    },
+    steps: [{ code: 'build', title: 'Build' }],
+    estimating: {
+      method: 'pert',
+      pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+      rounding: 'exact',
+      depReach: 'whole-item',
+    },
+    workItems: [
+      {
+        ...{ number: '010', name: 'Brew', type: null, notes: '', evidence: ['Tea.'] },
+        ...{ delivery: 'pr', dependsOn: [], priority: null, traces: [{ kind: 'goal' }] },
+        estimates: [{ step: 'build', optimistic: 0.1, realistic: 0.2, pessimistic: 0.3 }],
+        touches: ['src/tea.ts'],
+        tests: { list: [{ name: 'src/tea.test.ts', proves: 'it brews' }] },
+        docs: { list: [], none: 'no home changes' },
+      },
+    ],
+    dispositions: [],
+    mayMerge: false,
+  },
+};
+
+/** The task `answer` hands out, which must be `task`, and its input. */
+function handedOut(answer: WorkflowAnswer, task: string): Record<string, unknown> {
+  expect(answer).toMatchObject({ status: 'needs_agent', tasks: [{ task }] });
+  const out = answer.status === 'needs_agent' ? answer.tasks[0] : undefined;
+  return (out?.input ?? {}) as Record<string, unknown>;
+}
+
+/**
+ * The engine and a workspace, and a run of `definition` over a fake host driven through `explore`,
+ * `score` and `draft` to `review`: `reply` replies to its open task, and `filed` is what the host
+ * was asked to file.
+ */
+async function atReview(definition: GraphWorkflow<PlanSdk>) {
   const root = mkdtempSync(join(tmpdir(), 'puni-plan-'));
   roots.push(root);
   const engine = track(
@@ -71,25 +208,87 @@ function openEngine() {
       })
       .buildContainer(),
   ).resolve('graphWorkflowEngine');
-  return { engine, env: testEnv(root) };
+  const env = testEnv(root, { actor: { kind: 'person', id: 'owner' } });
+  const { puni, filed } = fakeSdk();
+  const state = 'run.sqlite';
+  const reply = (task: string, given: unknown) =>
+    engine.submit(definition, puni, env, { state, task, reply: given });
+  handedOut(
+    await engine.start(definition, puni, { inputs: { goal: 'Brew tea.' }, env, state }),
+    'explore',
+  );
+  handedOut(await reply('explore', explored), 'score');
+  handedOut(await reply('score', scored), 'draft');
+  const review = handedOut(await reply('draft', drafted), 'review');
+  return { engine, env, puni, state, reply, review, filed };
 }
 
-describe('a run of an earlier plan', () => {
-  test('is refused by this plan, which names why, and finishes with the definition that started it', async () => {
-    const { engine, env } = openEngine();
-    const puni = {} as PlanSdk;
-    const started = await engine.start(earlier, puni, {
-      inputs: { intent: 'nav/intents/tea.md' },
-      env,
-      state: 'run.sqlite',
-    });
-    expect(started).toMatchObject({ status: 'needs_agent', tasks: [{ task: 'review' }] });
+/** The one document the host was asked to file, under its title. */
+function fileOf(filed: readonly RunFiling[]) {
+  expect(filed).toHaveLength(1);
+  const [filing] = filed;
+  const read = judgePlanForm2(filing?.document);
+  expect(read).not.toHaveProperty('problem');
+  return { title: filing?.title, document: 'document' in read ? read.document : undefined };
+}
 
+const notes = 'The office closes before the kettle arrives.';
+
+describe('plan', () => {
+  test('abandoning a draft with an open point files the reason and the points, without the draft', async () => {
+    const run = await atReview(plan);
+    expect(run.review).toMatchObject({ needsYou: [{ id: 'f-1' }], resolved: [{ id: 'f-2' }] });
+    const digest = run.review['digest'];
+    expect(await run.reply('review', { verdict: 'abandon', digest, notes })).toMatchObject({
+      status: 'done',
+    });
+    const { title, document } = fileOf(run.filed);
+    expect(title).toBe('Tea at the office');
+    expect(document).toMatchObject({
+      schema: 'puni.plan/2',
+      revision: 5,
+      outcome: 'abandoned',
+      reason: notes,
+      points: [{ id: 'f-1' }, { id: 'f-2', resolution: { outcome: 'chosen', option: 'c1' } }],
+      reviews: [{ verdict: 'abandon', notes }],
+    });
+    expect(document?.points[0]).not.toHaveProperty('resolution');
+    expect(document).not.toHaveProperty('plan');
+  });
+
+  test('accepting a draft once its open point is decided files the draft', async () => {
+    const run = await atReview(plan);
+    const decided = {
+      verdict: 'revise',
+      digest: run.review['digest'],
+      decisions: [{ point: 'f-1', outcome: 'chosen', option: 'k1', reason: 'It is quiet.' }],
+    };
+    const again = handedOut(await run.reply('review', decided), 'review');
+    const accepted = { verdict: 'accept', digest: again['digest'] };
+    expect(await run.reply('review', accepted)).toMatchObject({ status: 'done' });
+    const { title, document } = fileOf(run.filed);
+    expect(title).toBe('Tea at the office');
+    expect(document).toMatchObject({
+      revision: 5,
+      outcome: 'accepted',
+      acceptance: { kind: 'owner', digest: again['digest'] },
+      plan: { record: drafted.draft.record, workItems: [{ number: '010' }] },
+    });
+  });
+});
+
+describe('a run of the plan at revision 4', () => {
+  test('is refused by this plan, which names why, and finishes with the definition that started it', async () => {
+    const earlier: GraphWorkflow<PlanSdk> = { ...plan, revision: 4 };
+    const run = await atReview(earlier);
     await rejects(
-      engine.next(plan, puni, env, 'run.sqlite'),
+      run.engine.next(plan, run.puni, run.env, run.state),
       /the workflow plan changed since the run kept in .*run\.sqlite started; finish it with the earlier definition or start a new run/u,
     );
-    const submission = { state: 'run.sqlite', task: 'review', reply: { verdict: 'accept' } };
-    expect(await engine.submit(earlier, puni, env, submission)).toMatchObject({ status: 'done' });
+    const abandoned = { verdict: 'abandon', digest: run.review['digest'], notes };
+    expect(await run.reply('review', abandoned)).toMatchObject({ status: 'done' });
+    const { title, document } = fileOf(run.filed);
+    expect(title).toBe('Tea at the office');
+    expect(document).toMatchObject({ outcome: 'abandoned', reason: notes });
   });
 });

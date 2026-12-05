@@ -160,8 +160,11 @@ export type Update = Partial<Shape>;
 /** A node of `plan`. */
 export type Task = GraphTask<Shape, Update | Partial<PuniState>>;
 
-/** Raised when a route or a judge changes what a run in flight would do. */
-export const revision = 4;
+/**
+ * Raised when a route or a judge changes what a run in flight would do. 5: an abandoned plan is
+ * filed without its draft, so the review judge files something else than it did at 4.
+ */
+export const revision = 5;
 
 /** The ids of `criteria`. */
 export const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => id);
@@ -233,7 +236,11 @@ export function onward(state: Shape): string {
 /** Every node {@link onward} may lead to. */
 export const onwardTargets = ['score', 'ask', 'draft', 'design', 'stress', 'waive', 'review'];
 
-/** The record of the run, ended as `end` says at `at`, with the stamps `last` after those it kept. */
+/**
+ * The record of the run, ended as `end` says at `at`, with the stamps `last` after those it kept.
+ * Only an accepted plan holds its draft; an abandoned one holds why, with its points, reviews and
+ * rounds. What files it takes the title, topics and summary from the draft in the run's state.
+ */
 export function documentOf(
   state: Shape,
   at: string,
@@ -247,7 +254,7 @@ export function documentOf(
     id: `S${String(index + 1)}`,
     ...stamp,
   }));
-  const document = {
+  const ended = {
     schema: 'puni.plan/2',
     revision,
     run: { ...kept(state.run, 'run'), endedAt: at },
@@ -260,10 +267,10 @@ export function documentOf(
     points,
     confidence: planConfidence(points),
     calibration: calibratePoints(points),
-    ...end,
-    plan: kept(state.proposal, 'draft'),
   } as const;
-  return document;
+  return end.outcome === 'accepted'
+    ? { ...ended, ...end, plan: kept(state.proposal, 'draft') }
+    : { ...ended, ...end };
 }
 
 /** What the run files: `document`, frozen at `at`. */
