@@ -1,0 +1,194 @@
+---
+- name: Refuse a tunnel with a missing part
+  ansible.builtin.assert:
+    that: lookup('ansible.builtin.vars', item) | length > 0
+    fail_msg: "the agent host's tunnel needs {{ item }}, which the owner gives"
+    quiet: true
+  loop:
+    - agent_host_wireguard_private_key
+    - agent_host_wireguard_address
+    - agent_host_proxy_public_key
+    - agent_host_proxy_endpoint
+
+- name: Install WireGuard and what Node.js needs
+  ansible.builtin.apt:
+    name: [wireguard-tools, xz-utils, libatomic1]
+    state: present
+
+- name: Make the operators' accounts
+  ansible.builtin.user:
+    name: '{{ item.name }}'
+    shell: /bin/bash
+    groups: [sudo]
+    append: true
+  loop: '{{ agent_host_operators }}'
+  loop_control:
+    label: '{{ item.name }}'
+  register: agent_host_operator_accounts
+
+- name: Give each operator exactly their keys
+  ansible.posix.authorized_key:
+    user: '{{ item.name }}'
+    key: "{{ item.ssh_keys | join('\n') }}"
+    exclusive: true
+  loop: '{{ agent_host_operators }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: not (ansible_check_mode and agent_host_operator_accounts is changed)
+
+- name: Let operators use sudo without a password
+  ansible.builtin.copy:
+    dest: '/etc/sudoers.d/puni-{{ item.name }}'
+    content: "{{ item.name }} ALL=(ALL) NOPASSWD:ALL\n"
+    mode: '0440'
+    validate: /usr/sbin/visudo -cf %s
+  loop: '{{ agent_host_operators }}'
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Make OpenClaw's account, with no sudo and no extra groups
+  ansible.builtin.user:
+    name: '{{ agent_host_openclaw_user }}'
+    shell: /bin/bash
+    groups: []
+
+- name: Make the download directory
+  ansible.builtin.file:
+    path: /var/cache/puni
+    state: directory
+    mode: '0755'
+  register: agent_host_cache
+
+- name: Download the locked Node.js
+  ansible.builtin.get_url:
+    url: '{{ agent_host_versions.node.url }}'
+    checksum: '{{ agent_host_versions.node.checksum }}'
+    dest: '/var/cache/puni/node-{{ agent_host_versions.node.version }}.tar.xz'
+    mode: '0644'
+  when: not (ansible_check_mode and agent_host_cache is changed)
+
+- name: See whether Node.js is downloaded
+  ansible.builtin.stat:
+    path: '/var/cache/puni/node-{{ agent_host_versions.node.version }}.tar.xz'
+  register: agent_host_node_download
+
+# A preview downloads nothing, so it skips what needs Node.js until a real run has fetched it.
+- name: Unpack Node.js
+  ansible.builtin.unarchive:
+    src: '/var/cache/puni/node-{{ agent_host_versions.node.version }}.tar.xz'
+    dest: /opt
+    remote_src: true
+    creates: '/opt/node-{{ agent_host_versions.node.version }}-linux-x64/bin/node'
+  when: agent_host_node_download.stat.exists
+
+- name: Put Node.js on everyone's path
+  ansible.builtin.file:
+    src: '/opt/node-{{ agent_host_versions.node.version }}-linux-x64/bin/{{ item }}'
+    dest: '/usr/local/bin/{{ item }}'
+    state: link
+    force: true
+  loop: [node, npm, npx]
+  when: not (ansible_check_mode and agent_host_cache is changed)
+
+- name: Install the locked agent harnesses, refusing a package whose published hash differs from the lock
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      found=$(/usr/local/bin/npm view "{{ item.package }}@{{ item.version }}" dist.integrity)
+      if [ "$found" != "{{ item.integrity }}" ]; then
+        echo "{{ item.package }}@{{ item.version }} is published as $found, not the locked {{ item.integrity }}" >&2
+        exit 1
+      fi
+      /usr/local/bin/npm install --global --no-fund --no-audit "{{ item.package }}@{{ item.version }}"
+    executable: /bin/bash
+    creates: '/opt/node-{{ agent_host_versions.node.version }}-linux-x64/lib/node_modules/{{ item.package }}/.puni-{{ item.version }}'
+  loop:
+    - '{{ agent_host_versions.claudeCode }}'
+    - '{{ agent_host_versions.codex }}'
+  loop_control:
+    label: '{{ item.package }}@{{ item.version }}'
+  register: agent_host_harnesses
+  when: not (ansible_check_mode and agent_host_cache is changed)
+
+- name: Mark each harness version as installed
+  ansible.builtin.copy:
+    dest: '/opt/node-{{ agent_host_versions.node.version }}-linux-x64/lib/node_modules/{{ item.package }}/.puni-{{ item.version }}'
+    content: "{{ item.integrity }}\n"
+    mode: '0644'
+  loop:
+    - '{{ agent_host_versions.claudeCode }}'
+    - '{{ agent_host_versions.codex }}'
+  loop_control:
+    label: '{{ item.package }}@{{ item.version }}'
+  when: not (ansible_check_mode and agent_host_cache is changed)
+
+- name: Put the harnesses on everyone's path
+  ansible.builtin.file:
+    src: '/opt/node-{{ agent_host_versions.node.version }}-linux-x64/bin/{{ item }}'
+    dest: '/usr/local/bin/{{ item }}'
+    state: link
+    force: true
+  loop: [claude, codex]
+  when: not (ansible_check_mode and agent_host_cache is changed)
+
+- name: Make Claude Code's managed settings directory
+  ansible.builtin.file:
+    path: /etc/claude-code
+    state: directory
+    mode: '0755'
+
+# Managed settings turn telemetry on for every session on this host, puni's or not, with all
+# content (logs are full). They set no resource attributes: those would override the run's own,
+# which puni gives each round. The collector labels everything with the host.
+- name: Turn on telemetry for every Claude Code session on this host
+  ansible.builtin.copy:
+    dest: /etc/claude-code/managed-settings.json
+    mode: '0644'
+    content: "{{ {'env': agent_host_claude_telemetry} | to_nice_json }}\n"
+  vars:
+    agent_host_claude_telemetry:
+      CLAUDE_CODE_ENABLE_TELEMETRY: '1'
+      CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1'
+      OTEL_METRICS_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_EXPORTER_OTLP_ENDPOINT: '{{ agent_host_telemetry_endpoint }}'
+      OTEL_LOG_USER_PROMPTS: '1'
+      OTEL_LOG_ASSISTANT_RESPONSES: '1'
+      OTEL_LOG_TOOL_DETAILS: '1'
+      OTEL_LOG_TOOL_CONTENT: '1'
+      OTEL_LOG_RAW_API_BODIES: '1'
+
+- name: Turn on telemetry for each operator's Codex sessions
+  ansible.builtin.blockinfile:
+    path: '/home/{{ item.name }}/.codex/config.toml'
+    create: true
+    owner: '{{ item.name }}'
+    group: '{{ item.name }}'
+    mode: '0600'
+    marker: '# {mark} written by puni: telemetry for every session'
+    block: |
+      [otel]
+      log_user_prompt = true
+      exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/logs", protocol = "binary" } }
+      trace_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/traces", protocol = "binary" } }
+      metrics_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/metrics", protocol = "binary" } }
+  loop: '{{ agent_host_operators }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: not (ansible_check_mode and agent_host_operator_accounts is changed)
+
+- name: Write the tunnel to the proxy server
+  ansible.builtin.template:
+    src: wg0.conf.j2
+    dest: /etc/wireguard/wg0.conf
+    mode: '0600'
+  no_log: true
+  notify: Restart the tunnel
+
+- name: Run the tunnel from boot once the proxy takes the host's traffic
+  ansible.builtin.systemd_service:
+    name: wg-quick@wg0
+    enabled: '{{ agent_host_tunnel_up }}'
+    state: "{{ 'started' if agent_host_tunnel_up else 'stopped' }}"

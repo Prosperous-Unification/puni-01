@@ -53,7 +53,7 @@
       User=clawpatrol
       Group=clawpatrol
       ExecStartPre=+/usr/local/sbin/puni-clawpatrol-guard
-      ExecStart=/usr/local/bin/clawpatrol gateway --config /etc/clawpatrol/policy.hcl
+      ExecStart=/usr/local/bin/clawpatrol gateway /etc/clawpatrol/policy.hcl
       Environment=OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4319
       Restart=on-failure
 

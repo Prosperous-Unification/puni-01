@@ -1,0 +1,5 @@
+---
+# The keys that may use the bastion to reach other servers. A jump key logs in as no one else.
+bastion_jump_keys: []
+# The servers' SSH addresses the jump user may forward to, as host:port. Nothing else is reachable.
+bastion_forward_to: []
