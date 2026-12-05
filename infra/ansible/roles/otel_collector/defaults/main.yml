@@ -1,0 +1,13 @@
+---
+# The locked collector package: version, address and checksum, from infra/ansible/versions.json.
+otel_collector_package: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).otelcolContrib }}"
+# Where this node sends its telemetry: an OTLP/HTTP address on the proxy server's platform
+# collector, with this node's certificate. Empty means the node keeps it in a local file.
+otel_collector_gateway: ''
+# The node's certificate, key and the CA that signed the gateway's, as PEM text, when otel_collector_gateway is set.
+otel_collector_client_cert: ''
+otel_collector_client_key: ''
+otel_collector_gateway_ca: ''
+# How big the local file may grow, in megabytes, and how many old files are kept.
+otel_collector_file_max_megabytes: 100
+otel_collector_file_max_backups: 5

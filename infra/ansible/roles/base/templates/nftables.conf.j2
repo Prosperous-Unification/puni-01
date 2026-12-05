@@ -1,0 +1,31 @@
+#!/usr/sbin/nft -f
+# Written by puni's base role for {{ inventory_hostname }} ({{ puni_node_type }}). Do not edit.
+# Only puni's own table is replaced, so rules that k3s and its network add are kept.
+table inet puni
+delete table inet puni
+
+table inet puni {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iif "lo" accept
+    ct state established,related accept
+    ct state invalid drop
+    meta l4proto { icmp, ipv6-icmp } accept
+    tcp dport 22 accept
+{% for interface in base_trusted_interfaces %}
+    iifname "{{ interface }}" accept
+{% endfor %}
+{% if base_open_tcp_ports %}
+    tcp dport { {{ base_open_tcp_ports | join(', ') }} } accept
+{% endif %}
+{% if base_open_udp_ports %}
+    udp dport { {{ base_open_udp_ports | join(', ') }} } accept
+{% endif %}
+  }
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+  }
+  chain output {
+    type filter hook output priority filter; policy accept;
+  }
+}

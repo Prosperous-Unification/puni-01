@@ -1,0 +1,80 @@
+# Written by puni's agentgateway role. Do not edit.
+# agentgateway serves model calls on loopback. Each agent profile has its own key, stored here only
+# as a hash, with a daily budget. puni's run headers are copied into the call's metadata and then
+# removed, so the logs and traces carry them and the model's provider never sees them. (Logging the
+# headers directly does not work: by the time the log is written, they are gone.)
+config:
+  adminAddr: 127.0.0.1:15000
+  statsAddr: 127.0.0.1:15020
+  readinessAddr: 127.0.0.1:15021
+  database:
+    url: /var/lib/agentgateway/state.db
+  session:
+    key: {{ agentgateway_session_key.content | b64decode | trim }}
+
+frontendPolicies:
+  tracing:
+    host: {{ agentgateway_telemetry_address }}
+    protocol: http
+    randomSampling: true
+    attributes:
+{% for header in agentgateway_session_headers %}
+      {{ header }}: 'metadata.{{ header | replace('-', '_') }}'
+{% endfor %}
+  accessLog:
+    add:
+{% for header in agentgateway_session_headers %}
+      {{ header }}: 'metadata.{{ header | replace('-', '_') }}'
+{% endfor %}
+    otlp:
+      host: {{ agentgateway_telemetry_address }}
+      protocol: http
+
+gateways:
+  llm:
+    port: {{ agentgateway_port }}
+    bindAddress: 127.0.0.1
+    protocol: HTTP
+
+llm:
+  gateways: [llm]
+  policies:
+    transformations:
+      request:
+        metadata:
+{% for header in agentgateway_session_headers %}
+          {{ header | replace('-', '_') }}: 'request.headers["{{ header }}"]'
+{% endfor %}
+        remove: {{ agentgateway_session_headers | to_json }}
+    apiKey:
+      mode: strict
+      keys:
+{% for profile in agentgateway_profiles %}
+        - keyHash: sha256:{{ profile.key_sha256 }}
+          metadata:
+            name: {{ profile.name | to_json }}
+          budgets:
+            - name: daily
+              limit:
+                unit: USD
+                amount: {{ profile.daily_usd }}
+              window:
+                rolling: 24h
+              onBudgetExceeded: Block
+{% endfor %}
+  models:
+{% for model in agentgateway_models %}
+    - name: {{ model.name | to_json }}
+{% if model.openrouter | default(false) %}
+      provider: openrouter
+      params:
+        apiKey: $OPENROUTER_API_KEY
+{% else %}
+      provider:
+        custom:
+          formats:
+            - type: completions
+      params:
+        baseUrl: {{ model.base_url }}
+{% endif %}
+{% endfor %}

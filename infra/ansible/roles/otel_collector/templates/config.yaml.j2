@@ -1,0 +1,77 @@
+# Written by puni's otel_collector role for {{ inventory_hostname }} ({{ puni_node_type }}). Do not edit.
+# It takes OTLP on loopback, host metrics and the system journal, labels everything with the node,
+# and {% if otel_collector_gateway %}sends it to the proxy server's platform collector{% else %}keeps it in a local file{% endif %}.
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:13133
+  file_storage/queue:
+    directory: /var/lib/otelcol-contrib/queue
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+      http:
+        endpoint: 127.0.0.1:4318
+  hostmetrics:
+    collection_interval: 60s
+    scrapers:
+      cpu: {}
+      memory: {}
+      load: {}
+      disk: {}
+      filesystem: {}
+      network: {}
+  journald:
+    directory: /var/log/journal
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 75
+    spike_limit_percentage: 15
+  resource/node:
+    attributes:
+      - key: host.name
+        value: {{ inventory_hostname }}
+        action: upsert
+      - key: puni.node.name
+        value: {{ inventory_hostname }}
+        action: upsert
+      - key: puni.node.type
+        value: {{ puni_node_type }}
+        action: upsert
+
+exporters:
+{% if otel_collector_gateway %}
+  otlphttp/gateway:
+    endpoint: https://{{ otel_collector_gateway }}
+    tls:
+      ca_file: /etc/otelcol-contrib/tls/gateway-ca.crt
+      cert_file: /etc/otelcol-contrib/tls/node.crt
+      key_file: /etc/otelcol-contrib/tls/node.key
+    sending_queue:
+      enabled: true
+      storage: file_storage/queue
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
+{% else %}
+  file/local:
+    path: /var/lib/otelcol-contrib/out/telemetry.jsonl
+    format: json
+    rotation:
+      max_megabytes: {{ otel_collector_file_max_megabytes }}
+      max_backups: {{ otel_collector_file_max_backups }}
+{% endif %}
+
+service:
+  extensions: [health_check, file_storage/queue]
+  pipelines:
+{% for signal, receivers in {'traces': ['otlp'], 'metrics': ['otlp', 'hostmetrics'], 'logs': ['otlp', 'journald']}.items() %}
+    {{ signal }}:
+      receivers: [{{ receivers | join(', ') }}]
+      processors: [memory_limiter, resource/node]
+      exporters: [{{ 'otlphttp/gateway' if otel_collector_gateway else 'file/local' }}]
+{% endfor %}

@@ -24,3 +24,19 @@ export const rolePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 export function quoteForPosixShell(text: string): string {
   return `'${text.replaceAll("'", "'\\''")}'`;
 }
+
+/**
+ * The closed list of node types: `bast` the bastion, `plat` the platform server, `agent` the
+ * owner's agent host and `agentproxy` the proxy server for agents' traffic. A node's name repeats
+ * its type as the letters between its leading letter and number and its trailing number, so
+ * `m1plat1` is a `plat`; a type is how a playbook is chosen, never a role.
+ */
+export const nodeTypes = ['bast', 'plat', 'agent', 'agentproxy'] as const;
+
+/** One of the {@link nodeTypes}. */
+export type NodeType = (typeof nodeTypes)[number];
+
+/** The type part of a node name: `plat` of `m1plat1`, or `undefined` for a name of another form. */
+export function typeInName(name: string): string | undefined {
+  return /^[a-z][0-9]+([a-z]+)[0-9]+$/u.exec(name)?.[1];
+}

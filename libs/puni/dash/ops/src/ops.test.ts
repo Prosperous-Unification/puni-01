@@ -132,7 +132,23 @@ describe('the node inventory', () => {
     ['{}', 'nodes is missing; expected an array'],
     ['{"nodes": {}}', 'nodes is {}; expected an array'],
     ['{"nodes": ["alpha"]}', 'nodes[0] is "alpha"; expected an object'],
-    [node({ address: 'x' }), 'nodes[0] has unknown keys address; it holds only name, ssh, roles'],
+    [
+      node({ address: 'x' }),
+      'nodes[0] has unknown keys address; it holds only name, ssh, roles, type, test',
+    ],
+    [
+      node({ name: 'm1plat1', type: 'apps' }),
+      'nodes[0].type is "apps"; expected one of bast, plat, agent, agentproxy',
+    ],
+    [
+      node({ name: 'm1plat1', type: 'bast' }),
+      'nodes[0].type is bast, but the name m1plat1 says plat; a name repeats its type, as m1bast1 does',
+    ],
+    [
+      node({ type: 'plat' }),
+      'nodes[0].type is plat, but the name alpha says no type; a name repeats its type, as m1plat1 does',
+    ],
+    [node({ test: false }), 'nodes[0].test is false; expected true, or no test key'],
     [
       node({ name: undefined }),
       'nodes[0].name is missing; expected lower-case letters, digits and hyphens, starting with a letter or digit',
@@ -178,6 +194,17 @@ describe('the node inventory', () => {
     const said = run.stderr.slice(prefix.length, -`; ${fix}\n`.length);
     if (typeof problem === 'string') expect(said).toBe(problem);
     else expect(said).toMatch(problem);
+  });
+
+  test('a node may give its type, which its name repeats, and say it is a test machine', async () => {
+    const typed = JSON.stringify({
+      nodes: [{ name: 'm1plat1', ssh: 'plat-alias', roles: [], type: 'plat', test: true }],
+    });
+    expect(await open(pair(typed), { 'ssh plat-alias': 0 }).ssh('m1plat1')).toEqual({
+      code: 0,
+      stderr: '',
+      attached: [['ssh', 'plat-alias']],
+    });
   });
 
   test('a missing inventory is one error line saying how to add it, exit 1', async () => {

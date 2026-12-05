@@ -1,0 +1,40 @@
+# Written by puni's k3s_server role. Do not edit.
+# The cluster's collector: one per node on the host network, listening on the node's address. It
+# reads pod logs and kubelet metrics, takes OTLP from Traefik and pods, labels everything with its
+# pod, and sends it to this node's own collector on loopback, which pods can't reach.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: puni-cluster-collector
+  namespace: kube-system
+spec:
+  repo: https://open-telemetry.github.io/opentelemetry-helm-charts
+  chart: opentelemetry-collector
+  version: {{ k3s_server_collector_chart_version }}
+  targetNamespace: puni-telemetry
+  createNamespace: true
+  valuesContent: |-
+    mode: daemonset
+    hostNetwork: true
+    image:
+      repository: otel/opentelemetry-collector-contrib
+      tag: {{ k3s_server_collector_version }}
+    presets:
+      logsCollection:
+        enabled: true
+      kubeletMetrics:
+        enabled: true
+      kubernetesAttributes:
+        enabled: true
+    config:
+      exporters:
+        otlphttp/node:
+          endpoint: http://127.0.0.1:4318
+      service:
+        pipelines:
+          traces:
+            exporters: [otlphttp/node]
+          metrics:
+            exporters: [otlphttp/node]
+          logs:
+            exporters: [otlphttp/node]

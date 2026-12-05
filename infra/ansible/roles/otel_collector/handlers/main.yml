@@ -1,0 +1,6 @@
+---
+- name: Restart the collector
+  ansible.builtin.systemd_service:
+    name: otelcol-contrib
+    state: restarted
+  when: not ansible_check_mode

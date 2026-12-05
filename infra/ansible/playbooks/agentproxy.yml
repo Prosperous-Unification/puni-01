@@ -1,0 +1,20 @@
+---
+# The proxy server: what every node has, the two collectors other nodes send to, agentgateway
+# behind Caddy on loopback, and Clawpatrol, kept off until the owner approves its build.
+- name: Converge an agentproxy node
+  hosts: agentproxy
+  become: true
+  vars:
+    base_open_tcp_ports: [4328, 4338]
+    base_open_udp_ports: [51820]
+    caddy_sites:
+      - host: "{{ agentgateway_name | default('llm.puni.internal') }}"
+        tls: internal
+        upstream: '127.0.0.1:{{ agentgateway_port | default(4000) }}'
+  roles:
+    - base
+    - otel_collector
+    - gateway_collectors
+    - agentgateway
+    - caddy
+    - clawpatrol

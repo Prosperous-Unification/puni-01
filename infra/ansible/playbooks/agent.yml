@@ -1,0 +1,8 @@
+---
+# The agent node: what every node has, then its own roles.
+- name: Converge a agent node
+  hosts: agent
+  become: true
+  roles:
+    - base
+    - otel_collector

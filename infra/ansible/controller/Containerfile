@@ -1,0 +1,22 @@
+# The Ansible controller: Ansible, its linter, the OpenTelemetry packages its callback needs, and
+# the collections the playbooks use, all at locked versions. puni runs every converge in it.
+FROM docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends openssh-client git \
+  && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0444 requirements.txt /tmp/requirements.txt
+RUN python -m pip install --no-cache-dir --require-hashes --requirement /tmp/requirements.txt \
+  && rm /tmp/requirements.txt
+COPY --chmod=0444 collections.yml /tmp/collections.yml
+RUN ansible-galaxy collection install --collections-path /usr/share/ansible/collections \
+    --requirements-file /tmp/collections.yml \
+  && rm /tmp/collections.yml \
+  && rm -rf /root/.ansible
+RUN useradd --create-home --uid 1000 controller
+USER controller
+WORKDIR /work
+# The image works only if the callback and the modules the playbooks name are there.
+RUN ansible-doc --type callback community.general.opentelemetry >/dev/null \
+  && ansible-doc --type module ansible.posix.sysctl >/dev/null \
+  && ansible-lint --version >/dev/null
