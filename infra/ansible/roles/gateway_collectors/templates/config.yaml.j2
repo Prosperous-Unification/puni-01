@@ -1,0 +1,57 @@
+# Written by puni's gateway_collectors_list role: the {{ collector.name }} collector. Do not edit.
+# It takes OTLP over mutual TLS on {{ gateway_collectors_listen_address }}:{{ collector.port }} from
+# senders whose certificate its own CA signed{% if collector.local_port %}, and on 127.0.0.1:{{ collector.local_port }} from this server's own services{% endif %}.
+# It writes everything to its own file. CloudWatch exporters are added here later, and only here.
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:{{ 13133 + collector.port - 4300 }}
+  file_storage/queue:
+    directory: /var/lib/otelcol-{{ collector.name }}/queue
+
+receivers:
+  otlp/nodes:
+    protocols:
+      http:
+        endpoint: {{ gateway_collectors_listen_address }}:{{ collector.port }}
+        tls:
+          cert_file: /etc/otelcol-{{ collector.name }}/cert.pem
+          key_file: /etc/otelcol-{{ collector.name }}/key.pem
+          client_ca_file: /etc/otelcol-{{ collector.name }}/client_ca.pem
+{% if collector.local_port %}
+  otlp/local:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:{{ collector.local_port }}
+{% endif %}
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 40
+    spike_limit_percentage: 10
+  resource/collector:
+    attributes:
+      - key: puni.collector
+        value: {{ collector.name }}
+        action: upsert
+
+exporters:
+  file/out:
+    path: /var/lib/otelcol-{{ collector.name }}/out/telemetry.jsonl
+    format: json
+    rotation:
+      max_megabytes: {{ gateway_collectors_file_max_megabytes }}
+      max_backups: {{ gateway_collectors_file_max_backups }}
+
+service:
+  extensions: [health_check, file_storage/queue]
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+{% for signal in ['traces', 'metrics', 'logs'] %}
+    {{ signal }}:
+      receivers: [otlp/nodes{% if collector.local_port %}, otlp/local{% endif %}]
+      processors: [memory_limiter, resource/collector]
+      exporters: [file/out]
+{% endfor %}

@@ -1,0 +1,21 @@
+---
+# The proxy server's two collectors (proxy plan decision 29). Each has its own user, port, queue and
+# output file, and takes only senders whose certificate its own CA signed.
+#
+# - first: agent sessions, proxy actions and node audit. It also takes Clawpatrol's and
+#   agentgateway's telemetry on loopback, port 4319, with no certificate.
+# - platform: every other node's logs, metrics and traces.
+gateway_collectors_listen_address: '{{ ansible_facts.default_ipv4.address }}'
+gateway_collectors_list:
+  - name: first
+    port: 4338
+    local_port: 4319
+  - name: platform
+    port: 4328
+    local_port: ''
+# Per collector: its server certificate and key, and the CA its senders' certificates must chain
+# to, as PEM text, by collector name: {first: {cert, key, client_ca}, platform: {...}}.
+gateway_collectors_tls: {}
+# How big each output file may grow, in megabytes, and how many old files are kept.
+gateway_collectors_file_max_megabytes: 200
+gateway_collectors_file_max_backups: 10

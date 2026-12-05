@@ -1,0 +1,104 @@
+---
+- name: Refuse a collector without its certificates
+  ansible.builtin.assert:
+    that:
+      - (gateway_collectors_tls[item.name].cert | default('')) | length > 0
+      - (gateway_collectors_tls[item.name].key | default('')) | length > 0
+      - (gateway_collectors_tls[item.name].client_ca | default('')) | length > 0
+    fail_msg: 'the {{ item.name }} collector needs gateway_collectors_tls.{{ item.name }}.cert, .key and .client_ca'
+    quiet: true
+  loop: '{{ gateway_collectors_list }}'
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Make each collector's user
+  ansible.builtin.user:
+    name: 'otelcol-{{ item.name }}'
+    system: true
+    home: '/var/lib/otelcol-{{ item.name }}'
+    create_home: false
+    shell: /usr/sbin/nologin
+  loop: '{{ gateway_collectors_list }}'
+  loop_control:
+    label: '{{ item.name }}'
+  register: gateway_collectors_users
+
+# In a preview of a node without these users, the tasks that name them are left out.
+- name: Note whether the collectors' users exist in this run
+  ansible.builtin.set_fact:
+    gateway_collectors_present: '{{ not ansible_check_mode or gateway_collectors_users is not changed }}'
+
+- name: Make each collector's data directories
+  ansible.builtin.file:
+    path: '/var/lib/otelcol-{{ item.0.name }}{{ item.1 }}'
+    state: directory
+    owner: 'otelcol-{{ item.0.name }}'
+    group: 'otelcol-{{ item.0.name }}'
+    mode: '0700'
+  loop: "{{ gateway_collectors_list | product(['', '/queue', '/out']) | list }}"
+  loop_control:
+    label: '/var/lib/otelcol-{{ item.0.name }}{{ item.1 }}'
+  when: gateway_collectors_present
+
+- name: Make each collector's configuration directory
+  ansible.builtin.file:
+    path: '/etc/otelcol-{{ item.name }}'
+    state: directory
+    owner: root
+    group: 'otelcol-{{ item.name }}'
+    mode: '0750'
+  loop: '{{ gateway_collectors_list }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: gateway_collectors_present
+
+- name: Write each collector's certificates
+  ansible.builtin.copy:
+    dest: '/etc/otelcol-{{ item.0.name }}/{{ item.1 }}.pem'
+    content: '{{ gateway_collectors_tls[item.0.name][item.1] }}'
+    owner: root
+    group: 'otelcol-{{ item.0.name }}'
+    mode: '0640'
+  loop: "{{ gateway_collectors_list | product(['cert', 'key', 'client_ca']) | list }}"
+  loop_control:
+    label: '{{ item.0.name }} {{ item.1 }}'
+  no_log: true
+  when: gateway_collectors_present
+  notify: Restart the gateway collectors
+
+- name: Write each collector's configuration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: '/etc/otelcol-{{ collector.name }}/config.yaml'
+    owner: root
+    group: 'otelcol-{{ collector.name }}'
+    mode: '0640'
+    validate: /usr/bin/otelcol-contrib validate --config=%s
+  loop: '{{ gateway_collectors_list }}'
+  loop_control:
+    loop_var: collector
+    label: '{{ collector.name }}'
+  when: gateway_collectors_present
+  notify: Restart the gateway collectors
+
+- name: Write each collector's service
+  ansible.builtin.template:
+    src: otelcol.service.j2
+    dest: '/etc/systemd/system/otelcol-{{ collector.name }}.service'
+    mode: '0644'
+  loop: '{{ gateway_collectors_list }}'
+  loop_control:
+    loop_var: collector
+    label: '{{ collector.name }}'
+  notify: Restart the gateway collectors
+
+- name: Run each collector from boot
+  ansible.builtin.systemd_service:
+    name: 'otelcol-{{ item.name }}'
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: '{{ gateway_collectors_list }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: gateway_collectors_present

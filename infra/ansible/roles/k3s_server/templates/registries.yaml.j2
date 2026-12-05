@@ -1,0 +1,6 @@
+# Written by puni's k3s_server role. Do not edit: it holds the Docker Hub pull token.
+configs:
+  registry-1.docker.io:
+    auth:
+      username: {{ k3s_server_dockerhub_username | to_json }}
+      password: {{ k3s_server_dockerhub_token | to_json }}

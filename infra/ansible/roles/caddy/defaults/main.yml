@@ -1,0 +1,13 @@
+---
+# The locked Caddy release: version, address and checksum, from infra/ansible/versions.json.
+caddy_package: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).caddy }}"
+# The sites Caddy serves. Each has a `host` name, and may give an `upstream` (Traefik on this host
+# when absent) and `tls: internal` for a name only this host uses, which gets a certificate from
+# Caddy's own local CA instead of from the ACME directory.
+caddy_sites: []
+# The ACME directory Caddy gets certificates from: Let's Encrypt, or a test server in a proof.
+caddy_acme_directory: https://acme-v02.api.letsencrypt.org/directory
+# A CA certificate (PEM) Caddy trusts for that directory, for a test ACME server; empty for none.
+caddy_acme_ca_root: ''
+# Where Caddy sends what it proxies: Traefik, on this host's loopback.
+caddy_upstream: '127.0.0.1:{{ k3s_server_traefik_port | default(8000) }}'

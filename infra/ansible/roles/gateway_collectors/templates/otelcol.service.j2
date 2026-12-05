@@ -1,0 +1,14 @@
+# Written by puni's gateway_collectors_list role. Do not edit.
+[Unit]
+Description=The {{ collector.name }} collector on the proxy server, written by puni
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=otelcol-{{ collector.name }}
+Group=otelcol-{{ collector.name }}
+ExecStart=/usr/bin/otelcol-contrib --config=/etc/otelcol-{{ collector.name }}/config.yaml
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
