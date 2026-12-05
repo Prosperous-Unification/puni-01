@@ -28,6 +28,12 @@ and tasks.
 Then [`closing`](../../libs/puni/workflow/builtins/src/closing.ts#closing) files, checks and pushes the
 record. Notes in `review` send the draft back.
 
+From rules epoch 10 the records check
+[`judgeFiledPlans`](../../libs/puni/burokrat/check/src/rules/plans.rule.ts#judgeFiledPlans) runs the
+form-2 checks on every filed plan of form 2 that holds a plan, whatever its outcome and status, and
+reports each problem. A filed plan that fails them is superseded by one that passes, or removed;
+moving it to another status changes nothing.
+
 [`sizes`](../../libs/puni/workflow/builtins/src/plan-size.ts#sizes) says what `small`, `normal` and
 `risky` change. Puni proposes the size again whenever the points change.
 [`riskOf`](../../libs/puni/shared/plan/src/plan-risk.ts#riskOf) says which points make a plan

@@ -91,7 +91,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
     writeFileSync(join(records, stamped), stampedRecord(stamped));
     expect(runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
-      stdout: 'upgraded: rules epoch 3 -> 9\n',
+      stdout: 'upgraded: rules epoch 3 -> 10\n',
       stderr: '',
     });
     expect(

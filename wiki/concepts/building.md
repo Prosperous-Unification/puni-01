@@ -18,7 +18,10 @@ repository, git and the run's agent profiles.
 confirmed plan starts and moves to `030-in-progress`. A plan in progress resumes. A completed plan
 answers its build report. The build claims the plan by
 [`buildDigest`](../../libs/puni/shared/plan/src/build-report.ts#buildDigest). If the plan changes
-after that, every later step refuses it.
+after that, every later step refuses it. From rules epoch 10 the records check
+[`judgeFiledPlans`](../../libs/puni/burokrat/check/src/rules/plans.rule.ts#judgeFiledPlans) holds
+every filed plan of form 2 to the form-2 checks, so a records repository that passes holds no
+current plan to build that fails them.
 
 ## Leaves
 
