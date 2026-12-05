@@ -2,7 +2,11 @@
 # The locked Node.js, from infra/ansible/versions.json.
 agent_host_versions: "{{ lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json }}"
 # The harnesses' lock, files/harnesses/package-lock.json, by its hash: a new lock is a new install.
-agent_host_harness_lock: "{{ lookup('ansible.builtin.file', role_path ~ '/files/harnesses/package-lock.json') | hash('sha1') }}"
+agent_host_harness_lock: "{{ lookup('ansible.builtin.file', role_path ~ '/files/harnesses/package-lock.json', rstrip=false) | hash('sha1') }}"
+# Where this lock's harnesses are installed: a directory per lock under /opt/puni-harnesses.
+agent_host_harness_home: '/opt/puni-harnesses/{{ agent_host_harness_lock }}'
+# The harnesses' package.json, whose dependencies are the locked version of each harness.
+agent_host_harness_packages: "{{ lookup('ansible.builtin.file', role_path ~ '/files/harnesses/package.json') | from_json }}"
 # The people who run agents here, each as {name, ssh_keys}: an account with exactly those keys and sudo.
 agent_host_operators: []
 # OpenClaw's account: no sudo, no extra groups (infrastructure plan D23).
@@ -15,8 +19,6 @@ agent_host_wireguard_private_key: ''
 agent_host_wireguard_address: ''
 agent_host_proxy_public_key: ''
 agent_host_proxy_endpoint: ''
-# The proxy server's address, taken from the endpoint. Traffic to it stays outside the tunnel.
-agent_host_proxy_address: "{{ agent_host_proxy_endpoint | regex_replace(':[0-9]+$', '') }}"
 # A DNS server the tunnel sends name lookups to. Any address works: Clawpatrol answers every
 # lookup that comes through the tunnel. It comes from the records repository, as addresses may
 # not be written here. Needed when the tunnel is up.
@@ -32,6 +34,9 @@ agent_host_gateway_address: ''
 # The firewall mark on connections that came in from outside the tunnel. Replies on them keep
 # the main route, so SSH to the host still works with the tunnel up.
 agent_host_reply_mark: '0x7075'
+# The firewall mark on connections that came in through the tunnel, so their replies go back
+# through it.
+agent_host_tunnel_mark: '0x7076'
 # Whether the tunnel is brought up. It stays down until the proxy server takes the host's traffic,
 # since bringing it up sends everything through the proxy.
 agent_host_tunnel_up: false
