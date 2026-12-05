@@ -31,6 +31,7 @@ import { appliesAt, type Rule } from './finding';
 import { acceptedPlan, completedPlanBody } from './build-reports.test-host';
 import { recordsRules } from './rule-set.rule';
 import { requireBuildReports } from './rules/builds.rule';
+import { judgeFiledPlans } from './rules/plans.rule';
 import {
   agentsExists,
   agentsWords,
@@ -79,7 +80,7 @@ const earlierRules = recordsRules.flatMap(({ rule }) =>
 const latestRules = recordsRules.flatMap(({ rule }) => (rule.until === undefined ? [rule] : []));
 
 const newerRecords =
-  'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.build-report, records.data, records.front-matter, records.layout, records.supersession; run puni burokrat repo upgrade\n';
+  'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n';
 
 let root = '';
 let host: CheckHost;
@@ -708,6 +709,16 @@ const breaches: readonly (readonly [Rule, () => void])[] = [
     () => {
       const intent = 'nav/intents/2031-04-07-an-intent.md';
       writeRecord(root, intent, describeRecord(intent));
+    },
+  ],
+  [
+    judgeFiledPlans,
+    () => {
+      const filed = 'nav/plans/020-confirmed/2031-04-07-unreviewed.md';
+      const unreviewed: Record<string, unknown> = { ...acceptedPlan.plan };
+      Reflect.deleteProperty(unreviewed, 'finalReview');
+      const held = { ...acceptedPlan, plan: unreviewed };
+      writeRecord(root, filed, describeRecord(filed), completedPlanBody(held));
     },
   ],
   [

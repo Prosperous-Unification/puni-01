@@ -107,7 +107,11 @@ const common = {
   },
 } as const;
 
-/** The data of a `plan` record, version 2: points, design and tasks in one. It checks shape alone. */
+/**
+ * The data of a `plan` record, version 2: points, design and tasks in one. It checks shape alone;
+ * `judgeForm2` of `@puni-monorepo/shared-plan` judges the rest, and from rules epoch 10 the records
+ * rule `records.plan` runs it on every filed one that holds a plan, whatever its outcome.
+ */
 export const planForm2 = type({
   ...common,
   outcome: "'accepted'",

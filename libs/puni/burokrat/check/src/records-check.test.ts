@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { RulesPinAhead } from '@puni-monorepo/shared-checkout';
+import { RulesPinAhead, statusDirectory, statusOfOutcome } from '@puni-monorepo/shared-checkout';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { recordDirectories } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
@@ -51,6 +52,14 @@ function judge() {
     .resolve('recordsCheck')
     .judge(state, worktree)
     .map(({ path, about, rule }) => ({ rule, path, about }));
+}
+
+/** Each finding of the records check as its rule, path and message. */
+function findings() {
+  return host.container
+    .resolve('recordsCheck')
+    .judge(state, worktree)
+    .map(({ rule, path, message }) => ({ rule, path, message }));
 }
 
 const supersession = 'records.supersession';
@@ -121,14 +130,24 @@ describe('the check of a records worktree', () => {
       expect(rules(listed, whole)).toEqual([]);
     });
 
-    /** A plan of form 2 with `workItems`, as JSON holds it; with {@link work2}'s leaves, a valid one. */
-    const form2Of = (workItems: readonly object[]) => {
+    /** Where a plan of form 2 is filed, and the outcome it is filed with. */
+    interface Filed {
+      readonly path: string;
+      readonly outcome: object;
+    }
+    /** An abandoned plan, filed directly in the plans' kind directory. */
+    const abandoned: Filed = {
+      path: `${recordDirectories.plan}/2031-04-07-third-plan.md`,
+      outcome: { outcome: 'abandoned', reason: 'So.' },
+    };
+    /** A plan of form 2 with `workItems` and `outcome`, as JSON holds it; with {@link work2}'s leaves, a valid one. */
+    const form2Of = (workItems: readonly object[], outcome: object = abandoned.outcome) => {
       const { plan, run } = planOf(workItems);
       return {
         ...{ schema: 'puni.plan/2', revision: 1, run, replaces: [], reshaped: false },
         ...{ size: 'normal', settings: {}, rounds: [], reviews: [], points: [], confidence: 1 },
         calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
-        ...{ outcome: 'abandoned', reason: 'So.' },
+        ...outcome,
         plan: {
           ...{ record: plan.record, goal: plan.goal, steps: [{ code: 'build', title: 'Build' }] },
           ...{ workItems, dispositions: [], estimating: plan.estimating },
@@ -142,10 +161,13 @@ describe('the check of a records worktree', () => {
         },
       };
     };
-    /** The rules a plan of form 2 with `workItems` and the text `text` breaks. */
-    const rulesOfForm2 = (text: string, workItems: readonly object[]) => {
-      const json = JSON.stringify(form2Of(workItems));
-      const path = `${recordDirectories.plan}/2031-04-07-third-plan.md`;
+    /** The rules a plan of form 2 with `workItems` and the text `text`, filed as `filed` says, breaks. */
+    const rulesOfForm2 = (
+      text: string,
+      workItems: readonly object[],
+      { path, outcome }: Filed = abandoned,
+    ) => {
+      const json = JSON.stringify(form2Of(workItems, outcome));
       const fields = { 'puni-doc-type': 'record', ...describeRecord(path, {}) };
       writeRecord(worktree, path, fields, `${text}\n\n\`\`\`json puni-data\n${json}\n\`\`\``);
       return judge().map(({ rule }) => rule);
@@ -173,6 +195,33 @@ describe('the check of a records worktree', () => {
       expect(rulesOfForm2(`At ${address}.`, whole2)).toEqual(['secrets.addresses']);
     });
 
+    test('from rules epoch 10 the check reports each problem of a form-2 plan, and at epoch 9 none', () => {
+      const confirmed = statusDirectory('research', '020-confirmed');
+      for (const [from, links] of [
+        [first, { 'superseded-by': second }],
+        [second, { supersedes: first }],
+      ] as const) {
+        const to = `${confirmed}/${from.slice(from.lastIndexOf('/') + 1)}`;
+        writeRecord(worktree, to, { 'puni-doc-type': 'record', ...describeRecord(to, links) });
+        rmSync(join(worktree, from));
+      }
+      const accepted: Filed = {
+        path: `${statusDirectory('plan', statusOfOutcome('accepted'))}/2031-04-07-third-plan.md`,
+        outcome: {
+          outcome: 'accepted',
+          acceptance: { kind: 'owner', digest: 'a'.repeat(64), by: { kind: 'person', id: 'o' } },
+        },
+      };
+      const unestimated = (of: string) => ({ ...leaf2(of), estimates: [] });
+      writeEpochFiles(state, 9);
+      expect(rulesOfForm2('A.', [unestimated('010'), unestimated('020')], accepted)).toEqual([]);
+      writeEpochFiles(state, 10);
+      expect(findings()).toEqual([
+        { rule: 'records.plan', path: accepted.path, message: '010 has no estimate of build' },
+        { rule: 'records.plan', path: accepted.path, message: '020 has no estimate of build' },
+      ]);
+    });
+
     test.each<[string, string, readonly object[]]>([
       ['an address in its text', `At ${address}.`, [...above, work(number)]],
       ['its own number in a sentence', `At ${number}.`, [...above, work(number)]],
@@ -192,8 +241,12 @@ describe('the check of a records worktree', () => {
     expect(judge()).toEqual([{ rule: supersession, path: first, about: [first, second] }]);
   });
 
-  test('a pin later than every rule is refused', () => {
-    writeEpochFiles(state, 10);
-    throws(judge, (caught) => caught instanceof RulesPinAhead);
+  test('a pin later than every rule is refused, naming epoch 10 as the latest', () => {
+    writeEpochFiles(state, 11);
+    throws(
+      judge,
+      (caught) =>
+        caught instanceof RulesPinAhead && caught.message.includes('rules only up to epoch 10;'),
+    );
   });
 });
