@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunSandbox, RunSandboxes } from '@puni-monorepo/shared-ports';
 import { prepareDependencies } from './worktree-dependencies.repository';
-import { agentEnvironment } from './agent-processes.repository';
+import { checkedEnvironment } from './agent-processes.repository';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
 import { type GitAnswer, hideCredentials, runGitAwaited } from './bun-git-run.repository';
 
@@ -222,8 +222,8 @@ async function docsNoneOf(directory: string, base: string, commit: string): Prom
  * made from; a candidate that does not reach its base fails. A test runs by `testCommand` in a
  * worktree of its own: with the change at the candidate, without it at the base with the change's
  * test files alone; how it ended is read from its JUnit report by {@link readTestReport}. The gate runs by `gateCommand` in a worktree of the commit it judges. A test
- * and the gate run as an agent does: with the ambient variables `agentEnvironment` keeps alone, the
- * sandbox's hooks and `PUNI_PUSH=forbidden`, and are killed with every process they started after
+ * and the gate run with the variables of `checkedEnvironment`, which cannot push and leave every
+ * git repository its own hooks, and are killed with every process they started after
  * `commandTimeLimit`. Every taken leaf goes through a pull request of the branch
  * `puni/leaves/<key>/<number>`, since a base branch may take changes only that way. Where the plan
  * may merge, the leaf is merged onto the base branch as the remote holds it, checked again when that
@@ -276,7 +276,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   const leafBranch = (leaf: GitLeaf) => `puni/leaves/${key}/${leaf.number}`;
   const isTestFile = (path: string) => /\.test\.[cm]?[jt]sx?$/u.test(path);
 
-  /** The worktree taken leaves are merged in, on a branch of the build's own; its hooks guard every test and gate. */
+  /** The worktree taken leaves are merged in, on a branch of the build's own. */
   let delivery: RunSandbox | undefined;
   const deliverySandbox = async (): Promise<RunSandbox> => {
     delivery ??= await inTurn(() =>
@@ -285,13 +285,8 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
     return delivery;
   };
   /** Runs a test or the gate in `directory`, as an agent would run it. */
-  const runChecked = async (directory: string, command: readonly string[]) => {
-    const { environment: hooks } = await deliverySandbox();
-    const environment = agentEnvironment(ambientEnvironment(), [], hooks, {
-      PUNI_PUSH: 'forbidden',
-    });
-    return runCommand(directory, command, environment, timeLimit);
-  };
+  const runChecked = (directory: string, command: readonly string[]) =>
+    runCommand(directory, command, checkedEnvironment(ambientEnvironment()), timeLimit);
 
   /** The run id of the worktree of `attempt` at `leaf`. */
   const attemptRun = (leaf: GitLeaf, attempt: number) =>
