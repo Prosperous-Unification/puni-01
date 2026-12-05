@@ -7,6 +7,8 @@ coverage/
 *.tsbuildinfo
 
 package-lock.json
+# The agent host installs its harnesses with npm, from this lock.
+!infra/ansible/roles/agent_host/files/harnesses/package-lock.json
 yarn.lock
 pnpm-lock.yaml
 

@@ -1,6 +1,8 @@
 ---
-# The locked Node.js, Claude Code and Codex, from infra/ansible/versions.json.
+# The locked Node.js, from infra/ansible/versions.json.
 agent_host_versions: "{{ lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json }}"
+# The harnesses' lock, files/harnesses/package-lock.json, by its hash: a new lock is a new install.
+agent_host_harness_lock: "{{ lookup('ansible.builtin.file', role_path ~ '/files/harnesses/package-lock.json') | hash('sha1') }}"
 # The people who run agents here, each as {name, ssh_keys}: an account with exactly those keys and sudo.
 agent_host_operators: []
 # OpenClaw's account: no sudo, no extra groups (infrastructure plan D23).
