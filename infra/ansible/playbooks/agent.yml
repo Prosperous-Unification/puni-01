@@ -1,8 +1,10 @@
 ---
-# The agent node: what every node has, then its own roles.
-- name: Converge a agent node
+# The owner's agent host: what every node has, then the agents' harnesses, their telemetry, and
+# the tunnel that makes the proxy server its only way out.
+- name: Converge an agent node
   hosts: agent
   become: true
   roles:
     - base
     - otel_collector
+    - agent_host

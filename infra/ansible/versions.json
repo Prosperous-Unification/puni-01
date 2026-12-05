@@ -28,5 +28,20 @@
     "version": "ubuntu-24.04 release-20261017",
     "url": "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img",
     "checksum": "sha256:04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94"
+  },
+  "node": {
+    "version": "v26.14.0",
+    "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz",
+    "checksum": "sha256:9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1"
+  },
+  "claudeCode": {
+    "package": "@anthropic-ai/claude-code",
+    "version": "2.1.337",
+    "integrity": "sha512-JuH7xI6IzMtpOGblBFQMN9kAWw9WHT5HV8qkg2ITNAjV/57NdLyGASQAfm01lNDl5tnRcP1DHnB+m+sVmQ4GCw=="
+  },
+  "codex": {
+    "package": "@openai/codex",
+    "version": "0.174.0",
+    "integrity": "sha512-lPOTUPn9688OtXstkfYbllzTrvOjdQQO5n6Z9k6+H6R4G8Yn6ZIJULBlDoDCEmZkQkRhJB0eohT2i7PjjYjxTQ=="
   }
 }

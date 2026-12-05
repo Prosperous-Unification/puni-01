@@ -1,0 +1,40 @@
+---
+- name: Refuse a bastion with nowhere to forward to
+  ansible.builtin.assert:
+    that: bastion_forward_to | length > 0
+    fail_msg: bastion_forward_to must list the SSH addresses the jump user may reach
+    quiet: true
+
+- name: Make the jump user, who has no shell
+  ansible.builtin.user:
+    name: jump
+    shell: /usr/sbin/nologin
+    password: '!'
+  register: bastion_jump_user
+
+# Each key may only forward to the listed servers' SSH: no shell, no terminal, no agent, no X11.
+- name: Give the jump user exactly the jump keys, each limited to forwarding
+  ansible.posix.authorized_key:
+    user: jump
+    key: "{{ bastion_jump_keys | join('\n') }}"
+    key_options: "restrict,port-forwarding,{{ bastion_forward_to | map('regex_replace', '^(.*)$', 'permitopen=\"\\1\"') | join(',') }}"
+    exclusive: true
+  when: not (ansible_check_mode and bastion_jump_user is changed)
+
+- name: Limit the jump user in the SSH server too
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/20-puni-jump.conf
+    mode: '0644'
+    content: |
+      # Written by puni's bastion role. The jump user forwards to the listed servers' SSH, and does
+      # nothing else.
+      Match User jump
+          AllowTcpForwarding local
+          PermitOpen {{ bastion_forward_to | join(' ') }}
+          PermitTTY no
+          X11Forwarding no
+          AllowAgentForwarding no
+          AllowStreamLocalForwarding no
+          PermitTunnel no
+          ForceCommand /usr/sbin/nologin
+  notify: Reload sshd

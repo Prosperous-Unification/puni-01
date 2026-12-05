@@ -1,8 +1,9 @@
 ---
-# The bast node: what every node has, then its own roles.
+# The bastion: what every node has, then the jump user that reaches the other servers' SSH.
 - name: Converge a bast node
   hosts: bast
   become: true
   roles:
     - base
     - otel_collector
+    - bastion
