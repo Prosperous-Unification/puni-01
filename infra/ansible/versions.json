@@ -43,5 +43,15 @@
     "package": "@openai/codex",
     "version": "0.174.0",
     "integrity": "sha512-lPOTUPn9688OtXstkfYbllzTrvOjdQQO5n6Z9k6+H6R4G8Yn6ZIJULBlDoDCEmZkQkRhJB0eohT2i7PjjYjxTQ=="
+  },
+  "otelcolContribImage": {
+    "image": "docker.io/otel/opentelemetry-collector-contrib",
+    "version": "0.166.0",
+    "digest": "sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f"
+  },
+  "otelCollectorChart": {
+    "repository": "https://open-telemetry.github.io/opentelemetry-helm-charts",
+    "chart": "opentelemetry-collector",
+    "version": "0.184.3"
   }
 }

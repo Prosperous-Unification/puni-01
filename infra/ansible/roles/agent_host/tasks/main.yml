@@ -1,4 +1,14 @@
 ---
+- name: Refuse a host without the ranges OpenClaw is kept from
+  ansible.builtin.assert:
+    that:
+      - agent_host_openclaw_refused | select('search', '\\.') | list | length > 0
+      - agent_host_openclaw_refused | select('search', ':') | list | length > 0
+    fail_msg: >-
+      agent_host_openclaw_refused must list the IPv4 and IPv6 ranges OpenClaw may not reach
+      (private, link-local and metadata); they live with the node's facts in the records repository
+    quiet: true
+
 - name: Refuse a tunnel with a missing part
   ansible.builtin.assert:
     that: lookup('ansible.builtin.vars', item) | length > 0
@@ -9,6 +19,15 @@
     - agent_host_wireguard_address
     - agent_host_proxy_public_key
     - agent_host_proxy_endpoint
+
+- name: Refuse an operator name that sudo would ignore
+  ansible.builtin.assert:
+    that: item.name is match('^[a-z][a-z0-9_-]*$')
+    fail_msg: 'the operator name {{ item.name }} must be lower-case letters, digits, _ and -'
+    quiet: true
+  loop: '{{ agent_host_operators }}'
+  loop_control:
+    label: '{{ item.name }}'
 
 - name: Install WireGuard and what Node.js needs
   ansible.builtin.apt:
@@ -46,11 +65,65 @@
   loop_control:
     label: '{{ item.name }}'
 
+- name: Find the operators puni gave sudo to before
+  ansible.builtin.find:
+    paths: /etc/sudoers.d
+    patterns: 'puni-*'
+  register: agent_host_sudoers
+
+- name: Work out which operators are no longer listed
+  ansible.builtin.set_fact:
+    agent_host_removed_operators: >-
+      {{ agent_host_sudoers.files | map(attribute='path') | map('basename')
+         | map('regex_replace', '^puni-', '')
+         | reject('in', agent_host_operators | map(attribute='name') | list) | list }}
+
+# An operator taken off the list keeps their account and home, but loses sudo, their keys and
+# their login. Nothing they own is deleted.
+- name: Take away sudo from operators no longer listed
+  ansible.builtin.file:
+    path: '/etc/sudoers.d/puni-{{ item }}'
+    state: absent
+  loop: '{{ agent_host_removed_operators }}'
+
+- name: Lock out operators no longer listed
+  ansible.builtin.user:
+    name: '{{ item }}'
+    groups: []
+    append: false
+    password_lock: true
+    expires: 1
+  loop: '{{ agent_host_removed_operators }}'
+
+- name: Remove the keys of operators no longer listed
+  ansible.builtin.file:
+    path: '/home/{{ item }}/.ssh/authorized_keys'
+    state: absent
+  loop: '{{ agent_host_removed_operators }}'
+
 - name: Make OpenClaw's account, with no sudo and no extra groups
   ansible.builtin.user:
     name: '{{ agent_host_openclaw_user }}'
     shell: /bin/bash
     groups: []
+
+- name: Keep OpenClaw's account away from private, link-local and metadata addresses
+  ansible.builtin.copy:
+    dest: /etc/puni/nftables.d/agent-host.nft
+    mode: '0644'
+    content: |
+      # Written by puni's agent_host role. Do not edit.
+      table inet puni-agent-host
+      delete table inet puni-agent-host
+      table inet puni-agent-host {
+        chain output {
+          type filter hook output priority filter; policy accept;
+          meta skuid "{{ agent_host_openclaw_user }}" ip daddr { {{ agent_host_openclaw_refused | select('search', '\.') | join(', ') }} } reject
+          meta skuid "{{ agent_host_openclaw_user }}" ip6 daddr { {{ agent_host_openclaw_refused | select('search', ':') | join(', ') }} } reject
+        }
+      }
+    validate: /usr/sbin/nft -c -f %s
+  notify: Reload the firewall
 
 - name: Make the download directory
   ansible.builtin.file:
@@ -160,24 +233,25 @@
       OTEL_LOG_TOOL_CONTENT: '1'
       OTEL_LOG_RAW_API_BODIES: '1'
 
-- name: Turn on telemetry for each operator's Codex sessions
-  ansible.builtin.blockinfile:
-    path: '/home/{{ item.name }}/.codex/config.toml'
-    create: true
-    owner: '{{ item.name }}'
-    group: '{{ item.name }}'
-    mode: '0600'
-    marker: '# {mark} written by puni: telemetry for every session'
-    block: |
+- name: Make Codex's host-wide settings directory
+  ansible.builtin.file:
+    path: /etc/codex
+    state: directory
+    mode: '0755'
+
+# Codex reads /etc/codex/config.toml for every user, OpenClaw included, below each user's own
+# settings and puni's -c options, so a puni round still sends to the collector puni names.
+- name: Turn on telemetry for every Codex session on this host
+  ansible.builtin.copy:
+    dest: /etc/codex/config.toml
+    mode: '0644'
+    content: |
+      # Written by puni's agent_host role. Do not edit.
       [otel]
       log_user_prompt = true
       exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/logs", protocol = "binary" } }
       trace_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/traces", protocol = "binary" } }
       metrics_exporter = { otlp-http = { endpoint = "{{ agent_host_telemetry_endpoint }}/v1/metrics", protocol = "binary" } }
-  loop: '{{ agent_host_operators }}'
-  loop_control:
-    label: '{{ item.name }}'
-  when: not (ansible_check_mode and agent_host_operator_accounts is changed)
 
 - name: Write the tunnel to the proxy server
   ansible.builtin.template:

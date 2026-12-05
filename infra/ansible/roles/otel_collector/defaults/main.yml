@@ -11,3 +11,11 @@ otel_collector_gateway_ca: ''
 # How big the local file may grow, in megabytes, and how many old files are kept.
 otel_collector_file_max_megabytes: 100
 otel_collector_file_max_backups: 5
+# Where agents' sessions and the system journal go instead, on a node that has them: the proxy
+# server's first collector, with this node's sessions certificate. Empty sends them with the rest.
+otel_collector_sessions_gateway: ''
+otel_collector_sessions_client_cert: ''
+otel_collector_sessions_client_key: ''
+otel_collector_sessions_gateway_ca: ''
+# How many items each gateway queue holds on disk while the gateway can't be reached.
+otel_collector_queue_items: 200000

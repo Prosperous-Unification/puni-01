@@ -81,6 +81,24 @@
   when: gateway_collectors_present
   notify: Restart the gateway collectors
 
+- name: Let only agentgateway, Clawpatrol and root write the first collector's local port
+  ansible.builtin.copy:
+    dest: /etc/puni/nftables.d/gateway-collectors.nft
+    mode: '0644'
+    content: |
+      # Written by puni's gateway_collectors role. Do not edit.
+      table inet puni-gateway-collectors
+      delete table inet puni-gateway-collectors
+      table inet puni-gateway-collectors {
+        chain output {
+          type filter hook output priority filter; policy accept;
+      {% for collector in gateway_collectors_list if collector.local_port %}
+          oif "lo" tcp dport {{ collector.local_port }} meta skuid != { 0, "agentgateway", "clawpatrol" } reject
+      {% endfor %}
+        }
+      }
+  notify: Reload the firewall
+
 - name: Write each collector's service
   ansible.builtin.template:
     src: otelcol.service.j2

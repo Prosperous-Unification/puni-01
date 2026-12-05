@@ -13,6 +13,7 @@ receivers:
     protocols:
       http:
         endpoint: {{ gateway_collectors_listen_address }}:{{ collector.port }}
+        include_metadata: true
         tls:
           cert_file: /etc/otelcol-{{ collector.name }}/cert.pem
           key_file: /etc/otelcol-{{ collector.name }}/key.pem
@@ -33,6 +34,10 @@ processors:
     attributes:
       - key: puni.collector
         value: {{ collector.name }}
+        action: upsert
+      # The node's name comes from the sender; its address comes from the connection.
+      - key: puni.sender.address
+        from_context: client.address
         action: upsert
 
 exporters:

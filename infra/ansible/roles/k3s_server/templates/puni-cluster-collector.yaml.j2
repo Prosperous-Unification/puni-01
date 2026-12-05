@@ -8,20 +8,23 @@ metadata:
   name: puni-cluster-collector
   namespace: kube-system
 spec:
-  repo: https://open-telemetry.github.io/opentelemetry-helm-charts
-  chart: opentelemetry-collector
-  version: {{ k3s_server_collector_chart_version }}
+  repo: {{ k3s_server_collector_chart.repository }}
+  chart: {{ k3s_server_collector_chart.chart }}
+  version: {{ k3s_server_collector_chart.version }}
   targetNamespace: puni-telemetry
   createNamespace: true
   valuesContent: |-
     mode: daemonset
     hostNetwork: true
     image:
-      repository: otel/opentelemetry-collector-contrib
-      tag: {{ k3s_server_collector_version }}
+      repository: {{ k3s_server_collector_image.image }}
+      tag: {{ k3s_server_collector_image.version }}
+      digest: {{ k3s_server_collector_image.digest }}
     presets:
       logsCollection:
         enabled: true
+        # Remember how far each pod's log was read, so nothing is skipped after a restart.
+        storeCheckpoints: true
       kubeletMetrics:
         enabled: true
       kubernetesAttributes:

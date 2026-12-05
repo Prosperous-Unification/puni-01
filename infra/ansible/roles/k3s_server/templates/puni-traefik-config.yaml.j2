@@ -1,6 +1,7 @@
 # Written by puni's k3s_server role. Do not edit.
 # Traefik runs on the host network on port {{ k3s_server_traefik_port }}, which the firewall refuses
-# from outside, so only Caddy on this host reaches it. It trusts forwarded headers only from Caddy
+# from outside, so only Caddy on this host reaches it. Every entry point listens on loopback, so a
+# pod can't reach Traefik around Caddy either. It trusts forwarded headers only from Caddy
 # (127.0.0.1), and sends full access logs, headers included, and traces to the cluster's collector.
 apiVersion: helm.cattle.io/v1
 kind: HelmChartConfig
@@ -20,11 +21,17 @@ spec:
     ports:
       web:
         port: {{ k3s_server_traefik_port }}
+        hostIP: 127.0.0.1
         forwardedHeaders:
           trustedIPs: ["127.0.0.1/32"]
       websecure:
+        hostIP: 127.0.0.1
         expose:
           default: false
+      traefik:
+        hostIP: 127.0.0.1
+      metrics:
+        hostIP: 127.0.0.1
     experimental:
       otlpLogs: true
     accessLog:

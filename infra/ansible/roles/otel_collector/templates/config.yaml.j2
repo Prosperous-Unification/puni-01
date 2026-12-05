@@ -25,6 +25,10 @@ receivers:
       network: {}
   journald:
     directory: /var/log/journal
+    # Remember how far the journal was read, so lines written while the collector was down are
+    # still sent when it starts again.
+    storage: file_storage/queue
+    start_at: beginning
 
 processors:
   memory_limiter:
@@ -43,20 +47,29 @@ processors:
         value: {{ puni_node_type }}
         action: upsert
 
-exporters:
-{% if otel_collector_gateway %}
-  otlphttp/gateway:
-    endpoint: https://{{ otel_collector_gateway }}
+{# One OTLP/HTTP exporter to a gateway collector over mutual TLS, batched, queued on disk. #}
+{% macro gateway_exporter(name, address, tls_dir) %}
+  otlphttp/{{ name }}:
+    endpoint: https://{{ address }}
     tls:
-      ca_file: /etc/otelcol-contrib/tls/gateway-ca.crt
-      cert_file: /etc/otelcol-contrib/tls/node.crt
-      key_file: /etc/otelcol-contrib/tls/node.key
+      ca_file: {{ tls_dir }}/gateway-ca.crt
+      cert_file: {{ tls_dir }}/node.crt
+      key_file: {{ tls_dir }}/node.key
     sending_queue:
       enabled: true
       storage: file_storage/queue
+      sizer: items
+      queue_size: {{ otel_collector_queue_items }}
+      batch: {}
     retry_on_failure:
       enabled: true
       max_elapsed_time: 0s
+{% endmacro %}
+{% set main = 'otlphttp/gateway' if otel_collector_gateway else 'file/local' %}
+{% set sessions = 'otlphttp/sessions' if otel_collector_sessions_gateway else main %}
+exporters:
+{% if otel_collector_gateway %}
+{{ gateway_exporter('gateway', otel_collector_gateway, '/etc/otelcol-contrib/tls') }}
 {% else %}
   file/local:
     path: /var/lib/otelcol-contrib/out/telemetry.jsonl
@@ -65,13 +78,32 @@ exporters:
       max_megabytes: {{ otel_collector_file_max_megabytes }}
       max_backups: {{ otel_collector_file_max_backups }}
 {% endif %}
+{% if otel_collector_sessions_gateway %}
+{{ gateway_exporter('sessions', otel_collector_sessions_gateway, '/etc/otelcol-contrib/tls/sessions') }}
+{% endif %}
 
 service:
   extensions: [health_check, file_storage/queue]
+  # What agents send on this node (OTLP) and the system journal go to the sessions collector when
+  # one is set; host metrics go to the platform collector.
   pipelines:
-{% for signal, receivers in {'traces': ['otlp'], 'metrics': ['otlp', 'hostmetrics'], 'logs': ['otlp', 'journald']}.items() %}
-    {{ signal }}:
-      receivers: [{{ receivers | join(', ') }}]
+    traces/otlp:
+      receivers: [otlp]
       processors: [memory_limiter, resource/node]
-      exporters: [{{ 'otlphttp/gateway' if otel_collector_gateway else 'file/local' }}]
-{% endfor %}
+      exporters: [{{ sessions }}]
+    metrics/otlp:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/node]
+      exporters: [{{ sessions }}]
+    logs/otlp:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/node]
+      exporters: [{{ sessions }}]
+    logs/journal:
+      receivers: [journald]
+      processors: [memory_limiter, resource/node]
+      exporters: [{{ sessions }}]
+    metrics/host:
+      receivers: [hostmetrics]
+      processors: [memory_limiter, resource/node]
+      exporters: [{{ main }}]

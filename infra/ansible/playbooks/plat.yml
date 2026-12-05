@@ -5,7 +5,9 @@
   become: true
   vars:
     base_open_tcp_ports: [80, 443]
-    base_trusted_interfaces: [cni0, flannel.1]
+    base_pod_interfaces: [cni0, flannel.1]
+    # The Kubernetes API (6443), the kubelet (10250) and the cluster's collector (4317, 4318).
+    base_pod_tcp_ports: [6443, 10250, 4317, 4318]
   roles:
     - base
     - otel_collector

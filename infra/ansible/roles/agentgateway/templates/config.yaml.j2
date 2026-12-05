@@ -45,7 +45,8 @@ llm:
 {% for header in agentgateway_session_headers %}
           {{ header | replace('-', '_') }}: 'request.headers["{{ header }}"]'
 {% endfor %}
-        remove: {{ agentgateway_session_headers | to_json }}
+        # Every x-puni- header goes, listed or not, so a new or made-up one never reaches the model.
+        replace: 'request.headers.filterKeys(k, !k.startsWith("x-puni-"))'
     apiKey:
       mode: strict
       keys:
