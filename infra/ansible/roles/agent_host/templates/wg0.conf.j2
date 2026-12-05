@@ -1,0 +1,11 @@
+# Written by puni's agent_host role. Do not edit: it holds the host's private key.
+# Once up, every packet leaves through the proxy server.
+[Interface]
+PrivateKey = {{ agent_host_wireguard_private_key }}
+Address = {{ agent_host_wireguard_address }}
+
+[Peer]
+PublicKey = {{ agent_host_proxy_public_key }}
+Endpoint = {{ agent_host_proxy_endpoint }}
+AllowedIPs = 0.0.0.0/0, ::/0
+PersistentKeepalive = 25

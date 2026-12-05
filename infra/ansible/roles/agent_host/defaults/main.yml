@@ -1,0 +1,18 @@
+---
+# The locked Node.js, Claude Code and Codex, from infra/ansible/versions.json.
+agent_host_versions: "{{ lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json }}"
+# The people who run agents here, each as {name, ssh_keys}: an account with exactly those keys and sudo.
+agent_host_operators: []
+# OpenClaw's account: no sudo, no extra groups (infrastructure plan D23).
+agent_host_openclaw_user: openclaw
+# Where every agent session sends its telemetry: this host's own collector.
+agent_host_telemetry_endpoint: http://127.0.0.1:4318
+# The WireGuard tunnel to the proxy server, the host's only way out once it is up. All four values
+# come from the owner; the private key never enters the repository.
+agent_host_wireguard_private_key: ''
+agent_host_wireguard_address: ''
+agent_host_proxy_public_key: ''
+agent_host_proxy_endpoint: ''
+# Whether the tunnel is brought up. It stays down until the proxy server takes the host's traffic,
+# since bringing it up sends everything through the proxy.
+agent_host_tunnel_up: false

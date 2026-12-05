@@ -394,7 +394,7 @@ describe('a build over git, on a test remote', () => {
       const ports = builds(work, honest(0), true, {
         testCommand: (_, __, report) =>
           reported(
-            'test -z "$PUNI_HOST_SECRET" && test "$PUNI_PUSH" = forbidden && test -n "$GIT_CONFIG_VALUE_0"',
+            'test -z "$PUNI_HOST_SECRET" && test "$PUNI_PUSH" = forbidden && test "$GIT_SSH_COMMAND" = false && test -z "$(git config --get core.hooksPath)"',
             report,
           ),
         gateCommand: ['sh', '-c', 'sleep 30 & sleep 30'],
