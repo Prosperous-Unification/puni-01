@@ -1,0 +1,87 @@
+---
+- name: Read which packages the node has
+  ansible.builtin.package_facts:
+
+- name: Make the download directory
+  ansible.builtin.file:
+    path: /var/cache/puni
+    state: directory
+    mode: '0755'
+  register: otel_collector_cache
+
+- name: Download the locked collector package
+  ansible.builtin.get_url:
+    url: '{{ otel_collector_package.url }}'
+    checksum: '{{ otel_collector_package.checksum }}'
+    dest: '/var/cache/puni/otelcol-contrib_{{ otel_collector_package.version }}.deb'
+    mode: '0644'
+  # A preview of a node without the directory has nowhere to download to.
+  when: not (ansible_check_mode and otel_collector_cache is changed)
+
+- name: Install the collector
+  ansible.builtin.apt:
+    deb: '/var/cache/puni/otelcol-contrib_{{ otel_collector_package.version }}.deb'
+  when: not ansible_check_mode or 'otelcol-contrib' in ansible_facts.packages
+
+# In a preview of a node without the collector, its user does not exist yet, so the tasks that
+# name it are left out: the preview still shows the package and the configuration would change.
+- name: Note whether the collector's user exists in this run
+  ansible.builtin.set_fact:
+    otel_collector_present: "{{ not ansible_check_mode or 'otelcol-contrib' in ansible_facts.packages }}"
+
+- name: Let the collector read the system journal
+  ansible.builtin.user:
+    name: otelcol-contrib
+    groups: systemd-journal
+    append: true
+  when: otel_collector_present
+  notify: Restart the collector
+
+- name: Make the collector's private directories
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    owner: otelcol-contrib
+    group: otelcol-contrib
+    mode: '0700'
+  loop:
+    - /var/lib/otelcol-contrib
+    - /var/lib/otelcol-contrib/queue
+    - /var/lib/otelcol-contrib/out
+    - /etc/otelcol-contrib/tls
+  when: otel_collector_present
+
+- name: Write the node's certificate and key for the gateway
+  ansible.builtin.copy:
+    dest: '/etc/otelcol-contrib/tls/{{ item.name }}'
+    content: '{{ item.content }}'
+    owner: otelcol-contrib
+    group: otelcol-contrib
+    mode: '0600'
+  loop:
+    - { name: node.crt, content: '{{ otel_collector_client_cert }}' }
+    - { name: node.key, content: '{{ otel_collector_client_key }}' }
+    - { name: gateway-ca.crt, content: '{{ otel_collector_gateway_ca }}' }
+  loop_control:
+    label: '{{ item.name }}'
+  when: otel_collector_gateway | length > 0 and otel_collector_present
+  no_log: true
+  notify: Restart the collector
+
+- name: Write the collector's configuration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/otelcol-contrib/config.yaml
+    owner: root
+    group: otelcol-contrib
+    mode: '0640'
+    validate: /usr/bin/otelcol-contrib validate --config=%s
+  when: otel_collector_present
+  notify: Restart the collector
+
+- name: Run the collector from boot
+  ansible.builtin.systemd_service:
+    name: otelcol-contrib
+    enabled: true
+    state: started
+  when: otel_collector_present

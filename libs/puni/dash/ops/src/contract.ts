@@ -1,4 +1,5 @@
 import type { Services } from '@puni-monorepo/shared-service';
+import type { NodeType } from './nodes';
 import type { Commands } from '@puni-monorepo/shared-command';
 import type {
   CheckoutFiles,
@@ -19,11 +20,17 @@ export interface K3sRequest {
   readonly args: readonly string[];
 }
 
-/** One node of the inventory: its name, the SSH alias that reaches it, and its roles. */
+/**
+ * One node of the inventory: its name, the SSH alias that reaches it, and its roles; its type, which
+ * chooses its playbook, where the inventory gives one; and `test` for a throwaway machine. Changes
+ * are applied only to a test machine: a real server is only ever previewed.
+ */
 export interface OpsNode {
   readonly name: string;
   readonly ssh: string;
   readonly roles: readonly string[];
+  readonly type?: NodeType | undefined;
+  readonly test?: true | undefined;
 }
 
 /** The node inventory, `dash/ops/nodes.json` of the records repository. */

@@ -1,0 +1,5 @@
+---
+# TCP ports the firewall opens beside SSH, set by the roles a node's type adds.
+base_open_tcp_ports: []
+# UDP ports the firewall opens.
+base_open_udp_ports: []

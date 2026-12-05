@@ -1,0 +1,32 @@
+{
+  "otelcolContrib": {
+    "version": "0.166.0",
+    "url": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.166.0/otelcol-contrib_0.166.0_linux_amd64.deb",
+    "checksum": "sha256:004813c6eac6f7e5d5d7d50dd3376afbd73610993600e9fccd4e17291e79e9b5"
+  },
+  "agentgateway": {
+    "version": "1.8.1",
+    "url": "https://github.com/agentgateway/agentgateway/releases/download/v1.8.1/agentgateway-linux-amd64",
+    "checksum": "sha256:69ed119d794b772eaeab84e7384043a8557c3b336c7a1988284ad682549bb191"
+  },
+  "clawpatrol": {
+    "version": "0.5.15",
+    "url": "https://github.com/denoland/clawpatrol/releases/download/v0.5.15/clawpatrol-linux-amd64",
+    "checksum": "sha256:dc68ac3f6b610f51804502a9fbe753502498e3e82be381d120df039f262a546c"
+  },
+  "k3s": {
+    "version": "v1.37.3+k3s1",
+    "url": "https://github.com/k3s-io/k3s/releases/download/v1.37.3%2Bk3s1/k3s",
+    "checksum": "sha256:08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c"
+  },
+  "caddy": {
+    "version": "2.11.9",
+    "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_linux_amd64.tar.gz",
+    "checksum": "sha512:0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75"
+  },
+  "testImage": {
+    "version": "ubuntu-24.04 release-20261017",
+    "url": "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img",
+    "checksum": "sha256:04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94"
+  }
+}

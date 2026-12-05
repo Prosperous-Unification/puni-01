@@ -1,0 +1,8 @@
+# The Ansible collections the controller image installs, each at one exact version.
+collections:
+  - name: community.general
+    version: 14.1.0
+  - name: ansible.posix
+    version: 2.2.2
+  - name: community.crypto
+    version: 3.6.0

@@ -1,0 +1,8 @@
+---
+# The agentproxy node: what every node has, then its own roles.
+- name: Converge a agentproxy node
+  hosts: agentproxy
+  become: true
+  roles:
+    - base
+    - otel_collector
