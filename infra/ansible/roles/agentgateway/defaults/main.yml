@@ -1,0 +1,40 @@
+---
+# The locked agentgateway binary: version, address and checksum, from infra/ansible/versions.json.
+agentgateway_package: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../versions.json') | from_json).agentgateway }}"
+# The port agentgateway listens on, on loopback only. Caddy on this host gives it TLS under
+# agentgateway_name, which this host's resolver points at loopback.
+agentgateway_port: 4000
+agentgateway_name: llm.puni.internal
+# One key per agent profile: its name, the SHA-256 of the key (never the key itself), and how many
+# US dollars it may spend in a rolling day.
+agentgateway_profiles: []
+# The models agentgateway serves. Each has a name pattern and either `openrouter: true`, which
+# uses the OpenRouter key below, or a `base_url` of an OpenAI-compatible server.
+agentgateway_models:
+  - name: '*'
+    openrouter: true
+# The OpenRouter key. It is written to a file only agentgateway's user reads, never to its config.
+agentgateway_openrouter_key: ''
+# The run headers puni sends (see sessionHeaders in the adapters). agentgateway logs and traces
+# them, then removes them, so the model's provider never sees them.
+agentgateway_session_headers:
+  - x-puni-run-id
+  - x-puni-workflow-name
+  - x-puni-project-id
+  - x-puni-project-revision
+  - x-puni-work-package-id
+  - x-puni-work-item-id
+  - x-puni-enduser-id
+  - x-puni-started-by-kind
+  - x-puni-actor-id
+  - x-puni-actor-kind
+  - x-puni-host-name
+  - x-puni-task-name
+  - x-puni-task-execution-key
+  - x-puni-profile-name
+  - x-puni-agent-name
+  - x-puni-agent-strategy
+  - x-puni-gen-ai-request-model
+  - x-puni-agent-effort
+# Where agentgateway sends its logs and traces: the proxy server's first collector, on loopback.
+agentgateway_telemetry_address: 127.0.0.1:4319

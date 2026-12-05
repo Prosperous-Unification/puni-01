@@ -9,7 +9,10 @@
 }
 
 {% for site in caddy_sites %}
-{{ site }} {
-	reverse_proxy {{ caddy_upstream }}
+{{ site.host }} {
+{% if site.tls | default('') == 'internal' %}
+	tls internal
+{% endif %}
+	reverse_proxy {{ site.upstream | default(caddy_upstream) }}
 }
 {% endfor %}

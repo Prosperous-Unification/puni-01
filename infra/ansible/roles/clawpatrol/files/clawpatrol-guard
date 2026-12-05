@@ -1,0 +1,19 @@
+#!/bin/sh
+# Refuses to let Clawpatrol start unless the owner approved this exact binary and a policy exists.
+# Written by puni's clawpatrol role. Do not edit.
+set -eu
+approved=/etc/clawpatrol/approved.sha256
+policy=/etc/clawpatrol/policy.hcl
+if [ ! -s "$approved" ]; then
+  echo "clawpatrol: no approved build in $approved; the owner's fork must be approved first" >&2
+  exit 1
+fi
+actual=$(sha256sum /usr/local/bin/clawpatrol | cut -d' ' -f1)
+if [ "$actual" != "$(cat "$approved")" ]; then
+  echo "clawpatrol: /usr/local/bin/clawpatrol is $actual, not the approved build" >&2
+  exit 1
+fi
+if [ ! -s "$policy" ]; then
+  echo "clawpatrol: no policy in $policy" >&2
+  exit 1
+fi
