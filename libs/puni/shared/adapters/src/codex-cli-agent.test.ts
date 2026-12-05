@@ -34,7 +34,7 @@ afterEach(() => {
 /**
  * A stand-in `codex`: `login status` says what `login` gave it, half a second late once `slow` is
  * called; `exec` writes its arguments, its
- * prompt, the schema file it was given and its credential variables beside it, writes `tea.txt` in its
+ * prompt, the schema file it was given and its credential and telemetry variables beside it, writes `tea.txt` in its
  * working directory when `write` gave it one, then streams a thread, a
  * message and its usage, or the failure `fail` gave it, and exits with the code `exit` gave it;
  * once `stubborn` is called, it sleeps deaf to SIGTERM before it answers.
@@ -50,7 +50,7 @@ if [ "$1" = login ]; then if [ -f '${root}/slow' ]; then sleep 0.5; fi; cat '${r
 printf '%s\\n' "$@" > '${root}/args'
 cat > '${root}/prompt'
 while [ "$#" -gt 0 ]; do if [ "$1" = --output-schema ]; then cp "$2" '${root}/schema'; fi; shift; done
-env | grep -E '^(CODEX|OPENAI|PUNI_PUSH|OTEL_RESOURCE_ATTRIBUTES)' | sort > '${root}/env'
+env | grep -E '^(CODEX|OPENAI|PUNI_PUSH|OTEL_|TRACEPARENT=)' | sort > '${root}/env'
 echo '{"type":"thread.started","thread_id":"0190aaaa-bbbb-7ccc-8ddd-eeeeffff0000"}'
 echo '{"type":"turn.started"}'
 if [ -f '${root}/stubborn' ]; then trap '' TERM; sleep 30; fi
@@ -128,6 +128,7 @@ function roundOf(
   const round: AgentRound<CodexCliSpec> = {
     profile,
     session: {},
+    telemetry: { kind: 'off' },
     executionKey: 'k' as ExecutionKey,
     conversation: { kind: 'opening', id: 'c' as ConversationId },
     ask: { kind: 'task' },
@@ -330,6 +331,41 @@ describe('the Codex CLI agent', () => {
     expect(codex.env()).toBe(
       'OTEL_RESOURCE_ATTRIBUTES=puni.run.id=run-1,puni.task.name=brew\nPUNI_PUSH=allowed\n',
     );
+  });
+
+  test("sends Codex's logs, traces and metrics, prompts and replies included, to the round's collector", async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Gyokuro","note":null}');
+    const { round } = roundOf(profileOf(codex.command), {
+      telemetry: { kind: 'on', endpoint: 'http://127.0.0.1:4318', traceparent: 'tp-1' },
+    });
+
+    await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    const exporter = (path: string) =>
+      `{ otlp-http = { endpoint = "http://127.0.0.1:4318/v1/${path}", protocol = "binary" } }`;
+    expect(codex.args().join(' ')).toContain(
+      [
+        `-c otel.exporter=${exporter('logs')}`,
+        `-c otel.trace_exporter=${exporter('traces')}`,
+        `-c otel.metrics_exporter=${exporter('metrics')}`,
+        '-c otel.log_user_prompt=true',
+        '-c otel.log_agent_responses=true',
+        '-c otel.tool_result.max_bytes=1048576',
+      ].join(' '),
+    );
+    expect(codex.env()).toBe('PUNI_PUSH=allowed\nTRACEPARENT=tp-1\n');
+  });
+
+  test('a round whose telemetry is off gives Codex no telemetry setting', async () => {
+    const codex = fakeCodex();
+    codex.say('{"tea":"Gyokuro","note":null}');
+    const { round } = roundOf(profileOf(codex.command));
+
+    await createCodexCliAgent().performRound(round, new AbortController().signal);
+
+    expect(codex.args().filter((arg) => arg.startsWith('otel.'))).toEqual([]);
+    expect(codex.env()).toBe('PUNI_PUSH=allowed\n');
   });
 
   test('takes a prompt longer than Linux lets one argument be', async () => {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { rejects } from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +30,8 @@ import type { AgentTaskPerforming, ReplyVerdict } from './graph-tasks';
 import type { GraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { agentTask, puniChannels, runTask } from './graph-tasks';
+import { traceparentOf } from './round-telemetry';
+import { WorkflowRefused } from './failures';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -249,6 +252,65 @@ describe('a run that performs its agent tasks', () => {
       'puni.agent.strategy': 'cli',
       'gen_ai.request.model': 'm-1',
     });
+  });
+
+  test("a host's telemetry.json sends each round's telemetry to its collector, in the run's trace", async () => {
+    let seen: AgentRound | undefined;
+    const fake = fakeAdapter((round) => {
+      seen = round;
+      return Promise.resolve(replied('green tea'));
+    });
+    const { engine, env } = open(fake.entry, {
+      profiles,
+      telemetry: { endpoint: 'http://127.0.0.1:4318/' },
+    });
+
+    const answer = await engine.start(
+      writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } })),
+      {},
+      { inputs: {}, env, state: 'run.sqlite', ...choose('writer') },
+    );
+
+    expect(seen?.telemetry).toEqual({
+      kind: 'on',
+      endpoint: 'http://127.0.0.1:4318',
+      traceparent: traceparentOf(answer.runId, seen?.executionKey ?? '', 1),
+    });
+  });
+
+  test('a host without telemetry.json gives its rounds no telemetry', async () => {
+    let seen: AgentRound | undefined;
+    const fake = fakeAdapter((round) => {
+      seen = round;
+      return Promise.resolve(replied('green tea'));
+    });
+    const { engine, env } = open(fake.entry);
+
+    await engine.start(
+      writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } })),
+      {},
+      { inputs: {}, env, state: 'run.sqlite', ...choose('writer') },
+    );
+
+    expect(seen?.telemetry).toEqual({ kind: 'off' });
+  });
+
+  test('a telemetry.json puni cannot use refuses the run, naming the file and its problem', async () => {
+    const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
+    const { engine, env } = open(fake.entry, { profiles, telemetry: { endpoint: 4318 } });
+
+    const starting = engine.start(
+      writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } })),
+      {},
+      { inputs: {}, env, state: 'run.sqlite', ...choose('writer') },
+    );
+
+    await rejects(
+      starting,
+      (caught: unknown) =>
+        caught instanceof WorkflowRefused &&
+        caught.message === "the host's telemetry.json cannot be used: its endpoint is not a string",
+    );
   });
 
   test('what a round reports while it runs reaches the observer of its step', async () => {

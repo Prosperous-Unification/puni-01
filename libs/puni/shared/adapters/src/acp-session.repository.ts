@@ -24,6 +24,7 @@ import {
   stopGroup,
   sessionVariables,
 } from './agent-processes.repository';
+import { telemetryVariables } from './agent-telemetry.repository';
 import { choiceSetters, type SessionChoices, sessionChoicesOf } from './acp-choices.repository';
 import { permissionAnswer, ToolGuard } from './acp-tool-guard.repository';
 
@@ -139,7 +140,7 @@ export async function performAcpRound(
         round.ambient,
         agentVariables(agent, profile),
         round.workspace.environment,
-        sessionVariables(round.session),
+        { ...sessionVariables(round.session), ...telemetryVariables(round.telemetry) },
       ),
       stdin: 'pipe',
       stdout: 'pipe',

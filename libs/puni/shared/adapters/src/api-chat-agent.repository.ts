@@ -207,6 +207,8 @@ function structuredOf(
  * ignores the run's workspace. Anthropic and OpenAI perform on a secret, Bedrock on the host's AWS
  * identity and Vertex on its Google Cloud one; a gateway endpoint is the model's base URL, and an
  * OpenAI-compatible profile needs one. `transport` replaces the global `fetch` of the HTTP providers.
+ * A round's telemetry is not used: the call runs inside puni's own process, which starts no agent
+ * that could be told where to send its telemetry.
  */
 export function createApiChatAgent(
   agent: ApiAgentName,

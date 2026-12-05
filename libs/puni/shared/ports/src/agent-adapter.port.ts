@@ -186,11 +186,22 @@ export type JsonSchema = Readonly<Record<string, unknown>>;
  */
 export type SessionAttributes = Readonly<Record<string, string>>;
 
+/**
+ * Where a round's agent sends its own telemetry: `off` when the host's `telemetry.json` names no
+ * collector, so the round gets no telemetry setting; `on`, with the collector's OTLP/HTTP base
+ * address and the round's W3C `traceparent`, which makes the agent's spans children of the round.
+ */
+export type RoundTelemetry =
+  | { readonly kind: 'off' }
+  | { readonly kind: 'on'; readonly endpoint: string; readonly traceparent: string };
+
 /** One round of a task, as its adapter performs it. */
 export interface AgentRound<Spec extends AgentSpec = AgentSpec> {
   readonly profile: AgentProfile<Spec>;
   /** What the round's session belongs to: see {@link SessionAttributes}. */
   readonly session: SessionAttributes;
+  /** Where the round's agent sends its telemetry: see {@link RoundTelemetry}. */
+  readonly telemetry: RoundTelemetry;
   readonly executionKey: ExecutionKey;
   readonly conversation: Conversation;
   readonly ask: RoundAsk;
