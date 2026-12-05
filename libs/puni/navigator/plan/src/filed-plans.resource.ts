@@ -4,7 +4,12 @@ import {
   parseFrontMatter,
   type RepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import { judgeForm2Acceptance, judgePlanAcceptance } from '@puni-monorepo/shared-plan';
+import {
+  judgeFiled,
+  judgeForm2,
+  judgeForm2Acceptance,
+  judgePlanAcceptance,
+} from '@puni-monorepo/shared-plan';
 import type { Clock } from '@puni-monorepo/shared-ports';
 import {
   judgePlanDocument,
@@ -19,8 +24,6 @@ import {
 } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
 import type { FiledPlans } from './contract';
-import { judgeFiled } from './draft-checks';
-import { judgeForm2 } from './form-2-checks';
 import type { ExportedPlan } from './wbs-plan';
 
 /** What reading filed plans needs from its host. */

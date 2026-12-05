@@ -15,7 +15,10 @@ export {
   type TakenLeaves,
 } from './build-leaves';
 export { type BuildClaim, buildDigest, claimOf, judgeBuildReport } from './build-report';
+export { judgeFiled, judgeWork } from './draft-checks';
+export type { DraftCode, Problem } from './draft-problem';
 export { LeafScheduleRefused } from './failures';
+export { judgeBuildable, judgeForm2 } from './form-2-checks';
 export {
   type LeafEntry,
   type LeafJournal,
@@ -47,3 +50,4 @@ export {
   takeLeaf,
 } from './leaf-take';
 export { draftDigest, pointsOf, reviewDigest } from './plan';
+export type { Work } from './tree-checks';
