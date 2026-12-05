@@ -23,6 +23,7 @@ const exportedKeys = [
   'checkoutRegistry',
   'clock',
   'commandCatalog',
+  'dashOpsConvergeHost',
   'dashOpsServices',
   'dashResourcesServices',
   'dashRunServices',

@@ -38,7 +38,7 @@ import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { planningModule } from '@puni-monorepo/shared-planning';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import { type Env, envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';
-import { build, createBuildHost, plan, review } from '@puni-monorepo/workflow-builtins';
+import { build, converge, createBuildHost, plan, review } from '@puni-monorepo/workflow-builtins';
 import {
   type AgentAdapterEntry,
   catalogGraphWorkflow,
@@ -294,6 +294,9 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
         checkoutRegistry: container.resolve('checkoutRegistry'),
         fileSystem: container.resolve('fileSystem'),
         reviewTemplates: container.resolve('reviewTemplates'),
+      }),
+      catalogGraphWorkflow(graphEngine, converge, {
+        converge: container.resolve('dashOpsConvergeHost'),
       }),
     ];
     catalog = {

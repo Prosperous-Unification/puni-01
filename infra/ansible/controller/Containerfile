@@ -16,7 +16,9 @@ RUN ansible-galaxy collection install --collections-path /usr/share/ansible/coll
 RUN useradd --create-home --uid 1000 controller
 USER controller
 WORKDIR /work
-# The image works only if the callback and the modules the playbooks name are there.
+# The image works only if the callback, every exporter it imports, and the modules the playbooks
+# name are there.
 RUN ansible-doc --type callback community.general.opentelemetry >/dev/null \
+  && python -c "import opentelemetry.exporter.otlp.proto.grpc.trace_exporter" \
   && ansible-doc --type module ansible.posix.sysctl >/dev/null \
   && ansible-lint --version >/dev/null

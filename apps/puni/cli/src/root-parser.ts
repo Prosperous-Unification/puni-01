@@ -63,7 +63,9 @@ export const navigatorParser = map(
 export const dashParser = map(
   optional(
     or(
-      command('ops', opsParser, { brief: message`Reach the nodes of the inventory.` }),
+      command('ops', opsParser, {
+        brief: message`Reach the nodes of the inventory, and converge them.`,
+      }),
       command('run', runParser, { brief: message`Record runs and their outcomes.` }),
       command('progress', dashProgressParser, {
         brief: message`Record operator progress as receipts.`,

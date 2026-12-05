@@ -6,15 +6,18 @@ import {
   parseJson,
   requireOnlyKeys,
 } from '@puni-monorepo/shared-checkout';
+import type { FileSystem } from '@puni-monorepo/shared-ports';
 import type { NodeInventoryResource, OpsNode } from './contract';
 import {
   NodeInventoryInvalid,
   NodeInventoryMissing,
   NodeRoleNotSingle,
   NodeUnknown,
+  TestInventoryMissing,
 } from './failures';
 import {
   nodeInventoryPath,
+  testInventoryFile,
   nodeNamePattern,
   type NodeType,
   nodeTypes,
@@ -107,7 +110,7 @@ function readNode(value: unknown, where: string, refuse: Refuse): OpsNode {
       value['ssh'],
       sshDestinationPattern,
       `${where}.ssh`,
-      'an alias from your SSH configuration: one token, no whitespace, not starting with -',
+      'an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
       refuse,
     ),
     roles: readRoles(value['roles'], `${where}.roles`, refuse),
@@ -116,17 +119,13 @@ function readNode(value: unknown, where: string, refuse: Refuse): OpsNode {
 
 /**
  * The nodes the inventory text `text` of `file` lists: exactly `{ "nodes": [...] }`, each node
- * `name` (unique), `ssh` and `roles`, and optionally `type` and `test`.
+ * `name` (unique), `ssh` and `roles`, and optionally `type` and `test`. A problem names the
+ * inventory as `path`.
  *
  * @throws NodeInventoryInvalid naming the file and the first problem, with the node's index.
  */
-function parseInventory(text: string, file: string): readonly OpsNode[] {
-  const refuse: Refuse = (problem, cause) => {
-    const details = { rule: 'ops.inventory', path: nodeInventoryPath, file, problem } as const;
-    throw cause === undefined
-      ? new NodeInventoryInvalid({ details })
-      : new NodeInventoryInvalid({ details, cause });
-  };
+function parseInventory(text: string, file: string, path: string): readonly OpsNode[] {
+  const refuse = refuserOf(file, path);
   const read = parseJson(text);
   if ('problem' in read) return refuse(read.problem, read.cause);
   const parsed = read.value;
@@ -148,8 +147,35 @@ function parseInventory(text: string, file: string): readonly OpsNode[] {
   return nodes;
 }
 
-/** The {@link NodeInventoryResource}: the inventory is read and validated on every request. */
-export function createNodeInventory(): NodeInventoryResource {
+/** The {@link Refuse} of the inventory at `file`, which a problem names as `path`. */
+function refuserOf(file: string, path: string): Refuse {
+  return (problem, cause) => {
+    const details = { rule: 'ops.inventory', path, file, problem } as const;
+    throw cause === undefined
+      ? new NodeInventoryInvalid({ details })
+      : new NodeInventoryInvalid({ details, cause });
+  };
+}
+
+/** The node of `nodes` named `name`, or {@link NodeUnknown} listing the names there are. */
+function named(nodes: readonly OpsNode[], name: string): OpsNode {
+  const node = nodes.find((candidate) => candidate.name === name);
+  if (node === undefined) {
+    throw new NodeUnknown({ details: { name, known: nodes.map((known) => known.name) } });
+  }
+  return node;
+}
+
+/**
+ * The {@link NodeInventoryResource}: an inventory is read and checked on every request. The test
+ * VMs' inventory is read through `fileSystem`. Every node in it must be a test machine whose SSH
+ * alias is its own name, so it can never name a real server.
+ */
+export function createNodeInventory({
+  fileSystem,
+}: {
+  readonly fileSystem: FileSystem;
+}): NodeInventoryResource {
   const read = (files: CheckoutFiles): { file: string; nodes: readonly OpsNode[] } => {
     const file = join(files.root, nodeInventoryPath);
     if (files.describe(nodeInventoryPath) === 'absent') {
@@ -157,16 +183,30 @@ export function createNodeInventory(): NodeInventoryResource {
         details: { rule: 'ops.inventory', path: nodeInventoryPath, file },
       });
     }
-    return { file, nodes: parseInventory(files.readText(nodeInventoryPath), file) };
+    return {
+      file,
+      nodes: parseInventory(files.readText(nodeInventoryPath), file, nodeInventoryPath),
+    };
   };
   return {
-    find(files, name) {
-      const { nodes } = read(files);
-      const node = nodes.find((candidate) => candidate.name === name);
-      if (node === undefined) {
-        throw new NodeUnknown({ details: { name, known: nodes.map((known) => known.name) } });
+    find: (files, name) => named(read(files).nodes, name),
+    findTestVm(directory, name) {
+      const file = join(directory, testInventoryFile);
+      if (!fileSystem.exists(file)) {
+        throw new TestInventoryMissing({ details: { rule: 'ops.inventory', path: file, file } });
       }
-      return node;
+      const nodes = parseInventory(fileSystem.readText(file), file, file);
+      const refuse = refuserOf(file, file);
+      for (const [index, node] of nodes.entries()) {
+        const where = `nodes[${String(index)}]`;
+        if (node.test !== true) {
+          refuse(`${where} is not a test machine; every test VM says test: true`);
+        }
+        if (node.ssh !== node.name) {
+          refuse(`${where}.ssh is ${node.ssh}; a test VM's SSH alias is its name, ${node.name}`);
+        }
+      }
+      return named(nodes, name);
     },
     findByRole(files, role) {
       const { file, nodes } = read(files);

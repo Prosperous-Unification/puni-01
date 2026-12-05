@@ -11,7 +11,7 @@ let tasks: { readonly id: string; readonly schema: Record<string, unknown> }[];
 beforeAll(async () => {
   puni = openInProcessPuni();
   tasks = [];
-  for (const workflow of ['build', 'plan', 'review']) {
+  for (const workflow of ['build', 'converge', 'plan', 'review']) {
     const run = await puni.run(['workflow', 'describe', workflow], '/');
     expect(run.stderr).toBe('');
     const described = JSON.parse(run.stdout) as WorkflowDescription;

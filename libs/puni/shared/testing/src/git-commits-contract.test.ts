@@ -233,6 +233,7 @@ function scriptRunner(answers: Readonly<Record<string, string>>) {
         : { kind: 'exited', exitCode: 0, stdout, stderr: '' };
     },
     runAttached: () => ({ kind: 'unstarted', reason: 'not scripted' }),
+    runAwaited: () => Promise.resolve({ kind: 'unstarted', reason: 'not scripted' }),
   };
   return { runner, runs };
 }

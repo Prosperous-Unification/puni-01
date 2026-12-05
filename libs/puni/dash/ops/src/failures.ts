@@ -2,16 +2,26 @@ import { remedyDefect } from '@puni-monorepo/shared-failures';
 import { defineException } from 'application-exception';
 import { nodeInventoryPath } from './nodes';
 
-/** The details every node inventory defect carries: the `check`-style rule and the inventory path. */
+/**
+ * The details every node inventory defect carries: the `check`-style rule, and the inventory's
+ * path: `dash/ops/nodes.json` of the records repository, or the test VMs' `nodes.json`.
+ */
 interface InventoryDefect {
   readonly rule: 'ops.inventory';
-  readonly path: typeof nodeInventoryPath;
+  readonly path: string;
 }
 
 /** No node inventory in the records checkout; `file` is its absolute path. */
 export const NodeInventoryMissing = defineException({
   tag: 'puni/dash-ops/NodeInventoryMissing',
   message: ({ file }: InventoryDefect & { file: string }) => `${file} is missing`,
+});
+
+/** No test VMs' inventory, as no VM was ever started; `file` is where it would be. */
+export const TestInventoryMissing = defineException({
+  tag: 'puni/dash-ops/TestInventoryMissing',
+  message: ({ file }: InventoryDefect & { file: string }) =>
+    `${file} is missing, so no test VM is up`,
 });
 
 /** A node inventory that is not valid; `file` is its absolute path. */
@@ -39,7 +49,8 @@ export const opsDefects = [
     () =>
       `add ${nodeInventoryPath} to the records repository: {"nodes": [{"name": "<node>", "ssh": "<alias from your SSH configuration>", "roles": ["k3s-server"]}]}`,
   ),
-  remedyDefect(NodeInventoryInvalid, () => `correct ${nodeInventoryPath} as the message says`),
+  remedyDefect(TestInventoryMissing, () => 'start one with puni dash ops vm up NAME PORT'),
+  remedyDefect(NodeInventoryInvalid, ({ path }) => `correct ${path} as the message says`),
   remedyDefect(
     NodeRoleNotSingle,
     ({ role }) => `give the role ${role} to exactly one node in ${nodeInventoryPath}`,
@@ -53,4 +64,36 @@ export const NodeUnknown = defineException({
     known.length === 0
       ? `no node named ${name}; the inventory holds no nodes`
       : `no node named ${name}; the nodes are ${known.join(', ')}`,
+});
+
+/** A node converge was asked for whose inventory entry has no `type`, which chooses its playbook. */
+export const NodeTypeMissing = defineException({
+  tag: 'puni/dash-ops/NodeTypeMissing',
+  message: ({ name }: { name: string }) =>
+    `the node ${name} has no type in its inventory, and the type chooses its playbook; add "type" to it`,
+});
+
+/**
+ * A host that names no collector for converge's spans, or names one in a `telemetry.json` that
+ * cannot be used: converge never runs untraced.
+ */
+export const CollectorMissing = defineException({
+  tag: 'puni/dash-ops/CollectorMissing',
+  message: ({ problem }: { problem: string }) => problem,
+});
+
+/** No `infra/ansible` in the repository a converge or a test VM was asked from; `path` is where. */
+export const AnsibleMissing = defineException({
+  tag: 'puni/dash-ops/AnsibleMissing',
+  message: ({ path }: { path: string }) =>
+    `${path} is not a directory; converge and the test VMs run from the puni repository, which holds infra/ansible`,
+});
+
+/**
+ * A converge step puni refuses before anything runs on the node: the playbooks or the vars file
+ * could run something outside it, `infra/ansible` is not committed, or the node may not be changed.
+ */
+export const ConvergeRefused = defineException({
+  tag: 'puni/dash-ops/ConvergeRefused',
+  message: ({ reason }: { reason: string }) => reason,
 });

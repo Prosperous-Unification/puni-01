@@ -46,7 +46,12 @@ describe('the @puni-01/puni package, packed and installed in a project of its ow
     );
     const listed = run(['bun', 'list.ts'], project);
     expect([listed.code, listed.stderr]).toEqual([0, '']);
-    expect((JSON.parse(listed.stdout) as string[]).toSorted()).toEqual(['build', 'plan', 'review']);
+    expect((JSON.parse(listed.stdout) as string[]).toSorted()).toEqual([
+      'build',
+      'converge',
+      'plan',
+      'review',
+    ]);
 
     mkdirSync(join(project, 'puni-workflows'));
     writeFileSync(

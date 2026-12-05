@@ -79,6 +79,26 @@ const passOrFail = (reply: unknown): ReplyVerdict<Update> =>
     : { kind: 'refused', reason: 'it must pass' };
 
 describe('puni tasks on LangGraph', () => {
+  test("a run task is given the step's signal", async () => {
+    const stop = new AbortController();
+    stop.abort();
+    let seen: AbortSignal | undefined;
+    const [, action] = runTask<Shape, Update>('watch', {
+      run: (_state, _env, signal) => {
+        seen = signal;
+        return Promise.resolve({});
+      },
+    });
+    await action(
+      { puniInputs: {}, puniTurns: {}, log: [], verdict: '' },
+      {
+        configurable: { [envKey]: testEnv('/w') },
+        signal: stop.signal,
+      },
+    );
+    expect(seen?.aborted).toBe(true);
+  });
+
   test('a reply schema no JSON schema can hold is refused naming its task', () => {
     const asking = (schema: type.Any) => () =>
       agentTask<Shape, Update>('review', {

@@ -60,6 +60,28 @@ export function createBunProcessRunnerWithin(timeLimit: number): ProcessRunner {
         stderr: child.stderr.toString(),
       };
     },
+    async runAwaited(argv, { cwd, env, signal }) {
+      let child;
+      try {
+        child = Bun.spawn([...argv], {
+          cwd,
+          env: { ...process.env, ...env },
+          stdin: 'ignore',
+          stdout: 'pipe',
+          stderr: 'pipe',
+          killSignal: 'SIGKILL',
+          ...(signal === undefined ? {} : { signal }),
+        });
+      } catch (cause) {
+        return { kind: 'unstarted', reason: describeCause(cause) };
+      }
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      return { kind: 'exited', exitCode, stdout, stderr };
+    },
     runAttached(argv, { cwd }) {
       let child;
       try {

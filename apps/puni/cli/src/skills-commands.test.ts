@@ -28,7 +28,13 @@ beforeEach(() => {
 test('installs the bundled skills for both project discovery directories', async () => {
   const installed = await puni.run(['burokrat', 'skills', 'install'], root);
   expect([installed.code, installed.stderr]).toEqual([0, '']);
-  for (const skill of ['puni-plan', 'puni-build', 'puni-review', 'puni-workflow']) {
+  for (const skill of [
+    'puni-plan',
+    'puni-build',
+    'puni-review',
+    'puni-converge',
+    'puni-workflow',
+  ]) {
     const portablePath = `.agents/skills/${skill}/SKILL.md`;
     const claudePath = `.claude/skills/${skill}/SKILL.md`;
     const text = readFileSync(join(root, portablePath), 'utf8');
@@ -86,7 +92,7 @@ test('every workflow puni ships is started by a skill of at most 300 words that 
   const workflows = [...listed.stdout.matchAll(/"name":\s*"([a-z-]+)","description"/gu)].map(
     ([, name]) => name ?? '',
   );
-  expect(workflows.toSorted()).toEqual(['build', 'plan', 'review']);
+  expect(workflows.toSorted()).toEqual(['build', 'converge', 'plan', 'review']);
   const wrappers = readdirSync(join(root, '.claude/skills'))
     .filter((skill) => skill !== 'puni-workflow')
     .map((skill) => ({

@@ -4,7 +4,7 @@
   "projectType": "library",
   "tags": ["scope:dash", "type:group"],
   "metadata": {
-    "readWhen": "changing how nodes are listed, reached over SSH, or asked for their k3s cluster",
+    "readWhen": "changing how nodes are listed, reached over SSH, asked for their k3s cluster, or converged, or how test VMs start",
     "readFirst": "src/node-shell.feature.ts"
   },
   "sourceRoot": "libs/puni/dash/ops/src",

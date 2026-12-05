@@ -44,7 +44,12 @@ function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {})
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, dashOpsModule])
-      .withServices(host.services)
+      .withServices({
+        ...host.services,
+        ambientEnvironment: () => ({ variables: () => ({}) }),
+        hostConfiguration: () => ({ read: () => Promise.resolve(undefined) }),
+        workflowCatalog: () => ({ list: () => Promise.resolve([]) }),
+      })
       .buildContainer(),
   );
   const tables = () => ({ commands: opsCommands, services: container.resolve('dashOpsServices') });
@@ -163,15 +168,23 @@ describe('the node inventory', () => {
     ],
     [
       node({ ssh: '-oProxyCommand=x' }),
-      'nodes[0].ssh is "-oProxyCommand=x"; expected an alias from your SSH configuration: one token, no whitespace, not starting with -',
+      'nodes[0].ssh is "-oProxyCommand=x"; expected an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
     ],
     [
       node({ ssh: 'alpha alias' }),
-      'nodes[0].ssh is "alpha alias"; expected an alias from your SSH configuration: one token, no whitespace, not starting with -',
+      'nodes[0].ssh is "alpha alias"; expected an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
+    ],
+    [
+      node({ ssh: 'real#@decoy' }),
+      `nodes[0].ssh is "real#@decoy"; expected an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -`,
+    ],
+    [
+      node({ ssh: 'ops@alpha' }),
+      'nodes[0].ssh is "ops@alpha"; expected an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
     ],
     [
       node({ ssh: 22 }),
-      'nodes[0].ssh is 22; expected an alias from your SSH configuration: one token, no whitespace, not starting with -',
+      'nodes[0].ssh is 22; expected an alias from your SSH configuration: letters, digits, dots, underscores and hyphens, not starting with -',
     ],
     [
       node({ roles: 'k3s-server' }),

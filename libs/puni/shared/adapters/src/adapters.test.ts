@@ -109,6 +109,7 @@ describe('createBunGit', () => {
       processRunner: {
         run: () => ({ kind: 'unstarted', reason: 'no git' }),
         runAttached: () => ({ kind: 'unstarted', reason: 'no git' }),
+        runAwaited: () => Promise.resolve({ kind: 'unstarted', reason: 'no git' }),
       },
     });
     expect(unstarted.listVisibleFiles(tmpdir())).toEqual({ failure: 'git could not run: no git' });

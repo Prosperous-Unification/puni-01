@@ -57,6 +57,8 @@ export function createPuniSdk(host: ServiceHost<{ readonly puniServices: PuniSer
       ops: {
         ssh: bind('dash ops ssh'),
         k3s: bind('dash ops k3s'),
+        converge: bind('dash ops converge'),
+        vm: { up: bind('dash ops vm up'), down: bind('dash ops vm down') },
       },
       run: { log: bind('dash run log') },
       resources: {

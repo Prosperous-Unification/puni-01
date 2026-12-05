@@ -379,8 +379,8 @@ export function createMemoryGit(
 }
 
 /**
- * A process runner that answers from `processes` and, run attached, from `attached`, leaving any
- * other command unstarted. Every attached argument vector is appended to `attachedRuns` as given.
+ * A process runner that answers from `processes`, awaited or not, and, run attached, from
+ * `attached`, leaving any other command unstarted. Every attached argument vector is appended to `attachedRuns` as given.
  */
 export function createMemoryProcessRunner(
   processes: Readonly<Record<string, ProcessOutcome>> = {},
@@ -392,6 +392,7 @@ export function createMemoryProcessRunner(
   return {
     attachedRuns,
     run: (argv) => processes[argv.join(' ')] ?? unstarted(argv),
+    runAwaited: (argv) => Promise.resolve(processes[argv.join(' ')] ?? unstarted(argv)),
     runAttached(argv): AttachedOutcome {
       attachedRuns.push([...argv]);
       const exitCode = attached[argv.join(' ')];

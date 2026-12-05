@@ -1,0 +1,499 @@
+import { describe, expect, test } from 'bun:test';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { explainDefect } from '@puni-monorepo/shared-checkout';
+import { memoryHost, runTestLeaf } from '@puni-monorepo/shared-testing';
+import { opsCommands } from './group';
+import { createOpsServices } from './ops-services.feature';
+import { controllerArguments, testVmSshArguments } from './controller-run';
+import { createConvergeController } from './converge-controller.resource';
+import { opsDefects } from './failures';
+import { createNodeInventory } from './node-inventory.resource';
+import { testInventoryText } from './nodes';
+import { readVars, scanPlaybooks } from './play-guards';
+import { inventoryText, readPlayReport } from './play-report';
+import { isLoopbackAddress, readSshTarget } from './ssh-target';
+import { createTestVms, sshConfigText } from './test-vms.resource';
+
+const inputs = { commit: 'c1', varsSha256: 'v1' };
+
+/** Ansible's JSON report of one play on `t1bast1`: these task rows, and its recap. */
+function ansibleJson(
+  tasks: readonly [string, Record<string, unknown>][],
+  recap: Record<string, unknown> | null = {
+    changed: tasks.filter(([, row]) => row['changed'] === true).length,
+  },
+): string {
+  return JSON.stringify({
+    plays: [{ tasks: tasks.map(([name, row]) => ({ task: { name }, hosts: { t1bast1: row } })) }],
+    stats: recap === null ? {} : { t1bast1: recap },
+  });
+}
+
+/** The report of a run that printed `stdout` and exited `exitCode`. */
+const reportOf = (stdout: string, exitCode = 0, digestInputs = inputs) =>
+  readPlayReport('t1bast1', { stdout, exitCode }, digestInputs);
+
+/** The digest of one changed copy task with these module arguments and diff. */
+const digestOf = (
+  args: Record<string, unknown>,
+  diff: Record<string, unknown>,
+  digestInputs = inputs,
+) =>
+  reportOf(
+    ansibleJson([['copy', { changed: true, invocation: { module_args: args }, diff }]]),
+    0,
+    digestInputs,
+  ).digest;
+
+describe("a play's report", () => {
+  test('names the tasks that changed; only the changed items of a loop count', () => {
+    const loop = (unchanged: string, changed: string) =>
+      reportOf(
+        ansibleJson([
+          ['Gathering Facts', { changed: false }],
+          [
+            'base : Make the directories',
+            {
+              changed: true,
+              results: [
+                { changed: false, diff: { path: unchanged } },
+                { changed: true, diff: { path: changed } },
+              ],
+            },
+          ],
+        ]),
+      );
+    const report = loop('/etc/puni', '/etc/x');
+    expect(report.changed).toEqual(['base : Make the directories']);
+    expect(report.recapChanged).toBe(1);
+    expect(report.digest).toMatch(/^[0-9a-f]{64}$/u);
+    expect(report.failed).toBeUndefined();
+    expect(loop('/etc/other', '/etc/x').digest).toBe(report.digest);
+    expect(loop('/etc/puni', '/etc/y').digest).not.toBe(report.digest);
+  });
+
+  test('its digest ignores the temporary paths Ansible writes in known fields only', () => {
+    const first = digestOf(
+      { src: '/home/controller/.ansible/tmp/ansible-tmp-1.2-3/source', dest: '/etc/a' },
+      { after_header: '/home/controller/.ansible/tmp/ansible-local-12ab/tmpq1w2x3e4/source' },
+    );
+    expect(
+      digestOf(
+        { src: '/home/controller/.ansible/tmp/ansible-tmp-9.8-7/source', dest: '/etc/a' },
+        { after_header: '/home/controller/.ansible/tmp/ansible-local-98zy/tmpz9x8c7v6/source' },
+      ),
+    ).toBe(first);
+    expect(digestOf({ dest: '/etc/a' }, { after: 'path /tmp/tmp-a' })).not.toBe(
+      digestOf({ dest: '/etc/a' }, { after: 'path /tmp/tmp-b' }),
+    );
+    expect(digestOf({ dest: '/etc/a' }, { after: 'ansible-tmp-1 here' })).not.toBe(
+      digestOf({ dest: '/etc/a' }, { after: 'ansible-tmp-2 here' }),
+    );
+  });
+
+  test("its digest changes with a task's resolved arguments, the commit, and the vars", () => {
+    const one = digestOf({ cmd: 'systemctl restart a' }, {});
+    expect(digestOf({ cmd: 'systemctl restart b' }, {})).not.toBe(one);
+    expect(digestOf({ cmd: 'systemctl restart a' }, {}, { ...inputs, commit: 'c2' })).not.toBe(one);
+    expect(digestOf({ cmd: 'systemctl restart a' }, {}, { ...inputs, varsSha256: 'v2' })).not.toBe(
+      one,
+    );
+  });
+
+  test('a no_log task counts by its censored result', () => {
+    expect(
+      reportOf(ansibleJson([['key', { changed: true, censored: 'hidden', results: [] }]])).digest,
+    ).toMatch(/^[0-9a-f]{64}$/u);
+  });
+
+  test.each<[string, string, number, string]>([
+    [
+      'a failed task, named without what it printed',
+      ansibleJson([['base : Install', { changed: false, failed: true, msg: 'the secret is x' }]]),
+      2,
+      'the task "base : Install" failed',
+    ],
+    [
+      'a node it could not reach',
+      ansibleJson([['Gathering Facts', { unreachable: true, msg: 'no route' }]]),
+      4,
+      'the node could not be reached at the task "Gathering Facts"',
+    ],
+    [
+      'no report',
+      'ERROR! the vault password is x',
+      4,
+      'ansible-playbook exited 4 without a report',
+    ],
+    [
+      'no recap for the node',
+      ansibleJson([['copy', { changed: true }]], null),
+      0,
+      'the report has no recap for t1bast1',
+    ],
+    [
+      'no task run on the node',
+      ansibleJson([], { changed: 0 }),
+      0,
+      'the report shows no task run on t1bast1',
+    ],
+    [
+      'a recap that disagrees with the task rows',
+      ansibleJson([['copy', { changed: true }]], { changed: 2 }),
+      0,
+      'the recap counts 2 changed tasks on t1bast1, but the task rows show 1',
+    ],
+    [
+      'an exit other than 0 with nothing else wrong',
+      ansibleJson([['copy', { changed: false }]], { changed: 0 }),
+      1,
+      'ansible-playbook exited 1',
+    ],
+  ])('fails on %s', (_, stdout, exitCode, reason) => {
+    const report = reportOf(stdout, exitCode);
+    expect(report.failed).toBe(reason);
+    expect(report.digest).toBe('');
+  });
+});
+
+describe("the controller's inventory and container", () => {
+  test('writes the inventory as JSON, every value a string Ansible reads as it is', () => {
+    const text = inventoryText({ name: 't1bast1', type: 'bast', host: '127.0.0.1' });
+    expect(JSON.parse(text)).toEqual({
+      all: {
+        children: {
+          bast: {
+            hosts: { t1bast1: { puni_node_type: 'bast', ansible_host: '127.0.0.1' } },
+          },
+        },
+      },
+    });
+  });
+
+  test('runs in a container named for the node, on the host network, with its files read-only', () => {
+    expect(
+      controllerArguments({
+        image: 'puni-ansible-controller:abc',
+        node: 't1bast1',
+        ansible: '/tmp/t/infra/ansible',
+        files: '/tmp/t/puni',
+        mounts: [['/cache/vms', '/cache/vms']],
+        env: { A: '1' },
+        command: ['ansible-playbook', 'playbooks/bast.yml'],
+      }),
+    ).toEqual([
+      ...['docker', 'run', '--rm', '--name', 'puni-converge-t1bast1'],
+      ...['--network', 'host', '--workdir', '/work'],
+      ...['--volume', '/tmp/t/infra/ansible:/work:ro', '--volume', '/tmp/t/puni:/puni:ro'],
+      ...['--volume', '/cache/vms:/cache/vms:ro'],
+      ...['--env', 'ANSIBLE_CONFIG=/work/ansible.cfg', '--env', 'A=1'],
+      ...['puni-ansible-controller:abc', 'ansible-playbook', 'playbooks/bast.yml'],
+    ]);
+  });
+
+  test("a test VM's SSH reads no configuration, goes through no proxy, and uses the VMs' key", () => {
+    expect(testVmSshArguments('/cache/vms', 2204)).toBe(
+      '-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o Port=2204 -o UserKnownHostsFile=/cache/vms/known_hosts -o IdentitiesOnly=yes -i /cache/vms/id_ed25519',
+    );
+  });
+});
+
+describe('where an alias connects', () => {
+  const settings = (extra: string) => `user ops\nhostname 127.0.0.1\nport 2204\n${extra}`;
+
+  test('a loopback address is the target, with its port and user', () => {
+    expect(readSshTarget('t1bast1', settings('proxycommand none\n'))).toEqual({
+      target: { address: '127.0.0.1', port: 2204, user: 'ops' },
+    });
+  });
+
+  test.each([
+    ['proxyjump gate\n', 'the SSH alias t1bast1 goes through the jump host gate'],
+    ['proxycommand nc %h %p\n', 'the SSH alias t1bast1 connects through a proxy command'],
+  ])('refuses %j', (extra, refused) => {
+    expect(readSshTarget('t1bast1', settings(extra))).toEqual({ refused });
+  });
+
+  test('refuses an address that is not loopback, saying test VMs are on 127.0.0.1', () => {
+    expect(readSshTarget('t1bast1', 'user ops\nhostname 203.0.113.7\nport 22\n')).toEqual({
+      refused:
+        'the SSH alias t1bast1 points at 203.0.113.7, which is not a loopback address; in this build changes are applied only to test VMs, which are always on 127.0.0.1',
+    });
+  });
+
+  test.each([
+    ['127.0.0.1', true],
+    ['127.255.1.2', true],
+    ['::1', true],
+    ['0:0:0:0:0:0:0:1', true],
+    ['192.0.2.1', false],
+    ['127.0.0.256', false],
+    ['0127.0.0.1', false],
+    ['localhost', false],
+    ['fd00::1', false],
+    ['', false],
+  ])('%s is loopback: %p', (address, loopback) => {
+    expect(isLoopbackAddress(address)).toBe(loopback);
+  });
+});
+
+describe('what a playbook may not hold', () => {
+  test.each([
+    ['  check_mode: false', 'check_mode: false runs a task even in a preview'],
+    ['    ansible.builtin.raw: reboot', 'raw and script run commands Ansible cannot preview'],
+    ['  - script: run.sh', 'raw and script run commands Ansible cannot preview'],
+    ['  delegate_to: localhost', 'delegate_to runs a task on another host'],
+    ['  local_action: command id', 'local_action runs a task on the controller'],
+    ['  connection: local', 'connection: changes how the node is reached'],
+    [
+      "    x: \"{{ lookup('pipe', 'id') }}\"",
+      'a pipe or lines lookup runs a command on the controller, even in a preview',
+    ],
+    [
+      '  with_lines: cat /etc/passwd',
+      'a pipe or lines lookup runs a command on the controller, even in a preview',
+    ],
+  ])('refuses %j, naming the file and line', (line, why) => {
+    expect(scanPlaybooks([{ path: 'roles/x/tasks/main.yml', text: `---\n${line}\n` }])).toBe(
+      `roles/x/tasks/main.yml:2: ${why}`,
+    );
+  });
+
+  test('passes a comment, and every playbook this repository holds', () => {
+    expect(scanPlaybooks([{ path: 'a.yml', text: '# delegate_to: nowhere\n' }])).toBeUndefined();
+    const root = join(import.meta.dir, '..', '..', '..', '..', '..', 'infra', 'ansible');
+    const walk = (directory: string): string[] =>
+      readdirSync(directory).flatMap((name) => {
+        const path = join(directory, name);
+        return statSync(path).isDirectory() ? walk(path) : [path];
+      });
+    const files = walk(root)
+      .filter((path) => /\.(?:ya?ml|j2)$/u.test(path))
+      .map((path) => ({ path: relative(root, path), text: readFileSync(path, 'utf8') }));
+    expect(files.length).toBeGreaterThan(10);
+    expect(scanPlaybooks(files)).toBeUndefined();
+  });
+});
+
+describe('a vars file', () => {
+  test('holding plain values is used as it is', () => {
+    expect(readVars('/v.json', '{"bastion_jump_keys": ["ssh-ed25519 AAAA k"]}')).toEqual({
+      vars: { bastion_jump_keys: ['ssh-ed25519 AAAA k'] },
+    });
+  });
+
+  test.each([
+    ['{"ansible_host": "elsewhere"}', 'ansible_host is an Ansible setting, which puni sets itself'],
+    [
+      '{"x": {"ansible_ssh_common_args": "-o ProxyCommand=y"}}',
+      'x.ansible_ssh_common_args is an Ansible setting, which puni sets itself',
+    ],
+    [
+      '{"keys": ["{{ lookup(\'pipe\', \'id\') }}"]}',
+      'keys[0] holds a template ({{ or {%), which would run on the controller',
+    ],
+    [
+      '{"x": "{% if true %}y{% endif %}"}',
+      'x holds a template ({{ or {%), which would run on the controller',
+    ],
+  ])('%s is refused, naming the key', (text, why) => {
+    expect(readVars('/v.json', text)).toEqual({
+      refused: `the vars file /v.json may not be used: ${why}`,
+    });
+  });
+
+  test('that is not a JSON object is refused', () => {
+    expect(readVars('/v.yml', 'a: 1')).toEqual({ refused: 'the vars file /v.yml is not JSON' });
+    expect(readVars('/v.json', '[]')).toEqual({
+      refused: 'the vars file /v.json is not a JSON object',
+    });
+  });
+});
+
+describe('the collector', () => {
+  /** A controller over a memory host whose telemetry.json holds `file`. */
+  const controllerWith = (file: unknown) => {
+    const host = memoryHost({});
+    const fileSystem = host.services.fileSystem();
+    const processRunner = host.services.processRunner();
+    const ambientEnvironment = { variables: () => ({}) };
+    return createConvergeController({
+      processRunner,
+      fileSystem,
+      hostConfiguration: { read: () => Promise.resolve(file) },
+      ambientEnvironment,
+      clock: host.services.clock(),
+      checkoutRegistry: {} as never,
+      checkoutFiles: {} as never,
+      nodeInventory: createNodeInventory({ fileSystem }),
+      testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+    });
+  };
+
+  test.each([
+    [undefined, 'converge sends its spans to a collector, and this host names none'],
+    [{ endpoint: 'ftp://x' }, "the host's telemetry.json cannot be used: its endpoint ftp://x"],
+  ])('refuses telemetry %j, naming telemetry.json', async (file, said) => {
+    let caught: unknown;
+    await controllerWith(file)
+      .collector()
+      .catch((error: unknown) => {
+        caught = error;
+      });
+    expect(String(caught)).toContain(said);
+    expect(String(caught)).toContain('telemetry.json');
+  });
+
+  test('is read from telemetry.json', async () => {
+    expect(await controllerWith({ endpoint: 'http://127.0.0.1:4318/' }).collector()).toBe(
+      'http://127.0.0.1:4318',
+    );
+  });
+});
+
+describe('the test VMs', () => {
+  const directory = '/cache/puni/test-vms';
+  const find = (text: string | undefined, name: string) => {
+    const host = memoryHost(text === undefined ? {} : { [`${directory}/nodes.json`]: text });
+    return createNodeInventory({ fileSystem: host.services.fileSystem() }).findTestVm(
+      directory,
+      name,
+    );
+  };
+
+  test("an inventory names every VM that is up as a test machine of its name's type", () => {
+    const text = testInventoryText(['t1bast1', 't1plat1']);
+    expect(JSON.parse(text)).toEqual({
+      nodes: [
+        { name: 't1bast1', ssh: 't1bast1', roles: [], type: 'bast', test: true },
+        { name: 't1plat1', ssh: 't1plat1', roles: [], type: 'plat', test: true },
+      ],
+    });
+    expect(find(text, 't1plat1')).toEqual({
+      name: 't1plat1',
+      ssh: 't1plat1',
+      roles: [],
+      type: 'plat',
+      test: true,
+    });
+  });
+
+  test.each([
+    [
+      { name: 't1bast1', ssh: 't1bast1', roles: [], type: 'bast' },
+      'nodes[0] is not a test machine; every test VM says test: true',
+    ],
+    [
+      { name: 't1bast1', ssh: 'prod-bastion', roles: [], type: 'bast', test: true },
+      "nodes[0].ssh is prod-bastion; a test VM's SSH alias is its name, t1bast1",
+    ],
+  ])('an inventory holding %j is refused', (node, problem) => {
+    let caught: unknown;
+    try {
+      find(JSON.stringify({ nodes: [node] }), 't1bast1');
+    } catch (error) {
+      caught = error;
+    }
+    expect(explainDefect(caught, opsDefects)).toBe(
+      `${directory}/nodes.json ${problem}; fix: correct ${directory}/nodes.json as the message says`,
+    );
+  });
+
+  test('an inventory is missing until a VM is started, which the error says how to do', () => {
+    let caught: unknown;
+    try {
+      find(undefined, 't1bast1');
+    } catch (error) {
+      caught = error;
+    }
+    expect(explainDefect(caught, opsDefects)).toBe(
+      `${directory}/nodes.json is missing, so no test VM is up; fix: start one with puni dash ops vm up NAME PORT`,
+    );
+  });
+
+  test("an SSH configuration names each VM at its port on 127.0.0.1, with the VMs' own key", () => {
+    expect(sshConfigText(directory, new Map([['t1bast1', '2201']]))).toBe(
+      `Host t1bast1\n  HostName 127.0.0.1\n  Port 2201\n  User ops\n  IdentityFile ${directory}/id_ed25519\n  IdentitiesOnly yes\n  UserKnownHostsFile ${directory}/known_hosts\n  StrictHostKeyChecking accept-new\n`,
+    );
+  });
+
+  test.each(['..', '../../x', 't9bast1', 'stray'])(
+    'down refuses %j, which is not a VM up started, and removes nothing',
+    (name) => {
+      const host = memoryHost({
+        [`${directory}/vms/t1bast1/port`]: '2204\n',
+        [`${directory}/vms/stray/disk`]: 'x',
+      });
+      const vms = createTestVms({
+        processRunner: host.services.processRunner(),
+        fileSystem: host.services.fileSystem(),
+        ambientEnvironment: { variables: () => ({ XDG_CACHE_HOME: '/cache' }) },
+      });
+      let caught: unknown;
+      try {
+        vms.down(name);
+      } catch (error) {
+        caught = error;
+      }
+      expect(String(caught)).toContain(
+        `${name} is not a test VM that puni dash ops vm up started; the VMs are t1bast1`,
+      );
+    },
+  );
+
+  test('down removes the VM, forgets the host key SSH learned for its port, and rewrites the names', () => {
+    const host = memoryHost({ [`${directory}/vms/t1bast1/port`]: '2204\n' });
+    const memory = host.services.processRunner();
+    const ran: string[] = [];
+    const vms = createTestVms({
+      processRunner: {
+        ...memory,
+        run: (argv, options) => {
+          ran.push(argv.join(' '));
+          return memory.run(argv, options);
+        },
+      },
+      fileSystem: host.services.fileSystem(),
+      ambientEnvironment: { variables: () => ({ XDG_CACHE_HOME: '/cache' }) },
+    });
+    vms.down('t1bast1');
+    expect(ran).toEqual([
+      'docker rm --force puni-vm-t1bast1',
+      `ssh-keygen -f ${directory}/known_hosts -R [127.0.0.1]:2204`,
+      `rm -rf -- ${directory}/vms/t1bast1`,
+    ]);
+  });
+
+  test('a VM that does not start is one error line, exit 1', async () => {
+    const services = createOpsServices({
+      nodeShell: {} as never,
+      dashOpsConvergeHost: {} as never,
+      convergeController: {} as never,
+      workflowCatalog: {} as never,
+      testVms: {
+        directory: () => directory,
+        up: () => {
+          throw new Error('t2bast1 did not answer SSH within five minutes');
+        },
+        down: () => undefined,
+        downAll: () => [],
+      },
+      checkoutRegistry: {
+        locate: () => ({ root: '/repo', type: 'system-state' }),
+        resolve: () => ({ root: '/repo', type: 'system-state' }),
+      } as never,
+      checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
+    });
+    const run = await runTestLeaf(
+      { commands: opsCommands, services },
+      'dash ops vm up',
+      { kind: 'dash ops vm up', name: 't2bast1', port: 2205 },
+      '/repo',
+    );
+    expect([run.code, run.stderr]).toEqual([
+      1,
+      'error: t2bast1 did not answer SSH within five minutes\n',
+    ]);
+  });
+});
