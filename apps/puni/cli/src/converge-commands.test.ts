@@ -62,10 +62,52 @@ echo "# Host found: line 1"
 echo "[127.0.0.1]:2204 ssh-ed25519 $(cat "$FAKE/hostkey")"
 `;
 
-/** A fake `curl` that keeps each body it would send, one per line of `$FAKE/spans.jsonl`. */
-const fakeCurl = `#!/bin/sh
-while [ $# -gt 0 ]; do [ "$1" = --data-raw ] && echo "$2" >> "$FAKE/spans.jsonl"; shift; done
-`;
+/** One span as the collector received it: its service, name, ids, parent and attributes. */
+interface ReceivedSpan {
+  readonly service: string;
+  readonly name: string;
+  readonly spanId: string;
+  readonly parentSpanId?: string;
+  readonly attributes: Readonly<Record<string, string>>;
+}
+
+/** Every span the local collector received, in the order it received them. */
+let received: ReceivedSpan[] = [];
+
+/** A local OTLP/HTTP collector on a free port that keeps each span it is sent in `received`. */
+function serveCollector() {
+  return Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: async (request) => {
+      const body = (await request.json()) as {
+        resourceSpans: {
+          resource: { attributes: { key: string; value: { stringValue: string } }[] };
+          scopeSpans: {
+            spans: (Omit<ReceivedSpan, 'service' | 'attributes'> & {
+              attributes: { key: string; value: { stringValue: string } }[];
+            })[];
+          }[];
+        }[];
+      };
+      for (const { resource, scopeSpans } of body.resourceSpans) {
+        const service = resource.attributes.find(({ key }) => key === 'service.name');
+        for (const span of scopeSpans.flatMap(({ spans }) => spans)) {
+          received.push({
+            service: service?.value.stringValue ?? '',
+            name: span.name,
+            spanId: span.spanId,
+            ...(span.parentSpanId === undefined ? {} : { parentSpanId: span.parentSpanId }),
+            attributes: Object.fromEntries(
+              span.attributes.map(({ key, value }) => [key, value.stringValue]),
+            ),
+          });
+        }
+      }
+      return new Response('{}');
+    },
+  });
+}
 
 /** Ansible's JSON report for `node`, one task changing or not, writing `after`. */
 function report(node: string, changed: boolean, after = 'new'): string {
@@ -93,14 +135,17 @@ function report(node: string, changed: boolean, after = 'new'): string {
 let puni: InProcessPuni;
 let root: string;
 let fake: string;
+let collector: ReturnType<typeof serveCollector>;
 const saved: Record<string, string | undefined> = {};
 const variables = ['PATH', 'FAKE', 'PUNI_CONFIG_HOME', 'XDG_CACHE_HOME'];
 
 beforeAll(() => {
   puni = openInProcessPuni();
+  collector = serveCollector();
 });
 afterAll(async () => {
   await puni.close();
+  await collector.stop();
 });
 
 /** Commits every change of the state repository. */
@@ -112,9 +157,11 @@ const commit = () => {
 /**
  * A state repository holding a committed `infra/ansible`; its records beside it, with two nodes
  * that are not test machines (`m1bast1`, and `alpha` with no type); a test VMs' inventory naming
- * `t1bast1`; a host configuration naming a collector; and the fakes first on the `PATH`.
+ * `t1bast1`; a host configuration naming the local collector, which has received nothing yet;
+ * and the fakes first on the `PATH`.
  */
 beforeEach(() => {
+  received = [];
   for (const name of variables) saved[name] = process.env[name];
   root = makeStateRepository(scratchDirectories);
   writeRepositoryFile(root, 'infra/ansible/controller/Containerfile', 'FROM scratch\n');
@@ -145,14 +192,13 @@ beforeEach(() => {
   mkdirSync(join(fake, 'config'));
   writeFileSync(
     join(fake, 'config', 'telemetry.json'),
-    JSON.stringify({ endpoint: 'http://127.0.0.1:4318' }),
+    JSON.stringify({ endpoint: `http://127.0.0.1:${String(collector.port)}` }),
   );
   mkdirSync(join(fake, 'bin'));
   for (const [name, script] of [
     ['docker', fakeDocker],
     ['ssh', fakeSsh],
     ['ssh-keygen', fakeKeygen],
-    ['curl', fakeCurl],
   ] as const) {
     writeFileSync(join(fake, 'bin', name), script);
     chmodSync(join(fake, 'bin', name), 0o755);
@@ -198,23 +244,6 @@ function runs() {
     });
 }
 
-/** The names of every span the fake collector received, in order. */
-function spanNames(): string[] {
-  const path = join(fake, 'spans.jsonl');
-  if (!existsSync(path)) return [];
-  return readFileSync(path, 'utf8')
-    .trim()
-    .split('\n')
-    .flatMap(
-      (line) =>
-        (
-          JSON.parse(line) as {
-            resourceSpans: { scopeSpans: { spans: { name: string }[] }[] }[];
-          }
-        ).resourceSpans[0]?.scopeSpans[0]?.spans.map(({ name }) => name) ?? [],
-    );
-}
-
 /** A person approves the run at `state`: its pause and the digest are read from `said`. */
 const approve = (state: string, said: string) => {
   const reply = join(fake, 'approve.json');
@@ -244,7 +273,9 @@ describe('puni dash ops converge, over the real composition with a fake docker',
     const log = readFileSync(join(fake, 'docker.log'), 'utf8');
     expect(log).toContain('--name puni-converge-t1bast1 --network host');
     expect(log).toContain('--env PUNI_ANSIBLE_TRACING=true');
-    expect(log).toContain('--env OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318');
+    expect(log).toContain(
+      `--env OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:${String(collector.port)}`,
+    );
     expect(log).toContain('--check --diff playbooks/bast.yml');
   });
 
@@ -331,15 +362,20 @@ describe('puni dash ops converge, over the real composition with a fake docker',
     expect(run.stdout).toMatch(
       /^run state: .*\/puni\/converge-runs\/t1bast1-[0-9TZ-]+\.sqlite\nt1bast1: applied, and a second apply changed nothing\n$/u,
     );
-    expect(spanNames()).toEqual([
-      'converge prepare',
-      'converge preview',
-      'converge approve',
-      'converge apply',
-      'converge verify',
-      'converge check',
-      'converge t1bast1',
+    const steps = ['prepare', 'preview', 'approve', 'apply', 'verify', 'check'];
+    const own = received.filter(({ service }) => service === 'puni-converge');
+    const engine = received.filter(({ service }) => service === 'puni');
+    const nameOf = (spanId?: string) => received.find((span) => span.spanId === spanId)?.name;
+    expect(own.map(({ name, parentSpanId }) => [name, nameOf(parentSpanId)])).toEqual(
+      steps.map((step) => [`converge ${step}`, `${step} #1`]),
+    );
+    const roots = engine.filter(({ parentSpanId }) => parentSpanId === undefined);
+    expect(roots.map(({ name, attributes }) => [name, attributes['puni.run.outcome']])).toEqual([
+      [`converge ${roots[0]?.attributes['puni.run.id'] ?? ''}`, 'done'],
     ]);
+    expect(received.filter(({ parentSpanId }) => nameOf(parentSpanId) === undefined)).toEqual(
+      roots,
+    );
     const vms = join(fake, 'cache', 'puni', 'test-vms');
     const checked = {
       mode: 'apply',
