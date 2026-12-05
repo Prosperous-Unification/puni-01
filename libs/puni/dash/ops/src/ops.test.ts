@@ -44,7 +44,12 @@ function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {})
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, dashOpsModule])
-      .withServices(host.services)
+      .withServices({
+        ...host.services,
+        ambientEnvironment: () => ({ variables: () => ({}) }),
+        hostConfiguration: () => ({ read: () => Promise.resolve(undefined) }),
+        workflowCatalog: () => ({ list: () => Promise.resolve([]) }),
+      })
       .buildContainer(),
   );
   const tables = () => ({ commands: opsCommands, services: container.resolve('dashOpsServices') });

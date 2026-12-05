@@ -3,3 +3,4 @@ ansible-lint
 opentelemetry-api
 opentelemetry-sdk
 opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-grpc

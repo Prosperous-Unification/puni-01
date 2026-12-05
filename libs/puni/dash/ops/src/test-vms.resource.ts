@@ -1,0 +1,196 @@
+import { join } from 'node:path';
+import { isRecord } from '@puni-monorepo/shared-checkout';
+import type { AmbientEnvironment, FileSystem, ProcessRunner } from '@puni-monorepo/shared-ports';
+import { ensureImage, mustRun } from './container-images.resource';
+import type { TestVmsResource } from './contract';
+import { puniCacheDirectory, testInventoryFile, testInventoryText } from './nodes';
+
+/** What the test VMs need from their host. */
+export interface TestVmsRequirements {
+  readonly processRunner: ProcessRunner;
+  readonly fileSystem: FileSystem;
+  readonly ambientEnvironment: AmbientEnvironment;
+}
+
+/** The user each VM is made with; the shared key logs in as it, and it may use `sudo`. */
+const vmUser = 'ops';
+
+/** The Docker network the VMs' containers share, so they reach each other at private addresses. */
+const vmNetwork = 'puni-test-vms';
+
+/** The name of the container that runs the VM `name`. */
+const containerOf = (name: string) => `puni-vm-${name}`;
+
+/**
+ * The SSH configuration naming each VM of `ports` by its name: `127.0.0.1` at its port, as the
+ * VMs' user, with the VMs' own key and known hosts, all in `directory`.
+ */
+export function sshConfigText(directory: string, ports: ReadonlyMap<string, string>): string {
+  return [...ports]
+    .map(
+      ([name, port]) =>
+        `Host ${name}\n  HostName 127.0.0.1\n  Port ${port}\n  User ${vmUser}\n  IdentityFile ${join(directory, 'id_ed25519')}\n  IdentitiesOnly yes\n  UserKnownHostsFile ${join(directory, 'known_hosts')}\n  StrictHostKeyChecking accept-new\n`,
+    )
+    .join('\n');
+}
+
+/**
+ * The shell script the VM's container runs: make its disk on top of the base image once, make the
+ * cloud-init seed, then run QEMU with KVM, forwarding the VM's SSH, web and collector ports to the
+ * container's.
+ */
+const bootScript = [
+  'test -f /vm/disk.qcow2 || qemu-img create -q -f qcow2 -F qcow2 -b /base.img /vm/disk.qcow2 20G',
+  'cloud-localds /vm/seed.img /vm/user-data /vm/meta-data',
+  'exec qemu-system-x86_64 -enable-kvm -cpu host -m 3072 -smp 2 -nographic -serial file:/vm/console.log -monitor none' +
+    ' -drive file=/vm/disk.qcow2,if=virtio -drive file=/vm/seed.img,if=virtio,format=raw' +
+    ' -netdev user,id=n0,hostfwd=tcp::22-:22,hostfwd=tcp::80-:80,hostfwd=tcp::443-:443,hostfwd=tcp::4328-:4328,hostfwd=tcp::4338-:4338 -device virtio-net-pci,netdev=n0',
+].join(' && ');
+
+/**
+ * A script that tries SSH to the VM `$2` through the configuration `$1` every 3 seconds, for at
+ * most 5 minutes, until it logs in and cloud-init has finished.
+ */
+const waitScript =
+  'i=0; until ssh -F "$1" -o ConnectTimeout=5 -o BatchMode=yes "$2" "cloud-init status --wait >/dev/null; true" >/dev/null 2>&1; do i=$((i+1)); [ "$i" -ge 100 ] && exit 1; sleep 3; done';
+
+/**
+ * The {@link TestVmsResource}: each VM runs in a container of the `puni-test-vm` image, built
+ * from `tests/vm` of `infra/ansible`, on the Ubuntu cloud image `versions.json` locks there,
+ * which is downloaded once and checked against its locked checksum. Every `up` and `down`
+ * writes the SSH configuration and the test inventory again from the VMs that are up.
+ */
+export function createTestVms({
+  processRunner,
+  fileSystem,
+  ambientEnvironment,
+}: TestVmsRequirements): TestVmsResource {
+  const directory = () =>
+    join(
+      puniCacheDirectory(ambientEnvironment.variables(), fileSystem.homeDirectory()),
+      'test-vms',
+    );
+  const vms = () => join(directory(), 'vms');
+  const run = (argv: readonly string[]) => mustRun(processRunner, argv);
+  const tryRun = (argv: readonly string[]) => processRunner.run(argv, { cwd: '/' });
+
+  /** The names of the VMs that are up, each with its SSH port. */
+  const ports = (): Map<string, string> => {
+    if (!fileSystem.exists(vms())) return new Map();
+    return new Map(
+      fileSystem
+        .list(vms())
+        .map((entry) => entry.name)
+        .toSorted()
+        .flatMap((name) => {
+          const file = join(vms(), name, 'port');
+          return fileSystem.exists(file) ? [[name, fileSystem.readText(file).trim()] as const] : [];
+        }),
+    );
+  };
+
+  /** Writes the SSH configuration and the test inventory from the VMs that are up. */
+  const writeNames = () => {
+    if (!fileSystem.exists(directory())) return;
+    const up = ports();
+    fileSystem.write(join(directory(), 'ssh_config'), sshConfigText(directory(), up));
+    fileSystem.write(join(directory(), testInventoryFile), testInventoryText([...up.keys()]));
+  };
+
+  /** The base disk image, downloaded once and checked against the checksum `versions.json` locks. */
+  const baseImage = (ansible: string): string => {
+    const versions: unknown = JSON.parse(fileSystem.readText(join(ansible, 'versions.json')));
+    const image = isRecord(versions) ? versions['testImage'] : undefined;
+    const url = isRecord(image) && typeof image['url'] === 'string' ? image['url'] : undefined;
+    const checksum =
+      isRecord(image) && typeof image['checksum'] === 'string' ? image['checksum'] : undefined;
+    const expected = checksum?.startsWith('sha256:') === true ? checksum.slice(7) : undefined;
+    if (url === undefined || expected === undefined) {
+      throw new Error(
+        `${join(ansible, 'versions.json')} locks no testImage url and sha256 checksum`,
+      );
+    }
+    const path = join(directory(), 'base.img');
+    const digestOf = (file: string) => run(['sha256sum', '--', file]).split(' ')[0];
+    if (fileSystem.exists(path) && digestOf(path) === expected) return path;
+    run([
+      'curl',
+      '--fail',
+      '--location',
+      '--silent',
+      '--show-error',
+      '--output',
+      `${path}.part`,
+      url,
+    ]);
+    if (digestOf(`${path}.part`) !== expected) {
+      throw new Error(`the test image from ${url} does not match ${checksum ?? ''}`);
+    }
+    run(['mv', '--', `${path}.part`, path]);
+    return path;
+  };
+
+  const down = (name: string): boolean => {
+    const there = fileSystem.exists(join(vms(), name));
+    tryRun(['docker', 'rm', '--force', containerOf(name)]);
+    tryRun(['rm', '-rf', '--', join(vms(), name)]);
+    writeNames();
+    return there;
+  };
+
+  return {
+    directory,
+    up(ansible, name, port) {
+      const vm = join(vms(), name);
+      fileSystem.makeDirectory(vm);
+      const base = baseImage(ansible);
+      const key = join(directory(), 'id_ed25519');
+      if (!fileSystem.exists(key)) {
+        run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'puni-test-vm', '-f', key]);
+      }
+      const publicKey = fileSystem.readText(`${key}.pub`).trim();
+      fileSystem.write(
+        join(vm, 'user-data'),
+        `#cloud-config\nhostname: ${name}\nusers:\n  - name: ${vmUser}\n    shell: /bin/bash\n    sudo: ALL=(ALL) NOPASSWD:ALL\n    ssh_authorized_keys:\n      - ${publicKey}\n`,
+      );
+      fileSystem.write(join(vm, 'meta-data'), `instance-id: ${name}\nlocal-hostname: ${name}\n`);
+      fileSystem.write(join(vm, 'port'), `${String(port)}\n`);
+      const image = ensureImage(
+        { processRunner, fileSystem },
+        'puni-test-vm',
+        join(ansible, 'tests', 'vm'),
+      );
+      tryRun(['docker', 'network', 'create', vmNetwork]);
+      tryRun(['docker', 'rm', '--force', containerOf(name)]);
+      run([
+        ...['docker', 'run', '--detach', '--name', containerOf(name), '--hostname', name],
+        ...['--network', vmNetwork, '--device', '/dev/kvm'],
+        ...['--publish', `127.0.0.1:${String(port)}:22`],
+        ...['--volume', `${vm}:/vm`, '--volume', `${base}:/base.img:ro`],
+        ...[image, 'sh', '-c', bootScript],
+      ]);
+      writeNames();
+      const waited = tryRun(['sh', '-c', waitScript, 'sh', join(directory(), 'ssh_config'), name]);
+      if (waited.kind !== 'exited' || waited.exitCode !== 0) {
+        throw new Error(
+          `${name} did not answer SSH within five minutes; see ${join(vm, 'console.log')}`,
+        );
+      }
+    },
+    down,
+    downAll() {
+      const names = [...ports().keys()];
+      for (const name of names) down(name);
+      for (const file of [
+        'id_ed25519',
+        'id_ed25519.pub',
+        'known_hosts',
+        'ssh_config',
+        testInventoryFile,
+      ]) {
+        tryRun(['rm', '-f', '--', join(directory(), file)]);
+      }
+      return names;
+    },
+  };
+}

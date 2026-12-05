@@ -21,7 +21,7 @@ afterAll(async () => {
 });
 
 describe('puni workflow in process, over the real composition', () => {
-  test('lists the three workflows this puni ships, and refuses one it does not', async () => {
+  test('lists the four workflows this puni ships, and refuses one it does not', async () => {
     const cwd = scratchDirectories.createDirectory('puni-workflow-');
 
     const listed = await puni.run(['workflow', 'list', '--json'], cwd);
@@ -29,7 +29,7 @@ describe('puni workflow in process, over the real composition', () => {
 
     expect([listed.code, listed.stderr]).toEqual([0, '']);
     const names = (JSON.parse(listed.stdout) as { name: string }[]).map(({ name }) => name);
-    expect(names.toSorted()).toEqual(['build', 'plan', 'review']);
+    expect(names.toSorted()).toEqual(['build', 'converge', 'plan', 'review']);
     expect(refused).toMatchObject({ code: 2, stdout: '' });
     expect(refused.stderr).toStartWith('error: there is no workflow nope; the workflows: ');
   });

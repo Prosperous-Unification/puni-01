@@ -134,7 +134,8 @@ describe('readInvocation', () => {
   });
 
   test.each([
-    ['d ops', ['ssh', 'k3s']],
+    ['d ops', ['ssh', 'k3s', 'converge', 'vm']],
+    ['d ops vm', ['up', 'down']],
     ['n plan', ['add', 'export']],
     ['n research', ['add']],
     ['b repo', ['init', 'upgrade']],
@@ -260,7 +261,7 @@ describe('listCommands', () => {
         brief: 'Admit progress receipts and turn them into WBS commands.',
       },
       { path: 'puni dash', brief: 'Execute and operate: do it.' },
-      { path: 'puni dash ops', brief: 'Reach the nodes of the inventory.' },
+      { path: 'puni dash ops', brief: 'Reach the nodes of the inventory, and converge them.' },
       {
         path: 'puni dash ops ssh',
         brief: 'Open a shell on a node, or run a command there.',
@@ -269,6 +270,16 @@ describe('listCommands', () => {
         path: 'puni dash ops k3s',
         brief: 'Run kubectl on the node that runs the k3s server.',
       },
+      {
+        path: 'puni dash ops converge',
+        brief: "Preview a node's playbook, or apply it to a test machine.",
+      },
+      { path: 'puni dash ops vm', brief: 'Start and remove throwaway test VMs.' },
+      {
+        path: 'puni dash ops vm up',
+        brief: "Start a throwaway test VM and add it to the test VMs' inventory.",
+      },
+      { path: 'puni dash ops vm down', brief: 'Remove a test VM, or every one.' },
       { path: 'puni dash run', brief: 'Record runs and their outcomes.' },
       {
         path: 'puni dash run log',

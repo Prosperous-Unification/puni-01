@@ -1,5 +1,42 @@
-import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
-import type { NodeShell, NodeShellOutcome, OpsLeaves, RemoteShellExited } from './contract';
+import { isAbsolute, resolve } from 'node:path';
+import {
+  type CheckoutFilesResource,
+  explainDefect,
+  type RepositoryRegistryResource,
+} from '@puni-monorepo/shared-checkout';
+import {
+  defectCall,
+  type Env,
+  refuseCall,
+  type Services,
+  serviceOf,
+} from '@puni-monorepo/shared-service';
+import {
+  type WorkflowAnswer,
+  type WorkflowCatalog,
+  WorkflowRefused,
+} from '@puni-monorepo/shared-workflow';
+import { ansibleDirectoryOf } from './ansible-directory';
+import type {
+  ConvergeControllerResource,
+  ConvergeHost,
+  ConvergeInput,
+  ConvergeOutcome,
+  ConvergeRunStatus,
+  NodeShell,
+  NodeShellOutcome,
+  OpsLeaves,
+  RemoteShellExited,
+  TestVmsResource,
+} from './contract';
+import {
+  AnsibleMissing,
+  CollectorMissing,
+  NodeTypeMissing,
+  NodeUnknown,
+  opsDefects,
+} from './failures';
+import { nodeTypes, typeInName } from './nodes';
 
 /**
  * The remote exit of `outcome`. A refused command line is thrown as `CallRefused`; a defective
@@ -19,15 +56,128 @@ function answerShell(outcome: NodeShellOutcome): RemoteShellExited {
 }
 
 /**
- * The services of the ops group, each attached to this terminal from the call's workspace root:
- * `dash ops ssh` opens the node's shell or runs a command there, `dash ops k3s` runs `kubectl`
- * on the k3s node; each answers the remote exit code.
+ * Where the run `answer` stands, for `ops converge`: a run paused at `approve` is `waiting` for
+ * the digest its ticket names.
+ */
+function runStatusOf(answer: WorkflowAnswer): ConvergeRunStatus {
+  switch (answer.status) {
+    case 'done':
+      return { status: 'done' };
+    case 'needs_agent': {
+      const ticket = answer.tasks.find((task) => task.task === 'approve');
+      const input: unknown = ticket?.input;
+      const digest =
+        typeof input === 'object' &&
+        input !== null &&
+        'digest' in input &&
+        typeof input.digest === 'string'
+          ? input.digest
+          : '';
+      return { status: 'waiting', digest, pause: ticket?.pause ?? '' };
+    }
+    case 'failed':
+    case 'blocked':
+      return { status: answer.status, task: answer.task, reason: answer.reason };
+  }
+}
+
+/**
+ * What `work` answers. A node the inventory does not name, a node with no type, a host with no
+ * collector and a refused workflow are thrown as `CallRefused`; a defective inventory or
+ * repository as `CallDefective`. Anything else propagates.
+ */
+async function converging<Output>(work: () => Promise<Output>): Promise<Output> {
+  try {
+    return await work();
+  } catch (caught) {
+    if (
+      caught instanceof NodeUnknown ||
+      caught instanceof NodeTypeMissing ||
+      caught instanceof CollectorMissing ||
+      caught instanceof WorkflowRefused
+    ) {
+      return refuseCall(caught.message, caught);
+    }
+    if (caught instanceof AnsibleMissing) return defectCall(caught.message, caught);
+    const reason = explainDefect(caught, opsDefects);
+    if (reason === undefined) throw caught;
+    return defectCall(reason, caught);
+  }
+}
+
+/**
+ * The services of the ops group. `dash ops ssh` opens the node's shell or runs a command there,
+ * and `dash ops k3s` runs `kubectl` on the k3s node, each attached to this terminal from the
+ * call's workspace root and answering the remote exit code. `dash ops converge` previews the
+ * node's playbook. With `apply` it starts the `converge` workflow. With `yes` too, it approves
+ * the preview, but only when the node is a test machine and the caller is a person; otherwise it
+ * says why it did not. `dash ops vm up` and `vm down` start and remove test VMs.
  */
 export function createOpsServices({
   nodeShell,
+  dashOpsConvergeHost: convergeHost,
+  convergeController,
+  testVms,
+  workflowCatalog,
+  checkoutRegistry,
+  checkoutFiles,
 }: {
   readonly nodeShell: NodeShell;
+  readonly dashOpsConvergeHost: ConvergeHost;
+  readonly convergeController: ConvergeControllerResource;
+  readonly testVms: TestVmsResource;
+  readonly workflowCatalog: WorkflowCatalog;
+  readonly checkoutRegistry: RepositoryRegistryResource;
+  readonly checkoutFiles: CheckoutFilesResource;
 }): Services<OpsLeaves> {
+  const converge = async (input: ConvergeInput, env: Env): Promise<ConvergeOutcome> => {
+    const root = env.workspace.root;
+    const vars =
+      input.vars === undefined || isAbsolute(input.vars) ? input.vars : resolve(root, input.vars);
+    const target = {
+      node: input.node,
+      inventory: input.testVms ? ('test-vms' as const) : ('records' as const),
+      ...(vars === undefined ? {} : { vars }),
+    };
+    const endpoint = await convergeHost.collector(env);
+    const node = await convergeHost.node(target, env);
+    if (!input.apply) {
+      const report = await convergeHost.play(target, node, 'preview', { endpoint }, env);
+      if (report.failed !== undefined) return defectCall(`the preview failed: ${report.failed}`);
+      return { kind: 'previewed', node: node.name, changed: report.changed, digest: report.digest };
+    }
+    const workflow = (await workflowCatalog.list(env)).find(({ name }) => name === 'converge');
+    if (workflow === undefined) return defectCall('this host lists no converge workflow');
+    const state =
+      input.state === undefined
+        ? convergeController.newRunState(node.name)
+        : resolve(root, input.state);
+    const inputs = {
+      node: target.node,
+      inventory: target.inventory,
+      ...(vars === undefined ? {} : { vars }),
+    };
+    let answer = await workflow.start({ inputs, env, state });
+    let run = runStatusOf(answer);
+    if (run.status === 'waiting' && input.yes) {
+      if (env.actor.kind !== 'person') {
+        run = {
+          ...run,
+          yesIgnored: `approve is a person's task, and the caller is not a person (${env.actor.kind})`,
+        };
+      } else if (node.test) {
+        answer = await workflow.submit(env, {
+          state,
+          task: 'approve',
+          reply: { digest: run.digest },
+        });
+        run = runStatusOf(answer);
+      } else {
+        run = { ...run, yesIgnored: `${node.name} is not a test machine, so a person approves it` };
+      }
+    }
+    return { kind: 'ran', node: node.name, state, run };
+  };
   return {
     'dash ops ssh': serviceOf('dash ops ssh', (root, input) =>
       answerShell(nodeShell.open(root, input.node, input.command)),
@@ -35,5 +185,33 @@ export function createOpsServices({
     'dash ops k3s': serviceOf('dash ops k3s', (root, input) =>
       answerShell(nodeShell.runKubectl(root, input.args)),
     ),
+    'dash ops converge': {
+      name: 'dash ops converge',
+      run: async ({ input, env }) => ({ output: await converging(() => converge(input, env)) }),
+    },
+    'dash ops vm up': {
+      name: 'dash ops vm up',
+      run: async ({ input, env }) => {
+        const type = typeInName(input.name);
+        if (type === undefined || !(nodeTypes as readonly string[]).includes(type)) {
+          return refuseCall(
+            `${input.name} is not a test VM name: a letter, a number, a node type (${nodeTypes.join(', ')}) and a number, such as t1bast1`,
+          );
+        }
+        const ansible = await converging(() =>
+          Promise.resolve(ansibleDirectoryOf(checkoutRegistry, checkoutFiles, env.workspace.root)),
+        );
+        testVms.up(ansible, input.name, input.port);
+        return { output: { directory: testVms.directory() } };
+      },
+    },
+    'dash ops vm down': serviceOf('dash ops vm down', (_, input) => ({
+      removed:
+        'all' in input.target
+          ? testVms.downAll()
+          : testVms.down(input.target.name)
+            ? [input.target.name]
+            : [],
+    })),
   };
 }
