@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
-import { memoryHost } from '@puni-monorepo/shared-testing';
+import { memoryHost, runTestLeaf } from '@puni-monorepo/shared-testing';
+import { opsCommands } from './group';
+import { createOpsServices } from './ops-services.feature';
 import { controllerArguments, testVmSshArguments } from './controller-run';
 import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
@@ -439,4 +441,59 @@ describe('the test VMs', () => {
       );
     },
   );
+
+  test('down removes the VM, forgets the host key SSH learned for its port, and rewrites the names', () => {
+    const host = memoryHost({ [`${directory}/vms/t1bast1/port`]: '2204\n' });
+    const memory = host.services.processRunner();
+    const ran: string[] = [];
+    const vms = createTestVms({
+      processRunner: {
+        ...memory,
+        run: (argv, options) => {
+          ran.push(argv.join(' '));
+          return memory.run(argv, options);
+        },
+      },
+      fileSystem: host.services.fileSystem(),
+      ambientEnvironment: { variables: () => ({ XDG_CACHE_HOME: '/cache' }) },
+    });
+    vms.down('t1bast1');
+    expect(ran).toEqual([
+      'docker rm --force puni-vm-t1bast1',
+      `ssh-keygen -f ${directory}/known_hosts -R [127.0.0.1]:2204`,
+      `rm -rf -- ${directory}/vms/t1bast1`,
+    ]);
+  });
+
+  test('a VM that does not start is one error line, exit 1', async () => {
+    const services = createOpsServices({
+      nodeShell: {} as never,
+      dashOpsConvergeHost: {} as never,
+      convergeController: {} as never,
+      workflowCatalog: {} as never,
+      testVms: {
+        directory: () => directory,
+        up: () => {
+          throw new Error('t2bast1 did not answer SSH within five minutes');
+        },
+        down: () => undefined,
+        downAll: () => [],
+      },
+      checkoutRegistry: {
+        locate: () => ({ root: '/repo', type: 'system-state' }),
+        resolve: () => ({ root: '/repo', type: 'system-state' }),
+      } as never,
+      checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
+    });
+    const run = await runTestLeaf(
+      { commands: opsCommands, services },
+      'dash ops vm up',
+      { kind: 'dash ops vm up', name: 't2bast1', port: 2205 },
+      '/repo',
+    );
+    expect([run.code, run.stderr]).toEqual([
+      1,
+      'error: t2bast1 did not answer SSH within five minutes\n',
+    ]);
+  });
 });

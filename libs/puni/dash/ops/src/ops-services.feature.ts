@@ -113,7 +113,8 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
  * call's workspace root and answering the remote exit code. `dash ops converge` previews the
  * node's playbook. With `apply` it starts the `converge` workflow. With `yes` too, it approves
  * the preview, but only when the node is a test machine and the caller is a person; otherwise it
- * says why it did not. `dash ops vm up` and `vm down` start and remove test VMs.
+ * says why it did not. `dash ops vm up` and `vm down` start and remove test VMs; a VM that fails
+ * to start is one error line (exit 1).
  */
 export function createOpsServices({
   nodeShell,
@@ -215,7 +216,11 @@ export function createOpsServices({
         const ansible = await converging(() =>
           Promise.resolve(ansibleDirectoryOf(checkoutRegistry, checkoutFiles, env.workspace.root)),
         );
-        testVms.up(ansible, input.name, input.port);
+        try {
+          testVms.up(ansible, input.name, input.port);
+        } catch (caught) {
+          return defectCall(caught instanceof Error ? caught.message : String(caught), caught);
+        }
         return { output: { directory: testVms.directory() } };
       },
     },

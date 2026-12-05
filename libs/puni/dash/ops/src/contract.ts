@@ -103,13 +103,14 @@ export interface TestVmsResource {
   directory(): string;
   /**
    * Starts the VM `name` with its SSH on `127.0.0.1:port`, and waits until it answers. The image
-   * the VM runs in is built from `tests/vm` under `ansible` when it is absent.
+   * the VM runs in is built from `tests/vm` under `ansible` when it is absent. A VM with no disk
+   * yet is a new machine, so SSH forgets any host key it knew for that port first.
    *
    * @throws naming what failed: the disk image's download or checksum, a build, or a VM that never answered.
    */
   up(ansible: string, name: string, port: number): void;
   /**
-   * Removes the VM `name` and its disk.
+   * Removes the VM `name`, its disk, and the host key SSH learned for it.
    *
    * @throws ConvergeRefused when `name` is not the name of a VM that `up` started.
    */

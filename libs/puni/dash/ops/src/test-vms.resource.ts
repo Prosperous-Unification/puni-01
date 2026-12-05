@@ -132,7 +132,18 @@ export function createTestVms({
     return path;
   };
 
-  /** Removes the VM `name`, which must be one `up` started: its container, then its directory. */
+  /**
+   * Forgets the host key SSH learned for `127.0.0.1:port`, so a new VM on that port is not
+   * refused as a stranger posing as the old one.
+   */
+  const forgetHostKey = (port: string) => {
+    tryRun(['ssh-keygen', '-f', join(directory(), 'known_hosts'), '-R', `[127.0.0.1]:${port}`]);
+  };
+
+  /**
+   * Removes the VM `name`, which must be one `up` started: its container, the host key SSH
+   * learned for it, then its directory.
+   */
   const down = (name: string): void => {
     if (!nodeNamePattern.test(name) || !ports().has(name)) {
       const known = [...ports().keys()];
@@ -147,6 +158,8 @@ export function createTestVms({
       throw new ConvergeRefused({ details: { reason: `${path} is not inside ${vms()}` } });
     }
     tryRun(['docker', 'rm', '--force', containerOf(name)]);
+    const port = ports().get(name);
+    if (port !== undefined) forgetHostKey(port);
     tryRun(['rm', '-rf', '--', path]);
     writeNames();
   };
@@ -167,6 +180,8 @@ export function createTestVms({
         `#cloud-config\nhostname: ${name}\nusers:\n  - name: ${vmUser}\n    shell: /bin/bash\n    sudo: ALL=(ALL) NOPASSWD:ALL\n    ssh_authorized_keys:\n      - ${publicKey}\n`,
       );
       fileSystem.write(join(vm, 'meta-data'), `instance-id: ${name}\nlocal-hostname: ${name}\n`);
+      // A VM with no disk yet is a new machine, whose host key SSH must learn afresh.
+      if (!fileSystem.exists(join(vm, 'disk.qcow2'))) forgetHostKey(String(port));
       fileSystem.write(join(vm, 'port'), `${String(port)}\n`);
       const image = ensureImage(
         { processRunner, fileSystem },
