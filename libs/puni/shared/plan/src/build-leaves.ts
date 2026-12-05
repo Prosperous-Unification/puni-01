@@ -16,9 +16,14 @@ export type LeafFailure = { readonly failed: string };
 export interface LeafWork {
   /**
    * Has a fresh agent do `attempt` at `leaf` in a worktree of its own, from the base as it is now,
-   * with pushing and pull requests forbidden; answers what it left, or why it failed.
+   * with pushing and pull requests forbidden, told `earlier`, why the attempt before failed;
+   * answers what it left, or why it failed.
    */
-  perform(leaf: PlannedLeaf, attempt: number): Promise<LeafCandidate | LeafFailure>;
+  perform(
+    leaf: PlannedLeaf,
+    attempt: number,
+    earlier?: string,
+  ): Promise<LeafCandidate | LeafFailure>;
   /**
    * Hands a `record` or `operation` leaf out: answers the result its doer cites, or where the
    * result is still awaited, `pending`, which is asked for again on the next run.
@@ -136,14 +141,18 @@ export async function buildLeaves(
     }
     return delivery;
   };
-  const start = async (leaf: PlannedLeaf, attempt: number): Promise<LeafOutcome> => {
+  const start = async (
+    leaf: PlannedLeaf,
+    attempt: number,
+    earlier?: string,
+  ): Promise<LeafOutcome> => {
     const stop = stoppedFor(leaf);
     if (stop !== undefined) return stop;
     if (!changesCode(leaf)) {
       const handed = await work.handOut(leaf);
       return 'cited' in handed ? outcomeOf(leaf, takeCited(leaf, handed.cited)) : handed;
     }
-    const candidate = await work.perform(leaf, attempt);
+    const candidate = await work.perform(leaf, attempt, earlier);
     if ('failed' in candidate) return candidate;
     return outcomeOf(leaf, await takeLeaf(leaf, candidate, checks), candidate);
   };

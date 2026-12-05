@@ -43,8 +43,11 @@ export interface LeafJournal {
 
 /** What the leaves of a build are run through. */
 export interface LeafRunPorts {
-  /** Performs `attempt` at `leaf` with a fresh agent, in its own worktree. */
-  readonly start: (leaf: PlannedLeaf, attempt: number) => Promise<LeafOutcome>;
+  /**
+   * Performs `attempt` at `leaf` with a fresh agent, in its own worktree, told `earlier`: why the
+   * attempt before it failed, when one did, so the agent does not fail the same way again.
+   */
+  readonly start: (leaf: PlannedLeaf, attempt: number, earlier?: string) => Promise<LeafOutcome>;
   /**
    * The delivery of `leaf` that already exists, such as its merged pull request; why it is the
    * `owner`'s, as when its pull request was closed without being merged; or none.
@@ -131,8 +134,10 @@ export async function runLeaves(
     for (const number of crash === undefined ? schedule.start : []) {
       const leaf = leaves.get(number);
       if (leaf === undefined) continue;
+      const before = entries.get(number);
+      const earlier = before?.state === 'failed' ? before.reason : undefined;
       if (!(await kept(number, { state: 'started', failures: failuresOf(number) }))) break;
-      const attempt = start(leaf, failuresOf(number) + 1).then(
+      const attempt = start(leaf, failuresOf(number) + 1, earlier).then(
         (outcome) => ({ number, outcome }),
         (crash: unknown) => ({ number, crash }),
       );
