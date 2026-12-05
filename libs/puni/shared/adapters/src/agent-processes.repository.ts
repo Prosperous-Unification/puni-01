@@ -90,6 +90,31 @@ export function agentEnvironment(
 }
 
 /**
+ * The variables a build's test or gate runs with: the ambient ones {@link kept} keeps, with no SSH
+ * agent, ssh that always fails, no password prompt, no credential helper and `PUNI_PUSH=forbidden`,
+ * so it cannot push. It sets no other git setting: tests make git repositories of their own, and a
+ * `GIT_CONFIG_*` hooks path or a ban on local paths would override what each of them says.
+ */
+export function checkedEnvironment(
+  ambient: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const rest = Object.fromEntries(
+    Object.entries(agentEnvironment(ambient, [], {}, {})).filter(
+      ([name]) => name !== 'SSH_AUTH_SOCK',
+    ),
+  );
+  return {
+    ...rest,
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'credential.helper',
+    GIT_CONFIG_VALUE_0: '',
+    GIT_SSH_COMMAND: 'false',
+    GIT_TERMINAL_PROMPT: '0',
+    PUNI_PUSH: 'forbidden',
+  };
+}
+
+/**
  * The variable that tells an agent's OpenTelemetry what its session belongs to: `session` as
  * `OTEL_RESOURCE_ATTRIBUTES`. Each value is percent-encoded, as the OpenTelemetry specification
  * asks, so a comma or an equals sign in a value can't split it. None when `session` is empty.
