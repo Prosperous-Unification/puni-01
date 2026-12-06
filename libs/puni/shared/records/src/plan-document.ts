@@ -71,6 +71,19 @@ const draft = type({
   openQuestions: type({ '+': 'reject', question: text, decider: text, blocks: numbers }).array(),
 });
 
+/** What a resolution of a point holds, but for who made it, which each data version names. */
+export const resolutionFields = {
+  '+': 'reject',
+  outcome: "'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted'",
+  'option?': 'string | undefined',
+  'text?': 'string | undefined',
+  effect: "'change' | 'none'",
+  'undo?': 'true | undefined',
+  'removed?': texts.or('undefined'),
+  'replaces?': texts.or('undefined'),
+  reason: text,
+} as const;
+
 /** A `Point` of the points library, as a plan keeps it. */
 export const pointFields = {
   '+': 'reject',
@@ -92,18 +105,7 @@ export const pointFields = {
   'forecast?': type({ '+': 'reject', option: text, chance: share }).array().or('undefined'),
   'recommended?': 'string | undefined',
   'confidence?': type(share).or('undefined'),
-  'resolution?': type({
-    '+': 'reject',
-    outcome: "'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted'",
-    'option?': 'string | undefined',
-    'text?': 'string | undefined',
-    effect: "'change' | 'none'",
-    'undo?': 'true | undefined',
-    'removed?': texts.or('undefined'),
-    'replaces?': texts.or('undefined'),
-    reason: text,
-    by: "'owner' | 'rule'",
-  }).or('undefined'),
+  'resolution?': type({ ...resolutionFields, by: "'owner' | 'rule'" }).or('undefined'),
   'reopened?': 'string | undefined',
   'inDraft?': texts.or('undefined'),
   'verification?': type({ '+': 'reject', holds: 'boolean', evidence: text, draft: text }).or(

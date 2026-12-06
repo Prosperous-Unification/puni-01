@@ -13,7 +13,7 @@ import {
   type Stored,
   text,
 } from './document-parts';
-import { draftFields, pointFields, workItemFields } from './plan-document';
+import { draftFields, pointFields, resolutionFields, workItemFields } from './plan-document';
 
 const texts = type(text).array();
 const none = type({ '+': 'reject', none: text });
@@ -165,8 +165,29 @@ export const planForm3 = type({
   .or({ ...common3, outcome: "'rejected'", plan: planForm3Draft })
   .or({ ...common3, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': planForm3Draft });
 
+/**
+ * A point of a plan of form 2 from data version 4: one of version 3, whose resolution may have been
+ * made by the run's agents under a delegation (`by: 'delegate'`).
+ */
+const delegatedPoint = relatedPoint.merge({
+  'resolution?': type({ ...resolutionFields, by: "'owner' | 'rule' | 'delegate'" }).or('undefined'),
+});
+
+/** What a plan of form 2 keeps from data version 4: version 3's, its points those of {@link delegatedPoint}. */
+const common4 = { ...common3, schema: "'puni.plan/4'", points: delegatedPoint.array() } as const;
+
+/** The data of a `plan` record, version 4: a plan of form 2 whose points the run's agents may have resolved for its owner. */
+export const planForm4 = type({
+  ...common4,
+  outcome: "'accepted'",
+  plan: planForm3Draft,
+  acceptance,
+})
+  .or({ ...common4, outcome: "'rejected'", plan: planForm3Draft })
+  .or({ ...common4, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': planForm3Draft });
+
 /** The names a plan of form 2 gives in its `schema` field: one per data version it is filed under. */
-export const planForm2Schemas = ['puni.plan/2', 'puni.plan/3'] as const;
+export const planForm2Schemas = ['puni.plan/2', 'puni.plan/3', 'puni.plan/4'] as const;
 
 /** Whether `schema` names a data version of a plan of form 2. */
 export const isPlanForm2Schema = (schema: unknown): schema is (typeof planForm2Schemas)[number] =>
@@ -177,8 +198,8 @@ type EitherVersion<Document> = Document extends unknown
   ? Omit<Document, 'schema'> & { readonly schema: (typeof planForm2Schemas)[number] }
   : never;
 
-/** A plan of form 2, of either data version: version 2's points hold no relations. */
-export type PlanForm2 = EitherVersion<Stored<typeof planForm3.infer>>;
+/** A plan of form 2, of any of its data versions: version 2's points hold no relations, and only version 4's are resolved by `delegate`. */
+export type PlanForm2 = EitherVersion<Stored<typeof planForm4.infer>>;
 
 /**
  * A leaf as an agent drafts it: its `tests` and `docs` are each a `list`, or an empty one and `none`
@@ -233,8 +254,13 @@ export type PlanForm2Draft = Stored<typeof planForm3Draft.infer>;
 export function judgePlanForm2(
   value: unknown,
 ): { readonly document: PlanForm2 } | { readonly problem: string } {
-  const isVersion3 = isRecord(value) && value['schema'] === 'puni.plan/3';
-  const document = isVersion3 ? planForm3(value) : planForm2(value);
+  const schema = isRecord(value) ? value['schema'] : undefined;
+  const document =
+    schema === 'puni.plan/4'
+      ? planForm4(value)
+      : schema === 'puni.plan/3'
+        ? planForm3(value)
+        : planForm2(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 

@@ -218,7 +218,8 @@ const intent: IntentDocument = {
 };
 
 // Compiles only while a point of the points library is one a plan can keep, and the other way round.
-const point: Point = {
+/** A point a plan of form 1 can keep: resolved by its owner or a rule, never by a delegate. */
+const point: Point & { readonly resolution: { readonly by: 'owner' | 'rule' } } = {
   id: 'f-1',
   kind: 'decision',
   title: 'Undecided',
