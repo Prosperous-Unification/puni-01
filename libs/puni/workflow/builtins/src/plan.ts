@@ -151,6 +151,7 @@ function draftStepOf(puni: PlanSdk): Task {
       designOnly: isDesignOnly(state),
       leaf: valuesOf(state).leaf,
       points: rankPoints(state.points),
+      replaces: state.replaces ?? [],
       ...(state.proposal === undefined ? {} : { draft: state.proposal }),
       ...(state.feedback === undefined ? {} : { feedback: state.feedback }),
       changes: changesToMake(state.points, draftDigest(state)),
@@ -171,7 +172,12 @@ function draftStepOf(puni: PlanSdk): Task {
         const points = addPoints(claimed.update.points ?? state.points, choices);
         if (draft.workItems.length > 0) {
           const { output } = await puni.navigator.plan.judge({
-            input: { plan: draft, points, maxDays: valuesOf(state).leaf.maxDays },
+            input: {
+              plan: draft,
+              points,
+              maxDays: valuesOf(state).leaf.maxDays,
+              replaces: state.replaces ?? [],
+            },
             env,
           });
           const problems = output.problems.filter(({ code }) => !pointCodes.has(code));

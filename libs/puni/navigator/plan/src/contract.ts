@@ -63,11 +63,16 @@ export interface PlanLeaves {
 /** The commands of the plan group, as the command line runs them. */
 export type PlanCommands = Commands<PlanLeaves>;
 
-/** A drafted plan of form 2 and its points, judged as `judgeForm2` judges a filed one, no leaf over `maxDays`. */
+/**
+ * A drafted plan of form 2, its points and the plans it replaces, judged as `judgeForm2` judges a
+ * filed one, no leaf over `maxDays`.
+ */
 export interface PlanJudgeInput {
   readonly plan: PlanForm2Draft;
   readonly points: PlanForm2['points'];
   readonly maxDays: number;
+  /** The current plans the plan replaces, whose work its dispositions must each account for. */
+  readonly replaces?: PlanForm2['replaces'];
 }
 
 /**

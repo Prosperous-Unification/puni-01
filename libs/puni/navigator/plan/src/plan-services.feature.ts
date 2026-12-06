@@ -14,13 +14,15 @@ export function createPlanRunServices(): PlanRunServices {
   return {
     'navigator plan judge': {
       name: 'navigator plan judge',
-      run: ({ input: { plan, points, maxDays } }) =>
+      run: ({ input: { plan, points, maxDays, replaces = [] } }) =>
         Promise.resolve().then(() => {
           const read = planForm2Draft(plan);
           if (read instanceof type.errors) {
             return refuseCall(`the plan is not one of form 2: ${read.summary}`);
           }
-          return { output: { problems: judgeForm2({ plan, points, reshaped: false }, maxDays) } };
+          return {
+            output: { problems: judgeForm2({ plan, points, reshaped: false, replaces }, maxDays) },
+          };
         }),
     },
   };
