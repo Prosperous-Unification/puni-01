@@ -31,6 +31,7 @@ export {
   scorePoints,
   settlePoints,
   takeRecommendations,
+  delegatePoints,
   type SettleSettings,
   verifyPoints,
 } from './resolving';

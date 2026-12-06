@@ -135,8 +135,11 @@ export function reviewStep(puni: PlanSdk): Task {
   return agentTask<Shape, Update, typeof reviewReply>('review', {
     performer: 'person',
     instructions:
-      'Read the draft, its size and its points, those that need you first. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points or both; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason.',
+      'Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points or both; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason.',
     input: (state) => ({
+      decidedForYou: state.points
+        .filter(({ resolution }) => resolution?.by === 'delegate')
+        .map(({ id }) => id),
       size: sizeNow(state),
       confidence: planConfidence(state.points),
       draft: state.proposal,

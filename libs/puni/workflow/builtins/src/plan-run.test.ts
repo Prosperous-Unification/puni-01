@@ -4,7 +4,14 @@ import type { Point } from '@puni-monorepo/shared-points';
 import type { PlanForm2Draft } from '@puni-monorepo/shared-records';
 import { describeGraphWorkflow } from '@puni-monorepo/shared-workflow';
 import { plan } from './plan';
-import { designDigest, nextStage, type Shape, type StageReason, stageRoutes } from './plan-run';
+import {
+  designDigest,
+  isDesignOnly,
+  nextStage,
+  type Shape,
+  type StageReason,
+  stageRoutes,
+} from './plan-run';
 
 const settingsOf = (values: typeof planSettings.defaults) => ({
   source: 'default' as const,
@@ -90,6 +97,13 @@ const tasked = draft([
 const cases: readonly (readonly [StageReason, Partial<Shape>])[] = [
   ['unscored-points', { points: [kettle({ impact: undefined })] }],
   ['owner-has-points', { points: [kettle({ resolution: undefined })] }],
+  [
+    'delegated-points',
+    {
+      points: [kettle({ resolution: undefined })],
+      settings: settingsOf({ ...planSettings.defaults, autonomy: { mode: 'delegate' } }),
+    },
+  ],
   ['no-draft', { points: [kettle()] }],
   ['design-not-approved', { points: [kettle()], chosenSize: 'risky', proposal: tasked }],
   ['tasks-not-drafted', { points: [kettle()], proposal: draft([]) }],
@@ -125,6 +139,16 @@ const cases: readonly (readonly [StageReason, Partial<Shape>])[] = [
 describe('where a run of plan goes next', () => {
   test.each(cases)('is %s for its state', (reason, state) => {
     expect(nextStage({ ...begun, ...state })).toBe(reason);
+  });
+
+  test('is a risky plan reviewed with its design where its owner delegated', () => {
+    const settings = settingsOf({ ...planSettings.defaults, autonomy: { mode: 'delegate' } });
+    const state = { points: [kettle()], chosenSize: 'risky' as const, settings };
+    expect(nextStage({ ...begun, ...state, proposal: draft([]) })).toBe('tasks-not-drafted');
+    expect(isDesignOnly({ ...begun, ...state, proposal: draft([]) })).toBe(false);
+    expect(nextStage({ ...begun, ...state, proposal: tasked, stressed: true })).toBe(
+      'owner-accepts',
+    );
   });
 
   test('is a risky plan drafting its tasks once its owner approves the design shown', () => {

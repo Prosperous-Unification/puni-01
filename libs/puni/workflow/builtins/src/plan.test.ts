@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Repository } from '@puni-monorepo/shared-checkout';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
-import { planSettings } from '@puni-monorepo/shared-planning';
+import { type PlanSettings, planSettings } from '@puni-monorepo/shared-planning';
 import { judgePlanForm2 } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
@@ -46,11 +46,12 @@ const repositories = {
 };
 
 /**
- * A fake host for `plan`: it pins the default settings, finds no stress criteria and no problem in
- * a draft, and files, checks and publishes whatever it is given; `filed` keeps what it was asked to
- * file.
+ * A fake host for `plan`: it pins settings of `values`, the defaults unless given (others as if
+ * from a committed file), finds no stress
+ * criteria and no problem in a draft, and files, checks and publishes whatever it is given; `filed`
+ * keeps what it was asked to file.
  */
-function fakeSdk() {
+function fakeSdk(values: PlanSettings = planSettings.defaults) {
   const filed: RunFiling[] = [];
   const found = { root: '/srv/state', type: 'system-state' } as Repository;
   const puni: PlanSdk = {
@@ -63,11 +64,12 @@ function fakeSdk() {
                 commit: 'c'.repeat(40),
                 repositories,
                 settings: {
-                  source: 'default',
-                  commit: null,
+                  ...(values === planSettings.defaults
+                    ? { source: 'default', commit: null }
+                    : { source: 'puni-planning/plan/ours.json', commit: 'c'.repeat(40) }),
                   digest: 'd'.repeat(64),
                   overrides: {},
-                  values: planSettings.defaults,
+                  values,
                 },
               },
               meta,
@@ -194,7 +196,7 @@ function handedOut(answer: WorkflowAnswer, task: string): Record<string, unknown
  * `score` and `draft` to `review`: `reply` replies to its open task, and `filed` is what the host
  * was asked to file.
  */
-async function atReview(definition: GraphWorkflow<PlanSdk>) {
+async function atReview(definition: GraphWorkflow<PlanSdk>, values?: PlanSettings) {
   const root = mkdtempSync(join(tmpdir(), 'puni-plan-'));
   roots.push(root);
   const engine = track(
@@ -211,7 +213,7 @@ async function atReview(definition: GraphWorkflow<PlanSdk>) {
       .buildContainer(),
   ).resolve('graphWorkflowEngine');
   const env = testEnv(root, { actor: { kind: 'person', id: 'owner' } });
-  const { puni, filed } = fakeSdk();
+  const { puni, filed } = fakeSdk(values);
   const state = 'run.sqlite';
   const reply = (task: string, given: unknown) =>
     engine.submit(definition, puni, env, { state, task, reply: given });
@@ -247,8 +249,8 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      schema: 'puni.plan/3',
-      revision: 6,
+      schema: 'puni.plan/4',
+      revision: 7,
       outcome: 'abandoned',
       reason: notes,
       points: [{ id: 'f-1' }, { id: 'f-2', resolution: { outcome: 'chosen', option: 'c1' } }],
@@ -295,13 +297,31 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      revision: 6,
+      revision: 7,
       outcome: 'accepted',
       acceptance: { kind: 'owner', digest: again['digest'] },
       plan: { record: drafted.draft.record, workItems: [{ number: '010' }] },
     });
     if (document?.outcome !== 'accepted') throw new Error('the filed plan is not accepted');
     expect(judgeForm2(document, Infinity)).toEqual([]);
+  });
+});
+
+describe("a plan whose settings delegate the owner's decisions", () => {
+  const delegating = { ...planSettings.defaults, autonomy: { mode: 'delegate' as const } };
+
+  test('reaches review with nobody asked, shows what it decided, and files once the owner accepts', async () => {
+    const run = await atReview(plan, delegating);
+    expect(run.review['decidedForYou']).toEqual(['f-1']);
+    expect(run.review['needsYou']).toEqual([]);
+    const accepted = { verdict: 'accept', digest: run.review['digest'] };
+    expect(await run.reply('review', accepted)).toMatchObject({ status: 'done' });
+    const { document } = fileOf(run.filed);
+    expect(document).toMatchObject({
+      schema: 'puni.plan/4',
+      acceptance: { kind: 'owner' },
+      points: [{ id: 'f-1', resolution: { outcome: 'chosen', option: 'k1', by: 'delegate' } }, {}],
+    });
   });
 });
 

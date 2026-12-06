@@ -4,6 +4,7 @@ import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 import type { PlanSettings, ResolvedSettings } from '@puni-monorepo/shared-planning';
 import {
   calibratePoints,
+  needsOwner,
   leakIn,
   mayRedo,
   openPoints,
@@ -164,10 +165,13 @@ export type Update = Partial<Shape>;
 export type Task = GraphTask<Shape, Update | Partial<PuniState>>;
 
 /**
- * Raised when a route or a judge changes what a run in flight would do. 6: every step that has
- * nothing more of its own goes to the node `route`, which names why it goes on as it does.
+ * Raised when a route or a judge changes what a run in flight would do. 7: a run whose settings
+ * delegate the owner's decisions has its agents decide them, and its design is approved at review.
  */
-export const revision = 6;
+export const revision = 7;
+
+/** Whether the settings of the run delegate the owner's decisions to its agents. */
+export const isDelegated = (state: Shape): boolean => valuesOf(state).autonomy?.mode === 'delegate';
 
 /** The ids of `criteria`. */
 export const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => id);
@@ -189,7 +193,7 @@ export const designDigest = (proposal: PlanForm2Draft): string => digestOfDraft(
 /** Whether the next draft of a risky plan is its design alone: its owner has approved none yet. */
 export function isDesignOnly(state: Shape): boolean {
   const { proposal } = state;
-  if (!sizes[sizeNow(state)].approveDesign) return false;
+  if (!sizes[sizeNow(state)].approveDesign || isDelegated(state)) return false;
   if (proposal === undefined) return true;
   return proposal.workItems.length === 0 && state.approvedDesign !== designDigest(proposal);
 }
@@ -215,11 +219,13 @@ export function settled(points: readonly Point[], state: Shape): readonly Point[
 /**
  * Why a run of `plan` goes where it goes next, once a step has taken its reply and has nothing more
  * of its own to do. Each reason names what is missing; {@link stageRoutes} maps it to the step that
- * supplies it.
+ * supplies it. `delegated-points` stands for `owner-has-points` where the owner delegated their
+ * decisions to the run's agents.
  */
 export type StageReason =
   | 'unscored-points'
   | 'owner-has-points'
+  | 'delegated-points'
   | 'no-draft'
   | 'design-not-approved'
   | 'tasks-not-drafted'
@@ -232,6 +238,7 @@ export type StageReason =
 export const stageRoutes: Readonly<Record<StageReason, string>> = {
   'unscored-points': 'score',
   'owner-has-points': 'ask',
+  'delegated-points': 'delegate',
   'no-draft': 'draft',
   'design-not-approved': 'design',
   'tasks-not-drafted': 'draft',
@@ -245,14 +252,19 @@ export const stageRoutes: Readonly<Record<StageReason, string>> = {
  * Why the run goes on as it does, checked in this order: unscored points are scored, the owner is
  * asked, the plan is drafted, a risky design is approved, its tasks are drafted, chosen changes are
  * made, the draft is stress-tested, and then it is filed under a waiver or reviewed by its owner.
+ * Where the settings delegate the owner's decisions, the run's agents decide every point waiting
+ * for the owner instead of asking, and a risky design is approved with the plan at review.
  */
 export function nextStage(state: Shape): StageReason {
   const { points, proposal, passes } = state;
   const size = sizeNow(state);
   if (points.some(({ impact }) => impact === undefined)) return 'unscored-points';
-  if (asksAgain(points, state.asked ?? 0, size)) return 'owner-has-points';
+  const delegated = isDelegated(state);
+  if (delegated && points.some(needsOwner)) return 'delegated-points';
+  if (!delegated && asksAgain(points, state.asked ?? 0, size)) return 'owner-has-points';
   if (proposal === undefined) return 'no-draft';
-  if (sizes[size].approveDesign && state.approvedDesign !== designDigest(proposal)) {
+  const approvesDesign = sizes[size].approveDesign && !delegated;
+  if (approvesDesign && state.approvedDesign !== designDigest(proposal)) {
     return 'design-not-approved';
   }
   if (proposal.workItems.length === 0) return 'tasks-not-drafted';
@@ -285,7 +297,7 @@ export function documentOf(
     ...stamp,
   }));
   const ended = {
-    schema: 'puni.plan/3',
+    schema: 'puni.plan/4',
     revision,
     run: { ...kept(state.run, 'run'), endedAt: at },
     replaces: state.replaces ?? [],
