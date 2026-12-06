@@ -95,7 +95,9 @@ function judgeRequest({ document, body, predecessors }: CandidateRequest): Plann
   if (held.kind === 'none') return refuseCall('the body hides the data block that follows it');
   if (held.kind === 'invalid') return refuseCall(`the ${kind} ${held.problems.join('; ')}`);
   if (
-    (document.schema === 'puni.plan/2' || document.schema === 'puni.plan/3') &&
+    (document.schema === 'puni.plan/2' ||
+      document.schema === 'puni.plan/3' ||
+      document.schema === 'puni.plan/4') &&
     document.outcome === 'accepted'
   ) {
     const problem = judgeForm2Acceptance(document);
