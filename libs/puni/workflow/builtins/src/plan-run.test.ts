@@ -6,6 +6,7 @@ import { describeGraphWorkflow } from '@puni-monorepo/shared-workflow';
 import { plan } from './plan';
 import {
   designDigest,
+  isBudgetSpent,
   isDesignOnly,
   nextStage,
   type Shape,
@@ -139,6 +140,24 @@ const cases: readonly (readonly [StageReason, Partial<Shape>])[] = [
 describe('where a run of plan goes next', () => {
   test.each(cases)('is %s for its state', (reason, state) => {
     expect(nextStage({ ...begun, ...state })).toBe(reason);
+  });
+
+  test('goes to review with what it drafted once a delegated run has spent its budget', () => {
+    const autonomy = { mode: 'delegate', budget: { hours: 8 } } as const;
+    const settings = settingsOf({ ...planSettings.defaults, autonomy });
+    const changed = kettle({
+      resolution: { outcome: 'chosen', option: 'k1', effect: 'change', reason: 'So.', by: 'owner' },
+    });
+    const state = { ...begun, points: [changed], proposal: tasked, settings };
+    const startedAt = '2031-01-01T00:00:00.000Z';
+    const run = { id: 'r', startedAt };
+    const early = { ...state, run, reachedAt: '2031-01-01T07:59:59.000Z' };
+    const late = { ...state, run, reachedAt: '2031-01-01T08:00:00.000Z' };
+    expect([isBudgetSpent(early), nextStage(early)]).toEqual([false, 'changes-to-make']);
+    expect([isBudgetSpent(late), nextStage(late)]).toEqual([true, 'owner-accepts']);
+    expect(nextStage({ ...late, proposal: draft([]) })).toBe('tasks-not-drafted');
+    const owned = { ...late, settings: settingsOf({ ...planSettings.defaults }) };
+    expect([isBudgetSpent(owned), nextStage(owned)]).toEqual([false, 'changes-to-make']);
   });
 
   test('is a risky plan reviewed with its design where its owner delegated', () => {

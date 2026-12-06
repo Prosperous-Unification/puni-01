@@ -17,4 +17,4 @@ counts as undecided in the plan's confidence.
 Delegating counts only as a waiver does: from a committed file the default branch of the state
 remote holds, with nothing set on top. [`handedAway`](../../libs/puni/shared/planning/src/settings-definition.ts#handedAway)
 names what such settings hand away. They cannot also waive acceptance, so the owner still accepts
-every plan filed. `autonomy.budget.hours` is kept and not yet enforced.
+every plan filed. `autonomy.budget.hours` bounds the run: once a reply is stamped that long after the run started, a run with drafted tasks makes no more changes and no stress test, and goes to `review`, whose input says `budgetSpent`. See [`isBudgetSpent`](../../libs/puni/workflow/builtins/src/plan-run.ts#isBudgetSpent).

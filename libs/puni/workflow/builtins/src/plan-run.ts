@@ -173,6 +173,18 @@ export const revision = 7;
 /** Whether the settings of the run delegate the owner's decisions to its agents. */
 export const isDelegated = (state: Shape): boolean => valuesOf(state).autonomy?.mode === 'delegate';
 
+/**
+ * Whether a delegated run has spent its `autonomy.budget.hours`: the last reply it took was
+ * stamped that long after the run started. It reads the run's state, never the clock, so a replay
+ * routes as the first pass did.
+ */
+export function isBudgetSpent(state: Shape): boolean {
+  const hours = isDelegated(state) ? valuesOf(state).autonomy?.budget?.hours : undefined;
+  const { run, reachedAt } = state;
+  if (hours === undefined || run === undefined || reachedAt === undefined) return false;
+  return Date.parse(reachedAt) - Date.parse(run.startedAt) >= hours * 3_600_000;
+}
+
 /** The ids of `criteria`. */
 export const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => id);
 
@@ -253,7 +265,9 @@ export const stageRoutes: Readonly<Record<StageReason, string>> = {
  * asked, the plan is drafted, a risky design is approved, its tasks are drafted, chosen changes are
  * made, the draft is stress-tested, and then it is filed under a waiver or reviewed by its owner.
  * Where the settings delegate the owner's decisions, the run's agents decide every point waiting
- * for the owner instead of asking, and a risky design is approved with the plan at review.
+ * for the owner instead of asking, and a risky design is approved with the plan at review. Once
+ * its budget is spent (see {@link isBudgetSpent}), a run with a drafted plan makes no more changes
+ * and no stress test, and goes to review with what it has.
  */
 export function nextStage(state: Shape): StageReason {
   const { points, proposal, passes } = state;
@@ -268,6 +282,7 @@ export function nextStage(state: Shape): StageReason {
     return 'design-not-approved';
   }
   if (proposal.workItems.length === 0) return 'tasks-not-drafted';
+  if (isBudgetSpent(state)) return 'owner-accepts';
   if (mayRedo({ points, passes }, draftDigest(state), valuesOf(state).stress.rounds)) {
     return 'changes-to-make';
   }
