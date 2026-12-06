@@ -60,6 +60,20 @@ describe('the settings a document keeps', () => {
       'only a committed settings file',
     ],
     ['a waiver set over', { ...waived, overrides: { a: 1 } }, 'only a committed settings file'],
+    [
+      'a delegation from no file',
+      { ...shipped, values: { ...planSettings.defaults, autonomy: { mode: 'delegate' } } },
+      "they delegate the owner's decisions, which only a committed settings file",
+    ],
+    [
+      'a delegation set over',
+      {
+        ...waived,
+        overrides: { a: 1 },
+        values: { ...planSettings.defaults, autonomy: { mode: 'delegate' } },
+      },
+      "they delegate the owner's decisions, which only a committed settings file",
+    ],
   ])('refuse %s', (_, stored, reason) => {
     const read = readDraftedSettings(planSettings, stored);
     expect('problem' in read ? read.problem : '').toContain(reason);

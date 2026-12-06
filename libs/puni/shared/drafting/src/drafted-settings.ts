@@ -1,7 +1,8 @@
-import type {
-  ResolvedSettings,
-  SettingsDefinition,
-  WithAcceptance,
+import {
+  handedAway,
+  type ResolvedSettings,
+  type SettingsDefinition,
+  type WithAcceptance,
 } from '@puni-monorepo/shared-planning';
 import type { StoredAcceptance } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
@@ -15,16 +16,24 @@ const filed = type({
 });
 const resolved = filed.onUndeclaredKey('reject');
 
-const wrongWaiver = 'they waive acceptance, which only a committed settings file alone can do';
+/** Why settings that hand away what is the owner's do not count. */
+const wrongWaiver = (handed: readonly string[]) =>
+  `they ${handed.join(' and ')}, which only a committed settings file alone can do`;
 
-/** Whether `values` of `workflow` waive nothing, or come from a committed file with nothing set on top. */
-function isWaiverAllowed(
+/**
+ * Why `values` of `workflow` do not count: they hand away what is the owner's (see `handedAway`)
+ * and do not come from a committed file with nothing set on top. `undefined` where they count.
+ */
+function waiverProblem(
   workflow: string,
   { source, commit, overrides }: typeof filed.infer,
-  { acceptance }: WithAcceptance,
-): boolean {
+  values: WithAcceptance,
+): string | undefined {
+  const handed = handedAway(values);
   const isFromFile = commit !== null && source.startsWith(`puni-planning/${workflow}/`);
-  return acceptance !== 'waived' || (isFromFile && Object.keys(overrides).length === 0);
+  return handed.length === 0 || (isFromFile && Object.keys(overrides).length === 0)
+    ? undefined
+    : wrongWaiver(handed);
 }
 
 /**
@@ -44,9 +53,8 @@ export function readDraftedSettings<Values extends WithAcceptance>(
   }
   const problems = definition.judgeSettings(values);
   if (problems.length > 0) return { problem: problems.join('; ') };
-  return isWaiverAllowed(workflow, read, values)
-    ? { settings: { ...read, values } }
-    : { problem: wrongWaiver };
+  const problem = waiverProblem(workflow, read, values);
+  return problem === undefined ? { settings: { ...read, values } } : { problem };
 }
 
 /**
@@ -65,9 +73,8 @@ export function readFiledSettings<Values extends WithAcceptance>(
   if (values instanceof type.errors) {
     return { problem: `they are not those of ${workflow}: ${values.summary}` };
   }
-  return isWaiverAllowed(workflow, read, values)
-    ? { settings: { ...read, values } }
-    : { problem: wrongWaiver };
+  const problem = waiverProblem(workflow, read, values);
+  return problem === undefined ? { settings: { ...read, values } } : { problem };
 }
 
 /**
