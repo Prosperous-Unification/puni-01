@@ -173,14 +173,16 @@
         {
           "id": "R1",
           "text": "Hot.",
-          "scenarios": ["Poured, it steams."]
+          "scenarios": ["Poured, it steams."],
+          "points": ["f-1"]
         }
       ],
       "components": [
         {
           "id": "C1",
           "purpose": "Brews.",
-          "paths": ["src/tea.ts"]
+          "paths": ["src/tea.ts"],
+          "points": ["f-2"]
         }
       ],
       "interfaces": [],

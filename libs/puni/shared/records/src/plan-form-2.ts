@@ -139,18 +139,31 @@ export const planForm2 = type({
 /** What a plan of form 2 keeps from data version 3: version 2's, its points holding relations. */
 const common3 = { ...common, schema: "'puni.plan/3'", points: relatedPoint.array() } as const;
 
+/** The points a part of the design rests on, by their ids, from data version 3. */
+const restsOn = { 'points?': texts.or('undefined') } as const;
+
+/** The design of a plan of form 2 from data version 3: its requirements and components may name the points they rest on. */
+const design3 = design.merge({
+  requirements: type({ '+': 'reject', id: text, text, scenarios: texts, ...restsOn }).array(),
+  components: type({ '+': 'reject', id: text, purpose: text, paths: texts, ...restsOn }).array(),
+});
+
+/** The work of a plan of form 2 from data version 3: version 2's, with {@link design3}. */
+const planForm3Draft = planForm2Draft.merge({ design: design3 });
+
 /**
  * The data of a `plan` record, version 3: a plan of form 2 whose points may hold relations to each
- * other. It is judged as version 2 is.
+ * other, and whose requirements and components may name the points they rest on. It is judged as
+ * version 2 is.
  */
 export const planForm3 = type({
   ...common3,
   outcome: "'accepted'",
-  plan: planForm2Draft,
+  plan: planForm3Draft,
   acceptance,
 })
-  .or({ ...common3, outcome: "'rejected'", plan: planForm2Draft })
-  .or({ ...common3, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': planForm2Draft });
+  .or({ ...common3, outcome: "'rejected'", plan: planForm3Draft })
+  .or({ ...common3, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': planForm3Draft });
 
 /** The names a plan of form 2 gives in its `schema` field: one per data version it is filed under. */
 export const planForm2Schemas = ['puni.plan/2', 'puni.plan/3'] as const;
@@ -213,8 +226,8 @@ export function draftOfReply(
   return problem === undefined ? { draft: { ...reply, workItems } } : { problem };
 }
 
-/** The work of a plan of form 2, as {@link planForm2Draft} checks it. */
-export type PlanForm2Draft = Stored<typeof planForm2Draft.infer>;
+/** The work of a plan of form 2 of either data version, as {@link planForm3Draft} checks it. */
+export type PlanForm2Draft = Stored<typeof planForm3Draft.infer>;
 
 /** `value` as a plan of form 2, or what is wrong with it. */
 export function judgePlanForm2(

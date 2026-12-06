@@ -221,6 +221,13 @@ export function judgeForm2(
     ),
     ...problemsOf('point-relation', relationProblems(points), (problem) => problem),
     ...problemsOf(
+      'unknown-point',
+      [...design.requirements, ...design.components].flatMap(({ id, points: named = [] }) =>
+        named.filter((point) => !ids.point.includes(point)).map((point) => ({ id, point })),
+      ),
+      ({ id, point }) => `${id} rests on the point ${point}, which is not in the plan`,
+    ),
+    ...problemsOf(
       'requirement-without-scenario',
       design.requirements.filter(
         ({ scenarios }) => scenarios.length === 0 || !scenarios.every(isText),

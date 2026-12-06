@@ -159,6 +159,13 @@ describe('a plan of form 2', () => {
       ['unknown-point'],
     ],
     [
+      'a requirement rests on a point that is not there',
+      withDesign({
+        requirements: [{ id: 'R1', text: 'Hot.', scenarios: ['Poured.'], points: ['f-9'] }],
+      }),
+      ['unknown-point'],
+    ],
+    [
       'a point relates to what is not there',
       withPoints([{ ...point, relations: [{ kind: 'informs', to: 'f-2', why: 'So.' }] }]),
       ['point-relation'],
@@ -326,6 +333,15 @@ describe('a plan of form 2', () => {
     ]);
     throws(() => read({ ...related, schema: 'puni.plan/2' }), /relations must be removed/);
     expect(read({ ...withPoints([point]), schema: 'puni.plan/2' }).schema).toBe('puni.plan/2');
+  });
+
+  test('takes a design whose parts rest on points it holds', () => {
+    const rested = withDesign({
+      requirements: [
+        { id: 'R1', text: 'Hot.', scenarios: ['Poured, it steams.'], points: ['f-1'] },
+      ],
+    });
+    expect(codes(rested)).toEqual([]);
   });
 
   test('is accepted again once a relation of a point changes', () => {
