@@ -186,3 +186,42 @@ export function affectedBy(
   }
   return [...reached.values()];
 }
+
+/**
+ * `after`, the points once some of `before` were decided anew, with what those decisions reach (see
+ * {@link affectedBy}): each point reached through a `reopen` relation loses its resolution and says
+ * why it is open again; each reached through a `review` relation is returned in `flagged`, its
+ * resolution kept, for its owner to look at again. A point decided in the same change keeps that
+ * decision and is neither reopened nor flagged.
+ */
+export function followChanges(
+  before: readonly Point[],
+  after: readonly Point[],
+): { readonly points: readonly Point[]; readonly flagged: readonly Reached[] } {
+  const byId = new Map(before.map((point) => [point.id, point]));
+  const changed = after.filter((point) => standingOf(point) !== standingOf(byId.get(point.id)));
+  const decided = new Set(changed.map(({ id }) => id));
+  const reached = changed
+    .flatMap(({ id }) => affectedBy(before, id, standingOf(after.find((one) => one.id === id))))
+    .filter(({ id }) => !decided.has(id));
+  const reopened = new Map(
+    reached.filter(({ effect }) => effect === 'reopen').map((one) => [one.id, one]),
+  );
+  const flagged = reached.filter(
+    ({ id, effect }, at) =>
+      effect === 'review' &&
+      !reopened.has(id) &&
+      reached.findIndex((one) => one.id === id && one.effect === 'review') === at,
+  );
+  const points = after.map((point): Point => {
+    const why = reopened.get(point.id);
+    if (why === undefined || point.resolution === undefined) return point;
+    return {
+      ...point,
+      resolution: undefined,
+      verification: undefined,
+      reopened: `${why.from} was decided anew, which it ${why.kind}`,
+    };
+  });
+  return { points, flagged };
+}

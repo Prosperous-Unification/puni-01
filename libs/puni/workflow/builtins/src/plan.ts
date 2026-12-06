@@ -13,6 +13,8 @@ import {
   planCriteria,
   pointCandidate,
   rankPoints,
+  relatedCandidate,
+  relationProblems,
   scorePoints,
   scoreReply,
   scorerProblem,
@@ -70,7 +72,7 @@ export type { PlanSdk } from './plan-run';
 const exploreReply = type({
   '+': 'reject',
   facts: type('string > 0').array(),
-  points: pointCandidate.array(),
+  points: relatedCandidate.array(),
 });
 const draftReply = type({
   '+': 'reject',
@@ -89,6 +91,7 @@ function pointSteps(puni: PlanSdk): readonly Task[] {
       input: (state) => ({
         goal: state.puniInputs['goal'],
         criteria: planCriteria,
+        firstId: `f-${String(state.points.length + 1)}`,
         ...(state.chosenSize === undefined ? {} : { size: state.chosenSize }),
       }),
       reply: {
@@ -96,7 +99,10 @@ function pointSteps(puni: PlanSdk): readonly Task[] {
         judge: stamped(puni, 'explore', ({ facts, points }, state, { made }) => {
           const judged = judgeCandidates(points, idsOf(planCriteria));
           if (judged.problem !== undefined) return refused('candidates', judged.problem);
-          return accept({ facts, points: addPoints(state.points, points), authors: [made] });
+          const added = addPoints(state.points, points);
+          const unrelated = relationProblems(added);
+          if (unrelated.length > 0) return refused('relations', unrelated.join('; '));
+          return accept({ facts, points: added, authors: [made] });
         }),
       },
       then: 'route',

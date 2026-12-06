@@ -129,8 +129,8 @@ export function takeRecommendations(points: readonly Point[]): readonly Point[] 
  * `points` with what the run's agents decide for an owner who delegated their decisions: each point
  * waiting for its owner takes its recommendation where that can be undone, and is otherwise
  * deferred, the thing it judges left as it is, so that nothing irreversible and nothing without a
- * recommendation is decided for the owner. A reopened point, whose change could not be made, is
- * deferred too. Each resolution is `by: 'delegate'`, for the owner's review to ratify.
+ * recommendation is decided for the owner. A reopened point, whose change could not be made or
+ * whose ground was decided anew, is deferred too. Each resolution is `by: 'delegate'`, for the owner's review to ratify.
  */
 export function delegatePoints(points: readonly Point[]): readonly Point[] {
   return points.map((point): Point => {
@@ -151,7 +151,7 @@ export function delegatePoints(points: readonly Point[]): readonly Point[] {
             effect: 'none',
             reason:
               point.reopened !== undefined
-                ? 'reopened, and its change could not be made; left for the owner, who delegated'
+                ? `open again (${point.reopened}); left for the owner, who delegated`
                 : option === undefined
                   ? 'no option is recommended; left for the owner, who delegated'
                   : `the recommended ${option.id} cannot be undone; left for the owner, who delegated`,

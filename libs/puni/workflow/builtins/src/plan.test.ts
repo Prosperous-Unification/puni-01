@@ -196,7 +196,11 @@ function handedOut(answer: WorkflowAnswer, task: string): Record<string, unknown
  * `score` and `draft` to `review`: `reply` replies to its open task, and `filed` is what the host
  * was asked to file.
  */
-async function atReview(definition: GraphWorkflow<PlanSdk>, values?: PlanSettings) {
+async function atReview(
+  definition: GraphWorkflow<PlanSdk>,
+  values?: PlanSettings,
+  exploration: unknown = explored,
+) {
   const root = mkdtempSync(join(tmpdir(), 'puni-plan-'));
   roots.push(root);
   const engine = track(
@@ -221,7 +225,11 @@ async function atReview(definition: GraphWorkflow<PlanSdk>, values?: PlanSetting
     await engine.start(definition, puni, { inputs: { goal: 'Brew tea.' }, env, state }),
     'explore',
   );
-  handedOut(await reply('explore', explored), 'score');
+  const explore = await reply('explore', exploration);
+  if (explore.status === 'needs_agent' && explore.tasks[0]?.refusal !== undefined) {
+    throw new Error(`explore was refused: ${explore.tasks[0].refusal}`);
+  }
+  handedOut(explore, 'score');
   handedOut(await reply('score', scored), 'draft');
   const review = handedOut(await reply('draft', drafted), 'review');
   return { engine, env, puni, state, reply, review, filed };
@@ -322,6 +330,49 @@ describe("a plan whose settings delegate the owner's decisions", () => {
       acceptance: { kind: 'owner' },
       points: [{ id: 'f-1', resolution: { outcome: 'chosen', option: 'k1', by: 'delegate' } }, {}],
     });
+  });
+});
+
+describe('a plan whose points rest on one another', () => {
+  test('reopens a point when the decision it assumes is taken anew at review', async () => {
+    const [kettle, cup] = explored.points;
+    const related = {
+      ...explored,
+      points: [
+        {
+          ...kettle,
+          relations: [{ kind: 'assumes', to: 'f-2', option: 'c1', why: 'Sized for it.' }],
+        },
+        cup,
+      ],
+    };
+    const run = await atReview(plan, undefined, related);
+    const decide = (digest: unknown, point: string, option: string) => ({
+      verdict: 'revise',
+      digest,
+      decisions: [{ point, outcome: 'chosen', option, reason: 'So.' }],
+    });
+    const kettleDecided = handedOut(
+      await run.reply('review', decide(run.review['digest'], 'f-1', 'k1')),
+      'review',
+    );
+    expect(kettleDecided['needsYou']).toEqual([]);
+    const cupChanged = handedOut(
+      await run.reply('review', decide(kettleDecided['digest'], 'f-2', 'c2')),
+      'review',
+    );
+    expect(cupChanged['needsYou']).toMatchObject([
+      { id: 'f-1', reopened: 'f-2 was decided anew, which it assumes' },
+    ]);
+  });
+
+  test('refuses an explore reply whose relation names no point', async () => {
+    const [kettle, cup] = explored.points;
+    const dangling = {
+      ...explored,
+      points: [{ ...kettle, relations: [{ kind: 'informs', to: 'f-9', why: 'Seen.' }] }, cup],
+    };
+    await rejects(atReview(plan, undefined, dangling), /explore was refused: .*f-9/u);
   });
 });
 

@@ -26,3 +26,9 @@ components name the points they rest on, and
 to those parts and to the leaves that trace them, with their days. For a filed plan,
 `puni navigator plan impact --point f-2 [--option b] PATH` prints it, and the plan's body shows its
 decision graph.
+
+In a run of `plan`, the `explore` agent may give a point its relations, and a reply whose relation
+names a missing point or option is refused. When the owner decides a point anew at `ask` or
+`review`, [`followChanges`](../../libs/puni/shared/points/src/relations.ts#followChanges) reopens
+the points that assume it, which the owner is then shown under `needsYou`, and lists the points it
+reaches otherwise under `toLookAtAgain` at `review`.

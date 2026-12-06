@@ -12,6 +12,7 @@ import {
   planCriteria,
   type Point,
   type PointCriterion,
+  type Reached,
   settlePoints,
 } from '@puni-monorepo/shared-points';
 import {
@@ -151,6 +152,8 @@ export const PlanState = Annotation.Root({
   chosenSize: latest<PlanSize>(),
   proposal: latest<PlanForm2Draft>(),
   approvedDesign: latest<string>(),
+  /** Points to look at again, since a point they relate to was decided anew: see `followChanges`. */
+  flagged: latest<readonly Reached[]>(),
   stressed: latest<boolean>(),
   feedback: latest<string>(),
   reviews: appended<StoredReview>(),

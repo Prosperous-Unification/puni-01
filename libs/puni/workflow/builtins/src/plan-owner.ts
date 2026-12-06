@@ -8,6 +8,7 @@ import {
   rankForOwner,
   rankPoints,
   reviewInput,
+  followChanges,
   takeDecisions,
 } from '@puni-monorepo/shared-points';
 import type { StoredReview } from '@puni-monorepo/shared-records';
@@ -80,7 +81,7 @@ export function ownerSteps(puni: PlanSdk): readonly Task[] {
       reply: {
         schema: askReply,
         judge: stamped(puni, 'ask', ({ decisions, size }, state) => {
-          const decided = takeDecisions(state.points, decisions);
+          const decided = takeFollowed(state, decisions);
           if ('code' in decided) return refused(decided.code, decided.reason);
           return accept({
             ...decided.update,
@@ -124,6 +125,22 @@ export function ownerSteps(puni: PlanSdk): readonly Task[] {
   ];
 }
 
+/**
+ * The owner's `decisions` taken on the points of `state`, with what they reach: points that assume
+ * a decision now changed are open again, and points that relate to one otherwise are flagged, with
+ * those flagged before and not decided now. See `followChanges`.
+ */
+function takeFollowed(state: Shape, decisions: Parameters<typeof takeDecisions>[1]) {
+  const decided = takeDecisions(state.points, decisions);
+  if ('code' in decided) return decided;
+  const after = decided.update.points ?? state.points;
+  const { points, flagged } = followChanges(state.points, after);
+  const now = new Set(decisions.map(({ point }) => point));
+  const kept = (state.flagged ?? []).filter(({ id }) => !now.has(id));
+  const all = [...kept, ...flagged.filter(({ id }) => !kept.some((one) => one.id === id))];
+  return { ...decided, update: { ...decided.update, points, flagged: all } };
+}
+
 /** The step `review`: the owner accepts, revises or abandons the draft with its points. */
 export function reviewStep(puni: PlanSdk): Task {
   const digestOf = (state: Shape) =>
@@ -140,6 +157,7 @@ export function reviewStep(puni: PlanSdk): Task {
       'Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points or both; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason.',
     input: (state) => ({
       ...(isDelegated(state) ? { budgetSpent: isBudgetSpent(state) } : {}),
+      toLookAtAgain: state.flagged ?? [],
       decidedForYou: state.points
         .filter(({ resolution }) => resolution?.by === 'delegate')
         .map(({ id }) => id),
@@ -197,7 +215,7 @@ export function reviewStep(puni: PlanSdk): Task {
         if (decisions.length === 0 && notes.trim() === '') {
           return refused('empty-change', 'a draft sent back needs decisions or notes');
         }
-        const decided = takeDecisions(state.points, decisions);
+        const decided = takeFollowed(state, decisions);
         if ('code' in decided) return refused(decided.code, decided.reason);
         return accept({
           ...decided.update,

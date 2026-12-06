@@ -55,7 +55,7 @@ describe('deciding for an owner who delegated', () => {
   test.each<[string, Point, RegExp]>([
     ['one that cannot be undone', point(), /the recommended a cannot be undone/u],
     ['none', point({ recommended: undefined }), /no option is recommended/u],
-    ['a reopened point', point({ recommended: 'b', reopened: 'It clashes.' }), /reopened/u],
+    ['a reopened point', point({ recommended: 'b', reopened: 'It clashes.' }), /open again/u],
   ])('defers %s, by delegate', (_, given, reason) => {
     const [decided] = delegatePoints([given]);
     expect(decided?.resolution).toMatchObject({

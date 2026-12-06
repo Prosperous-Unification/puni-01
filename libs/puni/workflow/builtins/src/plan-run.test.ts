@@ -46,6 +46,7 @@ const begun: Shape = {
   chosenSize: undefined,
   proposal: undefined,
   approvedDesign: undefined,
+  flagged: undefined,
   stressed: undefined,
   feedback: undefined,
   reviews: [],
