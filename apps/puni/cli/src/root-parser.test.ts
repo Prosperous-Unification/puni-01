@@ -136,7 +136,7 @@ describe('readInvocation', () => {
   test.each([
     ['d ops', ['ssh', 'k3s', 'converge', 'vm', 'certs']],
     ['d ops vm', ['up', 'down']],
-    ['n plan', ['add', 'export']],
+    ['n plan', ['add', 'export', 'impact']],
     ['n research', ['add']],
     ['b repo', ['init', 'upgrade']],
     ['b adr', ['add']],
@@ -253,6 +253,10 @@ describe('listCommands', () => {
       {
         path: 'puni navigator plan export',
         brief: 'Write a filed plan as a file the WBS platform imports.',
+      },
+      {
+        path: 'puni navigator plan impact',
+        brief: 'Show what changing one decision of a filed plan reaches.',
       },
       { path: 'puni navigator research', brief: 'File research in the records repository.' },
       { path: 'puni navigator research add', brief: 'File research in the records repository.' },

@@ -35,6 +35,15 @@ const schema = arktype({
   },
   /** How often publishing tries again when the remote has moved. */
   publish: { '+': 'reject', retries: 'number.integer >= 0' },
+  /**
+   * Whether the run settles what only the owner would (`delegate`), so that it goes from its goal
+   * to the owner's review with nobody there, and within how many hours. Left out, the owner does.
+   */
+  'autonomy?': {
+    '+': 'reject',
+    mode: "'owner' | 'delegate'",
+    'budget?': { '+': 'reject', hours: '0 < number <= 72' },
+  },
 });
 
 /** What a plan can be told: who accepts it, how big a leaf may be and how it is stress-tested. */
@@ -54,6 +63,10 @@ export const planSettings: SettingsDefinition<PlanSettings> = {
     publish: { retries: 5 },
   },
   quick: { stress: { rounds: 1 } },
-  judgeSettings: ({ stress }) =>
-    judgeOrder(['stress.minImpact', stress.minImpact], ['stress.ownerAt', stress.ownerAt]),
+  judgeSettings: ({ stress, acceptance, autonomy }) => [
+    ...judgeOrder(['stress.minImpact', stress.minImpact], ['stress.ownerAt', stress.ownerAt]),
+    ...(acceptance === 'waived' && autonomy?.mode === 'delegate'
+      ? ["a run that delegates the owner's decisions cannot also waive their acceptance"]
+      : []),
+  ],
 };

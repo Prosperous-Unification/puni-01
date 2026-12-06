@@ -432,3 +432,9 @@ test('exports the same rows to the WBS as form 1', () => {
   if ('problem' in form1) throw new Error(form1.problem);
   expect(wbsPlanOf(read(document).plan, target)).toEqual(wbsPlanOf(form1.draft, target));
 });
+
+test('a plan keeps points its run decided for its owner only from data version 4', () => {
+  const delegated = withPoints([{ ...point, resolution: { ...point.resolution, by: 'delegate' } }]);
+  throws(() => read({ ...delegated, schema: 'puni.plan/3' }), /resolution.by must be/);
+  expect(read({ ...delegated, schema: 'puni.plan/4' }).schema).toBe('puni.plan/4');
+});

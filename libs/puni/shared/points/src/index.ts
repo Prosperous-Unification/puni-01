@@ -71,7 +71,9 @@ export {
   type Weighed,
 } from './weighing';
 export {
+  affectedBy,
   type PointRelation,
+  type Reached,
   type RelationEffect,
   type RelationKind,
   relationKindNames,

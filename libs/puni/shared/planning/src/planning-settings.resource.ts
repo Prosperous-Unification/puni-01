@@ -5,7 +5,7 @@ import { type as arktype } from 'arktype';
 import type { PlanningSettings, ResolvedSettings, SettingsRequest } from './contract';
 import { SettingsRefused, SettingsUnreadable } from './failures';
 import { mergeSettings } from './merge-settings';
-import type { SettingsOverlay, WithAcceptance } from './settings-definition';
+import { handedAway, type SettingsOverlay, type WithAcceptance } from './settings-definition';
 
 const fullHash = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const fileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
@@ -57,16 +57,26 @@ export function createPlanningSettings({ git }: { git: Git }): PlanningSettings 
 
       const { overlay, ...layer } = readLayer();
       const overrides = readObject('the input set', set);
-      if (overrides['acceptance'] === 'waived') {
-        refuse('the input set cannot waive acceptance; only a committed settings file can');
+      const handed = handedAway({
+        acceptance: overrides['acceptance'] === 'waived' ? 'waived' : 'owner',
+        autonomy:
+          isRecord(overrides['autonomy']) && overrides['autonomy']['mode'] === 'delegate'
+            ? { mode: 'delegate' }
+            : undefined,
+      });
+      if (handed.length > 0) {
+        refuse(`the input set cannot ${handed.join(' or ')}; only a committed settings file can`);
       }
       const values = schema(mergeSettings(mergeSettings(defaults, overlay), overrides));
       if (values instanceof arktype.errors) return refuse(values.summary);
       const problems = judgeSettings(values);
       if (problems.length > 0) refuse(problems.join('; '));
       const changed = Object.keys(overrides).join(', ');
-      if (values.acceptance === 'waived' && changed !== '') {
-        refuse(`the input set cannot change ${changed} when acceptance is waived`);
+      const handedByFile = handedAway(values);
+      if (handedByFile.length > 0 && changed !== '') {
+        refuse(
+          `the input set cannot change ${changed} when the settings ${handedByFile.join(' and ')}`,
+        );
       }
       return { ...layer, overrides, values };
     },
