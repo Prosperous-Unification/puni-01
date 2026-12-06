@@ -53,7 +53,9 @@ export function repeatedIn(values: readonly string[]): readonly string[] {
  * offer, or an effect other than that option's; `plan-derived` is a confidence or calibration of
  * the plan other than what its points make; `reshaped-without-source` is a reshaped plan that
  * replaces no plan, so nothing can have lacked what it says its source lacked;
- * `replaced-without-disposition` is a plan it replaces that no disposition comes from.
+ * `replaced-without-disposition` is a plan it replaces that no disposition comes from;
+ * `point-relation` is a relation a point holds that names what is not there, or an option its kind
+ * does not take.
  */
 export type FormCode =
   | 'point-without-options'
@@ -65,6 +67,7 @@ export type FormCode =
   | 'replaced-without-disposition'
   | 'point-without-resolution'
   | 'unknown-point'
+  | 'point-relation'
   | 'requirement-without-scenario'
   | 'requirement-without-leaf'
   | 'component-without-leaf'

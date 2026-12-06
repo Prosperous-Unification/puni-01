@@ -6,6 +6,7 @@ import {
   readRecordData,
   recordDataSchemas,
   type RecordFile,
+  isPlanForm2Schema,
 } from '@puni-monorepo/shared-records';
 import type { Breach, Rule, RuleReading } from '../finding';
 
@@ -24,7 +25,7 @@ function documentOf({ path, kind }: RecordFile, { files }: RuleReading): unknown
 const isBuiltPlan = (document: unknown): document is Extract<PlanForm2, { plan: unknown }> =>
   typeof document === 'object' &&
   document !== null &&
-  Reflect.get(document, 'schema') === 'puni.plan/2' &&
+  isPlanForm2Schema(Reflect.get(document, 'schema')) &&
   Reflect.get(document, 'outcome') === 'accepted';
 
 /** Whether `document` is a build report. */
