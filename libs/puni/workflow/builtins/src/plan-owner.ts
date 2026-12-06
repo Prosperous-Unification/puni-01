@@ -32,7 +32,7 @@ import {
   type Update,
   valuesOf,
 } from './plan-run';
-import { sizes } from './plan-size';
+import { askRoundsOf } from './plan-size';
 import { refused } from './reply-round';
 
 const askReply = type({
@@ -73,7 +73,7 @@ export function ownerSteps(puni: PlanSdk): readonly Task[] {
           size,
           confidence: planConfidence(state.points),
           round: (state.asked ?? 0) + 1,
-          rounds: sizes[size].askRounds,
+          rounds: askRoundsOf(size, valuesOf(state)),
           needsYou: rankForOwner(state.points, { impact: riskyFrom, p: riskyBelow }),
           resolved: rankPoints(state.points.filter((point) => !needsOwner(point))),
         };

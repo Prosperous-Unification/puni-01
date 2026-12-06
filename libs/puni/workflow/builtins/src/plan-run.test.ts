@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { planSettings } from '@puni-monorepo/shared-planning';
+import { type PlanSettings, planSettings } from '@puni-monorepo/shared-planning';
 import type { Point } from '@puni-monorepo/shared-points';
 import type { PlanForm2Draft } from '@puni-monorepo/shared-records';
 import { describeGraphWorkflow } from '@puni-monorepo/shared-workflow';
@@ -141,6 +141,31 @@ const cases: readonly (readonly [StageReason, Partial<Shape>])[] = [
 describe('where a run of plan goes next', () => {
   test.each(cases)('is %s for its state', (reason, state) => {
     expect(nextStage({ ...begun, ...state })).toBe(reason);
+  });
+
+  test('asks the owner, and stress-tests, as the settings say, else as the size does', () => {
+    const open = { points: [kettle({ resolution: undefined })] };
+    const under = (values: Partial<PlanSettings>) => ({
+      ...begun,
+      settings: settingsOf({ ...planSettings.defaults, ...values }),
+    });
+    const stress = planSettings.defaults.stress;
+    expect(nextStage({ ...under({}), ...open })).toBe('owner-has-points');
+    expect(nextStage({ ...under({ ask: { rounds: { small: 0 } } }), ...open })).toBe('no-draft');
+    expect(nextStage({ ...under({ ask: { confidence: 0 } }), ...open })).toBe('no-draft');
+    const asked = { ...open, asked: 1 };
+    expect(nextStage({ ...under({}), ...asked })).toBe('no-draft');
+    expect(nextStage({ ...under({ ask: { rounds: { small: 2 } } }), ...asked })).toBe(
+      'owner-has-points',
+    );
+    const drafted = { points: [kettle()], proposal: tasked };
+    expect(nextStage({ ...under({}), ...drafted })).toBe('owner-accepts');
+    const small = { stress: { ...stress, bySize: { small: true } } };
+    expect(nextStage({ ...under(small), ...drafted })).toBe('not-stress-tested');
+    const normal = { ...drafted, chosenSize: 'normal' as const };
+    expect(nextStage({ ...under({}), ...normal })).toBe('not-stress-tested');
+    const off = { stress: { ...stress, bySize: { normal: false } } };
+    expect(nextStage({ ...under(off), ...normal })).toBe('owner-accepts');
   });
 
   test('goes to review with what it drafted once a delegated run has spent its budget', () => {

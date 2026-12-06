@@ -44,7 +44,7 @@ import {
   type RunRepositories,
 } from './closing';
 import { renderPlanForm2 } from './plan-form-2-body';
-import { asksAgain, type PlanSize, sizeOf, sizes } from './plan-size';
+import { asksAgain, type PlanSize, sizeOf, sizes, stressOf } from './plan-size';
 import { pointChannels } from './point-tasks';
 import {
   hostRoots,
@@ -169,7 +169,8 @@ export type Task = GraphTask<Shape, Update | Partial<PuniState>>;
 
 /**
  * Raised when a route or a judge changes what a run in flight would do. 7: a run whose settings
- * delegate the owner's decisions has its agents decide them, and its design is approved at review.
+ * delegate the owner's decisions has its agents decide them, and its design is approved at review;
+ * the settings may change when the owner is asked and which sizes are stress-tested.
  */
 export const revision = 7;
 
@@ -278,7 +279,8 @@ export function nextStage(state: Shape): StageReason {
   if (points.some(({ impact }) => impact === undefined)) return 'unscored-points';
   const delegated = isDelegated(state);
   if (delegated && points.some(needsOwner)) return 'delegated-points';
-  if (!delegated && asksAgain(points, state.asked ?? 0, size)) return 'owner-has-points';
+  const values = valuesOf(state);
+  if (!delegated && asksAgain(points, state.asked ?? 0, size, values)) return 'owner-has-points';
   if (proposal === undefined) return 'no-draft';
   const approvesDesign = sizes[size].approveDesign && !delegated;
   if (approvesDesign && state.approvedDesign !== designDigest(proposal)) {
@@ -289,7 +291,7 @@ export function nextStage(state: Shape): StageReason {
   if (mayRedo({ points, passes }, draftDigest(state), valuesOf(state).stress.rounds)) {
     return 'changes-to-make';
   }
-  if (sizes[size].stress && state.stressed !== true) return 'not-stress-tested';
+  if (stressOf(size, values) && state.stressed !== true) return 'not-stress-tested';
   const isWaived = valuesOf(state).acceptance === 'waived' && size !== 'risky';
   return isWaived && openPoints(points, draftDigest(state)).length === 0
     ? 'waived'
