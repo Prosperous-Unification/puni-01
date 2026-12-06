@@ -108,3 +108,81 @@ export function relationProblems(points: readonly Point[]): readonly string[] {
     }),
   );
 }
+
+/** A point a change reaches: how, and through which relation of which point. */
+export interface Reached {
+  readonly id: string;
+  readonly effect: 'reopen' | 'review';
+  /** The point whose change reached it, and the relation it holds to that point. */
+  readonly from: string;
+  readonly kind: RelationKind;
+}
+
+/**
+ * Whether a relation that names `option` of a point is touched when that point's chosen option goes
+ * from `before` to `after` (see `standingOf`): a relation naming no option is touched by any change, one naming an
+ * option only when that option stops or starts being the one chosen. `after` undefined means the
+ * point's resolution is withdrawn.
+ */
+function isTouched(
+  option: string | undefined,
+  before: string | undefined,
+  after: string | undefined,
+): boolean {
+  if (before === after) return false;
+  return option === undefined || (before === option) !== (after === option);
+}
+
+/**
+ * Where `point` stands: the option it chose, `#` and the outcome of a resolution that chose none,
+ * or `undefined` while it has none. No option id starts with `#`.
+ */
+function standingOf(point: Point | undefined): string | undefined {
+  const resolution = point?.resolution;
+  if (resolution === undefined) return undefined;
+  return resolution.outcome === 'chosen' && resolution.option !== undefined
+    ? resolution.option
+    : `#${resolution.outcome}`;
+}
+
+/**
+ * The points that a change to the point `id` reaches among `points`, each once, in the order they
+ * are reached. The change makes `option` the chosen one, or, with no `option`, withdraws the
+ * point's resolution. A point holding a `reopen` relation the change touches is reopened, and its
+ * own withdrawn resolution reaches further, so reopening is followed to its end; a point holding a
+ * `review` relation is flagged, which reaches no further; an `order` relation reaches nothing. A
+ * point reopened by one path is not also listed as flagged.
+ */
+export function affectedBy(
+  points: readonly Point[],
+  id: string,
+  option?: string,
+): readonly Reached[] {
+  const byId = new Map(points.map((point) => [point.id, point]));
+  const reached = new Map<string, Reached>();
+  const queue: {
+    readonly id: string;
+    readonly before: string | undefined;
+    readonly after: string | undefined;
+  }[] = [{ id, before: standingOf(byId.get(id)), after: option }];
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    const { id: changed, before, after } = next;
+    for (const holder of points) {
+      if (holder.id === id) continue;
+      for (const relation of relationsOf(holder)) {
+        if (relation.to !== changed) continue;
+        const { effect } = relationKinds[relation.kind];
+        // `conflicts` names the changed point's option in `toOption`.
+        const named = relation.kind === 'conflicts' ? relation.toOption : relation.option;
+        if (effect === 'order' || !isTouched(named, before, after)) continue;
+        const known = reached.get(holder.id);
+        if (known?.effect === 'reopen' || (known !== undefined && effect === 'review')) continue;
+        reached.set(holder.id, { id: holder.id, effect, from: changed, kind: relation.kind });
+        if (effect === 'reopen') {
+          queue.push({ id: holder.id, before: standingOf(holder), after: undefined });
+        }
+      }
+    }
+  }
+  return [...reached.values()];
+}

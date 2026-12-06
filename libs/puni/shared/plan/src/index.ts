@@ -18,6 +18,7 @@ export { type BuildClaim, buildDigest, claimOf, judgeBuildReport } from './build
 export { judgeFiled, judgeWork } from './draft-checks';
 export type { DraftCode, Problem } from './draft-problem';
 export { LeafScheduleRefused } from './failures';
+export { type DecisionReach, reachOf } from './decision-reach';
 export { judgeBuildable, judgeForm2 } from './form-2-checks';
 export {
   type LeafEntry,
