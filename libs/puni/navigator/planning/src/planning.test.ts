@@ -192,7 +192,7 @@ test('a waiver counts only from a file the default branch of the state remote ho
   const head = (await open().pin()).commit;
   const refused = (caught: unknown) =>
     caught instanceof CallRefused &&
-    caught.message.startsWith(`${settings} waives acceptance`) &&
+    caught.message.startsWith(`${settings} would waive acceptance`) &&
     caught.message.includes(head);
   await rejects(waivedBy(settings), refused);
   runGit(state, ['push', '-q', 'origin', 'trunk:elsewhere']);
@@ -209,6 +209,22 @@ test('a waiver counts only from a file the default branch of the state remote ho
   runGit(state, ['add', settings]);
   runGit(state, [...commit, '-m', 'change', '-n']);
   await rejects(waivedBy(settings), (caught) => caught instanceof CallRefused);
+});
+
+test('a delegation counts only from a file the default branch of the state remote holds', async () => {
+  const settings = 'puni-planning/plan/delegated.json';
+  writeRepositoryFile(state, settings, '{"autonomy":{"mode":"delegate"}}');
+  runGit(state, ['add', settings]);
+  runGit(state, [...commit, '-m', 'delegate', '-n']);
+  const { waivedBy } = open();
+  await rejects(
+    waivedBy(settings),
+    (caught) =>
+      caught instanceof CallRefused &&
+      caught.message.startsWith(`${settings} would delegate the owner's decisions`),
+  );
+  runGit(state, ['push', '-q', 'origin', 'trunk']);
+  expect((await waivedBy(settings)).settings.values.autonomy).toEqual({ mode: 'delegate' });
 });
 
 test('a record is cited as the remote has it, not as the checkout does', async () => {
