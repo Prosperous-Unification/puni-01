@@ -285,7 +285,7 @@ export function documentOf(
     ...stamp,
   }));
   const ended = {
-    schema: 'puni.plan/2',
+    schema: 'puni.plan/3',
     revision,
     run: { ...kept(state.run, 'run'), endedAt: at },
     replaces: state.replaces ?? [],

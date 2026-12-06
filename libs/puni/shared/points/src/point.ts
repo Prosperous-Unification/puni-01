@@ -1,3 +1,5 @@
+import type { PointRelation } from './relations';
+
 /** What a point is about: something wrong, something better, a choice not made, or something unknown. */
 export type PointKind = 'bug' | 'improvement' | 'decision' | 'question';
 
@@ -65,6 +67,8 @@ export interface Point extends PointCandidate {
   readonly id: string;
   /** The options of other points that this one takes to be chosen. */
   readonly assumes?: readonly { readonly point: string; readonly option: string }[] | undefined;
+  /** The relations this point holds to others: see `relationKinds`. */
+  readonly relations?: readonly PointRelation[] | undefined;
   readonly impact?: number | undefined;
   readonly rationale?: string | undefined;
   readonly forecast?: readonly { readonly option: string; readonly chance: number }[] | undefined;

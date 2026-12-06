@@ -1,3 +1,4 @@
+import { throws } from 'node:assert/strict';
 import { describe, expect, test } from 'bun:test';
 import { calibratePoints, planConfidence, type Point } from '@puni-monorepo/shared-points';
 import { judgeBuildable, judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
@@ -158,6 +159,38 @@ describe('a plan of form 2', () => {
       ['unknown-point'],
     ],
     [
+      'a requirement rests on a point that is not there',
+      withDesign({
+        requirements: [{ id: 'R1', text: 'Hot.', scenarios: ['Poured.'], points: ['f-9'] }],
+      }),
+      ['unknown-point'],
+    ],
+    [
+      'a point relates to what is not there',
+      withPoints([{ ...point, relations: [{ kind: 'informs', to: 'f-2', why: 'So.' }] }]),
+      ['point-relation'],
+    ],
+    [
+      'a point assumes another without naming its option',
+      withPoints([
+        point,
+        { ...point, id: 'f-2', relations: [{ kind: 'assumes', to: 'f-1', why: 'So.' }] },
+      ]),
+      ['point-relation'],
+    ],
+    [
+      'a point conflicts with an option the other does not offer',
+      withPoints([
+        point,
+        {
+          ...point,
+          id: 'f-2',
+          relations: [{ kind: 'conflicts', to: 'f-1', option: 'a', toOption: 'z', why: 'So.' }],
+        },
+      ]),
+      ['point-relation'],
+    ],
+    [
       'a requirement has no scenario',
       withDesign({ requirements: [{ id: 'R1', text: 'Hot.', scenarios: [] }] }),
       ['requirement-without-scenario'],
@@ -273,6 +306,54 @@ describe('a plan of form 2', () => {
       calibration: calibratePoints([tied as Point]),
     });
     expect(codes(value)).toEqual([]);
+  });
+
+  test('takes points that relate to each other by every kind', () => {
+    const related = [
+      point,
+      {
+        ...point,
+        id: 'f-2',
+        relations: [
+          { kind: 'assumes', to: 'f-1', option: 'a', why: 'Tea is brewed.' },
+          { kind: 'refines', to: 'f-1', why: 'Which tea.' },
+          { kind: 'conflicts', to: 'f-1', option: 'b', toOption: 'a', why: 'Not both.' },
+          { kind: 'informs', to: 'f-1', why: 'Evidence.' },
+          { kind: 'precedes', to: 'f-1', why: 'Asked first.' },
+        ],
+      },
+    ];
+    expect(codes(withPoints(related))).toEqual([]);
+  });
+
+  test('holds relations only from data version 3', () => {
+    const related = withPoints([
+      point,
+      { ...point, id: 'f-2', relations: [{ kind: 'informs', to: 'f-1', why: 'So.' }] },
+    ]);
+    throws(() => read({ ...related, schema: 'puni.plan/2' }), /relations must be removed/);
+    expect(read({ ...withPoints([point]), schema: 'puni.plan/2' }).schema).toBe('puni.plan/2');
+  });
+
+  test('takes a design whose parts rest on points it holds', () => {
+    const rested = withDesign({
+      requirements: [
+        { id: 'R1', text: 'Hot.', scenarios: ['Poured, it steams.'], points: ['f-1'] },
+      ],
+    });
+    expect(codes(rested)).toEqual([]);
+  });
+
+  test('is accepted again once a relation of a point changes', () => {
+    const held = read(withPoints([point, { ...point, id: 'f-2' }]));
+    const related = {
+      ...held,
+      points: [
+        held.points[0],
+        { ...held.points[1], relations: [{ kind: 'informs', to: 'f-1', why: 'So.' }] },
+      ],
+    };
+    expect(judgeForm2Acceptance(related as typeof held)).toMatch(/accepted/);
   });
 
   test('takes a leaf that says why it has no tests or documentation', () => {

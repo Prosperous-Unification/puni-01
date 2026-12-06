@@ -82,7 +82,7 @@ describe('plan, by size', () => {
     const { path } = publishedOf(done);
     const stored = host.recorded(path);
     expect(stored).toMatchObject({
-      schema: 'puni.plan/2',
+      schema: 'puni.plan/3',
       size: 'small',
       outcome: 'accepted',
       acceptance: { kind: 'owner' },

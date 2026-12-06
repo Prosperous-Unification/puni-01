@@ -149,6 +149,7 @@ const frozenSchemas = {
   'intent/1': '59deb6d0847e2602ab11bdb402a50a85f6d44fda03c122071bd24a2177ca67e4',
   'plan/1': '390e67f57d1e83016bf6f27a8c3df0635254c2ab6e60f731e9044ef701fe1625',
   'plan/2': '41392dc0239c2242e431e5afb9dc93f74a50868c2c56a32969bb07bae92d1883',
+  'plan/3': 'b5c6dfd9bd2429daa8ccc29403fea6783b9293d01d9d63ae06bd286979bf8d23',
 };
 
 test('the schema of a data version never changes under its number', () => {
