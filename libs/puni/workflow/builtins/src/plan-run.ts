@@ -61,8 +61,10 @@ export interface Problem {
 
 /**
  * The part of the `puni.*` SDK `plan` calls, by the shape it relies on, among it the current plans
- * it may supersede, and the review templates it loads the stress template from. The app binds the workflow to the real SDK, so the compiler
- * checks that SDK has this shape.
+ * it may supersede, and the review templates it loads the stress template from. Its plan judge is
+ * given what the plan replaces, so a draft that does not account for a replaced plan is refused
+ * before its owner accepts it. The app binds the workflow to the real SDK, so the compiler checks
+ * that SDK has this shape.
  */
 export interface PlanSdk {
   readonly burokrat: ClosingSdk['burokrat'] & {
@@ -105,6 +107,7 @@ export interface PlanSdk {
           readonly plan: PlanForm2Draft;
           readonly points: PlanForm2['points'];
           readonly maxDays: number;
+          readonly replaces: PlanForm2['replaces'];
         },
         { readonly problems: readonly Problem[] }
       >;

@@ -298,14 +298,21 @@ describe('plan, over what it replaces and how it is set', () => {
     setSystemTime();
   });
 
-  test('supersedes the current plans it names, and refuses a path that is none', async () => {
+  test('supersedes the current plans it names, refuses a draft that does not say what became of them, and a path that is none', async () => {
     // The seeds were completed on 2031-04-01, so the plans that replace them are filed after.
     setSystemTime(new Date('2031-04-02T10:00:00Z'));
     const { host, reach, go } = opened();
     const [planA, planB] = [seedAt('planA', planPin), seedAt('planB', planPin)];
     const [nameA, nameB] = [nameRecord(planA), nameRecord(planB)];
     await reach(host.start({ ...goal, supersedes: `${planA},${planB}` }), 'explore');
-    await go('explore', { facts, points: [] }, 'draft');
+    const drafting = await go('explore', { facts, points: [] }, 'draft');
+    expect(ticketOf(drafting).input).toMatchObject({
+      replaces: [{ path: nameA }, { path: nameB }],
+    });
+    const silent = await host.submit('draft', { draft: smallDraft() });
+    expect(JSON.stringify(silent)).toContain(
+      `nothing says what became of the work of ${nameA}, which the plan replaces`,
+    );
     const dispositions = [nameA, nameB].map((name) => ({
       from: { ref: { path: name, digest: 'a'.repeat(64) } },
       ...{ outcome: 'dropped', items: [], reason: 'Tea replaces it.' },

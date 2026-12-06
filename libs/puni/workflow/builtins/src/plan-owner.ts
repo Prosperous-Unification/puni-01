@@ -176,6 +176,7 @@ export function reviewStep(puni: PlanSdk): Task {
               plan: kept(state.proposal, 'draft'),
               points: state.points,
               maxDays: valuesOf(state).leaf.maxDays,
+              replaces: state.replaces ?? [],
             },
             env: turn.env,
           });
