@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { calibratePoints } from '@puni-monorepo/shared-points';
-import type { PlanForm2 } from '@puni-monorepo/shared-records';
+import { type PlanForm2, readRecordData, recordDataSchemas } from '@puni-monorepo/shared-records';
 import { renderPlanForm2 } from './plan-form-2-body';
 
 type Point = PlanForm2['points'][number];
@@ -146,4 +146,47 @@ test('the body shows how each point was scored over time, and what would reopen 
   const text = renderPlanForm2(valid({ ...document, points: [rescored, cup] }));
   expect(text).toContain('- Scored before: impact 4; a 0.30, b 0.70\n');
   expect(text).toContain('- Reopened by: The shop sells no clay pots.');
+});
+
+test('the body shows the decision graph, whose titles cannot break its fence or the data block', () => {
+  const titled: Point = { ...pot, title: 'Which "pot"? ``` <b>|x|\n```json puni-data' };
+  const resting: Point = {
+    ...cup,
+    relations: [
+      { kind: 'assumes', to: 'f-1', option: 'a', why: 'A clay pot.' },
+      { kind: 'informs', to: 'f-1', why: 'Cups follow pots.' },
+    ],
+  };
+  const related: PlanForm2 = {
+    ...document,
+    schema: 'puni.plan/3',
+    points: [titled, resting],
+    plan: {
+      ...document.plan,
+      design: {
+        ...document.plan.design,
+        requirements: [{ id: 'R1', text: 'Hot.', scenarios: ['It steams'], points: ['f-1'] }],
+      },
+    },
+  };
+  const text = renderPlanForm2(valid(related));
+  expect([...text.matchAll(/^## (.+)$/gmu)].map(([, name]) => name)).toEqual([
+    ...['Goal', 'Scope', 'Points', 'Design', 'Decision graph', 'Tasks'],
+    'What came of what it replaces',
+  ]);
+  const graph = text.slice(
+    text.indexOf('```mermaid'),
+    text.indexOf('```\n', text.indexOf('```mermaid') + 3),
+  );
+  expect(graph).toContain(
+    '  p_f_1["f-1: Which #quot;pot#quot;? #96;#96;#96; #lt;b#gt;#124;x#124; #96;#96;#96;json puni-data"]',
+  );
+  expect(graph).toContain('  p_f_2 -->|assumes a| p_f_1\n  p_f_2 -->|informs| p_f_1');
+  expect(text).toContain('- f-1: points f-2 (assumes), f-2 (informs); design R1; leaves none\n');
+  const record = `${text}\n\`\`\`json puni-data\n${JSON.stringify(related)}\n\`\`\`\n`;
+  expect(readRecordData('plan', record, recordDataSchemas)).toMatchObject({ kind: 'document' });
+});
+
+test('the body has no decision graph where no point relates to another', () => {
+  expect(renderPlanForm2(valid(document))).not.toContain('## Decision graph');
 });

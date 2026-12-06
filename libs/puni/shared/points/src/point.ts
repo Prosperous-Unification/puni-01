@@ -32,7 +32,8 @@ export interface PointCandidate {
 /**
  * What was decided about a point, not that it was done: an option `chosen`, an `other` answer, the
  * point `dismissed` as wrong, `deferred` with the thing judged left as it is, or `noted`, too small
- * to act on. `rule` is puni's own settling rule.
+ * to act on. `rule` is puni's own settling rule; `delegate` is the run's agents, deciding for an owner
+ * who delegated their decisions, until the owner's acceptance ratifies it.
  */
 export interface PointResolution {
   readonly outcome: 'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted';
@@ -46,7 +47,7 @@ export interface PointResolution {
   /** The changes the draft may hold for this point that this one replaces, each by what it does: they must be taken out. */
   readonly replaces?: readonly string[] | undefined;
   readonly reason: string;
-  readonly by: 'owner' | 'rule';
+  readonly by: 'owner' | 'rule' | 'delegate';
 }
 
 /** Whether a decided change was found in the draft whose digest is `draft`. */

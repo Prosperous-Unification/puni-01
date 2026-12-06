@@ -131,14 +131,19 @@ function isMoot(point: Point, points: readonly Point[]): boolean {
 
 /**
  * The confidence of a plan with `points`: the share of their impact that is not at risk. A point
- * that no longer applies counts for nothing.
+ * that no longer applies counts for nothing; one the run's agents decided for its owner counts as
+ * undecided, for the owner has not.
  */
 export function planConfidence(points: readonly Point[]): number {
   return shareNotAtRisk(
     points.map((point) => ({
       impact: point.impact ?? 0,
       chance: point.confidence ?? 0,
-      state: isMoot(point, points) ? 'moot' : needsOwner(point) ? 'live' : 'settled',
+      state: isMoot(point, points)
+        ? 'moot'
+        : needsOwner(point) || point.resolution?.by === 'delegate'
+          ? 'live'
+          : 'settled',
     })),
   );
 }

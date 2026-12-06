@@ -165,3 +165,64 @@ test('a risky plan is not accepted under a waiver, whatever its waiver says', ()
     'a risky plan is accepted by its owner, never under a waiver: f-1: its option a cannot be undone',
   );
 });
+
+test('a plan whose points the run decided for its owner is not accepted under a waiver', () => {
+  const settings = {
+    ...{ source: 'puni-planning/plan/waived.json', commit: 'c'.repeat(40), digest: hash },
+    ...{ overrides: {}, values: { acceptance: 'waived' } },
+  };
+  const decided = {
+    id: 'f-1',
+    kind: 'decision',
+    title: 'Green tea?',
+    criteria: [],
+    evidence: [],
+    options: [
+      { id: 'a', text: 'Green.', consequences: 'Light.', effect: 'none', reversible: true },
+      { id: 'b', text: 'Black.', consequences: 'Strong.', effect: 'none', reversible: true },
+    ],
+    impact: 5,
+    forecast: [
+      { option: 'a', chance: 0.7 },
+      { option: 'b', chance: 0.3 },
+    ],
+    recommended: 'a',
+    confidence: 0.7,
+    resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'delegate' },
+  } as const;
+  const waived: Accepted = {
+    ...accepted(),
+    schema: 'puni.plan/4',
+    settings,
+    points: [decided],
+    confidence: planConfidence([decided]),
+    calibration: calibratePoints([decided]),
+    acceptance: {
+      kind: 'waived',
+      settings: { path: settings.source, commit: settings.commit, digest: hash },
+      irreversible: [],
+    },
+  };
+  expect(judgeForm2(waived, Infinity)).toEqual([]);
+  expect(judgeForm2Acceptance(waived)).toBe(
+    "the run's agents decided f-1 for its owner, who must accept it, never a waiver",
+  );
+});
+
+test('a point the run decided for its owner counts as undecided in the plan confidence', () => {
+  const owned = {
+    id: 'f-1',
+    kind: 'decision',
+    title: 'Green tea?',
+    criteria: [],
+    evidence: [],
+    options: [],
+    impact: 5,
+    confidence: 0.7,
+  } as const;
+  const resolution = { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.' } as const;
+  const byOwner = planConfidence([{ ...owned, resolution: { ...resolution, by: 'owner' } }]);
+  const byDelegate = planConfidence([{ ...owned, resolution: { ...resolution, by: 'delegate' } }]);
+  expect(byOwner).toBe(1);
+  expect(byDelegate).toBe(planConfidence([owned]));
+});

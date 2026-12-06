@@ -2,6 +2,7 @@ import { command, map, message, optional, or } from '@optique/core';
 import type { HelpRequest } from '@puni-monorepo/shared-command';
 import type { PlanCommands } from './contract';
 import { exportCommand, exportParser } from './export.command';
+import { impactCommand, impactParser } from './impact.command';
 import { planAddCommand, planAddParser } from './plan-add.command';
 
 const helpRequest: HelpRequest = { kind: 'help', path: ['plan'] };
@@ -19,6 +20,9 @@ export const planParser = map(
       command('export', exportParser, {
         brief: message`Write a filed plan as a file the WBS platform imports.`,
       }),
+      command('impact', impactParser, {
+        brief: message`Show what changing one decision of a filed plan reaches.`,
+      }),
     ),
   ),
   (leaf) => leaf ?? helpRequest,
@@ -28,4 +32,5 @@ export const planParser = map(
 export const planCommands: PlanCommands = {
   'navigator plan add': planAddCommand,
   'navigator plan export': exportCommand,
+  'navigator plan impact': impactCommand,
 };

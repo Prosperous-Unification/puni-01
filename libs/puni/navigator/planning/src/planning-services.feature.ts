@@ -1,5 +1,6 @@
 import { explainDefect, type Repository } from '@puni-monorepo/shared-checkout';
 import {
+  handedAway,
   planSettings,
   type SettingsDefinition,
   SettingsRefused,
@@ -161,14 +162,15 @@ export function createPlanningServices({
           settings: given.settings,
           set: given.set,
         });
-        if (settings.values.acceptance === 'waived') {
+        const handed = handedAway(settings.values);
+        if (handed.length > 0) {
           const tip = checkoutState.defaultTip(state.root, remote).commit;
           const [held, here] = [tip, head].map((commit) =>
             checkoutState.blobAt(state.root, commit, settings.source),
           );
           if (held === undefined || held !== here) {
             refuseCall(
-              `${settings.source} waives acceptance, and the default branch of ${remote} does not hold it as the commit ${head} does; push and merge it first`,
+              `${settings.source} would ${handed.join(' and ')}, and the default branch of ${remote} does not hold it as the commit ${head} does; push and merge it first`,
             );
           }
         }
