@@ -41,14 +41,14 @@ import {
   filingOf,
   idsOf,
   isDesignOnly,
-  onward,
-  onwardTargets,
+  nextStage,
   type PlanSdk,
   PlanState,
   pointCodes,
   refuseProblems,
   revision,
   settled,
+  stageRoutes,
   type Shape,
   sizeNow,
   replacedPlans,
@@ -98,7 +98,7 @@ function pointSteps(puni: PlanSdk): readonly Task[] {
           return accept({ facts, points: addPoints(state.points, points), authors: [made] });
         }),
       },
-      then: { targets: onwardTargets, route: (update, state) => onward({ ...state, ...update }) },
+      then: 'route',
     }),
     agentTask<Shape, Update, typeof scoreReply>('score', {
       ...performPoints.score,
@@ -119,7 +119,7 @@ function pointSteps(puni: PlanSdk): readonly Task[] {
           return accept({ points: settled(points, state) });
         }),
       },
-      then: { targets: onwardTargets, route: (update, state) => onward({ ...state, ...update }) },
+      then: 'route',
     }),
   ];
 }
@@ -193,10 +193,10 @@ function draftStepOf(puni: PlanSdk): Task {
       }),
     },
     then: {
-      targets: ['verify', ...onwardTargets],
+      targets: ['verify', 'route'],
       route: (update, state) => {
         const next = { ...state, ...update };
-        return changesToMake(next.points, draftDigest(next)).length > 0 ? 'verify' : onward(next);
+        return changesToMake(next.points, draftDigest(next)).length > 0 ? 'verify' : 'route';
       },
     },
   });
@@ -217,7 +217,7 @@ function checkSteps(puni: PlanSdk): readonly Task[] {
           return accept({ points, stressed: true, authors: [made] });
         }),
       },
-      then: { targets: onwardTargets, route: (update, state) => onward({ ...state, ...update }) },
+      then: 'route',
     }),
     agentTask<Shape, Update, typeof verifyReply>('verify', {
       ...performPoints.verify,
@@ -230,7 +230,7 @@ function checkSteps(puni: PlanSdk): readonly Task[] {
           return 'code' in checked ? refused(checked.code, checked.reason) : accept(checked.update);
         }),
       },
-      then: { targets: onwardTargets, route: (update, state) => onward({ ...state, ...update }) },
+      then: 'route',
     }),
   ];
 }
@@ -274,6 +274,12 @@ function contextTask(puni: PlanSdk) {
 }
 
 /** The node `waive`: a plan that is not risky is accepted under the committed file that waives its review. */
+/**
+ * The node `route`: a choice with no work of its own. Each step that has nothing more of its own
+ * comes here, and the run goes on as {@link nextStage} says, under the reason it names.
+ */
+const routeTask = runTask<Shape, Update>('route', { run: () => Promise.resolve({}) });
+
 const waiveTask = runTask<Shape, Update>('waive', {
   run: (state) => {
     const at = kept(state.reachedAt, 'time');
@@ -339,6 +345,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
       ...checkSteps(puni),
       ...ownerSteps(puni),
       reviewStep(puni),
+      routeTask,
       waiveTask,
     ];
     for (const task of tasks) graph.addNode(...task);
@@ -348,6 +355,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
       .addNode(...end.publish)
       .addEdge(START, 'context')
       .addEdge('context', 'explore')
+      .addConditionalEdges('route', nextStage, stageRoutes)
       .addEdge('waive', 'file')
       .addEdge('file', 'check')
       .addEdge('check', 'publish')

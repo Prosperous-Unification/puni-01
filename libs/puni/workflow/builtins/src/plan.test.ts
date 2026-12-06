@@ -248,7 +248,7 @@ describe('plan', () => {
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
       schema: 'puni.plan/2',
-      revision: 5,
+      revision: 6,
       outcome: 'abandoned',
       reason: notes,
       points: [{ id: 'f-1' }, { id: 'f-2', resolution: { outcome: 'chosen', option: 'c1' } }],
@@ -271,7 +271,7 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      revision: 5,
+      revision: 6,
       outcome: 'accepted',
       acceptance: { kind: 'owner', digest: again['digest'] },
       plan: { record: drafted.draft.record, workItems: [{ number: '010' }] },

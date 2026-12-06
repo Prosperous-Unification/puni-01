@@ -164,10 +164,10 @@ export type Update = Partial<Shape>;
 export type Task = GraphTask<Shape, Update | Partial<PuniState>>;
 
 /**
- * Raised when a route or a judge changes what a run in flight would do. 5: an abandoned plan is
- * filed without its draft, so the review judge files something else than it did at 4.
+ * Raised when a route or a judge changes what a run in flight would do. 6: every step that has
+ * nothing more of its own goes to the node `route`, which names why it goes on as it does.
  */
-export const revision = 5;
+export const revision = 6;
 
 /** The ids of `criteria`. */
 export const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => id);
@@ -213,31 +213,58 @@ export function settled(points: readonly Point[], state: Shape): readonly Point[
 }
 
 /**
- * Where a run goes once a step has taken its reply and has nothing more of its own: unscored points
- * are scored, the owner is asked, the plan is drafted, a risky design is approved, its tasks are
- * drafted, chosen changes are made, the draft is stress-tested, and then it is filed under a waiver
- * or reviewed by its owner.
+ * Why a run of `plan` goes where it goes next, once a step has taken its reply and has nothing more
+ * of its own to do. Each reason names what is missing; {@link stageRoutes} maps it to the step that
+ * supplies it.
  */
-export function onward(state: Shape): string {
+export type StageReason =
+  | 'unscored-points'
+  | 'owner-has-points'
+  | 'no-draft'
+  | 'design-not-approved'
+  | 'tasks-not-drafted'
+  | 'changes-to-make'
+  | 'not-stress-tested'
+  | 'waived'
+  | 'owner-accepts';
+
+/** The step each {@link StageReason} sends a run to, which the node `route` branches on. */
+export const stageRoutes: Readonly<Record<StageReason, string>> = {
+  'unscored-points': 'score',
+  'owner-has-points': 'ask',
+  'no-draft': 'draft',
+  'design-not-approved': 'design',
+  'tasks-not-drafted': 'draft',
+  'changes-to-make': 'draft',
+  'not-stress-tested': 'stress',
+  waived: 'waive',
+  'owner-accepts': 'review',
+};
+
+/**
+ * Why the run goes on as it does, checked in this order: unscored points are scored, the owner is
+ * asked, the plan is drafted, a risky design is approved, its tasks are drafted, chosen changes are
+ * made, the draft is stress-tested, and then it is filed under a waiver or reviewed by its owner.
+ */
+export function nextStage(state: Shape): StageReason {
   const { points, proposal, passes } = state;
   const size = sizeNow(state);
-  if (points.some(({ impact }) => impact === undefined)) return 'score';
-  if (asksAgain(points, state.asked ?? 0, size)) return 'ask';
-  if (proposal === undefined) return 'draft';
+  if (points.some(({ impact }) => impact === undefined)) return 'unscored-points';
+  if (asksAgain(points, state.asked ?? 0, size)) return 'owner-has-points';
+  if (proposal === undefined) return 'no-draft';
   if (sizes[size].approveDesign && state.approvedDesign !== designDigest(proposal)) {
-    return 'design';
+    return 'design-not-approved';
   }
-  if (proposal.workItems.length === 0) return 'draft';
+  if (proposal.workItems.length === 0) return 'tasks-not-drafted';
   if (mayRedo({ points, passes }, draftDigest(state), valuesOf(state).stress.rounds)) {
-    return 'draft';
+    return 'changes-to-make';
   }
-  if (sizes[size].stress && state.stressed !== true) return 'stress';
+  if (sizes[size].stress && state.stressed !== true) return 'not-stress-tested';
   const isWaived = valuesOf(state).acceptance === 'waived' && size !== 'risky';
-  return isWaived && openPoints(points, draftDigest(state)).length === 0 ? 'waive' : 'review';
+  return isWaived && openPoints(points, draftDigest(state)).length === 0
+    ? 'waived'
+    : 'owner-accepts';
 }
-
-/** Every node {@link onward} may lead to. */
-export const onwardTargets = ['score', 'ask', 'draft', 'design', 'stress', 'waive', 'review'];
 
 /**
  * The record of the run, ended as `end` says at `at`, with the stamps `last` after those it kept.

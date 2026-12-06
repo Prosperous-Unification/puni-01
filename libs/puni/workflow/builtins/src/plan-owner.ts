@@ -19,8 +19,6 @@ import {
   documentOf,
   draftDigest,
   judgeFiled,
-  onward,
-  onwardTargets,
   type PlanSdk,
   refuseProblems,
   type Shape,
@@ -82,7 +80,7 @@ export function ownerSteps(puni: PlanSdk): readonly Task[] {
           });
         }),
       },
-      then: { targets: onwardTargets, route: (update, state) => onward({ ...state, ...update }) },
+      then: 'route',
     }),
     agentTask<Shape, Update, typeof designReply>('design', {
       performer: 'person',
@@ -110,9 +108,8 @@ export function ownerSteps(puni: PlanSdk): readonly Task[] {
         }),
       },
       then: {
-        targets: ['draft', ...onwardTargets],
-        route: (update, state) =>
-          update.feedback === undefined ? onward({ ...state, ...update }) : 'draft',
+        targets: ['draft', 'route'],
+        route: (update) => (update.feedback === undefined ? 'route' : 'draft'),
       },
     }),
   ];
@@ -196,10 +193,10 @@ export function reviewStep(puni: PlanSdk): Task {
       }),
     },
     then: {
-      targets: ['file', 'draft', ...onwardTargets],
-      route: (update, state) => {
+      targets: ['file', 'draft', 'route'],
+      route: (update) => {
         if (update.filing !== undefined) return 'file';
-        return update.feedback === undefined ? onward({ ...state, ...update }) : 'draft';
+        return update.feedback === undefined ? 'route' : 'draft';
       },
     },
   });
