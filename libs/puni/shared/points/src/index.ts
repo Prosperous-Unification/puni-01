@@ -70,3 +70,12 @@ export {
   shareNotAtRisk,
   type Weighed,
 } from './weighing';
+export {
+  type PointRelation,
+  type RelationEffect,
+  type RelationKind,
+  relationKindNames,
+  relationKinds,
+  relationProblems,
+  relationsOf,
+} from './relations';

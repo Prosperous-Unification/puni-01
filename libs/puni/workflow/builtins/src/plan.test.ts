@@ -247,7 +247,7 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      schema: 'puni.plan/2',
+      schema: 'puni.plan/3',
       revision: 6,
       outcome: 'abandoned',
       reason: notes,

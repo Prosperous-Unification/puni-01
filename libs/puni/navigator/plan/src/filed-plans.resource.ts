@@ -21,6 +21,7 @@ import {
   recordDataSchemas,
   type RecordsCatalog,
   type RemoteRecords,
+  isPlanForm2Schema,
 } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
 import type { FiledPlans } from './contract';
@@ -59,7 +60,7 @@ function readAccepted(path: string, text: string): ExportedPlan {
   const held = readRecordData('plan', body, recordDataSchemas);
   if (held.kind === 'invalid') return blame(held.problems.join('; '));
   if (held.kind === 'none') return refuseCall(`${path} holds no data to export`);
-  if (isRecord(held.document) && held.document['schema'] === 'puni.plan/2') {
+  if (isRecord(held.document) && isPlanForm2Schema(held.document['schema'])) {
     return readAcceptedForm2(path, held.document);
   }
   const judged = judgePlanDocument(held.document);

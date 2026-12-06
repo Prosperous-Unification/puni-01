@@ -89,7 +89,7 @@ export const acceptedDigestOf = (work: {
 export const accepted = acceptedDigestOf({ plan, points: [point], ...bound });
 /** A plan of form 2 with nothing wrong, which its owner accepted as it is, as JSON holds it. */
 export const document = {
-  schema: 'puni.plan/2',
+  schema: 'puni.plan/3',
   revision: 0,
   run: { id: 'run-1', startedAt: at, endedAt: at },
   ...bound,
