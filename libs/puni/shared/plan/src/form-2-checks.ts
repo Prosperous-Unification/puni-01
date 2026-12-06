@@ -1,4 +1,9 @@
-import { calibratePoints, needsOwner, planConfidence } from '@puni-monorepo/shared-points';
+import {
+  calibratePoints,
+  needsOwner,
+  planConfidence,
+  relationProblems,
+} from '@puni-monorepo/shared-points';
 import { notInSource, type PlanForm2 } from '@puni-monorepo/shared-records';
 import { type Problem, problemsOf, repeatedIn } from './draft-problem';
 import { judgeWork } from './draft-checks';
@@ -214,6 +219,7 @@ export function judgeForm2(
       assumed,
       ({ id, what }) => `the point ${id} assumes ${what}, which is not in the plan`,
     ),
+    ...problemsOf('point-relation', relationProblems(points), (problem) => problem),
     ...problemsOf(
       'requirement-without-scenario',
       design.requirements.filter(

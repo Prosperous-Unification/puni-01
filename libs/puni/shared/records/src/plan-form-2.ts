@@ -1,3 +1,5 @@
+import { isRecord } from '@puni-monorepo/shared-checkout';
+import { relationKindNames } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 import {
   acceptance,
@@ -29,6 +31,19 @@ const planPoint = type({
     .or('undefined'),
   'reopenedBy?': 'string | undefined',
 });
+
+/** A relation a point holds to another: see `relationKinds` of `@puni-monorepo/shared-points`. */
+const relation = type({
+  '+': 'reject',
+  kind: type.enumerated(...relationKindNames),
+  to: text,
+  'option?': type(text).or('undefined'),
+  'toOption?': type(text).or('undefined'),
+  why: text,
+});
+
+/** A point of a plan of form 2 from data version 3: one of version 2, with the relations it holds. */
+const relatedPoint = planPoint.merge({ 'relations?': relation.array().or('undefined') });
 
 /** A test a leaf adds, and what it proves. */
 const test = type({ '+': 'reject', name: text, proves: text });
@@ -121,8 +136,36 @@ export const planForm2 = type({
   .or({ ...common, outcome: "'rejected'", plan: planForm2Draft })
   .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': planForm2Draft });
 
-/** A plan of form 2. */
-export type PlanForm2 = Stored<typeof planForm2.infer>;
+/** What a plan of form 2 keeps from data version 3: version 2's, its points holding relations. */
+const common3 = { ...common, schema: "'puni.plan/3'", points: relatedPoint.array() } as const;
+
+/**
+ * The data of a `plan` record, version 3: a plan of form 2 whose points may hold relations to each
+ * other. It is judged as version 2 is.
+ */
+export const planForm3 = type({
+  ...common3,
+  outcome: "'accepted'",
+  plan: planForm2Draft,
+  acceptance,
+})
+  .or({ ...common3, outcome: "'rejected'", plan: planForm2Draft })
+  .or({ ...common3, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': planForm2Draft });
+
+/** The names a plan of form 2 gives in its `schema` field: one per data version it is filed under. */
+export const planForm2Schemas = ['puni.plan/2', 'puni.plan/3'] as const;
+
+/** Whether `schema` names a data version of a plan of form 2. */
+export const isPlanForm2Schema = (schema: unknown): schema is (typeof planForm2Schemas)[number] =>
+  planForm2Schemas.some((name) => name === schema);
+
+/** `document` as either data version of a plan of form 2 names it. */
+type EitherVersion<Document> = Document extends unknown
+  ? Omit<Document, 'schema'> & { readonly schema: (typeof planForm2Schemas)[number] }
+  : never;
+
+/** A plan of form 2, of either data version: version 2's points hold no relations. */
+export type PlanForm2 = EitherVersion<Stored<typeof planForm3.infer>>;
 
 /**
  * A leaf as an agent drafts it: its `tests` and `docs` are each a `list`, or an empty one and `none`
@@ -177,7 +220,8 @@ export type PlanForm2Draft = Stored<typeof planForm2Draft.infer>;
 export function judgePlanForm2(
   value: unknown,
 ): { readonly document: PlanForm2 } | { readonly problem: string } {
-  const document = planForm2(value);
+  const isVersion3 = isRecord(value) && value['schema'] === 'puni.plan/3';
+  const document = isVersion3 ? planForm3(value) : planForm2(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 

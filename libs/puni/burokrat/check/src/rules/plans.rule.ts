@@ -5,6 +5,7 @@ import {
   readRecordData,
   recordDataSchemas,
   type RecordFile,
+  isPlanForm2Schema,
 } from '@puni-monorepo/shared-records';
 import type { Breach, Rule, RuleReading } from '../finding';
 
@@ -28,7 +29,7 @@ type HeldPlan = Extract<PlanForm2, { readonly plan: unknown }> & {
 const holdsPlan = (document: unknown): document is HeldPlan =>
   typeof document === 'object' &&
   document !== null &&
-  Reflect.get(document, 'schema') === 'puni.plan/2' &&
+  isPlanForm2Schema(Reflect.get(document, 'schema')) &&
   Reflect.get(document, 'plan') !== undefined;
 
 /** Whether the record at `path` names its successor in `superseded-by`. */
