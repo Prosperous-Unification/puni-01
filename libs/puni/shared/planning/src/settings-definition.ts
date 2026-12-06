@@ -6,6 +6,20 @@ export type SettingsOverlay = Readonly<Record<string, unknown>>;
 /** Who accepts what a planning workflow made: its owner, or nobody when the owner waived that. */
 export interface WithAcceptance {
   readonly acceptance: 'owner' | 'waived';
+  /** Who settles what only the owner would: the owner, or, under `delegate`, the run's agents. */
+  readonly autonomy?: { readonly mode: 'owner' | 'delegate' } | undefined;
+}
+
+/**
+ * What `values` hand away that is the owner's: waiving acceptance, or delegating the owner's
+ * decisions. Settings that hand anything away count only from a committed settings file, on the
+ * default branch of the remote, with nothing set on top.
+ */
+export function handedAway({ acceptance, autonomy }: WithAcceptance): readonly string[] {
+  return [
+    ...(acceptance === 'waived' ? ['waive acceptance'] : []),
+    ...(autonomy?.mode === 'delegate' ? ["delegate the owner's decisions"] : []),
+  ];
 }
 
 /** The settings of one planning workflow. */

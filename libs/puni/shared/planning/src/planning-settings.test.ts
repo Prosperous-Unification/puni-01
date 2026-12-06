@@ -35,6 +35,8 @@ const committed = {
   'plan/waived.json': '{"acceptance":"waived","stress":{"enabled":false}}',
   'plan/edited.json': '{}',
   'plan/lean.json': '{"stress":{"rounds":1,"minImpact":5,"minConfidence":0.5}}',
+  'plan/delegated.json': '{"autonomy":{"mode":"delegate","budget":{"hours":8}}}',
+  'plan/both.json': '{"acceptance":"waived","autonomy":{"mode":"delegate"}}',
   'plan/text.json': 'not json',
   'plan/list.json': '[]',
 };
@@ -240,5 +242,34 @@ describe('a waiver', () => {
     const set = '{"acceptance":"owner","stress":{"enabled":true}}';
     const { values } = resolve({ ...waived, set });
     expect([values.acceptance, values.stress.enabled]).toEqual(['owner', true]);
+  });
+});
+
+describe("delegating the owner's decisions", () => {
+  const delegated = { definition: planSettings, settings: 'puni-planning/plan/delegated.json' };
+
+  test('counts from a committed file, with its budget', () => {
+    expect(resolve(delegated).values.autonomy).toEqual({ mode: 'delegate', budget: { hours: 8 } });
+  });
+
+  test('is refused from set, even over a file that delegates', () => {
+    const set = '{"autonomy":{"mode":"delegate"}}';
+    refuses({ definition: planSettings, set }, /set cannot delegate the owner's decisions/u);
+    refuses({ ...delegated, set }, /set cannot delegate the owner's decisions/u);
+  });
+
+  test('keeps set from changing anything, unless set takes the delegation back', () => {
+    refuses({ ...delegated, set: '{"stress":{"rounds":1}}' }, /set cannot change stress/u);
+    const { values } = resolve({ ...delegated, set: '{"autonomy":{"mode":"owner"}}' });
+    expect(values.autonomy?.mode).toBe('owner');
+  });
+
+  test('cannot go with waiving acceptance', () => {
+    const both = { definition: planSettings, settings: 'puni-planning/plan/both.json' };
+    refuses(both, /cannot also waive their acceptance/u);
+  });
+
+  test("is the owner's where the settings say nothing of it", () => {
+    expect(resolve({ definition: planSettings }).values.autonomy).toBeUndefined();
   });
 });
