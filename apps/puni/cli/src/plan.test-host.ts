@@ -10,13 +10,19 @@ import {
 /** A committed settings file that waives the owner's review. */
 export const waived = 'puni-planning/plan/waived.json';
 
+/** The committed settings file of the pair that delegates the owner's decisions, within 8 hours. */
+export const delegated = 'puni-planning/plan/delegated.json';
+
 /** The rules epoch {@link buildPlanTemplate} pins its pair at. */
 export const planPin = 10;
 
-/** The pair `plan` runs in, pinned at {@link planPin}, with {@link waived}. */
+/** The pair `plan` runs in, pinned at {@link planPin}, with {@link waived} and {@link delegated}. */
 export function buildPlanTemplate(scratch: ScratchDirectoryOwner): string {
   return buildPairTemplate(scratch, planPin, {
-    state: { [waived]: JSON.stringify({ acceptance: 'waived' }) },
+    state: {
+      [waived]: JSON.stringify({ acceptance: 'waived' }),
+      [delegated]: JSON.stringify({ autonomy: { mode: 'delegate', budget: { hours: 8 } } }),
+    },
   });
 }
 
