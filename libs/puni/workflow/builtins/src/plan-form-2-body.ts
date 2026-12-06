@@ -1,4 +1,4 @@
-import { formatPoints, rankPoints } from '@puni-monorepo/shared-points';
+import { formatPoints, rankPoints, relationsOf } from '@puni-monorepo/shared-points';
 import {
   namedTexts,
   oneLine,
@@ -74,6 +74,65 @@ function pointsText(points: PlanForm2['points']): string {
     .join('\n\n');
 }
 
+/**
+ * `text` on one line, as a label in a Mermaid graph shows it: quotes, backticks and angle brackets
+ * as Mermaid's entities, so no title can end the label or the fence it is in.
+ */
+const label = (text: string): string =>
+  oneLine(text)
+    .replaceAll('#', '#35;')
+    .replaceAll('"', '#quot;')
+    .replaceAll('`', '#96;')
+    .replaceAll('<', '#lt;')
+    .replaceAll('>', '#gt;')
+    .replaceAll('|', '#124;');
+
+/** The Mermaid id of the point `id`: its letters and digits alone. */
+const nodeOf = (id: string): string => `p_${id.replaceAll(/[^A-Za-z0-9]/gu, '_')}`;
+
+/**
+ * The decision graph of a plan: a Mermaid graph of its points and the relations each holds to
+ * another, and for each point what rests on it: the points relating to it, the design parts naming
+ * it and the leaves tracing it. None when no point relates to another and no design part names one.
+ */
+function graphSection(plan: PlanForm2Draft, points: PlanForm2['points']): readonly string[] {
+  const edges = points.flatMap((point) =>
+    relationsOf(point).map((relation) => ({ from: point.id, ...relation })),
+  );
+  const parts = [...plan.design.requirements, ...plan.design.components];
+  if (edges.length === 0 && !parts.some(({ points: named = [] }) => named.length > 0)) return [];
+  const graph = [
+    '```mermaid',
+    'graph TD',
+    ...points.map(({ id, title }) => `  ${nodeOf(id)}["${label(`${id}: ${title}`)}"]`),
+    ...edges.map(({ from, kind, to, option, toOption }) => {
+      const named = [option, toOption].filter((one) => one !== undefined).map(label);
+      const text = named.length === 0 ? kind : `${kind} ${named.join(' / ')}`;
+      return `  ${nodeOf(from)} -->|${text}| ${nodeOf(to)}`;
+    }),
+    '```',
+  ].join('\n');
+  const restsOn = points.map(({ id }) => {
+    const related = edges
+      .filter(({ to }) => to === id)
+      .map(({ from, kind }) => `${from} (${kind})`);
+    const design = parts
+      .filter(({ points: named = [] }) => named.includes(id))
+      .map((part) => part.id);
+    const leaves = plan.workItems
+      .filter(({ traces }) =>
+        traces.some(({ kind, id: traced }) => kind === 'point' && traced === id),
+      )
+      .map(({ number }) => number);
+    const said = (items: readonly string[]) => (items.length === 0 ? 'none' : items.join(', '));
+    return `- ${id}: points ${said(related)}; design ${said(design)}; leaves ${said(leaves)}`;
+  });
+  return [
+    `## Decision graph\n\nAn arrow goes from a point to the point it relates to. \`puni navigator plan impact\` shows all that changing one decision reaches.\n\n${graph}`,
+    list('What rests on each point', restsOn).replace(/^## /u, '### '),
+  ];
+}
+
 /** The body of the record of `document`, before its data block: every section, in the one order. */
 export function renderPlanForm2(document: PlanForm2): string {
   const { plan, points } = document;
@@ -88,6 +147,7 @@ export function renderPlanForm2(document: PlanForm2): string {
     `${list('Scope', plan.scope.includes)}\n\n${list('Leaves out', plan.scope.leavesOut).replace(/^## /u, '### ')}`,
     `## Points\n\nConfidence of the plan: ${document.confidence.toFixed(2)}. Recommendations the owner took: ${String(recommended.hits)} of ${String(recommended.of)}. Mean error of the forecasts: ${brier.score === null ? 'none' : brier.score.toFixed(2)}.\n\n${pointsText(points)}`,
     designSection(plan),
+    ...graphSection(plan, points),
     tasksSection(plan),
     ...(document.replaces.length === 0
       ? []
