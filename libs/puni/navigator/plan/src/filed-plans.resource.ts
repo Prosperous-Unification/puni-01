@@ -24,7 +24,7 @@ import {
   isPlanForm2Schema,
 } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
-import type { FiledPlans } from './contract';
+import type { FiledForm2, FiledPlans } from './contract';
 import type { ExportedPlan } from './wbs-plan';
 
 /** What reading filed plans needs from its host. */
@@ -75,6 +75,29 @@ function readAccepted(path: string, text: string): ExportedPlan {
   return problem === undefined ? document.plan : blame(`was not accepted as it is: ${problem}`);
 }
 
+/** The plan of form 2 at `path` holding `text`, with its work, whatever its outcome. */
+function readForm2(path: string, text: string): FiledForm2 {
+  const blame = (problem: string) =>
+    defectCall(`${path} ${problem}; fix: correct the record, in the records repository`);
+  const body = readRecordBody(text);
+  if (body === undefined) return blame('has front matter that cannot be read');
+  const held = readRecordData('plan', body, recordDataSchemas);
+  if (held.kind === 'invalid') return blame(held.problems.join('; '));
+  if (
+    held.kind === 'none' ||
+    !isRecord(held.document) ||
+    !isPlanForm2Schema(held.document['schema'])
+  ) {
+    return refuseCall(`${path} is no plan of form 2`);
+  }
+  const judged = judgePlanForm2(held.document);
+  if ('problem' in judged) return blame(`is invalid: ${judged.problem}`);
+  const { plan, points, outcome } = judged.document;
+  return plan === undefined
+    ? refuseCall(`${path} is ${outcome} and holds no plan`)
+    : { plan, points };
+}
+
 /** The fields of the front matter of `text`; none where it cannot be read. */
 function fieldsOf(text: string) {
   const frontMatter = parseFrontMatter(text);
@@ -106,24 +129,38 @@ export function createFiledPlans({
   remoteRecords,
   clock,
 }: FiledPlansRequirements): FiledPlans {
+  /** What `use` makes of the text of the current plan at `path` on the records remote found from `root`. */
+  const readCurrent = <Value>(
+    root: string,
+    path: string,
+    use: (text: string) => Value,
+    what: string,
+  ): Value => {
+    const found = checkoutRegistry.locate(root);
+    const repository = checkoutRegistry.resolve(found, 'system-records');
+    return remoteRecords.read(repository.root, (files) => {
+      const records = recordsCatalog.list(files);
+      const name = nameRecord(posix.normalize(path));
+      const record = records.find((file) => file.name === name);
+      if (record?.kind !== 'plan') {
+        return refuseCall(`${path} is not a plan on the records remote`);
+      }
+      const texts = records.map((file) => ({ path: file.name, text: files.readText(file.path) }));
+      const newer = supersederOf(name, texts);
+      if (newer !== undefined) {
+        return refuseCall(`${path} is superseded by ${newer}; ${what} a plan that is current`);
+      }
+      return use(files.readText(record.path));
+    });
+  };
   return {
-    read(root, path) {
-      const found = checkoutRegistry.locate(root);
-      const repository = checkoutRegistry.resolve(found, 'system-records');
-      return remoteRecords.read(repository.root, (files) => {
-        const records = recordsCatalog.list(files);
-        const name = nameRecord(posix.normalize(path));
-        const record = records.find((file) => file.name === name);
-        if (record?.kind !== 'plan') {
-          return refuseCall(`${path} is not a plan on the records remote`);
-        }
-        const texts = records.map((file) => ({ path: file.name, text: files.readText(file.path) }));
-        const newer = supersederOf(name, texts);
-        if (newer !== undefined) {
-          return refuseCall(`${path} is superseded by ${newer}; export a plan that is current`);
-        }
-        return { plan: readAccepted(path, files.readText(record.path)), readAt: clock.now() };
-      });
-    },
+    read: (root, path) =>
+      readCurrent(
+        root,
+        path,
+        (text) => ({ plan: readAccepted(path, text), readAt: clock.now() }),
+        'export',
+      ),
+    readForm2: (root, path) => readCurrent(root, path, (text) => readForm2(path, text), 'read'),
   };
 }

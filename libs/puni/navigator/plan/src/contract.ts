@@ -1,5 +1,5 @@
 import type { Commands } from '@puni-monorepo/shared-command';
-import type { Problem } from '@puni-monorepo/shared-plan';
+import type { DecisionReach, Problem } from '@puni-monorepo/shared-plan';
 import type {
   PlanForm2,
   PlanForm2Draft,
@@ -18,6 +18,20 @@ interface ExportOf {
   /** The plan's path in the records repository. */
   readonly path: string;
   readonly format: 'wbs-plan';
+}
+
+/** A `plan impact` call's input: the plan, by its path, the point changed and the option it would take. */
+export interface ImpactInput {
+  readonly path: string;
+  readonly point: string;
+  /** Left out, the point's resolution is withdrawn. */
+  readonly option?: string | undefined;
+}
+
+/** A parsed `plan impact` request. */
+export interface ImpactRequest extends ImpactInput {
+  readonly kind: 'navigator plan impact';
+  readonly json: boolean;
 }
 
 /** The project an export goes to. */
@@ -43,6 +57,18 @@ export interface FiledPlans {
    * record that is not what a run files, as `CallDefective`.
    */
   read(root: string, path: string): { readonly plan: ExportedPlan; readonly readAt: Date };
+  /**
+   * The plan of form 2 at `path` of the same remote, with its work and points, whatever its
+   * outcome. A path that is no current plan of form 2, or one that holds no work, is thrown as
+   * `CallRefused`; a record that does not read, as `CallDefective`.
+   */
+  readForm2(root: string, path: string): FiledForm2;
+}
+
+/** The work and points of a filed plan of form 2. */
+export interface FiledForm2 {
+  readonly plan: PlanForm2Draft;
+  readonly points: PlanForm2['points'];
 }
 
 /** What the plan module needs from its host. */
@@ -50,13 +76,18 @@ export interface PlanRequirements {
   readonly recordFiling: RecordFiling;
 }
 
-/** The leaves of the plan group, by command path. */
+/** The leaves of the plan group, by command path: `add` files a plan, `export` writes it for the WBS platform, and `impact` shows what changing one of its decisions reaches. */
 export interface PlanLeaves {
   readonly 'navigator plan add': RecordAddLeafTypes<'navigator plan add'>;
   readonly 'navigator plan export': {
     readonly request: ExportRequest;
     readonly input: ExportInput;
     readonly output: WbsPlan;
+  };
+  readonly 'navigator plan impact': {
+    readonly request: ImpactRequest;
+    readonly input: ImpactInput;
+    readonly output: DecisionReach;
   };
 }
 

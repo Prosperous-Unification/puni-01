@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test';
-import { relationProblems, relationsOf } from './relations';
+import {
+  affectedBy,
+  type PointRelation,
+  type Reached,
+  relationProblems,
+  relationsOf,
+} from './relations';
 import type { Point } from './point';
 
 const option = (id: string) => ({
@@ -51,4 +57,102 @@ test('names each relation that does not hold together', () => {
     'the conflicts relation of f-2 to f-1 names z, which f-2 does not offer',
     'the precedes relation of f-2 to f-9 names a point that is not in the plan',
   ]);
+});
+
+const chosen = (option: string) => ({
+  resolution: {
+    outcome: 'chosen' as const,
+    option,
+    effect: 'none' as const,
+    reason: 'So.',
+    by: 'owner' as const,
+  },
+});
+const relate = (kind: PointRelation['kind'], to: string, over: Partial<PointRelation> = {}) => ({
+  kind,
+  to,
+  why: 'So.',
+  ...over,
+});
+const ids = (reached: readonly Reached[]) => reached.map(({ id, effect }) => `${id}:${effect}`);
+
+test('a change that keeps the chosen option reaches nothing', () => {
+  const points = [
+    point('f-1', chosen('a')),
+    point('f-2', { relations: [relate('assumes', 'f-1', { option: 'a' })] }),
+  ];
+  expect(affectedBy(points, 'f-1', 'a')).toEqual([]);
+});
+
+test('reopens what assumes an option that stops or starts being chosen, and only that', () => {
+  const points = [
+    point('f-1', chosen('a')),
+    point('f-2', { relations: [relate('assumes', 'f-1', { option: 'a' })] }),
+    point('f-3', { relations: [relate('assumes', 'f-1', { option: 'b' })] }),
+    point('f-4', { relations: [relate('assumes', 'f-1', { option: 'c' })] }),
+  ];
+  expect(ids(affectedBy(points, 'f-1', 'b'))).toEqual(['f-2:reopen', 'f-3:reopen']);
+});
+
+test('follows reopening to its end, through a diamond, each point once', () => {
+  const points = [
+    point('f-1', chosen('a')),
+    point('f-2', { ...chosen('a'), relations: [relate('assumes', 'f-1', { option: 'a' })] }),
+    point('f-3', { ...chosen('b'), relations: [relate('assumes', 'f-1', { option: 'a' })] }),
+    point('f-4', {
+      relations: [
+        relate('assumes', 'f-2', { option: 'a' }),
+        relate('assumes', 'f-3', { option: 'b' }),
+      ],
+    }),
+  ];
+  expect(ids(affectedBy(points, 'f-1', 'b'))).toEqual(['f-2:reopen', 'f-3:reopen', 'f-4:reopen']);
+});
+
+test('flags what reviews a change one step away, and no further', () => {
+  const points = [
+    point('f-1', chosen('a')),
+    point('f-2', { ...chosen('a'), relations: [relate('informs', 'f-1')] }),
+    point('f-3', { relations: [relate('assumes', 'f-2', { option: 'a' })] }),
+    point('f-4', { relations: [relate('precedes', 'f-1')] }),
+  ];
+  expect(ids(affectedBy(points, 'f-1', 'b'))).toEqual(['f-2:review']);
+});
+
+test('flags a conflict by the option it names on the changed point', () => {
+  const points = [
+    point('f-1', chosen('a')),
+    point('f-2', { relations: [relate('conflicts', 'f-1', { option: 'a', toOption: 'b' })] }),
+    point('f-3', { relations: [relate('conflicts', 'f-1', { option: 'a', toOption: 'c' })] }),
+  ];
+  expect(ids(affectedBy(points, 'f-1', 'b'))).toEqual(['f-2:review']);
+});
+
+test('a withdrawn answer that chose no option still reaches what rests on it', () => {
+  const other = {
+    resolution: {
+      outcome: 'other' as const,
+      text: 'Coffee.',
+      effect: 'change' as const,
+      reason: 'So.',
+      by: 'owner' as const,
+    },
+  };
+  const points = [
+    point('f-1', other),
+    point('f-2', { ...other, relations: [relate('refines', 'f-1')] }),
+    point('f-3', {
+      ...other,
+      relations: [relate('assumes', 'f-2', { option: 'a' }), relate('informs', 'f-1')],
+    }),
+  ];
+  expect(ids(affectedBy(points, 'f-1'))).toEqual(['f-2:review', 'f-3:review']);
+});
+
+test('a cycle of reopening ends', () => {
+  const points = [
+    point('f-1', { ...chosen('a'), relations: [relate('assumes', 'f-2', { option: 'a' })] }),
+    point('f-2', { ...chosen('a'), relations: [relate('assumes', 'f-1', { option: 'a' })] }),
+  ];
+  expect(ids(affectedBy(points, 'f-1', 'b'))).toEqual(['f-2:reopen']);
 });
