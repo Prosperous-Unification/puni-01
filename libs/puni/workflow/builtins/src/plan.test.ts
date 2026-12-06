@@ -366,6 +366,37 @@ describe('a plan whose points rest on one another', () => {
     ]);
   });
 
+  test('lets the owner relate points at review, and follows the relation from then on', async () => {
+    const run = await atReview(plan);
+    const assumes = {
+      point: 'f-1',
+      kind: 'assumes',
+      to: 'f-2',
+      option: 'c1',
+      why: 'Sized for it.',
+    };
+    const revise = (digest: unknown, more: object) => ({ verdict: 'revise', digest, ...more });
+    const refused = await run.reply(
+      'review',
+      revise(run.review['digest'], { relate: [{ ...assumes, to: 'f-9' }] }),
+    );
+    expect(refused).toMatchObject({ status: 'needs_agent', tasks: [{ task: 'review' }] });
+    const refusal = refused.status === 'needs_agent' ? refused.tasks[0]?.refusal : undefined;
+    expect(refusal).toMatch(/f-9/u);
+    const decisions = [{ point: 'f-1', outcome: 'chosen', option: 'k1', reason: 'So.' }];
+    const related = handedOut(
+      await run.reply('review', revise(run.review['digest'], { relate: [assumes], decisions })),
+      'review',
+    );
+    expect(related['needsYou']).toEqual([]);
+    const cup = [{ point: 'f-2', outcome: 'chosen', option: 'c2', reason: 'So.' }];
+    const changed = handedOut(
+      await run.reply('review', revise(related['digest'], { decisions: cup })),
+      'review',
+    );
+    expect(changed['needsYou']).toMatchObject([{ id: 'f-1' }]);
+  });
+
   test('refuses an explore reply whose relation names no point', async () => {
     const [kettle, cup] = explored.points;
     const dangling = {

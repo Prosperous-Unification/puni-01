@@ -31,4 +31,4 @@ In a run of `plan`, the `explore` agent may give a point its relations, and a re
 names a missing point or option is refused. When the owner decides a point anew at `ask` or
 `review`, [`followChanges`](../../libs/puni/shared/points/src/relations.ts#followChanges) reopens
 the points that assume it, which the owner is then shown under `needsYou`, and lists the points it
-reaches otherwise under `toLookAtAgain` at `review`.
+reaches otherwise under `toLookAtAgain` at `review`. At `review` the owner may add relations (`relate`) or take them away (`unrelate`) when sending the draft back; [`editRelations`](../../libs/puni/shared/points/src/relations.ts#editRelations) checks them.

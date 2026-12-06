@@ -76,6 +76,8 @@ export {
 export {
   affectedBy,
   followChanges,
+  editRelations,
+  type RelationEdits,
   type PointRelation,
   type Reached,
   type RelationEffect,

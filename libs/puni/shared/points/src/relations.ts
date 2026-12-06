@@ -225,3 +225,50 @@ export function followChanges(
   });
   return { points, flagged };
 }
+
+/** A change the owner makes to the relations of `points`: see {@link editRelations}. */
+export interface RelationEdits {
+  /** Relations to add, each to the point `point`. */
+  readonly relate?: readonly (PointRelation & { readonly point: string })[] | undefined;
+  /** Relations to take away: the one of `kind` that the point `point` holds to `to`. */
+  readonly unrelate?:
+    | readonly { readonly point: string; readonly kind: RelationKind; readonly to: string }[]
+    | undefined;
+}
+
+/**
+ * `points` with `edits` made to their relations, or what is wrong with them: a relation added that
+ * the point already holds, one taken away that it does not, or one that names a point or an option
+ * not there (see {@link relationProblems}). An older `assumes` is taken away as its relation is.
+ */
+export function editRelations(
+  points: readonly Point[],
+  { relate = [], unrelate = [] }: RelationEdits,
+): { readonly points: readonly Point[] } | { readonly problem: string } {
+  const same = (one: PointRelation, kind: RelationKind, to: string) =>
+    one.kind === kind && one.to === to;
+  const edited = new Map(points.map((point) => [point.id, point]));
+  for (const { point: id, kind, to } of unrelate) {
+    const point = edited.get(id);
+    if (point === undefined) return { problem: `there is no point ${id}` };
+    if (!relationsOf(point).some((one) => same(one, kind, to))) {
+      return { problem: `${id} holds no ${kind} relation to ${to}` };
+    }
+    edited.set(id, {
+      ...point,
+      relations: relationsOf(point).filter((one) => !same(one, kind, to)),
+      assumes: undefined,
+    });
+  }
+  for (const { point: id, ...relation } of relate) {
+    const point = edited.get(id);
+    if (point === undefined) return { problem: `there is no point ${id}` };
+    if (relationsOf(point).some((one) => same(one, relation.kind, relation.to))) {
+      return { problem: `${id} already holds the ${relation.kind} relation to ${relation.to}` };
+    }
+    edited.set(id, { ...point, relations: [...relationsOf(point), relation], assumes: undefined });
+  }
+  const changed = points.map((point) => edited.get(point.id) ?? point);
+  const problems = relationProblems(changed);
+  return problems.length > 0 ? { problem: problems.join('; ') } : { points: changed };
+}

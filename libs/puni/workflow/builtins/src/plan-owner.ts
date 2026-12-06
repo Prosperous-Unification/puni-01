@@ -8,7 +8,10 @@ import {
   rankForOwner,
   rankPoints,
   reviewInput,
+  editRelations,
   followChanges,
+  relationKindNames,
+  relationReply,
   takeDecisions,
 } from '@puni-monorepo/shared-points';
 import type { StoredReview } from '@puni-monorepo/shared-records';
@@ -52,6 +55,13 @@ const reviewReply = type({
   digest: 'string',
   'notes?': 'string',
   'decisions?': ownerDecision.array(),
+  'relate?': relationReply.merge({ point: 'string > 0' }).onUndeclaredKey('reject').array(),
+  'unrelate?': type({
+    '+': 'reject',
+    point: 'string > 0',
+    kind: type.enumerated(...relationKindNames),
+    to: 'string > 0',
+  }).array(),
 });
 
 /** The moves the owner of `state`'s draft may make now: accepting waits until no point is open. */
@@ -154,7 +164,7 @@ export function reviewStep(puni: PlanSdk): Task {
   return agentTask<Shape, Update, typeof reviewReply>('review', {
     performer: 'person',
     instructions:
-      'Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points or both; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason.',
+      'Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points, relations to add (relate) or take away (unrelate), or any of them; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason.',
     input: (state) => ({
       ...(isDelegated(state) ? { budgetSpent: isBudgetSpent(state) } : {}),
       toLookAtAgain: state.flagged ?? [],
@@ -172,6 +182,10 @@ export function reviewStep(puni: PlanSdk): Task {
       schema: reviewReply,
       judge: stamped(puni, 'review', async (reply, state, turn) => {
         const { verdict, digest, notes = '', decisions = [] } = reply;
+        const edits = (reply.relate ?? []).length + (reply.unrelate ?? []).length;
+        if (verdict !== 'revise' && edits > 0) {
+          return refused('accept-alone', 'relations are changed only by sending the draft back');
+        }
         if (digest !== digestOf(state)) {
           return refused(
             'another-digest',
@@ -212,10 +226,14 @@ export function reviewStep(puni: PlanSdk): Task {
           if (output.problems.length > 0) return refuseProblems(output.problems);
           return file({ outcome: 'accepted', acceptance: { kind: 'owner', digest, by } });
         }
-        if (decisions.length === 0 && notes.trim() === '') {
-          return refused('empty-change', 'a draft sent back needs decisions or notes');
+        const { relate = [], unrelate = [] } = reply;
+        const relating = relate.length + unrelate.length > 0;
+        if (decisions.length === 0 && notes.trim() === '' && !relating) {
+          return refused('empty-change', 'a draft sent back needs decisions, notes or relations');
         }
-        const decided = takeFollowed(state, decisions);
+        const related = editRelations(state.points, { relate, unrelate });
+        if ('problem' in related) return refused('relations', related.problem);
+        const decided = takeFollowed({ ...state, points: related.points }, decisions);
         if ('code' in decided) return refused(decided.code, decided.reason);
         return accept({
           ...decided.update,
