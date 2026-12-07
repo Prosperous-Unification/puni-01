@@ -87,9 +87,15 @@ function acceptedPlan(): Built {
     size: 'normal',
   });
   return {
-    schema: 'puni.plan/2',
+    schema: 'puni.plan/6',
     revision: 1,
-    run: { id: 'r', startedAt: at, endedAt: at },
+    run: {
+      id: 'r',
+      workflow: 'plan',
+      definitionDigest: 'd'.repeat(64),
+      startedAt: at,
+      endedAt: at,
+    },
     replaces: [],
     reshaped: false,
     size: 'normal',

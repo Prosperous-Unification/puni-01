@@ -3,6 +3,7 @@ import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
 import type { PuniRecordCommandBindings } from './contract';
 import { recordListCommandBinding, recordListParser } from './record-list.command';
 import { recordStatusCommandBinding, recordStatusParser } from './record-status.command';
+import { recordVersionsCommandBinding, recordVersionsParser } from './record-versions.command';
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['record'] };
 
@@ -15,6 +16,9 @@ export const recordParser = map(
       command('status', recordStatusParser, {
         brief: message`Give a record another status and move it to that status's directory.`,
       }),
+      command('versions', recordVersionsParser, {
+        brief: message`Print, by kind, the data schema names that filed records of every status hold.`,
+      }),
     ),
   ),
   (parsed) => parsed ?? helpRequest,
@@ -23,4 +27,5 @@ export const recordParser = map(
 export const recordCommandBindings: PuniRecordCommandBindings = {
   'burokrat record list': recordListCommandBinding,
   'burokrat record status': recordStatusCommandBinding,
+  'burokrat record versions': recordVersionsCommandBinding,
 };

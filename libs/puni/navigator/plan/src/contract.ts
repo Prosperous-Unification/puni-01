@@ -1,5 +1,6 @@
 import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type { PuniDecisionReach, PuniPlanDraftProblem } from '@puni-monorepo/shared-plan';
+import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import type {
   PuniPlanForm2,
   PuniPlanForm2Draft,
@@ -73,7 +74,8 @@ export type PuniPlanCommandBindings = PuniCommandBindingTable<PuniPlanCommandSig
 
 export interface PuniPlanJudgeInput {
   readonly plan: PuniPlanForm2Draft;
-  readonly points: PuniPlanForm2['points'];
+  /** As the run holds them, whose statuses it keeps only once it files the plan. */
+  readonly points: readonly PuniWorkflowPoint[];
   readonly maxDays: number;
   /** Its dispositions must each account for their work. */
   readonly replaces?: PuniPlanForm2['replaces'];

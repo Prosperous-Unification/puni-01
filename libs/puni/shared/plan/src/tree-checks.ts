@@ -1,15 +1,15 @@
 import { findCycles } from '@puni-monorepo/shared-graph';
-import { leavesOf, parentOf, type PuniPlanDraft } from '@puni-monorepo/shared-records';
+import { leavesOf, parentOf, type PuniPlanForm2Draft } from '@puni-monorepo/shared-records';
 import { type PuniPlanDraftProblem, problemsOf, repeatedIn } from './draft-problem';
 
-type StoredItem = PuniPlanDraft['workItems'][number];
+type StoredItem = PuniPlanForm2Draft['workItems'][number];
 
 export type PuniPlanDraftWorkItem = Omit<StoredItem, 'type' | 'priority'> & {
   readonly type?: string;
   readonly priority?: number;
 };
 
-export interface PuniPlanDraftWork extends Pick<PuniPlanDraft, 'steps' | 'estimating'> {
+export interface PuniPlanDraftWork extends Pick<PuniPlanForm2Draft, 'steps' | 'estimating'> {
   readonly workItems: readonly PuniPlanDraftWorkItem[];
 }
 

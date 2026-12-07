@@ -31,55 +31,18 @@ const builtLeaf = type({
 });
 
 /**
- * The data of a build report, an `assessment` record, version 1: the plan it built by path and
- * accepted digest, the whole gate passing on the final revision, the final review and what it
- * required, each seen at a commit, and what each leaf left. It checks shape alone.
+ * Its final review is a record filed by a `review` run of its own, judged by `judgeFinalReview`.
+ * It ignores a key it does not declare, as it did when reports of this version were filed.
  */
-export const buildReportV1Schema = type({
-  '+': 'reject',
-  schema: "'puni.assessment/1'",
+export const buildReportSchema = type({
+  schema: "'puni.assessment/3'",
   plan: { '+': 'reject', path: textSchemaText, digest: digestSchema },
   gate: { '+': 'reject', revision: commitSchema, passed: 'true' },
-  review: {
-    '+': 'reject',
-    record: textSchemaText,
-    required: type({ '+': 'reject', what: textSchemaText, seen: commitSchema }).array(),
-  },
+  review: { '+': 'reject', record: textSchemaText },
   leaves: builtLeaf.array(),
-});
-
-/**
- * The data of a build report, version 2: one of version 1 that names the `build` run that filed it,
- * as {@link runLinkSchema} does.
- */
-export const buildReportV2Schema = buildReportV1Schema.merge({
-  schema: "'puni.assessment/2'",
   run: runLinkSchema,
 });
 
-/**
- * The data of a build report, version 3: one of version 2 whose final review is a review record
- * filed by a `review` run of its own, of the gate's revision, as `judgeFinalReview` says. The report
- * names that record alone; what it found is the record's.
- */
-export const buildReportV3Schema = buildReportV2Schema.merge({
-  schema: "'puni.assessment/3'",
-  review: { '+': 'reject', record: textSchemaText },
-});
-
-/** A build report of any data version. */
-export const buildReportSchema = buildReportV1Schema
-  .or(buildReportV2Schema)
-  .or(buildReportV3Schema);
-
-/** The names a build report gives in its `schema` field: one per data version it is filed under. */
-export const buildReportSchemaNames = [
-  'puni.assessment/1',
-  'puni.assessment/2',
-  'puni.assessment/3',
-] as const;
-
-/** A build report of any data version; versions 2 and 3 name their run, version 3 names a final review filed by its own run. */
 export type PuniBuildReport = PuniDeepReadonly<typeof buildReportSchema.infer>;
 
 /** What a build report keeps of one leaf. */

@@ -8,7 +8,7 @@ read-when: relating a plan's points to one another, or finding what changing one
 
 A point may hold [relations](../../libs/puni/shared/points/src/relations.ts#relationKinds) to
 other points of the same plan, each with a `why`. They are kept on the point, so the digests that
-accept a plan cover them, and a plan holds them from data version 3.
+accept a plan cover them, and a plan holds them.
 
 | Kind        | The point                                       | When the other changes |
 | ----------- | ----------------------------------------------- | ---------------------- |

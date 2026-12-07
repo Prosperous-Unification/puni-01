@@ -1,7 +1,7 @@
 import { buildDigest, judgeBuildReport, judgeFinalReview } from '@puni-monorepo/shared-plan';
 import {
   type PuniBuildReport,
-  buildReportSchemaNames,
+  buildReportSchema,
   type PuniPlanForm2,
   readRecordBody,
   readRecordData,
@@ -30,18 +30,14 @@ const isBuiltPlan = (document: unknown): document is Extract<PuniPlanForm2, { pl
   Reflect.get(document, 'outcome') === 'accepted';
 
 const isBuildReport = (document: unknown): document is PuniBuildReport =>
-  typeof document === 'object' &&
-  document !== null &&
-  buildReportSchemaNames.some((name) => name === Reflect.get(document, 'schema'));
+  buildReportSchema.allows(document);
 
-/** Only reports of version 3: older ones ran their final review inside the build. */
 function finalReviewProblem(
   plan: Extract<PuniPlanForm2, { plan: unknown }>,
   report: PuniBuildReport,
   records: readonly PuniRecordFile[],
   { files }: PuniRuleReading,
 ): string | undefined {
-  if (report.schema !== 'puni.assessment/3') return undefined;
   const name = posix.basename(report.review.record);
   const file = records.find(
     ({ kind, path }) => kind === 'assessment-review' && posix.basename(path) === name,

@@ -27,6 +27,7 @@ const pot: Point = {
   ],
   ...{ recommended: 'a', confidence: 0.8 },
   resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
+  status: 'decided',
 };
 /** A point its owner resolved against what it recommended. */
 const cup: Point = {
@@ -40,9 +41,9 @@ const cup: Point = {
 };
 const points = [pot, cup];
 const ended = {
-  schema: 'puni.plan/2',
+  schema: 'puni.plan/6',
   revision: 0,
-  run: { id: 'run-1', startedAt: at, endedAt: at },
+  run: { id: 'run-1', workflow: 'plan', definitionDigest: hash, startedAt: at, endedAt: at },
   replaces: [old],
   reshaped: false,
   size: 'normal',
@@ -163,7 +164,6 @@ test('the body shows the decision graph, whose titles cannot break its fence or 
   };
   const related: PuniPlanForm2 = {
     ...document,
-    schema: 'puni.plan/3',
     points: [titled, resting],
     plan: {
       ...document.plan,

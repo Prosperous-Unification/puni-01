@@ -2,6 +2,7 @@ import {
   calibratePoints,
   needsOwner,
   planConfidence,
+  type PuniWorkflowPoint,
   relationProblems,
   statusOf,
 } from '@puni-monorepo/shared-points';
@@ -12,9 +13,10 @@ import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 
 type Accepted = Extract<PuniPlanForm2, { readonly outcome: 'accepted' }>;
 type Item = Accepted['plan']['workItems'][number];
-type Judged = Pick<PuniPlanForm2, 'points' | 'reshaped'> &
+type Judged = Pick<PuniPlanForm2, 'reshaped'> &
   Partial<Pick<PuniPlanForm2, 'confidence' | 'calibration' | 'replaces' | 'rounds'>> & {
     readonly plan: Accepted['plan'];
+    readonly points: readonly PuniWorkflowPoint[];
   };
 type Judgeable = Judged['points'][number];
 
