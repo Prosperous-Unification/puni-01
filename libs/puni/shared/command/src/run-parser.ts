@@ -2,14 +2,9 @@ import { run } from '@optique/run';
 import { PuniHelpNotPrinted, PuniUsageRefused } from './failures';
 import type { PuniCliProgram } from './program';
 
-/** What one invocation did: a parsed command to run, or help, version or a completion printed. */
 export type PuniCliInvocation<Value> =
   { readonly kind: 'command'; readonly command: Value } | { readonly kind: 'printed' };
 
-/**
- * The one-line reason inside Optique's error text: the text after its last `Error: `, cut before
- * any help page that follows it, with wrapped lines joined.
- */
 function readReason(errorText: string): string {
   const marker = errorText.lastIndexOf('Error: ');
   const reason = marker < 0 ? errorText : errorText.slice(marker + 'Error: '.length);
@@ -21,18 +16,10 @@ function readReason(errorText: string): string {
     .trim();
 }
 
-/** The exit Optique takes after printing help, version or completion; caught, never escapes. */
 class Printed extends Error {
   override readonly name = 'Printed';
 }
 
-/**
- * Parses one command line of `program`; no arguments mean `--help`. Help, version and completion
- * scripts go to `stdout` and return `{ kind: 'printed' }`. Never exits the process, and never
- * reads terminal width or colour.
- *
- * @throws PuniUsageRefused with a one-line reason; nothing is written to `stdout`.
- */
 export function readInvocation<Value>(
   program: PuniCliProgram<Value>,
   args: readonly string[],
@@ -66,12 +53,6 @@ export function readInvocation<Value>(
   }
 }
 
-/**
- * Prints the help page of one group or sub-group of `program` to `stdout`, exactly as
- * `<name> <path...> --help` does.
- *
- * @throws PuniHelpNotPrinted if Optique parses `<path...> --help` as a command instead of printing help.
- */
 export function printHelp<Value>(
   program: PuniCliProgram<Value>,
   path: readonly string[],

@@ -24,69 +24,32 @@ import type {
   PuniProcessRunner,
 } from '@puni-monorepo/shared-ports';
 
-/** One node of a memory tree: a file's text, a symlink's target, or an empty directory. */
 export type PuniMemoryNode = string | { readonly symlink: string } | { readonly directory: true };
 
-/** A memory tree by absolute POSIX path; every parent directory of a node exists implicitly. */
 export type PuniMemoryTree = Readonly<Record<string, PuniMemoryNode>>;
 
-/** Staged file texts by absolute POSIX path. */
 export type PuniMemoryStagedTexts = Readonly<Record<string, string>>;
 
-/** How a memory host answers git and child processes. */
 export interface PuniMemoryHostOptions {
-  /** Every git listing fails with this reason. */
   readonly gitFailure?: string;
-  /** The text the git index holds for each staged file, by absolute path. */
   readonly staged?: PuniMemoryStagedTexts;
-  /**
-   * The index entries that are gitlinks, by absolute path: listed in place of whatever the tree
-   * holds there, and below it nothing.
-   */
   readonly gitlinks?: readonly string[];
-  /** The outcome of each argument vector, keyed by its words joined with spaces. */
   readonly processes?: Readonly<Record<string, PuniProcessOutcome>>;
-  /**
-   * The exit code of each argument vector run attached, keyed by its words joined with spaces;
-   * any other vector is unstarted.
-   */
   readonly attached?: Readonly<Record<string, number>>;
-  /** The abbreviated `HEAD` commit of each repository by its absolute root; any other has none. */
   readonly heads?: Readonly<Record<string, string>>;
-  /**
-   * The files `git status` shows changed in each worktree, by its absolute path; read at each
-   * call, so a test may change it after the host is made. Any other worktree is clean.
-   */
   readonly changed?: Readonly<Record<string, readonly string[]>>;
-  /**
-   * The branches holding a commit `HEAD` lacks; read at each call. Any other branch is merged.
-   */
   readonly unmerged?: readonly string[];
-  /** The instant the clock always reads; {@link fixedInstant} when not given. */
   readonly now?: Date;
-  /** The home directory; {@link memoryHome} when not given. */
   readonly home?: string;
-  /** When each file was last modified, by absolute path; any other file at {@link fixedInstant}. */
   readonly modified?: Readonly<Record<string, Date>>;
-  /**
-   * The merges `git log` lists in each repository by its absolute root, then by
-   * `<ancestry> <revisions>`, newest first; any other revision is unknown.
-   */
   readonly merges?: Readonly<Record<string, Readonly<Record<string, readonly PuniGitMerge[]>>>>;
-  /**
-   * The commits `git log` lists in each repository by its absolute root, then by
-   * `<base>..<head>`, oldest first; any other range names an unknown `head`.
-   */
   readonly commits?: Readonly<Record<string, Readonly<Record<string, readonly PuniGitCommit[]>>>>;
 }
 
-/** The instant a memory host's clock reads unless told otherwise. */
 export const fixedInstant = new Date('2031-04-05T23:30:00Z');
 
-/** The home directory of a memory host unless told otherwise. */
 export const memoryHome = '/home/puni';
 
-/** A failure of the memory file system, carrying the `code` the runtime's own error would. */
 class MemoryFileError extends Error {
   override readonly name = 'MemoryFileError';
   readonly code: string;
@@ -97,11 +60,6 @@ class MemoryFileError extends Error {
   }
 }
 
-/**
- * `path`, which a method changing the memory file system is given.
- *
- * @throws Error, worded as the node adapter's `PuniPathNotAbsolute`, when it is relative.
- */
 function requireAbsolute(path: string): string {
   if (!posix.isAbsolute(path)) {
     throw new Error(`${path} is not an absolute path; the file system changes only absolute paths`);
@@ -109,22 +67,11 @@ function requireAbsolute(path: string): string {
   return path;
 }
 
-/**
- * A mutable in-memory file system over `tree`, keeping the {@link PuniFileSystem} contract the node
- * adapter keeps. A symlink's target resolves from the link's directory; more than eight links in
- * a row are a loop (`ELOOP`); reading a missing path throws `ENOENT` and a directory `EISDIR`.
- * Files were last modified as `options.modified` says, else at {@link fixedInstant}; the home
- * directory is `options.home`, else {@link memoryHome}.
- */
 export function createMemoryFileSystem(
   tree: PuniMemoryTree,
   options: Pick<PuniMemoryHostOptions, 'home' | 'modified'> = {},
 ): PuniFileSystem & {
   readonly nodes: Map<string, PuniMemoryNode>;
-  /**
-   * Removes the node at `path` and everything below it: the fake's own step for what git does
-   * when it removes a linked worktree, since the file-system port removes nothing.
-   */
   removeTree(path: string): void;
 } {
   const nodes = new Map<string, PuniMemoryNode>(Object.entries(tree));
@@ -230,15 +177,7 @@ export function createMemoryFileSystem(
   };
 }
 
-/**
- * A git that shows every file and symlink of `fileSystem` below the root, ignoring nothing, and
- * holds `staged` in its index, or fails every listing with `failure`. Each path of
- * `history.gitlinks` it shows and indexes as a gitlink, and nothing below it; its other index
- * entries are those files and symlinks. Each repository starts
- * with one worktree, its root on the branch `main`; added worktrees are directories of
- * `fileSystem`, their changes, unmerged branches, merges and commits as `history` says. Reading,
- * making and pushing a commit, and adding a detached worktree, always fail.
- */
+/** Reading, making and pushing a commit, and adding a detached worktree, always fail. */
 export function createMemoryGit(
   fileSystem: ReturnType<typeof createMemoryFileSystem>,
   failure?: string,
@@ -381,10 +320,6 @@ export function createMemoryGit(
   };
 }
 
-/**
- * A process runner that answers from `processes`, awaited or not, and, run attached, from
- * `attached`, leaving any other command unstarted. Every attached argument vector is appended to `attachedRuns` as given.
- */
 export function createMemoryProcessRunner(
   processes: Readonly<Record<string, PuniProcessOutcome>> = {},
   attached: Readonly<Record<string, number>> = {},
@@ -404,13 +339,6 @@ export function createMemoryProcessRunner(
   };
 }
 
-/**
- * The host services a module needs, all in memory over `tree`: providers for `fileSystem`,
- * `git`, `processRunner` and a fixed `clock`, to pass to `withServices`, and the same as
- * singletons in `providers`, to put in place of the machine's in a container. `fileSystem` is shared,
- * so writes are visible to git and to the test through {@link PuniMemoryHost.nodes}; every attached
- * run is in {@link PuniMemoryHost.attachedRuns}.
- */
 export function memoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOptions = {}) {
   const fileSystem = createMemoryFileSystem(tree, options);
   const git = createMemoryGit(
@@ -449,8 +377,6 @@ export function memoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOptions 
   };
 }
 
-/** The lifetime of the machine's host services, which the memory host's providers match. */
 const shared = 'singleton:one-per-container-tree';
 
-/** What {@link memoryHost} returns. */
 export type PuniMemoryHost = ReturnType<typeof memoryHost>;

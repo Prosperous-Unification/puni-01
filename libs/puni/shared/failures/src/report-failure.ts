@@ -9,23 +9,14 @@ import { createFailureRedaction } from './redaction';
 
 const inspection: CorjInspection = 'no-invoke';
 
-/**
- * How far a failure report walks: four levels of causes, sixteen children, and no getter or
- * method of the caught value is run.
- */
 export const failureReportLimits = {
   maxDepth: 4,
   maxChildren: 16,
   inspection,
 } as const satisfies PublicReportCorjOptions;
 
-/** The most bytes a diagnostic report may hold. */
 export const failureReportMaxBytes = 16_384;
 
-/**
- * The reports of one unexpected failure, or why they were lost: losing a report is a modelled
- * outcome with its own reference, never silent.
- */
 export type PuniFailureReporting =
   | { readonly reported: true; readonly reports: ReportPair }
   | { readonly reported: false; readonly occurrenceId: string; readonly reason: string };
@@ -37,12 +28,7 @@ function readOccurrenceId(caught: unknown): string {
   return typeof caught.occurrenceId === 'string' ? caught.occurrenceId : 'UNREPORTED';
 }
 
-/**
- * The correlated diagnostic and public reports of `caught`, bounded by
- * {@link failureReportLimits} and {@link failureReportMaxBytes} and redacted. Never throws: a
- * failure while reporting is `{ reported: false }` naming the occurrence it lost, or
- * `UNREPORTED` when `caught` carries none.
- */
+/** Never throws: a failure while reporting is `{ reported: false }`, naming what it lost. */
 export function reportFailure(
   caught: unknown,
   context: Readonly<Record<string, string>> = {},
