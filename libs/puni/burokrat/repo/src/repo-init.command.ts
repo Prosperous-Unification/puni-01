@@ -1,7 +1,6 @@
 import { constant, message, object, option, optional, string } from '@optique/core';
 import type { PuniCreatedRepository, PuniRepoCommandBindings } from './contract';
 
-/** `init --name NAME [--owner OWNER]`: the governed pair to create here and beside here. */
 export const repoInitParser = object({
   kind: constant('burokrat repo init'),
   name: option('--name', string({ metavar: 'NAME' }), {
@@ -14,7 +13,6 @@ export const repoInitParser = object({
   ),
 });
 
-/** The commands that make `repository` a pushed GitHub repository, one per line. */
 function listNextSteps(repository: PuniCreatedRepository): string[] {
   const git = `git -C ${repository.root}`;
   return [
@@ -24,12 +22,6 @@ function listNextSteps(repository: PuniCreatedRepository): string[] {
   ];
 }
 
-/**
- * The `repo init` command: the service creates the system-state repository in the current
- * directory and its records repository beside it, running no git and reaching no network; this
- * prints each created directory and the next steps (`git init` where needed, creating the two
- * GitHub repositories, pushing), and returns 0.
- */
 export const repoInitCommandBinding: PuniRepoCommandBindings['burokrat repo init'] = {
   input: ({ name, owner }) => ({ name, owner }),
   print({ state, records }, io) {

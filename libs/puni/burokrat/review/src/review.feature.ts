@@ -38,7 +38,6 @@ function journalPath(cwd: string, path: string, root: string, needsOutside: bool
   return absolute;
 }
 
-/** Controls the ordered review tasks and files the final scored record into the private checkout. */
 export function createJournaledReview({
   checkoutRegistry,
   checkoutFiles,
@@ -135,10 +134,6 @@ export function createJournaledReview({
   };
 }
 
-/**
- * Runs `work`, answering its result: a refused review is thrown as `PuniServiceCallRefused`, a journal,
- * source, template or checkout path that cannot be used as `PuniServiceCallDefective`.
- */
 function answer<Output>(work: () => Output): Output {
   try {
     return work();
@@ -156,11 +151,6 @@ function answer<Output>(work: () => Output): Output {
   }
 }
 
-/**
- * The services of the review group. Each is named by its command path and works from the call's
- * workspace root, where relative request, journal and result paths are read; a refusal is thrown
- * as `PuniServiceCallRefused`, a defective input as `PuniServiceCallDefective`.
- */
 export function createReviewServices({
   journaledReview,
 }: {

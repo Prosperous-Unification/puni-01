@@ -7,10 +7,6 @@ import { planAddCommandBinding, planAddParser } from './plan-add.command';
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['plan'] };
 
-/**
- * The `plan` sub-group, parsed after its name. A bare `plan` yields a request to print the
- * sub-group's help.
- */
 export const planParser = map(
   optional(
     or(
@@ -28,7 +24,6 @@ export const planParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the plan group, by command path. */
 export const planCommandBindings: PuniPlanCommandBindings = {
   'navigator plan add': planAddCommandBinding,
   'navigator plan export': planExportCommandBinding,

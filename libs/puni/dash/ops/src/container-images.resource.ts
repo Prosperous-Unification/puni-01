@@ -2,17 +2,11 @@ import { join } from 'node:path';
 import type { PuniFileSystem, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 
-/** What building an image needs from the host. */
 export interface PuniContainerImageRequirements {
   readonly processRunner: PuniProcessRunner;
   readonly fileSystem: PuniFileSystem;
 }
 
-/**
- * Runs `argv` and answers its standard output.
- *
- * @throws naming the command and what it said when it does not start or exits other than 0.
- */
 export function mustRun(
   processRunner: PuniProcessRunner,
   argv: readonly string[],
@@ -28,13 +22,7 @@ export function mustRun(
   return done.stdout;
 }
 
-/**
- * The tag of the image `name` built from `directory`, which holds a `Containerfile`: `name:` and
- * the first 12 hex digits of the SHA-256 of every file there, by name. The image is built when no
- * image has that tag, so a change to any file builds a new one and an unchanged one is reused.
- *
- * @throws naming the directory when it has no `Containerfile`, or the build when it fails.
- */
+/** Tagged by a hash of every file in `directory`: a change builds anew, else it is reused. */
 export function ensureImage(
   { processRunner, fileSystem }: PuniContainerImageRequirements,
   name: string,

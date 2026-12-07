@@ -3,9 +3,7 @@ import { calibratePoints, type PuniWorkflowPoint } from '@puni-monorepo/shared-p
 import { judgePlanForm2 } from '@puni-monorepo/shared-records';
 
 const at = '2031-04-05T06:07:08.000Z';
-/** An estimate. */
 export const days = { optimistic: 0.1, realistic: 0.2, pessimistic: 0.3 };
-/** A settled point. */
 export const point = {
   id: 'f-1',
   kind: 'decision',
@@ -25,7 +23,6 @@ export const point = {
   confidence: 0.7,
   resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
 };
-/** A leaf that says everything. */
 export const leaf = {
   number: '1',
   name: 'Brew',
@@ -45,7 +42,6 @@ export const leaf = {
   tests: [{ name: 'tea.test.ts', proves: 'it is hot' }],
   docs: ['src/tea.ts#brew'],
 };
-/** A design its leaf delivers. */
 export const design = {
   overview: 'A pot.',
   requirements: [{ id: 'R1', text: 'Hot.', scenarios: ['Poured, it steams.'] }],
@@ -54,7 +50,6 @@ export const design = {
   risks: [],
   leftOut: [],
 };
-/** The work of {@link document}. */
 export const plan = {
   record: { title: 'Tea', topics: 'tea', summary: 'Tea.' },
   goal: 'Tea.',
@@ -74,7 +69,6 @@ export const plan = {
 };
 const owner = { kind: 'person', id: 'owner' } as const;
 const bound = { replaces: [], reshaped: false, size: 'normal' } as const;
-/** The digest its owner accepts `work` by, read as JSON holds it, which keeps no undefined field. */
 export const acceptedDigestOf = (work: {
   readonly plan: object;
   readonly points: readonly object[];
@@ -85,9 +79,7 @@ export const acceptedDigestOf = (work: {
   acceptedForm2Digest(
     JSON.parse(JSON.stringify(work)) as Parameters<typeof acceptedForm2Digest>[0],
   );
-/** The digest its owner accepted {@link document} by. */
 export const accepted = acceptedDigestOf({ plan, points: [point], ...bound });
-/** A plan of form 2 with nothing wrong, which its owner accepted as it is, as JSON holds it. */
 export const document = {
   schema: 'puni.plan/3',
   revision: 0,
@@ -111,10 +103,6 @@ export const document = {
   plan,
 };
 
-/**
- * `value`, a plan its owner accepted whose accepted work changed, as its owner accepts it as it
- * now is: its acceptance and the review that accepts it name {@link acceptedDigestOf} its work.
- */
 export function reaccepted<
   T extends Parameters<typeof acceptedDigestOf>[0] & {
     readonly reviews: readonly { readonly digest: string }[];
@@ -130,7 +118,6 @@ export function reaccepted<
   };
 }
 
-/** The plan `value` is once filed as JSON, which keeps no undefined field. */
 export const read = (value: unknown) => {
   const filed: unknown = JSON.parse(JSON.stringify(value));
   const judged = judgePlanForm2(filed);

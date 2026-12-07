@@ -3,7 +3,6 @@ import type { PuniGit, PuniWorkingTreeDigest } from '@puni-monorepo/shared-ports
 import type { PuniReviewSourceResource } from './contract';
 import { PuniReviewInputFailed } from './failures';
 
-/** Pins the full commit and fingerprints explicit working tree reviews. */
 export function createReviewSource({
   git,
   workingTreeDigest,

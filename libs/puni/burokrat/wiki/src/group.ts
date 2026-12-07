@@ -5,10 +5,6 @@ import { wikiMapCommandBinding, wikiMapParser } from './wiki-map.command';
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['wiki'] };
 
-/**
- * The `wiki` sub-group, parsed after its name. A bare `wiki` yields a request to print the
- * sub-group's help.
- */
 export const wikiParser = map(
   optional(
     command('map', wikiMapParser, {
@@ -18,7 +14,6 @@ export const wikiParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the wiki group, by command path. */
 export const wikiCommandBindings: PuniWikiCommandBindings = {
   'burokrat wiki map': wikiMapCommandBinding,
 };

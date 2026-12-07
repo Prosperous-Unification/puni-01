@@ -2,11 +2,6 @@ import { reachOf, type PuniDecisionReach } from '@puni-monorepo/shared-plan';
 import { refuseCall, type PuniService, serviceOf } from '@puni-monorepo/shared-service';
 import type { PuniFiledPlansResource, PuniPlanImpactInput } from './contract';
 
-/**
- * The service of `navigator plan impact`: what changing one decision of a filed plan of form 2
- * reaches, by `reachOf`. It writes nothing. A point the plan does not hold, or an option the point
- * does not offer, is refused.
- */
 export function planImpact(
   filedPlans: PuniFiledPlansResource,
 ): PuniService<PuniPlanImpactInput, PuniDecisionReach> {

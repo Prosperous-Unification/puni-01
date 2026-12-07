@@ -63,7 +63,6 @@ function readRoles(value: unknown, where: string, refuse: Refuse): readonly stri
   return roles;
 }
 
-/** The type of the node named `name`, which its name must repeat, or none where `value` is absent. */
 function readType(
   value: unknown,
   name: string,
@@ -84,7 +83,6 @@ function readType(
   return type;
 }
 
-/** Whether the node is a throwaway test machine, which changes may be applied to. */
 function readTest(value: unknown, where: string, refuse: Refuse): Pick<PuniOpsNode, 'test'> {
   if (value === undefined) return {};
   if (value !== true) refuse(`${where} is ${describeValue(value)}; expected true, or no test key`);
@@ -117,13 +115,6 @@ function readNode(value: unknown, where: string, refuse: Refuse): PuniOpsNode {
   };
 }
 
-/**
- * The nodes the inventory text `text` of `file` lists: exactly `{ "nodes": [...] }`, each node
- * `name` (unique), `ssh` and `roles`, and optionally `type` and `test`. A problem names the
- * inventory as `path`.
- *
- * @throws PuniNodeInventoryInvalid naming the file and the first problem, with the node's index.
- */
 function parseInventory(text: string, file: string, path: string): readonly PuniOpsNode[] {
   const refuse = refuserOf(file, path);
   const read = parseJson(text);
@@ -147,7 +138,6 @@ function parseInventory(text: string, file: string, path: string): readonly Puni
   return nodes;
 }
 
-/** The {@link Refuse} of the inventory at `file`, which a problem names as `path`. */
 function refuserOf(file: string, path: string): Refuse {
   return (problem, cause) => {
     const details = { rule: 'ops.inventory', path, file, problem } as const;
@@ -157,7 +147,6 @@ function refuserOf(file: string, path: string): Refuse {
   };
 }
 
-/** The node of `nodes` named `name`, or {@link PuniNodeUnknown} listing the names there are. */
 function named(nodes: readonly PuniOpsNode[], name: string): PuniOpsNode {
   const node = nodes.find((candidate) => candidate.name === name);
   if (node === undefined) {
@@ -166,11 +155,6 @@ function named(nodes: readonly PuniOpsNode[], name: string): PuniOpsNode {
   return node;
 }
 
-/**
- * The {@link PuniNodeInventoryResource}: an inventory is read and checked on every request. The test
- * VMs' inventory is read through `fileSystem`. Every node in it must be a test machine whose SSH
- * alias is its own name, so it can never name a real server.
- */
 export function createNodeInventory({
   fileSystem,
 }: {

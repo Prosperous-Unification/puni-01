@@ -10,27 +10,18 @@ import type { PuniPlanWorkflowOperations } from '@puni-monorepo/navigator-plan';
 import type { PuniPlanningWorkflowOperations } from '@puni-monorepo/navigator-planning';
 import type { PuniAllCommandSignatures } from './main';
 
-/** What each service of `puni` takes and answers, by path: the commands, and those only workflows call. */
 type PuniAllOperations = PuniAllCommandSignatures &
   PuniRecordWorkflowOperations &
   PuniPlanWorkflowOperations &
   PuniPlanningWorkflowOperations;
 
-/** Every service of `puni`, by path: every command's, and those only workflows call. */
 export type PuniServices = PuniServiceTable<PuniAllOperations>;
 
-/** One SDK call: the service's bag in, its output and the call's meta out. */
 export type PuniSdkCall<Input, Output> = (
   call: PuniServiceCall<Input>,
 ) => Promise<PuniServiceCallResult<Output>>;
 
-/**
- * The `puni.*` SDK over `host`: one function per command at the command's path, so
- * `puni burokrat repo init` is `burokrat.repo.init`,
- * and one for each service only workflows call. Each call opens a call container holding its env,
- * runs the service, closes the container, and answers `{ output, meta }`; output is
- * data, never printed text, and a service's failure is thrown as its named exception.
- */
+/** A service's failure is thrown as its named exception. */
 export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: PuniServices }>) {
   const bind =
     <Path extends keyof PuniAllOperations>(
@@ -114,5 +105,4 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
   };
 }
 
-/** The `puni.*` SDK, as {@link createPuniSdk} builds it. */
 export type PuniSdk = ReturnType<typeof createPuniSdk>;

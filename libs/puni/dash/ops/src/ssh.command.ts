@@ -1,11 +1,7 @@
 import { argument, map, message, object, passThrough, string } from '@optique/core';
 import type { PuniOpsCommandBindings, PuniOpsSshRequest } from './contract';
 
-/**
- * `ssh NODE [COMMAND...]`: the node, then every later token, flags included, as the command; a
- * `--` directly after the node is dropped, so `ssh NODE -- COMMAND...` passes a command starting
- * with `-`. `ssh --help` prints its help; after the node, `--help` belongs to the command.
- */
+/** A `--` directly after the node is dropped; after the node, `--help` belongs to the command. */
 export const opsSshParser = map(
   object({
     node: argument(string({ metavar: 'NODE' }), {
@@ -23,10 +19,6 @@ export const opsSshParser = map(
   }),
 );
 
-/**
- * The `ops ssh` command: the service runs the command on the node, or opens a shell there,
- * attached to this terminal; this returns the remote exit code unchanged.
- */
 export const opsSshCommandBinding: PuniOpsCommandBindings['dash ops ssh'] = {
   input: ({ node, command }) => ({ node, command }),
   print: ({ exitCode }) => exitCode,

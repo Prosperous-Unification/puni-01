@@ -12,10 +12,6 @@ import { planAdd } from './plan-add';
 import { planExport } from './plan-export';
 import { planImpact } from './plan-impact';
 
-/**
- * The service of a run: `navigator plan judge` answers what `judgeForm2` finds in a drafted plan of
- * form 2; a plan of another shape is refused.
- */
 export function createPlanRunServices(): PuniServiceTable<PuniPlanWorkflowOperations> {
   return {
     'navigator plan judge': {
@@ -34,10 +30,6 @@ export function createPlanRunServices(): PuniServiceTable<PuniPlanWorkflowOperat
   };
 }
 
-/**
- * The services of the plan group. `navigator plan add` files the record its input describes.
- * `navigator plan export` is {@link planExport}; `navigator plan impact` is {@link planImpact}.
- */
 export function createPlanServices({
   recordFiling,
   filedPlans,

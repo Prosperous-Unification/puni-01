@@ -16,21 +16,16 @@ import {
 } from '@puni-monorepo/shared-records';
 import type { PuniListedRecord } from './contract';
 
-/** The status of a record that is not in force yet. */
 const draftStatus: PuniRecordStatus = '010-draft';
 
-/** The outcomes, in a record's data block, of a record that never came into force. */
 const deadOutcomes: readonly unknown[] = ['rejected', 'abandoned', 'conflict'];
 
-/** Whether a record whose data block says `outcome` never came into force. */
 export const isDeadOutcome = (outcome: unknown): boolean => deadOutcomes.includes(outcome);
 
-/** A record read for listing, or every reason it cannot be listed. */
 export type PuniListedRecordReading =
   | { readonly kind: 'record'; readonly record: PuniListedRecord }
   | { readonly kind: 'unreadable'; readonly problems: readonly string[] };
 
-/** What is wrong with the fields a listing reads in the front matter of `file`. */
 function judgeFields(
   file: PuniRecordFile,
   { fields }: Extract<PuniFrontMatter, { fields: unknown }>,
@@ -47,7 +42,6 @@ function judgeFields(
   return [...missing, ...invalid];
 }
 
-/** Reads the record `file` holding `text` for listing. */
 export function readListedRecord(file: PuniRecordFile, text: string): PuniListedRecordReading {
   const frontMatter = parseFrontMatter(text);
   if ('problem' in frontMatter) {
@@ -68,11 +62,7 @@ export function readListedRecord(file: PuniRecordFile, text: string): PuniListed
   };
 }
 
-/**
- * Whether the record `file` holding `text` can be current, or what is wrong with its data block,
- * read by `schemas`. It is `dead` (not in force) when its status is a draft or its data block says
- * it never came into force. A record with neither a status nor a data block is in force.
- */
+/** A record with neither a status nor a data block is in force. */
 export function judgeOutcome(
   file: PuniRecordFile,
   text: string,

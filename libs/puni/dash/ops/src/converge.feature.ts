@@ -2,12 +2,7 @@ import type { PuniTraceSender } from '@puni-monorepo/shared-workflow';
 import type { PuniConvergeHost } from '@puni-monorepo/shared-converge';
 import type { PuniConvergeControllerResource } from './contract';
 
-/**
- * The {@link PuniConvergeHost}: each call but `send` goes to the {@link PuniConvergeControllerResource},
- * which reads the node again every time and guards every apply itself, so a caller that skips the
- * workflow's own checks still cannot change a machine that is not a test VM. `send` goes to the
- * host's {@link PuniTraceSender}, which every workflow run's spans go through.
- */
+/** The controller guards every apply itself, whatever checks a caller skips. */
 export function createConvergeHost({
   convergeController,
   clock,

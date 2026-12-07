@@ -1,7 +1,6 @@
 import { argument, constant, message, object, optional, string } from '@optique/core';
 import type { PuniWikiCommandBindings } from './contract';
 
-/** `wiki map [PARTITION]`: prints the root of the map, or one wiki section or partition of it. */
 export const wikiMapParser = object({
   kind: constant('burokrat wiki map'),
   partition: optional(
@@ -11,11 +10,6 @@ export const wikiMapParser = object({
   ),
 });
 
-/**
- * The `wiki map` command: the service renders the map, writing nothing; this prints its text to
- * `stdout` and returns 0. An argument naming no section or partition the map shows is refused,
- * a repository whose map cannot be printed defective; both fail in the service.
- */
 export const wikiMapCommandBinding: PuniWikiCommandBindings['burokrat wiki map'] = {
   input: ({ partition }) => ({ partition }),
   print({ text }, io) {

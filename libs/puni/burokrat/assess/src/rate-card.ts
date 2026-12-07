@@ -49,13 +49,7 @@ function readEntry(value: unknown, where: string, refuse: Refuse): PuniRateCardE
   };
 }
 
-/**
- * The rate card a parsed JSON `value` read from `source` holds: `schemaVersion` 1, a
- * three-letter `currency`, `unit` `perMillionTokens`, at least one entry, each model once, and
- * optional `notes`.
- *
- * @throws PuniRateCardInvalid naming the first problem.
- */
+/** @throws PuniRateCardInvalid naming the first problem. */
 export function readRateCard(value: unknown, source: string): PuniRateCard {
   const refuse: Refuse = (problem) => {
     throw new PuniRateCardInvalid({ details: { source, problem } });

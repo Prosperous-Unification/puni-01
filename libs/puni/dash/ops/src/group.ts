@@ -21,7 +21,6 @@ const helpRequest: PuniHelpRequest = { kind: 'help', path: ['ops'] };
 const vmHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'vm'] };
 const certsHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'certs'] };
 
-/** The `ops certs` sub-group, parsed after its name. A bare `ops certs` yields its help. */
 const certsParser = map(
   optional(
     or(
@@ -36,7 +35,6 @@ const certsParser = map(
   (parsed) => parsed ?? certsHelpRequest,
 );
 
-/** The `ops vm` sub-group, parsed after its name. A bare `ops vm` yields its help. */
 const vmParser = map(
   optional(
     or(
@@ -49,10 +47,6 @@ const vmParser = map(
   (parsed) => parsed ?? vmHelpRequest,
 );
 
-/**
- * The `ops` sub-group, parsed after its name. A bare `ops` yields a request to print the
- * sub-group's help.
- */
 export const opsParser = map(
   optional(
     or(
@@ -74,7 +68,6 @@ export const opsParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the ops group, by command path. */
 export const opsCommandBindings: PuniOpsCommandBindings = {
   'dash ops ssh': opsSshCommandBinding,
   'dash ops k3s': opsK3sCommandBinding,

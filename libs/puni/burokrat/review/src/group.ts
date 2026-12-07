@@ -8,7 +8,6 @@ import { reviewSubmitCommandBinding, reviewSubmitParser } from './submit.command
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['review'] };
 
-/** The review commands; a bare group requests its help. */
 export const reviewParser = map(
   optional(
     or(
@@ -27,7 +26,6 @@ export const reviewParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the review group, by command path. */
 export const reviewCommandBindings: PuniReviewCommandBindings = {
   'burokrat review start': reviewStartCommandBinding,
   'burokrat review next': reviewNextCommandBinding,

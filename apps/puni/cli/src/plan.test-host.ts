@@ -7,16 +7,12 @@ import {
   ticketOf,
 } from './governed-pair.test-host';
 
-/** A settings file of the records repository that waives the owner's review. */
 export const waived = 'nav/settings/plan/waived.json';
 
-/** A settings file of the records repository that delegates the owner's decisions, within 8 hours. */
 export const delegated = 'nav/settings/plan/delegated.json';
 
-/** The rules epoch {@link buildPlanTemplate} pins its pair at. */
 export const planPin = 11;
 
-/** The pair `plan` runs in, pinned at {@link planPin}, with {@link waived} and {@link delegated}. */
 export function buildPlanTemplate(scratch: PuniScratchDirectoryOwner): string {
   return buildPairTemplate(scratch, planPin, {
     records: {
@@ -26,10 +22,6 @@ export function buildPlanTemplate(scratch: PuniScratchDirectoryOwner): string {
   });
 }
 
-/**
- * A copy of `template`, as `openPair` gives it, that runs `plan` and the real records check;
- * with `oneModel`, the model that writes points scores them too.
- */
 export function openPlan(
   scratch: PuniScratchDirectoryOwner,
   template: string,
@@ -43,7 +35,6 @@ export function openPlan(
   });
 }
 
-/** A design with a requirement and a component, which a plan that is not small needs. */
 export const fullDesign = {
   overview: 'A pot serves tea.',
   requirements: [{ id: 'R1', text: 'Tea is hot.', scenarios: ['Poured, it steams.'] }],
@@ -53,10 +44,8 @@ export const fullDesign = {
   leftOut: [],
 };
 
-/** A design of one line, which is enough for a small plan. */
 export const lineDesign = { ...fullDesign, requirements: [], components: [] };
 
-/** A leaf as the `draft` step replies with it, saying what it touches, tests and documents, over any changes. */
 export const leaf = (number: string, over: object = {}) => ({
   number,
   name: `Tea ${number} is served`,
@@ -77,7 +66,6 @@ export const leaf = (number: string, over: object = {}) => ({
   ...over,
 });
 
-/** A draft of a plan of form 2 that passes every check, over any changes. */
 export const draft = (over: object = {}) => ({
   record: { title: 'Serve the tea', topics: 'tea', summary: 'Green tea is served.' },
   goal: 'Tea is served.',
@@ -97,11 +85,9 @@ export const draft = (over: object = {}) => ({
   ...over,
 });
 
-/** A small plan's draft: a design of one line, its leaf tracing the goal. */
 export const smallDraft = () =>
   draft({ design: lineDesign, workItems: [leaf('010', { traces: [{ kind: 'goal' }] })] });
 
-/** A point with the options `a`, which changes the draft, and `b`, which does not. */
 export const candidate = (title: string, reversible = true) => ({
   kind: 'decision',
   title,
@@ -113,7 +99,6 @@ export const candidate = (title: string, reversible = true) => ({
   ],
 });
 
-/** A score of `point` with the weights of its options `a` and `b`. */
 export const score = (point: string, impact: number, [a, b] = [9, 1] as [number, number]) => ({
   ...{ point, impact, rationale: 'It matters.', other: 0 },
   weights: [
@@ -122,7 +107,6 @@ export const score = (point: string, impact: number, [a, b] = [9, 1] as [number,
   ],
 });
 
-/** The owner's decision on `point`. */
 export const decide = (point: string, outcome: string, over: object = {}) => ({
   point,
   outcome,
@@ -130,17 +114,14 @@ export const decide = (point: string, outcome: string, over: object = {}) => ({
   ...over,
 });
 
-/** A claim that the change of `point` is made. */
 export const applied = (point = 'f-1') => ({ applied: [{ point, at: 'its goal' }] });
 
-/** A check of the change of `point`, for the ticket of `answered`. */
 export const check = (answered: PuniTestWorkflowAnswer, holds: boolean, point = 'f-1') => ({
   digest: ticketOf(answered).input['digest'],
   checks: [{ point, holds, evidence: 'its goal' }],
   noticed: [],
 });
 
-/** A reply of a person's ticket of `answered`, naming the digest it shows. */
 export function verdictOn(answered: PuniTestWorkflowAnswer, verdict: string, over: object = {}) {
   return { digest: ticketOf(answered).input['digest'], verdict, ...over };
 }

@@ -11,7 +11,6 @@ import {
 } from '@optique/core';
 import type { PuniOpsCommandBindings } from './contract';
 
-/** `vm up NAME PORT`: start a test VM with its SSH on `127.0.0.1:PORT`. */
 export const opsVmUpParser = object({
   kind: constant('dash ops vm up'),
   name: argument(string({ metavar: 'NAME' }), {
@@ -22,7 +21,6 @@ export const opsVmUpParser = object({
   }),
 });
 
-/** `vm down NAME` or `vm down --all`: remove one test VM, or every one. */
 export const opsVmDownParser = object({
   kind: constant('dash ops vm down'),
   target: or(
@@ -37,10 +35,6 @@ export const opsVmDownParser = object({
   ),
 });
 
-/**
- * The `ops vm up` command: once the VM answers SSH, prints the directory that holds the VMs' SSH
- * configuration and inventory, and returns 0.
- */
 export const opsVmUpCommandBinding: PuniOpsCommandBindings['dash ops vm up'] = {
   input: ({ name, port }) => ({ name, port }),
   print({ directory }, io) {
@@ -49,7 +43,6 @@ export const opsVmUpCommandBinding: PuniOpsCommandBindings['dash ops vm up'] = {
   },
 };
 
-/** The `ops vm down` command: prints each VM it removed, one per line, and returns 0. */
 export const opsVmDownCommandBinding: PuniOpsCommandBindings['dash ops vm down'] = {
   input: ({ target }) => ({ target }),
   print({ removed }, io) {

@@ -7,7 +7,6 @@ import type {
   PuniSkillsRequirements,
 } from './contract';
 
-/** Installs the bundled skills in the current system-state repository, reporting checkout defects. */
 export function createSkillsInstaller({
   checkoutRegistry,
   skillFiles,
@@ -32,11 +31,6 @@ export function createSkillsInstaller({
   };
 }
 
-/**
- * The services of the skills group: `burokrat skills install` installs into the call's workspace
- * and answers what it created; an installation that cannot be made is thrown as
- * `PuniServiceCallDefective`, as the command has always failed it with exit 1.
- */
 export function createSkillsServices({
   skillsInstaller,
 }: {

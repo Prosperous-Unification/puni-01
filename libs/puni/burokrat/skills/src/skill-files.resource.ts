@@ -52,7 +52,6 @@ function destination(
     : { conflict: `${file.path} differs from the bundled skill; move it aside to install` };
 }
 
-/** The bundled files are published only at missing destinations, after checking them all. */
 export function createSkillFiles({
   fileSystem,
 }: PuniSkillFilesRequirements): PuniSkillFilesResource {
@@ -79,12 +78,11 @@ export function createSkillFiles({
   };
 }
 
-/** What access to bundled skill destinations requires from its host. */
 export interface PuniSkillFilesRequirements {
   readonly fileSystem: PuniFileSystem;
 }
 
-/** An overlapping install can publish identical contents first, but never replaces any file. */
+/** An overlapping install may publish identical contents first, but never replaces a file. */
 function writeMissing(
   fileSystem: PuniFileSystem,
   root: string,

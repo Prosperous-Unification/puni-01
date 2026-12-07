@@ -8,14 +8,6 @@ import {
 } from '@puni-monorepo/shared-service';
 import type { PuniAssessCommandSignatures, PuniOutcomeCostAssessor } from './contract';
 
-/**
- * The services of the assess group. `burokrat assess templates` answers the template versions of
- * the system-state repository found from the call's workspace root; an unreadable catalog is
- * thrown as `PuniServiceCallDefective`, an unreadable repository as the checkout's defect.
- * `burokrat assess outcomes` answers the period's cost per accepted outcome for that workspace; a
- * period that is none is thrown as `PuniServiceCallRefused`, an input that cannot be read or is malformed
- * as `PuniServiceCallDefective`.
- */
 export function createAssessServices({
   checkoutRegistry,
   reviewTemplates,

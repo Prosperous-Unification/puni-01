@@ -12,14 +12,12 @@ import {
   wbsPlanVersion,
 } from './wbs-plan-defaults';
 
-/** What an export reads of a plan of either form. */
 export type PuniExportedPlan = Pick<PuniPlanDraft, 'record' | 'goal' | 'estimating' | 'steps'> & {
   readonly workItems: readonly PlannedItem[];
 };
 
 type PlannedItem = PuniPlanDraft['workItems'][number] | PuniPlanForm2Draft['workItems'][number];
 
-/** What an export takes from outside the plan: the project it goes to, and when it is made. */
 export interface PuniWbsPlanTarget {
   readonly budgetFactor: number;
   /** An IANA time zone. */
@@ -27,17 +25,15 @@ export interface PuniWbsPlanTarget {
   readonly exportedAt: Date;
 }
 
-/** The distance between siblings, which leaves room to put others between them. */
+/** Leaves room to put others between them. */
 const positionGap = 10;
 
 const stepId = (code: string) => `step-${code}`;
 const itemId = (number: string) => `item-${number}`;
 const typeId = (name: string) => `type-${name}`;
 
-/** The names of the types of an item: none, or the one as the platform keeps it, trimmed. */
 const typesOf = ({ type }: PlannedItem) => (type === null ? [] : [type.trim()]);
 
-/** The place of `entry` among `workItems`, which are in tree order. */
 function placeOf(entry: PlannedItem, workItems: readonly PlannedItem[]) {
   const parent = parentOf(entry.number);
   const siblings = workItems.filter(({ number }) => parentOf(number) === parent);
@@ -48,7 +44,6 @@ function placeOf(entry: PlannedItem, workItems: readonly PlannedItem[]) {
   };
 }
 
-/** What an item is estimated at, by step: the days, and the tokens where it says any. */
 function figuresOf({ estimates }: PlannedItem) {
   const tokens = estimates.flatMap(({ step, tokens: count }) =>
     count === undefined ? [] : [[stepId(step), count] as const],
@@ -64,10 +59,7 @@ function figuresOf({ estimates }: PlannedItem) {
   };
 }
 
-/**
- * The platform's import file of `plan`. Every id comes from a number, a code or a type, so one plan
- * always gives the same ids.
- */
+/** Every id comes from a number, a code or a type, so one plan always gives the same ids. */
 export function wbsPlanOf(
   plan: PuniExportedPlan,
   { budgetFactor, timezone, exportedAt }: PuniWbsPlanTarget,
@@ -113,5 +105,4 @@ export function wbsPlanOf(
   } as const;
 }
 
-/** The platform's import file of a plan. */
 export type PuniWbsPlan = ReturnType<typeof wbsPlanOf>;

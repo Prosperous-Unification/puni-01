@@ -2,21 +2,12 @@ import { type PuniLatestRules, readRulesSection } from '@puni-monorepo/shared-ch
 import type { PuniProgramBuildFacts } from '@puni-monorepo/shared-command';
 import { PuniSourceRulesMissing, PuniSourceRulesStale } from './failures';
 
-/** What a new or upgraded repository takes from the program that sets it up. */
 export interface PuniShippedRepositorySource {
-  /** The rules section of the `AGENTS.md` puni ships, byte for byte: that of the latest epoch. */
   readonly rules: string;
-  /** The owner of the GitHub repository puni was built from. */
   readonly owner: string;
 }
 
-/**
- * The {@link PuniShippedRepositorySource} that `programSource` carries, read from nothing on disk, so an
- * installed `puni` sets up a repository as one run from its own checkout does.
- *
- * @throws PuniSourceRulesMissing when the shipped `AGENTS.md` has no rules section.
- * @throws PuniSourceRulesStale when that section is not the rules of `latestRules.epoch`.
- */
+/** Reads nothing on disk, so an installed `puni` sets up repositories as a checkout does. */
 export function readSourceCheckout({
   programSource,
   latestRules,

@@ -17,15 +17,7 @@ import {
 } from './failures';
 import { readPeriod } from './period';
 
-/**
- * The {@link PuniOutcomeCostAssessor}. The repository is the system-state one the nearest `puni.json`
- * at or above `cwd` names, its `<owner>/<name>` read from its remote URL; a relative rate card or
- * log directory is read from `cwd`, and no log directory of a harness means its default. The rate
- * card is read first, then the outcomes, then the logs, the costliest. A period that is none is
- * `refused`; a rate card, log or git that cannot be read or is malformed, and a registry or
- * checkout that cannot be found, are `failed`, a defect's reason ending in `; fix: <remedy>`.
- * Anything else propagates.
- */
+/** The rate card is read first, then the outcomes, then the logs, the costliest. */
 export function createOutcomeAssessment({
   checkoutRegistry,
   rateCards,

@@ -23,16 +23,6 @@ import type {
   PuniWikiRequirements,
 } from './contract';
 
-/**
- * The {@link PuniWikiMapPrinter}: against the system-state repository found from `cwd` it reads the
- * map's sources (its wiki pages, and its projects through every one of `projectSources`) and the
- * purposes the `map` of its `puni.json` gives, and renders the root, or the wiki section whose
- * directory `argument` names, or else the partition it names. An argument naming neither is
- * `unknown`. Defects in the sources, each named with its remedy, every problem `judgePurposes`
- * finds in the purposes (the ones `index.purpose` reports), a file that cannot be read, a git that
- * cannot list the checkout, or a `puni.json` declaring a `this-repo-type` other than
- * `system-state`, are `refused`. Anything else propagates.
- */
 export function createWikiMapPrinter({
   checkoutRegistry,
   checkoutFiles,
@@ -92,16 +82,10 @@ export function createWikiMapPrinter({
   };
 }
 
-/** The names of an `unknown` map argument's choices, or `none`. */
 function listNames(names: readonly string[]): string {
   return names.length === 0 ? 'none' : names.join(', ');
 }
 
-/**
- * The services of the wiki group: `burokrat wiki map` prints the map of the call's workspace and
- * answers its text. An argument naming no section or partition the map shows is thrown as
- * `PuniServiceCallRefused` naming every one it does; a map that cannot be printed as `PuniServiceCallDefective`.
- */
 export function createWikiServices({
   wikiMapPrinter,
 }: {

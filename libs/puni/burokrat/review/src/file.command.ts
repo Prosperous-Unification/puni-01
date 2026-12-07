@@ -1,7 +1,6 @@
 import { constant, message, object, option, string } from '@optique/core';
 import type { PuniReviewCommandBindings } from './contract';
 
-/** `file --state FILE --title TEXT --topics LIST --summary TEXT`: file the reviewed result. */
 export const reviewFileParser = object({
   kind: constant('burokrat review file'),
   state: option('--state', string({ metavar: 'FILE' }), {
@@ -18,7 +17,6 @@ export const reviewFileParser = object({
   }),
 });
 
-/** Files the review, printing its path and findings by descending impact. */
 export const reviewFileCommandBinding: PuniReviewCommandBindings['burokrat review file'] = {
   input: ({ state, title, topics, summary }) => ({ state, title, topics, summary }),
   print({ path, findings }, io) {

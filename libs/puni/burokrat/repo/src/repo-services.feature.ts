@@ -5,12 +5,6 @@ import type {
   PuniRulesPinUpgrader,
 } from './contract';
 
-/**
- * The services of the repo group: `burokrat repo init` creates the pair from the call's workspace
- * root and answers it; `burokrat repo upgrade` raises that workspace's pin and answers what it
- * found. A refused name, owner, directory or pin is thrown as `PuniServiceCallRefused`, a defective
- * repository or shipped `AGENTS.md` as `PuniServiceCallDefective`.
- */
 export function createRepoServices({
   repositoryPairSetup,
   rulesPinUpgrade,

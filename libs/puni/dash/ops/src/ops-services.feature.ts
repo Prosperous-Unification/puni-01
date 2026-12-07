@@ -41,20 +41,12 @@ import {
 } from './failures';
 import { nodeTypes, typeInName } from './nodes';
 
-/**
- * The remote exit of `outcome`. A refused command line is thrown as `PuniServiceCallRefused`; a defective
- * records repository, or an `ssh` that could not start, as `PuniServiceCallDefective`.
- */
 function answerShell(outcome: PuniNodeShellOutcome): PuniAttachedProcessExited {
   const ran = unlessStopped(outcome);
   if (ran.kind === 'exited') return ran;
   return defectCall(`ssh could not start: ${ran.reason}`);
 }
 
-/**
- * Where the run `answer` stands, for `ops converge`: a run paused at `approve` is `waiting` for
- * the digest its ticket names.
- */
 function runStatusOf(answer: PuniWorkflowAnswer): PuniConvergeRunStatus {
   switch (answer.status) {
     case 'done':
@@ -77,11 +69,6 @@ function runStatusOf(answer: PuniWorkflowAnswer): PuniConvergeRunStatus {
   }
 }
 
-/**
- * What `work` answers. A node the inventory does not name, a node with no type, a host with no
- * collector, a step converge refuses and a refused workflow are thrown as `PuniServiceCallRefused`; a defective inventory or
- * repository as `PuniServiceCallDefective`. Anything else propagates.
- */
 async function converging<Output>(work: () => Promise<Output>): Promise<Output> {
   try {
     return await work();
@@ -102,16 +89,6 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
   }
 }
 
-/**
- * The services of the ops group. `dash ops ssh` opens the node's shell or runs a command there,
- * and `dash ops k3s` runs `kubectl` on the k3s node, each attached to this terminal from the
- * call's workspace root and answering the remote exit code. `dash ops converge` previews the
- * node's playbook. With `apply` it starts the `converge` workflow. With `yes` too, it approves
- * the preview, but only when the node is a test machine and the caller is a person; otherwise it
- * says why it did not. `dash ops vm up` and `vm down` start and remove test VMs; a VM that fails
- * to start is one error line (exit 1). `dash ops certs ca` and `certs issue` make a certificate
- * authority and the certificates it signs; a refused one is one error line (exit 2).
- */
 export function createOpsServices({
   nodeShell,
   dashOpsConvergeHost: convergeHost,

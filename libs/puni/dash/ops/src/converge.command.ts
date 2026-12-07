@@ -1,10 +1,6 @@
 import { argument, constant, message, object, option, optional, string } from '@optique/core';
 import type { PuniOpsCommandBindings } from './contract';
 
-/**
- * `converge NODE [--test-vms] [--vars FILE] [--apply] [--yes] [--state FILE]`: preview the
- * node's playbook, or apply it through the `converge` workflow.
- */
 export const opsConvergeParser = object({
   kind: constant('dash ops converge'),
   node: argument(string({ metavar: 'NODE' }), {
@@ -31,14 +27,6 @@ export const opsConvergeParser = object({
   ),
 });
 
-/**
- * The `ops converge` command. A preview prints the tasks that would change, their digest and
- * the file holding Ansible's whole output, and returns 0. An applying run prints its state file
- * and where it stands: done (0); waiting for a person to approve the digest, with the command
- * that does it (0); or failed or blocked at a task, with why (1). The service refuses (2) an
- * unknown node, a node with no type, a host with no `telemetry.json`, and anything converge
- * refuses before it runs, such as uncommitted playbooks or a vars file that sets `ansible_` keys.
- */
 export const opsConvergeCommandBinding: PuniOpsCommandBindings['dash ops converge'] = {
   input: ({ node, testVms, vars, apply, yes, state }) => ({
     node,

@@ -12,23 +12,17 @@ import { listConflicts, type PuniRecordsReading } from './candidate-conflicts';
 import { promotingOutcomes, readDocument } from './candidate-document';
 import type { PuniHeldRecord, PuniRunSourceRecord, PuniRunSourceRecordInput } from './contract';
 
-/** The plans the intent `document` claims; an inspection claims none. */
 function claimedBy(document: unknown): readonly PuniRecordRef[] {
   const judged = judgeIntentDocument(document);
   return 'problem' in judged ? [] : judged.document.replaces;
 }
 
-/** The record of `reading` that `ref` names, with the data it holds. */
 function holding({ records }: PuniRecordsReading, ref: PuniRecordRef): PuniHeldRecord {
   const record = records.find(({ file }) => file.name === nameRecord(ref.path));
   const document = record === undefined ? undefined : readDocument(record);
   return { ref, ...(document === undefined ? {} : { document }) };
 }
 
-/**
- * The record of `kind` at `path`, when another can be made from it: it is current, and what it holds
- * allows that, by the rules that judge that other one when it is filed. With it, the plans it claims, as they are there. Any other is refused by name.
- */
 export function readInput(
   reading: PuniRecordsReading,
   { kind, path }: Pick<PuniRunSourceRecordInput, 'kind' | 'path'>,
