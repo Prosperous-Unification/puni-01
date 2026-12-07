@@ -185,7 +185,7 @@ test('the state repository must be the registered one too, by its configured URL
 
 test('a settings file is read as the default branch of the records remote holds it', async () => {
   const records = join(parent, 'demo-records');
-  const settings = 'dash/planning/plan/ours.json';
+  const settings = 'nav/settings/plan/ours.json';
   const { waivedBy } = open();
   const fileIt = (text: string, message: string) => {
     writeRepositoryFile(records, settings, text);

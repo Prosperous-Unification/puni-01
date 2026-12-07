@@ -1,3 +1,9 @@
+import {
+  judgePlanningLayout,
+  judgeRecordsLayout,
+  judgeSettingsLayout,
+  judgeStatusLayout,
+} from './rules/records-layout.rule';
 import { requireBuildReports } from './rules/builds.rule';
 import { requireChangedDocs } from './rules/changes.rule';
 import { judgeFiledPlans } from './rules/plans.rule';
@@ -47,12 +53,9 @@ import {
 import { resolveAgentsLinks, resolveLinks, resolveReadLinks } from './rules/links.rule';
 import {
   judgeStatusFrontMatter,
-  judgePlanningLayout,
-  judgeStatusLayout,
   judgeRecordData,
   judgeRecordFrontMatter,
   judgeRecordNames,
-  judgeRecordsLayout,
   judgeReviewRecords,
   judgeSupersession,
   judgeSupersessionLists,
@@ -160,6 +163,7 @@ export const recordsRules: readonly LeveledRule[] = [
   judgeRecordsLayout,
   judgePlanningLayout,
   judgeStatusLayout,
+  judgeSettingsLayout,
   judgeRecordNames,
   judgeRecordFrontMatter,
   judgeStatusFrontMatter,

@@ -10,7 +10,7 @@ export interface SettingsRequest<Values extends WithAcceptance> {
   readonly commit: string;
   /**
    * The input `settings`: the shipped `default` or `quick`, or the path of a settings file,
-   * `dash/planning/<workflow>/<name>.json` (see `settingsDirectory`). `default` when not given.
+   * `nav/settings/<workflow>/<name>.json` (see `settingsDirectory`). `default` when not given.
    */
   readonly settings?: string | undefined;
   /** The input `set`: the JSON text of an object merged on top. */
