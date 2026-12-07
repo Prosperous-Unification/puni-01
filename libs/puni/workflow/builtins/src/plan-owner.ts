@@ -1,6 +1,7 @@
 import { acceptedForm2Digest, riskOf, riskyBelow, riskyFrom } from '@puni-monorepo/shared-plan';
 import {
   acceptProblem,
+  openPoints,
   needsOwner,
   ownerDecision,
   planConfidence,
@@ -49,6 +50,12 @@ const reviewReply = type({
   'notes?': 'string',
   'decisions?': ownerDecision.array(),
 });
+
+/** The moves the owner of `state`'s draft may make now: accepting waits until no point is open. */
+export function reviewChoices(state: Shape): readonly ('accept' | 'revise' | 'abandon')[] {
+  const open = openPoints(state.points, draftDigest(state));
+  return open.length === 0 ? ['accept', 'revise', 'abandon'] : ['revise', 'abandon'];
+}
 
 /** The steps `ask` and `design`, which the owner performs. */
 export function ownerSteps(puni: PlanSdk): readonly Task[] {
@@ -128,12 +135,13 @@ export function reviewStep(puni: PlanSdk): Task {
   return agentTask<Shape, Update, typeof reviewReply>('review', {
     performer: 'person',
     instructions:
-      'Read the draft, its size and its points, those that need you first. Accept it, giving the digest shown, once no point is open and every change is seen in the draft; revise, with notes, decisions on points or both; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason.',
+      'Read the draft, its size and its points, those that need you first. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points or both; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason.',
     input: (state) => ({
       size: sizeNow(state),
       confidence: planConfidence(state.points),
       draft: state.proposal,
       digest: digestOf(state),
+      choices: reviewChoices(state),
       ...reviewInput(state.points, draftDigest(state)),
     }),
     reply: {

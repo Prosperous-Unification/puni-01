@@ -258,6 +258,30 @@ describe('plan', () => {
     expect(document).not.toHaveProperty('plan');
   });
 
+  test('offers its owner only the moves that can succeed', async () => {
+    const run = await atReview(plan);
+    expect(run.review['choices']).toEqual(['revise', 'abandon']);
+    const digest = run.review['digest'];
+    const refusalOf = async (reply: unknown) => {
+      const answer = await run.reply('review', reply);
+      expect(answer).toMatchObject({ status: 'needs_agent', tasks: [{ task: 'review' }] });
+      return answer.status === 'needs_agent' ? answer.tasks[0]?.refusal : undefined;
+    };
+    expect(await refusalOf({ verdict: 'abandon', digest })).toMatch(/notes/u);
+    expect(await refusalOf({ verdict: 'accept', digest, notes })).toMatch(/no decisions/u);
+    expect(await refusalOf({ verdict: 'accept', digest })).toMatch(/f-1/u);
+    const decided = {
+      verdict: 'revise',
+      digest,
+      decisions: [{ point: 'f-1', outcome: 'chosen', option: 'k1', reason: 'It is quiet.' }],
+    };
+    expect(handedOut(await run.reply('review', decided), 'review')['choices']).toEqual([
+      'accept',
+      'revise',
+      'abandon',
+    ]);
+  });
+
   test('accepting a draft once its open point is decided files the draft', async () => {
     const run = await atReview(plan);
     const decided = {
