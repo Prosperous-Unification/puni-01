@@ -63,7 +63,7 @@ export interface PuniBuildHostRequirements {
     pullRequestChecks(
       directory: string,
       head: string,
-    ): Promise<{ readonly passed: true } | { readonly failed: string } | undefined>;
+    ): Promise<{ readonly passed: true } | { readonly failure: string } | undefined>;
     mergePullRequest(
       directory: string,
       head: string,
@@ -248,7 +248,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
             replySchema: buildLeafReplySchema,
             workspace,
           });
-          return 'failed' in round ? round : round.reply;
+          return 'failure' in round ? round : round.reply;
         },
         testCommand: (file, title, report) => [
           'bun',
@@ -274,7 +274,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           input: { leaf, base: candidate.base, commit: candidate.commit },
           replySchema: buildLeafScoreReplySchema,
         });
-        if ('failed' in round) throw new Error(`the leaf could not be scored: ${round.failed}`);
+        if ('failure' in round) throw new Error(`the leaf could not be scored: ${round.failure}`);
         return round.reply;
       };
       const leavesFile = join(directory, 'leaves.json');
@@ -337,7 +337,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         input: { goal: plan.plan.goal, revision, template, criteria },
         replySchema: buildFinalReviewReplySchema,
       });
-      if ('failed' in round) throw new Error(`the final review could not run: ${round.failed}`);
+      if ('failure' in round) throw new Error(`the final review could not run: ${round.failure}`);
       const { findings } = round.reply;
       const title = `Final review of ${plan.plan.record.title}`;
       const lines = findings.map(
@@ -368,7 +368,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const revision = await git.fetchTip(root, await git.baseBranch(root));
       const command = ['sh', '-c', 'bun install --frozen-lockfile >/dev/null && bun run gate'];
       const run = await git.runAt(root, revision, command);
-      return run.passed ? { revision } : { failed: run.output };
+      return run.passed ? { revision } : { failure: run.output };
     },
     async complete(path, report, env) {
       const { root, files, rules } = recordsOf(env);

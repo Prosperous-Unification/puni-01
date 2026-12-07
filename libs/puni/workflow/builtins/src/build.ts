@@ -78,7 +78,7 @@ export interface PuniBuildHost {
   /** Runs the whole gate on the final revision of the base: its commit, or why it fails. */
   gate(
     env: PuniServiceCallEnv,
-  ): Promise<{ readonly revision: string } | { readonly failed: string }>;
+  ): Promise<{ readonly revision: string } | { readonly failure: string }>;
   /** Files `report` and moves the plan at `path` to `040-completed`, in one commit; answers the report's path. */
   complete(path: string, report: PuniBuildReport, env: PuniServiceCallEnv): Promise<string>;
 }
@@ -237,8 +237,8 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
         ...runTask<Shape, Update>('gate', {
           run: async (_, env) => {
             const gate = await puni.build.gate(env);
-            if ('failed' in gate)
-              blockTask(`the whole gate fails on the final revision: ${gate.failed}`);
+            if ('failure' in gate)
+              blockTask(`the whole gate fails on the final revision: ${gate.failure}`);
             return { revision: gate.revision };
           },
         }),

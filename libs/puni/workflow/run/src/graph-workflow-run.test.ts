@@ -293,10 +293,10 @@ describe('puni workflow over the LangGraph engine', () => {
       workflow: 'greet',
       subject: { projectId: 'p', workPackageId: 'wp', workItemId: 'wi' },
       tasks: [
-        { task: 'hello', reading: 'done' },
+        { task: 'hello', status: 'done' },
         {
           task: 'review',
-          reading: 'done',
+          status: 'done',
           attempts: [{ outcome: 'failed' }, { outcome: 'succeeded' }],
         },
       ],

@@ -28,10 +28,10 @@ An attempt outcome of `succeeded` or `continued` (one round of a task handed out
 platform's `succeeded`, and `failed` its `failed`. A `blocked` attempt is a step blockage, which
 the platform keeps apart from attempt outcomes.
 
-A [`PuniTaskStatus`](../../libs/puni/shared/workflow/src/contract.ts#PuniTaskStatus) names a node
-reading in other words: `done` and `blocked` are the same; `in_progress` is in progress;
+A [`PuniTaskStatus`](../../libs/puni/shared/workflow/src/contract.ts#PuniTaskStatus) names a node's
+status in other words: `done` and `blocked` are the same; `in_progress` is in progress;
 `ready` is the platform's waiting; `waiting` is its unknown, or blocked by proxy when a task it
-needs is blocked; `failed` has no node reading of its own.
+needs is blocked; `failed` has no node status of its own.
 
 ## The commands
 

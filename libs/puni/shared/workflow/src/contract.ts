@@ -269,7 +269,7 @@ export type PuniTaskStatus =
 export interface PuniTaskReport {
   readonly task: string;
   readonly step?: PuniTaskWbsStep | undefined;
-  readonly reading: PuniTaskStatus;
+  readonly status: PuniTaskStatus;
   readonly attempts: readonly PuniTaskAttempt[];
 }
 

@@ -129,7 +129,7 @@ describe('createBuildGit', () => {
       expect(await buildGit.pullRequestChecks(scratch, 'running')).toBeUndefined();
       expect(await buildGit.pullRequestChecks(scratch, 'silent')).toBeUndefined();
       expect(await buildGit.pullRequestChecks(scratch, 'failing')).toEqual({
-        failed: 'gate: 3 tests failed: ci/1',
+        failure: 'gate: 3 tests failed: ci/1',
       });
       expect(await buildGit.pullRequestChecks(scratch, 'passing')).toEqual({ passed: true });
       expect(await buildGit.mergePullRequest(scratch, 'passing', 'abc')).toEqual({

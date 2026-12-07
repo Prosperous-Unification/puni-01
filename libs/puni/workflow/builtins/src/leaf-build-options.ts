@@ -20,7 +20,7 @@ export interface PuniLeafBuildOptions {
   readonly pullRequestChecks: (
     directory: string,
     branch: string,
-  ) => Promise<{ readonly passed: true } | { readonly failed: string } | undefined>;
+  ) => Promise<{ readonly passed: true } | { readonly failure: string } | undefined>;
   readonly mergePullRequest: (
     directory: string,
     branch: string,
@@ -35,7 +35,9 @@ export interface PuniLeafBuildOptions {
     attempt: number,
     workspace: PuniProcessWorkspace,
     earlier?: string,
-  ) => Promise<{ readonly points: readonly PuniUnplannedDecision[] } | { readonly failed: string }>;
+  ) => Promise<
+    { readonly points: readonly PuniUnplannedDecision[] } | { readonly failure: string }
+  >;
   /** The command that runs a leaf's test, and writes its JUnit report to the path `report`. */
   readonly testCommand: (
     file: string,

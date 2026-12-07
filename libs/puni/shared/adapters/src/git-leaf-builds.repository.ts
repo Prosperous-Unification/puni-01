@@ -32,10 +32,10 @@ export type PuniPullRequestEnd =
  * said of it; `undefined` while any is still running or none has reported yet.
  */
 export type PuniPullRequestChecks =
-  { readonly passed: true } | { readonly failed: string } | undefined;
+  { readonly passed: true } | { readonly failure: string } | undefined;
 
 /** Why a leaf's work or delivery failed. */
-type Failure = { readonly failed: string };
+type Failure = { readonly failure: string };
 
 /** What a build over git needs from its host. */
 export interface PuniGitLeafBuildOptions {
@@ -294,16 +294,16 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     const environment = { ...sandbox.environment, PUNI_PUSH: 'forbidden' };
     const tips = await sandboxes.remoteTips(directory);
     const done = await options.agent(leaf, attempt, { directory, environment }, earlier);
-    if ('failed' in done) return done;
+    if ('failure' in done) return done;
     const pushes = await sandboxes.pushesSince(directory, tips);
     if ((await gitText(directory, ['status', '--porcelain'])) !== '') {
-      return { failed: `the agent left changes it did not commit in ${directory}` };
+      return { failure: `the agent left changes it did not commit in ${directory}` };
     }
     const commit = await gitText(directory, ['rev-parse', 'HEAD']);
-    if (commit === base) return { failed: 'the agent made no commit' };
+    if (commit === base) return { failure: 'the agent made no commit' };
     if ((await git(directory, ['merge-base', '--is-ancestor', base, commit])).code !== 0) {
       return {
-        failed: `the agent's commit ${commit} does not reach ${base}, which it was given`,
+        failure: `the agent's commit ${commit} does not reach ${base}, which it was given`,
       };
     }
     return {
@@ -334,7 +334,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       }
       const attemptId = attemptRun(leaf, attempt);
       const made = await performIn(leaf, attempt, attemptId, earlier);
-      if ('failed' in made) await inTurn(() => sandboxes.close({ runId: attemptId, root }));
+      if ('failure' in made) await inTurn(() => sandboxes.close({ runId: attemptId, root }));
       else madeIn.set(made.commit, attemptId);
       return made;
     },
@@ -405,7 +405,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
         remote,
         `${candidate.commit}:refs/heads/${branch}`,
       ]);
-      if (pushed.code !== 0) return { failed: `${remote} refused ${branch}: ${pushed.stderr}` };
+      if (pushed.code !== 0) return { failure: `${remote} refused ${branch}: ${pushed.stderr}` };
       return { pending: await options.openPullRequest(directory, branch, `Leaf ${leaf.number}`) };
     }
     const head = leafBranch(leaf);
@@ -424,13 +424,13 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       ]);
       if (merged.code !== 0) {
         await git(directory, ['merge', '--abort']);
-        return { failed: `the leaf does not merge onto ${branch}: ${merged.stdout}` };
+        return { failure: `the leaf does not merge onto ${branch}: ${merged.stdout}` };
       }
       const commit = await gitText(directory, ['rev-parse', 'HEAD']);
       if (tip !== candidate.base) {
         const failure = await recheck({ ...candidate, base: tip, commit });
         if (failure !== undefined) {
-          return { failed: `merged onto the moved ${branch}, the gate fails: ${failure}` };
+          return { failure: `merged onto the moved ${branch}, the gate fails: ${failure}` };
         }
       }
       const pushed = await git(directory, [
@@ -448,10 +448,10 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       const checked = await checksOf(directory, head);
       if (checked === undefined) {
         return {
-          failed: `the checks of ${opened} had not passed after ${String(checksLimit / 1000)} s`,
+          failure: `the checks of ${opened} had not passed after ${String(checksLimit / 1000)} s`,
         };
       }
-      if ('failed' in checked) return { failed: `CI failed on ${opened}: ${checked.failed}` };
+      if ('failure' in checked) return { failure: `CI failed on ${opened}: ${checked.failure}` };
       if ((await fetchBase(directory)) !== tip) continue;
       const ended = await options.mergePullRequest(directory, head, commit);
       if ('merged' in ended) return { delivered: ended.merged };
@@ -460,7 +460,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       }
     }
     return {
-      failed: `${branch} on ${remote} moved ${String(triesToPush)} times while the leaf was merged`,
+      failure: `${branch} on ${remote} moved ${String(triesToPush)} times while the leaf was merged`,
     };
   };
 

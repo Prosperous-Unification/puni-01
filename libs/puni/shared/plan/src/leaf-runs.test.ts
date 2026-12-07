@@ -332,7 +332,7 @@ describe('runLeaves', () => {
     const attempts: string[] = [];
     const start = ({ number }: PuniPlannedLeaf, attempt: number): Promise<PuniLeafOutcome> => {
       attempts.push(`${number}#${String(attempt)}`);
-      return Promise.resolve(number === '010' ? { failed: 'tests fail' } : { delivered: number });
+      return Promise.resolve(number === '010' ? { failure: 'tests fail' } : { delivered: number });
     };
     const findDelivery = () => Promise.resolve(undefined);
     const report = await runLeaves(plan, roomy, { start, findDelivery, journal });
@@ -362,7 +362,7 @@ describe('runLeaves', () => {
     ): Promise<PuniLeafOutcome> => {
       told.push(earlier);
       return Promise.resolve(
-        attempt < 3 ? { failed: `scored low on try ${String(attempt)}` } : { delivered: '010' },
+        attempt < 3 ? { failure: `scored low on try ${String(attempt)}` } : { delivered: '010' },
       );
     };
     const findDelivery = () => Promise.resolve(undefined);
