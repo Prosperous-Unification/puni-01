@@ -67,12 +67,12 @@ test('selects a harness and refuses to replace an edited skill', async () => {
   expect(existsSync(join(root, '.agents'))).toBe(false);
 });
 
-test('every puni command an installed skill names is a leaf of the command tree, or below one', async () => {
+test('every puni command line an installed skill names is a command of the command tree, or below one', async () => {
   expect(
     (await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root)).code,
   ).toBe(0);
   const paths = listCommands(puniProgram).map(({ path }) => path);
-  const leaves = paths.filter((path) => !paths.some((other) => other.startsWith(`${path} `)));
+  const commands = paths.filter((path) => !paths.some((other) => other.startsWith(`${path} `)));
   const named: string[] = [];
   for (const skill of readdirSync(join(root, '.claude/skills'))) {
     const text = readFileSync(join(root, '.claude/skills', skill, 'SKILL.md'), 'utf8');
@@ -82,7 +82,7 @@ test('every puni command an installed skill names is a leaf of the command tree,
   }
   expect(named).toContain('puni workflow run');
   expect(
-    named.filter((words) => !leaves.some((leaf) => `${words} `.startsWith(`${leaf} `))),
+    named.filter((words) => !commands.some((command) => `${words} `.startsWith(`${command} `))),
   ).toEqual([]);
 });
 

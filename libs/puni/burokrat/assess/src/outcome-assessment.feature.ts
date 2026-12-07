@@ -74,11 +74,11 @@ export function createOutcomeAssessment({
           caught instanceof PuniHarnessLogUnreadable ||
           caught instanceof PuniHarnessLogInvalid
         ) {
-          return { kind: 'failed', reason: caught.message };
+          return { kind: 'defective', reason: caught.message };
         }
         const reason = explainDefect(caught);
         if (reason === undefined) throw caught;
-        return { kind: 'failed', reason };
+        return { kind: 'defective', reason };
       }
     },
   };

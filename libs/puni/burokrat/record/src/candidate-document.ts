@@ -7,9 +7,10 @@ import {
   recordDataSchemas,
   type PuniRecordFile,
   type PuniRecordRef,
+  type PuniRecordFileInput,
+  type PuniPlanningDocument,
 } from '@puni-monorepo/shared-records';
 import { canonicalJson } from '@puni-monorepo/shared-workflow';
-import type { PuniRecordFileInput, PuniPlanningDocument } from './contract';
 import { isDeadOutcome } from './listed-record';
 
 /** The kinds of record a planning run files. */

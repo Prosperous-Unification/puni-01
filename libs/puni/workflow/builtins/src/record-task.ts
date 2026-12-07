@@ -1,5 +1,4 @@
-import { Annotation } from '@langchain/langgraph';
-import { PuniServiceCallRefused, type PuniServiceCall } from '@puni-monorepo/shared-service';
+import { PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import { type } from 'arktype';
 import {
   agentTask,
@@ -8,6 +7,7 @@ import {
   type PuniGraphChannelsState,
   runTask,
 } from '@puni-monorepo/shared-workflow';
+import { lastValueChannel, type PuniWorkflowSdkCall } from './closing';
 
 /** The title, topics and summary a record is filed under. */
 export interface PuniRecordTaskValues {
@@ -16,13 +16,10 @@ export interface PuniRecordTaskValues {
   readonly summary: string;
 }
 
-const latest = <Value>() =>
-  Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
-
 /** The channels of a workflow that files a record: the values given after a refusal, and why filing was refused. */
 export const recordChannels = {
-  recordValues: latest<PuniRecordTaskValues>(),
-  unfiled: latest<string>(),
+  recordValues: lastValueChannel<PuniRecordTaskValues>(),
+  unfiled: lastValueChannel<string>(),
 };
 
 /** The part of a state {@link recordChannels} gives. */
@@ -87,9 +84,10 @@ export function recordTask<State extends PuniRecordTaskState>(): PuniGraphTask<
 /** The part of the `puni.*` SDK {@link checkTask} calls. */
 export interface PuniRecordsCheckSdk {
   readonly burokrat: {
-    readonly check: (call: PuniServiceCall<{ readonly repo: 'system-records' }>) => Promise<{
-      readonly output: { readonly summary: string; readonly findings: readonly unknown[] };
-    }>;
+    readonly check: PuniWorkflowSdkCall<
+      { readonly repo: 'system-records' },
+      { readonly summary: string; readonly findings: readonly unknown[] }
+    >;
   };
 }
 

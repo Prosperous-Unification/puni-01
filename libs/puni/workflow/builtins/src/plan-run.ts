@@ -1,7 +1,13 @@
 import { Annotation } from '@langchain/langgraph';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
+import type { PuniPlanDraftProblem } from '@puni-monorepo/shared-plan';
 import type {
+  PuniPlanningLook,
+  PuniPlanningLookInput,
+  PuniPlanningPin,
+  PuniPlanningPinInput,
+  PuniPlanningRunRepositories,
   PuniPlanSettings,
   PuniResolvedPlanningSettings,
 } from '@puni-monorepo/shared-planning';
@@ -22,7 +28,9 @@ import {
   maskPlanNumbers,
   type PuniPlanForm2,
   type PuniPlanForm2Draft,
+  type PuniRunFiling,
   type PuniRecordRef,
+  type PuniRecordsRepository,
   type PuniStoredAcceptance,
   type PuniStoredDraftReview,
   withoutPlanNumbers,
@@ -39,12 +47,9 @@ import {
 import {
   closingChannels,
   type PuniClosingSdk,
-  type PuniFiledIn,
   filedIn,
   requireKept,
   lastValueChannel,
-  type PuniRunFiling,
-  type PuniClosingRunRepositories,
 } from './closing';
 import { renderPlanForm2 } from './plan-form-2-body';
 import { asksAgain, type PuniPlanSize, sizeOf, planSizes, stressOf } from './plan-size';
@@ -54,15 +59,9 @@ import {
   judgeFiling,
   refuseReply,
   refuseLeak,
-  type PuniStampedCall,
+  type PuniWorkflowSdkCallWithMeta,
   stampOf,
 } from './reply-round';
-
-/** A problem `navigator plan judge` finds. */
-export interface PuniPlanJudgeProblem {
-  readonly code: string;
-  readonly reason: string;
-}
 
 /**
  * The part of the `puni.*` SDK `plan` calls, by the shape it relies on, among it the current plans
@@ -76,7 +75,7 @@ export interface PuniPlanSdk {
     readonly record: {
       readonly current: (
         call: PuniServiceCall<{
-          readonly repository: PuniFiledIn;
+          readonly repository: PuniRecordsRepository;
           readonly run: string;
           readonly kind: 'plan';
         }>,
@@ -88,33 +87,22 @@ export interface PuniPlanSdk {
   readonly navigator: {
     readonly planning: {
       readonly pin: {
-        readonly plan: PuniStampedCall<
-          { readonly settings?: string | undefined; readonly set?: string | undefined },
-          {
-            readonly commit: string;
-            readonly repositories: PuniClosingRunRepositories;
-            readonly settings: PuniResolvedPlanningSettings<PuniPlanSettings>;
-          }
+        readonly plan: PuniWorkflowSdkCallWithMeta<
+          PuniPlanningPinInput,
+          Omit<PuniPlanningPin<PuniPlanSettings>, 'tree'>
         >;
       };
-      readonly look: PuniStampedCall<
-        {
-          readonly repositories: PuniClosingRunRepositories;
-          readonly commit: string;
-          readonly branches?: boolean;
-        },
-        { readonly head: string; readonly tree: string; readonly missing: readonly string[] }
-      >;
+      readonly look: PuniWorkflowSdkCallWithMeta<PuniPlanningLookInput, PuniPlanningLook>;
     };
     readonly plan: {
-      readonly judge: PuniStampedCall<
+      readonly judge: PuniWorkflowSdkCallWithMeta<
         {
           readonly plan: PuniPlanForm2Draft;
           readonly points: PuniPlanForm2['points'];
           readonly maxDays: number;
           readonly replaces: PuniPlanForm2['replaces'];
         },
-        { readonly problems: readonly PuniPlanJudgeProblem[] }
+        { readonly problems: readonly PuniPlanDraftProblem[] }
       >;
     };
   };
@@ -429,7 +417,7 @@ export function judgeAtRunPin<Reply>(
 }
 
 /** A refusal of the problems `navigator plan judge` found, under their codes. */
-export function refuseProblems(problems: readonly PuniPlanJudgeProblem[]) {
+export function refuseProblems(problems: readonly PuniPlanDraftProblem[]) {
   const codes = [...new Set(problems.map(({ code }) => code))].join(' ');
   return refuseReply(codes, problems.map(({ code, reason }) => `${code}: ${reason}`).join('; '));
 }
@@ -471,7 +459,7 @@ export function unusedSettingProblem({ stress }: PuniPlanSettings): string | und
 export async function replacedPlans(
   puni: PuniPlanSdk,
   given: string,
-  repositories: PuniClosingRunRepositories,
+  repositories: PuniPlanningRunRepositories,
   run: string,
   env: PuniServiceCallEnv,
 ): Promise<readonly PuniRecordRef[]> {

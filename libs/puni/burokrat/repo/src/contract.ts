@@ -1,4 +1,4 @@
-import type { PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniCallStop, PuniServiceTable } from '@puni-monorepo/shared-service';
 import type {
   PuniCheckoutFilesResource,
   PuniLatestRules,
@@ -23,18 +23,17 @@ export interface PuniCreatedRepository {
   readonly hasGit: boolean;
 }
 
+/** The pair `repo init` created: each repository's root, URL and whether it held `.git`. */
+export interface PuniCreatedPair {
+  readonly state: PuniCreatedRepository;
+  readonly records: PuniCreatedRepository;
+}
+
 /**
- * What `repo init` did: the governed pair it created, a `refused` command line, or a
- * `defective` shipped `AGENTS.md`, each with its one-line reason.
+ * What `repo init` did: the governed pair it `created`, or why it stopped: a `refused` command
+ * line, or a `defective` shipped `AGENTS.md`.
  */
-export type PuniRepoInitOutcome =
-  | {
-      readonly kind: 'created';
-      readonly state: PuniCreatedRepository;
-      readonly records: PuniCreatedRepository;
-    }
-  | { readonly kind: 'refused'; readonly reason: string }
-  | { readonly kind: 'defective'; readonly reason: string };
+export type PuniRepoInitOutcome = ({ readonly kind: 'created' } & PuniCreatedPair) | PuniCallStop;
 
 /** The capability "set up a governed repository pair". */
 export interface PuniRepositoryPairCreator {
@@ -42,7 +41,7 @@ export interface PuniRepositoryPairCreator {
    * Creates the system-state repository `request` names in the empty directory `cwd`, and its
    * records repository beside it.
    */
-  init(cwd: string, request: PuniRepoInitRequest): PuniRepoInitOutcome;
+  init(cwd: string, input: PuniRepoInitInput): PuniRepoInitOutcome;
 }
 
 /** A parsed `repo upgrade` request: it takes no options. */
@@ -51,12 +50,11 @@ export interface PuniRepoUpgradeRequest {
 }
 
 /**
- * What `repo upgrade` did: raised the pin `from` one epoch `to` the latest, found the pin
- * already `current`, found a repository of the project `failing` the latest rules (the findings
- * of each) and changed nothing, or a `refused` pin, or a `defective` repository or shipped
- * `AGENTS.md`, each with its one-line reason.
+ * What `repo upgrade` found and did: raised the pin `from` one epoch `to` the latest, found the
+ * pin already `current`, or found a repository of the project `failing` the latest rules (the
+ * findings of each) and changed nothing.
  */
-export type PuniRepoUpgradeOutcome =
+export type PuniRepoUpgraded =
   | { readonly kind: 'upgraded'; readonly from: number; readonly to: number }
   | { readonly kind: 'current'; readonly epoch: number }
   | {
@@ -64,9 +62,13 @@ export type PuniRepoUpgradeOutcome =
       readonly from: number;
       readonly to: number;
       readonly findings: Readonly<Record<PuniRepositoryType, readonly PuniRuleFinding[]>>;
-    }
-  | { readonly kind: 'refused'; readonly reason: string }
-  | { readonly kind: 'defective'; readonly reason: string };
+    };
+
+/**
+ * What `repo upgrade` did: what it found and did, or why it stopped: a `refused` pin, or a
+ * `defective` repository or shipped `AGENTS.md`.
+ */
+export type PuniRepoUpgradeOutcome = PuniRepoUpgraded | PuniCallStop;
 
 /** The capability "raise a repository's rules pin to the latest epoch". */
 export interface PuniRulesPinUpgrader {
@@ -81,18 +83,6 @@ export interface PuniRepoRequirements {
   readonly programSource: PuniProgramBuildFacts;
   readonly latestRules: PuniLatestRules;
 }
-
-/** The pair `repo init` created: each repository's root, URL and whether it held `.git`. */
-export interface PuniCreatedPair {
-  readonly state: PuniCreatedRepository;
-  readonly records: PuniCreatedRepository;
-}
-
-/** What `repo upgrade` found and did, when it was neither refused nor defective. */
-export type PuniRepoUpgraded = Exclude<
-  PuniRepoUpgradeOutcome,
-  { readonly kind: 'refused' | 'defective' }
->;
 
 /** A `repo init` call's input: the repository name, and its owner when not the default. */
 export type PuniRepoInitInput = Omit<PuniRepoInitRequest, 'kind'>;

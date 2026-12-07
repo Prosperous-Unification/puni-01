@@ -245,7 +245,7 @@ describe('the rules upgrade command', () => {
 });
 
 describe('listCommands', () => {
-  test('walks the parser tree: every group and leaf by canonical path, with its brief', () => {
+  test('walks the parser tree: every group and command by canonical path, with its brief', () => {
     expect(listCommands(puniProgram)).toEqual([
       { path: 'puni navigator', brief: 'Plan: decide what to do.' },
       { path: 'puni navigator plan', brief: 'File plans and export them.' },

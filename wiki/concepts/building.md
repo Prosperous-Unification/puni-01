@@ -6,7 +6,7 @@ read-when: building an accepted plan, changing how a leaf is taken or delivered,
 
 # Building a plan
 
-The workflow [`buildWorkflow`](../../libs/puni/workflow/builtins/src/build.ts#buildWorkflow) turns an accepted plan
+The `build` workflow ([`buildWorkflow`](../../libs/puni/workflow/builtins/src/build.ts#buildWorkflow)) turns an accepted plan
 of form 2 into delivered work. Its steps are `claim`, `leaves`, `review`, `gate` and `report`.
 `puni workflow run build --profile NAME` runs it; the skill `puni-build` says how.
 [`createBuildHost`](../../libs/puni/workflow/builtins/src/build-host.ts#createBuildHost) binds it to the records

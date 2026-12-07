@@ -1,14 +1,11 @@
 import { Annotation } from '@langchain/langgraph';
+import type { PuniPlanningLook, PuniPlanningRunRepositories } from '@puni-monorepo/shared-planning';
 import type {
-  PuniResolvedPlanningSettings,
-  PuniAcceptanceSettings,
-} from '@puni-monorepo/shared-planning';
-import type {
-  PuniInspectionDocument,
-  PuniIntentDocument,
-  PuniPlanDocument,
-  PuniPlanForm2,
-  PuniRecordRef,
+  PuniPublishOutcome,
+  PuniRecordCandidate,
+  PuniRecordFileInput,
+  PuniRunFiling,
+  PuniRecordsRepository,
 } from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
 import {
@@ -19,71 +16,9 @@ import {
 } from '@puni-monorepo/shared-workflow';
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
-type Call<Input, Output> = (call: PuniServiceCall<Input>) => Promise<{ readonly output: Output }>;
-
-/** One repository a run is pinned to. */
-interface RunRepository {
-  readonly root: string;
-  readonly remote: string;
-  readonly url: string;
-  readonly branch: string;
-}
-
-/** The two repositories a run is pinned to. */
-export interface PuniClosingRunRepositories {
-  readonly state: RunRepository;
-  readonly records: RunRepository & { readonly destination: string };
-}
-
-/** The checkout as a run finds it, once its repositories are those it is pinned to. */
-export interface PuniRunLook {
-  readonly head: string;
-  readonly tree: string;
-  readonly missing: readonly string[];
-}
-
-/** What a run is pinned to when it starts, for a workflow with `Settings`. */
-export type PuniPinCall<Settings extends PuniAcceptanceSettings> = Call<
-  { readonly settings?: string | undefined; readonly set?: string | undefined },
-  {
-    readonly commit: string;
-    readonly tree: string;
-    readonly repositories: PuniClosingRunRepositories;
-    readonly settings: PuniResolvedPlanningSettings<Settings>;
-  }
->;
-
-/** What a run files, frozen by the judge of its last reply: an inspection, an intent, or a plan of form 1 or 2. */
-export interface PuniRunFiling {
-  readonly date: string;
-  /** When it was frozen, as an ISO time; none in a run that froze it before it was kept. */
-  readonly at?: string | undefined;
-  readonly title: string;
-  readonly topics: string;
-  readonly summary: string;
-  readonly commit: string;
-  readonly body: string;
-  readonly document: PuniInspectionDocument | PuniIntentDocument | PuniPlanDocument | PuniPlanForm2;
-  readonly predecessors: readonly PuniRecordRef[];
-}
-
-/** The records repository as the candidate services know it. */
-export type PuniFiledIn = Omit<PuniClosingRunRepositories['records'], 'url'>;
-
-/** The commit that files a run's record. */
-export interface PuniRunCandidate {
-  readonly outcome: 'filed' | 'conflict';
-  readonly conflicts: readonly string[];
-  readonly repository: PuniFiledIn;
-  readonly run: string;
-  readonly base: string;
-  readonly commit: string;
-  readonly record: PuniRecordRef;
-  /** Where the record lies; none in a run that made its candidate before it was kept. */
-  readonly path?: string | undefined;
-  readonly predecessors: readonly string[];
-  readonly inputs: readonly string[];
-}
+export type PuniWorkflowSdkCall<Input, Output> = (
+  call: PuniServiceCall<Input>,
+) => Promise<{ readonly output: Output }>;
 
 /** What the records check found. */
 export interface PuniCandidateCheckFinding {
@@ -95,37 +30,27 @@ export interface PuniCandidateCheckFinding {
 export interface PuniClosingSdk {
   readonly navigator: {
     readonly planning: {
-      readonly look: Call<
+      readonly look: PuniWorkflowSdkCall<
         {
-          readonly repositories: PuniClosingRunRepositories;
+          readonly repositories: PuniPlanningRunRepositories;
           readonly commit: string;
           readonly branches?: boolean;
         },
-        PuniRunLook
+        PuniPlanningLook
       >;
     };
   };
   readonly burokrat: {
     readonly record: {
-      readonly file: Call<PuniRunFiling & { readonly repository: PuniFiledIn }, PuniRunCandidate>;
-      readonly check: Call<
-        PuniRunCandidate,
+      readonly file: PuniWorkflowSdkCall<PuniRecordFileInput, PuniRecordCandidate>;
+      readonly check: PuniWorkflowSdkCall<
+        PuniRecordCandidate,
         {
           readonly blocks: readonly PuniCandidateCheckFinding[];
           readonly others: readonly PuniCandidateCheckFinding[];
         }
       >;
-      readonly publish: Call<
-        PuniRunCandidate,
-        | { readonly kind: 'moved' }
-        | {
-            readonly kind: 'published';
-            readonly commit: string;
-            readonly branch: string;
-            readonly checkout: 'forwarded' | 'kept';
-            readonly notes: readonly string[];
-          }
-      >;
+      readonly publish: PuniWorkflowSdkCall<PuniRecordCandidate, PuniPublishOutcome>;
     };
   };
 }
@@ -148,30 +73,30 @@ export const lastValueChannel = <Value>() =>
 
 /** The channels of a workflow that files a record: its repositories, what it files, the candidate commit, what the check found beside it and the published record. */
 export const closingChannels = {
-  repositories: lastValueChannel<PuniClosingRunRepositories>(),
+  repositories: lastValueChannel<PuniPlanningRunRepositories>(),
   filing: lastValueChannel<PuniRunFiling>(),
-  candidate: lastValueChannel<PuniRunCandidate>(),
+  candidate: lastValueChannel<PuniRecordCandidate>(),
   alsoFound: lastValueChannel<readonly PuniCandidateCheckFinding[]>(),
   published: lastValueChannel<PuniPublishedRecord>(),
 };
 
 /** The part of a state {@link closingChannels} gives. */
 export interface PuniClosingState extends PuniGraphChannelsState {
-  readonly repositories?: PuniClosingRunRepositories | undefined;
+  readonly repositories?: PuniPlanningRunRepositories | undefined;
   readonly filing?: PuniRunFiling | undefined;
-  readonly candidate?: PuniRunCandidate | undefined;
+  readonly candidate?: PuniRecordCandidate | undefined;
   readonly published?: PuniPublishedRecord | undefined;
 }
 
 /** What the nodes of {@link closingTasks} write. */
 interface ClosingUpdate {
-  readonly candidate?: PuniRunCandidate;
+  readonly candidate?: PuniRecordCandidate;
   readonly alsoFound?: readonly PuniCandidateCheckFinding[];
   readonly published?: PuniPublishedRecord;
 }
 
 /** The records repository of `repositories` as the services that file records know it. */
-export function filedIn({ records }: PuniClosingRunRepositories): PuniFiledIn {
+export function filedIn({ records }: PuniPlanningRunRepositories): PuniRecordsRepository {
   const { root, remote, branch, destination } = records;
   return { root, remote, branch, destination };
 }
@@ -218,7 +143,7 @@ export function closingTasks<State extends PuniClosingState>(
   const file = async (
     { repositories, filing }: State,
     env: PuniServiceCallEnv,
-  ): Promise<PuniRunCandidate> => {
+  ): Promise<PuniRecordCandidate> => {
     const repository = filedIn(requireKept(repositories, 'repositories'));
     const { output } = await puni.burokrat.record.file({
       input: { ...requireKept(filing, 'filing'), repository },

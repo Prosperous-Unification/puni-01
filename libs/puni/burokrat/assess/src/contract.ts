@@ -3,7 +3,7 @@ import type {
   PuniReviewTemplateReference,
   PuniReviewTemplates,
 } from '@puni-monorepo/shared-records';
-import type { PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniCallStop, PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 
 /**
@@ -225,18 +225,16 @@ export interface PuniAcceptedOutcomesResource {
 }
 
 /**
- * What an assessment came to: the breakdown, a `refused` command line, or `failed` inputs, each
- * with its one-line reason.
+ * What an assessment came to: the breakdown, or why it stopped: a `refused` command line, or
+ * `defective` inputs.
  */
 export type PuniOutcomeCostAssessment =
-  | { readonly kind: 'assessed'; readonly breakdown: PuniOutcomeBreakdown }
-  | { readonly kind: 'refused'; readonly reason: string }
-  | { readonly kind: 'failed'; readonly reason: string };
+  { readonly kind: 'assessed'; readonly breakdown: PuniOutcomeBreakdown } | PuniCallStop;
 
 /** The capability "say what the agent work of a period cost per accepted outcome". */
 export interface PuniOutcomeCostAssessor {
   /** Assesses `request` for the system-state repository found from `cwd`. */
-  assess(cwd: string, request: PuniAssessOutcomesRequest): PuniOutcomeCostAssessment;
+  assess(cwd: string, request: PuniAssessOutcomesInput): PuniOutcomeCostAssessment;
 }
 
 /**

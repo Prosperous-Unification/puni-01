@@ -11,10 +11,10 @@ import {
   renderSectionMap,
 } from '@puni-monorepo/shared-checkout';
 import {
-  defectCall,
   refuseCall,
   type PuniServiceTable,
   serviceOf,
+  unlessStopped,
 } from '@puni-monorepo/shared-service';
 import type {
   PuniWikiCommandSignatures,
@@ -43,7 +43,7 @@ export function createWikiMapPrinter({
     if (repository.type !== 'system-state') {
       const file = join(repository.root, 'puni.json');
       return {
-        kind: 'refused',
+        kind: 'defective',
         reason: `wiki map needs the system-state repository; ${file} declares this-repo-type ${repository.type}`,
       };
     }
@@ -53,13 +53,13 @@ export function createWikiMapPrinter({
       const named = sources.defects.map(
         (defect) => `${defect.path}: ${defect.message}; fix: ${defect.remedy}`,
       );
-      return { kind: 'refused', reason: named.join('; ') };
+      return { kind: 'defective', reason: named.join('; ') };
     }
     const purposes = repository.registry.map;
     const problems = judgePurposes(sources.projects, purposes);
     if (problems.length > 0) {
       const named = problems.map(({ message, remedy }) => `puni.json: ${message}; fix: ${remedy}`);
-      return { kind: 'refused', reason: named.join('; ') };
+      return { kind: 'defective', reason: named.join('; ') };
     }
     const content = { ...sources, purposes, invocation: readPuniCommandWords(files) };
     if (argument === undefined) return { kind: 'printed', text: renderRootMap(content).text };
@@ -86,7 +86,7 @@ export function createWikiMapPrinter({
       } catch (caught) {
         const reason = explainDefect(caught);
         if (reason === undefined) throw caught;
-        return { kind: 'refused', reason };
+        return { kind: 'defective', reason };
       }
     },
   };
@@ -109,17 +109,11 @@ export function createWikiServices({
 }): PuniServiceTable<PuniWikiCommandSignatures> {
   return {
     'burokrat wiki map': serviceOf('burokrat wiki map', (root, input) => {
-      const outcome = wikiMapPrinter.print(root, input.partition);
-      switch (outcome.kind) {
-        case 'printed':
-          return { text: outcome.text };
-        case 'unknown':
-          return refuseCall(
-            `the map has no section or partition ${JSON.stringify(outcome.argument)}; its sections: ${listNames(outcome.sections)}; its partitions: ${listNames(outcome.partitions)}`,
-          );
-        case 'refused':
-          return defectCall(outcome.reason);
-      }
+      const outcome = unlessStopped(wikiMapPrinter.print(root, input.partition));
+      if (outcome.kind === 'printed') return { text: outcome.text };
+      return refuseCall(
+        `the map has no section or partition ${JSON.stringify(outcome.argument)}; its sections: ${listNames(outcome.sections)}; its partitions: ${listNames(outcome.partitions)}`,
+      );
     }),
   };
 }

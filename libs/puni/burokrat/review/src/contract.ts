@@ -83,7 +83,7 @@ export interface PuniJournaledReview {
   /** Starts a review and returns the first task. */
   start(cwd: string, request: PuniReviewStartInput): PuniReviewStage;
   /** Reads the current task without advancing the review. */
-  next(cwd: string, request: PuniReviewNextRequest): PuniReviewStage;
+  next(cwd: string, request: PuniReviewNextInput): PuniReviewStage;
   /** Accepts a response and returns the next task. */
   submit(cwd: string, request: PuniReviewSubmitInput): PuniReviewStage;
   /** Files the completed review and returns the saved path and ranked findings. */

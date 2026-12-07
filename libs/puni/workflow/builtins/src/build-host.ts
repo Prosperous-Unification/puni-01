@@ -22,7 +22,7 @@ import {
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { isProfileHint } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
-import type { PuniBuildSdk, PuniBuildPlanRecord } from './build';
+import type { PuniBuildHost, PuniBuildPlanRecord } from './build';
 import {
   buildLeafReplySchema,
   buildFinalReviewReplySchema,
@@ -137,7 +137,7 @@ const affectedGate = (base: string) => [
  * stopping the run; leaves through git and the run's agent profiles; the
  * whole gate as `bun run gate` in a worktree of the remote's base branch.
  */
-export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildSdk['build'] {
+export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost {
   const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
   const readFile = <Schema extends type.Any>(
     path: string,

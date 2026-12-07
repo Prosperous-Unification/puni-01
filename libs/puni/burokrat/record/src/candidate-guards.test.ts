@@ -4,7 +4,11 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acceptedForm2Digest, judgeForm2 } from '@puni-monorepo/shared-plan';
 import { inspectSettings, intentSettings } from '@puni-monorepo/shared-planning';
-import { type PuniPlanForm2Draft, referToRecord } from '@puni-monorepo/shared-records';
+import {
+  type PuniPlanForm2Draft,
+  referToRecord,
+  type PuniRecordFileInput,
+} from '@puni-monorepo/shared-records';
 import { PuniServiceCallDefective, PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
@@ -25,7 +29,6 @@ import {
   planC,
   recordText,
 } from './candidate.test-host';
-import type { PuniRecordFileInput } from './contract';
 
 const shared = removeScratchDirectoriesAfterAll();
 const scratch = removeScratchDirectoriesAfterEach();

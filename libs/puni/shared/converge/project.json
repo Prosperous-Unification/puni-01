@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "puni-shared-converge",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:shared"],
+  "metadata": {
+    "readWhen": "changing what the converge workflow asks of the host that runs a node's playbook",
+    "readFirst": "src/converge-host.ts"
+  },
+  "sourceRoot": "libs/puni/shared/converge/src",
+  "targets": {
+    "test": {
+      "options": {
+        "command": "bun test src --timeout=20000 --pass-with-no-tests"
+      }
+    },
+    "lint": {},
+    "typecheck": {},
+    "puni-bur-check": {}
+  }
+}

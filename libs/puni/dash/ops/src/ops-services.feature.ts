@@ -10,6 +10,7 @@ import {
   refuseCall,
   type PuniServiceTable,
   serviceOf,
+  unlessStopped,
 } from '@puni-monorepo/shared-service';
 import {
   type PuniWorkflowAnswer,
@@ -18,16 +19,16 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { ansibleDirectoryOf } from './ansible-directory';
 import type { PuniCertificatesResource } from './certificates';
+import type { PuniAttachedProcessExited } from '@puni-monorepo/shared-command';
+import type { PuniConvergeHost } from '@puni-monorepo/shared-converge';
 import type {
   PuniConvergeControllerResource,
-  PuniConvergeHost,
   PuniOpsConvergeInput,
   PuniOpsConvergeOutcome,
   PuniConvergeRunStatus,
   PuniNodeShell,
   PuniNodeShellOutcome,
   PuniOpsCommandSignatures,
-  PuniRemoteShellExited,
   PuniTestVmsResource,
 } from './contract';
 import {
@@ -44,17 +45,10 @@ import { nodeTypes, typeInName } from './nodes';
  * The remote exit of `outcome`. A refused command line is thrown as `PuniServiceCallRefused`; a defective
  * records repository, or an `ssh` that could not start, as `PuniServiceCallDefective`.
  */
-function answerShell(outcome: PuniNodeShellOutcome): PuniRemoteShellExited {
-  switch (outcome.kind) {
-    case 'exited':
-      return outcome;
-    case 'unstarted':
-      return defectCall(`ssh could not start: ${outcome.reason}`);
-    case 'refused':
-      return refuseCall(outcome.reason);
-    case 'defective':
-      return defectCall(outcome.reason);
-  }
+function answerShell(outcome: PuniNodeShellOutcome): PuniAttachedProcessExited {
+  const ran = unlessStopped(outcome);
+  if (ran.kind === 'exited') return ran;
+  return defectCall(`ssh could not start: ${ran.reason}`);
 }
 
 /**

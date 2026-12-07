@@ -1,5 +1,9 @@
-import type { PuniServiceTable } from '@puni-monorepo/shared-service';
-import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
+import type { PuniCallStop, PuniServiceTable } from '@puni-monorepo/shared-service';
+import type {
+  PuniAttachedProcessExited,
+  PuniAttachedProcessOutcome,
+  PuniCommandBindingTable,
+} from '@puni-monorepo/shared-command';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 
 /** A parsed `resources create` request: the new resource's name and the commit it starts at. */
@@ -43,11 +47,6 @@ export interface PuniResourceWorktree {
   readonly clean: boolean;
 }
 
-/** How a command run in a resource ended: its exit code, or why it never started. */
-export type PuniResourceRunOutcome =
-  | { readonly kind: 'exited'; readonly exitCode: number }
-  | { readonly kind: 'unstarted'; readonly reason: string };
-
 /** The resources of one system-state repository, reached through git. */
 export interface PuniWorktreesResource {
   /**
@@ -88,17 +87,15 @@ export interface PuniWorktreesResource {
    */
   remove(main: string, name: string, force: boolean): PuniResourceWorktree;
   /** Runs `command` in the worktree at `path`, attached to this terminal. */
-  run(path: string, command: readonly string[]): PuniResourceRunOutcome;
+  run(path: string, command: readonly string[]): PuniAttachedProcessOutcome;
 }
 
 /**
- * What a resources command did: `done` with its result, a `refused` command line, or a `failed`
- * repository or git, each with its one-line reason.
+ * What a resources command did: `done` with its result, or why it stopped: a `refused` command
+ * line, or a `defective` repository or git.
  */
 export type PuniResourcesOutcome<Done> =
-  | { readonly kind: 'done'; readonly done: Done }
-  | { readonly kind: 'refused'; readonly reason: string }
-  | { readonly kind: 'failed'; readonly reason: string };
+  { readonly kind: 'done'; readonly done: Done } | PuniCallStop;
 
 /** The capability "manage disposable worktrees of the system-state repository". */
 export interface PuniResourceWorktreeManager {
@@ -111,7 +108,7 @@ export interface PuniResourceWorktreeManager {
     cwd: string,
     name: string,
     command: readonly string[],
-  ): PuniResourcesOutcome<PuniResourceRunOutcome>;
+  ): PuniResourcesOutcome<PuniAttachedProcessOutcome>;
   /** Removes the resource `name` and its branch; `force` discards what would be lost. */
   remove(cwd: string, name: string, force: boolean): PuniResourcesOutcome<PuniResourceWorktree>;
 }
@@ -134,9 +131,6 @@ export type PuniResourcesExecInput = Omit<PuniResourcesExecRequest, 'kind'>;
 /** A `resources remove` call's input: the resource, and whether to discard what would be lost. */
 export type PuniResourcesRemoveInput = Omit<PuniResourcesRemoveRequest, 'kind'>;
 
-/** How a command run in a resource ended once it started: its exit code. */
-export type PuniResourceRunExited = Extract<PuniResourceRunOutcome, { readonly kind: 'exited' }>;
-
 /** The command signatures of the resources group, by command path. */
 export interface PuniResourcesCommandSignatures {
   readonly 'dash resources create': {
@@ -152,7 +146,7 @@ export interface PuniResourcesCommandSignatures {
   readonly 'dash resources exec': {
     readonly request: PuniResourcesExecRequest;
     readonly input: PuniResourcesExecInput;
-    readonly output: PuniResourceRunExited;
+    readonly output: PuniAttachedProcessExited;
   };
   readonly 'dash resources remove': {
     readonly request: PuniResourcesRemoveRequest;

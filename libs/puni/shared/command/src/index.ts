@@ -12,3 +12,4 @@ export type { PuniCliProgram } from './program';
 export type { PuniProgramBuildFacts } from './program-source';
 export { runCliCommand, runCliCommandDirectly } from './run-cli-command';
 export { printHelp, readInvocation } from './run-parser';
+export type { PuniAttachedProcessExited, PuniAttachedProcessOutcome } from './contract';

@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
-import { recordDirectories } from '@puni-monorepo/shared-records';
+import { recordDirectories, type PuniRecordsRepository } from '@puni-monorepo/shared-records';
 import type { PuniGit } from '@puni-monorepo/shared-ports';
-import type { PuniCandidateGitResource, PuniRecordsRepository } from './contract';
+import type { PuniCandidateGitResource } from './contract';
 import { PuniCandidateGitFailed } from './failures';
 
 /** The directory, in the main checkout, that holds the private worktrees. */

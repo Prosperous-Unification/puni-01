@@ -22,10 +22,13 @@ import {
 } from './controller-run';
 import { ensureImage, mustRun } from './container-images.resource';
 import type {
-  PuniAppliedTarget,
-  PuniConvergeControllerResource,
+  PuniAppliedMachine,
   PuniConvergeNode,
   PuniConvergeTarget,
+  PuniSshTarget,
+} from '@puni-monorepo/shared-converge';
+import type {
+  PuniConvergeControllerResource,
   PuniNodeInventoryResource,
   PuniTestVmsResource,
 } from './contract';
@@ -37,7 +40,7 @@ import {
 import { puniCacheDirectory } from './nodes';
 import { readVars, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
-import { hostnameOf, readSshTarget, type PuniSshTarget } from './ssh-target';
+import { hostnameOf, readSshTarget } from './ssh-target';
 
 /**
  * What the controller needs: the host's ports, and the resources it reads a node's inventory and
@@ -311,7 +314,7 @@ export function createConvergeController({
       return withTree(target.cwd, request.commit, async (directory, ansible) => {
         const read = node(target);
         const vms = testVms.directory();
-        let applied: PuniAppliedTarget | undefined;
+        let applied: PuniAppliedMachine | undefined;
         /** How a test VM is reached: exactly the checked address, port and user. */
         const reach = (checked: PuniSshTarget) => ({
           connection: { ansible_host: checked.address, ansible_user: checked.user },

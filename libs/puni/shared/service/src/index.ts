@@ -37,3 +37,4 @@ export {
   type PuniServiceTable,
   serviceOf,
 } from './service';
+export { type PuniCallStop, unlessStopped } from './call-stop';

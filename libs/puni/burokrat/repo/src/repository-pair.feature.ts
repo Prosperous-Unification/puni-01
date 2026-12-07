@@ -10,7 +10,7 @@ import {
   recordKindsAt,
 } from '@puni-monorepo/shared-checkout';
 import type {
-  PuniRepoInitRequest,
+  PuniRepoInitInput,
   PuniRepositoryPairCreator,
   PuniRepoRequirements,
 } from './contract';
@@ -78,7 +78,7 @@ export function createRepositoryPairSetup({
   programSource,
   latestRules,
 }: PuniRepoRequirements): PuniRepositoryPairCreator {
-  const create = (cwd: string, request: PuniRepoInitRequest) => {
+  const create = (cwd: string, request: PuniRepoInitInput) => {
     const source = readSourceCheckout({ programSource, latestRules });
     const remotes = nameRemotes(request.name, request.owner ?? source.owner);
     const recordsRoot = join(dirname(cwd), `${request.name}-records`);

@@ -41,10 +41,10 @@ export function createResources({
         return { kind: 'refused', reason: caught.message };
       }
       if (caught instanceof PuniResourceGitFailed)
-        return { kind: 'failed', reason: caught.message };
+        return { kind: 'defective', reason: caught.message };
       const reason = explainDefect(caught);
       if (reason === undefined) throw caught;
-      return { kind: 'failed', reason };
+      return { kind: 'defective', reason };
     }
   };
   return {

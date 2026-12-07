@@ -11,13 +11,13 @@ import type { PuniPlanningWorkflowOperations } from '@puni-monorepo/navigator-pl
 import type { PuniAllCommandSignatures } from './main';
 
 /** What each service of `puni` takes and answers, by path: the commands, and those only workflows call. */
-type PuniOperations = PuniAllCommandSignatures &
+type PuniAllOperations = PuniAllCommandSignatures &
   PuniRecordWorkflowOperations &
   PuniPlanWorkflowOperations &
   PuniPlanningWorkflowOperations;
 
 /** Every service of `puni`, by path: every command's, and those only workflows call. */
-export type PuniServices = PuniServiceTable<PuniOperations>;
+export type PuniServices = PuniServiceTable<PuniAllOperations>;
 
 /** One SDK call: the service's bag in, its output and the call's meta out. */
 export type PuniSdkCall<Input, Output> = (
@@ -33,9 +33,9 @@ export type PuniSdkCall<Input, Output> = (
  */
 export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: PuniServices }>) {
   const bind =
-    <Path extends keyof PuniOperations>(
+    <Path extends keyof PuniAllOperations>(
       path: Path,
-    ): PuniSdkCall<PuniOperations[Path]['input'], PuniOperations[Path]['output']> =>
+    ): PuniSdkCall<PuniAllOperations[Path]['input'], PuniAllOperations[Path]['output']> =>
     (call) =>
       callService(host, (container) => container.resolve('puniServices')[path], call);
   return {

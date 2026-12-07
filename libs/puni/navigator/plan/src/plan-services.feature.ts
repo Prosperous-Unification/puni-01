@@ -6,7 +6,7 @@ import type {
   PuniFiledPlansResource,
   PuniPlanCommandSignatures,
   PuniPlanRequirements,
-  PuniPlanRunServices,
+  PuniPlanWorkflowOperations,
 } from './contract';
 import { planAdd } from './plan-add';
 import { planExport } from './plan-export';
@@ -16,7 +16,7 @@ import { planImpact } from './plan-impact';
  * The service of a run: `navigator plan judge` answers what `judgeForm2` finds in a drafted plan of
  * form 2; a plan of another shape is refused.
  */
-export function createPlanRunServices(): PuniPlanRunServices {
+export function createPlanRunServices(): PuniServiceTable<PuniPlanWorkflowOperations> {
   return {
     'navigator plan judge': {
       name: 'navigator plan judge',

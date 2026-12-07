@@ -1,21 +1,26 @@
 import { explainDefect, type PuniRepository } from '@puni-monorepo/shared-checkout';
 import {
   planSettings,
+  type PuniPlanningLookInput,
+  type PuniPlanningPin,
+  type PuniPlanningPinInput,
+  type PuniPlanningRunRepositories,
   type PuniPlanningSettingsDefinition,
   PuniPlanningSettingsRefused,
   PuniPlanningSettingsUnreadable,
   type PuniAcceptanceSettings,
 } from '@puni-monorepo/shared-planning';
 import { planningKindsEpoch } from '@puni-monorepo/shared-records';
-import { defectCall, refuseCall, serviceOf } from '@puni-monorepo/shared-service';
+import {
+  defectCall,
+  type PuniServiceTable,
+  refuseCall,
+  serviceOf,
+} from '@puni-monorepo/shared-service';
 import type {
   PuniCheckoutStateResource,
-  PuniPlanningLookInput,
-  PuniPlanningPin,
-  PuniPlanningPinInput,
   PuniPlanningRunRequirements,
-  PuniPlanningRunServices,
-  PuniPlanningRunRepositories,
+  PuniPlanningWorkflowOperations,
 } from './contract';
 import { PuniCheckoutStateUnreadable } from './failures';
 
@@ -85,7 +90,7 @@ function identityOf(url: string): string | undefined {
 }
 
 /**
- * The {@link PuniPlanningRunServices}. Each `pin` answers what a run of its workflow that starts here is pinned to, and
+ * The services of planning runs. Each `pin` answers what a run of its workflow that starts here is pinned to, and
  * refuses a pair whose rules do not know the records it would file, and a records checkout of another
  * repository than `puni.json` registers. It reads a settings file as the default branch of the records
  * remote, fetched, holds it, so what is only in a checkout is never used. `look` answers the checkout as
@@ -98,7 +103,7 @@ export function createPlanningServices({
   checkoutState,
 }: PuniPlanningRunRequirements & {
   readonly checkoutState: PuniCheckoutStateResource;
-}): PuniPlanningRunServices {
+}): PuniServiceTable<PuniPlanningWorkflowOperations> {
   const locate = (root: string) => {
     const state = checkoutRegistry.locate(root);
     if (state.type !== 'system-state') {

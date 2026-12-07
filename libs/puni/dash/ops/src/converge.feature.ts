@@ -1,5 +1,6 @@
 import type { PuniTraceSender } from '@puni-monorepo/shared-workflow';
-import type { PuniConvergeControllerResource, PuniConvergeHost } from './contract';
+import type { PuniConvergeHost } from '@puni-monorepo/shared-converge';
+import type { PuniConvergeControllerResource } from './contract';
 
 /**
  * The {@link PuniConvergeHost}: each call but `send` goes to the {@link PuniConvergeControllerResource},

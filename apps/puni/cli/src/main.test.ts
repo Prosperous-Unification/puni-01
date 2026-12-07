@@ -222,7 +222,7 @@ describe('runProcess', () => {
   });
 });
 
-describe('runPuni runs each leaf in its own call', () => {
+describe('runPuni runs each command in its own call', () => {
   function spyCalls() {
     const opened: PuniServiceCallEnv[] = [];
     let closed = 0;

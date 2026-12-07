@@ -1,9 +1,4 @@
-import {
-  defectCall,
-  refuseCall,
-  type PuniServiceTable,
-  serviceOf,
-} from '@puni-monorepo/shared-service';
+import { type PuniServiceTable, serviceOf, unlessStopped } from '@puni-monorepo/shared-service';
 import type {
   PuniRepoCommandSignatures,
   PuniRepositoryPairCreator,
@@ -25,26 +20,11 @@ export function createRepoServices({
 }): PuniServiceTable<PuniRepoCommandSignatures> {
   return {
     'burokrat repo init': serviceOf('burokrat repo init', (root, input) => {
-      const outcome = repositoryPairSetup.init(root, { kind: 'burokrat repo init', ...input });
-      switch (outcome.kind) {
-        case 'created':
-          return { state: outcome.state, records: outcome.records };
-        case 'refused':
-          return refuseCall(outcome.reason);
-        case 'defective':
-          return defectCall(outcome.reason);
-      }
+      const { state, records } = unlessStopped(repositoryPairSetup.init(root, input));
+      return { state, records };
     }),
-    'burokrat repo upgrade': serviceOf('burokrat repo upgrade', (root) => {
-      const outcome = rulesPinUpgrade.upgrade(root);
-      switch (outcome.kind) {
-        case 'refused':
-          return refuseCall(outcome.reason);
-        case 'defective':
-          return defectCall(outcome.reason);
-        default:
-          return outcome;
-      }
-    }),
+    'burokrat repo upgrade': serviceOf('burokrat repo upgrade', (root) =>
+      unlessStopped(rulesPinUpgrade.upgrade(root)),
+    ),
   };
 }
