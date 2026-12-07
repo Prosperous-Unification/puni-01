@@ -6,13 +6,17 @@ import {
   runGit,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { callerIsAPerson, type PuniInProcessCli, openInProcessPuni } from './in-process.test-host';
+import {
+  callerIsAPerson,
+  type PuniTestInProcessCli,
+  openInProcessPuni,
+} from './in-process.test-host';
 import { makeStateRepository } from './repository.test-host';
 
 callerIsAPerson();
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
-let puni: PuniInProcessCli;
+let puni: PuniTestInProcessCli;
 let root: string;
 let records: string;
 let state: string;

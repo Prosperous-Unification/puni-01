@@ -17,14 +17,14 @@ import {
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
-import { type PuniInProcessCli, openInProcessPuni } from './in-process.test-host';
+import { type PuniTestInProcessCli, openInProcessPuni } from './in-process.test-host';
 import { stampedRecord } from './stamped-record.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 const checkout = new URL('../../../../', import.meta.url).pathname;
 
-let puni: PuniInProcessCli;
+let puni: PuniTestInProcessCli;
 
 beforeAll(() => {
   puni = openInProcessPuni();

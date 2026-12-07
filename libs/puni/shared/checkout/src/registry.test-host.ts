@@ -8,13 +8,15 @@ import {
 import { formatRegistry } from './registry';
 
 /** Two checkouts side by side: `demo` holding `puni.json`, and the directory `demo-records`. */
-export interface PuniRegistryPair {
+export interface PuniFixtureRegistryPair {
   readonly state: string;
   readonly records: string;
 }
 
-/** A fresh {@link PuniRegistryPair} in one directory `scratchDirectories` creates and removes. */
-export function makeRegistryPair(scratchDirectories: PuniScratchDirectoryOwner): PuniRegistryPair {
+/** A fresh {@link PuniFixtureRegistryPair} in one directory `scratchDirectories` creates and removes. */
+export function makeRegistryPair(
+  scratchDirectories: PuniScratchDirectoryOwner,
+): PuniFixtureRegistryPair {
   const parent = scratchDirectories.createDirectory('puni-registry-');
   const pair = { state: join(parent, 'demo'), records: join(parent, 'demo-records') };
   writeRepositoryFile(pair.state, 'puni.json', formatRegistry('system-state', fixtureRemotes, 1));

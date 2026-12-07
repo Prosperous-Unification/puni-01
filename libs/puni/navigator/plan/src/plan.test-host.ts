@@ -66,20 +66,20 @@ export const stampOf = (node: string) => ({
 
 type StoredItem = PuniPlanDraft['workItems'][number];
 /** A work item of a form 1 plan, its `type` and `priority` none when left out. */
-export type PuniForm1WorkItemFixture = Omit<StoredItem, 'type' | 'priority'> & {
+export type PuniFixtureForm1WorkItem = Omit<StoredItem, 'type' | 'priority'> & {
   readonly type?: StoredItem['type'];
   readonly priority?: StoredItem['priority'];
 };
-/** The work of a form 1 plan, its work items as {@link PuniForm1WorkItemFixture} gives them. */
-export type PuniForm1DraftFixture = Omit<PuniPlanDraft, 'workItems'> & {
-  readonly workItems: readonly PuniForm1WorkItemFixture[];
+/** The work of a form 1 plan, its work items as {@link PuniFixtureForm1WorkItem} gives them. */
+export type PuniFixtureForm1Draft = Omit<PuniPlanDraft, 'workItems'> & {
+  readonly workItems: readonly PuniFixtureForm1WorkItem[];
 };
 
 /** A leaf that passes every check, over any changes. */
 export const leaf = (
   number: string,
-  over: Partial<PuniForm1WorkItemFixture> = {},
-): PuniForm1WorkItemFixture => ({
+  over: Partial<PuniFixtureForm1WorkItem> = {},
+): PuniFixtureForm1WorkItem => ({
   number,
   name: `It is ${number}`,
   notes: '',
@@ -94,11 +94,11 @@ export const leaf = (
 /** A parent that passes every check, over any changes. */
 export const parent = (
   number: string,
-  over: Partial<PuniForm1WorkItemFixture> = {},
-): PuniForm1WorkItemFixture => leaf(number, { traces: [], evidence: [], estimates: [], ...over });
+  over: Partial<PuniFixtureForm1WorkItem> = {},
+): PuniFixtureForm1WorkItem => leaf(number, { traces: [], evidence: [], estimates: [], ...over });
 
 /** A draft that passes every check, over any changes. */
-export const draft = (over: Partial<PuniForm1DraftFixture> = {}): PuniForm1DraftFixture => ({
+export const draft = (over: Partial<PuniFixtureForm1Draft> = {}): PuniFixtureForm1Draft => ({
   record: { title: 'A title', topics: 'planning', summary: 'What it says.' },
   goal: 'Do it.',
   steps: [{ code: 'build', title: 'Build' }],
@@ -115,7 +115,7 @@ export const draft = (over: Partial<PuniForm1DraftFixture> = {}): PuniForm1Draft
 });
 
 /** `plan` as a plan of form 1 holds it: a type or priority left out is none. */
-export const stored = (plan: PuniForm1DraftFixture): PuniPlanDraft => ({
+export const stored = (plan: PuniFixtureForm1Draft): PuniPlanDraft => ({
   ...plan,
   workItems: plan.workItems.map((entry) => ({
     ...entry,
@@ -131,7 +131,7 @@ export const stored = (plan: PuniForm1DraftFixture): PuniPlanDraft => ({
  * record throws.
  */
 export function filed(
-  plan: PuniForm1DraftFixture,
+  plan: PuniFixtureForm1Draft,
   {
     resolved = settings,
     stress = 'off',

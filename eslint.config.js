@@ -366,6 +366,30 @@ export default tseslint.config(
     },
   },
   {
+    // A test host's exported types also say what kind of stand-in they are, so a test never takes
+    // one for a production type: `PuniTest…` for a host or what it returns, `PuniFake…` for a
+    // stand-in that answers in a tool's place, `PuniFixture…` for prepared data.
+    files: ['libs/**/*.test-host.ts', 'apps/**/*.test-host.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        {
+          selector: 'typeLike',
+          modifiers: ['exported'],
+          format: ['PascalCase'],
+          prefix: ['PuniTest', 'PuniFake', 'PuniFixture'],
+        },
+        {
+          selector: 'variable',
+          modifiers: ['exported'],
+          filter: { regex: '^[A-Z]', match: true },
+          format: ['PascalCase'],
+          prefix: ['PuniTest', 'PuniFake', 'PuniFixture'],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.ts'],
     plugins: { '@nx': nx },
     rules: {

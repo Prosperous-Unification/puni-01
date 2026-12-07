@@ -34,7 +34,7 @@ import {
 import {
   type PuniTestCheckHost,
   dropRemedies,
-  type PuniFindingWithoutRemedy,
+  type PuniTestFindingWithoutRemedy,
   openCheckHost,
 } from './check.test-host';
 import type { PuniCheckInput } from './contract';
@@ -110,7 +110,7 @@ function stateRoot(): string {
   return join(dirname(root), 'demo');
 }
 
-function judge(rule: PuniRepositoryRule): PuniFindingWithoutRemedy[] {
+function judge(rule: PuniRepositoryRule): PuniTestFindingWithoutRemedy[] {
   return dropRemedies(host.judge(rule, root, stateRoot()));
 }
 
@@ -127,7 +127,7 @@ function writeAdr(extra: Readonly<Record<string, string>> = {}, drop?: string): 
   writeRecord(root, record, fields);
 }
 
-function frontMatterFinding(message: string): PuniFindingWithoutRemedy[] {
+function frontMatterFinding(message: string): PuniTestFindingWithoutRemedy[] {
   return [{ rule: 'records.front-matter', path: record, message }];
 }
 
@@ -168,7 +168,7 @@ describe('the fixture records repository passes every records rule of records wi
 });
 
 describe('document types in a records repository', () => {
-  const docType = (path: string, text: string): PuniFindingWithoutRemedy[] => {
+  const docType = (path: string, text: string): PuniTestFindingWithoutRemedy[] => {
     writeRepositoryFile(root, path, text);
     return judge(judgeRecordsDocTypes);
   };
@@ -788,7 +788,7 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
 ];
 
 describe('secrets.addresses in a records repository', () => {
-  const finding = (path: string): PuniFindingWithoutRemedy[] => [
+  const finding = (path: string): PuniTestFindingWithoutRemedy[] => [
     { rule: 'secrets.addresses', path, message: 'line 1 holds an IPv4 address' },
   ];
 

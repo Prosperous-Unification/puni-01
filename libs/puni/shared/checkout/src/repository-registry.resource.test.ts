@@ -17,11 +17,11 @@ import {
   type PuniRepositoryRegistry,
   type PuniRepositoryType,
 } from './registry';
-import { makeRegistryPair, type PuniRegistryPair } from './registry.test-host';
+import { makeRegistryPair, type PuniFixtureRegistryPair } from './registry.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
-let pair: PuniRegistryPair = { state: '', records: '' };
+let pair: PuniFixtureRegistryPair = { state: '', records: '' };
 
 const container = DiBag.createBuilder()
   .withInstalledModules([nodeHostModule, checkoutModule])
