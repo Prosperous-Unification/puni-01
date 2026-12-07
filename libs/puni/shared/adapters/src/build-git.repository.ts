@@ -233,7 +233,7 @@ export function createBuildGit(): PuniBuildHostOperations {
             .filter((part) => typeof part === 'string' && part !== '')
             .join(': '),
         );
-        return { failed: said.join('; ') };
+        return { failure: said.join('; ') };
       }
       const pending = checks.length === 0 || checks.some((check) => check['bucket'] === 'pending');
       return pending ? undefined : { passed: true };

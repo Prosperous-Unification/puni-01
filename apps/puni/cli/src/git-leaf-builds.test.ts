@@ -197,7 +197,7 @@ function builds(
   const kept = new Map<string, PuniTakenLeaf>();
   return {
     ...git,
-    work: { ...git.work, handOut: () => Promise.resolve({ failed: 'no hand-outs here' }) },
+    work: { ...git.work, handOut: () => Promise.resolve({ failure: 'no hand-outs here' }) },
     checks: { ...git.checks, score: () => Promise.resolve({ confidence: 0.9, reason: 'fine' }) },
     journal: {
       read: () => Promise.resolve(entries),
@@ -402,7 +402,7 @@ describe('a build over git, on a test remote', () => {
         commandTimeLimit: 300,
       });
       const candidate = await ports.work.perform(leaf('010'), 1);
-      if ('failed' in candidate) throw new Error(candidate.failed);
+      if ('failure' in candidate) throw new Error(candidate.failure);
       expect(await ports.checks.runTest(candidate, 'libs/010/a.test.ts', 'with')).toEqual({
         kind: 'passed',
       });
@@ -425,13 +425,13 @@ describe('a build over git, on a test remote', () => {
       return { points: [] };
     });
     const first = await ports.work.perform(leaf('010'), 1);
-    if ('failed' in first) throw new Error(first.failed);
+    if ('failure' in first) throw new Error(first.failure);
     writeFileSync(join(work, 'other.txt'), 'another change\n');
     git(work, ['add', 'other.txt']);
     git(work, ['commit', '-q', '-m', 'another change lands']);
     git(work, ['push', '-q', 'origin', 'HEAD:main']);
     const again = await ports.work.perform(leaf('010'), 1);
-    if ('failed' in again) throw new Error(again.failed);
+    if ('failure' in again) throw new Error(again.failure);
     expect(again.base).toBe(first.base);
     expect(again.paths).toEqual(['libs/010/a.test.ts', 'libs/010/a.ts', 'wiki/010.md']);
     const rechecked: string[] = [];
@@ -447,7 +447,7 @@ describe('a build over git, on a test remote', () => {
     const work = repository();
     const ports = builds(work, honest(0));
     const candidate = await ports.work.perform(leaf('010'), 1);
-    if ('failed' in candidate) throw new Error(candidate.failed);
+    if ('failure' in candidate) throw new Error(candidate.failure);
     writeFileSync(join(work, 'other.txt'), 'another change\n');
     git(work, ['add', 'other.txt']);
     git(work, ['commit', '-q', '-m', 'another change lands']);
@@ -459,7 +459,7 @@ describe('a build over git, on a test remote', () => {
     );
 
     expect(delivered).toEqual({
-      failed: 'merged onto the moved main, the gate fails: the gate fails on the merge',
+      failure: 'merged onto the moved main, the gate fails: the gate fails on the merge',
     });
     git(work, ['fetch', '-q', 'origin']);
     expect(git(work, ['rev-parse', 'origin/main']).out).toBe(tip);
@@ -482,18 +482,18 @@ describe('a build over git, on a test remote', () => {
   test('a check that fails, or checks that never end, fail the leaf with what CI said, and nothing merges', async () => {
     const work = repository();
     const forge = fakeForge();
-    forge.checks.set('puni/leaves/digest1/010', { failed: 'gate: 3 tests failed' });
+    forge.checks.set('puni/leaves/digest1/010', { failure: 'gate: 3 tests failed' });
     forge.checks.set('puni/leaves/digest1/020', undefined);
     const ports = builds(work, honest(0), true, { ...forge.options, checksTimeLimit: 100 });
     const tip = git(work, ['rev-parse', 'HEAD']).out;
     for (const number of ['010', '020']) {
       const candidate = await ports.work.perform(leaf(number), 1);
-      if ('failed' in candidate) throw new Error(candidate.failed);
+      if ('failure' in candidate) throw new Error(candidate.failure);
       const delivered = await ports.deliveries.deliver(leaf(number), candidate, () =>
         Promise.resolve(undefined),
       );
       expect(delivered).toEqual({
-        failed:
+        failure:
           number === '010'
             ? 'CI failed on pull request of puni/leaves/digest1/010: gate: 3 tests failed'
             : 'the checks of pull request of puni/leaves/digest1/020 had not passed after 0.1 s',
@@ -522,7 +522,7 @@ describe('a build over git, on a test remote', () => {
       return Promise.resolve({ points: [] });
     });
     const candidate = await ports.work.perform(leaf('010'), 1);
-    if ('failed' in candidate) throw new Error(candidate.failed);
+    if ('failure' in candidate) throw new Error(candidate.failure);
     expect(candidate.paths).toEqual(
       ['libs/010/"quoted".ts', 'libs/010/renamed ü.ts', 'libs/010/tab\there.ts'].sort(),
     );
@@ -535,7 +535,7 @@ describe('a build over git, on a test remote', () => {
     chmodSync(hook, 0o755);
     const ports = builds(work, honest(0));
     const candidate = await ports.work.perform(leaf('010'), 1);
-    if ('failed' in candidate) throw new Error(candidate.failed);
+    if ('failure' in candidate) throw new Error(candidate.failure);
     const delivered = await ports.deliveries.deliver(leaf('010'), candidate, () =>
       Promise.resolve(undefined),
     );

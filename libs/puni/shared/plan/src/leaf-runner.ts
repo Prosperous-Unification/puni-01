@@ -16,7 +16,7 @@ import {
  */
 export type PuniLeafOutcome =
   | { readonly delivered: string }
-  | { readonly failed: string }
+  | { readonly failure: string }
   | { readonly owner: string; readonly stops?: readonly string[] }
   | { readonly pending: string };
 
@@ -182,7 +182,7 @@ export async function runLeaves(
             }
           : 'pending' in outcome
             ? { state: 'pending', failures: failuresOf(number), delivery: outcome.pending }
-            : { state: 'failed', failures: failuresOf(number) + 1, reason: outcome.failed },
+            : { state: 'failed', failures: failuresOf(number) + 1, reason: outcome.failure },
     );
   }
 }

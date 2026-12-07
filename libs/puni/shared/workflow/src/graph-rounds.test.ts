@@ -96,7 +96,7 @@ function brewing(
                 crashes.left -= 1;
                 throw new Error('the host went down after the round');
               }
-              return { text: 'reply' in left ? left.reply.text : left.failed };
+              return { text: 'reply' in left ? left.reply.text : left.failure };
             },
           }),
         )
@@ -169,7 +169,7 @@ describe('the rounds a task performs itself', () => {
 
     expect(fake.rounds).toEqual([]);
     expect(results).toHaveLength(1);
-    expect(results[0]).toEqual({ failed: expect.stringContaining('profile') as string });
+    expect(results[0]).toEqual({ failure: expect.stringContaining('profile') as string });
   });
 
   test('a round that fails, or whose reply does not meet its schema, fails naming why', async () => {
@@ -202,9 +202,9 @@ describe('the rounds a task performs itself', () => {
       },
     );
 
-    expect(failed).toEqual([{ failed: 'the kettle broke' }]);
+    expect(failed).toEqual([{ failure: 'the kettle broke' }]);
     expect(misread).toEqual([
-      { failed: expect.stringContaining('the reply does not meet its schema') as string },
+      { failure: expect.stringContaining('the reply does not meet its schema') as string },
     ]);
   });
 

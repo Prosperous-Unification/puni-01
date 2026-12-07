@@ -163,7 +163,7 @@ function fakeSdk(
                 points: [],
               });
             },
-            handOut: () => Promise.resolve({ failed: 'none here' }),
+            handOut: () => Promise.resolve({ failure: 'none here' }),
           },
           checks: {
             runTest: (_, __, side) =>
@@ -197,7 +197,7 @@ function fakeSdk(
       gate: () => {
         calls.push('gate');
         return Promise.resolve(
-          shape.gate === undefined ? { revision: 'abcdef1' } : { failed: shape.gate },
+          shape.gate === undefined ? { revision: 'abcdef1' } : { failure: shape.gate },
         );
       },
       complete: (path, report) => {

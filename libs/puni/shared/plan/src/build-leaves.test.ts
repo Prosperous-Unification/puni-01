@@ -226,7 +226,7 @@ function portsOf(
           const failure = await recheck({ ...candidate, base: base.at(-1) ?? 'b0' });
           if (failure !== undefined) {
             delivering.pop();
-            return { failed: failure };
+            return { failure: failure };
           }
         }
         base.push(`m${one.number}`);

@@ -425,11 +425,11 @@ describe('puni workflow', () => {
       workflow: 'greet',
       subject: { projectId: 'shop', projectRevision: 4, workPackageId: 'wp-1', workItemId: 'wi-7' },
       tasks: [
-        { task: 'hello', reading: 'done', attempts: [{ number: 1, outcome: 'succeeded' }] },
+        { task: 'hello', status: 'done', attempts: [{ number: 1, outcome: 'succeeded' }] },
         {
           task: 'review',
           step: { code: 'review', title: 'Review the greeting' },
-          reading: 'in_progress',
+          status: 'in_progress',
           attempts: [{ number: 1 }],
         },
       ],

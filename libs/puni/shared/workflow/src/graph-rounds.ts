@@ -33,7 +33,7 @@ export interface PuniTaskRoundRequest<Schema extends PuniReplySchema = PuniReply
 
 /** What a round left: its reply, as its schema read it, or why there is none. */
 export type PuniTaskRoundResult<Reply = unknown> =
-  { readonly reply: Reply } | { readonly failed: string };
+  { readonly reply: Reply } | { readonly failure: string };
 
 /** Rounds a node performs itself, each through the run's profile for its hint. */
 export interface PuniTaskRounds {
@@ -56,7 +56,7 @@ function roundsOf(config: LangGraphRunnableConfig): PuniTaskRounds {
       const context = roundContextOf(config);
       if (context === undefined) {
         return {
-          failed: `the task ${request.task} runs outside puni's engine, which performs rounds`,
+          failure: `the task ${request.task} runs outside puni's engine, which performs rounds`,
         };
       }
       const key = `${executionKeyOf(config)}/${request.key}`;
@@ -69,9 +69,9 @@ function roundsOf(config: LangGraphRunnableConfig): PuniTaskRounds {
         hint: request.hint,
         handOutNow: false,
       });
-      if (decision.kind === 'blocked') return { failed: impedimentReason(decision.by) };
+      if (decision.kind === 'blocked') return { failure: impedimentReason(decision.by) };
       if (decision.kind === 'handOut') {
-        return { failed: `the round ${request.key} of ${request.task} was handed out` };
+        return { failure: `the round ${request.key} of ${request.task} was handed out` };
       }
       const { workspace } = request;
       const own =
@@ -112,7 +112,7 @@ function roundsOf(config: LangGraphRunnableConfig): PuniTaskRounds {
       );
       if (outcome.kind !== 'replied') {
         return {
-          failed:
+          failure:
             outcome.kind === 'blocked'
               ? impedimentReason(outcome.by)
               : outcome.kind === 'failed'
@@ -122,7 +122,7 @@ function roundsOf(config: LangGraphRunnableConfig): PuniTaskRounds {
       }
       const read = request.replySchema(outcome.reply);
       if (read instanceof arktype.errors) {
-        return { failed: `the reply does not meet its schema: ${read.summary}` };
+        return { failure: `the reply does not meet its schema: ${read.summary}` };
       }
       return { reply: read };
     },

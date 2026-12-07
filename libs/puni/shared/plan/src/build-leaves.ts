@@ -20,7 +20,7 @@ import {
 } from './leaf-take';
 
 /** A failure of a leaf's work, which a fresh agent tries again. */
-export type PuniLeafFailure = { readonly failed: string };
+export type PuniLeafFailure = { readonly failure: string };
 
 /** Where the agents of a build do its leaves. */
 export interface PuniLeafWorkers {
@@ -129,7 +129,7 @@ export async function buildLeaves(
     verdict: PuniLeafVerdict,
     candidate?: PuniLeafCandidate,
   ): Promise<PuniLeafOutcome> => {
-    if ('refused' in verdict) return { failed: verdict.refused };
+    if ('refused' in verdict) return { failure: verdict.refused };
     if ('owner' in verdict) {
       const stops = (candidate?.points ?? []).flatMap((point) =>
         point.againstDesign ? [...leaf.touches, ...point.touches] : [],
@@ -163,7 +163,7 @@ export async function buildLeaves(
       return 'cited' in handed ? outcomeOf(leaf, takeCited(leaf, handed.cited)) : handed;
     }
     const candidate = await work.perform(leaf, attempt, earlier);
-    if ('failed' in candidate) return candidate;
+    if ('failure' in candidate) return candidate;
     return outcomeOf(leaf, await takeLeaf(leaf, candidate, checks), candidate);
   };
   const findDelivery = async (

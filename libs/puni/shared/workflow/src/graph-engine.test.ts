@@ -226,7 +226,7 @@ describe('the LangGraph engine', () => {
       status: 'done',
       outputs: { verdict: 'ok', log: ['init shop', 'check', 'report ok'] },
     });
-    expect(report.tasks.map(({ task, reading }) => [task, reading])).toEqual([
+    expect(report.tasks.map(({ task, status }) => [task, status])).toEqual([
       ['init', 'done'],
       ['check', 'done'],
       ['review', 'done'],
@@ -398,7 +398,7 @@ describe('the LangGraph engine', () => {
 
     expect(report.ended).toMatchObject({ by: env.actor, reason: 'not needed any more' });
     expect(report.tasks.find((task) => task.task === 'review')).toMatchObject({
-      reading: 'cancelled',
+      status: 'cancelled',
       attempts: [{ number: 1, outcome: 'cancelled', reason: 'not needed any more' }],
     });
     const ended = refusal(/the run kept in .* was cancelled at .*: not needed any more/u);
@@ -430,7 +430,7 @@ describe('the LangGraph engine', () => {
     };
 
     const blocked = await engine.start(gated, sdk, { inputs: {}, env, state: 'run.sqlite' });
-    const reading = (await engine.report(gated, sdk, env, 'run.sqlite')).tasks[0]?.reading;
+    const reading = (await engine.report(gated, sdk, env, 'run.sqlite')).tasks[0]?.status;
     cleared = true;
     const done = await engine.next(gated, sdk, env, 'run.sqlite');
 

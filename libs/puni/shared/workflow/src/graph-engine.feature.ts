@@ -352,7 +352,7 @@ export function createGraphWorkflowEngine(
         const runId = await runIdOf(store, path);
         const { record } = await recordOf(store, path, runId, workflow, description);
         const standing = await compiled(workflow, sdk, store).getState(configOf(runId, env));
-        const readingOf = (task: string): PuniTaskStatus => {
+        const statusOf = (task: string): PuniTaskStatus => {
           const last = attemptsAt(record.attempts, task).at(-1);
           const outcome = last?.outcome === 'timed_out' ? 'failed' : last?.outcome;
           if (record.ended !== undefined) return outcome === 'succeeded' ? 'done' : 'cancelled';
@@ -373,7 +373,7 @@ export function createGraphWorkflowEngine(
           tasks: description.tasks.map(({ id, step }) => ({
             task: id,
             ...(step === undefined ? {} : { step }),
-            reading: readingOf(id),
+            status: statusOf(id),
             attempts: attemptsAt(record.attempts, id),
           })),
         };

@@ -77,7 +77,7 @@ describe('puni workflow in process, over the real composition', () => {
       0,
       {
         runId: (JSON.parse(run.stdout) as { runId: string }).runId,
-        tasks: [{ task: 'greet', reading: 'done', attempts: [{ outcome: 'succeeded' }] }],
+        tasks: [{ task: 'greet', status: 'done', attempts: [{ outcome: 'succeeded' }] }],
       },
     ]);
     expect([described.code, JSON.parse(described.stdout)]).toMatchObject([
