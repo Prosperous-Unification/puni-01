@@ -21,6 +21,7 @@ import {
   headOf,
   isJudgedTarget,
   listAmbientNames,
+  type PuniSourceForm,
   listAugmentations,
   isShadowed,
   listTopNames,
@@ -43,7 +44,8 @@ function readFile(
   javascript: boolean,
 ): PuniSourceReading {
   const { nodes, parents } = listNodes(compiler, file);
-  const isModule = compiler.isExternalModule(file) || usesCommonJs(compiler, nodes);
+  const form: PuniSourceForm =
+    compiler.isExternalModule(file) || usesCommonJs(compiler, nodes) ? 'module' : 'script';
   const hosted = findDocComments(compiler, file, nodes);
   const docComments = hosted.map(({ comment }) => comment);
   const topLevel = listTopLevel(
@@ -90,8 +92,8 @@ function readFile(
           };
         }),
     ),
-    ambient: listAmbientNames(compiler, file, isModule),
-    augmented: listAugmentations(compiler, file, isModule),
+    ambient: listAmbientNames(compiler, file, form),
+    augmented: listAugmentations(compiler, file, form),
   };
 }
 
@@ -102,7 +104,11 @@ function collectGlobals(
 ): void {
   for (const text of texts) {
     const file = compiler.createSourceFile('lib.d.ts', text, compiler.ScriptTarget.Latest, false);
-    for (const name of listAmbientNames(compiler, file, compiler.isExternalModule(file))) {
+    for (const name of listAmbientNames(
+      compiler,
+      file,
+      compiler.isExternalModule(file) ? 'module' : 'script',
+    )) {
       into.add(name);
     }
   }

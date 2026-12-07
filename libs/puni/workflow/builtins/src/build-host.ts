@@ -214,7 +214,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
             task: 'leaf',
             key: `${leaf.number}#${String(attempt)}`,
             instructions:
-              'Do this leaf of the plan in the directory given: change only the paths it touches, write its tests and documentation, and commit. Do not push. Where earlier says why the attempt before this one failed, do not fail that way again. Reply with each decision you made that the plan did not, saying whether it goes against the design.',
+              'Do this leaf of the plan in the directory given: change only the paths it touches, write its tests and documentation, and commit. Do not push. Name what you add so that each use reads clearly: a verb for what changes something, the value it returns for what does not, an assertion for a boolean, and a named option rather than a bare true or false. Where earlier says why the attempt before this one failed, do not fail that way again. Reply with each decision you made that the plan did not, saying whether it goes against the design.',
             input: {
               leaf,
               attempt,
@@ -240,11 +240,11 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const scored = async (
         leaf: { readonly number: string },
         candidate: { readonly base: string; readonly commit: string },
-        fresh: boolean,
+        review: 'first' | 'fresh',
       ) => {
         const round = await rounds.perform({
           task: 'score-leaf',
-          key: `${leaf.number}@${candidate.commit}${fresh ? '/fresh' : ''}`,
+          key: `${leaf.number}@${candidate.commit}${review === 'fresh' ? '/fresh' : ''}`,
           hint: hintOf('score'),
           instructions:
             'Read the change from base to commit against the leaf: its tests, documentation and what it traces. Reply with the chance that it does what was asked, and why.',

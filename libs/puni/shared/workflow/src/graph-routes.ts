@@ -6,7 +6,7 @@ function sortByKey<Value>(keyed: readonly (readonly [string, Value])[]): Value[]
     .map(([, value]) => value);
 }
 
-export function sortRoutes(routes: readonly PuniDescribedRoute[]): PuniDescribedRoute[] {
+export function sortedRoutes(routes: readonly PuniDescribedRoute[]): PuniDescribedRoute[] {
   const joined = new Map<string, PuniDescribedRoute>();
   for (const route of routes) {
     const key = `${route.from}\u0000${route.to}\u0000${String(route.conditional)}`;
@@ -16,7 +16,7 @@ export function sortRoutes(routes: readonly PuniDescribedRoute[]): PuniDescribed
   return sortByKey([...joined.entries()]);
 }
 
-export function sortJoins(
+export function sortedJoins(
   waitingEdges: Iterable<readonly [readonly string[], string]>,
 ): PuniDescribedJoin[] {
   return sortByKey(

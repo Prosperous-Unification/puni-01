@@ -70,7 +70,7 @@ export function convergeTargetOf(
 }
 
 /** A real server marked `test` by mistake is refused too: its alias must point straight at a loopback address. */
-export function applyRefusal(node: PuniConvergeNode): string | undefined {
+export function refusalToApply(node: PuniConvergeNode): string | undefined {
   if (!node.test) {
     return `${node.name} is not a test machine (its inventory does not say test: true); changes are applied only to test machines, and a real server is only previewed`;
   }
@@ -142,7 +142,7 @@ async function traced(
 }
 
 function applicable(node: PuniConvergeNode): PuniConvergeNode {
-  const refusal = applyRefusal(node);
+  const refusal = refusalToApply(node);
   if (refusal !== undefined) throw new Error(refusal);
   return node;
 }

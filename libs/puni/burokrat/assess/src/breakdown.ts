@@ -12,7 +12,7 @@ import type {
 } from './contract';
 import { createAttribution } from './attribution';
 import { priceTokens } from './pricing';
-import { addTokens, noTokens } from './usage-tokens';
+import { sumOfTokens, noTokens } from './usage-tokens';
 
 export const remainderReasons: readonly PuniRemainderReason[] = [
   'ambiguous-references',
@@ -77,7 +77,7 @@ export function buildBreakdown(input: {
       harness,
       model,
       rows: (known?.rows ?? 0) + 1,
-      tokens: addTokens(known?.tokens ?? noTokens, tokens),
+      tokens: sumOfTokens(known?.tokens ?? noTokens, tokens),
       micros:
         known === undefined
           ? micros
@@ -97,7 +97,7 @@ export function buildBreakdown(input: {
         model: row.model,
         reason: priced.reason,
         rows: (known?.rows ?? 0) + 1,
-        tokens: addTokens(known?.tokens ?? noTokens, row.tokens),
+        tokens: sumOfTokens(known?.tokens ?? noTokens, row.tokens),
       });
       continue;
     }

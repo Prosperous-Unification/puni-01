@@ -330,29 +330,35 @@ export function declarationsOf(
 ): PuniSourceDeclaration[] {
   const declared: PuniSourceDeclaration[] = [];
   const locallyExported = listLocallyExported(compiler, file);
-  const add = (name: string, node: ts.Node, exported: boolean, reexported = false): void => {
+  const add = (
+    name: string,
+    node: ts.Node,
+    { exported, reexported = false }: { readonly exported: boolean; readonly reexported?: boolean },
+  ): void => {
     declared.push({ name, exported, reexported, range: rangeOf(node, file) });
   };
   for (const { name, node, members, exported } of topLevel) {
     const names = [...(exported ? [name] : []), ...(locallyExported.get(name) ?? [])];
-    add(name, node, names.length > 0);
+    add(name, node, { exported: names.length > 0 });
     for (const as of names) {
-      for (const member of members.listed) add(`${as}.${member.name}`, member.node, true);
+      for (const member of members.listed)
+        add(`${as}.${member.name}`, member.node, { exported: true });
     }
   }
   for (const statement of file.statements) {
     if (compiler.isExportAssignment(statement) && statement.isExportEquals !== true) {
-      add('default', statement, true);
+      add('default', statement, { exported: true });
     }
     if (!compiler.isExportDeclaration(statement)) continue;
     const clause = statement.exportClause;
     if (clause === undefined) continue;
     const passedOn = statement.moduleSpecifier !== undefined;
     if (compiler.isNamespaceExport(clause)) {
-      add(clause.name.text, clause, true, passedOn);
+      add(clause.name.text, clause, { exported: true, reexported: passedOn });
       continue;
     }
-    for (const element of clause.elements) add(element.name.text, element, true, passedOn);
+    for (const element of clause.elements)
+      add(element.name.text, element, { exported: true, reexported: passedOn });
   }
   return declared;
 }

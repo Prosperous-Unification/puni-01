@@ -76,7 +76,7 @@ function valuesOf(option: SessionConfigOption): string[] {
   );
 }
 
-function stopped(signal: AbortSignal): boolean {
+function isAborted(signal: AbortSignal): boolean {
   return signal.aborted;
 }
 
@@ -232,7 +232,7 @@ export async function performAcpRound(
   let choices: PuniAcpSessionChoices = new Map();
 
   const choose = async (
-    ctx: ClientContext,
+    connection: ClientContext,
     options: readonly SessionConfigOption[],
     category: string,
     value: string,
@@ -247,7 +247,7 @@ export async function performAcpRound(
           reason: `${name} has no ${category} ${value}; it offers ${offered.join(', ')}`,
         });
       }
-      await ctx.request(setter.method, { sessionId: turn.sessionId, [setter.key]: value });
+      await connection.request(setter.method, { sessionId: turn.sessionId, [setter.key]: value });
       return options;
     }
     if (option === undefined) {
@@ -264,7 +264,7 @@ export async function performAcpRound(
       });
     }
     if (option.type === 'select' && option.currentValue === value) return options;
-    const set = await ctx.request(methods.agent.session.setConfigOption, {
+    const set = await connection.request(methods.agent.session.setConfigOption, {
       sessionId: turn.sessionId,
       configId: option.id,
       value,
@@ -272,19 +272,22 @@ export async function performAcpRound(
     return set.configOptions;
   };
 
-  const open = async (ctx: ClientContext, init: InitializeResponse) => {
+  const open = async (connection: ClientContext, init: InitializeResponse) => {
     const cwd = round.workspace.directory;
     if (round.conversation.kind === 'continuing') {
       const sessionId = round.conversation.session;
       const capabilities = init.agentCapabilities;
       try {
         if (isRecord(capabilities?.sessionCapabilities?.resume)) {
-          const resumed = await ctx.request(methods.agent.session.resume, { sessionId, cwd });
+          const resumed = await connection.request(methods.agent.session.resume, {
+            sessionId,
+            cwd,
+          });
           choices = sessionChoicesOf(resumed);
           return { sessionId, options: resumed.configOptions ?? [], fresh: false };
         }
         if (capabilities?.loadSession === true) {
-          const loaded = await ctx.request(methods.agent.session.load, {
+          const loaded = await connection.request(methods.agent.session.load, {
             sessionId,
             cwd,
             mcpServers: [],
@@ -296,7 +299,7 @@ export async function performAcpRound(
         if (cause instanceof RequestError && cause.code === authenticationRequired) throw cause;
       }
     }
-    const opened = await ctx.request(methods.agent.session.new, { cwd, mcpServers: [] });
+    const opened = await connection.request(methods.agent.session.new, { cwd, mcpServers: [] });
     if (!isSessionHandle(opened.sessionId)) {
       throw new RoundEnded({ kind: 'failed', reason: `${name} named no session` });
     }
@@ -305,9 +308,9 @@ export async function performAcpRound(
     return { sessionId: opened.sessionId, options: opened.configOptions ?? [], fresh: true };
   };
 
-  const converse = async (ctx: ClientContext): Promise<PuniAdapterRoundOutcome> => {
-    context = ctx;
-    const init = await ctx.request(methods.agent.initialize, {
+  const converse = async (connection: ClientContext): Promise<PuniAdapterRoundOutcome> => {
+    context = connection;
+    const init = await connection.request(methods.agent.initialize, {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: {
         fs: { readTextFile: false, writeTextFile: false },
@@ -329,18 +332,18 @@ export async function performAcpRound(
           },
         };
       }
-      await ctx.request(methods.agent.authenticate, {
+      await connection.request(methods.agent.authenticate, {
         methodId: method.id,
         _meta: { 'api-key': secret },
       });
     }
-    const session = await open(ctx, init);
+    const session = await open(connection, init);
     turn.sessionId = session.sessionId;
     const { model, effort } = profile.model;
-    let options = await choose(ctx, session.options, 'model', model);
-    if (effort !== undefined) options = await choose(ctx, options, 'thought_level', effort);
+    let options = await choose(connection, session.options, 'model', model);
+    if (effort !== undefined) options = await choose(connection, options, 'thought_level', effort);
     if (profile.agent.mode !== undefined)
-      options = await choose(ctx, options, 'mode', profile.agent.mode);
+      options = await choose(connection, options, 'mode', profile.agent.mode);
     const prompt = roundPrompt(
       session.fresh
         ? { ...round, conversation: { kind: 'opening', id: round.conversation.id } }
@@ -348,7 +351,7 @@ export async function performAcpRound(
     );
     if (signal.aborted) return { kind: 'cancelled' };
     turn.prompting = true;
-    const response = await ctx.request(methods.agent.session.prompt, {
+    const response = await connection.request(methods.agent.session.prompt, {
       sessionId: turn.sessionId,
       prompt: [
         {
@@ -360,7 +363,7 @@ export async function performAcpRound(
     turn.prompting = false;
     clearTimeout(afterDenial);
     if (guard.breach !== undefined) return { kind: 'failed', reason: `${name} ${guard.breach}` };
-    if (stopped(signal)) return { kind: 'cancelled' };
+    if (isAborted(signal)) return { kind: 'cancelled' };
     if (overstayed) {
       return {
         kind: 'failed',
@@ -386,7 +389,7 @@ export async function performAcpRound(
     return await app.connectWith(ndJsonStream(output, stdout), converse);
   } catch (cause) {
     if (cause instanceof RoundEnded) return cause.outcome;
-    if (stopped(signal)) return { kind: 'cancelled' };
+    if (isAborted(signal)) return { kind: 'cancelled' };
     if (cause instanceof RequestError && cause.code === authenticationRequired) {
       return {
         kind: 'blocked',

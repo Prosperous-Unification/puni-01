@@ -25,7 +25,7 @@ export function createCandidateGit({
     const { worktrees } = orThrow(git.listWorktrees(root), `list the worktrees of ${root}`);
     const path = posix.join(worktrees[0]?.path ?? root, privateWorktrees, run);
     if (worktrees.some((worktree) => worktree.path === path)) {
-      orThrow(git.removeWorktree(root, path, true), `remove the worktree ${path}`);
+      orThrow(git.removeWorktree(root, path, { force: true }), `remove the worktree ${path}`);
     }
     return path;
   };

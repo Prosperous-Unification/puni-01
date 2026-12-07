@@ -8,7 +8,7 @@ import type {
   PuniPlanningSettingsRequest,
 } from './contract';
 import { PuniPlanningSettingsRefused, PuniPlanningSettingsUnreadable } from './failures';
-import { mergeSettings } from './merge-settings';
+import { mergedSettings } from './merge-settings';
 import {
   handedAway,
   settingsDirectory,
@@ -81,7 +81,7 @@ export function createPlanningSettings({ git }: { git: PuniGit }): PuniPlanningS
           `the input settings-override cannot ${handed.join(' or ')}; only a settings-preset file can`,
         );
       }
-      const values = schema(mergeSettings(mergeSettings(defaults, overlay), overrides));
+      const values = schema(mergedSettings(mergedSettings(defaults, overlay), overrides));
       if (values instanceof arktype.errors) return refuse(values.summary);
       const problems = judgeSettings(values);
       if (problems.length > 0) refuse(problems.join('; '));

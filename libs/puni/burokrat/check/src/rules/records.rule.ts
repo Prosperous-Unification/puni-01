@@ -187,10 +187,13 @@ function isSupersessionKey(key: string): key is SupersessionKey {
   return Object.hasOwn(opposite, key);
 }
 
+/** Whether a record supersedes one record at most, as before rules epoch 6, or a list of them. */
+type PuniSupersessionForm = 'one-each' | 'lists';
+
 function readSupersessions(
   reading: PuniRuleReading,
   recordFiles: readonly PuniRecordFile[],
-  isList: boolean,
+  form: PuniSupersessionForm,
 ): Map<string, { readonly key: SupersessionKey; readonly target: string }[]> {
   const { files, records } = reading;
   return new Map(
@@ -201,7 +204,8 @@ function readSupersessions(
         name,
         fields.flatMap(({ key, value }) => {
           if (!isSupersessionKey(key)) return [];
-          const targets = isList && key === 'supersedes' ? listSuperseded(value) : [value];
+          const targets =
+            form === 'lists' && key === 'supersedes' ? listSuperseded(value) : [value];
           return targets.map((target) => ({ key, target: nameRecord(posix.normalize(target)) }));
         }),
       ];
@@ -261,10 +265,13 @@ function judgeSupersededLists(
   return breaches;
 }
 
-function judgeSupersessionLinks(reading: PuniRuleReading, isList: boolean): PuniRuleBreach[] {
+function judgeSupersessionLinks(
+  reading: PuniRuleReading,
+  form: PuniSupersessionForm,
+): PuniRuleBreach[] {
   return judgeRecordFiles(reading, (recordFiles) => {
     const paths = recordFiles.map((file) => file.name);
-    const supersessions = readSupersessions(reading, recordFiles, isList);
+    const supersessions = readSupersessions(reading, recordFiles, form);
     const pairs = paths.flatMap((path) =>
       (supersessions.get(path) ?? []).flatMap(({ key, target }): PuniRuleBreach[] => {
         const finding = (message: string): PuniRuleBreach[] => [{ path, message }];
@@ -286,7 +293,7 @@ function judgeSupersessionLinks(reading: PuniRuleReading, isList: boolean): Puni
       message: `is in a supersession cycle: ${cycle.join(' → ')}`,
       remedy: 'break the cycle: a record supersedes only records older than itself',
     }));
-    const lists = isList ? judgeSupersededLists(recordFiles, supersessions) : [];
+    const lists = form === 'lists' ? judgeSupersededLists(recordFiles, supersessions) : [];
     return [...pairs, ...lists, ...cycles];
   });
 }
@@ -299,12 +306,12 @@ export const judgeSupersession: PuniRepositoryRule = {
   since: 1,
   until: supersedesListEpoch,
   remedy: supersessionRemedy,
-  judge: (reading) => judgeSupersessionLinks(reading, false),
+  judge: (reading) => judgeSupersessionLinks(reading, 'one-each'),
 };
 
 export const judgeSupersessionLists: PuniRepositoryRule = {
   id: 'records.supersession',
   since: supersedesListEpoch,
   remedy: `${supersessionRemedy}; a record supersedes records of its own kind and has one successor`,
-  judge: (reading) => judgeSupersessionLinks(reading, true),
+  judge: (reading) => judgeSupersessionLinks(reading, 'lists'),
 };

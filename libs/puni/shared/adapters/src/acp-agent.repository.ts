@@ -24,12 +24,12 @@ export function createAcpAgent(
       if (typeof command !== 'string' || command === '') {
         return { problem: `names no command that starts ${agent} as an ACP agent` };
       }
-      const argList: string[] = [];
+      const stringArgs: string[] = [];
       if (args !== undefined) {
         if (!Array.isArray(args)) return { problem: `its ${agent} args are not a list` };
         for (const arg of args) {
           if (typeof arg !== 'string') return { problem: `its ${agent} args are not all strings` };
-          argList.push(arg);
+          stringArgs.push(arg);
         }
       }
       if (mode !== undefined && (typeof mode !== 'string' || mode === '')) {
@@ -40,7 +40,7 @@ export function createAcpAgent(
           strategy,
           agent,
           command,
-          ...(args === undefined ? {} : { args: argList }),
+          ...(args === undefined ? {} : { args: stringArgs }),
           ...(mode === undefined ? {} : { mode }),
         },
       };

@@ -86,8 +86,8 @@ describe.each([
     expect(git.listBranches(root, 'resource', 'all')).toEqual({ branches: [] });
     expect(git.listBranches(root, 'resources', 'unmerged')).toEqual({ branches: [] });
     expect(git.listChangedFiles(path)).toEqual({ files: [] });
-    expect(git.removeWorktree(root, path, false)).toEqual({ changed: true });
-    expect(git.deleteBranch(root, 'resources/one', false)).toEqual({ changed: true });
+    expect(git.removeWorktree(root, path)).toEqual({ changed: true });
+    expect(git.deleteBranch(root, 'resources/one')).toEqual({ changed: true });
     expect(git.listWorktrees(root)).toEqual({ worktrees: [{ path: root, branch: 'main' }] });
     expect(git.listBranches(root, 'resources', 'all')).toEqual({ branches: [] });
   });
@@ -106,8 +106,8 @@ describe.each([
     git.addWorktree(root, path, 'resources/one', 'HEAD');
     dirty(path);
     expect(git.listChangedFiles(path)).toEqual({ files: ['b.md'] });
-    expect('failure' in git.removeWorktree(root, path, false)).toBe(true);
-    expect(git.removeWorktree(root, path, true)).toEqual({ changed: true });
+    expect('failure' in git.removeWorktree(root, path)).toBe(true);
+    expect(git.removeWorktree(root, path, { force: true })).toEqual({ changed: true });
   });
 
   test('a branch with a commit HEAD lacks is unmerged and deleted only with force', () => {
@@ -118,8 +118,8 @@ describe.each([
     expect(git.listBranches(root, 'resources', 'unmerged')).toEqual({
       branches: ['resources/one'],
     });
-    git.removeWorktree(root, path, false);
-    expect('failure' in git.deleteBranch(root, 'resources/one', false)).toBe(true);
-    expect(git.deleteBranch(root, 'resources/one', true)).toEqual({ changed: true });
+    git.removeWorktree(root, path);
+    expect('failure' in git.deleteBranch(root, 'resources/one')).toBe(true);
+    expect(git.deleteBranch(root, 'resources/one', { force: true })).toEqual({ changed: true });
   });
 });

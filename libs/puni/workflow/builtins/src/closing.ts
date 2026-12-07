@@ -112,7 +112,11 @@ export function closingTasks<State extends PuniClosingState>(
 } {
   let hasFiled = false;
   let moves = 0;
-  const look = ({ repositories, filing }: State, env: PuniServiceCallEnv, branches: boolean) =>
+  const look = (
+    { repositories, filing }: State,
+    env: PuniServiceCallEnv,
+    { branches }: { readonly branches: boolean },
+  ) =>
     puni.navigator.planning.look({
       input: {
         repositories: requireKept(repositories, 'repositories'),
@@ -136,13 +140,13 @@ export function closingTasks<State extends PuniClosingState>(
   return {
     file: runTask<State, ClosingUpdate>('file', {
       run: async (state, env) => {
-        await look(state, env, true);
+        await look(state, env, { branches: true });
         return { candidate: await file(state, env) };
       },
     }),
     check: runTask<State, ClosingUpdate>('check', {
       run: async (state, env) => {
-        await look(state, env, false);
+        await look(state, env, { branches: false });
         const candidate = hasFiled
           ? requireKept(state.candidate, 'candidate')
           : await file(state, env);
@@ -156,7 +160,7 @@ export function closingTasks<State extends PuniClosingState>(
     }),
     publish: runTask<State, ClosingUpdate>('publish', {
       run: async (state, env) => {
-        await look(state, env, false);
+        await look(state, env, { branches: false });
         const candidate = requireKept(state.candidate, 'candidate');
         const { output } = await puni.burokrat.record.publish({ input: candidate, env });
         if (output.kind === 'moved') {

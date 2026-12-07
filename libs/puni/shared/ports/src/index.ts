@@ -20,6 +20,7 @@ export type {
   PuniGitAncestry,
   PuniGitBranches,
   PuniGitChangeResult,
+  PuniGitForce,
   PuniGitCommit,
   PuniGitCommitPaths,
   PuniGitCommitsResult,

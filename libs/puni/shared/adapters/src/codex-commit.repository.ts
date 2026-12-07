@@ -4,7 +4,7 @@ import { runAwaited } from './bun-process-runner.repository';
 
 const commitTimeoutMs = 30 * 60 * 1000;
 
-export function committedByPuni(round: PuniAdapterRoundRequest): boolean {
+export function isCommittedByPuni(round: PuniAdapterRoundRequest): boolean {
   return round.workspace.kind === 'worktree' && round.profile.permissions.tools.edit === 'allowed';
 }
 
