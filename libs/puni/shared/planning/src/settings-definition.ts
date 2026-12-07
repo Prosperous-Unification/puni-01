@@ -1,3 +1,4 @@
+import { planningSettingsDirectory } from '@puni-monorepo/shared-checkout';
 import type { type as arktype } from 'arktype';
 
 /** A JSON object laid over a workflow's settings. */
@@ -62,5 +63,5 @@ export function judgeOrder(
  * `<name>.json` there, read as the records repository's commit has it.
  */
 export function settingsDirectory(workflow: string): string {
-  return `dash/planning/${workflow}/`;
+  return `${planningSettingsDirectory}/${workflow}/`;
 }
