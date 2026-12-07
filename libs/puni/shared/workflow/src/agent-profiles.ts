@@ -26,12 +26,7 @@ import {
 import { canonicalJson } from './graph-description';
 import { sha256 } from './sha256';
 
-/**
- * The host's profiles file, read only as far as every profile needs: the sandbox a run works in
- * unless it names one, each profile's own value by name, the profile each hint maps to, and how
- * many rounds each named login runs at once. Its
- * adapter reads a profile's agent and model only when a round chooses that profile.
- */
+/** Read only as far as every profile needs: a profile's agent and model are read by its adapter when a round chooses it. */
 export interface PuniProfilesFile {
   readonly sandbox: PuniSandboxKind;
   readonly profiles: Readonly<Record<string, unknown>>;
@@ -39,7 +34,6 @@ export interface PuniProfilesFile {
   readonly logins: Readonly<Record<string, { readonly roundsAtOnce: number }>>;
 }
 
-/** A host that names no profiles: every agent task of its runs is handed out. */
 export const noProfiles: PuniProfilesFile = {
   sandbox: 'worktree',
   profiles: {},
@@ -47,7 +41,6 @@ export const noProfiles: PuniProfilesFile = {
   logins: {},
 };
 
-/** The profile names of `value` by key, or `undefined` when it is not an object of them. */
 export function namesOf(value: unknown): Record<string, PuniProfileName> | undefined {
   if (!isRecord(value)) return undefined;
   const names: Record<string, PuniProfileName> = {};
@@ -58,7 +51,6 @@ export function namesOf(value: unknown): Record<string, PuniProfileName> | undef
   return names;
 }
 
-/** The profiles file `value` holds, or why it is not one; an absent file names no profiles. */
 export function readProfilesFile(value: unknown): PuniValueOrProblem<PuniProfilesFile> {
   if (value === undefined) return { value: noProfiles };
   if (!isRecord(value)) return { problem: 'the profiles file is not a JSON object' };
@@ -102,11 +94,7 @@ export function readProfilesFile(value: unknown): PuniValueOrProblem<PuniProfile
   };
 }
 
-/**
- * The profile a task performs with in a run that chose `choice`: by its `hint`, the run's own
- * mapping, then the host's `hints`; otherwise the run's profile. A run that chose none hands every
- * task out.
- */
+/** By `hint`: the run's own mapping, then the host's `hints`; otherwise the run's profile. None for a run that chose none. */
 export function profileNameFor(
   choice: PuniProfileChoice | undefined,
   hint: PuniProfileHint | undefined,
@@ -120,7 +108,6 @@ export function profileNameFor(
   return choice.profile;
 }
 
-/** The permission `value` holds, `fallback` when absent, or `undefined` when it is not one. */
 function permissionOf(
   value: unknown,
   fallback: PuniPermissionSetting,
@@ -129,7 +116,6 @@ function permissionOf(
   return value === 'allowed' || value === 'forbidden' ? value : undefined;
 }
 
-/** The permissions `value` holds over the defaults, or why it does not. */
 function readPermissions(value: unknown): PuniValueOrProblem<PuniAgentPermissions> {
   if (value === undefined) return { value: defaultPermissions };
   if (!isRecord(value)) return { problem: 'its permissions are not an object' };
@@ -166,7 +152,6 @@ function readPermissions(value: unknown): PuniValueOrProblem<PuniAgentPermission
   };
 }
 
-/** The secret reference `value` holds, or `undefined`. */
 function secretRefOf(value: unknown): PuniSecretRef | undefined {
   if (!isRecord(value)) return undefined;
   const { provider, path, field } = value;
@@ -175,7 +160,6 @@ function secretRefOf(value: unknown): PuniSecretRef | undefined {
   return { provider, path, ...(field === undefined ? {} : { field }) };
 }
 
-/** The credential source `value` holds, the host's login when absent, or why it is not one. */
 function readCredential(value: unknown): PuniValueOrProblem<PuniCredentialSource> {
   if (value === undefined) return { value: { source: 'hostLogin' } };
   if (!isRecord(value)) return { problem: 'its credential is not an object' };
@@ -208,7 +192,6 @@ function readCredential(value: unknown): PuniValueOrProblem<PuniCredentialSource
   return { problem: 'its credential source is not hostLogin, secret or cloudIdentity' };
 }
 
-/** The endpoint `value` holds, the vendor's when absent, or why it is not one. */
 function readEndpoint(value: unknown): PuniValueOrProblem<PuniAgentEndpoint> {
   if (value === undefined) return { value: { kind: 'vendor' } };
   if (!isRecord(value)) return { problem: 'its endpoint is not an object' };
@@ -220,7 +203,6 @@ function readEndpoint(value: unknown): PuniValueOrProblem<PuniAgentEndpoint> {
   return { problem: 'its endpoint is not the vendor, or a gateway at a base URL' };
 }
 
-/** The round limits `value` holds over the defaults, or why it does not. */
 function readLimits(value: unknown): PuniValueOrProblem<PuniRoundLimits> {
   if (value === undefined) return { value: defaultLimits };
   if (!isRecord(value)) return { problem: 'its limits are not an object' };
@@ -239,19 +221,12 @@ function readLimits(value: unknown): PuniValueOrProblem<PuniRoundLimits> {
   return { value: { refusals, roundTimeoutMs } };
 }
 
-/** A profile a round may perform with, its adapter, and the digest of the profile as resolved. */
 export interface PuniResolvedProfile {
   readonly profile: PuniAgentProfile;
   readonly adapter: PuniAgentAdapter;
   readonly digest: string;
 }
 
-/**
- * The profile named `name` in `file`, read by the adapter its agent names among `adapters`, or
- * the impediment that stops a task of `task` performing with it: a profile the file does not
- * name or cannot be read, an adapter the host has not installed or cannot load, or tool
- * permissions the adapter cannot enforce.
- */
 export async function resolveProfile(
   name: PuniProfileName,
   file: PuniProfilesFile,
@@ -304,11 +279,7 @@ export async function resolveProfile(
   return { resolved: { profile, adapter, digest: sha256(canonicalJson(profile)) } };
 }
 
-/**
- * The labels naming the agent a run that chose `choice` drafts with, by the profile of the hint
- * `propose`: its harness, its model and, where it names one, its effort. None for a run that hands its tasks
- * out, or a profile that does not say; whoever steps the run names the agent then.
- */
+/** None for a run that hands its tasks out, or a profile that does not say: whoever steps the run names the agent then. */
 export function labelsOfAgent(
   choice: PuniProfileChoice | undefined,
   { profiles, hints }: PuniProfilesFile,

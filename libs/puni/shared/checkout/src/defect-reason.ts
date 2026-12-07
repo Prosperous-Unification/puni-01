@@ -5,7 +5,6 @@ import {
 } from '@puni-monorepo/shared-failures';
 import { checkoutDefects, PuniFileUnreadable } from './failures';
 
-/** The finding `caught` stands for when it is a defect of the checkout or of `remedies`. */
 export function findCheckoutDefect(
   caught: unknown,
   remedies: readonly PuniDefectRemedy[] = [],
@@ -13,11 +12,7 @@ export function findCheckoutDefect(
   return findDefect(caught, [...checkoutDefects, ...remedies]);
 }
 
-/**
- * The one-line reason a feature reports a defective repository with, when `caught` stands for
- * one: a file that cannot be read gives its message, a defect of the checkout or of `remedies`
- * `<message>; fix: <remedy>`. Anything else is `undefined`, for the caller to rethrow.
- */
+/** `undefined` for anything that is no defect, for the caller to rethrow. */
 export function explainDefect(
   caught: unknown,
   remedies: readonly PuniDefectRemedy[] = [],

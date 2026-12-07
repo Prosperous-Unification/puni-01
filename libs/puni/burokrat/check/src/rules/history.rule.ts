@@ -2,7 +2,6 @@ import { nameRepository } from '@puni-monorepo/shared-checkout';
 import { isTypedDocumentation } from '../docs';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
-/** The ISO dates (`YYYY-MM-DD`) of the visible files the scope owns that `isJudged` chooses. */
 function findDates(
   { files, scope }: PuniRuleReading,
   isJudged: (path: string) => boolean,
@@ -25,10 +24,6 @@ function findDates(
 
 const datesRemedy = 'say what is true now without the date; history belongs in a record';
 
-/**
- * No ISO date (`YYYY-MM-DD`) in any visible `.md` file the scope owns. Epochs 1 to 3;
- * {@link forbidTypedDates} judges the documentation by its declared type.
- */
 export const forbidDates: PuniRepositoryRule = {
   id: 'history.date',
   since: 1,
@@ -37,10 +32,7 @@ export const forbidDates: PuniRepositoryRule = {
   judge: (reading) => findDates(reading, (path) => path.endsWith('.md')),
 };
 
-/**
- * No ISO date in any visible Markdown file the scope owns whose declared type the documentation
- * rules judge: product documentation may date a release.
- */
+/** Only typed documentation: product documentation may date a release. */
 export const forbidTypedDates: PuniRepositoryRule = {
   id: 'history.date',
   since: 4,
@@ -48,12 +40,7 @@ export const forbidTypedDates: PuniRepositoryRule = {
   judge: (reading) => findDates(reading, (path) => isTypedDocumentation(reading.files, path)),
 };
 
-/**
- * The records repository, the last URL segment of `system-records` in the registry, is named
- * only in `puni.json` and `AGENTS.md` (and `CLAUDE.md`, the same file). It judges the visible
- * files the scope owns, tracked or untracked and not ignored, so staging a file never changes the
- * result.
- */
+/** Judges visible files, tracked or not, so staging a file never changes the result. */
 export const confineRecordsName: PuniRepositoryRule = {
   id: 'history.records',
   since: 1,

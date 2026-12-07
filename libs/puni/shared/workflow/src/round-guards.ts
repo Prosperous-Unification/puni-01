@@ -13,11 +13,7 @@ import type { PuniRoundContext } from './agent-rounds';
 import type { PuniRoundJournalEntry } from './round-entry';
 import type { PuniOpenedPullRequest, PuniPushedRef } from './contract';
 
-/**
- * The failure a round that pushed or opened a pull request its profile forbids ends with, naming
- * what it did, or `undefined` for one that kept to its profile. A worktree observes pushes rather
- * than preventing them, so a breach is found after the round and fails it.
- */
+/** A worktree observes pushes rather than preventing them, so a breach is found after the round and fails it. */
 export function breachOf(
   profile: PuniAgentProfile,
   pushes: readonly PuniPushedRef[],
@@ -49,20 +45,12 @@ export function breachOf(
   return undefined;
 }
 
-/** How often a round waiting for a slot of its login asks again. */
 const slotPollMs = 2000;
 
-/**
- * How long a slot lasts unless renewed. A round renews its slot every third of that while it
- * runs, so a round runs as long as its agent does while a process that died frees its slot soon.
- */
+/** Renewed every third of this while a round runs, so a round lasts as long as its agent while a dead process frees its slot soon. */
 export const slotMs = 60 * 1000;
 
-/**
- * Takes a slot of the host login `profile` performs on, waiting until one is free, renews it
- * while the round runs, and answers what frees it; `undefined` when the step stopped first. A
- * profile on a secret or a cloud identity is bounded by its provider, not by slots.
- */
+/** A profile on a secret or a cloud identity is bounded by its provider, not by slots. `undefined` when the step stopped first. */
 export async function takeSlot(
   context: Pick<PuniRoundContext, 'profiles' | 'slots' | 'now'>,
   profile: PuniAgentProfile,
@@ -92,11 +80,7 @@ export async function takeSlot(
   }
 }
 
-/**
- * A line of the host's log of rounds for `entry`, try `tryNumber` at `executionKey`: `began` when
- * its agent starts, `ended` when it ends however it ends. The login is the one the round's receipt
- * names, else the one puni observed before it ran, so every use of a login is logged.
- */
+/** The login is the receipt's, else the one observed before the round, so every use of a login is logged. */
 export function logLine(
   context: PuniRoundContext,
   entry: PuniRoundJournalEntry,
@@ -128,13 +112,8 @@ export function logLine(
   };
 }
 
-/** How long a round waits for its adapter to stop once it is cancelled or out of time. */
 export const stopWaitMs = 10_000;
 
-/**
- * The variables of `ambient` that `adapter` names for `profile` (see
- * {@link PuniAgentAdapter.ambientNames}), those set: all an adapter is given of the host's.
- */
 export function ambientFor(
   adapter: PuniAgentAdapter,
   profile: PuniAgentProfile,
@@ -148,10 +127,6 @@ export function ambientFor(
   return named;
 }
 
-/**
- * What one round's session belongs to (see `PuniSessionAttributes`): the run's attributes, then the
- * task, its execution key, and the profile, its agent, how it is run, its model and its effort.
- */
 export function sessionOf(
   context: Pick<PuniRoundContext, 'session'>,
   profile: PuniAgentProfile,
@@ -170,13 +145,7 @@ export function sessionOf(
   };
 }
 
-/**
- * Performs one round through `adapter`, under the step's `signal` and the profile's own timeout,
- * told apart, with the profile's secret resolved for the round and released after, in the run's
- * workspace with its environment and what the profile permits pushing, and with the round's own
- * telemetry setting. An adapter still running `graceMs` after either stops it is left behind, and
- * the round ends cancelled or timed out.
- */
+/** An adapter still running `graceMs` after the signal or the timeout is left behind. */
 export async function runAdapter(
   context: PuniRoundContext,
   adapter: PuniAgentAdapter,
@@ -263,7 +232,6 @@ export async function runAdapter(
   }
 }
 
-/** A round's credential could not be had: what blocks it. */
 class RoundBlocked extends Error {
   readonly by: PuniRoundImpediment;
 
@@ -273,10 +241,7 @@ class RoundBlocked extends Error {
   }
 }
 
-/**
- * `outcome` with the login puni observed before the round as its receipt's login: an adapter
- * reports what it spent, and puni what it was billed to.
- */
+/** An adapter reports what it spent; puni, what it was billed to. */
 export function withLogin(
   outcome: PuniAdapterRoundOutcome,
   login: PuniObservedLogin,

@@ -5,29 +5,20 @@ import { type PuniMissingTypes, PuniSourceReaderUnusable } from '@puni-monorepo/
 import type ts from 'typescript';
 import type { PuniRepositoryDeclarations, PuniTypescriptCompilerLoader } from './contract';
 
-/** The `/// <reference …/>` directives of a declaration file: each kind and what it names. */
 function listReferences(text: string): { readonly kind: string; readonly name: string }[] {
   return [...text.matchAll(/^\/\/\/\s*<reference\s+(lib|path|types)="([^"]+)"\s*\/>/gmu)].map(
     (match) => ({ kind: match[1] ?? '', name: match[2] ?? '' }),
   );
 }
 
-/** Whether `loaded` is the compiler's module, by the one function every reading calls first. */
 function isCompiler(loaded: unknown): loaded is typeof ts {
   return typeof loaded === 'object' && loaded !== null && 'createSourceFile' in loaded;
 }
 
-/** The type packages whose globals a doc comment may link, as puni depends on them. */
 export const globalTypePackages: readonly string[] = ['bun-types'];
 
-/** The configuration files at a repository's root whose `compilerOptions.types` it lists. */
 const rootConfigs = ['tsconfig.json', 'tsconfig.base.json'] as const;
 
-/**
- * The entry declaration file of the package installed in the directory `directory`: the file its
- * `package.json` names by `types` or `typings`, else its `index.d.ts`; `undefined` when there is
- * none.
- */
 function findTypesEntry(directory: string): string | undefined {
   let named: unknown;
   try {
@@ -44,7 +35,6 @@ function findTypesEntry(directory: string): string | undefined {
   return candidates.find((candidate) => existsSync(candidate));
 }
 
-/** The installed package directories below `node_modules/@types` of `root`, `@types/a__b` alike. */
 function listTypesPackages(root: string): string[] {
   const directory = join(root, 'node_modules', '@types');
   if (!existsSync(directory)) return [];
@@ -54,16 +44,7 @@ function listTypesPackages(root: string): string[] {
     .sort();
 }
 
-/**
- * The {@link PuniTypescriptCompilerLoader} of this machine: the `typescript` package this puni depends on,
- * required on the first `load` and never before, so a command that reads no source file never
- * pays for it; the global declarations puni installs, read once: the compiler's default library
- * for the latest target and every library it references, then each of `packages` and every
- * declaration file its references reach; and those each repository installs, read once per root.
- *
- * @throws PuniSourceReaderUnusable from `load` when the compiler is not installed or is no compiler,
- *   and from `globalDeclarationTexts` when one of `packages` is not installed beside puni.
- */
+/** Requires the compiler on the first `load`, so a command that reads no source file never pays for it. */
 export function openTypescriptCompiler(packages: readonly string[]): PuniTypescriptCompilerLoader {
   const requireHere = createRequire(import.meta.url);
   const broken = (problem: string, cause?: unknown) =>
@@ -94,7 +75,6 @@ export function openTypescriptCompiler(packages: readonly string[]): PuniTypescr
       return undefined;
     }
   };
-  /** The texts of `entries` and of every declaration file their references reach, each once. */
   const readReached = (entries: readonly string[]): string[] => {
     const compilerModule = load();
     const libraries = dirname(compilerModule.getDefaultLibFilePath({}));
@@ -119,7 +99,6 @@ export function openTypescriptCompiler(packages: readonly string[]): PuniTypescr
     for (const entry of entries) read(entry);
     return texts;
   };
-  /** The `compilerOptions.types` a configuration file at `file` gives, by its `extends` chain. */
   const readListedTypes = (file: string, seen: Set<string>): readonly string[] | undefined => {
     if (seen.has(file) || !existsSync(file)) return undefined;
     seen.add(file);
@@ -190,7 +169,6 @@ export function openTypescriptCompiler(packages: readonly string[]): PuniTypescr
   };
 }
 
-/** The {@link openTypescriptCompiler} of the {@link globalTypePackages} puni depends on. */
 export function createTypescriptCompiler(): PuniTypescriptCompilerLoader {
   return openTypescriptCompiler(globalTypePackages);
 }

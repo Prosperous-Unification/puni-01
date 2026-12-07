@@ -9,7 +9,6 @@ import {
 } from '@puni-monorepo/shared-records';
 import { listSection } from './body-text';
 
-/** The design of a plan, for its owner to approve. */
 function designSection({ design }: PuniPlanForm2Draft): string {
   const part = (heading: string, items: readonly string[]) =>
     listSection(heading, items).replace(/^## /u, '### ');
@@ -33,7 +32,6 @@ function designSection({ design }: PuniPlanForm2Draft): string {
   ].join('\n\n');
 }
 
-/** The tasks of a plan, and how they are estimated, reviewed and merged. */
 function tasksSection(plan: PuniPlanForm2Draft): string {
   const { estimating, steps, finalReview, mayMerge } = plan;
   const { method, pertWeights, rounding, depReach } = estimating;
@@ -51,10 +49,6 @@ function tasksSection(plan: PuniPlanForm2Draft): string {
   ].join('\n\n');
 }
 
-/**
- * The points of a plan, the most important first, each as `formatPoints` shows it, then how it was
- * scored before, oldest first, and what would reopen it.
- */
 function pointsText(points: PuniPlanForm2['points']): string {
   if (points.length === 0) return formatPoints(points);
   const byId = new Map(points.map((point) => [point.id, point]));
@@ -74,10 +68,7 @@ function pointsText(points: PuniPlanForm2['points']): string {
     .join('\n\n');
 }
 
-/**
- * `text` on one line, as a label in a Mermaid graph shows it: quotes, backticks and angle brackets
- * as Mermaid's entities, so no title can end the label or the fence it is in.
- */
+/** Mermaid entities for quotes, backticks and angle brackets, so no title can end the label or its fence. */
 const label = (text: string): string =>
   oneLine(text)
     .replaceAll('#', '#35;')
@@ -87,14 +78,8 @@ const label = (text: string): string =>
     .replaceAll('>', '#gt;')
     .replaceAll('|', '#124;');
 
-/** The Mermaid id of the point `id`: its letters and digits alone. */
 const nodeOf = (id: string): string => `p_${id.replaceAll(/[^A-Za-z0-9]/gu, '_')}`;
 
-/**
- * The decision graph of a plan: a Mermaid graph of its points and the relations each holds to
- * another, and for each point what rests on it: the points relating to it, the design parts naming
- * it and the leaves tracing it. None when no point relates to another and no design part names one.
- */
 function graphSection(
   plan: PuniPlanForm2Draft,
   points: PuniPlanForm2['points'],
@@ -136,7 +121,6 @@ function graphSection(
   ];
 }
 
-/** The body of the record of `document`, before its data block: every section, in the one order. */
 export function renderPlanForm2(document: PuniPlanForm2): string {
   const { plan, points } = document;
   const reason = 'reason' in document ? `: ${oneLine(document.reason)}` : '.';

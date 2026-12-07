@@ -1,12 +1,7 @@
 import type { PuniWorkflowDescription } from './contract';
 import { refuseWorkflow } from './failures';
 
-/**
- * The steps a project of the platform's WBS resolves, as it exports them at one revision: the
- * codes an untyped leaf resolves, `default`, and, for every work item type the project owns, the
- * whole list a leaf of that type resolves, every-type steps included. Each list is in the
- * project's step order, which may interleave a type's own steps with every-type ones.
- */
+/** Each list is in the project's step order, which may interleave a type's own steps with every-type ones. */
 export interface PuniWbsStepManifest {
   readonly version: 1;
   readonly project: { readonly id: string; readonly revision: number };
@@ -17,13 +12,7 @@ export interface PuniWbsStepManifest {
   }[];
 }
 
-/**
- * How a workflow's steps match the steps a leaf resolves: `matches` when they are the same codes,
- * chained in the same order; the `resolvedCodes` in step order; the codes the leaf resolves that no
- * task does, `missingCodes`; the codes a task does that the leaf does not resolve, `unknownCodes`;
- * and `isChainInStepOrder`, whether each step comes after exactly the one before it in that order,
- * the only step graph the platform holds.
- */
+/** `isChainInStepOrder`: each step comes after exactly the one before it, the only step graph the platform holds. */
 export interface PuniWbsStepMatch {
   readonly matches: boolean;
   readonly projectId: string;
@@ -35,22 +24,18 @@ export interface PuniWbsStepMatch {
   readonly isChainInStepOrder: boolean;
 }
 
-/** Whether `value` is an array of strings. */
 function isStrings(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
 }
 
-/** Whether no string of `values` repeats. */
 function isUnique(values: readonly string[]): boolean {
   return new Set(values).size === values.length;
 }
 
-/** Whether `value` is an object that is not an array. */
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The type `value` holds, or what is wrong with it. */
 function readType(
   value: unknown,
 ): { readonly type: PuniWbsStepManifest['types'][number] } | { readonly problem: string } {
@@ -65,11 +50,6 @@ function readType(
   return { type: { workItemTypeId, codes } };
 }
 
-/**
- * The step manifest `value` holds, or what is wrong with it: not version 1, a project without an
- * id or a whole revision from 0, code lists that are not distinct strings, a type without an id,
- * or a type listed twice.
- */
 export function readStepManifest(
   value: unknown,
 ): { readonly manifest: PuniWbsStepManifest } | { readonly problem: string } {
@@ -111,7 +91,6 @@ export function readStepManifest(
   };
 }
 
-/** The codes a leaf of `workItemTypeId`, or an untyped leaf, resolves in `manifest`. */
 function resolveCodes(manifest: PuniWbsStepManifest, workItemTypeId: string | undefined) {
   if (workItemTypeId === undefined) return manifest.default;
   const typed = manifest.types.find((type) => type.workItemTypeId === workItemTypeId);
@@ -124,11 +103,7 @@ function resolveCodes(manifest: PuniWbsStepManifest, workItemTypeId: string | un
   return typed.codes;
 }
 
-/**
- * How the steps of `description` match those a leaf of `workItemTypeId`, or an untyped leaf when
- * it is `undefined`, resolves in `manifest`, as {@link PuniWbsStepMatch} says. A type the manifest does
- * not list is refused, naming those it does, as the platform refuses an unmapped type.
- */
+/** A type the manifest does not list is refused, as the platform refuses an unmapped type. */
 export function matchSteps(
   description: PuniWorkflowDescription,
   manifest: PuniWbsStepManifest,

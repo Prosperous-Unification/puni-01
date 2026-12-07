@@ -6,18 +6,15 @@ import {
 } from '@puni-monorepo/shared-records';
 import type { PuniRecordTaskValues } from './record-task';
 
-/** The section `heading` listing `items`, or that there are none. */
 export function listSection(heading: string, items: readonly string[]): string {
   const body = items.length === 0 ? 'None.' : items.map((text) => `- ${oneLine(text)}`).join('\n');
   return `## ${heading}\n\n${body}`;
 }
 
-/** The heading of a draft, and what it is filed under. */
 export function headingOf({ title, summary, topics }: PuniRecordTaskValues): readonly string[] {
   return [`# ${oneLine(title)}`, `${oneLine(summary)} Topics: ${oneLine(topics)}.`];
 }
 
-/** How the record of `document`, a `kind`, begins: its heading, how it ended and who accepted it. */
 export function openingOf(
   kind: 'intent' | 'plan',
   title: string,
@@ -35,7 +32,6 @@ export function openingOf(
   ];
 }
 
-/** What its owner made of each draft. */
 export function reviewsOf({ reviews }: PuniIntentDocument | PuniPlanDocument): string {
   return listSection(
     'Reviews',

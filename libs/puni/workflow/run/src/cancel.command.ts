@@ -1,10 +1,6 @@
 import { constant, message, object, option, string } from '@optique/core';
 import type { PuniWorkflowGroupCommandBindings } from './contract';
 
-/**
- * `cancel --state FILE --reason TEXT`: end a run for good. Its open attempts end cancelled, the
- * agents still running for it are stopped, and a worktree it worked in is removed with its branch.
- */
 export const workflowCancelParser = object({
   kind: constant('workflow cancel'),
   state: option('--state', string({ metavar: 'FILE' }), {
@@ -15,7 +11,6 @@ export const workflowCancelParser = object({
   }),
 });
 
-/** Prints the cancelled run's report as JSON. */
 export const workflowCancelCommandBinding: PuniWorkflowGroupCommandBindings['workflow cancel'] = {
   input: ({ state, reason }) => ({ state, reason }),
   print(report, io) {

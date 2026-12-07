@@ -6,12 +6,7 @@ import type {
   PuniTopLevelName,
 } from './declarations';
 
-/**
- * The top-level names of `raw`, each shape's members joined by those of each base it extends
- * that the file declares at the top level, outside a global block: closed only when every base
- * is such a closed shape, so an inherited member of another file's base can be anything. Each
- * base is resolved once and a member listed once, so a diamond of bases costs what a chain does.
- */
+/** Closed only when every base is a closed shape of this file; a diamond of bases costs what a chain does. */
 export function inherit(raw: readonly PuniTopLevelNameBeforeInheritance[]): PuniTopLevelName[] {
   const byName = new Map<string, PuniOwnShapeMembers[]>();
   for (const { name, own, global } of raw) {
@@ -37,7 +32,6 @@ export function inherit(raw: readonly PuniTopLevelNameBeforeInheritance[]): Puni
     }
     return { listed, closed, callable: own.callable };
   };
-  /** The members of every top-level shape named `name` joined, once per name; none in a cycle. */
   const resolveName = (name: string): PuniShapeMembers | undefined => {
     const known = resolved.get(name);
     if (known !== undefined) return known;

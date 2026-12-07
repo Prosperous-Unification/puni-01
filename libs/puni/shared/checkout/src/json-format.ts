@@ -1,9 +1,8 @@
-/** The line width {@link formatJson} fits arrays within: this repository's formatter's. */
+/** The line width of this repository's formatter. */
 const printWidth = 100;
 
 const indentUnit = '  ';
 
-/** Whether `value` holds a non-empty object at any depth, which always takes its own lines. */
 function holdsObject(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(holdsObject);
   return typeof value === 'object' && value !== null && Object.keys(value).length > 0;
@@ -14,10 +13,6 @@ function printInline(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/**
- * `value` printed at `indent`, its line already holding `lead` characters and followed by
- * `trail` more.
- */
 function print(value: unknown, indent: string, lead: number, trail: number): string {
   const inner = `${indent}${indentUnit}`;
   if (Array.isArray(value)) {
@@ -42,13 +37,7 @@ function print(value: unknown, indent: string, lead: number, trail: number): str
   return JSON.stringify(value);
 }
 
-/**
- * `value` as JSON with a final newline, laid out as this repository's formatter (`bun fmt`)
- * leaves it: every non-empty object on its own lines, indented by two spaces; an array on one
- * line when it holds no non-empty object and fits within 100 columns, else one element per line.
- * A long array of numbers, which the formatter fills several to a line, is the one layout it
- * does not match.
- */
+/** A long array of numbers, which the formatter fills several to a line, is the one layout this does not match. */
 export function formatJson(value: unknown): string {
   return `${print(value, '', 0, 0)}\n`;
 }

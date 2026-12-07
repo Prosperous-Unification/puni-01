@@ -6,14 +6,7 @@ import type {
 } from './contract';
 import { PuniSecretNotDeclared, PuniSecretProviderUnknown } from './failures';
 
-/**
- * The {@link PuniServiceCallSecrets} of the call whose env is `serviceEnv`, resolved through
- * `secretProviders` by the provider each reference names. A name the env does not declare is
- * {@link PuniSecretNotDeclared}; a provider the host does not install is {@link PuniSecretProviderUnknown};
- * a provider's own failure propagates. A value is never kept: each `get` asks the provider again.
- * Every lease issued is held until `release` revokes it, each through the provider that issued it;
- * `release` tries every lease, keeps those whose revoking failed, and throws every failure.
- */
+/** Keeps no value: each `get` asks the provider again; `release` tries every lease, throws every failure. */
 export function createCallSecrets({
   serviceEnv,
   secretProviders,

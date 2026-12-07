@@ -3,42 +3,24 @@ import { recordDirectories, recordPlaces } from './record-directories';
 import type { PuniRepositoryType } from './registry';
 import { placePage, wikiSections } from './wiki-sections';
 
-/** The front-matter key a Markdown file declares its document type with. */
 export const docTypeKey = 'puni-doc-type';
 
-/**
- * The rules epoch from which every Markdown file of a governed repository declares a document
- * type, and the rules choose the files they judge by it: the `docs.type` rule's `since`.
- */
 export const docTypesEpoch = 4;
 
-/**
- * Which rules judge a document of a type: `documentation` is read by agents working in the
- * repository, so the documentation rules (its paths, commands, references, dates and budgets)
- * judge it; `product` is for the people who use what the repository makes, so only what every
- * file meets (secrets, addresses) and `links.resolve` judge it; `record` is judged by the
- * records rules.
- */
 export type PuniDocJudging = 'documentation' | 'product' | 'record';
 
-/** A document type: which rules judge it, and where a document of it may live. */
 export interface PuniDocType {
   readonly judgedAs: PuniDocJudging;
-  /** Where a document of the type may live, completing "a document of this type lives …". */
   readonly lives: string;
-  /** Whether a document at the repository path `path` of a `repository` may be of the type. */
   isPlaced(path: string, repository: PuniRepositoryType): boolean;
 }
 
-/** The names a Markdown file is an entry file by, wherever it lies: never product documentation. */
 const entryNames: readonly string[] = ['AGENTS.md', 'CLAUDE.md', 'README.md'];
 
-/** Whether `path` lies directly in a directory of records of a `repository`, which only records have. */
 function isRecordPath(path: string, repository: PuniRepositoryType): boolean {
   return repository === 'system-records' && recordPlaces.includes(posix.dirname(path));
 }
 
-/** The document types by name, as {@link docTypes} gives them. */
 const typeEntries = {
   agents: {
     judgedAs: 'documentation',
@@ -70,39 +52,21 @@ const typeEntries = {
   },
 } satisfies Readonly<Record<string, PuniDocType>>;
 
-/** The name of a document type, a key of {@link docTypes}. */
 export type PuniDocTypeName = keyof typeof typeEntries;
 
-/**
- * The document types, the closed set a Markdown file's `puni-doc-type` names, by name; adding a
- * type is adding an entry:
- *
- * - `agents`: the rules every session follows, `AGENTS.md` at the root of either repository.
- * - `readme`: what the repository is, for a person arriving: `README.md` at the root.
- * - `wiki-page`: one answer to "Read this when …", in `wiki/` or one of its sections.
- * - `product`: documentation for the people who use what the repository makes, anywhere else
- *   but under an entry file's name.
- * - `record`: a record, directly in a kind directory of the records repository.
- */
 export const docTypes: Readonly<Record<PuniDocTypeName, PuniDocType>> = typeEntries;
 
 function isDocTypeName(value: string): value is PuniDocTypeName {
   return Object.hasOwn(docTypes, value);
 }
 
-/** The names of the document types, in the order {@link docTypes} lists them. */
 export const docTypeNames: readonly PuniDocTypeName[] = Object.keys(docTypes).filter(isDocTypeName);
 
-/**
- * What a Markdown text declares as its type: a known type, a value that names none, or nothing,
- * as a text with no front matter, or front matter without the key, declares.
- */
 export type PuniDocTypeDeclaration =
   | { readonly kind: 'declared'; readonly type: PuniDocTypeName }
   | { readonly kind: 'unknown'; readonly value: string }
   | { readonly kind: 'undeclared' };
 
-/** The lines of the front matter that opens `text` between two `---` lines, if it has one. */
 function readFrontMatterLines(text: string): string[] | undefined {
   const lines = text.split(/\r?\n/u);
   const end = lines.indexOf('---', 1);
@@ -111,11 +75,7 @@ function readFrontMatterLines(text: string): string[] | undefined {
 
 const keyLine = new RegExp(`^${docTypeKey}:(.*)$`, 'u');
 
-/**
- * The {@link PuniDocTypeDeclaration} of the Markdown `text`: the value of its first
- * `puni-doc-type: <type>` line of front matter, trimmed. Only that line is read, so front matter
- * holding other YAML, as a product site's may, declares a type as well.
- */
+/** Reads only the first `puni-doc-type:` line, so front matter holding other YAML declares a type as well. */
 export function readDocType(text: string): PuniDocTypeDeclaration {
   const lines = readFrontMatterLines(text) ?? [];
   for (const line of lines) {
@@ -126,11 +86,6 @@ export function readDocType(text: string): PuniDocTypeDeclaration {
   return { kind: 'undeclared' };
 }
 
-/**
- * The Markdown `text` declaring `type`: unchanged when it declares a type already; else its
- * front matter given the `puni-doc-type` line first, or, with none, opened by front matter
- * holding only that line and a blank line.
- */
 export function declareDocType(text: string, type: PuniDocTypeName): string {
   if (readDocType(text).kind !== 'undeclared') return text;
   const line = `${docTypeKey}: ${type}`;
@@ -138,7 +93,6 @@ export function declareDocType(text: string, type: PuniDocTypeName): string {
   return `---\n${line}\n---\n\n${text}`;
 }
 
-/** The document types whose documents may live at `path` of a `repository`. */
 export function listPlacedTypes(path: string, repository: PuniRepositoryType): PuniDocTypeName[] {
   return docTypeNames.filter((name) => docTypes[name].isPlaced(path, repository));
 }

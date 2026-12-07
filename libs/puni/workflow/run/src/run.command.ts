@@ -16,13 +16,6 @@ import type { PuniWorkflowGroupCommandBindings } from './contract';
 import { printAnswer } from './output.command';
 import { profileOptions, readProfileChoice } from './profile-options';
 
-/**
- * `run NAME --state FILE [--input NAME=VALUE]... [--project ID --project-revision N
- * --work-package ID --work-item ID] [--profile NAME [--profile-for HINT=NAME]...]
- * [--sandbox worktree|workspace]`: start a run
- * of a workflow, doing a work item's steps when given the subject, performing its agent tasks with
- * the host's profiles when given one.
- */
 export const workflowRunParser = object({
   kind: constant('workflow run'),
   name: argument(string({ metavar: 'NAME' }), {
@@ -64,10 +57,6 @@ export const workflowRunParser = object({
   ),
 });
 
-/**
- * The subject `--project`, `--project-revision`, `--work-package` and `--work-item` give, or
- * `undefined` when none is given; some but not all of them is thrown as `PuniServiceCallRefused`.
- */
 function readSubject(given: {
   readonly project: string | undefined;
   readonly projectRevision: number | undefined;
@@ -90,10 +79,6 @@ function readSubject(given: {
   return { projectId: project, projectRevision, workPackageId: workPackage, workItemId: workItem };
 }
 
-/**
- * The inputs of `--input NAME=VALUE` options by name; a malformed or repeated one is thrown as
- * `PuniServiceCallRefused`.
- */
 function readInputs(options: readonly string[]): Record<string, string> {
   const inputs: Record<string, string> = {};
   for (const option of options) {
@@ -110,7 +95,6 @@ function readInputs(options: readonly string[]): Record<string, string> {
   return inputs;
 }
 
-/** Starts the run and prints where it stands as JSON, as {@link printAnswer} says. */
 export const workflowRunCommandBinding: PuniWorkflowGroupCommandBindings['workflow run'] = {
   input: ({
     name,

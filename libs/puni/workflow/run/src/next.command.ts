@@ -4,11 +4,6 @@ import type { PuniWorkflowGroupCommandBindings } from './contract';
 import { printAnswer } from './output.command';
 import { profileOptions, readProfileChoice } from './profile-options';
 
-/**
- * `next --state FILE [--profile NAME [--profile-for HINT=NAME]... | --no-profile]`: continue a
- * run, running every task it can, performing its agent tasks from now on with the profiles given,
- * or handing them out with `--no-profile`.
- */
 export const workflowNextParser = object({
   kind: constant('workflow next'),
   state: option('--state', string({ metavar: 'FILE' }), {
@@ -23,7 +18,6 @@ export const workflowNextParser = object({
   ),
 });
 
-/** Continues the run and prints where it stands as JSON, as {@link printAnswer} says. */
 export const workflowNextCommandBinding: PuniWorkflowGroupCommandBindings['workflow next'] = {
   input: ({ state, noProfile, ...chosen }) => {
     const profileChoice = readProfileChoice(chosen);

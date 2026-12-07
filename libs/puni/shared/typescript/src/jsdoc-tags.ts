@@ -1,13 +1,8 @@
-/**
- * Each place in the doc comment `text` where the block tag `@<name>` opens, at tag position (the
- * start of a line), with the text after it.
- */
 function findTags(text: string, names: readonly string[]): string[] {
   const opener = new RegExp(`^\\s*@(?:${names.join('|')})(?![\\w$])`, 'gmu');
   return [...text.matchAll(opener)].map((match) => text.slice(match.index + match[0].length));
 }
 
-/** `text` after a leading `{…}` type, its braces balanced, and the spaces around it. */
 function skipType(text: string): string {
   const rest = text.trimStart();
   if (!rest.startsWith('{')) return rest;
@@ -22,20 +17,12 @@ function skipType(text: string): string {
 
 const identifier = /^[A-Za-z_$][\w$]*/u;
 
-/**
- * The names the `@typedef` and `@callback` tags of a doc comment's text declare, at tag position,
- * after a type in balanced braces, as `@typedef {{ a: number }} Thing` gives `Thing`.
- */
 export function listTypedefs(text: string): string[] {
   return findTags(text, ['typedef', 'callback']).flatMap(
     (rest) => identifier.exec(skipType(rest))?.[0] ?? [],
   );
 }
 
-/**
- * The names the `@template` tags of the doc comment `text` declare: `@template T, U`,
- * `@template {C} T` and `@template [T=D]` alike, a constraint in balanced braces.
- */
 export function listTemplateNames(text: string): string[] {
   const names: string[] = [];
   for (const tag of findTags(text, ['template'])) {
@@ -51,11 +38,6 @@ export function listTemplateNames(text: string): string[] {
   return names;
 }
 
-/**
- * The names the `@import` tags of the doc comment `text` bind: `@import X from "m"`,
- * `@import { a, b as c } from "m"` and `@import * as ns from "m"`, as a JavaScript file imports
- * types.
- */
 export function listImportNames(text: string): string[] {
   return findTags(text, ['import']).flatMap((tag) => {
     const clause = /^([\s\S]*?)\bfrom\s*["']/u.exec(tag)?.[1];

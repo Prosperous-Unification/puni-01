@@ -8,10 +8,8 @@ import type {
 } from './contract';
 import { PuniSourceReadersOverlap } from './failures';
 
-/** One remembered answer: what the reader gave, or what it threw. */
 type Remembered<Value> = { readonly value: Value } | { readonly failure: unknown };
 
-/** What `ask` gives, or throws, remembered in `known` under `key`, thrown again on every ask. */
 function recall<Value>(
   known: Map<string, Remembered<Value>>,
   key: string,
@@ -30,7 +28,6 @@ function recall<Value>(
   return answer.value;
 }
 
-/** `reader`, remembering what it read of each text and what its globals were for each root. */
 function remember(reader: PuniSourceReader): PuniSourceReader {
   const readings = new Map<string, Remembered<PuniSourceReading>>();
   const globals = new Map<string, Remembered<PuniInstalledGlobals>>();
@@ -42,13 +39,7 @@ function remember(reader: PuniSourceReader): PuniSourceReader {
   };
 }
 
-/**
- * The {@link PuniSourceRegistry} of `readers` for one run: each reader picked by the extension of a
- * path's last segment, lower-cased, while its `since` reaches the epoch asked for; each text it
- * reads, and its globals for each root, read once, a failure thrown again on every ask.
- *
- * @throws PuniSourceReadersOverlap when two readers claim one extension.
- */
+/** Each text and each root's globals are read once, a failure thrown again on every ask. */
 export function openSourceRegistry(readers: readonly PuniSourceReader[]): PuniSourceRegistry {
   const byExtension = new Map<string, PuniSourceReader>();
   for (const reader of readers) {

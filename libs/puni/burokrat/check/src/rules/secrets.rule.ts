@@ -17,7 +17,6 @@ import {
 } from '@puni-monorepo/shared-records';
 import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 
-/** The extensions of the configuration files `configuredCredential` is judged in. */
 const configurationExtensions: readonly string[] = [
   '.yml',
   '.yaml',
@@ -27,7 +26,6 @@ const configurationExtensions: readonly string[] = [
   '.ini',
 ];
 
-/** Whether the file at `path` is configuration: one of those extensions, or a `.env.<name>`. */
 function isConfiguration(path: string): boolean {
   const name = posix.basename(path);
   return (
@@ -37,17 +35,13 @@ function isConfiguration(path: string): boolean {
   );
 }
 
-/** The entry whose lines are the paths of the visible files a scope owns, one per line. */
 const pathsEntry = '(paths)';
 
-/** A byte order mark read as UTF-8: two replacement characters. */
 const byteOrderMark = /^\uFFFD\uFFFD/u;
 
 /**
- * `line` as text to judge. A line without NUL is itself. A line of UTF-16 text, a NUL at every
- * other place (after the byte order mark a first line starts with), as UTF-8 reads it, is decoded
- * by dropping the NULs; that keeps every ASCII character, the only ones a credential shape or an
- * address holds. Any other line holding a NUL is binary: `undefined`.
+ * Drops the NULs of UTF-16 text, keeping every ASCII character, the only ones a credential or an
+ * address holds; any other line with a NUL is binary: `undefined`.
  */
 function decodeLine(line: string): string | undefined {
   if (!line.includes('\0')) return line;
@@ -65,13 +59,6 @@ function decodeLine(line: string): string | undefined {
   return undefined;
 }
 
-/**
- * Each visible file the scope owns, as its path and lines, each line decoded by `decodeLine`
- * and a binary one left empty; each symlink of the git index the scope owns that no visible
- * file stands for, as its path and its target text, the one line git holds for it; then
- * {@link pathsEntry}, whose lines are all those paths, so that a file name is judged as its text
- * is without a finding printing it.
- */
 function listTextLines(
   files: PuniCheckoutFiles,
   scope: PuniCheckScope,
@@ -94,18 +81,11 @@ function listTextLines(
   return paths.length === 0 ? texts : [...texts, { path: pathsEntry, lines: paths }];
 }
 
-/** Whether `line` holds text shaped like a credential, by `credentialShapes`. */
 export function holdsCredential(line: string): boolean {
   return credentialShapes.some(({ pattern }) => pattern.test(line));
 }
 
-/**
- * No visible file or symlink target the scope owns, read as `listTextLines` reads them, nor a
- * path of one, holds text shaped like a credential, by
- * `credentialShapes` of `@puni-monorepo/shared-failures`, nor a configuration file (`.yml`, `.yaml`,
- * `.env`, `.toml`, `.json`, `.ini`, `.env.<name>`) a credential assigned a bare value, by
- * `configuredCredential`. The finding names the line and the shape, never the text.
- */
+/** The finding names the line and the shape, never the text. */
 export const forbidPlaintextSecrets: PuniRepositoryRule = {
   id: 'secrets.plaintext',
   since: 1,
@@ -128,13 +108,6 @@ export const forbidPlaintextSecrets: PuniRepositoryRule = {
   },
 };
 
-/**
- * No visible file or symlink target the scope owns, read as `listTextLines` reads them, nor a
- * path of one, holds an IPv4 address literal, except loopback (`127.0.0.0/8`), `0.0.0.0`, `255.255.255.255` and the
- * documentation ranges `192.0.2.0/24`, `198.51.100.0/24` and `203.0.113.0/24`, and except what
- * `admits` passes for the file's path, its lines judged as `textOf` gives them. The finding names the line, never the address. `remedy`
- * says where the address belongs instead.
- */
 function forbidAddresses(
   remedy: string,
   admits: (path: string, octets: readonly number[]) => boolean = () => false,
@@ -156,18 +129,13 @@ function forbidAddresses(
   };
 }
 
-/** No address in a system-state repository, by `forbidAddresses`. */
 export const forbidStateAddresses = forbidAddresses(
   "move the address to the operator's SSH configuration or the records repository and name the host by its SSH alias; a test uses 192.0.2.0/24",
 );
 
-/** The directory of a records repository that holds what running operations needs now. */
 export const recordsOperationsDirectory = 'dash/';
 
-/**
- * The `lines` of the file at `path`, those of a plan without its own work items' numbers where it
- * lists them, which look like addresses when they have four parts. A plan that holds an address anywhere else keeps them all.
- */
+/** Work item numbers of four parts look like addresses. */
 function withoutWorkItems(path: string, lines: readonly string[]): readonly string[] {
   if (!path.startsWith('nav/plans/') || !lines.some((line) => holdsAddress(line))) return lines;
   const body = readRecordBody(lines.join('\n'));
@@ -182,12 +150,7 @@ function withoutWorkItems(path: string, lines: readonly string[]): readonly stri
   return maskPlanNumbers(lines, document);
 }
 
-/**
- * No address in a records repository, by `forbidAddresses`, but a private-range one
- * ({@link isPrivateAddress}) in a file under {@link recordsOperationsDirectory}: the servers'
- * private facts live there, beside the inventory that names them. A public address belongs in
- * the operator's SSH configuration only; `nav/` and `bur/` hold none, and no file name holds one.
- */
+/** Private-range addresses are allowed under `dash/`, beside the inventory that names those servers. */
 export const forbidRecordsAddresses = forbidAddresses(
   "move a public address to the operator's SSH configuration and name the host by its SSH alias; a private-range address may stay only in a file under dash/",
   (path, octets) => path.startsWith(recordsOperationsDirectory) && isPrivateAddress(octets),

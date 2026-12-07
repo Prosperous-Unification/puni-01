@@ -8,22 +8,14 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import type { PuniRepositoryWorkflowFilesResource } from './contract';
 
-/** Where a system-state repository declares its own workflows. */
 const workflowsDirectory = 'puni-workflows';
 
-/** What the repository workflows need of the host. */
 export interface PuniRepositoryWorkflowFilesRequirements {
   readonly fileSystem: PuniFileSystem;
   readonly workflowModules: PuniWorkflowModules;
-  /** What a workflow module's text exports by default, read without running it. */
   readonly workflowDeclarations: { read(text: string): unknown };
 }
 
-/**
- * The {@link PuniRepositoryWorkflowFilesResource} on the host's file system: each heading read from its
- * module's text by `workflowDeclarations`, and the module run by `workflowModules` only when its
- * workflow is loaded.
- */
 export function createRepositoryWorkflowFiles({
   fileSystem,
   workflowModules,

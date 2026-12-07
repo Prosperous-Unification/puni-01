@@ -9,10 +9,6 @@ import type {
   PuniTraceSender,
 } from '@puni-monorepo/shared-ports';
 
-/**
- * Sandboxes that open every run in its workspace whatever kind is asked, see no remotes and no
- * pushes, and know no forge: for a test whose workspace is not a git repository.
- */
 export function workspaceSandboxes(): PuniRunSandboxes {
   return {
     open: ({ root, kind }) => Promise.resolve({ kind, directory: root, environment: {} }),
@@ -24,7 +20,6 @@ export function workspaceSandboxes(): PuniRunSandboxes {
   };
 }
 
-/** A registry that finds no repository. */
 export function noCheckouts() {
   const find = (): never => {
     throw new Error('this test has no repository');
@@ -32,7 +27,6 @@ export function noCheckouts() {
   return { locate: find, resolve: find };
 }
 
-/** Slots counted in memory, as the host's would count them across its processes. */
 export function memorySlots(): PuniRoundSlots {
   const held = new Map<string, Map<string, number>>();
   return {
@@ -57,7 +51,6 @@ export function memorySlots(): PuniRoundSlots {
   };
 }
 
-/** A log of rounds that keeps its lines in `lines`. */
 export function memoryPerformanceLog(): PuniPerformedRoundLog & {
   readonly lines: Readonly<Record<string, unknown>>[];
 } {
@@ -71,10 +64,6 @@ export function memoryPerformanceLog(): PuniPerformedRoundLog & {
   };
 }
 
-/**
- * A trace sender that keeps what it was given in `sent`, each body with its collector, or, when
- * given `failure`, keeps nothing and throws it, as a collector that cannot be reached would.
- */
 export function recordingTraceSender(failure?: string): PuniTraceSender & {
   readonly sent: { readonly endpoint: string; readonly body: unknown }[];
 } {
@@ -89,10 +78,6 @@ export function recordingTraceSender(failure?: string): PuniTraceSender & {
   };
 }
 
-/**
- * A process stopper that stops nothing, identifies process `pid` as `started <pid>`, and keeps
- * each id it was asked to stop, with the identity it was given, in `stopped`.
- */
 export function recordingStopper(): PuniProcessStopper & {
   readonly stopped: (readonly [number, string])[];
 } {
@@ -107,7 +92,6 @@ export function recordingStopper(): PuniProcessStopper & {
   };
 }
 
-/** What a test gives {@link performingHost} in place of its defaults, the trace sender included. */
 export interface PuniPerformingHostOverrides<Adapter> {
   readonly configuration?: Readonly<Record<string, unknown>>;
   readonly ambient?: Readonly<Record<string, string>>;
@@ -120,12 +104,6 @@ export interface PuniPerformingHostOverrides<Adapter> {
   readonly traceSender?: PuniTraceSender;
 }
 
-/**
- * What the workflow engine needs of a host to perform agent tasks, for a test that builds the
- * engine itself: the host's configuration files by name, its ambient variables, its secret
- * providers, the agent adapters it installs, its sandboxes, a registry of no repository, login slots, log of rounds,
- * process stopper and trace sender; none or a memory one of each unless given, sandboxes in the workspace.
- */
 export function performingHost<Adapter = never>(
   given: PuniPerformingHostOverrides<Adapter> = {},
 ): {
@@ -154,10 +132,6 @@ export function performingHost<Adapter = never>(
   };
 }
 
-/**
- * {@link performingHost} as the providers of a container's services, for a test that builds the
- * workflow module in a container.
- */
 export function performingProviders<Adapter = never>(
   given: PuniPerformingHostOverrides<Adapter> = {},
 ) {

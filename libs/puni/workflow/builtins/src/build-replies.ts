@@ -1,7 +1,6 @@
 import { shareSchemaText } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 
-/** The reply of a leaf's agent: the decisions it made that the plan did not. */
 export const buildLeafReplySchema = type({
   '+': 'reject',
   points: type({
@@ -13,17 +12,13 @@ export const buildLeafReplySchema = type({
   }).array(),
 });
 
-/** The reply of the agent that scores a finished leaf. */
 export const buildLeafScoreReplySchema = type({
   '+': 'reject',
   confidence: shareSchemaText,
   reason: 'string > 0',
 });
 
-/**
- * The reply schemas of the rounds the build host performs inside its tasks, which `workflow
- * describe` does not list: each is strict, so an agent that holds a reply to its schema can take it.
- */
+/** `workflow describe` does not list these rounds; each schema is strict, so an agent that holds a reply to it can take it. */
 export const buildHostReplies = {
   leaf: buildLeafReplySchema.toJsonSchema(),
   'score-leaf': buildLeafScoreReplySchema.toJsonSchema(),

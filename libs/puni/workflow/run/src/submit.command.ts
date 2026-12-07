@@ -2,10 +2,6 @@ import { constant, integer, message, object, option, optional, string } from '@o
 import type { PuniWorkflowGroupCommandBindings } from './contract';
 import { printAnswer } from './output.command';
 
-/**
- * `submit --state FILE --task ID [--attempt N] --pause ID --result FILE`: give an agent task of a
- * run its reply, for the pause its ticket names, and the attempt when given.
- */
 export const workflowSubmitParser = object({
   kind: constant('workflow submit'),
   state: option('--state', string({ metavar: 'FILE' }), {
@@ -27,7 +23,6 @@ export const workflowSubmitParser = object({
   }),
 });
 
-/** Submits the reply and prints where the run then stands as JSON, as {@link printAnswer} says. */
 export const workflowSubmitCommandBinding: PuniWorkflowGroupCommandBindings['workflow submit'] = {
   input: ({ state, task, attempt, pause, replyFile }) => ({
     state,
