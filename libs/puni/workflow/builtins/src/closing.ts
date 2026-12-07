@@ -1,5 +1,8 @@
 import { Annotation } from '@langchain/langgraph';
-import type { PuniResolvedSettings, PuniWithAcceptance } from '@puni-monorepo/shared-planning';
+import type {
+  PuniResolvedPlanningSettings,
+  PuniAcceptanceSettings,
+} from '@puni-monorepo/shared-planning';
 import type {
   PuniInspectionDocument,
   PuniIntentDocument,
@@ -11,7 +14,7 @@ import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-
 import {
   blockTask,
   type PuniGraphTask,
-  type PuniState,
+  type PuniGraphChannelsState,
   runTask,
 } from '@puni-monorepo/shared-workflow';
 
@@ -40,13 +43,13 @@ export interface PuniRunLook {
 }
 
 /** What a run is pinned to when it starts, for a workflow with `Settings`. */
-export type PuniPinCall<Settings extends PuniWithAcceptance> = Call<
+export type PuniPinCall<Settings extends PuniAcceptanceSettings> = Call<
   { readonly settings?: string | undefined; readonly set?: string | undefined },
   {
     readonly commit: string;
     readonly tree: string;
     readonly repositories: PuniClosingRunRepositories;
-    readonly settings: PuniResolvedSettings<Settings>;
+    readonly settings: PuniResolvedPlanningSettings<Settings>;
   }
 >;
 
@@ -83,12 +86,12 @@ export interface PuniRunCandidate {
 }
 
 /** What the records check found. */
-export interface PuniCheckFinding {
+export interface PuniCandidateCheckFinding {
   readonly path: string;
   readonly message: string;
 }
 
-/** The part of the `puni.*` SDK {@link closingNodes} calls. */
+/** The part of the `puni.*` SDK {@link closingTasks} calls. */
 export interface PuniClosingSdk {
   readonly navigator: {
     readonly planning: {
@@ -108,8 +111,8 @@ export interface PuniClosingSdk {
       readonly check: Call<
         PuniRunCandidate,
         {
-          readonly blocks: readonly PuniCheckFinding[];
-          readonly others: readonly PuniCheckFinding[];
+          readonly blocks: readonly PuniCandidateCheckFinding[];
+          readonly others: readonly PuniCandidateCheckFinding[];
         }
       >;
       readonly publish: Call<
@@ -148,22 +151,22 @@ export const closingChannels = {
   repositories: lastValueChannel<PuniClosingRunRepositories>(),
   filing: lastValueChannel<PuniRunFiling>(),
   candidate: lastValueChannel<PuniRunCandidate>(),
-  alsoFound: lastValueChannel<readonly PuniCheckFinding[]>(),
+  alsoFound: lastValueChannel<readonly PuniCandidateCheckFinding[]>(),
   published: lastValueChannel<PuniPublishedRecord>(),
 };
 
 /** The part of a state {@link closingChannels} gives. */
-export interface PuniClosingState extends PuniState {
+export interface PuniClosingState extends PuniGraphChannelsState {
   readonly repositories?: PuniClosingRunRepositories | undefined;
   readonly filing?: PuniRunFiling | undefined;
   readonly candidate?: PuniRunCandidate | undefined;
   readonly published?: PuniPublishedRecord | undefined;
 }
 
-/** What the nodes of {@link closingNodes} write. */
+/** What the nodes of {@link closingTasks} write. */
 interface ClosingUpdate {
   readonly candidate?: PuniRunCandidate;
-  readonly alsoFound?: readonly PuniCheckFinding[];
+  readonly alsoFound?: readonly PuniCandidateCheckFinding[];
   readonly published?: PuniPublishedRecord;
 }
 
@@ -191,7 +194,7 @@ export function requireKept<Value>(value: Value | undefined, name: string): Valu
  * Call it inside `build`, which the engine calls anew for each step: what it counts is that step's.
  * The workflow enters at `file` and draws the edges `file` to `check` and `check` to `publish`.
  */
-export function closingNodes<State extends PuniClosingState>(
+export function closingTasks<State extends PuniClosingState>(
   puni: PuniClosingSdk,
   spec: { readonly retries: (state: State) => number; readonly end: string },
 ): {

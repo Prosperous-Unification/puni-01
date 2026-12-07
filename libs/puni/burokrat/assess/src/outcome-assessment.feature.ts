@@ -3,22 +3,22 @@ import { explainDefect, type PuniRepositoryRegistryResource } from '@puni-monore
 import type {
   PuniAcceptedOutcomesResource,
   PuniHarnessLogsResource,
-  PuniOutcomeAssessment,
+  PuniOutcomeCostAssessor,
   PuniRateCardResource,
 } from './contract';
 import { buildBreakdown } from './breakdown';
 import {
-  PuniHarnessLogMalformed,
+  PuniHarnessLogInvalid,
   PuniHarnessLogUnreadable,
-  PuniOutcomesUnreadable,
-  PuniPeriodRefused,
-  PuniRateCardMalformed,
+  PuniAcceptedOutcomesUnreadable,
+  PuniUsagePeriodRefused,
+  PuniRateCardInvalid,
   PuniRateCardUnreadable,
 } from './failures';
 import { readPeriod } from './period';
 
 /**
- * The {@link PuniOutcomeAssessment}. The repository is the system-state one the nearest `puni.json`
+ * The {@link PuniOutcomeCostAssessor}. The repository is the system-state one the nearest `puni.json`
  * at or above `cwd` names, its `<owner>/<name>` read from its remote URL; a relative rate card or
  * log directory is read from `cwd`, and no log directory of a harness means its default. The rate
  * card is read first, then the outcomes, then the logs, the costliest. A period that is none is
@@ -36,7 +36,7 @@ export function createOutcomeAssessment({
   rateCards: PuniRateCardResource;
   acceptedOutcomes: PuniAcceptedOutcomesResource;
   harnessLogs: PuniHarnessLogsResource;
-}): PuniOutcomeAssessment {
+}): PuniOutcomeCostAssessor {
   return {
     assess(cwd, request) {
       const resolve = (path: string) => posix.resolve(cwd, path);
@@ -65,13 +65,14 @@ export function createOutcomeAssessment({
           breakdown: buildBreakdown({ usage, outcomes, rateCard, period, repository }),
         };
       } catch (caught) {
-        if (caught instanceof PuniPeriodRefused) return { kind: 'refused', reason: caught.message };
+        if (caught instanceof PuniUsagePeriodRefused)
+          return { kind: 'refused', reason: caught.message };
         if (
           caught instanceof PuniRateCardUnreadable ||
-          caught instanceof PuniRateCardMalformed ||
-          caught instanceof PuniOutcomesUnreadable ||
+          caught instanceof PuniRateCardInvalid ||
+          caught instanceof PuniAcceptedOutcomesUnreadable ||
           caught instanceof PuniHarnessLogUnreadable ||
-          caught instanceof PuniHarnessLogMalformed
+          caught instanceof PuniHarnessLogInvalid
         ) {
           return { kind: 'failed', reason: caught.message };
         }

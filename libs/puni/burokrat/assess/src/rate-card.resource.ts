@@ -2,7 +2,7 @@ import { parseJson } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
 import type { PuniRateCardResource } from './contract';
-import { PuniRateCardMalformed, PuniRateCardUnreadable } from './failures';
+import { PuniRateCardInvalid, PuniRateCardUnreadable } from './failures';
 import { readRateCard } from './rate-card';
 import shippedCard from './rate-card.json' with { type: 'json' };
 
@@ -33,7 +33,7 @@ export function createRateCards({ fileSystem }: PuniRateCardRequirements): PuniR
       }
       const parsed = parseJson(text);
       if ('problem' in parsed) {
-        throw new PuniRateCardMalformed({
+        throw new PuniRateCardInvalid({
           details: { source: path, problem: parsed.problem },
           cause: parsed.cause,
         });

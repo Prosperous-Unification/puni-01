@@ -5,7 +5,7 @@ import type {
   PuniAmbientEnvironment,
   PuniClock,
   PuniHostConfiguration,
-  PuniPerformanceLog,
+  PuniPerformedRoundLog,
   PuniProcessStopper,
   PuniRoundSlots,
   PuniRunSandboxes,
@@ -29,7 +29,7 @@ export type {
   PuniAgentName,
   PuniAgentPermissions,
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniAgentSpec,
   PuniCloudName,
   PuniAgentContinuation,
@@ -45,15 +45,15 @@ export type {
   PuniModelChoice,
   PuniModelId,
   PuniObservedLogin,
-  PuniToolPermission,
-  PuniPermissionName,
+  PuniPermissionSetting,
+  PuniAgentPermissionName,
   PuniProfileChoice,
   PuniProfileHint,
   PuniProfileName,
   PuniConfigReading,
   PuniRoundAsk,
   PuniRoundLimits,
-  PuniRoundOutcome,
+  PuniAdapterRoundOutcome,
   PuniRoundProgress,
   PuniRoundReceipt,
   PuniRoundTelemetry,
@@ -66,7 +66,7 @@ export type {
   PuniClock,
   PuniFileSystem,
   PuniOpenedPullRequest,
-  PuniPerformanceLog,
+  PuniPerformedRoundLog,
   PuniProcessStopper,
   PuniPushedRef,
   PuniRemoteTips,
@@ -74,7 +74,7 @@ export type {
   PuniRunSandbox,
   PuniRunSandboxes,
   PuniSandboxKind,
-  PuniJournalledRound,
+  PuniJournalledRoundTry,
   PuniRoundJournal,
   PuniRunRecords,
   PuniRunStore,
@@ -87,10 +87,10 @@ export type {
   PuniWbsStep,
   PuniWorkflowModules,
 } from '@puni-monorepo/shared-ports';
-import type { PuniCallActor, PuniServiceCallEnv } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallActor, PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 
 /** A workflow input: what it is for, and whether a run may leave it out. */
-export interface PuniWorkflowInput {
+export interface PuniWorkflowInputDeclaration {
   readonly description: string;
   readonly optional?: boolean | undefined;
 }
@@ -101,7 +101,7 @@ export interface PuniWorkflowInput {
  * or `s<digits>-…`, which the platform keeps for ordinal references; and the `title` people read.
  * A task without one is the workflow's own plumbing, which no work item shows.
  */
-export interface PuniTaskStep {
+export interface PuniTaskWbsStep {
   readonly code: string;
   readonly title: string;
 }
@@ -150,15 +150,15 @@ export interface PuniTaskAttempt {
   readonly startedAt: string;
   readonly endedAt?: string | undefined;
   readonly outcome?: PuniAttemptOutcome | undefined;
-  readonly actor: PuniCallActor;
-  readonly endedBy?: PuniCallActor | undefined;
+  readonly actor: PuniServiceCallActor;
+  readonly endedBy?: PuniServiceCallActor | undefined;
   readonly reason?: string | undefined;
-  readonly round?: PuniRoundPointer | undefined;
+  readonly round?: PuniRoundTryPointer | undefined;
   readonly impediment?: PuniRoundImpediment | undefined;
 }
 
 /** A try at a round in a run's round journal: the round's execution key and the try's number. */
-export interface PuniRoundPointer {
+export interface PuniRoundTryPointer {
   readonly executionKey: string;
   readonly tryNumber: number;
 }
@@ -214,7 +214,7 @@ export interface PuniAgentTicket {
   readonly attempt: number;
   readonly pause?: string | undefined;
   readonly performer: PuniTaskPerformer;
-  readonly step?: PuniTaskStep | undefined;
+  readonly step?: PuniTaskWbsStep | undefined;
   readonly instructions: string;
   readonly input: unknown;
   readonly replySchema: Readonly<Record<string, unknown>>;
@@ -261,14 +261,14 @@ export type PuniWorkflowAnswer = { readonly runId: string } & (
  * `ready`, every task it needs done; otherwise `waiting`, a task it needs not done. The platform's
  * node reading `waiting` is this `ready`.
  */
-export type PuniTaskReading =
+export type PuniTaskStatus =
   'waiting' | 'ready' | 'in_progress' | 'blocked' | 'failed' | 'cancelled' | 'done';
 
 /** One task of a run as {@link PuniWorkflowRunReport} reports it. */
 export interface PuniTaskReport {
   readonly task: string;
-  readonly step?: PuniTaskStep | undefined;
-  readonly reading: PuniTaskReading;
+  readonly step?: PuniTaskWbsStep | undefined;
+  readonly reading: PuniTaskStatus;
   readonly attempts: readonly PuniTaskAttempt[];
 }
 
@@ -284,7 +284,7 @@ export interface PuniWorkflowRunReport {
   readonly definitionDigest: string;
   readonly subject?: PuniRunSubject | undefined;
   readonly startedAt: string;
-  readonly startedBy: PuniCallActor;
+  readonly startedBy: PuniServiceCallActor;
   readonly ended?: PuniRunEnd | undefined;
   readonly tasks: readonly PuniTaskReport[];
 }
@@ -300,12 +300,12 @@ export interface PuniDescribedTask {
   readonly kind: 'run' | 'agent' | 'subgraph';
   readonly performer?: PuniTaskPerformer | undefined;
   readonly needs: readonly string[];
-  readonly step?: PuniTaskStep | undefined;
+  readonly step?: PuniTaskWbsStep | undefined;
   readonly instructionsSha256?: string | undefined;
   readonly replySchema?: Readonly<Record<string, unknown>> | undefined;
   readonly pin?: PuniTaskPin | undefined;
   readonly profileHint?: string | undefined;
-  readonly inside?: PuniDescribedInside | undefined;
+  readonly inside?: PuniDescribedSubgraph | undefined;
 }
 
 /** A join: the task `to` runs once, when every task of `from` is done. */
@@ -315,7 +315,7 @@ export interface PuniDescribedJoin {
 }
 
 /** The tasks of a subgraph, every way between them, and its joins, when it has any. */
-export interface PuniDescribedInside {
+export interface PuniDescribedSubgraph {
   readonly tasks: readonly PuniDescribedTask[];
   readonly routes: readonly PuniDescribedRoute[];
   readonly joins?: readonly PuniDescribedJoin[] | undefined;
@@ -326,7 +326,7 @@ export interface PuniDescribedInside {
  * that does it, and the codes of the steps it comes after: the steps among the tasks it needs,
  * directly or through tasks that do no step, less any that another of them comes after.
  */
-export interface PuniDescribedStep {
+export interface PuniDescribedWbsStep {
   readonly code: string;
   readonly title: string;
   readonly task: string;
@@ -343,9 +343,9 @@ export interface PuniDescribedStep {
 export interface PuniWorkflowDescription {
   readonly name: string;
   readonly description: string;
-  readonly inputs: Readonly<Record<string, PuniWorkflowInput>>;
+  readonly inputs: Readonly<Record<string, PuniWorkflowInputDeclaration>>;
   readonly tasks: readonly PuniDescribedTask[];
-  readonly steps: readonly PuniDescribedStep[];
+  readonly steps: readonly PuniDescribedWbsStep[];
   readonly routes?: readonly PuniDescribedRoute[] | undefined;
   readonly joins?: readonly PuniDescribedJoin[] | undefined;
   readonly revision?: number | undefined;
@@ -370,7 +370,7 @@ export interface PuniDescribedRoute {
  * {@link PuniRunSubject} it does the steps of, when it does a work item's, and the sandbox its tasks
  * work in once it is given a profile, the host's default when not given.
  */
-export interface PuniWorkflowStart extends PuniStepOptions {
+export interface PuniWorkflowStart extends PuniRunStepOptions {
   readonly inputs: Readonly<Record<string, string>>;
   readonly env: PuniServiceCallEnv;
   readonly state: string;
@@ -402,17 +402,17 @@ export interface PuniWorkflowSubmission {
 export interface PuniCatalogedWorkflow {
   readonly name: string;
   readonly description: string;
-  readonly inputs: Readonly<Record<string, PuniWorkflowInput>>;
+  readonly inputs: Readonly<Record<string, PuniWorkflowInputDeclaration>>;
   start(start: PuniWorkflowStart): Promise<PuniWorkflowAnswer>;
   next(
     env: PuniServiceCallEnv,
     state: string,
-    options?: PuniStepOptions,
+    options?: PuniRunStepOptions,
   ): Promise<PuniWorkflowAnswer>;
   submit(
     env: PuniServiceCallEnv,
     submission: PuniWorkflowSubmission,
-    options?: PuniStepOptions,
+    options?: PuniRunStepOptions,
   ): Promise<PuniWorkflowAnswer>;
   report(env: PuniServiceCallEnv, state: string): Promise<PuniWorkflowRunReport>;
   syncToWbs(
@@ -424,7 +424,7 @@ export interface PuniCatalogedWorkflow {
     env: PuniServiceCallEnv,
     state: string,
     reason: string,
-    options?: Pick<PuniStepOptions, 'observe'>,
+    options?: Pick<PuniRunStepOptions, 'observe'>,
   ): Promise<void>;
   describe(): PuniWorkflowDescription;
 }
@@ -456,7 +456,7 @@ export interface PuniGraphRunRecord {
   readonly runDigest?: string | undefined;
   readonly subject?: PuniRunSubject | undefined;
   readonly startedAt: string;
-  readonly startedBy: PuniCallActor;
+  readonly startedBy: PuniServiceCallActor;
   readonly inputs: Readonly<Record<string, string>>;
   readonly env: PuniServiceCallEnv;
   readonly attempts: Readonly<Record<string, readonly PuniTaskAttempt[]>>;
@@ -470,7 +470,7 @@ export interface PuniGraphRunRecord {
   readonly profileChoice?: PuniProfileChoice | undefined;
   readonly profileChanges?: readonly PuniProfileChange[] | undefined;
   readonly sandboxKind?: PuniSandboxKind | undefined;
-  readonly sandbox?: PuniOpenedSandbox | undefined;
+  readonly sandbox?: PuniRecordedSandbox | undefined;
   /** How the run ended, when it was cancelled: it takes no further step. */
   readonly ended?: PuniRunEnd | undefined;
 }
@@ -478,7 +478,7 @@ export interface PuniGraphRunRecord {
 /** How a run was cancelled: when, by whom, and why. */
 export interface PuniRunEnd {
   readonly at: string;
-  readonly by: PuniCallActor;
+  readonly by: PuniServiceCallActor;
   readonly reason: string;
 }
 
@@ -487,7 +487,7 @@ export interface PuniRunEnd {
  * directory, and, for a worktree, the commit it started from, its branch and the checkout it was
  * first opened from.
  */
-export interface PuniOpenedSandbox {
+export interface PuniRecordedSandbox {
   readonly kind: PuniSandboxKind;
   readonly directory: string;
   readonly baseCommit?: string | undefined;
@@ -498,7 +498,7 @@ export interface PuniOpenedSandbox {
 /** A change of the profiles a run performs with: when, by whom, and the choice made, `null` for none. */
 export interface PuniProfileChange {
   readonly at: string;
-  readonly by: PuniCallActor;
+  readonly by: PuniServiceCallActor;
   readonly choice: PuniProfileChoice | null;
 }
 
@@ -508,9 +508,9 @@ export interface PuniProfileChange {
  * rounds do while they run; and a signal its caller stops it with, which leaves a round it was
  * performing for the next step to adopt and keeps the attempts of the tasks the step ended.
  */
-export interface PuniStepOptions {
+export interface PuniRunStepOptions {
   readonly profileChoice?: PuniProfileChoice | null | undefined;
-  readonly observe?: ((progress: PuniRoundReport) => void) | undefined;
+  readonly observe?: ((progress: PuniRunStepProgress) => void) | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -518,7 +518,7 @@ export interface PuniStepOptions {
  * What a step reported while it ran: what a performed round did, for the task it performs; or,
  * with no task, something about the whole step, such as spans it could not send.
  */
-export interface PuniRoundReport {
+export interface PuniRunStepProgress {
   readonly task?: string | undefined;
   readonly kind: string;
   readonly text?: string | undefined;
@@ -541,14 +541,14 @@ export interface PuniGraphWorkflowEngine {
     sdk: Sdk,
     env: PuniServiceCallEnv,
     state: string,
-    options?: PuniStepOptions,
+    options?: PuniRunStepOptions,
   ): Promise<PuniWorkflowAnswer>;
   submit<Sdk>(
     workflow: PuniGraphWorkflow<Sdk>,
     sdk: Sdk,
     env: PuniServiceCallEnv,
     submission: PuniWorkflowSubmission,
-    options?: PuniStepOptions,
+    options?: PuniRunStepOptions,
   ): Promise<PuniWorkflowAnswer>;
   report<Sdk>(
     workflow: PuniGraphWorkflow<Sdk>,
@@ -577,7 +577,7 @@ export interface PuniGraphWorkflowEngine {
     env: PuniServiceCallEnv,
     state: string,
     reason: string,
-    options?: Pick<PuniStepOptions, 'observe'>,
+    options?: Pick<PuniRunStepOptions, 'observe'>,
   ): Promise<void>;
   /** The name of the workflow whose run the store at `state` keeps. */
   workflowOf(env: PuniServiceCallEnv, state: string): Promise<string>;
@@ -603,7 +603,7 @@ export interface PuniGraphEngineRequirements {
   readonly runSandboxes: PuniRunSandboxes;
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly roundSlots: PuniRoundSlots;
-  readonly performanceLog: PuniPerformanceLog;
+  readonly performanceLog: PuniPerformedRoundLog;
   readonly processStopper: PuniProcessStopper;
   readonly traceSender: PuniTraceSender;
 }

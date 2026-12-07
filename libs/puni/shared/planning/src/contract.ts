@@ -1,13 +1,13 @@
 import type { PuniGit } from '@puni-monorepo/shared-ports';
 import type {
-  PuniSettingsDefinition,
-  PuniSettingsOverlay,
-  PuniWithAcceptance,
+  PuniPlanningSettingsDefinition,
+  PuniPlanningSettingsOverlay,
+  PuniAcceptanceSettings,
 } from './settings-definition';
 
 /** What a planning run was asked to use, and the commit it is pinned to. */
-export interface PuniSettingsRequest<Values extends PuniWithAcceptance> {
-  readonly definition: PuniSettingsDefinition<Values>;
+export interface PuniPlanningSettingsRequest<Values extends PuniAcceptanceSettings> {
+  readonly definition: PuniPlanningSettingsDefinition<Values>;
   /** The records repository, whose settings file is read. */
   readonly root: string;
   /** The full hash of the records commit the run reads its settings file at. */
@@ -22,7 +22,7 @@ export interface PuniSettingsRequest<Values extends PuniWithAcceptance> {
 }
 
 /** The settings of one planning run, and where they came from. */
-export interface PuniResolvedSettings<Values extends PuniWithAcceptance> {
+export interface PuniResolvedPlanningSettings<Values extends PuniAcceptanceSettings> {
   /** `default`, `quick`, or the path of the settings file. */
   readonly source: string;
   /** The commit the settings file was read at; `null` for shipped settings, which are in no commit. */
@@ -30,7 +30,7 @@ export interface PuniResolvedSettings<Values extends PuniWithAcceptance> {
   /** The SHA-256, as lower-case hex, of the file's text, or of the shipped overlay's canonical JSON. */
   readonly digest: string;
   /** What `set` gave. */
-  readonly overrides: PuniSettingsOverlay;
+  readonly overrides: PuniPlanningSettingsOverlay;
   readonly values: Values;
 }
 
@@ -38,19 +38,19 @@ export interface PuniResolvedSettings<Values extends PuniWithAcceptance> {
  * Resolves the settings of the planning workflows. They are shared because both the workflows and
  * the navigator commands those call need them, and neither may import the other.
  */
-export interface PuniPlanningSettings {
+export interface PuniPlanningSettingsResolver {
   /**
    * The workflow's defaults, under the settings file or the shipped settings, under `set`.
    *
    * A settings file can waive acceptance, since it is read only from a records commit. `set`
    * cannot, and under a waiver it cannot set anything else.
    *
-   * @throws SettingsRefused when the request, or the settings it names, cannot be used.
-   * @throws SettingsUnreadable when git cannot read the settings file.
+   * @throws PuniPlanningSettingsRefused when the request, or the settings it names, cannot be used.
+   * @throws PuniPlanningSettingsUnreadable when git cannot read the settings file.
    */
-  resolve<Values extends PuniWithAcceptance>(
-    request: PuniSettingsRequest<Values>,
-  ): PuniResolvedSettings<Values>;
+  resolve<Values extends PuniAcceptanceSettings>(
+    request: PuniPlanningSettingsRequest<Values>,
+  ): PuniResolvedPlanningSettings<Values>;
 }
 
 /** What the module needs from the graph. */
@@ -60,5 +60,5 @@ export interface PuniPlanningRequirements {
 
 /** What the module offers. */
 export interface PuniPlanningExports {
-  readonly planningSettings: PuniPlanningSettings;
+  readonly planningSettings: PuniPlanningSettingsResolver;
 }

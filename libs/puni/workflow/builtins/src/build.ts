@@ -1,6 +1,6 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
-  type PuniBuildLeafPorts,
+  type PuniLeafBuildPorts,
   buildDigest,
   buildLeaves,
   claimOf,
@@ -17,7 +17,7 @@ import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   blockTask,
   type PuniGraphWorkflow,
-  type PuniAgentRounds,
+  type PuniTaskRounds,
   puniChannels,
   roundsTask,
   runTask,
@@ -27,7 +27,7 @@ import {
 type BuiltPlan = Extract<PuniPlanForm2, { plan: unknown }>;
 
 /** A plan record as the build reads it: where it lies, its status, its data, and why a build cannot start it. */
-export interface PuniReadPlan {
+export interface PuniBuildPlanRecord {
   readonly path: string;
   readonly status: PuniRecordStatus;
   readonly document: BuiltPlan;
@@ -49,7 +49,7 @@ export interface PuniFinalReview {
 export interface PuniBuildSdk {
   readonly build: {
     /** The plan record at `path`, a path or a name in the records repository. */
-    readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniReadPlan>;
+    readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniBuildPlanRecord>;
     /** Claims `digest` for the run whose leaf journal is `journal`; why not, when another holds it. */
     claim(digest: string, journal: string, env: PuniServiceCallEnv): Promise<string | undefined>;
     /** Gives the record at `path` the status `status` in a commit of its own, and answers where it lies now. */
@@ -62,13 +62,13 @@ export interface PuniBuildSdk {
       digest: string,
       journal: string,
       env: PuniServiceCallEnv,
-      rounds: PuniAgentRounds,
-    ): Promise<PuniBuildLeafPorts>;
+      rounds: PuniTaskRounds,
+    ): Promise<PuniLeafBuildPorts>;
     /** Runs the plan's final review over what the build delivered. */
     review(
       plan: BuiltPlan,
       env: PuniServiceCallEnv,
-      rounds: PuniAgentRounds,
+      rounds: PuniTaskRounds,
     ): Promise<PuniFinalReview>;
     /** Runs the whole gate on the final revision of the base: its commit, or why it fails. */
     gate(
@@ -119,7 +119,7 @@ async function planOf(
   puni: PuniBuildSdk,
   state: Shape,
   env: PuniServiceCallEnv,
-): Promise<PuniReadPlan> {
+): Promise<PuniBuildPlanRecord> {
   if (state.plan === undefined) throw new Error('the plan was never claimed');
   const read = await puni.build.readPlan(state.plan.path, env);
   if (buildDigest(read.document) !== state.plan.digest) {

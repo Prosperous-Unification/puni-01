@@ -11,7 +11,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniAdrAddRequest } from './contract';
-import { adrCommands } from './group';
+import { adrCommandBindings } from './group';
 import { burokratAdrModule } from './module';
 
 const track = closeAfterEach();
@@ -45,7 +45,7 @@ function open(
   );
   const run = (changes: Partial<PuniAdrAddRequest> = {}, cwd = state) =>
     runTestCliCommand(
-      { commands: adrCommands, services: container.resolve('burokratAdrServices') },
+      { commands: adrCommandBindings, services: container.resolve('burokratAdrServices') },
       'burokrat adr add',
       { ...request, ...changes },
       cwd,

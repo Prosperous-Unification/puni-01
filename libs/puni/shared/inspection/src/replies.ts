@@ -1,4 +1,4 @@
-import { scoreReply } from '@puni-monorepo/shared-points';
+import { scoreReplySchema } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 
 const text = 'string > 0';
@@ -41,7 +41,7 @@ const revision = type({
 const record = type({ '+': 'reject', title: text, topics: text, summary: text });
 
 /** What `ask` replies: the facts it found, the questions they raise and what changes in earlier ones. */
-export const askReply = type({
+export const askReplySchema = type({
   '+': 'reject',
   facts: type({
     '+': 'reject',
@@ -63,14 +63,14 @@ export const askReply = type({
 });
 
 /** What `assess` replies: the score of each question, in the form of the points library, and the direction. */
-export const assessReply = type({
+export const assessReplySchema = type({
   '+': 'reject',
-  scores: scoreReply.get('scores'),
+  scores: scoreReplySchema.get('scores'),
   direction: type({ '+': 'reject', rationale: text, risks: texts }),
 });
 
 /** What the owner's interview replies: answers, deferrals and, once they are done, a verdict. */
-export const interviewReply = type({
+export const interviewReplySchema = type({
   '+': 'reject',
   answers: type({
     '+': 'reject',
@@ -107,7 +107,7 @@ export const interviewReply = type({
 });
 
 /** What `reassess` replies: what the owner's new answers change. */
-export const reassessReply = type({
+export const reassessReplySchema = type({
   '+': 'reject',
   covers: texts,
   revisions: revision.array(),
@@ -116,7 +116,7 @@ export const reassessReply = type({
 });
 
 /** What `conclude` replies: the closing text and what the record is filed under. */
-export const concludeReply = type({
+export const concludeReplySchema = type({
   '+': 'reject',
   verdict: "'proceed' | 'reject'",
   direction: text,
@@ -125,15 +125,15 @@ export const concludeReply = type({
 
 /** The reply schema of each node. Every object is closed and none is a union, so any agent can be held to it. */
 export const inspectionReplies = {
-  ask: askReply,
-  assess: assessReply,
-  interview: interviewReply,
-  reassess: reassessReply,
-  conclude: concludeReply,
+  ask: askReplySchema,
+  assess: assessReplySchema,
+  interview: interviewReplySchema,
+  reassess: reassessReplySchema,
+  conclude: concludeReplySchema,
 } as const;
 
 /** The parsed reply of each node. */
-export type PuniInspectionReply = {
+export type PuniInspectionRepliesByNode = {
   readonly [Node in keyof typeof inspectionReplies]: (typeof inspectionReplies)[Node]['infer'];
 };
 

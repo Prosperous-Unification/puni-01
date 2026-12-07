@@ -29,7 +29,11 @@ import type {
   PuniNodeInventoryResource,
   PuniTestVmsResource,
 } from './contract';
-import { PuniCollectorMissing, PuniConvergeRefused, PuniNodeTypeMissing } from './failures';
+import {
+  PuniTelemetryCollectorMissing,
+  PuniConvergeRefused,
+  PuniNodeTypeMissing,
+} from './failures';
 import { puniCacheDirectory } from './nodes';
 import { readVars, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
@@ -244,12 +248,12 @@ export function createConvergeController({
     async collector() {
       const read = readTelemetryFile(await hostConfiguration.read('telemetry'));
       if ('problem' in read) {
-        throw new PuniCollectorMissing({
+        throw new PuniTelemetryCollectorMissing({
           details: { problem: `the host's telemetry.json cannot be used: ${read.problem}` },
         });
       }
       if (read.value.kind === 'off') {
-        throw new PuniCollectorMissing({
+        throw new PuniTelemetryCollectorMissing({
           details: {
             problem:
               'converge sends its spans to a collector, and this host names none: add telemetry.json to its puni configuration, holding {"endpoint": "http://127.0.0.1:4318"}',

@@ -19,9 +19,9 @@ import {
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { createCheckServices } from './check-services.feature';
-import { type PuniCheckHost, dropRemedies, openCheckHost } from './check.test-host';
+import { type PuniTestCheckHost, dropRemedies, openCheckHost } from './check.test-host';
 import { appliesAt, type PuniRepositoryRule } from './finding';
-import { checkCommands } from './group';
+import { checkCommandBindings } from './group';
 import { isGeneratedFile, readAttributes } from './generated-files';
 import { makeRepository, writeEpochFiles } from './repository-pair.test-host';
 import { codeRules, latestRulesEpoch } from './rule-set.rule';
@@ -50,7 +50,7 @@ const emptyReader: PuniSourceReader = {
   globals: () => ({ names: new Set(), missing: [] }),
 };
 let root = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();
@@ -612,7 +612,7 @@ describe('sources.read', () => {
       },
     });
     const { code, stdout, stderr } = await runTestCliCommand(
-      { commands: checkCommands, services },
+      { commands: checkCommandBindings, services },
       'burokrat check',
       { kind: 'burokrat check' },
       root,

@@ -4,10 +4,10 @@ import type { Runnable } from '@langchain/core/runnables';
 import type {
   PuniAgentAdapter,
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniAgentSpec,
   PuniRoundImpediment,
-  PuniRoundOutcome,
+  PuniAdapterRoundOutcome,
   PuniRoundReceipt,
 } from '@puni-monorepo/shared-ports';
 import { isRecord, sessionHeaders } from './agent-processes.repository';
@@ -32,7 +32,7 @@ export {
 } from './api-chat-models.repository';
 
 /** A profile's agent on the API strategy: a provider's chat model, reached by `api` and its name. */
-export interface PuniApiChatSpec extends PuniAgentSpec {
+export interface PuniApiChatAgentSpec extends PuniAgentSpec {
   readonly strategy: 'api';
   readonly agent: PuniApiAgentName;
 }
@@ -97,7 +97,7 @@ function erroredWith(
   profile: PuniAgentProfile,
   cause: unknown,
   secret: string | undefined,
-): PuniRoundOutcome {
+): PuniAdapterRoundOutcome {
   const status = statusOf(cause);
   const name = cause instanceof Error ? cause.name : '';
   const message = messageOf(cause, secret);
@@ -132,7 +132,7 @@ function erroredWith(
  * between calls.
  */
 export function apiMessages(
-  round: Pick<PuniAgentRound, 'ask' | 'instructions' | 'input' | 'replySchema'>,
+  round: Pick<PuniAdapterRoundRequest, 'ask' | 'instructions' | 'input' | 'replySchema'>,
 ): BaseMessage[] {
   const task = `The input:\n${JSON.stringify(round.input, null, 2)}\n\nAnswer with one JSON value that meets this schema:\n${JSON.stringify(round.replySchema)}`;
   const system = new SystemMessage(round.instructions);
@@ -217,7 +217,7 @@ function structuredOf(
 export function createApiChatAgent(
   agent: PuniApiAgentName,
   transport: PuniApiTransport = {},
-): PuniAgentAdapter<PuniApiChatSpec> {
+): PuniAgentAdapter<PuniApiChatAgentSpec> {
   const method = (profile: PuniAgentProfile) =>
     profile.credential.source === 'secret' ? profile.credential.use : profile.credential.source;
   return {

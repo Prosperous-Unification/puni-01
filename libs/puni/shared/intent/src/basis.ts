@@ -18,7 +18,7 @@ function optionText({ id: question, options }: PuniInspectionQuestion, id: strin
  * Every question of `inspection` that is not moot, with the owner's answer that stands, else what was assumed. A
  * question neither answered nor assumed is there without an answer.
  *
- * @throws BasisIncomplete when an answer or an option the inspection names is not in it.
+ * @throws PuniBasisIncomplete when an answer or an option the inspection names is not in it.
  */
 export function basisOf({
   questions,

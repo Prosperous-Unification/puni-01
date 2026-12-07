@@ -12,7 +12,7 @@ import {
 } from '@optique/core';
 import type { PuniRunSubject } from '@puni-monorepo/shared-workflow';
 import { refuseCall } from '@puni-monorepo/shared-service';
-import type { PuniWorkflowRunCommands } from './contract';
+import type { PuniWorkflowGroupCommandBindings } from './contract';
 import { printAnswer } from './output.command';
 import { profileOptions, readProfileChoice } from './profile-options';
 
@@ -23,7 +23,7 @@ import { profileOptions, readProfileChoice } from './profile-options';
  * of a workflow, doing a work item's steps when given the subject, performing its agent tasks with
  * the host's profiles when given one.
  */
-export const runParser = object({
+export const workflowRunParser = object({
   kind: constant('workflow run'),
   name: argument(string({ metavar: 'NAME' }), {
     description: message`The workflow to run, as workflow list names it.`,
@@ -66,7 +66,7 @@ export const runParser = object({
 
 /**
  * The subject `--project`, `--project-revision`, `--work-package` and `--work-item` give, or
- * `undefined` when none is given; some but not all of them is thrown as `PuniCallRefused`.
+ * `undefined` when none is given; some but not all of them is thrown as `PuniServiceCallRefused`.
  */
 function readSubject(given: {
   readonly project: string | undefined;
@@ -92,7 +92,7 @@ function readSubject(given: {
 
 /**
  * The inputs of `--input NAME=VALUE` options by name; a malformed or repeated one is thrown as
- * `PuniCallRefused`.
+ * `PuniServiceCallRefused`.
  */
 function readInputs(options: readonly string[]): Record<string, string> {
   const inputs: Record<string, string> = {};
@@ -111,7 +111,7 @@ function readInputs(options: readonly string[]): Record<string, string> {
 }
 
 /** Starts the run and prints where it stands as JSON, as {@link printAnswer} says. */
-export const workflowRunCommand: PuniWorkflowRunCommands['workflow run'] = {
+export const workflowRunCommandBinding: PuniWorkflowGroupCommandBindings['workflow run'] = {
   input: ({
     name,
     state,

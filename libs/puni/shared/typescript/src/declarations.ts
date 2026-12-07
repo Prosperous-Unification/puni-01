@@ -4,10 +4,13 @@ import { inherit } from './inheritance';
 import { listImportNames, listTypedefs } from './jsdoc-tags';
 
 /** The compiler's module, as a reading is given it. */
-export type PuniCompiler = typeof ts;
+export type PuniTypescriptModule = typeof ts;
 
 /** The text of a declaration's name, or `undefined` for a computed or private one. */
-export function nameOf(compiler: PuniCompiler, name: ts.Node | undefined): string | undefined {
+export function nameOf(
+  compiler: PuniTypescriptModule,
+  name: ts.Node | undefined,
+): string | undefined {
   if (name === undefined) return undefined;
   if (
     compiler.isIdentifier(name) ||
@@ -21,7 +24,7 @@ export function nameOf(compiler: PuniCompiler, name: ts.Node | undefined): strin
 
 /** Whether `node` carries the `export` modifier, and whether it carries `default`. */
 function modifiersOf(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   node: ts.Node,
 ): { readonly exported: boolean; readonly isDefault: boolean } {
   const modifiers = compiler.canHaveModifiers(node) ? (compiler.getModifiers(node) ?? []) : [];
@@ -32,7 +35,7 @@ function modifiersOf(
 }
 
 /** Every identifier a binding name binds, through destructuring. */
-export function bindingNames(compiler: PuniCompiler, name: ts.BindingName): string[] {
+export function bindingNames(compiler: PuniTypescriptModule, name: ts.BindingName): string[] {
   if (compiler.isIdentifier(name)) return [name.text];
   return name.elements.flatMap((element) =>
     compiler.isOmittedExpression(element) ? [] : bindingNames(compiler, element.name),
@@ -45,7 +48,7 @@ export function bindingNames(compiler: PuniCompiler, name: ts.BindingName): stri
  * `as T`, whose members the value then has.
  */
 function unwrap(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   expression: ts.Expression,
 ): ts.Expression | ts.TypeNode {
@@ -74,24 +77,27 @@ function unwrap(
 }
 
 /** A named member of a shape: its name and its node. */
-export interface PuniMember {
+export interface PuniDeclaredMember {
   readonly name: string;
   readonly node: ts.Node;
 }
 
 /** The members a shape is known to have, and whether that list is all of them. */
-export interface PuniMembers {
-  readonly listed: readonly PuniMember[];
+export interface PuniShapeMembers {
+  readonly listed: readonly PuniDeclaredMember[];
   /** False when the shape has members no one text lists: inherited, spread or of an unknown type. */
   readonly closed: boolean;
   /** Whether the shape is a function or a class, which has the members of every function. */
   readonly callable: boolean;
 }
 
-const unknownMembers: PuniMembers = { listed: [], closed: false, callable: false };
+const unknownMembers: PuniShapeMembers = { listed: [], closed: false, callable: false };
 
 /** `nodes` that have a name, as members. */
-function named(compiler: PuniCompiler, nodes: readonly ts.NamedDeclaration[]): PuniMember[] {
+function named(
+  compiler: PuniTypescriptModule,
+  nodes: readonly ts.NamedDeclaration[],
+): PuniDeclaredMember[] {
   return nodes.flatMap((node) => {
     const name = nameOf(compiler, node.name);
     return name === undefined ? [] : [{ name, node }];
@@ -100,7 +106,7 @@ function named(compiler: PuniCompiler, nodes: readonly ts.NamedDeclaration[]): P
 
 /** The declaration a statement is, when it is one with a name of its own. */
 function declarationOf(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   statement: ts.Statement,
 ): ts.NamedDeclaration | undefined {
   return compiler.isFunctionDeclaration(statement) ||
@@ -115,13 +121,13 @@ function declarationOf(
 }
 
 /** A shape's own members, and the names of the bases it extends, `undefined` for an unnamed one. */
-export interface PuniOwnMembers extends PuniMembers {
+export interface PuniOwnShapeMembers extends PuniShapeMembers {
   readonly bases: readonly (string | undefined)[];
 }
 
 /** The names the `extends` clauses of a class or interface name, one per base. */
 function baseNames(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   clauses: ts.NodeArray<ts.HeritageClause> | undefined,
 ): (string | undefined)[] {
   return (clauses ?? [])
@@ -134,7 +140,10 @@ function baseNames(
 }
 
 /** The own members of a class: its elements, and the properties its constructor's parameters declare. */
-function classMembers(compiler: PuniCompiler, node: ts.ClassLikeDeclaration): PuniOwnMembers {
+function classMembers(
+  compiler: PuniTypescriptModule,
+  node: ts.ClassLikeDeclaration,
+): PuniOwnShapeMembers {
   const parameters = node.members
     .filter(compiler.isConstructorDeclaration)
     .flatMap((constructor) =>
@@ -158,7 +167,7 @@ function classMembers(compiler: PuniCompiler, node: ts.ClassLikeDeclaration): Pu
  * top level of the file, as a base it inherits (see `inherit`); a generic or qualified reference
  * names members no one text lists.
  */
-function typeMembers(compiler: PuniCompiler, type: ts.TypeNode): PuniOwnMembers {
+function typeMembers(compiler: PuniTypescriptModule, type: ts.TypeNode): PuniOwnShapeMembers {
   if (compiler.isTypeLiteralNode(type)) {
     return { listed: named(compiler, type.members), closed: true, callable: false, bases: [] };
   }
@@ -182,15 +191,18 @@ function typeMembers(compiler: PuniCompiler, type: ts.TypeNode): PuniOwnMembers 
 }
 
 /** `shape`'s members as one text lists them: open when it has a base, which no one text resolves. */
-function withoutBases({ bases, ...members }: PuniOwnMembers): PuniMembers {
+function withoutBases({ bases, ...members }: PuniOwnShapeMembers): PuniShapeMembers {
   return bases.length === 0 ? members : { ...members, closed: false };
 }
 
 /** The names a namespace body exports, as members. */
-function namespaceMembers(compiler: PuniCompiler, node: ts.ModuleDeclaration): PuniMembers {
+function namespaceMembers(
+  compiler: PuniTypescriptModule,
+  node: ts.ModuleDeclaration,
+): PuniShapeMembers {
   const body = node.body;
   if (body === undefined || !compiler.isModuleBlock(body)) return unknownMembers;
-  const listed = body.statements.flatMap((statement): PuniMember[] => {
+  const listed = body.statements.flatMap((statement): PuniDeclaredMember[] => {
     if (!modifiersOf(compiler, statement).exported) return [];
     if (compiler.isVariableStatement(statement)) {
       return statement.declarationList.declarations.flatMap((declaration) =>
@@ -203,8 +215,8 @@ function namespaceMembers(compiler: PuniCompiler, node: ts.ModuleDeclaration): P
   return { listed, closed: true, callable: false };
 }
 
-/** The own members of the shape `node` declares (see {@link PuniMembers}). */
-function ownMembersOf(compiler: PuniCompiler, node: ts.Node): PuniOwnMembers {
+/** The own members of the shape `node` declares (see {@link PuniShapeMembers}). */
+function ownMembersOf(compiler: PuniTypescriptModule, node: ts.Node): PuniOwnShapeMembers {
   if (compiler.isTypeNode(node)) return typeMembers(compiler, node);
   if (compiler.isClassDeclaration(node) || compiler.isClassExpression(node)) {
     return classMembers(compiler, node);
@@ -217,7 +229,7 @@ function ownMembersOf(compiler: PuniCompiler, node: ts.Node): PuniOwnMembers {
       bases: baseNames(compiler, node.heritageClauses),
     };
   }
-  const plain = (members: PuniMembers): PuniOwnMembers => ({ ...members, bases: [] });
+  const plain = (members: PuniShapeMembers): PuniOwnShapeMembers => ({ ...members, bases: [] });
   if (compiler.isEnumDeclaration(node)) {
     return plain({ listed: named(compiler, node.members), closed: true, callable: false });
   }
@@ -237,14 +249,14 @@ function ownMembersOf(compiler: PuniCompiler, node: ts.Node): PuniOwnMembers {
 /**
  * The members the member `node` of a shape has in turn, so a link may name a member of a member:
  * those of the type literal or object a property is given, of a nested namespace, class,
- * interface, enum or type, and those of every function for a method. Open (see {@link PuniMembers})
+ * interface, enum or type, and those of every function for a method. Open (see {@link PuniShapeMembers})
  * when no one text lists them, as a class or interface extending a base does.
  */
 export function membersOfMember(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   node: ts.Node,
-): PuniMembers {
+): PuniShapeMembers {
   if (
     compiler.isPropertySignature(node) ||
     compiler.isPropertyDeclaration(node) ||
@@ -276,21 +288,23 @@ export function membersOfMember(
 }
 
 /** One top-level name a file declares, the node declaring it, its members and how it is declared. */
-export interface PuniTopLevel {
+export interface PuniTopLevelName {
   readonly name: string;
   readonly node: ts.Node;
-  readonly members: PuniMembers;
+  readonly members: PuniShapeMembers;
   readonly exported: boolean;
   /** Whether a `declare global` block declares it, for every file rather than this one. */
   readonly global: boolean;
 }
 
 /** A top-level name before its members inherit those of its bases. */
-export type PuniRawTopLevel = Omit<PuniTopLevel, 'members'> & { readonly own: PuniOwnMembers };
+export type PuniTopLevelNameBeforeInheritance = Omit<PuniTopLevelName, 'members'> & {
+  readonly own: PuniOwnShapeMembers;
+};
 
 /** The names `exports.<name> = …`, `module.exports.<name> = …` or `module.exports = { … }` assigns. */
 function commonJsExports(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   statement: ts.Statement,
 ): string[] {
@@ -315,7 +329,7 @@ function commonJsExports(
 
 /** Whether `statement` is a `declare global { … }` block, or `global { … }` inside a module. */
 export function isGlobalBlock(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   statement: ts.Statement,
 ): statement is ts.ModuleDeclaration & { readonly body: ts.ModuleBlock } {
   return (
@@ -328,7 +342,7 @@ export function isGlobalBlock(
 
 /** The statements of `file` with whether each stands in a `declare global` block. */
 function listStatements(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
 ): { readonly statement: ts.Statement; readonly global: boolean }[] {
   return file.statements.flatMap(
@@ -349,13 +363,13 @@ function listStatements(
  * interfaces and a function with its namespace are.
  */
 export function listTopLevel(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   docTexts: readonly string[],
   javascript: boolean,
-): PuniTopLevel[] {
-  const raw: PuniRawTopLevel[] = [];
-  const unknown: PuniOwnMembers = { ...unknownMembers, bases: [] };
+): PuniTopLevelName[] {
+  const raw: PuniTopLevelNameBeforeInheritance[] = [];
+  const unknown: PuniOwnShapeMembers = { ...unknownMembers, bases: [] };
   for (const { statement, global } of listStatements(compiler, file)) {
     const { exported, isDefault } = modifiersOf(compiler, statement);
     if (compiler.isVariableStatement(statement)) {
@@ -395,7 +409,10 @@ export function listTopLevel(
 }
 
 /** Each local name an `export { … }` list without a module exports, and the names it exports it as. */
-function listLocallyExported(compiler: PuniCompiler, file: ts.SourceFile): Map<string, string[]> {
+function listLocallyExported(
+  compiler: PuniTypescriptModule,
+  file: ts.SourceFile,
+): Map<string, string[]> {
   const names = new Map<string, string[]>();
   for (const statement of file.statements) {
     if (!compiler.isExportDeclaration(statement) || statement.moduleSpecifier !== undefined) {
@@ -416,16 +433,16 @@ function rangeOf(node: ts.Node, file: ts.SourceFile): PuniSourceDeclaration['ran
 }
 
 /**
- * The declarations of `file` (see `SourceReading.declarations`) from its top-level names (see
+ * The declarations of `file` (see `PuniSourceReading.declarations`) from its top-level names (see
  * {@link listTopLevel}): each of them, each name an `export` list, `export … from`,
  * `export * as` or `export default` gives, those passed on from another module marked
  * re-exported, and `<Name>.<member>` for each listed member of what is exported, under every
  * name it is exported as. A name may repeat, as overloads and accessors do.
  */
 export function declarationsOf(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
-  topLevel: readonly PuniTopLevel[],
+  topLevel: readonly PuniTopLevelName[],
 ): PuniSourceDeclaration[] {
   const declared: PuniSourceDeclaration[] = [];
   const locallyExported = listLocallyExported(compiler, file);
@@ -457,7 +474,7 @@ export function declarationsOf(
 }
 
 /** The modules `file` re-exports whole, `export * from '<module>'`, as it names them. */
-export function listReexports(compiler: PuniCompiler, file: ts.SourceFile): string[] {
+export function listReexports(compiler: PuniTypescriptModule, file: ts.SourceFile): string[] {
   return file.statements.flatMap((statement) =>
     compiler.isExportDeclaration(statement) &&
     statement.exportClause === undefined &&

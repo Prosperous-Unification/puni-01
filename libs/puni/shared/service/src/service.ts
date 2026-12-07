@@ -25,7 +25,7 @@ export interface PuniServiceCallMeta {
 }
 
 /** A call's result: the service's output and the call's {@link PuniServiceCallMeta}. */
-export interface PuniServiceResult<Output> {
+export interface PuniServiceCallResult<Output> {
   readonly output: Output;
   readonly meta: PuniServiceCallMeta;
 }
@@ -70,7 +70,7 @@ export async function callService<Services, Input, Output>(
   host: PuniServiceHost<Services>,
   select: (container: PuniServiceCallContainer<Services>) => PuniService<Input, Output>,
   call: PuniServiceCall<Input>,
-): Promise<PuniServiceResult<Output>> {
+): Promise<PuniServiceCallResult<Output>> {
   const startedAt = host.clock.now().toISOString();
   const container = host.openCall(call.env);
   let service: PuniService<Input, Output>;

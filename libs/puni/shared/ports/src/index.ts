@@ -10,7 +10,7 @@ export type {
   PuniRunSandboxes,
   PuniSandboxKind,
 } from './run-sandboxes.port';
-export type { PuniPerformanceLog, PuniProcessStopper, PuniRoundSlots } from './round-slots.port';
+export type { PuniPerformedRoundLog, PuniProcessStopper, PuniRoundSlots } from './round-slots.port';
 export type { PuniDirectoryEntry, PuniFileSystem, PuniPathKind } from './file-system.port';
 export type {
   PuniGit,
@@ -49,7 +49,7 @@ export type {
 export type { PuniWorkflowModules } from './workflow-modules.port';
 export type { PuniWbsCommand, PuniWbsPlans, PuniWbsServer, PuniWbsStep } from './wbs-plans.port';
 export type {
-  PuniJournalledRound,
+  PuniJournalledRoundTry,
   PuniRoundJournal,
   PuniRunRecords,
   PuniRunStore,
@@ -63,7 +63,7 @@ export type {
   PuniAgentName,
   PuniAgentPermissions,
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniAgentSpec,
   PuniCloudName,
   PuniAgentContinuation,
@@ -79,15 +79,15 @@ export type {
   PuniModelChoice,
   PuniModelId,
   PuniObservedLogin,
-  PuniToolPermission,
-  PuniPermissionName,
+  PuniPermissionSetting,
+  PuniAgentPermissionName,
   PuniProfileChoice,
   PuniProfileHint,
   PuniProfileName,
   PuniConfigReading,
   PuniRoundAsk,
   PuniRoundLimits,
-  PuniRoundOutcome,
+  PuniAdapterRoundOutcome,
   PuniRoundProgress,
   PuniRoundReceipt,
   PuniRoundTelemetry,

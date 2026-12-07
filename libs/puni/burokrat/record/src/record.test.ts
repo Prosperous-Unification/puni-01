@@ -17,7 +17,7 @@ import {
 import { type } from 'arktype';
 import { DiBag } from 'di-bag';
 import type { PuniRecordListRequest } from './contract';
-import { recordCommands, recordParser } from './group';
+import { recordCommandBindings, recordParser } from './group';
 import { burokratRecordModule } from './module';
 import { recordServicesOver } from './record-services.feature';
 
@@ -97,7 +97,7 @@ function open(tree: PuniMemoryTree) {
   const fixture = container.resolve('servicesOverFixtureSchemas');
   const run = (changes: Partial<PuniRecordListRequest> = {}, services = shipped) =>
     runTestCliCommand(
-      { commands: recordCommands, services },
+      { commands: recordCommandBindings, services },
       leaf,
       { kind: leaf, recordKind: 'plan', current: false, json: false, ...changes },
       state,

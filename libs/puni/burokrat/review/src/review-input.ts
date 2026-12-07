@@ -4,7 +4,7 @@ import {
   type PuniReviewTemplates,
   stressTemplateId,
 } from '@puni-monorepo/shared-records';
-import type { PuniReviewInput } from './contract';
+import type { PuniReviewBrief } from './contract';
 import { refuseReview } from './failures';
 
 const defaultRunLimit = 5;
@@ -75,7 +75,7 @@ export function readReviewRequest(value: unknown, root: string, templates: PuniR
 }
 
 /** Validates the frozen review input on reopening the journal. */
-export function readReviewInput(value: unknown): PuniReviewInput {
+export function readReviewInput(value: unknown): PuniReviewBrief {
   if (!isRecord(value)) refuseReview('review state must hold a frozen input object');
   const root = reviewText(value['root'], 'root');
   const commit = reviewText(value['commit'], 'commit');

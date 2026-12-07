@@ -26,20 +26,20 @@ import {
   kindOf,
   linksOf,
   listInputs,
-  type PuniPlanningKind,
+  type PuniPlanningRecordKind,
   renderBody,
   renderConflict,
 } from './candidate-document';
 import { listConflicts, type PuniRecordsReading } from './candidate-conflicts';
 import type {
   PuniRecordCandidate,
-  PuniCandidateGit,
-  PuniRecordCandidateRequest,
+  PuniCandidateGitResource,
+  PuniRecordFileInput,
   PuniCandidateServices,
   PuniRecordClaimsInput,
-  PuniCurrentRecordsInput,
+  PuniRecordCurrentInput,
   PuniPublishOutcome,
-  PuniRecordInputRequest,
+  PuniRunSourceRecordInput,
   PuniRecordRequirements,
   PuniRecordsRepository,
 } from './contract';
@@ -50,7 +50,9 @@ import { listRecords } from './record-listing';
 import { readSupersessions } from './supersessions';
 
 /** What the candidate services need: the module's requirements, and git's work. */
-type CandidateRequirements = PuniRecordRequirements & { readonly candidateGit: PuniCandidateGit };
+type CandidateRequirements = PuniRecordRequirements & {
+  readonly candidateGit: PuniCandidateGitResource;
+};
 
 /** A run id that can name a directory. */
 const runIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
@@ -92,7 +94,7 @@ function judgeRequest({
   document,
   body,
   predecessors,
-}: PuniRecordCandidateRequest): PuniPlanningKind {
+}: PuniRecordFileInput): PuniPlanningRecordKind {
   const kind = kindOf(document);
   if (kind === undefined) return refuseCall(`${document.schema} is the data of no planning record`);
   const held = readRecordData(kind, renderBody(body, document), recordDataSchemas);
@@ -153,8 +155,8 @@ function conflictsOf({ conflicts, unreadable }: ReturnType<typeof listConflicts>
  * private worktree goes and the shared checkout is fast-forwarded if that touches nobody's work;
  * failing to do either is a note, since the record is published.
  *
- * A request that cannot be filed is thrown as `PuniCallRefused`; git, a remote or a hook that fails, and
- * a repository that cannot be read, as `PuniCallDefective` naming why.
+ * A request that cannot be filed is thrown as `PuniServiceCallRefused`; git, a remote or a hook that fails, and
+ * a repository that cannot be read, as `PuniServiceCallDefective` naming why.
  */
 export function createCandidateServices({
   checkoutRegistry,
@@ -204,7 +206,7 @@ export function createCandidateServices({
 
   const file = (
     root: string,
-    request: PuniRecordCandidateRequest,
+    request: PuniRecordFileInput,
     author: string,
   ): PuniRecordCandidate => {
     const { repository, document, predecessors, body, title, topics, summary, date } = request;
@@ -321,7 +323,7 @@ export function createCandidateServices({
   return {
     'burokrat record current': serviceOf(
       'burokrat record current',
-      (root, input: PuniCurrentRecordsInput) =>
+      (root, input: PuniRecordCurrentInput) =>
         inCall(() =>
           atTip(root, input, (files) => {
             const wanted = { kind: input.kind, current: true };
@@ -331,7 +333,7 @@ export function createCandidateServices({
     ),
     'burokrat record input': serviceOf(
       'burokrat record input',
-      (root, input: PuniRecordInputRequest) =>
+      (root, input: PuniRunSourceRecordInput) =>
         inCall(() => atTip(root, input, (files) => readInput(readAll(files), input))),
     ),
     'burokrat record claims': serviceOf(

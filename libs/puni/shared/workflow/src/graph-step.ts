@@ -14,7 +14,7 @@ import type {
   PuniGraphRunRecord,
   PuniRunSandbox,
   PuniRunStore,
-  PuniStepOptions,
+  PuniRunStepOptions,
   PuniTaskAttempt,
   PuniWorkflowAnswer,
 } from './contract';
@@ -96,7 +96,7 @@ async function sandboxed(
     runSandboxes,
     checkoutRegistry,
   }: Pick<PuniGraphEngineRequirements, 'runSandboxes' | 'checkoutRegistry'>,
-  step: PuniStepRun,
+  step: PuniRunStepContext,
 ): Promise<{ readonly record: PuniGraphRunRecord; readonly sandbox: PuniRunSandbox | undefined }> {
   const { record } = step;
   if (record.sandbox === undefined && record.profileChoice === undefined) {
@@ -172,7 +172,7 @@ function waitingIn(
  * What one step runs with: the graph, the run's store and record, where the step stands, and the
  * host's telemetry settings, which decide whether its rounds send telemetry and where.
  */
-export interface PuniStepRun {
+export interface PuniRunStepContext {
   readonly graph: PuniCompiledWorkflowGraph;
   readonly store: PuniRunStore;
   /** The absolute path of the run's state file. */
@@ -185,7 +185,7 @@ export interface PuniStepRun {
   readonly lost: AbortSignal;
   readonly profiles: PuniProfilesFile;
   readonly telemetry: PuniTelemetrySettings;
-  readonly options: PuniStepOptions;
+  readonly options: PuniRunStepOptions;
 }
 
 /**
@@ -244,7 +244,7 @@ export async function advanceStep(
     | 'traceSender'
     | 'clock'
   >,
-  step: PuniStepRun,
+  step: PuniRunStepContext,
 ): Promise<{ readonly answer: PuniWorkflowAnswer; readonly record: PuniGraphRunRecord }> {
   const { graph, store, revision, input } = step;
   const now = () => host.clock.now().toISOString();

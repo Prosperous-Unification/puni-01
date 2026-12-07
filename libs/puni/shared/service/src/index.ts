@@ -1,5 +1,5 @@
 export type {
-  PuniCallSecrets,
+  PuniServiceCallSecrets,
   PuniResolvedSecret,
   PuniSecretLease,
   PuniSecretProvider,
@@ -7,10 +7,15 @@ export type {
   PuniServiceExports,
   PuniServiceRequirements,
 } from './contract';
-export { type PuniCallActor, type PuniServiceCallEnv, parseEnv, type PuniRunContext } from './env';
 export {
-  PuniCallDefective,
-  PuniCallRefused,
+  type PuniServiceCallActor,
+  type PuniServiceCallEnv,
+  parseEnv,
+  type PuniRunContext,
+} from './env';
+export {
+  PuniServiceCallDefective,
+  PuniServiceCallRefused,
   defectCall,
   PuniEnvOutsideCall,
   refuseCall,
@@ -27,7 +32,7 @@ export {
   type PuniService,
   type PuniServiceCall,
   type PuniServiceHost,
-  type PuniServiceResult,
+  type PuniServiceCallResult,
   type PuniServiceTable,
   serviceOf,
 } from './service';

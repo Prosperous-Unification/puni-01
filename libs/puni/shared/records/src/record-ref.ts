@@ -16,7 +16,7 @@ export interface PuniRecordRef {
 /**
  * The {@link PuniRecordRef} of the record at `path` holding `text`.
  *
- * @throws RecordFrontMatterUnreadable when its front matter does not parse.
+ * @throws PuniRecordFrontMatterUnreadable when its front matter does not parse.
  */
 export function referToRecord(path: string, text: string): PuniRecordRef {
   const body = readRecordBody(text);

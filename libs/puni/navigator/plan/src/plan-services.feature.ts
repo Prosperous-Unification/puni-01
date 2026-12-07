@@ -1,9 +1,9 @@
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
-import { planForm2Draft } from '@puni-monorepo/shared-records';
+import { planForm2DraftSchema } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
 import { refuseCall, type PuniServiceTable } from '@puni-monorepo/shared-service';
 import type {
-  PuniFiledPlans,
+  PuniFiledPlansResource,
   PuniPlanCommandSignatures,
   PuniPlanRequirements,
   PuniPlanRunServices,
@@ -22,7 +22,7 @@ export function createPlanRunServices(): PuniPlanRunServices {
       name: 'navigator plan judge',
       run: ({ input: { plan, points, maxDays, replaces = [] } }) =>
         Promise.resolve().then(() => {
-          const read = planForm2Draft(plan);
+          const read = planForm2DraftSchema(plan);
           if (read instanceof type.errors) {
             return refuseCall(`the plan is not one of form 2: ${read.summary}`);
           }
@@ -42,7 +42,7 @@ export function createPlanServices({
   recordFiling,
   filedPlans,
 }: PuniPlanRequirements & {
-  readonly filedPlans: PuniFiledPlans;
+  readonly filedPlans: PuniFiledPlansResource;
 }): PuniServiceTable<PuniPlanCommandSignatures> {
   return {
     'navigator plan add': recordFiling.service(planAdd),

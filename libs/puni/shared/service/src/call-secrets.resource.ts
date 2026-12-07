@@ -1,5 +1,5 @@
 import type {
-  PuniCallSecrets,
+  PuniServiceCallSecrets,
   PuniSecretLease,
   PuniSecretProvider,
   PuniServiceRequirements,
@@ -7,7 +7,7 @@ import type {
 import { PuniSecretNotDeclared, PuniSecretProviderUnknown } from './failures';
 
 /**
- * The {@link PuniCallSecrets} of the call whose env is `serviceEnv`, resolved through
+ * The {@link PuniServiceCallSecrets} of the call whose env is `serviceEnv`, resolved through
  * `secretProviders` by the provider each reference names. A name the env does not declare is
  * {@link PuniSecretNotDeclared}; a provider the host does not install is {@link PuniSecretProviderUnknown};
  * a provider's own failure propagates. A value is never kept: each `get` asks the provider again.
@@ -17,7 +17,7 @@ import { PuniSecretNotDeclared, PuniSecretProviderUnknown } from './failures';
 export function createCallSecrets({
   serviceEnv,
   secretProviders,
-}: PuniServiceRequirements): PuniCallSecrets {
+}: PuniServiceRequirements): PuniServiceCallSecrets {
   const leases: { readonly provider: PuniSecretProvider; readonly lease: PuniSecretLease }[] = [];
   return {
     async get(name) {

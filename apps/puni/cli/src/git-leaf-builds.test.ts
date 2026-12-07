@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   buildLeaves,
-  type PuniLeafEntry,
+  type PuniLeafJournalEntry,
   type PuniPlannedLeaf,
-  type PuniScheduledPlan,
+  type PuniSchedulablePlan,
   type PuniTakenLeaf,
 } from '@puni-monorepo/shared-plan';
 import {
@@ -79,7 +79,7 @@ function leaf(number: string): PuniPlannedLeaf {
   };
 }
 
-const planOf = (workItems: PuniPlannedLeaf[]): PuniScheduledPlan => ({
+const planOf = (workItems: PuniPlannedLeaf[]): PuniSchedulablePlan => ({
   workItems,
   estimating: {
     method: 'pert',
@@ -193,7 +193,7 @@ function builds(
     gateCommand: ['true'],
     ...more,
   });
-  const entries = new Map<string, PuniLeafEntry>();
+  const entries = new Map<string, PuniLeafJournalEntry>();
   const kept = new Map<string, PuniTakenLeaf>();
   return {
     ...git,
@@ -201,7 +201,7 @@ function builds(
     checks: { ...git.checks, score: () => Promise.resolve({ confidence: 0.9, reason: 'fine' }) },
     journal: {
       read: () => Promise.resolve(entries),
-      write: (number: string, entry: PuniLeafEntry) => {
+      write: (number: string, entry: PuniLeafJournalEntry) => {
         entries.set(number, entry);
         return Promise.resolve();
       },

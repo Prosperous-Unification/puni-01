@@ -1,6 +1,6 @@
 import { constant, message, object, option, string } from '@optique/core';
-import type { PuniReviewCommands } from './contract';
-import { taskCommand } from './output.command';
+import type { PuniReviewCommandBindings } from './contract';
+import { reviewTaskCommandBinding } from './output.command';
 
 /** `submit --state FILE --result FILE`: accept an agent response and return the next task as JSON. */
 export const reviewSubmitParser = object({
@@ -14,6 +14,5 @@ export const reviewSubmitParser = object({
 });
 
 /** Advances the review and prints its next task. */
-export const reviewSubmitCommand: PuniReviewCommands['burokrat review submit'] = taskCommand(
-  ({ state, responseFile }) => ({ state, responseFile }),
-);
+export const reviewSubmitCommandBinding: PuniReviewCommandBindings['burokrat review submit'] =
+  reviewTaskCommandBinding(({ state, responseFile }) => ({ state, responseFile }));

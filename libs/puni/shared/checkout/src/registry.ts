@@ -35,7 +35,7 @@ export const githubUrlPattern =
   /^https:\/\/github\.com\/[A-Za-z0-9-]+\/(?![^/]*\.git$)[A-Za-z0-9._-]+$/u;
 
 /** Where a repository lives. */
-export interface PuniRemote {
+export interface PuniRepositoryRemote {
   readonly type: (typeof remoteTypes)[number];
   readonly url: string;
 }
@@ -43,7 +43,7 @@ export interface PuniRemote {
 /** One listed repository. */
 export interface PuniRepositoryEntry {
   readonly type: PuniRepositoryType;
-  readonly remote: PuniRemote;
+  readonly remote: PuniRepositoryRemote;
 }
 
 /**
@@ -77,7 +77,7 @@ export function nameRepository(entry: PuniRepositoryEntry): string {
 
 type Refuse = (problem: string) => never;
 
-function readRemote(value: unknown, where: string, refuse: Refuse): PuniRemote {
+function readRemote(value: unknown, where: string, refuse: Refuse): PuniRepositoryRemote {
   if (!isRecord(value)) return refuse(`${where} is ${describeValue(value)}; expected an object`);
   requireOnlyKeys(value, ['type', 'url'], where, refuse);
   const type = remoteTypes.find((candidate) => candidate === value['type']);
@@ -133,7 +133,7 @@ function readMap(value: unknown, refuse: Refuse): ReadonlyMap<string, string> {
  * {@link repositoryTypes} exactly once); optionally `map` (an object from partition path to
  * purpose); and any top-level keys starting `x-`, which are ignored.
  *
- * @throws RegistryInvalid naming the file and the problem, with the index of the offending entry.
+ * @throws PuniRegistryInvalid naming the file and the problem, with the index of the offending entry.
  */
 export function parseRegistry(text: string, file: string): PuniRepositoryRegistry {
   return readRegistryDocument(text, file).registry;
@@ -142,7 +142,7 @@ export function parseRegistry(text: string, file: string): PuniRepositoryRegistr
 /**
  * The registry `text` declares, and the JSON object it was read from.
  *
- * @throws RegistryInvalid as {@link parseRegistry} does.
+ * @throws PuniRegistryInvalid as {@link parseRegistry} does.
  */
 function readRegistryDocument(
   text: string,
@@ -246,7 +246,7 @@ export function formatRegistry(
  * The `puni.json` text `text`, which {@link parseRegistry} accepts, with its rules epoch set to
  * `rules`: every other key and value kept in its order, printed by {@link formatJson}.
  *
- * @throws RegistryInvalid naming `file` when `text` is not a valid registry.
+ * @throws PuniRegistryInvalid naming `file` when `text` is not a valid registry.
  */
 export function repinRegistry(text: string, file: string, rules: number): string {
   const { document } = readRegistryDocument(text, file);

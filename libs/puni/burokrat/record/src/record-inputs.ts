@@ -10,7 +10,7 @@ import {
 import { refuseCall } from '@puni-monorepo/shared-service';
 import { listConflicts, type PuniRecordsReading } from './candidate-conflicts';
 import { promotingOutcomes, readDocument } from './candidate-document';
-import type { PuniHeldRecord, PuniRecordInput, PuniRecordInputRequest } from './contract';
+import type { PuniHeldRecord, PuniRunSourceRecord, PuniRunSourceRecordInput } from './contract';
 
 /** The plans the intent `document` claims; an inspection claims none. */
 function claimedBy(document: unknown): readonly PuniRecordRef[] {
@@ -31,8 +31,8 @@ function holding({ records }: PuniRecordsReading, ref: PuniRecordRef): PuniHeldR
  */
 export function readInput(
   reading: PuniRecordsReading,
-  { kind, path }: Pick<PuniRecordInputRequest, 'kind' | 'path'>,
-): PuniRecordInput {
+  { kind, path }: Pick<PuniRunSourceRecordInput, 'kind' | 'path'>,
+): PuniRunSourceRecord {
   const record = reading.records.find(({ file }) => file.name === nameRecord(path));
   if (record === undefined) {
     return refuseCall(`the records remote has no record ${path}; name one of the kind ${kind}`);

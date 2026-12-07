@@ -7,7 +7,7 @@ import { readSupersessions } from './supersessions';
 
 /**
  * The records `input` asks for of the records checkout `files`, sorted by path, their data blocks
- * read by `schemas`. Records that cannot be read are thrown together as `PuniCallDefective`, each named
+ * read by `schemas`. Records that cannot be read are thrown together as `PuniServiceCallDefective`, each named
  * with what is wrong, so no list silently lacks one; a data block is read only to judge whether a
  * record not superseded is current, and so are the supersessions, of which one that only one of its
  * two records names is a defect.

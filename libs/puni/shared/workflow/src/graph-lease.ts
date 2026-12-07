@@ -16,7 +16,7 @@ const leaseMs = 2 * 60 * 1000;
 const leaseMarginMs = leaseMs / 6;
 
 /** The lease a step holds while it runs: its holder, and a signal aborted when it is lost. */
-export interface PuniStepLease {
+export interface PuniRunStepLease {
   readonly holder: string;
   readonly lost: AbortSignal;
 }
@@ -35,7 +35,7 @@ export async function holdingLease<Value>(
     timers,
   }: { readonly records: PuniRunRecords; readonly clock: PuniClock; readonly timers: PuniTimers },
   runId: string,
-  work: (lease: PuniStepLease) => Promise<Value>,
+  work: (lease: PuniRunStepLease) => Promise<Value>,
 ): Promise<Value> {
   const holder = crypto.randomUUID();
   const at = clock.now().getTime();

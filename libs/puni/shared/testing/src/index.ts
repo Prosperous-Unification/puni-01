@@ -25,7 +25,7 @@ export {
   memorySlots,
   noCheckouts,
   performingHost,
-  type PuniPerformingHostGiven,
+  type PuniPerformingHostOverrides,
   performingProviders,
   recordingStopper,
   recordingTraceSender,

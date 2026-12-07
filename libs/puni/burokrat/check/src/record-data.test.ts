@@ -3,7 +3,7 @@ import type { PuniRecordDataSchemas } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { type } from 'arktype';
 import {
-  type PuniCheckHost,
+  type PuniTestCheckHost,
   dropRemedies,
   fixtureCheckRules,
   openCheckHost,
@@ -52,7 +52,7 @@ const bodies: readonly (readonly [string, string, readonly string[]])[] = [
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let state = '';
 let records = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 
 beforeAll(() => {
   host = openCheckHost(undefined, undefined, rules);

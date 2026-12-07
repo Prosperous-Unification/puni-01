@@ -1,6 +1,6 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniGit, PuniWorkingTreeDigest } from '@puni-monorepo/shared-ports';
-import type { PuniCheckoutState } from './contract';
+import type { PuniCheckoutStateResource } from './contract';
 import { PuniCheckoutStateUnreadable } from './failures';
 
 /** What {@link createCheckoutState} needs from its host. */
@@ -14,13 +14,13 @@ function fail(doing: string, reason: string, cause?: unknown): never {
 }
 
 /**
- * The {@link PuniCheckoutState} over the host's git, so every run of git acts on the repository it is
+ * The {@link PuniCheckoutStateResource} over the host's git, so every run of git acts on the repository it is
  * asked about, whatever a hook's variables point at.
  */
 export function createCheckoutState({
   git,
   workingTreeDigest,
-}: PuniCheckoutStateRequirements): PuniCheckoutState {
+}: PuniCheckoutStateRequirements): PuniCheckoutStateResource {
   const headOf = (root: string): string => {
     const head = git.readFullHead(root);
     return 'failure' in head ? fail(`read HEAD in ${root}`, head.failure) : head.text;

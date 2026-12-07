@@ -1,7 +1,7 @@
 import { explainDefect, type PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
-  PuniResourceWorktreesResource,
-  PuniResources,
+  PuniWorktreesResource,
+  PuniResourceWorktreeManager,
   PuniResourcesOutcome,
 } from './contract';
 import {
@@ -13,7 +13,7 @@ import {
 } from './failures';
 
 /**
- * The {@link PuniResources}. The system-state repository is the one the nearest `puni.json` at or
+ * The {@link PuniResourceWorktreeManager}. The system-state repository is the one the nearest `puni.json` at or
  * above `cwd` names, and its resources live under its main worktree, so a command run inside a
  * resource sees the same resources. A refused name, a taken name or branch, an unknown resource,
  * a removal that would lose work and an empty command are `refused`; a registry or checkout that
@@ -25,8 +25,8 @@ export function createResources({
   resourceWorktrees,
 }: {
   checkoutRegistry: PuniRepositoryRegistryResource;
-  resourceWorktrees: PuniResourceWorktreesResource;
-}): PuniResources {
+  resourceWorktrees: PuniWorktreesResource;
+}): PuniResourceWorktreeManager {
   const inMain = <Done>(cwd: string, work: (main: string) => Done): PuniResourcesOutcome<Done> => {
     try {
       const state = checkoutRegistry.resolve(checkoutRegistry.locate(cwd), 'system-state');

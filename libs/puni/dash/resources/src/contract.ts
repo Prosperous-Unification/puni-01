@@ -1,5 +1,5 @@
 import type { PuniServiceTable } from '@puni-monorepo/shared-service';
-import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 
 /** A parsed `resources create` request: the new resource's name and the commit it starts at. */
@@ -49,32 +49,32 @@ export type PuniResourceRunOutcome =
   | { readonly kind: 'unstarted'; readonly reason: string };
 
 /** The resources of one system-state repository, reached through git. */
-export interface PuniResourceWorktreesResource {
+export interface PuniWorktreesResource {
   /**
    * The main worktree of the repository whose worktree is `root`.
    *
-   * @throws ResourceGitFailed when git cannot list the worktrees.
+   * @throws PuniResourceGitFailed when git cannot list the worktrees.
    */
   findMain(root: string): string;
   /**
    * The resources of the repository whose main worktree is `main`, sorted by name.
    *
-   * @throws ResourceGitFailed when git cannot list the worktrees or their changes.
+   * @throws PuniResourceGitFailed when git cannot list the worktrees or their changes.
    */
   list(main: string): readonly PuniResourceWorktree[];
   /**
-   * The resource `name`, read as {@link PuniResourceWorktreesResource.list} reads.
+   * The resource `name`, read as {@link PuniWorktreesResource.list} reads.
    *
-   * @throws ResourceUnknown listing the resources when none is called `name`.
+   * @throws PuniResourceUnknown listing the resources when none is called `name`.
    */
   find(main: string, name: string): PuniResourceWorktree;
   /**
    * Creates the resource `name` on a new branch starting at `from`.
    *
-   * @throws ResourceNameRefused when `name` is not lower-case letters and digits joined by
+   * @throws PuniResourceNameRefused when `name` is not lower-case letters and digits joined by
    *   single hyphens.
-   * @throws ResourceExists when a worktree already stands at its path or its branch exists.
-   * @throws ResourceGitFailed when git cannot list or add it, an unknown `from` included.
+   * @throws PuniResourceExists when a worktree already stands at its path or its branch exists.
+   * @throws PuniResourceGitFailed when git cannot list or add it, an unknown `from` included.
    */
   create(main: string, name: string, from: string): PuniResourceWorktree;
   /**
@@ -82,9 +82,9 @@ export interface PuniResourceWorktreesResource {
    * branch holding a commit the main worktree's `HEAD` lacks is refused before anything is
    * removed; with `force`, both are discarded.
    *
-   * @throws ResourceUnknown listing the resources when none is called `name`.
-   * @throws ResourceNotDisposable naming every reason when it is refused.
-   * @throws ResourceGitFailed when git cannot list or remove it.
+   * @throws PuniResourceUnknown listing the resources when none is called `name`.
+   * @throws PuniResourceNotDisposable naming every reason when it is refused.
+   * @throws PuniResourceGitFailed when git cannot list or remove it.
    */
   remove(main: string, name: string, force: boolean): PuniResourceWorktree;
   /** Runs `command` in the worktree at `path`, attached to this terminal. */
@@ -101,7 +101,7 @@ export type PuniResourcesOutcome<Done> =
   | { readonly kind: 'failed'; readonly reason: string };
 
 /** The capability "manage disposable worktrees of the system-state repository". */
-export interface PuniResources {
+export interface PuniResourceWorktreeManager {
   /** Creates the resource `name` starting at `from`; `cwd` finds the system-state repository. */
   create(cwd: string, name: string, from: string): PuniResourcesOutcome<PuniResourceWorktree>;
   /** Every resource of the system-state repository found from `cwd`. */
@@ -118,7 +118,7 @@ export interface PuniResources {
 
 /**
  * What the resources module needs from its host: the registry, and `git` and `processRunner`,
- * which the worktrees resource names in `PuniResourceWorktreesRequirements` because only a resource
+ * which the worktrees resource names in `PuniWorktreesResourceRequirements` because only a resource
  * sees the ports.
  */
 export interface PuniResourcesRequirements {
@@ -162,7 +162,7 @@ export interface PuniResourcesCommandSignatures {
 }
 
 /** The commands of the resources group, as the command line runs them. */
-export type PuniResourcesCommands = PuniCommandBindings<PuniResourcesCommandSignatures>;
+export type PuniResourcesCommandBindings = PuniCommandBindingTable<PuniResourcesCommandSignatures>;
 
 /** What the resources module exports: the services of its commands, by command path. */
 export interface PuniResourcesExports {

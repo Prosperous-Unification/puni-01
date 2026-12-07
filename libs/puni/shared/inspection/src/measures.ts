@@ -6,10 +6,10 @@ import { chanceOf, type PuniInspectionQuestion, isLive } from './questions';
 type Round = PuniInspectionDocument['rounds'][number];
 
 /** The figures of a round, all of which can be computed again from the snapshots. */
-export type PuniRoundMeasures = Round['measures'];
+export type PuniInspectionRoundMeasures = Round['measures'];
 
 /** Why the rounds ended. */
-export type PuniLeaveReason = PuniInspectionDocument['leftRounds'][number]['reason'];
+export type PuniInspectionLeaveReason = PuniInspectionDocument['leftRounds'][number]['reason'];
 
 /** The impact of all `questions` together. */
 export function totalImpact(questions: readonly Pick<PuniInspectionQuestion, 'impact'>[]): number {
@@ -59,7 +59,7 @@ export function measureRound(
   questions: readonly PuniInspectionQuestion[],
   previous: Round['snapshot'] | undefined,
   settings: PuniInspectSettings,
-): PuniRoundMeasures {
+): PuniInspectionRoundMeasures {
   const before = new Map(previous?.map((entry) => [entry.question, entry]));
   const kept = questions.filter(({ id, status }) => status !== 'moot' && before.has(id));
   const changed = kept.filter(({ id, recommended }) => before.get(id)?.recommended !== recommended);
@@ -91,7 +91,7 @@ export function leaveReason(
   rounds: readonly Round[],
   saturated: boolean,
   settings: PuniInspectSettings,
-): PuniLeaveReason | undefined {
+): PuniInspectionLeaveReason | undefined {
   const last = rounds.at(-1);
   if (last === undefined) return undefined;
   const { number, measures } = last;

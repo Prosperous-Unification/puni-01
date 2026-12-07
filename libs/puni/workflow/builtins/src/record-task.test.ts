@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import {
-  PuniCallDefective,
-  PuniCallRefused,
+  PuniServiceCallDefective,
+  PuniServiceCallRefused,
   defectCall,
   refuseCall,
 } from '@puni-monorepo/shared-service';
@@ -19,11 +19,11 @@ describe('filing a record', () => {
   test('a refusal they cannot repair, and a defect, are thrown', async () => {
     await rejects(
       filing(() => refuseCall('finish the review first')),
-      PuniCallRefused,
+      PuniServiceCallRefused,
     );
     await rejects(
       filing(() => defectCall('no records checkout')),
-      PuniCallDefective,
+      PuniServiceCallDefective,
     );
   });
 });

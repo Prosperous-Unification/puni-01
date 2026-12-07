@@ -3,7 +3,7 @@ import {
   type PuniBlockedLeaf,
   type PuniLeafLimits,
   type PuniPlannedLeaf,
-  type PuniScheduledPlan,
+  type PuniSchedulablePlan,
   scheduleLeaves,
   triesPerLeaf,
 } from './leaf-schedule';
@@ -24,7 +24,7 @@ export type PuniLeafOutcome =
  * What the journal keeps of one leaf: started, failed (with the paths its outcome stops, when it
  * stops any), done with its delivery, or pending on its pull request.
  */
-export type PuniLeafEntry =
+export type PuniLeafJournalEntry =
   | { readonly state: 'started'; readonly failures: number }
   | {
       readonly state: 'failed';
@@ -37,8 +37,8 @@ export type PuniLeafEntry =
 
 /** Where a build keeps what became of each leaf, so a build started again after a crash goes on. */
 export interface PuniLeafJournal {
-  readonly read: () => Promise<ReadonlyMap<string, PuniLeafEntry>>;
-  readonly write: (number: string, entry: PuniLeafEntry) => Promise<void>;
+  readonly read: () => Promise<ReadonlyMap<string, PuniLeafJournalEntry>>;
+  readonly write: (number: string, entry: PuniLeafJournalEntry) => Promise<void>;
 }
 
 /** What the leaves of a build are run through. */
@@ -89,13 +89,13 @@ type Settled =
  * none is started twice when the build resumes, and then the first such error is thrown.
  */
 export async function runLeaves(
-  plan: PuniScheduledPlan,
+  plan: PuniSchedulablePlan,
   limits: PuniLeafLimits,
   { start, findDelivery, journal }: PuniLeafRunPorts,
 ): Promise<PuniLeafRunReport> {
   const leaves = new Map(leavesOf(plan.workItems).map((leaf) => [leaf.number, leaf]));
   const entries = new Map(await journal.read());
-  const record = async (number: string, entry: PuniLeafEntry) => {
+  const record = async (number: string, entry: PuniLeafJournalEntry) => {
     await journal.write(number, entry);
     entries.set(number, entry);
   };
@@ -115,7 +115,7 @@ export async function runLeaves(
   /** The first crash of a start or a journal write: nothing more starts, and it is thrown once the rest settle. */
   let crash: { readonly cause: unknown } | undefined;
   /** Records `entry`, answering whether it was; a failed write is kept as the run's crash. */
-  const kept = async (number: string, entry: PuniLeafEntry): Promise<boolean> => {
+  const kept = async (number: string, entry: PuniLeafJournalEntry): Promise<boolean> => {
     try {
       await record(number, entry);
       return true;

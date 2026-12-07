@@ -1,9 +1,9 @@
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
-  PuniPlanningSettings,
+  PuniPlanningSettingsResolver,
   PuniPlanSettings,
-  PuniResolvedSettings,
-  PuniWithAcceptance,
+  PuniResolvedPlanningSettings,
+  PuniAcceptanceSettings,
 } from '@puni-monorepo/shared-planning';
 import type { PuniService } from '@puni-monorepo/shared-service';
 
@@ -28,20 +28,20 @@ export interface PuniPlanningRunRepositories {
   };
 }
 
-/** What a planning run asks to be pinned: its settings, as `PuniSettingsRequest` takes them. */
+/** What a planning run asks to be pinned: its settings, as `PuniPlanningSettingsRequest` takes them. */
 export interface PuniPlanningPinInput {
   readonly settings?: string | undefined;
   readonly set?: string | undefined;
 }
 
 /** What a planning run is pinned to when it starts. */
-export interface PuniPlanningPin<Settings extends PuniWithAcceptance> {
+export interface PuniPlanningPin<Settings extends PuniAcceptanceSettings> {
   /** The full hash of the system-state commit it reads. */
   readonly commit: string;
   /** The digest of the working tree. */
   readonly tree: string;
   readonly repositories: PuniPlanningRunRepositories;
-  readonly settings: PuniResolvedSettings<Settings>;
+  readonly settings: PuniResolvedPlanningSettings<Settings>;
 }
 
 /** Something a fact cites. Only files and records can be looked up. */
@@ -71,7 +71,7 @@ export interface PuniPlanningLook {
 }
 
 /** What the services of planning runs take and answer. Only workflows call them; none is a command. */
-export interface PuniPlanningRunOperations {
+export interface PuniPlanningWorkflowOperations {
   readonly 'navigator planning pin plan': {
     readonly input: PuniPlanningPinInput;
     readonly output: PuniPlanningPin<PuniPlanSettings>;
@@ -84,14 +84,14 @@ export interface PuniPlanningRunOperations {
 
 /** The services of planning runs, by path. */
 export type PuniPlanningRunServices = {
-  readonly [Path in keyof PuniPlanningRunOperations]: PuniService<
-    PuniPlanningRunOperations[Path]['input'],
-    PuniPlanningRunOperations[Path]['output']
+  readonly [Path in keyof PuniPlanningWorkflowOperations]: PuniService<
+    PuniPlanningWorkflowOperations[Path]['input'],
+    PuniPlanningWorkflowOperations[Path]['output']
   >;
 };
 
 /** Git's view of a checkout. Every method throws `PuniCheckoutStateUnreadable` when it has none. */
-export interface PuniCheckoutState {
+export interface PuniCheckoutStateResource {
   /** The commit checked out at `root`, and the digest of its working tree. */
   read(root: string): { readonly head: string; readonly tree: string };
   /** The paths of the regular files of `commit`. */
@@ -108,10 +108,10 @@ export interface PuniCheckoutState {
   defaultTip(root: string, remote: string): { readonly branch: string; readonly commit: string };
 }
 
-/** What the module needs from its host, beside what {@link PuniCheckoutState} is made of. */
+/** What the module needs from its host, beside what {@link PuniCheckoutStateResource} is made of. */
 export interface PuniPlanningRunRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
-  readonly planningSettings: PuniPlanningSettings;
+  readonly planningSettings: PuniPlanningSettingsResolver;
 }
 
 /** What the module exports. */

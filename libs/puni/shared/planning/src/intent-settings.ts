@@ -2,7 +2,7 @@ import { type as arktype } from 'arktype';
 import {
   withAcceptanceSchemaText,
   impactSchemaText,
-  type PuniSettingsDefinition,
+  type PuniPlanningSettingsDefinition,
 } from './settings-definition';
 
 const schema = arktype({
@@ -18,7 +18,7 @@ const schema = arktype({
 export type PuniIntentSettings = typeof schema.infer;
 
 /** The settings of `intent`. */
-export const intentSettings: PuniSettingsDefinition<PuniIntentSettings> = {
+export const intentSettings: PuniPlanningSettingsDefinition<PuniIntentSettings> = {
   workflow: 'intent',
   schema,
   defaults: { acceptance: 'owner', traceAt: 7, publish: { retries: 5 } },

@@ -5,7 +5,7 @@ import {
   countFromOneSchemaText,
   impactSchemaText,
   judgeOrder,
-  type PuniSettingsDefinition,
+  type PuniPlanningSettingsDefinition,
   shareSchemaText,
 } from './settings-definition';
 
@@ -74,7 +74,7 @@ export type PuniPlanSettings = typeof schema.infer;
 export const stressRunsByDefault = 3;
 
 /** The settings of `plan`. */
-export const planSettings: PuniSettingsDefinition<PuniPlanSettings> = {
+export const planSettings: PuniPlanningSettingsDefinition<PuniPlanSettings> = {
   workflow: 'plan',
   schema,
   defaults: {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { planSettings, type PuniWithAcceptance } from '@puni-monorepo/shared-planning';
-import { digestOfDraft, readDraftedSettings, waiverReason } from './index';
+import { planSettings, type PuniAcceptanceSettings } from '@puni-monorepo/shared-planning';
+import { digestOfDraft, readDraftedSettings, waivedAcceptanceOf } from './index';
 
 const hash = 'a'.repeat(64);
 const draft = { goal: 'Do it.', steps: ['a', 'b'] };
@@ -82,17 +82,17 @@ describe('the settings a document keeps', () => {
   test('a waiver names its file, and lists what cannot be undone', () => {
     const { source: path, commit } = waived;
     const settings = { path, commit, digest: hash };
-    expect(waiverReason(waived, ['D2'])).toEqual({
+    expect(waivedAcceptanceOf(waived, ['D2'])).toEqual({
       kind: 'waived',
       settings,
       irreversible: ['D2'],
     });
   });
 
-  test.each<[string, PuniWithAcceptance['acceptance'], string | null]>([
+  test.each<[string, PuniAcceptanceSettings['acceptance'], string | null]>([
     ['the owner is to accept', 'owner', waived.commit],
     ['they are in no commit', 'waived', null],
   ])('nothing is waived when %s', (_, acceptance, commit) => {
-    expect(waiverReason({ ...waived, commit, values: { acceptance } }, [])).toBeUndefined();
+    expect(waivedAcceptanceOf({ ...waived, commit, values: { acceptance } }, [])).toBeUndefined();
   });
 });

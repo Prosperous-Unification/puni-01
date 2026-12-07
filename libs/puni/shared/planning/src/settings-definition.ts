@@ -2,10 +2,10 @@ import { planningSettingsDirectory } from '@puni-monorepo/shared-checkout';
 import type { type as arktype } from 'arktype';
 
 /** A JSON object laid over a workflow's settings. */
-export type PuniSettingsOverlay = Readonly<Record<string, unknown>>;
+export type PuniPlanningSettingsOverlay = Readonly<Record<string, unknown>>;
 
 /** Who accepts what a planning workflow made: its owner, or nobody when the owner waived that. */
-export interface PuniWithAcceptance {
+export interface PuniAcceptanceSettings {
   readonly acceptance: 'owner' | 'waived';
   /** Who settles what only the owner would: the owner, or, under `delegate`, the run's agents. */
   readonly autonomy?: { readonly mode: 'owner' | 'delegate' } | undefined;
@@ -16,7 +16,7 @@ export interface PuniWithAcceptance {
  * decisions. Settings that hand anything away count only from a committed settings file, on the
  * default branch of the records remote, with nothing set on top.
  */
-export function handedAway({ acceptance, autonomy }: PuniWithAcceptance): readonly string[] {
+export function handedAway({ acceptance, autonomy }: PuniAcceptanceSettings): readonly string[] {
   return [
     ...(acceptance === 'waived' ? ['waive acceptance'] : []),
     ...(autonomy?.mode === 'delegate' ? ["delegate the owner's decisions"] : []),
@@ -24,14 +24,14 @@ export function handedAway({ acceptance, autonomy }: PuniWithAcceptance): readon
 }
 
 /** The settings of one planning workflow. */
-export interface PuniSettingsDefinition<Values extends PuniWithAcceptance> {
+export interface PuniPlanningSettingsDefinition<Values extends PuniAcceptanceSettings> {
   /** The workflow's name, and its directory of settings files: see {@link settingsDirectory}. */
   readonly workflow: string;
   readonly schema: (values: unknown) => Values | arktype.errors;
   /** The only home of the workflow's defaults. */
   readonly defaults: Values;
   /** What the shipped `quick` settings change in the defaults. */
-  readonly quick: PuniSettingsOverlay;
+  readonly quick: PuniPlanningSettingsOverlay;
   /** What is wrong between fields of `values` that pass the schema. */
   readonly judgeSettings: (values: Values) => readonly string[];
 }
@@ -45,7 +45,7 @@ export const shareSchemaText = '0 <= number <= 1';
 /** Schema text for a count that cannot be 0. */
 export const countFromOneSchemaText = 'number.integer >= 1';
 
-/** Schema text of {@link PuniWithAcceptance}. */
+/** Schema text of {@link PuniAcceptanceSettings}. */
 export const withAcceptanceSchemaText = "'owner' | 'waived'";
 
 /** The problem, if any, that the setting `low` is above the setting `high`. */

@@ -64,7 +64,7 @@ export interface PuniRecordsCatalog {
    * Every visible record file of `files`, sorted by path; a tracked record deleted from the
    * working tree is none.
    *
-   * @throws CheckoutUnlistable when git cannot list the checkout.
+   * @throws PuniCheckoutUnlistable when git cannot list the checkout.
    */
   list(files: PuniCheckoutFiles): readonly PuniRecordFile[];
   /** The parsed front matter of the record at `path`. */
@@ -83,18 +83,18 @@ export interface PuniRecordsCatalog {
    * lands in the instant between that comparison and the write, which nothing can close to a program
    * that does not file records this way.
    *
-   * @throws RecordBodyRefused when a structured review's body is invalid, or both body sources are supplied.
-   * @throws RecordValueRefused naming the key and its expected form when a value is refused, or
+   * @throws PuniRecordBodyRefused when a structured review's body is invalid, or both body sources are supplied.
+   * @throws PuniRecordValueRefused naming the key and its expected form when a value is refused, or
    *   when the rules epoch has no such kind.
-   * @throws RecordTitleUnsluggable when the title has no letter or digit.
-   * @throws RecordExists when the file already exists, and is not this filing half done.
-   * @throws SupersededRecordRefused when a path of `supersedes` is no record file directly inside
+   * @throws PuniRecordTitleUnsluggable when the title has no letter or digit.
+   * @throws PuniRecordExists when the file already exists, and is not this filing half done.
+   * @throws PuniSupersededRecordRefused when a path of `supersedes` is no record file directly inside
    *   a kind directory, one whose front matter does not parse, or one already superseded, when
    *   several are named before `supersedesListEpoch`, when one is repeated, or from that epoch when
    *   one is of another kind; nothing is written. Also when another record says it supersedes one, or
    *   when one changed since it was read.
-   * @throws BodyFileMissing when `bodyFile` names nothing.
-   * @throws FileUnreadable when `bodyFile` exists but cannot be read.
+   * @throws PuniBodyFileMissing when `bodyFile` names nothing.
+   * @throws PuniFileUnreadable when `bodyFile` exists but cannot be read.
    */
   file(files: PuniCheckoutFiles, draft: PuniRecordDraft): string;
   /** The record file that `path`, its path or its name, names; `undefined` when there is none. */
@@ -105,15 +105,18 @@ export interface PuniRecordsCatalog {
    * body is kept. Nothing is committed. The same move, asked again after it stopped with both
    * copies left, only removes the old copy.
    *
-   * @throws RecordStatusRefused when it is no record, its kind has no such status, it holds none, has that one already, it lies
+   * @throws PuniRecordStatusRefused when it is no record, its kind has no such status, it holds none, has that one already, it lies
    *   in more than one place, a file has its new path, or another move made a copy meanwhile (its
    *   own copy is then removed).
    */
-  changeStatus(files: PuniCheckoutFiles, change: PuniRecordStatusChange): PuniRecordStatusChanged;
+  changeStatus(
+    files: PuniCheckoutFiles,
+    change: PuniRecordStatusChangeRequest,
+  ): PuniRecordStatusChangeResult;
 }
 
 /** A status a record is to have. */
-export interface PuniRecordStatusChange {
+export interface PuniRecordStatusChangeRequest {
   /** The record's path, or its name. */
   readonly record: string;
   readonly status: string;
@@ -122,7 +125,7 @@ export interface PuniRecordStatusChange {
 }
 
 /** A record given another status: where it lies now, where it lay, and the status it had. */
-export interface PuniRecordStatusChanged {
+export interface PuniRecordStatusChangeResult {
   readonly path: string;
   readonly from: string;
   readonly previous: PuniRecordStatus;
@@ -139,9 +142,9 @@ export interface PuniRecordsCheck {
    * absolute directory `root`, sorted as `check` prints them, by the rules epoch the project of the
    * nearest `puni.json` at or above `cwd` pins.
    *
-   * @throws RulesPinAhead when that epoch is later than the latest of the rules.
-   * @throws CheckoutUnlistable when git cannot list the files, and the checkout's other defects.
-   * @throws FileUnreadable when a file the check needs exists but cannot be read.
+   * @throws PuniRulesPinAhead when that epoch is later than the latest of the rules.
+   * @throws PuniCheckoutUnlistable when git cannot list the files, and the checkout's other defects.
+   * @throws PuniFileUnreadable when a file the check needs exists but cannot be read.
    */
   judge(cwd: string, root: string): readonly PuniRuleFinding[];
 }
@@ -155,7 +158,7 @@ export interface PuniRemoteRecords {
    * What `work` answers of the files that the default branch of the remote `origin` of the checkout
    * at `root` holds now, fetched. The files are gone afterwards.
    *
-   * @throws CallDefective when git or the remote fails.
+   * @throws PuniServiceCallDefective when git or the remote fails.
    */
   read<Answer>(root: string, work: (files: PuniCheckoutFiles) => Answer): Answer;
 }
@@ -179,7 +182,7 @@ export interface PuniRecordAddRequest<Kind extends string> {
  * One `<group> add` command: the request `kind` its parser yields, the {@link PuniRecordShape} it files,
  * and the words its help is made of.
  */
-export interface PuniRecordAddCommand<Kind extends string> extends PuniRecordShape {
+export interface PuniRecordAddCommandDefinition<Kind extends string> extends PuniRecordShape {
   readonly request: Kind;
   /** What the record is called in help: `plan` gives "The plan's title". */
   readonly noun: string;
@@ -202,7 +205,7 @@ export interface PuniRecordFiled {
 
 /**
  * The service of one `<group> add` command: it files the record its input describes and answers its
- * path; a refusal is thrown as `PuniCallRefused`, a defect as `PuniCallDefective`.
+ * path; a refusal is thrown as `PuniServiceCallRefused`, a defect as `PuniServiceCallDefective`.
  */
 export type PuniRecordAddService = PuniService<PuniRecordAddInput, PuniRecordFiled>;
 
@@ -245,10 +248,10 @@ export interface PuniRecordFiling {
   /**
    * The {@link PuniRecordAddService} of `addCommand`, named `addCommand.request`, its command path: it files the
    * record its input describes from the call's workspace root, where a relative body file is read
-   * from too, and answers the filed path; a `refused` filing is thrown as `PuniCallRefused`, a
-   * `defective` one as `PuniCallDefective`.
+   * from too, and answers the filed path; a `refused` filing is thrown as `PuniServiceCallRefused`, a
+   * `defective` one as `PuniServiceCallDefective`.
    */
-  service(addCommand: PuniRecordAddCommand<string>): PuniRecordAddService;
+  service(addCommand: PuniRecordAddCommandDefinition<string>): PuniRecordAddService;
 }
 
 /** What the records module needs from its host. */

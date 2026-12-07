@@ -17,7 +17,7 @@ import {
   roundContextOf,
   triesOf,
 } from './agent-rounds';
-import type { PuniDescribedInside, PuniTaskPerformer, PuniTaskStep } from './contract';
+import type { PuniDescribedSubgraph, PuniTaskPerformer, PuniTaskWbsStep } from './contract';
 import { describeInside, type PuniWorkflowGraph } from './graph-description';
 import { PuniRoundTimedOut } from './failures';
 
@@ -37,7 +37,7 @@ export type PuniReplyRefusal = RefusalCode & { readonly made: PuniReplyOrigin };
  * What a judge is told of the reply it is given: how it was made, and every refusal, oldest first,
  * since the task was last accepted or first reached.
  */
-export interface PuniRoundStamp {
+export interface PuniReplyStamp {
   readonly made: PuniReplyOrigin;
   readonly refusals: readonly PuniReplyRefusal[];
 }
@@ -75,7 +75,7 @@ export const puniChannels = {
 };
 
 /** The state a puni task reads: its workflow's own, and {@link puniChannels}. */
-export interface PuniState {
+export interface PuniGraphChannelsState {
   readonly puniInputs: Readonly<Record<string, string>>;
   readonly puniTurns: Readonly<Record<string, PuniTaskTurn>>;
 }
@@ -87,16 +87,16 @@ export interface PuniState {
  * is inside a subgraph, or why puni cannot read it.
  */
 export type PuniGraphTaskMetadata =
-  | { readonly kind: 'run'; readonly step?: PuniTaskStep | undefined }
+  | { readonly kind: 'run'; readonly step?: PuniTaskWbsStep | undefined }
   | {
       readonly kind: 'subgraph';
-      readonly step?: PuniTaskStep | undefined;
-      readonly inside: PuniDescribedInside | { readonly problem: string };
+      readonly step?: PuniTaskWbsStep | undefined;
+      readonly inside: PuniDescribedSubgraph | { readonly problem: string };
     }
   | {
       readonly kind: 'agent';
       readonly performer: PuniTaskPerformer;
-      readonly step?: PuniTaskStep | undefined;
+      readonly step?: PuniTaskWbsStep | undefined;
       readonly pin?: PuniTaskPin | undefined;
       readonly profileHint?: string | undefined;
       readonly instructions: string;
@@ -160,10 +160,10 @@ function taskEnvOf(config: LangGraphRunnableConfig, id: string): PuniServiceCall
  * `blockTask`. `run` is also given the step's signal, aborted when the step loses its run's lease
  * or is cancelled, so work outside this process, such as a container, can be stopped.
  */
-export function runTask<State extends PuniState, Update>(
+export function runTask<State extends PuniGraphChannelsState, Update>(
   id: string,
   spec: {
-    readonly step?: PuniTaskStep | undefined;
+    readonly step?: PuniTaskWbsStep | undefined;
     readonly run: (state: State, env: PuniServiceCallEnv, signal: AbortSignal) => Promise<Update>;
   },
 ): PuniGraphTask<State, Update> {
@@ -197,7 +197,7 @@ export type PuniReplyVerdict<Update> =
 export interface PuniGraphTicket {
   readonly task: string;
   readonly performer: PuniTaskPerformer;
-  readonly step?: PuniTaskStep | undefined;
+  readonly step?: PuniTaskWbsStep | undefined;
   readonly instructions: string;
   readonly input: unknown;
   readonly replySchema: Readonly<Record<string, unknown>>;
@@ -259,18 +259,18 @@ function replySchemaOf(id: string, schema: PuniReplySchema): PuniJsonSchema {
  *
  * LangGraph runs a resumed node again from its start, so `input` must be pure: it runs once per
  * round and again on each resume. The judge runs after the reply arrives, once per resume, and
- * may call the SDK. It is told how the reply was made, as a {@link PuniRoundStamp}. Its env names the
+ * may call the SDK. It is told how the reply was made, as a {@link PuniReplyStamp}. Its env names the
  * task and its execution key, the same when a lost step makes it judge the same reply again, so a
  * call with an effect outside the run carries the key to do it once.
  */
 export function agentTask<
-  State extends PuniState,
+  State extends PuniGraphChannelsState,
   Update,
   Schema extends PuniReplySchema = PuniReplySchema,
 >(
   id: string,
   spec: PuniAgentTaskPerforming & {
-    readonly step?: PuniTaskStep | undefined;
+    readonly step?: PuniTaskWbsStep | undefined;
     readonly instructions: string;
     readonly input: (state: State) => unknown;
     readonly reply: {
@@ -279,7 +279,7 @@ export function agentTask<
         reply: Schema['infer'],
         state: State,
         env: PuniServiceCallEnv,
-        stamp: PuniRoundStamp,
+        stamp: PuniReplyStamp,
       ) => Promise<PuniReplyVerdict<Update>>;
     };
     readonly then:
@@ -289,7 +289,7 @@ export function agentTask<
           readonly targets: readonly string[];
         };
   },
-): PuniGraphTask<State, Update | Partial<PuniState>> {
+): PuniGraphTask<State, Update | Partial<PuniGraphChannelsState>> {
   const performer = spec.performer ?? 'agent';
   const pin: PuniTaskPin | undefined = performer === 'person' ? 'handOut' : spec.pin;
   const step = spec.step === undefined ? {} : { step: spec.step };
@@ -465,10 +465,10 @@ export function agentTask<
  * appending channels back to be appended twice; a pause inside it pauses the parent's run, which
  * resumes into it. The node runs again from its start on resume, so `input` must be pure.
  */
-export function subgraphTask<State extends PuniState, Update, ChildInput, ChildState>(
+export function subgraphTask<State extends PuniGraphChannelsState, Update, ChildInput, ChildState>(
   id: string,
   spec: {
-    readonly step?: PuniTaskStep | undefined;
+    readonly step?: PuniTaskWbsStep | undefined;
     readonly graph: Omit<PuniWorkflowGraph, 'compile'> & {
       compile(): {
         invoke(input: ChildInput, config: LangGraphRunnableConfig): Promise<ChildState>;

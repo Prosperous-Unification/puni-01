@@ -6,15 +6,15 @@ import {
   type PuniServiceTable,
   serviceOf,
 } from '@puni-monorepo/shared-service';
-import type { PuniAssessCommandSignatures, PuniOutcomeAssessment } from './contract';
+import type { PuniAssessCommandSignatures, PuniOutcomeCostAssessor } from './contract';
 
 /**
  * The services of the assess group. `burokrat assess templates` answers the template versions of
  * the system-state repository found from the call's workspace root; an unreadable catalog is
- * thrown as `PuniCallDefective`, an unreadable repository as the checkout's defect.
+ * thrown as `PuniServiceCallDefective`, an unreadable repository as the checkout's defect.
  * `burokrat assess outcomes` answers the period's cost per accepted outcome for that workspace; a
- * period that is none is thrown as `PuniCallRefused`, an input that cannot be read or is malformed
- * as `PuniCallDefective`.
+ * period that is none is thrown as `PuniServiceCallRefused`, an input that cannot be read or is malformed
+ * as `PuniServiceCallDefective`.
  */
 export function createAssessServices({
   checkoutRegistry,
@@ -23,7 +23,7 @@ export function createAssessServices({
 }: {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly reviewTemplates: PuniReviewTemplates;
-  readonly outcomeAssessment: PuniOutcomeAssessment;
+  readonly outcomeAssessment: PuniOutcomeCostAssessor;
 }): PuniServiceTable<PuniAssessCommandSignatures> {
   return {
     'burokrat assess templates': serviceOf('burokrat assess templates', (root) => {

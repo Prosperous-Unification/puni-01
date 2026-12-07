@@ -4,7 +4,7 @@ import {
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
 } from './point';
-import type { mergeReply } from './replies';
+import type { mergeReplySchema } from './replies';
 
 /** What is wrong with `candidate`, judged by `criteria`, or `undefined`. */
 function candidateProblem(
@@ -68,7 +68,7 @@ const union = (left: readonly string[], right: readonly string[]) => [
 export function mergeCandidates(
   pool: readonly PuniWorkflowPoint[],
   candidates: readonly PuniWorkflowPointCandidate[],
-  duplicates: (typeof mergeReply.infer)['duplicates'],
+  duplicates: (typeof mergeReplySchema.infer)['duplicates'],
 ): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
   const places = new Set<number>();
   for (const { candidate, point, earlier } of duplicates) {

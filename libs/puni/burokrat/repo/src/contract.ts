@@ -5,7 +5,7 @@ import type {
   PuniRepositoryRegistryResource,
   PuniRepositoryType,
 } from '@puni-monorepo/shared-checkout';
-import type { PuniCommandBindings, PuniProgramSource } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindingTable, PuniProgramBuildFacts } from '@puni-monorepo/shared-command';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 
 /** A parsed `repo init` request: the new system's name and, if given, its GitHub owner. */
@@ -37,7 +37,7 @@ export type PuniRepoInitOutcome =
   | { readonly kind: 'defective'; readonly reason: string };
 
 /** The capability "set up a governed repository pair". */
-export interface PuniRepositoryPairSetup {
+export interface PuniRepositoryPairCreator {
   /**
    * Creates the system-state repository `request` names in the empty directory `cwd`, and its
    * records repository beside it.
@@ -69,7 +69,7 @@ export type PuniRepoUpgradeOutcome =
   | { readonly kind: 'defective'; readonly reason: string };
 
 /** The capability "raise a repository's rules pin to the latest epoch". */
-export interface PuniRulesPinUpgrade {
+export interface PuniRulesPinUpgrader {
   /** Raises the pin of the system-state repository of the nearest `puni.json` at or above `cwd`. */
   upgrade(cwd: string): PuniRepoUpgradeOutcome;
 }
@@ -78,7 +78,7 @@ export interface PuniRulesPinUpgrade {
 export interface PuniRepoRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
-  readonly programSource: PuniProgramSource;
+  readonly programSource: PuniProgramBuildFacts;
   readonly latestRules: PuniLatestRules;
 }
 
@@ -115,7 +115,7 @@ export interface PuniRepoCommandSignatures {
 }
 
 /** The commands of the repo group, as the command line runs them. */
-export type PuniRepoCommands = PuniCommandBindings<PuniRepoCommandSignatures>;
+export type PuniRepoCommandBindings = PuniCommandBindingTable<PuniRepoCommandSignatures>;
 
 /** What the repo module exports: the services of its commands, by command path. */
 export interface PuniRepoExports {

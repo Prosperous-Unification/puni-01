@@ -1,12 +1,12 @@
 import { argument, map, message, object, passThrough, string } from '@optique/core';
-import type { PuniResourcesExecRequest, PuniResourcesCommands } from './contract';
+import type { PuniResourcesExecRequest, PuniResourcesCommandBindings } from './contract';
 
 /**
  * `exec NAME COMMAND...`: the resource, then every later token, flags included, as the command;
  * a `--` directly after the name is dropped, so `exec NAME -- COMMAND...` passes a command
  * starting with `-`.
  */
-export const execParser = map(
+export const resourcesExecParser = map(
   object({
     name: argument(string({ metavar: 'NAME' }), { description: message`The resource to run in.` }),
     command: passThrough({
@@ -25,7 +25,7 @@ export const execParser = map(
  * The `resources exec` command: the service runs the command in the resource's worktree attached
  * to this terminal, never through a shell; this returns its exit code unchanged.
  */
-export const execCommand: PuniResourcesCommands['dash resources exec'] = {
+export const resourcesExecCommandBinding: PuniResourcesCommandBindings['dash resources exec'] = {
   input: ({ name, command }) => ({ name, command }),
   print: ({ exitCode }) => exitCode,
 };

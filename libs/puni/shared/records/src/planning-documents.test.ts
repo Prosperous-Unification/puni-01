@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
-import type { PuniRoundStamp } from '@puni-monorepo/shared-workflow';
-import type { PuniStoredStamp } from './document-parts';
+import type { PuniReplyStamp } from '@puni-monorepo/shared-workflow';
+import type { PuniStoredReplyStamp } from './document-parts';
 import type { PuniInspectionDocument } from './inspection-document';
 import type { PuniIntentDocument } from './intent-document';
 import type { PuniPlanDocument } from './plan-document';
@@ -17,7 +17,7 @@ const ref = (path: string): PuniRecordRef => ({ path, digest: hash });
 const owner = { kind: 'person', id: 'owner' } as const;
 const values = { title: 'A title', topics: 'planning', summary: 'What it says.' };
 // These assignments compile only while a stamp of the engine is one a document can keep.
-const made: PuniRoundStamp['made'] = {
+const made: PuniReplyStamp['made'] = {
   kind: 'performed',
   tries: [
     {
@@ -29,14 +29,14 @@ const made: PuniRoundStamp['made'] = {
     },
   ],
 };
-const rounds: PuniRoundStamp = {
+const rounds: PuniReplyStamp = {
   made,
   refusals: [
     { code: 'schema', made },
     { code: 'judge', judged: 'duplicates', made: { kind: 'handedOut' } },
   ],
 };
-const stamp: PuniStoredStamp = {
+const stamp: PuniStoredReplyStamp = {
   id: 'S1',
   node: 'ask',
   startedAt: at,

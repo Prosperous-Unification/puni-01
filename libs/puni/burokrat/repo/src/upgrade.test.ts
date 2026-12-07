@@ -15,7 +15,7 @@ import {
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import { repoCommands } from './group';
+import { repoCommandBindings } from './group';
 import { burokratRepoModule } from './module';
 
 const track = closeAfterEach();
@@ -87,7 +87,7 @@ function open({
   );
   const run = () =>
     runTestCliCommand(
-      { commands: repoCommands, services: container.resolve('burokratRepoServices') },
+      { commands: repoCommandBindings, services: container.resolve('burokratRepoServices') },
       'burokrat repo upgrade',
       { kind: 'burokrat repo upgrade' },
       `${here}/deep`,

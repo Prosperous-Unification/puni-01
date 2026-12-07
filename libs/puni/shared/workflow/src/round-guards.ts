@@ -2,15 +2,15 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 import type {
   PuniAgentAdapter,
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniExecutionKey,
   PuniRoundImpediment,
   PuniObservedLogin,
-  PuniRoundOutcome,
+  PuniAdapterRoundOutcome,
   PuniSessionAttributes,
 } from './agent-port';
 import type { PuniRoundContext } from './agent-rounds';
-import type { PuniRoundEntry } from './round-entry';
+import type { PuniRoundJournalEntry } from './round-entry';
 import type { PuniOpenedPullRequest, PuniPushedRef } from './contract';
 
 /**
@@ -22,7 +22,7 @@ export function breachOf(
   profile: PuniAgentProfile,
   pushes: readonly PuniPushedRef[],
   pullRequests: readonly PuniOpenedPullRequest[] | undefined,
-): PuniRoundOutcome | undefined {
+): PuniAdapterRoundOutcome | undefined {
   if (profile.permissions.push === 'forbidden' && pushes.length > 0) {
     return {
       kind: 'failed',
@@ -99,7 +99,7 @@ export async function takeSlot(
  */
 export function logLine(
   context: PuniRoundContext,
-  entry: PuniRoundEntry,
+  entry: PuniRoundJournalEntry,
   executionKey: PuniExecutionKey,
   tryNumber: number,
   event: 'began' | 'ended',
@@ -155,7 +155,7 @@ export function ambientFor(
 export function sessionOf(
   context: Pick<PuniRoundContext, 'session'>,
   profile: PuniAgentProfile,
-  round: Pick<PuniAgentRound, 'task' | 'executionKey'>,
+  round: Pick<PuniAdapterRoundRequest, 'task' | 'executionKey'>,
 ): PuniSessionAttributes {
   const { effort } = profile.model;
   return {
@@ -183,7 +183,7 @@ export async function runAdapter(
   profile: PuniAgentProfile,
   signal: AbortSignal,
   round: Pick<
-    PuniAgentRound,
+    PuniAdapterRoundRequest,
     | 'executionKey'
     | 'conversation'
     | 'ask'
@@ -196,7 +196,7 @@ export async function runAdapter(
     | 'rememberProcess'
   >,
   graceMs: number = stopWaitMs,
-): Promise<PuniRoundOutcome> {
+): Promise<PuniAdapterRoundOutcome> {
   let secret: { readonly value: string; release(): Promise<void> } | undefined;
   const timeout = new AbortController();
   const timer = setTimeout(() => {
@@ -204,7 +204,7 @@ export async function runAdapter(
   }, profile.limits.roundTimeoutMs);
   const stopping = AbortSignal.any([signal, timeout.signal]);
   let abandon: ReturnType<typeof setTimeout> | undefined;
-  const abandoned = new Promise<PuniRoundOutcome>((resolve) => {
+  const abandoned = new Promise<PuniAdapterRoundOutcome>((resolve) => {
     stopping.addEventListener(
       'abort',
       () => {
@@ -277,7 +277,10 @@ class RoundBlocked extends Error {
  * `outcome` with the login puni observed before the round as its receipt's login: an adapter
  * reports what it spent, and puni what it was billed to.
  */
-export function withLogin(outcome: PuniRoundOutcome, login: PuniObservedLogin): PuniRoundOutcome {
+export function withLogin(
+  outcome: PuniAdapterRoundOutcome,
+  login: PuniObservedLogin,
+): PuniAdapterRoundOutcome {
   if (outcome.kind === 'replied' || outcome.kind === 'unreadable') {
     return { ...outcome, receipt: { ...outcome.receipt, login } };
   }

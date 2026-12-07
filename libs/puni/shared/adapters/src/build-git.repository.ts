@@ -16,7 +16,7 @@ import { type PuniPullRequestChecks, type PuniPullRequestEnd } from './git-leaf-
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
 
 /** What a build does on this host beside its leaves: git in its checkouts, its journal files, and commands in a worktree. */
-export interface PuniBuildGit {
+export interface PuniBuildHostOperations {
   /** The branch `origin`'s `HEAD` names in the repository at `root`: the base a build delivers to. */
   baseBranch(root: string): Promise<string>;
   /** Fetches `branch` from `origin` into the repository at `root`, and answers its tip's full hash. */
@@ -121,8 +121,8 @@ async function pullRequestEnd(directory: string, head: string): Promise<PuniPull
   return { merged: oid };
 }
 
-/** The {@link PuniBuildGit} of this host, over git, `gh` and its file system. */
-export function createBuildGit(): PuniBuildGit {
+/** The {@link PuniBuildHostOperations} of this host, over git, `gh` and its file system. */
+export function createBuildGit(): PuniBuildHostOperations {
   return {
     async baseBranch(root) {
       const listed = await git(root, ['ls-remote', '--symref', 'origin', 'HEAD']);

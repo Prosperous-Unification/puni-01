@@ -2,11 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { tmpdir } from 'node:os';
 import type {
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniConversationId,
   PuniExecutionKey,
 } from '@puni-monorepo/shared-ports';
-import { type PuniApiChatSpec, createApiChatAgent } from './api-chat-agent.repository';
+import { type PuniApiChatAgentSpec, createApiChatAgent } from './api-chat-agent.repository';
 import { type PuniApiAgentName, chatModelOf } from './api-chat-models.repository';
 
 /** The secret the tests give a profile, which no outcome may carry. */
@@ -98,7 +98,7 @@ const profileOf = (
       tools: { read: 'allowed', edit: 'allowed', execute: 'allowed', fetch: 'forbidden' },
     },
     limits: { refusals: 3, roundTimeoutMs: 60_000 },
-  }) as unknown as PuniAgentProfile<PuniApiChatSpec>;
+  }) as unknown as PuniAgentProfile<PuniApiChatAgentSpec>;
 
 const teaSchema = {
   type: 'object',
@@ -108,11 +108,11 @@ const teaSchema = {
 };
 
 function roundOf(
-  profile: PuniAgentProfile<PuniApiChatSpec>,
-  overrides: Partial<PuniAgentRound<PuniApiChatSpec>> = {},
+  profile: PuniAgentProfile<PuniApiChatAgentSpec>,
+  overrides: Partial<PuniAdapterRoundRequest<PuniApiChatAgentSpec>> = {},
 ) {
   const progress: unknown[] = [];
-  const round: PuniAgentRound<PuniApiChatSpec> = {
+  const round: PuniAdapterRoundRequest<PuniApiChatAgentSpec> = {
     profile,
     session: {},
     telemetry: { kind: 'off' },

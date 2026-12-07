@@ -53,7 +53,7 @@ one commit. Each records commit is pushed to the records checkout's upstream; a 
 the run.
 
 The build report is an `assessment` whose data is a
-[`buildReport`](../../libs/puni/shared/records/src/build-report.ts#buildReport).
+[`buildReportSchema`](../../libs/puni/shared/records/src/build-report.ts#buildReportSchema).
 [`judgeBuildReport`](../../libs/puni/shared/plan/src/build-report.ts#judgeBuildReport) says what it
 must cite. From rules epoch 9 the records check
 [`requireBuildReports`](../../libs/puni/burokrat/check/src/rules/builds.rule.ts#requireBuildReports)

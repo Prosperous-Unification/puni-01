@@ -6,7 +6,7 @@ import {
   questionIdSchema,
   recordValuesSchema,
   shareSchema,
-  type PuniStoredDocument,
+  type PuniDeepReadonly,
   textSchema,
   traceSchema,
 } from './document-parts';
@@ -84,7 +84,7 @@ const draft = type({
 });
 
 /** What is to change and how. */
-export type PuniIntentDraft = PuniStoredDocument<typeof draft.infer>;
+export type PuniIntentDraft = PuniDeepReadonly<typeof draft.infer>;
 
 /**
  * `goal`, `direction` and `basis` copy what the inspection was about, where it led, and its questions
@@ -121,7 +121,7 @@ const common = {
  * The data of an `intent` record, version 1: the change an inspection led to. It checks shape alone,
  * as `inspectionDocument` does.
  */
-export const intentDocument = type({
+export const intentDocumentSchema = type({
   ...common,
   outcome: "'accepted'",
   intent: draft,
@@ -131,13 +131,13 @@ export const intentDocument = type({
   .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: textSchema, 'intent?': draft });
 
 /** The data of an `intent` record. */
-export type PuniIntentDocument = PuniStoredDocument<typeof intentDocument.infer>;
+export type PuniIntentDocument = PuniDeepReadonly<typeof intentDocumentSchema.infer>;
 
 /** `value` as an intent document, or what is wrong with it. */
 export function judgeIntentDocument(
   value: unknown,
 ): { readonly document: PuniIntentDocument } | { readonly problem: string } {
-  const document = intentDocument(value);
+  const document = intentDocumentSchema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 

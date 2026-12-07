@@ -1,5 +1,5 @@
 import type { PuniUsagePeriod } from './contract';
-import { PuniPeriodRefused } from './failures';
+import { PuniUsagePeriodRefused } from './failures';
 
 /**
  * The spelling of an instant on the command line: a UTC date and time to the second, with up to
@@ -15,7 +15,7 @@ export function readInstant(spelled: string): number {
 /**
  * The period from `since` to `until`, both normalised to ISO instants.
  *
- * @throws PeriodRefused when either is no instant of {@link instantPattern}, a date the calendar
+ * @throws PuniUsagePeriodRefused when either is no instant of {@link instantPattern}, a date the calendar
  *   lacks included, or `until` is not after `since`.
  */
 export function readPeriod(since: string, until: string): PuniUsagePeriod {
@@ -26,13 +26,13 @@ export function readPeriod(since: string, until: string): PuniUsagePeriod {
       !Number.isNaN(instant) &&
       new Date(instant).toISOString().slice(0, 19) === spelled.slice(0, 19);
     if (!instantPattern.test(spelled) || !isCalendar) {
-      throw new PuniPeriodRefused({ details: { problem: `${spelled} is no UTC instant` } });
+      throw new PuniUsagePeriodRefused({ details: { problem: `${spelled} is no UTC instant` } });
     }
     return new Date(instant);
   });
   const [start, end] = bounds;
   if (start === undefined || end === undefined || end <= start) {
-    throw new PuniPeriodRefused({ details: { problem: `${until} is not after ${since}` } });
+    throw new PuniUsagePeriodRefused({ details: { problem: `${until} is not after ${since}` } });
   }
   return { since: start.toISOString(), until: end.toISOString() };
 }

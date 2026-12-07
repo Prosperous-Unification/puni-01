@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
-import { puniCommands } from './main';
+import { puniCommandBindings } from './main';
 import { openPuniSdk } from './composition';
 import type { PuniSdk } from './sdk';
 
@@ -50,7 +50,7 @@ describe('the puni SDK', () => {
       ...['plan judge', 'planning look', 'planning pin plan'].map((name) => `navigator ${name}`),
     ];
     expect(listPaths(sdk.puni).sort()).toEqual(
-      [...Object.keys(puniCommands), ...uncommanded].sort(),
+      [...Object.keys(puniCommandBindings), ...uncommanded].sort(),
     );
   });
 

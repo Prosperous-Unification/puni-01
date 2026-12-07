@@ -13,7 +13,7 @@ import {
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import { resourcesCommands, resourcesParser } from './group';
+import { resourcesCommandBindings, resourcesParser } from './group';
 import { dashResourcesModule } from './module';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -34,7 +34,10 @@ function open() {
       .withInstalledModules([nodeHostModule, checkoutModule, dashResourcesModule])
       .buildContainer(),
   );
-  return { commands: resourcesCommands, services: container.resolve('dashResourcesServices') };
+  return {
+    commands: resourcesCommandBindings,
+    services: container.resolve('dashResourcesServices'),
+  };
 }
 
 describe('resourcesParser', () => {

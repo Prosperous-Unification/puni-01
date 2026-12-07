@@ -6,7 +6,7 @@ import {
   PuniUsageRefused,
 } from '@puni-monorepo/shared-command';
 import { rulesUpgradeCommand } from '@puni-monorepo/shared-checkout';
-import { type PuniGroupName, puniProgram } from './root-parser';
+import { type PuniRoleName, puniProgram } from './root-parser';
 
 function readInvocation(args: readonly string[], stdout: (text: string) => void) {
   return readProgramInvocation(puniProgram, args, stdout);
@@ -40,7 +40,7 @@ function readListedNames(help: string): string[] {
   return [...help.matchAll(/^ {2}(\S+)/gmu)].map((match) => match[1] ?? '');
 }
 
-const spellings: readonly (readonly [string, PuniGroupName])[] = [
+const spellings: readonly (readonly [string, PuniRoleName])[] = [
   ['navigator', 'navigator'],
   ['nav', 'navigator'],
   ['n', 'navigator'],

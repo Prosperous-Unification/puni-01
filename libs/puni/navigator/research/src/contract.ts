@@ -1,4 +1,4 @@
-import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type {
   PuniRecordAddCommandSignature,
   PuniRecordAddRequest,
@@ -20,7 +20,7 @@ export interface PuniResearchCommandSignatures {
 }
 
 /** The commands of the research group, as the command line runs them. */
-export type PuniResearchCommands = PuniCommandBindings<PuniResearchCommandSignatures>;
+export type PuniResearchCommandBindings = PuniCommandBindingTable<PuniResearchCommandSignatures>;
 
 /** What the research module exports: the services of its commands, by command path. */
 export interface PuniResearchExports {

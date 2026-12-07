@@ -1,7 +1,7 @@
 import { type } from 'arktype';
 
 /** The reply of a leaf's agent: the decisions it made that the plan did not. */
-export const leafReply = type({
+export const buildLeafReplySchema = type({
   '+': 'reject',
   points: type({
     '+': 'reject',
@@ -13,14 +13,14 @@ export const leafReply = type({
 });
 
 /** The reply of the agent that scores a finished leaf. */
-export const scoreReply = type({
+export const buildLeafScoreReplySchema = type({
   '+': 'reject',
   confidence: '0 <= number <= 1',
   reason: 'string > 0',
 });
 
 /** The reply of the final review: what it found, whether each is required, and the commit it is seen at. */
-export const reviewReply = type({
+export const buildFinalReviewReplySchema = type({
   '+': 'reject',
   findings: type({
     '+': 'reject',
@@ -35,7 +35,7 @@ export const reviewReply = type({
  * describe` does not list: each is strict, so an agent that holds a reply to its schema can take it.
  */
 export const buildHostReplies = {
-  leaf: leafReply.toJsonSchema(),
-  'score-leaf': scoreReply.toJsonSchema(),
-  review: reviewReply.toJsonSchema(),
+  leaf: buildLeafReplySchema.toJsonSchema(),
+  'score-leaf': buildLeafScoreReplySchema.toJsonSchema(),
+  review: buildFinalReviewReplySchema.toJsonSchema(),
 } as const;

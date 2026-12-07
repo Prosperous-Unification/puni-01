@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import type { PuniGit, PuniGitWorktree, PuniProcessRunner } from '@puni-monorepo/shared-ports';
-import type { PuniResourceWorktree, PuniResourceWorktreesResource } from './contract';
+import type { PuniResourceWorktree, PuniWorktreesResource } from './contract';
 import {
   PuniResourceExists,
   PuniResourceGitFailed,
@@ -10,7 +10,7 @@ import {
 } from './failures';
 
 /** What the worktrees resource needs from its host. */
-export interface PuniResourceWorktreesRequirements {
+export interface PuniWorktreesResourceRequirements {
   readonly git: PuniGit;
   readonly processRunner: PuniProcessRunner;
 }
@@ -32,14 +32,14 @@ function orThrow<Value>(outcome: Value | { readonly failure: string }, doing: st
 }
 
 /**
- * The {@link PuniResourceWorktreesResource}: git through `git`, run in the main worktree, so `HEAD`
+ * The {@link PuniWorktreesResource}: git through `git`, run in the main worktree, so `HEAD`
  * is always the main worktree's; the command run in a resource through `processRunner`, never
  * through a shell.
  */
 export function createResourceWorktrees({
   git,
   processRunner,
-}: PuniResourceWorktreesRequirements): PuniResourceWorktreesResource {
+}: PuniWorktreesResourceRequirements): PuniWorktreesResource {
   const listWorktrees = (root: string): readonly PuniGitWorktree[] =>
     orThrow(git.listWorktrees(root), `list the worktrees of ${root}`).worktrees;
   const pathOf = (main: string, name: string): string => posix.join(main, resourcesDirectory, name);

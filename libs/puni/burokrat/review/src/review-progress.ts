@@ -8,21 +8,21 @@ import {
 } from '@puni-monorepo/shared-records';
 import type {
   PuniPooledFinding,
-  PuniReviewInput,
+  PuniReviewBrief,
   PuniReviewProgress,
-  PuniReviewTask,
+  PuniReviewStage,
 } from './contract';
 import { refuseReview } from './failures';
 import { reviewText } from './review-input';
 
 /** The first task always discovers independently. */
-export function openReview(input: PuniReviewInput): PuniReviewProgress {
+export function openReview(input: PuniReviewBrief): PuniReviewProgress {
   return { task: { ...input, kind: 'discover', run: 1 }, runs: [] };
 }
 
 /** The completed review of `input` with these discovery counts and scored findings. */
 export function completeReview(
-  input: PuniReviewInput,
+  input: PuniReviewBrief,
   runs: readonly number[],
   findings: PuniReviewRecord['findings'],
 ): PuniReviewProgress {
@@ -44,7 +44,7 @@ export function completeReview(
 }
 
 function closeDiscovery(
-  input: PuniReviewInput,
+  input: PuniReviewBrief,
   previousRuns: readonly number[],
   pool: readonly PuniPooledFinding[],
   added: number,
@@ -59,7 +59,7 @@ function closeDiscovery(
 
 function parseCandidates(
   value: unknown,
-  criteria: PuniReviewInput['criteria'],
+  criteria: PuniReviewBrief['criteria'],
 ): PuniReviewCandidate[] {
   if (!Array.isArray(value)) refuseReview('candidates must be a list');
   return value.map((candidate: unknown) => {
@@ -72,10 +72,10 @@ function parseCandidates(
 }
 
 function discover(
-  input: PuniReviewInput,
+  input: PuniReviewBrief,
   previousRuns: readonly number[],
   pool: readonly PuniPooledFinding[],
-  task: Extract<PuniReviewTask, { kind: 'discover' }>,
+  task: Extract<PuniReviewStage, { kind: 'discover' }>,
   response: Record<string, unknown>,
 ): PuniReviewProgress {
   requireOnlyKeys(response, ['kind', 'run', 'candidates'], 'discovery result', refuseReview);
@@ -122,9 +122,9 @@ function duplicateTargets(
 }
 
 function compare(
-  input: PuniReviewInput,
+  input: PuniReviewBrief,
   previousRuns: readonly number[],
-  task: Extract<PuniReviewTask, { kind: 'compare' }>,
+  task: Extract<PuniReviewStage, { kind: 'compare' }>,
   response: Record<string, unknown>,
 ): { readonly progress: PuniReviewProgress; readonly pool: readonly PuniPooledFinding[] } {
   requireOnlyKeys(response, ['kind', 'run', 'duplicates'], 'comparison result', refuseReview);
@@ -158,9 +158,9 @@ function compare(
 }
 
 function score(
-  input: PuniReviewInput,
+  input: PuniReviewBrief,
   previousRuns: readonly number[],
-  task: Extract<PuniReviewTask, { kind: 'score' }>,
+  task: Extract<PuniReviewStage, { kind: 'score' }>,
   response: Record<string, unknown>,
 ): PuniReviewProgress {
   requireOnlyKeys(response, ['kind', 'scores'], 'scoring result', refuseReview);
@@ -191,7 +191,7 @@ function score(
 
 /** Keeps the pool outside discovery prompts and accepts only the currently expected response. */
 export function advanceReview(
-  input: PuniReviewInput,
+  input: PuniReviewBrief,
   state: PuniReviewProgress,
   pool: readonly PuniPooledFinding[],
   response: unknown,

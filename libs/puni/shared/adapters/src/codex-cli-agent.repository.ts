@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import type {
   PuniAgentAdapter,
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniAgentSpec,
-  PuniRoundOutcome,
+  PuniAdapterRoundOutcome,
   PuniSecretUse,
   PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
@@ -26,7 +26,7 @@ import { accountOf } from './login-account.repository';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 
 /** A profile's agent on the Codex CLI: `command`, `codex` on the `PATH` unless named. */
-export interface PuniCodexCliSpec extends PuniAgentSpec {
+export interface PuniCodexCliAgentSpec extends PuniAgentSpec {
   readonly command?: string | undefined;
 }
 
@@ -67,7 +67,7 @@ function stopped(signal: AbortSignal): boolean {
 }
 
 /** The impediment or failure a Codex error `text` is. */
-function erroredWith(text: string): PuniRoundOutcome {
+function erroredWith(text: string): PuniAdapterRoundOutcome {
   if (/401|unauthorized|not logged in|missing bearer/iu.test(text)) {
     return {
       kind: 'blocked',
@@ -98,7 +98,7 @@ interface CodexRun {
 }
 
 /** Whether puni commits what a Codex `round` changes: in a worktree of puni's, when it may edit. */
-function committedByPuni(round: PuniAgentRound<PuniCodexCliSpec>): boolean {
+function committedByPuni(round: PuniAdapterRoundRequest<PuniCodexCliAgentSpec>): boolean {
   return round.workspace.kind === 'worktree' && round.profile.permissions.tools.edit === 'allowed';
 }
 
@@ -114,7 +114,9 @@ const commitNote =
  * commit. Codex cannot commit itself: its sandbox keeps the git directory a worktree's `.git` file
  * names read-only, however writable the worktree is.
  */
-async function commitRound(round: PuniAgentRound<PuniCodexCliSpec>): Promise<string | undefined> {
+async function commitRound(
+  round: PuniAdapterRoundRequest<PuniCodexCliAgentSpec>,
+): Promise<string | undefined> {
   const git = async (args: readonly string[]) => {
     const run = await runAwaited(['git', '-C', round.workspace.directory, ...args], {
       env: agentEnvironment(
@@ -181,8 +183,8 @@ function codexEmail(ambient: Readonly<Record<string, string>>): string | undefin
  * hooks refuse fails the round. The environment comes from an allow-list, so
  * the profile's credential is the one used.
  */
-export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliSpec> {
-  const commandOf = (profile: PuniAgentProfile<PuniCodexCliSpec>) =>
+export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
+  const commandOf = (profile: PuniAgentProfile<PuniCodexCliAgentSpec>) =>
     profile.agent.command ?? 'codex';
 
   /**
@@ -190,7 +192,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliSpec> {
    * prompt goes in on standard input, as Linux refuses an argument over 128 KiB.
    */
   async function run(
-    round: PuniAgentRound<PuniCodexCliSpec>,
+    round: PuniAdapterRoundRequest<PuniCodexCliAgentSpec>,
     args: readonly string[],
     prompt: string,
     environment: Readonly<Record<string, string>>,
@@ -388,7 +390,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliSpec> {
         `sandbox_workspace_write.network_access=${tools.fetch === 'allowed' ? 'true' : 'false'}`,
         ...codexTelemetryOptions(round.telemetry),
       ];
-      const promptOf = (asked: PuniAgentRound<PuniCodexCliSpec>) =>
+      const promptOf = (asked: PuniAdapterRoundRequest<PuniCodexCliAgentSpec>) =>
         committedByPuni(asked) ? `${roundPrompt(asked)}\n\n${commitNote}` : roundPrompt(asked);
       const prompt = promptOf(round);
       try {

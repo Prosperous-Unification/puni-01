@@ -1,6 +1,6 @@
 import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
-import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 
 /** The agent harnesses whose project skill directories this command can select. */
 export const skillsPlatforms = ['codex', 'claude', 'gemini', 'copilot', 'cursor'] as const;
@@ -23,7 +23,7 @@ export type PuniSkillsInstaller = (
 ) => PuniSkillsInstallOutcome;
 
 /** Access to the bundled skills and their destinations under a checkout root. */
-export interface PuniSkillFiles {
+export interface PuniSkillFilesResource {
   /** Finds all conflicts before creating missing files and preserves existing files. */
   install(root: string, platform: PuniSkillsInstallRequest['platform']): PuniSkillsInstallOutcome;
 }
@@ -49,7 +49,7 @@ export interface PuniSkillsCommandSignatures {
 }
 
 /** The commands of the skills group, as the command line runs them. */
-export type PuniSkillsCommands = PuniCommandBindings<PuniSkillsCommandSignatures>;
+export type PuniSkillsCommandBindings = PuniCommandBindingTable<PuniSkillsCommandSignatures>;
 
 /** What the skills module exports: the services of its commands, by command path. */
 export interface PuniSkillsExports {

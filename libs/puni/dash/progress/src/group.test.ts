@@ -1,16 +1,16 @@
 import { parse } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
-import { progressParser } from './group';
+import { dashProgressParser } from './group';
 
-describe('progressParser', () => {
+describe('dashProgressParser', () => {
   test('a bare progress asks for its help', () => {
-    expect(parse(progressParser, [])).toEqual({
+    expect(parse(dashProgressParser, [])).toEqual({
       success: true,
       value: { kind: 'help', path: ['progress'] },
     });
   });
 
   test.each(['stray', '--bogus'])('%s is refused', (line) => {
-    expect(parse(progressParser, [line]).success).toBe(false);
+    expect(parse(dashProgressParser, [line]).success).toBe(false);
   });
 });

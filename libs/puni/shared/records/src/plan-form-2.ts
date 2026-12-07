@@ -9,8 +9,8 @@ import {
   draftReviewSchema,
   runSchema,
   shareSchema,
-  storedReplySchema,
-  type PuniStoredDocument,
+  replyStampSchema,
+  type PuniDeepReadonly,
   textSchema,
 } from './document-parts';
 import { draftFields, pointFields, resolutionFields, workItemFields } from './plan-document';
@@ -93,7 +93,7 @@ const design = type({
 });
 
 /** The work of a plan of form 2, as an agent drafts it: scope, design, tasks and how they are reviewed. */
-export const planForm2Draft = type({
+export const planForm2DraftSchema = type({
   ...draftFields,
   scope: { '+': 'reject', includes: texts, leavesOut: texts },
   design,
@@ -113,7 +113,7 @@ const common = {
   reshaped: 'boolean',
   size: "'small' | 'normal' | 'risky'",
   settings: 'object',
-  rounds: storedReplySchema.array(),
+  rounds: replyStampSchema.array(),
   reviews: draftReviewSchema.array(),
   points: planPoint.array(),
   confidence: shareSchema,
@@ -129,18 +129,18 @@ const common = {
  * `judgeForm2` of `@puni-monorepo/shared-plan` judges the rest, and from rules epoch 10 the records
  * rule `records.plan` runs it on every filed one that holds a plan, whatever its outcome.
  */
-export const planForm2 = type({
+export const planForm2DataV2Schema = type({
   ...common,
   outcome: "'accepted'",
-  plan: planForm2Draft,
+  plan: planForm2DraftSchema,
   acceptance: acceptanceSchema,
 })
-  .or({ ...common, outcome: "'rejected'", plan: planForm2Draft })
+  .or({ ...common, outcome: "'rejected'", plan: planForm2DraftSchema })
   .or({
     ...common,
     outcome: "'abandoned' | 'conflict'",
     reason: textSchema,
-    'plan?': planForm2Draft,
+    'plan?': planForm2DraftSchema,
   });
 
 /** What a plan of form 2 keeps from data version 3: version 2's, its points holding relations. */
@@ -168,14 +168,14 @@ const design3 = design.merge({
 });
 
 /** The work of a plan of form 2 from data version 3: version 2's, with {@link design3}. */
-const planForm3Draft = planForm2Draft.merge({ design: design3 });
+const planForm3Draft = planForm2DraftSchema.merge({ design: design3 });
 
 /**
  * The data of a `plan` record, version 3: a plan of form 2 whose points may hold relations to each
  * other, and whose requirements and components may name the points they rest on. It is judged as
  * version 2 is.
  */
-export const planForm3 = type({
+export const planForm2DataV3Schema = type({
   ...common3,
   outcome: "'accepted'",
   plan: planForm3Draft,
@@ -201,7 +201,7 @@ const delegatedPoint = relatedPoint.merge({
 const common4 = { ...common3, schema: "'puni.plan/4'", points: delegatedPoint.array() } as const;
 
 /** The data of a `plan` record, version 4: a plan of form 2 whose points the run's agents may have resolved for its owner. */
-export const planForm4 = type({
+export const planForm2DataV4Schema = type({
   ...common4,
   outcome: "'accepted'",
   plan: planForm3Draft,
@@ -216,19 +216,21 @@ export const planForm4 = type({
   });
 
 /** The names a plan of form 2 gives in its `schema` field: one per data version it is filed under. */
-export const planForm2Schemas = ['puni.plan/2', 'puni.plan/3', 'puni.plan/4'] as const;
+export const planForm2SchemaNames = ['puni.plan/2', 'puni.plan/3', 'puni.plan/4'] as const;
 
 /** Whether `schema` names a data version of a plan of form 2. */
-export const isPlanForm2Schema = (schema: unknown): schema is (typeof planForm2Schemas)[number] =>
-  planForm2Schemas.some((name) => name === schema);
+export const isPlanForm2Schema = (
+  schema: unknown,
+): schema is (typeof planForm2SchemaNames)[number] =>
+  planForm2SchemaNames.some((name) => name === schema);
 
 /** `document` as either data version of a plan of form 2 names it. */
 type EitherVersion<Document> = Document extends unknown
-  ? Omit<Document, 'schema'> & { readonly schema: (typeof planForm2Schemas)[number] }
+  ? Omit<Document, 'schema'> & { readonly schema: (typeof planForm2SchemaNames)[number] }
   : never;
 
 /** A plan of form 2, of any of its data versions: version 2's points hold no relations, and only version 4's are resolved by `delegate`. */
-export type PuniPlanForm2 = EitherVersion<PuniStoredDocument<typeof planForm4.infer>>;
+export type PuniPlanForm2 = EitherVersion<PuniDeepReadonly<typeof planForm2DataV4Schema.infer>>;
 
 /**
  * A leaf as an agent drafts it: its `tests` and `docs` are each a `list`, or an empty one and `none`
@@ -241,7 +243,7 @@ const draftedWorkItem = workItem.omit('tests', 'docs').merge({
 });
 
 /** The work of a plan of form 2 as the `plan` workflow's `draft` step replies with it. */
-export const planForm2DraftReply = planForm2Draft
+export const planForm2DraftReplySchema = planForm2DraftSchema
   .omit('workItems')
   .merge({ '+': 'reject', workItems: draftedWorkItem.array() });
 
@@ -256,7 +258,7 @@ interface Said<Item> {
  * or the problem, when a leaf gives both a list and why it has none.
  */
 export function draftOfReply(
-  reply: typeof planForm2DraftReply.infer,
+  reply: typeof planForm2DraftReplySchema.infer,
 ): { readonly draft: PuniPlanForm2Draft } | { readonly problem: string } {
   const problems: string[] = [];
   const stored = <Item>(number: string, name: string, said: Said<Item> | undefined) => {
@@ -277,7 +279,7 @@ export function draftOfReply(
 }
 
 /** The work of a plan of form 2 of either data version, as {@link planForm3Draft} checks it. */
-export type PuniPlanForm2Draft = PuniStoredDocument<typeof planForm3Draft.infer>;
+export type PuniPlanForm2Draft = PuniDeepReadonly<typeof planForm3Draft.infer>;
 
 /** `value` as a plan of form 2, or what is wrong with it. */
 export function judgePlanForm2(
@@ -286,10 +288,10 @@ export function judgePlanForm2(
   const schema = isRecord(value) ? value['schema'] : undefined;
   const document =
     schema === 'puni.plan/4'
-      ? planForm4(value)
+      ? planForm2DataV4Schema(value)
       : schema === 'puni.plan/3'
-        ? planForm3(value)
-        : planForm2(value);
+        ? planForm2DataV3Schema(value)
+        : planForm2DataV2Schema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 

@@ -10,10 +10,10 @@ import {
   type SessionConfigOption,
 } from '@agentclientprotocol/sdk';
 import type {
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniAgentSpec,
   PuniObservedLogin,
-  PuniRoundOutcome,
+  PuniAdapterRoundOutcome,
   PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
 import {
@@ -25,15 +25,19 @@ import {
   sessionVariables,
 } from './agent-processes.repository';
 import { telemetryVariables } from './agent-telemetry.repository';
-import { choiceSetters, type PuniSessionChoices, sessionChoicesOf } from './acp-choices.repository';
-import { permissionAnswer, PuniToolGuard } from './acp-tool-guard.repository';
+import {
+  choiceSetters,
+  type PuniAcpSessionChoices,
+  sessionChoicesOf,
+} from './acp-choices.repository';
+import { permissionAnswer, PuniAcpToolGuard } from './acp-tool-guard.repository';
 
 /**
  * A profile's agent reached over ACP: `agent` names it, and `command` with `args` starts it as an
  * ACP agent over stdio, such as `bunx @agentclientprotocol/claude-agent-acp`; `mode`, when given,
  * is the value of the session's `mode` option it works in.
  */
-export interface PuniAcpSpec extends PuniAgentSpec {
+export interface PuniAcpAgentSpec extends PuniAgentSpec {
   readonly command: string;
   readonly args?: readonly string[] | undefined;
   readonly mode?: string | undefined;
@@ -96,9 +100,9 @@ function stopped(signal: AbortSignal): boolean {
 
 /** A round ends here with `outcome`: the conversation stops at once. */
 class RoundEnded extends Error {
-  readonly outcome: PuniRoundOutcome;
+  readonly outcome: PuniAdapterRoundOutcome;
 
-  constructor(outcome: PuniRoundOutcome) {
+  constructor(outcome: PuniAdapterRoundOutcome) {
     super(`the round ended ${outcome.kind}`);
     this.outcome = outcome;
   }
@@ -111,19 +115,19 @@ class RoundEnded extends Error {
  * with an API key only when the profile's credential is a secret; resumes or loads the round's
  * session when the agent can, and opens a new one carrying the whole task when it cannot; sets
  * model, effort and mode through the session's config options found by category, or else through
- * `session/set_model` and `session/set_mode` (see {@link PuniSessionChoices}); prompts once,
+ * `session/set_model` and `session/set_mode` (see {@link PuniAcpSessionChoices}); prompts once,
  * streaming the agent's text as progress and answering its permission requests by the profile's
  * tool permissions; fails the round, cancelling its turn, when the agent completes a forbidden
- * tool puni did not allow (see {@link PuniToolGuard}), and names the denial when the agent ends its
+ * tool puni did not allow (see {@link PuniAcpToolGuard}), and names the denial when the agent ends its
  * turn on one, or is still working `denialGraceMs` after the first, when puni cancels the turn;
  * cancels the turn when `signal` aborts; and stops the agent's process group
  * at the end, since some agents do not exit when their input closes.
  */
 export async function performAcpRound(
-  round: PuniAgentRound<PuniAcpSpec>,
+  round: PuniAdapterRoundRequest<PuniAcpAgentSpec>,
   signal: AbortSignal,
   denialGraceMs: number = afterDenialMs,
-): Promise<PuniRoundOutcome> {
+): Promise<PuniAdapterRoundOutcome> {
   if (signal.aborted) return { kind: 'cancelled' };
   const { profile } = round;
   const { agent, command, args = [] } = profile.agent;
@@ -174,7 +178,7 @@ export async function performAcpRound(
   });
 
   const turn = { sessionId: '', prompting: false, text: '', last: '' };
-  const guard = new PuniToolGuard(profile.permissions.tools);
+  const guard = new PuniAcpToolGuard(profile.permissions.tools);
   let killer: ReturnType<typeof setTimeout> | undefined;
   let afterDenial: ReturnType<typeof setTimeout> | undefined;
   let overstayed = false;
@@ -262,11 +266,11 @@ export async function performAcpRound(
     };
   };
 
-  let choices: PuniSessionChoices = new Map();
+  let choices: PuniAcpSessionChoices = new Map();
 
   /**
    * The session's option of `category` is set to `value`, from `options` as they stand, or else
-   * through the session's {@link PuniSessionChoices} of that category.
+   * through the session's {@link PuniAcpSessionChoices} of that category.
    */
   const choose = async (
     ctx: ClientContext,
@@ -343,7 +347,7 @@ export async function performAcpRound(
     return { sessionId: opened.sessionId, options: opened.configOptions ?? [], fresh: true };
   };
 
-  const converse = async (ctx: ClientContext): Promise<PuniRoundOutcome> => {
+  const converse = async (ctx: ClientContext): Promise<PuniAdapterRoundOutcome> => {
     context = ctx;
     const init = await ctx.request(methods.agent.initialize, {
       protocolVersion: PROTOCOL_VERSION,

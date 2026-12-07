@@ -20,7 +20,7 @@ import type {
   PuniCheckInput,
   PuniCheckRequirements,
   PuniNewerRules,
-  PuniRepositoryCheck,
+  PuniRepositoryChecker,
 } from './contract';
 import {
   appliesAt,
@@ -72,7 +72,7 @@ const needsState = new Set<CheckMode['kind']>(['project', 'cross-project']);
  * revision name holds; a symmetric `...`, and an end starting `^`, which would negate it, are
  * refused.
  *
- * @throws CommitRangeRefused when `range` is not that.
+ * @throws PuniCommitRangeRefused when `range` is not that.
  */
 function parseCommitRange(range: string): { readonly base: string; readonly head: string } {
   const [base, head, ...rest] = range.split('..');
@@ -204,7 +204,7 @@ function selectProjectRules(
 }
 
 /**
- * The {@link PuniRepositoryCheck}. The repository holding the nearest `puni.json` is found as the
+ * The {@link PuniRepositoryChecker}. The repository holding the nearest `puni.json` is found as the
  * type that file declares; `repo` names the type to judge instead, resolved through the registry
  * to the checkout beside it. The judged type selects its rule set from `checkRules`, which the
  * module supplies from the rule set. Without an option the whole repository is judged by every
@@ -220,7 +220,7 @@ function selectProjectRules(
  * {@link appliesAt}, and names those that start after it. Findings are sorted by their printed
  * form.
  */
-export function createRepositoryCheck(services: CheckServices): PuniRepositoryCheck {
+export function createRepositoryCheck(services: CheckServices): PuniRepositoryChecker {
   const { checkoutRegistry, checkoutFiles, checkoutProjectScope, programSource, checkRules } =
     services;
   const latest = latestEpoch(listEveryRule(checkRules));

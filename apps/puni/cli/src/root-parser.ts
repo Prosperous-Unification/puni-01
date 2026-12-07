@@ -22,12 +22,12 @@ import { authorityParser } from '@puni-monorepo/dash-authority';
 import { mcpParser } from '@puni-monorepo/dash-mcp';
 import { opsParser } from '@puni-monorepo/dash-ops';
 import { poolParser } from '@puni-monorepo/dash-pool';
-import { progressParser as dashProgressParser } from '@puni-monorepo/dash-progress';
+import { dashProgressParser } from '@puni-monorepo/dash-progress';
 import { releaseParser } from '@puni-monorepo/dash-release';
 import { resourcesParser } from '@puni-monorepo/dash-resources';
-import { runParser } from '@puni-monorepo/dash-run';
+import { dashRunParser } from '@puni-monorepo/dash-run';
 import { planParser } from '@puni-monorepo/navigator-plan';
-import { progressParser as navigatorProgressParser } from '@puni-monorepo/navigator-progress';
+import { navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
 import type { PuniCliProgram, PuniHelpRequest } from '@puni-monorepo/shared-command';
 import { workflowParser } from '@puni-monorepo/workflow-run';
@@ -66,7 +66,7 @@ export const dashParser = map(
       command('ops', opsParser, {
         brief: message`Reach the nodes of the inventory, and converge them.`,
       }),
-      command('run', runParser, { brief: message`Record runs and their outcomes.` }),
+      command('run', dashRunParser, { brief: message`Record runs and their outcomes.` }),
       command('progress', dashProgressParser, {
         brief: message`Record operator progress as receipts.`,
       }),
@@ -156,7 +156,7 @@ export const puniParser = or(
 export type PuniParsedCommandLine = InferValue<typeof puniParser>;
 
 /** A canonical group name. */
-export type PuniGroupName = PuniParsedCommandLine['group'];
+export type PuniRoleName = PuniParsedCommandLine['group'];
 
 /** The `puni` program: its parser, name and version. */
 export const puniProgram: PuniCliProgram<PuniParsedCommandLine> = {
@@ -165,7 +165,7 @@ export const puniProgram: PuniCliProgram<PuniParsedCommandLine> = {
   version: cliPackage.version,
 };
 
-type GroupRequest<Name extends PuniGroupName> = Extract<
+type GroupRequest<Name extends PuniRoleName> = Extract<
   PuniParsedCommandLine,
   { group: Name }
 >['request'];
@@ -175,7 +175,7 @@ type GroupRequest<Name extends PuniGroupName> = Extract<
  * request's `kind` is its command path.
  */
 export type PuniCommandAction =
-  PuniHelpRequest | Exclude<GroupRequest<PuniGroupName>, PuniHelpRequest>;
+  PuniHelpRequest | Exclude<GroupRequest<PuniRoleName>, PuniHelpRequest>;
 
 /**
  * The command a command line names, or the help of the bare group or sub-group it names, by its

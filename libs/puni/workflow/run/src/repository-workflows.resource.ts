@@ -6,7 +6,7 @@ import {
   readWorkflowHeading,
   PuniWorkflowRefused,
 } from '@puni-monorepo/shared-workflow';
-import type { PuniRepositoryWorkflowFiles } from './contract';
+import type { PuniRepositoryWorkflowFilesResource } from './contract';
 
 /** Where a system-state repository declares its own workflows. */
 const workflowsDirectory = 'puni-workflows';
@@ -20,7 +20,7 @@ export interface PuniRepositoryWorkflowFilesRequirements {
 }
 
 /**
- * The {@link PuniRepositoryWorkflowFiles} on the host's file system: each heading read from its
+ * The {@link PuniRepositoryWorkflowFilesResource} on the host's file system: each heading read from its
  * module's text by `workflowDeclarations`, and the module run by `workflowModules` only when its
  * workflow is loaded.
  */
@@ -28,7 +28,7 @@ export function createRepositoryWorkflowFiles({
   fileSystem,
   workflowModules,
   workflowDeclarations,
-}: PuniRepositoryWorkflowFilesRequirements): PuniRepositoryWorkflowFiles {
+}: PuniRepositoryWorkflowFilesRequirements): PuniRepositoryWorkflowFilesResource {
   const refuse = (path: string, problem: string): never => {
     throw new PuniWorkflowRefused({
       details: { reason: `${workflowsDirectory}/${path} ${problem}` },

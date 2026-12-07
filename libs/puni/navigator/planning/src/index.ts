@@ -4,7 +4,7 @@ export type {
   PuniPlanningPin,
   PuniPlanningPinInput,
   PuniPlanningRunExports,
-  PuniPlanningRunOperations,
+  PuniPlanningWorkflowOperations,
   PuniPlanningRunServices,
   PuniPlanningRunRepositories,
   PuniRunRepository,

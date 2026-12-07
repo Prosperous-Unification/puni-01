@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniConversationId,
   PuniExecutionKey,
   PuniRoundProgress,
   PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
 import { createAcpAgent } from './acp-agent.repository';
-import type { PuniAcpSpec } from './acp-session.repository';
+import type { PuniAcpAgentSpec } from './acp-session.repository';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -59,11 +59,11 @@ const profileOf = (
       tools: { read: 'allowed', edit: 'allowed', execute: 'forbidden', fetch: 'forbidden' },
     },
     limits: { refusals: 3, roundTimeoutMs: 60_000 },
-  }) as unknown as PuniAgentProfile<PuniAcpSpec>;
+  }) as unknown as PuniAgentProfile<PuniAcpAgentSpec>;
 
 function roundOf(
-  profile: PuniAgentProfile<PuniAcpSpec>,
-  overrides: Partial<PuniAgentRound<PuniAcpSpec>> = {},
+  profile: PuniAgentProfile<PuniAcpAgentSpec>,
+  overrides: Partial<PuniAdapterRoundRequest<PuniAcpAgentSpec>> = {},
 ) {
   const remembered: {
     sessions: PuniSessionHandle[];
@@ -74,7 +74,7 @@ function roundOf(
     pids: [],
     progress: [],
   };
-  const round: PuniAgentRound<PuniAcpSpec> = {
+  const round: PuniAdapterRoundRequest<PuniAcpAgentSpec> = {
     profile,
     session: {},
     telemetry: { kind: 'off' },

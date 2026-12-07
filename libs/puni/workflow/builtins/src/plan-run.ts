@@ -1,7 +1,10 @@
 import { Annotation } from '@langchain/langgraph';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
-import type { PuniPlanSettings, PuniResolvedSettings } from '@puni-monorepo/shared-planning';
+import type {
+  PuniPlanSettings,
+  PuniResolvedPlanningSettings,
+} from '@puni-monorepo/shared-planning';
 import {
   calibratePoints,
   needsOwner,
@@ -12,7 +15,7 @@ import {
   planCriteria,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCriterion,
-  type PuniReached,
+  type PuniReachedPoint,
   settlePoints,
 } from '@puni-monorepo/shared-points';
 import {
@@ -21,17 +24,17 @@ import {
   type PuniPlanForm2Draft,
   type PuniRecordRef,
   type PuniStoredAcceptance,
-  type PuniStoredReview,
+  type PuniStoredDraftReview,
   withoutPlanNumbers,
 } from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
 import {
   type PuniGraphTask,
   puniChannels,
-  type PuniState,
+  type PuniGraphChannelsState,
   type PuniReplyOrigin,
   type PuniReplyVerdict,
-  type PuniRoundStamp,
+  type PuniReplyStamp,
 } from '@puni-monorepo/shared-workflow';
 import {
   closingChannels,
@@ -90,7 +93,7 @@ export interface PuniPlanSdk {
           {
             readonly commit: string;
             readonly repositories: PuniClosingRunRepositories;
-            readonly settings: PuniResolvedSettings<PuniPlanSettings>;
+            readonly settings: PuniResolvedPlanningSettings<PuniPlanSettings>;
           }
         >;
       };
@@ -138,13 +141,13 @@ type Stamp = Omit<PuniPlanForm2['rounds'][number], 'id'>;
  * approved, whether the stress review ran, the feedback, the reviews, the stamps, and when its
  * current node was reached.
  */
-export const PuniPlanState = Annotation.Root({
+export const PuniPlanRunStateAnnotation = Annotation.Root({
   ...puniChannels,
   ...pointChannels,
   ...closingChannels,
   commit: lastValueChannel<string>(),
   run: lastValueChannel<{ readonly id: string; readonly startedAt: string }>(),
-  settings: lastValueChannel<PuniResolvedSettings<PuniPlanSettings>>(),
+  settings: lastValueChannel<PuniResolvedPlanningSettings<PuniPlanSettings>>(),
   stressCriteria: lastValueChannel<readonly PuniWorkflowPointCriterion[]>(),
   replaces: lastValueChannel<readonly PuniRecordRef[]>(),
   facts: lastValueChannel<readonly string[]>(),
@@ -153,21 +156,21 @@ export const PuniPlanState = Annotation.Root({
   proposal: lastValueChannel<PuniPlanForm2Draft>(),
   approvedDesign: lastValueChannel<string>(),
   /** Points to look at again, since a point they relate to was decided anew: see `followChanges`. */
-  flagged: lastValueChannel<readonly PuniReached[]>(),
+  flagged: lastValueChannel<readonly PuniReachedPoint[]>(),
   stressed: lastValueChannel<boolean>(),
   feedback: lastValueChannel<string>(),
-  reviews: appended<PuniStoredReview>(),
+  reviews: appended<PuniStoredDraftReview>(),
   rounds: appended<Stamp>(),
   reachedAt: lastValueChannel<string>(),
 });
 /** The state of a run of `plan`. */
-export type PuniPlanRunState = typeof PuniPlanState.State;
+export type PuniPlanRunState = typeof PuniPlanRunStateAnnotation.State;
 /** What a step of `plan` writes. */
 export type PuniPlanRunUpdate = Partial<PuniPlanRunState>;
 /** A node of `plan`. */
-export type PuniPlanRunNode = PuniGraphTask<
+export type PuniPlanRunTask = PuniGraphTask<
   PuniPlanRunState,
-  PuniPlanRunUpdate | Partial<PuniState>
+  PuniPlanRunUpdate | Partial<PuniGraphChannelsState>
 >;
 
 /**
@@ -206,7 +209,7 @@ export const sizeNow = (state: PuniPlanRunState): PuniPlanSize =>
   sizeOf(state.points, valuesOf(state).stress.ownerAt, state.chosenSize);
 
 /** The digest of the draft, which a change seen in it names. */
-export const draftDigest = ({ proposal }: Pick<PuniPlanRunState, 'proposal'>): string =>
+export const planRunDraftDigest = ({ proposal }: Pick<PuniPlanRunState, 'proposal'>): string =>
   digestOfDraft(proposal ?? {});
 
 /** The digest of the design of `proposal`, which a risky plan's owner approves. */
@@ -250,7 +253,7 @@ export function settlePlanPoints(
  * supplies it. `delegated-points` stands for `owner-has-points` where the owner delegated their
  * decisions to the run's agents.
  */
-export type PuniStageReason =
+export type PuniPlanStageReason =
   | 'unscored-points'
   | 'owner-has-points'
   | 'delegated-points'
@@ -262,8 +265,8 @@ export type PuniStageReason =
   | 'waived'
   | 'owner-accepts';
 
-/** The step each {@link PuniStageReason} sends a run to, which the node `route` branches on. */
-export const stageRoutes: Readonly<Record<PuniStageReason, string>> = {
+/** The step each {@link PuniPlanStageReason} sends a run to, which the node `route` branches on. */
+export const stageRoutes: Readonly<Record<PuniPlanStageReason, string>> = {
   'unscored-points': 'score',
   'owner-has-points': 'ask',
   'delegated-points': 'delegate',
@@ -285,7 +288,7 @@ export const stageRoutes: Readonly<Record<PuniStageReason, string>> = {
  * its budget is spent (see {@link isBudgetSpent}), a run with a drafted plan makes no more changes
  * and no stress test, and goes to review with what it has.
  */
-export function nextStage(state: PuniPlanRunState): PuniStageReason {
+export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
   const { points, proposal, passes } = state;
   const size = sizeNow(state);
   if (points.some(({ impact }) => impact === undefined)) return 'unscored-points';
@@ -300,12 +303,12 @@ export function nextStage(state: PuniPlanRunState): PuniStageReason {
   }
   if (proposal.workItems.length === 0) return 'tasks-not-drafted';
   if (isBudgetSpent(state)) return 'owner-accepts';
-  if (mayRedo({ points, passes }, draftDigest(state), valuesOf(state).stress.rounds)) {
+  if (mayRedo({ points, passes }, planRunDraftDigest(state), valuesOf(state).stress.rounds)) {
     return 'changes-to-make';
   }
   if (stressOf(size, values) && state.stressed !== true) return 'not-stress-tested';
   const isWaived = valuesOf(state).acceptance === 'waived' && size !== 'risky';
-  return isWaived && openPoints(points, draftDigest(state)).length === 0
+  return isWaived && openPoints(points, planRunDraftDigest(state)).length === 0
     ? 'waived'
     : 'owner-accepts';
 }
@@ -364,7 +367,7 @@ export function filingOf(
 }
 
 /** The verdict of a reply after which the run files `document`: refused when it holds what no record may. */
-export function judgeFiled(
+export function judgePlanFiling(
   state: PuniPlanRunState,
   document: PuniPlanForm2,
   at: string,
@@ -406,7 +409,7 @@ export function judgeAtRunPin<Reply>(
     reply: Reply,
     state: PuniPlanRunState,
     env: PuniServiceCallEnv,
-    made: PuniRoundStamp,
+    made: PuniReplyStamp,
   ): Promise<PuniReplyVerdict<PuniPlanRunUpdate>> => {
     const repositories = requireKept(state.repositories, 'repositories');
     const looked = await puni.navigator.planning.look({

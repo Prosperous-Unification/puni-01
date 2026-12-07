@@ -1,9 +1,9 @@
 import type { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
 import type {
-  PuniDescribedInside,
+  PuniDescribedSubgraph,
   PuniDescribedJoin,
   PuniDescribedRoute,
-  PuniDescribedStep,
+  PuniDescribedWbsStep,
   PuniDescribedTask,
   PuniWorkflowDescription,
 } from './contract';
@@ -97,7 +97,7 @@ export interface PuniGraphWorkflow<
 }
 
 /** Whether `value` is what `subgraphTask` keeps of a subgraph: what is inside it, or a problem. */
-function isInside(value: unknown): value is PuniDescribedInside | { readonly problem: string } {
+function isInside(value: unknown): value is PuniDescribedSubgraph | { readonly problem: string } {
   return (
     isObject(value) &&
     (typeof value['problem'] === 'string' ||
@@ -352,7 +352,7 @@ const describeJoins = ({ joins }: ReadGraph) => (joins.length === 0 ? {} : { joi
 /** What is inside a subgraph as data, or the problem {@link readGraph} finds. */
 export function describeInside(
   graph: Omit<PuniWorkflowGraph, 'compile'>,
-): PuniDescribedInside | { readonly problem: string } {
+): PuniDescribedSubgraph | { readonly problem: string } {
   const read = readGraph(graph);
   return 'problem' in read
     ? read
@@ -373,7 +373,7 @@ export function describeGraphWorkflow<Sdk>(
   if ('problem' in read) return { problem: `workflow ${workflow.name}: ${read.problem}` };
   const tasks = describeTasks(read);
   const stepOrder = tasks.flatMap((task) => (task.step === undefined ? [] : [task.step.code]));
-  const steps = tasks.flatMap((task): PuniDescribedStep[] =>
+  const steps = tasks.flatMap((task): PuniDescribedWbsStep[] =>
     task.step === undefined
       ? []
       : [

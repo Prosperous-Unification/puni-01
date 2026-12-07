@@ -4,7 +4,7 @@ import { homePath, isWithin, normalPath, type PuniPlannedLeaf } from './leaf-sch
  * A decision the leaf's agent made that the plan did not: what was asked, what it chose, whether
  * that goes against the plan's design, and the paths it bears on.
  */
-export interface PuniRunPoint {
+export interface PuniUnplannedDecision {
   readonly question: string;
   readonly decision: string;
   readonly againstDesign: boolean;
@@ -26,7 +26,7 @@ export interface PuniLeafCandidate {
   /** The `Docs: none - reason` lines of its commit messages. */
   readonly docsNone: readonly string[];
   /** The decisions its agent made that the plan did not. */
-  readonly points: readonly PuniRunPoint[];
+  readonly points: readonly PuniUnplannedDecision[];
 }
 
 /** Another agent's score of a finished leaf: the chance it does what was asked, and why. */

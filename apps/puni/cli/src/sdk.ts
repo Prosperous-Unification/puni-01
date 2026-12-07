@@ -3,18 +3,18 @@ import {
   type PuniServiceTable,
   type PuniServiceCall,
   type PuniServiceHost,
-  type PuniServiceResult,
+  type PuniServiceCallResult,
 } from '@puni-monorepo/shared-service';
-import type { PuniCandidateOperations } from '@puni-monorepo/burokrat-record';
-import type { PuniPlanOperations } from '@puni-monorepo/navigator-plan';
-import type { PuniPlanningRunOperations } from '@puni-monorepo/navigator-planning';
-import type { PuniCommandSignatures } from './main';
+import type { PuniRecordWorkflowOperations } from '@puni-monorepo/burokrat-record';
+import type { PuniPlanWorkflowOperations } from '@puni-monorepo/navigator-plan';
+import type { PuniPlanningWorkflowOperations } from '@puni-monorepo/navigator-planning';
+import type { PuniAllCommandSignatures } from './main';
 
 /** What each service of `puni` takes and answers, by path: the commands, and those only workflows call. */
-type PuniOperations = PuniCommandSignatures &
-  PuniCandidateOperations &
-  PuniPlanOperations &
-  PuniPlanningRunOperations;
+type PuniOperations = PuniAllCommandSignatures &
+  PuniRecordWorkflowOperations &
+  PuniPlanWorkflowOperations &
+  PuniPlanningWorkflowOperations;
 
 /** Every service of `puni`, by path: every command's, and those only workflows call. */
 export type PuniServices = PuniServiceTable<PuniOperations>;
@@ -22,7 +22,7 @@ export type PuniServices = PuniServiceTable<PuniOperations>;
 /** One SDK call: the service's bag in, its output and the call's meta out. */
 export type PuniSdkCall<Input, Output> = (
   call: PuniServiceCall<Input>,
-) => Promise<PuniServiceResult<Output>>;
+) => Promise<PuniServiceCallResult<Output>>;
 
 /**
  * The `puni.*` SDK over `host`: one function per command at the command's path, so

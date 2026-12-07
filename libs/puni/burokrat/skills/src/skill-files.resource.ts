@@ -6,7 +6,7 @@ import review from './bundled/puni-review/SKILL.md' with { type: 'text' };
 import converge from './bundled/puni-converge/SKILL.md' with { type: 'text' };
 import workflow from './bundled/puni-workflow/SKILL.md' with { type: 'text' };
 import type {
-  PuniSkillFiles,
+  PuniSkillFilesResource,
   PuniSkillsInstallOutcome,
   PuniSkillsInstallRequest,
 } from './contract';
@@ -56,7 +56,9 @@ function destination(
 }
 
 /** The bundled files are published only at missing destinations, after checking them all. */
-export function createSkillFiles({ fileSystem }: PuniSkillFilesRequirements): PuniSkillFiles {
+export function createSkillFiles({
+  fileSystem,
+}: PuniSkillFilesRequirements): PuniSkillFilesResource {
   return {
     install(root, platform) {
       const missing: SkillFile[] = [];

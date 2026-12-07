@@ -12,7 +12,7 @@ export type {
  * The secrets of one call: `get` resolves the secret its env declares under `name`, and `release`
  * revokes every lease the call was issued. The call's container releases them when it closes.
  */
-export interface PuniCallSecrets {
+export interface PuniServiceCallSecrets {
   get(name: string): Promise<string>;
   release(): Promise<void>;
 }
@@ -23,7 +23,7 @@ export interface PuniServiceRequirements {
   readonly secretProviders: readonly PuniSecretProvider[];
 }
 
-/** What the service module offers: {@link PuniCallSecrets}, one per call. */
+/** What the service module offers: {@link PuniServiceCallSecrets}, one per call. */
 export interface PuniServiceExports {
-  readonly serviceSecrets: PuniCallSecrets;
+  readonly serviceSecrets: PuniServiceCallSecrets;
 }

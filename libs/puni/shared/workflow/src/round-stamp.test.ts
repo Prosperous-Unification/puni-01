@@ -14,12 +14,12 @@ import {
 import type {
   PuniAgentAdapter,
   PuniProfileName,
-  PuniRoundOutcome,
+  PuniAdapterRoundOutcome,
   PuniRoundReceipt,
 } from './agent-port';
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import { agentTask, puniChannels, type PuniRoundStamp, runTask } from './graph-tasks';
+import { agentTask, puniChannels, type PuniReplyStamp, runTask } from './graph-tasks';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -38,7 +38,7 @@ const startedAt = '2031-01-01T00:00:00.000Z';
  * `more` and accepts the rest, over a fake agent that gives `outcomes` in order. Accepting
  * `once more` starts over. Keeps every stamp and every env's run the tasks were given.
  */
-function open(outcomes: readonly PuniRoundOutcome[] = []) {
+function open(outcomes: readonly PuniAdapterRoundOutcome[] = []) {
   const root = mkdtempSync(join(tmpdir(), 'puni-round-stamp-'));
   directories.push(root);
   const left = [...outcomes];
@@ -75,7 +75,7 @@ function open(outcomes: readonly PuniRoundOutcome[] = []) {
       agentAdapters: [{ strategy: 'cli', agent: 'fake', load: () => Promise.resolve(adapter) }],
     }),
   });
-  const stamps: PuniRoundStamp[] = [];
+  const stamps: PuniReplyStamp[] = [];
   const runs: (PuniRunContext | undefined)[] = [];
   const workflow: PuniGraphWorkflow<object> = {
     name: 'writing',
@@ -136,7 +136,7 @@ const receipt = (usage?: PuniRoundReceipt['usage']): PuniRoundReceipt => ({
   login: { billing: 'subscription', method: 'fake' },
   usage,
 });
-const replied = (text: string, usage?: PuniRoundReceipt['usage']): PuniRoundOutcome => ({
+const replied = (text: string, usage?: PuniRoundReceipt['usage']): PuniAdapterRoundOutcome => ({
   kind: 'replied',
   reply: { text },
   receipt: receipt(usage),

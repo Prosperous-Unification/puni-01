@@ -7,7 +7,7 @@ import { PuniSignalUnknown } from './failures';
  * The exit code of a child the signal `signalCode` ended: 128 plus the signal's number, as a POSIX
  * shell reports it.
  *
- * @throws SignalUnknown when the runtime names a signal this platform has no number for.
+ * @throws PuniSignalUnknown when the runtime names a signal this platform has no number for.
  */
 function exitCodeOfSignal(signalCode: string | number): number {
   if (typeof signalCode === 'number') return 128 + signalCode;

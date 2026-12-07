@@ -9,7 +9,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniSkillsInstallRequest } from './contract';
-import { skillsCommands } from './group';
+import { skillsCommandBindings } from './group';
 import { burokratSkillsModule } from './module';
 
 const track = closeAfterEach();
@@ -35,7 +35,7 @@ function open(tree: PuniMemoryTree = {}) {
   return {
     run(platform?: PuniSkillsInstallRequest['platform'], cwd = `${root}/sub`) {
       return runTestCliCommand(
-        { commands: skillsCommands, services: container.resolve('burokratSkillsServices') },
+        { commands: skillsCommandBindings, services: container.resolve('burokratSkillsServices') },
         'burokrat skills install',
         { kind: 'burokrat skills install', platform },
         cwd,

@@ -1,52 +1,52 @@
 import { END, START, StateGraph } from '@langchain/langgraph';
-import { readDraftedSettings, waiverReason } from '@puni-monorepo/shared-drafting';
-import { riskOf } from '@puni-monorepo/shared-plan';
+import { readDraftedSettings, waivedAcceptanceOf } from '@puni-monorepo/shared-drafting';
+import { riskReasonOf } from '@puni-monorepo/shared-plan';
 import { planSettings } from '@puni-monorepo/shared-planning';
 import {
   addPoints,
   changesToMake,
   delegatePoints,
   findInput,
-  findReply,
+  findReplySchema,
   judgeCandidates,
   leakIn,
   planCriteria,
-  pointCandidate,
+  pointCandidateSchema,
   rankPoints,
   relatedCandidate,
   relationProblems,
   scorePoints,
-  scoreReply,
+  scoreReplySchema,
   scorerProblem,
   takeChecks,
   takeClaims,
   takeFound,
   verifyInput,
-  verifyReply,
+  verifyReplySchema,
 } from '@puni-monorepo/shared-points';
 import {
   type PuniPlanForm2Draft,
   draftOfReply,
-  planForm2DraftReply,
+  planForm2DraftReplySchema,
   stressTemplateId,
 } from '@puni-monorepo/shared-records';
 import { agentTask, type PuniGraphWorkflow, runTask } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
-import { closingNodes, requireKept } from './closing';
+import { closingTasks, requireKept } from './closing';
 import draftStep from './plan-draft.md' with { type: 'text' };
 import exploreStep from './plan-explore.md' with { type: 'text' };
-import { ownerSteps, reviewStep } from './plan-owner';
+import { ownerTasks, reviewTask } from './plan-owner';
 import {
   acceptReply,
   criteriaOf,
   documentOf,
-  draftDigest,
+  planRunDraftDigest,
   filingOf,
   idsOf,
   isDesignOnly,
   nextStage,
   type PuniPlanSdk,
-  PuniPlanState,
+  PuniPlanRunStateAnnotation,
   pointCodes,
   refuseProblems,
   planRunRevision,
@@ -57,7 +57,7 @@ import {
   replacedPlans,
   judgeAtRunPin,
   subjectOf,
-  type PuniPlanRunNode,
+  type PuniPlanRunTask,
   unusedSettingProblem,
   type PuniPlanRunUpdate,
   valuesOf,
@@ -76,13 +76,13 @@ const exploreReply = type({
 });
 const draftReply = type({
   '+': 'reject',
-  draft: planForm2DraftReply,
-  'choices?': pointCandidate.array(),
+  draft: planForm2DraftReplySchema,
+  'choices?': pointCandidateSchema.array(),
   'applied?': type({ '+': 'reject', point: 'string > 0', at: 'string > 0' }).array(),
   'cannot?': type({ '+': 'reject', point: 'string > 0', why: 'string > 0' }).array(),
 });
 /** The steps `explore` and `score`. */
-function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
+function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   const unscored = ({ points }: PuniPlanRunState) =>
     points.filter(({ impact }) => impact === undefined);
   return [
@@ -108,7 +108,7 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
       },
       then: 'route',
     }),
-    agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof scoreReply>('score', {
+    agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof scoreReplySchema>('score', {
       ...performPoints.score,
       input: (state) => ({
         subject: subjectOf(state),
@@ -116,7 +116,7 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
         points: unscored(state),
       }),
       reply: {
-        schema: scoreReply,
+        schema: scoreReplySchema,
         judge: judgeAtRunPin(puni, 'score', ({ scores }, state, { made }) => {
           const scorer = scorerProblem(state.authors, made);
           if (scorer !== undefined) return refuseReply('scorer', scorer);
@@ -148,7 +148,7 @@ function shapeProblem(state: PuniPlanRunState, { design, workItems }: PuniPlanFo
 }
 
 /** The step `draft`. */
-function draftStepOf(puni: PuniPlanSdk): PuniPlanRunNode {
+function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
   return agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof draftReply>('draft', {
     profileHint: 'propose',
     instructions: stepText(draftStep),
@@ -162,7 +162,7 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunNode {
       replaces: state.replaces ?? [],
       ...(state.proposal === undefined ? {} : { draft: state.proposal }),
       ...(state.feedback === undefined ? {} : { feedback: state.feedback }),
-      changes: changesToMake(state.points, draftDigest(state)),
+      changes: changesToMake(state.points, planRunDraftDigest(state)),
     }),
     reply: {
       schema: draftReply,
@@ -175,7 +175,7 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunNode {
         if (shape !== undefined) return shape;
         const judged = judgeCandidates(choices, idsOf(planCriteria));
         if (judged.problem !== undefined) return refuseReply('choices', judged.problem);
-        const claimed = takeClaims(reply, state, draftDigest(state));
+        const claimed = takeClaims(reply, state, planRunDraftDigest(state));
         if ('code' in claimed) return refuseReply(claimed.code, claimed.reason);
         const points = addPoints(claimed.update.points ?? state.points, choices);
         if (draft.workItems.length > 0) {
@@ -204,20 +204,20 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunNode {
       targets: ['verify', 'route'],
       route: (update, state) => {
         const next = { ...state, ...update };
-        return changesToMake(next.points, draftDigest(next)).length > 0 ? 'verify' : 'route';
+        return changesToMake(next.points, planRunDraftDigest(next)).length > 0 ? 'verify' : 'route';
       },
     },
   });
 }
 
 /** The steps `stress` and `verify`. */
-function checkSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
+function checkSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   return [
-    agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof findReply>('stress', {
+    agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof findReplySchema>('stress', {
       ...performPoints.find,
       input: (state) => findInput(subjectOf(state), state.stressCriteria ?? [], []),
       reply: {
-        schema: findReply,
+        schema: findReplySchema,
         judge: judgeAtRunPin(puni, 'stress', (reply, state, { made }) => {
           const found = takeFound(reply, [], state.stressCriteria ?? []);
           if ('code' in found) return refuseReply(found.code, found.reason);
@@ -227,14 +227,19 @@ function checkSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
       },
       then: 'route',
     }),
-    agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof verifyReply>('verify', {
+    agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof verifyReplySchema>('verify', {
       ...performPoints.verify,
       input: (state) =>
-        verifyInput(subjectOf(state), criteriaOf(state), state.points, draftDigest(state)),
+        verifyInput(subjectOf(state), criteriaOf(state), state.points, planRunDraftDigest(state)),
       reply: {
-        schema: verifyReply,
+        schema: verifyReplySchema,
         judge: judgeAtRunPin(puni, 'verify', (reply, state) => {
-          const checked = takeChecks(reply, state.points, draftDigest(state), criteriaOf(state));
+          const checked = takeChecks(
+            reply,
+            state.points,
+            planRunDraftDigest(state),
+            criteriaOf(state),
+          );
           return 'code' in checked
             ? refuseReply(checked.code, checked.reason)
             : acceptReply(checked.update);
@@ -304,9 +309,9 @@ const waiveTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('waive', {
   run: (state) => {
     const at = requireKept(state.reachedAt, 'time');
     const irreversible = state.points.flatMap((point) =>
-      riskOf(point) === undefined ? [] : [point.id],
+      riskReasonOf(point) === undefined ? [] : [point.id],
     );
-    const acceptance = waiverReason(requireKept(state.settings, 'settings'), irreversible);
+    const acceptance = waivedAcceptanceOf(requireKept(state.settings, 'settings'), irreversible);
     if (acceptance === undefined) throw new Error('the settings of the run waive nothing');
     const document = documentOf(state, at, { outcome: 'accepted', acceptance }, []);
     return Promise.resolve({ filing: filingOf(state, document, at) });
@@ -354,17 +359,17 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
     },
   },
   build: (puni) => {
-    const end = closingNodes<PuniPlanRunState>(puni, {
+    const end = closingTasks<PuniPlanRunState>(puni, {
       end: END,
       retries: (state) => valuesOf(state).publish.retries,
     });
-    const graph = new StateGraph(PuniPlanState).addNode(...contextTask(puni));
+    const graph = new StateGraph(PuniPlanRunStateAnnotation).addNode(...contextTask(puni));
     const tasks = [
       ...pointSteps(puni),
       draftStepOf(puni),
       ...checkSteps(puni),
-      ...ownerSteps(puni),
-      reviewStep(puni),
+      ...ownerTasks(puni),
+      reviewTask(puni),
       routeTask,
       delegateTask,
       waiveTask,

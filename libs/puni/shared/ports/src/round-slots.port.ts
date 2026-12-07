@@ -24,7 +24,7 @@ export interface PuniRoundSlots {
 }
 
 /** What a performed round did, appended to this host's log of rounds so it outlives any run's store. */
-export interface PuniPerformanceLog {
+export interface PuniPerformedRoundLog {
   append(entry: Readonly<Record<string, unknown>>): Promise<void>;
 }
 

@@ -1,10 +1,10 @@
 import { constant, object } from '@optique/core';
 import { repositoryTypes } from '@puni-monorepo/shared-checkout';
 import { formatFinding } from '@puni-monorepo/shared-failures';
-import type { PuniRepoCommands } from './contract';
+import type { PuniRepoCommandBindings } from './contract';
 
 /** `upgrade`: takes no options. */
-export const upgradeParser = object({ kind: constant('burokrat repo upgrade') });
+export const repoUpgradeParser = object({ kind: constant('burokrat repo upgrade') });
 
 /**
  * The `repo upgrade` command: the service raises the `rules` pin of the system-state repository
@@ -14,7 +14,7 @@ export const upgradeParser = object({ kind: constant('burokrat repo upgrade') })
  * such repository, its findings as `check` does and a `fail: ` line naming it, then the line
  * saying the pin stays, and returns 1: nothing changed.
  */
-export const repoUpgradeCommand: PuniRepoCommands['burokrat repo upgrade'] = {
+export const repoUpgradeCommandBinding: PuniRepoCommandBindings['burokrat repo upgrade'] = {
   input: () => ({}),
   print(outcome, io) {
     switch (outcome.kind) {

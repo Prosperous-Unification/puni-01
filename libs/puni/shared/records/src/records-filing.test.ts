@@ -13,7 +13,7 @@ import {
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { PuniRecordStatusChange, PuniRecordDraft } from './contract';
+import type { PuniRecordStatusChangeRequest, PuniRecordDraft } from './contract';
 import { authorOf, isAuthor } from './record-author';
 import {
   PuniBodyFileMissing,
@@ -97,7 +97,7 @@ function open(
     host,
     file: (changes: Partial<PuniRecordDraft> = {}) =>
       container.resolve('recordsCatalog').file(files, { ...draft, ...changes }),
-    changeStatus: (change: PuniRecordStatusChange) =>
+    changeStatus: (change: PuniRecordStatusChangeRequest) =>
       container.resolve('recordsCatalog').changeStatus(files, change),
     /** Sets the clock. */
     at: (next: Date) => {

@@ -1,6 +1,6 @@
 import { type PuniRecordLeak, leakIn } from '@puni-monorepo/shared-points';
 import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
-import type { PuniReplyVerdict, PuniRoundStamp } from '@puni-monorepo/shared-workflow';
+import type { PuniReplyVerdict, PuniReplyStamp } from '@puni-monorepo/shared-workflow';
 import type { PuniRunFiling, PuniRunLook, PuniClosingRunRepositories } from './closing';
 
 /** When, and by which puni, an SDK call was made. */
@@ -79,7 +79,7 @@ export function stampOf(
   reachedAt: string | undefined,
   { output: look, meta }: { readonly output: PuniRunLook; readonly meta: CallMeta },
   env: PuniServiceCallEnv,
-  { made, refusals }: PuniRoundStamp,
+  { made, refusals }: PuniReplyStamp,
   roots: readonly string[],
 ) {
   const endedAt = meta.finishedAt;

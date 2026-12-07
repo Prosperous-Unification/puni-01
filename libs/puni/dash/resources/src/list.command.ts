@@ -1,14 +1,14 @@
 import { constant, object } from '@optique/core';
-import type { PuniResourcesCommands } from './contract';
+import type { PuniResourcesCommandBindings } from './contract';
 
 /** `list`, which takes no options. */
-export const listParser = object({ kind: constant('dash resources list') });
+export const resourcesListParser = object({ kind: constant('dash resources list') });
 
 /**
  * The `resources list` command: prints one line per resource, `<name> <branch> clean|dirty`,
  * sorted by name, nothing when there are none, and returns 0.
  */
-export const listCommand: PuniResourcesCommands['dash resources list'] = {
+export const resourcesListCommandBinding: PuniResourcesCommandBindings['dash resources list'] = {
   input: () => ({}),
   print(listed, io) {
     for (const { name, branch, clean } of listed) {

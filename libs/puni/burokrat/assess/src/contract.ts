@@ -4,7 +4,7 @@ import type {
   PuniReviewTemplates,
 } from '@puni-monorepo/shared-records';
 import type { PuniServiceTable } from '@puni-monorepo/shared-service';
-import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 
 /**
  * A parsed `assess outcomes` request: the period as the command line spelled it, the rate card
@@ -37,7 +37,7 @@ export type PuniUsageTokens = Readonly<Record<PuniUsageCategory, number>>;
 export type PuniAgentHarness = 'claude-code' | 'codex';
 
 /** Where a usage row or a skipped line was read: an absolute file path and a 1-based line. */
-export interface PuniLogLine {
+export interface PuniHarnessLogLocation {
   readonly path: string;
   readonly line: number;
 }
@@ -52,7 +52,7 @@ export interface PuniUsageRow {
   /** The branch the session worked on; none when the harness recorded none. */
   readonly branch: string | null;
   readonly tokens: PuniUsageTokens;
-  readonly source: PuniLogLine;
+  readonly source: PuniHarnessLogLocation;
 }
 
 /** The pull requests of the assessed repository one session's log links to, ascending. */
@@ -68,7 +68,7 @@ export interface PuniHarnessUsage {
   readonly rows: readonly PuniUsageRow[];
   readonly sessions: readonly PuniSessionReferences[];
   /** Lines that are not JSON, skipped: a live session leaves a line torn while it writes. */
-  readonly unreadableLines: readonly PuniLogLine[];
+  readonly unreadableLines: readonly PuniHarnessLogLocation[];
 }
 
 /** The directories the harness logs are read from, every one absolute. */
@@ -180,7 +180,7 @@ export interface PuniOutcomeBreakdown {
   readonly models: readonly PuniModelUsage[];
   readonly outcomes: readonly PuniOutcomeCharge[];
   readonly rows: number;
-  readonly unreadableLines: readonly PuniLogLine[];
+  readonly unreadableLines: readonly PuniHarnessLogLocation[];
 }
 
 /** The harness logs of a machine. */
@@ -191,8 +191,8 @@ export interface PuniHarnessLogsResource {
    * The usage the logs in `sources` recorded in `period`, with the pull requests of
    * `repositorySlug` each session links to.
    *
-   * @throws HarnessLogUnreadable when a directory or file cannot be read.
-   * @throws HarnessLogMalformed when a JSON line lacks what usage is read from, or contradicts
+   * @throws PuniHarnessLogUnreadable when a directory or file cannot be read.
+   * @throws PuniHarnessLogInvalid when a JSON line lacks what usage is read from, or contradicts
    *   another line.
    */
   read(
@@ -207,8 +207,8 @@ export interface PuniRateCardResource {
   /**
    * The rate card at the absolute `path`, or the shipped one when none is given.
    *
-   * @throws RateCardUnreadable when the file cannot be read.
-   * @throws RateCardMalformed when it is not JSON or not a rate card.
+   * @throws PuniRateCardUnreadable when the file cannot be read.
+   * @throws PuniRateCardInvalid when it is not JSON or not a rate card.
    */
   load(path: string | undefined): PuniLoadedRateCard;
 }
@@ -219,7 +219,7 @@ export interface PuniAcceptedOutcomesResource {
    * The first-parent merges into `main` committed in `period`, oldest first, in the repository
    * whose worktree is `root`.
    *
-   * @throws OutcomesUnreadable when git cannot list them.
+   * @throws PuniAcceptedOutcomesUnreadable when git cannot list them.
    */
   list(root: string, period: PuniUsagePeriod): readonly PuniAcceptedOutcome[];
 }
@@ -228,15 +228,15 @@ export interface PuniAcceptedOutcomesResource {
  * What an assessment came to: the breakdown, a `refused` command line, or `failed` inputs, each
  * with its one-line reason.
  */
-export type PuniAssessmentOutcome =
+export type PuniOutcomeCostAssessment =
   | { readonly kind: 'assessed'; readonly breakdown: PuniOutcomeBreakdown }
   | { readonly kind: 'refused'; readonly reason: string }
   | { readonly kind: 'failed'; readonly reason: string };
 
 /** The capability "say what the agent work of a period cost per accepted outcome". */
-export interface PuniOutcomeAssessment {
+export interface PuniOutcomeCostAssessor {
   /** Assesses `request` for the system-state repository found from `cwd`. */
-  assess(cwd: string, request: PuniAssessOutcomesRequest): PuniAssessmentOutcome;
+  assess(cwd: string, request: PuniAssessOutcomesRequest): PuniOutcomeCostAssessment;
 }
 
 /**
@@ -275,7 +275,7 @@ export interface PuniAssessCommandSignatures {
 }
 
 /** The commands of the assess group, as the command line runs them. */
-export type PuniAssessCommands = PuniCommandBindings<PuniAssessCommandSignatures>;
+export type PuniAssessCommandBindings = PuniCommandBindingTable<PuniAssessCommandSignatures>;
 
 /** What the assess module exports: the services of its commands, by command path. */
 export interface PuniAssessExports {

@@ -1,8 +1,11 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import type { PuniSettingsOverlay } from './settings-definition';
+import type { PuniPlanningSettingsOverlay } from './settings-definition';
 
 /** `base` with `overlay` on top: objects merge, and arrays and single values replace. */
-export function mergeSettings(base: object, overlay: PuniSettingsOverlay): PuniSettingsOverlay {
+export function mergeSettings(
+  base: object,
+  overlay: PuniPlanningSettingsOverlay,
+): PuniPlanningSettingsOverlay {
   const merged = new Map<string, unknown>(Object.entries(base));
   for (const [key, value] of Object.entries(overlay)) {
     const under = merged.get(key);

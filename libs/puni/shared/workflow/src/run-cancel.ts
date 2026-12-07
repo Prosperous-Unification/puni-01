@@ -1,5 +1,5 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import type { PuniCallActor } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallActor } from '@puni-monorepo/shared-service';
 import type {
   PuniGraphRunRecord,
   PuniProcessStopper,
@@ -22,7 +22,7 @@ export function refuseEnded(record: PuniGraphRunRecord, path: string): void {
  */
 export function cancelledRecord(
   record: PuniGraphRunRecord,
-  by: PuniCallActor,
+  by: PuniServiceCallActor,
   at: string,
   reason: string,
 ): PuniGraphRunRecord {

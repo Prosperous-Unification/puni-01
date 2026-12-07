@@ -11,9 +11,9 @@ import {
   recordRefSchema,
   runSchema,
   shareSchema,
-  storedReplySchema,
-  stampIdSchema,
-  type PuniStoredDocument,
+  replyStampSchema,
+  replyStampIdSchema,
+  type PuniDeepReadonly,
   textSchema,
 } from './document-parts';
 
@@ -82,7 +82,12 @@ const question = type({
   /** The answer that went against an option the question assumes. */
   'invalidatedBy?': textSchema,
   origin: "'round' | 'reassessment' | 'carried'",
-  history: type({ '+': 'reject', version: ordinalSchema, forecast, stamp: stampIdSchema }).array(),
+  history: type({
+    '+': 'reject',
+    version: ordinalSchema,
+    forecast,
+    stamp: replyStampIdSchema,
+  }).array(),
 });
 
 const revision = type({
@@ -128,7 +133,7 @@ const answer = type({
   'whyNot?': textSchema,
   by: actorSchema,
   at: instantSchema,
-  stamp: stampIdSchema,
+  stamp: replyStampIdSchema,
 });
 
 /**
@@ -156,7 +161,7 @@ const reassessment = type({
     changesPlan: 'boolean',
     why: textSchema,
   }).array(),
-  stamp: stampIdSchema,
+  stamp: replyStampIdSchema,
 });
 
 /** One round: every question as it then was, so that each measure can be computed again. */
@@ -184,7 +189,7 @@ const round = type({
   'direction?': { '+': 'reject', rationale: textSchema, risks: type(textSchema).array() },
   /** What it changed in the questions of earlier rounds. */
   revisions: revision.array(),
-  stamps: stampIdSchema.array(),
+  stamps: replyStampIdSchema.array(),
 });
 
 const hits = type({ '+': 'reject', hits: countFromZeroSchema, of: countFromZeroSchema });
@@ -202,7 +207,7 @@ const calibration = type({
  * answered, and the direction it ended in. It checks shape alone: whether ids exist and figures
  * follow from the answers is judged by the code that makes it.
  */
-export const inspectionDocument = type({
+export const inspectionDocumentSchema = type({
   '+': 'reject',
   schema: "'puni.inspection/1'",
   revision: countFromZeroSchema,
@@ -223,7 +228,7 @@ export const inspectionDocument = type({
   notices: notice.array(),
   reassessments: reassessment.array(),
   rounds: round.array(),
-  stamps: storedReplySchema.array(),
+  stamps: replyStampSchema.array(),
   leftRounds: type({
     '+': 'reject',
     reason: "'threshold' | 'saturated' | 'plateau' | 'round-limit' | 'stuck' | 'gate'",
@@ -255,12 +260,12 @@ export const inspectionDocument = type({
 });
 
 /** The data of an `inspection` record. */
-export type PuniInspectionDocument = PuniStoredDocument<typeof inspectionDocument.infer>;
+export type PuniInspectionDocument = PuniDeepReadonly<typeof inspectionDocumentSchema.infer>;
 
 /** `value` as an inspection document, or what is wrong with it. */
 export function judgeInspectionDocument(
   value: unknown,
 ): { readonly document: PuniInspectionDocument } | { readonly problem: string } {
-  const document = inspectionDocument(value);
+  const document = inspectionDocumentSchema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }

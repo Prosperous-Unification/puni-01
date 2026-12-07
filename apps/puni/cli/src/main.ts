@@ -1,7 +1,7 @@
 import { hostname, userInfo } from 'node:os';
 import {
   type PuniCommandExitCode,
-  type PuniCommandBindings,
+  type PuniCommandBindingTable,
   type PuniCommandIo,
   printHelp,
   readInvocation,
@@ -10,43 +10,58 @@ import {
 } from '@puni-monorepo/shared-command';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
 import {
-  type PuniCallActor,
+  type PuniServiceCallActor,
   callService,
   type PuniServiceCallEnv,
   type PuniServiceHost,
   type PuniServiceTable,
 } from '@puni-monorepo/shared-service';
-import { planCommands, type PuniPlanCommandSignatures } from '@puni-monorepo/navigator-plan';
+import { planCommandBindings, type PuniPlanCommandSignatures } from '@puni-monorepo/navigator-plan';
 import {
-  researchCommands,
+  researchCommandBindings,
   type PuniResearchCommandSignatures,
 } from '@puni-monorepo/navigator-research';
-import { opsCommands, type PuniOpsCommandSignatures } from '@puni-monorepo/dash-ops';
-import { runCommands, type PuniRunCommandSignatures } from '@puni-monorepo/dash-run';
+import { opsCommandBindings, type PuniOpsCommandSignatures } from '@puni-monorepo/dash-ops';
+import { dashRunCommandBindings, type PuniDashRunCommandSignatures } from '@puni-monorepo/dash-run';
 import {
-  resourcesCommands,
+  resourcesCommandBindings,
   type PuniResourcesCommandSignatures,
 } from '@puni-monorepo/dash-resources';
-import { checkCommands, type PuniCheckCommandSignatures } from '@puni-monorepo/burokrat-check';
-import { wikiCommands, type PuniWikiCommandSignatures } from '@puni-monorepo/burokrat-wiki';
-import { repoCommands, type PuniRepoCommandSignatures } from '@puni-monorepo/burokrat-repo';
-import { recordCommands, type PuniRecordCommandSignatures } from '@puni-monorepo/burokrat-record';
-import { adrCommands, type PuniAdrCommandSignatures } from '@puni-monorepo/burokrat-adr';
-import { assessCommands, type PuniAssessCommandSignatures } from '@puni-monorepo/burokrat-assess';
-import { reviewCommands, type PuniReviewCommandSignatures } from '@puni-monorepo/burokrat-review';
-import { skillsCommands, type PuniSkillsCommandSignatures } from '@puni-monorepo/burokrat-skills';
 import {
-  workflowRunCommands,
-  type PuniWorkflowRunCommandSignatures,
+  checkCommandBindings,
+  type PuniCheckCommandSignatures,
+} from '@puni-monorepo/burokrat-check';
+import { wikiCommandBindings, type PuniWikiCommandSignatures } from '@puni-monorepo/burokrat-wiki';
+import { repoCommandBindings, type PuniRepoCommandSignatures } from '@puni-monorepo/burokrat-repo';
+import {
+  recordCommandBindings,
+  type PuniRecordCommandSignatures,
+} from '@puni-monorepo/burokrat-record';
+import { adrCommandBindings, type PuniAdrCommandSignatures } from '@puni-monorepo/burokrat-adr';
+import {
+  assessCommandBindings,
+  type PuniAssessCommandSignatures,
+} from '@puni-monorepo/burokrat-assess';
+import {
+  reviewCommandBindings,
+  type PuniReviewCommandSignatures,
+} from '@puni-monorepo/burokrat-review';
+import {
+  skillsCommandBindings,
+  type PuniSkillsCommandSignatures,
+} from '@puni-monorepo/burokrat-skills';
+import {
+  workflowGroupCommandBindings,
+  type PuniWorkflowGroupCommandSignatures,
 } from '@puni-monorepo/workflow-run';
 import { createPuniContainer, puniHostOf } from './composition';
 import { type PuniCommandAction, puniProgram, selectCommandAction } from './root-parser';
 
 /** The signature of every `puni` command, by command path: each group's, which meet only here. */
-export type PuniCommandSignatures = PuniPlanCommandSignatures &
+export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniResearchCommandSignatures &
   PuniOpsCommandSignatures &
-  PuniRunCommandSignatures &
+  PuniDashRunCommandSignatures &
   PuniResourcesCommandSignatures &
   PuniCheckCommandSignatures &
   PuniWikiCommandSignatures &
@@ -56,32 +71,32 @@ export type PuniCommandSignatures = PuniPlanCommandSignatures &
   PuniAssessCommandSignatures &
   PuniReviewCommandSignatures &
   PuniSkillsCommandSignatures &
-  PuniWorkflowRunCommandSignatures;
+  PuniWorkflowGroupCommandSignatures;
 
 /** A command's path. */
-export type PuniCommandPath = keyof PuniCommandSignatures;
+export type PuniCommandPath = keyof PuniAllCommandSignatures;
 
 /** The command bindings of every command, by command path. */
-export const puniCommands: PuniCommandBindings<PuniCommandSignatures> = {
-  ...planCommands,
-  ...researchCommands,
-  ...opsCommands,
-  ...runCommands,
-  ...resourcesCommands,
-  ...checkCommands,
-  ...wikiCommands,
-  ...repoCommands,
-  ...adrCommands,
-  ...recordCommands,
-  ...assessCommands,
-  ...reviewCommands,
-  ...skillsCommands,
-  ...workflowRunCommands,
+export const puniCommandBindings: PuniCommandBindingTable<PuniAllCommandSignatures> = {
+  ...planCommandBindings,
+  ...researchCommandBindings,
+  ...opsCommandBindings,
+  ...dashRunCommandBindings,
+  ...resourcesCommandBindings,
+  ...checkCommandBindings,
+  ...wikiCommandBindings,
+  ...repoCommandBindings,
+  ...adrCommandBindings,
+  ...recordCommandBindings,
+  ...assessCommandBindings,
+  ...reviewCommandBindings,
+  ...skillsCommandBindings,
+  ...workflowGroupCommandBindings,
 };
 
 /** What `runPuni` needs of a call's container: the services of every command, by command path. */
 export interface PuniCommandContainer {
-  resolve(key: 'puniServices'): PuniServiceTable<PuniCommandSignatures>;
+  resolve(key: 'puniServices'): PuniServiceTable<PuniAllCommandSignatures>;
 }
 
 /** One call's container, which its opener closes once the command it runs has run. */
@@ -90,15 +105,15 @@ export interface PuniCliCallContainer extends PuniCommandContainer {
 }
 
 /** Where `runPuni` runs a command: a way to open a call holding an env, and the host's clock. */
-export type PuniHost = PuniServiceHost<{
-  readonly puniServices: PuniServiceTable<PuniCommandSignatures>;
+export type PuniCliServiceHost = PuniServiceHost<{
+  readonly puniServices: PuniServiceTable<PuniAllCommandSignatures>;
 }>;
 
 /** The env of a command line run here, but for its workspace root: the working directory. */
 export type PuniCliEnv = Omit<PuniServiceCallEnv, 'workspace'>;
 
 /** The kinds of actor `PUNI_ACTOR_KIND` may name. */
-const actorKinds: readonly PuniCallActor['kind'][] = ['person', 'agent', 'worker'];
+const actorKinds: readonly PuniServiceCallActor['kind'][] = ['person', 'agent', 'worker'];
 
 /**
  * The kind of the actor calling the command line: as `PUNI_ACTOR_KIND` names it, else an agent.
@@ -106,7 +121,7 @@ const actorKinds: readonly PuniCallActor['kind'][] = ['person', 'agent', 'worker
  * `PUNI_HARNESS` is as true for an agent's shell. So where nothing says, the caller has the least
  * power, an agent's, and a person says `PUNI_ACTOR_KIND=person` to answer a person's task.
  */
-function actorKind(): PuniCallActor['kind'] {
+function actorKind(): PuniServiceCallActor['kind'] {
   const named = process.env['PUNI_ACTOR_KIND'];
   if (named === undefined) return 'agent';
   const kind = actorKinds.find((known) => known === named);
@@ -155,14 +170,14 @@ export function localCliEnv(): PuniCliEnv {
  * it answers, as {@link runCliCommand} says.
  */
 function runPuniCommand<Path extends PuniCommandPath>(
-  host: PuniHost,
+  host: PuniCliServiceHost,
   env: PuniServiceCallEnv,
   path: Path,
-  request: PuniCommandSignatures[Path]['request'],
+  request: PuniAllCommandSignatures[Path]['request'],
   io: PuniCommandIo,
 ): Promise<PuniCommandExitCode> {
   return runCliCommand(
-    puniCommands[path],
+    puniCommandBindings[path],
     (input) => callService(host, (call) => call.resolve('puniServices')[path], { input, env }),
     request,
     io,
@@ -189,7 +204,7 @@ export type PuniCommandSelection = PuniCommandAction['kind'] | 'printed' | 'refu
 export async function runPuni(
   args: readonly string[],
   io: PuniCommandIo,
-  host: PuniHost,
+  host: PuniCliServiceHost,
   select: (selection: PuniCommandSelection) => void = () => undefined,
   cliEnv: PuniCliEnv = localCliEnv(),
 ): Promise<PuniCommandExitCode> {
@@ -239,7 +254,7 @@ function writeLine(text: string): void {
  */
 export async function runProcess(
   select: (selection: PuniCommandSelection) => void,
-  puni: { readonly host: PuniHost; close(): Promise<void> } = openPuniProcess(),
+  puni: { readonly host: PuniCliServiceHost; close(): Promise<void> } = openPuniProcess(),
 ): Promise<void> {
   let failure: { readonly caught: unknown } | undefined;
   try {

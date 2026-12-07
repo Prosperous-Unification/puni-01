@@ -2,7 +2,7 @@ import { choice, constant, object, option, optional, string, text } from '@optiq
 import type { PuniCommandBinding } from '@puni-monorepo/shared-command';
 import type {
   PuniRecordAddInput,
-  PuniRecordAddCommand,
+  PuniRecordAddCommandDefinition,
   PuniRecordAddRequest,
   PuniRecordFiled,
 } from './contract';
@@ -20,7 +20,9 @@ function describeDefaultBody(sections: readonly string[]): string {
  * `add --title TEXT --topics LIST --summary TEXT [--body-file PATH] [--status STATUS] [--supersedes PATH]`: one
  * record of `addCommand` to file, yielding a request of kind `addCommand.request`.
  */
-export function recordAddParser<Kind extends string>(addCommand: PuniRecordAddCommand<Kind>) {
+export function recordAddParser<Kind extends string>(
+  addCommand: PuniRecordAddCommandDefinition<Kind>,
+) {
   return object({
     kind: constant(addCommand.request),
     title: option('--title', string({ metavar: 'TEXT' }), {
@@ -68,7 +70,7 @@ export function recordAddParser<Kind extends string>(addCommand: PuniRecordAddCo
  * The `add` command every records group shares: its service files the record in the records repository and
  * commits nothing; this prints the new record's path relative to that repository and returns 0.
  */
-export const recordAddCommand: PuniCommandBinding<
+export const recordAddCommandBinding: PuniCommandBinding<
   PuniRecordAddRequest<string>,
   PuniRecordAddInput,
   PuniRecordFiled

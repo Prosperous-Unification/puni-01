@@ -8,12 +8,12 @@ import {
   type PuniMapLevel,
   type PuniMapLineKind,
   type PuniMapSources,
-  readInvocation,
+  readPuniCommandWords,
   readMapSources,
   readWhenRemedy,
   renderMapLevels,
   sectionRemedy,
-  type PuniSourceDefect,
+  type PuniMapSourceDefect,
 } from '@puni-monorepo/shared-checkout';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
@@ -64,7 +64,7 @@ export const limitIndexWords: PuniRepositoryRule = {
     const purposes = reading.registry.map;
     if (sources.defects.length > 0) return [];
     if (listPartitions(sources.projects).some((shown) => !purposes.has(shown))) return [];
-    const invocation = readInvocation(reading.files);
+    const invocation = readPuniCommandWords(reading.files);
     const hints = [...new Set(reading.projectSources.map((source) => source.placementHint))].join(
       '; ',
     );
@@ -136,7 +136,7 @@ export const forbidGeneratedIndex: PuniRepositoryRule = {
 };
 
 /** The map source defects of `topic`, as findings, each with its source's remedy. */
-function judgeSources(topic: PuniSourceDefect['topic']): PuniRepositoryRule['judge'] {
+function judgeSources(topic: PuniMapSourceDefect['topic']): PuniRepositoryRule['judge'] {
   return (reading) =>
     readSources(reading)
       .defects.filter((defect) => defect.topic === topic)

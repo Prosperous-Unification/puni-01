@@ -8,7 +8,7 @@ import {
   recordRefSchema,
   recordValuesSchema,
   shareSchema,
-  type PuniStoredDocument,
+  type PuniDeepReadonly,
   textSchema,
   traceSchema,
 } from './document-parts';
@@ -140,7 +140,7 @@ const common = {
  * The data of a `plan` record, version 1: the work that delivers an intent. It checks shape alone,
  * as `inspectionDocument` does.
  */
-export const planDocument = type({
+export const planDocumentSchema = type({
   ...common,
   outcome: "'accepted'",
   plan: draft,
@@ -150,16 +150,16 @@ export const planDocument = type({
   .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: textSchema, 'plan?': draft });
 
 /** The data of a `plan` record. */
-export type PuniPlanDocument = PuniStoredDocument<typeof planDocument.infer>;
+export type PuniPlanDocument = PuniDeepReadonly<typeof planDocumentSchema.infer>;
 
 /** The work to do. */
-export type PuniPlanDraft = PuniStoredDocument<typeof draft.infer>;
+export type PuniPlanDraft = PuniDeepReadonly<typeof draft.infer>;
 
 /** `value` as a plan document, or what is wrong with it. */
 export function judgePlanDocument(
   value: unknown,
 ): { readonly document: PuniPlanDocument } | { readonly problem: string } {
-  const document = planDocument(value);
+  const document = planDocumentSchema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 

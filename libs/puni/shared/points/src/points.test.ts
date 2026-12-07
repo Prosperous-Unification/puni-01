@@ -6,24 +6,24 @@ import {
   decidePoints,
   defaultSettleSettings,
   discoveryIsOver,
-  findReply,
+  findReplySchema,
   formatPoints,
   isUndone,
   type PuniRuleVerdict,
   judgeCandidates,
   mergeCandidates,
-  mergeReply,
+  mergeReplySchema,
   needsOwner,
-  ownerDecision,
+  ownerDecisionSchema,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
   type PuniWorkflowPointKind,
   rankPoints,
   scorePoints,
-  scoreReply,
+  scoreReplySchema,
   settlePoints,
   verifyPoints,
-  verifyReply,
+  verifyReplySchema,
   hostPathIn,
 } from './index';
 
@@ -450,11 +450,11 @@ test('a run outside a home directory refuses only paths under its root', () => {
 
 test('every reply is one closed object with no union of shapes', () => {
   const schemas = {
-    findReply,
-    mergeReply,
-    scoreReply,
-    verifyReply,
-    ownerDecision,
+    findReply: findReplySchema,
+    mergeReply: mergeReplySchema,
+    scoreReply: scoreReplySchema,
+    verifyReply: verifyReplySchema,
+    ownerDecision: ownerDecisionSchema,
     claims: type({ '+': 'reject', ...applyClaims }),
   };
   for (const schema of Object.values(schemas)) {

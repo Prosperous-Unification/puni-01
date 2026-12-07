@@ -11,11 +11,11 @@ import {
 } from './point';
 import type {
   applyClaims,
-  findReply,
-  mergeReply,
-  ownerDecision,
-  scoreReply,
-  verifyReply,
+  findReplySchema,
+  mergeReplySchema,
+  ownerDecisionSchema,
+  scoreReplySchema,
+  verifyReplySchema,
 } from './replies';
 import { claimApplied, decidePoints, scorePoints, verifyPoints } from './resolving';
 
@@ -63,7 +63,7 @@ export function findInput(
 
 /** Takes what a finder found in the run it was asked for. `alwaysEvidence` makes a point of any kind cite some. */
 export function takeFound(
-  { run, candidates }: typeof findReply.infer,
+  { run, candidates }: typeof findReplySchema.infer,
   added: readonly number[],
   criteria: readonly PuniWorkflowPointCriterion[],
   alwaysEvidence = false,
@@ -97,7 +97,7 @@ export function mergeInput({
 
 /** Takes which candidates are duplicates, and merges them all. */
 export function takeMerged(
-  { duplicates }: typeof mergeReply.infer,
+  { duplicates }: typeof mergeReplySchema.infer,
   { points, candidates, added }: Omit<PuniWorkflowPointProgress, 'passes'>,
 ): PuniWorkflowPointStepResult<'duplicates'> {
   return taken(mergeCandidates(points, candidates, duplicates), 'duplicates', (merged) => ({
@@ -118,7 +118,7 @@ export function afterDiscovery(
 
 /** Takes the scorer's impacts and weights. */
 export function takeScores(
-  { scores }: typeof scoreReply.infer,
+  { scores }: typeof scoreReplySchema.infer,
   points: readonly PuniWorkflowPoint[],
 ): PuniWorkflowPointStepResult<'scores'> {
   return taken(scorePoints(points, scores), 'scores', (scored) => ({ points: scored }));
@@ -177,7 +177,7 @@ export function verifyInput(
 
 /** Takes a verifier's checks of the draft `draft`; those of another draft, or of other changes, are refused. */
 export function takeChecks(
-  reply: typeof verifyReply.infer,
+  reply: typeof verifyReplySchema.infer,
   points: readonly PuniWorkflowPoint[],
   draft: string,
   criteria: readonly PuniWorkflowPointCriterion[],
@@ -239,7 +239,7 @@ export function acceptProblem(
 /** Takes the owner's decisions, after which the passes are counted anew. */
 export function takeDecisions(
   points: readonly PuniWorkflowPoint[],
-  decisions: readonly (typeof ownerDecision.infer)[],
+  decisions: readonly (typeof ownerDecisionSchema.infer)[],
 ): PuniWorkflowPointStepResult<'decisions'> {
   return taken(decidePoints(points, decisions), 'decisions', (decided) => ({
     points: decided,

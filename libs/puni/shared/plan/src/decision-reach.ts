@@ -1,4 +1,4 @@
-import { affectedBy, type PuniReached } from '@puni-monorepo/shared-points';
+import { affectedBy, type PuniReachedPoint } from '@puni-monorepo/shared-points';
 import {
   itemDays,
   leavesOf,
@@ -12,7 +12,7 @@ export interface PuniDecisionReach {
   readonly point: string;
   readonly option?: string | undefined;
   /** The other points reached, each with how. */
-  readonly points: readonly PuniReached[];
+  readonly points: readonly PuniReachedPoint[];
   /** The requirements and components that rest on the point changed or one it reopens. */
   readonly design: readonly string[];
   /** The leaves that trace any of those, by number. */

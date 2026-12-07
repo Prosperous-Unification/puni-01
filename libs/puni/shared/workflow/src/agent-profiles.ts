@@ -15,7 +15,7 @@ import {
   isLoginName,
   isProfileHint,
   isProfileName,
-  type PuniToolPermission,
+  type PuniPermissionSetting,
   type PuniProfileChoice,
   type PuniProfileHint,
   type PuniProfileName,
@@ -123,8 +123,8 @@ export function profileNameFor(
 /** The permission `value` holds, `fallback` when absent, or `undefined` when it is not one. */
 function permissionOf(
   value: unknown,
-  fallback: PuniToolPermission,
-): PuniToolPermission | undefined {
+  fallback: PuniPermissionSetting,
+): PuniPermissionSetting | undefined {
   if (value === undefined) return fallback;
   return value === 'allowed' || value === 'forbidden' ? value : undefined;
 }
@@ -135,15 +135,16 @@ function readPermissions(value: unknown): PuniConfigReading<PuniAgentPermissions
   if (!isRecord(value)) return { problem: 'its permissions are not an object' };
   const tools = value['tools'] ?? {};
   if (!isRecord(tools)) return { problem: 'its tool permissions are not an object' };
-  const readTools: Partial<Record<keyof PuniToolPermissions, PuniToolPermission>> = {};
+  const readTools: Partial<Record<keyof PuniToolPermissions, PuniPermissionSetting>> = {};
   for (const kind of ['read', 'edit', 'execute', 'fetch'] as const) {
     const permission = permissionOf(tools[kind], defaultPermissions.tools[kind]);
     if (permission === undefined)
       return { problem: `its tool permission ${kind} is not allowed or forbidden` };
     readTools[kind] = permission;
   }
-  const actions: Partial<Record<'subscriptionLogin' | 'push' | 'pullRequest', PuniToolPermission>> =
-    {};
+  const actions: Partial<
+    Record<'subscriptionLogin' | 'push' | 'pullRequest', PuniPermissionSetting>
+  > = {};
   for (const action of ['subscriptionLogin', 'push', 'pullRequest'] as const) {
     const permission = permissionOf(value[action], defaultPermissions[action]);
     if (permission === undefined)

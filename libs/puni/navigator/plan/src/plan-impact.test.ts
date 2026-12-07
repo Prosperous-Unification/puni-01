@@ -10,7 +10,7 @@ import {
 import { DiBag } from 'di-bag';
 import type { PuniPlanImpactRequest } from './contract';
 import { document, leaf, point, reaccepted } from './form-2.test-host';
-import { planCommands } from './group';
+import { planCommandBindings } from './group';
 import { navigatorPlanModule } from './module';
 import { asInTheCheckout, at } from './plan.test-host';
 import { planRecord } from './wbs-plan.test-host';
@@ -71,7 +71,7 @@ function run(request: Omit<PuniPlanImpactRequest, 'kind' | 'path'>) {
       .buildContainer(),
   ).resolve('navigatorPlanServices');
   return runTestCliCommand(
-    { commands: planCommands, services },
+    { commands: planCommandBindings, services },
     kind,
     { kind, path, ...request },
     '/w/demo',

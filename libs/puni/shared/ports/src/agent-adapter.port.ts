@@ -61,26 +61,26 @@ export type PuniAgentEndpoint =
   { readonly kind: 'vendor' } | { readonly kind: 'gateway'; readonly baseUrl: string };
 
 /** Whether something is allowed. */
-export type PuniToolPermission = 'allowed' | 'forbidden';
+export type PuniPermissionSetting = 'allowed' | 'forbidden';
 
 /** The tools an agent may use, by ACP's kinds of tool rather than by any one agent's tool names. */
 export interface PuniToolPermissions {
-  readonly read: PuniToolPermission;
-  readonly edit: PuniToolPermission;
-  readonly execute: PuniToolPermission;
-  readonly fetch: PuniToolPermission;
+  readonly read: PuniPermissionSetting;
+  readonly edit: PuniPermissionSetting;
+  readonly execute: PuniPermissionSetting;
+  readonly fetch: PuniPermissionSetting;
 }
 
 /** What a performed task may do beyond its tools: perform on a subscription, push, open a pull request. */
 export interface PuniAgentPermissions {
-  readonly subscriptionLogin: PuniToolPermission;
-  readonly push: PuniToolPermission;
-  readonly pullRequest: PuniToolPermission;
+  readonly subscriptionLogin: PuniPermissionSetting;
+  readonly push: PuniPermissionSetting;
+  readonly pullRequest: PuniPermissionSetting;
   readonly tools: PuniToolPermissions;
 }
 
 /** A permission an impediment can name. */
-export type PuniPermissionName = 'subscriptionLogin' | 'push' | 'pullRequest';
+export type PuniAgentPermissionName = 'subscriptionLogin' | 'push' | 'pullRequest';
 
 /** How many refused rounds in a row a task is performed for, and how long one round may take. */
 export interface PuniRoundLimits {
@@ -125,7 +125,7 @@ export type PuniRoundImpediment =
       readonly how: string;
     }
   | { readonly kind: 'secret'; readonly ref: PuniSecretRef; readonly problem: string }
-  | { readonly kind: 'permission'; readonly permission: PuniPermissionName }
+  | { readonly kind: 'permission'; readonly permission: PuniAgentPermissionName }
   | { readonly kind: 'quota'; readonly resetsAt?: string | undefined }
   | { readonly kind: 'profile'; readonly task: string; readonly problem: string }
   | { readonly kind: 'host'; readonly host: string };
@@ -196,7 +196,7 @@ export type PuniRoundTelemetry =
   | { readonly kind: 'on'; readonly endpoint: string; readonly traceparent: string };
 
 /** One round of a task, as its adapter performs it. */
-export interface PuniAgentRound<Spec extends PuniAgentSpec = PuniAgentSpec> {
+export interface PuniAdapterRoundRequest<Spec extends PuniAgentSpec = PuniAgentSpec> {
   readonly profile: PuniAgentProfile<Spec>;
   /** What the round's session belongs to: see {@link PuniSessionAttributes}. */
   readonly session: PuniSessionAttributes;
@@ -235,7 +235,7 @@ export interface PuniAgentRound<Spec extends PuniAgentSpec = PuniAgentSpec> {
  * a reply schema the agent cannot be held to; `timedOut` after its limit; or `cancelled`, its step
  * stopped, the round left for the next step to adopt.
  */
-export type PuniRoundOutcome =
+export type PuniAdapterRoundOutcome =
   | { readonly kind: 'replied'; readonly reply: unknown; readonly receipt: PuniRoundReceipt }
   | { readonly kind: 'unreadable'; readonly text: string; readonly receipt: PuniRoundReceipt }
   | {
@@ -283,7 +283,10 @@ export interface PuniAgentAdapter<Spec extends PuniAgentSpec = PuniAgentSpec> {
     | { readonly kind: 'observed'; readonly login: PuniObservedLogin }
     | { readonly kind: 'blocked'; readonly by: PuniRoundImpediment }
   >;
-  performRound(round: PuniAgentRound<Spec>, signal: AbortSignal): Promise<PuniRoundOutcome>;
+  performRound(
+    round: PuniAdapterRoundRequest<Spec>,
+    signal: AbortSignal,
+  ): Promise<PuniAdapterRoundOutcome>;
 }
 
 /**

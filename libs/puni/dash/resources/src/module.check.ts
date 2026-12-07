@@ -1,9 +1,9 @@
 import { DiBag } from 'di-bag';
 import type { PuniResourcesRequirements } from './contract';
 import { dashResourcesModule } from './module';
-import type { PuniResourceWorktreesRequirements } from './worktrees.resource';
+import type { PuniWorktreesResourceRequirements } from './worktrees.resource';
 
-declare const requirements: PuniResourcesRequirements & PuniResourceWorktreesRequirements;
+declare const requirements: PuniResourcesRequirements & PuniWorktreesResourceRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([dashResourcesModule])

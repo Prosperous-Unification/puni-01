@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type {
-  PuniPerformanceLog,
+  PuniPerformedRoundLog,
   PuniProcessStopper,
   PuniRoundSlots,
 } from '@puni-monorepo/shared-ports';
@@ -65,8 +65,8 @@ export function createRoundSlots(): PuniRoundSlots {
   };
 }
 
-/** The {@link PuniPerformanceLog} of this host: `rounds.jsonl` in its state directory, a line per round. */
-export function createPerformanceLog(): PuniPerformanceLog {
+/** The {@link PuniPerformedRoundLog} of this host: `rounds.jsonl` in its state directory, a line per round. */
+export function createPerformanceLog(): PuniPerformedRoundLog {
   return {
     append(entry) {
       const path = join(hostStateDirectory(process.env), 'rounds.jsonl');

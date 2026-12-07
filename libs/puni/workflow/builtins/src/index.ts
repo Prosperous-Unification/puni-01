@@ -1,4 +1,9 @@
-export { buildWorkflow, type PuniBuildSdk, type PuniFinalReview, type PuniReadPlan } from './build';
+export {
+  buildWorkflow,
+  type PuniBuildSdk,
+  type PuniFinalReview,
+  type PuniBuildPlanRecord,
+} from './build';
 export { type PuniBuildHostRequirements, createBuildHost } from './build-host';
 export { buildHostReplies } from './build-replies';
 export type { PuniLeafBuildOptions } from './leaf-build-options';

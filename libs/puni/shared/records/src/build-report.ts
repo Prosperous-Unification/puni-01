@@ -3,7 +3,7 @@ import {
   commitSchema,
   digestSchema,
   shareSchema,
-  type PuniStoredDocument,
+  type PuniDeepReadonly,
   textSchema,
 } from './document-parts';
 
@@ -34,7 +34,7 @@ const builtLeaf = type({
  * digest, the whole gate passing on the final revision, the final review and what it required,
  * each seen at a commit, and what each leaf left. It checks shape alone.
  */
-export const buildReport = type({
+export const buildReportSchema = type({
   '+': 'reject',
   schema: "'puni.assessment/1'",
   plan: { '+': 'reject', path: textSchema, digest: digestSchema },
@@ -48,7 +48,7 @@ export const buildReport = type({
 });
 
 /** A build report. */
-export type PuniBuildReport = PuniStoredDocument<typeof buildReport.infer>;
+export type PuniBuildReport = PuniDeepReadonly<typeof buildReportSchema.infer>;
 
 /** What a build report keeps of one leaf. */
 export type PuniBuiltLeaf = PuniBuildReport['leaves'][number];

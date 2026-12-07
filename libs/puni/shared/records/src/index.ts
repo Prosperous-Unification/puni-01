@@ -1,13 +1,13 @@
 export type {
   PuniRecordAddInput,
-  PuniRecordAddCommand,
+  PuniRecordAddCommandDefinition,
   PuniRecordAddCommandSignature,
   PuniRecordAddRequest,
   PuniRecordAddService,
   PuniRecordDraft,
   PuniRecordFile,
-  PuniRecordStatusChange,
-  PuniRecordStatusChanged,
+  PuniRecordStatusChangeRequest,
+  PuniRecordStatusChangeResult,
   PuniRecordFiled,
   PuniRecordFiling,
   PuniRecordFilingOutcome,
@@ -19,7 +19,7 @@ export type {
   PuniReviewTemplateReference,
   PuniReviewTemplates,
 } from './contract';
-export { recordAddCommand, recordAddParser } from './record-add.command';
+export { recordAddCommandBinding, recordAddParser } from './record-add.command';
 export {
   PuniBodyFileMissing,
   PuniRecordBodyRefused,
@@ -34,10 +34,10 @@ export {
 } from './failures';
 export {
   judgeTurn,
-  type PuniReplyTurn,
+  type PuniStampedReplyTurn,
   type PuniStoredAcceptance,
-  type PuniStoredReview,
-  type PuniStoredStamp,
+  type PuniStoredDraftReview,
+  type PuniStoredReplyStamp,
 } from './document-parts';
 export { type PuniInspectionDocument, judgeInspectionDocument } from './inspection-document';
 export {
@@ -52,7 +52,7 @@ export {
   type PuniPlanDocument,
   type PuniPlanDraft,
 } from './plan-document';
-export { type PuniBuildReport, buildReport, type PuniBuiltLeaf } from './build-report';
+export { type PuniBuildReport, buildReportSchema, type PuniBuiltLeaf } from './build-report';
 export {
   draftOfReply,
   isPlanForm2Schema,
@@ -60,9 +60,9 @@ export {
   notInSource,
   type PuniPlanForm2,
   type PuniPlanForm2Draft,
-  planForm2Draft,
-  planForm2DraftReply,
-  planForm2Schemas,
+  planForm2DraftSchema,
+  planForm2DraftReplySchema,
+  planForm2SchemaNames,
 } from './plan-form-2';
 export { namedTexts, oneLine, planForm2Lines, planLines, threeDays, tracedIds } from './plan-lines';
 export { maskPlanNumbers, withoutPlanNumbers } from './plan-numbers';
@@ -73,7 +73,7 @@ export {
   type PuniRecordDataReading,
   type PuniRecordDataSchemas,
   recordDataSchemas,
-  type PuniRecordKindData,
+  type PuniRecordKindDataSchemas,
 } from './record-data';
 export { type PuniRecordRef, referToRecord } from './record-ref';
 export { authorOf, isAuthor } from './record-author';

@@ -1,7 +1,7 @@
 import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
-import type { PuniReviewJournal } from './contract';
+import type { PuniReviewJournalResource } from './contract';
 import { refuseReview, PuniReviewInputFailed } from './failures';
 import { readReviewInput } from './review-input';
 
@@ -16,7 +16,7 @@ export function createReviewJournal({
   fileSystem,
 }: {
   readonly fileSystem: PuniFileSystem;
-}): PuniReviewJournal {
+}): PuniReviewJournalResource {
   function readPath<Value>(path: string, read: () => Value): Value {
     try {
       return read();

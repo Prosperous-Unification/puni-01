@@ -1,4 +1,4 @@
-import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type { PuniDecisionReach, PuniPlanDraftProblem } from '@puni-monorepo/shared-plan';
 import type {
   PuniPlanForm2,
@@ -49,18 +49,18 @@ export interface PuniPlanExportRequest extends ExportOf, ExportTarget {
 export interface PuniPlanExportInput extends ExportOf, Partial<ExportTarget> {}
 
 /** The plans of a records repository, as its remote has them. */
-export interface PuniFiledPlans {
+export interface PuniFiledPlansResource {
   /**
    * The accepted plan at `path` of the remote of the records repository found from `root`, and when
    * it was read. A
-   * path that is no plan, or a plan with no data or not accepted, is thrown as `PuniCallRefused`; a
-   * record that is not what a run files, as `PuniCallDefective`.
+   * path that is no plan, or a plan with no data or not accepted, is thrown as `PuniServiceCallRefused`; a
+   * record that is not what a run files, as `PuniServiceCallDefective`.
    */
   read(root: string, path: string): { readonly plan: PuniExportedPlan; readonly readAt: Date };
   /**
    * The plan of form 2 at `path` of the same remote, with its work and points, whatever its
    * outcome. A path that is no current plan of form 2, or one that holds no work, is thrown as
-   * `PuniCallRefused`; a record that does not read, as `PuniCallDefective`.
+   * `PuniServiceCallRefused`; a record that does not read, as `PuniServiceCallDefective`.
    */
   readForm2(root: string, path: string): PuniFiledForm2;
 }
@@ -92,7 +92,7 @@ export interface PuniPlanCommandSignatures {
 }
 
 /** The commands of the plan group, as the command line runs them. */
-export type PuniPlanCommands = PuniCommandBindings<PuniPlanCommandSignatures>;
+export type PuniPlanCommandBindings = PuniCommandBindingTable<PuniPlanCommandSignatures>;
 
 /**
  * A drafted plan of form 2, its points and the plans it replaces, judged as `judgeForm2` judges a
@@ -110,18 +110,18 @@ export interface PuniPlanJudgeInput {
  * What the service only workflows call takes and answers; it is no command. `navigator plan judge`
  * answers what is wrong with a plan of form 2.
  */
-export interface PuniPlanOperations {
+export interface PuniPlanWorkflowOperations {
   readonly 'navigator plan judge': {
     readonly input: PuniPlanJudgeInput;
     readonly output: { readonly problems: readonly PuniPlanDraftProblem[] };
   };
 }
 
-/** The services of {@link PuniPlanOperations}, by path. */
+/** The services of {@link PuniPlanWorkflowOperations}, by path. */
 export type PuniPlanRunServices = {
-  readonly [Path in keyof PuniPlanOperations]: PuniService<
-    PuniPlanOperations[Path]['input'],
-    PuniPlanOperations[Path]['output']
+  readonly [Path in keyof PuniPlanWorkflowOperations]: PuniService<
+    PuniPlanWorkflowOperations[Path]['input'],
+    PuniPlanWorkflowOperations[Path]['output']
   >;
 };
 

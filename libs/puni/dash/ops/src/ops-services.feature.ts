@@ -22,7 +22,7 @@ import type {
   PuniConvergeControllerResource,
   PuniConvergeHost,
   PuniOpsConvergeInput,
-  PuniConvergeOutcome,
+  PuniOpsConvergeOutcome,
   PuniConvergeRunStatus,
   PuniNodeShell,
   PuniNodeShellOutcome,
@@ -32,7 +32,7 @@ import type {
 } from './contract';
 import {
   PuniAnsibleMissing,
-  PuniCollectorMissing,
+  PuniTelemetryCollectorMissing,
   PuniConvergeRefused,
   PuniNodeTypeMissing,
   PuniNodeUnknown,
@@ -41,8 +41,8 @@ import {
 import { nodeTypes, typeInName } from './nodes';
 
 /**
- * The remote exit of `outcome`. A refused command line is thrown as `PuniCallRefused`; a defective
- * records repository, or an `ssh` that could not start, as `PuniCallDefective`.
+ * The remote exit of `outcome`. A refused command line is thrown as `PuniServiceCallRefused`; a defective
+ * records repository, or an `ssh` that could not start, as `PuniServiceCallDefective`.
  */
 function answerShell(outcome: PuniNodeShellOutcome): PuniRemoteShellExited {
   switch (outcome.kind) {
@@ -85,8 +85,8 @@ function runStatusOf(answer: PuniWorkflowAnswer): PuniConvergeRunStatus {
 
 /**
  * What `work` answers. A node the inventory does not name, a node with no type, a host with no
- * collector, a step converge refuses and a refused workflow are thrown as `PuniCallRefused`; a defective inventory or
- * repository as `PuniCallDefective`. Anything else propagates.
+ * collector, a step converge refuses and a refused workflow are thrown as `PuniServiceCallRefused`; a defective inventory or
+ * repository as `PuniServiceCallDefective`. Anything else propagates.
  */
 async function converging<Output>(work: () => Promise<Output>): Promise<Output> {
   try {
@@ -95,7 +95,7 @@ async function converging<Output>(work: () => Promise<Output>): Promise<Output> 
     if (
       caught instanceof PuniNodeUnknown ||
       caught instanceof PuniNodeTypeMissing ||
-      caught instanceof PuniCollectorMissing ||
+      caught instanceof PuniTelemetryCollectorMissing ||
       caught instanceof PuniConvergeRefused ||
       caught instanceof PuniWorkflowRefused
     ) {
@@ -140,7 +140,7 @@ export function createOpsServices({
   const converge = async (
     input: PuniOpsConvergeInput,
     env: PuniServiceCallEnv,
-  ): Promise<PuniConvergeOutcome> => {
+  ): Promise<PuniOpsConvergeOutcome> => {
     const root = env.workspace.root;
     const vars =
       input.vars === undefined || isAbsolute(input.vars) ? input.vars : resolve(root, input.vars);

@@ -12,7 +12,7 @@ export interface PuniGitLeaf {
   readonly number: string;
 }
 
-/** A decision a leaf's agent made that the plan did not: as `PuniRunPoint` of the plan library says. */
+/** A decision a leaf's agent made that the plan did not: as `PuniUnplannedDecision` of the plan library says. */
 export interface PuniGitPoint {
   readonly question: string;
   readonly decision: string;
@@ -218,7 +218,7 @@ async function docsNoneOf(directory: string, base: string, commit: string): Prom
 }
 
 /**
- * The work, checks and deliveries of a build over git: `PuniLeafWork`, `PuniLeafChecks` but for its
+ * The work, checks and deliveries of a build over git: `PuniLeafWorkers`, `PuniLeafChecks` but for its
  * score, and `PuniLeafDeliveries` of the plan library. Each attempt at a leaf gets a worktree of its own
  * from the base branch as the remote holds it then, through `sandboxes`, whose hook refuses a push;
  * a push made all the same is reported in the candidate. An attempt started again after a crash

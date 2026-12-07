@@ -5,7 +5,7 @@ import type ts from 'typescript';
  * The TypeScript compiler, loaded when first asked for: its module, and the texts of the global
  * declarations a file may name without importing them.
  */
-export interface PuniTypescriptCompiler {
+export interface PuniTypescriptCompilerLoader {
   /** The compiler's module, the same one on every call. */
   load(): typeof ts;
   /** The texts of the global declaration files puni installs, the same ones on every call. */
@@ -35,7 +35,7 @@ export interface PuniRepositoryDeclarations {
  * function that throws when called, and any other value is left out. `undefined` when the text
  * exports no object literal by default.
  */
-export interface PuniWorkflowDeclarations {
+export interface PuniWorkflowDeclarationsReader {
   read(text: string): unknown;
 }
 
@@ -45,5 +45,5 @@ export interface PuniWorkflowDeclarations {
  */
 export interface PuniTypescriptExports {
   readonly typescriptSourceReaders: readonly PuniSourceReader[];
-  readonly workflowDeclarations: PuniWorkflowDeclarations;
+  readonly workflowDeclarations: PuniWorkflowDeclarationsReader;
 }

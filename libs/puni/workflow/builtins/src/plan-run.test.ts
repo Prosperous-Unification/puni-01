@@ -10,7 +10,7 @@ import {
   isDesignOnly,
   nextStage,
   type PuniPlanRunState,
-  type PuniStageReason,
+  type PuniPlanStageReason,
   stageRoutes,
 } from './plan-run';
 
@@ -96,7 +96,7 @@ const tasked = draft([
 ]);
 
 /** One state of a run for each reason `nextStage` can give, as its rules are checked in order. */
-const cases: readonly (readonly [PuniStageReason, Partial<PuniPlanRunState>])[] = [
+const cases: readonly (readonly [PuniPlanStageReason, Partial<PuniPlanRunState>])[] = [
   ['unscored-points', { points: [kettle({ impact: undefined })] }],
   ['owner-has-points', { points: [kettle({ resolution: undefined })] }],
   [

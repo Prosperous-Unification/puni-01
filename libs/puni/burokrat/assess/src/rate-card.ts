@@ -1,6 +1,6 @@
 import { describeValue, isRecord, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
 import type { PuniModelPrices, PuniRateCard, PuniRateCardEntry } from './contract';
-import { PuniRateCardMalformed } from './failures';
+import { PuniRateCardInvalid } from './failures';
 
 type Refuse = (problem: string) => never;
 
@@ -54,11 +54,11 @@ function readEntry(value: unknown, where: string, refuse: Refuse): PuniRateCardE
  * three-letter `currency`, `unit` `perMillionTokens`, at least one entry, each model once, and
  * optional `notes`.
  *
- * @throws RateCardMalformed naming the first problem.
+ * @throws PuniRateCardInvalid naming the first problem.
  */
 export function readRateCard(value: unknown, source: string): PuniRateCard {
   const refuse: Refuse = (problem) => {
-    throw new PuniRateCardMalformed({ details: { source, problem } });
+    throw new PuniRateCardInvalid({ details: { source, problem } });
   };
   if (!isRecord(value)) return refuse(`is ${describeValue(value)}; expected an object`);
   requireOnlyKeys(value, cardKeys, '', refuse);

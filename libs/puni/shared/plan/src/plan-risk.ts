@@ -11,7 +11,7 @@ export const riskyBelow = 0.7;
  * cannot be undone, or it is of impact {@link riskyFrom} or more with no recommendation or one
  * under {@link riskyBelow}.
  */
-export function riskOf(point: PuniWorkflowPoint): string | undefined {
+export function riskReasonOf(point: PuniWorkflowPoint): string | undefined {
   const { options, recommended, resolution, impact = 0, confidence = 0 } = point;
   const chosen = resolution?.outcome === 'chosen' ? resolution.option : undefined;
   const lasting = options.find(

@@ -14,7 +14,7 @@ import {
 } from '@puni-monorepo/shared-plan';
 import type { PuniPlanDocument } from '@puni-monorepo/shared-records';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import { PuniCallDefective, PuniCallRefused } from '@puni-monorepo/shared-service';
+import { PuniServiceCallDefective, PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import { fixtureRemotes, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { createFiledPlans } from './filed-plans.resource';
@@ -109,7 +109,7 @@ test.each([
   throws(
     () => read(accepted(draft()), own, { [newer]: text }),
     (caught) =>
-      caught instanceof PuniCallRefused &&
+      caught instanceof PuniServiceCallRefused &&
       caught.message.startsWith(`${path} is superseded by ${newer}`),
   );
 });
@@ -130,7 +130,7 @@ test.each<[string, (document: Accepted) => object, () => PuniPlanDocument]>([
   throws(
     () => read({ ...document, ...change(document) }),
     (caught) =>
-      caught instanceof PuniCallDefective &&
+      caught instanceof PuniServiceCallDefective &&
       caught.message.startsWith(`${path} was not accepted as it is: `),
   );
 });
@@ -143,7 +143,7 @@ test('a plan of form 2 that is not accepted is refused', () => {
   throws(
     () => read({ ...form2, outcome: 'rejected', acceptance: undefined }),
     (caught) =>
-      caught instanceof PuniCallRefused &&
+      caught instanceof PuniServiceCallRefused &&
       caught.message === `${path} is rejected; only an accepted plan is exported`,
   );
 });
@@ -165,7 +165,7 @@ test('a plan of form 2 its owner accepted that fails its checks is not exported'
   throws(
     () => read(failing),
     (caught) =>
-      caught instanceof PuniCallDefective &&
+      caught instanceof PuniServiceCallDefective &&
       caught.message === `${path} cannot be exported: ${reason}`,
   );
 });
@@ -179,7 +179,7 @@ test('a plan of form 2 that holds other work than its owner accepted is not expo
   throws(
     () => read(resized),
     (caught) =>
-      caught instanceof PuniCallDefective &&
+      caught instanceof PuniServiceCallDefective &&
       caught.message === `${path} was not accepted as it is: ${problem}`,
   );
 });

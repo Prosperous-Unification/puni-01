@@ -34,13 +34,13 @@ export interface PuniRecordFields {
   /** The paths of the records this one replaces, comma-separated, written after `summary`. */
   readonly supersedes?: string | undefined;
   /** What it holds from `recordStatusEpoch` in place of its date. */
-  readonly stamps?: PuniStatusFields | undefined;
+  readonly stamps?: PuniRecordStatusFields | undefined;
   /** Whether values are written as YAML, as they are from `recordStatusEpoch`. */
   readonly isYaml?: boolean | undefined;
 }
 
 /** The status of a record and who filed and last changed it, when; `prev-status` is `none` at first. */
-export interface PuniStatusFields {
+export interface PuniRecordStatusFields {
   readonly status: PuniRecordStatus;
   readonly 'prev-status': string;
   readonly 'status-changed-at': string;
@@ -51,7 +51,7 @@ export interface PuniStatusFields {
   readonly 'updated-by': string;
 }
 
-/** The keys of {@link PuniStatusFields} in the order a record writes them. */
+/** The keys of {@link PuniRecordStatusFields} in the order a record writes them. */
 export const statusFieldOrder = [
   'status',
   'prev-status',

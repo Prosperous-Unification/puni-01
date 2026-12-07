@@ -4,7 +4,7 @@ import { reviewDigest } from '@puni-monorepo/shared-plan';
 import {
   type PuniPlanSettings,
   planSettings,
-  type PuniResolvedSettings,
+  type PuniResolvedPlanningSettings,
 } from '@puni-monorepo/shared-planning';
 import {
   judgePlanDocument,
@@ -28,7 +28,7 @@ export const actor = { kind: 'person', id: 'owner' } as const;
 
 const { defaults } = planSettings;
 /** Shipped settings with the stress test off, over which the owner accepts. */
-export const settings: PuniResolvedSettings<PuniPlanSettings> = {
+export const settings: PuniResolvedPlanningSettings<PuniPlanSettings> = {
   source: 'default',
   commit: null,
   digest: hash,
@@ -36,14 +36,14 @@ export const settings: PuniResolvedSettings<PuniPlanSettings> = {
   values: { ...defaults, stress: { ...defaults.stress, enabled: false } },
 };
 /** Shipped settings: the stress test on, with one discovery run to keep tests short. */
-export const stressed: PuniResolvedSettings<PuniPlanSettings> = {
+export const stressed: PuniResolvedPlanningSettings<PuniPlanSettings> = {
   ...settings,
   values: { ...defaults, stress: { ...defaults.stress, runs: 1 } },
 };
 /** `of`, as a committed file that waives acceptance gives them. */
 export const waive = (
-  of: PuniResolvedSettings<PuniPlanSettings>,
-): PuniResolvedSettings<PuniPlanSettings> => ({
+  of: PuniResolvedPlanningSettings<PuniPlanSettings>,
+): PuniResolvedPlanningSettings<PuniPlanSettings> => ({
   ...of,
   source: 'nav/settings/plan/ours.json',
   commit: 'b'.repeat(40),
@@ -66,17 +66,20 @@ export const stampOf = (node: string) => ({
 
 type StoredItem = PuniPlanDraft['workItems'][number];
 /** A work item of a form 1 plan, its `type` and `priority` none when left out. */
-export type PuniWorkItem = Omit<StoredItem, 'type' | 'priority'> & {
+export type PuniForm1WorkItemFixture = Omit<StoredItem, 'type' | 'priority'> & {
   readonly type?: StoredItem['type'];
   readonly priority?: StoredItem['priority'];
 };
-/** The work of a form 1 plan, its work items as {@link PuniWorkItem} gives them. */
-export type PuniDraft = Omit<PuniPlanDraft, 'workItems'> & {
-  readonly workItems: readonly PuniWorkItem[];
+/** The work of a form 1 plan, its work items as {@link PuniForm1WorkItemFixture} gives them. */
+export type PuniForm1DraftFixture = Omit<PuniPlanDraft, 'workItems'> & {
+  readonly workItems: readonly PuniForm1WorkItemFixture[];
 };
 
 /** A leaf that passes every check, over any changes. */
-export const leaf = (number: string, over: Partial<PuniWorkItem> = {}): PuniWorkItem => ({
+export const leaf = (
+  number: string,
+  over: Partial<PuniForm1WorkItemFixture> = {},
+): PuniForm1WorkItemFixture => ({
   number,
   name: `It is ${number}`,
   notes: '',
@@ -89,11 +92,13 @@ export const leaf = (number: string, over: Partial<PuniWorkItem> = {}): PuniWork
 });
 
 /** A parent that passes every check, over any changes. */
-export const parent = (number: string, over: Partial<PuniWorkItem> = {}): PuniWorkItem =>
-  leaf(number, { traces: [], evidence: [], estimates: [], ...over });
+export const parent = (
+  number: string,
+  over: Partial<PuniForm1WorkItemFixture> = {},
+): PuniForm1WorkItemFixture => leaf(number, { traces: [], evidence: [], estimates: [], ...over });
 
 /** A draft that passes every check, over any changes. */
-export const draft = (over: Partial<PuniDraft> = {}): PuniDraft => ({
+export const draft = (over: Partial<PuniForm1DraftFixture> = {}): PuniForm1DraftFixture => ({
   record: { title: 'A title', topics: 'planning', summary: 'What it says.' },
   goal: 'Do it.',
   steps: [{ code: 'build', title: 'Build' }],
@@ -110,7 +115,7 @@ export const draft = (over: Partial<PuniDraft> = {}): PuniDraft => ({
 });
 
 /** `plan` as a plan of form 1 holds it: a type or priority left out is none. */
-export const stored = (plan: PuniDraft): PuniPlanDraft => ({
+export const stored = (plan: PuniForm1DraftFixture): PuniPlanDraft => ({
   ...plan,
   workItems: plan.workItems.map((entry) => ({
     ...entry,
@@ -126,13 +131,13 @@ export const stored = (plan: PuniDraft): PuniPlanDraft => ({
  * record throws.
  */
 export function filed(
-  plan: PuniDraft,
+  plan: PuniForm1DraftFixture,
   {
     resolved = settings,
     stress = 'off',
     verdict = 'accept',
   }: {
-    readonly resolved?: PuniResolvedSettings<PuniPlanSettings>;
+    readonly resolved?: PuniResolvedPlanningSettings<PuniPlanSettings>;
     readonly stress?: 'off' | 'none found';
     readonly verdict?: 'accept' | 'reject';
   } = {},

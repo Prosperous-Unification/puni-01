@@ -8,6 +8,6 @@ export type {
   PuniServiceCallMeta,
   PuniSecretRef,
   PuniServiceCall,
-  PuniServiceResult,
+  PuniServiceCallResult,
 } from '@puni-monorepo/shared-service';
 export type { PuniSdk, PuniSdkCall } from './sdk';

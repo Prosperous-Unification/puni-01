@@ -1,7 +1,7 @@
 import { explainDefect } from '@puni-monorepo/shared-checkout';
 import { defectCall, type PuniServiceTable, serviceOf } from '@puni-monorepo/shared-service';
 import type {
-  PuniSkillFiles,
+  PuniSkillFilesResource,
   PuniSkillsInstaller,
   PuniSkillsCommandSignatures,
   PuniSkillsRequirements,
@@ -12,7 +12,7 @@ export function createSkillsInstaller({
   checkoutRegistry,
   skillFiles,
 }: Pick<PuniSkillsRequirements, 'checkoutRegistry'> & {
-  readonly skillFiles: PuniSkillFiles;
+  readonly skillFiles: PuniSkillFilesResource;
 }): PuniSkillsInstaller {
   return (cwd, platform) => {
     try {
@@ -34,7 +34,7 @@ export function createSkillsInstaller({
 
 /**
  * The services of the skills group: `burokrat skills install` installs into the call's workspace
- * and answers what it created; a refused installation is thrown as `PuniCallDefective`, as the
+ * and answers what it created; a refused installation is thrown as `PuniServiceCallDefective`, as the
  * command has always failed it with exit 1.
  */
 export function createSkillsServices({

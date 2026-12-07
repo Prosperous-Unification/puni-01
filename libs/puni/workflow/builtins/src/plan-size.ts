@@ -1,4 +1,4 @@
-import { riskOf } from '@puni-monorepo/shared-plan';
+import { riskReasonOf } from '@puni-monorepo/shared-plan';
 import { needsOwner, type PuniWorkflowPoint, planConfidence } from '@puni-monorepo/shared-points';
 
 /** How much care a plan takes: see {@link planSizes}. */
@@ -30,7 +30,7 @@ export const planSizes: Readonly<
 export const wantedConfidence = 0.8;
 
 /** What the settings of a run may change of {@link planSizes} and {@link wantedConfidence}. */
-export interface PuniSizeSettings {
+export interface PuniPlanSizeSettings {
   readonly ask?:
     | {
         readonly confidence?: number | undefined;
@@ -41,16 +41,16 @@ export interface PuniSizeSettings {
 }
 
 /** How many rounds the owner of a plan of `size` is asked in, under `settings`. */
-export const askRoundsOf = (size: PuniPlanSize, settings: PuniSizeSettings): number =>
+export const askRoundsOf = (size: PuniPlanSize, settings: PuniPlanSizeSettings): number =>
   settings.ask?.rounds?.[size] ?? planSizes[size].askRounds;
 
 /** Whether a plan of `size` is stress-tested, under `settings`. */
-export const stressOf = (size: PuniPlanSize, settings: PuniSizeSettings): boolean =>
+export const stressOf = (size: PuniPlanSize, settings: PuniPlanSizeSettings): boolean =>
   settings.stress.bySize?.[size] ?? planSizes[size].stress;
 
 /** The size puni proposes: `risky` as `riskOf` says, `small` when every point is under `ownerAt`, the impact from which the owner settles a point, else `normal`. */
 export function proposeSize(points: readonly PuniWorkflowPoint[], ownerAt: number): PuniPlanSize {
-  if (points.some((point) => riskOf(point) !== undefined)) return 'risky';
+  if (points.some((point) => riskReasonOf(point) !== undefined)) return 'risky';
   return points.every(({ impact = 0 }) => impact < ownerAt) ? 'small' : 'normal';
 }
 
@@ -73,7 +73,7 @@ export function asksAgain(
   points: readonly PuniWorkflowPoint[],
   asked: number,
   size: PuniPlanSize,
-  settings: PuniSizeSettings,
+  settings: PuniPlanSizeSettings,
 ): boolean {
   return (
     points.some(needsOwner) &&

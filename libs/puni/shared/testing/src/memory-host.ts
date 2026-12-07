@@ -31,14 +31,14 @@ export type PuniMemoryNode = string | { readonly symlink: string } | { readonly 
 export type PuniMemoryTree = Readonly<Record<string, PuniMemoryNode>>;
 
 /** Staged file texts by absolute POSIX path. */
-export type PuniMemoryStaged = Readonly<Record<string, string>>;
+export type PuniMemoryStagedTexts = Readonly<Record<string, string>>;
 
 /** How a memory host answers git and child processes. */
 export interface PuniMemoryHostOptions {
   /** Every git listing fails with this reason. */
   readonly gitFailure?: string;
   /** The text the git index holds for each staged file, by absolute path. */
-  readonly staged?: PuniMemoryStaged;
+  readonly staged?: PuniMemoryStagedTexts;
   /**
    * The index entries that are gitlinks, by absolute path: listed in place of whatever the tree
    * holds there, and below it nothing.
@@ -242,7 +242,7 @@ export function createMemoryFileSystem(
 export function createMemoryGit(
   fileSystem: ReturnType<typeof createMemoryFileSystem>,
   failure?: string,
-  staged: PuniMemoryStaged = {},
+  staged: PuniMemoryStagedTexts = {},
   heads: Readonly<Record<string, string>> = {},
   history: Pick<
     PuniMemoryHostOptions,

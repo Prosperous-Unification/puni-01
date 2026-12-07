@@ -5,14 +5,14 @@ import { join } from 'node:path';
 import { acceptedForm2Digest, judgeForm2 } from '@puni-monorepo/shared-plan';
 import { inspectSettings, intentSettings } from '@puni-monorepo/shared-planning';
 import { type PuniPlanForm2Draft, referToRecord } from '@puni-monorepo/shared-records';
-import { PuniCallDefective, PuniCallRefused } from '@puni-monorepo/shared-service';
+import { PuniServiceCallDefective, PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
 } from '@puni-monorepo/shared-testing';
 import {
   buildCandidateTemplate,
-  type PuniCandidateHost,
+  type PuniTestCandidateHost,
   inspected,
   inspection,
   intended,
@@ -25,7 +25,7 @@ import {
   planC,
   recordText,
 } from './candidate.test-host';
-import type { PuniRecordCandidateRequest } from './contract';
+import type { PuniRecordFileInput } from './contract';
 
 const shared = removeScratchDirectoriesAfterAll();
 const scratch = removeScratchDirectoriesAfterEach();
@@ -34,7 +34,7 @@ const scratch = removeScratchDirectoriesAfterEach();
 const login = ['me', 'hush'].join(':');
 
 let template = '';
-let host: PuniCandidateHost;
+let host: PuniTestCandidateHost;
 
 beforeAll(() => {
   template = buildCandidateTemplate(shared);
@@ -48,13 +48,13 @@ afterEach(async () => {
   await host.close();
 });
 
-function request(): PuniRecordCandidateRequest {
+function request(): PuniRecordFileInput {
   const refs = [host.refTo(planA), host.refTo(planB)];
   return host.requestOf(plan('run-one', host.refTo(intended), refs), refs);
 }
 
 /** A plan of form 2 of the run `id` that its owner accepted, by the digest `digest` when given. */
-function form2Plan(id: string, digest?: string): PuniRecordCandidateRequest['document'] {
+function form2Plan(id: string, digest?: string): PuniRecordFileInput['document'] {
   const at = '2031-04-05T06:07:08.000Z';
   const owner = { kind: 'person', id: 'owner' } as const;
   const work: PuniPlanForm2Draft = {
@@ -117,7 +117,7 @@ describe('a plan of form 2 that says it is accepted', () => {
       () => undefined,
       (error: unknown) => error,
     );
-    if (!(caught instanceof PuniCallRefused)) throw new Error('the plan was not refused');
+    if (!(caught instanceof PuniServiceCallRefused)) throw new Error('the plan was not refused');
     expect(caught.details.reason).toBe(
       `the plan is not accepted by what it holds: its owner accepted ${other}, and it holds ${made}`,
     );
@@ -129,7 +129,7 @@ async function expectDefect(work: () => Promise<unknown>, reason: string, secret
   await rejects(
     work,
     (caught) =>
-      caught instanceof PuniCallDefective &&
+      caught instanceof PuniServiceCallDefective &&
       caught.message.includes(reason) &&
       !caught.message.includes(secret),
   );
@@ -217,7 +217,7 @@ describe('a run that filed already', () => {
   const ending = (outcome: 'concluded' | 'inconclusive', reason: string) => ({
     document: inspection('run-one', { outcome, reason }),
   });
-  const changes: readonly (readonly [string, () => Partial<PuniRecordCandidateRequest>])[] = [
+  const changes: readonly (readonly [string, () => Partial<PuniRecordFileInput>])[] = [
     ['title', () => ({ title: 'Other' })],
     ['topics', () => ({ topics: 'others' })],
     ['summary', () => ({ summary: 'Other.' })],
@@ -227,7 +227,7 @@ describe('a run that filed already', () => {
     ['reason', () => ending('concluded', 'So.')],
   ];
   const isOther = (caught: unknown) =>
-    caught instanceof PuniCallRefused && caught.message.includes('with other content');
+    caught instanceof PuniServiceCallRefused && caught.message.includes('with other content');
 
   test('answers its own filing, under a later backlink too', async () => {
     const candidate = await host.file(request());
@@ -351,7 +351,7 @@ describe('an intent that only says it was accepted', () => {
     const refusal = `${path} was not accepted as it is: `;
     await rejects(
       host.input('intent', path),
-      (caught) => caught instanceof PuniCallRefused && caught.message.startsWith(refusal),
+      (caught) => caught instanceof PuniServiceCallRefused && caught.message.startsWith(refusal),
     );
     const { conflicts } = await host.file(host.requestOf(plan('run-one', ref, [])));
     expect(conflicts).toEqual([expect.stringContaining(refusal) as string]);
@@ -385,7 +385,7 @@ test('an inspection filed under other settings than there are now is still built
   expect((await host.input('inspection', path)).ref.path).toBe(path);
   const wrong = { ...settings, values: { ...settings.values, threshold: 2 } };
   host.pushOther({ [path]: recordText(path, inspection('other', { settings: wrong })) });
-  await rejects(host.input('inspection', path), PuniCallRefused);
+  await rejects(host.input('inspection', path), PuniServiceCallRefused);
 });
 
 test('an inspection that only says it concluded promotes nothing', async () => {

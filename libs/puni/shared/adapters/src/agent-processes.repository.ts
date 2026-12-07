@@ -1,6 +1,6 @@
 import type {
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniSessionAttributes,
   PuniSessionHandle,
   PuniToolPermissions,
@@ -215,7 +215,10 @@ export function processAmbientNames(
  * whatever the round asks, with the reason its last reply was refused when it was.
  */
 export function roundPrompt(
-  round: Pick<PuniAgentRound, 'ask' | 'instructions' | 'input' | 'replySchema' | 'conversation'>,
+  round: Pick<
+    PuniAdapterRoundRequest,
+    'ask' | 'instructions' | 'input' | 'replySchema' | 'conversation'
+  >,
 ): string {
   const reply = `answer with one JSON value that meets this schema:\n${JSON.stringify(round.replySchema)}`;
   const task = `${round.instructions}\n\nThe input:\n${JSON.stringify(round.input, null, 2)}\n\nThen ${reply}`;

@@ -1,6 +1,6 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniGit, PuniWorkingTreeDigest } from '@puni-monorepo/shared-ports';
-import type { PuniReviewSource } from './contract';
+import type { PuniReviewSourceResource } from './contract';
 import { PuniReviewInputFailed } from './failures';
 
 /** Pins the full commit and fingerprints explicit working tree reviews. */
@@ -10,7 +10,7 @@ export function createReviewSource({
 }: {
   readonly git: PuniGit;
   readonly workingTreeDigest: PuniWorkingTreeDigest;
-}): PuniReviewSource {
+}): PuniReviewSourceResource {
   function snapshotOf(root: string, commit: string): string {
     try {
       return workingTreeDigest.read(root, commit);

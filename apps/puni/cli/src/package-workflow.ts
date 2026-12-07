@@ -22,18 +22,18 @@ export type {
   PuniGraphTask,
   PuniGraphTicket,
   PuniGraphWorkflow,
-  PuniState,
+  PuniGraphChannelsState,
   PuniReplyVerdict,
-  PuniRoundStamp,
+  PuniReplyStamp,
   PuniTaskPerformer,
-  PuniTaskStep,
-  PuniWorkflowInput,
+  PuniTaskWbsStep,
+  PuniWorkflowInputDeclaration,
 } from '@puni-monorepo/shared-workflow';
 export type {
   PuniServiceCallEnv,
   PuniServiceCallMeta,
   PuniSecretRef,
   PuniServiceCall,
-  PuniServiceResult,
+  PuniServiceCallResult,
 } from '@puni-monorepo/shared-service';
 export type { PuniSdk } from './sdk';

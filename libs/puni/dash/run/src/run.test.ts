@@ -11,8 +11,8 @@ import {
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { PuniRunLogRequest } from './contract';
-import { runCommands, runParser } from './group';
+import type { PuniDashRunLogRequest } from './contract';
+import { dashRunCommandBindings, dashRunParser } from './group';
 import { dashRunModule } from './module';
 
 const track = closeAfterEach();
@@ -26,7 +26,7 @@ const pair: PuniMemoryTree = {
   [`${records}/AGENTS.md`]: '# records\n',
 };
 
-const request: PuniRunLogRequest = {
+const request: PuniDashRunLogRequest = {
   kind: 'dash run log',
   title: 'Nightly build',
   topics: 'build,ci',
@@ -44,9 +44,9 @@ function open(
       .withServices(host.services)
       .buildContainer(),
   );
-  const run = (changes: Partial<PuniRunLogRequest> = {}) =>
+  const run = (changes: Partial<PuniDashRunLogRequest> = {}) =>
     runTestCliCommand(
-      { commands: runCommands, services: container.resolve('dashRunServices') },
+      { commands: dashRunCommandBindings, services: container.resolve('dashRunServices') },
       'dash run log',
       { ...request, ...changes },
       state,
@@ -56,14 +56,14 @@ function open(
 
 describe('runParser', () => {
   test('a bare run asks for its help', () => {
-    expect(parse(runParser, [])).toEqual({
+    expect(parse(dashRunParser, [])).toEqual({
       success: true,
       value: { kind: 'help', path: ['run'] },
     });
   });
 
   test.each(['stray', '--bogus', 'log --title T'])('%s is refused', (line) => {
-    expect(parse(runParser, line.split(' ')).success).toBe(false);
+    expect(parse(dashRunParser, line.split(' ')).success).toBe(false);
   });
 });
 

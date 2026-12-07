@@ -1,7 +1,7 @@
-import { checkCommand } from './check.command';
-import type { PuniCheckCommands } from './contract';
+import { checkCommandBinding } from './check.command';
+import type { PuniCheckCommandBindings } from './contract';
 
 /** The commands of the check group, by command path. */
-export const checkCommands: PuniCheckCommands = {
-  'burokrat check': checkCommand,
+export const checkCommandBindings: PuniCheckCommandBindings = {
+  'burokrat check': checkCommandBinding,
 };
