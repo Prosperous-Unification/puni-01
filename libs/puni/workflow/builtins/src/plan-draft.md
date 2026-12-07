@@ -18,8 +18,9 @@ Reply with the whole `draft`:
   it), `components` (an `id`, its `purpose` and its `paths`), `interfaces`, `risks` and what is
   `leftOut`. A `small` plan may give the overview alone; any other needs a requirement and a
   component.
-- `steps`, `estimating` and `dispositions`, as a plan of form 1 has them. Each plan in `replaces`
-  gets a disposition whose `from.ref` is that plan's `path` and `digest`, saying what became of its
+- `steps`, each a `code` and a `title`, in the order work goes through them; `estimating`, the
+  `method` (`pert`, `optimistic`, `realistic` or `pessimistic`), its `pertWeights`, the `rounding`
+  and the `depReach`; and `dispositions`. Each plan in `replaces` gets a disposition whose `from.ref` is that plan's `path` and `digest`, saying what became of its
   work; with no `replaces`, `dispositions` is empty.
 - `workItems`, each parent before what is under it, numbered `010`, then `010.1` under it. A leaf
   has `evidence`, one estimate in days for every step, `traces` naming the `goal`, a `point`, a
