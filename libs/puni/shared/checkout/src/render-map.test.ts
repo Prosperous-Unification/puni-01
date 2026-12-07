@@ -77,9 +77,9 @@ describe('the partitions', () => {
     const extra = new Map([...purposes, ['navigator', 'Planning.']]);
     extra.delete('dash/ops');
     expect(judgePurposes(content.projects, extra).map(({ message }) => message)).toEqual([
-      'map has no purpose for partition dash/ops, which the map shows',
-      'map gives a purpose for partition navigator, where no project is placed',
-      'map.navigator must start with a lower-case letter, must not end with a full stop',
+      'this-repo-partition-read-when has no purpose for partition dash/ops, which the map shows',
+      'this-repo-partition-read-when gives a purpose for partition navigator, where no project is placed',
+      'this-repo-partition-read-when.navigator must start with a lower-case letter, must not end with a full stop',
     ]);
     expect(judgePurposes(content.projects, extra, false).map(({ partition }) => partition)).toEqual(
       ['dash/ops', 'navigator'],

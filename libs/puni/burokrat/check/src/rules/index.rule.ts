@@ -30,11 +30,11 @@ function remedyFor(level: PuniMapLevel, kind: PuniMapLineKind | undefined, hints
   const partition = level.kind === 'partition' ? level.path : '';
   switch (kind) {
     case 'projects':
-      return `place some of its projects in a partition below ${partition} (${hints}) and give that partition a purpose in the map of puni.json, or shorten their read-when`;
+      return `place some of its projects in a partition below ${partition} (${hints}) and give that partition a purpose in this-repo-partition-read-when of puni.json, or shorten their read-when`;
     case 'children':
-      return `shorten the purposes of the partitions below ${partition} in the map of puni.json, or group them under an intermediate partition`;
+      return `shorten the purposes of the partitions below ${partition} in this-repo-partition-read-when of puni.json, or group them under an intermediate partition`;
     case 'partitions':
-      return 'shorten the purposes of the top-level partitions in the map of puni.json, or group them under fewer top-level partitions';
+      return 'shorten the purposes of the top-level partitions in this-repo-partition-read-when of puni.json, or group them under fewer top-level partitions';
     case 'sections':
       return 'shorten the purposes of the wiki sections (wikiSections), or merge sections';
     case 'pages':
@@ -51,7 +51,7 @@ export const limitIndexWords: PuniRepositoryRule = {
   remedy: `shorten what the level lists until it prints at most ${String(indexWordBudget)} words`,
   judge(reading) {
     const sources = readSources(reading);
-    const purposes = reading.registry.map;
+    const purposes = reading.registry.partitionReadWhen;
     if (sources.defects.length > 0) return [];
     if (listPartitions(sources.projects).some((shown) => !purposes.has(shown))) return [];
     const invocation = readPuniCommandWords(reading.files);
@@ -84,12 +84,14 @@ export const requirePurposes: PuniRepositoryRule = {
   id: 'index.purpose',
   since: 2,
   remedy:
-    'give each partition the map shows a purpose in the map of puni.json, a phrase completing "Read this when …", and remove each purpose of a partition no project is placed in',
+    'give each partition the map shows a purpose in this-repo-partition-read-when of puni.json, a phrase completing "Read this when …", and remove each purpose of a partition no project is placed in',
   judge(reading) {
     const sources = readSources(reading);
-    return judgePurposes(sources.projects, reading.registry.map, sources.defects.length === 0).map(
-      ({ message, remedy }) => ({ path: 'puni.json', message, remedy }),
-    );
+    return judgePurposes(
+      sources.projects,
+      reading.registry.partitionReadWhen,
+      sources.defects.length === 0,
+    ).map(({ message, remedy }) => ({ path: 'puni.json', message, remedy }));
   },
 };
 

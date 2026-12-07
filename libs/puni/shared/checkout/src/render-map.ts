@@ -89,8 +89,8 @@ export function judgePurposes(
     if (!purposes.has(partition)) {
       problems.push({
         partition,
-        message: `map has no purpose for partition ${partition}, which the map shows`,
-        remedy: `add "${partition}": "<the task an agent comes to ${partition} for>" to the map of puni.json`,
+        message: `this-repo-partition-read-when has no purpose for partition ${partition}, which the map shows`,
+        remedy: `add "${partition}": "<the task an agent comes to ${partition} for>" to this-repo-partition-read-when of puni.json`,
       });
     }
     const section = wikiSections.find(({ directory }) => directory === partition);
@@ -106,15 +106,15 @@ export function judgePurposes(
     if (projectsComplete && !shown.includes(partition)) {
       problems.push({
         partition,
-        message: `map gives a purpose for partition ${partition}, where no project is placed`,
-        remedy: `remove "${partition}" from the map of puni.json, or place a project there`,
+        message: `this-repo-partition-read-when gives a purpose for partition ${partition}, where no project is placed`,
+        remedy: `remove "${partition}" from this-repo-partition-read-when of puni.json, or place a project there`,
       });
     }
     const problem = judgeReadWhen(purpose);
     if (problem !== undefined) {
       problems.push({
         partition,
-        message: `map.${partition} ${problem}`,
+        message: `this-repo-partition-read-when.${partition} ${problem}`,
         remedy: `make the purpose of ${partition} a phrase completing "Read this when …": lower-case first letter, one line, no full stop, at most 20 words`,
       });
     }
