@@ -11,7 +11,8 @@ export const allReposKey = 'all-repos';
 export const rulesKey = 'rules';
 
 export const extensionKeyPrefix = 'x-';
-export const mapKey = 'map';
+/** Each partition path the map shows, to the phrase completing "Read this when …" that sends an agent there. */
+export const partitionReadWhenKey = 'this-repo-partition-read-when';
 
 /** Each listed once in `all-repos`, and all required. */
 export const repositoryTypes = ['system-state', 'system-records'] as const;
@@ -38,7 +39,7 @@ export interface PuniRepositoryRegistry {
   /** `puni burokrat check` applies only the rules introduced at or before it. */
   readonly rules: number;
   readonly repos: Readonly<Record<PuniRepositoryType, PuniRepositoryEntry>>;
-  readonly map: ReadonlyMap<string, string>;
+  readonly partitionReadWhen: ReadonlyMap<string, string>;
 }
 
 export interface PuniRegisteredRepository {
@@ -87,18 +88,21 @@ function readEntry(value: unknown, where: string, refuse: Refuse): PuniRepositor
   return { type, remote: readRemote(value['remote'], `${where}.remote`, refuse) };
 }
 
-function readMap(value: unknown, refuse: Refuse): ReadonlyMap<string, string> {
+function readPartitionReadWhen(value: unknown, refuse: Refuse): ReadonlyMap<string, string> {
   if (value === undefined) return new Map();
-  if (!isRecord(value)) return refuse(`${mapKey} is ${describeValue(value)}; expected an object`);
+  if (!isRecord(value))
+    return refuse(`${partitionReadWhenKey} is ${describeValue(value)}; expected an object`);
   return new Map(
     Object.entries(value).map(([path, purpose]): [string, string] => {
       if (!isPartitionPath(path)) {
         refuse(
-          `${mapKey} key ${JSON.stringify(path)} is no partition path; expected lower-case segments joined by /`,
+          `${partitionReadWhenKey} key ${JSON.stringify(path)} is no partition path; expected lower-case segments joined by /`,
         );
       }
       if (typeof purpose !== 'string' || purpose === '') {
-        refuse(`${mapKey}.${path} is ${describeValue(purpose)}; expected a non-empty string`);
+        refuse(
+          `${partitionReadWhenKey}.${path} is ${describeValue(purpose)}; expected a non-empty string`,
+        );
       }
       return [path, purpose];
     }),
@@ -130,7 +134,7 @@ function readRegistryDocument(
     Object.fromEntries(
       Object.entries(parsed).filter(([key]) => !key.startsWith(extensionKeyPrefix)),
     ),
-    [thisRepoTypeKey, rulesKey, allReposKey, mapKey],
+    [thisRepoTypeKey, rulesKey, allReposKey, partitionReadWhenKey],
     '',
     (problem) =>
       refuse(
@@ -180,7 +184,7 @@ function readRegistryDocument(
         'system-state': listed('system-state'),
         'system-records': listed('system-records'),
       },
-      map: readMap(parsed[mapKey], refuse),
+      partitionReadWhen: readPartitionReadWhen(parsed[partitionReadWhenKey], refuse),
     },
   };
 }
@@ -189,7 +193,7 @@ export function formatRegistry(
   thisType: PuniRepositoryType,
   remotes: Readonly<Record<PuniRepositoryType, string>>,
   rules: number,
-  map: ReadonlyMap<string, string> = new Map(),
+  partitionReadWhen: ReadonlyMap<string, string> = new Map(),
 ): string {
   return JSON.stringify({
     [thisRepoTypeKey]: thisType,
@@ -198,7 +202,9 @@ export function formatRegistry(
       type,
       remote: { type: 'github', url: remotes[type] },
     })),
-    ...(map.size === 0 ? {} : { [mapKey]: Object.fromEntries(map) }),
+    ...(partitionReadWhen.size === 0
+      ? {}
+      : { [partitionReadWhenKey]: Object.fromEntries(partitionReadWhen) }),
   });
 }
 

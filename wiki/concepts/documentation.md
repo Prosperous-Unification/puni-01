@@ -45,7 +45,7 @@ Each layer is short, and names the next:
 
 The map is printed, never committed: [render-map.ts](../../libs/puni/shared/checkout/src/render-map.ts)
 lays out each level. A library's partition is its `metadata.index`, else its `scope:<name>`
-tag; the `map` of `puni.json` gives each partition's purpose.
+tag; the `this-repo-partition-read-when` of `puni.json` gives each partition's purpose.
 
 A "Read when" line names the task that should open the file, not what it holds: it is the only
 text an agent weighs before choosing.

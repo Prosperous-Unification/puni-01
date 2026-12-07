@@ -157,7 +157,7 @@ describe('the wiki map command', () => {
       code: 1,
       stdout: '',
       stderr:
-        'error: puni.json: map has no purpose for partition app, which the map shows; fix: add "app": "<the task an agent comes to app for>" to the map of puni.json\n',
+        'error: puni.json: this-repo-partition-read-when has no purpose for partition app, which the map shows; fix: add "app": "<the task an agent comes to app for>" to this-repo-partition-read-when of puni.json\n',
     });
     writeRepositoryFile(
       root,
@@ -168,7 +168,7 @@ describe('the wiki map command', () => {
       code: 1,
       stdout: '',
       stderr:
-        'error: puni.json: map.app must start with a lower-case letter, must not end with a full stop; fix: make the purpose of app a phrase completing "Read this when …": lower-case first letter, one line, no full stop, at most 20 words; puni.json: map gives a purpose for partition gone, where no project is placed; fix: remove "gone" from the map of puni.json, or place a project there\n',
+        'error: puni.json: this-repo-partition-read-when.app must start with a lower-case letter, must not end with a full stop; fix: make the purpose of app a phrase completing "Read this when …": lower-case first letter, one line, no full stop, at most 20 words; puni.json: this-repo-partition-read-when gives a purpose for partition gone, where no project is placed; fix: remove "gone" from this-repo-partition-read-when of puni.json, or place a project there\n',
     });
   });
 

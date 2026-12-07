@@ -45,7 +45,7 @@ export function createWikiMapPrinter({
       );
       return { kind: 'defective', reason: named.join('; ') };
     }
-    const purposes = repository.registry.map;
+    const purposes = repository.registry.partitionReadWhen;
     const problems = judgePurposes(sources.projects, purposes);
     if (problems.length > 0) {
       const named = problems.map(({ message, remedy }) => `puni.json: ${message}; fix: ${remedy}`);
