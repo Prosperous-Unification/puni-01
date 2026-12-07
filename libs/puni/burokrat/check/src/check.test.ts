@@ -32,7 +32,7 @@ import {
   dropRemedies,
   fixtureAgentsKeepRules,
   fixtureRuleSets,
-  type PuniFindingWithoutRemedy,
+  type PuniTestFindingWithoutRemedy,
   openCheckHost,
 } from './check.test-host';
 import { appliesAt, listEveryRule, type PuniRepositoryRule } from './finding';
@@ -115,7 +115,7 @@ beforeEach(() => {
 /** The system-state rules that apply at the fixture's pin, the latest epoch. */
 const pinnedCodeRules = codeRules.filter(({ rule }) => appliesAt(rule, latestRulesEpoch));
 
-function judge(rule: PuniRepositoryRule): PuniFindingWithoutRemedy[] {
+function judge(rule: PuniRepositoryRule): PuniTestFindingWithoutRemedy[] {
   return dropRemedies(host.judge(rule, root));
 }
 
@@ -200,7 +200,7 @@ function typedPage(body: string, fields = ''): string {
 }
 
 /** A breach and the one finding it makes; `remedy` is given only where it is not the rule's own. */
-type Expected = PuniFindingWithoutRemedy & { readonly remedy?: string };
+type Expected = PuniTestFindingWithoutRemedy & { readonly remedy?: string };
 
 const negatives: readonly (readonly [
   string,

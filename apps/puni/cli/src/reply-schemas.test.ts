@@ -3,9 +3,9 @@ import { strictReplySchema } from '@puni-monorepo/shared-adapters';
 import type { PuniWorkflowDescription } from '@puni-monorepo/shared-workflow';
 import { buildHostReplies } from '@puni-monorepo/workflow-builtins';
 import { cloudAgents, httpAgents, performApiRound } from './api-rounds.test-host';
-import { type PuniInProcessCli, openInProcessPuni } from './in-process.test-host';
+import { type PuniTestInProcessCli, openInProcessPuni } from './in-process.test-host';
 
-let puni: PuniInProcessCli;
+let puni: PuniTestInProcessCli;
 /** Every agent task of every workflow puni ships, as `workflow describe` gives it, and the build host's rounds. */
 let tasks: { readonly id: string; readonly schema: Record<string, unknown> }[];
 

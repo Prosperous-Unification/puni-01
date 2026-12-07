@@ -165,10 +165,10 @@ export function openCheckHost(
 }
 
 /** A finding as a test compares it, without its remedy. */
-export type PuniFindingWithoutRemedy = Omit<PuniRuleFinding, 'remedy'>;
+export type PuniTestFindingWithoutRemedy = Omit<PuniRuleFinding, 'remedy'>;
 
 /** `findings` without their remedies, for tests that judge only where and what. */
-export function dropRemedies(findings: readonly PuniRuleFinding[]): PuniFindingWithoutRemedy[] {
+export function dropRemedies(findings: readonly PuniRuleFinding[]): PuniTestFindingWithoutRemedy[] {
   return findings.map(({ rule, path, message }) => ({ rule, path, message }));
 }
 
