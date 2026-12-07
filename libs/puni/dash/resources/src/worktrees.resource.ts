@@ -98,8 +98,8 @@ export function createResourceWorktrees({
         ];
         if (reasons.length > 0) throw new PuniResourceNotDisposable({ details: { name, reasons } });
       }
-      orThrow(git.removeWorktree(main, resource.path, force), `remove ${resource.path}`);
-      orThrow(git.deleteBranch(main, resource.branch, force), `delete ${resource.branch}`);
+      orThrow(git.removeWorktree(main, resource.path, { force }), `remove ${resource.path}`);
+      orThrow(git.deleteBranch(main, resource.branch, { force }), `delete ${resource.branch}`);
       return resource;
     },
     run: (path, command) => processRunner.runAttached(command, { cwd: path }),

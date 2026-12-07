@@ -348,7 +348,7 @@ export function listTopNames(
 ): ReadonlySet<string> {
   return new Set([
     ...blockNames(compiler, file.statements),
-    ...listAmbientNames(compiler, file, true),
+    ...listAmbientNames(compiler, file, 'module'),
   ]);
 }
 
@@ -359,10 +359,13 @@ function ambientNames(
   return statements.flatMap((statement) => statementNames(compiler, statement));
 }
 
+/** A module has its own scope; a script declares into the global one. */
+export type PuniSourceForm = 'module' | 'script';
+
 export function listAmbientNames(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
-  isModule: boolean,
+  form: PuniSourceForm,
 ): string[] {
   const names: string[] = [];
   for (const statement of file.statements) {
@@ -384,7 +387,7 @@ export function listAmbientNames(
       continue;
     }
     if (compiler.isNamespaceExportDeclaration(statement)) names.push(statement.name.text);
-    else if (!isModule) names.push(...ambientNames(compiler, [statement]));
+    else if (form === 'script') names.push(...ambientNames(compiler, [statement]));
   }
   return names;
 }
@@ -405,9 +408,9 @@ export function usesCommonJs(compiler: PuniTypescriptModule, nodes: readonly ts.
 export function listAugmentations(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
-  isModule: boolean,
+  form: PuniSourceForm,
 ): PuniAugmentation[] {
-  if (!isModule) return [];
+  if (form === 'script') return [];
   return file.statements.flatMap((statement) =>
     compiler.isModuleDeclaration(statement) &&
     compiler.isStringLiteral(statement.name) &&

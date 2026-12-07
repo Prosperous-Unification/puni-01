@@ -29,7 +29,7 @@ Reply with the whole `draft`:
   `list` of `path` or `path#symbol` (or an empty `list` and `none` with why), and, for a `record` or
   an `operation`, its `result`. Every requirement and component is
   traced by a leaf. `type` and `priority` are `null` where there are none.
-- `finalReview`: the template of the final review, such as `code-quality` at version `1`, and
+- `finalReview`: the template of the final review, such as `code-quality` at version `2`, and
   `mayMerge`: whether its build may merge.
 
 When `designOnly` is true, give the design with no `workItems`: the owner approves it first. When

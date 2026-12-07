@@ -97,7 +97,7 @@ describe('the detached worktree', () => {
     expect(git.listWorktrees(work)).toEqual({
       worktrees: [{ path: work, branch: 'trunk' }, { path }],
     });
-    expect(git.removeWorktree(work, path, false)).toEqual({ changed: true });
+    expect(git.removeWorktree(work, path)).toEqual({ changed: true });
     expect(existsSync(path)).toBe(false);
     expect('failure' in git.addDetachedWorktree(work, path, '0'.repeat(40))).toBe(true);
   });

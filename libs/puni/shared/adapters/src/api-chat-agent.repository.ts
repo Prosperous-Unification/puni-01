@@ -143,7 +143,7 @@ function receiptOf(profile: PuniAgentProfile, raw: unknown, method: string): Pun
   };
 }
 
-function stopped(signal: AbortSignal): boolean {
+function isAborted(signal: AbortSignal): boolean {
   return signal.aborted;
 }
 
@@ -267,7 +267,7 @@ export function createApiChatAgent(
       try {
         answered = await structured.invoke(apiMessages(round), { signal });
       } catch (cause) {
-        if (stopped(signal)) return { kind: 'cancelled' };
+        if (isAborted(signal)) return { kind: 'cancelled' };
         return erroredWith(agent, profile, cause, secret);
       }
       const { raw, parsed } = answered;
