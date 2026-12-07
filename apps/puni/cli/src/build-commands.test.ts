@@ -171,7 +171,7 @@ describe('puni workflow run build', () => {
   });
 
   test('builds a confirmed plan through the run profile, files its report and completes the plan', async () => {
-    const template = buildPairTemplate(scratchDirectories, 10, {
+    const template = buildPairTemplate(scratchDirectories, 11, {
       state: {
         'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }),
         'apps/one/src/a.ts': 'export const a = 0;\n',
@@ -213,7 +213,7 @@ describe('puni workflow run build', () => {
   }, 60_000);
 
   test('stops at the claim, naming why, when the records cannot be pushed', async () => {
-    const template = buildPairTemplate(scratchDirectories, 10, {
+    const template = buildPairTemplate(scratchDirectories, 11, {
       state: {
         'package.json': JSON.stringify({ name: 'demo', scripts: { gate: 'true' } }),
         'apps/one/src/a.ts': 'export const a = 0;\n',

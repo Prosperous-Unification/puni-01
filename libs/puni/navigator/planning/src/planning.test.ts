@@ -183,47 +183,31 @@ test('the state repository must be the registered one too, by its configured URL
   );
 });
 
-test('a waiver counts only from a file the default branch of the state remote holds', async () => {
-  const settings = 'puni-planning/plan/ours.json';
-  writeRepositoryFile(state, settings, '{"acceptance":"waived"}');
-  runGit(state, ['add', settings]);
-  runGit(state, [...commit, '-m', 'waive', '-n']);
+test('a settings file is read as the default branch of the records remote holds it', async () => {
+  const records = join(parent, 'demo-records');
+  const settings = 'nav/settings/plan/ours.json';
   const { waivedBy } = open();
-  const head = (await open().pin()).commit;
-  const refused = (caught: unknown) =>
-    caught instanceof PuniCallRefused &&
-    caught.message.startsWith(`${settings} would waive acceptance`) &&
-    caught.message.includes(head);
-  await rejects(waivedBy(settings), refused);
-  runGit(state, ['push', '-q', 'origin', 'trunk:elsewhere']);
-  await rejects(waivedBy(settings), refused);
-  runGit(state, ['push', '-q', 'origin', 'trunk']);
-  expect((await waivedBy(settings)).settings.commit).toBe(head);
-
-  writeRepositoryFile(state, 'README.md', 'Read me.\n');
-  runGit(state, ['add', 'README.md']);
-  runGit(state, [...commit, '-m', 'unrelated', '-n']);
-  expect((await waivedBy(settings)).settings.commit).toBe((await open().pin()).commit);
-
-  writeRepositoryFile(state, settings, '{"acceptance":"waived","leaf":{"maxDays":3}}');
-  runGit(state, ['add', settings]);
-  runGit(state, [...commit, '-m', 'change', '-n']);
-  await rejects(waivedBy(settings), (caught) => caught instanceof PuniCallRefused);
-});
-
-test('a delegation counts only from a file the default branch of the state remote holds', async () => {
-  const settings = 'puni-planning/plan/delegated.json';
-  writeRepositoryFile(state, settings, '{"autonomy":{"mode":"delegate"}}');
-  runGit(state, ['add', settings]);
-  runGit(state, [...commit, '-m', 'delegate', '-n']);
-  const { waivedBy } = open();
+  const fileIt = (text: string, message: string) => {
+    writeRepositoryFile(records, settings, text);
+    runGit(records, ['add', settings]);
+    runGit(records, [...commit, '-m', message, '-n']);
+  };
+  fileIt('{"acceptance":"waived"}', 'waive');
   await rejects(
     waivedBy(settings),
     (caught) =>
-      caught instanceof PuniCallRefused &&
-      caught.message.startsWith(`${settings} would delegate the owner's decisions`),
+      caught instanceof PuniCallRefused && caught.message.includes(`has no file ${settings}`),
   );
-  runGit(state, ['push', '-q', 'origin', 'trunk']);
+  runGit(records, ['push', '-q', 'origin', 'trunk:elsewhere']);
+  await rejects(waivedBy(settings), (caught) => caught instanceof PuniCallRefused);
+  runGit(records, ['push', '-q', 'origin', 'trunk']);
+  const waived = await waivedBy(settings);
+  expect(waived.settings.source).toBe(settings);
+  expect(waived.settings.values.acceptance).toBe('waived');
+
+  fileIt('{"autonomy":{"mode":"delegate"}}', 'delegate');
+  expect((await waivedBy(settings)).settings.values.acceptance).toBe('waived');
+  runGit(records, ['push', '-q', 'origin', 'trunk']);
   expect((await waivedBy(settings)).settings.values.autonomy).toEqual({ mode: 'delegate' });
 });
 

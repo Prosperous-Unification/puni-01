@@ -11,6 +11,7 @@ import {
   candidate,
   check,
   decide,
+  delegated,
   draft,
   fullDesign,
   openPlan,
@@ -82,7 +83,7 @@ describe('plan, by size', () => {
     const { path } = publishedOf(done);
     const stored = host.recorded(path);
     expect(stored).toMatchObject({
-      schema: 'puni.plan/3',
+      schema: 'puni.plan/4',
       size: 'small',
       outcome: 'accepted',
       acceptance: { kind: 'owner' },
@@ -184,6 +185,44 @@ describe('plan, by size', () => {
     await risky.go('explore', { facts, points: lasting }, 'score');
     const scored = await risky.go('score', { scores: [score('f-1', 5)] }, 'draft');
     expect(ticketOf(scored).input).toMatchObject({ size: 'risky', designOnly: true });
+  });
+});
+
+describe('plan, left to itself', () => {
+  test('a delegated run goes from its goal to review with nobody asked, and files once its owner accepts', async () => {
+    const { host, reach, go } = opened();
+    await reach(host.start({ ...goal, settings: delegated }), 'explore');
+    const cup = {
+      ...candidate('Which cup?'),
+      relations: [{ kind: 'assumes', to: 'f-2', option: 'b', why: 'A pot pours into it.' }],
+    };
+    const points = [cup, candidate('Which pot?')];
+    await go('explore', { facts, points }, 'score');
+    const scores = [score('f-1', 5, [5, 5]), score('f-2', 5, [4, 6])];
+    await go('score', { scores }, 'draft');
+    const shown = await go('draft', { draft: smallDraft() }, 'review');
+    expect(ticketOf(shown).input).toMatchObject({
+      budgetSpent: false,
+      decidedForYou: ['f-1', 'f-2'],
+      needsYou: [],
+      toLookAtAgain: [],
+    });
+    const { path } = publishedOf(await host.submit('review', verdictOn(shown, 'accept')));
+    const stored = host.recorded(path);
+    expect(stored).toMatchObject({
+      schema: 'puni.plan/4',
+      acceptance: { kind: 'owner' },
+      points: [
+        {
+          id: 'f-1',
+          relations: [{ kind: 'assumes', to: 'f-2', option: 'b' }],
+          resolution: { outcome: 'deferred', by: 'delegate' },
+        },
+        { id: 'f-2', resolution: { outcome: 'chosen', option: 'b', by: 'delegate' } },
+      ],
+    });
+    expect(nodesOf(stored)).toEqual(['explore', 'score', 'draft', 'review']);
+    expect(host.held(path)).toContain('## Decision graph');
   });
 });
 

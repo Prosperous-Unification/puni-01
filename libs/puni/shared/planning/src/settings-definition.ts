@@ -1,3 +1,4 @@
+import { planningSettingsDirectory } from '@puni-monorepo/shared-checkout';
 import type { type as arktype } from 'arktype';
 
 /** A JSON object laid over a workflow's settings. */
@@ -13,7 +14,7 @@ export interface PuniWithAcceptance {
 /**
  * What `values` hand away that is the owner's: waiving acceptance, or delegating the owner's
  * decisions. Settings that hand anything away count only from a committed settings file, on the
- * default branch of the remote, with nothing set on top.
+ * default branch of the records remote, with nothing set on top.
  */
 export function handedAway({ acceptance, autonomy }: PuniWithAcceptance): readonly string[] {
   return [
@@ -24,7 +25,7 @@ export function handedAway({ acceptance, autonomy }: PuniWithAcceptance): readon
 
 /** The settings of one planning workflow. */
 export interface PuniSettingsDefinition<Values extends PuniWithAcceptance> {
-  /** The workflow's name, and its directory under `puni-planning/`. */
+  /** The workflow's name, and its directory of settings files: see {@link settingsDirectory}. */
   readonly workflow: string;
   readonly schema: (values: unknown) => Values | arktype.errors;
   /** The only home of the workflow's defaults. */
@@ -55,4 +56,12 @@ export function judgeOrder(
   return lowValue <= highValue
     ? []
     : [`${low} is ${String(lowValue)}, above ${high}, which is ${String(highValue)}`];
+}
+
+/**
+ * Where the settings files of `workflow` lie in the records repository, ending in `/`: each is
+ * `<name>.json` there, read as the records repository's commit has it.
+ */
+export function settingsDirectory(workflow: string): string {
+  return `${planningSettingsDirectory}/${workflow}/`;
 }

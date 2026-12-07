@@ -1,14 +1,8 @@
 import { posix } from 'node:path';
-import {
-  type PuniCheckoutEntry,
-  compareBytes,
-  formatScalar,
-  parseFrontMatter,
-} from '@puni-monorepo/shared-checkout';
+import { formatScalar, parseFrontMatter } from '@puni-monorepo/shared-checkout';
 import { findCycles } from '@puni-monorepo/shared-graph';
 import {
   describeSchema,
-  groupDirectoriesAt,
   isCalendarDate,
   isRecordKey,
   isReviewRecordKind,
@@ -17,22 +11,16 @@ import {
   judgeReviewBody,
   listSuperseded,
   hasStatus,
-  isRecordStatus,
   nameRecord,
   optionalRecordKeys,
-  planningKindsEpoch,
   recordStatusEpoch,
-  recordStatuses,
   readRecordBody,
   readRecordData,
   type PuniRecordDataSchemas,
   recordDataSchemas,
   type PuniRecordFile,
   recordKeyForms,
-  recordDirectories,
-  recordKinds,
   recordNamePattern,
-  recordsTopLevel,
   requiredKeysAt,
   supersedesListEpoch,
 } from '@puni-monorepo/shared-records';
@@ -44,106 +32,6 @@ function judgeRecordFiles(
   judge: (recordFiles: readonly PuniRecordFile[]) => PuniRuleBreach[],
 ): PuniRuleBreach[] {
   return judge(records.list(files));
-}
-
-/**
- * The records layout, over the paths git shows: only the names in {@link recordsTopLevel} at the
- * top level, only kind directories in `nav/` and `bur/`, and only regular files directly in a
- * kind directory. `dash/` is not inspected. Ignored files and empty directories are invisible.
- * Its kind directories are those before {@link judgePlanningLayout}, which replaces it, starts.
- */
-export const judgeRecordsLayout: PuniRepositoryRule = {
-  id: 'records.layout',
-  since: 1,
-  until: planningKindsEpoch,
-  remedy: 'move or remove it; the records AGENTS.md says where each kind of record goes',
-  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch - 1),
-};
-
-/** {@link judgeRecordsLayout} with the kind directories of inspections and intents. */
-export const judgePlanningLayout: PuniRepositoryRule = {
-  id: judgeRecordsLayout.id,
-  since: planningKindsEpoch,
-  until: recordStatusEpoch,
-  remedy: judgeRecordsLayout.remedy,
-  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch),
-};
-
-/**
- * {@link judgePlanningLayout}, where a kind directory holds only those of the statuses of its kind,
- * each only regular files, and no record lies in two of them.
- */
-export const judgeStatusLayout: PuniRepositoryRule = {
-  id: judgeRecordsLayout.id,
-  since: recordStatusEpoch,
-  remedy:
-    'move or remove it; the records AGENTS.md says where each kind of record goes, and puni burokrat record status moves one',
-  judge: ({ files }) => {
-    const entries = files.listVisibleEntries();
-    return [...judgeLayout(entries, recordStatusEpoch), ...judgeRepeated(entries)];
-  },
-};
-
-/** The records of `entries` that lie in more than one status's directory. */
-function judgeRepeated(entries: readonly PuniCheckoutEntry[]): PuniRuleBreach[] {
-  const paths = new Map<string, string[]>();
-  for (const { path } of entries) {
-    const name = nameRecord(path);
-    if (name !== path) paths.set(name, [...(paths.get(name) ?? []), path]);
-  }
-  return [...paths.values()].flatMap((same) =>
-    same.length < 2
-      ? []
-      : [
-          {
-            path: same[0] ?? '.',
-            about: same,
-            message: `is the same record as ${same.slice(1).join(' and ')}; a record has one status`,
-          },
-        ],
-  );
-}
-
-function judgeLayout(entries: readonly PuniCheckoutEntry[], rules: number): PuniRuleBreach[] {
-  const groupDirectories = groupDirectoriesAt(rules);
-  const found = new Map<string, string>();
-  const allowedTop = Object.keys(recordsTopLevel).join(', ');
-  for (const { path, kind } of entries) {
-    const [top = '', inner = '', ...rest] = path.split('/');
-    const expected = recordsTopLevel[top];
-    if (expected === undefined) {
-      found.set(top, `is not part of the records layout; the top level holds only ${allowedTop}`);
-      continue;
-    }
-    if ((expected === 'directory') !== path.includes('/')) {
-      found.set(top, `must be a ${expected}`);
-      continue;
-    }
-    const names = groupDirectories.get(top);
-    if (names === undefined) continue;
-    if (rest.length === 0 || !names.includes(inner)) {
-      const message = `is not a kind directory; ${top}/ holds only the directories ${names.join(', ')}`;
-      found.set(`${top}/${inner}`, message);
-      continue;
-    }
-    const message = 'is not a regular file; a kind directory holds only record files';
-    const of = recordKinds.find((each) => recordDirectories[each] === `${top}/${inner}`);
-    if (rules >= recordStatusEpoch && of !== undefined) {
-      const [status = '', ...below] = rest;
-      if (below.length === 0 || !isRecordStatus(status)) {
-        const only = `${top}/${inner}/ holds only the directories ${recordStatuses.join(', ')}`;
-        found.set(`${top}/${inner}/${status}`, `is not a status directory; ${only}`);
-      } else if (below.length > 1) {
-        found.set(`${top}/${inner}/${status}/${below[0] ?? ''}`, message);
-      } else if (kind !== 'file') found.set(path, message);
-      continue;
-    }
-    if (rest.length > 1) found.set(`${top}/${inner}/${rest[0] ?? ''}`, message);
-    else if (kind !== 'file') found.set(path, message);
-  }
-  return [...found]
-    .sort(([left], [right]) => compareBytes(left, right))
-    .map(([path, message]) => ({ path, message }));
 }
 
 /** Every record file is named `YYYY-MM-DD-<slug>.md` with a real calendar date. */

@@ -87,6 +87,30 @@ describe('a workflow on LangGraph described as data', () => {
     );
   });
 
+  test('names the reasons a branch gives for each task it may go to', () => {
+    const description = described({
+      ...change(),
+      build: () =>
+        new StateGraph(State)
+          .addNode(...run('route'))
+          .addNode(...run('a'))
+          .addNode(...run('b'))
+          .addEdge(START, 'route')
+          .addConditionalEdges('route', () => 'first', {
+            first: 'a',
+            again: 'a',
+            other: 'b',
+          })
+          .addEdge('a', END)
+          .addEdge('b', END),
+    });
+
+    expect((description.routes ?? []).filter(({ from }) => from === 'route')).toEqual([
+      { from: 'route', to: 'a', conditional: true, when: ['again', 'first'] },
+      { from: 'route', to: 'b', conditional: true, when: ['other'] },
+    ]);
+  });
+
   test('has a digest that changes with an instruction', () => {
     expect(described(change()).digest).toMatch(/^[0-9a-f]{64}$/u);
     expect(described(change()).digest).toBe(described(change()).digest);

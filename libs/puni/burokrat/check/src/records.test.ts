@@ -1,3 +1,9 @@
+import {
+  judgePlanningLayout,
+  judgeRecordsLayout,
+  judgeSettingsLayout,
+  judgeStatusLayout,
+} from './rules/records-layout.rule';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import { appendFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
@@ -48,12 +54,9 @@ import { judgeEntryKinds } from './rules/entries.rule';
 import { resolveAgentsLinks } from './rules/links.rule';
 import {
   judgeStatusFrontMatter,
-  judgePlanningLayout,
-  judgeStatusLayout,
   judgeRecordData,
   judgeRecordFrontMatter,
   judgeRecordNames,
-  judgeRecordsLayout,
   judgeReviewRecords,
   judgeSupersession,
   judgeSupersessionLists,
@@ -704,6 +707,12 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
     },
   ],
   [
+    judgeSettingsLayout,
+    () => {
+      writeRepositoryFile(root, 'nav/settings/plan/Lean.json', '{}');
+    },
+  ],
+  [
     judgeStatusFrontMatter,
     () => {
       writePlan(plan, { title: 'One: two' });
@@ -1026,5 +1035,47 @@ describe('records from rules epoch 7', () => {
       'superseded-by': 'nav/plans/2031-04-07-a-plan.md',
     });
     expect(judge(judgeSupersessionLists)).toEqual([]);
+  });
+});
+
+describe('records from rules epoch 11', () => {
+  const layout = () => judge(judgeSettingsLayout).map(({ path, message }) => [path, message]);
+  const refused =
+    'is not a settings file; nav/settings/ holds only <workflow>/<name>.json files, each name lower-case letters and digits joined by single hyphens';
+
+  // The fixture's own two records lie where records without a status do.
+  beforeEach(() => {
+    rmSync(join(root, supersededRecord));
+    rmSync(join(root, supersedingRecord));
+  });
+
+  test('nav/settings holds the settings files of each planning workflow', () => {
+    writeRepositoryFile(root, 'nav/settings/plan/lean.json', '{}');
+    writeRepositoryFile(root, 'nav/settings/intent/quick-one.json', '{}');
+    expect(layout()).toEqual([]);
+    expect(judge(judgeStatusLayout).map(({ path }) => path)).toEqual(['nav/settings']);
+  });
+
+  test('a settings file named otherwise, or a directory below a workflow, is a finding', () => {
+    writeRepositoryFile(root, 'nav/settings/plan/Lean.json', '{}');
+    writeRepositoryFile(root, 'nav/settings/plan/lean.yaml', 'x');
+    writeRepositoryFile(root, 'nav/settings/intent/deep/x.json', '{}');
+    writeRepositoryFile(root, 'nav/settings/loose.json', '{}');
+    expect(layout()).toEqual([
+      ['nav/settings/intent', refused],
+      ['nav/settings/loose.json', refused],
+      ['nav/settings/plan/Lean.json', refused],
+      ['nav/settings/plan/lean.yaml', refused],
+    ]);
+  });
+
+  test('nav/ still holds only its kind directories beside settings', () => {
+    writeRepositoryFile(root, 'nav/other/x.json', '{}');
+    expect(layout()).toEqual([
+      [
+        'nav/other',
+        'is not a kind directory; nav/ holds only the directories plans, research, inspections, intents, settings',
+      ],
+    ]);
   });
 });

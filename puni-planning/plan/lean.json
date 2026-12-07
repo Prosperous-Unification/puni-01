@@ -1,3 +1,0 @@
-{
-  "stress": { "rounds": 1, "minImpact": 5, "minConfidence": 0.5 }
-}

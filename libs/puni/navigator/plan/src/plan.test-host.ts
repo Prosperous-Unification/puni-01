@@ -45,7 +45,7 @@ export const waive = (
   of: PuniResolvedSettings<PuniPlanSettings>,
 ): PuniResolvedSettings<PuniPlanSettings> => ({
   ...of,
-  source: 'puni-planning/plan/ours.json',
+  source: 'nav/settings/plan/ours.json',
   commit: 'b'.repeat(40),
   values: { ...of.values, acceptance: 'waived' },
 });

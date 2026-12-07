@@ -4,6 +4,7 @@ import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 import type { PuniPlanSettings, PuniResolvedSettings } from '@puni-monorepo/shared-planning';
 import {
   calibratePoints,
+  needsOwner,
   leakIn,
   mayRedo,
   openPoints,
@@ -11,6 +12,7 @@ import {
   planCriteria,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCriterion,
+  type PuniReached,
   settlePoints,
 } from '@puni-monorepo/shared-points';
 import {
@@ -42,7 +44,7 @@ import {
   type PuniClosingRunRepositories,
 } from './closing';
 import { renderPlanForm2 } from './plan-form-2-body';
-import { asksAgain, type PuniPlanSize, sizeOf, planSizes } from './plan-size';
+import { asksAgain, type PuniPlanSize, sizeOf, planSizes, stressOf } from './plan-size';
 import { pointChannels } from './point-tasks';
 import {
   hostRoots,
@@ -150,6 +152,8 @@ export const PuniPlanState = Annotation.Root({
   chosenSize: lastValueChannel<PuniPlanSize>(),
   proposal: lastValueChannel<PuniPlanForm2Draft>(),
   approvedDesign: lastValueChannel<string>(),
+  /** Points to look at again, since a point they relate to was decided anew: see `followChanges`. */
+  flagged: lastValueChannel<readonly PuniReached[]>(),
   stressed: lastValueChannel<boolean>(),
   feedback: lastValueChannel<string>(),
   reviews: appended<PuniStoredReview>(),
@@ -167,10 +171,27 @@ export type PuniPlanRunNode = PuniGraphTask<
 >;
 
 /**
- * Raised when a route or a judge changes what a run in flight would do. 5: an abandoned plan is
- * filed without its draft, so the review judge files something else than it did at 4.
+ * Raised when a route or a judge changes what a run in flight would do. 7: a run whose settings
+ * delegate the owner's decisions has its agents decide them, and its design is approved at review;
+ * the settings may change when the owner is asked and which sizes are stress-tested.
  */
-export const planRunRevision = 5;
+export const planRunRevision = 7;
+
+/** Whether the settings of the run delegate the owner's decisions to its agents. */
+export const isDelegated = (state: PuniPlanRunState): boolean =>
+  valuesOf(state).autonomy?.mode === 'delegate';
+
+/**
+ * Whether a delegated run has spent its `autonomy.budget.hours`: the last reply it took was
+ * stamped that long after the run started. It reads the run's state, never the clock, so a replay
+ * routes as the first pass did.
+ */
+export function isBudgetSpent(state: PuniPlanRunState): boolean {
+  const hours = isDelegated(state) ? valuesOf(state).autonomy?.budget?.hours : undefined;
+  const { run, reachedAt } = state;
+  if (hours === undefined || run === undefined || reachedAt === undefined) return false;
+  return Date.parse(reachedAt) - Date.parse(run.startedAt) >= hours * 3_600_000;
+}
 
 /** The ids of `criteria`. */
 export const idsOf = (criteria: readonly PuniWorkflowPointCriterion[]) =>
@@ -195,7 +216,7 @@ export const designDigest = (proposal: PuniPlanForm2Draft): string =>
 /** Whether the next draft of a risky plan is its design alone: its owner has approved none yet. */
 export function isDesignOnly(state: PuniPlanRunState): boolean {
   const { proposal } = state;
-  if (!planSizes[sizeNow(state)].approveDesign) return false;
+  if (!planSizes[sizeNow(state)].approveDesign || isDelegated(state)) return false;
   if (proposal === undefined) return true;
   return proposal.workItems.length === 0 && state.approvedDesign !== designDigest(proposal);
 }
@@ -224,31 +245,70 @@ export function settlePlanPoints(
 }
 
 /**
- * Where a run goes once a step has taken its reply and has nothing more of its own: unscored points
- * are scored, the owner is asked, the plan is drafted, a risky design is approved, its tasks are
- * drafted, chosen changes are made, the draft is stress-tested, and then it is filed under a waiver
- * or reviewed by its owner.
+ * Why a run of `plan` goes where it goes next, once a step has taken its reply and has nothing more
+ * of its own to do. Each reason names what is missing; {@link stageRoutes} maps it to the step that
+ * supplies it. `delegated-points` stands for `owner-has-points` where the owner delegated their
+ * decisions to the run's agents.
  */
-export function nextNodeAfterStep(state: PuniPlanRunState): string {
+export type PuniStageReason =
+  | 'unscored-points'
+  | 'owner-has-points'
+  | 'delegated-points'
+  | 'no-draft'
+  | 'design-not-approved'
+  | 'tasks-not-drafted'
+  | 'changes-to-make'
+  | 'not-stress-tested'
+  | 'waived'
+  | 'owner-accepts';
+
+/** The step each {@link PuniStageReason} sends a run to, which the node `route` branches on. */
+export const stageRoutes: Readonly<Record<PuniStageReason, string>> = {
+  'unscored-points': 'score',
+  'owner-has-points': 'ask',
+  'delegated-points': 'delegate',
+  'no-draft': 'draft',
+  'design-not-approved': 'design',
+  'tasks-not-drafted': 'draft',
+  'changes-to-make': 'draft',
+  'not-stress-tested': 'stress',
+  waived: 'waive',
+  'owner-accepts': 'review',
+};
+
+/**
+ * Why the run goes on as it does, checked in this order: unscored points are scored, the owner is
+ * asked, the plan is drafted, a risky design is approved, its tasks are drafted, chosen changes are
+ * made, the draft is stress-tested, and then it is filed under a waiver or reviewed by its owner.
+ * Where the settings delegate the owner's decisions, the run's agents decide every point waiting
+ * for the owner instead of asking, and a risky design is approved with the plan at review. Once
+ * its budget is spent (see {@link isBudgetSpent}), a run with a drafted plan makes no more changes
+ * and no stress test, and goes to review with what it has.
+ */
+export function nextStage(state: PuniPlanRunState): PuniStageReason {
   const { points, proposal, passes } = state;
   const size = sizeNow(state);
-  if (points.some(({ impact }) => impact === undefined)) return 'score';
-  if (asksAgain(points, state.asked ?? 0, size)) return 'ask';
-  if (proposal === undefined) return 'draft';
-  if (planSizes[size].approveDesign && state.approvedDesign !== designDigest(proposal)) {
-    return 'design';
+  if (points.some(({ impact }) => impact === undefined)) return 'unscored-points';
+  const delegated = isDelegated(state);
+  if (delegated && points.some(needsOwner)) return 'delegated-points';
+  const values = valuesOf(state);
+  if (!delegated && asksAgain(points, state.asked ?? 0, size, values)) return 'owner-has-points';
+  if (proposal === undefined) return 'no-draft';
+  const approvesDesign = planSizes[size].approveDesign && !delegated;
+  if (approvesDesign && state.approvedDesign !== designDigest(proposal)) {
+    return 'design-not-approved';
   }
-  if (proposal.workItems.length === 0) return 'draft';
+  if (proposal.workItems.length === 0) return 'tasks-not-drafted';
+  if (isBudgetSpent(state)) return 'owner-accepts';
   if (mayRedo({ points, passes }, draftDigest(state), valuesOf(state).stress.rounds)) {
-    return 'draft';
+    return 'changes-to-make';
   }
-  if (planSizes[size].stress && state.stressed !== true) return 'stress';
+  if (stressOf(size, values) && state.stressed !== true) return 'not-stress-tested';
   const isWaived = valuesOf(state).acceptance === 'waived' && size !== 'risky';
-  return isWaived && openPoints(points, draftDigest(state)).length === 0 ? 'waive' : 'review';
+  return isWaived && openPoints(points, draftDigest(state)).length === 0
+    ? 'waived'
+    : 'owner-accepts';
 }
-
-/** Every node {@link nextNodeAfterStep} may lead to. */
-export const onwardTargets = ['score', 'ask', 'draft', 'design', 'stress', 'waive', 'review'];
 
 /**
  * The record of the run, ended as `end` says at `at`, with the stamps `last` after those it kept.
@@ -269,7 +329,7 @@ export function documentOf(
     ...stamp,
   }));
   const ended = {
-    schema: 'puni.plan/3',
+    schema: 'puni.plan/4',
     revision: planRunRevision,
     run: { ...requireKept(state.run, 'run'), endedAt: at },
     replaces: state.replaces ?? [],

@@ -355,12 +355,14 @@ export interface PuniWorkflowDescription {
 /**
  * One way a workflow on LangGraph goes from one task to another: `from` and `to` are task ids,
  * LangGraph's `__start__` or `__end__`; `conditional` when a branch or a task's own `Command`
- * chooses it, rather than a static edge or a join.
+ * chooses it, rather than a static edge or a join; and `when`, the named reasons a branch gives for
+ * taking it, sorted, when the branch maps reasons to tasks rather than naming the tasks themselves.
  */
 export interface PuniDescribedRoute {
   readonly from: string;
   readonly to: string;
   readonly conditional: boolean;
+  readonly when?: readonly string[] | undefined;
 }
 
 /**

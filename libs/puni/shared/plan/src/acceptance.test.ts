@@ -122,7 +122,7 @@ test.each<[string, Accepted]>([
 
 test('a risky plan is not accepted under a waiver, whatever its waiver says', () => {
   const settings = {
-    ...{ source: 'puni-planning/plan/waived.json', commit: 'c'.repeat(40), digest: hash },
+    ...{ source: 'nav/settings/plan/waived.json', commit: 'c'.repeat(40), digest: hash },
     ...{ overrides: {}, values: { acceptance: 'waived' } },
   };
   const lasting = {
@@ -168,7 +168,7 @@ test('a risky plan is not accepted under a waiver, whatever its waiver says', ()
 
 test('a plan whose points the run decided for its owner is not accepted under a waiver', () => {
   const settings = {
-    ...{ source: 'puni-planning/plan/waived.json', commit: 'c'.repeat(40), digest: hash },
+    ...{ source: 'nav/settings/plan/waived.json', commit: 'c'.repeat(40), digest: hash },
     ...{ overrides: {}, values: { acceptance: 'waived' } },
   };
   const decided = {

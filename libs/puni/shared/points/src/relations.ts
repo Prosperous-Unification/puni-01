@@ -188,3 +188,89 @@ export function affectedBy(
   }
   return [...reached.values()];
 }
+
+/**
+ * `after`, the points once some of `before` were decided anew, with what those decisions reach (see
+ * {@link affectedBy}): each point reached through a `reopen` relation loses its resolution and says
+ * why it is open again; each reached through a `review` relation is returned in `flagged`, its
+ * resolution kept, for its owner to look at again. A point decided in the same change keeps that
+ * decision and is neither reopened nor flagged.
+ */
+export function followChanges(
+  before: readonly PuniWorkflowPoint[],
+  after: readonly PuniWorkflowPoint[],
+): { readonly points: readonly PuniWorkflowPoint[]; readonly flagged: readonly PuniReached[] } {
+  const byId = new Map(before.map((point) => [point.id, point]));
+  const changed = after.filter((point) => standingOf(point) !== standingOf(byId.get(point.id)));
+  const decided = new Set(changed.map(({ id }) => id));
+  const reached = changed
+    .flatMap(({ id }) => affectedBy(before, id, standingOf(after.find((one) => one.id === id))))
+    .filter(({ id }) => !decided.has(id));
+  const reopened = new Map(
+    reached.filter(({ effect }) => effect === 'reopen').map((one) => [one.id, one]),
+  );
+  const flagged = reached.filter(
+    ({ id, effect }, at) =>
+      effect === 'review' &&
+      !reopened.has(id) &&
+      reached.findIndex((one) => one.id === id && one.effect === 'review') === at,
+  );
+  const points = after.map((point): PuniWorkflowPoint => {
+    const why = reopened.get(point.id);
+    if (why === undefined || point.resolution === undefined) return point;
+    return {
+      ...point,
+      resolution: undefined,
+      verification: undefined,
+      reopened: `${why.from} was decided anew, which it ${why.kind}`,
+    };
+  });
+  return { points, flagged };
+}
+
+/** A change the owner makes to the relations of `points`: see {@link editRelations}. */
+export interface PuniRelationEdits {
+  /** Relations to add, each to the point `point`. */
+  readonly relate?: readonly (PuniPointRelation & { readonly point: string })[] | undefined;
+  /** Relations to take away: the one of `kind` that the point `point` holds to `to`. */
+  readonly unrelate?:
+    | readonly { readonly point: string; readonly kind: PuniRelationKind; readonly to: string }[]
+    | undefined;
+}
+
+/**
+ * `points` with `edits` made to their relations, or what is wrong with them: a relation added that
+ * the point already holds, one taken away that it does not, or one that names a point or an option
+ * not there (see {@link relationProblems}). An older `assumes` is taken away as its relation is.
+ */
+export function editRelations(
+  points: readonly PuniWorkflowPoint[],
+  { relate = [], unrelate = [] }: PuniRelationEdits,
+): { readonly points: readonly PuniWorkflowPoint[] } | { readonly problem: string } {
+  const same = (one: PuniPointRelation, kind: PuniRelationKind, to: string) =>
+    one.kind === kind && one.to === to;
+  const edited = new Map(points.map((point) => [point.id, point]));
+  for (const { point: id, kind, to } of unrelate) {
+    const point = edited.get(id);
+    if (point === undefined) return { problem: `there is no point ${id}` };
+    if (!relationsOf(point).some((one) => same(one, kind, to))) {
+      return { problem: `${id} holds no ${kind} relation to ${to}` };
+    }
+    edited.set(id, {
+      ...point,
+      relations: relationsOf(point).filter((one) => !same(one, kind, to)),
+      assumes: undefined,
+    });
+  }
+  for (const { point: id, ...relation } of relate) {
+    const point = edited.get(id);
+    if (point === undefined) return { problem: `there is no point ${id}` };
+    if (relationsOf(point).some((one) => same(one, relation.kind, relation.to))) {
+      return { problem: `${id} already holds the ${relation.kind} relation to ${relation.to}` };
+    }
+    edited.set(id, { ...point, relations: [...relationsOf(point), relation], assumes: undefined });
+  }
+  const changed = points.map((point) => edited.get(point.id) ?? point);
+  const problems = relationProblems(changed);
+  return problems.length > 0 ? { problem: problems.join('; ') } : { points: changed };
+}

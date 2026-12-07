@@ -5,6 +5,7 @@ import { planSettings } from '@puni-monorepo/shared-planning';
 import {
   addPoints,
   changesToMake,
+  delegatePoints,
   findInput,
   findReply,
   judgeCandidates,
@@ -12,6 +13,8 @@ import {
   planCriteria,
   pointCandidate,
   rankPoints,
+  relatedCandidate,
+  relationProblems,
   scorePoints,
   scoreReply,
   scorerProblem,
@@ -41,14 +44,14 @@ import {
   filingOf,
   idsOf,
   isDesignOnly,
-  nextNodeAfterStep,
-  onwardTargets,
+  nextStage,
   type PuniPlanSdk,
   PuniPlanState,
   pointCodes,
   refuseProblems,
   planRunRevision,
   settlePlanPoints,
+  stageRoutes,
   type PuniPlanRunState,
   sizeNow,
   replacedPlans,
@@ -69,7 +72,7 @@ export type { PuniPlanSdk } from './plan-run';
 const exploreReply = type({
   '+': 'reject',
   facts: type('string > 0').array(),
-  points: pointCandidate.array(),
+  points: relatedCandidate.array(),
 });
 const draftReply = type({
   '+': 'reject',
@@ -89,6 +92,7 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
       input: (state) => ({
         goal: state.puniInputs['goal'],
         criteria: planCriteria,
+        firstId: `f-${String(state.points.length + 1)}`,
         ...(state.chosenSize === undefined ? {} : { size: state.chosenSize }),
       }),
       reply: {
@@ -96,13 +100,13 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
         judge: judgeAtRunPin(puni, 'explore', ({ facts, points }, state, { made }) => {
           const judged = judgeCandidates(points, idsOf(planCriteria));
           if (judged.problem !== undefined) return refuseReply('candidates', judged.problem);
-          return acceptReply({ facts, points: addPoints(state.points, points), authors: [made] });
+          const added = addPoints(state.points, points);
+          const unrelated = relationProblems(added);
+          if (unrelated.length > 0) return refuseReply('relations', unrelated.join('; '));
+          return acceptReply({ facts, points: added, authors: [made] });
         }),
       },
-      then: {
-        targets: onwardTargets,
-        route: (update, state) => nextNodeAfterStep({ ...state, ...update }),
-      },
+      then: 'route',
     }),
     agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof scoreReply>('score', {
       ...performPoints.score,
@@ -123,10 +127,7 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
           return acceptReply({ points: settlePlanPoints(points, state) });
         }),
       },
-      then: {
-        targets: onwardTargets,
-        route: (update, state) => nextNodeAfterStep({ ...state, ...update }),
-      },
+      then: 'route',
     }),
   ];
 }
@@ -200,12 +201,10 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunNode {
       }),
     },
     then: {
-      targets: ['verify', ...onwardTargets],
+      targets: ['verify', 'route'],
       route: (update, state) => {
         const next = { ...state, ...update };
-        return changesToMake(next.points, draftDigest(next)).length > 0
-          ? 'verify'
-          : nextNodeAfterStep(next);
+        return changesToMake(next.points, draftDigest(next)).length > 0 ? 'verify' : 'route';
       },
     },
   });
@@ -226,10 +225,7 @@ function checkSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
           return acceptReply({ points, stressed: true, authors: [made] });
         }),
       },
-      then: {
-        targets: onwardTargets,
-        route: (update, state) => nextNodeAfterStep({ ...state, ...update }),
-      },
+      then: 'route',
     }),
     agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof verifyReply>('verify', {
       ...performPoints.verify,
@@ -244,10 +240,7 @@ function checkSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
             : acceptReply(checked.update);
         }),
       },
-      then: {
-        targets: onwardTargets,
-        route: (update, state) => nextNodeAfterStep({ ...state, ...update }),
-      },
+      then: 'route',
     }),
   ];
 }
@@ -291,6 +284,22 @@ function contextTask(puni: PuniPlanSdk) {
 }
 
 /** The node `waive`: a plan that is not risky is accepted under the committed file that waives its review. */
+/**
+ * The node `route`: a choice with no work of its own. Each step that has nothing more of its own
+ * comes here, and the run goes on as {@link nextStage} says, under the reason it names.
+ */
+const routeTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('route', {
+  run: () => Promise.resolve({}),
+});
+
+/**
+ * The node `delegate`: where the settings delegate the owner's decisions, the run's agents decide
+ * every point waiting for the owner, as `delegatePoints` says, for the owner's review to ratify.
+ */
+const delegateTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('delegate', {
+  run: (state) => Promise.resolve({ points: delegatePoints(state.points) }),
+});
+
 const waiveTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('waive', {
   run: (state) => {
     const at = requireKept(state.reachedAt, 'time');
@@ -335,7 +344,7 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
     },
     settings: {
       description:
-        'default (when left out), quick, or a committed settings file, puni-planning/plan/<name>.json.',
+        'default (when left out), quick, or a settings file of the records repository, nav/settings/plan/<name>.json.',
       optional: true,
     },
     set: {
@@ -356,6 +365,8 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
       ...checkSteps(puni),
       ...ownerSteps(puni),
       reviewStep(puni),
+      routeTask,
+      delegateTask,
       waiveTask,
     ];
     for (const task of tasks) graph.addNode(...task);
@@ -365,6 +376,8 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
       .addNode(...end.publish)
       .addEdge(START, 'context')
       .addEdge('context', 'explore')
+      .addConditionalEdges('route', nextStage, stageRoutes)
+      .addEdge('delegate', 'route')
       .addEdge('waive', 'file')
       .addEdge('file', 'check')
       .addEdge('check', 'publish')

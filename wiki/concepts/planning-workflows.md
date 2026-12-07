@@ -14,16 +14,17 @@ and tasks.
 
 [`planWorkflow`](../../libs/puni/workflow/builtins/src/plan.ts#planWorkflow) goes through these steps:
 
-| Step      | Who           | What                                                         |
-| --------- | ------------- | ------------------------------------------------------------ |
-| `explore` | agent         | facts, and [points](points.md) with options                  |
-| `score`   | another model | scores, then the rules settle what they may                  |
-| `ask`     | owner         | the owner's points, ranked, until confident or out of rounds |
-| `draft`   | agent         | design and tasks; a new choice in them is a point            |
-| `design`  | owner         | a risky plan's design, before its tasks and on each change   |
-| `stress`  | fresh agent   | one review through the `stress` template                     |
-| `verify`  | another agent | each chosen change is seen in the draft, else made again     |
-| `review`  | owner         | accepts the digest of draft, points, replaced plans and size |
+| Step       | Who           | What                                                         |
+| ---------- | ------------- | ------------------------------------------------------------ |
+| `explore`  | agent         | facts, and [points](points.md) with options                  |
+| `score`    | another model | scores, then the rules settle what they may                  |
+| `ask`      | owner         | the owner's points, ranked, until confident or out of rounds |
+| `delegate` | no one        | instead of `ask` where the owner delegated; see below        |
+| `draft`    | agent         | design and tasks; a new choice in them is a point            |
+| `design`   | owner         | a risky plan's design, before its tasks and on each change   |
+| `stress`   | fresh agent   | one review through the `stress` template                     |
+| `verify`   | another agent | each chosen change is seen in the draft, else made again     |
+| `review`   | owner         | accepts the digest of draft, points, replaced plans and size |
 
 Then [`closingNodes`](../../libs/puni/workflow/builtins/src/closing.ts#closingNodes) files, checks and pushes the
 record. Notes in `review` send the draft back.
@@ -49,11 +50,13 @@ Agent tasks carry the hint `propose` or `score`, which a host maps to
 Each is resolved by
 [`PuniPlanningSettings`](../../libs/puni/shared/planning/src/contract.ts#PuniPlanningSettings): the defaults,
 then the file the input `settings` names, then the JSON object of the input `set`. `settings` is
-`default`, `quick` or `puni-planning/<workflow>/<name>.json`, read as committed at the run's commit.
-What can be set is in
+`default`, `quick` or a file of the records repository,
+[`settingsDirectory`](../../libs/puni/shared/planning/src/settings-definition.ts#settingsDirectory)
+`<name>.json`, read as the records remote's default branch holds it when the run starts: push it
+there first. What can be set is in
 [`planSettings`](../../libs/puni/shared/planning/src/plan-settings.ts#planSettings).
-`puni-planning/plan/lean.json` keeps a run short: changes are made once before the owner is
-asked, and a point below impact 5, or below confidence 0.5 and under `ownerAt`, is only noted.
 
 `acceptance: waived` skips the owner, but never for a risky plan. It counts only from a committed
 file, and `set` may then change nothing but take the waiver back. Settings name no agent or model.
+
+`autonomy` lets a run go on with nobody there: see [unattended plan runs](unattended-plan-runs.md).

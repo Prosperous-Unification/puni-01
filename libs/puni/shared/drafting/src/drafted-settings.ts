@@ -1,5 +1,6 @@
 import {
   handedAway,
+  settingsDirectory,
   type PuniResolvedSettings,
   type PuniSettingsDefinition,
   type PuniWithAcceptance,
@@ -30,7 +31,7 @@ function waiverProblem(
   values: PuniWithAcceptance,
 ): string | undefined {
   const handed = handedAway(values);
-  const isFromFile = commit !== null && source.startsWith(`puni-planning/${workflow}/`);
+  const isFromFile = commit !== null && source.startsWith(settingsDirectory(workflow));
   return handed.length === 0 || (isFromFile && Object.keys(overrides).length === 0)
     ? undefined
     : wrongWaiver(handed);

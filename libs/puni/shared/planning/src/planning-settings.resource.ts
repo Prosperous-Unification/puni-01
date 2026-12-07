@@ -7,6 +7,7 @@ import { PuniSettingsRefused, PuniSettingsUnreadable } from './failures';
 import { mergeSettings } from './merge-settings';
 import {
   handedAway,
+  settingsDirectory,
   type PuniSettingsOverlay,
   type PuniWithAcceptance,
 } from './settings-definition';
@@ -47,7 +48,7 @@ export function createPlanningSettings({ git }: { git: PuniGit }): PuniPlanningS
           const digest = sha256(canonicalJson(overlay));
           return { source: settings, commit: null, digest, overlay };
         }
-        const directory = `puni-planning/${workflow}/`;
+        const directory = settingsDirectory(workflow);
         if (!settings.startsWith(directory) || !fileName.test(settings.slice(directory.length))) {
           return refuse(`${settings} is not default, quick or ${directory}<name>.json`);
         }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   acceptProblem,
+  delegatePoints,
   type PuniWorkflowPoint,
   takeChecks,
   takeDecisions,
@@ -41,6 +42,35 @@ describe('taking every recommendation', () => {
     ],
   ])('leaves a point that %s', (_, kept) => {
     expect(takeRecommendations([kept])).toEqual([kept]);
+  });
+});
+
+describe('deciding for an owner who delegated', () => {
+  test('takes a recommendation that can be undone, by delegate', () => {
+    expect(delegatePoints([point({ recommended: 'b' })])).toMatchObject([
+      { resolution: { outcome: 'chosen', option: 'b', effect: 'change', by: 'delegate' } },
+    ]);
+  });
+
+  test.each<[string, PuniWorkflowPoint, RegExp]>([
+    ['one that cannot be undone', point(), /the recommended a cannot be undone/u],
+    ['none', point({ recommended: undefined }), /no option is recommended/u],
+    ['a reopened point', point({ recommended: 'b', reopened: 'It clashes.' }), /open again/u],
+  ])('defers %s, by delegate', (_, given, reason) => {
+    const [decided] = delegatePoints([given]);
+    expect(decided?.resolution).toMatchObject({
+      outcome: 'deferred',
+      effect: 'none',
+      by: 'delegate',
+    });
+    expect(decided?.resolution?.reason).toMatch(reason);
+  });
+
+  test('leaves a resolved point as it is', () => {
+    const resolved = point({
+      resolution: { outcome: 'dismissed', effect: 'none', reason: 'No.', by: 'owner' },
+    });
+    expect(delegatePoints([resolved])).toEqual([resolved]);
   });
 });
 

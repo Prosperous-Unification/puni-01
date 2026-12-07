@@ -20,6 +20,8 @@ export {
   mergeReply,
   ownerDecision,
   pointCandidate,
+  relatedCandidate,
+  relationReply,
   scoreReply,
   verifyReply,
 } from './replies';
@@ -31,6 +33,7 @@ export {
   scorePoints,
   settlePoints,
   takeRecommendations,
+  delegatePoints,
   type PuniSettleSettings,
   verifyPoints,
 } from './resolving';
@@ -78,6 +81,9 @@ export {
 } from './weighing';
 export {
   affectedBy,
+  followChanges,
+  editRelations,
+  type PuniRelationEdits,
   type PuniPointRelation,
   type PuniReached,
   type PuniRelationEffect,

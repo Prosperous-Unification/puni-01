@@ -1,4 +1,5 @@
 import { type } from 'arktype';
+import { relationKindNames } from './relations';
 
 const text = 'string > 0';
 
@@ -82,3 +83,18 @@ export const ownerDecision = type({
   'text?': 'string',
   reason: text,
 });
+
+/** A relation as an agent proposes it on a point: see `PointRelation`. */
+export const relationReply = type({
+  '+': 'reject',
+  kind: type.enumerated(...relationKindNames),
+  to: text,
+  'option?': text,
+  'toOption?': text,
+  why: text,
+});
+
+/** A point as an agent proposes it together with the relations it holds to others. */
+export const relatedCandidate = pointCandidate
+  .merge({ 'relations?': relationReply.array() })
+  .onUndeclaredKey('reject');

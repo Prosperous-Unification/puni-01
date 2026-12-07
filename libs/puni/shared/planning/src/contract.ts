@@ -8,13 +8,13 @@ import type {
 /** What a planning run was asked to use, and the commit it is pinned to. */
 export interface PuniSettingsRequest<Values extends PuniWithAcceptance> {
   readonly definition: PuniSettingsDefinition<Values>;
-  /** The repository whose settings file is read. */
+  /** The records repository, whose settings file is read. */
   readonly root: string;
-  /** The full hash of the commit the run is pinned to. */
+  /** The full hash of the records commit the run reads its settings file at. */
   readonly commit: string;
   /**
    * The input `settings`: the shipped `default` or `quick`, or the path of a settings file,
-   * `puni-planning/<workflow>/<name>.json`. `default` when not given.
+   * `nav/settings/<workflow>/<name>.json` (see `settingsDirectory`). `default` when not given.
    */
   readonly settings?: string | undefined;
   /** The input `set`: the JSON text of an object merged on top. */
@@ -42,7 +42,7 @@ export interface PuniPlanningSettings {
   /**
    * The workflow's defaults, under the settings file or the shipped settings, under `set`.
    *
-   * A settings file can waive acceptance, since it is read only from the pinned commit. `set`
+   * A settings file can waive acceptance, since it is read only from a records commit. `set`
    * cannot, and under a waiver it cannot set anything else.
    *
    * @throws SettingsRefused when the request, or the settings it names, cannot be used.

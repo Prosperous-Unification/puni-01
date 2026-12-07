@@ -1,6 +1,5 @@
 import { explainDefect, type PuniRepository } from '@puni-monorepo/shared-checkout';
 import {
-  handedAway,
   planSettings,
   type PuniSettingsDefinition,
   PuniSettingsRefused,
@@ -85,8 +84,8 @@ function identityOf(url: string): string | undefined {
 /**
  * The {@link PuniPlanningRunServices}. Each `pin` answers what a run of its workflow that starts here is pinned to, and
  * refuses a pair whose rules do not know the records it would file, and a records checkout of another
- * repository than `puni.json` registers. It refuses settings that waive acceptance from a file that
- * the state remote's default branch, fetched, does not hold as it is. `look` answers the checkout as
+ * repository than `puni.json` registers. It reads a settings file as the default branch of the records
+ * remote, fetched, holds it, so what is only in a checkout is never used. `look` answers the checkout as
  * it is, and refuses one of other repositories than the run was pinned to. Both fail as
  * `PuniCallDefective` where git, a remote or a file cannot be read.
  */
@@ -162,23 +161,11 @@ export function createPlanningServices({
         const { head, tree } = checkoutState.read(state.root);
         const settings = planningSettings.resolve({
           definition,
-          root: state.root,
-          commit: head,
+          root: places.records.root,
+          commit: checkoutState.defaultTip(places.records.root, remote).commit,
           settings: given.settings,
           set: given.set,
         });
-        const handed = handedAway(settings.values);
-        if (handed.length > 0) {
-          const tip = checkoutState.defaultTip(state.root, remote).commit;
-          const [held, here] = [tip, head].map((commit) =>
-            checkoutState.blobAt(state.root, commit, settings.source),
-          );
-          if (held === undefined || held !== here) {
-            refuseCall(
-              `${settings.source} would ${handed.join(' and ')}, and the default branch of ${remote} does not hold it as the commit ${head} does; push and merge it first`,
-            );
-          }
-        }
         return { commit: head, tree, settings, repositories: withBranches(places) };
       });
   return {

@@ -26,8 +26,27 @@ export const planSizes: Readonly<
   risky: { askRounds: 3, fullDesign: true, stress: true, approveDesign: true },
 };
 
-/** The plan confidence at which the owner is asked no more rounds. */
+/** The plan confidence at which the owner is asked no more rounds, where the settings name none. */
 export const wantedConfidence = 0.8;
+
+/** What the settings of a run may change of {@link planSizes} and {@link wantedConfidence}. */
+export interface PuniSizeSettings {
+  readonly ask?:
+    | {
+        readonly confidence?: number | undefined;
+        readonly rounds?: Partial<Record<PuniPlanSize, number>> | undefined;
+      }
+    | undefined;
+  readonly stress: { readonly bySize?: Partial<Record<PuniPlanSize, boolean>> | undefined };
+}
+
+/** How many rounds the owner of a plan of `size` is asked in, under `settings`. */
+export const askRoundsOf = (size: PuniPlanSize, settings: PuniSizeSettings): number =>
+  settings.ask?.rounds?.[size] ?? planSizes[size].askRounds;
+
+/** Whether a plan of `size` is stress-tested, under `settings`. */
+export const stressOf = (size: PuniPlanSize, settings: PuniSizeSettings): boolean =>
+  settings.stress.bySize?.[size] ?? planSizes[size].stress;
 
 /** The size puni proposes: `risky` as `riskOf` says, `small` when every point is under `ownerAt`, the impact from which the owner settles a point, else `normal`. */
 export function proposeSize(points: readonly PuniWorkflowPoint[], ownerAt: number): PuniPlanSize {
@@ -45,15 +64,20 @@ export function sizeOf(
   return proposed === 'risky' ? proposed : (chosen ?? proposed);
 }
 
-/** Whether the owner is asked another round: a point waits for them, rounds are left and the plan confidence is under {@link wantedConfidence}. */
+/**
+ * Whether the owner is asked another round, under `settings`: a point waits for them, rounds are
+ * left (see {@link askRoundsOf}) and the plan confidence is under `ask.confidence`, else
+ * {@link wantedConfidence}.
+ */
 export function asksAgain(
   points: readonly PuniWorkflowPoint[],
   asked: number,
   size: PuniPlanSize,
+  settings: PuniSizeSettings,
 ): boolean {
   return (
     points.some(needsOwner) &&
-    asked < planSizes[size].askRounds &&
-    planConfidence(points) < wantedConfidence
+    asked < askRoundsOf(size, settings) &&
+    planConfidence(points) < (settings.ask?.confidence ?? wantedConfidence)
   );
 }
