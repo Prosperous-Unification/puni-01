@@ -10,7 +10,7 @@ import {
   placeRecord,
   statusRecordKeys,
   recordDirectories,
-  recordKindsAt,
+  recordKinds,
   recordNamePattern,
   recordSummaryWordBudget,
   recordTopicLimit,
@@ -30,13 +30,13 @@ export function isCalendarDate(text: string): boolean {
 }
 
 /**
- * Each record group (`nav`, `bur`) and the kind directories inside it at the rules epoch `rules`.
+ * Each record group (`nav`, `bur`) and the kind directories inside it.
  *
  * @throws PuniRecordDirectoryInvalid when a kind directory is not `group/name`.
  */
-export function groupDirectoriesAt(rules: number): ReadonlyMap<string, readonly string[]> {
+export function groupDirectories(): ReadonlyMap<string, readonly string[]> {
   const groups = new Map<string, string[]>();
-  for (const kind of recordKindsAt(rules)) {
+  for (const kind of recordKinds) {
     const directory = recordDirectories[kind];
     const [group, name] = directory.split('/');
     if (group === undefined || name === undefined) {

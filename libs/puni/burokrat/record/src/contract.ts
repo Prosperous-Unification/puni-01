@@ -98,48 +98,14 @@ export interface PuniRecordCurrentInput {
   readonly kind: PuniRecordKind;
 }
 
-/** What `record input` takes: the record a run is made from, by its path and kind. */
-export interface PuniRunSourceRecordInput {
-  readonly repository: PuniRecordsRepository;
-  readonly run: string;
-  readonly kind: 'inspection' | 'intent';
-  readonly path: string;
-}
-
-/** A record, and the document its data holds; none where it holds no data. */
-export interface PuniHeldRecord {
-  readonly ref: PuniRecordRef;
-  readonly document?: unknown;
-}
-
-/** A record a run can be made from, the document it holds, and the plans it claims. */
-export interface PuniRunSourceRecord extends PuniHeldRecord {
-  readonly document: unknown;
-  readonly claims: readonly PuniHeldRecord[];
-}
-
-/** What `record claims` takes: the plans a run claims, and the intents its record would supersede. */
-export interface PuniRecordClaimsInput {
-  readonly repository: PuniRecordsRepository;
-  readonly run: string;
-  readonly claims: readonly PuniRecordRef[];
-  readonly predecessors: readonly PuniRecordRef[];
-}
-
-/** What the services that file a run's record take and answer. Only workflows call them; none is a command. */
+/**
+ * What the services a planning run uses take and answer: the current records of a kind, and the
+ * filing, check and publishing of the run's record. Only workflows call them; none is a command.
+ */
 export interface PuniRecordWorkflowOperations {
   readonly 'burokrat record current': {
     readonly input: PuniRecordCurrentInput;
     readonly output: readonly PuniListedRecord[];
-  };
-  readonly 'burokrat record input': {
-    readonly input: PuniRunSourceRecordInput;
-    readonly output: PuniRunSourceRecord;
-  };
-  readonly 'burokrat record claims': {
-    readonly input: PuniRecordClaimsInput;
-    /** Why they cannot be claimed; empty when they can. */
-    readonly output: { readonly conflicts: readonly string[] };
   };
   readonly 'burokrat record file': {
     readonly input: PuniRecordFileInput;

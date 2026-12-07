@@ -43,14 +43,11 @@ import { listConflicts, type PuniRecordsReading } from './candidate-conflicts';
 import type {
   PuniCandidateGitResource,
   PuniRecordWorkflowOperations,
-  PuniRecordClaimsInput,
   PuniRecordCurrentInput,
-  PuniRunSourceRecordInput,
   PuniRecordRequirements,
 } from './contract';
 import { isDeadOutcome } from './listed-record';
 import { PuniCandidateGitFailed } from './failures';
-import { readInput } from './record-inputs';
 import { listRecords } from './record-listing';
 import { readSupersessions } from './supersessions';
 
@@ -133,21 +130,13 @@ function concerns({ path, about = [path] }: PuniRuleFinding, paths: readonly str
   );
 }
 
-/** The conflicts of `judged`; where there are none, intents nobody can read are a defect. */
-function conflictsOf({ conflicts, unreadable }: ReturnType<typeof listConflicts>) {
-  return conflicts.length === 0 && unreadable.length > 0
-    ? defectCall(`what is claimed cannot be read: ${unreadable.join('; ')}`)
-    : conflicts;
-}
-
 /**
  * The services that file a run's record, each safe to repeat. They work for the records repository of the
  * pair found from the call's workspace root, and refuse a run that started with another one, or a
  * remote that is not fetched from and pushed to the one place the run started with.
  *
  * `current` lists the current records of a kind on the remote's branch, whatever the shared
- * checkout holds. `input` answers a record there that another can be made from, and `claims` why
- * plans cannot be claimed there; both judge as `file` does.
+ * checkout holds.
  *
  * `file` makes a commit on the remote's tip, in a private worktree made anew each time. A run's
  * record that the remote already has is answered as it is there. A record that can no longer come
@@ -251,7 +240,7 @@ export function createCandidateServices({
 
     const isDead = isDeadOutcome(document.outcome);
     const wanted = isDead ? [] : predecessors;
-    const conflicts = conflictsOf(listConflicts(reading, linksOf(document), wanted));
+    const conflicts = listConflicts(reading, linksOf(document), wanted);
     const isConflict = conflicts.length > 0;
     const replaced = isConflict ? [] : wanted.map(({ path }) => path);
     const path = recordsCatalog.file(files, {
@@ -335,22 +324,6 @@ export function createCandidateServices({
           atTip(root, input, (files) => {
             const wanted = { kind: input.kind, current: true };
             return listRecords(recordsCatalog, files, recordDataSchemas, wanted);
-          }),
-        ),
-    ),
-    'burokrat record input': serviceOf(
-      'burokrat record input',
-      (root, input: PuniRunSourceRecordInput) =>
-        inCall(() => atTip(root, input, (files) => readInput(readAll(files), input))),
-    ),
-    'burokrat record claims': serviceOf(
-      'burokrat record claims',
-      (root, input: PuniRecordClaimsInput) =>
-        inCall(() =>
-          atTip(root, input, (files) => {
-            const { claims, predecessors } = input;
-            const links = { inputs: claims, claims };
-            return { conflicts: conflictsOf(listConflicts(readAll(files), links, predecessors)) };
           }),
         ),
     ),

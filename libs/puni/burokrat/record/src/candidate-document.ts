@@ -13,8 +13,8 @@ import {
 import { canonicalJson } from '@puni-monorepo/shared-workflow';
 import { isDeadOutcome } from './listed-record';
 
-/** The kinds of record a planning run files. */
-export type PuniPlanningRecordKind = 'inspection' | 'intent' | 'plan';
+/** The kind of record a planning run files. */
+export type PuniPlanningRecordKind = 'plan';
 
 /** A record file with its text. */
 export interface PuniRecordFileText {
@@ -22,67 +22,23 @@ export interface PuniRecordFileText {
   readonly text: string;
 }
 
-/** The record a document promotes, and what it must be to allow that. */
-export interface PuniRecordPromotion {
-  readonly ref: PuniRecordRef;
-  readonly kind: PuniPlanningRecordKind;
-  readonly outcome: string;
-}
-
 /** What a document says of a record's links; a record that never came into force has none. */
 export interface PuniDocumentLinks {
   /** Records it was made from, each of which must still be what it was. */
   readonly inputs: readonly PuniRecordRef[];
-  readonly promotes?: PuniRecordPromotion | undefined;
-  /** The plans an intent claims, which no other current intent may claim. */
-  readonly claims: readonly PuniRecordRef[];
-  /** The records it supersedes, where the document says so; an intent's does not. */
+  /** The records it supersedes. */
   readonly supersedes?: readonly PuniRecordRef[] | undefined;
 }
 
 /** The kind of record `document` is the data of, or none. */
 export function kindOf(document: PuniPlanningDocument): PuniPlanningRecordKind | undefined {
-  const named = /^puni\.(\w+)\//u.exec(document.schema)?.[1];
-  return (['inspection', 'intent', 'plan'] as const).find((kind) => kind === named);
+  return /^puni\.plan\//u.test(document.schema) ? 'plan' : undefined;
 }
-
-/** The outcome a record of each kind must have for the next one to be made from it. */
-export const promotingOutcomes = { inspection: 'concluded', intent: 'accepted' } as const;
 
 /** The {@link PuniDocumentLinks} of `document`. */
 export function linksOf(document: PuniPlanningDocument): PuniDocumentLinks {
-  if (isDeadOutcome(document.outcome)) return { inputs: [], claims: [] };
-  switch (document.schema) {
-    case 'puni.inspection/1':
-      return {
-        inputs: [...document.reconciles, ...document.groups.flatMap(({ sources }) => sources)],
-        claims: [],
-        supersedes: document.supersedes,
-      };
-    case 'puni.intent/1':
-      return {
-        inputs: document.replaces,
-        promotes: {
-          ref: document.derivedFrom,
-          kind: 'inspection',
-          outcome: promotingOutcomes.inspection,
-        },
-        claims: document.replaces,
-      };
-    case 'puni.plan/2':
-    case 'puni.plan/3':
-    case 'puni.plan/4':
-    case 'puni.plan/5':
-    case 'puni.plan/6':
-      return { inputs: [], claims: [], supersedes: document.replaces };
-    case 'puni.plan/1':
-      return {
-        inputs: [],
-        promotes: { ref: document.derivedFrom, kind: 'intent', outcome: promotingOutcomes.intent },
-        claims: [],
-        supersedes: document.replaces,
-      };
-  }
+  if (isDeadOutcome(document.outcome)) return { inputs: [] };
+  return { inputs: [], supersedes: document.replaces };
 }
 
 /** The data of `record`, if it holds valid data. */
@@ -127,22 +83,13 @@ export function renderConflict(
     ...Object.fromEntries(kept),
     outcome: 'conflict',
     reason,
-    ...(document.schema === 'puni.inspection/1' ? { conflict: reason } : {}),
   });
 }
 
-/**
- * The paths of the records `document` pins and was made from; none when it never came into force. It
- * names the record it carried on from too, which is no {@link PuniDocumentLinks}.
- */
+/** The paths of the records `document` pins and was made from; none when it never came into force. */
 export function listInputs(document: PuniPlanningDocument): readonly string[] {
   if (isDeadOutcome(document.outcome)) return [];
-  const { inputs, promotes, claims } = linksOf(document);
-  const refs = [...inputs, ...claims, ...(promotes === undefined ? [] : [promotes.ref])];
-  if (document.schema === 'puni.inspection/1') {
-    if (document.carriedFrom !== undefined) refs.push(document.carriedFrom);
-  }
-  return [...new Set(refs.map(({ path }) => path))];
+  return [...new Set(linksOf(document).inputs.map(({ path }) => path))];
 }
 
 /** The front-matter keys that change once a record is filed, or with who files it and when. */

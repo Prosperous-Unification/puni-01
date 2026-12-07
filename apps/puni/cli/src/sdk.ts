@@ -82,8 +82,6 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
         list: bind('burokrat record list'),
         status: bind('burokrat record status'),
         current: bind('burokrat record current'),
-        input: bind('burokrat record input'),
-        claims: bind('burokrat record claims'),
         file: bind('burokrat record file'),
         check: bind('burokrat record check'),
         publish: bind('burokrat record publish'),

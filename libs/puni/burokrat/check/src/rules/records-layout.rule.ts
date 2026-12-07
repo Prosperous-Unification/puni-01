@@ -5,10 +5,9 @@ import {
   planningSettingsEpoch,
 } from '@puni-monorepo/shared-checkout';
 import {
-  groupDirectoriesAt,
+  groupDirectories,
   isRecordStatus,
   nameRecord,
-  planningKindsEpoch,
   recordDirectories,
   recordKinds,
   recordStatusEpoch,
@@ -22,27 +21,17 @@ import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
  * The records layout, over the paths git shows: only the names in {@link recordsTopLevel} at the
  * top level, only kind directories in `nav/` and `bur/`, and only regular files directly in a
  * kind directory. `dash/` is not inspected. Ignored files and empty directories are invisible.
- * Its kind directories are those before {@link judgePlanningLayout}, which replaces it, starts.
  */
 export const judgeRecordsLayout: PuniRepositoryRule = {
   id: 'records.layout',
   since: 1,
-  until: planningKindsEpoch,
-  remedy: 'move or remove it; the records AGENTS.md says where each kind of record goes',
-  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch - 1),
-};
-
-/** {@link judgeRecordsLayout} with the kind directories of inspections and intents. */
-export const judgePlanningLayout: PuniRepositoryRule = {
-  id: judgeRecordsLayout.id,
-  since: planningKindsEpoch,
   until: recordStatusEpoch,
-  remedy: judgeRecordsLayout.remedy,
-  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch),
+  remedy: 'move or remove it; the records AGENTS.md says where each kind of record goes',
+  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), recordStatusEpoch - 1),
 };
 
 /**
- * {@link judgePlanningLayout}, where a kind directory holds only those of the statuses of its kind,
+ * {@link judgeRecordsLayout}, where a kind directory holds only those of the statuses of its kind,
  * each only regular files, and no record lies in two of them.
  */
 export const judgeStatusLayout: PuniRepositoryRule = {
@@ -98,7 +87,7 @@ const settingsFileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
 const settingsMessage = `is not a settings file; ${planningSettingsDirectory}/ holds only <workflow>/<name>.json files, each name lower-case letters and digits joined by single hyphens`;
 
 function judgeLayout(entries: readonly PuniCheckoutEntry[], rules: number): PuniRuleBreach[] {
-  const groupDirectories = groupDirectoriesAt(rules);
+  const groups = groupDirectories();
   const found = new Map<string, string>();
   const allowedTop = Object.keys(recordsTopLevel).join(', ');
   for (const { path, kind } of entries) {
@@ -121,7 +110,7 @@ function judgeLayout(entries: readonly PuniCheckoutEntry[], rules: number): Puni
       continue;
     }
     const names = [
-      ...(groupDirectories.get(top) ?? []),
+      ...(groups.get(top) ?? []),
       ...(rules >= planningSettingsEpoch && `${top}/` === settingsTop ? [settingsInner] : []),
     ];
     if (names.length === 0) continue;

@@ -105,9 +105,7 @@ describe('the services of the commands', () => {
       const services = call.resolve('puniServices');
       const named = Object.entries(services).map(([path, { name }]) => [path, name]);
       const uncommanded = [
-        ...['current', 'input', 'claims', 'file', 'check', 'publish'].map(
-          (name) => `burokrat record ${name}`,
-        ),
+        ...['current', 'file', 'check', 'publish'].map((name) => `burokrat record ${name}`),
         ...['plan judge', 'planning look', 'planning pin plan'].map((name) => `navigator ${name}`),
       ];
       expect(Object.keys(services).sort()).toEqual(

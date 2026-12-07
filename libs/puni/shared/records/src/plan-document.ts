@@ -139,8 +139,8 @@ const common = {
 } as const;
 
 /**
- * The data of a `plan` record, version 1: the work that delivers an intent. It checks shape alone,
- * as `inspectionDocument` does.
+ * The data of a `plan` record, version 1: the work that delivers an intent, which `derivedFrom`
+ * names. It checks shape alone.
  */
 export const planDocumentSchema = type({
   ...common,

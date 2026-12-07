@@ -1,5 +1,3 @@
-import type { PuniInspectionDocument } from './inspection-document';
-import type { PuniIntentDocument } from './intent-document';
 import type { PuniPlanDocument } from './plan-document';
 import type { PuniPlanForm2 } from './plan-form-2';
 import type { PuniRecordRef } from './record-ref';
@@ -19,14 +17,12 @@ export interface PuniRecordsRepository {
   readonly destination: string;
 }
 
-/** The data of a record a planning run files: an inspection, an intent, or a plan of form 1 or 2. */
-export type PuniPlanningDocument =
-  PuniInspectionDocument | PuniIntentDocument | PuniPlanDocument | PuniPlanForm2;
+/** The data of a record a planning run files: a plan of form 1 or 2. */
+export type PuniPlanningDocument = PuniPlanDocument | PuniPlanForm2;
 
 /**
  * What a run files, frozen by the judge of its last reply, before its candidate is made. The
- * document gives the record's kind, the run it is of, the records it needs, and the plans an
- * intent claims.
+ * document gives the record's kind, the run it is of and the records it needs.
  */
 export interface PuniRunFiling {
   /** `YYYY-MM-DD`. */
@@ -42,7 +38,7 @@ export interface PuniRunFiling {
   /** The Markdown body before the data block. */
   readonly body: string;
   readonly document: PuniPlanningDocument;
-  /** The records it supersedes; for an inspection or a plan, those its document says. */
+  /** The records it supersedes, those its document says. */
   readonly predecessors: readonly PuniRecordRef[];
 }
 

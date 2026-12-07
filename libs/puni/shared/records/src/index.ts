@@ -42,13 +42,6 @@ export {
   type PuniRunLink,
   recordValuesSchema,
 } from './document-parts';
-export { type PuniInspectionDocument, judgeInspectionDocument } from './inspection-document';
-export {
-  type PuniIntentDocument,
-  type PuniIntentDraft,
-  judgeIntentDocument,
-  judgeIntentDraft,
-} from './intent-document';
 export {
   judgePlanDocument,
   judgePlanDraft,
@@ -95,7 +88,7 @@ export {
 } from './record-text';
 export {
   describeSchema,
-  groupDirectoriesAt,
+  groupDirectories,
   isCalendarDate,
   isRecordKey,
   judgeStatusFields,
@@ -113,14 +106,13 @@ export {
   placeRecord,
   statusDirectory,
   statusOfOutcome,
-  planningKindsEpoch,
+  planningRecordsEpoch,
   type PuniRecordStatus,
   recordStatusEpoch,
   recordStatuses,
   type PuniRecordKind,
   recordDirectories,
   recordKinds,
-  recordKindsAt,
   recordNamePattern,
   recordsTopLevel,
   recordSummaryWordBudget,

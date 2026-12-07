@@ -3,12 +3,7 @@ import { rejects } from 'node:assert/strict';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acceptedForm2Digest, judgeForm2 } from '@puni-monorepo/shared-plan';
-import { inspectSettings, intentSettings } from '@puni-monorepo/shared-planning';
-import {
-  type PuniPlanForm2Draft,
-  referToRecord,
-  type PuniRecordFileInput,
-} from '@puni-monorepo/shared-records';
+import { type PuniPlanForm2Draft, type PuniRecordFileInput } from '@puni-monorepo/shared-records';
 import { PuniServiceCallDefective, PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
@@ -17,10 +12,6 @@ import {
 import {
   buildCandidateTemplate,
   type PuniTestCandidateHost,
-  inspected,
-  inspection,
-  intended,
-  intent,
   openCandidates,
   plain,
   plan,
@@ -53,7 +44,7 @@ afterEach(async () => {
 
 function request(): PuniRecordFileInput {
   const refs = [host.refTo(planA), host.refTo(planB)];
-  return host.requestOf(plan('run-one', host.refTo(intended), refs), refs);
+  return host.requestOf(plan('run-one', refs), refs);
 }
 
 /** A plan of form 2 of the run `id` that its owner accepted, by the digest `digest` when given. */
@@ -217,17 +208,13 @@ test('a relative hooks path runs the hooks of the main checkout', async () => {
 });
 
 describe('a run that filed already', () => {
-  const ending = (outcome: 'concluded' | 'inconclusive', reason: string) => ({
-    document: inspection('run-one', { outcome, reason }),
-  });
   const changes: readonly (readonly [string, () => Partial<PuniRecordFileInput>])[] = [
     ['title', () => ({ title: 'Other' })],
     ['topics', () => ({ topics: 'others' })],
     ['summary', () => ({ summary: 'Other.' })],
     ['date', () => ({ date: '2031-04-06' })],
     ['Markdown', () => ({ body: '# Other\n' })],
-    ['outcome', () => ending('inconclusive', 'So.')],
-    ['reason', () => ending('concluded', 'So.')],
+    ['data', () => ({ document: { ...plan('run-one', []), settings: { other: true } } })],
   ];
   const isOther = (caught: unknown) =>
     caught instanceof PuniServiceCallRefused && caught.message.includes('with other content');
@@ -242,20 +229,21 @@ describe('a run that filed already', () => {
   });
 
   test.each(changes)('does not take one of another %s for it', async (_what, change) => {
-    const first = host.requestOf(inspection('run-one'));
+    const first = host.requestOf(plan('run-one', []));
     await host.publish(await host.file(first));
     await rejects(host.file({ ...first, ...change() }), isOther);
   });
 
   test('does not take one of another acceptance for it, though a conflict drops its own', async () => {
     const claims = [host.refTo(planC)];
-    const accepted = intent('run-one', host.refTo(inspected), claims);
-    const first = host.requestOf(accepted);
+    const accepted = plan('run-one', claims);
+    const first = host.requestOf(accepted, claims);
     await host.publish(await host.file(first));
     const by = { kind: 'person', id: 'another' } as const;
     const acceptance = { kind: 'owner', digest: 'b'.repeat(64), by } as const;
-    await rejects(host.file({ ...first, document: { ...accepted, acceptance } }), isOther);
-    const late = host.requestOf(intent('run-two', host.refTo(inspected), claims));
+    const other = { ...accepted, acceptance } as PuniRecordFileInput['document'];
+    await rejects(host.file({ ...first, document: other }), isOther);
+    const late = host.requestOf(plan('run-two', claims), claims);
     const conflict = await host.file(late);
     expect(conflict).toMatchObject({ outcome: 'conflict', inputs: [] });
     await host.publish(conflict);
@@ -284,126 +272,7 @@ test('the check blocks on the records it was made from', async () => {
       message: 'is wrong',
       remedy: 'mend it',
     }));
-  host.findings.push(...on(inspected, intended, planA, planC));
-  const fromIntent = await host.check(await host.file(request()));
-  expect(fromIntent.blocks).toEqual(on(intended, planA));
-  const promoting = intent('run-two', host.refTo(inspected), [host.refTo(planC)]);
-  const fromInspection = await host.check(await host.file(host.requestOf(promoting)));
-  expect(fromInspection.blocks).toEqual(on(inspected, planC));
-  const grouping = inspection('run-three', {
-    groups: [{ id: 'G1', sources: [host.refTo(planC)] }],
-    reconciles: [host.refTo(planA)],
-    carriedFrom: host.refTo(inspected),
-  });
-  const ofGroups = await host.check(await host.file(host.requestOf(grouping)));
-  expect(ofGroups.blocks).toEqual(on(inspected, planA, planC));
-});
-
-describe('an intent that only says it was accepted', () => {
-  const path = 'nav/intents/2031-04-04-said.md';
-  const said = () => intent('said', host.refTo(inspected), []);
-  const ours = {
-    path: 'nav/settings/intent/ours.json',
-    commit: 'abc1234',
-    digest: 'c'.repeat(64),
-  };
-  const settings = {
-    source: ours.path,
-    commit: ours.commit,
-    digest: ours.digest,
-    overrides: {},
-    values: { ...intentSettings.defaults, acceptance: 'waived' },
-  };
-  const waived = { kind: 'waived', settings: ours, irreversible: [] } as const;
-  const push = (changes: object) => {
-    const text = recordText(path, { ...said(), ...changes });
-    host.pushOther({ [path]: text });
-    return referToRecord(path, text);
-  };
-  const changed = {
-    'another draft': () => ({ intent: { ...said().intent, problem: 'Other.' } }),
-    'no review': () => ({ reviews: [] }),
-    'another reviewer': () => ({
-      reviews: said().reviews.map((review) => ({ ...review, by: { kind: 'agent', id: 'x' } })),
-    }),
-    'a later review': () => ({
-      reviews: [...said().reviews, ...said().reviews.map((r) => ({ ...r, verdict: 'reject' }))],
-    }),
-    'a waiver by settings that waive nothing': () => ({ acceptance: waived }),
-    'an acceptance of another draft': () => ({
-      acceptance: { kind: 'owner', digest: 'b'.repeat(64), by: said().reviews[0]?.by },
-    }),
-    ...Object.fromEntries(
-      Object.entries({
-        path: 'nav/settings/intent/x.json',
-        commit: 'abc1235',
-        digest: 'd'.repeat(64),
-      }).map(([key, value]) => [
-        `a waiver of another ${key}`,
-        () => ({ acceptance: { ...waived, settings: { ...ours, [key]: value } }, settings }),
-      ]),
-    ),
-    'a waiver from no file of intent': () => ({
-      acceptance: waived,
-      settings: { ...settings, overrides: { traceAt: 3 } },
-    }),
-  };
-
-  test.each(Object.entries(changed))('by %s is not built on', async (_what, changes) => {
-    const ref = push(changes());
-    const refusal = `${path} was not accepted as it is: `;
-    await rejects(
-      host.input('intent', path),
-      (caught) => caught instanceof PuniServiceCallRefused && caught.message.startsWith(refusal),
-    );
-    const { conflicts } = await host.file(host.requestOf(plan('run-one', ref, [])));
-    expect(conflicts).toEqual([expect.stringContaining(refusal) as string]);
-  });
-
-  test('but one a committed settings file waived is, whatever else its settings hold', async () => {
-    const later = { ...settings, later: 1, values: { acceptance: 'waived', later: 1 } };
-    for (const held of [settings, later]) {
-      const ref = push({ acceptance: waived, reviews: [], settings: held });
-      expect((await host.input('intent', path)).ref).toEqual(ref);
-    }
-  });
-});
-
-test('an inspection filed under other settings than there are now is still built on', async () => {
-  const path = 'nav/inspections/2031-04-04-other.md';
-  const { acceptance, reconcile, threshold, stop, interview } = inspectSettings.defaults;
-  const { impact, p } = stop.blocker;
-  const own = {
-    acceptance,
-    reconcile,
-    threshold,
-    stop: { blocker: { impact, p, x: 1 } },
-    interview: { mode: interview.mode },
-  };
-  const settings = {
-    ...{ source: 'default', commit: null, digest: 'c'.repeat(64), overrides: {}, later: 1 },
-    values: { ...own, later: 1 },
-  };
-  host.pushOther({ [path]: recordText(path, inspection('other', { settings })) });
-  expect((await host.input('inspection', path)).ref.path).toBe(path);
-  const wrong = { ...settings, values: { ...settings.values, threshold: 2 } };
-  host.pushOther({ [path]: recordText(path, inspection('other', { settings: wrong })) });
-  await rejects(host.input('inspection', path), PuniServiceCallRefused);
-});
-
-test('an inspection that only says it concluded promotes nothing', async () => {
-  const path = 'nav/inspections/2031-04-04-unsure.md';
-  const decision = { by: 'agent', verdict: 'proceed', reason: 'Fine.' } as const;
-  for (const [changes, why] of [
-    [
-      { decision },
-      'no question was asked, and nobody was there to say so; an agent decided, and its settings ask the owner',
-    ],
-    [{ settings: {} }, 'its settings are not those of an inspection'],
-  ] as const) {
-    host.pushOther({ [path]: recordText(path, inspection('unsure', changes)) });
-    const { digest } = host.refTo(inspected);
-    const filed = await host.file(host.requestOf(intent('run-one', { path, digest }, [])));
-    expect(filed.conflicts).toContain(`${path} does not conclude by its evidence: ${why}`);
-  }
+  host.findings.push(...on(planA, planC));
+  const checked = await host.check(await host.file(request()));
+  expect(checked.blocks).toEqual(on(planA));
 });
