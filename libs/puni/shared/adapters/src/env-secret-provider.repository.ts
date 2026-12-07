@@ -1,24 +1,28 @@
-import type { ResolvedSecret, SecretProvider, SecretRef } from '@puni-monorepo/shared-ports';
-import { EnvSecretMissing, EnvSecretRefRefused } from './failures';
+import type {
+  PuniResolvedSecret,
+  PuniSecretProvider,
+  PuniSecretRef,
+} from '@puni-monorepo/shared-ports';
+import { PuniEnvSecretMissing, PuniEnvSecretRefRefused } from './failures';
 
 /**
- * The {@link SecretProvider} named `env`: a reference's `path` is the name of a variable of
+ * The {@link PuniSecretProvider} named `env`: a reference's `path` is the name of a variable of
  * `environment`, by default this process's. A variable that is unset or empty is
- * {@link EnvSecretMissing}; a reference with a `field` or `version` is {@link EnvSecretRefRefused}.
+ * {@link PuniEnvSecretMissing}; a reference with a `field` or `version` is {@link PuniEnvSecretRefRefused}.
  * It issues no leases.
  */
 export function createEnvSecretProvider(
   environment: Readonly<Record<string, string | undefined>> = process.env,
-): SecretProvider {
+): PuniSecretProvider {
   return {
     name: 'env',
-    resolve(ref: SecretRef): Promise<ResolvedSecret> {
+    resolve(ref: PuniSecretRef): Promise<PuniResolvedSecret> {
       if (ref.field !== undefined || ref.version !== undefined) {
-        return Promise.reject(new EnvSecretRefRefused({ details: { variable: ref.path } }));
+        return Promise.reject(new PuniEnvSecretRefRefused({ details: { variable: ref.path } }));
       }
       const value = environment[ref.path];
       if (value === undefined || value === '') {
-        return Promise.reject(new EnvSecretMissing({ details: { variable: ref.path } }));
+        return Promise.reject(new PuniEnvSecretMissing({ details: { variable: ref.path } }));
       }
       return Promise.resolve({ value });
     },
@@ -26,6 +30,6 @@ export function createEnvSecretProvider(
 }
 
 /** The secret providers of this machine, in the order a host installs them: `env`. */
-export function createHostSecretProviders(): readonly SecretProvider[] {
+export function createHostSecretProviders(): readonly PuniSecretProvider[] {
   return [createEnvSecretProvider()];
 }

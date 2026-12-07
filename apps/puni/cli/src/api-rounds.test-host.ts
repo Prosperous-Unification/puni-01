@@ -1,9 +1,13 @@
 import {
-  type ApiAgentName,
+  type PuniApiAgentName,
   apiAgentNames,
   createApiChatAgent,
 } from '@puni-monorepo/shared-adapters/api-agents';
-import type { AgentRound, ConversationId, ExecutionKey } from '@puni-monorepo/shared-workflow';
+import type {
+  PuniAgentRound,
+  PuniConversationId,
+  PuniExecutionKey,
+} from '@puni-monorepo/shared-workflow';
 
 /** The API agents of a cloud, whose requests are built and never sent. */
 export const cloudAgents = ['bedrock', 'vertex'] as const;
@@ -20,7 +24,7 @@ const credential = { source: 'secret', ref: { provider: 'env', path: 'KEY' }, us
  * A cloud's round is stopped once its request is built, so none is sent.
  */
 export async function performApiRound(
-  agent: ApiAgentName,
+  agent: PuniApiAgentName,
   replySchema: Readonly<Record<string, unknown>>,
 ) {
   const sent: string[] = [];
@@ -51,8 +55,8 @@ export async function performApiRound(
     },
     session: {},
     telemetry: { kind: 'off' },
-    executionKey: 'k' as ExecutionKey,
-    conversation: { kind: 'opening', id: 'c' as ConversationId },
+    executionKey: 'k' as PuniExecutionKey,
+    conversation: { kind: 'opening', id: 'c' as PuniConversationId },
     ask: { kind: 'task' },
     task: 'ask',
     instructions: 'Ask.',
@@ -67,7 +71,7 @@ export async function performApiRound(
     reportProgress: () => undefined,
     rememberSession: () => Promise.resolve(),
     rememberProcess: () => Promise.resolve(),
-  } as unknown as AgentRound<{ strategy: 'api'; agent: ApiAgentName }>;
+  } as unknown as PuniAgentRound<{ strategy: 'api'; agent: PuniApiAgentName }>;
   const adapter = createApiChatAgent(agent, {
     fetch: Object.assign(fetcher, { preconnect: () => undefined }),
   });

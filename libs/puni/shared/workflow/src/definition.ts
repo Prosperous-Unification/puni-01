@@ -1,8 +1,8 @@
-import type { GraphWorkflow } from './graph-description';
+import type { PuniGraphWorkflow } from './graph-description';
 import { refuseWorkflow } from './failures';
 
 /** The value `record` holds under `key` itself, never one it inherits, such as `constructor`. */
-export function own<Value>(
+export function ownProperty<Value>(
   record: Readonly<Record<string, Value>>,
   key: string,
 ): Value | undefined {
@@ -27,7 +27,7 @@ export function isStepCode(code: string): boolean {
 
 /** The inputs of a new run of `workflow`: every one it requires, and none it does not know. */
 export function judgeInputs(
-  workflow: Pick<GraphWorkflow<unknown>, 'name' | 'inputs'>,
+  workflow: Pick<PuniGraphWorkflow<unknown>, 'name' | 'inputs'>,
   inputs: Readonly<Record<string, string>>,
 ): void {
   const known = Object.keys(workflow.inputs);
@@ -38,7 +38,9 @@ export function judgeInputs(
     );
   }
   const missing = known.filter(
-    (name) => own(workflow.inputs, name)?.optional !== true && own(inputs, name) === undefined,
+    (name) =>
+      ownProperty(workflow.inputs, name)?.optional !== true &&
+      ownProperty(inputs, name) === undefined,
   );
   if (missing.length > 0) {
     refuseWorkflow(`the workflow ${workflow.name} needs the input ${missing.join(', ')}`);

@@ -1,19 +1,19 @@
-import type { Git, GitMerge } from '@puni-monorepo/shared-ports';
-import type { AcceptedOutcome, AcceptedOutcomesResource } from './contract';
-import { OutcomesUnreadable } from './failures';
+import type { PuniGit, PuniGitMerge } from '@puni-monorepo/shared-ports';
+import type { PuniAcceptedOutcome, PuniAcceptedOutcomesResource } from './contract';
+import { PuniOutcomesUnreadable } from './failures';
 import { readMergeSubject } from './merge-subject';
 import { isInPeriod } from './period';
 
 /** What the accepted outcomes resource needs from its host. */
-export interface AcceptedOutcomesRequirements {
-  readonly git: Git;
+export interface PuniAcceptedOutcomesRequirements {
+  readonly git: PuniGit;
 }
 
 /** The branch whose first-parent merges are the accepted outcomes. */
 const acceptingBranch = 'main';
 
 /**
- * The {@link AcceptedOutcomesResource} of `git`. An outcome is a first-parent merge into `main`
+ * The {@link PuniAcceptedOutcomesResource} of `git`. An outcome is a first-parent merge into `main`
  * committed in the period, whether or not its subject names a pull request, so the count of
  * outcomes is the count of merges. Its nested pull requests and member branches are those of
  * the merges `<hash>^1..<hash>` reaches whose subjects name pull requests: what a plan branch
@@ -21,15 +21,15 @@ const acceptingBranch = 'main';
  */
 export function createAcceptedOutcomes({
   git,
-}: AcceptedOutcomesRequirements): AcceptedOutcomesResource {
+}: PuniAcceptedOutcomesRequirements): PuniAcceptedOutcomesResource {
   const listMerges = (
     root: string,
     revisions: string,
     ancestry: 'all' | 'first-parent',
-  ): readonly GitMerge[] => {
+  ): readonly PuniGitMerge[] => {
     const listed = git.listMerges(root, revisions, ancestry);
     if ('failure' in listed) {
-      throw new OutcomesUnreadable({ details: { root, reason: listed.failure } });
+      throw new PuniOutcomesUnreadable({ details: { root, reason: listed.failure } });
     }
     return listed.merges;
   };
@@ -37,7 +37,7 @@ export function createAcceptedOutcomes({
     list(root, period) {
       return listMerges(root, acceptingBranch, 'first-parent')
         .filter(({ committedAt }) => isInPeriod(committedAt.getTime(), period))
-        .map(({ hash, committedAt, subject }): AcceptedOutcome => {
+        .map(({ hash, committedAt, subject }): PuniAcceptedOutcome => {
           const named = readMergeSubject(subject);
           const nested = listMerges(root, `${hash}^1..${hash}`, 'all')
             .filter((merge) => merge.hash !== hash)

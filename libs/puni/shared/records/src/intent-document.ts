@@ -1,80 +1,90 @@
 import { type } from 'arktype';
 import {
-  acceptance,
-  drafted,
-  impact,
-  questionId,
-  recordValues,
-  share,
-  type Stored,
-  text,
-  trace,
+  acceptanceSchema,
+  draftedFields,
+  impactSchema,
+  questionIdSchema,
+  recordValuesSchema,
+  shareSchema,
+  type PuniStoredDocument,
+  textSchema,
+  traceSchema,
 } from './document-parts';
 
 const change = "'add' | 'modify' | 'remove'";
-const texts = type(text).array();
+const texts = type(textSchema).array();
 
 /** What is to change and how, as its owner reviewed it. */
 const draft = type({
   '+': 'reject',
-  record: recordValues,
-  problem: text,
-  outcome: text,
+  record: recordValuesSchema,
+  problem: textSchema,
+  outcome: textSchema,
   requirements: type({
     '+': 'reject',
     id: /^R[1-9]\d*$/u,
-    statement: text,
+    statement: textSchema,
     priority: "'must' | 'should' | 'could'",
     change,
     affects: texts,
-    scenarios: type({ '+': 'reject', given: text, when: text, then: text }).array(),
-    traces: trace.array(),
+    scenarios: type({
+      '+': 'reject',
+      given: textSchema,
+      when: textSchema,
+      then: textSchema,
+    }).array(),
+    traces: traceSchema.array(),
   }).array(),
   nonGoals: type({
     '+': 'reject',
     id: /^N[1-9]\d*$/u,
-    statement: text,
-    traces: trace.array(),
+    statement: textSchema,
+    traces: traceSchema.array(),
   }).array(),
   constraints: type({
     '+': 'reject',
     id: /^C[1-9]\d*$/u,
-    statement: text,
-    traces: trace.array(),
+    statement: textSchema,
+    traces: traceSchema.array(),
   }).array(),
   design: {
     '+': 'reject',
-    overview: text,
+    overview: textSchema,
     components: type({
       '+': 'reject',
-      name: text,
-      responsibility: text,
+      name: textSchema,
+      responsibility: textSchema,
       change,
       paths: texts,
     }).array(),
-    interfaces: type({ '+': 'reject', name: text, shape: text }).array(),
+    interfaces: type({ '+': 'reject', name: textSchema, shape: textSchema }).array(),
     decisions: type({
       '+': 'reject',
       id: /^D[1-9]\d*$/u,
-      choice: text,
-      because: text,
+      choice: textSchema,
+      because: textSchema,
       rejected: texts,
       reversible: 'boolean',
-      traces: trace.array(),
+      traces: traceSchema.array(),
     }).array(),
   },
   risks: type({
     '+': 'reject',
-    risk: text,
-    likelihood: share,
-    impact,
-    mitigation: text,
+    risk: textSchema,
+    likelihood: shareSchema,
+    impact: impactSchema,
+    mitigation: textSchema,
   }).array(),
-  assumptions: type({ '+': 'reject', statement: text, ifWrong: text, reopenedBy: text }).array(),
+  assumptions: type({
+    '+': 'reject',
+    statement: textSchema,
+    ifWrong: textSchema,
+    reopenedBy: textSchema,
+  }).array(),
 });
 
 /** What is to change and how. */
-export type IntentDraft = Stored<typeof draft.infer>;
+export type PuniIntentDraft = PuniStoredDocument<typeof draft.infer>;
 
 /**
  * `goal`, `direction` and `basis` copy what the inspection was about, where it led, and its questions
@@ -83,21 +93,27 @@ export type IntentDraft = Stored<typeof draft.infer>;
  * inspection groups plans.
  */
 const common = {
-  ...drafted,
+  ...draftedFields,
   schema: "'puni.intent/1'",
-  'group?': text,
-  goal: text,
+  'group?': textSchema,
+  goal: textSchema,
   direction: 'string',
   basis: type({
     '+': 'reject',
-    question: questionId,
-    text,
-    'impact?': impact,
+    question: questionIdSchema,
+    text: textSchema,
+    'impact?': impactSchema,
     by: "'owner' | 'assumption'",
-    answer: text,
-    'note?': text,
+    answer: textSchema,
+    'note?': textSchema,
   })
-    .or({ '+': 'reject', question: questionId, text, 'impact?': impact, by: "'nobody'" })
+    .or({
+      '+': 'reject',
+      question: questionIdSchema,
+      text: textSchema,
+      'impact?': impactSchema,
+      by: "'nobody'",
+    })
     .array(),
 } as const;
 
@@ -105,17 +121,22 @@ const common = {
  * The data of an `intent` record, version 1: the change an inspection led to. It checks shape alone,
  * as `inspectionDocument` does.
  */
-export const intentDocument = type({ ...common, outcome: "'accepted'", intent: draft, acceptance })
+export const intentDocument = type({
+  ...common,
+  outcome: "'accepted'",
+  intent: draft,
+  acceptance: acceptanceSchema,
+})
   .or({ ...common, outcome: "'rejected'", intent: draft })
-  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: text, 'intent?': draft });
+  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: textSchema, 'intent?': draft });
 
 /** The data of an `intent` record. */
-export type IntentDocument = Stored<typeof intentDocument.infer>;
+export type PuniIntentDocument = PuniStoredDocument<typeof intentDocument.infer>;
 
 /** `value` as an intent document, or what is wrong with it. */
 export function judgeIntentDocument(
   value: unknown,
-): { readonly document: IntentDocument } | { readonly problem: string } {
+): { readonly document: PuniIntentDocument } | { readonly problem: string } {
   const document = intentDocument(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
@@ -123,7 +144,7 @@ export function judgeIntentDocument(
 /** `value` as the draft an intent document can hold, or what is wrong with it. */
 export function judgeIntentDraft(
   value: unknown,
-): { readonly draft: IntentDraft } | { readonly problem: string } {
+): { readonly draft: PuniIntentDraft } | { readonly problem: string } {
   const judged = draft(value);
   return judged instanceof type.errors ? { problem: judged.summary } : { draft: judged };
 }

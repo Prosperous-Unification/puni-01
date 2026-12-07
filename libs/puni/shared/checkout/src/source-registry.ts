@@ -1,7 +1,12 @@
 import { posix } from 'node:path';
 import { compareBytes } from './byte-order';
-import type { InstalledGlobals, SourceReader, SourceReading, SourceRegistry } from './contract';
-import { SourceReadersOverlap } from './failures';
+import type {
+  PuniInstalledGlobals,
+  PuniSourceReader,
+  PuniSourceReading,
+  PuniSourceRegistry,
+} from './contract';
+import { PuniSourceReadersOverlap } from './failures';
 
 /** One remembered answer: what the reader gave, or what it threw. */
 type Remembered<Value> = { readonly value: Value } | { readonly failure: unknown };
@@ -26,9 +31,9 @@ function recall<Value>(
 }
 
 /** `reader`, remembering what it read of each text and what its globals were for each root. */
-function remember(reader: SourceReader): SourceReader {
-  const readings = new Map<string, Remembered<SourceReading>>();
-  const globals = new Map<string, Remembered<InstalledGlobals>>();
+function remember(reader: PuniSourceReader): PuniSourceReader {
+  const readings = new Map<string, Remembered<PuniSourceReading>>();
+  const globals = new Map<string, Remembered<PuniInstalledGlobals>>();
   return {
     extensions: reader.extensions,
     since: reader.since,
@@ -38,18 +43,19 @@ function remember(reader: SourceReader): SourceReader {
 }
 
 /**
- * The {@link SourceRegistry} of `readers` for one run: each reader picked by the extension of a
+ * The {@link PuniSourceRegistry} of `readers` for one run: each reader picked by the extension of a
  * path's last segment, lower-cased, while its `since` reaches the epoch asked for; each text it
  * reads, and its globals for each root, read once, a failure thrown again on every ask.
  *
  * @throws SourceReadersOverlap when two readers claim one extension.
  */
-export function openSourceRegistry(readers: readonly SourceReader[]): SourceRegistry {
-  const byExtension = new Map<string, SourceReader>();
+export function openSourceRegistry(readers: readonly PuniSourceReader[]): PuniSourceRegistry {
+  const byExtension = new Map<string, PuniSourceReader>();
   for (const reader of readers) {
     const remembered = remember(reader);
     for (const extension of reader.extensions.map((written) => written.toLowerCase())) {
-      if (byExtension.has(extension)) throw new SourceReadersOverlap({ details: { extension } });
+      if (byExtension.has(extension))
+        throw new PuniSourceReadersOverlap({ details: { extension } });
       byExtension.set(extension, remembered);
     }
   }

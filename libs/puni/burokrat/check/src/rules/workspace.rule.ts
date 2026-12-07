@@ -1,19 +1,19 @@
 import {
-  type CheckoutFiles,
+  type PuniCheckoutFiles,
   isRecord,
   nameRepository,
   parseJson,
   readMarkdown,
 } from '@puni-monorepo/shared-checkout';
-import type { Breach, Rule, RuleReading } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 import { listInlineCode } from '../docs';
 import { readAsBefore } from '../links';
 
 /** The breaches of `AGENTS.md` giving the records repository, its code spans listed by `listSpans`. */
 function judgeRecordsLocation(
-  { files, registry }: RuleReading,
+  { files, registry }: PuniRuleReading,
   listSpans: (text: string) => readonly string[],
-): Breach[] {
+): PuniRuleBreach[] {
   {
     const path = 'AGENTS.md';
     if (!files.exists(path)) return [];
@@ -22,7 +22,7 @@ function judgeRecordsLocation(
     const { url } = records.remote;
     const sibling = `../${nameRepository(records)}`;
     const remedy = `write the records repository as ${url}, checked out as \`${sibling}\``;
-    const breaches: Breach[] = [];
+    const breaches: PuniRuleBreach[] = [];
     if (!text.includes(url)) {
       breaches.push({ path, message: `does not give the records repository URL ${url}`, remedy });
     }
@@ -50,7 +50,7 @@ const recordsRemedy =
  * is `agents.exists`'s. Epochs 1 and 2, the spans outside fenced blocks;
  * {@link matchReadRecordsLocation} reads them as the other docs rules do.
  */
-export const matchRecordsLocation: Rule = {
+export const matchRecordsLocation: PuniRepositoryRule = {
   id: 'agents.records',
   since: 1,
   until: 3,
@@ -62,7 +62,7 @@ export const matchRecordsLocation: Rule = {
  * {@link matchRecordsLocation} over the code spans `readMarkdown` reads, outside fenced and
  * indented code, front matter and HTML comments read as prose.
  */
-export const matchReadRecordsLocation: Rule = {
+export const matchReadRecordsLocation: PuniRepositoryRule = {
   id: 'agents.records',
   since: 3,
   remedy: recordsRemedy,
@@ -89,7 +89,7 @@ function runsScript(text: string, script: string): boolean {
  * The parts `script` is made of when the root `package.json` gives it as `bun run <part>` steps
  * joined by `&&`, which CI may run as separate jobs; none for any other script, or none at all.
  */
-function readGateParts(files: CheckoutFiles, script: string): readonly string[] {
+function readGateParts(files: PuniCheckoutFiles, script: string): readonly string[] {
   if (!files.exists('package.json')) return [];
   const read = parseJson(files.readText('package.json'));
   if ('problem' in read) return [];
@@ -105,7 +105,7 @@ function readGateParts(files: CheckoutFiles, script: string): readonly string[] 
  * `nx.json`. A system-state repository without one holds no code, so the rules of the workspace
  * and its gate do not apply to it.
  */
-function isWorkspace(files: CheckoutFiles): boolean {
+function isWorkspace(files: PuniCheckoutFiles): boolean {
   return files.exists('nx.json');
 }
 
@@ -115,7 +115,7 @@ function isWorkspace(files: CheckoutFiles): boolean {
  * that CI may run the parts as parallel jobs. A repository without `nx.json` has no gate scripts
  * to run.
  */
-export const requireCiGate: Rule = {
+export const requireCiGate: PuniRepositoryRule = {
   id: 'ci.gate',
   since: 1,
   remedy: `run \`bun run gate\` on pushes and \`bun run gate:affected\` on pull requests in ${workflow}, each whole or every \`bun run\` part of it`,

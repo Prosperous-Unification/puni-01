@@ -1,10 +1,10 @@
 import { isRecord, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
 import {
   parseReviewCriteria,
-  type ReviewTemplates,
+  type PuniReviewTemplates,
   stressTemplateId,
 } from '@puni-monorepo/shared-records';
-import type { ReviewInput } from './contract';
+import type { PuniReviewInput } from './contract';
 import { refuseReview } from './failures';
 
 const defaultRunLimit = 5;
@@ -50,7 +50,7 @@ function checkedCriteria(value: unknown) {
 }
 
 /** Resolves a request into fixed criteria and review settings. */
-export function readReviewRequest(value: unknown, root: string, templates: ReviewTemplates) {
+export function readReviewRequest(value: unknown, root: string, templates: PuniReviewTemplates) {
   if (!isRecord(value)) refuseReview('review request must be a JSON object');
   requireOnlyKeys(
     value,
@@ -75,7 +75,7 @@ export function readReviewRequest(value: unknown, root: string, templates: Revie
 }
 
 /** Validates the frozen review input on reopening the journal. */
-export function readReviewInput(value: unknown): ReviewInput {
+export function readReviewInput(value: unknown): PuniReviewInput {
   if (!isRecord(value)) refuseReview('review state must hold a frozen input object');
   const root = reviewText(value['root'], 'root');
   const commit = reviewText(value['commit'], 'commit');

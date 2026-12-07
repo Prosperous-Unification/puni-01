@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { AdrRequirements } from './contract';
+import type { PuniAdrRequirements } from './contract';
 import { burokratAdrModule } from './module';
 
-declare const requirements: AdrRequirements;
+declare const requirements: PuniAdrRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([burokratAdrModule])

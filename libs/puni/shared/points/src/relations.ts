@@ -1,11 +1,11 @@
-import type { Point } from './point';
+import type { PuniWorkflowPoint } from './point';
 
 /**
  * What a change to the point a relation names does to the point that holds it: `reopen` withdraws
  * its resolution and scores it again, `review` flags it for its owner with its resolution kept, and
  * `order` only puts it after the other when its owner is asked.
  */
-export type RelationEffect = 'reopen' | 'review' | 'order';
+export type PuniRelationEffect = 'reopen' | 'review' | 'order';
 
 /** The kinds of relation a point may hold to another, in the order they are listed: see {@link relationKinds}. */
 export const relationKindNames = [
@@ -17,7 +17,7 @@ export const relationKindNames = [
 ] as const;
 
 /** A kind of relation: see {@link relationKinds}. */
-export type RelationKind = (typeof relationKindNames)[number];
+export type PuniRelationKind = (typeof relationKindNames)[number];
 
 /**
  * The kinds of relation a point may hold to another, each with its effect and whether it names
@@ -35,9 +35,9 @@ export const relationKinds = {
   informs: { effect: 'review', option: 'none', toOption: 'none' },
   precedes: { effect: 'order', option: 'none', toOption: 'none' },
 } as const satisfies Record<
-  RelationKind,
+  PuniRelationKind,
   {
-    readonly effect: RelationEffect;
+    readonly effect: PuniRelationEffect;
     readonly option: 'required' | 'optional' | 'none';
     readonly toOption: 'required' | 'none';
   }
@@ -48,8 +48,8 @@ export const relationKinds = {
  * `assumes` and `refines`), `toOption` the option of `to` a `conflicts` names while `option` is
  * the holder's own; `why` says what the relation rests on.
  */
-export interface PointRelation {
-  readonly kind: RelationKind;
+export interface PuniPointRelation {
+  readonly kind: PuniRelationKind;
   readonly to: string;
   readonly option?: string | undefined;
   readonly toOption?: string | undefined;
@@ -57,14 +57,16 @@ export interface PointRelation {
 }
 
 /** The relations of `point`: those it holds, then each of its older `assumes` as an `assumes` relation. */
-export function relationsOf(point: Pick<Point, 'relations' | 'assumes'>): readonly PointRelation[] {
+export function relationsOf(
+  point: Pick<PuniWorkflowPoint, 'relations' | 'assumes'>,
+): readonly PuniPointRelation[] {
   const { relations = [], assumes = [] } = point;
   const legacy = assumes
     .filter(
       ({ point: to, option }) =>
         !relations.some((one) => one.kind === 'assumes' && one.to === to && one.option === option),
     )
-    .map(({ point: to, option }): PointRelation => ({ kind: 'assumes', to, option, why: '' }));
+    .map(({ point: to, option }): PuniPointRelation => ({ kind: 'assumes', to, option, why: '' }));
   return [...relations, ...legacy];
 }
 
@@ -73,7 +75,7 @@ export function relationsOf(point: Pick<Point, 'relations' | 'assumes'>): readon
  * an option that is not there, or misses or adds an option its kind does not take. The older
  * `assumes` of a point are judged where they are kept, not here.
  */
-export function relationProblems(points: readonly Point[]): readonly string[] {
+export function relationProblems(points: readonly PuniWorkflowPoint[]): readonly string[] {
   const byId = new Map(points.map((point) => [point.id, point]));
   return points.flatMap((point) =>
     (point.relations ?? []).flatMap(({ kind, to, option, toOption }) => {
@@ -110,12 +112,12 @@ export function relationProblems(points: readonly Point[]): readonly string[] {
 }
 
 /** A point a change reaches: how, and through which relation of which point. */
-export interface Reached {
+export interface PuniReached {
   readonly id: string;
   readonly effect: 'reopen' | 'review';
   /** The point whose change reached it, and the relation it holds to that point. */
   readonly from: string;
-  readonly kind: RelationKind;
+  readonly kind: PuniRelationKind;
 }
 
 /**
@@ -137,7 +139,7 @@ function isTouched(
  * Where `point` stands: the option it chose, `#` and the outcome of a resolution that chose none,
  * or `undefined` while it has none. No option id starts with `#`.
  */
-function standingOf(point: Point | undefined): string | undefined {
+function standingOf(point: PuniWorkflowPoint | undefined): string | undefined {
   const resolution = point?.resolution;
   if (resolution === undefined) return undefined;
   return resolution.outcome === 'chosen' && resolution.option !== undefined
@@ -154,12 +156,12 @@ function standingOf(point: Point | undefined): string | undefined {
  * point reopened by one path is not also listed as flagged.
  */
 export function affectedBy(
-  points: readonly Point[],
+  points: readonly PuniWorkflowPoint[],
   id: string,
   option?: string,
-): readonly Reached[] {
+): readonly PuniReached[] {
   const byId = new Map(points.map((point) => [point.id, point]));
-  const reached = new Map<string, Reached>();
+  const reached = new Map<string, PuniReached>();
   const queue: {
     readonly id: string;
     readonly before: string | undefined;
@@ -195,9 +197,9 @@ export function affectedBy(
  * decision and is neither reopened nor flagged.
  */
 export function followChanges(
-  before: readonly Point[],
-  after: readonly Point[],
-): { readonly points: readonly Point[]; readonly flagged: readonly Reached[] } {
+  before: readonly PuniWorkflowPoint[],
+  after: readonly PuniWorkflowPoint[],
+): { readonly points: readonly PuniWorkflowPoint[]; readonly flagged: readonly PuniReached[] } {
   const byId = new Map(before.map((point) => [point.id, point]));
   const changed = after.filter((point) => standingOf(point) !== standingOf(byId.get(point.id)));
   const decided = new Set(changed.map(({ id }) => id));
@@ -213,7 +215,7 @@ export function followChanges(
       !reopened.has(id) &&
       reached.findIndex((one) => one.id === id && one.effect === 'review') === at,
   );
-  const points = after.map((point): Point => {
+  const points = after.map((point): PuniWorkflowPoint => {
     const why = reopened.get(point.id);
     if (why === undefined || point.resolution === undefined) return point;
     return {
@@ -227,12 +229,12 @@ export function followChanges(
 }
 
 /** A change the owner makes to the relations of `points`: see {@link editRelations}. */
-export interface RelationEdits {
+export interface PuniRelationEdits {
   /** Relations to add, each to the point `point`. */
-  readonly relate?: readonly (PointRelation & { readonly point: string })[] | undefined;
+  readonly relate?: readonly (PuniPointRelation & { readonly point: string })[] | undefined;
   /** Relations to take away: the one of `kind` that the point `point` holds to `to`. */
   readonly unrelate?:
-    | readonly { readonly point: string; readonly kind: RelationKind; readonly to: string }[]
+    | readonly { readonly point: string; readonly kind: PuniRelationKind; readonly to: string }[]
     | undefined;
 }
 
@@ -242,10 +244,10 @@ export interface RelationEdits {
  * not there (see {@link relationProblems}). An older `assumes` is taken away as its relation is.
  */
 export function editRelations(
-  points: readonly Point[],
-  { relate = [], unrelate = [] }: RelationEdits,
-): { readonly points: readonly Point[] } | { readonly problem: string } {
-  const same = (one: PointRelation, kind: RelationKind, to: string) =>
+  points: readonly PuniWorkflowPoint[],
+  { relate = [], unrelate = [] }: PuniRelationEdits,
+): { readonly points: readonly PuniWorkflowPoint[] } | { readonly problem: string } {
+  const same = (one: PuniPointRelation, kind: PuniRelationKind, to: string) =>
     one.kind === kind && one.to === to;
   const edited = new Map(points.map((point) => [point.id, point]));
   for (const { point: id, kind, to } of unrelate) {

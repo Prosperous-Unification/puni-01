@@ -1,5 +1,5 @@
 import { compareBytes } from './byte-order';
-import type { CheckoutFiles, ProjectSource } from './contract';
+import type { PuniCheckoutFiles, PuniProjectSource } from './contract';
 import { docTypes, docTypesEpoch, readDocType } from './doc-types';
 import { isMarkdown } from './markdown';
 import { parseFrontMatter } from './front-matter';
@@ -13,7 +13,7 @@ import { placePage, wikiSections } from './wiki-sections';
  * `scope` for its place in the map, `section` for a page outside the wiki root and its sections,
  * `read-when` for the rest.
  */
-export interface SourceDefect {
+export interface PuniSourceDefect {
   readonly topic: 'read-when' | 'read-first' | 'scope' | 'section';
   readonly path: string;
   readonly message: string;
@@ -36,7 +36,7 @@ export const sectionRemedy = `move the page to wiki/ or to the section its conte
   .join('; ')}`;
 
 /** An authored wiki page as the map lists it: its title, its path and its `read-when`. */
-export interface MapPage {
+export interface PuniMapPage {
   readonly name: string;
   readonly path: string;
   readonly readWhen: string;
@@ -47,7 +47,7 @@ export interface MapPage {
  * that lists it, as segments), its "Read when" phrase and the repository path of its file to read
  * first.
  */
-export interface MapProject {
+export interface PuniMapProject {
   readonly name: string;
   readonly root: string;
   readonly index: readonly string[];
@@ -55,20 +55,20 @@ export interface MapProject {
   readonly readFirst: string;
 }
 
-/** What one {@link ProjectSource} read: its projects, and every defect it found. */
-export interface ProjectReading {
-  readonly projects: readonly MapProject[];
-  readonly defects: readonly SourceDefect[];
+/** What one {@link PuniProjectSource} read: its projects, and every defect it found. */
+export interface PuniProjectReading {
+  readonly projects: readonly PuniMapProject[];
+  readonly defects: readonly PuniSourceDefect[];
 }
 
 /** Everything the map is built from, with every defect found while reading it, sorted by path. */
-export interface MapSources {
-  readonly pages: readonly MapPage[];
-  readonly projects: readonly MapProject[];
-  readonly defects: readonly SourceDefect[];
+export interface PuniMapSources {
+  readonly pages: readonly PuniMapPage[];
+  readonly projects: readonly PuniMapProject[];
+  readonly defects: readonly PuniSourceDefect[];
 }
 
-type PageReading = { readonly page: MapPage } | { readonly defect: SourceDefect };
+type PageReading = { readonly page: PuniMapPage } | { readonly defect: PuniSourceDefect };
 
 function defectOf(path: string, message: string): PageReading {
   return { defect: { topic: 'read-when', path, message, remedy: readWhenRemedy } };
@@ -114,7 +114,7 @@ function readPage(path: string, text: string): PageReading {
  * declared elsewhere, or not declared, is the `docs.type` rule's alone.
  */
 function listPages(
-  files: CheckoutFiles,
+  files: PuniCheckoutFiles,
   epoch: number,
 ): { readonly path: string; readonly text: string }[] {
   const visible = files.listVisible(repositoryScope);
@@ -141,10 +141,10 @@ function listPages(
  * their order. A defect is no failure; each is returned, sorted by path.
  */
 export function readMapSources(
-  files: CheckoutFiles,
-  projectSources: readonly ProjectSource[],
+  files: PuniCheckoutFiles,
+  projectSources: readonly PuniProjectSource[],
   epoch: number,
-): MapSources {
+): PuniMapSources {
   const readings = listPages(files, epoch).map(({ path, text }) => readPage(path, text));
   const projects = projectSources.map((source) => source.readProjects(files, epoch));
   return {

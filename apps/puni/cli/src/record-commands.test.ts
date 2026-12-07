@@ -2,16 +2,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { formatScalar } from '@puni-monorepo/shared-checkout';
-import { firstStatuses, type PlanForm2 } from '@puni-monorepo/shared-records';
+import { firstStatuses, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit, testEnv } from '@puni-monorepo/shared-testing';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 import { openPuniSdk } from './composition';
 import { makeStateRepository } from './repository.test-host';
-import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
+import { type PuniInProcessPuni, openInProcessPuni } from './in-process.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
-let puni: InProcessPuni;
+let puni: PuniInProcessPuni;
 
 beforeAll(() => {
   puni = openInProcessPuni();
@@ -192,7 +192,7 @@ describe('burokrat record check in process, demo beside demo-records', () => {
     runGit(records, ['push', '-q', 'origin', 'trunk']);
     expect(JSON.parse(readFileSync(join(state, 'puni.json'), 'utf8'))).toMatchObject({ rules: 11 });
     const at = '2031-04-05T06:07:08.000Z';
-    const document: PlanForm2 = {
+    const document: PuniPlanForm2 = {
       schema: 'puni.plan/2',
       revision: 1,
       run: { id: 'run-one', startedAt: at, endedAt: at },

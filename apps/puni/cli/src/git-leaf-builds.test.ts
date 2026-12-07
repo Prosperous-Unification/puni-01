@@ -4,16 +4,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   buildLeaves,
-  type LeafEntry,
-  type PlannedLeaf,
-  type ScheduledPlan,
-  type TakenLeaf,
+  type PuniLeafEntry,
+  type PuniPlannedLeaf,
+  type PuniScheduledPlan,
+  type PuniTakenLeaf,
 } from '@puni-monorepo/shared-plan';
 import {
   createGitLeafBuilds,
   createRunSandboxes,
-  type GitLeaf,
-  type LeafWorkspace,
+  type PuniGitLeaf,
+  type PuniLeafWorkspace,
 } from '@puni-monorepo/shared-adapters';
 
 const identity = {
@@ -61,7 +61,7 @@ function repository(): string {
 }
 
 /** A leaf `number` touching `libs/<number>` and `wiki/<number>.md`, testing `libs/<number>/a.test.ts`. */
-function leaf(number: string): PlannedLeaf {
+function leaf(number: string): PuniPlannedLeaf {
   return {
     number,
     name: `item ${number}`,
@@ -79,7 +79,7 @@ function leaf(number: string): PlannedLeaf {
   };
 }
 
-const planOf = (workItems: PlannedLeaf[]): ScheduledPlan => ({
+const planOf = (workItems: PuniPlannedLeaf[]): PuniScheduledPlan => ({
   workItems,
   estimating: {
     method: 'pert',
@@ -91,7 +91,7 @@ const planOf = (workItems: PlannedLeaf[]): ScheduledPlan => ({
 
 /** Writes `files` in `workspace` and commits them with `message`. */
 function commitFiles(
-  { directory, environment }: LeafWorkspace,
+  { directory, environment }: PuniLeafWorkspace,
   files: Readonly<Record<string, string>>,
   message: string,
 ) {
@@ -155,19 +155,20 @@ function fakeForge() {
 }
 
 /** An agent that takes `ms`, then writes a leaf's code, test and page and commits them. */
-const honest = (ms: number) => async (one: GitLeaf, attempt: number, workspace: LeafWorkspace) => {
-  await Bun.sleep(ms);
-  commitFiles(
-    workspace,
-    {
-      [`libs/${one.number}/a.ts`]: 'export {};\n',
-      [`libs/${one.number}/a.test.ts`]: 'test\n',
-      [`wiki/${one.number}.md`]: `# ${one.number}\n`,
-    },
-    `leaf ${one.number}, attempt ${String(attempt)}`,
-  );
-  return { points: [] };
-};
+const honest =
+  (ms: number) => async (one: PuniGitLeaf, attempt: number, workspace: PuniLeafWorkspace) => {
+    await Bun.sleep(ms);
+    commitFiles(
+      workspace,
+      {
+        [`libs/${one.number}/a.ts`]: 'export {};\n',
+        [`libs/${one.number}/a.test.ts`]: 'test\n',
+        [`wiki/${one.number}.md`]: `# ${one.number}\n`,
+      },
+      `leaf ${one.number}, attempt ${String(attempt)}`,
+    );
+    return { points: [] };
+  };
 
 /** A build over the checkout `work` whose agent is `agent`; its test passes when the code beside it exists. */
 function builds(
@@ -192,22 +193,22 @@ function builds(
     gateCommand: ['true'],
     ...more,
   });
-  const entries = new Map<string, LeafEntry>();
-  const kept = new Map<string, TakenLeaf>();
+  const entries = new Map<string, PuniLeafEntry>();
+  const kept = new Map<string, PuniTakenLeaf>();
   return {
     ...git,
     work: { ...git.work, handOut: () => Promise.resolve({ failed: 'no hand-outs here' }) },
     checks: { ...git.checks, score: () => Promise.resolve({ confidence: 0.9, reason: 'fine' }) },
     journal: {
       read: () => Promise.resolve(entries),
-      write: (number: string, entry: LeafEntry) => {
+      write: (number: string, entry: PuniLeafEntry) => {
         entries.set(number, entry);
         return Promise.resolve();
       },
     },
     taken: {
       read: () => Promise.resolve(kept),
-      write: (taken: TakenLeaf) => {
+      write: (taken: PuniTakenLeaf) => {
         kept.set(taken.number, taken);
         return Promise.resolve();
       },
@@ -244,7 +245,7 @@ describe('a build over git, on a test remote', () => {
     const work = repository();
     let running = 0;
     let most = 0;
-    const counted = async (one: GitLeaf, attempt: number, workspace: LeafWorkspace) => {
+    const counted = async (one: PuniGitLeaf, attempt: number, workspace: PuniLeafWorkspace) => {
       running += 1;
       most = Math.max(most, running);
       try {

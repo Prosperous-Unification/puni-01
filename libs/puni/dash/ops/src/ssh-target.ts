@@ -2,7 +2,7 @@
  * Where an SSH alias really connects, as `ssh -G` reads it: the address, port and user. The
  * controller connects to exactly these when it applies, never to the alias again.
  */
-export interface SshTarget {
+export interface PuniSshTarget {
   readonly address: string;
   readonly port: number;
   readonly user: string;
@@ -40,7 +40,7 @@ export function hostnameOf(sshG: string): string | undefined {
 export function readSshTarget(
   alias: string,
   sshG: string,
-): { readonly target: SshTarget } | { readonly refused: string } {
+): { readonly target: PuniSshTarget } | { readonly refused: string } {
   const jump = settingOf(sshG, 'proxyjump');
   if (jump !== undefined && jump !== 'none') {
     return { refused: `the SSH alias ${alias} goes through the jump host ${jump}` };

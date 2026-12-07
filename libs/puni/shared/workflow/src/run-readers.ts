@@ -1,20 +1,25 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import type { Actor } from '@puni-monorepo/shared-service';
-import { type Impediment, isImpediment, isProfileName, type ProfileChoice } from './agent-port';
+import type { PuniCallActor } from '@puni-monorepo/shared-service';
+import {
+  type PuniRoundImpediment,
+  isImpediment,
+  isProfileName,
+  type PuniProfileChoice,
+} from './agent-port';
 import { namesOf } from './agent-profiles';
 import type {
-  RunEnd,
-  AttemptOutcome,
-  OpenedSandbox,
-  ProfileChange,
-  RoundPointer,
-  RunSubject,
-  TaskAttempt,
-  WbsSyncMark,
+  PuniRunEnd,
+  PuniAttemptOutcome,
+  PuniOpenedSandbox,
+  PuniProfileChange,
+  PuniRoundPointer,
+  PuniRunSubject,
+  PuniTaskAttempt,
+  PuniWbsSyncMark,
 } from './contract';
 
 /** The profile choice `value` holds, or `undefined` when it is not one. */
-export function readProfileChoice(value: unknown): ProfileChoice | undefined {
+export function readProfileChoice(value: unknown): PuniProfileChoice | undefined {
   if (!isRecord(value)) return undefined;
   const { profile } = value;
   const byHint = namesOf(value['byHint'] ?? {});
@@ -23,9 +28,9 @@ export function readProfileChoice(value: unknown): ProfileChoice | undefined {
 }
 
 /** The profile changes `value` holds, or `undefined` when it is not a list of them. */
-export function readProfileChanges(value: unknown): ProfileChange[] | undefined {
+export function readProfileChanges(value: unknown): PuniProfileChange[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  const changes: ProfileChange[] = [];
+  const changes: PuniProfileChange[] = [];
   for (const change of value) {
     if (!isRecord(change) || typeof change['at'] !== 'string') return undefined;
     const by = readActor(change['by']);
@@ -37,7 +42,7 @@ export function readProfileChanges(value: unknown): ProfileChange[] | undefined 
 }
 
 /** The opened sandbox `value` holds, or `undefined` when it is not one. */
-export function readSandbox(value: unknown): OpenedSandbox | undefined {
+export function readSandbox(value: unknown): PuniOpenedSandbox | undefined {
   if (!isRecord(value)) return undefined;
   const { kind, directory, baseCommit, branch, openedFrom } = value;
   if ((kind !== 'worktree' && kind !== 'workspace') || typeof directory !== 'string') {
@@ -56,7 +61,7 @@ export function readSandbox(value: unknown): OpenedSandbox | undefined {
 }
 
 /** The round pointer `value` holds, or `undefined` when it is not one. */
-function readRoundPointer(value: unknown): RoundPointer | undefined {
+function readRoundPointer(value: unknown): PuniRoundPointer | undefined {
   if (!isRecord(value)) return undefined;
   const { executionKey, tryNumber } = value;
   return typeof executionKey === 'string' && typeof tryNumber === 'number'
@@ -65,7 +70,7 @@ function readRoundPointer(value: unknown): RoundPointer | undefined {
 }
 
 /** The impediment `value` holds, read by its kind, or `undefined` when it names none. */
-function readImpediment(value: unknown): Impediment | undefined {
+function readImpediment(value: unknown): PuniRoundImpediment | undefined {
   return isImpediment(value) ? value : undefined;
 }
 
@@ -81,7 +86,7 @@ export function readStrings(value: unknown): Record<string, string> | undefined 
 }
 
 /** How a run ended, as `value` holds it, or `undefined` when it is not that. */
-export function readRunEnd(value: unknown): RunEnd | undefined {
+export function readRunEnd(value: unknown): PuniRunEnd | undefined {
   if (!isRecord(value)) return undefined;
   const { at, reason } = value;
   const by = readActor(value['by']);
@@ -90,14 +95,14 @@ export function readRunEnd(value: unknown): RunEnd | undefined {
 }
 
 /** The actor `value` holds, or `undefined` when it is not one. */
-export function readActor(value: unknown): Actor | undefined {
+export function readActor(value: unknown): PuniCallActor | undefined {
   if (!isRecord(value)) return undefined;
   const { kind, id } = value;
   if (kind !== 'person' && kind !== 'agent' && kind !== 'worker') return undefined;
   return typeof id === 'string' ? { kind, id } : undefined;
 }
 
-const outcomes: readonly AttemptOutcome[] = [
+const outcomes: readonly PuniAttemptOutcome[] = [
   'succeeded',
   'continued',
   'failed',
@@ -107,7 +112,7 @@ const outcomes: readonly AttemptOutcome[] = [
 ];
 
 /** The attempt `value` holds, or `undefined` when it is not one. */
-export function readAttempt(value: unknown): TaskAttempt | undefined {
+export function readAttempt(value: unknown): PuniTaskAttempt | undefined {
   if (!isRecord(value)) return undefined;
   const { number, startedAt, endedAt, outcome, reason } = value;
   const actor = readActor(value['actor']);
@@ -142,9 +147,9 @@ export function readAttempt(value: unknown): TaskAttempt | undefined {
  * The attempts of `value` by task, or `undefined` when it is not an object of attempt lists each
  * numbered from 1 in order, with none but the last still open.
  */
-export function readAttempts(value: unknown): Record<string, TaskAttempt[]> | undefined {
+export function readAttempts(value: unknown): Record<string, PuniTaskAttempt[]> | undefined {
   if (!isRecord(value)) return undefined;
-  const entries: [string, TaskAttempt[]][] = [];
+  const entries: [string, PuniTaskAttempt[]][] = [];
   for (const [task, entry] of Object.entries(value)) {
     if (!Array.isArray(entry)) return undefined;
     const read = entry.map(readAttempt);
@@ -161,9 +166,9 @@ export function readAttempts(value: unknown): Record<string, TaskAttempt[]> | un
 }
 
 /** The sync marks of `value` by task, or `undefined` when it is not an object of them. */
-export function readSyncMarks(value: unknown): Record<string, WbsSyncMark> | undefined {
+export function readSyncMarks(value: unknown): Record<string, PuniWbsSyncMark> | undefined {
   if (!isRecord(value)) return undefined;
-  const entries: [string, WbsSyncMark][] = [];
+  const entries: [string, PuniWbsSyncMark][] = [];
   for (const [task, mark] of Object.entries(value)) {
     if (!isRecord(mark)) return undefined;
     const { started, ended, blocked, done } = mark;
@@ -175,7 +180,7 @@ export function readSyncMarks(value: unknown): Record<string, WbsSyncMark> | und
 }
 
 /** The subject `value` holds, or `undefined` when it is not one. */
-export function readSubject(value: unknown): RunSubject | undefined {
+export function readSubject(value: unknown): PuniRunSubject | undefined {
   if (!isRecord(value)) return undefined;
   const { projectId, projectRevision, workPackageId, workItemId } = value;
   if (typeof projectId !== 'string' || typeof workItemId !== 'string') return undefined;

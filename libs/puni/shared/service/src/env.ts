@@ -1,7 +1,7 @@
-import type { SecretRef } from './contract';
+import type { PuniSecretRef } from './contract';
 
 /** Who asked for a call: a person at a terminal, an agent, or a worker running a task. */
-export interface Actor {
+export interface PuniCallActor {
   readonly kind: 'person' | 'agent' | 'worker';
   readonly id: string;
 }
@@ -12,7 +12,7 @@ export interface Actor {
  * and the task's execution key: the same each time the task's run is resumed or replayed, so a call
  * with an effect outside the run can carry it as an idempotency key.
  */
-export interface RunContext {
+export interface PuniRunContext {
   readonly runId: string;
   readonly workflow: string;
   readonly startedAt: string;
@@ -30,16 +30,16 @@ export interface RunContext {
  * container. Secrets are references the call's secrets resolve when they are used, so no value is
  * ever written down with an env.
  */
-export interface Env {
+export interface PuniServiceCallEnv {
   readonly host: {
     readonly id: string;
     readonly platform: string;
     readonly labels: Readonly<Record<string, string>>;
   };
   readonly workspace: { readonly root: string };
-  readonly actor: Actor;
-  readonly secrets: Readonly<Record<string, SecretRef>>;
-  readonly run?: RunContext | undefined;
+  readonly actor: PuniCallActor;
+  readonly secrets: Readonly<Record<string, PuniSecretRef>>;
+  readonly run?: PuniRunContext | undefined;
 }
 
 /** Whether `value` is a plain JSON object. */
@@ -59,7 +59,7 @@ function readStrings(value: unknown): Record<string, string> | undefined {
 }
 
 /** The secret reference `value` holds, or `undefined`. */
-function readSecretRef(value: unknown): SecretRef | undefined {
+function readSecretRef(value: unknown): PuniSecretRef | undefined {
   if (!isRecord(value)) return undefined;
   const { provider, path, field, version } = value;
   if (typeof provider !== 'string' || typeof path !== 'string') return undefined;
@@ -69,11 +69,11 @@ function readSecretRef(value: unknown): SecretRef | undefined {
 }
 
 /**
- * The {@link Env} `value` holds, as a state file or a task sent to another host carries one, or
- * `undefined` when any part of it is not an env's. Every field of {@link Env} is read here, so a
+ * The {@link PuniServiceCallEnv} `value` holds, as a state file or a task sent to another host carries one, or
+ * `undefined` when any part of it is not an env's. Every field of {@link PuniServiceCallEnv} is read here, so a
  * field added to it is added here too; the round-trip test of a full env fails until it is.
  */
-export function parseEnv(value: unknown): Env | undefined {
+export function parseEnv(value: unknown): PuniServiceCallEnv | undefined {
   if (!isRecord(value)) return undefined;
   const { host, workspace, actor, secrets, run } = value;
   if (!isRecord(host) || !isRecord(workspace) || !isRecord(actor) || !isRecord(secrets)) {
@@ -88,13 +88,13 @@ export function parseEnv(value: unknown): Env | undefined {
   }
   if (typeof root !== 'string' || typeof actorId !== 'string') return undefined;
   if (kind !== 'person' && kind !== 'agent' && kind !== 'worker') return undefined;
-  const refs: Record<string, SecretRef> = {};
+  const refs: Record<string, PuniSecretRef> = {};
   for (const [name, entry] of Object.entries(secrets)) {
     const ref = readSecretRef(entry);
     if (ref === undefined) return undefined;
     refs[name] = ref;
   }
-  let runContext: Env['run'];
+  let runContext: PuniServiceCallEnv['run'];
   if (run !== undefined) {
     if (!isRecord(run)) return undefined;
     const { runId, workflow, startedAt, state, task, attempt, executionKey } = run;

@@ -38,7 +38,7 @@ export function quoteForPosixShell(text: string): string {
 export const nodeTypes = ['bast', 'plat', 'agent', 'agentproxy'] as const;
 
 /** One of the {@link nodeTypes}. */
-export type NodeType = (typeof nodeTypes)[number];
+export type PuniNodeType = (typeof nodeTypes)[number];
 
 /** The type part of a node name: `plat` of `m1plat1`, or `undefined` for a name of another form. */
 export function typeInName(name: string): string | undefined {

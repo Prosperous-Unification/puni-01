@@ -7,15 +7,15 @@ import {
 import { requireBuildReports } from './rules/builds.rule';
 import { requireChangedDocs } from './rules/changes.rule';
 import { judgeFiledPlans } from './rules/plans.rule';
-import type { RepositoryType } from '@puni-monorepo/shared-checkout';
+import type { PuniRepositoryType } from '@puni-monorepo/shared-checkout';
 import { agentsRulesDigests } from './agents-rules';
 import {
-  type CheckRules,
+  type PuniCheckRules,
   latestEpoch,
-  type LeveledRule,
+  type PuniLeveledRule,
   listEveryRule,
-  type Rule,
-  type RuleLevel,
+  type PuniRepositoryRule,
+  type PuniRuleLevel,
 } from './finding';
 import { forbidFileHeaders } from './rules/code.rule';
 import { requireValidWorkflows } from './rules/workflows.rule';
@@ -89,15 +89,15 @@ import {
 } from './rules/workspace.rule';
 
 const at =
-  (level: RuleLevel) =>
-  (rule: Rule): LeveledRule => ({ level, rule });
+  (level: PuniRuleLevel) =>
+  (rule: PuniRepositoryRule): PuniLeveledRule => ({ level, rule });
 
 /**
  * The rules for a `system-state` repository. Entry files, the map (its sources, which the root
  * project's check reads across every project, its purposes, its budget and a leftover generated
  * index) and the CI workflow are repository-level; the per-file and per-project rules are project-level.
  */
-export const codeRules: readonly LeveledRule[] = [
+export const codeRules: readonly PuniLeveledRule[] = [
   ...[
     agentsExists,
     agentsWords,
@@ -153,7 +153,7 @@ export const codeRules: readonly LeveledRule[] = [
 ];
 
 /** The rules for the `system-records` repository, which is judged whole. */
-export const recordsRules: readonly LeveledRule[] = [
+export const recordsRules: readonly PuniLeveledRule[] = [
   agentsExists,
   claudeLinksAgents,
   agentsWords,
@@ -179,7 +179,7 @@ export const recordsRules: readonly LeveledRule[] = [
 ].map(at('repository'));
 
 /** The rule set `puni burokrat check` applies to each repository type. */
-export const ruleSets: Readonly<Record<RepositoryType, readonly LeveledRule[]>> = {
+export const ruleSets: Readonly<Record<PuniRepositoryType, readonly PuniLeveledRule[]>> = {
   'system-state': codeRules,
   'system-records': recordsRules,
 };
@@ -190,7 +190,7 @@ export const ruleSets: Readonly<Record<RepositoryType, readonly LeveledRule[]>> 
  * target among them), and the symbols documentation names, which a project check leaves to
  * this run.
  */
-export const crossProjectRules: readonly Rule[] = [
+export const crossProjectRules: readonly PuniRepositoryRule[] = [
   resolveLinks,
   resolveReadLinks,
   judgeMarkdownPaths,
@@ -215,19 +215,19 @@ export const crossProjectRules: readonly Rule[] = [
  * staged gitlink has no text and is not listed, and what a symlink points at is a state of the
  * tree, which `entries.kind` judges in every other run.
  */
-export const secretRules: Readonly<Record<RepositoryType, readonly Rule[]>> = {
+export const secretRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
   'system-state': [forbidPlaintextSecrets, forbidStateAddresses],
   'system-records': [forbidPlaintextSecrets, forbidRecordsAddresses],
 };
 
 /** The rules judging what each commit of `check --commits` changes, by the type of the repository judged. */
-export const changeRules: Readonly<Record<RepositoryType, readonly Rule[]>> = {
+export const changeRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
   'system-state': [requireChangedDocs],
   'system-records': [],
 };
 
 /** Every rule `puni burokrat check` judges by, as the module supplies it. */
-export const checkRules: CheckRules = {
+export const checkRules: PuniCheckRules = {
   sets: ruleSets,
   crossProject: crossProjectRules,
   secrets: secretRules,

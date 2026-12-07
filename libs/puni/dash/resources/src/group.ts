@@ -1,12 +1,12 @@
 import { command, map, message, optional, or } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { ResourcesCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniResourcesCommands } from './contract';
 import { createCommand, createParser } from './create.command';
 import { execCommand, execParser } from './exec.command';
 import { listCommand, listParser } from './list.command';
 import { removeCommand, removeParser } from './remove.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: ['resources'] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: ['resources'] };
 
 /**
  * The `resources` group, parsed after its name. A bare `resources` yields a request to print the
@@ -29,11 +29,11 @@ export const resourcesParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the resources group, by command path. */
-export const resourcesCommands: ResourcesCommands = {
+export const resourcesCommands: PuniResourcesCommands = {
   'dash resources create': createCommand,
   'dash resources list': listCommand,
   'dash resources exec': execCommand,

@@ -19,5 +19,5 @@ Every failure is one of three, and each reaches the user differently.
   [entrypoint.ts](../../apps/puni/cli/src/entrypoint.ts), the one catch-all: it reports the
   failure with a reference and sets exit code 3. Nothing calls `process.exit`.
 
-[`CommandExitCode`](../../libs/puni/shared/command/src/command.ts#CommandExitCode) in [command.ts](../../libs/puni/shared/command/src/command.ts) says what each
+[`PuniCommandExitCode`](../../libs/puni/shared/command/src/command.ts#PuniCommandExitCode) in [command.ts](../../libs/puni/shared/command/src/command.ts) says what each
 exit code means.

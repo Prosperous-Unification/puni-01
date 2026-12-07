@@ -7,15 +7,19 @@ import { readWhenRemedy } from '@puni-monorepo/shared-checkout';
 import { readFirstRemedy, scopeRemedy } from '@puni-monorepo/shared-nx';
 import { readInvocation as readProgramInvocation } from '@puni-monorepo/shared-command';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
-import { type Env, envOutsideCall, type Services } from '@puni-monorepo/shared-service';
+import {
+  type PuniServiceCallEnv,
+  envOutsideCall,
+  type PuniServiceTable,
+} from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
 import { createPuniContainer, type PuniContainer, puniHostOf } from './composition';
 import {
-  type CliEnv,
-  type CommandSelection,
+  type PuniCliEnv,
+  type PuniCommandSelection,
   localCliEnv,
   type PuniHost,
-  type PuniLeaves,
+  type PuniCommandSignatures,
   runProcess,
   runPuni,
 } from './main';
@@ -158,7 +162,7 @@ describe('runPuni tells what the line selected', () => {
     [['--version'], 'printed'],
     [['nope'], 'refused'],
   ] as const)('%j selects %s', async (args, expected) => {
-    const selections: CommandSelection[] = [];
+    const selections: PuniCommandSelection[] = [];
     await runPuni(
       args,
       { cwd: '/', stdout: () => undefined, stderr: () => undefined },
@@ -177,7 +181,7 @@ describe('runProcess', () => {
     const closeFailure = new Error('the disposer failed');
     const failingServices = {
       'burokrat check': { name: 'burokrat check', run: () => Promise.reject(commandFailure) },
-    } as unknown as Services<PuniLeaves>;
+    } as unknown as PuniServiceTable<PuniCommandSignatures>;
     const failing = DiBag.createBuilder()
       .withServices({
         serviceEnv: DiBag.providerWithLifetime({
@@ -220,12 +224,12 @@ describe('runProcess', () => {
 
 describe('runPuni runs each leaf in its own call', () => {
   function spyCalls() {
-    const opened: Env[] = [];
+    const opened: PuniServiceCallEnv[] = [];
     let closed = 0;
     const verdict = { findings: [], summary: 'system-state, 1 rule', newer: undefined };
     const services = {
       'burokrat check': { name: 'burokrat check', run: () => Promise.resolve({ output: verdict }) },
-    } as unknown as Services<PuniLeaves>;
+    } as unknown as PuniServiceTable<PuniCommandSignatures>;
     const host: PuniHost = {
       openCall: (env) => {
         opened.push(env);
@@ -253,7 +257,7 @@ describe('runPuni runs each leaf in its own call', () => {
 
   test('opens one call whose env is rooted at the working directory, then closes it', async () => {
     const calls = spyCalls();
-    const cliEnv: CliEnv = {
+    const cliEnv: PuniCliEnv = {
       host: { id: 'ci', platform: 'linux', labels: {} },
       actor: { kind: 'agent', id: 'reviewer' },
       secrets: {},

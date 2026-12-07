@@ -1,43 +1,48 @@
 import {
-  type CheckoutFiles,
-  type CheckScope,
-  type CommitCheckout,
+  type PuniCheckoutFiles,
+  type PuniCheckScope,
+  type PuniCommitCheckout,
   compareBytes,
   findCheckoutDefect,
   isRepositoryLevel,
-  type LatestRules,
+  type PuniLatestRules,
   openSourceRegistry,
-  type RepositoryRegistry,
-  type RepositoryType,
+  type PuniRepositoryRegistry,
+  type PuniRepositoryType,
   repositoryScope,
   requirePinReached,
-  type UpgradeTexts,
+  type PuniUpgradeTexts,
 } from '@puni-monorepo/shared-checkout';
-import type { Finding } from '@puni-monorepo/shared-failures';
-import type { RecordsCheck } from '@puni-monorepo/shared-records';
+import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
+import type { PuniRecordsCheck } from '@puni-monorepo/shared-records';
 import { digestRulesSection, rulesDigestAt } from './agents-rules';
-import type { CheckInput, CheckRequirements, NewerRules, RepositoryCheck } from './contract';
+import type {
+  PuniCheckInput,
+  PuniCheckRequirements,
+  PuniNewerRules,
+  PuniRepositoryCheck,
+} from './contract';
 import {
   appliesAt,
   applyRule,
-  type CheckRules,
+  type PuniCheckRules,
   formatFinding,
   latestEpoch,
-  type LeveledRule,
+  type PuniLeveledRule,
   listEveryRule,
-  type ReferenceReach,
-  type Rule,
-  type RuleReading,
+  type PuniReferenceReach,
+  type PuniRepositoryRule,
+  type PuniRuleReading,
 } from './finding';
 import {
-  CommitRangeRefused,
-  MergedNeedsCommits,
-  ProjectScopeRefused,
-  ScopeOptionsConflict,
+  PuniCommitRangeRefused,
+  PuniMergedNeedsCommits,
+  PuniProjectScopeRefused,
+  PuniScopeOptionsConflict,
 } from './failures';
 
 /** What the check features need: the module's requirements and the rules it judges by. */
-type CheckServices = CheckRequirements & { readonly checkRules: CheckRules };
+type CheckServices = PuniCheckRequirements & { readonly checkRules: PuniCheckRules };
 
 /** What one run judges, chosen by the request's options. */
 type CheckMode =
@@ -54,9 +59,9 @@ type CheckMode =
 
 /** A run: the scope it lists files in, the references it reaches, its rules and its label. */
 interface RunPlan {
-  readonly scope: CheckScope;
-  readonly references: ReferenceReach;
-  readonly rules: readonly Rule[];
+  readonly scope: PuniCheckScope;
+  readonly references: PuniReferenceReach;
+  readonly rules: readonly PuniRepositoryRule[];
   readonly label: string;
 }
 
@@ -81,7 +86,7 @@ function parseCommitRange(range: string): { readonly base: string; readonly head
     base.startsWith('^') ||
     head.startsWith('^')
   ) {
-    throw new CommitRangeRefused({ details: { range } });
+    throw new PuniCommitRangeRefused({ details: { range } });
   }
   return { base, head };
 }
@@ -93,11 +98,11 @@ function parseCommitRange(range: string): { readonly base: string; readonly head
  * by a pull request removing it.
  */
 function locateInCommit(
-  finding: Finding,
+  finding: PuniRuleFinding,
   shortHash: string,
   base: string,
   merged: boolean,
-): Finding {
+): PuniRuleFinding {
   const removal = merged
     ? `${shortHash} is merged, so it is public and stays in history: rotate any credential it exposed, and open a pull request that removes it`
     : `${shortHash} is pushed, so it is public: rotate any credential it exposed, and before merge rewrite the branch so that no commit holds it (\`git rebase -i ${base}\`, edit ${shortHash}, \`git push --force-with-lease\`)`;
@@ -108,7 +113,7 @@ function locateInCommit(
   };
 }
 
-function selectMode(request: CheckInput, type: RepositoryType): CheckMode {
+function selectMode(request: PuniCheckInput, type: PuniRepositoryType): CheckMode {
   const modes: (readonly [string, CheckMode])[] = [];
   if (request.project !== undefined) {
     modes.push(['--project', { kind: 'project', name: request.project }]);
@@ -121,27 +126,27 @@ function selectMode(request: CheckInput, type: RepositoryType): CheckMode {
     const range = parseCommitRange(request.commits);
     modes.push(['--commits', { kind: 'commits', ...range, merged: request.merged === true }]);
   } else if (request.merged === true) {
-    throw new MergedNeedsCommits();
+    throw new PuniMergedNeedsCommits();
   }
   if (modes.length > 1) {
-    throw new ScopeOptionsConflict({ details: { options: modes.map(([option]) => option) } });
+    throw new PuniScopeOptionsConflict({ details: { options: modes.map(([option]) => option) } });
   }
   const [chosen] = modes;
   if (chosen === undefined) return { kind: 'whole' };
   const [option, mode] = chosen;
   if (needsState.has(mode.kind) && type !== 'system-state') {
-    throw new ProjectScopeRefused({ details: { option, type } });
+    throw new PuniProjectScopeRefused({ details: { option, type } });
   }
   return mode;
 }
 
 /** `<n> rule` or `<n> rules`. */
-function countRules(rules: readonly Rule[]): string {
+function countRules(rules: readonly PuniRepositoryRule[]): string {
   return `${String(rules.length)} ${rules.length === 1 ? 'rule' : 'rules'}`;
 }
 
 /** `findings` sorted by their printed form. */
-function sortFindings(findings: readonly Finding[]): Finding[] {
+function sortFindings(findings: readonly PuniRuleFinding[]): PuniRuleFinding[] {
   return findings
     .map((finding) => ({ finding, line: formatFinding(finding) }))
     .sort((left, right) => compareBytes(left.line, right.line))
@@ -149,7 +154,7 @@ function sortFindings(findings: readonly Finding[]): Finding[] {
 }
 
 /** The ids of `rules` that start applying after the pin `pin`, sorted, once each. */
-function listNewer(rules: readonly Rule[], pin: number): string[] {
+function listNewer(rules: readonly PuniRepositoryRule[], pin: number): string[] {
   const ids = rules.filter((rule) => rule.since > pin).map(({ id }) => id);
   return [...new Set(ids)].sort(compareBytes);
 }
@@ -161,10 +166,10 @@ function listNewer(rules: readonly Rule[], pin: number): string[] {
  */
 function readWhole(
   { commandCatalog, projectSources, sourceReaders, recordsCatalog }: CheckServices,
-  files: CheckoutFiles,
-  registry: RepositoryRegistry,
-  workflowDeclarations?: RuleReading['workflowDeclarations'],
-): RuleReading {
+  files: PuniCheckoutFiles,
+  registry: PuniRepositoryRegistry,
+  workflowDeclarations?: PuniRuleReading['workflowDeclarations'],
+): PuniRuleReading {
   return {
     files,
     registry,
@@ -179,7 +184,7 @@ function readWhole(
 }
 
 /** The findings of `run`, or the one finding of the checkout defect it throws. */
-function judgeOrDefect(run: () => Finding[]): Finding[] {
+function judgeOrDefect(run: () => PuniRuleFinding[]): PuniRuleFinding[] {
   try {
     return run();
   } catch (caught) {
@@ -190,13 +195,16 @@ function judgeOrDefect(run: () => Finding[]): Finding[] {
 }
 
 /** The rules a project scope runs: repository- and project-level at the root, else project-level. */
-function selectProjectRules(rules: readonly LeveledRule[], scope: CheckScope): readonly Rule[] {
+function selectProjectRules(
+  rules: readonly PuniLeveledRule[],
+  scope: PuniCheckScope,
+): readonly PuniRepositoryRule[] {
   const levels = isRepositoryLevel(scope) ? ['repository', 'project'] : ['project'];
   return rules.filter(({ level }) => levels.includes(level)).map(({ rule }) => rule);
 }
 
 /**
- * The {@link RepositoryCheck}. The repository holding the nearest `puni.json` is found as the
+ * The {@link PuniRepositoryCheck}. The repository holding the nearest `puni.json` is found as the
  * type that file declares; `repo` names the type to judge instead, resolved through the registry
  * to the checkout beside it. The judged type selects its rule set from `checkRules`, which the
  * module supplies from the rule set. Without an option the whole repository is judged by every
@@ -212,14 +220,14 @@ function selectProjectRules(rules: readonly LeveledRule[], scope: CheckScope): r
  * {@link appliesAt}, and names those that start after it. Findings are sorted by their printed
  * form.
  */
-export function createRepositoryCheck(services: CheckServices): RepositoryCheck {
+export function createRepositoryCheck(services: CheckServices): PuniRepositoryCheck {
   const { checkoutRegistry, checkoutFiles, checkoutProjectScope, programSource, checkRules } =
     services;
   const latest = latestEpoch(listEveryRule(checkRules));
   const plan = (
     mode: Exclude<CheckMode, { kind: 'commits' }>,
-    type: RepositoryType,
-    files: CheckoutFiles,
+    type: PuniRepositoryType,
+    files: PuniCheckoutFiles,
   ): RunPlan => {
     const rules = checkRules.sets[type];
     switch (mode.kind) {
@@ -258,7 +266,7 @@ export function createRepositoryCheck(services: CheckServices): RepositoryCheck 
   return {
     check(request, cwd) {
       let summary = 'no repository';
-      let newer: NewerRules | undefined;
+      let newer: PuniNewerRules | undefined;
       const findings = judgeOrDefect(() => {
         const found = checkoutRegistry.locate(cwd);
         const type = request.repo ?? found.type;
@@ -267,7 +275,7 @@ export function createRepositoryCheck(services: CheckServices): RepositoryCheck 
         const { root, registry } = checkoutRegistry.resolve(found, type);
         requirePinReached(registry, latest, programSource.version);
         const pin = registry.rules;
-        const pinned = (all: readonly Rule[]): readonly Rule[] => {
+        const pinned = (all: readonly PuniRepositoryRule[]): readonly PuniRepositoryRule[] => {
           const ids = [...(newer?.ids ?? []), ...listNewer(all, pin)];
           if (ids.length > 0) newer = { pin, ids };
           return all.filter((rule) => appliesAt(rule, pin));
@@ -278,7 +286,7 @@ export function createRepositoryCheck(services: CheckServices): RepositoryCheck 
           const commits = checkoutFiles.openCommits(root, mode.base, mode.head);
           const count = `${String(commits.length)} ${commits.length === 1 ? 'commit' : 'commits'}`;
           summary = `${type}, commits ${mode.base}..${mode.head}, ${count}, ${countRules([...rules, ...changes])}`;
-          const judgeChange = ({ shortHash, files, readChange }: CommitCheckout) => {
+          const judgeChange = ({ shortHash, files, readChange }: PuniCommitCheckout) => {
             if (changes.length === 0) return [];
             const reading = { ...readWhole(services, files, registry), change: readChange() };
             return changes
@@ -301,7 +309,7 @@ export function createRepositoryCheck(services: CheckServices): RepositoryCheck 
         const rules = pinned(all);
         summary = `${type}, ${label}${countRules(rules)}`;
         const modules = mode.kind === 'staged' ? undefined : services.workflowDeclarations;
-        const reading: RuleReading = {
+        const reading: PuniRuleReading = {
           ...readWhole(services, files, registry, modules),
           scope,
           references,
@@ -314,16 +322,20 @@ export function createRepositoryCheck(services: CheckServices): RepositoryCheck 
 }
 
 /**
- * The {@link LatestRules} of `checkRules`, which the module supplies as the `checkRules` of the rule set: its
+ * The {@link PuniLatestRules} of `checkRules`, which the module supplies as the `checkRules` of the rule set: its
  * epoch is the latest of every rule there. It judges each whole repository of the project by
  * the rules of its type that apply at that epoch, with the registry pinned there and a view of
  * the checkout in which each file the given texts name reads as that text. Whether a section
  * holds an epoch's rules is judged by the digest in force at that epoch.
  */
-export function createLatestRules(services: CheckServices): LatestRules {
+export function createLatestRules(services: CheckServices): PuniLatestRules {
   const { checkoutRegistry, checkoutFiles, checkRules } = services;
   const epoch = latestEpoch(listEveryRule(checkRules));
-  const judgeType = (cwd: string, type: RepositoryType, texts: UpgradeTexts): Finding[] =>
+  const judgeType = (
+    cwd: string,
+    type: PuniRepositoryType,
+    texts: PuniUpgradeTexts,
+  ): PuniRuleFinding[] =>
     judgeOrDefect(() => {
       const found = checkoutRegistry.locate(cwd);
       const { root, registry } = checkoutRegistry.resolve(found, type);
@@ -353,8 +365,8 @@ export function createLatestRules(services: CheckServices): LatestRules {
   };
 }
 
-/** The {@link RecordsCheck}, by the records rules of `checkRules`, which the module supplies. */
-export function createRecordsCheck(services: CheckServices): RecordsCheck {
+/** The {@link PuniRecordsCheck}, by the records rules of `checkRules`, which the module supplies. */
+export function createRecordsCheck(services: CheckServices): PuniRecordsCheck {
   const { checkoutRegistry, checkoutFiles, programSource, checkRules } = services;
   const latest = latestEpoch(listEveryRule(checkRules));
   return {

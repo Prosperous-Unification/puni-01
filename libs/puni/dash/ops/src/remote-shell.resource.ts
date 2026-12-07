@@ -1,10 +1,10 @@
-import type { ProcessRunner } from '@puni-monorepo/shared-ports';
-import type { RemoteShellResource } from './contract';
+import type { PuniProcessRunner } from '@puni-monorepo/shared-ports';
+import type { PuniRemoteShellResource } from './contract';
 import { quoteForPosixShell } from './nodes';
 
 /** What the remote shell needs from its host. */
-export interface RemoteShellRequirements {
-  readonly processRunner: ProcessRunner;
+export interface PuniRemoteShellRequirements {
+  readonly processRunner: PuniProcessRunner;
 }
 
 /**
@@ -19,10 +19,12 @@ export function buildSshArguments(destination: string, command: readonly string[
 }
 
 /**
- * The {@link RemoteShellResource}: `ssh` run attached through `processRunner`, never through a
+ * The {@link PuniRemoteShellResource}: `ssh` run attached through `processRunner`, never through a
  * local shell. A remote shell that is not POSIX, such as fish, may read the quoting otherwise.
  */
-export function createRemoteShell({ processRunner }: RemoteShellRequirements): RemoteShellResource {
+export function createRemoteShell({
+  processRunner,
+}: PuniRemoteShellRequirements): PuniRemoteShellResource {
   return {
     run: (destination, command, cwd) =>
       processRunner.runAttached(buildSshArguments(destination, command), { cwd }),

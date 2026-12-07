@@ -1,25 +1,29 @@
-import type { Services } from '@puni-monorepo/shared-service';
-import type { CommandCatalog, Commands, ProgramSource } from '@puni-monorepo/shared-command';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import type {
-  CheckoutFilesResource,
-  LatestRules,
-  ProjectScopeResource,
-  ProjectSource,
-  RepositoryRegistryResource,
-  RepositoryType,
-  SourceReader,
+  PuniCommandCatalog,
+  PuniCommandBindings,
+  PuniProgramSource,
+} from '@puni-monorepo/shared-command';
+import type {
+  PuniCheckoutFilesResource,
+  PuniLatestRules,
+  PuniProjectScopeResource,
+  PuniProjectSource,
+  PuniRepositoryRegistryResource,
+  PuniRepositoryType,
+  PuniSourceReader,
 } from '@puni-monorepo/shared-checkout';
-import type { Finding } from '@puni-monorepo/shared-failures';
-import type { RecordsCatalog, RecordsCheck } from '@puni-monorepo/shared-records';
+import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
+import type { PuniRecordsCatalog, PuniRecordsCheck } from '@puni-monorepo/shared-records';
 
 /**
  * A parsed `check` request: the repository type to judge, and at most one choice of what in it to
  * judge: one project, only the references crossing projects, only the staged files, or what the
  * commits of a range `<base>..<head>` add.
  */
-export interface CheckRequest {
+export interface PuniCheckRequest {
   readonly kind: 'burokrat check';
-  readonly repo?: RepositoryType | undefined;
+  readonly repo?: PuniRepositoryType | undefined;
   readonly project?: string | undefined;
   readonly crossProjectLinks?: boolean | undefined;
   readonly staged?: boolean | undefined;
@@ -29,10 +33,10 @@ export interface CheckRequest {
 }
 
 /** A `check` call's input: the request's choices of what to judge. */
-export type CheckInput = Omit<CheckRequest, 'kind'>;
+export type PuniCheckInput = Omit<PuniCheckRequest, 'kind'>;
 
 /** The rules a check left unapplied: the repository's pin, and the ids of the later rules. */
-export interface NewerRules {
+export interface PuniNewerRules {
   readonly pin: number;
   readonly ids: readonly string[];
 }
@@ -41,14 +45,14 @@ export interface NewerRules {
  * What one check found: a summary naming what was judged, every finding sorted, and the rules of
  * the run that the repository's pin does not reach yet, when there are any.
  */
-export interface CheckVerdict {
+export interface PuniCheckVerdict {
   readonly summary: string;
-  readonly findings: readonly Finding[];
-  readonly newer?: NewerRules | undefined;
+  readonly findings: readonly PuniRuleFinding[];
+  readonly newer?: PuniNewerRules | undefined;
 }
 
 /** The capability "judge a repository". */
-export interface RepositoryCheck {
+export interface PuniRepositoryCheck {
   /**
    * Judges the repository a `check` request names, starting the search for `puni.json` at
    * `cwd`. A defect of the repository's own inputs is one finding; a git that cannot list the
@@ -67,41 +71,41 @@ export interface RepositoryCheck {
    * @throws MergedNeedsCommits when `merged` is given without `commits`.
    * @throws RevisionUnknown when an end of `commits` names no commit.
    */
-  check(request: CheckInput, cwd: string): CheckVerdict;
+  check(request: PuniCheckInput, cwd: string): PuniCheckVerdict;
 }
 
 /** What the check module needs from its host. */
-export interface CheckRequirements {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
-  readonly checkoutProjectScope: ProjectScopeResource;
-  readonly projectSources: readonly ProjectSource[];
+export interface PuniCheckRequirements {
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly checkoutFiles: PuniCheckoutFilesResource;
+  readonly checkoutProjectScope: PuniProjectScopeResource;
+  readonly projectSources: readonly PuniProjectSource[];
   /** The source readers, one per extension, that doc references into source files are read with. */
-  readonly sourceReaders: readonly SourceReader[];
-  readonly recordsCatalog: RecordsCatalog;
-  readonly commandCatalog: CommandCatalog;
-  readonly programSource: ProgramSource;
+  readonly sourceReaders: readonly PuniSourceReader[];
+  readonly recordsCatalog: PuniRecordsCatalog;
+  readonly commandCatalog: PuniCommandCatalog;
+  readonly programSource: PuniProgramSource;
   /** How a workflow module's text is read, unrun, for the `workflows.valid` rule. */
   readonly workflowDeclarations: { read(text: string): unknown };
 }
 
-/** The leaves of the check group, by command path. */
-export interface CheckLeaves {
+/** The command signatures of the check group, by command path. */
+export interface PuniCheckCommandSignatures {
   readonly 'burokrat check': {
-    readonly request: CheckRequest;
-    readonly input: CheckInput;
-    readonly output: CheckVerdict;
+    readonly request: PuniCheckRequest;
+    readonly input: PuniCheckInput;
+    readonly output: PuniCheckVerdict;
   };
 }
 
 /** The commands of the check group, as the command line runs them. */
-export type CheckCommands = Commands<CheckLeaves>;
+export type PuniCheckCommands = PuniCommandBindings<PuniCheckCommandSignatures>;
 
-/** What the check module exports: its leaves' services by command path, and what groups judge by. */
-export interface CheckExports {
-  readonly burokratCheckServices: Services<CheckLeaves>;
+/** What the check module exports: its commands' services by command path, and what groups judge by. */
+export interface PuniCheckExports {
+  readonly burokratCheckServices: PuniServiceTable<PuniCheckCommandSignatures>;
   /** The judgement `puni burokrat repo upgrade` raises a repository's pin by. */
-  readonly latestRules: LatestRules;
+  readonly latestRules: PuniLatestRules;
   /** The check `puni burokrat record` judges a candidate by. */
-  readonly recordsCheck: RecordsCheck;
+  readonly recordsCheck: PuniRecordsCheck;
 }

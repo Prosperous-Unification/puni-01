@@ -10,11 +10,11 @@ import {
   type SessionConfigOption,
 } from '@agentclientprotocol/sdk';
 import type {
-  AgentRound,
-  AgentSpec,
-  ObservedLogin,
-  RoundOutcome,
-  SessionHandle,
+  PuniAgentRound,
+  PuniAgentSpec,
+  PuniObservedLogin,
+  PuniRoundOutcome,
+  PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
 import {
   agentEnvironment,
@@ -25,15 +25,15 @@ import {
   sessionVariables,
 } from './agent-processes.repository';
 import { telemetryVariables } from './agent-telemetry.repository';
-import { choiceSetters, type SessionChoices, sessionChoicesOf } from './acp-choices.repository';
-import { permissionAnswer, ToolGuard } from './acp-tool-guard.repository';
+import { choiceSetters, type PuniSessionChoices, sessionChoicesOf } from './acp-choices.repository';
+import { permissionAnswer, PuniToolGuard } from './acp-tool-guard.repository';
 
 /**
  * A profile's agent reached over ACP: `agent` names it, and `command` with `args` starts it as an
  * ACP agent over stdio, such as `bunx @agentclientprotocol/claude-agent-acp`; `mode`, when given,
  * is the value of the session's `mode` option it works in.
  */
-export interface AcpSpec extends AgentSpec {
+export interface PuniAcpSpec extends PuniAgentSpec {
   readonly command: string;
   readonly args?: readonly string[] | undefined;
   readonly mode?: string | undefined;
@@ -70,7 +70,7 @@ export function replyIn(text: string, last: string): { readonly reply: unknown }
 }
 
 /** Whether `value` names a session: a string that is not empty. */
-function isSessionHandle(value: unknown): value is SessionHandle {
+function isSessionHandle(value: unknown): value is PuniSessionHandle {
   return typeof value === 'string' && value !== '';
 }
 
@@ -96,9 +96,9 @@ function stopped(signal: AbortSignal): boolean {
 
 /** A round ends here with `outcome`: the conversation stops at once. */
 class RoundEnded extends Error {
-  readonly outcome: RoundOutcome;
+  readonly outcome: PuniRoundOutcome;
 
-  constructor(outcome: RoundOutcome) {
+  constructor(outcome: PuniRoundOutcome) {
     super(`the round ended ${outcome.kind}`);
     this.outcome = outcome;
   }
@@ -111,19 +111,19 @@ class RoundEnded extends Error {
  * with an API key only when the profile's credential is a secret; resumes or loads the round's
  * session when the agent can, and opens a new one carrying the whole task when it cannot; sets
  * model, effort and mode through the session's config options found by category, or else through
- * `session/set_model` and `session/set_mode` (see {@link SessionChoices}); prompts once,
+ * `session/set_model` and `session/set_mode` (see {@link PuniSessionChoices}); prompts once,
  * streaming the agent's text as progress and answering its permission requests by the profile's
  * tool permissions; fails the round, cancelling its turn, when the agent completes a forbidden
- * tool puni did not allow (see {@link ToolGuard}), and names the denial when the agent ends its
+ * tool puni did not allow (see {@link PuniToolGuard}), and names the denial when the agent ends its
  * turn on one, or is still working `denialGraceMs` after the first, when puni cancels the turn;
  * cancels the turn when `signal` aborts; and stops the agent's process group
  * at the end, since some agents do not exit when their input closes.
  */
 export async function performAcpRound(
-  round: AgentRound<AcpSpec>,
+  round: PuniAgentRound<PuniAcpSpec>,
   signal: AbortSignal,
   denialGraceMs: number = afterDenialMs,
-): Promise<RoundOutcome> {
+): Promise<PuniRoundOutcome> {
   if (signal.aborted) return { kind: 'cancelled' };
   const { profile } = round;
   const { agent, command, args = [] } = profile.agent;
@@ -174,7 +174,7 @@ export async function performAcpRound(
   });
 
   const turn = { sessionId: '', prompting: false, text: '', last: '' };
-  const guard = new ToolGuard(profile.permissions.tools);
+  const guard = new PuniToolGuard(profile.permissions.tools);
   let killer: ReturnType<typeof setTimeout> | undefined;
   let afterDenial: ReturnType<typeof setTimeout> | undefined;
   let overstayed = false;
@@ -252,7 +252,7 @@ export async function performAcpRound(
         : profile.model.model;
     return {
       model: named,
-      login: { billing: 'unknown', method: `acp:${agent}` } satisfies ObservedLogin,
+      login: { billing: 'unknown', method: `acp:${agent}` } satisfies PuniObservedLogin,
       usage: {
         ...(typeof usage['inputTokens'] === 'number' ? { inputTokens: usage['inputTokens'] } : {}),
         ...(typeof usage['outputTokens'] === 'number'
@@ -262,11 +262,11 @@ export async function performAcpRound(
     };
   };
 
-  let choices: SessionChoices = new Map();
+  let choices: PuniSessionChoices = new Map();
 
   /**
    * The session's option of `category` is set to `value`, from `options` as they stand, or else
-   * through the session's {@link SessionChoices} of that category.
+   * through the session's {@link PuniSessionChoices} of that category.
    */
   const choose = async (
     ctx: ClientContext,
@@ -343,7 +343,7 @@ export async function performAcpRound(
     return { sessionId: opened.sessionId, options: opened.configOptions ?? [], fresh: true };
   };
 
-  const converse = async (ctx: ClientContext): Promise<RoundOutcome> => {
+  const converse = async (ctx: ClientContext): Promise<PuniRoundOutcome> => {
     context = ctx;
     const init = await ctx.request(methods.agent.initialize, {
       protocolVersion: PROTOCOL_VERSION,

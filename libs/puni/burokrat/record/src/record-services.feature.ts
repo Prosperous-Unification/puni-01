@@ -1,6 +1,6 @@
-import { type RecordDataSchemas, recordKinds } from '@puni-monorepo/shared-records';
-import { refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
-import type { RecordLeaves, RecordRequirements } from './contract';
+import { type PuniRecordDataSchemas, recordKinds } from '@puni-monorepo/shared-records';
+import { refuseCall, type PuniServiceTable, serviceOf } from '@puni-monorepo/shared-service';
+import type { PuniRecordCommandSignatures, PuniRecordRequirements } from './contract';
 import { listRecords } from './record-listing';
 import { recordStatus } from './record-status';
 
@@ -8,14 +8,17 @@ import { recordStatus } from './record-status';
  * The services of the record group, reading data blocks by `schemas`. `burokrat record list`
  * answers the records of a kind, sorted by path, in the working tree of the records repository of
  * the pair found from the call's workspace root, as {@link listRecords} says. A kind that is none is
- * thrown as `CallRefused`, and a repository that cannot be read as the checkout's defect.
+ * thrown as `PuniCallRefused`, and a repository that cannot be read as the checkout's defect.
  */
-export function recordServicesOver(schemas: RecordDataSchemas) {
+export function recordServicesOver(schemas: PuniRecordDataSchemas) {
   return ({
     checkoutRegistry,
     checkoutFiles,
     recordsCatalog,
-  }: Omit<RecordRequirements, 'recordsCheck'>): Services<RecordLeaves> => ({
+  }: Omit<
+    PuniRecordRequirements,
+    'recordsCheck'
+  >): PuniServiceTable<PuniRecordCommandSignatures> => ({
     'burokrat record status': recordStatus({ checkoutRegistry, checkoutFiles, recordsCatalog }),
     'burokrat record list': serviceOf('burokrat record list', (root, { kind, current = false }) => {
       if (!recordKinds.includes(kind)) {

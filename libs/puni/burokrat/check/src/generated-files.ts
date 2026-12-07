@@ -1,8 +1,8 @@
 import { posix } from 'node:path';
-import { type CheckoutFiles, repositoryScope } from '@puni-monorepo/shared-checkout';
+import { type PuniCheckoutFiles, repositoryScope } from '@puni-monorepo/shared-checkout';
 
 /** One `.gitattributes` file of a checkout: the directory it stands in, and its text. */
-export interface AttributesFile {
+export interface PuniAttributesFile {
   readonly directory: string;
   readonly text: string;
 }
@@ -13,7 +13,7 @@ function depthOf(directory: string): number {
 }
 
 /** Every visible `.gitattributes` file of `files`, outermost first. */
-export function readAttributes(files: CheckoutFiles): AttributesFile[] {
+export function readAttributes(files: PuniCheckoutFiles): PuniAttributesFile[] {
   return files
     .listVisible(repositoryScope)
     .filter((path) => posix.basename(path) === '.gitattributes')
@@ -140,7 +140,7 @@ function readSetting(setting: string): { readonly name: string; readonly on: boo
  * a pattern ending in `/` matches no file. `name` and `name=<value>` set an attribute, but for
  * `=false`; `-name` unsets it and `!name` leaves it unspecified.
  */
-export function isGeneratedFile(attributes: readonly AttributesFile[], path: string): boolean {
+export function isGeneratedFile(attributes: readonly PuniAttributesFile[], path: string): boolean {
   const state = new Map<string, boolean>();
   for (const { directory, text } of attributes) {
     const below = directory === '.' ? path : path.slice(directory.length + 1);

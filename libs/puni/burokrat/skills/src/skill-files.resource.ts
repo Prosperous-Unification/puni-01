@@ -1,11 +1,15 @@
 import { join, posix } from 'node:path';
-import type { FileSystem } from '@puni-monorepo/shared-ports';
+import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
 import plan from './bundled/puni-plan/SKILL.md' with { type: 'text' };
 import build from './bundled/puni-build/SKILL.md' with { type: 'text' };
 import review from './bundled/puni-review/SKILL.md' with { type: 'text' };
 import converge from './bundled/puni-converge/SKILL.md' with { type: 'text' };
 import workflow from './bundled/puni-workflow/SKILL.md' with { type: 'text' };
-import type { SkillFiles, SkillsInstallOutcome, SkillsInstallRequest } from './contract';
+import type {
+  PuniSkillFiles,
+  PuniSkillsInstallOutcome,
+  PuniSkillsInstallRequest,
+} from './contract';
 
 const bundledSkills = [
   { name: 'puni-plan', text: plan },
@@ -15,7 +19,7 @@ const bundledSkills = [
   { name: 'puni-workflow', text: workflow },
 ] as const;
 
-function skillDirectories(platform: SkillsInstallRequest['platform']): readonly string[] {
+function skillDirectories(platform: PuniSkillsInstallRequest['platform']): readonly string[] {
   if (platform === undefined) return ['.agents/skills', '.claude/skills'];
   return platform === 'claude' ? ['.claude/skills'] : ['.agents/skills'];
 }
@@ -26,7 +30,7 @@ interface SkillFile {
 }
 
 function destination(
-  fileSystem: FileSystem,
+  fileSystem: PuniFileSystem,
   root: string,
   file: SkillFile,
 ): 'missing' | 'current' | { readonly conflict: string } {
@@ -52,7 +56,7 @@ function destination(
 }
 
 /** The bundled files are published only at missing destinations, after checking them all. */
-export function createSkillFiles({ fileSystem }: SkillFilesRequirements): SkillFiles {
+export function createSkillFiles({ fileSystem }: PuniSkillFilesRequirements): PuniSkillFiles {
   return {
     install(root, platform) {
       const missing: SkillFile[] = [];
@@ -77,16 +81,16 @@ export function createSkillFiles({ fileSystem }: SkillFilesRequirements): SkillF
 }
 
 /** What access to bundled skill destinations requires from its host. */
-export interface SkillFilesRequirements {
-  readonly fileSystem: FileSystem;
+export interface PuniSkillFilesRequirements {
+  readonly fileSystem: PuniFileSystem;
 }
 
 /** An overlapping install can publish identical contents first, but never replaces any file. */
 function writeMissing(
-  fileSystem: FileSystem,
+  fileSystem: PuniFileSystem,
   root: string,
   file: SkillFile,
-): 'current' | 'written' | Extract<SkillsInstallOutcome, { kind: 'refused' }> {
+): 'current' | 'written' | Extract<PuniSkillsInstallOutcome, { kind: 'refused' }> {
   const target = join(root, file.path);
   const status = destination(fileSystem, root, file);
   if (status === 'current') return status;

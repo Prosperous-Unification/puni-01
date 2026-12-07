@@ -2,18 +2,18 @@ import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import { CallRefused } from '@puni-monorepo/shared-service';
+import { PuniCallRefused } from '@puni-monorepo/shared-service';
 import {
   closeAfterEach,
-  runTestLeaf,
+  runTestCliCommand,
   testEnv,
   fixtureRemotes,
-  type MemoryHostOptions,
-  type MemoryTree,
+  type PuniMemoryHostOptions,
+  type PuniMemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { PlanAddRequest } from './contract';
+import type { PuniPlanAddRequest } from './contract';
 import { planCommands } from './group';
 import { navigatorPlanModule } from './module';
 import { asInTheCheckout } from './plan.test-host';
@@ -24,12 +24,12 @@ const state = '/w/demo';
 const records = '/w/demo-records';
 const filed = 'nav/plans/2031-04-05-first-plan.md';
 
-const pair: MemoryTree = {
+const pair: PuniMemoryTree = {
   [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
   [`${records}/AGENTS.md`]: '# records\n',
 };
 
-const request: PlanAddRequest = {
+const request: PuniPlanAddRequest = {
   kind: 'navigator plan add',
   title: 'First plan',
   topics: 'ops,k3s',
@@ -37,8 +37,8 @@ const request: PlanAddRequest = {
 };
 
 function open(
-  tree: MemoryTree = pair,
-  options: MemoryHostOptions = { heads: { [state]: 'abc1234' } },
+  tree: PuniMemoryTree = pair,
+  options: PuniMemoryHostOptions = { heads: { [state]: 'abc1234' } },
 ) {
   const host = memoryHost(tree, options);
   const container = track(
@@ -48,8 +48,8 @@ function open(
       .buildContainer(),
   );
   const services = () => container.resolve('navigatorPlanServices');
-  const run = (changes: Partial<PlanAddRequest> = {}, cwd = state) =>
-    runTestLeaf(
+  const run = (changes: Partial<PuniPlanAddRequest> = {}, cwd = state) =>
+    runTestCliCommand(
       { commands: planCommands, services: services() },
       'navigator plan add',
       { ...request, ...changes },
@@ -89,7 +89,7 @@ describe('the navigator plan add service', () => {
         (error: unknown) => error,
       );
 
-    expect(caught).toBeInstanceOf(CallRefused);
+    expect(caught).toBeInstanceOf(PuniCallRefused);
   });
 
   test.each([
@@ -104,7 +104,7 @@ describe('the navigator plan add service', () => {
       open()
         .services()
         ['navigator plan add'].run({ input, env: testEnv(state) }),
-      (caught: unknown) => caught instanceof CallRefused && caught.details.repair === repair,
+      (caught: unknown) => caught instanceof PuniCallRefused && caught.details.repair === repair,
     );
   });
 });

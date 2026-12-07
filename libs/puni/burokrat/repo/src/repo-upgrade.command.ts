@@ -1,7 +1,7 @@
 import { constant, object } from '@optique/core';
 import { repositoryTypes } from '@puni-monorepo/shared-checkout';
 import { formatFinding } from '@puni-monorepo/shared-failures';
-import type { RepoCommands } from './contract';
+import type { PuniRepoCommands } from './contract';
 
 /** `upgrade`: takes no options. */
 export const upgradeParser = object({ kind: constant('burokrat repo upgrade') });
@@ -14,7 +14,7 @@ export const upgradeParser = object({ kind: constant('burokrat repo upgrade') })
  * such repository, its findings as `check` does and a `fail: ` line naming it, then the line
  * saying the pin stays, and returns 1: nothing changed.
  */
-export const repoUpgradeCommand: RepoCommands['burokrat repo upgrade'] = {
+export const repoUpgradeCommand: PuniRepoCommands['burokrat repo upgrade'] = {
   input: () => ({}),
   print(outcome, io) {
     switch (outcome.kind) {

@@ -1,6 +1,6 @@
-import type { ProjectSource } from '@puni-monorepo/shared-checkout';
+import type { PuniProjectSource } from '@puni-monorepo/shared-checkout';
 
 /** What the Nx module exports: the map's project source for an Nx workspace. */
-export interface NxExports {
-  readonly nxProjectSource: ProjectSource;
+export interface PuniNxExports {
+  readonly nxProjectSource: PuniProjectSource;
 }

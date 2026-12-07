@@ -1,11 +1,11 @@
 import { command, map, message, optional, or } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { PlanCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniPlanCommands } from './contract';
 import { exportCommand, exportParser } from './export.command';
 import { impactCommand, impactParser } from './impact.command';
 import { planAddCommand, planAddParser } from './plan-add.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: ['plan'] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: ['plan'] };
 
 /**
  * The `plan` sub-group, parsed after its name. A bare `plan` yields a request to print the
@@ -25,11 +25,11 @@ export const planParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the plan group, by command path. */
-export const planCommands: PlanCommands = {
+export const planCommands: PuniPlanCommands = {
   'navigator plan add': planAddCommand,
   'navigator plan export': exportCommand,
   'navigator plan impact': impactCommand,

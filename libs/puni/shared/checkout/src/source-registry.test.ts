@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import type { SourceReader } from './contract';
-import { SourceReadersOverlap } from './failures';
+import type { PuniSourceReader } from './contract';
+import { PuniSourceReadersOverlap } from './failures';
 import { openSourceRegistry } from './source-registry';
 
 /** A reader of `extensions` from `since` declaring each word of a text, counting what it reads. */
 function wordReader(
   extensions: readonly string[],
   since = 1,
-): SourceReader & { readonly reads: string[] } {
+): PuniSourceReader & { readonly reads: string[] } {
   const reads: string[] = [];
   return {
     reads,
@@ -89,7 +89,7 @@ describe('openSourceRegistry', () => {
     throws(
       () => openSourceRegistry([wordReader(['.ts']), wordReader(['.js', '.TS'])]),
       (caught) =>
-        caught instanceof SourceReadersOverlap &&
+        caught instanceof PuniSourceReadersOverlap &&
         caught.message === 'two source readers read .ts; compose one reader per extension',
     );
   });

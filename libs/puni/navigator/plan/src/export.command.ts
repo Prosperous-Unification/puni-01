@@ -9,7 +9,7 @@ import {
   string,
   withDefault,
 } from '@optique/core';
-import type { PlanCommands } from './contract';
+import type { PuniPlanCommands } from './contract';
 import { projectDefaults } from './wbs-plan-defaults';
 
 /** `export --format wbs-plan [--budget-factor N] [--timezone ZONE] PATH`: a filed plan as a file to import. */
@@ -39,7 +39,7 @@ export const exportParser = object({
  * Prints the file as JSON, and to stderr the step codes, each of which the project it goes to must
  * have or be given.
  */
-export const exportCommand: PlanCommands['navigator plan export'] = {
+export const exportCommand: PuniPlanCommands['navigator plan export'] = {
   input: ({ path, format, budgetFactor, timezone }) => ({ path, format, budgetFactor, timezone }),
   print: (file, io) => {
     io.stdout(`${JSON.stringify(file, null, 2)}\n`);

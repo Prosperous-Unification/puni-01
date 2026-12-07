@@ -1,14 +1,18 @@
 import { describe, expect, test } from 'bun:test';
-import type { TaskAttempt } from './contract';
-import { planWbsSync, type SyncSource } from './wbs-sync';
+import type { PuniTaskAttempt } from './contract';
+import { planWbsSync, type PuniSyncSource } from './wbs-sync';
 
 const actor = { kind: 'person', id: 'p' } as const;
 const at = (minute: number) => `2031-04-05T10:${String(minute).padStart(2, '0')}:00.000Z`;
 const ms = (minute: number) => Date.parse(at(minute));
 
 /** A run whose task `check` does the step `check` and has `attempts`, finished when `finished`. */
-function stateOf(attempts: TaskAttempt[], finished?: unknown, wbsSync?: SyncSource['wbsSync']) {
-  const state: SyncSource = {
+function stateOf(
+  attempts: PuniTaskAttempt[],
+  finished?: unknown,
+  wbsSync?: PuniSyncSource['wbsSync'],
+) {
+  const state: PuniSyncSource = {
     runId: 'r1',
     finishedTasks: finished === undefined ? [] : ['check'],
     attempts: { check: attempts, plumbing: [{ number: 1, startedAt: at(0), actor }] },
@@ -17,13 +21,13 @@ function stateOf(attempts: TaskAttempt[], finished?: unknown, wbsSync?: SyncSour
   return state;
 }
 
-const plan = (state: SyncSource) =>
+const plan = (state: PuniSyncSource) =>
   planWbsSync(state, 'wi', { check: { code: 'check', title: 'Check' } }, (code) => `id-${code}`);
 const node = { workItemId: 'wi', stepId: 'id-check' };
 
 describe('planning a sync to the WBS', () => {
   test('a blocked attempt ends cancelled with the node blocked; the next attempt clears it', () => {
-    const attempts: TaskAttempt[] = [
+    const attempts: PuniTaskAttempt[] = [
       { number: 1, startedAt: at(1), endedAt: at(2), outcome: 'blocked', actor, reason: 'sign it' },
       { number: 2, startedAt: at(3), endedAt: at(4), outcome: 'continued', actor },
       { number: 3, startedAt: at(5), actor },
@@ -45,7 +49,7 @@ describe('planning a sync to the WBS', () => {
 
   test('after a sync, only what changed is posted: the open attempt ending, then done', () => {
     const synced = { check: { started: 1, ended: 0, blocked: false, done: false } };
-    const attempts: TaskAttempt[] = [
+    const attempts: PuniTaskAttempt[] = [
       { number: 1, startedAt: at(1), endedAt: at(2), outcome: 'failed', actor, reason: 'x' },
       { number: 2, startedAt: at(3), endedAt: at(4), outcome: 'succeeded', actor },
     ];

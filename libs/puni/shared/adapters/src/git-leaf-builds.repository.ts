@@ -1,59 +1,61 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RunSandbox, RunSandboxes } from '@puni-monorepo/shared-ports';
+import type { PuniRunSandbox, PuniRunSandboxes } from '@puni-monorepo/shared-ports';
 import { prepareDependencies } from './worktree-dependencies.repository';
 import { checkedEnvironment } from './agent-processes.repository';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
-import { type GitAnswer, hideCredentials, runGitAwaited } from './bun-git-run.repository';
+import { type PuniGitAnswer, hideCredentials, runGitAwaited } from './bun-git-run.repository';
 
 /** The part of a plan's leaf the git side of a build reads. */
-export interface GitLeaf {
+export interface PuniGitLeaf {
   readonly number: string;
 }
 
-/** A decision a leaf's agent made that the plan did not: as `RunPoint` of the plan library says. */
-export interface GitPoint {
+/** A decision a leaf's agent made that the plan did not: as `PuniRunPoint` of the plan library says. */
+export interface PuniGitPoint {
   readonly question: string;
   readonly decision: string;
   readonly againstDesign: boolean;
   readonly touches: readonly string[];
 }
 
-/** A leaf's change in git: as `LeafCandidate` of the plan library says. */
-export interface GitCandidate {
+/** A leaf's change in git: as `PuniLeafCandidate` of the plan library says. */
+export interface PuniGitCandidate {
   readonly base: string;
   readonly commit: string;
   readonly commits: readonly string[];
   readonly paths: readonly string[];
   readonly pushes: readonly string[];
   readonly docsNone: readonly string[];
-  readonly points: readonly GitPoint[];
+  readonly points: readonly PuniGitPoint[];
 }
 
 /**
  * How a pull request ended: `merged` by a commit, or `closed` without being merged, with what the
  * forge says of it; `undefined` while it is open.
  */
-export type PullRequestEnd = { readonly merged: string } | { readonly closed: string } | undefined;
+export type PuniPullRequestEnd =
+  { readonly merged: string } | { readonly closed: string } | undefined;
 
 /**
  * Where the required checks of a pull request stand: all `passed`, or one `failed` with what CI
  * said of it; `undefined` while any is still running or none has reported yet.
  */
-export type PullRequestChecks = { readonly passed: true } | { readonly failed: string } | undefined;
+export type PuniPullRequestChecks =
+  { readonly passed: true } | { readonly failed: string } | undefined;
 
 /** Why a leaf's work or delivery failed. */
 type Failure = { readonly failed: string };
 
 /** Where an agent does a leaf: its worktree, and what every process it starts runs with. */
-export interface LeafWorkspace {
+export interface PuniLeafWorkspace {
   readonly directory: string;
   readonly environment: Readonly<Record<string, string>>;
 }
 
 /** What a build over git needs from its host. */
-export interface GitLeafBuildOptions {
+export interface PuniGitLeafBuildOptions {
   /** The checkout the build runs from; every worktree is one of its repository. */
   readonly root: string;
   /** The remote leaves are delivered to, such as `origin`. */
@@ -64,18 +66,18 @@ export interface GitLeafBuildOptions {
   readonly runId: string;
   /** Marks each delivered merge, so a build started again finds it: the plan's digest. */
   readonly key: string;
-  readonly sandboxes: RunSandboxes;
+  readonly sandboxes: PuniRunSandboxes;
   /**
    * Has a fresh agent do `attempt` at `leaf` in `workspace` and commit what it made, told
    * `earlier`, why the attempt before failed, when one did; answers the decisions it made that the
    * plan did not, or why it failed.
    */
   readonly agent: (
-    leaf: GitLeaf,
+    leaf: PuniGitLeaf,
     attempt: number,
-    workspace: LeafWorkspace,
+    workspace: PuniLeafWorkspace,
     earlier?: string,
-  ) => Promise<{ readonly points: readonly GitPoint[] } | Failure>;
+  ) => Promise<{ readonly points: readonly PuniGitPoint[] } | Failure>;
   /**
    * Whether puni merges each taken leaf's pull request itself once its checks pass; when not, the
    * pull request is left for the owner. Either way a leaf reaches the base branch only through one.
@@ -88,9 +90,9 @@ export interface GitLeafBuildOptions {
    * merged it, which it finds for a pull request squashed or whose branch was deleted; or why it
    * was closed without being merged; none while it is open.
    */
-  readonly pullRequestEnd: (directory: string, branch: string) => Promise<PullRequestEnd>;
+  readonly pullRequestEnd: (directory: string, branch: string) => Promise<PuniPullRequestEnd>;
   /** Where the required checks of the pull request of `branch` stand, asked of the forge from `directory`. */
-  readonly pullRequestChecks: (directory: string, branch: string) => Promise<PullRequestChecks>;
+  readonly pullRequestChecks: (directory: string, branch: string) => Promise<PuniPullRequestChecks>;
   /**
    * Has the forge merge the pull request of `branch` with a merge commit, from `directory`, only
    * while its head is still `head`; answers the commit that merged it, or what the forge said
@@ -127,7 +129,7 @@ export const checksTimeLimit = 3_600_000;
 export const checksPollMs = 30_000;
 
 /** Runs git with `args` in `directory` by `runGitAwaited`, never asking for a password. */
-const git = (directory: string, args: readonly string[]): Promise<GitAnswer> =>
+const git = (directory: string, args: readonly string[]): Promise<PuniGitAnswer> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' });
 
 /** The output of git with `args` in `directory`, or an error naming why it failed. */
@@ -139,8 +141,8 @@ async function gitText(directory: string, args: readonly string[]): Promise<stri
   return run.stdout;
 }
 
-/** How one run of a named test ended: as `TestRun` of the plan library says. */
-export type GitTestRun =
+/** How one run of a named test ended: as `PuniTestRun` of the plan library says. */
+export type PuniGitTestRun =
   | { readonly kind: 'passed' }
   | { readonly kind: 'failed' }
   | { readonly kind: 'broken'; readonly why: string };
@@ -166,7 +168,7 @@ export function readTestReport(
   xml: string | undefined,
   passed: boolean,
   output: string,
-): GitTestRun {
+): PuniGitTestRun {
   if (xml === undefined) return { kind: 'broken', why: `it wrote no test report: ${output}` };
   const cases = [...xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/gu)].map(
     ([, attributes = '', body = '']) => ({
@@ -216,8 +218,8 @@ async function docsNoneOf(directory: string, base: string, commit: string): Prom
 }
 
 /**
- * The work, checks and deliveries of a build over git: `LeafWork`, `LeafChecks` but for its
- * score, and `LeafDeliveries` of the plan library. Each attempt at a leaf gets a worktree of its own
+ * The work, checks and deliveries of a build over git: `PuniLeafWork`, `PuniLeafChecks` but for its
+ * score, and `PuniLeafDeliveries` of the plan library. Each attempt at a leaf gets a worktree of its own
  * from the base branch as the remote holds it then, through `sandboxes`, whose hook refuses a push;
  * a push made all the same is reported in the candidate. An attempt started again after a crash
  * finds its worktree as it was left, and its candidate's base is the commit that worktree was
@@ -237,7 +239,7 @@ async function docsNoneOf(directory: string, base: string, commit: string): Prom
  * base holds that branch's commit, or the forge says its pull request was merged; a pull request
  * closed without being merged is the owner's, with what the forge says.
  */
-export function createGitLeafBuilds(options: GitLeafBuildOptions) {
+export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
   const { root, remote, branch, runId, key, sandboxes } = options;
   const timeLimit = options.commandTimeLimit ?? commandTimeLimit;
   /** The last step that fetches, or adds or removes a worktree, in the build's repository. */
@@ -274,13 +276,13 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
       rmSync(join(directory, '..'), { recursive: true, force: true });
     }
   };
-  const mark = (leaf: GitLeaf) => `Puni-Leaf: ${key} ${leaf.number}`;
-  const leafBranch = (leaf: GitLeaf) => `puni/leaves/${key}/${leaf.number}`;
+  const mark = (leaf: PuniGitLeaf) => `Puni-Leaf: ${key} ${leaf.number}`;
+  const leafBranch = (leaf: PuniGitLeaf) => `puni/leaves/${key}/${leaf.number}`;
   const isTestFile = (path: string) => /\.test\.[cm]?[jt]sx?$/u.test(path);
 
   /** The worktree taken leaves are merged in, on a branch of the build's own. */
-  let delivery: RunSandbox | undefined;
-  const deliverySandbox = async (): Promise<RunSandbox> => {
+  let delivery: PuniRunSandbox | undefined;
+  const deliverySandbox = async (): Promise<PuniRunSandbox> => {
     delivery ??= await inTurn(() =>
       sandboxes.open({ runId: `${runId}-delivery`, root, kind: 'worktree' }),
     );
@@ -291,19 +293,19 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
     runCommand(directory, command, checkedEnvironment(ambientEnvironment()), timeLimit);
 
   /** The run id of the worktree of `attempt` at `leaf`. */
-  const attemptRun = (leaf: GitLeaf, attempt: number) =>
+  const attemptRun = (leaf: PuniGitLeaf, attempt: number) =>
     `${runId}-${leaf.number}-${String(attempt)}`;
   /** The run id of the worktree each candidate not yet delivered was made in, by its commit. */
   const madeIn = new Map<string, string>();
   /** Does `attempt` at `leaf` in the worktree of run `attemptId`, as `perform` says. */
   const performIn = async (
-    leaf: GitLeaf,
+    leaf: PuniGitLeaf,
     attempt: number,
     attemptId: string,
     earlier?: string,
-  ): Promise<GitCandidate | Failure> => {
+  ): Promise<PuniGitCandidate | Failure> => {
     const startCommit = await fetchBase(root);
-    const sandbox: RunSandbox = await inTurn(() =>
+    const sandbox: PuniRunSandbox = await inTurn(() =>
       sandboxes.open({ runId: attemptId, root, kind: 'worktree', startCommit }),
     );
     const { directory, baseCommit: base } = sandbox;
@@ -346,10 +348,10 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
      * attempts are removed first, as those attempts are over; a failed attempt's is removed at once.
      */
     async perform(
-      leaf: GitLeaf,
+      leaf: PuniGitLeaf,
       attempt: number,
       earlier?: string,
-    ): Promise<GitCandidate | Failure> {
+    ): Promise<PuniGitCandidate | Failure> {
       for (let earlier = 1; earlier < attempt; earlier += 1) {
         await inTurn(() => sandboxes.close({ runId: attemptRun(leaf, earlier), root }));
       }
@@ -362,7 +364,11 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   };
 
   const checks = {
-    runTest(candidate: GitCandidate, name: string, side: 'with' | 'without'): Promise<GitTestRun> {
+    runTest(
+      candidate: PuniGitCandidate,
+      name: string,
+      side: 'with' | 'without',
+    ): Promise<PuniGitTestRun> {
       const [file = name, title] = name.split(' > ');
       const at = side === 'with' ? candidate.commit : candidate.base;
       return inWorktree(at, async (directory) => {
@@ -381,7 +387,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
         return readTestReport(xml, run.passed, run.output);
       });
     },
-    gate(candidate: GitCandidate): Promise<string | undefined> {
+    gate(candidate: PuniGitCandidate): Promise<string | undefined> {
       return inWorktree(candidate.commit, async (directory) => {
         const run = await runChecked(directory, options.gateCommand);
         return run.passed ? undefined : run.output;
@@ -393,7 +399,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
   const checksLimit = options.checksTimeLimit ?? checksTimeLimit;
   const pollMs = options.checksPollMs ?? checksPollMs;
   /** The checks of the pull request of `head` once they end, or `undefined` when they outlast `checksLimit`. */
-  const checksOf = async (directory: string, head: string): Promise<PullRequestChecks> => {
+  const checksOf = async (directory: string, head: string): Promise<PuniPullRequestChecks> => {
     const until = performance.now() + checksLimit;
     for (;;) {
       const checked = await options.pullRequestChecks(directory, head);
@@ -404,9 +410,9 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
 
   /** Delivers `candidate` of `leaf`, as `deliveries.deliver` says, without closing its worktree. */
   const deliverOnce = async (
-    leaf: GitLeaf,
-    candidate: GitCandidate,
-    recheck: (moved: GitCandidate) => Promise<string | undefined>,
+    leaf: PuniGitLeaf,
+    candidate: PuniGitCandidate,
+    recheck: (moved: PuniGitCandidate) => Promise<string | undefined>,
   ): Promise<
     | { readonly delivered: string }
     | { readonly pending: string }
@@ -487,9 +493,9 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
      * delivery ended: the candidate's attempt is over.
      */
     async deliver(
-      leaf: GitLeaf,
-      candidate: GitCandidate,
-      recheck: (moved: GitCandidate) => Promise<string | undefined>,
+      leaf: PuniGitLeaf,
+      candidate: PuniGitCandidate,
+      recheck: (moved: PuniGitCandidate) => Promise<string | undefined>,
     ): Promise<Awaited<ReturnType<typeof deliverOnce>>> {
       try {
         return await deliverOnce(leaf, candidate, recheck);
@@ -501,7 +507,7 @@ export function createGitLeafBuilds(options: GitLeafBuildOptions) {
         }
       }
     },
-    async find(leaf: GitLeaf): Promise<string | { readonly owner: string } | undefined> {
+    async find(leaf: PuniGitLeaf): Promise<string | { readonly owner: string } | undefined> {
       const tip = await fetchBase(root);
       const pattern = `^${mark(leaf).replace(/[.[\]*^$\\]/gu, '\\$&')}$`;
       const found = await gitText(root, ['log', '--format=%H', `--grep=${pattern}`, tip]);

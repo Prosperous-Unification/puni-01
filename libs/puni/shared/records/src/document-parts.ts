@@ -2,86 +2,100 @@ import { isRecord } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
 
 /** The inferred type `Value`, every object and list of it read-only, as a stored document is. */
-export type Stored<Value> = Value extends readonly (infer Item)[]
-  ? readonly Stored<Item>[]
+export type PuniStoredDocument<Value> = Value extends readonly (infer Item)[]
+  ? readonly PuniStoredDocument<Item>[]
   : Value extends object
-    ? { readonly [Key in keyof Value]: Stored<Value[Key]> }
+    ? { readonly [Key in keyof Value]: PuniStoredDocument<Value[Key]> }
     : Value;
 
 /** Text that is not empty. */
-export const text = 'string > 0';
+export const textSchema = 'string > 0';
 
 /** An instant, as ISO 8601 text. */
-export const instant = 'string.date.iso';
+export const instantSchema = 'string.date.iso';
 
 /** A chance, or a part of a whole. */
-export const share = '0 <= number <= 1';
+export const shareSchema = '0 <= number <= 1';
 
 /** How much a wrong answer costs, from 1 to 10. */
-export const impact = '1 <= number.integer <= 10';
+export const impactSchema = '1 <= number.integer <= 10';
 
 /** A whole number from 1. */
-export const ordinal = 'number.integer >= 1';
+export const ordinalSchema = 'number.integer >= 1';
 
 /** A whole number from 0. */
-export const count = 'number.integer >= 0';
+export const countFromZeroSchema = 'number.integer >= 0';
 
 /** A git commit's hash, whole or shortened. */
-export const commit = type(/^[0-9a-f]{7,64}$/u);
+export const commitSchema = type(/^[0-9a-f]{7,64}$/u);
 
 /** A SHA-256, as lower-case hex. */
-export const digest = type(/^[0-9a-f]{64}$/u);
+export const digestSchema = type(/^[0-9a-f]{64}$/u);
 
 /** The id of a question. */
-export const questionId = type(/^Q[1-9]\d*$/u);
+export const questionIdSchema = type(/^Q[1-9]\d*$/u);
 
 /** The id of a kept reply, unique in its document. */
-export const stampId = type(/^S[1-9]\d*$/u);
+export const stampIdSchema = type(/^S[1-9]\d*$/u);
 
-/** A `RecordRef`. */
-export const recordRef = type({ '+': 'reject', path: text, digest });
+/** A `PuniRecordRef`. */
+export const recordRefSchema = type({ '+': 'reject', path: textSchema, digest: digestSchema });
 
-/** Who did something: an `Actor` of the service library. */
-export const actor = type({ '+': 'reject', kind: "'person' | 'agent' | 'worker'", id: text });
+/** Who did something: an `PuniCallActor` of the service library. */
+export const actorSchema = type({
+  '+': 'reject',
+  kind: "'person' | 'agent' | 'worker'",
+  id: textSchema,
+});
 
 /** The title, topics and summary a record is filed under. */
-export const recordValues = type({ '+': 'reject', title: text, topics: text, summary: text });
+export const recordValuesSchema = type({
+  '+': 'reject',
+  title: textSchema,
+  topics: textSchema,
+  summary: textSchema,
+});
 
 /** The run that made a document. */
-export const run = type({ '+': 'reject', id: text, startedAt: instant, endedAt: instant });
+export const runSchema = type({
+  '+': 'reject',
+  id: textSchema,
+  startedAt: instantSchema,
+  endedAt: instantSchema,
+});
 
-const tokens = type(count).or("'missing'");
+const tokens = type(countFromZeroSchema).or("'missing'");
 
-/** How a reply was made, as the engine's `ReplyOrigin`. */
+/** How a reply was made, as the engine's `PuniReplyOrigin`. */
 const origin = type({ '+': 'reject', kind: "'handedOut'" }).or({
   '+': 'reject',
   kind: "'performed'",
   tries: type({
     '+': 'reject',
-    strategy: text,
-    agent: text,
-    model: text,
+    strategy: textSchema,
+    agent: textSchema,
+    model: textSchema,
     'effort?': 'string | undefined',
     tokens: { '+': 'reject', input: tokens, output: tokens },
   }).array(),
 });
 
 /**
- * A reply as its document keeps it: the engine's `RoundStamp`, under an id, with where and by whom
+ * A reply as its document keeps it: the engine's `PuniRoundStamp`, under an id, with where and by whom
  * the reply was made. `host` is the id the run's env gives its host; `head` and `tree` are the
  * commit checked out and a digest of the working tree. Whole, so the run's own store can be deleted.
  */
-export const stamp = type({
+export const storedReplySchema = type({
   '+': 'reject',
-  id: stampId,
-  node: text,
-  startedAt: instant,
-  endedAt: instant,
-  actor,
-  host: text,
-  puni: text,
-  head: commit,
-  tree: digest,
+  id: stampIdSchema,
+  node: textSchema,
+  startedAt: instantSchema,
+  endedAt: instantSchema,
+  actor: actorSchema,
+  host: textSchema,
+  puni: textSchema,
+  head: commitSchema,
+  tree: digestSchema,
   made: origin,
   refusals: type({ '+': 'reject', code: "'unreadable' | 'schema'", made: origin })
     .or({ '+': 'reject', code: "'judge'", 'judged?': 'string | undefined', made: origin })
@@ -89,23 +103,23 @@ export const stamp = type({
 });
 
 /** A reply as a document keeps it. */
-export type StoredStamp = Stored<typeof stamp.infer>;
+export type PuniStoredStamp = PuniStoredDocument<typeof storedReplySchema.infer>;
 
 /** `value` as a kept reply's stamp, or what is wrong with it. */
 function judgeStamp(
   value: unknown,
-): { readonly stamp: StoredStamp } | { readonly problem: string } {
-  const judged = stamp(value);
+): { readonly stamp: PuniStoredStamp } | { readonly problem: string } {
+  const judged = storedReplySchema(value);
   return judged instanceof type.errors ? { problem: judged.summary } : { stamp: judged };
 }
 
 /** The reply being taken: its kept stamp, and the time. */
-export interface ReplyTurn {
-  readonly stamp: StoredStamp;
+export interface PuniReplyTurn {
+  readonly stamp: PuniStoredStamp;
   readonly at: string;
 }
 
-const time = type(instant);
+const time = type(instantSchema);
 
 /**
  * The turn of a reply of `node` to a document that has kept `kept` stamps: `given.stamp` under the
@@ -115,7 +129,7 @@ export function judgeTurn(
   given: { readonly stamp: unknown; readonly at: unknown },
   node: string,
   kept: number,
-): { readonly turn: ReplyTurn } | { readonly problem: string } {
+): { readonly turn: PuniReplyTurn } | { readonly problem: string } {
   const id = `S${String(kept + 1)}`;
   const stamped = judgeStamp({ ...(isRecord(given.stamp) ? given.stamp : {}), id });
   if ('problem' in stamped) return { problem: `the stamp cannot be used: ${stamped.problem}` };
@@ -129,50 +143,55 @@ export function judgeTurn(
 }
 
 /** What of an earlier document something delivers or answers; the goal alone has no id. */
-export const trace = type({
+export const traceSchema = type({
   '+': 'reject',
   kind: "'goal' | 'question' | 'constraint' | 'requirement' | 'decision'",
-  'id?': text,
+  'id?': textSchema,
 });
 
 /** One look at a draft, whose `digest` names exactly what was seen. */
-export const review = type({
+export const draftReviewSchema = type({
   '+': 'reject',
-  digest,
+  digest: digestSchema,
   verdict: "'accept' | 'revise' | 'reject' | 'abandon'",
-  'notes?': text,
-  by: actor,
-  at: instant,
+  'notes?': textSchema,
+  by: actorSchema,
+  at: instantSchema,
 });
 
 /** One look at a draft, as a document keeps it. */
-export type StoredReview = Stored<typeof review.infer>;
+export type PuniStoredReview = PuniStoredDocument<typeof draftReviewSchema.infer>;
 
 /**
  * Why a draft is in force: its owner accepted it, or a committed settings file waived that. A
  * waiver lists the ids of the choices in the draft that cannot be undone, which nobody looked at.
  */
-export const acceptance = type({ '+': 'reject', kind: "'owner'", digest, by: actor }).or({
+export const acceptanceSchema = type({
+  '+': 'reject',
+  kind: "'owner'",
+  digest: digestSchema,
+  by: actorSchema,
+}).or({
   '+': 'reject',
   kind: "'waived'",
-  settings: { '+': 'reject', path: text, commit, digest },
-  irreversible: type(text).array(),
+  settings: { '+': 'reject', path: textSchema, commit: commitSchema, digest: digestSchema },
+  irreversible: type(textSchema).array(),
 });
 
 /** Why a draft is in force, as a document keeps it. */
-export type StoredAcceptance = Stored<typeof acceptance.infer>;
+export type PuniStoredAcceptance = PuniStoredDocument<typeof acceptanceSchema.infer>;
 
 /**
  * What every document of a drafted record holds beside its schema name and outcome. `settings` is
  * opaque, so a new setting needs no new version of the document.
  */
-export const drafted = {
+export const draftedFields = {
   '+': 'reject',
-  revision: count,
-  run,
-  derivedFrom: recordRef,
-  replaces: recordRef.array(),
+  revision: countFromZeroSchema,
+  run: runSchema,
+  derivedFrom: recordRefSchema,
+  replaces: recordRefSchema.array(),
   settings: 'object',
-  rounds: stamp.array(),
-  reviews: review.array(),
+  rounds: storedReplySchema.array(),
+  reviews: draftReviewSchema.array(),
 } as const;

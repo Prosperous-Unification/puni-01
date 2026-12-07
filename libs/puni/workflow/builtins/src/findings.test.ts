@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
-import type { Point } from '@puni-monorepo/shared-points';
+import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import { findingsOf } from './findings';
 
-const point = (id: string, confidence: number): Point => ({
+const point = (id: string, confidence: number): PuniWorkflowPoint => ({
   id,
   kind: 'improvement',
   title: id,

@@ -4,25 +4,29 @@ import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 import { reviewedIntent } from '@puni-monorepo/shared-intent';
 import { inspectSettings } from '@puni-monorepo/shared-planning';
-import type { Finding } from '@puni-monorepo/shared-failures';
+import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import {
-  type InspectionDocument,
-  type IntentDocument,
-  type PlanDocument,
-  type RecordRef,
+  type PuniInspectionDocument,
+  type PuniIntentDocument,
+  type PuniPlanDocument,
+  type PuniRecordRef,
   recordsModule,
   referToRecord,
 } from '@puni-monorepo/shared-records';
 import {
   fixtureRemotes,
   nodeHostModule,
-  type ScratchDirectoryOwner,
+  type PuniScratchDirectoryOwner,
   testEnv,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import type { Candidate, CandidateRequest, RecordsRepository } from './contract';
+import type {
+  PuniRecordCandidate,
+  PuniRecordCandidateRequest,
+  PuniRecordsRepository,
+} from './contract';
 import { burokratRecordModule } from './module';
 
 const at = '2031-04-05T06:07:08.000Z';
@@ -72,8 +76,8 @@ const settings = {
 /** An inspection of the run `id`, concluded and by its evidence unless `changes` say otherwise. */
 export function inspection(
   id: string,
-  changes: Partial<InspectionDocument> = {},
-): InspectionDocument {
+  changes: Partial<PuniInspectionDocument> = {},
+): PuniInspectionDocument {
   return {
     schema: 'puni.inspection/1',
     revision: 1,
@@ -141,9 +145,9 @@ export const reviewStamp = {
 /** An accepted intent of the run `id`, derived from the fixture inspection, that replaces `replaces`. */
 export function intent(
   id: string,
-  derivedFrom: RecordRef,
-  replaces: readonly RecordRef[],
-): Extract<IntentDocument, { outcome: 'accepted' }> {
+  derivedFrom: PuniRecordRef,
+  replaces: readonly PuniRecordRef[],
+): Extract<PuniIntentDocument, { outcome: 'accepted' }> {
   const digest = digestOfDraft(reviewedIntent({ derivedFrom, replaces }, intentDraft));
   return {
     schema: 'puni.intent/1',
@@ -166,9 +170,9 @@ export function intent(
 /** An accepted plan of the run `id`, derived from the fixture intent, that replaces `replaces`. */
 export function plan(
   id: string,
-  derivedFrom: RecordRef,
-  replaces: readonly RecordRef[],
-): PlanDocument {
+  derivedFrom: PuniRecordRef,
+  replaces: readonly PuniRecordRef[],
+): PuniPlanDocument {
   return {
     schema: 'puni.plan/1',
     revision: 1,
@@ -200,7 +204,7 @@ export function plan(
 }
 
 /** What git answers in place of a run of it, given a way to make that run. */
-export type GitHook = (args: readonly string[], make: () => GitAnswer) => GitAnswer;
+export type PuniGitHook = (args: readonly string[], make: () => GitAnswer) => GitAnswer;
 
 interface GitAnswer {
   readonly exitCode: number | null;
@@ -225,7 +229,7 @@ texts[intended] = recordText(
  * default branch, with three plans, an inspection and an intent on it; and another clone of the
  * remote: the directory that holds them, for {@link openCandidates} to copy.
  */
-export function buildCandidateTemplate(scratch: ScratchDirectoryOwner): string {
+export function buildCandidateTemplate(scratch: PuniScratchDirectoryOwner): string {
   const parent = scratch.createDirectory('puni-candidates-');
   const remote = join(parent, 'remote.git');
   const registry = formatRegistry('system-state', fixtureRemotes, 6);
@@ -250,7 +254,7 @@ export function buildCandidateTemplate(scratch: ScratchDirectoryOwner): string {
  * A copy of `template`, and the candidate services, whose every run of git passes a hook. The
  * records check finds what `findings` holds.
  */
-export function openCandidates(scratch: ScratchDirectoryOwner, template: string) {
+export function openCandidates(scratch: PuniScratchDirectoryOwner, template: string) {
   const parent = scratch.createDirectory('puni-candidates-');
   cpSync(template, parent, { recursive: true, verbatimSymlinks: true });
   const state = join(parent, 'demo');
@@ -271,13 +275,13 @@ export function openCandidates(scratch: ScratchDirectoryOwner, template: string)
     return plain(other, 'rev-parse', 'HEAD');
   };
 
-  let hook: GitHook = (_args, make) => make();
-  const findings: Finding[] = [];
+  let hook: PuniGitHook = (_args, make) => make();
+  const findings: PuniRuleFinding[] = [];
   const container = DiBag.createBuilder()
     .withInstalledModules([nodeHostModule, checkoutModule, recordsModule, burokratRecordModule])
     .withServices({
       recordsCheck: () => ({
-        judge: (_cwd: string, checked: string): readonly Finding[] => {
+        judge: (_cwd: string, checked: string): readonly PuniRuleFinding[] => {
           plain(checked, 'rev-parse', 'HEAD');
           return findings;
         },
@@ -304,7 +308,7 @@ export function openCandidates(scratch: ScratchDirectoryOwner, template: string)
   });
   const services = tested.resolve('burokratCandidateServices');
   const env = testEnv(state);
-  const repository: RecordsRepository = {
+  const repository: PuniRecordsRepository = {
     root,
     remote: 'origin',
     branch: 'trunk',
@@ -322,14 +326,14 @@ export function openCandidates(scratch: ScratchDirectoryOwner, template: string)
     refTo,
     pushOther,
     /** Sets what every later run of git passes. */
-    onGit: (next: GitHook) => {
+    onGit: (next: PuniGitHook) => {
       hook = next;
     },
     requestOf: (
-      document: CandidateRequest['document'],
-      predecessors: readonly RecordRef[] = [],
-      changes: Partial<CandidateRequest> = {},
-    ): CandidateRequest => ({
+      document: PuniRecordCandidateRequest['document'],
+      predecessors: readonly PuniRecordRef[] = [],
+      changes: Partial<PuniRecordCandidateRequest> = {},
+    ): PuniRecordCandidateRequest => ({
       repository,
       date: '2031-04-05',
       title: 'New thing',
@@ -349,15 +353,18 @@ export function openCandidates(scratch: ScratchDirectoryOwner, template: string)
       const input = { repository, run: 'run-one', kind, path };
       return (await services['burokrat record input'].run({ input, env })).output;
     },
-    claims: async (claims: readonly RecordRef[], predecessors: readonly RecordRef[] = []) => {
+    claims: async (
+      claims: readonly PuniRecordRef[],
+      predecessors: readonly PuniRecordRef[] = [],
+    ) => {
       const input = { repository, run: 'run-one', claims, predecessors };
       return (await services['burokrat record claims'].run({ input, env })).output.conflicts;
     },
-    file: async (request: CandidateRequest, from = env) =>
+    file: async (request: PuniRecordCandidateRequest, from = env) =>
       (await services['burokrat record file'].run({ input: request, env: from })).output,
-    check: async (candidate: Candidate) =>
+    check: async (candidate: PuniRecordCandidate) =>
       (await services['burokrat record check'].run({ input: candidate, env })).output,
-    publish: async (candidate: Candidate) =>
+    publish: async (candidate: PuniRecordCandidate) =>
       (await services['burokrat record publish'].run({ input: candidate, env })).output,
     /** The tip of the remote. */
     tip: () => plain(remote, 'rev-parse', 'refs/heads/trunk'),
@@ -379,4 +386,4 @@ export function openCandidates(scratch: ScratchDirectoryOwner, template: string)
 }
 
 /** What {@link openCandidates} gives. */
-export type CandidateHost = ReturnType<typeof openCandidates>;
+export type PuniCandidateHost = ReturnType<typeof openCandidates>;

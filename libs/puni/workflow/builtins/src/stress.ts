@@ -1,15 +1,18 @@
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { nameRepository, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import {
+  nameRepository,
+  type PuniRepositoryRegistryResource,
+} from '@puni-monorepo/shared-checkout';
 import { hostPathIn } from '@puni-monorepo/shared-points';
-import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
-type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
+type Call<Input, Output> = (call: PuniServiceCall<Input>) => Promise<{ readonly output: Output }>;
 
 /** The part of the `puni.*` SDK a stress test calls, the registry its repositories are found by, and what is on the disk. */
-export interface StressSdk {
+export interface PuniStressSdk {
   readonly fileSystem: { exists(path: string): boolean };
-  readonly checkoutRegistry: RepositoryRegistryResource;
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly navigator: {
     readonly research: {
       readonly add: Call<
@@ -32,7 +35,7 @@ export interface StressSdk {
 }
 
 /** A directory of one of a run's repositories, and how a record names that repository. */
-export interface RepositoryPlace {
+export interface PuniRepositoryPlace {
   readonly name: 'code' | 'records';
   readonly root: string;
 }
@@ -42,9 +45,9 @@ export interface RepositoryPlace {
  * records repository, and the code checkout beside that, which a run's own worktree is made from.
  */
 export function repositoryPlaces(
-  registry: RepositoryRegistryResource,
-  { workspace }: Env,
-): readonly RepositoryPlace[] {
+  registry: PuniRepositoryRegistryResource,
+  { workspace }: PuniServiceCallEnv,
+): readonly PuniRepositoryPlace[] {
   const found = registry.locate(workspace.root);
   const state = registry.resolve(found, 'system-state');
   const records = registry.resolve(found, 'system-records');
@@ -65,7 +68,7 @@ export function repositoryPlaces(
  */
 export function recordedSubject(
   subject: string,
-  places: readonly RepositoryPlace[],
+  places: readonly PuniRepositoryPlace[],
   exists: (path: string) => boolean,
 ): { readonly text: string } | { readonly problem: string } {
   const problem =

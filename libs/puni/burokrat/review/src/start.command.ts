@@ -1,5 +1,5 @@
 import { constant, message, object, option, string } from '@optique/core';
-import type { ReviewCommands } from './contract';
+import type { PuniReviewCommands } from './contract';
 import { taskCommand } from './output.command';
 
 /** `start --request FILE --state FILE`: pin inputs and return a discovery task as JSON. */
@@ -14,6 +14,6 @@ export const reviewStartParser = object({
 });
 
 /** Starts the review and prints its first task. */
-export const reviewStartCommand: ReviewCommands['burokrat review start'] = taskCommand(
+export const reviewStartCommand: PuniReviewCommands['burokrat review start'] = taskCommand(
   ({ request, state }) => ({ request, state }),
 );

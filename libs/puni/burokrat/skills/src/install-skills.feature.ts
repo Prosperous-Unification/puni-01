@@ -1,14 +1,19 @@
 import { explainDefect } from '@puni-monorepo/shared-checkout';
-import { defectCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
-import type { SkillFiles, SkillsInstaller, SkillsLeaves, SkillsRequirements } from './contract';
+import { defectCall, type PuniServiceTable, serviceOf } from '@puni-monorepo/shared-service';
+import type {
+  PuniSkillFiles,
+  PuniSkillsInstaller,
+  PuniSkillsCommandSignatures,
+  PuniSkillsRequirements,
+} from './contract';
 
 /** Installs the bundled skills in the current system-state repository, reporting checkout defects. */
 export function createSkillsInstaller({
   checkoutRegistry,
   skillFiles,
-}: Pick<SkillsRequirements, 'checkoutRegistry'> & {
-  readonly skillFiles: SkillFiles;
-}): SkillsInstaller {
+}: Pick<PuniSkillsRequirements, 'checkoutRegistry'> & {
+  readonly skillFiles: PuniSkillFiles;
+}): PuniSkillsInstaller {
   return (cwd, platform) => {
     try {
       const repository = checkoutRegistry.locate(cwd);
@@ -29,14 +34,14 @@ export function createSkillsInstaller({
 
 /**
  * The services of the skills group: `burokrat skills install` installs into the call's workspace
- * and answers what it created; a refused installation is thrown as `CallDefective`, as the
+ * and answers what it created; a refused installation is thrown as `PuniCallDefective`, as the
  * command has always failed it with exit 1.
  */
 export function createSkillsServices({
   skillsInstaller,
 }: {
-  readonly skillsInstaller: SkillsInstaller;
-}): Services<SkillsLeaves> {
+  readonly skillsInstaller: PuniSkillsInstaller;
+}): PuniServiceTable<PuniSkillsCommandSignatures> {
   return {
     'burokrat skills install': serviceOf('burokrat skills install', (root, input) => {
       const outcome = skillsInstaller(root, input.platform);

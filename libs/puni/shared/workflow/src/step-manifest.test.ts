@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import type { WorkflowDescription } from './contract';
-import { describeGraphWorkflow, type GraphWorkflow, type WorkflowGraph } from './graph-description';
+import type { PuniWorkflowDescription } from './contract';
+import {
+  describeGraphWorkflow,
+  type PuniGraphWorkflow,
+  type PuniWorkflowGraph,
+} from './graph-description';
 import { puniChannels, runTask } from './graph-tasks';
-import { matchSteps, readStepManifest, type StepManifest } from './step-manifest';
+import { matchSteps, readStepManifest, type PuniStepManifest } from './step-manifest';
 
 const State = Annotation.Root({ ...puniChannels });
 type Shape = typeof State.State;
@@ -18,8 +22,8 @@ const task = (id: string, code?: string) =>
   });
 
 /** The description of the workflow `build` makes, refused loudly when puni cannot read it. */
-function described(build: () => WorkflowGraph): WorkflowDescription {
-  const workflow: GraphWorkflow<null> = {
+function described(build: () => PuniWorkflowGraph): PuniWorkflowDescription {
+  const workflow: PuniGraphWorkflow<null> = {
     name: 'change',
     description: 'Develop and test a change.',
     inputs: {},
@@ -51,7 +55,7 @@ const line = (
 const change = line(['dev', 'dev'], ['build'], ['qa', 'qa']);
 
 /** As the platform exports it: each type's list is its whole resolved list, in step order. */
-const manifest: StepManifest = {
+const manifest: PuniStepManifest = {
   version: 1,
   project: { id: 'shop', revision: 4 },
   default: ['dev'],

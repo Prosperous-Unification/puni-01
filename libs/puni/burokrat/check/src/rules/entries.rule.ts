@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
 import { leavesRoot, repositoryScope } from '@puni-monorepo/shared-checkout';
 import { holdsAddress } from '@puni-monorepo/shared-failures';
-import { type Breach, reachesReference, type Rule } from '../finding';
+import { type PuniRuleBreach, reachesReference, type PuniRepositoryRule } from '../finding';
 import { holdsCredential } from './secrets.rule';
 
 /**
@@ -27,7 +27,7 @@ const removal = (path: string): string => `remove it: git rm --cached ${path}`;
  * missing target is judged among the references the run reaches, so one in another project is
  * the cross-project run's; every other breach is the owning project's alone.
  */
-export const judgeEntryKinds: Rule = {
+export const judgeEntryKinds: PuniRepositoryRule = {
   id: 'entries.kind',
   since: 1,
   remedy:
@@ -40,7 +40,7 @@ export const judgeEntryKinds: Rule = {
         .filter(({ kind }) => kind === 'file')
         .map(({ path }) => path),
     );
-    return files.listIndexEntries(scope).flatMap((entry): Breach[] => {
+    return files.listIndexEntries(scope).flatMap((entry): PuniRuleBreach[] => {
       const { path } = entry;
       if (entry.kind === 'file') return [];
       if (entry.kind === 'gitlink') {

@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import { CheckoutUnlistable, checkoutModule } from '@puni-monorepo/shared-checkout';
-import { closeAfterEach, type MemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
+import { PuniCheckoutUnlistable, checkoutModule } from '@puni-monorepo/shared-checkout';
+import { closeAfterEach, type PuniMemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { formatReviewBody } from './index';
 import { recordsModule } from './module';
 
 const track = closeAfterEach();
 
-function open(tree: MemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
+function open(tree: PuniMemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule])
@@ -47,7 +47,7 @@ describe('recordsCatalog', () => {
 
   test('a git failure is the repository.git defect', () => {
     const { files, records } = open({}, { gitFailure: 'git exploded' });
-    throws(() => records.list(files), CheckoutUnlistable);
+    throws(() => records.list(files), PuniCheckoutUnlistable);
   });
 });
 

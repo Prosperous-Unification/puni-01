@@ -57,12 +57,12 @@ describe('the @puni-01/puni package, packed and installed in a project of its ow
     writeFileSync(
       join(project, 'puni-workflows/hello.ts'),
       [
-        "import { Annotation, END, START, StateGraph, puniChannels, runTask, type GraphWorkflow, type PuniSdk } from '@puni-01/puni/workflow';",
+        "import { Annotation, END, START, StateGraph, puniChannels, runTask, type PuniGraphWorkflow, type PuniSdk } from '@puni-01/puni/workflow';",
         'const State = Annotation.Root({',
         '  ...puniChannels,',
         "  summary: Annotation<string>({ reducer: (_, next) => next, default: () => '' }),",
         '});',
-        'const hello: GraphWorkflow<PuniSdk> = {',
+        'const hello: PuniGraphWorkflow<PuniSdk> = {',
         "  name: 'hello',",
         "  description: 'Check the repository.',",
         '  inputs: {},',

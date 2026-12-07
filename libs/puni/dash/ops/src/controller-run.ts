@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { AppliedTarget } from './contract';
+import type { PuniAppliedTarget } from './contract';
 
 /** The name of the container a node's playbook runs in; one runs at a time per node. */
 export function controllerContainerOf(node: string): string {
@@ -53,12 +53,12 @@ export function controllerArguments(run: {
 }
 
 /** Whether `one` and `other` are the same machine: address, port, user and host keys. */
-export const sameTarget = (one: AppliedTarget, other: AppliedTarget) =>
+export const sameTarget = (one: PuniAppliedTarget, other: PuniAppliedTarget) =>
   one.address === other.address &&
   one.port === other.port &&
   one.user === other.user &&
   one.hostKey === other.hostKey;
 
 /** `target` as one line, its host key shortened: `ops@127.0.0.1:2204 (key 1a2b3c4d)`. */
-export const describeTarget = (target: AppliedTarget) =>
+export const describeTarget = (target: PuniAppliedTarget) =>
   `${target.user}@${target.address}:${String(target.port)} (key ${target.hostKey.slice(0, 8)})`;

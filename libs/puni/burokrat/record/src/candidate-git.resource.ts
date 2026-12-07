@@ -1,8 +1,8 @@
 import { posix } from 'node:path';
 import { recordDirectories } from '@puni-monorepo/shared-records';
-import type { Git } from '@puni-monorepo/shared-ports';
-import type { CandidateGit, RecordsRepository } from './contract';
-import { CandidateGitFailed } from './failures';
+import type { PuniGit } from '@puni-monorepo/shared-ports';
+import type { PuniCandidateGit, PuniRecordsRepository } from './contract';
+import { PuniCandidateGitFailed } from './failures';
 
 /** The directory, in the main checkout, that holds the private worktrees. */
 export const privateWorktrees = '.git/puni/candidates';
@@ -13,20 +13,20 @@ function orThrow<Value extends object>(
   doing: string,
 ): Value {
   if ('failure' in outcome) {
-    throw new CandidateGitFailed({ details: { doing, reason: outcome.failure } });
+    throw new PuniCandidateGitFailed({ details: { doing, reason: outcome.failure } });
   }
   return outcome;
 }
 
 /** What {@link createCandidateGit} needs from its host. */
-export interface CandidateGitRequirements {
-  readonly git: Git;
+export interface PuniCandidateGitRequirements {
+  readonly git: PuniGit;
 }
 
-/** The {@link CandidateGit} over `git`. */
-export function createCandidateGit({ git }: CandidateGitRequirements): CandidateGit {
+/** The {@link PuniCandidateGit} over `git`. */
+export function createCandidateGit({ git }: PuniCandidateGitRequirements): PuniCandidateGit {
   /** Removes the private worktree of `run`, if it has one, and answers the path it has or would have. */
-  const close = ({ root }: Pick<RecordsRepository, 'root'>, run: string): string => {
+  const close = ({ root }: Pick<PuniRecordsRepository, 'root'>, run: string): string => {
     const { worktrees } = orThrow(git.listWorktrees(root), `list the worktrees of ${root}`);
     const path = posix.join(worktrees[0]?.path ?? root, privateWorktrees, run);
     if (worktrees.some((worktree) => worktree.path === path)) {
@@ -40,7 +40,7 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
     const { files } = orThrow(git.listAltered(path, paths), doing);
     if (files.length === 0) return;
     const reason = `git changes ${files.join(', ')} between the commit and the worktree; have no attribute or configuration convert its line endings or filter it`;
-    throw new CandidateGitFailed({ details: { doing, reason } });
+    throw new PuniCandidateGitFailed({ details: { doing, reason } });
   };
   /** How many commits `to` reaches and `from` does not. */
   const countCommits = (root: string, from: string, to: string): number => {
@@ -48,7 +48,7 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
     const doing = `list the commits from ${from} to ${to}`;
     if ('unknown' in listed) {
       const reason = `${listed.unknown} is no commit there`;
-      throw new CandidateGitFailed({ details: { doing, reason } });
+      throw new PuniCandidateGitFailed({ details: { doing, reason } });
     }
     return orThrow(listed, doing).commits.length;
   };
@@ -57,7 +57,7 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
       const doing = `find where ${remote} of ${root} goes`;
       const { fetch, push } = orThrow(git.readRemoteDestinations(root, remote), doing);
       const fail = (reason: string): never => {
-        throw new CandidateGitFailed({ details: { doing, reason } });
+        throw new PuniCandidateGitFailed({ details: { doing, reason } });
       };
       if (fetch.length !== 1 || push.length !== 1) {
         const counts = `${String(fetch.length)} and pushed to ${String(push.length)}`;
@@ -71,7 +71,7 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
       const tip = orThrow(git.fetchDefaultBranch(root, remote), doing);
       if (tip.branch !== branch) {
         const reason = `it is now ${tip.branch}, and the run started with ${branch}`;
-        throw new CandidateGitFailed({ details: { doing, reason } });
+        throw new PuniCandidateGitFailed({ details: { doing, reason } });
       }
       return tip.commit;
     },
@@ -106,7 +106,7 @@ export function createCandidateGit({ git }: CandidateGitRequirements): Candidate
       const { files } = orThrow(git.listChangedFiles(root), doing);
       if (files.length > 0) {
         const reason = `it has changes, as in ${files[0] ?? ''}`;
-        throw new CandidateGitFailed({ details: { doing, reason } });
+        throw new PuniCandidateGitFailed({ details: { doing, reason } });
       }
       orThrow(git.fastForward(root, branch, commit), doing);
     },

@@ -8,22 +8,22 @@ import {
   recordStatusEpoch,
   statusDirectory,
 } from '@puni-monorepo/shared-checkout';
-import type { Finding } from '@puni-monorepo/shared-failures';
+import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import {
   fixtureRemotes,
   performingHost,
   runGit,
-  type ScratchDirectoryOwner,
+  type PuniScratchDirectoryOwner,
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import type { RunStores } from '@puni-monorepo/shared-ports';
+import type { PuniRunStores } from '@puni-monorepo/shared-ports';
 import type {
-  AgentAdapter,
-  AgentAdapterEntry,
-  AgentRound,
-  SessionHandle,
-  WorkflowAnswer,
+  PuniAgentAdapter,
+  PuniAgentAdapterEntry,
+  PuniAgentRound,
+  PuniSessionHandle,
+  PuniWorkflowAnswer,
 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
 import { createPuniContainer, type PuniContainer, puniHostOf } from './composition';
@@ -64,7 +64,7 @@ export const legacy = (path: string) =>
  * branch `trunk`, its identity in its own configuration, with the `extra` files by their paths: the directory that holds them.
  */
 export function buildPairTemplate(
-  scratch: ScratchDirectoryOwner,
+  scratch: PuniScratchDirectoryOwner,
   rules = 6,
   extra: {
     readonly state?: Readonly<Record<string, string>>;
@@ -124,12 +124,12 @@ export function buildPairTemplate(
 }
 
 /** What a fake agent answers each task with, the last answer repeated; a function is given the task's input. */
-export type AgentAnswers = Readonly<Record<string, readonly unknown[]>>;
+export type PuniAgentAnswers = Readonly<Record<string, readonly unknown[]>>;
 
 /** A fake agent that answers each task from `answers`, and the rounds it saw. */
-function fakeAgent(answers: AgentAnswers) {
-  const seen: AgentRound[] = [];
-  const adapter: AgentAdapter = {
+function fakeAgent(answers: PuniAgentAnswers) {
+  const seen: PuniAgentRound[] = [];
+  const adapter: PuniAgentAdapter = {
     strategy: 'cli',
     agent: 'fake',
     continuation: 'chosenId',
@@ -140,7 +140,7 @@ function fakeAgent(answers: AgentAnswers) {
     observeLogin: () =>
       Promise.resolve({ kind: 'observed', login: { billing: 'subscription', method: 'fake' } }),
     async performRound(round) {
-      await round.rememberSession(`s-${String(seen.length)}` as SessionHandle);
+      await round.rememberSession(`s-${String(seen.length)}` as PuniSessionHandle);
       const nth = seen.filter(({ task }) => task === round.task).length;
       seen.push(round);
       const given = answers[round.task] ?? [];
@@ -173,12 +173,12 @@ const profiles = {
 const lifetime = 'singleton:one-per-container-tree';
 
 /** What a workflow command answered. */
-export type Answered = WorkflowAnswer & {
+export type PuniAnswered = PuniWorkflowAnswer & {
   readonly outputs?: Readonly<Record<string, unknown>>;
 };
 
 /** What a run that is done published. */
-export function publishedOf(answered: Answered): {
+export function publishedOf(answered: PuniAnswered): {
   readonly path: string;
   readonly commit: string;
 } {
@@ -192,9 +192,9 @@ export function publishedOf(answered: Answered): {
  * every process does.
  */
 export function openPair(
-  scratch: ScratchDirectoryOwner,
+  scratch: PuniScratchDirectoryOwner,
   template: string,
-  answers: AgentAnswers = {},
+  answers: PuniAgentAnswers = {},
   real: {
     readonly check?: true;
     readonly sandboxes?: true;
@@ -212,12 +212,12 @@ export function openPair(
   const state = join(parent, 'demo');
   const records = join(parent, 'demo-records');
   const remote = join(parent, 'records.git');
-  const findings: Finding[] = [];
+  const findings: PuniRuleFinding[] = [];
   const agent = fakeAgent(answers);
   let beforeCheck: ((root: string) => void) | undefined;
   const dying: { at: 'record' | undefined } = { at: undefined };
   const stores = createRunStores();
-  const runStores: RunStores = {
+  const runStores: PuniRunStores = {
     async open(location) {
       const store = await stores.open(location);
       const { records: kept } = store;
@@ -238,7 +238,7 @@ export function openPair(
     },
   };
   const worktree = join(parent, 'sandbox');
-  const host = performingHost<AgentAdapterEntry>({
+  const host = performingHost<PuniAgentAdapterEntry>({
     configuration: {
       profiles: real.oneModel === true ? { ...profiles, hints: { score: 'asking' } } : profiles,
     },
@@ -272,7 +272,7 @@ export function openPair(
       {
         recordsCheck: DiBag.providerWithLifetime({
           provider: () => ({
-            judge: (cwd: string, root: string): readonly Finding[] => {
+            judge: (cwd: string, root: string): readonly PuniRuleFinding[] => {
               beforeCheck?.(root);
               return real.check === true ? base.resolve('recordsCheck').judge(cwd, root) : findings;
             },
@@ -312,11 +312,11 @@ export function openPair(
     }
   };
   let file = join(parent, 'run.sqlite');
-  let last: Answered | undefined;
-  const answer = async (args: readonly string[], cwd = state): Promise<Answered> => {
+  let last: PuniAnswered | undefined;
+  const answer = async (args: readonly string[], cwd = state): Promise<PuniAnswered> => {
     const ran = await run(args, cwd);
     equal(ran.stderr, '');
-    last = JSON.parse(ran.stdout) as Answered;
+    last = JSON.parse(ran.stdout) as PuniAnswered;
     return last;
   };
   /** The pause the last answer's ticket for `task` names, as every reply must. */
@@ -393,10 +393,10 @@ export function openPair(
 }
 
 /** What {@link openPair} gives. */
-export type PairHost = ReturnType<typeof openPair>;
+export type PuniPairHost = ReturnType<typeof openPair>;
 
 /** The one ticket `answered` hands out. */
-export function ticketOf(answered: Answered) {
+export function ticketOf(answered: PuniAnswered) {
   equal(answered.status, 'needs_agent', JSON.stringify(answered));
   const [ticket, ...more] = answered.tasks;
   equal(more.length, 0);

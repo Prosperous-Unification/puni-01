@@ -1,10 +1,10 @@
 export {
-  type Inspection,
-  type InspectionNode,
-  type InspectionStart,
-  type InspectionTarget,
+  type PuniInspection,
+  type PuniInspectionNode,
+  type PuniInspectionStart,
+  type PuniInspectionTarget,
   inspectionTargets,
-  type InspectionWork,
+  type PuniInspectionWork,
   outcomeSettingsOf,
   readInspection,
   settingsOfInspection,
@@ -14,18 +14,18 @@ export {
   confidenceOf,
   isBlocker,
   leaveReason,
-  type LeaveReason,
+  type PuniLeaveReason,
   lossOf,
   measureRound,
-  type Measures,
+  type PuniRoundMeasures,
   totalImpact,
 } from './measures';
-export { type InspectionOutcome, outcomeOf } from './outcome';
+export { type PuniInspectionOutcome, outcomeOf } from './outcome';
 export {
   chanceOf,
-  type Forecast,
-  type InspectionAnswer,
-  type InspectionQuestion,
+  type PuniOptionForecast,
+  type PuniInspectionAnswer,
+  type PuniInspectionQuestion,
   isLive,
   needsScore,
   recommendationOf,
@@ -36,10 +36,10 @@ export {
   askReply,
   assessReply,
   concludeReply,
-  type InspectionReply,
+  type PuniInspectionReply,
   inspectionReplies,
   interviewReply,
   reassessReply,
-  type RecordValues,
+  type PuniInspectionRecordValues,
 } from './replies';
-export { replyOfSaid, type Said, saidIn, type SaidReply } from './said';
+export { replyOfSaid, type PuniOwnerAnswerOrDeferral, saidIn, type PuniSaidReply } from './said';

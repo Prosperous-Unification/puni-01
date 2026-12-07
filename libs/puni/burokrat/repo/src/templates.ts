@@ -1,6 +1,6 @@
 import { agentsTemplates } from '@puni-monorepo/shared-checkout';
 import stateReadme from './templates/state-readme.md.tmpl' with { type: 'text' };
-import { TemplatePlaceholderUnfilled } from './failures';
+import { PuniTemplatePlaceholderUnfilled } from './failures';
 
 /**
  * The texts a new repository pair starts with, each a template of the `{{placeholder}}`s its
@@ -29,7 +29,7 @@ export function fillTemplate(template: string, values: Readonly<Record<string, s
   return template.replace(/\{\{([a-zA-Z]+)\}\}/gu, (_match, key: string) => {
     const value = values[key];
     if (value === undefined)
-      throw new TemplatePlaceholderUnfilled({ details: { placeholder: key } });
+      throw new PuniTemplatePlaceholderUnfilled({ details: { placeholder: key } });
     return value;
   });
 }

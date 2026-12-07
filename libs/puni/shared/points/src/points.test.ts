@@ -9,15 +9,15 @@ import {
   findReply,
   formatPoints,
   isUndone,
-  type Judged,
+  type PuniRuleVerdict,
   judgeCandidates,
   mergeCandidates,
   mergeReply,
   needsOwner,
   ownerDecision,
-  type Point,
-  type PointCandidate,
-  type PointKind,
+  type PuniWorkflowPoint,
+  type PuniWorkflowPointCandidate,
+  type PuniWorkflowPointKind,
   rankPoints,
   scorePoints,
   scoreReply,
@@ -27,7 +27,7 @@ import {
   hostPathIn,
 } from './index';
 
-const option = (id: string, over: Partial<PointCandidate['options'][number]> = {}) => ({
+const option = (id: string, over: Partial<PuniWorkflowPointCandidate['options'][number]> = {}) => ({
   id,
   text: `Do ${id}.`,
   consequences: `Then ${id}.`,
@@ -35,7 +35,10 @@ const option = (id: string, over: Partial<PointCandidate['options'][number]> = {
   reversible: true,
   ...over,
 });
-const found = (title: string, over: Partial<PointCandidate> = {}): PointCandidate => ({
+const found = (
+  title: string,
+  over: Partial<PuniWorkflowPointCandidate> = {},
+): PuniWorkflowPointCandidate => ({
   kind: 'bug',
   title,
   criteria: ['facts'],
@@ -43,7 +46,11 @@ const found = (title: string, over: Partial<PointCandidate> = {}): PointCandidat
   options: [option('a'), option('b', { effect: 'none' })],
   ...over,
 });
-const point = (over: Partial<Point> = {}): Point => ({ ...found('Tea'), id: 'f-1', ...over });
+const point = (over: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
+  ...found('Tea'),
+  id: 'f-1',
+  ...over,
+});
 const score = (impact: number, weights: readonly [number, number], other = 0, id = 'f-1') => ({
   point: id,
   impact,
@@ -54,15 +61,18 @@ const score = (impact: number, weights: readonly [number, number], other = 0, id
   ],
   other,
 });
-const valueOf = <Value>(judged: Judged<Value>): Value => {
+const valueOf = <Value>(judged: PuniRuleVerdict<Value>): Value => {
   if (judged.problem !== undefined) throw new Error(judged.problem);
   return judged.value;
 };
-const scored = (impact: number, weights: readonly [number, number], over: Partial<Point> = {}) =>
-  valueOf(scorePoints([point(over)], [score(impact, weights)]));
+const scored = (
+  impact: number,
+  weights: readonly [number, number],
+  over: Partial<PuniWorkflowPoint> = {},
+) => valueOf(scorePoints([point(over)], [score(impact, weights)]));
 
 describe('finding points', () => {
-  test.each<[string, Partial<PointCandidate>, string]>([
+  test.each<[string, Partial<PuniWorkflowPointCandidate>, string]>([
     ['an unknown criterion', { criteria: ['taste'] }, 'names the unknown criterion taste'],
     ['no criterion', { criteria: [] }, 'names no criterion'],
     ['a blank title', { title: ' ' }, 'a blank title'],
@@ -74,7 +84,7 @@ describe('finding points', () => {
     expect(judgeCandidates([found('Tea', over)], ['facts']).problem).toContain(problem);
   });
 
-  test.each<[PointKind, boolean]>([
+  test.each<[PuniWorkflowPointKind, boolean]>([
     ['bug', true],
     ['improvement', true],
     ['decision', false],
@@ -149,7 +159,7 @@ describe('scoring and settling points', () => {
     expect(scorePoints([point()], scores).problem).toContain(problem);
   });
 
-  test.each<[string, readonly Point[], Point['resolution'] | 'owner']>([
+  test.each<[string, readonly PuniWorkflowPoint[], PuniWorkflowPoint['resolution'] | 'owner']>([
     ['high impact', scored(7, [9, 1]), 'owner'],
     ['low confidence', scored(5, [6, 4]), 'owner'],
     ['no recommendation', scored(2, [1, 1]), 'owner'],
@@ -161,12 +171,12 @@ describe('scoring and settling points', () => {
     [
       'a small one of low confidence',
       scored(2, [6, 4]),
-      expect.objectContaining({ outcome: 'noted' }) as Point['resolution'],
+      expect.objectContaining({ outcome: 'noted' }) as PuniWorkflowPoint['resolution'],
     ],
     [
       'a small one',
       scored(2, [9, 1]),
-      expect.objectContaining({ outcome: 'noted', by: 'rule' }) as Point['resolution'],
+      expect.objectContaining({ outcome: 'noted', by: 'rule' }) as PuniWorkflowPoint['resolution'],
     ],
     [
       'the rest',
@@ -176,7 +186,7 @@ describe('scoring and settling points', () => {
         option: 'a',
         effect: 'change',
         by: 'rule',
-      }) as Point['resolution'],
+      }) as PuniWorkflowPoint['resolution'],
     ],
   ])('%s is settled by rule or left to the owner', (_name, points, expected) => {
     const [settled] = settlePoints(points, defaultSettleSettings);
@@ -241,7 +251,7 @@ describe('resolving points', () => {
   });
 
   test('overruling a change that is in the draft asks for it to be taken out, until it is seen gone', () => {
-    const check = (points: readonly Point[], holds: boolean) =>
+    const check = (points: readonly PuniWorkflowPoint[], holds: boolean) =>
       valueOf(
         verifyPoints(
           points,
@@ -255,7 +265,7 @@ describe('resolving points', () => {
       { outcome: 'deferred' as const },
       { outcome: 'chosen' as const, option: 'b' },
     ]) {
-      const decide = (points: readonly Point[]) =>
+      const decide = (points: readonly PuniWorkflowPoint[]) =>
         valueOf(decidePoints(points, [{ ...decision, point: 'f-1', reason: 'No.' }]));
       const undoing = decide(check(settled, true));
       expect(undoing[0]?.resolution).toMatchObject({ effect: 'change', undo: true });
@@ -271,10 +281,10 @@ describe('resolving points', () => {
 
   /** `points` with f-1 decided, checked in the draft `d2`, and given back by the applier. */
   const decideOne = (
-    points: readonly Point[],
+    points: readonly PuniWorkflowPoint[],
     decision: { outcome: 'chosen' | 'other' | 'dismissed'; option?: string; text?: string },
   ) => valueOf(decidePoints(points, [{ ...decision, point: 'f-1', reason: 'No.' }]));
-  const checkOne = (points: readonly Point[], holds: boolean) =>
+  const checkOne = (points: readonly PuniWorkflowPoint[], holds: boolean) =>
     valueOf(
       verifyPoints(
         points,
@@ -283,7 +293,7 @@ describe('resolving points', () => {
         ['facts'],
       ),
     );
-  const cannotOne = (points: readonly Point[]) =>
+  const cannotOne = (points: readonly PuniWorkflowPoint[]) =>
     valueOf(
       claimApplied(points, 'd2', { applied: [], cannot: [{ point: 'f-1', why: 'It clashes.' }] }),
     );
@@ -323,7 +333,7 @@ describe('resolving points', () => {
   });
 
   test('a change that was claimed may be in the draft, though its check failed', () => {
-    const claimOne = (points: readonly Point[]) =>
+    const claimOne = (points: readonly PuniWorkflowPoint[]) =>
       valueOf(claimApplied(points, 'd2', { applied: [{ point: 'f-1', at: 'x' }], cannot: [] }));
     const failed = checkOne(claimOne(settled), false);
     const undoing = decideOne(failed, { outcome: 'dismissed' });

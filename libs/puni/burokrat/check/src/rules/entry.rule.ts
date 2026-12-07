@@ -4,18 +4,18 @@ import {
   formatMapCommand,
   readHeadings,
   readRulesSection,
-  type RepositoryType,
+  type PuniRepositoryType,
   rulesUpgradeCommand,
 } from '@puni-monorepo/shared-checkout';
 import { agentsWordBudget, readmeWordBudget } from '../budgets';
 import { agentsRulesDigests, digestRulesSection } from '../agents-rules';
-import type { Breach, Rule, RuleReading } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
-function readOptional({ files }: RuleReading, path: string): string | undefined {
+function readOptional({ files }: PuniRuleReading, path: string): string | undefined {
   return files.exists(path) ? files.readText(path) : undefined;
 }
 
-function requireFile(id: string, path: string, remedy: string): Rule {
+function requireFile(id: string, path: string, remedy: string): PuniRepositoryRule {
   return {
     id,
     since: 1,
@@ -24,7 +24,7 @@ function requireFile(id: string, path: string, remedy: string): Rule {
   };
 }
 
-function limitWords(id: string, path: string, budget: number): Rule {
+function limitWords(id: string, path: string, budget: number): PuniRepositoryRule {
   return {
     id,
     since: 1,
@@ -57,7 +57,7 @@ const indexFile = 'wiki/index/index.md';
  * `AGENTS.md` names the generated entry point, `index.md` of `wiki/index`: the judgement up to
  * epoch 2, which {@link agentsNamesMap} replaces.
  */
-export const agentsNamesIndex: Rule = {
+export const agentsNamesIndex: PuniRepositoryRule = {
   id: 'agents.index',
   since: 1,
   until: 2,
@@ -73,7 +73,7 @@ export const agentsNamesIndex: Rule = {
 const mapCommand = formatMapCommand('puni');
 
 /** `AGENTS.md` names the command that prints the map, `puni burokrat wiki map`. */
-export const agentsNamesMap: Rule = {
+export const agentsNamesMap: PuniRepositoryRule = {
   id: 'agents.index',
   since: 2,
   remedy: `replace \`${indexFile}\` in AGENTS.md with \`${mapCommand}\`; where it names neither, add the line: - Unsure where something lives? \`${mapCommand}\` prints the map from a task to the file to read first.`,
@@ -90,11 +90,11 @@ export const agentsNamesMap: Rule = {
  * one keyed, so a changed rules text is a later rule like any other. Any edit to the rules but
  * rewrapping is a finding; a missing file is `agents.exists`'s.
  */
-export function pinAgentsRules(digests: Readonly<Record<number, string>>): Rule[] {
+export function pinAgentsRules(digests: Readonly<Record<number, string>>): PuniRepositoryRule[] {
   const epochs = Object.keys(digests)
     .map(Number)
     .sort((left, right) => left - right);
-  return epochs.map((since, index): Rule => {
+  return epochs.map((since, index): PuniRepositoryRule => {
     const until = epochs[index + 1];
     const digest = digests[since] ?? '';
     const restore = 'restore the rules section (git show origin/main:AGENTS.md)';
@@ -128,7 +128,7 @@ export function pinAgentsRules(digests: Readonly<Record<number, string>>): Rule[
 }
 
 /** {@link pinAgentsRules} of {@link agentsRulesDigests}, the owner's rules. */
-export const agentsKeepRules: readonly Rule[] = pinAgentsRules(agentsRulesDigests);
+export const agentsKeepRules: readonly PuniRepositoryRule[] = pinAgentsRules(agentsRulesDigests);
 
 /**
  * `AGENTS.md` of a `type` repository holds only the headings puni seeds it with: one `# ` title,
@@ -136,7 +136,7 @@ export const agentsKeepRules: readonly Rule[] = pinAgentsRules(agentsRulesDigest
  * heading of level 1 or 2, setext included, is a breach naming it; a missing file is
  * `agents.exists`'s. Text inside an allowed section is not judged.
  */
-export function limitAgentsHeadings(type: RepositoryType): Rule {
+export function limitAgentsHeadings(type: PuniRepositoryType): PuniRepositoryRule {
   const allowed = agentsSections[type];
   const listed = allowed.map((title) => `## ${title}`).join(', ');
   return {
@@ -148,7 +148,7 @@ export function limitAgentsHeadings(type: RepositoryType): Rule {
       if (text === undefined) return [];
       const seen = new Set<string>();
       let titled = false;
-      return readHeadings(text).flatMap(({ level, text: title, line }): Breach[] => {
+      return readHeadings(text).flatMap(({ level, text: title, line }): PuniRuleBreach[] => {
         const at = `line ${String(line)}`;
         const shown = `${'#'.repeat(level)} ${title}`;
         if (level === 1) {
@@ -183,7 +183,7 @@ export const stateAgentsHeadings = limitAgentsHeadings('system-state');
 export const recordsAgentsHeadings = limitAgentsHeadings('system-records');
 
 /** `CLAUDE.md` is a symlink whose target is exactly `AGENTS.md`. */
-export const claudeLinksAgents: Rule = {
+export const claudeLinksAgents: PuniRepositoryRule = {
   id: 'claude.symlink',
   since: 1,
   remedy: 'recreate the link: ln -sf AGENTS.md CLAUDE.md',

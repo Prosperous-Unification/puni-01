@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fixtureRemotes } from '@puni-monorepo/shared-testing';
-import { RegistryInvalid } from './failures';
+import { PuniRegistryInvalid } from './failures';
 import { formatJson } from './json-format';
 import { formatRegistry, parseRegistry, repinRegistry } from './registry';
 
@@ -40,7 +40,7 @@ describe('repinRegistry', () => {
   test('an invalid registry is refused as parseRegistry refuses it', () => {
     throws(
       () => repinRegistry('{}', '/r/puni.json', 2),
-      (caught) => caught instanceof RegistryInvalid,
+      (caught) => caught instanceof PuniRegistryInvalid,
     );
   });
 });

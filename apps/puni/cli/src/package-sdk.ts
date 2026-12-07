@@ -4,10 +4,10 @@
  */
 export { openPuniSdk } from './composition';
 export type {
-  Env,
-  Meta,
-  SecretRef,
-  ServiceCall,
-  ServiceResult,
+  PuniServiceCallEnv,
+  PuniServiceCallMeta,
+  PuniSecretRef,
+  PuniServiceCall,
+  PuniServiceResult,
 } from '@puni-monorepo/shared-service';
-export type { PuniSdk, SdkCall } from './sdk';
+export type { PuniSdk, PuniSdkCall } from './sdk';

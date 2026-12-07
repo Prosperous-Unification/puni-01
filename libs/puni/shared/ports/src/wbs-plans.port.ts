@@ -2,13 +2,13 @@
  * A WBS server as a machine reaches it: its MCP endpoint, such as `https://wbs.example/mcp`, and
  * the API key of an agent person of its organization, `wbs_mk_<credential id>.<secret>`.
  */
-export interface WbsServer {
+export interface PuniWbsServer {
   readonly mcpUrl: string;
   readonly apiKey: string;
 }
 
 /** One step of a work package's catalogue: its stable id, and its code, `null` when it has none. */
-export interface WbsStep {
+export interface PuniWbsStep {
   readonly id: string;
   readonly code: string | null;
 }
@@ -24,7 +24,7 @@ interface WbsStepNode {
  * sends: start an attempt at a step node, end the running one with an outcome, say whether the
  * node is blocked, or mark it done. `at` is epoch milliseconds; `reference` labels the attempt.
  */
-export type WbsCommand =
+export type PuniWbsCommand =
   | (WbsStepNode & {
       readonly kind: 'startAttempt';
       readonly at: number;
@@ -43,16 +43,16 @@ export type WbsCommand =
  * The plans of a WBS server, reached as a machine through its MCP endpoint: what a work package's
  * steps are, and applying commands to it.
  */
-export interface WbsPlans {
+export interface PuniWbsPlans {
   /** The steps of the work package `workPackageId`, as its work-item read lists them. */
-  readSteps(server: WbsServer, workPackageId: string): Promise<readonly WbsStep[]>;
+  readSteps(server: PuniWbsServer, workPackageId: string): Promise<readonly PuniWbsStep[]>;
   /**
    * Applies `commands` to the work package `workPackageId` as one batch, which the platform
    * applies whole or not at all. A refused batch throws, naming the platform's reason.
    */
   applyCommands(
-    server: WbsServer,
+    server: PuniWbsServer,
     workPackageId: string,
-    commands: readonly WbsCommand[],
+    commands: readonly PuniWbsCommand[],
   ): Promise<void>;
 }

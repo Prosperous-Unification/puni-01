@@ -47,13 +47,13 @@ The `build` workflow runs a plan's leaves at once, each in its own worktree:
 - **Forbidden pushes and pull requests.** A push or pull request the profile forbids fails its
   round.
 - **Blocked rounds.** A round puni cannot perform is `blocked` with an
-  [`Impediment`](../../libs/puni/shared/ports/src/agent-adapter.port.ts#Impediment), and the tasks
+  [`PuniRoundImpediment`](../../libs/puni/shared/ports/src/agent-adapter.port.ts#PuniRoundImpediment), and the tasks
   beside it go on.
 
 ## Adding an agent
 
 Write the agent's
-[`AgentAdapter`](../../libs/puni/shared/ports/src/agent-adapter.port.ts#AgentAdapter) as a
+[`PuniAgentAdapter`](../../libs/puni/shared/ports/src/agent-adapter.port.ts#PuniAgentAdapter) as a
 `*.repository.ts` in `libs/puni/shared/adapters`, as
 [`createClaudeCliAgent`](../../libs/puni/shared/adapters/src/claude-cli-agent.repository.ts#createClaudeCliAgent)
 does. Then add an entry for it to `agentAdapters` in

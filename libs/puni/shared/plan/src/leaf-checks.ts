@@ -1,16 +1,16 @@
 import { areWeights, estimateDrift, itemDays, leavesOf } from '@puni-monorepo/shared-records';
 import { isStepCode } from '@puni-monorepo/shared-workflow';
-import { type Problem, problemsOf, repeatedIn } from './draft-problem';
-import type { Work } from './tree-checks';
+import { type PuniPlanDraftProblem, problemsOf, repeatedIn } from './draft-problem';
+import type { PuniPlanDraftWork } from './tree-checks';
 
 /** The most days the platform takes for any one point of an estimate. */
 const mostDays = 44_739_242;
 
 /** What is wrong with the leaves of a draft, none of which may be estimated at more than `maxDays`, and with its parents. */
 export function judgeLeaves(
-  { workItems, steps, estimating }: Work,
+  { workItems, steps, estimating }: PuniPlanDraftWork,
   maxDays: number,
-): readonly Problem[] {
+): readonly PuniPlanDraftProblem[] {
   const leaves = leavesOf(workItems);
   const codes = steps.map(({ code }) => code);
   const bare = leaves.filter(({ evidence }) => evidence.every((shown) => shown.trim() === ''));
@@ -96,7 +96,7 @@ export function judgeLeaves(
 }
 
 /** What is wrong with the steps of a draft. The platform compares titles trimmed, letter by letter. */
-export function judgeSteps({ steps }: Work): readonly Problem[] {
+export function judgeSteps({ steps }: PuniPlanDraftWork): readonly PuniPlanDraftProblem[] {
   const codes = steps.map(({ code }) => code);
   return [
     ...problemsOf(
@@ -121,7 +121,11 @@ export function judgeSteps({ steps }: Work): readonly Problem[] {
 const isWhole = (value: number, least: number) => Number.isSafeInteger(value) && value >= least;
 
 /** What of a draft the platform would refuse, which nothing could mend once the plan is filed. */
-export function judgeLimits({ steps, workItems, estimating }: Work): readonly Problem[] {
+export function judgeLimits({
+  steps,
+  workItems,
+  estimating,
+}: PuniPlanDraftWork): readonly PuniPlanDraftProblem[] {
   const names = [
     ...steps.map(({ code, title }) => ({ what: `the title of ${code}`, name: title })),
     ...workItems.map(({ number, name }) => ({ what: `the name of ${number}`, name })),

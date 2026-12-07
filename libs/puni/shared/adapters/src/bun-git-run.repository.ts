@@ -1,14 +1,14 @@
-import type { ProcessOutcome, ProcessRunner } from '@puni-monorepo/shared-ports';
+import type { PuniProcessOutcome, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 
 /** What a git run printed, or why it failed. */
-export type GitRun = { readonly stdout: string } | { readonly failure: string };
+export type PuniGitRun = { readonly stdout: string } | { readonly failure: string };
 
 /**
  * The variables of `git rev-parse --local-env-vars` that point git at a repository, unset: git sets
  * them for a hook, where they would turn a run in another directory to the hook's repository. The
  * rest of that list is configuration, such as the hooks a run's sandbox asks for, and is kept.
  */
-export const unpointed = {
+export const gitLocalEnvVars = {
   GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined,
   GIT_COMMON_DIR: undefined,
   GIT_CONFIG: undefined,
@@ -25,12 +25,12 @@ export const unpointed = {
 };
 
 /**
- * What every run of git puni starts has: no {@link unpointed} variable, the C locale, so git's
+ * What every run of git puni starts has: no {@link gitLocalEnvVars} variable, the C locale, so git's
  * words are the ones puni reads, no optional lock, so a read never takes the index's lock from
  * another git, and no prompt.
  */
 export const gitDefaults = {
-  ...unpointed,
+  ...gitLocalEnvVars,
   LC_ALL: 'C',
   GIT_OPTIONAL_LOCKS: '0',
   GIT_TERMINAL_PROMPT: '0',
@@ -38,11 +38,11 @@ export const gitDefaults = {
 
 /** Starts git with `args` in `root`, as {@link gitDefaults} says, with `env` added. */
 export function startGit(
-  processRunner: ProcessRunner,
+  processRunner: PuniProcessRunner,
   root: string,
   args: readonly string[],
   env: Readonly<Record<string, string>> = {},
-): ProcessOutcome {
+): PuniProcessOutcome {
   return processRunner.run(['git', ...args], { cwd: root, env: { ...gitDefaults, ...env } });
 }
 
@@ -50,7 +50,7 @@ export function startGit(
 export const gitTimeLimit = 600_000;
 
 /** What a run of {@link runGit} answered: its exit code and its output, trimmed. */
-export interface GitAnswer {
+export interface PuniGitAnswer {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
@@ -65,7 +65,7 @@ export function runGit(
   args: readonly string[],
   env: Readonly<Record<string, string>> = {},
   timeLimit: number = gitTimeLimit,
-): GitAnswer {
+): PuniGitAnswer {
   const run = Bun.spawnSync(['git', '-C', directory, ...args], {
     env: { ...process.env, ...gitDefaults, ...env },
     stdout: 'pipe',
@@ -97,7 +97,7 @@ export async function runGitAwaited(
   args: readonly string[],
   env: Readonly<Record<string, string>> = {},
   timeLimit: number = gitTimeLimit,
-): Promise<GitAnswer> {
+): Promise<PuniGitAnswer> {
   let child;
   try {
     child = Bun.spawn(['git', '-C', directory, ...args], {
@@ -145,7 +145,7 @@ export const hideCredentials = (text: string): string =>
   text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/?#\s'"]*@/giu, '$1');
 
 /** What a git run of `args` that ended as `outcome` printed, or why it failed. */
-export function readRun(args: readonly string[], outcome: ProcessOutcome): GitRun {
+export function readRun(args: readonly string[], outcome: PuniProcessOutcome): PuniGitRun {
   if (outcome.kind === 'unstarted') return { failure: `git could not run: ${outcome.reason}` };
   if (outcome.exitCode !== 0) {
     const reason = hideCredentials(outcome.stderr.trim().split('\n')[0] ?? '');

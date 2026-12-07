@@ -1,21 +1,21 @@
-import type { CheckoutFilesResource } from '@puni-monorepo/shared-checkout';
-import type { RemoteRecords } from '@puni-monorepo/shared-records';
+import type { PuniCheckoutFilesResource } from '@puni-monorepo/shared-checkout';
+import type { PuniRemoteRecords } from '@puni-monorepo/shared-records';
 import { reviewDigest } from '@puni-monorepo/shared-plan';
 import {
-  type PlanSettings,
+  type PuniPlanSettings,
   planSettings,
-  type ResolvedSettings,
+  type PuniResolvedSettings,
 } from '@puni-monorepo/shared-planning';
 import {
   judgePlanDocument,
-  type PlanDocument,
-  type PlanDraft,
+  type PuniPlanDocument,
+  type PuniPlanDraft,
 } from '@puni-monorepo/shared-records';
 
 /** The records of a remote that has what the checkout holds. */
 export const asInTheCheckout = (given: {
-  checkoutFiles: CheckoutFilesResource;
-}): RemoteRecords => ({
+  checkoutFiles: PuniCheckoutFilesResource;
+}): PuniRemoteRecords => ({
   read: (root, work) => work(given.checkoutFiles.open(root, 'system-records')),
 });
 
@@ -28,7 +28,7 @@ export const actor = { kind: 'person', id: 'owner' } as const;
 
 const { defaults } = planSettings;
 /** Shipped settings with the stress test off, over which the owner accepts. */
-export const settings: ResolvedSettings<PlanSettings> = {
+export const settings: PuniResolvedSettings<PuniPlanSettings> = {
   source: 'default',
   commit: null,
   digest: hash,
@@ -36,12 +36,14 @@ export const settings: ResolvedSettings<PlanSettings> = {
   values: { ...defaults, stress: { ...defaults.stress, enabled: false } },
 };
 /** Shipped settings: the stress test on, with one discovery run to keep tests short. */
-export const stressed: ResolvedSettings<PlanSettings> = {
+export const stressed: PuniResolvedSettings<PuniPlanSettings> = {
   ...settings,
   values: { ...defaults, stress: { ...defaults.stress, runs: 1 } },
 };
 /** `of`, as a committed file that waives acceptance gives them. */
-export const waive = (of: ResolvedSettings<PlanSettings>): ResolvedSettings<PlanSettings> => ({
+export const waive = (
+  of: PuniResolvedSettings<PuniPlanSettings>,
+): PuniResolvedSettings<PuniPlanSettings> => ({
   ...of,
   source: 'nav/settings/plan/ours.json',
   commit: 'b'.repeat(40),
@@ -62,17 +64,19 @@ export const stampOf = (node: string) => ({
   refusals: [],
 });
 
-type StoredItem = PlanDraft['workItems'][number];
+type StoredItem = PuniPlanDraft['workItems'][number];
 /** A work item of a form 1 plan, its `type` and `priority` none when left out. */
-export type WorkItem = Omit<StoredItem, 'type' | 'priority'> & {
+export type PuniWorkItem = Omit<StoredItem, 'type' | 'priority'> & {
   readonly type?: StoredItem['type'];
   readonly priority?: StoredItem['priority'];
 };
-/** The work of a form 1 plan, its work items as {@link WorkItem} gives them. */
-export type Draft = Omit<PlanDraft, 'workItems'> & { readonly workItems: readonly WorkItem[] };
+/** The work of a form 1 plan, its work items as {@link PuniWorkItem} gives them. */
+export type PuniDraft = Omit<PuniPlanDraft, 'workItems'> & {
+  readonly workItems: readonly PuniWorkItem[];
+};
 
 /** A leaf that passes every check, over any changes. */
-export const leaf = (number: string, over: Partial<WorkItem> = {}): WorkItem => ({
+export const leaf = (number: string, over: Partial<PuniWorkItem> = {}): PuniWorkItem => ({
   number,
   name: `It is ${number}`,
   notes: '',
@@ -85,11 +89,11 @@ export const leaf = (number: string, over: Partial<WorkItem> = {}): WorkItem => 
 });
 
 /** A parent that passes every check, over any changes. */
-export const parent = (number: string, over: Partial<WorkItem> = {}): WorkItem =>
+export const parent = (number: string, over: Partial<PuniWorkItem> = {}): PuniWorkItem =>
   leaf(number, { traces: [], evidence: [], estimates: [], ...over });
 
 /** A draft that passes every check, over any changes. */
-export const draft = (over: Partial<Draft> = {}): Draft => ({
+export const draft = (over: Partial<PuniDraft> = {}): PuniDraft => ({
   record: { title: 'A title', topics: 'planning', summary: 'What it says.' },
   goal: 'Do it.',
   steps: [{ code: 'build', title: 'Build' }],
@@ -106,7 +110,7 @@ export const draft = (over: Partial<Draft> = {}): Draft => ({
 });
 
 /** `plan` as a plan of form 1 holds it: a type or priority left out is none. */
-export const stored = (plan: Draft): PlanDraft => ({
+export const stored = (plan: PuniDraft): PuniPlanDraft => ({
   ...plan,
   workItems: plan.workItems.map((entry) => ({
     ...entry,
@@ -122,17 +126,17 @@ export const stored = (plan: Draft): PlanDraft => ({
  * record throws.
  */
 export function filed(
-  plan: Draft,
+  plan: PuniDraft,
   {
     resolved = settings,
     stress = 'off',
     verdict = 'accept',
   }: {
-    readonly resolved?: ResolvedSettings<PlanSettings>;
+    readonly resolved?: PuniResolvedSettings<PuniPlanSettings>;
     readonly stress?: 'off' | 'none found';
     readonly verdict?: 'accept' | 'reject';
   } = {},
-): PlanDocument {
+): PuniPlanDocument {
   const held = stored(plan);
   const digest = reviewDigest(held, []);
   const waived = resolved.values.acceptance === 'waived';

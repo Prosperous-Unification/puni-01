@@ -1,10 +1,10 @@
 import {
-  type CheckoutFiles,
+  type PuniCheckoutFiles,
   explainDefect,
   parseFrontMatter,
-  RulesPinAhead,
+  PuniRulesPinAhead,
 } from '@puni-monorepo/shared-checkout';
-import type { Finding } from '@puni-monorepo/shared-failures';
+import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import { judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
 import {
   authorOf,
@@ -13,7 +13,7 @@ import {
   nameRecord,
   readRecordData,
   recordDataSchemas,
-  type RecordRef,
+  type PuniRecordRef,
   referToRecord,
   refusesRecord,
   refusesRecordValues,
@@ -26,31 +26,31 @@ import {
   kindOf,
   linksOf,
   listInputs,
-  type PlanningKind,
+  type PuniPlanningKind,
   renderBody,
   renderConflict,
 } from './candidate-document';
-import { listConflicts, type RecordsReading } from './candidate-conflicts';
+import { listConflicts, type PuniRecordsReading } from './candidate-conflicts';
 import type {
-  Candidate,
-  CandidateGit,
-  CandidateRequest,
-  CandidateServices,
-  ClaimsInput,
-  CurrentRecordsInput,
-  PublishOutcome,
-  RecordInputRequest,
-  RecordRequirements,
-  RecordsRepository,
+  PuniRecordCandidate,
+  PuniCandidateGit,
+  PuniRecordCandidateRequest,
+  PuniCandidateServices,
+  PuniRecordClaimsInput,
+  PuniCurrentRecordsInput,
+  PuniPublishOutcome,
+  PuniRecordInputRequest,
+  PuniRecordRequirements,
+  PuniRecordsRepository,
 } from './contract';
 import { isDeadOutcome } from './listed-record';
-import { CandidateGitFailed } from './failures';
+import { PuniCandidateGitFailed } from './failures';
 import { readInput } from './record-inputs';
 import { listRecords } from './record-listing';
 import { readSupersessions } from './supersessions';
 
 /** What the candidate services need: the module's requirements, and git's work. */
-type CandidateRequirements = RecordRequirements & { readonly candidateGit: CandidateGit };
+type CandidateRequirements = PuniRecordRequirements & { readonly candidateGit: PuniCandidateGit };
 
 /** A run id that can name a directory. */
 const runIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
@@ -60,8 +60,8 @@ function inCall<Answer>(work: () => Answer): Answer {
   try {
     return work();
   } catch (caught) {
-    if (caught instanceof CandidateGitFailed) return defectCall(caught.message, caught);
-    if (caught instanceof RulesPinAhead) return refuseCall(caught.message, caught);
+    if (caught instanceof PuniCandidateGitFailed) return defectCall(caught.message, caught);
+    if (caught instanceof PuniRulesPinAhead) return refuseCall(caught.message, caught);
     if (refusesRecord(caught)) {
       const repair = refusesRecordValues(caught) ? 'record-values' : undefined;
       return refuseCall(caught.message, caught, repair);
@@ -73,7 +73,7 @@ function inCall<Answer>(work: () => Answer): Answer {
 }
 
 /** What each of `refs` says, in one order. */
-function sorted(refs: readonly RecordRef[]): string {
+function sorted(refs: readonly PuniRecordRef[]): string {
   return JSON.stringify(refs.map(({ path, digest }) => [path, digest]).toSorted());
 }
 
@@ -88,7 +88,11 @@ function judgeRunId(run: string): void {
  * The kind of record `request` files. A request that is not whole is refused, and so is a plan of
  * form 2 that says it is accepted when what it holds does not accept it.
  */
-function judgeRequest({ document, body, predecessors }: CandidateRequest): PlanningKind {
+function judgeRequest({
+  document,
+  body,
+  predecessors,
+}: PuniRecordCandidateRequest): PuniPlanningKind {
   const kind = kindOf(document);
   if (kind === undefined) return refuseCall(`${document.schema} is the data of no planning record`);
   const held = readRecordData(kind, renderBody(body, document), recordDataSchemas);
@@ -112,7 +116,7 @@ function judgeRequest({ document, body, predecessors }: CandidateRequest): Plann
 }
 
 /** Whether `finding` is about the whole repository, or about one of `paths` or a directory of it. */
-function concerns({ path, about = [path] }: Finding, paths: readonly string[]): boolean {
+function concerns({ path, about = [path] }: PuniRuleFinding, paths: readonly string[]): boolean {
   return about.some(
     (named) =>
       named === '.' ||
@@ -128,7 +132,7 @@ function conflictsOf({ conflicts, unreadable }: ReturnType<typeof listConflicts>
 }
 
 /**
- * The {@link CandidateServices}, each safe to repeat. They work for the records repository of the
+ * The {@link PuniCandidateServices}, each safe to repeat. They work for the records repository of the
  * pair found from the call's workspace root, and refuse a run that started with another one, or a
  * remote that is not fetched from and pushed to the one place the run started with.
  *
@@ -149,8 +153,8 @@ function conflictsOf({ conflicts, unreadable }: ReturnType<typeof listConflicts>
  * private worktree goes and the shared checkout is fast-forwarded if that touches nobody's work;
  * failing to do either is a note, since the record is published.
  *
- * A request that cannot be filed is thrown as `CallRefused`; git, a remote or a hook that fails, and
- * a repository that cannot be read, as `CallDefective` naming why.
+ * A request that cannot be filed is thrown as `PuniCallRefused`; git, a remote or a hook that fails, and
+ * a repository that cannot be read, as `PuniCallDefective` naming why.
  */
 export function createCandidateServices({
   checkoutRegistry,
@@ -158,9 +162,9 @@ export function createCandidateServices({
   recordsCatalog,
   recordsCheck,
   candidateGit,
-}: CandidateRequirements): CandidateServices {
+}: CandidateRequirements): PuniCandidateServices {
   /** The rules epoch of the pair found from `root`, whose records must be `repository`. */
-  const locate = (root: string, repository: RecordsRepository): number => {
+  const locate = (root: string, repository: PuniRecordsRepository): number => {
     const found = checkoutRegistry.locate(root);
     const records = checkoutRegistry.resolve(found, 'system-records');
     if (records.root !== repository.root) {
@@ -170,10 +174,10 @@ export function createCandidateServices({
     candidateGit.requireDestination(repository);
     return found.registry.rules;
   };
-  const open = (repository: RecordsRepository, run: string, commit: string) =>
+  const open = (repository: PuniRecordsRepository, run: string, commit: string) =>
     checkoutFiles.open(candidateGit.open(repository, run, commit), 'system-records');
 
-  const readAll = (files: CheckoutFiles): RecordsReading => {
+  const readAll = (files: PuniCheckoutFiles): PuniRecordsReading => {
     const records = recordsCatalog
       .list(files)
       .map((record) => ({ file: record, text: files.readText(record.path) }));
@@ -185,8 +189,8 @@ export function createCandidateServices({
   /** What `work` answers of the remote's branch, in a private worktree that is gone afterwards. */
   const atTip = <Answer>(
     root: string,
-    { repository, run }: { readonly repository: RecordsRepository; readonly run: string },
-    work: (files: CheckoutFiles) => Answer,
+    { repository, run }: { readonly repository: PuniRecordsRepository; readonly run: string },
+    work: (files: PuniCheckoutFiles) => Answer,
   ): Answer => {
     locate(root, repository);
     judgeRunId(run);
@@ -198,7 +202,11 @@ export function createCandidateServices({
     }
   };
 
-  const file = (root: string, request: CandidateRequest, author: string): Candidate => {
+  const file = (
+    root: string,
+    request: PuniRecordCandidateRequest,
+    author: string,
+  ): PuniRecordCandidate => {
     const { repository, document, predecessors, body, title, topics, summary, date } = request;
     const rules = locate(root, repository);
     const kind = judgeRequest(request);
@@ -272,7 +280,7 @@ export function createCandidateServices({
     };
   };
 
-  const publish = (root: string, candidate: Candidate): PublishOutcome => {
+  const publish = (root: string, candidate: PuniRecordCandidate): PuniPublishOutcome => {
     const { repository, commit, base, run } = candidate;
     locate(root, repository);
     judgeRunId(run);
@@ -294,7 +302,7 @@ export function createCandidateServices({
         work();
         return true;
       } catch (caught) {
-        if (!(caught instanceof CandidateGitFailed)) throw caught;
+        if (!(caught instanceof PuniCandidateGitFailed)) throw caught;
         notes.push(`${caught.message}; ${todo}`);
         return false;
       }
@@ -313,7 +321,7 @@ export function createCandidateServices({
   return {
     'burokrat record current': serviceOf(
       'burokrat record current',
-      (root, input: CurrentRecordsInput) =>
+      (root, input: PuniCurrentRecordsInput) =>
         inCall(() =>
           atTip(root, input, (files) => {
             const wanted = { kind: input.kind, current: true };
@@ -321,17 +329,21 @@ export function createCandidateServices({
           }),
         ),
     ),
-    'burokrat record input': serviceOf('burokrat record input', (root, input: RecordInputRequest) =>
-      inCall(() => atTip(root, input, (files) => readInput(readAll(files), input))),
+    'burokrat record input': serviceOf(
+      'burokrat record input',
+      (root, input: PuniRecordInputRequest) =>
+        inCall(() => atTip(root, input, (files) => readInput(readAll(files), input))),
     ),
-    'burokrat record claims': serviceOf('burokrat record claims', (root, input: ClaimsInput) =>
-      inCall(() =>
-        atTip(root, input, (files) => {
-          const { claims, predecessors } = input;
-          const links = { inputs: claims, claims };
-          return { conflicts: conflictsOf(listConflicts(readAll(files), links, predecessors)) };
-        }),
-      ),
+    'burokrat record claims': serviceOf(
+      'burokrat record claims',
+      (root, input: PuniRecordClaimsInput) =>
+        inCall(() =>
+          atTip(root, input, (files) => {
+            const { claims, predecessors } = input;
+            const links = { inputs: claims, claims };
+            return { conflicts: conflictsOf(listConflicts(readAll(files), links, predecessors)) };
+          }),
+        ),
     ),
     'burokrat record file': {
       name: 'burokrat record file',
@@ -340,22 +352,25 @@ export function createCandidateServices({
           output: inCall(() => file(env.workspace.root, input, authorOf(env))),
         })),
     },
-    'burokrat record check': serviceOf('burokrat record check', (root, candidate: Candidate) =>
-      inCall(() => {
-        const { repository, run, commit, record, predecessors, inputs } = candidate;
-        locate(root, repository);
-        judgeRunId(run);
-        const files = open(repository, run, commit);
-        const findings = recordsCheck.judge(root, files.root);
-        const own = [record.path, ...predecessors, ...inputs];
-        return {
-          blocks: findings.filter((finding) => concerns(finding, own)),
-          others: findings.filter((finding) => !concerns(finding, own)),
-        };
-      }),
+    'burokrat record check': serviceOf(
+      'burokrat record check',
+      (root, candidate: PuniRecordCandidate) =>
+        inCall(() => {
+          const { repository, run, commit, record, predecessors, inputs } = candidate;
+          locate(root, repository);
+          judgeRunId(run);
+          const files = open(repository, run, commit);
+          const findings = recordsCheck.judge(root, files.root);
+          const own = [record.path, ...predecessors, ...inputs];
+          return {
+            blocks: findings.filter((finding) => concerns(finding, own)),
+            others: findings.filter((finding) => !concerns(finding, own)),
+          };
+        }),
     ),
-    'burokrat record publish': serviceOf('burokrat record publish', (root, candidate: Candidate) =>
-      inCall(() => publish(root, candidate)),
+    'burokrat record publish': serviceOf(
+      'burokrat record publish',
+      (root, candidate: PuniRecordCandidate) => inCall(() => publish(root, candidate)),
     ),
   };
 }

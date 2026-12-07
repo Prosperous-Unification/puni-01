@@ -1,4 +1,4 @@
-export type { NxExports } from './contract';
+export type { PuniNxExports } from './contract';
 export { nxModule } from './module';
 export {
   invalidJsonRemedy,

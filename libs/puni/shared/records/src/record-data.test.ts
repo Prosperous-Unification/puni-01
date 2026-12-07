@@ -3,14 +3,14 @@ import { throws } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { RecordKind } from '@puni-monorepo/shared-checkout';
+import type { PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
-import { RecordFrontMatterUnreadable } from './failures';
-import { readRecordData, recordDataSchemas, type RecordDataSchemas } from './record-data';
+import { PuniRecordFrontMatterUnreadable } from './failures';
+import { readRecordData, recordDataSchemas, type PuniRecordDataSchemas } from './record-data';
 import { referToRecord } from './record-ref';
 import { addSupersededBy } from './record-text';
 
-const schemas: RecordDataSchemas = {
+const schemas: PuniRecordDataSchemas = {
   adr: {
     presence: 'required',
     versions: {
@@ -133,7 +133,7 @@ describe('referToRecord', () => {
   });
 
   test('a record whose front matter does not parse is refused', () => {
-    throws(() => referToRecord(path, body), RecordFrontMatterUnreadable);
+    throws(() => referToRecord(path, body), PuniRecordFrontMatterUnreadable);
   });
 });
 
@@ -173,7 +173,7 @@ test('a record filed under each data version still reads', () => {
   const kept = readdirSync(filedData).map((name) => name.replace(/\.json$/u, ''));
   expect(kept.toSorted()).toEqual(versions.toSorted());
   for (const version of versions) {
-    const kind = version.replace(/-\d+$/u, '') as RecordKind;
+    const kind = version.replace(/-\d+$/u, '') as PuniRecordKind;
     const text = readFileSync(join(filedData, `${version}.json`), 'utf8');
     expect([version, readRecordData(kind, fence(text), recordDataSchemas).kind]).toEqual([
       version,

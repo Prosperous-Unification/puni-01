@@ -1,17 +1,17 @@
 import { expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import { memoryHost } from '@puni-monorepo/shared-testing';
-import type { Git } from '@puni-monorepo/shared-ports';
+import type { PuniGit } from '@puni-monorepo/shared-ports';
 import { createCheckoutFiles } from './checkout-files.resource';
-import { CommitsUnlistable } from './failures';
+import { PuniCommitsUnlistable } from './failures';
 
 const parent = 'a'.repeat(40);
 const commit = 'b'.repeat(40);
 
 /** The change of one commit that touches `a.ts`, read through a git that answers `read` for its texts. */
-function changeOf(read: Git['readCommittedText']) {
+function changeOf(read: PuniGit['readCommittedText']) {
   const { services } = memoryHost({});
-  const git: Git = {
+  const git: PuniGit = {
     ...services.git(),
     listCommits: () => ({
       commits: [{ fullHash: commit, shortHash: 'bbbbbbb', message: 'm', addedLines: [] }],
@@ -31,7 +31,7 @@ test('a text git cannot read fails the change, naming the path and the commit', 
   throws(
     read,
     (caught) =>
-      caught instanceof CommitsUnlistable &&
+      caught instanceof PuniCommitsUnlistable &&
       caught.message.includes(`cannot read a.ts at ${parent}: bad object`),
   );
 });

@@ -1,8 +1,8 @@
 import { riskOf } from '@puni-monorepo/shared-plan';
-import { needsOwner, type Point, planConfidence } from '@puni-monorepo/shared-points';
+import { needsOwner, type PuniWorkflowPoint, planConfidence } from '@puni-monorepo/shared-points';
 
-/** How much care a plan takes: see {@link sizes}. */
-export type PlanSize = 'small' | 'normal' | 'risky';
+/** How much care a plan takes: see {@link planSizes}. */
+export type PuniPlanSize = 'small' | 'normal' | 'risky';
 
 /**
  * What each size of plan does differently: how many rounds its owner is asked in, whether its
@@ -10,9 +10,9 @@ export type PlanSize = 'small' | 'normal' | 'risky';
  * looks at its draft, and whether its owner approves the design before tasks are drafted and again
  * whenever the design changes.
  */
-export const sizes: Readonly<
+export const planSizes: Readonly<
   Record<
-    PlanSize,
+    PuniPlanSize,
     {
       readonly askRounds: number;
       readonly fullDesign: boolean;
@@ -29,37 +29,37 @@ export const sizes: Readonly<
 /** The plan confidence at which the owner is asked no more rounds, where the settings name none. */
 export const wantedConfidence = 0.8;
 
-/** What the settings of a run may change of {@link sizes} and {@link wantedConfidence}. */
-export interface SizeSettings {
+/** What the settings of a run may change of {@link planSizes} and {@link wantedConfidence}. */
+export interface PuniPlanSizeSettings {
   readonly ask?:
     | {
         readonly confidence?: number | undefined;
-        readonly rounds?: Partial<Record<PlanSize, number>> | undefined;
+        readonly rounds?: Partial<Record<PuniPlanSize, number>> | undefined;
       }
     | undefined;
-  readonly stress: { readonly bySize?: Partial<Record<PlanSize, boolean>> | undefined };
+  readonly stress: { readonly bySize?: Partial<Record<PuniPlanSize, boolean>> | undefined };
 }
 
 /** How many rounds the owner of a plan of `size` is asked in, under `settings`. */
-export const askRoundsOf = (size: PlanSize, settings: SizeSettings): number =>
-  settings.ask?.rounds?.[size] ?? sizes[size].askRounds;
+export const askRoundsOf = (size: PuniPlanSize, settings: PuniPlanSizeSettings): number =>
+  settings.ask?.rounds?.[size] ?? planSizes[size].askRounds;
 
 /** Whether a plan of `size` is stress-tested, under `settings`. */
-export const stressOf = (size: PlanSize, settings: SizeSettings): boolean =>
-  settings.stress.bySize?.[size] ?? sizes[size].stress;
+export const stressOf = (size: PuniPlanSize, settings: PuniPlanSizeSettings): boolean =>
+  settings.stress.bySize?.[size] ?? planSizes[size].stress;
 
 /** The size puni proposes: `risky` as `riskOf` says, `small` when every point is under `ownerAt`, the impact from which the owner settles a point, else `normal`. */
-export function proposeSize(points: readonly Point[], ownerAt: number): PlanSize {
+export function proposeSize(points: readonly PuniWorkflowPoint[], ownerAt: number): PuniPlanSize {
   if (points.some((point) => riskOf(point) !== undefined)) return 'risky';
   return points.every(({ impact = 0 }) => impact < ownerAt) ? 'small' : 'normal';
 }
 
 /** The size a plan has: `risky` whenever puni proposes it, whatever the owner set; else the owner's `chosen`, else puni's. */
 export function sizeOf(
-  points: readonly Point[],
+  points: readonly PuniWorkflowPoint[],
   ownerAt: number,
-  chosen: PlanSize | undefined,
-): PlanSize {
+  chosen: PuniPlanSize | undefined,
+): PuniPlanSize {
   const proposed = proposeSize(points, ownerAt);
   return proposed === 'risky' ? proposed : (chosen ?? proposed);
 }
@@ -70,10 +70,10 @@ export function sizeOf(
  * {@link wantedConfidence}.
  */
 export function asksAgain(
-  points: readonly Point[],
+  points: readonly PuniWorkflowPoint[],
   asked: number,
-  size: PlanSize,
-  settings: SizeSettings,
+  size: PuniPlanSize,
+  settings: PuniPlanSizeSettings,
 ): boolean {
   return (
     points.some(needsOwner) &&

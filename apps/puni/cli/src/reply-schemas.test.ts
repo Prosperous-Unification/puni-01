@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { strictReplySchema } from '@puni-monorepo/shared-adapters';
-import type { WorkflowDescription } from '@puni-monorepo/shared-workflow';
+import type { PuniWorkflowDescription } from '@puni-monorepo/shared-workflow';
 import { buildHostReplies } from '@puni-monorepo/workflow-builtins';
 import { cloudAgents, httpAgents, performApiRound } from './api-rounds.test-host';
-import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
+import { type PuniInProcessPuni, openInProcessPuni } from './in-process.test-host';
 
-let puni: InProcessPuni;
+let puni: PuniInProcessPuni;
 /** Every agent task of every workflow puni ships, as `workflow describe` gives it, and the build host's rounds. */
 let tasks: { readonly id: string; readonly schema: Record<string, unknown> }[];
 
@@ -15,7 +15,7 @@ beforeAll(async () => {
   for (const workflow of ['build', 'converge', 'plan', 'review']) {
     const run = await puni.run(['workflow', 'describe', workflow], '/');
     expect(run.stderr).toBe('');
-    const described = JSON.parse(run.stdout) as WorkflowDescription;
+    const described = JSON.parse(run.stdout) as PuniWorkflowDescription;
     for (const { id, kind, replySchema } of described.tasks) {
       if (kind === 'agent') tasks.push({ id: `${workflow} ${id}`, schema: replySchema ?? {} });
     }

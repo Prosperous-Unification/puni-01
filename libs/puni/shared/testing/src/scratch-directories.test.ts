@@ -11,9 +11,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
-  ScratchPrefixRefused,
-  ScratchRemovalRefused,
-  TemporaryDirectoryUnresolved,
+  PuniScratchPrefixRefused,
+  PuniScratchRemovalRefused,
+  PuniTemporaryDirectoryUnresolved,
 } from './failures';
 import {
   createScratchDirectoryOwner,
@@ -98,7 +98,7 @@ describe('resolveRemovableScratchPath', () => {
       process.chdir(scratchDirectories.createDirectory('cwd-'));
       try {
         throws(() => resolveRemovableScratchPath(path), {
-          name: ScratchRemovalRefused.name,
+          name: PuniScratchRemovalRefused.name,
           message: /it is not an absolute path/u,
         });
       } finally {
@@ -122,18 +122,18 @@ describe('resolveRemovableScratchPath', () => {
       join(temporaryDirectory, 'puni-test-1-abcdef', 'x'),
     ],
   ])('refuses %s', (_name, path) => {
-    throws(() => resolveRemovableScratchPath(path), ScratchRemovalRefused);
+    throws(() => resolveRemovableScratchPath(path), PuniScratchRemovalRefused);
   });
 
   test('refuses the scratch root itself', () => {
     const root = dirname(scratchDirectories.createDirectory('in-root-'));
-    throws(() => resolveRemovableScratchPath(root), ScratchRemovalRefused);
+    throws(() => resolveRemovableScratchPath(root), PuniScratchRemovalRefused);
   });
 
   test('refuses a path below a symbolic link that leads out of the scratch root', () => {
     const link = join(scratchDirectories.createDirectory('link-'), 'out');
     symlinkSync(dirname(realpathSync(temporaryDirectory)), link);
-    throws(() => resolveRemovableScratchPath(join(link, 'anything')), ScratchRemovalRefused);
+    throws(() => resolveRemovableScratchPath(join(link, 'anything')), PuniScratchRemovalRefused);
   });
 
   test('accepts a directory an owner created, and removeScratchPath removes it', () => {
@@ -169,7 +169,7 @@ describe('createScratchDirectoryOwner', () => {
   });
 
   test.each(['a/b', 'a\\b', '..', 'x..y'])('refuses the prefix %j', (prefix) => {
-    throws(() => createScratchDirectoryOwner().createDirectory(prefix), ScratchPrefixRefused);
+    throws(() => createScratchDirectoryOwner().createDirectory(prefix), PuniScratchPrefixRefused);
   });
 
   test('a directory mkdtemp cannot create throws and leaves no root behind', () => {
@@ -217,7 +217,7 @@ describe('a test process using the owners', () => {
     );
     const run = runChildTest(child, join(workingDirectory, 'no-such-directory'), workingDirectory);
     expect(run.code).toBe(1);
-    expect(run.stderr).toContain(TemporaryDirectoryUnresolved.name);
+    expect(run.stderr).toContain(PuniTemporaryDirectoryUnresolved.name);
     expect(readdirSync(workingDirectory)).toEqual(['sentinel']);
   });
 

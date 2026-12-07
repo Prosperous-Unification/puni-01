@@ -1,4 +1,4 @@
-import type { Rule } from '../finding';
+import type { PuniRepositoryRule } from '../finding';
 
 /** Whether the file at `path` is production TypeScript: a `.ts` file that is no test or test host. */
 function isProductionCode(path: string): boolean {
@@ -29,7 +29,7 @@ export function opensWithHeader(text: string): boolean {
  * No production `.ts` file the scope owns opens with a header comment (see `opensWithHeader`):
  * what a file holds is said by its names and by JSDoc on its symbols.
  */
-export const forbidFileHeaders: Rule = {
+export const forbidFileHeaders: PuniRepositoryRule = {
   id: 'code.header',
   since: 1,
   remedy: 'delete the header comment; say what a symbol does in JSDoc on it',

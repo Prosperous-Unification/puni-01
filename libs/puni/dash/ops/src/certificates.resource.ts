@@ -1,14 +1,18 @@
 import { join } from 'node:path';
-import type { AmbientEnvironment, FileSystem, ProcessRunner } from '@puni-monorepo/shared-ports';
+import type {
+  PuniAmbientEnvironment,
+  PuniFileSystem,
+  PuniProcessRunner,
+} from '@puni-monorepo/shared-ports';
 import { mustRun } from './container-images.resource';
-import type { AuthorityName, CertificatesResource } from './certificates';
+import type { PuniAuthorityName, PuniCertificatesResource } from './certificates';
 import { nodeNamePattern } from './nodes';
 
 /** What the certificates need from the host. */
-export interface CertificatesRequirements {
-  readonly processRunner: ProcessRunner;
-  readonly fileSystem: FileSystem;
-  readonly ambientEnvironment: AmbientEnvironment;
+export interface PuniCertificatesRequirements {
+  readonly processRunner: PuniProcessRunner;
+  readonly fileSystem: PuniFileSystem;
+  readonly ambientEnvironment: PuniAmbientEnvironment;
 }
 
 /** How long an authority lasts, in days, and how long a certificate it issues lasts. */
@@ -33,7 +37,7 @@ export function puniDataDirectory(
 }
 
 /**
- * The {@link CertificatesResource}: certificates under `certs` in {@link puniDataDirectory}, one
+ * The {@link PuniCertificatesResource}: certificates under `certs` in {@link puniDataDirectory}, one
  * directory per authority, made with `openssl` on P-256 keys. Directories are `0700` and keys
  * `0600`, so only their owner reads them.
  */
@@ -41,13 +45,14 @@ export function createCertificates({
   processRunner,
   fileSystem,
   ambientEnvironment,
-}: CertificatesRequirements): CertificatesResource {
+}: PuniCertificatesRequirements): PuniCertificatesResource {
   const directory = () =>
     join(puniDataDirectory(ambientEnvironment.variables(), fileSystem.homeDirectory()), 'certs');
   const run = (argv: readonly string[]) => mustRun(processRunner, argv);
   const privateDirectory = (path: string) => run(['install', '-d', '-m', '0700', '--', path]);
-  const authorityDirectory = (name: AuthorityName) => join(directory(), name);
-  const authorityCertificate = (name: AuthorityName) => join(authorityDirectory(name), 'ca.pem');
+  const authorityDirectory = (name: PuniAuthorityName) => join(directory(), name);
+  const authorityCertificate = (name: PuniAuthorityName) =>
+    join(authorityDirectory(name), 'ca.pem');
 
   return {
     directory,

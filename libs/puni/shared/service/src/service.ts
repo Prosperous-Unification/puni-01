@@ -1,11 +1,11 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { Env } from './env';
-import { EnvOutsideCall } from './failures';
+import type { PuniServiceCallEnv } from './env';
+import { PuniEnvOutsideCall } from './failures';
 
 /** One call's bag: the service's own input, and the env it runs in. */
-export interface ServiceCall<Input> {
+export interface PuniServiceCall<Input> {
   readonly input: Input;
-  readonly env: Env;
+  readonly env: PuniServiceCallEnv;
 }
 
 /**
@@ -13,36 +13,36 @@ export interface ServiceCall<Input> {
  * command path, such as `burokrat repo init`), the puni version, when it started and finished as
  * ISO 8601 instants from the host's clock, the host's id, and the workflow task it ran for, if any.
  */
-export interface Meta {
+export interface PuniServiceCallMeta {
   readonly service: string;
   readonly puniVersion: string;
   readonly startedAt: string;
   readonly finishedAt: string;
   readonly host: string;
-  readonly run?: Env['run'];
+  readonly run?: PuniServiceCallEnv['run'];
   /** What went wrong around a call that still answered, such as its container not closing. */
   readonly warnings?: readonly string[] | undefined;
 }
 
-/** A call's result: the service's output and the call's {@link Meta}. */
-export interface ServiceResult<Output> {
+/** A call's result: the service's output and the call's {@link PuniServiceCallMeta}. */
+export interface PuniServiceResult<Output> {
   readonly output: Output;
-  readonly meta: Meta;
+  readonly meta: PuniServiceCallMeta;
 }
 
 /**
- * A capability, called with one {@link ServiceCall} and answering with its output, which is data,
+ * A capability, called with one {@link PuniServiceCall} and answering with its output, which is data,
  * never text formatted for a person. `name` is its command path. A service never builds
- * {@link Meta}: {@link callService} adds it, so every call carries the same fields. A failure is
+ * {@link PuniServiceCallMeta}: {@link callService} adds it, so every call carries the same fields. A failure is
  * thrown as the service's named exception.
  */
-export interface Service<Input, Output> {
+export interface PuniService<Input, Output> {
   readonly name: string;
-  run(call: ServiceCall<Input>): Promise<{ readonly output: Output }>;
+  run(call: PuniServiceCall<Input>): Promise<{ readonly output: Output }>;
 }
 
 /** The services one call container holds, by key. */
-export interface CallContainer<Services> {
+export interface PuniServiceCallContainer<Services> {
   resolve<Key extends keyof Services>(key: Key): Services[Key];
   close(): Promise<void>;
 }
@@ -51,8 +51,8 @@ export interface CallContainer<Services> {
  * What {@link callService} needs of a host: a way to open one call's child container holding
  * `env`, the host's clock, and the running puni's version.
  */
-export interface ServiceHost<Services> {
-  openCall(env: Env): CallContainer<Services>;
+export interface PuniServiceHost<Services> {
+  openCall(env: PuniServiceCallEnv): PuniServiceCallContainer<Services>;
   readonly clock: { now(): Date };
   readonly puniVersion: string;
 }
@@ -61,19 +61,19 @@ export interface ServiceHost<Services> {
  * Runs one call of the service `select` picks from the call's container: opens a child container
  * holding `call.env`, resolves the service from it, runs it, and closes the container whether the
  * service answered or threw, which disposes everything the call acquired. Answers with the output
- * and the call's {@link Meta}; a service's failure propagates once the container is closed, and
+ * and the call's {@link PuniServiceCallMeta}; a service's failure propagates once the container is closed, and
  * when closing fails as well, both are thrown as an `AggregateError`, the service's failure first.
  * A call that answered keeps its answer when its container then fails to close, the failure
  * named in `meta.warnings`, so work that succeeded is never reported as failed.
  */
 export async function callService<Services, Input, Output>(
-  host: ServiceHost<Services>,
-  select: (container: CallContainer<Services>) => Service<Input, Output>,
-  call: ServiceCall<Input>,
-): Promise<ServiceResult<Output>> {
+  host: PuniServiceHost<Services>,
+  select: (container: PuniServiceCallContainer<Services>) => PuniService<Input, Output>,
+  call: PuniServiceCall<Input>,
+): Promise<PuniServiceResult<Output>> {
   const startedAt = host.clock.now().toISOString();
   const container = host.openCall(call.env);
-  let service: Service<Input, Output>;
+  let service: PuniService<Input, Output>;
   let answer: { readonly output: Output };
   try {
     service = select(container);
@@ -108,20 +108,20 @@ export async function callService<Services, Input, Output>(
 /**
  * The provider a host registers for its env, scoped one per container, so only a call's child
  * container, which replaces it with the call's env, ever holds one. Resolving it anywhere else
- * throws {@link EnvOutsideCall}.
+ * throws {@link PuniEnvOutsideCall}.
  */
-export function envOutsideCall(): Env {
-  throw new EnvOutsideCall({ details: {} });
+export function envOutsideCall(): PuniServiceCallEnv {
+  throw new PuniEnvOutsideCall({ details: {} });
 }
 
 /**
- * The {@link Service} named `name` over a capability that works from a workspace root: each call
+ * The {@link PuniService} named `name` over a capability that works from a workspace root: each call
  * runs `work` with its env's workspace root and its input, and answers with what it returns.
  */
 export function serviceOf<Input, Output>(
   name: string,
   work: (root: string, input: Input) => Output,
-): Service<Input, Output> {
+): PuniService<Input, Output> {
   return {
     name,
     run: ({ input, env }) =>
@@ -130,17 +130,27 @@ export function serviceOf<Input, Output>(
 }
 
 /**
- * A leaf's three types: the request its parser yields, whose `kind` is its command path, the
- * input of its service, and that service's output. A group declares one entry per leaf, keyed
+ * A command's three types: the request its parser yields, whose `kind` is its command path, the
+ * input of its service, and that service's output. A group declares one entry per command, keyed
  * by the path, and every table of the group is typed from it.
  */
-export interface LeafTypes {
+export interface PuniCommandSignature {
   readonly request: { readonly kind: string };
   readonly input: unknown;
   readonly output: unknown;
 }
 
-/** The services of a group's leaves, by command path, each typed from its {@link LeafTypes}. */
-export type Services<Leaves extends { readonly [Path in keyof Leaves]: LeafTypes }> = {
-  readonly [Path in keyof Leaves]: Service<Leaves[Path]['input'], Leaves[Path]['output']>;
+/**
+ * Services by path, each typed from what it takes and answers: a group's commands, typed from
+ * their {@link PuniCommandSignature}s, or any other operations, such as those only workflows call.
+ */
+export type PuniServiceTable<
+  Signatures extends {
+    readonly [Path in keyof Signatures]: { readonly input: unknown; readonly output: unknown };
+  },
+> = {
+  readonly [Path in keyof Signatures]: PuniService<
+    Signatures[Path]['input'],
+    Signatures[Path]['output']
+  >;
 };

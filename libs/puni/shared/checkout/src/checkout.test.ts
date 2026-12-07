@@ -2,26 +2,26 @@ import { describe, expect, test } from 'bun:test';
 import {
   closeAfterEach,
   fixtureRemotes,
-  type MemoryTree,
+  type PuniMemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import {
-  CheckoutPathRefused,
-  CheckoutUnlistable,
-  FileUnreadable,
-  HeadCommitUnreadable,
-  RegistryInvalid,
-  StagedTextUnreadable,
+  PuniCheckoutPathRefused,
+  PuniCheckoutUnlistable,
+  PuniFileUnreadable,
+  PuniHeadCommitUnreadable,
+  PuniRegistryInvalid,
+  PuniStagedTextUnreadable,
 } from './failures';
-import type { CheckoutFilesResource, ProjectScopeResource } from './contract';
+import type { PuniCheckoutFilesResource, PuniProjectScopeResource } from './contract';
 import { checkoutModule } from './module';
-import { type CheckScope, repositoryScope } from './ownership';
+import { type PuniCheckScope, repositoryScope } from './ownership';
 import { formatRegistry } from './registry';
 
 const track = closeAfterEach();
 
-function openHost(tree: MemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
+function openHost(tree: PuniMemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
   const host = memoryHost(tree, options);
   const container = track(
     DiBag.createBuilder()
@@ -32,8 +32,8 @@ function openHost(tree: MemoryTree, options: Parameters<typeof memoryHost>[1] = 
   return { host, container };
 }
 
-type Files = ReturnType<CheckoutFilesResource['open']>;
-type Projects = ProjectScopeResource;
+type Files = ReturnType<PuniCheckoutFilesResource['open']>;
+type Projects = PuniProjectScopeResource;
 
 function caught(run: () => unknown): unknown {
   try {
@@ -50,8 +50,8 @@ describe('checkoutRegistry over a memory file system', () => {
   test('an invalid puni.json is RegistryInvalid carrying its rule, path and cause', () => {
     const { container } = openHost({ '/r/puni.json': '{ not json' });
     const failure = caught(() => container.resolve('checkoutRegistry').locate('/r/a'));
-    expect(failure).toBeInstanceOf(RegistryInvalid);
-    if (!(failure instanceof RegistryInvalid)) return;
+    expect(failure).toBeInstanceOf(PuniRegistryInvalid);
+    if (!(failure instanceof PuniRegistryInvalid)) return;
     expect(failure._tag).toBe('puni/shared-checkout/RegistryInvalid');
     expect([failure.details.rule, failure.details.path]).toEqual([
       'repository.config',
@@ -84,7 +84,7 @@ describe('checkoutRegistry over a memory file system', () => {
       .buildContainer();
     track(unreadable);
     const failure = caught(() => unreadable.resolve('checkoutRegistry').locate('/r'));
-    expect(failure).toBeInstanceOf(FileUnreadable);
+    expect(failure).toBeInstanceOf(PuniFileUnreadable);
     expect(failure).toMatchObject({
       message: 'cannot read /r/puni.json: EACCES: permission denied',
       details: { path: '/r/puni.json' },
@@ -94,7 +94,7 @@ describe('checkoutRegistry over a memory file system', () => {
 });
 
 describe('checkoutFiles over a memory file system', () => {
-  const tree: MemoryTree = {
+  const tree: PuniMemoryTree = {
     '/r/project.json': '{"name":"workspace"}',
     '/r/README.md': 'r',
     '/r/CLAUDE.md': { symlink: 'README.md' },
@@ -110,7 +110,7 @@ describe('checkoutFiles over a memory file system', () => {
     const projects = container.resolve('checkoutProjectScope').list(files);
     const two = projects.find((project) => project.name === 'two');
     if (two === undefined) throw new Error('two is not a project');
-    const scope: CheckScope = { kind: 'project', project: two, projects };
+    const scope: PuniCheckScope = { kind: 'project', project: two, projects };
     expect(files.listVisible(scope)).toEqual(['libs/two/a.md', 'libs/two/project.json']);
     expect(files.listVisibleEntries()).toContainEqual({ path: 'CLAUDE.md', kind: 'symlink' });
   });
@@ -153,7 +153,7 @@ describe('checkoutFiles over a memory file system', () => {
 
   test.each(['../outside.md', '/etc/hostname', 'a/../../x'])('the path %s is refused', (path) => {
     const files = openHost(tree).container.resolve('checkoutFiles').open('/r', 'system-state');
-    expect(caught(() => files.readText(path))).toBeInstanceOf(CheckoutPathRefused);
+    expect(caught(() => files.readText(path))).toBeInstanceOf(PuniCheckoutPathRefused);
   });
 
   test('a system-state checkout writes puni.json and AGENTS.md, which its rules pin governs', () => {
@@ -230,7 +230,7 @@ describe('checkoutFiles over a memory file system', () => {
     const failure = caught(() =>
       openHost(tree).container.resolve('checkoutFiles').open('/r', 'system-state').readHeadCommit(),
     );
-    expect(failure).toBeInstanceOf(HeadCommitUnreadable);
+    expect(failure).toBeInstanceOf(PuniHeadCommitUnreadable);
     expect(failure).toMatchObject({
       message: 'the HEAD commit of /r cannot be read: /r has no commit',
       details: { rule: 'repository.git', path: '.' },
@@ -258,7 +258,7 @@ describe('checkoutFiles over a memory file system', () => {
     const { container } = openHost(tree, { gitFailure: 'git exploded' });
     const files = container.resolve('checkoutFiles').open('/r', 'system-state');
     const failure = caught(() => list(files, container.resolve('checkoutProjectScope')));
-    expect(failure).toBeInstanceOf(CheckoutUnlistable);
+    expect(failure).toBeInstanceOf(PuniCheckoutUnlistable);
     expect(failure).toMatchObject({
       message: 'git exploded',
       details: { rule: 'repository.git', path: '.' },
@@ -270,7 +270,7 @@ describe('checkoutFiles over a memory file system', () => {
       .container.resolve('checkoutFiles')
       .open('/r', 'system-state');
     const failure = caught(() => files.readText('docs'));
-    expect(failure).toBeInstanceOf(FileUnreadable);
+    expect(failure).toBeInstanceOf(PuniFileUnreadable);
     expect(failure).toMatchObject({ message: 'cannot read docs: EISDIR: /r/docs' });
   });
 
@@ -292,14 +292,14 @@ describe('the staged view of a checkout', () => {
     expect(staged.listVisible(repositoryScope)).toEqual(['a.md']);
     expect(staged.listIndexEntries(repositoryScope)).toEqual([]);
     expect(staged.readText('a.md')).toBe('index');
-    expect(caught(() => staged.readText('b.md'))).toBeInstanceOf(StagedTextUnreadable);
+    expect(caught(() => staged.readText('b.md'))).toBeInstanceOf(PuniStagedTextUnreadable);
     expect(
       caught(() => {
         staged.write('nav/plans/2031-04-05-a.md', 'x');
       }),
-    ).toBeInstanceOf(CheckoutPathRefused);
+    ).toBeInstanceOf(PuniCheckoutPathRefused);
     expect(caught(() => staged.createFile('wiki/index/local.md', 'x'))).toBeInstanceOf(
-      CheckoutPathRefused,
+      PuniCheckoutPathRefused,
     );
   });
 });

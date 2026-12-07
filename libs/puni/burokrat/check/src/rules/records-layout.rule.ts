@@ -1,5 +1,5 @@
 import {
-  type CheckoutEntry,
+  type PuniCheckoutEntry,
   compareBytes,
   planningSettingsDirectory,
   planningSettingsEpoch,
@@ -16,7 +16,7 @@ import {
   recordsTopLevel,
   slugPattern,
 } from '@puni-monorepo/shared-records';
-import type { Breach, Rule } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 
 /**
  * The records layout, over the paths git shows: only the names in {@link recordsTopLevel} at the
@@ -24,7 +24,7 @@ import type { Breach, Rule } from '../finding';
  * kind directory. `dash/` is not inspected. Ignored files and empty directories are invisible.
  * Its kind directories are those before {@link judgePlanningLayout}, which replaces it, starts.
  */
-export const judgeRecordsLayout: Rule = {
+export const judgeRecordsLayout: PuniRepositoryRule = {
   id: 'records.layout',
   since: 1,
   until: planningKindsEpoch,
@@ -33,7 +33,7 @@ export const judgeRecordsLayout: Rule = {
 };
 
 /** {@link judgeRecordsLayout} with the kind directories of inspections and intents. */
-export const judgePlanningLayout: Rule = {
+export const judgePlanningLayout: PuniRepositoryRule = {
   id: judgeRecordsLayout.id,
   since: planningKindsEpoch,
   until: recordStatusEpoch,
@@ -45,7 +45,7 @@ export const judgePlanningLayout: Rule = {
  * {@link judgePlanningLayout}, where a kind directory holds only those of the statuses of its kind,
  * each only regular files, and no record lies in two of them.
  */
-export const judgeStatusLayout: Rule = {
+export const judgeStatusLayout: PuniRepositoryRule = {
   id: judgeRecordsLayout.id,
   since: recordStatusEpoch,
   until: planningSettingsEpoch,
@@ -61,7 +61,7 @@ export const judgeStatusLayout: Rule = {
  * {@link judgeStatusLayout}, where `nav/` also holds the settings files of the planning workflows,
  * in {@link planningSettingsDirectory}.
  */
-export const judgeSettingsLayout: Rule = {
+export const judgeSettingsLayout: PuniRepositoryRule = {
   id: judgeRecordsLayout.id,
   since: planningSettingsEpoch,
   remedy: judgeStatusLayout.remedy,
@@ -72,7 +72,7 @@ export const judgeSettingsLayout: Rule = {
 };
 
 /** The records of `entries` that lie in more than one status's directory. */
-function judgeRepeated(entries: readonly CheckoutEntry[]): Breach[] {
+function judgeRepeated(entries: readonly PuniCheckoutEntry[]): PuniRuleBreach[] {
   const paths = new Map<string, string[]>();
   for (const { path } of entries) {
     const name = nameRecord(path);
@@ -97,7 +97,7 @@ const settingsGroup = planningSettingsDirectory;
 const settingsFileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
 const settingsMessage = `is not a settings file; ${planningSettingsDirectory}/ holds only <workflow>/<name>.json files, each name lower-case letters and digits joined by single hyphens`;
 
-function judgeLayout(entries: readonly CheckoutEntry[], rules: number): Breach[] {
+function judgeLayout(entries: readonly PuniCheckoutEntry[], rules: number): PuniRuleBreach[] {
   const groupDirectories = groupDirectoriesAt(rules);
   const found = new Map<string, string>();
   const allowedTop = Object.keys(recordsTopLevel).join(', ');

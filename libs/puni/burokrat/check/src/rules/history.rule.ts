@@ -1,9 +1,12 @@
 import { nameRepository } from '@puni-monorepo/shared-checkout';
 import { isTypedDocumentation } from '../docs';
-import type { Breach, Rule, RuleReading } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
 /** The ISO dates (`YYYY-MM-DD`) of the visible files the scope owns that `isJudged` chooses. */
-function findDates({ files, scope }: RuleReading, isJudged: (path: string) => boolean): Breach[] {
+function findDates(
+  { files, scope }: PuniRuleReading,
+  isJudged: (path: string) => boolean,
+): PuniRuleBreach[] {
   return files
     .listVisible(scope)
     .filter(isJudged)
@@ -26,7 +29,7 @@ const datesRemedy = 'say what is true now without the date; history belongs in a
  * No ISO date (`YYYY-MM-DD`) in any visible `.md` file the scope owns. Epochs 1 to 3;
  * {@link forbidTypedDates} judges the documentation by its declared type.
  */
-export const forbidDates: Rule = {
+export const forbidDates: PuniRepositoryRule = {
   id: 'history.date',
   since: 1,
   until: 4,
@@ -38,7 +41,7 @@ export const forbidDates: Rule = {
  * No ISO date in any visible Markdown file the scope owns whose declared type the documentation
  * rules judge: product documentation may date a release.
  */
-export const forbidTypedDates: Rule = {
+export const forbidTypedDates: PuniRepositoryRule = {
   id: 'history.date',
   since: 4,
   remedy: datesRemedy,
@@ -51,7 +54,7 @@ export const forbidTypedDates: Rule = {
  * files the scope owns, tracked or untracked and not ignored, so staging a file never changes the
  * result.
  */
-export const confineRecordsName: Rule = {
+export const confineRecordsName: PuniRepositoryRule = {
   id: 'history.records',
   since: 1,
   remedy: 'remove the name; AGENTS.md alone says where the records live',

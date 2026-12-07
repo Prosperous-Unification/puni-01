@@ -1,6 +1,6 @@
-import { type DocComment, readMarkdown } from '@puni-monorepo/shared-checkout';
+import { type PuniDocComment, readMarkdown } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
-import type { Compiler } from './declarations';
+import type { PuniCompiler } from './declarations';
 
 /**
  * The text of the doc comment `raw` (`/** … *\/`), without its markers and leading `*`s, and how
@@ -25,7 +25,7 @@ function cleanComment(raw: string): { readonly text: string; readonly dropped: n
  * a deeply nested expression cannot exhaust the stack.
  */
 export function listNodes(
-  compiler: Compiler,
+  compiler: PuniCompiler,
   file: ts.SourceFile,
 ): { readonly nodes: ts.Node[]; readonly parents: ReadonlyMap<ts.Node, ts.Node> } {
   const nodes: ts.Node[] = [];
@@ -48,8 +48,8 @@ export function listNodes(
 }
 
 /** One doc comment and the node it leads, the outermost one starting where the comment ends. */
-export interface HostedComment {
-  readonly comment: DocComment;
+export interface PuniHostedComment {
+  readonly comment: PuniDocComment;
   readonly host: ts.Node;
 }
 
@@ -59,13 +59,13 @@ export interface HostedComment {
  * one placed before a closing brace alone is not read; each with the outermost node it leads.
  */
 export function findDocComments(
-  compiler: Compiler,
+  compiler: PuniCompiler,
   file: ts.SourceFile,
   nodes: readonly ts.Node[],
-): HostedComment[] {
+): PuniHostedComment[] {
   const text = file.text;
   const seen = new Set<number>();
-  const comments: HostedComment[] = [];
+  const comments: PuniHostedComment[] = [];
   for (const node of nodes) {
     if (node === file || compiler.isJsxText(node)) continue;
     for (const range of compiler.getLeadingCommentRanges(text, node.pos) ?? []) {
@@ -93,7 +93,7 @@ function blankCode(text: string): string {
 }
 
 /** One inline link tag of a doc comment: its target as written and its line in the comment. */
-export interface LinkTag {
+export interface PuniLinkTag {
   readonly target: string;
   /** The 0-based line of the tag within the comment's text. */
   readonly offset: number;
@@ -104,7 +104,7 @@ export interface LinkTag {
  * `{@linkcode …}` and `{@linkplain …}` with a target, the target running to the first space,
  * `|` or `}`, a line break inside the tag allowed.
  */
-export function listLinkTags(text: string): LinkTag[] {
+export function listLinkTags(text: string): PuniLinkTag[] {
   const blanked = blankCode(text);
   return [...blanked.matchAll(/\{@link(?:code|plain)?\s+([^\s|}]+)/gu)].map((match) => ({
     target: match[1] ?? '',

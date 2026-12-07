@@ -346,6 +346,26 @@ export default tseslint.config(
     },
   },
   {
+    // Every type, interface, class and enum puni exports, and every exported value named like
+    // one (an exception, a schema, a graph annotation), starts with `Puni`, so that in a file that
+    // also uses LangGraph, arktype or another library, puni's own names are never taken for the
+    // library's. Plain camelCase functions and values keep their names.
+    files: ['libs/**/*.ts', 'apps/**/*.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        { selector: 'typeLike', modifiers: ['exported'], format: ['PascalCase'], prefix: ['Puni'] },
+        {
+          selector: 'variable',
+          modifiers: ['exported'],
+          filter: { regex: '^[A-Z]', match: true },
+          format: ['PascalCase'],
+          prefix: ['Puni'],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.ts'],
     plugins: { '@nx': nx },
     rules: {

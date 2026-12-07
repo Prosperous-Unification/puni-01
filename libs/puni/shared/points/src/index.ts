@@ -1,18 +1,18 @@
-export { hostPathIn, type Leak, leakIn } from './leaks';
+export { hostPathIn, type PuniRecordLeak, leakIn } from './leaks';
 export {
   compareImportance,
   isUndone,
-  type Judged,
+  type PuniRuleVerdict,
   needsOwner,
-  type Point,
-  type PointCandidate,
-  type PointKind,
-  type PointOption,
-  type PointResolution,
-  type PointVerification,
+  type PuniWorkflowPoint,
+  type PuniWorkflowPointCandidate,
+  type PuniWorkflowPointKind,
+  type PuniWorkflowPointOption,
+  type PuniWorkflowPointResolution,
+  type PuniWorkflowPointVerification,
   rankPoints,
 } from './point';
-export { planCriteria, type PointCriterion } from './criteria';
+export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
 export { addPoints, discoveryIsOver, judgeCandidates, mergeCandidates } from './finding';
 export {
   applyClaims,
@@ -34,7 +34,7 @@ export {
   settlePoints,
   takeRecommendations,
   delegatePoints,
-  type SettleSettings,
+  type PuniSettleSettings,
   verifyPoints,
 } from './resolving';
 export {
@@ -45,43 +45,49 @@ export {
   mayRedo,
   mergeInput,
   openPoints,
-  type PointProgress,
+  type PuniWorkflowPointProgress,
   reviewInput,
   takeChecks,
   takeClaims,
   takeDecisions,
   takeFound,
   takeMerged,
-  type Taken,
+  type PuniWorkflowPointStepResult,
   takeScores,
   verifyInput,
 } from './steps';
 export { formatPoints } from './points-markdown';
-export { judgeScores, leadingOption, mismatch, type Scorable, type Score } from './scoring';
+export {
+  judgeScores,
+  leadingOption,
+  idMismatch,
+  type PuniScorablePoint,
+  type PuniPointScore,
+} from './scoring';
 export { scorerProblem } from './scorer';
 export {
-  type BlockerSettings,
+  type PuniBlockerSettings,
   calibratePoints,
   countHits,
   isBlockingPoint,
-  type JudgedForecast,
+  type PuniJudgedForecast,
   meanBrier,
   orderAfterAssumed,
   planConfidence,
   rankForOwner,
   riskOf,
   shareNotAtRisk,
-  type Weighed,
+  type PuniWeighedPoint,
 } from './weighing';
 export {
   affectedBy,
   followChanges,
   editRelations,
-  type RelationEdits,
-  type PointRelation,
-  type Reached,
-  type RelationEffect,
-  type RelationKind,
+  type PuniRelationEdits,
+  type PuniPointRelation,
+  type PuniReached,
+  type PuniRelationEffect,
+  type PuniRelationKind,
   relationKindNames,
   relationKinds,
   relationProblems,

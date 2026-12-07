@@ -2,10 +2,10 @@ import { planningSettingsDirectory } from '@puni-monorepo/shared-checkout';
 import type { type as arktype } from 'arktype';
 
 /** A JSON object laid over a workflow's settings. */
-export type SettingsOverlay = Readonly<Record<string, unknown>>;
+export type PuniSettingsOverlay = Readonly<Record<string, unknown>>;
 
 /** Who accepts what a planning workflow made: its owner, or nobody when the owner waived that. */
-export interface WithAcceptance {
+export interface PuniWithAcceptance {
   readonly acceptance: 'owner' | 'waived';
   /** Who settles what only the owner would: the owner, or, under `delegate`, the run's agents. */
   readonly autonomy?: { readonly mode: 'owner' | 'delegate' } | undefined;
@@ -16,7 +16,7 @@ export interface WithAcceptance {
  * decisions. Settings that hand anything away count only from a committed settings file, on the
  * default branch of the records remote, with nothing set on top.
  */
-export function handedAway({ acceptance, autonomy }: WithAcceptance): readonly string[] {
+export function handedAway({ acceptance, autonomy }: PuniWithAcceptance): readonly string[] {
   return [
     ...(acceptance === 'waived' ? ['waive acceptance'] : []),
     ...(autonomy?.mode === 'delegate' ? ["delegate the owner's decisions"] : []),
@@ -24,29 +24,29 @@ export function handedAway({ acceptance, autonomy }: WithAcceptance): readonly s
 }
 
 /** The settings of one planning workflow. */
-export interface SettingsDefinition<Values extends WithAcceptance> {
+export interface PuniSettingsDefinition<Values extends PuniWithAcceptance> {
   /** The workflow's name, and its directory of settings files: see {@link settingsDirectory}. */
   readonly workflow: string;
   readonly schema: (values: unknown) => Values | arktype.errors;
   /** The only home of the workflow's defaults. */
   readonly defaults: Values;
   /** What the shipped `quick` settings change in the defaults. */
-  readonly quick: SettingsOverlay;
+  readonly quick: PuniSettingsOverlay;
   /** What is wrong between fields of `values` that pass the schema. */
   readonly judgeSettings: (values: Values) => readonly string[];
 }
 
 /** Schema text for an impact: the scale is 1 to 10 everywhere. */
-export const impact = '1 <= number.integer <= 10';
+export const impactSchemaText = '1 <= number.integer <= 10';
 
 /** Schema text for a share or a probability. */
-export const share = '0 <= number <= 1';
+export const shareSchemaText = '0 <= number <= 1';
 
 /** Schema text for a count that cannot be 0. */
-export const count = 'number.integer >= 1';
+export const countFromOneSchemaText = 'number.integer >= 1';
 
-/** Schema text of {@link WithAcceptance}. */
-export const acceptance = "'owner' | 'waived'";
+/** Schema text of {@link PuniWithAcceptance}. */
+export const withAcceptanceSchemaText = "'owner' | 'waived'";
 
 /** The problem, if any, that the setting `low` is above the setting `high`. */
 export function judgeOrder(

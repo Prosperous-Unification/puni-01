@@ -1,17 +1,17 @@
 import { defaultSettleSettings } from '@puni-monorepo/shared-points';
 import { type as arktype } from 'arktype';
 import {
-  acceptance,
-  count,
-  impact,
+  withAcceptanceSchemaText,
+  countFromOneSchemaText,
+  impactSchemaText,
   judgeOrder,
-  type SettingsDefinition,
-  share,
+  type PuniSettingsDefinition,
+  shareSchemaText,
 } from './settings-definition';
 
 const schema = arktype({
   '+': 'reject',
-  acceptance,
+  acceptance: withAcceptanceSchemaText,
   /** The most days a leaf may be estimated at. */
   leaf: { '+': 'reject', maxDays: '0 < number <= 365' },
   /**
@@ -23,15 +23,15 @@ const schema = arktype({
     '+': 'reject',
     'enabled?': 'boolean',
     /** The most discovery runs. */
-    'runs?': count,
+    'runs?': countFromOneSchemaText,
     /** The most times the decided changes are made before the owner is asked. */
-    rounds: count,
+    rounds: countFromOneSchemaText,
     resolve: "'mixed' | 'owner'",
-    minImpact: impact,
-    ownerAt: impact,
-    agentFrom: share,
+    minImpact: impactSchemaText,
+    ownerAt: impactSchemaText,
+    agentFrom: shareSchemaText,
     /** The confidence below which a point under `ownerAt` is only noted; left out, none is. */
-    'minConfidence?': share,
+    'minConfidence?': shareSchemaText,
     /** Whether a plan of each size is stress-tested; a size left out keeps the `plan` workflow's own. */
     'bySize?': {
       '+': 'reject',
@@ -46,8 +46,13 @@ const schema = arktype({
    */
   'ask?': {
     '+': 'reject',
-    'confidence?': share,
-    'rounds?': { '+': 'reject', 'small?': count, 'normal?': count, 'risky?': count },
+    'confidence?': shareSchemaText,
+    'rounds?': {
+      '+': 'reject',
+      'small?': countFromOneSchemaText,
+      'normal?': countFromOneSchemaText,
+      'risky?': countFromOneSchemaText,
+    },
   },
   /** How often publishing tries again when the remote has moved. */
   publish: { '+': 'reject', retries: 'number.integer >= 0' },
@@ -63,13 +68,13 @@ const schema = arktype({
 });
 
 /** What a plan can be told: who accepts it, how big a leaf may be and how it is stress-tested. */
-export type PlanSettings = typeof schema.infer;
+export type PuniPlanSettings = typeof schema.infer;
 
 /** The most discovery runs of a stress test of a plan of form 1 whose settings name none. */
 export const stressRunsByDefault = 3;
 
 /** The settings of `plan`. */
-export const planSettings: SettingsDefinition<PlanSettings> = {
+export const planSettings: PuniSettingsDefinition<PuniPlanSettings> = {
   workflow: 'plan',
   schema,
   defaults: {

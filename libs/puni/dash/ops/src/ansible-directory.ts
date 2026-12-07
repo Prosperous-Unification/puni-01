@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 import type {
-  CheckoutFilesResource,
-  RepositoryRegistryResource,
+  PuniCheckoutFilesResource,
+  PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import { AnsibleMissing } from './failures';
+import { PuniAnsibleMissing } from './failures';
 
 /**
  * The absolute `infra/ansible` directory of the repository holding the nearest `puni.json` at or
@@ -12,8 +12,8 @@ import { AnsibleMissing } from './failures';
  * @throws AnsibleMissing naming where it looked when that repository has none.
  */
 export function ansibleDirectoryOf(
-  checkoutRegistry: RepositoryRegistryResource,
-  checkoutFiles: CheckoutFilesResource,
+  checkoutRegistry: PuniRepositoryRegistryResource,
+  checkoutFiles: PuniCheckoutFilesResource,
   root: string,
 ): string {
   const repository = checkoutRegistry.locate(root);
@@ -21,7 +21,7 @@ export function ansibleDirectoryOf(
   if (
     checkoutFiles.open(repository.root, repository.type).describe('infra/ansible') !== 'directory'
   ) {
-    throw new AnsibleMissing({ details: { path } });
+    throw new PuniAnsibleMissing({ details: { path } });
   }
   return path;
 }

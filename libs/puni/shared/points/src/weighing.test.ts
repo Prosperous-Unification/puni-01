@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import type { ReplyOrigin } from '@puni-monorepo/shared-workflow';
-import type { Point } from './point';
+import type { PuniReplyOrigin } from '@puni-monorepo/shared-workflow';
+import type { PuniWorkflowPoint } from './point';
 import { scorerProblem } from './scorer';
 import { calibratePoints, isBlockingPoint, planConfidence, rankForOwner } from './weighing';
 
-const point = (id: string, over: Partial<Point> = {}): Point => ({
+const point = (id: string, over: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
   id,
   kind: 'decision',
   title: id,
@@ -20,7 +20,9 @@ const point = (id: string, over: Partial<Point> = {}): Point => ({
   confidence: 0.8,
   ...over,
 });
-const answered = (over: Partial<NonNullable<Point['resolution']>> = {}): Partial<Point> => ({
+const answered = (
+  over: Partial<NonNullable<PuniWorkflowPoint['resolution']>> = {},
+): Partial<PuniWorkflowPoint> => ({
   resolution: {
     outcome: 'chosen',
     option: 'a',
@@ -32,7 +34,7 @@ const answered = (over: Partial<NonNullable<Point['resolution']>> = {}): Partial
 });
 const blocker = { impact: 7, p: 0.7 };
 const tied = { recommended: undefined, confidence: undefined };
-const ids = (points: readonly Point[]) => points.map(({ id }) => id);
+const ids = (points: readonly PuniWorkflowPoint[]) => points.map(({ id }) => id);
 
 describe('the confidence of a plan', () => {
   test('is the share of impact not at risk', () => {
@@ -113,7 +115,7 @@ describe('forecasts held against the owner', () => {
 });
 
 describe('who scores', () => {
-  const by = (...models: readonly string[]): ReplyOrigin => ({
+  const by = (...models: readonly string[]): PuniReplyOrigin => ({
     kind: 'performed',
     tries: models.map((model, index) => ({
       strategy: 'cli',

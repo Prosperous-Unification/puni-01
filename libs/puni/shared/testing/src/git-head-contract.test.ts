@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBunGit, createBunProcessRunner } from '@puni-monorepo/shared-adapters';
-import type { Git } from '@puni-monorepo/shared-ports';
+import type { PuniGit } from '@puni-monorepo/shared-ports';
 import { memoryHost } from './memory-host';
 import { runGit } from './repository-files';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
@@ -11,7 +11,7 @@ const scratchDirectories = removeScratchDirectoriesAfterAll();
 
 /** A git and two repositories: `committed`, whose HEAD names a commit, and `empty`, with none. */
 interface Subject {
-  readonly git: Git;
+  readonly git: PuniGit;
   readonly committed: string;
   readonly empty: string;
 }
@@ -35,7 +35,7 @@ describe.each([
   ['the bun adapter', openBunGit],
   ['the memory fake', openMemoryGit],
 ] as const)('the Git HEAD contract: %s', (_name, open) => {
-  let git: Git;
+  let git: PuniGit;
   let committed: string;
   let empty: string;
   beforeAll(() => {

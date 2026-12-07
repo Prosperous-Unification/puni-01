@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import type { ReviewInput } from './contract';
+import type { PuniReviewInput } from './contract';
 import { advanceReview, openReview } from './review-progress';
 
-const input: ReviewInput = {
+const input: PuniReviewInput = {
   root: '/review',
   commit: 'f'.repeat(40),
   subject: 'Service diagnostics',

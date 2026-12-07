@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import type { JournalledRound, RoundJournal } from '@puni-monorepo/shared-ports';
+import type { PuniJournalledRound, PuniRoundJournal } from '@puni-monorepo/shared-ports';
 import type { Pool } from 'pg';
 
 /** A row of `puni_round_journal`; PostgreSQL's driver answers a BIGINT as a string. */
@@ -17,7 +17,7 @@ const createJournal = `CREATE TABLE IF NOT EXISTS puni_round_journal (
   PRIMARY KEY (run_id, execution_key, try_number))`;
 
 /** `row` as the journal answers it. */
-function roundOf(row: JournalRow): JournalledRound {
+function roundOf(row: JournalRow): PuniJournalledRound {
   return {
     executionKey: row.execution_key,
     tryNumber: Number(row.try_number),
@@ -27,10 +27,10 @@ function roundOf(row: JournalRow): JournalledRound {
 }
 
 /**
- * The {@link RoundJournal} of a SQLite file through `bun:sqlite`, in the file that keeps the
+ * The {@link PuniRoundJournal} of a SQLite file through `bun:sqlite`, in the file that keeps the
  * run's record: every write is one statement that also checks the writer holds the run's lease.
  */
-export class BunSqliteRoundJournal implements RoundJournal {
+export class PuniBunSqliteRoundJournal implements PuniRoundJournal {
   readonly #db: Database;
 
   /** The journal in the SQLite file at `path`, whose `puni_runs` holds the leases it checks. */
@@ -45,7 +45,7 @@ export class BunSqliteRoundJournal implements RoundJournal {
     this.#db.close();
   }
 
-  tries(runId: string, executionKey: string): Promise<readonly JournalledRound[]> {
+  tries(runId: string, executionKey: string): Promise<readonly PuniJournalledRound[]> {
     return Promise.resolve(
       this.#db
         .query<JournalRow, [string, string]>(
@@ -57,7 +57,7 @@ export class BunSqliteRoundJournal implements RoundJournal {
     );
   }
 
-  list(runId: string): Promise<readonly JournalledRound[]> {
+  list(runId: string): Promise<readonly PuniJournalledRound[]> {
     return Promise.resolve(
       this.#db
         .query<JournalRow, [string]>(
@@ -106,8 +106,8 @@ export class BunSqliteRoundJournal implements RoundJournal {
   }
 }
 
-/** The {@link RoundJournal} of a PostgreSQL database, over the pool its run records share. */
-export class PostgresRoundJournal implements RoundJournal {
+/** The {@link PuniRoundJournal} of a PostgreSQL database, over the pool its run records share. */
+export class PuniPostgresRoundJournal implements PuniRoundJournal {
   readonly #pool: Pool;
   #ready: Promise<unknown> | undefined;
 
@@ -121,7 +121,7 @@ export class PostgresRoundJournal implements RoundJournal {
     return this.#ready;
   }
 
-  async tries(runId: string, executionKey: string): Promise<readonly JournalledRound[]> {
+  async tries(runId: string, executionKey: string): Promise<readonly PuniJournalledRound[]> {
     await this.#table();
     const answer = await this.#pool.query<JournalRow>(
       `SELECT execution_key, try_number, entry, finished FROM puni_round_journal
@@ -131,7 +131,7 @@ export class PostgresRoundJournal implements RoundJournal {
     return answer.rows.map(roundOf);
   }
 
-  async list(runId: string): Promise<readonly JournalledRound[]> {
+  async list(runId: string): Promise<readonly PuniJournalledRound[]> {
     await this.#table();
     const answer = await this.#pool.query<JournalRow>(
       `SELECT execution_key, try_number, entry, finished FROM puni_round_journal

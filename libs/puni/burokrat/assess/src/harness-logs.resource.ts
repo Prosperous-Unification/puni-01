@@ -1,28 +1,30 @@
 import { posix } from 'node:path';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { FileSystem } from '@puni-monorepo/shared-ports';
-import type { HarnessLogsResource, HarnessLogSources, LogLine } from './contract';
-import { HarnessLogUnreadable } from './failures';
+import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
+import type { PuniHarnessLogsResource, PuniHarnessLogSources, PuniLogLine } from './contract';
+import { PuniHarnessLogUnreadable } from './failures';
 import { readInstant } from './period';
 import { createUsageCollector } from './usage-collector';
 
 /** What the harness logs resource needs from its host. */
-export interface HarnessLogsRequirements {
-  readonly fileSystem: FileSystem;
+export interface PuniHarnessLogsRequirements {
+  readonly fileSystem: PuniFileSystem;
 }
 
 /**
- * The {@link HarnessLogsResource} of `fileSystem`. Claude Code's projects are
+ * The {@link PuniHarnessLogsResource} of `fileSystem`. Claude Code's projects are
  * `~/.claude/projects`, Codex's sessions `~/.codex/sessions`, `~` the home directory. Every
  * `*.jsonl` file below a directory is a log, in name order, through subdirectories; a symlink is
  * not followed. A file last modified before the period holds no line of it and is not read, so
  * a period of days reads days of logs. Lines are read as they are taken, so a rollout larger
  * than memory is read too; how they are folded is {@link createUsageCollector}'s.
  */
-export function createHarnessLogs({ fileSystem }: HarnessLogsRequirements): HarnessLogsResource {
+export function createHarnessLogs({
+  fileSystem,
+}: PuniHarnessLogsRequirements): PuniHarnessLogsResource {
   const home = fileSystem.homeDirectory();
   const unreadable = (path: string, cause: unknown) =>
-    new HarnessLogUnreadable({ details: { path, reason: describeCause(cause) }, cause });
+    new PuniHarnessLogUnreadable({ details: { path, reason: describeCause(cause) }, cause });
   const listLogs = (directory: string): string[] => {
     let kind;
     let entries;
@@ -34,7 +36,7 @@ export function createHarnessLogs({ fileSystem }: HarnessLogsRequirements): Harn
     }
     if (kind !== 'directory') {
       const reason = kind === 'absent' ? 'nothing is there' : `it is a ${kind}, not a directory`;
-      throw new HarnessLogUnreadable({ details: { path: directory, reason } });
+      throw new PuniHarnessLogUnreadable({ details: { path: directory, reason } });
     }
     return [...entries]
       .sort((left, right) => left.name.localeCompare(right.name))
@@ -44,7 +46,7 @@ export function createHarnessLogs({ fileSystem }: HarnessLogsRequirements): Harn
         return kind === 'file' && name.endsWith('.jsonl') ? [path] : [];
       });
   };
-  function* readLines(path: string): Generator<readonly [string, LogLine]> {
+  function* readLines(path: string): Generator<readonly [string, PuniLogLine]> {
     let line = 0;
     let lines;
     try {
@@ -69,7 +71,7 @@ export function createHarnessLogs({ fileSystem }: HarnessLogsRequirements): Harn
       claudeProjects: [posix.join(home, '.claude', 'projects')],
       codexSessions: [posix.join(home, '.codex', 'sessions')],
     },
-    read(sources: HarnessLogSources, period, repositorySlug) {
+    read(sources: PuniHarnessLogSources, period, repositorySlug) {
       const since = readInstant(period.since);
       const isFresh = (path: string): boolean => {
         try {

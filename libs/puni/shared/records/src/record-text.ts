@@ -2,8 +2,8 @@ import {
   docTypeKey,
   formatScalar,
   parseFrontMatter,
-  type RecordKind,
-  type RecordStatus,
+  type PuniRecordKind,
+  type PuniRecordStatus,
 } from '@puni-monorepo/shared-checkout';
 
 /**
@@ -24,8 +24,8 @@ export function listSuperseded(value: string): string[] {
 }
 
 /** The front matter of a new record, in the order the records schema lists its keys. */
-export interface RecordFields {
-  readonly kind: RecordKind;
+export interface PuniRecordFields {
+  readonly kind: PuniRecordKind;
   readonly title: string;
   readonly date: string;
   readonly commit: string;
@@ -34,14 +34,14 @@ export interface RecordFields {
   /** The paths of the records this one replaces, comma-separated, written after `summary`. */
   readonly supersedes?: string | undefined;
   /** What it holds from `recordStatusEpoch` in place of its date. */
-  readonly stamps?: StatusFields | undefined;
+  readonly stamps?: PuniStatusFields | undefined;
   /** Whether values are written as YAML, as they are from `recordStatusEpoch`. */
   readonly isYaml?: boolean | undefined;
 }
 
 /** The status of a record and who filed and last changed it, when; `prev-status` is `none` at first. */
-export interface StatusFields {
-  readonly status: RecordStatus;
+export interface PuniStatusFields {
+  readonly status: PuniRecordStatus;
   readonly 'prev-status': string;
   readonly 'status-changed-at': string;
   readonly 'status-changed-by': string;
@@ -51,7 +51,7 @@ export interface StatusFields {
   readonly 'updated-by': string;
 }
 
-/** The keys of {@link StatusFields} in the order a record writes them. */
+/** The keys of {@link PuniStatusFields} in the order a record writes them. */
 export const statusFieldOrder = [
   'status',
   'prev-status',
@@ -63,8 +63,8 @@ export const statusFieldOrder = [
   'updated-by',
 ] as const;
 
-/** The {@link RecordFields} of `draft`, each value as a record holds it. */
-export function readRecordFields(draft: RecordFields): RecordFields {
+/** The {@link PuniRecordFields} of `draft`, each value as a record holds it. */
+export function readRecordFields(draft: PuniRecordFields): PuniRecordFields {
   return {
     kind: draft.kind,
     title: draft.title.trim(),
@@ -82,14 +82,14 @@ export function readRecordFields(draft: RecordFields): RecordFields {
   };
 }
 
-/** The keys of {@link RecordFields} in the order a record writes and judges them. */
+/** The keys of {@link PuniRecordFields} in the order a record writes and judges them. */
 export const fieldOrder = ['kind', 'title', 'date', 'commit', 'topics', 'summary'] as const;
 
 /**
  * The text of a record: its front matter between `---` lines, its document type `record` first,
  * then `fields`, a blank line, then `body`. A status and its stamps stand where the date would.
  */
-export function formatRecord(fields: RecordFields, body: string): string {
+export function formatRecord(fields: PuniRecordFields, body: string): string {
   const { stamps } = fields;
   // Before the status epoch nothing is quoted: an older reader takes quotes as part of the text.
   const write = (value: string) => (fields.isYaml === true ? formatScalar(value) : value);
@@ -131,7 +131,7 @@ export function addSupersededBy(text: string, path: string): string {
 }
 
 /** Who changed a record, and when. */
-export interface Stamp {
+export interface PuniRecordChangeStamp {
   readonly at: string;
   readonly by: string;
 }

@@ -1,5 +1,5 @@
 import { argument, map, message, object, passThrough, string } from '@optique/core';
-import type { OpsCommands, SshRequest } from './contract';
+import type { PuniOpsCommands, PuniOpsSshRequest } from './contract';
 
 /**
  * `ssh NODE [COMMAND...]`: the node, then every later token, flags included, as the command; a
@@ -16,7 +16,7 @@ export const sshParser = map(
       description: message`The command to run on the node; with none, an interactive shell.`,
     }),
   }),
-  ({ node, command }): SshRequest => ({
+  ({ node, command }): PuniOpsSshRequest => ({
     kind: 'dash ops ssh',
     node,
     command: command[0] === '--' ? command.slice(1) : command,
@@ -27,7 +27,7 @@ export const sshParser = map(
  * The `ops ssh` command: the service runs the command on the node, or opens a shell there,
  * attached to this terminal; this returns the remote exit code unchanged.
  */
-export const sshCommand: OpsCommands['dash ops ssh'] = {
+export const sshCommand: PuniOpsCommands['dash ops ssh'] = {
   input: ({ node, command }) => ({ node, command }),
   print: ({ exitCode }) => exitCode,
 };

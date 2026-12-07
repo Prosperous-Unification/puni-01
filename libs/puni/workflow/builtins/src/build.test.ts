@@ -6,10 +6,14 @@ import {
   acceptedForm2Digest,
   form2Digest,
   judgeForm2,
-  type LeafEntry,
-  type TakenLeaf,
+  type PuniLeafEntry,
+  type PuniTakenLeaf,
 } from '@puni-monorepo/shared-plan';
-import type { BuildReport, PlanForm2, RecordStatus } from '@puni-monorepo/shared-records';
+import type {
+  PuniBuildReport,
+  PuniPlanForm2,
+  PuniRecordStatus,
+} from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
   hostFileSystem,
@@ -21,7 +25,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { workflowModule } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import { build, type BuildSdk, type FinalReview } from './build';
+import { buildWorkflow, type PuniBuildSdk, type PuniFinalReview } from './build';
 
 const track = closeAfterEach();
 const roots: string[] = [];
@@ -29,7 +33,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-type Built = Extract<PlanForm2, { plan: unknown }>;
+type Built = Extract<PuniPlanForm2, { plan: unknown }>;
 const owner = { kind: 'person', id: 'owner' } as const;
 const at = '2031-04-07T00:00:00Z';
 
@@ -111,22 +115,22 @@ function acceptedPlan(): Built {
 /** A fake host: the plan at `status`, leaves each delivered unless `owner` names it, and what it was asked. */
 function fakeSdk(
   shape: {
-    status?: RecordStatus;
+    status?: PuniRecordStatus;
     document?: Built;
     unbuildable?: string[];
     held?: string;
     report?: string;
     owner?: string;
     pending?: boolean;
-    review?: FinalReview;
+    review?: PuniFinalReview;
     gate?: string;
   } = {},
 ) {
   const calls: string[] = [];
-  let completed: BuildReport | undefined;
-  const entries = new Map<string, LeafEntry>();
-  const kept = new Map<string, TakenLeaf>();
-  const puni: BuildSdk = {
+  let completed: PuniBuildReport | undefined;
+  const entries = new Map<string, PuniLeafEntry>();
+  const kept = new Map<string, PuniTakenLeaf>();
+  const puni: PuniBuildSdk = {
     build: {
       readPlan: (path) =>
         Promise.resolve({
@@ -229,9 +233,9 @@ function openEngine() {
 }
 
 /** Starts `build` over `puni` on the plan `nav/plans/p.md`, with `inputs` added. */
-function run(puni: BuildSdk, inputs: Record<string, string> = {}) {
+function run(puni: PuniBuildSdk, inputs: Record<string, string> = {}) {
   const { engine, shop } = openEngine();
-  return engine.start(build, puni, {
+  return engine.start(buildWorkflow, puni, {
     inputs: { plan: 'nav/plans/p.md', journal: '../journal', ...inputs },
     env: testEnv(shop),
     state: '../build.sqlite',

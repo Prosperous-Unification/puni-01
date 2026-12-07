@@ -1,20 +1,24 @@
 import { type as arktype } from 'arktype';
-import { acceptance, impact, type SettingsDefinition } from './settings-definition';
+import {
+  withAcceptanceSchemaText,
+  impactSchemaText,
+  type PuniSettingsDefinition,
+} from './settings-definition';
 
 const schema = arktype({
   '+': 'reject',
-  acceptance,
+  acceptance: withAcceptanceSchemaText,
   /** The impact from which a question of the inspection must be traced. */
-  traceAt: impact,
+  traceAt: impactSchemaText,
   /** How often publishing tries again when the remote has moved. */
   publish: { '+': 'reject', retries: 'number.integer >= 0' },
 });
 
 /** What an intent can be told: who accepts it and what it must trace. */
-export type IntentSettings = typeof schema.infer;
+export type PuniIntentSettings = typeof schema.infer;
 
 /** The settings of `intent`. */
-export const intentSettings: SettingsDefinition<IntentSettings> = {
+export const intentSettings: PuniSettingsDefinition<PuniIntentSettings> = {
   workflow: 'intent',
   schema,
   defaults: { acceptance: 'owner', traceAt: 7, publish: { retries: 5 } },

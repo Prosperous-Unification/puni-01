@@ -1,22 +1,22 @@
-import type { InspectSettings, OutcomeSettings } from '@puni-monorepo/shared-planning';
-import { riskOf, shareNotAtRisk, type Weighed } from '@puni-monorepo/shared-points';
-import type { InspectionDocument } from '@puni-monorepo/shared-records';
-import { chanceOf, type InspectionQuestion, isLive } from './questions';
+import type { PuniInspectSettings, PuniOutcomeSettings } from '@puni-monorepo/shared-planning';
+import { riskOf, shareNotAtRisk, type PuniWeighedPoint } from '@puni-monorepo/shared-points';
+import type { PuniInspectionDocument } from '@puni-monorepo/shared-records';
+import { chanceOf, type PuniInspectionQuestion, isLive } from './questions';
 
-type Round = InspectionDocument['rounds'][number];
+type Round = PuniInspectionDocument['rounds'][number];
 
 /** The figures of a round, all of which can be computed again from the snapshots. */
-export type Measures = Round['measures'];
+export type PuniRoundMeasures = Round['measures'];
 
 /** Why the rounds ended. */
-export type LeaveReason = InspectionDocument['leftRounds'][number]['reason'];
+export type PuniLeaveReason = PuniInspectionDocument['leftRounds'][number]['reason'];
 
 /** The impact of all `questions` together. */
-export function totalImpact(questions: readonly Pick<InspectionQuestion, 'impact'>[]): number {
+export function totalImpact(questions: readonly Pick<PuniInspectionQuestion, 'impact'>[]): number {
   return questions.reduce((total, { impact = 0 }) => total + impact, 0);
 }
 
-function weigh(question: InspectionQuestion): Weighed {
+function weigh(question: PuniInspectionQuestion): PuniWeighedPoint {
   const settled = question.status === 'moot' ? 'moot' : 'settled';
   return {
     impact: question.impact ?? 0,
@@ -26,12 +26,12 @@ function weigh(question: InspectionQuestion): Weighed {
 }
 
 /** The impact `question` puts at risk: none once it is answered or moot. */
-export function lossOf(question: InspectionQuestion): number {
+export function lossOf(question: PuniInspectionQuestion): number {
   return riskOf(weigh(question));
 }
 
 /** The share of impact that is not at risk; 1 when there is none. */
-export function confidenceOf(questions: readonly InspectionQuestion[]): number {
+export function confidenceOf(questions: readonly PuniInspectionQuestion[]): number {
   return shareNotAtRisk(questions.map(weigh));
 }
 
@@ -40,8 +40,8 @@ export function confidenceOf(questions: readonly InspectionQuestion[]): number {
  * that was scored and has no recommendation, or where another answer is the likeliest.
  */
 export function isBlocker(
-  question: InspectionQuestion,
-  { stop }: Pick<OutcomeSettings, 'stop'>,
+  question: PuniInspectionQuestion,
+  { stop }: Pick<PuniOutcomeSettings, 'stop'>,
 ): boolean {
   if (!isLive(question)) return false;
   const { forecast, recommended, impact = 0 } = question;
@@ -56,10 +56,10 @@ export function isBlocker(
  * Churn looks at the questions both rounds had; discovery counts the questions a round itself asked.
  */
 export function measureRound(
-  questions: readonly InspectionQuestion[],
+  questions: readonly PuniInspectionQuestion[],
   previous: Round['snapshot'] | undefined,
-  settings: InspectSettings,
-): Measures {
+  settings: PuniInspectSettings,
+): PuniRoundMeasures {
   const before = new Map(previous?.map((entry) => [entry.question, entry]));
   const kept = questions.filter(({ id, status }) => status !== 'moot' && before.has(id));
   const changed = kept.filter(({ id, recommended }) => before.get(id)?.recommended !== recommended);
@@ -75,7 +75,7 @@ export function measureRound(
 }
 
 /** Whether the last `plateau.rounds` of `rounds` changed no recommendation and hardly any confidence. */
-function isPlateau(rounds: readonly Round[], { plateau }: InspectSettings): boolean {
+function isPlateau(rounds: readonly Round[], { plateau }: PuniInspectSettings): boolean {
   if (rounds.length <= plateau.rounds) return false;
   return rounds.slice(-plateau.rounds).every(({ measures }, index) => {
     const before = rounds[rounds.length - plateau.rounds + index - 1]?.measures.confidence ?? 0;
@@ -90,8 +90,8 @@ function isPlateau(rounds: readonly Round[], { plateau }: InspectSettings): bool
 export function leaveReason(
   rounds: readonly Round[],
   saturated: boolean,
-  settings: InspectSettings,
-): LeaveReason | undefined {
+  settings: PuniInspectSettings,
+): PuniLeaveReason | undefined {
   const last = rounds.at(-1);
   if (last === undefined) return undefined;
   const { number, measures } = last;

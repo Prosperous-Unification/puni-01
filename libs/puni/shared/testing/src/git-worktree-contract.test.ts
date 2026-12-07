@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBunGit, createBunProcessRunner } from '@puni-monorepo/shared-adapters';
-import type { Git } from '@puni-monorepo/shared-ports';
+import type { PuniGit } from '@puni-monorepo/shared-ports';
 import { memoryHost } from './memory-host';
 import { runGit } from './repository-files';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
@@ -14,7 +14,7 @@ const scratchDirectories = removeScratchDirectoriesAfterAll();
  * dirty or give the branch checked out there a commit `main` lacks.
  */
 interface Subject {
-  readonly git: Git;
+  readonly git: PuniGit;
   readonly root: string;
   readonly dirty: (path: string) => void;
   readonly commit: (path: string, branch: string) => void;

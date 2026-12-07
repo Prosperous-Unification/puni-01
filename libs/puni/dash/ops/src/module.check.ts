@@ -1,14 +1,14 @@
 import { DiBag } from 'di-bag';
-import type { OpsRequirements } from './contract';
-import type { ConvergeControllerRequirements } from './converge-controller.resource';
+import type { PuniOpsRequirements } from './contract';
+import type { PuniConvergeControllerRequirements } from './converge-controller.resource';
 import { dashOpsModule } from './module';
-import type { RemoteShellRequirements } from './remote-shell.resource';
-import type { TestVmsRequirements } from './test-vms.resource';
+import type { PuniRemoteShellRequirements } from './remote-shell.resource';
+import type { PuniTestVmsRequirements } from './test-vms.resource';
 
-declare const requirements: OpsRequirements &
-  RemoteShellRequirements &
-  TestVmsRequirements &
-  ConvergeControllerRequirements;
+declare const requirements: PuniOpsRequirements &
+  PuniRemoteShellRequirements &
+  PuniTestVmsRequirements &
+  PuniConvergeControllerRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([dashOpsModule])

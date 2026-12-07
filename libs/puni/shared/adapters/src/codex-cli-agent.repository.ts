@@ -2,13 +2,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
-  AgentAdapter,
-  AgentProfile,
-  AgentRound,
-  AgentSpec,
-  RoundOutcome,
-  SecretUse,
-  SessionHandle,
+  PuniAgentAdapter,
+  PuniAgentProfile,
+  PuniAgentRound,
+  PuniAgentSpec,
+  PuniRoundOutcome,
+  PuniSecretUse,
+  PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
 import {
   agentEnvironment,
@@ -26,12 +26,12 @@ import { accountOf } from './login-account.repository';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 
 /** A profile's agent on the Codex CLI: `command`, `codex` on the `PATH` unless named. */
-export interface CodexCliSpec extends AgentSpec {
+export interface PuniCodexCliSpec extends PuniAgentSpec {
   readonly command?: string | undefined;
 }
 
 /** The variable Codex reads a secret from, by how the secret is used. */
-const variableOfUse: ReadonlyMap<SecretUse, string> = new Map([
+const variableOfUse: ReadonlyMap<PuniSecretUse, string> = new Map([
   ['apiKey', 'CODEX_API_KEY'],
   ['subscriptionToken', 'CODEX_ACCESS_TOKEN'],
   ['bearerToken', 'CODEX_API_KEY'],
@@ -39,7 +39,7 @@ const variableOfUse: ReadonlyMap<SecretUse, string> = new Map([
 
 /** The variables a round's credential and endpoint add, `secret` its resolved value. */
 function credentialEnvironment(
-  profile: AgentProfile,
+  profile: PuniAgentProfile,
   secret: string | undefined,
 ): Record<string, string> {
   const added: Record<string, string> = {};
@@ -57,7 +57,7 @@ const statusTimeoutMs = 30_000;
 const commitTimeoutMs = 30 * 60 * 1000;
 
 /** Whether `value` names a thread: a string that is not empty. */
-function isThread(value: unknown): value is SessionHandle {
+function isThread(value: unknown): value is PuniSessionHandle {
   return typeof value === 'string' && value !== '';
 }
 
@@ -67,7 +67,7 @@ function stopped(signal: AbortSignal): boolean {
 }
 
 /** The impediment or failure a Codex error `text` is. */
-function erroredWith(text: string): RoundOutcome {
+function erroredWith(text: string): PuniRoundOutcome {
   if (/401|unauthorized|not logged in|missing bearer/iu.test(text)) {
     return {
       kind: 'blocked',
@@ -89,7 +89,7 @@ function erroredWith(text: string): RoundOutcome {
 
 /** What one `codex exec` run answered: its thread, last message, usage, failure, stderr and code. */
 interface CodexRun {
-  readonly thread: SessionHandle | undefined;
+  readonly thread: PuniSessionHandle | undefined;
   readonly message: string | undefined;
   readonly usage: Readonly<Record<string, unknown>> | undefined;
   readonly failure: string | undefined;
@@ -98,7 +98,7 @@ interface CodexRun {
 }
 
 /** Whether puni commits what a Codex `round` changes: in a worktree of puni's, when it may edit. */
-function committedByPuni(round: AgentRound<CodexCliSpec>): boolean {
+function committedByPuni(round: PuniAgentRound<PuniCodexCliSpec>): boolean {
   return round.workspace.kind === 'worktree' && round.profile.permissions.tools.edit === 'allowed';
 }
 
@@ -114,7 +114,7 @@ const commitNote =
  * commit. Codex cannot commit itself: its sandbox keeps the git directory a worktree's `.git` file
  * names read-only, however writable the worktree is.
  */
-async function commitRound(round: AgentRound<CodexCliSpec>): Promise<string | undefined> {
+async function commitRound(round: PuniAgentRound<PuniCodexCliSpec>): Promise<string | undefined> {
   const git = async (args: readonly string[]) => {
     const run = await runAwaited(['git', '-C', round.workspace.directory, ...args], {
       env: agentEnvironment(
@@ -170,7 +170,7 @@ function codexEmail(ambient: Readonly<Record<string, string>>): string | undefin
 }
 
 /**
- * The {@link AgentAdapter} of Codex driven headless through the host's `codex exec --json`. Codex
+ * The {@link PuniAgentAdapter} of Codex driven headless through the host's `codex exec --json`. Codex
  * names each conversation's thread itself, kept the moment it starts, and `codex exec resume`
  * continues it. The reply is held to a strict form of the task's schema with `--output-schema`,
  * as Codex accepts strict schemas only. Its sandbox lets a round edit and run commands in the
@@ -181,15 +181,16 @@ function codexEmail(ambient: Readonly<Record<string, string>>): string | undefin
  * hooks refuse fails the round. The environment comes from an allow-list, so
  * the profile's credential is the one used.
  */
-export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
-  const commandOf = (profile: AgentProfile<CodexCliSpec>) => profile.agent.command ?? 'codex';
+export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliSpec> {
+  const commandOf = (profile: PuniAgentProfile<PuniCodexCliSpec>) =>
+    profile.agent.command ?? 'codex';
 
   /**
    * Runs `codex` with `args`, streaming its events to `round` until it ends or `signal` aborts. The
    * prompt goes in on standard input, as Linux refuses an argument over 128 KiB.
    */
   async function run(
-    round: AgentRound<CodexCliSpec>,
+    round: PuniAgentRound<PuniCodexCliSpec>,
     args: readonly string[],
     prompt: string,
     environment: Readonly<Record<string, string>>,
@@ -216,7 +217,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
       await stopGroup(child.pid, child.exited);
       throw cause;
     }
-    let thread: SessionHandle | undefined;
+    let thread: PuniSessionHandle | undefined;
     let message: string | undefined;
     let usage: Readonly<Record<string, unknown>> | undefined;
     let failure: string | undefined;
@@ -387,7 +388,7 @@ export function createCodexCliAgent(): AgentAdapter<CodexCliSpec> {
         `sandbox_workspace_write.network_access=${tools.fetch === 'allowed' ? 'true' : 'false'}`,
         ...codexTelemetryOptions(round.telemetry),
       ];
-      const promptOf = (asked: AgentRound<CodexCliSpec>) =>
+      const promptOf = (asked: PuniAgentRound<PuniCodexCliSpec>) =>
         committedByPuni(asked) ? `${roundPrompt(asked)}\n\n${commitNote}` : roundPrompt(asked);
       const prompt = promptOf(round);
       try {

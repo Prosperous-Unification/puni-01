@@ -1,11 +1,11 @@
-import type { RoundTelemetry } from '@puni-monorepo/shared-ports';
+import type { PuniRoundTelemetry } from '@puni-monorepo/shared-ports';
 
 /**
  * The standard OpenTelemetry variables that send an agent's logs, metrics and traces to the
  * round's collector over OTLP/HTTP, with `TRACEPARENT` making its spans children of the round's.
  * None when the round's telemetry is off.
  */
-export function telemetryVariables(telemetry: RoundTelemetry): Record<string, string> {
+export function telemetryVariables(telemetry: PuniRoundTelemetry): Record<string, string> {
   if (telemetry.kind === 'off') return {};
   return {
     OTEL_METRICS_EXPORTER: 'otlp',
@@ -23,7 +23,7 @@ export function telemetryVariables(telemetry: RoundTelemetry): Record<string, st
  * content in its logs (prompts, replies, tool input and output, and raw API bodies), as the
  * owner keeps logs whole. None when the round's telemetry is off.
  */
-export function claudeTelemetryVariables(telemetry: RoundTelemetry): Record<string, string> {
+export function claudeTelemetryVariables(telemetry: PuniRoundTelemetry): Record<string, string> {
   if (telemetry.kind === 'off') return {};
   return {
     ...telemetryVariables(telemetry),
@@ -50,7 +50,7 @@ const toolOutputBytes = 1_048_576;
  * of each tool's output in the logs, as the owner keeps logs whole. None when the round's telemetry is off. Codex reads `TRACEPARENT` from its
  * environment for the round's parent span.
  */
-export function codexTelemetryOptions(telemetry: RoundTelemetry): string[] {
+export function codexTelemetryOptions(telemetry: PuniRoundTelemetry): string[] {
   if (telemetry.kind === 'off') return [];
   const exporter = (path: string) =>
     `{ otlp-http = { endpoint = ${JSON.stringify(`${telemetry.endpoint}/v1/${path}`)}, protocol = "binary" } }`;

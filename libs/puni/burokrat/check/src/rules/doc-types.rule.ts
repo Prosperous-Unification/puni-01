@@ -1,15 +1,15 @@
 import {
   docTypeKey,
-  type DocTypeName,
+  type PuniDocTypeName,
   docTypeNames,
   docTypes,
   docTypesEpoch,
   isMarkdown,
   listPlacedTypes,
   readDocType,
-  type RepositoryType,
+  type PuniRepositoryType,
 } from '@puni-monorepo/shared-checkout';
-import type { Breach, Rule } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 
 /** How to declare a type: the front matter that opens the file, or the line added to it. */
 const declaring = `front matter declaring it: a --- line, "${docTypeKey}: <type>", a --- line (or that line first in the front matter it has)`;
@@ -23,8 +23,8 @@ const everyPlace = docTypeNames.map((name) => `${name} ${docTypes[name].lives}`)
  */
 function remedyAt(
   path: string,
-  repository: RepositoryType,
-  problem: 'undeclared' | 'unknown' | { readonly misplaced: DocTypeName },
+  repository: PuniRepositoryType,
+  problem: 'undeclared' | 'unknown' | { readonly misplaced: PuniDocTypeName },
 ): string {
   const placed = listPlacedTypes(path, repository);
   if (placed.length === 0 && typeof problem === 'object') {
@@ -39,7 +39,7 @@ function remedyAt(
 }
 
 /** Whether `docs.type` leaves the file at `path` of a `repository` unjudged: the records' dash directory. */
-function isUninspected(path: string, repository: RepositoryType): boolean {
+function isUninspected(path: string, repository: PuniRepositoryType): boolean {
   return repository === 'system-records' && path.startsWith('dash/');
 }
 
@@ -51,7 +51,7 @@ function isUninspected(path: string, repository: RepositoryType): boolean {
  * none of this rule's; and the records' dash directory, which the records layout does not inspect, is not
  * judged either.
  */
-export function judgeDocTypesOf(repository: RepositoryType): Rule {
+export function judgeDocTypesOf(repository: PuniRepositoryType): PuniRepositoryRule {
   return {
     id: 'docs.type',
     since: docTypesEpoch,
@@ -60,7 +60,7 @@ export function judgeDocTypesOf(repository: RepositoryType): Rule {
       files
         .listVisible(scope)
         .filter((path) => isMarkdown(path) && !isUninspected(path, repository))
-        .flatMap((path): Breach[] => {
+        .flatMap((path): PuniRuleBreach[] => {
           const declared = readDocType(files.readText(path));
           switch (declared.kind) {
             case 'undeclared':

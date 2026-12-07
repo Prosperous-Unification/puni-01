@@ -1,6 +1,6 @@
 import { choice, constant, message, object, option } from '@optique/core';
 import { recordKinds } from '@puni-monorepo/shared-records';
-import type { RecordCommands } from './contract';
+import type { PuniRecordCommands } from './contract';
 
 /** `list --kind KIND [--current] [--json]`: the records of one kind. */
 export const recordListParser = object({
@@ -18,7 +18,7 @@ export const recordListParser = object({
  * Prints each record as `<date> <digest> <path> <title>`, sorted by path, or `no records`; with
  * `--json` the output as JSON.
  */
-export const recordListCommand: RecordCommands['burokrat record list'] = {
+export const recordListCommand: PuniRecordCommands['burokrat record list'] = {
   input: ({ recordKind, current }) => ({ kind: recordKind, current }),
   print(records, io, request) {
     const text = request.json

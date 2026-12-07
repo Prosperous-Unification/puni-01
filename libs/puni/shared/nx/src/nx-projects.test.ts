@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { checkoutModule, readWhenRemedy } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
-  type MemoryTree,
+  type PuniMemoryTree,
   memoryHost,
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
@@ -34,7 +34,7 @@ const project = (
 ) => JSON.stringify({ name, tags, metadata });
 
 /** A valid workspace: one project under `apps/` and an empty `libs/`. */
-const workspace: MemoryTree = {
+const workspace: PuniMemoryTree = {
   '/r/nx.json': '{}',
   '/r/apps/one/project.json': project('one', { readWhen: 'changing one', readFirst: 'src/a.ts' }),
   '/r/apps/one/src/a.ts': 'export {};',
@@ -49,7 +49,7 @@ const one = {
   readFirst: 'apps/one/src/a.ts',
 };
 
-function readMemory(tree: MemoryTree, epoch = 2) {
+function readMemory(tree: PuniMemoryTree, epoch = 2) {
   const host = memoryHost(tree);
   const container = track(
     DiBag.createBuilder()

@@ -1,5 +1,5 @@
 import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
-import { calibratePoints, type Point } from '@puni-monorepo/shared-points';
+import { calibratePoints, type PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 import { judgePlanForm2 } from '@puni-monorepo/shared-records';
 
 const at = '2031-04-05T06:07:08.000Z';
@@ -105,7 +105,7 @@ export const document = {
   reviews: [{ digest: accepted, verdict: 'accept', by: owner, at }],
   points: [point],
   confidence: 1,
-  calibration: calibratePoints([point as Point]),
+  calibration: calibratePoints([point as PuniWorkflowPoint]),
   outcome: 'accepted',
   acceptance: { kind: 'owner', digest: accepted, by: owner },
   plan,

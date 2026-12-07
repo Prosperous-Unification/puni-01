@@ -2,14 +2,14 @@ import { isRecord } from '@puni-monorepo/shared-checkout';
 import { slugPattern } from './records-schema';
 
 /** A criterion describing what the review should achieve. */
-export interface ReviewCriterion {
+export interface PuniReviewCriterion {
   readonly id: string;
   readonly goal: string;
   readonly guidance?: string;
 }
 
 /** A potential improvement with cited evidence and the criteria it addresses. */
-export interface ReviewCandidate {
+export interface PuniReviewCandidate {
   readonly title: string;
   readonly criteria: readonly string[];
   readonly evidence: readonly string[];
@@ -17,10 +17,10 @@ export interface ReviewCandidate {
 }
 
 /** The inputs, runs and scored findings of one review, each finding with its confidence when it has one. */
-export interface ReviewRecord {
+export interface PuniReviewRecord {
   readonly subject: string;
   readonly instruction: string;
-  readonly criteria: readonly ReviewCriterion[];
+  readonly criteria: readonly PuniReviewCriterion[];
   readonly template?: { readonly id: string; readonly version: string };
   /** SHA-256 digest identifying a snapshot of the working copy, when included. */
   readonly snapshot?: string;
@@ -30,7 +30,7 @@ export interface ReviewRecord {
   readonly runs: readonly number[];
   readonly maxRuns: number;
   readonly stop: 'no-new-findings' | 'run-limit';
-  readonly findings: readonly (ReviewCandidate & {
+  readonly findings: readonly (PuniReviewCandidate & {
     readonly id: string;
     readonly impact: number;
     readonly rationale: string;
@@ -98,7 +98,7 @@ function slug(value: unknown, field: string): string {
   );
 }
 
-function readCriterion(value: unknown, index: number): ReviewCriterion {
+function readCriterion(value: unknown, index: number): PuniReviewCriterion {
   const field = `criteria[${String(index)}]`;
   const criterion = object(value, field);
   return {
@@ -114,7 +114,7 @@ function readCandidate(
   finding: Readonly<Record<string, unknown>>,
   field: string,
   criterionIds: ReadonlySet<string>,
-): ReviewCandidate {
+): PuniReviewCandidate {
   const criteriaField = `${field}.criteria`;
   const criteria = unique(
     nonempty(list(finding['criteria'], criteriaField), criteriaField).map((value) => {
@@ -143,8 +143,8 @@ function readCandidate(
  */
 export function parseReviewCandidate(
   value: unknown,
-  criteria: readonly ReviewCriterion[],
-): ReviewCandidate {
+  criteria: readonly PuniReviewCriterion[],
+): PuniReviewCandidate {
   return readCandidate(
     object(value, 'candidate'),
     'candidate',
@@ -157,7 +157,7 @@ export function parseReviewCandidate(
  *
  * @throws Error when a criterion is invalid, an ID repeats, or there are no criteria.
  */
-export function parseReviewCriteria(value: unknown): readonly ReviewCriterion[] {
+export function parseReviewCriteria(value: unknown): readonly PuniReviewCriterion[] {
   const criteria = nonempty(list(value, 'criteria'), 'criteria').map(readCriterion);
   unique(
     criteria.map(({ id }) => id),
@@ -170,7 +170,7 @@ function readFinding(
   value: unknown,
   index: number,
   criterionIds: ReadonlySet<string>,
-): ReviewRecord['findings'][number] {
+): PuniReviewRecord['findings'][number] {
   const field = `findings[${String(index)}]`;
   const finding = object(value, field);
   return {
@@ -184,7 +184,7 @@ function readFinding(
   };
 }
 
-function readTemplate(value: unknown): NonNullable<ReviewRecord['template']> {
+function readTemplate(value: unknown): NonNullable<PuniReviewRecord['template']> {
   const template = object(value, 'template');
   return {
     id: slug(template['id'], 'template.id'),
@@ -201,7 +201,7 @@ function readTemplate(value: unknown): NonNullable<ReviewRecord['template']> {
 export function reviewStopReason(
   runs: readonly number[],
   maxRuns: number,
-): ReviewRecord['stop'] | undefined {
+): PuniReviewRecord['stop'] | undefined {
   if (runs.length > 1 && runs.at(-1) === 0) return 'no-new-findings';
   if (runs.length === maxRuns) return 'run-limit';
   return undefined;
@@ -212,7 +212,7 @@ function readStop(
   runs: readonly number[],
   maxRuns: number,
   count: number,
-): ReviewRecord['stop'] {
+): PuniReviewRecord['stop'] {
   if (runs.length > maxRuns) refuse('runs', 'fit within maxRuns');
   if (runs.reduce((sum, run) => sum + run, 0) !== count) {
     refuse('runs', 'sum to the number of findings');
@@ -234,7 +234,7 @@ function readStop(
  *
  * @throws Error when a field or the relationship between fields is invalid.
  */
-export function parseReviewRecord(value: unknown): ReviewRecord {
+export function parseReviewRecord(value: unknown): PuniReviewRecord {
   const review = object(value, 'review');
   const criteria = parseReviewCriteria(review['criteria']);
   const criterionIds = new Set(criteria.map(({ id }) => id));

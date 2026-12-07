@@ -1,5 +1,5 @@
 import { choice, constant, message, object, option, optional } from '@optique/core';
-import { type SkillsCommands, skillsPlatforms } from './contract';
+import { type PuniSkillsCommands, skillsPlatforms } from './contract';
 
 /** Parses an installation for all harnesses or one selected with `--platform`. */
 export const skillsInstallParser = object({
@@ -12,7 +12,7 @@ export const skillsInstallParser = object({
 });
 
 /** Reports new paths or that the skills are current; a refused installation fails as a defect. */
-export const skillsInstallCommand: SkillsCommands['burokrat skills install'] = {
+export const skillsInstallCommand: PuniSkillsCommands['burokrat skills install'] = {
   input: ({ platform }) => ({ platform }),
   print({ created }, io) {
     io.stdout(

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { envKey } from '@puni-monorepo/shared-workflow';
-import { review, type ReviewSdk } from './review';
+import { reviewWorkflow, type PuniReviewSdk } from './review';
 
 const env = {
   host: { id: 'h', platform: 'linux', labels: {} },
@@ -21,9 +21,9 @@ test('a code review checks its working tree before it settles the points it scor
         },
       },
     },
-  } as unknown as ReviewSdk;
+  } as unknown as PuniReviewSdk;
   /** The settle node as LangGraph holds it, which the workflow's own type does not show. */
-  const settle = review.build(puni).nodes['settle'] as unknown as {
+  const settle = reviewWorkflow.build(puni).nodes['settle'] as unknown as {
     readonly runnable: { invoke(state: unknown, config: object): Promise<unknown> };
   };
   const state = { puniInputs: { journal: '/repo/review.json' }, points: [] };

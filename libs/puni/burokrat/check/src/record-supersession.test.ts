@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { recordDirectories } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
-import { type CheckHost, dropRemedies, openCheckHost } from './check.test-host';
+import { type PuniCheckHost, dropRemedies, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -19,7 +19,7 @@ const rival = 'nav/research/2031-04-07-rival-plan.md';
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let state = '';
 let records = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();

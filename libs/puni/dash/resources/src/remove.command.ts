@@ -1,5 +1,5 @@
 import { argument, map, message, object, option, string } from '@optique/core';
-import type { RemoveRequest, ResourcesCommands } from './contract';
+import type { PuniResourcesRemoveRequest, PuniResourcesCommands } from './contract';
 
 /** `remove NAME [--force]`: the resource to remove, and whether to discard what it holds. */
 export const removeParser = map(
@@ -9,7 +9,7 @@ export const removeParser = map(
       description: message`Destructive: discard the worktree's uncommitted changes and the branch's unmerged commits. The only way remove loses work.`,
     }),
   }),
-  ({ name, force }): RemoveRequest => ({ kind: 'dash resources remove', name, force }),
+  ({ name, force }): PuniResourcesRemoveRequest => ({ kind: 'dash resources remove', name, force }),
 );
 
 /**
@@ -17,7 +17,7 @@ export const removeParser = map(
  * this prints `removed <name>` and returns 0. Without `--force`, a worktree with uncommitted
  * changes or a branch holding commits `HEAD` lacks is refused before anything is removed.
  */
-export const removeCommand: ResourcesCommands['dash resources remove'] = {
+export const removeCommand: PuniResourcesCommands['dash resources remove'] = {
   input: ({ name, force }) => ({ name, force }),
   print(removed, io) {
     io.stdout(`removed ${removed.name}\n`);

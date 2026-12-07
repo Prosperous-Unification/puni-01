@@ -29,14 +29,14 @@ import { runParser } from '@puni-monorepo/dash-run';
 import { planParser } from '@puni-monorepo/navigator-plan';
 import { progressParser as navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
-import type { CliProgram, HelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniCliProgram, PuniHelpRequest } from '@puni-monorepo/shared-command';
 import { workflowParser } from '@puni-monorepo/workflow-run';
 import cliPackage from '../package.json' with { type: 'json' };
 
-const groupHelp: HelpRequest = { kind: 'help', path: [] };
+const groupHelp: PuniHelpRequest = { kind: 'help', path: [] };
 
 /**
- * The Navigator leaf commands, parsed after the group name. Navigator plans: it decides what to
+ * The Navigator commands, parsed after the group name. Navigator plans: it decides what to
  * do. A bare group or sub-group yields a help request, as in {@link burokratParser}.
  */
 export const navigatorParser = map(
@@ -53,11 +53,11 @@ export const navigatorParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? groupHelp,
+  (parsed) => parsed ?? groupHelp,
 );
 
 /**
- * The Dash leaf commands, parsed after the group name. Dash executes and operates: it does what
+ * The Dash commands, parsed after the group name. Dash executes and operates: it does what
  * was decided. A bare group or sub-group yields a help request, as in {@link burokratParser}.
  */
 export const dashParser = map(
@@ -84,15 +84,15 @@ export const dashParser = map(
       command('pool', poolParser, { brief: message`Store the keys of agent pools.` }),
     ),
   ),
-  (leaf) => leaf ?? groupHelp,
+  (parsed) => parsed ?? groupHelp,
 );
 
 /**
- * The Burokrat leaf commands, parsed after the group name. Burokrat holds the rules: it judges
+ * The Burokrat commands, parsed after the group name. Burokrat holds the rules: it judges
  * whether work was done right.
  *
  * A bare group or sub-group yields `{ kind: 'help', path }`, the sub-group path below `burokrat`
- * whose help is printed; a leaf yields its own `kind`. The group level uses `optional` rather
+ * whose help is printed; a command yields its own `kind`. The group level uses `optional` rather
  * than `or` with an empty branch because Optique's help drops the brackets of an `or` whose empty
  * branch is not taken, printing a usage line that hides the bare form.
  */
@@ -120,7 +120,7 @@ export const burokratParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? groupHelp,
+  (parsed) => parsed ?? groupHelp,
 );
 
 /**
@@ -129,7 +129,7 @@ export const burokratParser = map(
  * (an effect on the system or a node), Burokrat judges (a verdict on whether work was done
  * right). A command whose result is two of these is two commands. Aliases select their group at
  * runtime and in completion but never appear in usage or help, which name only the canonical
- * group. A leaf's request names its command path as its `kind`; a new leaf also needs its
+ * group. A command's request names its command path as its `kind`; a new command also needs its
  * group's commands and services in `main.ts` and `composition.ts` when the group is new, and its
  * entry in the SDK of `sdk.ts`.
  */
@@ -153,31 +153,35 @@ export const puniParser = or(
 );
 
 /** A parsed `puni` command line, discriminated by its canonical `group`. */
-export type PuniCommand = InferValue<typeof puniParser>;
+export type PuniParsedCommandLine = InferValue<typeof puniParser>;
 
 /** A canonical group name. */
-export type Group = PuniCommand['group'];
+export type PuniGroupName = PuniParsedCommandLine['group'];
 
 /** The `puni` program: its parser, name and version. */
-export const puniProgram: CliProgram<PuniCommand> = {
+export const puniProgram: PuniCliProgram<PuniParsedCommandLine> = {
   parser: puniParser,
   name: 'puni',
   version: cliPackage.version,
 };
 
-type GroupRequest<Name extends Group> = Extract<PuniCommand, { group: Name }>['request'];
+type GroupRequest<Name extends PuniGroupName> = Extract<
+  PuniParsedCommandLine,
+  { group: Name }
+>['request'];
 
 /**
- * A parsed command reduced to the one thing to do: print a help page, or run one leaf, whose
+ * A parsed command reduced to the one thing to do: print a help page, or run one command, whose
  * request's `kind` is its command path.
  */
-export type Leaf = HelpRequest | Exclude<GroupRequest<Group>, HelpRequest>;
+export type PuniCommandAction =
+  PuniHelpRequest | Exclude<GroupRequest<PuniGroupName>, PuniHelpRequest>;
 
 /**
- * The leaf a command line names, or the help of the bare group or sub-group it names, by its
+ * The command a command line names, or the help of the bare group or sub-group it names, by its
  * full path.
  */
-export function selectLeaf(command: PuniCommand): Leaf {
+export function selectCommandAction(command: PuniParsedCommandLine): PuniCommandAction {
   const { request } = command;
   return request.kind === 'help'
     ? { kind: 'help', path: [command.group, ...request.path] }

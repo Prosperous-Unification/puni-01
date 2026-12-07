@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
 import {
-  type CheckoutFiles,
-  type DocTypeName,
+  type PuniCheckoutFiles,
+  type PuniDocTypeName,
   docTypes,
   generatedIndexDirectory,
   isMarkdown,
@@ -24,7 +24,10 @@ export function isDocumentation(path: string): boolean {
 }
 
 /** The document type the Markdown file at `path` declares, or `undefined` when it declares none. */
-export function readDeclaredType(files: CheckoutFiles, path: string): DocTypeName | undefined {
+export function readDeclaredType(
+  files: PuniCheckoutFiles,
+  path: string,
+): PuniDocTypeName | undefined {
   if (!isMarkdown(path)) return undefined;
   const declared = readDocType(files.readText(path));
   return declared.kind === 'declared' ? declared.type : undefined;
@@ -35,7 +38,7 @@ export function readDeclaredType(files: CheckoutFiles, path: string): DocTypeNam
  * do from rules epoch 4: a Markdown file whose type the documentation rules judge (see
  * `docTypes`), wherever it lies; where it may lie is the `docs.type` rule's.
  */
-export function isTypedDocumentation(files: CheckoutFiles, path: string): boolean {
+export function isTypedDocumentation(files: PuniCheckoutFiles, path: string): boolean {
   const type = readDeclaredType(files, path);
   return type !== undefined && docTypes[type].judgedAs === 'documentation';
 }
@@ -45,13 +48,13 @@ export function isTypedDocumentation(files: CheckoutFiles, path: string): boolea
  * from it. A rule that changes its choice ships as two objects, so a repository keeps its verdict
  * until it raises its pin.
  */
-export type DocSelection = 'path' | 'type';
+export type PuniDocSelection = 'path' | 'type';
 
-/** Whether `selection` makes the file at `path` documentation (see {@link DocSelection}). */
+/** Whether `selection` makes the file at `path` documentation (see {@link PuniDocSelection}). */
 export function selectsDocumentation(
-  files: CheckoutFiles,
+  files: PuniCheckoutFiles,
   path: string,
-  selection: DocSelection,
+  selection: PuniDocSelection,
 ): boolean {
   return selection === 'path' ? isDocumentation(path) : isTypedDocumentation(files, path);
 }
@@ -99,16 +102,16 @@ export function readPathToken(span: string): string | undefined {
 }
 
 /** A repository path an inline code span names, and the heading anchor after its `#`, if any. */
-export interface PathReference {
+export interface PuniPathReference {
   readonly path: string;
   readonly fragment: string | undefined;
 }
 
 /**
- * The {@link PathReference} of an inline code span: the part before a `#` read by
+ * The {@link PuniPathReference} of an inline code span: the part before a `#` read by
  * {@link readPathToken}, and the rest as the fragment.
  */
-export function readPathReference(span: string): PathReference | undefined {
+export function readPathReference(span: string): PuniPathReference | undefined {
   const hash = span.indexOf('#');
   const path = readPathToken(hash === -1 ? span : span.slice(0, hash));
   if (path === undefined) return undefined;
@@ -117,7 +120,7 @@ export function readPathReference(span: string): PathReference | undefined {
 
 /**
  * Whether `word` reads as a code symbol rather than prose: a camelCase or compound PascalCase
- * name (`renderRootMap`, `CommandExitCode`) or an upper-case name with an underscore
+ * name (`renderRootMap`, `PuniCommandExitCode`) or an upper-case name with an underscore
  * (`PUNI_FAILURE_REPORT`). A single capitalised or lower-case word is prose.
  */
 export function isSymbolName(word: string): boolean {

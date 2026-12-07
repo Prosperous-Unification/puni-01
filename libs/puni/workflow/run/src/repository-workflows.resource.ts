@@ -1,26 +1,26 @@
 import { join } from 'node:path';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { FileSystem, WorkflowModules } from '@puni-monorepo/shared-ports';
+import type { PuniFileSystem, PuniWorkflowModules } from '@puni-monorepo/shared-ports';
 import {
   readGraphWorkflow,
   readWorkflowHeading,
-  WorkflowRefused,
+  PuniWorkflowRefused,
 } from '@puni-monorepo/shared-workflow';
-import type { RepositoryWorkflowFiles } from './contract';
+import type { PuniRepositoryWorkflowFiles } from './contract';
 
 /** Where a system-state repository declares its own workflows. */
 const workflowsDirectory = 'puni-workflows';
 
 /** What the repository workflows need of the host. */
-export interface RepositoryWorkflowFilesRequirements {
-  readonly fileSystem: FileSystem;
-  readonly workflowModules: WorkflowModules;
+export interface PuniRepositoryWorkflowFilesRequirements {
+  readonly fileSystem: PuniFileSystem;
+  readonly workflowModules: PuniWorkflowModules;
   /** What a workflow module's text exports by default, read without running it. */
   readonly workflowDeclarations: { read(text: string): unknown };
 }
 
 /**
- * The {@link RepositoryWorkflowFiles} on the host's file system: each heading read from its
+ * The {@link PuniRepositoryWorkflowFiles} on the host's file system: each heading read from its
  * module's text by `workflowDeclarations`, and the module run by `workflowModules` only when its
  * workflow is loaded.
  */
@@ -28,9 +28,11 @@ export function createRepositoryWorkflowFiles({
   fileSystem,
   workflowModules,
   workflowDeclarations,
-}: RepositoryWorkflowFilesRequirements): RepositoryWorkflowFiles {
+}: PuniRepositoryWorkflowFilesRequirements): PuniRepositoryWorkflowFiles {
   const refuse = (path: string, problem: string): never => {
-    throw new WorkflowRefused({ details: { reason: `${workflowsDirectory}/${path} ${problem}` } });
+    throw new PuniWorkflowRefused({
+      details: { reason: `${workflowsDirectory}/${path} ${problem}` },
+    });
   };
   return {
     load(root) {

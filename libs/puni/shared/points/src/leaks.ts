@@ -27,7 +27,7 @@ export function hostPathIn(value: object, root: string): string | undefined {
 }
 
 /** Something a record may not hold: what it is, as a code, and what to do about it. */
-export interface Leak {
+export interface PuniRecordLeak {
   readonly code: 'host-path' | 'credential' | 'address';
   readonly problem: string;
 }
@@ -37,7 +37,7 @@ export interface Leak {
  * {@link hostPathIn} says, a credential or an IPv4 address. A credential and an address are never
  * quoted.
  */
-export function leakIn(value: object, roots: readonly string[]): Leak | undefined {
+export function leakIn(value: object, roots: readonly string[]): PuniRecordLeak | undefined {
   for (const root of roots) {
     const path = hostPathIn(value, root);
     if (path !== undefined) {

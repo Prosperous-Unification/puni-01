@@ -1,5 +1,5 @@
 import { map, message, object, option, string, withDefault } from '@optique/core';
-import type { CreateRequest, ResourcesCommands } from './contract';
+import type { PuniResourcesCreateRequest, PuniResourcesCommands } from './contract';
 
 /** `create --name NAME [--from REF]`: the resource to create and the commit it starts at. */
 export const createParser = map(
@@ -11,7 +11,7 @@ export const createParser = map(
       message: message`HEAD`,
     }),
   }),
-  ({ name, from }): CreateRequest => ({ kind: 'dash resources create', name, from }),
+  ({ name, from }): PuniResourcesCreateRequest => ({ kind: 'dash resources create', name, from }),
 );
 
 /**
@@ -19,7 +19,7 @@ export const createParser = map(
  * system-state repository's main worktree on a new branch `resources/NAME` from REF; this prints
  * its path and returns 0.
  */
-export const createCommand: ResourcesCommands['dash resources create'] = {
+export const createCommand: PuniResourcesCommands['dash resources create'] = {
   input: ({ name, from }) => ({ name, from }),
   print(made, io) {
     io.stdout(`${made.path}\n`);

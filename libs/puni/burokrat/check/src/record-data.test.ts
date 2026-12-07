@@ -1,8 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import type { RecordDataSchemas } from '@puni-monorepo/shared-records';
+import type { PuniRecordDataSchemas } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { type } from 'arktype';
-import { type CheckHost, dropRemedies, fixtureCheckRules, openCheckHost } from './check.test-host';
+import {
+  type PuniCheckHost,
+  dropRemedies,
+  fixtureCheckRules,
+  openCheckHost,
+} from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -11,7 +16,7 @@ import {
 } from './repository-pair.test-host';
 import { judgeRecordData, requireRecordData } from './rules/records.rule';
 
-const schemas: RecordDataSchemas = {
+const schemas: PuniRecordDataSchemas = {
   adr: {
     presence: 'required',
     versions: { 1: type({ '+': 'reject', schema: "'puni.adr/1'", choice: 'string' }) },
@@ -47,7 +52,7 @@ const bodies: readonly (readonly [string, string, readonly string[]])[] = [
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let state = '';
 let records = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 
 beforeAll(() => {
   host = openCheckHost(undefined, undefined, rules);

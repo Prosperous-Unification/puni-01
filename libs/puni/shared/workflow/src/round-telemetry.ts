@@ -1,7 +1,7 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { ExecutionKey, Readable, RoundTelemetry } from './agent-port';
-import type { GraphEngineRequirements } from './contract';
+import type { PuniExecutionKey, PuniConfigReading, PuniRoundTelemetry } from './agent-port';
+import type { PuniGraphEngineRequirements } from './contract';
 import { refuseWorkflow } from './failures';
 import { attemptSpanIds } from './run-spans';
 
@@ -11,19 +11,19 @@ import { attemptSpanIds } from './run-spans';
  * the collector that every run's spans and every round's agent go to, such as
  * `http://127.0.0.1:4318`.
  */
-export type TelemetrySettings =
+export type PuniTelemetrySettings =
   { readonly kind: 'off' } | { readonly kind: 'on'; readonly endpoint: string };
 
 /** Telemetry of a host with no `telemetry.json`. */
-export const telemetryOff: TelemetrySettings = { kind: 'off' };
+export const telemetryOff: PuniTelemetrySettings = { kind: 'off' };
 
 /**
- * The host's `telemetry.json` as {@link TelemetrySettings}, `undefined` being a host without the
+ * The host's `telemetry.json` as {@link PuniTelemetrySettings}, `undefined` being a host without the
  * file. The file holds one key, `endpoint`: an `http` or `https` address with no user, password,
  * query or fragment. Any other key or value is a problem naming it. A trailing `/` is dropped, as
  * agents add their own `/v1/...` paths.
  */
-export function readTelemetryFile(value: unknown): Readable<TelemetrySettings> {
+export function readTelemetryFile(value: unknown): PuniConfigReading<PuniTelemetrySettings> {
   if (value === undefined) return { value: telemetryOff };
   if (!isRecord(value)) return { problem: 'it is not a JSON object' };
   const unknown = Object.keys(value).filter((key) => key !== 'endpoint');
@@ -58,8 +58,8 @@ export function readTelemetryFile(value: unknown): Readable<TelemetrySettings> {
  * naming why, so no round runs untraced on a host that asked for telemetry.
  */
 export async function hostTelemetry(
-  configuration: GraphEngineRequirements['hostConfiguration'],
-): Promise<TelemetrySettings> {
+  configuration: PuniGraphEngineRequirements['hostConfiguration'],
+): Promise<PuniTelemetrySettings> {
   let raw: unknown;
   try {
     raw = await configuration.read('telemetry');
@@ -72,16 +72,16 @@ export async function hostTelemetry(
 }
 
 /**
- * The {@link RoundTelemetry} of a round of run `runId` on a host whose telemetry is `settings`:
+ * The {@link PuniRoundTelemetry} of a round of run `runId` on a host whose telemetry is `settings`:
  * off when the host's is, else its collector and, as its `traceparent`, the span of the task
  * attempt the round belongs to, whose node run LangGraph gave the key `attemptKey`. Every try of
  * the round is under that span, so an agent's spans nest under the attempt that asked for them.
  */
 export function roundTelemetry(
-  settings: TelemetrySettings,
+  settings: PuniTelemetrySettings,
   runId: string,
-  attemptKey: ExecutionKey,
-): RoundTelemetry {
+  attemptKey: PuniExecutionKey,
+): PuniRoundTelemetry {
   if (settings.kind === 'off') return settings;
   return {
     kind: 'on',

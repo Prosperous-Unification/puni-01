@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { rejects, throws } from 'node:assert/strict';
 import { DiBag } from 'di-bag';
 import { closeAfterEach, memoryHost } from '@puni-monorepo/shared-testing';
-import { type Env, EnvOutsideCall } from '@puni-monorepo/shared-service';
+import { type PuniServiceCallEnv, PuniEnvOutsideCall } from '@puni-monorepo/shared-service';
 import { createPuniContainer } from './composition';
 import { type PuniHost, puniCommands, runPuni } from './main';
 
@@ -94,7 +94,7 @@ describe('the services of the leaves', () => {
   test('every leaf has one, named by its command path, and so does what only workflows call', async () => {
     const container = track(createPuniContainer());
     const call = container.createChildContainer(['serviceEnv'], {
-      serviceEnv: (): Env => ({
+      serviceEnv: (): PuniServiceCallEnv => ({
         host: { id: 'local', platform: 'linux', labels: {} },
         workspace: { root: '/work' },
         actor: { kind: 'person', id: 'local' },
@@ -130,7 +130,7 @@ describe('the puni container', () => {
       .sort();
     expect(listed).toEqual([...exportedKeys]);
     const call = container.createChildContainer(['serviceEnv'], {
-      serviceEnv: (): Env => ({
+      serviceEnv: (): PuniServiceCallEnv => ({
         host: { id: 'local', platform: 'linux', labels: {} },
         workspace: { root: '/work' },
         actor: { kind: 'person', id: 'local' },
@@ -146,13 +146,13 @@ describe('the puni container', () => {
 
   test('holds an env and its secrets only in a call container, which shares the host services', async () => {
     const container = track(createPuniContainer());
-    const env: Env = {
+    const env: PuniServiceCallEnv = {
       host: { id: 'laptop', platform: 'linux', labels: {} },
       workspace: { root: '/work' },
       actor: { kind: 'person', id: 'owner' },
       secrets: {},
     };
-    throws(() => container.resolve('serviceEnv'), EnvOutsideCall);
+    throws(() => container.resolve('serviceEnv'), PuniEnvOutsideCall);
     const call = container.createChildContainer(['serviceEnv'], { serviceEnv: () => env });
     try {
       expect(call.resolve('serviceEnv')).toBe(env);

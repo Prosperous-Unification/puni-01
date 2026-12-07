@@ -1,5 +1,5 @@
 import { constant, message, object, option, optional, string } from '@optique/core';
-import type { CreatedRepository, RepoCommands } from './contract';
+import type { PuniCreatedRepository, PuniRepoCommands } from './contract';
 
 /** `init --name NAME [--owner OWNER]`: the governed pair to create here and beside here. */
 export const initParser = object({
@@ -15,7 +15,7 @@ export const initParser = object({
 });
 
 /** The commands that make `repository` a pushed GitHub repository, one per line. */
-function listNextSteps(repository: CreatedRepository): string[] {
+function listNextSteps(repository: PuniCreatedRepository): string[] {
   const git = `git -C ${repository.root}`;
   return [
     ...(repository.hasGit ? [] : [`  ${git} init`]),
@@ -30,7 +30,7 @@ function listNextSteps(repository: CreatedRepository): string[] {
  * prints each created directory and the next steps (`git init` where needed, creating the two
  * GitHub repositories, pushing), and returns 0.
  */
-export const repoInitCommand: RepoCommands['burokrat repo init'] = {
+export const repoInitCommand: PuniRepoCommands['burokrat repo init'] = {
   input: ({ name, owner }) => ({ name, owner }),
   print({ state, records }, io) {
     io.stdout(

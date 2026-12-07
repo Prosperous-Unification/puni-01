@@ -5,42 +5,42 @@ import {
   readRecordData,
   readRecordFields,
   recordDataSchemas,
-  type RecordFile,
-  type RecordRef,
+  type PuniRecordFile,
+  type PuniRecordRef,
 } from '@puni-monorepo/shared-records';
 import { canonicalJson } from '@puni-monorepo/shared-workflow';
-import type { CandidateRequest, PlanningDocument } from './contract';
+import type { PuniRecordCandidateRequest, PuniPlanningDocument } from './contract';
 import { isDeadOutcome } from './listed-record';
 
 /** The kinds of record a planning run files. */
-export type PlanningKind = 'inspection' | 'intent' | 'plan';
+export type PuniPlanningKind = 'inspection' | 'intent' | 'plan';
 
 /** A record file with its text. */
-export interface ReadRecord {
-  readonly file: RecordFile;
+export interface PuniReadRecord {
+  readonly file: PuniRecordFile;
   readonly text: string;
 }
 
 /** The record a document promotes, and what it must be to allow that. */
-export interface Promotion {
-  readonly ref: RecordRef;
-  readonly kind: PlanningKind;
+export interface PuniRecordPromotion {
+  readonly ref: PuniRecordRef;
+  readonly kind: PuniPlanningKind;
   readonly outcome: string;
 }
 
 /** What a document says of a record's links; a record that never came into force has none. */
-export interface DocumentLinks {
+export interface PuniDocumentLinks {
   /** Records it was made from, each of which must still be what it was. */
-  readonly inputs: readonly RecordRef[];
-  readonly promotes?: Promotion | undefined;
+  readonly inputs: readonly PuniRecordRef[];
+  readonly promotes?: PuniRecordPromotion | undefined;
   /** The plans an intent claims, which no other current intent may claim. */
-  readonly claims: readonly RecordRef[];
+  readonly claims: readonly PuniRecordRef[];
   /** The records it supersedes, where the document says so; an intent's does not. */
-  readonly supersedes?: readonly RecordRef[] | undefined;
+  readonly supersedes?: readonly PuniRecordRef[] | undefined;
 }
 
 /** The kind of record `document` is the data of, or none. */
-export function kindOf(document: PlanningDocument): PlanningKind | undefined {
+export function kindOf(document: PuniPlanningDocument): PuniPlanningKind | undefined {
   const named = /^puni\.(\w+)\//u.exec(document.schema)?.[1];
   return (['inspection', 'intent', 'plan'] as const).find((kind) => kind === named);
 }
@@ -48,8 +48,8 @@ export function kindOf(document: PlanningDocument): PlanningKind | undefined {
 /** The outcome a record of each kind must have for the next one to be made from it. */
 export const promotingOutcomes = { inspection: 'concluded', intent: 'accepted' } as const;
 
-/** The {@link DocumentLinks} of `document`. */
-export function linksOf(document: PlanningDocument): DocumentLinks {
+/** The {@link PuniDocumentLinks} of `document`. */
+export function linksOf(document: PuniPlanningDocument): PuniDocumentLinks {
   if (isDeadOutcome(document.outcome)) return { inputs: [], claims: [] };
   switch (document.schema) {
     case 'puni.inspection/1':
@@ -83,7 +83,7 @@ export function linksOf(document: PlanningDocument): DocumentLinks {
 }
 
 /** The data of `record`, if it holds valid data. */
-export function readDocument({ file, text }: ReadRecord): Record<string, unknown> | undefined {
+export function readDocument({ file, text }: PuniReadRecord): Record<string, unknown> | undefined {
   const held = readRecordData(file.kind, readRecordBody(text) ?? '', recordDataSchemas);
   return held.kind === 'document' && isRecord(held.document) ? held.document : undefined;
 }
@@ -110,7 +110,7 @@ function reopenBody(body: string, opening: string): string {
  * sections, and so its draft and reviews, are kept.
  */
 export function renderConflict(
-  { body, document }: Pick<CandidateRequest, 'body' | 'document'>,
+  { body, document }: Pick<PuniRecordCandidateRequest, 'body' | 'document'>,
   conflicts: readonly string[],
 ): string {
   const reason = conflicts.join('; ');
@@ -127,9 +127,9 @@ export function renderConflict(
 
 /**
  * The paths of the records `document` pins and was made from; none when it never came into force. It
- * names the record it carried on from too, which is no {@link DocumentLinks}.
+ * names the record it carried on from too, which is no {@link PuniDocumentLinks}.
  */
-export function listInputs(document: PlanningDocument): readonly string[] {
+export function listInputs(document: PuniPlanningDocument): readonly string[] {
   if (isDeadOutcome(document.outcome)) return [];
   const { inputs, promotes, claims } = linksOf(document);
   const refs = [...inputs, ...claims, ...(promotes === undefined ? [] : [promotes.ref])];
@@ -169,7 +169,11 @@ function wordsOf(text: string): string {
  * Whether `text`, a record holding the data `held`, is what `request` files: its front matter, its
  * Markdown and its data, or those of the conflict `held` says it became.
  */
-function isFilingOf(text: string, held: Record<string, unknown>, request: CandidateRequest) {
+function isFilingOf(
+  text: string,
+  held: Record<string, unknown>,
+  request: PuniRecordCandidateRequest,
+) {
   const { document, body, predecessors } = request;
   const isConflict = held['outcome'] === 'conflict' && document.outcome !== 'conflict';
   const filed = isConflict
@@ -205,11 +209,15 @@ function hasStatusField(text: string): boolean {
 
 /** The record of `kind` that the run of `request` filed, its data, and whether it is this filing. */
 export function findOwn(
-  records: readonly ReadRecord[],
-  kind: PlanningKind,
-  request: CandidateRequest,
+  records: readonly PuniReadRecord[],
+  kind: PuniPlanningKind,
+  request: PuniRecordCandidateRequest,
 ):
-  | { readonly record: ReadRecord; readonly held: Record<string, unknown>; readonly same: boolean }
+  | {
+      readonly record: PuniReadRecord;
+      readonly held: Record<string, unknown>;
+      readonly same: boolean;
+    }
   | undefined {
   for (const record of records) {
     const held = record.file.kind === kind ? readDocument(record) : undefined;

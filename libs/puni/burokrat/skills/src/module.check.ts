@@ -1,9 +1,9 @@
 import { DiBag } from 'di-bag';
-import type { SkillsRequirements } from './contract';
+import type { PuniSkillsRequirements } from './contract';
 import { burokratSkillsModule } from './module';
-import type { SkillFilesRequirements } from './skill-files.resource';
+import type { PuniSkillFilesRequirements } from './skill-files.resource';
 
-declare const requirements: SkillsRequirements & SkillFilesRequirements;
+declare const requirements: PuniSkillsRequirements & PuniSkillFilesRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([burokratSkillsModule])

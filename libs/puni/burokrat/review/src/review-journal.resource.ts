@@ -1,8 +1,8 @@
 import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { FileSystem } from '@puni-monorepo/shared-ports';
-import type { ReviewJournal } from './contract';
-import { refuseReview, ReviewInputFailed } from './failures';
+import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
+import type { PuniReviewJournal } from './contract';
+import { refuseReview, PuniReviewInputFailed } from './failures';
 import { readReviewInput } from './review-input';
 
 const version = 1;
@@ -15,13 +15,13 @@ function eventPath(path: string, index: number): string {
 export function createReviewJournal({
   fileSystem,
 }: {
-  readonly fileSystem: FileSystem;
-}): ReviewJournal {
+  readonly fileSystem: PuniFileSystem;
+}): PuniReviewJournal {
   function readPath<Value>(path: string, read: () => Value): Value {
     try {
       return read();
     } catch (cause) {
-      throw new ReviewInputFailed({
+      throw new PuniReviewInputFailed({
         details: { reason: `cannot read ${path}: ${describeCause(cause)}` },
         cause,
       });
@@ -50,7 +50,7 @@ export function createReviewJournal({
       if (cause instanceof Error && 'code' in cause && cause.code === 'EEXIST') {
         refuseReview(`${path} already exists; read the current task before retrying`);
       }
-      throw new ReviewInputFailed({
+      throw new PuniReviewInputFailed({
         details: { reason: `cannot write ${path}: ${describeCause(cause)}` },
         cause,
       });

@@ -6,16 +6,16 @@ import {
   closeAfterEach,
   fixtureRemotes,
   memoryHost,
-  runTestLeaf,
+  runTestCliCommand,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { ExportRequest } from './contract';
+import type { PuniPlanExportRequest } from './contract';
 import { planCommands } from './group';
 import { navigatorPlanModule } from './module';
 import { document as form2 } from './form-2.test-host';
 import { asInTheCheckout, at, draft, filed, leaf } from './plan.test-host';
-import type { WbsPlan } from './wbs-plan';
+import type { PuniWbsPlan } from './wbs-plan';
 import {
   accepted,
   cyclicItems,
@@ -29,7 +29,13 @@ const track = closeAfterEach();
 const kind = 'navigator plan export';
 const path = 'nav/plans/2031-04-01-a.md';
 const research = 'nav/research/2031-04-01-a.md';
-const asked: ExportRequest = { kind, format: 'wbs-plan', budgetFactor: 1, timezone: 'UTC', path };
+const asked: PuniPlanExportRequest = {
+  kind,
+  format: 'wbs-plan',
+  budgetFactor: 1,
+  timezone: 'UTC',
+  path,
+};
 
 /** The services of the plan group over a pair whose records repository holds `text` at two paths. */
 function open(text: string) {
@@ -51,8 +57,8 @@ function open(text: string) {
 }
 
 /** What the command line prints of the record holding `text`. */
-const run = (text: string, over: Partial<ExportRequest> = {}) =>
-  runTestLeaf(
+const run = (text: string, over: Partial<PuniPlanExportRequest> = {}) =>
+  runTestCliCommand(
     { commands: planCommands, services: open(text) },
     kind,
     { ...asked, ...over },
@@ -60,10 +66,10 @@ const run = (text: string, over: Partial<ExportRequest> = {}) =>
   );
 
 /** The file made of the record of `plan`, which must be one. */
-async function exported(plan: typeof treePlan, over: Partial<ExportRequest> = {}) {
+async function exported(plan: typeof treePlan, over: Partial<PuniPlanExportRequest> = {}) {
   const { code, stdout } = await run(planRecord(accepted(plan)), over);
   expect(code).toBe(0);
-  return JSON.parse(stdout) as WbsPlan;
+  return JSON.parse(stdout) as PuniWbsPlan;
 }
 
 describe('the committed files, each of which the platform was seen to import, are still made', () => {
@@ -155,7 +161,7 @@ describe('a file holds', () => {
 test('a plan of form 2 its owner accepted is exported too', async () => {
   const { code, stdout, stderr } = await run(planRecord(form2));
   expect([code, stderr]).toEqual([0, 'step codes: build\n']);
-  expect((JSON.parse(stdout) as WbsPlan).document).toMatchObject({ format: 'wbs-plan' });
+  expect((JSON.parse(stdout) as PuniWbsPlan).document).toMatchObject({ format: 'wbs-plan' });
 });
 
 test('the step codes are listed beside the file', async () => {
@@ -178,7 +184,7 @@ describe('refused, exit 2:', () => {
   const good = planRecord(accepted(singlePlan));
   const rejected = filed(draft(), { verdict: 'reject' });
 
-  test.each<[string, string, Partial<ExportRequest>, string]>([
+  test.each<[string, string, Partial<PuniPlanExportRequest>, string]>([
     ['a time zone that is none', good, { timezone: 'Mars/Base' }, 'Mars/Base is not an IANA'],
     ['an offset as a time zone', good, { timezone: '+02:00' }, '+02:00 is not an IANA'],
     ['a factor of 0', good, { budgetFactor: 0 }, 'the budget factor 0 is not'],

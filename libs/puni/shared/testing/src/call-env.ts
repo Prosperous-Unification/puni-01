@@ -1,8 +1,11 @@
-import { type Env, envOutsideCall } from '@puni-monorepo/shared-service';
+import { type PuniServiceCallEnv, envOutsideCall } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
 
 /** The env of a test call rooted at `root`: host and actor `test`, no secrets. */
-export function testEnv(root: string, changes: Partial<Env> = {}): Env {
+export function testEnv(
+  root: string,
+  changes: Partial<PuniServiceCallEnv> = {},
+): PuniServiceCallEnv {
   return {
     host: { id: 'test', platform: 'linux', labels: {} },
     workspace: { root },

@@ -1,4 +1,4 @@
-import type { WorkflowInput } from './contract';
+import type { PuniWorkflowInput } from './contract';
 
 /** Whether `value` is an object that is not an array. */
 export function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -6,10 +6,10 @@ export function isObject(value: unknown): value is Readonly<Record<string, unkno
 }
 
 /** What a workflow says of itself without its graph: its name, description, inputs and revision. */
-export interface WorkflowHeading {
+export interface PuniWorkflowHeading {
   readonly name: string;
   readonly description: string;
-  readonly inputs: Readonly<Record<string, WorkflowInput>>;
+  readonly inputs: Readonly<Record<string, PuniWorkflowInput>>;
   /** Raised when what puni cannot read changes, such as a route's or a judge's code, so a run started before is refused rather than misled. */
   readonly revision?: number | undefined;
 }
@@ -23,7 +23,7 @@ export interface WorkflowHeading {
  */
 export function readWorkflowHeading(
   value: unknown,
-): { readonly heading: WorkflowHeading } | { readonly problem: string } {
+): { readonly heading: PuniWorkflowHeading } | { readonly problem: string } {
   if (!isObject(value)) return { problem: 'exports no workflow by default' };
   const { name, description, inputs, build, revision } = value;
   if (typeof name !== 'string' || !/^[a-z][a-z0-9-]*$/u.test(name)) {

@@ -1,5 +1,5 @@
 /** A project: a directory holding a `project.json` that names it. The root project's is `.`. */
-export interface Project {
+export interface PuniProject {
   readonly name: string;
   readonly directory: string;
 }
@@ -9,22 +9,26 @@ export interface Project {
  * nearest enclosing project directory; `projects` is every project, so ownership can be decided
  * for any path.
  */
-export type CheckScope =
+export type PuniCheckScope =
   | { readonly kind: 'repository' }
-  | { readonly kind: 'project'; readonly project: Project; readonly projects: readonly Project[] };
+  | {
+      readonly kind: 'project';
+      readonly project: PuniProject;
+      readonly projects: readonly PuniProject[];
+    };
 
 /** The scope of one project. */
-export type ProjectScope = Extract<CheckScope, { readonly kind: 'project' }>;
+export type PuniProjectScope = Extract<PuniCheckScope, { readonly kind: 'project' }>;
 
 /** The whole-repository scope. */
-export const repositoryScope: CheckScope = { kind: 'repository' };
+export const repositoryScope: PuniCheckScope = { kind: 'repository' };
 
 function contains(directory: string, path: string): boolean {
   return directory === '.' || path === directory || path.startsWith(`${directory}/`);
 }
 
 /** The directory of the project owning `path`: the deepest project directory containing it. */
-export function findOwner(projects: readonly Project[], path: string): string | undefined {
+export function findOwner(projects: readonly PuniProject[], path: string): string | undefined {
   let owner: string | undefined;
   for (const { directory } of projects) {
     if (!contains(directory, path)) continue;
@@ -34,11 +38,11 @@ export function findOwner(projects: readonly Project[], path: string): string | 
 }
 
 /** Whether `scope` judges `path`: always for the whole repository, else when its project owns it. */
-export function ownsPath(scope: CheckScope, path: string): boolean {
+export function ownsPath(scope: PuniCheckScope, path: string): boolean {
   return scope.kind === 'repository' || findOwner(scope.projects, path) === scope.project.directory;
 }
 
 /** Whether `scope` runs repository-level rules: the whole repository or the root project. */
-export function isRepositoryLevel(scope: CheckScope): boolean {
+export function isRepositoryLevel(scope: PuniCheckScope): boolean {
   return scope.kind === 'repository' || scope.project.directory === '.';
 }

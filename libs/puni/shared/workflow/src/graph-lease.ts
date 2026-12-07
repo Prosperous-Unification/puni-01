@@ -1,4 +1,4 @@
-import type { Clock, RunRecords, Timers } from './contract';
+import type { PuniClock, PuniRunRecords, PuniTimers } from './contract';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { refuseWorkflow } from './failures';
 
@@ -16,7 +16,7 @@ const leaseMs = 2 * 60 * 1000;
 const leaseMarginMs = leaseMs / 6;
 
 /** The lease a step holds while it runs: its holder, and a signal aborted when it is lost. */
-export interface StepLease {
+export interface PuniStepLease {
   readonly holder: string;
   readonly lost: AbortSignal;
 }
@@ -33,9 +33,9 @@ export async function holdingLease<Value>(
     records,
     clock,
     timers,
-  }: { readonly records: RunRecords; readonly clock: Clock; readonly timers: Timers },
+  }: { readonly records: PuniRunRecords; readonly clock: PuniClock; readonly timers: PuniTimers },
   runId: string,
-  work: (lease: StepLease) => Promise<Value>,
+  work: (lease: PuniStepLease) => Promise<Value>,
 ): Promise<Value> {
   const holder = crypto.randomUUID();
   const at = clock.now().getTime();

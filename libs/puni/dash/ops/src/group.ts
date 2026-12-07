@@ -1,6 +1,6 @@
 import { command, map, message, optional, or } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { OpsCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniOpsCommands } from './contract';
 import {
   certsCaCommand,
   certsCaParser,
@@ -12,9 +12,9 @@ import { k3sCommand, k3sParser } from './k3s.command';
 import { sshCommand, sshParser } from './ssh.command';
 import { vmDownCommand, vmDownParser, vmUpCommand, vmUpParser } from './vm.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: ['ops'] };
-const vmHelpRequest: HelpRequest = { kind: 'help', path: ['ops', 'vm'] };
-const certsHelpRequest: HelpRequest = { kind: 'help', path: ['ops', 'certs'] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: ['ops'] };
+const vmHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'vm'] };
+const certsHelpRequest: PuniHelpRequest = { kind: 'help', path: ['ops', 'certs'] };
 
 /** The `ops certs` sub-group, parsed after its name. A bare `ops certs` yields its help. */
 const certsParser = map(
@@ -28,7 +28,7 @@ const certsParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? certsHelpRequest,
+  (parsed) => parsed ?? certsHelpRequest,
 );
 
 /** The `ops vm` sub-group, parsed after its name. A bare `ops vm` yields its help. */
@@ -41,7 +41,7 @@ const vmParser = map(
       command('down', vmDownParser, { brief: message`Remove a test VM, or every one.` }),
     ),
   ),
-  (leaf) => leaf ?? vmHelpRequest,
+  (parsed) => parsed ?? vmHelpRequest,
 );
 
 /**
@@ -66,11 +66,11 @@ export const opsParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the ops group, by command path. */
-export const opsCommands: OpsCommands = {
+export const opsCommands: PuniOpsCommands = {
   'dash ops ssh': sshCommand,
   'dash ops k3s': k3sCommand,
   'dash ops converge': convergeCommand,

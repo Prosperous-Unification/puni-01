@@ -21,8 +21,8 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import type { DirectoryEntry, FileSystem, PathKind } from '@puni-monorepo/shared-ports';
-import { PathNotAbsolute } from './failures';
+import type { PuniDirectoryEntry, PuniFileSystem, PuniPathKind } from '@puni-monorepo/shared-ports';
+import { PuniPathNotAbsolute } from './failures';
 
 interface Described {
   isFile(): boolean;
@@ -30,7 +30,7 @@ interface Described {
   isSymbolicLink(): boolean;
 }
 
-function kindOf(entry: Described): Exclude<PathKind, 'absent'> {
+function kindOf(entry: Described): Exclude<PuniPathKind, 'absent'> {
   if (entry.isSymbolicLink()) return 'symlink';
   if (entry.isFile()) return 'file';
   return entry.isDirectory() ? 'directory' : 'other';
@@ -86,7 +86,7 @@ function* readLines(path: string): Generator<string> {
  * @throws PathNotAbsolute when it is relative.
  */
 function requireAbsolute(path: string): string {
-  if (!isAbsolute(path)) throw new PathNotAbsolute({ details: { path } });
+  if (!isAbsolute(path)) throw new PuniPathNotAbsolute({ details: { path } });
   return path;
 }
 
@@ -119,10 +119,10 @@ function withLock<Value>(path: string, work: () => Value): Value {
 }
 
 /**
- * The {@link FileSystem} of this machine, through `node:fs` and `node:os`. A relative path to a
- * method that changes the file system throws `PathNotAbsolute`.
+ * The {@link PuniFileSystem} of this machine, through `node:fs` and `node:os`. A relative path to a
+ * method that changes the file system throws `PuniPathNotAbsolute`.
  */
-export function createNodeFileSystem(): FileSystem {
+export function createNodeFileSystem(): PuniFileSystem {
   return {
     readText: (path) => readFileSync(path, 'utf8'),
     stat(path, links) {
@@ -138,7 +138,7 @@ export function createNodeFileSystem(): FileSystem {
     readModifiedTime: (path) => statSync(path).mtime,
     homeDirectory: () => homedir(),
     readLink: (path) => readlinkSync(path),
-    list: (path): DirectoryEntry[] =>
+    list: (path): PuniDirectoryEntry[] =>
       readdirSync(path, { withFileTypes: true }).map((entry) => ({
         name: entry.name,
         kind: kindOf(entry),

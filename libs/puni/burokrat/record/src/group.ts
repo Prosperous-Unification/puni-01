@@ -1,10 +1,10 @@
 import { command, map, message, optional, or } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { RecordCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniRecordCommands } from './contract';
 import { recordListCommand, recordListParser } from './record-list.command';
 import { recordStatusCommand, recordStatusParser } from './record-status.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: ['record'] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: ['record'] };
 
 /**
  * The `record` group, parsed after its name. A bare `record` yields a request to print the
@@ -21,11 +21,11 @@ export const recordParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the record group, by command path. */
-export const recordCommands: RecordCommands = {
+export const recordCommands: PuniRecordCommands = {
   'burokrat record list': recordListCommand,
   'burokrat record status': recordStatusCommand,
 };

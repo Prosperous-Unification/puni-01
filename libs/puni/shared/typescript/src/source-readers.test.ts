@@ -3,10 +3,10 @@ import { throws } from 'node:assert/strict';
 import { readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  type SourceReader,
-  SourceReaderBroken,
-  SourceReaderFailed,
-  SourceUnreadable,
+  type PuniSourceReader,
+  PuniSourceReaderBroken,
+  PuniSourceReaderFailed,
+  PuniSourceUnreadable,
 } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
@@ -15,7 +15,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { typescriptModule } from './module';
-import type { TypescriptCompiler } from './contract';
+import type { PuniTypescriptCompiler } from './contract';
 import { createTypescriptSourceReaders, typescriptReadersSince } from './source-readers.resource';
 import {
   createTypescriptCompiler,
@@ -26,14 +26,14 @@ import {
 const track = closeAfterEach();
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
-function readers(): readonly SourceReader[] {
+function readers(): readonly PuniSourceReader[] {
   const container = track(
     DiBag.createBuilder().withInstalledModules([typescriptModule]).buildContainer(),
   );
   return container.resolve('typescriptSourceReaders');
 }
 
-function readerOf(extension: string): SourceReader {
+function readerOf(extension: string): PuniSourceReader {
   const found = readers().find(({ extensions }) => extensions.includes(extension));
   if (found === undefined) throw new Error(`no reader reads ${extension}`);
   return found;
@@ -1018,19 +1018,19 @@ describe('the failures of the TypeScript readers', () => {
     throws(
       () => readerOf('.ts').read(`export const x = ${'['.repeat(20000)};`),
       (caught) =>
-        caught instanceof SourceUnreadable &&
+        caught instanceof PuniSourceUnreadable &&
         caught.message.startsWith('the text nests deeper than the parser can follow: '),
     );
   });
 
   test('a compiler that cannot be loaded breaks the reader, and one failing otherwise fails it, never the file', () => {
-    const broken = new SourceReaderBroken({
+    const broken = new PuniSourceReaderBroken({
       details: {
         reader: 'TypeScript',
         problem: 'the typescript package is not installed beside puni',
       },
     });
-    const compilerOf = (load: () => never): TypescriptCompiler => ({
+    const compilerOf = (load: () => never): PuniTypescriptCompiler => ({
       load,
       globalDeclarationTexts: () => [],
       repositoryDeclarations: () => ({ texts: [], missing: [] }),
@@ -1059,7 +1059,7 @@ describe('the failures of the TypeScript readers', () => {
     throws(
       () => faulty?.read('export const a = 1;'),
       (caught) =>
-        caught instanceof SourceReaderFailed &&
+        caught instanceof PuniSourceReaderFailed &&
         caught.message === 'the TypeScript source reader failed: not a function',
     );
   });
@@ -1175,7 +1175,7 @@ describe('the TypeScript compiler', () => {
     throws(
       () => openTypescriptCompiler(['no-such-global-types']).globalDeclarationTexts(),
       (caught) =>
-        caught instanceof SourceReaderBroken &&
+        caught instanceof PuniSourceReaderBroken &&
         caught.message ===
           'the TypeScript source reader cannot read: the global types of no-such-global-types are not installed beside puni; reinstall puni with its dependencies',
     );

@@ -5,30 +5,30 @@ import {
   indexWordBudget,
   judgePurposes,
   listPartitions,
-  type MapLevel,
-  type MapLineKind,
-  type MapSources,
+  type PuniMapLevel,
+  type PuniMapLineKind,
+  type PuniMapSources,
   readInvocation,
   readMapSources,
   readWhenRemedy,
   renderMapLevels,
   sectionRemedy,
-  type SourceDefect,
+  type PuniSourceDefect,
 } from '@puni-monorepo/shared-checkout';
-import type { Breach, Rule, RuleReading } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
-function readSources({ files, projectSources, registry }: RuleReading): MapSources {
+function readSources({ files, projectSources, registry }: PuniRuleReading): PuniMapSources {
   return readMapSources(files, projectSources, registry.rules);
 }
 
 /** The argument that prints `level`, `undefined` for the root. */
-function argumentOf(level: MapLevel): string | undefined {
+function argumentOf(level: PuniMapLevel): string | undefined {
   if (level.kind === 'root') return undefined;
   return level.kind === 'section' ? level.section.directory : level.path;
 }
 
 /** What to do about `level` when its lines of `kind` hold the most of its words. */
-function remedyFor(level: MapLevel, kind: MapLineKind | undefined, hints: string): string {
+function remedyFor(level: PuniMapLevel, kind: PuniMapLineKind | undefined, hints: string): string {
   const partition = level.kind === 'partition' ? level.path : '';
   switch (kind) {
     case 'projects':
@@ -55,7 +55,7 @@ function remedyFor(level: MapLevel, kind: MapLineKind | undefined, hints: string
  * the sources have defects or a shown partition has no purpose the map cannot be printed; those
  * are the other `index` rules' findings.
  */
-export const limitIndexWords: Rule = {
+export const limitIndexWords: PuniRepositoryRule = {
   id: 'index.words',
   since: 2,
   remedy: `shorten what the level lists until it prints at most ${String(indexWordBudget)} words`,
@@ -69,7 +69,7 @@ export const limitIndexWords: Rule = {
       '; ',
     );
     return renderMapLevels({ ...sources, purposes, invocation }).flatMap(
-      ({ level, words, largest }): Breach[] => {
+      ({ level, words, largest }): PuniRuleBreach[] => {
         if (words <= indexWordBudget) return [];
         const command = formatMapCommand(invocation, argumentOf(level));
         const what =
@@ -97,7 +97,7 @@ export const limitIndexWords: Rule = {
  * the sources have defects a project may be missing from them, so that last is judged only once
  * there are none.
  */
-export const requirePurposes: Rule = {
+export const requirePurposes: PuniRepositoryRule = {
   id: 'index.purpose',
   since: 2,
   remedy:
@@ -117,7 +117,7 @@ const generatedIndexFile = `${generatedIndexDirectory}/index.md`;
  * From rules epoch 2 the map is printed, never committed: a `wiki/index` an older puni generated
  * is a leftover, one finding however many files it holds.
  */
-export const forbidGeneratedIndex: Rule = {
+export const forbidGeneratedIndex: PuniRepositoryRule = {
   id: 'index.leftover',
   since: 2,
   remedy: `run \`git rm -r ${generatedIndexDirectory}\`, then replace each \`${generatedIndexFile}\` in AGENTS.md and README.md with \`${formatMapCommand('puni')}\``,
@@ -136,7 +136,7 @@ export const forbidGeneratedIndex: Rule = {
 };
 
 /** The map source defects of `topic`, as findings, each with its source's remedy. */
-function judgeSources(topic: SourceDefect['topic']): Rule['judge'] {
+function judgeSources(topic: PuniSourceDefect['topic']): PuniRepositoryRule['judge'] {
   return (reading) =>
     readSources(reading)
       .defects.filter((defect) => defect.topic === topic)
@@ -147,7 +147,7 @@ function judgeSources(topic: SourceDefect['topic']): Rule['judge'] {
  * Every project has a valid "Read when" phrase and every page a valid `title` and `read-when`.
  * The root project judges every source: its check reads every project's files.
  */
-export const requireReadWhen: Rule = {
+export const requireReadWhen: PuniRepositoryRule = {
   id: 'index.read-when',
   since: 1,
   remedy: readWhenRemedy,
@@ -155,7 +155,7 @@ export const requireReadWhen: Rule = {
 };
 
 /** Every project names a file to read first: a regular file inside the project. */
-export const requireReadFirst: Rule = {
+export const requireReadFirst: PuniRepositoryRule = {
   id: 'index.read-first',
   since: 1,
   remedy: 'name a regular file inside the project as the file to read first',
@@ -163,7 +163,7 @@ export const requireReadFirst: Rule = {
 };
 
 /** Every project has a place in the map: the partition its project source gives it. */
-export const requireScope: Rule = {
+export const requireScope: PuniRepositoryRule = {
   id: 'index.scope',
   since: 1,
   remedy: 'give the project one partition of the map, as its project source says',
@@ -176,7 +176,7 @@ export const requireScope: Rule = {
  * rules epoch 4, where a page is a file declaring the type `wiki-page`, and `docs.type` judges
  * that it lies where that type lives.
  */
-export const requireSection: Rule = {
+export const requireSection: PuniRepositoryRule = {
   id: 'index.section',
   since: 1,
   until: 4,

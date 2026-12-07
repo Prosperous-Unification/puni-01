@@ -3,20 +3,20 @@ import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
-  type RecordDataSchemas,
-  type RecordKind,
+  type PuniRecordDataSchemas,
+  type PuniRecordKind,
   recordsModule,
 } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
   fixtureRemotes,
-  type MemoryTree,
+  type PuniMemoryTree,
   memoryHost,
-  runTestLeaf,
+  runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { type } from 'arktype';
 import { DiBag } from 'di-bag';
-import type { RecordListRequest } from './contract';
+import type { PuniRecordListRequest } from './contract';
 import { recordCommands, recordParser } from './group';
 import { burokratRecordModule } from './module';
 import { recordServicesOver } from './record-services.feature';
@@ -29,7 +29,7 @@ const leaf = 'burokrat record list';
 const fix = '; fix: correct each record named, in the records repository\n';
 
 /** Fixture schemas: a plan may hold a data block with an outcome, a research record must hold one. */
-const schemas: RecordDataSchemas = {
+const schemas: PuniRecordDataSchemas = {
   plan: {
     presence: 'optional',
     versions: { 1: type({ '+': 'reject', schema: "'puni.plan/1'", outcome: 'string' }) },
@@ -63,7 +63,7 @@ function textOf(fixture: Fixture): string {
   return `---\nkind: ${kind}\ntitle: Note of ${day}\ndate: ${day}\n${extra}---\n${bodyOf(fixture)}`;
 }
 
-function treeOf(fixtures: readonly Fixture[]): MemoryTree {
+function treeOf(fixtures: readonly Fixture[]): PuniMemoryTree {
   return Object.fromEntries(
     fixtures.map((fixture) => [`${records}/${pathOf(fixture)}`, textOf(fixture)]),
   );
@@ -79,7 +79,7 @@ function listed(fixture: Fixture) {
   };
 }
 
-function open(tree: MemoryTree) {
+function open(tree: PuniMemoryTree) {
   const host = memoryHost({
     [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
     [`${records}/AGENTS.md`]: '# records\n',
@@ -95,15 +95,15 @@ function open(tree: MemoryTree) {
   );
   const shipped = container.resolve('burokratRecordServices');
   const fixture = container.resolve('servicesOverFixtureSchemas');
-  const run = (changes: Partial<RecordListRequest> = {}, services = shipped) =>
-    runTestLeaf(
+  const run = (changes: Partial<PuniRecordListRequest> = {}, services = shipped) =>
+    runTestCliCommand(
       { commands: recordCommands, services },
       leaf,
       { kind: leaf, recordKind: 'plan', current: false, json: false, ...changes },
       state,
     );
   const list = async (
-    changes: Partial<RecordListRequest> = {},
+    changes: Partial<PuniRecordListRequest> = {},
     services = shipped,
   ): Promise<unknown> => {
     const { code, stdout, stderr } = await run({ json: true, ...changes }, services);
@@ -212,7 +212,7 @@ describe(leaf, () => {
   test('an unknown kind is refused, by the parser and by the service', async () => {
     expect(parse(recordParser, ['list', '--kind', 'plans']).success).toBe(false);
     expect(parse(recordParser, ['list']).success).toBe(false);
-    const { code, stderr } = await open({}).run({ recordKind: 'plans' as RecordKind });
+    const { code, stderr } = await open({}).run({ recordKind: 'plans' as PuniRecordKind });
     expect(code).toBe(2);
     expect(stderr).toStartWith('error: kind "plans" is not one of plan, research, ');
   });

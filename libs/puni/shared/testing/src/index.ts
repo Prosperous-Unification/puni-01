@@ -1,22 +1,22 @@
 export { testEnv, testEnvServices } from './call-env';
 export { closeAfterEach } from './containers';
-export { FixtureGitFailed } from './failures';
+export { PuniFixtureGitFailed } from './failures';
 export {
   fixedInstant,
-  type MemoryHost,
+  type PuniMemoryHost,
   memoryHome,
-  type MemoryHostOptions,
+  type PuniMemoryHostOptions,
   memoryHost,
-  type MemoryTree,
+  type PuniMemoryTree,
 } from './memory-host';
 export { nodeHostModule } from '@puni-monorepo/shared-adapters';
-export { type LeafRun, runTestLeaf } from './run-leaf';
+export { type PuniTestCliCommandRun, runTestCliCommand } from './run-cli-command';
 export { fixtureRemotes, runGit, writeProject, writeRepositoryFile } from './repository-files';
 export {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
   removeScratchPath,
-  type ScratchDirectoryOwner,
+  type PuniScratchDirectoryOwner,
 } from './scratch-directories';
 export { hostFileSystem, hostRunStores } from './run-stores';
 export { manualTimers } from './timers';
@@ -25,7 +25,7 @@ export {
   memorySlots,
   noCheckouts,
   performingHost,
-  type PerformingHostGiven,
+  type PuniPerformingHostGiven,
   performingProviders,
   recordingStopper,
   recordingTraceSender,

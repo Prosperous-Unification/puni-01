@@ -1,5 +1,5 @@
 import { constant, message, object, option, string } from '@optique/core';
-import type { ReviewCommands } from './contract';
+import type { PuniReviewCommands } from './contract';
 import { taskCommand } from './output.command';
 
 /** `submit --state FILE --result FILE`: accept an agent response and return the next task as JSON. */
@@ -14,6 +14,6 @@ export const reviewSubmitParser = object({
 });
 
 /** Advances the review and prints its next task. */
-export const reviewSubmitCommand: ReviewCommands['burokrat review submit'] = taskCommand(
+export const reviewSubmitCommand: PuniReviewCommands['burokrat review submit'] = taskCommand(
   ({ state, responseFile }) => ({ state, responseFile }),
 );

@@ -2,7 +2,7 @@ import { posix } from 'node:path';
 import {
   isRecord,
   parseFrontMatter,
-  type RepositoryRegistryResource,
+  type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import {
   judgeFiled,
@@ -10,7 +10,7 @@ import {
   judgeForm2Acceptance,
   judgePlanAcceptance,
 } from '@puni-monorepo/shared-plan';
-import type { Clock } from '@puni-monorepo/shared-ports';
+import type { PuniClock } from '@puni-monorepo/shared-ports';
 import {
   judgePlanDocument,
   judgePlanForm2,
@@ -19,24 +19,24 @@ import {
   readRecordBody,
   readRecordData,
   recordDataSchemas,
-  type RecordsCatalog,
-  type RemoteRecords,
+  type PuniRecordsCatalog,
+  type PuniRemoteRecords,
   isPlanForm2Schema,
 } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
-import type { FiledForm2, FiledPlans } from './contract';
-import type { ExportedPlan } from './wbs-plan';
+import type { PuniFiledForm2, PuniFiledPlans } from './contract';
+import type { PuniExportedPlan } from './wbs-plan';
 
 /** What reading filed plans needs from its host. */
-export interface FiledPlansRequirements {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly recordsCatalog: RecordsCatalog;
-  readonly remoteRecords: RemoteRecords;
-  readonly clock: Clock;
+export interface PuniFiledPlansRequirements {
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly recordsCatalog: PuniRecordsCatalog;
+  readonly remoteRecords: PuniRemoteRecords;
+  readonly clock: PuniClock;
 }
 
 /** The work of the plan of form 2 at `path` whose data is `value`. */
-function readAcceptedForm2(path: string, value: unknown): ExportedPlan {
+function readAcceptedForm2(path: string, value: unknown): PuniExportedPlan {
   const judged = judgePlanForm2(value);
   if ('problem' in judged) return defectCall(`${path} is invalid: ${judged.problem}`);
   const { document } = judged;
@@ -52,7 +52,7 @@ function readAcceptedForm2(path: string, value: unknown): ExportedPlan {
 }
 
 /** The work in the data of the plan at `path` holding `text`. */
-function readAccepted(path: string, text: string): ExportedPlan {
+function readAccepted(path: string, text: string): PuniExportedPlan {
   const blame = (problem: string) =>
     defectCall(`${path} ${problem}; fix: correct the record, in the records repository`);
   const body = readRecordBody(text);
@@ -76,7 +76,7 @@ function readAccepted(path: string, text: string): ExportedPlan {
 }
 
 /** The plan of form 2 at `path` holding `text`, with its work, whatever its outcome. */
-function readForm2(path: string, text: string): FiledForm2 {
+function readForm2(path: string, text: string): PuniFiledForm2 {
   const blame = (problem: string) =>
     defectCall(`${path} ${problem}; fix: correct the record, in the records repository`);
   const body = readRecordBody(text);
@@ -122,13 +122,13 @@ function supersederOf(
   return undefined;
 }
 
-/** The {@link FiledPlans} of the records remote of the pair found from a directory. */
+/** The {@link PuniFiledPlans} of the records remote of the pair found from a directory. */
 export function createFiledPlans({
   checkoutRegistry,
   recordsCatalog,
   remoteRecords,
   clock,
-}: FiledPlansRequirements): FiledPlans {
+}: PuniFiledPlansRequirements): PuniFiledPlans {
   /** What `use` makes of the text of the current plan at `path` on the records remote found from `root`. */
   const readCurrent = <Value>(
     root: string,

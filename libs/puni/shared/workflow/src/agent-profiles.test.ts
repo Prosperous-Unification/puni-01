@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { isProfileName, type ProfileName } from './agent-port';
-import { labelsOfAgent, noProfiles, type ProfilesFile } from './agent-profiles';
+import { isProfileName, type PuniProfileName } from './agent-port';
+import { labelsOfAgent, noProfiles, type PuniProfilesFile } from './agent-profiles';
 
-function named(name: string): ProfileName {
+function named(name: string): PuniProfileName {
   if (!isProfileName(name)) throw new Error(`${name} is no profile name`);
   return name;
 }
 
 describe('labelsOfAgent', () => {
-  const file: ProfilesFile = {
+  const file: PuniProfilesFile = {
     ...noProfiles,
     profiles: {
       deep: {

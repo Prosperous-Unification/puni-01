@@ -1,9 +1,9 @@
-import { type Point, rankPoints } from './point';
+import { type PuniWorkflowPoint, rankPoints } from './point';
 
 /** `text` on one line. */
 const line = (text: string): string => text.replaceAll(/\s+/gu, ' ').trim();
 
-function resolutionOf(point: Point): string {
+function resolutionOf(point: PuniWorkflowPoint): string {
   const { resolution } = point;
   if (resolution === undefined) {
     return point.reopened === undefined ? 'open' : `open again: ${line(point.reopened)}`;
@@ -20,7 +20,7 @@ function resolutionOf(point: Point): string {
 }
 
 /** `points` as Markdown, the most important first: each with its evidence, options, recommendation, resolution and verification. */
-export function formatPoints(points: readonly Point[]): string {
+export function formatPoints(points: readonly PuniWorkflowPoint[]): string {
   if (points.length === 0) return 'No points.';
   return rankPoints(points)
     .map((point) =>

@@ -1,9 +1,9 @@
 import { throws } from 'node:assert/strict';
 import { expect, test } from 'bun:test';
-import type { PlanForm2 } from '@puni-monorepo/shared-records';
+import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { reachOf } from './decision-reach';
 
-type Accepted = Extract<PlanForm2, { readonly outcome: 'accepted' }>;
+type Accepted = Extract<PuniPlanForm2, { readonly outcome: 'accepted' }>;
 type Leaf = Accepted['plan']['workItems'][number];
 
 const option = (id: string) => ({

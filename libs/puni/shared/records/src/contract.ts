@@ -1,27 +1,27 @@
-import type { Service } from '@puni-monorepo/shared-service';
-import type { ReviewCriterion } from './review-record';
+import type { PuniService } from '@puni-monorepo/shared-service';
+import type { PuniReviewCriterion } from './review-record';
 import type {
-  CheckoutFiles,
-  CheckoutFilesResource,
-  FrontMatter,
-  RecordKind,
-  RecordStatus,
-  RepositoryRegistryResource,
+  PuniCheckoutFiles,
+  PuniCheckoutFilesResource,
+  PuniFrontMatter,
+  PuniRecordKind,
+  PuniRecordStatus,
+  PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import type { Finding } from '@puni-monorepo/shared-failures';
-import type { Clock, FileSystem } from '@puni-monorepo/shared-ports';
+import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
+import type { PuniClock, PuniFileSystem } from '@puni-monorepo/shared-ports';
 
 /** A regular file directly inside a directory of records, by repository path, with the kind it holds. */
-export interface RecordFile {
+export interface PuniRecordFile {
   readonly path: string;
-  readonly kind: RecordKind;
+  readonly kind: PuniRecordKind;
   /** What other records know it by: its path in its kind directory, whatever its status. */
   readonly name: string;
 }
 
 /** What a new record holds before it is filed. */
-export interface RecordDraft {
-  readonly kind: RecordKind;
+export interface PuniRecordDraft {
+  readonly kind: PuniRecordKind;
   readonly title: string;
   /** The day it is dated, `YYYY-MM-DD`; today in UTC, read from the clock, when not given. */
   readonly date?: string | undefined;
@@ -44,7 +44,7 @@ export interface RecordDraft {
   /** The rules epoch the repository pins. */
   readonly rules: number;
   /** Its status from `recordStatusEpoch`, that of `firstStatuses` when not given; before it a record has none. */
-  readonly status?: RecordStatus | undefined;
+  readonly status?: PuniRecordStatus | undefined;
   /** When it was made, from `recordStatusEpoch`, in place of its `date`; now when not given. */
   readonly createdAt?: Date | undefined;
   /** Who files the record, as `authorOf` says; it is needed from `recordStatusEpoch`. */
@@ -59,16 +59,16 @@ export interface RecordDraft {
 }
 
 /** The records of a records repository. */
-export interface RecordsCatalog {
+export interface PuniRecordsCatalog {
   /**
    * Every visible record file of `files`, sorted by path; a tracked record deleted from the
    * working tree is none.
    *
    * @throws CheckoutUnlistable when git cannot list the checkout.
    */
-  list(files: CheckoutFiles): readonly RecordFile[];
+  list(files: PuniCheckoutFiles): readonly PuniRecordFile[];
   /** The parsed front matter of the record at `path`. */
-  readFrontMatter(files: CheckoutFiles, path: string): FrontMatter;
+  readFrontMatter(files: PuniCheckoutFiles, path: string): PuniFrontMatter;
   /**
    * Files `draft` in the records checkout `files` as `<kind directory>/<date>-<slug>.md`, its
    * `suffix` added when that path is taken, and returns the path; the slug is the trimmed title lower-cased, each run of anything but ASCII
@@ -96,9 +96,9 @@ export interface RecordsCatalog {
    * @throws BodyFileMissing when `bodyFile` names nothing.
    * @throws FileUnreadable when `bodyFile` exists but cannot be read.
    */
-  file(files: CheckoutFiles, draft: RecordDraft): string;
+  file(files: PuniCheckoutFiles, draft: PuniRecordDraft): string;
   /** The record file that `path`, its path or its name, names; `undefined` when there is none. */
-  locate(files: CheckoutFiles, path: string): RecordFile | undefined;
+  locate(files: PuniCheckoutFiles, path: string): PuniRecordFile | undefined;
   /**
    * Gives the record `change.record`, a path or name, the status `change.status`: moves it to that
    * status's directory, its name kept, and writes its status, the one before, when and by whom. Its
@@ -109,11 +109,11 @@ export interface RecordsCatalog {
    *   in more than one place, a file has its new path, or another move made a copy meanwhile (its
    *   own copy is then removed).
    */
-  changeStatus(files: CheckoutFiles, change: RecordStatusChange): RecordStatusChanged;
+  changeStatus(files: PuniCheckoutFiles, change: PuniRecordStatusChange): PuniRecordStatusChanged;
 }
 
 /** A status a record is to have. */
-export interface RecordStatusChange {
+export interface PuniRecordStatusChange {
   /** The record's path, or its name. */
   readonly record: string;
   readonly status: string;
@@ -122,10 +122,10 @@ export interface RecordStatusChange {
 }
 
 /** A record given another status: where it lies now, where it lay, and the status it had. */
-export interface RecordStatusChanged {
+export interface PuniRecordStatusChanged {
   readonly path: string;
   readonly from: string;
-  readonly previous: RecordStatus;
+  readonly previous: PuniRecordStatus;
 }
 
 /**
@@ -133,7 +133,7 @@ export interface RecordStatusChanged {
  * `puni.json`. The Burokrat check library supplies it, so the groups that need it import none of
  * that library.
  */
-export interface RecordsCheck {
+export interface PuniRecordsCheck {
   /**
    * The findings of the records rules over the whole records repository whose files are at the
    * absolute directory `root`, sorted as `check` prints them, by the rules epoch the project of the
@@ -143,25 +143,25 @@ export interface RecordsCheck {
    * @throws CheckoutUnlistable when git cannot list the files, and the checkout's other defects.
    * @throws FileUnreadable when a file the check needs exists but cannot be read.
    */
-  judge(cwd: string, root: string): readonly Finding[];
+  judge(cwd: string, root: string): readonly PuniRuleFinding[];
 }
 
 /**
  * The records of a records repository as its remote has them, which a checkout may be behind. The
  * Burokrat record library supplies it, so the groups that need it import none of that library.
  */
-export interface RemoteRecords {
+export interface PuniRemoteRecords {
   /**
    * What `work` answers of the files that the default branch of the remote `origin` of the checkout
    * at `root` holds now, fetched. The files are gone afterwards.
    *
    * @throws CallDefective when git or the remote fails.
    */
-  read<Answer>(root: string, work: (files: CheckoutFiles) => Answer): Answer;
+  read<Answer>(root: string, work: (files: PuniCheckoutFiles) => Answer): Answer;
 }
 
 /** A parsed `<group> add` request filing one record: its title, topics, summary and body file. */
-export interface RecordAddRequest<Kind extends string> {
+export interface PuniRecordAddRequest<Kind extends string> {
   readonly kind: Kind;
   readonly title: string;
   /** Comma-separated topics. */
@@ -172,14 +172,14 @@ export interface RecordAddRequest<Kind extends string> {
   /** The repository-relative paths of the records the new one replaces, comma-separated. */
   readonly supersedes?: string | undefined;
   /** The status it is filed in. */
-  readonly status?: RecordStatus | undefined;
+  readonly status?: PuniRecordStatus | undefined;
 }
 
 /**
- * One `<group> add` leaf: the request `kind` its parser yields, the {@link RecordShape} it files,
+ * One `<group> add` command: the request `kind` its parser yields, the {@link PuniRecordShape} it files,
  * and the words its help is made of.
  */
-export interface RecordAddLeaf<Kind extends string> extends RecordShape {
+export interface PuniRecordAddCommand<Kind extends string> extends PuniRecordShape {
   readonly request: Kind;
   /** What the record is called in help: `plan` gives "The plan's title". */
   readonly noun: string;
@@ -191,31 +191,31 @@ export interface RecordAddLeaf<Kind extends string> extends RecordShape {
  * A `<group> add` call's input: the options of its request, without the `kind` a parser adds, or
  * the `body` itself in place of a body file.
  */
-export type RecordAddInput = Omit<RecordAddRequest<string>, 'kind'> & {
+export type PuniRecordAddInput = Omit<PuniRecordAddRequest<string>, 'kind'> & {
   readonly body?: string | undefined;
 };
 
 /** What a `<group> add` call answers: the filed record's path relative to the records checkout. */
-export interface RecordFiled {
+export interface PuniRecordFiled {
   readonly path: string;
 }
 
 /**
- * The service of one `<group> add` leaf: it files the record its input describes and answers its
- * path; a refusal is thrown as `CallRefused`, a defect as `CallDefective`.
+ * The service of one `<group> add` command: it files the record its input describes and answers its
+ * path; a refusal is thrown as `PuniCallRefused`, a defect as `PuniCallDefective`.
  */
-export type RecordAddService = Service<RecordAddInput, RecordFiled>;
+export type PuniRecordAddService = PuniService<PuniRecordAddInput, PuniRecordFiled>;
 
-/** The three types of a `<group> add` leaf whose request is of kind `Kind`, its command path. */
-export interface RecordAddLeafTypes<Kind extends string> {
-  readonly request: RecordAddRequest<Kind>;
-  readonly input: RecordAddInput;
-  readonly output: RecordFiled;
+/** The three types of a `<group> add` command whose request is of kind `Kind`, its command path. */
+export interface PuniRecordAddCommandSignature<Kind extends string> {
+  readonly request: PuniRecordAddRequest<Kind>;
+  readonly input: PuniRecordAddInput;
+  readonly output: PuniRecordFiled;
 }
 
 /** What a new record is, apart from what the command line gives it. */
-export interface RecordShape {
-  readonly kind: RecordKind;
+export interface PuniRecordShape {
+  readonly kind: PuniRecordKind;
   /** The headings of the empty sections its body holds when no body file is given. */
   readonly sections: readonly string[];
 }
@@ -225,60 +225,65 @@ export interface RecordShape {
  * command line, or a `defective` repository, each with its one-line reason; and for a refusal that
  * another title, topics or summary can repair, that.
  */
-export type RecordFilingOutcome =
+export type PuniRecordFilingOutcome =
   | { readonly kind: 'filed'; readonly path: string }
   | { readonly kind: 'refused'; readonly reason: string; readonly repair?: 'record-values' }
   | { readonly kind: 'defective'; readonly reason: string };
 
 /** The capability "file a record". */
-export interface RecordFiling {
+export interface PuniRecordFiling {
   /**
    * Files a record of `shape` that `input` describes in the records repository found from
    * `cwd`, for `author`, as `authorOf` says.
    */
-  file(cwd: string, shape: RecordShape, input: RecordAddInput, author: string): RecordFilingOutcome;
+  file(
+    cwd: string,
+    shape: PuniRecordShape,
+    input: PuniRecordAddInput,
+    author: string,
+  ): PuniRecordFilingOutcome;
   /**
-   * The {@link RecordAddService} of `leaf`, named `leaf.request`, its command path: it files the
+   * The {@link PuniRecordAddService} of `addCommand`, named `addCommand.request`, its command path: it files the
    * record its input describes from the call's workspace root, where a relative body file is read
-   * from too, and answers the filed path; a `refused` filing is thrown as `CallRefused`, a
-   * `defective` one as `CallDefective`.
+   * from too, and answers the filed path; a `refused` filing is thrown as `PuniCallRefused`, a
+   * `defective` one as `PuniCallDefective`.
    */
-  service(leaf: RecordAddLeaf<string>): RecordAddService;
+  service(addCommand: PuniRecordAddCommand<string>): PuniRecordAddService;
 }
 
 /** What the records module needs from its host. */
-export interface RecordsRequirements {
-  readonly clock: Clock;
-  readonly fileSystem: FileSystem;
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
+export interface PuniRecordsRequirements {
+  readonly clock: PuniClock;
+  readonly fileSystem: PuniFileSystem;
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly checkoutFiles: PuniCheckoutFilesResource;
 }
 
 /** What the records module exports. */
-export interface RecordsExports {
-  readonly recordsCatalog: RecordsCatalog;
-  readonly recordFiling: RecordFiling;
-  readonly reviewTemplates: ReviewTemplates;
+export interface PuniRecordsExports {
+  readonly recordsCatalog: PuniRecordsCatalog;
+  readonly recordFiling: PuniRecordFiling;
+  readonly reviewTemplates: PuniReviewTemplates;
 }
 
 /** An exact criteria-map version. */
-export interface ReviewTemplateReference {
+export interface PuniReviewTemplateReference {
   readonly id: string;
   readonly version: string;
 }
 
 /** A versioned map whose criterion IDs are stable within that version. */
-export interface ReviewTemplate extends ReviewTemplateReference {
-  readonly criteria: readonly ReviewCriterion[];
+export interface PuniReviewTemplate extends PuniReviewTemplateReference {
+  readonly criteria: readonly PuniReviewCriterion[];
 }
 
 /** The id of the stress template, which judges a goal or a plan and never code. */
 export const stressTemplateId = 'stress';
 
 /** The criteria maps shipped by PUNI and those in a governed repository. */
-export interface ReviewTemplates {
+export interface PuniReviewTemplates {
   /** Lists available template versions, sorted by ID then numeric version. */
-  list(root: string): readonly ReviewTemplateReference[];
+  list(root: string): readonly PuniReviewTemplateReference[];
   /** Loads a named version, or the highest version of an ID when omitted. */
-  load(root: string, id: string, version?: string): ReviewTemplate;
+  load(root: string, id: string, version?: string): PuniReviewTemplate;
 }

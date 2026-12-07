@@ -1,12 +1,16 @@
 import { throws } from 'node:assert/strict';
 import { describe, expect, test } from 'bun:test';
-import { calibratePoints, planConfidence, type Point } from '@puni-monorepo/shared-points';
+import {
+  calibratePoints,
+  planConfidence,
+  type PuniWorkflowPoint,
+} from '@puni-monorepo/shared-points';
 import { judgeBuildable, judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
 import {
   judgePlanDraft,
   judgePlanForm2,
   notInSource,
-  type PlanForm2,
+  type PuniPlanForm2,
 } from '@puni-monorepo/shared-records';
 import { days, design, document, leaf, plan, point, read, reaccepted } from './form-2.test-host';
 import { wbsPlanOf } from './wbs-plan';
@@ -40,8 +44,8 @@ const withPoints = (points: readonly object[]) =>
   reaccepted({
     ...document,
     points,
-    confidence: planConfidence(points as readonly Point[]),
-    calibration: calibratePoints(points as readonly Point[]),
+    confidence: planConfidence(points as readonly PuniWorkflowPoint[]),
+    calibration: calibratePoints(points as readonly PuniWorkflowPoint[]),
   });
 
 type Semantic = Parameters<typeof judgeForm2>[0];
@@ -51,7 +55,7 @@ type Parsed = Omit<Semantic, 'plan'> & { readonly plan?: Semantic['plan'] };
 const reparse = (value: object): Parsed => JSON.parse(JSON.stringify(value)) as Parsed;
 /** `value` as JSON holds it, read as the accepted branch of a plan of form 2. */
 const reparseAccepted = (value: object) =>
-  JSON.parse(JSON.stringify(value)) as Extract<PlanForm2, { readonly outcome: 'accepted' }>;
+  JSON.parse(JSON.stringify(value)) as Extract<PuniPlanForm2, { readonly outcome: 'accepted' }>;
 
 /** A plan the schema refuses for the one field it breaks. */
 interface Malformed {
@@ -303,7 +307,7 @@ describe('a plan of form 2', () => {
     const value = reaccepted({
       ...document,
       points: [tied],
-      calibration: calibratePoints([tied as Point]),
+      calibration: calibratePoints([tied as PuniWorkflowPoint]),
     });
     expect(codes(value)).toEqual([]);
   });

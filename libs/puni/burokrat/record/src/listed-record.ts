@@ -1,23 +1,23 @@
 import {
-  type FrontMatter,
+  type PuniFrontMatter,
   isRecord,
   parseFrontMatter,
-  type RecordStatus,
+  type PuniRecordStatus,
 } from '@puni-monorepo/shared-checkout';
 import {
   isRecordKey,
   judgeRecordValue,
   readRecordBody,
   readRecordData,
-  type RecordDataSchemas,
-  type RecordFile,
+  type PuniRecordDataSchemas,
+  type PuniRecordFile,
   recordKeyForms,
   referToRecord,
 } from '@puni-monorepo/shared-records';
-import type { ListedRecord } from './contract';
+import type { PuniListedRecord } from './contract';
 
 /** The status of a record that is not in force yet. */
-const draftStatus: RecordStatus = '010-draft';
+const draftStatus: PuniRecordStatus = '010-draft';
 
 /** The outcomes, in a record's data block, of a record that never came into force. */
 const deadOutcomes: readonly unknown[] = ['rejected', 'abandoned', 'conflict'];
@@ -26,14 +26,14 @@ const deadOutcomes: readonly unknown[] = ['rejected', 'abandoned', 'conflict'];
 export const isDeadOutcome = (outcome: unknown): boolean => deadOutcomes.includes(outcome);
 
 /** A record read for listing, or every reason it cannot be listed. */
-export type ListedRecordReading =
-  | { readonly kind: 'record'; readonly record: ListedRecord }
+export type PuniListedRecordReading =
+  | { readonly kind: 'record'; readonly record: PuniListedRecord }
   | { readonly kind: 'unreadable'; readonly problems: readonly string[] };
 
 /** What is wrong with the fields a listing reads in the front matter of `file`. */
 function judgeFields(
-  file: RecordFile,
-  { fields }: Extract<FrontMatter, { fields: unknown }>,
+  file: PuniRecordFile,
+  { fields }: Extract<PuniFrontMatter, { fields: unknown }>,
 ): string[] {
   const dated = fields.some(({ key }) => key === 'created-at') ? 'created-at' : 'date';
   const missing = (['kind', 'title', dated] as const)
@@ -48,7 +48,7 @@ function judgeFields(
 }
 
 /** Reads the record `file` holding `text` for listing. */
-export function readListedRecord(file: RecordFile, text: string): ListedRecordReading {
+export function readListedRecord(file: PuniRecordFile, text: string): PuniListedRecordReading {
   const frontMatter = parseFrontMatter(text);
   if ('problem' in frontMatter) {
     return { kind: 'unreadable', problems: ['has front matter that cannot be read'] };
@@ -74,9 +74,9 @@ export function readListedRecord(file: RecordFile, text: string): ListedRecordRe
  * it never came into force. A record with neither a status nor a data block is in force.
  */
 export function judgeOutcome(
-  file: RecordFile,
+  file: PuniRecordFile,
   text: string,
-  schemas: RecordDataSchemas,
+  schemas: PuniRecordDataSchemas,
 ): 'in-force' | 'dead' | { readonly problems: readonly string[] } {
   const frontMatter = parseFrontMatter(text);
   const fields = 'fields' in frontMatter ? frontMatter.fields : [];

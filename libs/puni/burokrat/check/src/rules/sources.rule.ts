@@ -1,4 +1,4 @@
-import type { Breach, Rule } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 import { isGeneratedFile, readAttributes } from '../generated-files';
 import { tryReadSourceFile } from '../source-files';
 
@@ -9,13 +9,13 @@ import { tryReadSourceFile } from '../source-files';
  * so one file never stops the check. A reader that cannot read at all, as one without its
  * compiler, is no fault of any file: its failure stops the check once, named.
  */
-export const judgeSourceReading: Rule = {
+export const judgeSourceReading: PuniRepositoryRule = {
   id: 'sources.read',
   since: 3,
   remedy: 'make the file one its language parses, as the message says',
   judge(reading) {
     const attributes = readAttributes(reading.files);
-    return reading.files.listVisible(reading.scope).flatMap((path): Breach[] => {
+    return reading.files.listVisible(reading.scope).flatMap((path): PuniRuleBreach[] => {
       if (isGeneratedFile(attributes, path)) return [];
       const read = tryReadSourceFile(reading, path);
       return read !== undefined && 'failure' in read

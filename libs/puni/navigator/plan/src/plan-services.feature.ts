@@ -1,8 +1,13 @@
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { planForm2Draft } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
-import { refuseCall, type Services } from '@puni-monorepo/shared-service';
-import type { FiledPlans, PlanLeaves, PlanRequirements, PlanRunServices } from './contract';
+import { refuseCall, type PuniServiceTable } from '@puni-monorepo/shared-service';
+import type {
+  PuniFiledPlans,
+  PuniPlanCommandSignatures,
+  PuniPlanRequirements,
+  PuniPlanRunServices,
+} from './contract';
 import { planAdd } from './plan-add';
 import { planExport } from './plan-export';
 import { planImpact } from './plan-impact';
@@ -11,7 +16,7 @@ import { planImpact } from './plan-impact';
  * The service of a run: `navigator plan judge` answers what `judgeForm2` finds in a drafted plan of
  * form 2; a plan of another shape is refused.
  */
-export function createPlanRunServices(): PlanRunServices {
+export function createPlanRunServices(): PuniPlanRunServices {
   return {
     'navigator plan judge': {
       name: 'navigator plan judge',
@@ -36,7 +41,9 @@ export function createPlanRunServices(): PlanRunServices {
 export function createPlanServices({
   recordFiling,
   filedPlans,
-}: PlanRequirements & { readonly filedPlans: FiledPlans }): Services<PlanLeaves> {
+}: PuniPlanRequirements & {
+  readonly filedPlans: PuniFiledPlans;
+}): PuniServiceTable<PuniPlanCommandSignatures> {
   return {
     'navigator plan add': recordFiling.service(planAdd),
     'navigator plan export': planExport(filedPlans),

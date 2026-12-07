@@ -10,9 +10,9 @@ import {
   optional,
   string,
 } from '@optique/core';
-import type { RunSubject } from '@puni-monorepo/shared-workflow';
+import type { PuniRunSubject } from '@puni-monorepo/shared-workflow';
 import { refuseCall } from '@puni-monorepo/shared-service';
-import type { WorkflowRunCommands } from './contract';
+import type { PuniWorkflowRunCommands } from './contract';
 import { printAnswer } from './output.command';
 import { profileOptions, readProfileChoice } from './profile-options';
 
@@ -66,14 +66,14 @@ export const runParser = object({
 
 /**
  * The subject `--project`, `--project-revision`, `--work-package` and `--work-item` give, or
- * `undefined` when none is given; some but not all of them is thrown as `CallRefused`.
+ * `undefined` when none is given; some but not all of them is thrown as `PuniCallRefused`.
  */
 function readSubject(given: {
   readonly project: string | undefined;
   readonly projectRevision: number | undefined;
   readonly workPackage: string | undefined;
   readonly workItem: string | undefined;
-}): RunSubject | undefined {
+}): PuniRunSubject | undefined {
   const { project, projectRevision, workPackage, workItem } = given;
   const parts = [project, projectRevision, workPackage, workItem];
   if (parts.every((part) => part === undefined)) return undefined;
@@ -92,7 +92,7 @@ function readSubject(given: {
 
 /**
  * The inputs of `--input NAME=VALUE` options by name; a malformed or repeated one is thrown as
- * `CallRefused`.
+ * `PuniCallRefused`.
  */
 function readInputs(options: readonly string[]): Record<string, string> {
   const inputs: Record<string, string> = {};
@@ -111,7 +111,7 @@ function readInputs(options: readonly string[]): Record<string, string> {
 }
 
 /** Starts the run and prints where it stands as JSON, as {@link printAnswer} says. */
-export const workflowRunCommand: WorkflowRunCommands['workflow run'] = {
+export const workflowRunCommand: PuniWorkflowRunCommands['workflow run'] = {
   input: ({
     name,
     state,

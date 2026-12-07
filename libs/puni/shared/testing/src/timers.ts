@@ -1,13 +1,13 @@
-import type { Timers } from '@puni-monorepo/shared-ports';
+import type { PuniTimers } from '@puni-monorepo/shared-ports';
 
 /**
- * {@link Timers} that never beat by themselves: `beat` calls every running repeating call once,
+ * {@link PuniTimers} that never beat by themselves: `beat` calls every running repeating call once,
  * as if its interval had passed, so a test decides when a heartbeat happens. `running` counts the
  * repeating calls not yet stopped.
  */
 export function manualTimers() {
   const beats = new Set<() => void>();
-  const timers: Timers = {
+  const timers: PuniTimers = {
     every(_intervalMs, beat) {
       const own = () => {
         beat();

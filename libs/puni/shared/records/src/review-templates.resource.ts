@@ -2,21 +2,21 @@ import { join } from 'node:path';
 import { compareBytes, isRecord, parseJson, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { planCriteria } from '@puni-monorepo/shared-points';
-import type { FileSystem } from '@puni-monorepo/shared-ports';
+import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
 import {
-  type ReviewTemplate,
-  type ReviewTemplateReference,
-  type ReviewTemplates,
+  type PuniReviewTemplate,
+  type PuniReviewTemplateReference,
+  type PuniReviewTemplates,
   stressTemplateId,
 } from './contract';
-import { ReviewTemplateFailed } from './failures';
+import { PuniReviewTemplateFailed } from './failures';
 import { parseReviewCriteria } from './review-record';
 
 const templateDirectory = 'puni-assessments';
 const localTemplateId = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const templateVersion = /^[1-9][0-9]*$/u;
 
-const codeQuality: ReviewTemplate = {
+const codeQuality: PuniReviewTemplate = {
   id: 'code-quality',
   version: '1',
   criteria: [
@@ -39,22 +39,22 @@ const codeQuality: ReviewTemplate = {
  * The criteria a stress test of a goal or a plan judges it by. It is not for code. A team replaces
  * it by filing `puni-assessments/stress/2.json`, whose criteria then win as the higher version.
  */
-const stress: ReviewTemplate = { id: stressTemplateId, version: '1', criteria: planCriteria };
+const stress: PuniReviewTemplate = { id: stressTemplateId, version: '1', criteria: planCriteria };
 
 /** The templates PUNI ships. A team's file of the same id and version replaces one. */
-const bundled: readonly ReviewTemplate[] = [codeQuality, stress];
+const bundled: readonly PuniReviewTemplate[] = [codeQuality, stress];
 
-const bundledAs = (id: string, version: string): ReviewTemplate | undefined =>
+const bundledAs = (id: string, version: string): PuniReviewTemplate | undefined =>
   bundled.find((template) => template.id === id && template.version === version);
 
 function failTemplate(reason: string, cause?: unknown): never {
-  throw new ReviewTemplateFailed({
+  throw new PuniReviewTemplateFailed({
     details: { reason },
     ...(cause === undefined ? {} : { cause }),
   });
 }
 
-function byVersion(left: ReviewTemplateReference, right: ReviewTemplateReference): number {
+function byVersion(left: PuniReviewTemplateReference, right: PuniReviewTemplateReference): number {
   return left.version.length - right.version.length || compareBytes(left.version, right.version);
 }
 
@@ -62,8 +62,8 @@ function byVersion(left: ReviewTemplateReference, right: ReviewTemplateReference
 export function createReviewTemplates({
   fileSystem,
 }: {
-  readonly fileSystem: FileSystem;
-}): ReviewTemplates {
+  readonly fileSystem: PuniFileSystem;
+}): PuniReviewTemplates {
   function readPath<Value>(path: string, read: () => Value): Value {
     try {
       return read();
@@ -72,7 +72,7 @@ export function createReviewTemplates({
     }
   }
 
-  function local(root: string): ReviewTemplateReference[] {
+  function local(root: string): PuniReviewTemplateReference[] {
     const directory = join(root, templateDirectory);
     const kind = readPath(directory, () => fileSystem.stat(directory, 'no-follow'));
     if (kind === 'absent') return [];
@@ -95,7 +95,7 @@ export function createReviewTemplates({
     });
   }
 
-  function list(root: string): ReviewTemplateReference[] {
+  function list(root: string): PuniReviewTemplateReference[] {
     const team = local(root);
     const shipped = bundled
       .filter(({ id, version }) => !team.some((own) => own.id === id && own.version === version))

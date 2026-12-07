@@ -121,7 +121,7 @@ function sortedWrites(json: string): WriteColumn[] {
  * databases, and refuses a checkpoint older than version 4 by name. The file is in WAL mode. One
  * {@link fencedBy} a step's lease holder writes only while that holder holds the run's lease.
  */
-export class BunSqliteCheckpointer extends BaseCheckpointSaver {
+export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
   readonly #db: Database;
   readonly #holder: string | undefined;
   readonly #latest: Statement<CheckpointRow, [string, string]>;
@@ -172,8 +172,8 @@ export class BunSqliteCheckpointer extends BaseCheckpointSaver {
    * the lease of the run of that id in the file's `puni_runs`, checked in the write's transaction.
    * Closing it closes the file.
    */
-  fencedBy(holder: string): BunSqliteCheckpointer {
-    return new BunSqliteCheckpointer(this.#db, holder);
+  fencedBy(holder: string): PuniBunSqliteCheckpointer {
+    return new PuniBunSqliteCheckpointer(this.#db, holder);
   }
 
   /** Runs `write` in one transaction, refused first when this checkpointer's holder lost `threadId`. */

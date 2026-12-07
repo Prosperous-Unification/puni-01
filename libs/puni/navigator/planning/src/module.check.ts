@@ -1,9 +1,9 @@
 import { DiBag } from 'di-bag';
-import type { CheckoutStateRequirements } from './checkout-state.resource';
-import type { PlanningRunRequirements } from './contract';
+import type { PuniCheckoutStateRequirements } from './checkout-state.resource';
+import type { PuniPlanningRunRequirements } from './contract';
 import { navigatorPlanningModule } from './module';
 
-declare const requirements: PlanningRunRequirements & CheckoutStateRequirements;
+declare const requirements: PuniPlanningRunRequirements & PuniCheckoutStateRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([navigatorPlanningModule])

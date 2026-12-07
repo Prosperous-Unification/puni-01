@@ -2,11 +2,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { throws } from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { RulesPinAhead, statusDirectory, statusOfOutcome } from '@puni-monorepo/shared-checkout';
+import {
+  PuniRulesPinAhead,
+  statusDirectory,
+  statusOfOutcome,
+} from '@puni-monorepo/shared-checkout';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { recordDirectories } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
-import { type CheckHost, openCheckHost } from './check.test-host';
+import { type PuniCheckHost, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -21,7 +25,7 @@ const inspection = `${recordDirectories.inspection}/2031-04-05-look.md`;
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let state = '';
 let worktree = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();
@@ -246,7 +250,8 @@ describe('the check of a records worktree', () => {
     throws(
       judge,
       (caught) =>
-        caught instanceof RulesPinAhead && caught.message.includes('rules only up to epoch 11;'),
+        caught instanceof PuniRulesPinAhead &&
+        caught.message.includes('rules only up to epoch 11;'),
     );
   });
 });

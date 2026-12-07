@@ -1,11 +1,11 @@
 import { posix } from 'node:path';
-import type { CheckoutFilesResource } from '@puni-monorepo/shared-checkout';
-import type { Clock, Git } from '@puni-monorepo/shared-ports';
-import type { RemoteRecords } from '@puni-monorepo/shared-records';
+import type { PuniCheckoutFilesResource } from '@puni-monorepo/shared-checkout';
+import type { PuniClock, PuniGit } from '@puni-monorepo/shared-ports';
+import type { PuniRemoteRecords } from '@puni-monorepo/shared-records';
 import { defectCall } from '@puni-monorepo/shared-service';
 import { privateWorktrees } from './candidate-git.resource';
-import type { CandidateGit } from './contract';
-import { CandidateGitFailed } from './failures';
+import type { PuniCandidateGit } from './contract';
+import { PuniCandidateGitFailed } from './failures';
 
 /** The remote records are read from. */
 const remote = 'origin';
@@ -21,7 +21,7 @@ const staleReaderMs = 60 * 60 * 1000;
  * `read-<ms>-<uuid>` and older than {@link staleReaderMs}, or named `read-<uuid>`, as puni named
  * them before it put the time in the name.
  */
-function staleReaders(git: Git, root: string, now: number): string[] {
+function staleReaders(git: PuniGit, root: string, now: number): string[] {
   const listed = git.listWorktrees(root);
   if ('failure' in listed)
     return defectCall(`cannot list the worktrees of ${root}: ${listed.failure}`);
@@ -36,7 +36,7 @@ function staleReaders(git: Git, root: string, now: number): string[] {
 }
 
 /**
- * The {@link RemoteRecords}, read in a private worktree that is gone afterwards. Each read first
+ * The {@link PuniRemoteRecords}, read in a private worktree that is gone afterwards. Each read first
  * removes the stale worktrees of readers a killed process left (see {@link staleReaders}).
  */
 export function createRemoteRecords({
@@ -45,11 +45,11 @@ export function createRemoteRecords({
   checkoutFiles,
   candidateGit,
 }: {
-  readonly git: Git;
-  readonly clock: Clock;
-  readonly checkoutFiles: CheckoutFilesResource;
-  readonly candidateGit: CandidateGit;
-}): RemoteRecords {
+  readonly git: PuniGit;
+  readonly clock: PuniClock;
+  readonly checkoutFiles: PuniCheckoutFilesResource;
+  readonly candidateGit: PuniCandidateGit;
+}): PuniRemoteRecords {
   return {
     read(root, work) {
       const tip = git.fetchDefaultBranch(root, remote);
@@ -68,7 +68,7 @@ export function createRemoteRecords({
           candidateGit.close({ root }, reader);
         }
       } catch (caught) {
-        if (caught instanceof CandidateGitFailed) return defectCall(caught.message, caught);
+        if (caught instanceof PuniCandidateGitFailed) return defectCall(caught.message, caught);
         throw caught;
       }
     },

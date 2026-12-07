@@ -1,6 +1,11 @@
 import { choice, constant, object, option, optional, string, text } from '@optique/core';
-import type { Command } from '@puni-monorepo/shared-command';
-import type { RecordAddInput, RecordAddLeaf, RecordAddRequest, RecordFiled } from './contract';
+import type { PuniCommandBinding } from '@puni-monorepo/shared-command';
+import type {
+  PuniRecordAddInput,
+  PuniRecordAddCommand,
+  PuniRecordAddRequest,
+  PuniRecordFiled,
+} from './contract';
 import { firstStatuses, recordStatuses, supersedesListEpoch } from './records-schema';
 
 /** What a body made without a body file holds, for the `--body-file` help. */
@@ -13,25 +18,27 @@ function describeDefaultBody(sections: readonly string[]): string {
 
 /**
  * `add --title TEXT --topics LIST --summary TEXT [--body-file PATH] [--status STATUS] [--supersedes PATH]`: one
- * record of `leaf` to file, yielding a request of kind `leaf.request`.
+ * record of `addCommand` to file, yielding a request of kind `addCommand.request`.
  */
-export function recordAddParser<Kind extends string>(leaf: RecordAddLeaf<Kind>) {
+export function recordAddParser<Kind extends string>(addCommand: PuniRecordAddCommand<Kind>) {
   return object({
-    kind: constant(leaf.request),
+    kind: constant(addCommand.request),
     title: option('--title', string({ metavar: 'TEXT' }), {
-      description: [text(`The ${leaf.noun}'s title, on one line; its file name is made from it.`)],
+      description: [
+        text(`The ${addCommand.noun}'s title, on one line; its file name is made from it.`),
+      ],
     }),
     topics: option('--topics', string({ metavar: 'LIST' }), {
       description: [text('One to five comma-separated topics, such as ops,k3s.')],
     }),
     summary: option('--summary', string({ metavar: 'TEXT' }), {
-      description: [text(`${leaf.summarises}, on one line, at most 30 words.`)],
+      description: [text(`${addCommand.summarises}, on one line, at most 30 words.`)],
     }),
     bodyFile: optional(
       option('--body-file', string({ metavar: 'PATH' }), {
         description: [
           text(
-            `The file holding the ${leaf.noun}'s body (default: ${describeDefaultBody(leaf.sections)}).`,
+            `The file holding the ${addCommand.noun}'s body (default: ${describeDefaultBody(addCommand.sections)}).`,
           ),
         ],
       }),
@@ -39,7 +46,9 @@ export function recordAddParser<Kind extends string>(leaf: RecordAddLeaf<Kind>) 
     status: optional(
       option('--status', choice(recordStatuses, { metavar: 'STATUS' }), {
         description: [
-          text(`The ${leaf.noun}'s status and directory (default: ${firstStatuses[leaf.kind]}).`),
+          text(
+            `The ${addCommand.noun}'s status and directory (default: ${firstStatuses[addCommand.kind]}).`,
+          ),
         ],
       }),
     ),
@@ -47,7 +56,7 @@ export function recordAddParser<Kind extends string>(leaf: RecordAddLeaf<Kind>) 
       option('--supersedes', string({ metavar: 'PATH' }), {
         description: [
           text(
-            `The records-repository path of the record this ${leaf.noun} replaces, or from rules epoch ${String(supersedesListEpoch)} of several, comma-separated; each gains superseded-by.`,
+            `The records-repository path of the record this ${addCommand.noun} replaces, or from rules epoch ${String(supersedesListEpoch)} of several, comma-separated; each gains superseded-by.`,
           ),
         ],
       }),
@@ -56,10 +65,14 @@ export function recordAddParser<Kind extends string>(leaf: RecordAddLeaf<Kind>) 
 }
 
 /**
- * The `add` command every leaf shares: its service files the record in the records repository and
+ * The `add` command every records group shares: its service files the record in the records repository and
  * commits nothing; this prints the new record's path relative to that repository and returns 0.
  */
-export const recordAddCommand: Command<RecordAddRequest<string>, RecordAddInput, RecordFiled> = {
+export const recordAddCommand: PuniCommandBinding<
+  PuniRecordAddRequest<string>,
+  PuniRecordAddInput,
+  PuniRecordFiled
+> = {
   input: ({ title, topics, summary, bodyFile, supersedes, status }) => ({
     title,
     topics,

@@ -1,25 +1,25 @@
 import { join } from 'node:path';
 import {
-  type CheckoutFiles,
+  type PuniCheckoutFiles,
   declareDocType,
-  type DocTypeName,
+  type PuniDocTypeName,
   docTypesEpoch,
   explainDefect,
-  type Repository,
+  type PuniRepository,
   repinRegistry,
   replaceRulesSection,
   requirePinReached,
-  RulesPinAhead,
+  PuniRulesPinAhead,
 } from '@puni-monorepo/shared-checkout';
-import type { RepoRequirements, RulesPinUpgrade } from './contract';
-import { RulesSectionMissing, SourceRulesMissing, SourceRulesStale } from './failures';
+import type { PuniRepoRequirements, PuniRulesPinUpgrade } from './contract';
+import { PuniRulesSectionMissing, PuniSourceRulesMissing, PuniSourceRulesStale } from './failures';
 import { readSourceCheckout } from './source-checkout';
 
 /** The entry files raising a pin to {@link docTypesEpoch} declares a type in, by repository type. */
 const entryTypes = {
   'system-state': { 'AGENTS.md': 'agents', 'README.md': 'readme' },
   'system-records': { 'AGENTS.md': 'agents' },
-} as const satisfies Readonly<Record<string, Readonly<Record<string, DocTypeName>>>>;
+} as const satisfies Readonly<Record<string, Readonly<Record<string, PuniDocTypeName>>>>;
 
 /**
  * The entry files of `files`, a checkout of a `type` repository, that raising the pin `from` to
@@ -28,8 +28,8 @@ const entryTypes = {
  * changes are returned.
  */
 function declareEntryTypes(
-  files: CheckoutFiles,
-  type: Repository['type'],
+  files: PuniCheckoutFiles,
+  type: PuniRepository['type'],
   texts: Readonly<Record<string, string>>,
 ): Record<string, string> {
   const declared: Record<string, string> = {};
@@ -43,7 +43,7 @@ function declareEntryTypes(
 }
 
 /**
- * The {@link RulesPinUpgrade}. The repository is the system-state one of the nearest `puni.json`
+ * The {@link PuniRulesPinUpgrade}. The repository is the system-state one of the nearest `puni.json`
  * at or above `cwd`; the latest epoch is `latestRules.epoch`, and the rules section in force
  * there is that of the `AGENTS.md` `puni` ships, as `repo init` copies it. A pin at the latest
  * is `current`, and one past it `refused`. Otherwise every repository of the project is judged
@@ -62,9 +62,9 @@ export function createRulesPinUpgrade({
   checkoutFiles,
   programSource,
   latestRules,
-}: RepoRequirements): RulesPinUpgrade {
+}: PuniRepoRequirements): PuniRulesPinUpgrade {
   /** The records checkout of the project of `found`, or `undefined` when it is not beside it. */
-  const openRecords = (found: Repository): CheckoutFiles | undefined => {
+  const openRecords = (found: PuniRepository): PuniCheckoutFiles | undefined => {
     try {
       const records = checkoutRegistry.resolve(found, 'system-records');
       return checkoutFiles.open(records.root, records.type);
@@ -84,7 +84,7 @@ export function createRulesPinUpgrade({
     const { rules } = readSourceCheckout({ programSource, latestRules });
     const agents = replaceRulesSection(files.readText('AGENTS.md'), rules);
     if (agents === undefined) {
-      throw new RulesSectionMissing({ details: { file: join(root, 'AGENTS.md') } });
+      throw new PuniRulesSectionMissing({ details: { file: join(root, 'AGENTS.md') } });
     }
     const declaring = from < docTypesEpoch && to >= docTypesEpoch;
     const state = declaring
@@ -112,13 +112,13 @@ export function createRulesPinUpgrade({
       try {
         return upgrade(cwd);
       } catch (caught) {
-        if (caught instanceof RulesPinAhead) {
+        if (caught instanceof PuniRulesPinAhead) {
           return { kind: 'refused', reason: caught.message };
         }
         if (
-          caught instanceof SourceRulesMissing ||
-          caught instanceof SourceRulesStale ||
-          caught instanceof RulesSectionMissing
+          caught instanceof PuniSourceRulesMissing ||
+          caught instanceof PuniSourceRulesStale ||
+          caught instanceof PuniRulesSectionMissing
         ) {
           return { kind: 'defective', reason: caught.message };
         }

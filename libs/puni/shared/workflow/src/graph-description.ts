@@ -1,17 +1,17 @@
 import type { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
 import type {
-  DescribedInside,
-  DescribedJoin,
-  DescribedRoute,
-  DescribedStep,
-  DescribedTask,
-  WorkflowDescription,
+  PuniDescribedInside,
+  PuniDescribedJoin,
+  PuniDescribedRoute,
+  PuniDescribedStep,
+  PuniDescribedTask,
+  PuniWorkflowDescription,
 } from './contract';
-import type { GraphTaskMetadata } from './graph-tasks';
+import type { PuniGraphTaskMetadata } from './graph-tasks';
 import { isStepCode } from './definition';
 import { sortJoins, sortRoutes } from './graph-routes';
 import { sha256 } from './sha256';
-import { isObject, readWorkflowHeading, type WorkflowHeading } from './workflow-heading';
+import { isObject, readWorkflowHeading, type PuniWorkflowHeading } from './workflow-heading';
 
 /** `value` as JSON with every object's keys sorted, so equal values have equal text. */
 export function canonicalJson(value: unknown): string {
@@ -33,7 +33,7 @@ const end = '__end__';
  * metadata and declared `ends`, its static edges, its conditional branches with their declared
  * targets, and its joins.
  */
-export interface WorkflowGraph {
+export interface PuniWorkflowGraph {
   readonly nodes: Readonly<
     Record<
       string,
@@ -52,14 +52,14 @@ export interface WorkflowGraph {
   >;
   readonly waitingEdges: ReadonlySet<readonly [readonly string[], string]>;
   /** The graph compiled to run with LangGraph's `checkpointer`. */
-  compile(options: { readonly checkpointer: BaseCheckpointSaver }): CompiledWorkflowGraph;
+  compile(options: { readonly checkpointer: BaseCheckpointSaver }): PuniCompiledWorkflowGraph;
 }
 
 /**
  * What the engine calls on a compiled graph: streaming a step's task events, stopped when `signal`
  * aborts, and reading its state.
  */
-export interface CompiledWorkflowGraph {
+export interface PuniCompiledWorkflowGraph {
   stream(
     input: unknown,
     options: {
@@ -89,15 +89,15 @@ export interface CompiledWorkflowGraph {
  * puni tasks over the SDK the tasks call and answers it uncompiled; the engine compiles it with
  * the store its runs are kept in. `build` must not call the SDK.
  */
-export interface GraphWorkflow<
+export interface PuniGraphWorkflow<
   Sdk,
-  Graph extends WorkflowGraph = WorkflowGraph,
-> extends WorkflowHeading {
+  Graph extends PuniWorkflowGraph = PuniWorkflowGraph,
+> extends PuniWorkflowHeading {
   build(sdk: Sdk): Graph;
 }
 
 /** Whether `value` is what `subgraphTask` keeps of a subgraph: what is inside it, or a problem. */
-function isInside(value: unknown): value is DescribedInside | { readonly problem: string } {
+function isInside(value: unknown): value is PuniDescribedInside | { readonly problem: string } {
   return (
     isObject(value) &&
     (typeof value['problem'] === 'string' ||
@@ -105,8 +105,8 @@ function isInside(value: unknown): value is DescribedInside | { readonly problem
   );
 }
 
-/** The {@link GraphTaskMetadata} `value` holds, or `undefined` when it holds none. */
-function taskMetadataOf(value: unknown): GraphTaskMetadata | undefined {
+/** The {@link PuniGraphTaskMetadata} `value` holds, or `undefined` when it holds none. */
+function taskMetadataOf(value: unknown): PuniGraphTaskMetadata | undefined {
   if (!isObject(value) || !isObject(value['puni'])) return undefined;
   const puni = value['puni'];
   const step = puni['step'];
@@ -138,9 +138,9 @@ function taskMetadataOf(value: unknown): GraphTaskMetadata | undefined {
 
 /** A graph whose tasks and routes have been read, as {@link readGraph} reads them. */
 interface ReadGraph {
-  readonly tasks: ReadonlyMap<string, GraphTaskMetadata>;
-  readonly routes: readonly DescribedRoute[];
-  readonly joins: readonly DescribedJoin[];
+  readonly tasks: ReadonlyMap<string, PuniGraphTaskMetadata>;
+  readonly routes: readonly PuniDescribedRoute[];
+  readonly joins: readonly PuniDescribedJoin[];
 }
 
 /**
@@ -151,9 +151,9 @@ interface ReadGraph {
  * that has no title; or a subgraph with any of these.
  */
 export function readGraph(
-  graph: Omit<WorkflowGraph, 'compile'>,
+  graph: Omit<PuniWorkflowGraph, 'compile'>,
 ): ReadGraph | { readonly problem: string } {
-  const tasks = new Map<string, GraphTaskMetadata>();
+  const tasks = new Map<string, PuniGraphTaskMetadata>();
   for (const [id, node] of Object.entries(graph.nodes)) {
     const metadata = taskMetadataOf(node.metadata);
     if (metadata === undefined) {
@@ -173,7 +173,7 @@ export function readGraph(
     }
     tasks.set(id, metadata);
   }
-  const routes: DescribedRoute[] = [];
+  const routes: PuniDescribedRoute[] = [];
   for (const [from, to] of graph.edges) routes.push({ from, to, conditional: false });
   for (const [sources, to] of graph.waitingEdges) {
     for (const from of sources) routes.push({ from, to, conditional: false });
@@ -318,8 +318,8 @@ function nearestStepsBefore(read: ReadGraph, id: string): string[] {
 }
 
 /** The tasks of `read` in the order a run reaches them, each with the tasks routing into it. */
-function describeTasks(read: ReadGraph): DescribedTask[] {
-  return orderTasks(read).flatMap((id): DescribedTask[] => {
+function describeTasks(read: ReadGraph): PuniDescribedTask[] {
+  return orderTasks(read).flatMap((id): PuniDescribedTask[] => {
     const metadata = read.tasks.get(id);
     if (metadata === undefined) return [];
     const needs = predecessorsOf(read, id);
@@ -351,8 +351,8 @@ const describeJoins = ({ joins }: ReadGraph) => (joins.length === 0 ? {} : { joi
 
 /** What is inside a subgraph as data, or the problem {@link readGraph} finds. */
 export function describeInside(
-  graph: Omit<WorkflowGraph, 'compile'>,
-): DescribedInside | { readonly problem: string } {
+  graph: Omit<PuniWorkflowGraph, 'compile'>,
+): PuniDescribedInside | { readonly problem: string } {
   const read = readGraph(graph);
   return 'problem' in read
     ? read
@@ -360,20 +360,20 @@ export function describeInside(
 }
 
 /**
- * `workflow` as data, as {@link WorkflowDescription} says, its graph built over `sdk` and read by
+ * `workflow` as data, as {@link PuniWorkflowDescription} says, its graph built over `sdk` and read by
  * {@link readGraph}, which may refuse it; no task runs. Tasks come in the order a run reaches them,
  * each with the tasks routing into it as `needs`; each step comes after the nearest steps before
  * it; `routes` lists every way between tasks and `joins` each join; the digest covers all of it.
  */
 export function describeGraphWorkflow<Sdk>(
-  workflow: GraphWorkflow<Sdk>,
+  workflow: PuniGraphWorkflow<Sdk>,
   sdk: Sdk,
-): { readonly description: WorkflowDescription } | { readonly problem: string } {
+): { readonly description: PuniWorkflowDescription } | { readonly problem: string } {
   const read = readGraph(workflow.build(sdk));
   if ('problem' in read) return { problem: `workflow ${workflow.name}: ${read.problem}` };
   const tasks = describeTasks(read);
   const stepOrder = tasks.flatMap((task) => (task.step === undefined ? [] : [task.step.code]));
-  const steps = tasks.flatMap((task): DescribedStep[] =>
+  const steps = tasks.flatMap((task): PuniDescribedStep[] =>
     task.step === undefined
       ? []
       : [
@@ -418,13 +418,13 @@ const refusingSdk: unknown = new Proxy(
  */
 export function readGraphWorkflow(
   value: unknown,
-): { readonly workflow: GraphWorkflow<unknown> } | { readonly problem: string } {
+): { readonly workflow: PuniGraphWorkflow<unknown> } | { readonly problem: string } {
   const heading = readWorkflowHeading(value);
   if ('problem' in heading) return heading;
   const { name } = heading.heading;
   const build: unknown = isObject(value) ? value['build'] : undefined;
   if (typeof build !== 'function') return { problem: `workflow ${name} has no build function` };
-  const workflow: GraphWorkflow<unknown> = {
+  const workflow: PuniGraphWorkflow<unknown> = {
     ...heading.heading,
     build: (sdk) => {
       const graph: unknown = Reflect.apply(build, value, [sdk]);
@@ -442,8 +442,8 @@ export function readGraphWorkflow(
   }
 }
 
-/** Whether `value` has the members of a {@link WorkflowGraph}. */
-function isWorkflowGraph(value: unknown): value is WorkflowGraph {
+/** Whether `value` has the members of a {@link PuniWorkflowGraph}. */
+function isWorkflowGraph(value: unknown): value is PuniWorkflowGraph {
   return (
     isObject(value) &&
     isObject(value['nodes']) &&

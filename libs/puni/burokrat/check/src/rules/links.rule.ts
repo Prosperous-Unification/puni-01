@@ -1,7 +1,12 @@
-import type { CheckoutFiles } from '@puni-monorepo/shared-checkout';
-import { type Breach, reachesReference, type Rule, type RuleReading } from '../finding';
+import type { PuniCheckoutFiles } from '@puni-monorepo/shared-checkout';
 import {
-  type LinkTarget,
+  type PuniRuleBreach,
+  reachesReference,
+  type PuniRepositoryRule,
+  type PuniRuleReading,
+} from '../finding';
+import {
+  type PuniLinkTarget,
   listAnchors,
   listLinkTargets,
   listReadAnchors,
@@ -11,7 +16,7 @@ import {
 
 /** How a links rule reads a Markdown file: its links, and the anchors of its headings. */
 interface LinkReading {
-  readonly links: (text: string) => LinkTarget[];
+  readonly links: (text: string) => PuniLinkTarget[];
   readonly anchors: (text: string) => ReadonlySet<string>;
 }
 
@@ -27,7 +32,7 @@ const remedy = 'point the link at a path that exists, or remove it';
  * anchors GitHub gives its headings.
  */
 export function findMissingAnchor(
-  files: CheckoutFiles,
+  files: PuniCheckoutFiles,
   path: string,
   fragment: string | undefined,
   readAnchors: (text: string) => ReadonlySet<string> = listAnchors,
@@ -40,12 +45,12 @@ export function findMissingAnchor(
 
 /** Breaches for every checked link in `path` whose target `keep` accepts and is missing. */
 function judgeLinks(
-  files: CheckoutFiles,
+  files: PuniCheckoutFiles,
   path: string,
   keep: (resolved: string) => boolean,
   read: LinkReading,
-): Breach[] {
-  return read.links(files.readText(path)).flatMap(({ target, fragment }): Breach[] => {
+): PuniRuleBreach[] {
+  return read.links(files.readText(path)).flatMap(({ target, fragment }): PuniRuleBreach[] => {
     const resolved = target === '' ? path : resolveTarget(path, target);
     if (resolved === undefined || !keep(resolved)) return [];
     if (!files.isShown(resolved)) return [{ path, message: `links to missing ${target}` }];
@@ -64,7 +69,10 @@ function judgeLinks(
 }
 
 /** The breaches of the links of the `.md` files the scope owns, read by `read`. */
-function judgeScopeLinks({ files, scope, references }: RuleReading, read: LinkReading): Breach[] {
+function judgeScopeLinks(
+  { files, scope, references }: PuniRuleReading,
+  read: LinkReading,
+): PuniRuleBreach[] {
   return files
     .listVisible(scope)
     .filter((path) => path.endsWith('.md'))
@@ -80,7 +88,7 @@ function judgeScopeLinks({ files, scope, references }: RuleReading, read: LinkRe
  * and links leaving the repository root are not checked. Epochs 1 and 2, an inline link outside
  * a fenced block; {@link resolveReadLinks} reads links as the other docs rules do.
  */
-export const resolveLinks: Rule = {
+export const resolveLinks: PuniRepositoryRule = {
   id: 'links.resolve',
   since: 1,
   until: 3,
@@ -93,7 +101,7 @@ export const resolveLinks: Rule = {
  * fenced and indented code, front matter and HTML comments read as prose, a heading's anchor
  * none of a code block.
  */
-export const resolveReadLinks: Rule = {
+export const resolveReadLinks: PuniRepositoryRule = {
   id: 'links.resolve',
   since: 3,
   remedy,
@@ -104,7 +112,7 @@ export const resolveReadLinks: Rule = {
  * Every relative Markdown link in `AGENTS.md` resolves, for a records repository, its links read
  * as epochs 1 and 2 read them at every pin.
  */
-export const resolveAgentsLinks: Rule = {
+export const resolveAgentsLinks: PuniRepositoryRule = {
   id: 'links.resolve',
   since: 1,
   remedy,

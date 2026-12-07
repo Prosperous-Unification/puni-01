@@ -1,14 +1,14 @@
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { Pool } from 'pg';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { RunStoreLocation, RunStores } from '@puni-monorepo/shared-ports';
-import { BunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
-import { RunStoreUnopened } from './failures';
-import { BunSqliteRoundJournal, PostgresRoundJournal } from './round-journal.repository';
-import { BunSqliteRunRecords, PostgresRunRecords } from './run-records.repository';
+import type { PuniRunStoreLocation, PuniRunStores } from '@puni-monorepo/shared-ports';
+import { PuniBunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
+import { PuniRunStoreUnopened } from './failures';
+import { PuniBunSqliteRoundJournal, PuniPostgresRoundJournal } from './round-journal.repository';
+import { PuniBunSqliteRunRecords, PuniPostgresRunRecords } from './run-records.repository';
 
 /** `location` as a refusal may name it: a SQLite path whole, a PostgreSQL URL without its password. */
-function nameOf(location: RunStoreLocation): string {
+function nameOf(location: PuniRunStoreLocation): string {
   if (location.kind === 'sqlite') return location.path;
   try {
     const url = new URL(location.url);
@@ -21,21 +21,21 @@ function nameOf(location: RunStoreLocation): string {
 }
 
 /**
- * The {@link RunStores} of this host: a SQLite file through {@link BunSqliteCheckpointer},
- * {@link BunSqliteRunRecords} and {@link BunSqliteRoundJournal}, which must be an absolute path,
- * and a PostgreSQL database through LangGraph's own checkpointer, {@link PostgresRunRecords} and
- * {@link PostgresRoundJournal} over one pool, the checkpointer's
- * tables set up on opening. Either that cannot be opened is {@link RunStoreUnopened}.
+ * The {@link PuniRunStores} of this host: a SQLite file through {@link PuniBunSqliteCheckpointer},
+ * {@link PuniBunSqliteRunRecords} and {@link PuniBunSqliteRoundJournal}, which must be an absolute path,
+ * and a PostgreSQL database through LangGraph's own checkpointer, {@link PuniPostgresRunRecords} and
+ * {@link PuniPostgresRoundJournal} over one pool, the checkpointer's
+ * tables set up on opening. Either that cannot be opened is {@link PuniRunStoreUnopened}.
  */
-export function createRunStores(): RunStores {
+export function createRunStores(): PuniRunStores {
   return {
     async open(location) {
       try {
         if (location.kind === 'sqlite') {
           if (!location.path.startsWith('/')) throw new Error('the path is not absolute');
-          const checkpointer = new BunSqliteCheckpointer(location.path);
-          const records = new BunSqliteRunRecords(location.path);
-          const journal = new BunSqliteRoundJournal(location.path);
+          const checkpointer = new PuniBunSqliteCheckpointer(location.path);
+          const records = new PuniBunSqliteRunRecords(location.path);
+          const journal = new PuniBunSqliteRoundJournal(location.path);
           return {
             checkpointer,
             checkpointerFor: (holder) => checkpointer.fencedBy(holder),
@@ -58,12 +58,12 @@ export function createRunStores(): RunStores {
         return {
           checkpointer,
           checkpointerFor: () => checkpointer,
-          records: new PostgresRunRecords(pool),
-          journal: new PostgresRoundJournal(pool),
+          records: new PuniPostgresRunRecords(pool),
+          journal: new PuniPostgresRoundJournal(pool),
           close: () => pool.end(),
         };
       } catch (cause) {
-        throw new RunStoreUnopened({
+        throw new PuniRunStoreUnopened({
           details: { store: nameOf(location), reason: describeCause(cause) },
           cause,
         });

@@ -1,12 +1,12 @@
 import type ts from 'typescript';
-import type { Compiler } from './declarations';
+import type { PuniCompiler } from './declarations';
 
 /**
  * The members a file gives its top-level names after declaring them, by the name and the member
  * path below it (`''` for the name itself, `a` for `Head.a`): those added by name, and the paths
  * whose members anything may be, as an element write by a computed key leaves them.
  */
-export interface Expandos {
+export interface PuniExpandos {
   added(head: string, path: string): ReadonlySet<string> | undefined;
   isOpen(head: string, path: string): boolean;
 }
@@ -20,7 +20,7 @@ const keyOf = (head: string, path: string): string => `${head}\u0000${path}`;
  * many of them a literal names before a computed key, if one comes.
  */
 function readTarget(
-  compiler: Compiler,
+  compiler: PuniCompiler,
   target: ts.Expression,
 ): { readonly root: ts.Expression; readonly segments: string[]; readonly computedAt?: number } {
   const reversed: (string | undefined)[] = [];
@@ -54,7 +54,7 @@ function readTarget(
  * method among them, whose `this` is its own.
  */
 function thisClass(
-  compiler: Compiler,
+  compiler: PuniCompiler,
   node: ts.Node,
   parents: ReadonlyMap<ts.Node, ts.Node>,
 ): string | undefined {
@@ -69,7 +69,7 @@ function thisClass(
 }
 
 /**
- * The {@link Expandos} of `nodes`, a file's, from each assignment (`=` or a compound one) to a
+ * The {@link PuniExpandos} of `nodes`, a file's, from each assignment (`=` or a compound one) to a
  * member of a name the file declares at its top level, the name not shadowed where it is
  * written (`inScope` says whether a scope below the top level declares it): `Head.x = …` adds
  * `x` to `Head`, `Head.a.b = …` adds `b` to `Head.a`, `Head['k'] = …` adds `k`, and a computed
@@ -77,11 +77,11 @@ function thisClass(
  * in a method of a named class adds `x` to the class.
  */
 export function listExpandos(
-  compiler: Compiler,
+  compiler: PuniCompiler,
   nodes: readonly ts.Node[],
   parents: ReadonlyMap<ts.Node, ts.Node>,
   inScope: (node: ts.Node, name: string) => boolean,
-): Expandos {
+): PuniExpandos {
   const added = new Map<string, Set<string>>();
   const open = new Set<string>();
   const record = (node: ts.Node, target: ts.Expression, opens: boolean): void => {
