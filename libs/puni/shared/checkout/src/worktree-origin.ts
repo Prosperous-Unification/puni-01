@@ -1,12 +1,7 @@
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { PuniFileSystem } from './contract';
 
-/**
- * The checkouts whose neighbours may be the peers of the one at `root`, first to last: the checkout
- * a run opened this worktree from, named by the file `puni-opened-from` in the worktree's own git
- * directory; `root` itself; and the main checkout, when `root` is a linked git worktree of one.
- * `root` alone when it is not a linked worktree.
- */
+/** A run names the checkout it opened a worktree from in the file `puni-opened-from` in the worktree's git directory. */
 export function peerOrigins(
   fileSystem: Pick<PuniFileSystem, 'stat' | 'readText'>,
   root: string,

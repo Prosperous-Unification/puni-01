@@ -1,18 +1,14 @@
-/** Whether a parsed JSON `value` is an object: not `null`, not an array. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** A JSON `value` as a validation message shows it: `missing` when absent, else its JSON. */
 export function describeValue(value: unknown): string {
   return value === undefined ? 'missing' : JSON.stringify(value);
 }
 
-/** What parsing a JSON text gave: its value, or the problem, `is not valid JSON: …`, and its cause. */
 export type PuniParsedJson =
   { readonly value: unknown } | { readonly problem: string; readonly cause: SyntaxError };
 
-/** `text` parsed as JSON; invalid JSON is the problem, any other failure propagates. */
 export function parseJson(text: string): PuniParsedJson {
   try {
     return { value: JSON.parse(text) };
@@ -22,10 +18,7 @@ export function parseJson(text: string): PuniParsedJson {
   }
 }
 
-/**
- * Calls `refuse` naming every key of the JSON object `value` outside `keys`, `where` naming the
- * object (the empty string for a document's top level), when there is one.
- */
+/** `where` is the empty string for a document's top level. */
 export function requireOnlyKeys(
   value: Readonly<Record<string, unknown>>,
   keys: readonly string[],

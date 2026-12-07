@@ -6,53 +6,30 @@ import { judgeReadWhen } from './read-when';
 import { placePage, type PuniWikiSection, wikiSections } from './wiki-sections';
 import { countWords } from './word-count';
 
-/**
- * The most whitespace-separated words one printed level of the map may hold: the root, one wiki
- * section or one partition.
- */
 export const indexWordBudget = 400;
 
-/** What the map is rendered from. */
 export interface PuniMapContent {
   readonly pages: readonly PuniMapPage[];
   readonly projects: readonly PuniMapProject[];
-  /** The purpose of each partition, a phrase completing "Read this when …", by partition path. */
   readonly purposes: ReadonlyMap<string, string>;
-  /** The words that run `puni` in the repository, as {@link readPuniCommandWords} gives them. */
   readonly invocation: string;
 }
 
-/**
- * One level `puni burokrat wiki map` prints: the root (no argument), a wiki section (its
- * directory as the argument) or a partition (its path as the argument). Sections and partitions
- * share the one argument, so no partition may be named as a section directory.
- */
+/** Sections and partitions share the one argument, so no partition may be named as a section directory. */
 export type PuniMapLevel =
   | { readonly kind: 'root' }
   | { readonly kind: 'section'; readonly section: PuniWikiSection }
   | { readonly kind: 'partition'; readonly path: string };
 
-/**
- * What the lines of a printed level list: wiki pages, collapsed wiki sections, top-level
- * partitions (on the root), the projects placed in the level, or the partitions one level below
- * it.
- */
 export type PuniMapLineKind = 'pages' | 'sections' | 'partitions' | 'projects' | 'children';
 
-/** A printed level: its text, its words, and the kind of line that holds the most of them. */
 export interface PuniRenderedMapLevel {
   readonly level: PuniMapLevel;
   readonly text: string;
   readonly words: number;
-  /** The kind of line holding the most words, `undefined` when the level lists nothing. */
   readonly largest: PuniMapLineKind | undefined;
 }
 
-/**
- * The words that run `puni` in the repository of `files`: `bun run puni` when its root
- * `package.json` has a `puni` script, as a repository holding the CLI's source does, else `puni`,
- * the installed program.
- */
 export function readPuniCommandWords(files: PuniCheckoutFiles): string {
   if (!files.exists('package.json')) return 'puni';
   const read = parseJson(files.readText('package.json'));
@@ -60,21 +37,16 @@ export function readPuniCommandWords(files: PuniCheckoutFiles): string {
   return isRecord(scripts) && typeof scripts['puni'] === 'string' ? 'bun run puni' : 'puni';
 }
 
-/** The command printing the map's root, or with `argument` that section or partition. */
 export function formatMapCommand(invocation: string, argument?: string): string {
   const command = `${invocation} burokrat wiki map`;
   return argument === undefined ? command : `${command} ${argument}`;
 }
 
-/** The partition path of `project`: its index segments joined by `/`. */
 export function placeProject(project: PuniMapProject): string {
   return project.index.join('/');
 }
 
-/**
- * Orders partition paths segment by segment, each segment bytewise, so a partition comes right
- * before its subtree: `a`, `a/b`, `a/b/d`, `a/b-c`, `a-b`.
- */
+/** A partition comes right before its subtree: `a`, `a/b`, `a/b/d`, `a/b-c`, `a-b`. */
 export function comparePartitions(left: string, right: string): number {
   const lefts = left.split('/');
   const rights = right.split('/');
@@ -85,10 +57,6 @@ export function comparePartitions(left: string, right: string): number {
   return lefts.length - rights.length;
 }
 
-/**
- * Every partition the map shows: each project's partition and every partition above it, in
- * {@link comparePartitions} order.
- */
 export function listPartitions(projects: readonly PuniMapProject[]): string[] {
   const partitions = new Set<string>();
   for (const project of projects) {
@@ -99,26 +67,17 @@ export function listPartitions(projects: readonly PuniMapProject[]): string[] {
   return [...partitions].sort(comparePartitions);
 }
 
-/** The wiki sections that hold at least one of `pages`, in {@link wikiSections} order. */
 export function listSections(pages: readonly PuniMapPage[]): PuniWikiSection[] {
   return wikiSections.filter((section) => pages.some((page) => sectionOf(page) === section));
 }
 
-/** One reason the map cannot be printed from its purposes, on the `map` of `puni.json`. */
 export interface PuniMapPurposeProblem {
   readonly partition: string;
   readonly message: string;
   readonly remedy: string;
 }
 
-/**
- * Every reason the purposes of the `map` of `puni.json` do not fit `projects`: a partition the map
- * shows without a purpose; a purpose that does not complete "Read this when …"
- * ({@link judgeReadWhen}); a top-level partition named as a wiki section directory, which the
- * one map argument cannot tell from that section; and, unless `projectsComplete` is false (the
- * sources had defects, so a project may be missing), a purpose for a partition no project is
- * placed in. Sorted by partition.
- */
+/** With `projectsComplete` false (the sources had defects), a purpose for an unplaced partition is not refused. */
 export function judgePurposes(
   projects: readonly PuniMapProject[],
   purposes: ReadonlyMap<string, string>,
@@ -163,12 +122,10 @@ export function judgePurposes(
   return problems.sort((left, right) => comparePartitions(left.partition, right.partition));
 }
 
-/** `purpose` as a sentence: its first letter upper-case, ending in a full stop. */
 function describe(purpose: string): string {
   return `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}.`;
 }
 
-/** The section `page` lies in, `undefined` at the wiki root. */
 function sectionOf(page: PuniMapPage): PuniWikiSection | undefined {
   const place = placePage(page.path);
   if (place.kind === 'unplaced') {
@@ -177,7 +134,6 @@ function sectionOf(page: PuniMapPage): PuniWikiSection | undefined {
   return place.kind === 'section' ? place.section : undefined;
 }
 
-/** Lines of one kind, and the text they and their headings print. */
 interface Block {
   readonly kind: PuniMapLineKind | undefined;
   readonly lines: readonly string[];
@@ -189,17 +145,14 @@ function listReadWhen(entries: readonly { name: string; path: string; readWhen: 
     .sort(compareBytes);
 }
 
-/** Text lines that list nothing; their words count to no kind. */
 function plain(...lines: string[]): Block {
   return { kind: undefined, lines };
 }
 
-/** A `heading`, a blank line, the listed `lines` of `kind`, a blank line; nothing without lines. */
 function section(heading: string, kind: PuniMapLineKind, lines: readonly string[]): Block[] {
   return lines.length === 0 ? [] : [plain(heading, ''), { kind, lines }, plain('')];
 }
 
-/** The level printed from `blocks`, and the kind of line holding the most of its words. */
 function print(level: PuniMapLevel, blocks: readonly Block[]): PuniRenderedMapLevel {
   const text = blocks.flatMap(({ lines }) => lines).join('\n');
   const byKind = new Map<PuniMapLineKind, number>();
@@ -214,11 +167,6 @@ function print(level: PuniMapLevel, blocks: readonly Block[]): PuniRenderedMapLe
   return { level, text, words: countWords(text), largest };
 }
 
-/**
- * The purpose of `partition`.
- *
- * @throws Error when it has none; a caller judges the purposes with {@link judgePurposes} first.
- */
 function purposeOf(content: PuniMapContent, partition: string): string {
   const purpose = content.purposes.get(partition);
   if (purpose === undefined) {
@@ -227,7 +175,6 @@ function purposeOf(content: PuniMapContent, partition: string): string {
   return purpose;
 }
 
-/** One line per partition of `partitions`, in their order: its purpose and its command. */
 function listPartitionLines(content: PuniMapContent, partitions: readonly string[]): string[] {
   return partitions.map(
     (partition) =>
@@ -247,7 +194,6 @@ function listPageLines(content: PuniMapContent, within: PuniWikiSection | undefi
   return listReadWhen(content.pages.filter((page) => sectionOf(page) === within));
 }
 
-/** The partitions one level below `parent`, the root when it is `undefined`. */
 function listChildren(content: PuniMapContent, parent: string | undefined): string[] {
   return listPartitions(content.projects).filter((partition) => {
     const cut = partition.lastIndexOf('/');
@@ -255,13 +201,6 @@ function listChildren(content: PuniMapContent, parent: string | undefined): stri
   });
 }
 
-/**
- * The root of the map: the pages at the wiki root, then each wiki section with what its pages
- * are for and their "Read when" lines, then each top-level partition with its purpose and the
- * command that prints it. When that exceeds {@link indexWordBudget}, each section is collapsed to
- * one line, its purpose and the command that prints it (`wiki map <directory>`). Links are
- * repository-root-relative paths; the text has LF endings and carries no dates or absolute paths.
- */
 export function renderRootMap(content: PuniMapContent): PuniRenderedMapLevel {
   const level: PuniMapLevel = { kind: 'root' };
   const sections = listSections(content.pages);
@@ -302,9 +241,6 @@ export function renderRootMap(content: PuniMapContent): PuniRenderedMapLevel {
   ]);
 }
 
-/**
- * The map of the wiki section `within`: what its pages are for, then their "Read when" lines.
- */
 export function renderSectionMap(
   content: PuniMapContent,
   within: PuniWikiSection,
@@ -315,15 +251,6 @@ export function renderSectionMap(
   ]);
 }
 
-/**
- * The map of `partition`: its purpose, the "Read when" line of each project placed in it, linking
- * its file to read first, then its whole subtree, one section per partition below it, when that
- * fits {@link indexWordBudget}; otherwise each partition one level below collapsed to its purpose
- * and the command that prints it. A level over budget is then one whose own projects and child
- * partitions do not fit.
- *
- * @throws Error when `partition` is not one {@link listPartitions} gives.
- */
 export function renderPartitionMap(
   content: PuniMapContent,
   partition: string,
@@ -360,10 +287,6 @@ export function renderPartitionMap(
   ]);
 }
 
-/**
- * Every level the map prints: the root, then each wiki section holding pages, then each
- * partition.
- */
 export function renderMapLevels(content: PuniMapContent): PuniRenderedMapLevel[] {
   return [
     renderRootMap(content),

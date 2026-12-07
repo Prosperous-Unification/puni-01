@@ -5,7 +5,6 @@ import { nameRepository, parseRegistry } from './registry';
 import { readOrRefuse } from './unreadable';
 import { peerOrigins } from './worktree-origin';
 
-/** The {@link PuniRepositoryRegistryResource} over `fileSystem`. */
 export function createRepositoryRegistry({
   fileSystem,
 }: {

@@ -7,13 +7,11 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { formatRegistry } from './registry';
 
-/** Two checkouts side by side: `demo` holding `puni.json`, and the directory `demo-records`. */
 export interface PuniFixtureRegistryPair {
   readonly state: string;
   readonly records: string;
 }
 
-/** A fresh {@link PuniFixtureRegistryPair} in one directory `scratchDirectories` creates and removes. */
 export function makeRegistryPair(
   scratchDirectories: PuniScratchDirectoryOwner,
 ): PuniFixtureRegistryPair {
