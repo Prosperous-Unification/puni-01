@@ -1,7 +1,7 @@
 import type { PuniGraphWorkflow } from './graph-description';
 import { refuseWorkflow } from './failures';
 
-/** The value `record` holds under `key` itself, never one it inherits, such as `constructor`. */
+/** Never one it inherits, such as `constructor`. */
 export function ownProperty<Value>(
   record: Readonly<Record<string, Value>>,
   key: string,
@@ -9,14 +9,9 @@ export function ownProperty<Value>(
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
-/** The longest step code the platform holds. */
 const stepCodeMaxLength = 32;
 
-/**
- * Whether `code` can be a platform step code: a lower-case letter, then lower-case letters,
- * digits or hyphens, at most {@link stepCodeMaxLength} in all, and not `s<digits>` or
- * `s<digits>-…`, which the platform keeps for ordinal references.
- */
+/** `s<digits>` and `s<digits>-…` are refused: the platform keeps them for ordinal references. */
 export function isStepCode(code: string): boolean {
   return (
     code.length <= stepCodeMaxLength &&
@@ -25,7 +20,6 @@ export function isStepCode(code: string): boolean {
   );
 }
 
-/** The inputs of a new run of `workflow`: every one it requires, and none it does not know. */
 export function judgeInputs(
   workflow: Pick<PuniGraphWorkflow<unknown>, 'name' | 'inputs'>,
   inputs: Readonly<Record<string, string>>,

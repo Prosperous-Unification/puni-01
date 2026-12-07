@@ -2,7 +2,6 @@ import type { PuniDescribedSubgraph, PuniDescribedTask, PuniWorkflowDescription 
 import { canonicalJson } from './graph-description';
 import { sha256 } from './sha256';
 
-/** `task` without its wording: its step's title and its instructions, inside a subgraph too. */
 function taskWithoutWording(task: PuniDescribedTask): unknown {
   const { id, kind, performer, needs, step, replySchema, pin, profileHint, inside } = task;
   return {
@@ -18,18 +17,11 @@ function taskWithoutWording(task: PuniDescribedTask): unknown {
   };
 }
 
-/** `inside` without the wording of its tasks. */
 function insideWithoutWording(inside: PuniDescribedSubgraph): unknown {
   return { ...inside, tasks: inside.tasks.map(taskWithoutWording) };
 }
 
-/**
- * The digest of what a run of `description`'s workflow depends on: the SHA-256 of its name, its
- * inputs' names and whether each is optional, its tasks with their kinds, performers, needs, step
- * codes, reply schemas, pins and hints, inside a subgraph too, its routes, joins and revision. It
- * leaves out the wording (the description, the inputs' descriptions, step titles and instructions),
- * so rewording a workflow leaves its runs in flight going on.
- */
+/** Leaves out the wording (descriptions, step titles, instructions), so rewording a workflow leaves its runs in flight going on. */
 export function runDigestOf(description: PuniWorkflowDescription): string {
   return sha256(
     canonicalJson({

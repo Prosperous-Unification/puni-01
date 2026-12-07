@@ -3,10 +3,6 @@ import { describeGraphWorkflow, type PuniGraphWorkflow } from './graph-descripti
 import { refuseWorkflow } from './failures';
 import type { PuniWorkflowHeading } from './workflow-heading';
 
-/**
- * The workflow on LangGraph `workflow` bound to `engine` and the SDK `puni` it runs over, as the
- * workflow commands take any workflow. Describing one puni cannot read is refused naming why.
- */
 export function catalogGraphWorkflow<Sdk>(
   engine: PuniGraphWorkflowEngine,
   workflow: PuniGraphWorkflow<Sdk>,
@@ -30,11 +26,7 @@ export function catalogGraphWorkflow<Sdk>(
   };
 }
 
-/**
- * A workflow listed by `heading` alone, whose cataloged workflow `open` makes only when it is
- * first used (started, continued, reported or described) and keeps from then on. Listing it
- * runs nothing `open` would run.
- */
+/** Listing it runs nothing `open` would run; it is opened on first use and kept. */
 export function catalogOnUse(
   heading: PuniWorkflowHeading,
   open: () => PuniCatalogedWorkflow,

@@ -25,17 +25,11 @@ import { envKey } from './graph-tasks';
 import { refuseWorkflow } from './failures';
 import { impedimentReason } from './impediments';
 
-/**
- * How many of LangGraph's steps one step of a run takes at most: a performed task's rounds run in
- * one step, so this bounds a judge and an agent that never settle, where LangGraph's own default of
- * 25 would stop an honest task with many rounds.
- */
+/** A performed task's rounds run in one LangGraph step, whose default limit of 25 would stop an honest task with many rounds. */
 const stepRoundLimit = 1000;
 
-/** The channels puni adds to every workflow's state, left out of a finished run's outputs. */
 const puniChannelNames = new Set(['puniInputs', 'puniTurns']);
 
-/** The attempts of `attempts` at `task`, oldest first. */
 export function attemptsAt(
   attempts: Readonly<Record<string, readonly PuniTaskAttempt[]>>,
   task: string,
@@ -43,7 +37,6 @@ export function attemptsAt(
   return Object.hasOwn(attempts, task) ? (attempts[task] ?? []) : [];
 }
 
-/** The configuration of a step of run `runId` in `env`, and the rounds of its agent tasks. */
 export function configOf(runId: string, env: PuniServiceCallEnv, rounds?: PuniRoundContext) {
   return {
     configurable: {
@@ -54,7 +47,6 @@ export function configOf(runId: string, env: PuniServiceCallEnv, rounds?: PuniRo
   };
 }
 
-/** The records repository of the checkout at `root`, or `undefined` where it cannot be told. */
 function recordsOf(
   registry: PuniGraphEngineRequirements['checkoutRegistry'],
   root: string,
@@ -66,11 +58,7 @@ function recordsOf(
   }
 }
 
-/**
- * Refuses a step asked for from another checkout than the run's, whose records repository is
- * another one, unless the run works in a records repository: its caller expects records where the
- * run files none.
- */
+/** Its caller expects records where the run files none. */
 function judgeOrigin(
   registry: PuniGraphEngineRequirements['checkoutRegistry'],
   { directory, openedFrom = directory, askedFrom }: PuniRunSandbox,
@@ -84,13 +72,7 @@ function judgeOrigin(
   );
 }
 
-/**
- * `step`'s record with the sandbox its tasks work in, opened when the run is first given a
- * profile, in the kind the run named at its start, else the host's; once opened, every step works
- * in it, even after the run's profiles are dropped. Its worktree starts at the commit the run started
- * at. A sandbox that cannot be opened refuses the
- * step naming why, and {@link judgeOrigin} judges where it was asked for from.
- */
+/** Once opened, every step works in the sandbox, even after the run's profiles are dropped. */
 async function sandboxed(
   {
     runSandboxes,
@@ -126,10 +108,6 @@ async function sandboxed(
   return { record: { ...record, sandbox: opened }, sandbox };
 }
 
-/**
- * The tickets of the tasks paused at a hand-out among `graphTasks`, and the tasks paused at an
- * impediment, each at its open attempt in `attempts`.
- */
 function waitingIn(
   graphTasks: readonly {
     readonly name: string;
@@ -168,14 +146,9 @@ function waitingIn(
   return { tasks, blocked };
 }
 
-/**
- * What one step runs with: the graph, the run's store and record, where the step stands, and the
- * host's telemetry settings, which decide whether its rounds send telemetry and where.
- */
 export interface PuniRunStepContext {
   readonly graph: PuniCompiledWorkflowGraph;
   readonly store: PuniRunStore;
-  /** The absolute path of the run's state file. */
   readonly state: string;
   readonly env: PuniServiceCallEnv;
   readonly record: PuniGraphRunRecord;
@@ -188,11 +161,6 @@ export interface PuniRunStepContext {
   readonly options: PuniRunStepOptions;
 }
 
-/**
- * What every agent round of the run `record` belongs to, with `env` its step's: the run, its
- * workflow, the WBS project (the plan), package and item of its subject when it has one, the
- * person or agent who started it and who runs this step, and the host.
- */
 export function runSession(
   record: Pick<PuniGraphRunRecord, 'runId' | 'workflow' | 'subject' | 'startedBy'>,
   env: Pick<PuniServiceCallEnv, 'actor' | 'host'>,
@@ -217,19 +185,7 @@ export function runSession(
   };
 }
 
-/**
- * Runs one step of a run from its input, its env naming the run, recording each task's attempts as its events come and
- * passing what its performed rounds report to the step's observer, writes the record at its
- * revision, and answers where the run stands. A step that lost its lease writes nothing. A step
- * its caller stopped, or that an error no task reported ended, still writes the record, with the
- * attempts its tasks ended, the profiles chosen and the sandbox opened, before it throws: its
- * checkpoints keep those tasks' work, so the record must keep their attempts.
- *
- * Once the record is written, where the host has telemetry, the step sends a span for each attempt
- * it ended, a child of the step's span; the step's own span, a child of the run's; and, when the
- * run is done, the run's span. A send that fails is reported to the step's observer and never
- * fails the step.
- */
+/** A step stopped or ended by an error still writes the record before it throws: its checkpoints keep its tasks' work. A step that lost its lease writes nothing. */
 export async function advanceStep(
   host: Pick<
     PuniGraphEngineRequirements,
@@ -371,7 +327,6 @@ export async function advanceStep(
   await sendStepSpans(answer.status);
   return { answer, record: next };
 
-  /** Where the run stands once the step wrote its record; throws when the step ended in error. */
   async function answerOf(): Promise<PuniWorkflowAnswer> {
     if (stopped !== undefined) throw stopped.cause;
     if (lost.aborted) throw lost.reason;

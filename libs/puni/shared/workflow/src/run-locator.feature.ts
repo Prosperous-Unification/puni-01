@@ -3,14 +3,9 @@ import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import type { PuniFileSystem, PuniGraphWorkflowEngine } from './contract';
 import { refuseWorkflow } from './failures';
 
-/** The first bytes of every SQLite database file. */
 const sqliteHeader = 'SQLite format 3';
 
-/**
- * Finds the workflow of the run a state file keeps. A run in a SQLite file is read by
- * `graphWorkflowEngine`. A missing file is refused, naming how to start a run there; any other
- * file is refused as a run of puni's earlier workflow engine, which this puni does not continue.
- */
+/** A file that is not SQLite is refused as a run of puni's earlier workflow engine, which this puni does not continue. */
 export function createWorkflowRunLocator({
   graphWorkflowEngine,
   fileSystem,

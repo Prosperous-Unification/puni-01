@@ -31,7 +31,6 @@ import { holdingLease, type PuniRunStepLease } from './graph-lease';
 import { syncRun } from './wbs-sync';
 import { cancelledRecord, refuseEnded, stopRounds } from './run-cancel';
 
-/** The workspace root of `env`, refused unless absolute. */
 function workspaceOf(env: PuniServiceCallEnv): string {
   if (!isAbsolute(env.workspace.root)) {
     refuseWorkflow(`the env's workspace root ${env.workspace.root} is not an absolute path`);
@@ -39,18 +38,7 @@ function workspaceOf(env: PuniServiceCallEnv): string {
   return env.workspace.root;
 }
 
-/**
- * The {@link PuniGraphWorkflowEngine} over `runStores`, its instants from `clock`. A step holds its
- * run's lease, compiles the workflow's graph with the run's checkpointer, and streams LangGraph's
- * task events. An attempt is recorded when its task's run ends, started when its start event came
- * (a task paused at a hand-out keeps the attempt it has; a task LangGraph only replays from its
- * saved writes on resume starts and never ends, and records nothing), and its end closes it as
- * `succeeded`, `continued` or `failed` by the reply its `agentTask` took, `failed` or `blocked` by
- * the error it threw, or leaves it open at a hand-out. LangGraph runs independent tasks of a step
- * together. A run is pinned to its workflow's run digest: a change to what it runs refuses it,
- * and a change to the workflow's wording does not. Where the host has a `telemetry.json`, every
- * step and cancel sends the run's spans through `traceSender`, as {@link advanceStep} says.
- */
+/** A run is pinned to its workflow's run digest: a change to what it runs refuses it; a change to the wording does not. */
 export function createGraphWorkflowEngine(
   host: PuniGraphEngineRequirements,
 ): PuniGraphWorkflowEngine {
@@ -58,7 +46,7 @@ export function createGraphWorkflowEngine(
   const { processStopper, traceSender } = host;
   const now = () => clock.now().toISOString();
 
-  /** Opens the store at `state` for `work`, closed after it; a store that cannot open is a defect. */
+  /** A store that cannot open is a defect. */
   async function withStore<Value>(
     env: PuniServiceCallEnv,
     state: string,
@@ -78,7 +66,6 @@ export function createGraphWorkflowEngine(
     }
   }
 
-  /** The one run the store at `path` keeps, refused when it keeps none. */
   async function runIdOf(store: PuniRunStore, path: string): Promise<string> {
     const [runId, ...more] = await store.records.list();
     if (runId === undefined)
@@ -88,18 +75,12 @@ export function createGraphWorkflowEngine(
     return runId;
   }
 
-  /** Runs `work` holding run `runId`'s lease in `store`, as {@link holdingLease} says. */
   const leased = <Value>(
     store: PuniRunStore,
     runId: string,
     work: (lease: PuniRunStepLease) => Promise<Value>,
   ): Promise<Value> => holdingLease({ records: store.records, clock, timers }, runId, work);
 
-  /**
-   * The record of run `runId` at its revision, refused when it is another workflow's, or when what
-   * the run depends on changed: its run digest, or, for a record from before run digests, the
-   * whole description digest.
-   */
   async function recordOf<Sdk>(
     store: PuniRunStore,
     path: string,
@@ -128,7 +109,6 @@ export function createGraphWorkflowEngine(
     return { record, revision: stored.revision };
   }
 
-  /** The digest and step tasks of `workflow` built over `sdk`, refused when puni cannot read it. */
   function describe<Sdk>(workflow: PuniGraphWorkflow<Sdk>, sdk: Sdk) {
     const read = describeGraphWorkflow(workflow, sdk);
     if ('problem' in read) return refuseWorkflow(read.problem);
@@ -138,10 +118,6 @@ export function createGraphWorkflowEngine(
     return { description: read.description, steps };
   }
 
-  /**
-   * The profiles file of this host, read once per step; a run that performs with profiles from a
-   * file that cannot be read is refused naming why.
-   */
   async function profilesFor(record: PuniGraphRunRecord): Promise<PuniProfilesFile> {
     let raw: unknown;
     try {
@@ -156,7 +132,6 @@ export function createGraphWorkflowEngine(
     return refuseWorkflow(`the host's profiles file cannot be used: ${read.problem}`);
   }
 
-  /** `record` with the profiles `options` choose from this step on, the change kept, by `env`'s actor. */
   function choosing(
     record: PuniGraphRunRecord,
     env: PuniServiceCallEnv,
@@ -173,10 +148,7 @@ export function createGraphWorkflowEngine(
     };
   }
 
-  /**
-   * Runs one step of `graph` from `input`, as {@link advanceStep} says. A step that ends the run
-   * done closes its worktree, keeping its branch while it holds work no other ref holds.
-   */
+  /** A step that ends the run done closes its worktree, keeping its branch while it holds work no other ref holds. */
   async function advance(
     graph: PuniCompiledWorkflowGraph,
     store: PuniRunStore,
@@ -210,10 +182,7 @@ export function createGraphWorkflowEngine(
     return stepped;
   }
 
-  /**
-   * The graph of `workflow` over `sdk`, compiled with `store`'s checkpointer: fenced by the
-   * lease `holder` holds when a step runs it, so nothing it writes is kept once the lease is lost.
-   */
+  /** Fenced by the step's lease, so nothing it writes is kept once the lease is lost. */
   const compiled = <Sdk>(
     workflow: PuniGraphWorkflow<Sdk>,
     sdk: Sdk,
