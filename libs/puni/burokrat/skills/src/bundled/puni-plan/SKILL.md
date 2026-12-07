@@ -6,28 +6,10 @@ puni-doc-type: product
 
 # PUNI plan
 
-A plan is one run of the `plan` workflow, from a goal to a filed plan.
-To drive it, activate the installed `puni-workflow` skill.
+A plan is one run of the `plan` workflow; activate the installed `puni-workflow` skill to drive it.
 
-Start it with `goal`: what the plan is for, with the files and records it names. Add `size=small`,
-`size=normal` or `size=risky` only when the user sets one; puni proposes a size, and a plan it finds
-risky stays risky. `supersedes` lists the paths of the plans it replaces.
+Before you start, list the runs in `dash/runs/` with `puni workflow status --state STATE` and offer
+to resume or drop each. Delete a run's files only once it is reported, or when the user agrees to
+drop it.
 
-The run explores the goal, asks the user, drafts the plan and checks it. The user alone answers
-these tickets:
-
-- `ask`: the points in `needsYou`, first to last, with their options and recommendations, and the
-  plan's `size` and `confidence`.
-- `design`: a risky plan's design and why it is risky. The user approves its digest or sends feedback.
-- `review`: the whole draft, its size, the points that need the user, then those resolved. The user
-  accepts the digest shown, revises with notes or decisions, or abandons it with notes.
-
-**Runs.** Before you start, list the runs in `dash/runs/` with `puni workflow status --state STATE`
-and offer to resume or drop each. A run an earlier puni started is refused by this one, which says
-so. Finish it with that puni, or drop it. Delete a run's files only once it is reported, or when the
-user agrees to drop it.
-
-To stress-test a goal or draft alone, review it with the `stress` template (`puni-review`).
-
-**Done.** The run pushed its record: report `published` and `alsoFound`. To export a plan, save what
-`puni navigator plan export --format wbs-plan PATH` prints.
+To export a plan, save what `puni navigator plan export --format wbs-plan PATH` prints.

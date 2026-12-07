@@ -6,18 +6,8 @@ read-when: filing or moving a record, reading where one lies, or changing what i
 
 # The status of a record
 
-A record lies in the directory of its status and keeps its name when it moves.
-[`PuniRecordPlace`](../../libs/puni/shared/checkout/src/record-directories.ts#PuniRecordPlace) says what that
-name is. Records name each other by it, so a move breaks no link and no digest.
-
-- [`recordStatuses`](../../libs/puni/shared/checkout/src/record-directories.ts#recordStatuses) lists the
-  statuses, the same for every kind, and what they mean. Their numbers show the order they are usually
-  taken in; a record may skip one or go back.
-- [`firstStatuses`](../../libs/puni/shared/checkout/src/record-directories.ts#firstStatuses) gives the
-  status a record is filed in.
-  [`statusOfOutcome`](../../libs/puni/shared/checkout/src/record-directories.ts#statusOfOutcome) gives that of
-  a record a run files.
-- `puni burokrat record status PATH STATUS` moves a record. It commits nothing.
-- [`authorOf`](../../libs/puni/shared/records/src/record-author.ts#authorOf) says who filed or moved
-  it, from the call's env.
-- Front matter is written as YAML; a value YAML would read otherwise is in quotes.
+A record lies in the directory of its status;
+[`PuniRecordPlace`](../../libs/puni/shared/checkout/src/record-directories.ts#PuniRecordPlace) and
+[`recordStatuses`](../../libs/puni/shared/checkout/src/record-directories.ts#recordStatuses) say what
+its name and statuses are. Their numbers show the usual order; a record may skip one or go back.
+`puni burokrat record status PATH STATUS` moves a record and commits nothing.

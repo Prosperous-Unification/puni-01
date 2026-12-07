@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = new URL('../', import.meta.url).pathname;
@@ -18,6 +18,19 @@ function listVisible(directory: string): string[] {
 }
 
 const isTest = (path: string) => /\.test(-host)?\.ts$/u.test(path);
+
+describe('what the gate runs', () => {
+  test('no test is skipped, focused or left to do', () => {
+    const marked = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
+      .filter((path) => isTest(path))
+      .filter((path) =>
+        /\b(?:test|it|describe)\.(?:skip|only|todo|skipIf|if|failing)\b/u.test(
+          readFileSync(join(root, path), 'utf8'),
+        ),
+      );
+    expect(marked).toEqual([]);
+  });
+});
 
 describe('where code may live', () => {
   test('the app holds only its wiring files besides tests', () => {
@@ -58,6 +71,32 @@ describe('where code may live', () => {
         .filter((path) => !existsSync(join(root, path))),
     );
     expect(missing).toEqual([]);
+  });
+
+  test('the shipped AGENTS.md is the root AGENTS.md, as a symlink', () => {
+    const path = 'apps/puni/cli/src/shipped/AGENTS.md';
+    const child = Bun.spawnSync(['git', 'ls-files', '-s', '--', path], { cwd: root });
+    expect(child.stdout.toString().split(' ')[0]).toBe('120000');
+    expect(readlinkSync(join(root, path))).toBe('../../../../../AGENTS.md');
+  });
+
+  test('failure kinds are defined only in a failures.ts', () => {
+    const defining = listVisible('libs')
+      .filter((path) => path.endsWith('.ts') && !isTest(path) && !path.endsWith('/failures.ts'))
+      .filter((path) => /\bdefineException\b/u.test(readFileSync(join(root, path), 'utf8')));
+    expect(defining).toEqual([]);
+  });
+
+  test("a module's label is its project's name", () => {
+    const modules = listVisible('libs').filter((path) => path.endsWith('/src/module.ts'));
+    expect(modules.length).toBeGreaterThan(0);
+    const wrong = modules.flatMap((path) => {
+      const label = /moduleLabel: '([^']+)'/u.exec(readFileSync(join(root, path), 'utf8'))?.[1];
+      const project = join(root, path.replace(/\/src\/module\.ts$/u, ''), 'project.json');
+      const { name } = JSON.parse(readFileSync(project, 'utf8')) as { name: string };
+      return label === name ? [] : [`${path}: ${String(label)} is not ${name}`];
+    });
+    expect(wrong).toEqual([]);
   });
 
   test('every code file of a library lives in its src directory', () => {

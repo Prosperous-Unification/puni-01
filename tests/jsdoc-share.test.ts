@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url).pathname;
 
 /**
  * The most of the production lines that may be JSDoc. A comment holds only what a name, a type or
- * a test cannot say (wiki/concepts/documentation.md); lowering this is free, raising it is the
+ * a test cannot say (wiki/concepts/comments.md); lowering this is free, raising it is the
  * owner's decision.
  */
 const jsdocShareLimit = 0.02;
