@@ -187,6 +187,17 @@ const clock = {
   ].map((selector) => ({ selector, message: clockMessage })),
 };
 
+/**
+ * A bare `true` or `false` among other arguments: wiki/concepts/naming.md names it instead. Optique's
+ * `withDefault` and TypeScript's `createSourceFile` fix their own parameters.
+ */
+const positionalBoolean = {
+  selector:
+    ":matches(CallExpression, NewExpression):not([callee.name='withDefault'], [callee.property.name='createSourceFile']) > Literal.arguments[raw=/^(true|false)$/]:not(:first-child:last-child)",
+  message:
+    'name what a bare true or false means: pass a string-literal value or an options field (wiki/concepts/naming.md)',
+};
+
 const toThrow = {
   selector: 'CallExpression[callee.property.name=/^toThrow/]',
   message:
@@ -222,6 +233,7 @@ function libraryRuntime(kind) {
       'error',
       dynamicImport,
       localExportList,
+      positionalBoolean,
       ...(reachesRuntime ? [] : [metaRequire]),
       ...(readsNoClock ? clock.syntax : []),
     ],
@@ -399,7 +411,7 @@ export default tseslint.config(
     rules: {
       ...restrictImports(intoLibraryFiles, testFiles),
       'no-restricted-properties': ['error', processExit],
-      'no-restricted-syntax': ['error', dynamicImport, localExportList],
+      'no-restricted-syntax': ['error', dynamicImport, localExportList, positionalBoolean],
       ...moduleBoundaries({ testing: false }),
     },
   },

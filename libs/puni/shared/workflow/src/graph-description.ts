@@ -9,7 +9,7 @@ import type {
 } from './contract';
 import type { PuniGraphTaskMetadata } from './graph-tasks';
 import { isStepCode } from './definition';
-import { sortJoins, sortRoutes } from './graph-routes';
+import { sortedJoins, sortedRoutes } from './graph-routes';
 import { sha256 } from './sha256';
 import { isObject, readWorkflowHeading, type PuniWorkflowHeading } from './workflow-heading';
 
@@ -196,7 +196,7 @@ export function readGraph(
       };
     }
   }
-  return { tasks, routes: sortRoutes(routes), joins: sortJoins(graph.waitingEdges) };
+  return { tasks, routes: sortedRoutes(routes), joins: sortedJoins(graph.waitingEdges) };
 }
 
 function orderTasks(read: ReadGraph): string[] {

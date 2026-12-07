@@ -129,7 +129,7 @@ function countRules(rules: readonly PuniRepositoryRule[]): string {
   return `${String(rules.length)} ${rules.length === 1 ? 'rule' : 'rules'}`;
 }
 
-function sortFindings(findings: readonly PuniRuleFinding[]): PuniRuleFinding[] {
+function sortedFindings(findings: readonly PuniRuleFinding[]): PuniRuleFinding[] {
   return findings
     .map((finding) => ({ finding, line: formatFinding(finding) }))
     .sort((left, right) => compareBytes(left.line, right.line))
@@ -275,7 +275,7 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
         };
         return rules.flatMap((rule) => applyRule(rule, reading));
       });
-      return { summary, findings: sortFindings(findings), newer };
+      return { summary, findings: sortedFindings(findings), newer };
     },
   };
 }
@@ -307,8 +307,8 @@ export function createLatestRules(services: CheckServices): PuniLatestRules {
     epoch,
     judge(cwd, texts) {
       return {
-        'system-state': sortFindings(judgeType(cwd, 'system-state', texts)),
-        'system-records': sortFindings(judgeType(cwd, 'system-records', texts)),
+        'system-state': sortedFindings(judgeType(cwd, 'system-state', texts)),
+        'system-records': sortedFindings(judgeType(cwd, 'system-records', texts)),
       };
     },
     holdsRulesOf(section, at) {
@@ -325,7 +325,7 @@ export function createRecordsCheck(services: CheckServices): PuniRecordsCheck {
       const { registry } = checkoutRegistry.locate(cwd);
       requirePinReached(registry, latest, programSource.version);
       const reading = readWhole(services, checkoutFiles.open(root, 'system-records'), registry);
-      return sortFindings(
+      return sortedFindings(
         checkRules.sets['system-records']
           .filter(({ rule }) => appliesAt(rule, registry.rules))
           .flatMap(({ rule }) => applyRule(rule, reading)),

@@ -270,6 +270,9 @@ describe('puni workflow run build', () => {
     expect(host.seen.map(({ task }) => task)).toEqual([
       ...['leaf', 'score-leaf', 'find', 'merge', 'find', 'score'],
     ]);
+    expect(host.seen[0]?.instructions).toContain(
+      'a verb for what changes something, the value it returns for what does not, an assertion for a boolean, and a named option rather than a bare true or false',
+    );
     const checked = await host.run(['burokrat', 'check', '--repo', 'system-records']);
     expect(checked).toMatchObject({ code: 0, stderr: '' });
     host.useState('again.sqlite');

@@ -21,7 +21,7 @@ import {
   sessionVariables,
 } from './agent-processes.repository';
 import { codexTelemetryOptions } from './agent-telemetry.repository';
-import { commitNote, commitRound, committedByPuni } from './codex-commit.repository';
+import { commitNote, commitRound, isCommittedByPuni } from './codex-commit.repository';
 import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
@@ -54,7 +54,7 @@ function isThread(value: unknown): value is PuniSessionHandle {
   return typeof value === 'string' && value !== '';
 }
 
-function stopped(signal: AbortSignal): boolean {
+function isAborted(signal: AbortSignal): boolean {
   return signal.aborted;
 }
 
@@ -317,7 +317,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         ...codexTelemetryOptions(round.telemetry),
       ];
       const promptOf = (asked: PuniAdapterRoundRequest<PuniCodexCliAgentSpec>) =>
-        committedByPuni(asked) ? `${roundPrompt(asked)}\n\n${commitNote}` : roundPrompt(asked);
+        isCommittedByPuni(asked) ? `${roundPrompt(asked)}\n\n${commitNote}` : roundPrompt(asked);
       const prompt = promptOf(round);
       try {
         let answered =
@@ -345,7 +345,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         }
         if (answered === 'missing')
           return { kind: 'blocked', by: { kind: 'agentCommand', command: commandOf(profile) } };
-        if (stopped(signal)) return { kind: 'cancelled' };
+        if (isAborted(signal)) return { kind: 'cancelled' };
         const { message, usage, failure, stderr, code } = answered;
         if (failure !== undefined) return erroredWith(failure);
         if (message === undefined || code !== 0)
@@ -362,7 +362,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
               : {}),
           },
         };
-        const uncommitted = committedByPuni(round) ? await commitRound(round) : undefined;
+        const uncommitted = isCommittedByPuni(round) ? await commitRound(round) : undefined;
         if (uncommitted !== undefined) {
           return {
             kind: 'failed',

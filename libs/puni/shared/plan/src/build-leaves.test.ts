@@ -68,11 +68,11 @@ function checksOf(
     gate?: string;
     scores?: number[];
   } = {},
-): PuniLeafChecks & { readonly fresh: boolean[] } {
+): PuniLeafChecks & { readonly reviews: ('first' | 'fresh')[] } {
   const scores = [...(shape.scores ?? [0.9])];
-  const fresh: boolean[] = [];
+  const reviews: ('first' | 'fresh')[] = [];
   return {
-    fresh,
+    reviews,
     runTest: (_, __, side) =>
       Promise.resolve(
         side === 'without'
@@ -80,8 +80,8 @@ function checksOf(
           : (shape.with ?? { kind: 'passed' }),
       ),
     gate: () => Promise.resolve(shape.gate),
-    score: (_, __, isFresh) => {
-      fresh.push(isFresh);
+    score: (_, __, review) => {
+      reviews.push(review);
       const confidence = scores.shift() ?? (shape.scores === undefined ? 0.9 : 0);
       return Promise.resolve({ confidence, reason: 'read it' });
     },
@@ -171,7 +171,7 @@ describe('takeLeaf scores', () => {
         points: [],
       },
     });
-    expect(checks.fresh).toEqual([false]);
+    expect(checks.reviews).toEqual(['first']);
   });
 
   test('one under 0.8 gets one fresh review, and under it again waits for the owner', async () => {
@@ -179,7 +179,7 @@ describe('takeLeaf scores', () => {
     expect(await takeLeaf(leaf('010'), candidateOf('010'), checks)).toEqual({
       owner: 'scored 0.7 after a fresh review, under 0.8: read it',
     });
-    expect(checks.fresh).toEqual([false, true]);
+    expect(checks.reviews).toEqual(['first', 'fresh']);
   });
 
   test('a fresh review of 0.8 or more takes it', async () => {

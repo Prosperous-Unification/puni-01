@@ -60,13 +60,17 @@ export function listExpandos(
 ): PuniExpandos {
   const added = new Map<string, Set<string>>();
   const open = new Set<string>();
-  const record = (node: ts.Node, target: ts.Expression, opens: boolean): void => {
+  const record = (
+    node: ts.Node,
+    target: ts.Expression,
+    by: 'assignment' | 'object-assign',
+  ): void => {
     const { root, segments, computedAt } = readTarget(compiler, target);
     let head: string | undefined;
     if (root.kind === compiler.SyntaxKind.ThisKeyword) head = thisClass(compiler, node, parents);
     else if (compiler.isIdentifier(root) && !inScope(node, root.text)) head = root.text;
     if (head === undefined) return;
-    if (opens || computedAt !== undefined) {
+    if (by === 'object-assign' || computedAt !== undefined) {
       open.add(keyOf(head, segments.join('.')));
       return;
     }
@@ -83,7 +87,7 @@ export function listExpandos(
       (compiler.isPropertyAccessExpression(node.left) ||
         compiler.isElementAccessExpression(node.left))
     ) {
-      record(node, node.left, false);
+      record(node, node.left, 'assignment');
     }
     if (
       compiler.isCallExpression(node) &&
@@ -93,7 +97,7 @@ export function listExpandos(
       node.expression.name.text === 'assign'
     ) {
       const [first] = node.arguments;
-      if (first !== undefined) record(node, first, true);
+      if (first !== undefined) record(node, first, 'object-assign');
     }
   }
   return {

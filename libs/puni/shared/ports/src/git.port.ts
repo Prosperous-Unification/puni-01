@@ -80,6 +80,11 @@ export type PuniGitBlobResult = PuniOrFailure<
   { readonly blob: string } | { readonly absent: true }
 >;
 
+/** `force` removes or deletes what holds work not merged or committed elsewhere. */
+export interface PuniGitForce {
+  readonly force?: boolean;
+}
+
 export interface PuniGit {
   /** An index holding unmerged entries is a `failure`, never an empty or doubled list. */
   listVisibleFiles(root: string): PuniGitListing;
@@ -100,8 +105,8 @@ export interface PuniGit {
   listCommitPaths(root: string, fullHash: string): PuniGitCommitPaths;
   addWorktree(root: string, path: string, branch: string, from: string): PuniGitChangeResult;
   addDetachedWorktree(root: string, path: string, commit: string): PuniGitChangeResult;
-  removeWorktree(root: string, path: string, force: boolean): PuniGitChangeResult;
-  deleteBranch(root: string, branch: string, force: boolean): PuniGitChangeResult;
+  removeWorktree(root: string, path: string, options?: PuniGitForce): PuniGitChangeResult;
+  deleteBranch(root: string, branch: string, options?: PuniGitForce): PuniGitChangeResult;
   readCommittedText(root: string, commit: string, path: string): PuniGitCommittedText;
   fetchDefaultBranch(root: string, remote: string): PuniGitRemoteTip;
   readRemoteDestinations(root: string, remote: string): PuniGitRemoteDestinations;
