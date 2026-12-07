@@ -184,7 +184,22 @@ describe('puni workflow run build', () => {
       {
         leaf: [doLeaf],
         'score-leaf': [{ confidence: 0.9, reason: 'It does what was asked.' }],
-        'final-review': [{ findings: [] }],
+        'final-review': [
+          {
+            findings: [
+              {
+                ...{ title: 'Name the timeout', criteria: ['maintainability'] },
+                ...{ evidence: ['apps/one/src/a.ts:1'], improvement: 'Name it.', impact: 3 },
+                ...{ rationale: 'Readers guess it.', required: false },
+              },
+              {
+                ...{ title: 'Test the answer', criteria: ['verification'] },
+                ...{ evidence: ['apps/one/src/a.test.ts:1'], improvement: 'Test it.', impact: 6 },
+                ...{ rationale: 'It could break unseen.', required: true, seen: 'abcdef0' },
+              },
+            ],
+          },
+        ],
       },
       { check: true, sandboxes: true, workflow: 'build' },
     );
@@ -199,7 +214,18 @@ describe('puni workflow run build', () => {
     expect(held).toContain('"tests": [\n        "apps/one/src/a.test.ts"');
     expect(plain(host.records, 'status', '--porcelain')).toBe('');
     expect(host.held(completed)).toContain('status: 040-completed');
-    expect(host.held(report)).toContain('"schema": "puni.assessment/2"');
+    expect(host.held(report)).toContain('"schema": "puni.assessment/3"');
+    const review =
+      /"record": "(bur\/assessment-reviews\/[^"]+)"/u.exec(host.held(report))?.[1] ?? '';
+    expect(host.held(report)).toContain(
+      '"required": [\n      {\n        "finding": "f-1",\n        "seen": "abcdef0"\n      }\n    ]',
+    );
+    expect(host.held(review)).toMatch(
+      /\n- Template version: 1\n- Run: [^\n]+\n- Workflow: build\n- Definition digest: [0-9a-f]{64}\n/u,
+    );
+    expect(host.held(review)).toMatch(
+      /### f-1\n[^#]*Test the answer[\s\S]*### f-2\n[^#]*Name the timeout/u,
+    );
     expect(host.held(report)).toMatch(
       /"run": \{\n {4}"id": "[^"]+",\n {4}"workflow": "build",\n {4}"definitionDigest": "[0-9a-f]{64}",\n {4}"startCommit": "[0-9a-f]{40}"/u,
     );

@@ -248,7 +248,11 @@ describe('build', () => {
   });
 
   test('a confirmed plan moves to in progress, its leaves are delivered, and it is reported complete', async () => {
-    const { puni, calls, completed } = fakeSdk();
+    const review = {
+      record: 'bur/assessment-reviews/r.md',
+      required: [{ finding: 'f-2', what: 'name the timeout', seen: 'abcdef2' }],
+    };
+    const { puni, calls, completed } = fakeSdk({ review });
     const answer = await run(puni);
     expect(answer).toMatchObject({
       status: 'done',
@@ -265,7 +269,7 @@ describe('build', () => {
       'complete nav/plans/p.md',
     ]);
     expect(completed()).toMatchObject({
-      schema: 'puni.assessment/2',
+      schema: 'puni.assessment/3',
       run: {
         id: answer.runId,
         workflow: 'build',
@@ -274,6 +278,7 @@ describe('build', () => {
       },
       plan: { digest },
       gate: { revision: 'abcdef1', passed: true },
+      review: { record: review.record, required: [{ finding: 'f-2', seen: 'abcdef2' }] },
       leaves: [
         { number: '010', commits: ['m0100000'], tests: ['libs/010/a.test.ts'], scores: [0.9] },
         { number: '020', commits: ['m0200000'] },
@@ -351,7 +356,10 @@ describe('build', () => {
   });
 
   test('a final review whose requirement is not seen blocks before the gate', async () => {
-    const review = { record: 'bur/findings/r.md', required: [{ what: 'name the timeout' }] };
+    const review = {
+      record: 'bur/findings/r.md',
+      required: [{ finding: 'f-1', what: 'name the timeout' }],
+    };
     const { puni, calls } = fakeSdk({ review });
     expect(await run(puni)).toMatchObject({ status: 'blocked', task: 'review' });
     expect(calls).not.toContain('gate');

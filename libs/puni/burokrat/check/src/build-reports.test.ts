@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { buildDigest, judgeForm2 } from '@puni-monorepo/shared-plan';
-import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
+import { formatReviewBody, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import {
@@ -100,6 +100,48 @@ describe('records.build-report', () => {
       { ...good, leaves: [{ ...leaf, scores: [0.1] }] },
     ];
     for (const held of wrong) {
+      write(report, held);
+      expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);
+    }
+  });
+
+  test('a report naming the findings of its final review by id needs that review to hold them', () => {
+    write(plan, accepted);
+    const review = 'bur/assessment-reviews/020-confirmed/2031-04-08-final-review.md';
+    const finding = {
+      ...{ id: 'f-1', title: 'Name the timeout', criteria: ['clear'], evidence: ['a.ts:1'] },
+      ...{ improvement: 'Name it.', impact: 5, rationale: 'Readers guess it.' },
+    };
+    writeRecord(
+      records,
+      review,
+      { 'puni-doc-type': 'record', ...describeRecord(review, {}) },
+      formatReviewBody({
+        ...{ subject: 'The build', instruction: 'Review it.', runs: [1], maxRuns: 1 },
+        criteria: [{ id: 'clear', goal: 'Clear code.' }],
+        template: { id: 'code-quality', version: '1' },
+        stop: 'run-limit',
+        findings: [finding],
+      }),
+    );
+    const v3 = (record: string, id: string) => ({
+      ...reportOf(['libs/a/a.test.ts']),
+      schema: 'puni.assessment/3',
+      run: {
+        ...{ id: 'run-1', workflow: 'build', definitionDigest: 'e'.repeat(64) },
+        startedAt: '2031-04-08T06:07:08.000Z',
+      },
+      review: { record, required: [{ finding: id, seen: 'abcdef0' }] },
+    });
+    write(report, v3(review, 'f-1'));
+    expect(judge()).toEqual([]);
+    const elsewhere = review.replace('020-confirmed', '040-completed');
+    write(report, v3(elsewhere, 'f-1'));
+    expect(judge()).toEqual([]);
+    for (const held of [
+      v3(review, 'f-2'),
+      v3('bur/assessment-reviews/020-confirmed/2031-04-08-none.md', 'f-1'),
+    ]) {
       write(report, held);
       expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);
     }

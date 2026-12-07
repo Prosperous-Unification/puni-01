@@ -13,6 +13,9 @@ import type {
 import {
   authorOf,
   buildReportSchema,
+  formatReviewBody,
+  parseReviewCriteria,
+  runLinkOf,
   judgePlanForm2,
   readRecordBody,
   readRecordData,
@@ -79,6 +82,10 @@ export interface PuniBuildHostRequirements {
     readonly deliveries: PuniLeafDeliveries;
   };
 }
+
+/** What the final review's agent is asked, and what its review record says it was asked. */
+const finalReviewInstruction =
+  'Review what the build delivered, at the revision given, against the criteria. Reply with each finding as a review records it, whether the plan requires it, and the commit where it is seen, if it is.';
 
 /** The profile hint `name`, which every hint a task gives is. */
 const hintOf = (name: string) => (isProfileHint(name) ? name : undefined);
@@ -333,26 +340,48 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         task: 'final-review',
         key: revision,
         hint: hintOf('review'),
-        instructions:
-          'Review what the build delivered, at the revision given, against the criteria. Reply with each finding, whether the plan requires it, and the commit where it is seen, if it is.',
+        instructions: finalReviewInstruction,
         input: { goal: plan.plan.goal, revision, template, criteria },
         replySchema: buildFinalReviewReplySchema,
       });
       if ('failure' in round) throw new Error(`the final review could not run: ${round.failure}`);
-      const { findings } = round.reply;
+      const ranked = [...round.reply.findings].sort((a, b) => b.impact - a.impact);
+      const findings = ranked.map((finding, index) => ({
+        ...finding,
+        id: `f-${String(index + 1)}`,
+      }));
       const title = `Final review of ${plan.plan.record.title}`;
-      const lines = findings.map(
-        ({ what, required, seen }) =>
-          `- ${what} (${required ? 'required' : 'not required'}${seen === undefined ? '' : `, seen at ${seen}`})`,
-      );
+      let body: string;
+      try {
+        body = formatReviewBody({
+          subject: `What the build of ${plan.plan.record.title} delivered, at ${revision}`,
+          instruction: finalReviewInstruction,
+          criteria: parseReviewCriteria(criteria),
+          template,
+          run: runLinkOf(env),
+          runs: [findings.length],
+          maxRuns: 1,
+          stop: 'run-limit',
+          findings: findings.map(
+            ({ id, title, criteria, evidence, improvement, impact, rationale }) => ({
+              ...{ id, title, criteria, evidence, improvement, impact, rationale },
+            }),
+          ),
+        });
+      } catch (error) {
+        throw new Error(
+          `the final review's reply is no review record: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error },
+        );
+      }
       const record = recordsCatalog.file(files, {
-        kind: 'assessment',
+        kind: 'assessment-review',
         title,
         topics: 'build,review',
         summary: `The final review of the build, by ${template.id}@${template.version}.`,
         commit: revision,
         rules,
-        body: `# ${title}\n\n${lines.join('\n') || 'Nothing found.'}\n`,
+        body,
         author: authorOf(env),
       });
       await git.commit(root, [record], `File ${record}`);
@@ -361,7 +390,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         record,
         required: findings
           .filter(({ required }) => required)
-          .map(({ what, seen }) => ({ what, seen })),
+          .map(({ id, title, seen }) => ({ finding: id, what: title, seen })),
       };
     },
     async gate(env) {

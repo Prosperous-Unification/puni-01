@@ -47,7 +47,8 @@ does this over git.
 
 ## End
 
-The plan's final review runs, and each thing it requires must be seen in a commit. Then the whole
+The plan's final review runs and is filed as an `assessment-review` record naming the run. Each
+finding the plan requires must be seen in a commit. Then the whole
 gate runs on the final revision. Last, the build report and the plan's move to `040-completed` go in
 one commit. Each records commit is pushed to the records checkout's upstream; a failed push stops
 the run.

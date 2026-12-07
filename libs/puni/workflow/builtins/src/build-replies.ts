@@ -1,4 +1,4 @@
-import { shareSchemaText } from '@puni-monorepo/shared-points';
+import { impactSchemaText, shareSchemaText } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 
 /** The reply of a leaf's agent: the decisions it made that the plan did not. */
@@ -20,12 +20,21 @@ export const buildLeafScoreReplySchema = type({
   reason: 'string > 0',
 });
 
-/** The reply of the final review: what it found, whether each is required, and the commit it is seen at. */
+/**
+ * The reply of the final review: each finding as a review record holds it (its title, the
+ * criteria it fails, its evidence, the improvement, its impact and why), whether the plan
+ * requires it, and the commit it is seen at, if it is.
+ */
 export const buildFinalReviewReplySchema = type({
   '+': 'reject',
   findings: type({
     '+': 'reject',
-    what: 'string > 0',
+    title: 'string > 0',
+    criteria: 'string[] > 0',
+    evidence: 'string[] > 0',
+    improvement: 'string > 0',
+    impact: impactSchemaText,
+    rationale: 'string > 0',
     required: 'boolean',
     'seen?': 'string',
   }).array(),

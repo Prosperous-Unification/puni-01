@@ -38,10 +38,17 @@ export interface PuniBuildPlanRecord {
   readonly unbuildable: readonly string[];
 }
 
-/** What the final review left: its record, and each thing it required with the commit it is seen at, if it is. */
+/**
+ * What the final review left: its review record, and each finding the plan requires, by its id in
+ * that record and its title, with the commit it is seen at, if it is.
+ */
 export interface PuniFinalReview {
   readonly record: string;
-  readonly required: readonly { readonly what: string; readonly seen?: string | undefined }[];
+  readonly required: readonly {
+    readonly finding: string;
+    readonly what: string;
+    readonly seen?: string | undefined;
+  }[];
 }
 
 /**
@@ -136,7 +143,8 @@ async function planOf(
  * default), each by a fresh agent in a worktree of its own with pushing forbidden; puni takes a
  * leaf only as `takeLeaf` allows and delivers taken leaves one at a time. Then the plan's final
  * review runs and what it requires must be seen, the whole gate runs on the final revision, and
- * the build report, an `assessment` naming the plan's digest and the run, is filed as the plan moves to
+ * the build report, an `assessment` naming the plan's digest, the run and the final review's
+ * required findings by id, is filed as the plan moves to
  * `040-completed`, in one commit. A leaf that waits for the owner, or a review or gate that does
  * not pass, blocks its step; `next` runs it again.
  */
@@ -248,14 +256,14 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
           run: async (state, env) => {
             const { path, document } = await planOf(puni, state, env);
             const report: PuniBuildReport = {
-              schema: 'puni.assessment/2',
+              schema: 'puni.assessment/3',
               run: runLinkOf(env),
               plan: { path, digest: state.plan?.digest ?? '' },
               gate: { revision: state.revision ?? '', passed: true },
               review: {
                 record: state.reviewed?.record ?? '',
-                required: (state.reviewed?.required ?? []).map(({ what, seen }) => ({
-                  what,
+                required: (state.reviewed?.required ?? []).map(({ finding, seen }) => ({
+                  finding,
                   seen: seen ?? '',
                 })),
               },

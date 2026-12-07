@@ -7,6 +7,10 @@ import {
   runLinkSchema,
   textSchemaText,
 } from './document-parts';
+import { slugPattern } from './records-schema';
+
+/** A finding's id in a review record. */
+const findingIdSchema = type(slugPattern);
 
 const texts = type(textSchemaText).array();
 
@@ -57,13 +61,33 @@ export const buildReportV2Schema = buildReportV1Schema.merge({
   run: runLinkSchema,
 });
 
-/** A build report of either data version. */
-export const buildReportSchema = buildReportV1Schema.or(buildReportV2Schema);
+/**
+ * The data of a build report, version 3: one of version 2 whose final review is a review record,
+ * so each finding it required is named by its id in that record, with the commit it is seen at,
+ * rather than by a copy of its text.
+ */
+export const buildReportV3Schema = buildReportV2Schema.merge({
+  schema: "'puni.assessment/3'",
+  review: {
+    '+': 'reject',
+    record: textSchemaText,
+    required: type({ '+': 'reject', finding: findingIdSchema, seen: commitSchema }).array(),
+  },
+});
+
+/** A build report of any data version. */
+export const buildReportSchema = buildReportV1Schema
+  .or(buildReportV2Schema)
+  .or(buildReportV3Schema);
 
 /** The names a build report gives in its `schema` field: one per data version it is filed under. */
-export const buildReportSchemaNames = ['puni.assessment/1', 'puni.assessment/2'] as const;
+export const buildReportSchemaNames = [
+  'puni.assessment/1',
+  'puni.assessment/2',
+  'puni.assessment/3',
+] as const;
 
-/** A build report of either data version; only version 2 names its run. */
+/** A build report of any data version; versions 2 and 3 name their run, version 3 names the final review's findings by id. */
 export type PuniBuildReport = PuniDeepReadonly<typeof buildReportSchema.infer>;
 
 /** What a build report keeps of one leaf. */

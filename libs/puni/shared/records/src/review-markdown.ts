@@ -266,11 +266,20 @@ export function isReviewRecordKind(kind: PuniRecordKind): kind is 'finding' | 'a
   return kind === 'finding' || kind === 'assessment-review';
 }
 
+/**
+ * The review a structured review body holds.
+ *
+ * @throws Error naming the first problem when it is no review body in the generated format.
+ */
+export function readReviewBody(body: string): PuniReviewRecord {
+  return parseBody(body.replaceAll('\r\n', '\n').replace(/\n+$/u, ''));
+}
+
 /** The first problem with a structured review body, if any. Other kinds allow free-form bodies. */
 export function judgeReviewBody(kind: PuniRecordKind, body: string): string | undefined {
   if (!isReviewRecordKind(kind)) return undefined;
   try {
-    const review = parseBody(body.replaceAll('\r\n', '\n').replace(/\n+$/u, ''));
+    const review = readReviewBody(body);
     if (kind === 'assessment-review' && review.template === undefined) {
       return 'must name the assessment template and its version';
     }
