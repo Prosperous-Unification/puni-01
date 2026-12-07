@@ -2,7 +2,7 @@ import { dirname, posix } from 'node:path';
 import { DiBag } from 'di-bag';
 import { manualTimers } from './timers';
 import type {
-  PuniAttachedOutcome,
+  PuniAttachedProcessOutcome,
   PuniClock,
   PuniDirectoryEntry,
   PuniFileSystem,
@@ -396,7 +396,7 @@ export function createMemoryProcessRunner(
     attachedRuns,
     run: (argv) => processes[argv.join(' ')] ?? unstarted(argv),
     runAwaited: (argv) => Promise.resolve(processes[argv.join(' ')] ?? unstarted(argv)),
-    runAttached(argv): PuniAttachedOutcome {
+    runAttached(argv): PuniAttachedProcessOutcome {
       attachedRuns.push([...argv]);
       const exitCode = attached[argv.join(' ')];
       return exitCode === undefined ? unstarted(argv) : { kind: 'exited', exitCode };

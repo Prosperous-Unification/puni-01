@@ -7,7 +7,7 @@ import type {
   PuniRecordAddRequest,
   PuniRecordFiling,
 } from '@puni-monorepo/shared-records';
-import type { PuniService, PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniExportedPlan, PuniWbsPlan } from './wbs-plan';
 
 /** A parsed `plan add` request: the plan's title, topics and summary, and its body file. */
@@ -117,16 +117,8 @@ export interface PuniPlanWorkflowOperations {
   };
 }
 
-/** The services of {@link PuniPlanWorkflowOperations}, by path. */
-export type PuniPlanRunServices = {
-  readonly [Path in keyof PuniPlanWorkflowOperations]: PuniService<
-    PuniPlanWorkflowOperations[Path]['input'],
-    PuniPlanWorkflowOperations[Path]['output']
-  >;
-};
-
 /** What the plan module exports: the services of its commands and of runs, by path. */
 export interface PuniPlanExports {
-  readonly navigatorPlanRunServices: PuniPlanRunServices;
+  readonly navigatorPlanRunServices: PuniServiceTable<PuniPlanWorkflowOperations>;
   readonly navigatorPlanServices: PuniServiceTable<PuniPlanCommandSignatures>;
 }

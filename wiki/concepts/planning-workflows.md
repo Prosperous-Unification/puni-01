@@ -12,7 +12,7 @@ and tasks.
 
 ## `plan`, one run
 
-[`planWorkflow`](../../libs/puni/workflow/builtins/src/plan.ts#planWorkflow) goes through these steps:
+The `plan` workflow ([`planWorkflow`](../../libs/puni/workflow/builtins/src/plan.ts#planWorkflow)) goes through these steps:
 
 | Step       | Who           | What                                                         |
 | ---------- | ------------- | ------------------------------------------------------------ |

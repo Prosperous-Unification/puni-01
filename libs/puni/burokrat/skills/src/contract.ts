@@ -1,4 +1,4 @@
-import type { PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniCallStop, PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 
@@ -11,10 +11,17 @@ export interface PuniSkillsInstallRequest {
   readonly platform?: (typeof skillsPlatforms)[number] | undefined;
 }
 
-/** Which skill files were created, or the reason an installation was refused. */
-export type PuniSkillsInstallOutcome =
-  | { readonly kind: 'installed'; readonly created: readonly string[] }
-  | { readonly kind: 'refused'; readonly reason: string };
+/** What `skills install` created: each new path, none when current. */
+export interface PuniSkillsInstalled {
+  readonly kind: 'installed';
+  readonly created: readonly string[];
+}
+
+/**
+ * Which skill files were created, or why an installation could not be made: a checkout that is not
+ * the system-state repository or cannot be read, or a skill file that conflicts, as `defective`.
+ */
+export type PuniSkillsInstallOutcome = PuniSkillsInstalled | PuniCallStop;
 
 /** The capability to install the bundled skills into the system-state checkout found from cwd. */
 export type PuniSkillsInstaller = (
@@ -35,9 +42,6 @@ export interface PuniSkillsRequirements {
 
 /** A `skills install` call's input: the one harness to install for, or none for all. */
 export type PuniSkillsInstallInput = Omit<PuniSkillsInstallRequest, 'kind'>;
-
-/** What `skills install` created, when it was not refused: each new path, none when current. */
-export type PuniSkillsInstalled = Exclude<PuniSkillsInstallOutcome, { readonly kind: 'refused' }>;
 
 /** The command signatures of the skills group, by command path. */
 export interface PuniSkillsCommandSignatures {

@@ -19,7 +19,7 @@ import {
   planC,
   recordText,
 } from './candidate.test-host';
-import type { PuniRecordCandidate } from './contract';
+import type { PuniRecordCandidate } from '@puni-monorepo/shared-records';
 
 const shared = removeScratchDirectoriesAfterAll();
 const scratch = removeScratchDirectoriesAfterEach();

@@ -132,3 +132,11 @@ export {
   type PuniReviewRecord,
   reviewStopReason,
 } from './review-record';
+export type {
+  PuniPlanningDocument,
+  PuniPublishOutcome,
+  PuniRecordCandidate,
+  PuniRecordFileInput,
+  PuniRecordsRepository,
+  PuniRunFiling,
+} from './run-candidate';

@@ -1,10 +1,19 @@
-import type { PuniAuthorityName, PuniCertificateUse, PuniIssuedCertificate } from './certificates';
-import type { PuniServiceCallEnv, PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniAuthorityName, PuniCertificateSpec, PuniIssuedCertificate } from './certificates';
+import type { PuniCallStop, PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { PuniNodeType } from './nodes';
-import type { PuniPlayReport } from './play-report';
-import type { PuniSshTarget } from './ssh-target';
-import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
+import type {
+  PuniConvergeHost,
+  PuniConvergeNode,
+  PuniConvergePlayOptions,
+  PuniConvergePlayReport,
+  PuniConvergeTarget,
+} from '@puni-monorepo/shared-converge';
+import type {
+  PuniAttachedProcessExited,
+  PuniAttachedProcessOutcome,
+  PuniCommandBindingTable,
+} from '@puni-monorepo/shared-command';
 import type {
   PuniCheckoutFiles,
   PuniCheckoutFilesResource,
@@ -67,12 +76,8 @@ export interface PuniOpsCertsCaRequest {
 }
 
 /** A parsed `ops certs issue` request: the certificate to issue, who signs it and its use. */
-export interface PuniOpsCertsIssueRequest {
+export interface PuniOpsCertsIssueRequest extends PuniCertificateSpec {
   readonly kind: 'dash ops certs issue';
-  readonly name: string;
-  readonly authority: PuniAuthorityName;
-  readonly use: PuniCertificateUse;
-  readonly addresses: readonly string[];
 }
 
 /** A parsed `ops vm down` request: the VM to remove, or every one. */
@@ -138,62 +143,6 @@ export interface PuniTestVmsResource {
 }
 
 /**
- * The node a converge run works on, as a call names it: its name; which inventory names it; the
- * file of extra Ansible variables, as an absolute path, when one is given; and the directory the
- * call works in, from which the puni repository and its records are found.
- */
-export interface PuniConvergeTarget {
-  readonly node: string;
-  readonly inventory: 'records' | 'test-vms';
-  readonly vars?: string | undefined;
-  readonly cwd: string;
-}
-
-/**
- * A node as converge reads it: its name, its type, whether it is a test machine, its SSH alias,
- * the address that alias points at, and why changes may not be applied through that alias, when
- * they may not (see `readSshTarget`).
- */
-export interface PuniConvergeNode {
-  readonly name: string;
-  readonly type: string;
-  readonly test: boolean;
-  readonly ssh: string;
-  readonly address: string;
-  readonly addressRefusal?: string | undefined;
-}
-
-/**
- * The machine an apply changed: where its SSH alias pointed when it was checked, and the SHA-256
- * of the host keys SSH knows it by. A later apply that finds anything else is refused.
- */
-export interface PuniAppliedTarget extends PuniSshTarget {
-  readonly hostKey: string;
-}
-
-/**
- * What one run of a node's playbook did, as {@link PuniPlayReport} says, with the private file that
- * holds Ansible's whole output, and for an apply, the machine it changed.
- */
-export interface PuniControllerReport extends PuniPlayReport {
-  readonly log: string;
-  readonly applied?: PuniAppliedTarget | undefined;
-}
-
-/**
- * How a playbook is run: as a preview or an apply; from which commit of the puni repository;
- * where Ansible sends its spans; for an apply after another, the machine that one changed; and
- * the signal that stops it.
- */
-export interface PuniControllerRun {
-  readonly mode: 'preview' | 'apply';
-  readonly commit: string;
-  readonly telemetry: { readonly endpoint: string; readonly traceparent?: string | undefined };
-  readonly expected?: PuniAppliedTarget | undefined;
-  readonly signal?: AbortSignal | undefined;
-}
-
-/**
  * The Ansible controller. Every run uses the playbooks of one commit of the puni repository,
  * taken with `git archive` into a private directory, never the working tree. It runs in an image
  * built from that commit's `infra/ansible/controller` and tagged by a hash of it, in a container
@@ -235,45 +184,10 @@ export interface PuniConvergeControllerResource {
    *
    * @throws PuniConvergeRefused naming why, before anything runs.
    */
-  play(target: PuniConvergeTarget, run: PuniControllerRun): Promise<PuniControllerReport>;
+  play(target: PuniConvergeTarget, run: PuniConvergePlayOptions): Promise<PuniConvergePlayReport>;
   /** A path for a new run's state, in puni's cache directory, named for `node` and the time. */
   newRunState(node: string): string;
 }
-
-/**
- * The host the `converge` workflow runs over, which `ops converge` previews with too. Each call
- * goes to the {@link PuniConvergeControllerResource}, which reads the node again every time.
- */
-export interface PuniConvergeHost {
-  /** As {@link PuniConvergeControllerResource.collector}. */
-  collector(env: PuniServiceCallEnv): Promise<string>;
-  /** As {@link PuniConvergeControllerResource.node}. */
-  node(target: PuniConvergeTarget, env: PuniServiceCallEnv): Promise<PuniConvergeNode>;
-  /** As {@link PuniConvergeControllerResource.pin}. */
-  pin(target: PuniConvergeTarget, env: PuniServiceCallEnv): Promise<string>;
-  /** As {@link PuniConvergeControllerResource.check}. */
-  prepare(
-    target: PuniConvergeTarget,
-    commit: string,
-    env: PuniServiceCallEnv,
-    signal?: AbortSignal,
-  ): Promise<void>;
-  /** As {@link PuniConvergeControllerResource.play}. */
-  play(
-    target: PuniConvergeTarget,
-    run: PuniControllerRun,
-    env: PuniServiceCallEnv,
-  ): Promise<PuniControllerReport>;
-  /** As {@link PuniTraceSender.send}. */
-  send(endpoint: string, body: unknown): Promise<void>;
-  /** The time now. */
-  now(): Date;
-}
-
-/** How a remote command ended: the exit code `ssh` returned, or why `ssh` never started. */
-export type PuniRemoteShellOutcome =
-  | { readonly kind: 'exited'; readonly exitCode: number }
-  | { readonly kind: 'unstarted'; readonly reason: string };
 
 /** A shell on a node, reached through `ssh` attached to this terminal. */
 export interface PuniRemoteShellResource {
@@ -281,17 +195,14 @@ export interface PuniRemoteShellResource {
    * Runs `ssh <destination>` from `cwd`, an interactive shell, when `command` is empty; else
    * `ssh <destination> -- <command>`, each argument quoted for the remote POSIX shell.
    */
-  run(destination: string, command: readonly string[], cwd: string): PuniRemoteShellOutcome;
+  run(destination: string, command: readonly string[], cwd: string): PuniAttachedProcessOutcome;
 }
 
 /**
- * What asking a node for a shell did: the remote outcome once `ssh` was asked to start, a
- * `refused` command line, or a `defective` records repository, each with its one-line reason.
+ * What asking a node for a shell did: how `ssh` ended once it was asked to start, or why it was
+ * not: a `refused` command line, or a `defective` records repository.
  */
-export type PuniNodeShellOutcome =
-  | PuniRemoteShellOutcome
-  | { readonly kind: 'refused'; readonly reason: string }
-  | { readonly kind: 'defective'; readonly reason: string };
+export type PuniNodeShellOutcome = PuniAttachedProcessOutcome | PuniCallStop;
 
 /** The capability "open a shell on a node". */
 export interface PuniNodeShell {
@@ -367,11 +278,8 @@ export type PuniOpsVmDownInput = Omit<PuniOpsVmDownRequest, 'kind'>;
 /** An `ops certs ca` call's input. */
 export type PuniOpsCertsCaInput = Omit<PuniOpsCertsCaRequest, 'kind'>;
 
-/** An `ops certs issue` call's input. */
-export type PuniOpsCertsIssueInput = Omit<PuniOpsCertsIssueRequest, 'kind'>;
-
-/** How a remote command ended once `ssh` started: the exit code it returned. */
-export type PuniRemoteShellExited = Extract<PuniRemoteShellOutcome, { readonly kind: 'exited' }>;
+/** An `ops certs issue` call's input: the certificate to issue. */
+export type PuniOpsCertsIssueInput = PuniCertificateSpec;
 
 /**
  * The command signatures of the ops group, by command path: a shell or `kubectl` on a node, `converge`,
@@ -382,12 +290,12 @@ export interface PuniOpsCommandSignatures {
   readonly 'dash ops ssh': {
     readonly request: PuniOpsSshRequest;
     readonly input: PuniOpsSshInput;
-    readonly output: PuniRemoteShellExited;
+    readonly output: PuniAttachedProcessExited;
   };
   readonly 'dash ops k3s': {
     readonly request: PuniOpsK3sRequest;
     readonly input: PuniOpsK3sInput;
-    readonly output: PuniRemoteShellExited;
+    readonly output: PuniAttachedProcessExited;
   };
   readonly 'dash ops converge': {
     readonly request: PuniOpsConvergeRequest;

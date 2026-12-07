@@ -161,25 +161,25 @@ function answer<Output>(work: () => Output): Output {
  * as `PuniServiceCallRefused`, a defective input as `PuniServiceCallDefective`.
  */
 export function createReviewServices({
-  reviewWorkflow,
+  journaledReview,
 }: {
-  readonly reviewWorkflow: PuniJournaledReview;
+  readonly journaledReview: PuniJournaledReview;
 }): PuniServiceTable<PuniReviewCommandSignatures> {
   return {
     'burokrat review start': serviceOf('burokrat review start', (root, input) =>
-      answer(() => reviewWorkflow.start(root, input)),
+      answer(() => journaledReview.start(root, input)),
     ),
     'burokrat review next': serviceOf('burokrat review next', (root, input) =>
-      answer(() => reviewWorkflow.next(root, { kind: 'burokrat review next', ...input })),
+      answer(() => journaledReview.next(root, input)),
     ),
     'burokrat review submit': serviceOf('burokrat review submit', (root, input) =>
-      answer(() => reviewWorkflow.submit(root, input)),
+      answer(() => journaledReview.submit(root, input)),
     ),
     'burokrat review file': {
       name: 'burokrat review file',
       run: ({ input, env }) =>
         Promise.resolve().then(() => ({
-          output: answer(() => reviewWorkflow.file(env.workspace.root, input, authorOf(env))),
+          output: answer(() => journaledReview.file(env.workspace.root, input, authorOf(env))),
         })),
     },
   };

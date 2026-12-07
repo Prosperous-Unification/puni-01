@@ -12,6 +12,9 @@ import {
   type PuniRecordRef,
   recordsModule,
   referToRecord,
+  type PuniRecordCandidate,
+  type PuniRecordFileInput,
+  type PuniRecordsRepository,
 } from '@puni-monorepo/shared-records';
 import {
   fixtureRemotes,
@@ -22,7 +25,6 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import type { PuniRecordCandidate, PuniRecordFileInput, PuniRecordsRepository } from './contract';
 import { burokratRecordModule } from './module';
 
 const at = '2031-04-05T06:07:08.000Z';

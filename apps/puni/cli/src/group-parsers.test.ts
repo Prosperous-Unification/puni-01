@@ -148,7 +148,7 @@ describe('burokratParser', () => {
         json: true,
       },
     ],
-  ] as const)('%s parses to its leaf', (line, value) => {
+  ] as const)('%s parses to its command', (line, value) => {
     expect(parse(burokratParser, line.split(' '))).toEqual({ success: true, value });
   });
 

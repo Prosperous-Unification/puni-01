@@ -35,7 +35,7 @@ export type {
   PuniGitWorktrees,
 } from './git.port';
 export type {
-  PuniAttachedOutcome,
+  PuniAttachedProcessOutcome,
   PuniProcessOutcome,
   PuniProcessRunner,
 } from './process-runner.port';

@@ -3,10 +3,8 @@ import {
   type PuniWorkflowPointCriterion,
   rankPoints,
 } from '@puni-monorepo/shared-points';
-import type { PuniServiceCall } from '@puni-monorepo/shared-service';
-
-/** One SDK call as a workflow sees it: its bag in, its output out. */
-type Call<Input, Output> = (call: PuniServiceCall<Input>) => Promise<{ readonly output: Output }>;
+import type { PuniSdkCall } from './closing';
+import type { PuniRecordsCheckSdk } from './record-task';
 
 /** What a started review answers: what is reviewed and how, its criteria and its run limit. */
 interface ReviewTask {
@@ -31,15 +29,15 @@ export interface PuniReviewFinding {
  * The part of the `puni.*` SDK a findings review calls, by the shape it relies on. The app binds
  * `review` to the real SDK, so the compiler checks that SDK has this shape.
  */
-export interface PuniFindingsSdk {
-  readonly burokrat: {
+export interface PuniFindingsSdk extends PuniRecordsCheckSdk {
+  readonly burokrat: PuniRecordsCheckSdk['burokrat'] & {
     readonly review: {
-      readonly start: Call<
+      readonly start: PuniSdkCall<
         | { readonly request: string; readonly state: string }
         | { readonly requested: unknown; readonly state: string },
         ReviewTask
       >;
-      readonly file: Call<
+      readonly file: PuniSdkCall<
         {
           readonly state: string;
           readonly title: string;
@@ -53,10 +51,6 @@ export interface PuniFindingsSdk {
         { readonly path: string; readonly findings: readonly unknown[] }
       >;
     };
-    readonly check: Call<
-      { readonly repo: 'system-records' },
-      { readonly summary: string; readonly findings: readonly unknown[] }
-    >;
   };
 }
 

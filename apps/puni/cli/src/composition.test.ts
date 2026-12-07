@@ -90,8 +90,8 @@ async function runIn(host: PuniCliServiceHost, cwd: string, args: readonly strin
   return { code, stdout, stderr };
 }
 
-describe('the services of the leaves', () => {
-  test('every leaf has one, named by its command path, and so does what only workflows call', async () => {
+describe('the services of the commands', () => {
+  test('every command has one, named by its path, and so does what only workflows call', async () => {
     const container = track(createPuniContainer());
     const call = container.createChildContainer(['serviceEnv'], {
       serviceEnv: (): PuniServiceCallEnv => ({

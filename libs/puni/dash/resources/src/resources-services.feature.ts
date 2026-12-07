@@ -1,8 +1,8 @@
 import {
   defectCall,
-  refuseCall,
   type PuniServiceTable,
   serviceOf,
+  unlessStopped,
 } from '@puni-monorepo/shared-service';
 import type {
   PuniResourceWorktreeManager,
@@ -11,18 +11,11 @@ import type {
 } from './contract';
 
 /**
- * The result of `outcome`. A refused command line is thrown as `PuniServiceCallRefused`; a failed
- * repository or git as `PuniServiceCallDefective`.
+ * The result of `outcome`. A refused command line is thrown as `PuniServiceCallRefused`; a
+ * defective repository or git as `PuniServiceCallDefective`.
  */
 function answer<Done>(outcome: PuniResourcesOutcome<Done>): Done {
-  switch (outcome.kind) {
-    case 'done':
-      return outcome.done;
-    case 'refused':
-      return refuseCall(outcome.reason);
-    case 'failed':
-      return defectCall(outcome.reason);
-  }
+  return unlessStopped(outcome).done;
 }
 
 /**

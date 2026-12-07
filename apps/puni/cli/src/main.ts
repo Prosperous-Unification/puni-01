@@ -94,16 +94,6 @@ export const puniCommandBindings: PuniCommandBindingTable<PuniAllCommandSignatur
   ...workflowGroupCommandBindings,
 };
 
-/** What `runPuni` needs of a call's container: the services of every command, by command path. */
-export interface PuniCommandContainer {
-  resolve(key: 'puniServices'): PuniServiceTable<PuniAllCommandSignatures>;
-}
-
-/** One call's container, which its opener closes once the command it runs has run. */
-export interface PuniCliCallContainer extends PuniCommandContainer {
-  close(): Promise<void>;
-}
-
 /** Where `runPuni` runs a command: a way to open a call holding an env, and the host's clock. */
 export type PuniCliServiceHost = PuniServiceHost<{
   readonly puniServices: PuniServiceTable<PuniAllCommandSignatures>;

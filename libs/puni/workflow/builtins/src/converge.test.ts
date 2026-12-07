@@ -14,12 +14,8 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { runSpanIds, workflowModule } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import {
-  type PuniAppliedTarget,
-  convergeWorkflow,
-  type PuniConvergeNode,
-  type PuniConvergeSdk,
-} from './converge';
+import type { PuniAppliedMachine, PuniConvergeNode } from '@puni-monorepo/shared-converge';
+import { convergeWorkflow, type PuniConvergeSdk } from './converge';
 
 const track = closeAfterEach();
 const roots: string[] = [];
@@ -35,7 +31,12 @@ const testNode: PuniConvergeNode = {
   address: '127.0.0.1',
 };
 
-const machine: PuniAppliedTarget = { address: '127.0.0.1', port: 2204, user: 'ops', hostKey: 'k1' };
+const machine: PuniAppliedMachine = {
+  address: '127.0.0.1',
+  port: 2204,
+  user: 'ops',
+  hostKey: 'k1',
+};
 
 /** One OTLP span as the fake collector received it. */
 interface SentSpan {
@@ -71,7 +72,7 @@ function fakeHost(
     node: testNode,
     commit: 'c1',
     plays: [] as string[],
-    expected: [] as (PuniAppliedTarget | undefined)[],
+    expected: [] as (PuniAppliedMachine | undefined)[],
     spans: [] as SentSpan[],
   };
   const previews = [...(shape.previews ?? ['d1'])];

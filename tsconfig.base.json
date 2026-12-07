@@ -23,6 +23,7 @@
     "skipLibCheck": true,
     "paths": {
       "@puni-monorepo/shared-command": ["./libs/puni/shared/command/src/index.ts"],
+      "@puni-monorepo/shared-converge": ["./libs/puni/shared/converge/src/index.ts"],
       "@puni-monorepo/shared-failures": ["./libs/puni/shared/failures/src/index.ts"],
       "@puni-monorepo/shared-service": ["./libs/puni/shared/service/src/index.ts"],
       "@puni-monorepo/shared-points": ["./libs/puni/shared/points/src/index.ts"],

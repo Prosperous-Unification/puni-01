@@ -31,8 +31,8 @@ The first command of a group with none also adds what step 3 of
    [`defectCall`](../../libs/puni/shared/service/src/failures.ts#defectCall) (exit 1). A command that
    files a record builds on `@puni-monorepo/shared-records`, as `plan add` does.
 4. `group.ts`: add `command('<command>', <command>Parser, { brief })` to the sub-group's `or(…)`, adding
-   the `or` if it held one command, as `libs/puni/navigator/plan` does, and the command to the
-   group's commands table. The brief, one sentence in Optique's `message` template, is the command's
+   the `or` if it held one command, as `libs/puni/navigator/plan` does, and its binding to the
+   group's command bindings. The brief, one sentence in Optique's `message` template, is the command's
    line in help. If the new command makes the group's brief, `readWhen` or `readFirst` untrue,
    rewrite them as [documentation](../concepts/documentation.md#how-an-agent-finds-it) says.
 5. `module.check.ts`: supply any new requirement.

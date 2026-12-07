@@ -42,7 +42,7 @@ function listPaths(tree: object, prefix: readonly string[] = []): string[] {
 }
 
 describe('the puni SDK', () => {
-  test('has one function for every leaf command, at its command path, and those only workflows call', () => {
+  test('has one function for every command, at its command path, and those only workflows call', () => {
     const uncommanded = [
       ...['current', 'input', 'claims', 'file', 'check', 'publish'].map(
         (name) => `burokrat record ${name}`,

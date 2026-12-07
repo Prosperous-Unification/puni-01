@@ -2,7 +2,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { ok, rejects } from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type PuniRecordRef, referToRecord } from '@puni-monorepo/shared-records';
+import {
+  type PuniRecordRef,
+  referToRecord,
+  type PuniPublishOutcome,
+} from '@puni-monorepo/shared-records';
 import { PuniServiceCallDefective, PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
@@ -25,7 +29,6 @@ import {
   recordText,
 } from './candidate.test-host';
 import { readDocument } from './candidate-document';
-import type { PuniPublishOutcome } from './contract';
 
 const shared = removeScratchDirectoriesAfterAll();
 const scratch = removeScratchDirectoriesAfterEach();

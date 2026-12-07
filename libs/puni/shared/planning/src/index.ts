@@ -22,3 +22,12 @@ export type {
   PuniAcceptanceSettings,
 } from './settings-definition';
 export { handedAway, settingsDirectory } from './settings-definition';
+export type {
+  PuniCitedSource,
+  PuniPlanningLook,
+  PuniPlanningLookInput,
+  PuniPlanningPin,
+  PuniPlanningPinInput,
+  PuniPlanningRunRepositories,
+  PuniRunRepository,
+} from './run-pin';

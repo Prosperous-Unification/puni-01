@@ -19,8 +19,17 @@ import {
   refusesRecordValues,
   slugifyTitle,
   statusOfOutcome,
+  type PuniRecordCandidate,
+  type PuniRecordFileInput,
+  type PuniPublishOutcome,
+  type PuniRecordsRepository,
 } from '@puni-monorepo/shared-records';
-import { defectCall, refuseCall, serviceOf } from '@puni-monorepo/shared-service';
+import {
+  defectCall,
+  type PuniServiceTable,
+  refuseCall,
+  serviceOf,
+} from '@puni-monorepo/shared-service';
 import {
   findOwn,
   kindOf,
@@ -32,16 +41,12 @@ import {
 } from './candidate-document';
 import { listConflicts, type PuniRecordsReading } from './candidate-conflicts';
 import type {
-  PuniRecordCandidate,
   PuniCandidateGitResource,
-  PuniRecordFileInput,
-  PuniCandidateServices,
+  PuniRecordWorkflowOperations,
   PuniRecordClaimsInput,
   PuniRecordCurrentInput,
-  PuniPublishOutcome,
   PuniRunSourceRecordInput,
   PuniRecordRequirements,
-  PuniRecordsRepository,
 } from './contract';
 import { isDeadOutcome } from './listed-record';
 import { PuniCandidateGitFailed } from './failures';
@@ -134,7 +139,7 @@ function conflictsOf({ conflicts, unreadable }: ReturnType<typeof listConflicts>
 }
 
 /**
- * The {@link PuniCandidateServices}, each safe to repeat. They work for the records repository of the
+ * The services that file a run's record, each safe to repeat. They work for the records repository of the
  * pair found from the call's workspace root, and refuse a run that started with another one, or a
  * remote that is not fetched from and pushed to the one place the run started with.
  *
@@ -164,7 +169,7 @@ export function createCandidateServices({
   recordsCatalog,
   recordsCheck,
   candidateGit,
-}: CandidateRequirements): PuniCandidateServices {
+}: CandidateRequirements): PuniServiceTable<PuniRecordWorkflowOperations> {
   /** The rules epoch of the pair found from `root`, whose records must be `repository`. */
   const locate = (root: string, repository: PuniRecordsRepository): number => {
     const found = checkoutRegistry.locate(root);

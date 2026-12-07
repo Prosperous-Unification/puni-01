@@ -6,7 +6,7 @@ import { createReviewServices, createJournaledReview } from './review.feature';
 /** The review task workflow and the services of its leaves, by command path. */
 export const burokratReviewModule = DiBag.createBuilder()
   .withServices({ reviewJournal: createReviewJournal, reviewSource: createReviewSource })
-  .withServices({ reviewWorkflow: createJournaledReview })
+  .withServices({ journaledReview: createJournaledReview })
   .withServices({ burokratReviewServices: createReviewServices })
   .buildModule({
     exportedServiceKeys: ['burokratReviewServices'],
