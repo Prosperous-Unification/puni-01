@@ -363,6 +363,10 @@ describe('listCommands', () => {
         path: 'puni burokrat record status',
         brief: "Give a record another status and move it to that status's directory.",
       },
+      {
+        path: 'puni burokrat record versions',
+        brief: 'Print, by kind, the data schema names that filed records of every status hold.',
+      },
       { path: 'puni burokrat change', brief: 'Archive finished changes.' },
       { path: 'puni burokrat skills', brief: "Manage PUNI's repository skills." },
       {

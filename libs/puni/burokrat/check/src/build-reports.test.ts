@@ -19,6 +19,38 @@ let state = '';
 let records = '';
 let host: PuniTestCheckHost;
 
+const review = 'bur/assessment-reviews/020-confirmed/2031-04-08-final-review.md';
+const run = {
+  ...{ id: 'run-1', workflow: 'review', definitionDigest: 'e'.repeat(64) },
+  startedAt: '2031-04-08T06:07:08.000Z',
+};
+/** Files the final review of `commit` holding a finding of `impact`, by `workflow`'s run. */
+const fileReview = (commit: string, impact: number, workflow = 'review') => {
+  writeRecord(
+    records,
+    review,
+    { 'puni-doc-type': 'record', ...describeRecord(review, { commit }) },
+    formatReviewBody({
+      ...{ subject: commit, instruction: 'Review it.', runs: [1], maxRuns: 1 },
+      criteria: [{ id: 'clear', goal: 'Clear code.' }],
+      template: { id: 'code-quality', version: '1' },
+      run: { ...run, workflow },
+      stop: 'run-limit',
+      findings: [
+        {
+          ...{
+            id: 'f-1',
+            title: 'Name the timeout',
+            criteria: ['clear'],
+            evidence: ['a.ts:1'],
+          },
+          ...{ improvement: 'Name it.', impact, rationale: 'Readers guess it.' },
+        },
+      ],
+    }),
+  );
+};
+
 beforeAll(() => {
   host = openCheckHost();
 });
@@ -30,19 +62,21 @@ beforeEach(() => {
   state = pair.state;
   records = pair.records;
   writeEpochFiles(state, buildReportEpoch);
+  fileReview('abcdef1', finalReviewBar - 1);
   runGit(records, ['add', '-A']);
   runGit(records, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'records']);
 });
 
-/** The build report of {@link accepted}, its leaf citing `tests`. */
+/** The build report of {@link accepted}, its leaf citing `tests`, its final review {@link review}. */
 const reportOf = (tests: readonly string[]) => ({
-  schema: 'puni.assessment/1',
+  schema: 'puni.assessment/3',
   plan: {
     path: plan,
     digest: buildDigest(accepted as unknown as Extract<PuniPlanForm2, { plan: unknown }>),
   },
   gate: { revision: 'abcdef1', passed: true },
-  review: { record: 'bur/findings/020-confirmed/2031-04-08-review.md', required: [] },
+  run: { ...run, workflow: 'build' },
+  review: { record: review },
   leaves: [
     {
       ...{ number: '010', commits: ['abcdef0'], tests, docs: ['wiki/a.md'] },
@@ -105,46 +139,9 @@ describe('records.build-report', () => {
     }
   });
 
-  test('a report of version 3 needs a final review that a review run filed of its revision and that passes', () => {
+  test('a report needs a final review that a review run filed of its revision and that passes', () => {
     write(plan, accepted);
-    const review = 'bur/assessment-reviews/020-confirmed/2031-04-08-final-review.md';
-    const run = {
-      ...{ id: 'run-1', workflow: 'review', definitionDigest: 'e'.repeat(64) },
-      startedAt: '2031-04-08T06:07:08.000Z',
-    };
-    /** Files the final review of `commit` holding a finding of `impact`, by `workflow`'s run. */
-    const fileReview = (commit: string, impact: number, workflow = 'review') => {
-      writeRecord(
-        records,
-        review,
-        { 'puni-doc-type': 'record', ...describeRecord(review, { commit }) },
-        formatReviewBody({
-          ...{ subject: commit, instruction: 'Review it.', runs: [1], maxRuns: 1 },
-          criteria: [{ id: 'clear', goal: 'Clear code.' }],
-          template: { id: 'code-quality', version: '1' },
-          run: { ...run, workflow },
-          stop: 'run-limit',
-          findings: [
-            {
-              ...{
-                id: 'f-1',
-                title: 'Name the timeout',
-                criteria: ['clear'],
-                evidence: ['a.ts:1'],
-              },
-              ...{ improvement: 'Name it.', impact, rationale: 'Readers guess it.' },
-            },
-          ],
-        }),
-      );
-    };
-    const v3 = (record: string) => ({
-      ...reportOf(['libs/a/a.test.ts']),
-      schema: 'puni.assessment/3',
-      run: { ...run, workflow: 'build' },
-      review: { record },
-    });
-    fileReview('abcdef1', finalReviewBar - 1);
+    const v3 = (record: string) => ({ ...reportOf(['libs/a/a.test.ts']), review: { record } });
     write(report, v3(review));
     expect(judge()).toEqual([]);
     write(report, v3(review.replace('020-confirmed', '040-completed')));

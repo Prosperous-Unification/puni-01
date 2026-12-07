@@ -1,15 +1,15 @@
 import type { PuniCheckoutFilesResource } from '@puni-monorepo/shared-checkout';
 import type { PuniRemoteRecords } from '@puni-monorepo/shared-records';
-import { reviewDigest } from '@puni-monorepo/shared-plan';
+import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
 import {
   type PuniPlanSettings,
   planSettings,
   type PuniResolvedPlanningSettings,
 } from '@puni-monorepo/shared-planning';
 import {
-  judgePlanDocument,
-  type PuniPlanDocument,
-  type PuniPlanDraft,
+  judgePlanForm2,
+  type PuniPlanForm2,
+  type PuniPlanForm2Draft,
 } from '@puni-monorepo/shared-records';
 
 export const asInTheCheckout = (given: {
@@ -29,10 +29,6 @@ export const settings: PuniResolvedPlanningSettings<PuniPlanSettings> = {
   digest: hash,
   overrides: {},
   values: { ...defaults, stress: { ...defaults.stress, enabled: false } },
-};
-export const stressed: PuniResolvedPlanningSettings<PuniPlanSettings> = {
-  ...settings,
-  values: { ...defaults, stress: { ...defaults.stress, runs: 1 } },
 };
 export const waive = (
   of: PuniResolvedPlanningSettings<PuniPlanSettings>,
@@ -56,38 +52,50 @@ export const stampOf = (node: string) => ({
   refusals: [],
 });
 
-type StoredItem = PuniPlanDraft['workItems'][number];
-export type PuniFixtureForm1WorkItem = Omit<StoredItem, 'type' | 'priority'> & {
+type StoredItem = PuniPlanForm2Draft['workItems'][number];
+export type PuniFixtureWorkItem = Omit<StoredItem, 'type' | 'priority'> & {
   readonly type?: StoredItem['type'];
   readonly priority?: StoredItem['priority'];
 };
-export type PuniFixtureForm1Draft = Omit<PuniPlanDraft, 'workItems'> & {
-  readonly workItems: readonly PuniFixtureForm1WorkItem[];
+export type PuniFixtureDraft = Omit<PuniPlanForm2Draft, 'workItems'> & {
+  readonly workItems: readonly PuniFixtureWorkItem[];
 };
 
 export const leaf = (
   number: string,
-  over: Partial<PuniFixtureForm1WorkItem> = {},
-): PuniFixtureForm1WorkItem => ({
+  over: Partial<PuniFixtureWorkItem> = {},
+): PuniFixtureWorkItem => ({
   number,
   name: `It is ${number}`,
   notes: '',
-  traces: [{ kind: 'requirement', id: 'R1' }],
+  traces: [{ kind: 'goal' }],
   evidence: ['a test'],
   delivery: 'pr',
   estimates: [{ step: 'build', optimistic: 0.5, realistic: 1, pessimistic: 1.5 }],
   dependsOn: [],
+  touches: ['src/a.ts'],
+  tests: [{ name: 'src/a.test.ts', proves: 'it is' }],
+  docs: ['src/a.ts#a'],
   ...over,
 });
 
 export const parent = (
   number: string,
-  over: Partial<PuniFixtureForm1WorkItem> = {},
-): PuniFixtureForm1WorkItem => leaf(number, { traces: [], evidence: [], estimates: [], ...over });
+  over: Partial<PuniFixtureWorkItem> = {},
+): PuniFixtureWorkItem => leaf(number, { traces: [], evidence: [], estimates: [], ...over });
 
-export const draft = (over: Partial<PuniFixtureForm1Draft> = {}): PuniFixtureForm1Draft => ({
+export const draft = (over: Partial<PuniFixtureDraft> = {}): PuniFixtureDraft => ({
   record: { title: 'A title', topics: 'planning', summary: 'What it says.' },
   goal: 'Do it.',
+  scope: { includes: ['It.'], leavesOut: [] },
+  design: {
+    overview: 'It.',
+    requirements: [],
+    components: [],
+    interfaces: [],
+    risks: [],
+    leftOut: [],
+  },
   steps: [{ code: 'build', title: 'Build' }],
   estimating: {
     method: 'pert',
@@ -97,11 +105,12 @@ export const draft = (over: Partial<PuniFixtureForm1Draft> = {}): PuniFixtureFor
   },
   workItems: [leaf('010')],
   dispositions: [],
-  openQuestions: [],
+  finalReview: { id: 'code-quality', version: '1' },
+  mayMerge: false,
   ...over,
 });
 
-export const stored = (plan: PuniFixtureForm1Draft): PuniPlanDraft => ({
+export const stored = (plan: PuniFixtureDraft): PuniPlanForm2Draft => ({
   ...plan,
   workItems: plan.workItems.map((entry) => ({
     ...entry,
@@ -110,33 +119,42 @@ export const stored = (plan: PuniFixtureForm1Draft): PuniPlanDraft => ({
   })),
 });
 
+export const acceptedDigest = (plan: PuniPlanForm2Draft): string =>
+  acceptedForm2Digest({
+    plan: JSON.parse(JSON.stringify(plan)) as PuniPlanForm2Draft,
+    points: [],
+    replaces: [],
+    reshaped: false,
+    size: 'normal',
+  });
+
 export function filed(
-  plan: PuniFixtureForm1Draft,
+  plan: PuniFixtureDraft,
   {
     resolved = settings,
-    stress = 'off',
     verdict = 'accept',
   }: {
     readonly resolved?: PuniResolvedPlanningSettings<PuniPlanSettings>;
-    readonly stress?: 'off' | 'none found';
     readonly verdict?: 'accept' | 'reject';
   } = {},
-): PuniPlanDocument {
+): PuniPlanForm2 {
   const held = stored(plan);
-  const digest = reviewDigest(held, []);
+  const digest = acceptedDigest(held);
   const waived = resolved.values.acceptance === 'waived';
-  const nodes = ['draft', ...(stress === 'off' ? [] : ['find']), ...(waived ? [] : ['review'])];
+  const nodes = ['draft', ...(waived ? [] : ['review'])];
   const common = {
-    schema: 'puni.plan/1',
+    schema: 'puni.plan/6',
     revision: 1,
-    run: { id: 'run-2', startedAt: '2031-04-05T06:00:00.000Z', endedAt: at },
-    derivedFrom: { path: 'nav/intents/2031-04-02-a.md', digest: hash },
-    replaces: [],
-    unchecked: [],
+    run: {
+      ...{ id: 'run-2', workflow: 'plan', definitionDigest: hash },
+      ...{ startedAt: '2031-04-05T06:00:00.000Z', endedAt: at },
+    },
+    ...{ replaces: [], reshaped: false, size: 'normal' },
     settings: resolved,
     rounds: nodes.map((node, index) => ({ ...stampOf(node), id: `S${String(index + 1)}` })),
     reviews: waived ? [] : [{ digest, verdict, by: actor, at }],
-    stress: stress === 'off' ? 'off' : { points: [] },
+    ...{ points: [], confidence: 1 },
+    calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
     plan: held,
   };
   const outcome = waived
@@ -151,7 +169,7 @@ export function filed(
     : verdict === 'accept'
       ? { outcome: 'accepted', acceptance: { kind: 'owner', digest, by: actor } }
       : { outcome: 'rejected' };
-  const judged = judgePlanDocument({ ...common, ...outcome });
+  const judged = judgePlanForm2(JSON.parse(JSON.stringify({ ...common, ...outcome })));
   if ('problem' in judged) throw new Error(`the fixture is no plan record: ${judged.problem}`);
   return judged.document;
 }

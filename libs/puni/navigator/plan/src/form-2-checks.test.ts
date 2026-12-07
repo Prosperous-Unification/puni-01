@@ -6,14 +6,8 @@ import {
   type PuniWorkflowPoint,
 } from '@puni-monorepo/shared-points';
 import { judgeBuildable, judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
-import {
-  judgePlanDraft,
-  judgePlanForm2,
-  notInSource,
-  type PuniPlanForm2,
-} from '@puni-monorepo/shared-records';
+import { judgePlanForm2, notInSource, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { days, design, document, leaf, plan, point, read, reaccepted } from './form-2.test-host';
-import { wbsPlanOf } from './wbs-plan';
 
 /**
  * The code of every problem `judgeForm2` finds in `value`, which its owner accepted as it is: an
@@ -230,7 +224,7 @@ describe('a plan of form 2', () => {
       ['leaf-without-docs'],
     ],
     ['a record names no result', withLeaf({ delivery: 'record' }), ['leaf-without-result']],
-    ['the work is wrong as in form 1', withLeaf({ evidence: [] }), ['leaf-without-evidence']],
+    ['the work is wrong', withLeaf({ evidence: [] }), ['leaf-without-evidence']],
     [
       'no final review is named',
       reaccepted({ ...document, plan: { ...plan, finalReview: undefined } }),
@@ -283,7 +277,7 @@ describe('a plan of form 2', () => {
   test.each<[string, unknown, readonly string[]]>([
     [
       'a point is open',
-      withPoints([{ ...point, resolution: undefined }]),
+      withPoints([{ ...point, resolution: undefined, status: 'open' }]),
       ['point-without-resolution'],
     ],
     [
@@ -328,15 +322,6 @@ describe('a plan of form 2', () => {
       },
     ];
     expect(codes(withPoints(related))).toEqual([]);
-  });
-
-  test('holds relations only from data version 3', () => {
-    const related = withPoints([
-      point,
-      { ...point, id: 'f-2', relations: [{ kind: 'informs', to: 'f-1', why: 'So.' }] },
-    ]);
-    throws(() => read({ ...related, schema: 'puni.plan/2' }), /relations must be removed/);
-    expect(read({ ...withPoints([point]), schema: 'puni.plan/2' }).schema).toBe('puni.plan/2');
   });
 
   test('takes a design whose parts rest on points it holds', () => {
@@ -420,34 +405,13 @@ describe('a plan of form 2', () => {
   });
 });
 
-test('exports the same rows to the WBS as form 1', () => {
-  const target = { budgetFactor: 1, timezone: 'UTC', exportedAt: new Date(0) };
-  const { number, name, type, notes, evidence, dependsOn, priority } = leaf;
-  const form1 = judgePlanDraft({
-    ...{ record: plan.record, goal: plan.goal, steps: plan.steps, estimating: plan.estimating },
-    workItems: [
-      {
-        ...{ number, name, type, notes, evidence, dependsOn, priority },
-        ...{ delivery: 'pr', traces: [], estimates: [{ step: 'build', ...days }] },
-      },
-    ],
-    ...{ dispositions: [], openQuestions: [] },
-  });
-  if ('problem' in form1) throw new Error(form1.problem);
-  expect(wbsPlanOf(read(document).plan, target)).toEqual(wbsPlanOf(form1.draft, target));
-});
-
-test('a plan keeps points its run decided for its owner only from data version 4', () => {
+test('a plan keeps points its run decided for its owner', () => {
   const delegated = withPoints([{ ...point, resolution: { ...point.resolution, by: 'delegate' } }]);
-  throws(() => read({ ...delegated, schema: 'puni.plan/3' }), /resolution.by must be/);
-  expect(read({ ...delegated, schema: 'puni.plan/4' }).schema).toBe('puni.plan/4');
+  expect(read(delegated).points[0]?.resolution?.by).toBe('delegate');
 });
 
-describe('a plan from data version 5', () => {
-  const linked = (over: object) => ({
-    ...withPoints([{ ...point, status: 'decided', addedIn: 'S1', ...over }]),
-    schema: 'puni.plan/5',
-  });
+describe('a plan', () => {
+  const linked = (over: object) => withPoints([{ ...point, addedIn: 'S1', ...over }]);
 
   test('keeps each point with the status its fields make, and the rounds it names', () => {
     const held = linked({ resolution: { ...point.resolution, round: 'S1' } });
@@ -468,7 +432,7 @@ describe('a plan from data version 5', () => {
 
   test('must keep a status on each point', () => {
     throws(
-      () => read(reaccepted({ ...withPoints([point]), schema: 'puni.plan/5' })),
+      () => read(reaccepted(withPoints([{ ...point, status: undefined }]))),
       /status must be/u,
     );
   });

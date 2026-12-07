@@ -103,38 +103,9 @@ describe('the check of a records worktree', () => {
     const address = ['10', '1', '2', '3'].join('.');
     const work = (of: string, over: object = {}) => ({
       ...{ number: of, name: 'It is', type: null, notes: '', traces: [], evidence: [] },
-      ...{ delivery: 'pr', estimates: [], dependsOn: [], priority: null, ...over },
+      ...{ delivery: 'pr', estimates: [], dependsOn: [], priority: null, touches: [], ...over },
     });
     const above = [work('010'), work('010.1'), work('010.1.1')];
-    const planOf = (workItems: readonly object[]) => ({
-      ...{ schema: 'puni.plan/1', revision: 1, replaces: [], unchecked: [], settings: {} },
-      run: { id: 'r', startedAt: '2031-04-07T00:00:00Z', endedAt: '2031-04-07T00:00:00Z' },
-      derivedFrom: { path: 'nav/intents/2031-04-07-a.md', digest: 'a'.repeat(64) },
-      ...{ rounds: [], reviews: [], stress: 'off', outcome: 'abandoned', reason: 'So.' },
-      plan: {
-        record: { title: 'A', topics: 'a', summary: 'A.' },
-        ...{ goal: 'Do it.', steps: [], workItems, dispositions: [], openQuestions: [] },
-        estimating: {
-          ...{ method: 'pert', rounding: 'exact', depReach: 'whole-item' },
-          pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
-        },
-      },
-    });
-    const rules = (text: string, workItems: readonly object[]) => {
-      const json = JSON.stringify(planOf(workItems), null, 2);
-      const body = `${text}\n\n\`\`\`json puni-data\n${json}\n\`\`\``;
-      const plan = `${recordDirectories.plan}/2031-04-07-third-plan.md`;
-      const fields = { 'puni-doc-type': 'record', ...describeRecord(plan, {}) };
-      writeRecord(worktree, plan, fields, body);
-      return judge().map(({ rule }) => rule);
-    };
-
-    test('passes them in its data and its text', () => {
-      const whole = [...above, work(number), work('020', { dependsOn: [number] })];
-      const listed = `- ${number} (pr): It is\n- 020 (pr): It is Needs: ${number}.`;
-      expect(rules(listed, whole)).toEqual([]);
-    });
-
     /** Where a plan of form 2 is filed, and the outcome it is filed with. */
     interface Filed {
       readonly path: string;
@@ -145,17 +116,24 @@ describe('the check of a records worktree', () => {
       path: `${recordDirectories.plan}/2031-04-07-third-plan.md`,
       outcome: { outcome: 'abandoned', reason: 'So.' },
     };
-    /** A plan of form 2 with `workItems` and `outcome`, as JSON holds it; with {@link work2}'s leaves, a valid one. */
+    /** A plan of form 2 with `workItems` and `outcome`, as JSON holds it; with {@link whole2}, a valid one. */
     const form2Of = (workItems: readonly object[], outcome: object = abandoned.outcome) => {
-      const { plan, run } = planOf(workItems);
+      const at = '2031-04-07T00:00:00Z';
+      const run = { id: 'r', workflow: 'plan', definitionDigest: 'd'.repeat(64) };
       return {
-        ...{ schema: 'puni.plan/2', revision: 1, run, replaces: [], reshaped: false },
+        ...{ schema: 'puni.plan/6', revision: 1, replaces: [], reshaped: false },
+        run: { ...run, startedAt: at, endedAt: at },
         ...{ size: 'normal', settings: {}, rounds: [], reviews: [], points: [], confidence: 1 },
         calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
         ...outcome,
         plan: {
-          ...{ record: plan.record, goal: plan.goal, steps: [{ code: 'build', title: 'Build' }] },
-          ...{ workItems, dispositions: [], estimating: plan.estimating },
+          record: { title: 'A', topics: 'a', summary: 'A.' },
+          ...{ goal: 'Do it.', steps: [{ code: 'build', title: 'Build' }] },
+          ...{ workItems, dispositions: [] },
+          estimating: {
+            ...{ method: 'pert', rounding: 'exact', depReach: 'whole-item' },
+            pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+          },
           scope: { includes: [], leavesOut: [] },
           design: {
             ...{ overview: 'A.', requirements: [], components: [] },
@@ -177,7 +155,7 @@ describe('the check of a records worktree', () => {
       writeRecord(worktree, path, fields, `${text}\n\n\`\`\`json puni-data\n${json}\n\`\`\``);
       return judge().map(({ rule }) => rule);
     };
-    const work2 = (of: string) => work(of, { touches: [] });
+    const rules = rulesOfForm2;
     /** A leaf of form 2 that is estimated, and says what it rests on, touches, proves and documents. */
     const leaf2 = (of: string) =>
       work(of, {
@@ -185,13 +163,19 @@ describe('the check of a records worktree', () => {
         estimates: [{ step: 'build', optimistic: 0.5, realistic: 1, pessimistic: 2 }],
         tests: [{ name: 'libs/a/a.test.ts', proves: 'it is' }],
       });
-    const whole2 = [work2('010'), work2('010.1'), work2('010.1.1'), leaf2(number)];
+    const whole2 = [...above, leaf2(number)];
 
     test('the plan of form 2 it judges them in is a valid one', () => {
       const judged = JSON.parse(JSON.stringify(form2Of(whole2))) as Parameters<
         typeof judgeForm2
       >[0];
       expect(judgeForm2(judged, Infinity)).toEqual([]);
+    });
+
+    test('passes them in its data and its text', () => {
+      const whole = [...above, work(number), work('020', { dependsOn: [number] })];
+      const listed = `- ${number} (pr): It is\n- 020 (pr): It is Needs: ${number}.`;
+      expect(rules(listed, whole)).toEqual([]);
     });
 
     test('passes them in form 2, and finds an address there', () => {

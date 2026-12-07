@@ -1,10 +1,5 @@
 export { riskReasonOf, riskyBelow, riskyFrom } from './plan-risk';
-export {
-  acceptedForm2Digest,
-  form2Digest,
-  judgeForm2Acceptance,
-  judgePlanAcceptance,
-} from './acceptance';
+export { acceptedForm2Digest, form2Digest, judgeForm2Acceptance } from './acceptance';
 export {
   type PuniLeafBuildPorts,
   buildLeaves,
@@ -15,7 +10,7 @@ export {
 } from './build-leaves';
 export { type PuniBuildClaim, buildDigest, claimOf, judgeBuildReport } from './build-report';
 export { finalReviewBar, judgeFinalReview } from './final-review';
-export { judgeFiled, judgeWork } from './draft-checks';
+export { judgeWork } from './draft-checks';
 export type { PuniPlanDraftProblemCode, PuniPlanDraftProblem } from './draft-problem';
 export { PuniLeafScheduleRefused } from './failures';
 export { type PuniDecisionReach, reachOf } from './decision-reach';
@@ -48,5 +43,4 @@ export {
   takeCited,
   takeLeaf,
 } from './leaf-take';
-export { draftDigest, pointsOf, reviewDigest } from './plan';
 export type { PuniPlanDraftWork } from './tree-checks';

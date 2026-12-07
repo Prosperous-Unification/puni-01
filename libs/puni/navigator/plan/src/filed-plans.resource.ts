@@ -1,18 +1,11 @@
 import { posix } from 'node:path';
 import {
-  isRecord,
   parseFrontMatter,
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import {
-  judgeFiled,
-  judgeForm2,
-  judgeForm2Acceptance,
-  judgePlanAcceptance,
-} from '@puni-monorepo/shared-plan';
+import { judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
 import type { PuniClock } from '@puni-monorepo/shared-ports';
 import {
-  judgePlanDocument,
   judgePlanForm2,
   listSuperseded,
   nameRecord,
@@ -21,7 +14,6 @@ import {
   recordDataSchemas,
   type PuniRecordsCatalog,
   type PuniRemoteRecords,
-  isPlanForm2Schema,
 } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
 import type { PuniFiledForm2, PuniFiledPlansResource } from './contract';
@@ -57,19 +49,7 @@ function readAccepted(path: string, text: string): PuniExportedPlan {
   const held = readRecordData('plan', body, recordDataSchemas);
   if (held.kind === 'invalid') return blame(held.problems.join('; '));
   if (held.kind === 'none') return refuseCall(`${path} holds no data to export`);
-  if (isRecord(held.document) && isPlanForm2Schema(held.document['schema'])) {
-    return readAcceptedForm2(path, held.document);
-  }
-  const judged = judgePlanDocument(held.document);
-  if ('problem' in judged) return blame(`is invalid: ${judged.problem}`);
-  const { document } = judged;
-  if (document.outcome !== 'accepted') {
-    return refuseCall(`${path} is ${document.outcome}; only an accepted plan is exported`);
-  }
-  const problems = judgeFiled(document.plan).map(({ reason }) => reason);
-  if (problems.length > 0) return blame(`cannot be exported: ${problems.join('; ')}`);
-  const problem = judgePlanAcceptance(document);
-  return problem === undefined ? document.plan : blame(`was not accepted as it is: ${problem}`);
+  return readAcceptedForm2(path, held.document);
 }
 
 function readForm2(path: string, text: string): PuniFiledForm2 {
@@ -79,13 +59,7 @@ function readForm2(path: string, text: string): PuniFiledForm2 {
   if (body === undefined) return blame('has front matter that cannot be read');
   const held = readRecordData('plan', body, recordDataSchemas);
   if (held.kind === 'invalid') return blame(held.problems.join('; '));
-  if (
-    held.kind === 'none' ||
-    !isRecord(held.document) ||
-    !isPlanForm2Schema(held.document['schema'])
-  ) {
-    return refuseCall(`${path} is no plan of form 2`);
-  }
+  if (held.kind === 'none') return refuseCall(`${path} is no plan of form 2`);
   const judged = judgePlanForm2(held.document);
   if ('problem' in judged) return blame(`is invalid: ${judged.problem}`);
   const { plan, points, outcome } = judged.document;

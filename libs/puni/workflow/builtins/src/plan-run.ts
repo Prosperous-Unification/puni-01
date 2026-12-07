@@ -94,7 +94,7 @@ export interface PuniPlanSdk {
       readonly judge: PuniWorkflowSdkCallWithMeta<
         {
           readonly plan: PuniPlanForm2Draft;
-          readonly points: PuniPlanForm2['points'];
+          readonly points: readonly PuniWorkflowPoint[];
           readonly maxDays: number;
           readonly replaces: PuniPlanForm2['replaces'];
         },

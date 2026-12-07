@@ -3,7 +3,7 @@ import { rejects } from 'node:assert/strict';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acceptedForm2Digest, judgeForm2 } from '@puni-monorepo/shared-plan';
-import { type PuniPlanForm2Draft, type PuniRecordFileInput } from '@puni-monorepo/shared-records';
+import type { PuniRecordFileInput } from '@puni-monorepo/shared-records';
 import { PuniServiceCallDefective, PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
@@ -47,53 +47,9 @@ function request(): PuniRecordFileInput {
   return host.requestOf(plan('run-one', refs), refs);
 }
 
-/** A plan of form 2 of the run `id` that its owner accepted, by the digest `digest` when given. */
-function form2Plan(id: string, digest?: string): PuniRecordFileInput['document'] {
-  const at = '2031-04-05T06:07:08.000Z';
-  const owner = { kind: 'person', id: 'owner' } as const;
-  const work: PuniPlanForm2Draft = {
-    record: { title: 'New thing', topics: 'fixtures', summary: 'A new thing.' },
-    ...{ goal: 'Do it.', steps: [], dispositions: [], workItems: [] },
-    estimating: {
-      ...{ method: 'pert', rounding: 'exact', depReach: 'whole-item' },
-      pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
-    },
-    scope: { includes: ['It.'], leavesOut: [] },
-    design: {
-      ...{ overview: 'It.', requirements: [], components: [] },
-      ...{ interfaces: [], risks: [], leftOut: [] },
-    },
-    finalReview: { id: 'code-quality', version: '1' },
-    mayMerge: false,
-  };
-  const bound = { replaces: [], reshaped: false, size: 'normal' } as const;
-  const made = digest ?? acceptedForm2Digest({ plan: work, points: [], ...bound });
-  return {
-    ...{ schema: 'puni.plan/2', revision: 1, run: { id, startedAt: at, endedAt: at }, ...bound },
-    settings: {},
-    rounds: [
-      {
-        ...{ id: 'S1', node: 'review', startedAt: at, endedAt: at, actor: owner, host: 'h' },
-        ...{ puni: '1', head: 'abcdef0', tree: 'b'.repeat(64) },
-        made: { kind: 'handedOut' },
-        refusals: [],
-      },
-    ],
-    reviews: [{ digest: made, verdict: 'accept', by: owner, at }],
-    ...{ points: [], confidence: 1 },
-    calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
-    outcome: 'accepted',
-    acceptance: { kind: 'owner', digest: made, by: owner },
-    plan: work,
-  };
-}
-
-describe('a plan of form 2 that says it is accepted', () => {
+describe('a plan that says it is accepted', () => {
   test('is filed when what it holds accepts it', async () => {
-    const document = form2Plan('run-one');
-    if (document.schema !== 'puni.plan/2' || document.outcome !== 'accepted') {
-      throw new Error('form2Plan is not an accepted plan of form 2');
-    }
+    const document = plan('run-one', []);
     expect(judgeForm2(document, Infinity)).toEqual([]);
     const filed = await host.file(host.requestOf(document));
     expect(filed.outcome).toBe('filed');
@@ -101,10 +57,7 @@ describe('a plan of form 2 that says it is accepted', () => {
 
   test('is refused when what it holds does not accept it', async () => {
     const other = 'c'.repeat(64);
-    const document = form2Plan('run-one', other);
-    if (document.schema !== 'puni.plan/2' || document.outcome !== 'accepted') {
-      throw new Error('form2Plan is not an accepted plan of form 2');
-    }
+    const document = plan('run-one', [], other);
     const { plan: work, points, replaces, reshaped, size } = document;
     const made = acceptedForm2Digest({ plan: work, points, replaces, reshaped, size });
     const caught = await host.file(host.requestOf(document)).then(
@@ -240,8 +193,12 @@ describe('a run that filed already', () => {
     const first = host.requestOf(accepted, claims);
     await host.publish(await host.file(first));
     const by = { kind: 'person', id: 'another' } as const;
-    const acceptance = { kind: 'owner', digest: 'b'.repeat(64), by } as const;
-    const other = { ...accepted, acceptance } as PuniRecordFileInput['document'];
+    const other: PuniRecordFileInput['document'] = {
+      ...accepted,
+      acceptance: { kind: 'owner', digest: accepted.reviews[0]?.digest ?? '', by },
+      reviews: accepted.reviews.map((review) => ({ ...review, by })),
+      rounds: accepted.rounds.map((round) => ({ ...round, actor: by })),
+    };
     await rejects(host.file({ ...first, document: other }), isOther);
     const late = host.requestOf(plan('run-two', claims), claims);
     const conflict = await host.file(late);

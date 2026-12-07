@@ -32,7 +32,7 @@ const fix = '; fix: correct each record named, in the records repository\n';
 const schemas: PuniRecordDataSchemas = {
   plan: {
     presence: 'optional',
-    versions: { 1: type({ '+': 'reject', schema: "'puni.plan/1'", outcome: 'string' }) },
+    versions: { 6: type({ '+': 'reject', schema: "'puni.plan/6'", outcome: 'string' }) },
   },
   research: {
     presence: 'required',
@@ -54,7 +54,7 @@ function pathOf({ day, kind = 'plan' }: Fixture): string {
 }
 
 function bodyOf({ outcome }: Fixture): string {
-  const document = JSON.stringify({ schema: 'puni.plan/1', outcome });
+  const document = JSON.stringify({ schema: 'puni.plan/6', outcome });
   return `\n# Note\n${outcome === undefined ? '' : `\n\`\`\`json puni-data\n${document}\n\`\`\`\n`}`;
 }
 
@@ -110,7 +110,7 @@ function open(tree: PuniMemoryTree) {
     expect([code, stderr]).toEqual([0, '']);
     return JSON.parse(stdout);
   };
-  return { fixture, run, list };
+  return { fixture, shipped, run, list };
 }
 
 const first: Fixture = { day: '2031-04-05' };
@@ -215,5 +215,55 @@ describe(command, () => {
     const { code, stderr } = await open({}).run({ recordKind: 'plans' as PuniRecordKind });
     expect(code).toBe(2);
     expect(stderr).toStartWith('error: kind "plans" is not one of plan, research, ');
+  });
+});
+
+describe('burokrat record versions', () => {
+  const versions = 'burokrat record versions';
+  /** A record of `kind` at `path` whose data block names `schema`. */
+  const holding = (path: string, kind: string, schema: string) => ({
+    [`${records}/${path}`]: `---\nkind: ${kind}\ntitle: A note\ndate: 2031-04-05\n---\n\n\`\`\`json puni-data\n${JSON.stringify({ schema })}\n\`\`\`\n`,
+  });
+  const run = (tree: PuniMemoryTree) =>
+    runTestCliCommand(
+      { commands: recordCommandBindings, services: open(tree).shipped },
+      versions,
+      { kind: versions },
+      state,
+    );
+
+  test('prints the schema names records of every status hold, by kind, each once and in order', async () => {
+    const { code, stdout, stderr } = await run({
+      ...treeOf([first, research]),
+      ...holding('nav/plans/2031-04-06-note.md', 'plan', 'puni.plan/6'),
+      ...holding('nav/plans/040-completed/2031-04-07-note.md', 'plan', 'puni.plan/6'),
+      ...holding('nav/research/2031-04-08-a.md', 'research', 'puni.research/10'),
+      ...holding('nav/research/2031-04-09-b.md', 'research', 'puni.research/2'),
+    });
+    expect([code, stderr]).toEqual([0, '']);
+    expect(JSON.parse(stdout)).toEqual({
+      plan: ['puni.plan/6'],
+      research: ['puni.research/2', 'puni.research/10'],
+    });
+    expect(Object.keys(JSON.parse(stdout) as object)).toEqual(['plan', 'research']);
+  });
+
+  test('names every record whose data block cannot be read, and prints nothing', async () => {
+    const broken = 'nav/plans/2031-04-06-note.md';
+    const { code, stdout, stderr } = await run({
+      ...treeOf([first]),
+      [`${records}/${broken}`]:
+        '---\nkind: plan\ntitle: A note\ndate: 2031-04-06\n---\n\n```json puni-data\n{\n```\n',
+    });
+    expect([code, stdout]).toEqual([1, '']);
+    expect(stderr).toStartWith(`error: ${broken} has a puni-data block that is not JSON: `);
+    expect(stderr).toEndWith(fix);
+  });
+
+  test('is a command of the group', () => {
+    expect(parse(recordParser, ['versions'])).toMatchObject({
+      success: true,
+      value: { kind: versions },
+    });
   });
 });

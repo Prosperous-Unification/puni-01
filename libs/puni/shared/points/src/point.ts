@@ -90,13 +90,19 @@ export function statusOf(
   return resolution.effect === 'change' && draftChanges.length > 0 ? 'applied' : 'decided';
 }
 
+const isKeptAs = (
+  point: PuniWorkflowPoint,
+  status: PuniWorkflowPointStatus,
+): point is PuniWorkflowPoint & { readonly status: PuniWorkflowPointStatus } =>
+  point.status === status;
+
 export function withStatuses(
   points: readonly PuniWorkflowPoint[],
   draft: string | undefined,
-): readonly PuniWorkflowPoint[] {
+): readonly (PuniWorkflowPoint & { readonly status: PuniWorkflowPointStatus })[] {
   return points.map((point) => {
     const status = statusOf(point, draft);
-    return point.status === status ? point : { ...point, status };
+    return isKeptAs(point, status) ? point : { ...point, status };
   });
 }
 

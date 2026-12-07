@@ -5,11 +5,11 @@ import {
   type PuniPlanDraftWork,
 } from '@puni-monorepo/shared-plan';
 import {
-  type PuniFixtureForm1Draft,
+  type PuniFixtureDraft,
   draft,
   leaf,
   parent,
-  type PuniFixtureForm1WorkItem as Item,
+  type PuniFixtureWorkItem as Item,
 } from './plan.test-host';
 const of = (...workItems: readonly Item[]) => draft({ workItems: [...workItems] });
 const base = draft();
@@ -50,7 +50,7 @@ const steps = (...given: readonly (readonly [string, string])[]) =>
     ],
   });
 /** The work of `reply` as `judgeWork` takes it: a type or priority that is none is left out. */
-const workOf = ({ workItems, ...rest }: PuniFixtureForm1Draft): PuniPlanDraftWork => ({
+const workOf = ({ workItems, ...rest }: PuniFixtureDraft): PuniPlanDraftWork => ({
   ...rest,
   workItems: workItems.map(({ type, priority, ...entry }) => ({
     ...entry,
@@ -59,11 +59,10 @@ const workOf = ({ workItems, ...rest }: PuniFixtureForm1Draft): PuniPlanDraftWor
   })),
 });
 /** The codes of what is wrong with the work of `reply`, whose leaves may be two days. */
-const codesOf = (reply: PuniFixtureForm1Draft) =>
-  judgeWork(workOf(reply), 2).map(({ code }) => code);
+const codesOf = (reply: PuniFixtureDraft) => judgeWork(workOf(reply), 2).map(({ code }) => code);
 
 describe('the work of a plan is refused as', () => {
-  test.each<[PuniPlanDraftProblemCode, PuniFixtureForm1Draft]>([
+  test.each<[PuniPlanDraftProblemCode, PuniFixtureDraft]>([
     ['malformed-number', of(leaf('010'), leaf('a'))],
     ['malformed-number', of(leaf('010'), leaf('020.'))],
     ['repeated-number', of(leaf('010'), leaf('010'))],
@@ -188,7 +187,7 @@ test('a cycle is told by the leaves that are in it', () => {
 });
 
 describe('the work of a plan is taken when', () => {
-  test.each<[string, PuniFixtureForm1Draft]>([
+  test.each<[string, PuniFixtureDraft]>([
     [
       'its numbers are in order as numbers are',
       of(parent('010'), leaf('010.9'), leaf('010.10'), leaf('100'), leaf('0200')),

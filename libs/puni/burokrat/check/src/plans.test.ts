@@ -100,6 +100,7 @@ const open = {
   ],
   recommended: 'a',
   confidence: 0.7,
+  status: 'open',
 };
 const points = [open as unknown as PuniWorkflowPoint];
 

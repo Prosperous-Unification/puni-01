@@ -7,7 +7,6 @@ import {
   isPrivateAddress,
 } from '@puni-monorepo/shared-failures';
 import {
-  judgePlanDocument,
   judgePlanForm2,
   maskPlanNumbers,
   readRecordBody,
@@ -141,10 +140,8 @@ function withoutWorkItems(path: string, lines: readonly string[]): readonly stri
   const body = readRecordBody(lines.join('\n'));
   const held = body === undefined ? undefined : readRecordData('plan', body, recordDataSchemas);
   const found = held?.kind === 'document' ? held.document : undefined;
-  const judged = [judgePlanDocument(found), judgePlanForm2(found)].find(
-    (read) => 'document' in read,
-  );
-  if (judged === undefined || !('document' in judged)) return lines;
+  const judged = judgePlanForm2(found);
+  if (!('document' in judged)) return lines;
   const { document } = judged;
   if (holdsAddress(JSON.stringify(withoutPlanNumbers(document)))) return lines;
   return maskPlanNumbers(lines, document);

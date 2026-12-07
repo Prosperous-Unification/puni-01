@@ -717,7 +717,7 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
         root,
         invalid,
         describeRecord(invalid),
-        completedPlanBody({ schema: 'puni.plan/2' }),
+        completedPlanBody({ schema: 'puni.plan/6' }),
       );
     },
   ],

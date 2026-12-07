@@ -8,7 +8,6 @@ import { makeStateRepository } from './repository.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 const at = '2031-04-05T06:07:08.000Z';
-const ref = { path: 'nav/intents/2031-04-03-intended.md', digest: 'a'.repeat(64) };
 
 test('the SDK files a record, checks it by the rules of this puni, and publishes it', async () => {
   const state = makeStateRepository(scratchDirectories);
@@ -50,16 +49,21 @@ test('the SDK files a record, checks it by the rules of this puni, and publishes
         commit: 'abc1234',
         body: '# New thing\n',
         document: {
-          schema: 'puni.plan/1',
+          schema: 'puni.plan/6',
           revision: 1,
-          run: { id: 'run-one', startedAt: at, endedAt: at },
-          derivedFrom: ref,
+          run: {
+            ...{ id: 'run-one', workflow: 'plan', definitionDigest: 'a'.repeat(64) },
+            ...{ startedAt: at, endedAt: at },
+          },
           replaces: [],
+          reshaped: false,
+          size: 'normal',
           settings: {},
           rounds: [],
           reviews: [],
-          unchecked: [],
-          stress: 'off',
+          points: [],
+          confidence: 1,
+          calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
           outcome: 'abandoned',
           reason: 'No longer wanted.',
         },
