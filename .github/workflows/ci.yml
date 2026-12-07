@@ -52,6 +52,10 @@ jobs:
             budget: 72
             whole: bun run gate:checks
             affected: bun run gate:checks:affected
+          - part: build
+            budget: 72
+            whole: bun run gate:build
+            affected: bun run gate:build:affected
           - part: lint
             budget: 90
             whole: bun run gate:lint:rest
