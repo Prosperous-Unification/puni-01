@@ -9,6 +9,7 @@ import type {
   PuniReviewCandidate,
   PuniReviewCriterion,
   PuniReviewRecord,
+  PuniRunLink,
   PuniReviewTemplates,
 } from '@puni-monorepo/shared-records';
 
@@ -86,8 +87,16 @@ export interface PuniJournaledReview {
   next(cwd: string, request: PuniReviewNextInput): PuniReviewStage;
   /** Accepts a response and returns the next task. */
   submit(cwd: string, request: PuniReviewSubmitInput): PuniReviewStage;
-  /** Files the completed review and returns the saved path and ranked findings. */
-  file(cwd: string, request: PuniReviewFileInput, author: string): PuniFiledReview;
+  /**
+   * Files the completed review, naming `run` when a workflow run files it, and returns the saved
+   * path and ranked findings.
+   */
+  file(
+    cwd: string,
+    request: PuniReviewFileInput,
+    author: string,
+    run?: PuniRunLink,
+  ): PuniFiledReview;
 }
 
 /** The journal stores validated events with create-only writes. */

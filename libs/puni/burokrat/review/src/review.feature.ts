@@ -8,6 +8,7 @@ import {
   PuniRecordValueRefused,
   refusesRecordValues,
   PuniReviewTemplateFailed,
+  runLinkOf,
 } from '@puni-monorepo/shared-records';
 import {
   defectCall,
@@ -98,7 +99,7 @@ export function createJournaledReview({
       reviewJournal.append(path, index, response);
       return next.progress.task;
     },
-    file(cwd, request, author) {
+    file(cwd, request, author, run) {
       const { input, found, progress } = reopen(cwd, request.state);
       const { completed } = request;
       const { task } =
@@ -117,7 +118,7 @@ export function createJournaledReview({
           commit: input.commit,
           rules: found.registry.rules,
           author,
-          body: formatReviewBody(task),
+          body: formatReviewBody(run === undefined ? task : { ...task, run }),
         });
         return { path, findings: task.findings };
       } catch (cause) {
@@ -179,7 +180,14 @@ export function createReviewServices({
       name: 'burokrat review file',
       run: ({ input, env }) =>
         Promise.resolve().then(() => ({
-          output: answer(() => journaledReview.file(env.workspace.root, input, authorOf(env))),
+          output: answer(() =>
+            journaledReview.file(
+              env.workspace.root,
+              input,
+              authorOf(env),
+              env.run === undefined ? undefined : runLinkOf(env),
+            ),
+          ),
         })),
     },
   };

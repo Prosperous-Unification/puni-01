@@ -162,6 +162,7 @@ test('files the scored union of fresh passes and prints highest impact first', a
   expect([high, low]).toEqual(['9/10 f-2 Name the failed command', '2/10 f-1 Explain timeouts']);
   const text = readFileSync(join(records, path), 'utf8');
   expect(text).toContain('no-new-findings');
+  expect(text).not.toContain('- Run: ');
   expect(text.indexOf(higher.title)).toBeLessThan(text.indexOf(candidate.title));
   expect((await puni.run(['burokrat', 'check', '--repo', 'system-records'], root)).code).toBe(0);
   expect((await file('Diagnostic review')).code).toBe(2);
@@ -665,6 +666,9 @@ test('a review files its findings with their criteria, fields and confidence, an
   expect(done.status).toBe('done');
   expect(done.outputs?.filed?.path).toMatch(/^bur\/findings\//u);
   const text = recordOf(done);
+  expect(text).toMatch(
+    /\n- Run: [^\n]+\n- Workflow: review\n- Definition digest: [0-9a-f]{64}\n- Start commit: [0-9a-f]{40}\n- Started at: [^\n]+\n\n## Criteria/u,
+  );
   expect(text).toContain('### clarity\n- Goal: Make diagnostics actionable.');
   expect(text).toContain(
     [

@@ -13,6 +13,7 @@ import {
   leavesOf,
   type PuniPlanForm2,
   type PuniRecordStatus,
+  runLinkOf,
 } from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
@@ -24,7 +25,6 @@ import {
   runTask,
 } from '@puni-monorepo/shared-workflow';
 import { lastValueChannel } from './closing';
-import { runLinkOf } from './run-link';
 
 /** An accepted plan of form 2, which holds its work. */
 type BuiltPlan = Extract<PuniPlanForm2, { plan: unknown }>;
