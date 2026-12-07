@@ -8,7 +8,7 @@ import {
   defectCall,
   type PuniServiceCallEnv,
   refuseCall,
-  type PuniLeafServices,
+  type PuniServiceTable,
   serviceOf,
 } from '@puni-monorepo/shared-service';
 import {
@@ -26,7 +26,7 @@ import type {
   PuniConvergeRunStatus,
   PuniNodeShell,
   PuniNodeShellOutcome,
-  PuniOpsLeaves,
+  PuniOpsCommandSignatures,
   PuniRemoteShellExited,
   PuniTestVmsResource,
 } from './contract';
@@ -136,7 +136,7 @@ export function createOpsServices({
   readonly workflowCatalog: PuniWorkflowCatalog;
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
-}): PuniLeafServices<PuniOpsLeaves> {
+}): PuniServiceTable<PuniOpsCommandSignatures> {
   const converge = async (
     input: PuniOpsConvergeInput,
     env: PuniServiceCallEnv,

@@ -4,7 +4,7 @@ import {
   closeAfterEach,
   removeScratchDirectoriesAfterEach,
   runGit,
-  runTestLeaf,
+  runTestCliCommand,
   testEnv,
   type PuniMemoryTree,
   memoryHost,
@@ -49,7 +49,7 @@ function open(
     services: container.resolve('burokratRepoServices'),
   });
   const run = (changes: Partial<PuniRepoInitRequest> = {}) =>
-    runTestLeaf(
+    runTestCliCommand(
       tables(),
       'burokrat repo init',
       { kind: 'burokrat repo init', name: 'shop', ...changes },

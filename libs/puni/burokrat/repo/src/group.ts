@@ -21,7 +21,7 @@ export const repoParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the repo group, by command path. */

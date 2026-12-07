@@ -1,6 +1,6 @@
-import type { PuniLeafServices } from '@puni-monorepo/shared-service';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
-import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 
 /** The agent harnesses whose project skill directories this command can select. */
 export const skillsPlatforms = ['codex', 'claude', 'gemini', 'copilot', 'cursor'] as const;
@@ -39,8 +39,8 @@ export type PuniSkillsInstallInput = Omit<PuniSkillsInstallRequest, 'kind'>;
 /** What `skills install` created, when it was not refused: each new path, none when current. */
 export type PuniSkillsInstalled = Exclude<PuniSkillsInstallOutcome, { readonly kind: 'refused' }>;
 
-/** The leaves of the skills group, by command path. */
-export interface PuniSkillsLeaves {
+/** The command signatures of the skills group, by command path. */
+export interface PuniSkillsCommandSignatures {
   readonly 'burokrat skills install': {
     readonly request: PuniSkillsInstallRequest;
     readonly input: PuniSkillsInstallInput;
@@ -49,9 +49,9 @@ export interface PuniSkillsLeaves {
 }
 
 /** The commands of the skills group, as the command line runs them. */
-export type PuniSkillsCommands = PuniLeafCommands<PuniSkillsLeaves>;
+export type PuniSkillsCommands = PuniCommandBindings<PuniSkillsCommandSignatures>;
 
-/** What the skills module exports: the services of its leaves, by command path. */
+/** What the skills module exports: the services of its commands, by command path. */
 export interface PuniSkillsExports {
-  readonly burokratSkillsServices: PuniLeafServices<PuniSkillsLeaves>;
+  readonly burokratSkillsServices: PuniServiceTable<PuniSkillsCommandSignatures>;
 }

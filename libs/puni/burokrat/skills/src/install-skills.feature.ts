@@ -1,9 +1,9 @@
 import { explainDefect } from '@puni-monorepo/shared-checkout';
-import { defectCall, type PuniLeafServices, serviceOf } from '@puni-monorepo/shared-service';
+import { defectCall, type PuniServiceTable, serviceOf } from '@puni-monorepo/shared-service';
 import type {
   PuniSkillFiles,
   PuniSkillsInstaller,
-  PuniSkillsLeaves,
+  PuniSkillsCommandSignatures,
   PuniSkillsRequirements,
 } from './contract';
 
@@ -41,7 +41,7 @@ export function createSkillsServices({
   skillsInstaller,
 }: {
   readonly skillsInstaller: PuniSkillsInstaller;
-}): PuniLeafServices<PuniSkillsLeaves> {
+}): PuniServiceTable<PuniSkillsCommandSignatures> {
   return {
     'burokrat skills install': serviceOf('burokrat skills install', (root, input) => {
       const outcome = skillsInstaller(root, input.platform);

@@ -1,7 +1,7 @@
 export {
-  type PuniLeafCommand,
+  type PuniCommandBinding,
   type PuniCommandExitCode,
-  type PuniLeafCommands,
+  type PuniCommandBindings,
   type PuniCommandIo,
   unexpectedFailureExitCode,
 } from './command';
@@ -10,5 +10,5 @@ export { PuniUsageRefused } from './failures';
 export type { PuniHelpRequest } from './help-request';
 export type { PuniCliProgram } from './program';
 export type { PuniProgramSource } from './program-source';
-export { runLeaf, runLeafDirectly } from './run-leaf';
+export { runCliCommand, runCliCommandDirectly } from './run-cli-command';
 export { printHelp, readInvocation } from './run-parser';

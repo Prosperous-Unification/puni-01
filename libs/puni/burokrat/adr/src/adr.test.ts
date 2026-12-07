@@ -3,7 +3,7 @@ import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
-  runTestLeaf,
+  runTestCliCommand,
   fixtureRemotes,
   type PuniMemoryHostOptions,
   type PuniMemoryTree,
@@ -44,7 +44,7 @@ function open(
       .buildContainer(),
   );
   const run = (changes: Partial<PuniAdrAddRequest> = {}, cwd = state) =>
-    runTestLeaf(
+    runTestCliCommand(
       { commands: adrCommands, services: container.resolve('burokratAdrServices') },
       'burokrat adr add',
       { ...request, ...changes },

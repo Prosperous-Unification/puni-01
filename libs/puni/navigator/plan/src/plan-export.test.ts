@@ -6,7 +6,7 @@ import {
   closeAfterEach,
   fixtureRemotes,
   memoryHost,
-  runTestLeaf,
+  runTestCliCommand,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
@@ -58,7 +58,7 @@ function open(text: string) {
 
 /** What the command line prints of the record holding `text`. */
 const run = (text: string, over: Partial<PuniPlanExportRequest> = {}) =>
-  runTestLeaf(
+  runTestCliCommand(
     { commands: planCommands, services: open(text) },
     kind,
     { ...asked, ...over },

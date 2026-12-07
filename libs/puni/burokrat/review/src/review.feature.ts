@@ -12,13 +12,13 @@ import {
 import {
   defectCall,
   refuseCall,
-  type PuniLeafServices,
+  type PuniServiceTable,
   serviceOf,
 } from '@puni-monorepo/shared-service';
 import type {
   PuniPooledFinding,
   PuniReviewJournal,
-  PuniReviewLeaves,
+  PuniReviewCommandSignatures,
   PuniReviewRequirements,
   PuniReviewSource,
   PuniReviewWorkflow,
@@ -164,7 +164,7 @@ export function createReviewServices({
   reviewWorkflow,
 }: {
   readonly reviewWorkflow: PuniReviewWorkflow;
-}): PuniLeafServices<PuniReviewLeaves> {
+}): PuniServiceTable<PuniReviewCommandSignatures> {
   return {
     'burokrat review start': serviceOf('burokrat review start', (root, input) =>
       answer(() => reviewWorkflow.start(root, input)),

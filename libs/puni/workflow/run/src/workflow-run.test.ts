@@ -19,7 +19,7 @@ import {
   hostRunStores,
   memoryHost,
   performingProviders,
-  runTestLeaf,
+  runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { PuniSecretNotDeclared } from '@puni-monorepo/shared-service';
 import {
@@ -179,7 +179,7 @@ function open(
   const leaf = <Path extends keyof typeof workflowRunCommands>(
     path: Path,
     request: Parameters<(typeof workflowRunCommands)[Path]['input']>[0],
-  ) => runTestLeaf(tables(), path, request, root);
+  ) => runTestCliCommand(tables(), path, request, root);
   /** The bytes of the file `name` under the root, to show a command left it as it was. */
   const bytes = (name: string) => readFileSync(join(root, name));
   return { leaf, bytes, root };

@@ -15,14 +15,14 @@ own tests are the model.
   through [`closeAfterEach`](../../libs/puni/shared/testing/src/containers.ts#closeAfterEach). Resolve the exported key and run it; a command runs against an [`PuniCommandIo`](../../libs/puni/shared/command/src/command.ts#PuniCommandIo)
   that collects its output. [`PuniMemoryHostOptions`](../../libs/puni/shared/testing/src/memory-host.ts#PuniMemoryHostOptions) injects defects and fixed values. Cover every
   outcome the JSDoc names. `libs/puni/dash/ops/src/ops.test.ts` is one.
-- **A parser test**, in `apps/puni/cli/src/group-parsers.test.ts`: the lines a leaf accepts, and
+- **A parser test**, in `apps/puni/cli/src/group-parsers.test.ts`: the lines a command accepts, and
   those it refuses.
 - **A graph test**, in `apps/puni/cli/src`: `composition.test.ts` resolves every exported key,
   swapping host services with `createIndependentContainer`; `root-parser.test.ts` and
   `main.test.ts` pin the command tree and its dispatch.
 - **An in-process run**, as in `apps/puni/cli/src/resources-commands.test.ts`: a command line
   through [`runPuni`](../../apps/puni/cli/src/main.ts#runPuni) and the real container of [`openInProcessPuni`](../../apps/puni/cli/src/in-process.test-host.ts#openInProcessPuni), over real repositories, its
-  output collected. It costs no process start, so every leaf has one.
+  output collected. It costs no process start, so every command has one.
 - **A spawned run**, as in `apps/puni/cli/src/ops-entrypoint.test.ts`, only for what a process
   alone shows: the entrypoint's streams and exit codes, a child attached to the terminal, the
   environment. Spawn with `CLAUDECODE` and `AGENT` set to `0`, because Bun changes its output under

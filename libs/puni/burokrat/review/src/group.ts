@@ -24,7 +24,7 @@ export const reviewParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the review group, by command path. */

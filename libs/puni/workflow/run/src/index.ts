@@ -1,7 +1,7 @@
 export type {
   PuniListedWorkflow,
   PuniWorkflowRunExports,
-  PuniWorkflowRunLeaves,
+  PuniWorkflowRunCommandSignatures,
   PuniWorkflowRunRequirements,
 } from './contract';
 export { workflowParser, workflowRunCommands } from './group';

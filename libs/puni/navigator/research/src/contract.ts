@@ -1,10 +1,10 @@
-import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 import type {
-  PuniRecordAddLeafTypes,
+  PuniRecordAddCommandSignature,
   PuniRecordAddRequest,
   PuniRecordFiling,
 } from '@puni-monorepo/shared-records';
-import type { PuniLeafServices } from '@puni-monorepo/shared-service';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 
 /** A parsed `research add` request: the record's title, topics and summary, and its body file. */
 export type PuniResearchAddRequest = PuniRecordAddRequest<'navigator research add'>;
@@ -14,15 +14,15 @@ export interface PuniResearchRequirements {
   readonly recordFiling: PuniRecordFiling;
 }
 
-/** The leaves of the research group, by command path. */
-export interface PuniResearchLeaves {
-  readonly 'navigator research add': PuniRecordAddLeafTypes<'navigator research add'>;
+/** The command signatures of the research group, by command path. */
+export interface PuniResearchCommandSignatures {
+  readonly 'navigator research add': PuniRecordAddCommandSignature<'navigator research add'>;
 }
 
 /** The commands of the research group, as the command line runs them. */
-export type PuniResearchCommands = PuniLeafCommands<PuniResearchLeaves>;
+export type PuniResearchCommands = PuniCommandBindings<PuniResearchCommandSignatures>;
 
-/** What the research module exports: the services of its leaves, by command path. */
+/** What the research module exports: the services of its commands, by command path. */
 export interface PuniResearchExports {
-  readonly navigatorResearchServices: PuniLeafServices<PuniResearchLeaves>;
+  readonly navigatorResearchServices: PuniServiceTable<PuniResearchCommandSignatures>;
 }

@@ -176,10 +176,10 @@ export interface PuniRecordAddRequest<Kind extends string> {
 }
 
 /**
- * One `<group> add` leaf: the request `kind` its parser yields, the {@link PuniRecordShape} it files,
+ * One `<group> add` command: the request `kind` its parser yields, the {@link PuniRecordShape} it files,
  * and the words its help is made of.
  */
-export interface PuniRecordAddLeaf<Kind extends string> extends PuniRecordShape {
+export interface PuniRecordAddCommand<Kind extends string> extends PuniRecordShape {
   readonly request: Kind;
   /** What the record is called in help: `plan` gives "The plan's title". */
   readonly noun: string;
@@ -201,13 +201,13 @@ export interface PuniRecordFiled {
 }
 
 /**
- * The service of one `<group> add` leaf: it files the record its input describes and answers its
+ * The service of one `<group> add` command: it files the record its input describes and answers its
  * path; a refusal is thrown as `PuniCallRefused`, a defect as `PuniCallDefective`.
  */
 export type PuniRecordAddService = PuniService<PuniRecordAddInput, PuniRecordFiled>;
 
-/** The three types of a `<group> add` leaf whose request is of kind `Kind`, its command path. */
-export interface PuniRecordAddLeafTypes<Kind extends string> {
+/** The three types of a `<group> add` command whose request is of kind `Kind`, its command path. */
+export interface PuniRecordAddCommandSignature<Kind extends string> {
   readonly request: PuniRecordAddRequest<Kind>;
   readonly input: PuniRecordAddInput;
   readonly output: PuniRecordFiled;
@@ -243,12 +243,12 @@ export interface PuniRecordFiling {
     author: string,
   ): PuniRecordFilingOutcome;
   /**
-   * The {@link PuniRecordAddService} of `leaf`, named `leaf.request`, its command path: it files the
+   * The {@link PuniRecordAddService} of `addCommand`, named `addCommand.request`, its command path: it files the
    * record its input describes from the call's workspace root, where a relative body file is read
    * from too, and answers the filed path; a `refused` filing is thrown as `PuniCallRefused`, a
    * `defective` one as `PuniCallDefective`.
    */
-  service(leaf: PuniRecordAddLeaf<string>): PuniRecordAddService;
+  service(addCommand: PuniRecordAddCommand<string>): PuniRecordAddService;
 }
 
 /** What the records module needs from its host. */

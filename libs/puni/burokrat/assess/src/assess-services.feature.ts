@@ -3,10 +3,10 @@ import { PuniReviewTemplateFailed, type PuniReviewTemplates } from '@puni-monore
 import {
   defectCall,
   refuseCall,
-  type PuniLeafServices,
+  type PuniServiceTable,
   serviceOf,
 } from '@puni-monorepo/shared-service';
-import type { PuniAssessLeaves, PuniOutcomeAssessment } from './contract';
+import type { PuniAssessCommandSignatures, PuniOutcomeAssessment } from './contract';
 
 /**
  * The services of the assess group. `burokrat assess templates` answers the template versions of
@@ -24,7 +24,7 @@ export function createAssessServices({
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly reviewTemplates: PuniReviewTemplates;
   readonly outcomeAssessment: PuniOutcomeAssessment;
-}): PuniLeafServices<PuniAssessLeaves> {
+}): PuniServiceTable<PuniAssessCommandSignatures> {
   return {
     'burokrat assess templates': serviceOf('burokrat assess templates', (root) => {
       try {

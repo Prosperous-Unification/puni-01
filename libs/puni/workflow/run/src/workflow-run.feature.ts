@@ -9,7 +9,7 @@ import {
   type PuniServiceCallEnv,
   refuseCall,
   PuniSecretNotDeclared,
-  type PuniLeafServices,
+  type PuniServiceTable,
 } from '@puni-monorepo/shared-service';
 import {
   type PuniCatalogedWorkflow,
@@ -27,7 +27,7 @@ import type {
   PuniRepositoryWorkflowFiles,
   PuniRepositoryWorkflows,
   PuniRunLocator,
-  PuniWorkflowRunLeaves,
+  PuniWorkflowRunCommandSignatures,
 } from './contract';
 import { PuniJsonFileUnreadable } from './failures';
 
@@ -127,7 +127,7 @@ export function createWorkflowRunServices({
   readonly jsonFiles: PuniJsonFiles;
   readonly wbsPlans: PuniWbsPlans;
   readonly serviceSecrets: PuniCallSecrets;
-}): PuniLeafServices<PuniWorkflowRunLeaves> {
+}): PuniServiceTable<PuniWorkflowRunCommandSignatures> {
   /** The WBS API key the call's env declares as the secret `wbs`, refused naming how to declare it. */
   const wbsApiKey = async () => {
     try {

@@ -3,8 +3,8 @@ import type {
   PuniReviewTemplateReference,
   PuniReviewTemplates,
 } from '@puni-monorepo/shared-records';
-import type { PuniLeafServices } from '@puni-monorepo/shared-service';
-import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 
 /**
  * A parsed `assess outcomes` request: the period as the command line spelled it, the rate card
@@ -260,8 +260,8 @@ export type PuniAssessOutcomesInput = Omit<PuniAssessOutcomesRequest, 'kind' | '
 /** An `assess templates` call's input, which holds nothing: the call's workspace says where. */
 export type PuniAssessTemplatesInput = Readonly<Record<string, never>>;
 
-/** The leaves of the assess group, by command path. */
-export interface PuniAssessLeaves {
+/** The command signatures of the assess group, by command path. */
+export interface PuniAssessCommandSignatures {
   readonly 'burokrat assess templates': {
     readonly request: PuniAssessTemplatesRequest;
     readonly input: PuniAssessTemplatesInput;
@@ -275,9 +275,9 @@ export interface PuniAssessLeaves {
 }
 
 /** The commands of the assess group, as the command line runs them. */
-export type PuniAssessCommands = PuniLeafCommands<PuniAssessLeaves>;
+export type PuniAssessCommands = PuniCommandBindings<PuniAssessCommandSignatures>;
 
-/** What the assess module exports: the services of its leaves, by command path. */
+/** What the assess module exports: the services of its commands, by command path. */
 export interface PuniAssessExports {
-  readonly burokratAssessServices: PuniLeafServices<PuniAssessLeaves>;
+  readonly burokratAssessServices: PuniServiceTable<PuniAssessCommandSignatures>;
 }

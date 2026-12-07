@@ -21,7 +21,7 @@ export const assessParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the assess group, by command path. */

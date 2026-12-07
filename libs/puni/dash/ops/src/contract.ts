@@ -1,10 +1,10 @@
 import type { PuniAuthorityName, PuniCertificateUse, PuniIssuedCertificate } from './certificates';
-import type { PuniServiceCallEnv, PuniLeafServices } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallEnv, PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { PuniNodeType } from './nodes';
 import type { PuniPlayReport } from './play-report';
 import type { PuniSshTarget } from './ssh-target';
-import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 import type {
   PuniCheckoutFiles,
   PuniCheckoutFilesResource,
@@ -374,11 +374,11 @@ export type PuniCertsIssueInput = Omit<PuniCertsIssueRequest, 'kind'>;
 export type PuniRemoteShellExited = Extract<PuniRemoteShellOutcome, { readonly kind: 'exited' }>;
 
 /**
- * The leaves of the ops group, by command path: a shell or `kubectl` on a node, `converge`,
+ * The command signatures of the ops group, by command path: a shell or `kubectl` on a node, `converge`,
  * starting and removing test VMs, and making certificate authorities and the certificates they
  * issue.
  */
-export interface PuniOpsLeaves {
+export interface PuniOpsCommandSignatures {
   readonly 'dash ops ssh': {
     readonly request: PuniOpsSshRequest;
     readonly input: PuniOpsSshInput;
@@ -417,13 +417,13 @@ export interface PuniOpsLeaves {
 }
 
 /** The commands of the ops group, as the command line runs them. */
-export type PuniOpsCommands = PuniLeafCommands<PuniOpsLeaves>;
+export type PuniOpsCommands = PuniCommandBindings<PuniOpsCommandSignatures>;
 
 /**
- * What the ops module exports: the services of its leaves, by command path, and the host the
+ * What the ops module exports: the services of its commands, by command path, and the host the
  * `converge` workflow runs over.
  */
 export interface PuniOpsExports {
-  readonly dashOpsServices: PuniLeafServices<PuniOpsLeaves>;
+  readonly dashOpsServices: PuniServiceTable<PuniOpsCommandSignatures>;
   readonly dashOpsConvergeHost: PuniConvergeHost;
 }

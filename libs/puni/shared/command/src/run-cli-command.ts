@@ -5,18 +5,18 @@ import {
   type PuniService,
   type PuniServiceResult,
 } from '@puni-monorepo/shared-service';
-import type { PuniLeafCommand, PuniCommandExitCode, PuniCommandIo } from './command';
+import type { PuniCommandBinding, PuniCommandExitCode, PuniCommandIo } from './command';
 
 /**
- * Runs one leaf from the command line: `command` turns `request` into its service's input,
+ * Runs one command from the command line: `command` turns `request` into its service's input,
  * `call` runs the service, and `command` prints its output and answers the exit code. A
  * {@link PuniCallRefused} prints its reason as one `error: ` line and answers 2; a
  * {@link PuniCallDefective}, or a failure `explain` gives a reason for (the app passes the checkout's
  * `explainDefect`, naming a defective repository), one `error: ` line and 1. Anything else
  * propagates, an unexpected failure.
  */
-export async function runLeaf<Request, Input, Output>(
-  command: PuniLeafCommand<Request, Input, Output>,
+export async function runCliCommand<Request, Input, Output>(
+  command: PuniCommandBinding<Request, Input, Output>,
   call: (input: Input) => Promise<PuniServiceResult<Output> | { readonly output: Output }>,
   request: Request,
   io: PuniCommandIo,
@@ -38,14 +38,14 @@ export async function runLeaf<Request, Input, Output>(
   return command.print(output, io, request);
 }
 
-/** {@link runLeaf} over `service` called directly with `env`, as a group's own tests run a leaf. */
-export function runLeafDirectly<Request, Input, Output>(
-  command: PuniLeafCommand<Request, Input, Output>,
+/** {@link runCliCommand} over `service` called directly with `env`, as a group's own tests run a command. */
+export function runCliCommandDirectly<Request, Input, Output>(
+  command: PuniCommandBinding<Request, Input, Output>,
   service: PuniService<Input, Output>,
   env: PuniServiceCallEnv,
   request: Request,
   io: PuniCommandIo,
   explain?: (cause: unknown) => string | undefined,
 ): Promise<PuniCommandExitCode> {
-  return runLeaf(command, (input) => service.run({ input, env }), request, io, explain);
+  return runCliCommand(command, (input) => service.run({ input, env }), request, io, explain);
 }

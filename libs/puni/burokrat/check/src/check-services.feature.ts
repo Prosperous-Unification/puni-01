@@ -9,10 +9,10 @@ import {
 import {
   defectCall,
   refuseCall,
-  type PuniLeafServices,
+  type PuniServiceTable,
   serviceOf,
 } from '@puni-monorepo/shared-service';
-import type { PuniCheckLeaves, PuniRepositoryCheck } from './contract';
+import type { PuniCheckCommandSignatures, PuniRepositoryCheck } from './contract';
 import {
   PuniCommitRangeRefused,
   PuniMergedNeedsCommits,
@@ -32,7 +32,7 @@ export function createCheckServices({
   repositoryCheck,
 }: {
   readonly repositoryCheck: PuniRepositoryCheck;
-}): PuniLeafServices<PuniCheckLeaves> {
+}): PuniServiceTable<PuniCheckCommandSignatures> {
   return {
     'burokrat check': serviceOf('burokrat check', (root, input) => {
       try {

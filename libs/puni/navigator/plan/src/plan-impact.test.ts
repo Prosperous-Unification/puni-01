@@ -5,7 +5,7 @@ import {
   closeAfterEach,
   fixtureRemotes,
   memoryHost,
-  runTestLeaf,
+  runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniPlanImpactRequest } from './contract';
@@ -70,7 +70,7 @@ function run(request: Omit<PuniPlanImpactRequest, 'kind' | 'path'>) {
       .withServices({ ...host.services, remoteRecords: asInTheCheckout })
       .buildContainer(),
   ).resolve('navigatorPlanServices');
-  return runTestLeaf(
+  return runTestCliCommand(
     { commands: planCommands, services },
     kind,
     { kind, path, ...request },

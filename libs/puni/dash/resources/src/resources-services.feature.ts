@@ -1,10 +1,14 @@
 import {
   defectCall,
   refuseCall,
-  type PuniLeafServices,
+  type PuniServiceTable,
   serviceOf,
 } from '@puni-monorepo/shared-service';
-import type { PuniResources, PuniResourcesLeaves, PuniResourcesOutcome } from './contract';
+import type {
+  PuniResources,
+  PuniResourcesCommandSignatures,
+  PuniResourcesOutcome,
+} from './contract';
 
 /**
  * The result of `outcome`. A refused command line is thrown as `PuniCallRefused`; a failed
@@ -31,7 +35,7 @@ export function createResourcesServices({
   resources,
 }: {
   readonly resources: PuniResources;
-}): PuniLeafServices<PuniResourcesLeaves> {
+}): PuniServiceTable<PuniResourcesCommandSignatures> {
   return {
     'dash resources create': serviceOf('dash resources create', (root, input) =>
       answer(resources.create(root, input.name, input.from)),

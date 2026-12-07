@@ -15,7 +15,7 @@ export const wikiParser = map(
       brief: message`Print the map from a task to the file to read first.`,
     }),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the wiki group, by command path. */

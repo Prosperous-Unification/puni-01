@@ -1,11 +1,11 @@
-import type { PuniLeafServices } from '@puni-monorepo/shared-service';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import type {
   PuniCheckoutFilesResource,
   PuniLatestRules,
   PuniRepositoryRegistryResource,
   PuniRepositoryType,
 } from '@puni-monorepo/shared-checkout';
-import type { PuniLeafCommands, PuniProgramSource } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindings, PuniProgramSource } from '@puni-monorepo/shared-command';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 
 /** A parsed `repo init` request: the new system's name and, if given, its GitHub owner. */
@@ -100,8 +100,8 @@ export type PuniRepoInitInput = Omit<PuniRepoInitRequest, 'kind'>;
 /** A `repo upgrade` call's input, which holds nothing: the call's workspace says where. */
 export type PuniRepoUpgradeInput = Readonly<Record<string, never>>;
 
-/** The leaves of the repo group, by command path. */
-export interface PuniRepoLeaves {
+/** The command signatures of the repo group, by command path. */
+export interface PuniRepoCommandSignatures {
   readonly 'burokrat repo init': {
     readonly request: PuniRepoInitRequest;
     readonly input: PuniRepoInitInput;
@@ -115,9 +115,9 @@ export interface PuniRepoLeaves {
 }
 
 /** The commands of the repo group, as the command line runs them. */
-export type PuniRepoCommands = PuniLeafCommands<PuniRepoLeaves>;
+export type PuniRepoCommands = PuniCommandBindings<PuniRepoCommandSignatures>;
 
-/** What the repo module exports: the services of its leaves, by command path. */
+/** What the repo module exports: the services of its commands, by command path. */
 export interface PuniRepoExports {
-  readonly burokratRepoServices: PuniLeafServices<PuniRepoLeaves>;
+  readonly burokratRepoServices: PuniServiceTable<PuniRepoCommandSignatures>;
 }

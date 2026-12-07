@@ -15,7 +15,7 @@ export const researchParser = map(
       brief: message`File research in the records repository.`,
     }),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the research group, by command path. */

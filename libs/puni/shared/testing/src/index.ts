@@ -10,7 +10,7 @@ export {
   type PuniMemoryTree,
 } from './memory-host';
 export { nodeHostModule } from '@puni-monorepo/shared-adapters';
-export { type PuniLeafRun, runTestLeaf } from './run-leaf';
+export { type PuniTestCliCommandRun, runTestCliCommand } from './run-cli-command';
 export { fixtureRemotes, runGit, writeProject, writeRepositoryFile } from './repository-files';
 export {
   removeScratchDirectoriesAfterAll,

@@ -5,7 +5,7 @@ import { recordsModule } from '@puni-monorepo/shared-records';
 import { PuniCallRefused } from '@puni-monorepo/shared-service';
 import {
   closeAfterEach,
-  runTestLeaf,
+  runTestCliCommand,
   testEnv,
   fixtureRemotes,
   type PuniMemoryHostOptions,
@@ -49,7 +49,7 @@ function open(
   );
   const services = () => container.resolve('navigatorPlanServices');
   const run = (changes: Partial<PuniPlanAddRequest> = {}, cwd = state) =>
-    runTestLeaf(
+    runTestCliCommand(
       { commands: planCommands, services: services() },
       'navigator plan add',
       { ...request, ...changes },

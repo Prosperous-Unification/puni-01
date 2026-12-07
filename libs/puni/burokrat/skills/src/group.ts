@@ -12,7 +12,7 @@ export const skillsParser = map(
       brief: message`Install the PUNI skills in this checkout.`,
     }),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the skills group, by command path. */

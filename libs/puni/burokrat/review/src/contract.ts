@@ -1,9 +1,9 @@
-import type { PuniLeafServices } from '@puni-monorepo/shared-service';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import type {
   PuniCheckoutFilesResource,
   PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 import type {
   PuniRecordsCatalog,
   PuniReviewCandidate,
@@ -149,8 +149,8 @@ export interface PuniFiledReview {
   readonly findings: PuniReviewRecord['findings'];
 }
 
-/** The leaves of the review group, by command path. */
-export interface PuniReviewLeaves {
+/** The command signatures of the review group, by command path. */
+export interface PuniReviewCommandSignatures {
   readonly 'burokrat review start': {
     readonly request: PuniReviewStartRequest;
     readonly input: PuniReviewStartInput;
@@ -174,9 +174,9 @@ export interface PuniReviewLeaves {
 }
 
 /** The commands of the review group, as the command line runs them. */
-export type PuniReviewCommands = PuniLeafCommands<PuniReviewLeaves>;
+export type PuniReviewCommands = PuniCommandBindings<PuniReviewCommandSignatures>;
 
-/** What the review module exports: the services of its leaves, by command path. */
+/** What the review module exports: the services of its commands, by command path. */
 export interface PuniReviewExports {
-  readonly burokratReviewServices: PuniLeafServices<PuniReviewLeaves>;
+  readonly burokratReviewServices: PuniServiceTable<PuniReviewCommandSignatures>;
 }

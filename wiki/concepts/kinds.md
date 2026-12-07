@@ -10,9 +10,9 @@ Every source file but a test has one kind: its suffix, or a wiring name at a lib
 root. The kind says what the file is for; [eslint.config.js](../../eslint.config.js) holds what
 each kind may import (`forbiddenKinds`, `forbiddenByWiring`) and refuses the rest under `lint`.
 
-- **command** (`.command.ts`): one leaf's Optique parser and its command: `input` from the parsed
+- **command** (`.command.ts`): one command's Optique parser and its binding: `input` from the parsed
   request to its service's input, `print` from the service's output to text and an exit code; or
-  the output its group's leaves share; or, in `libs/puni/shared/records`, what every leaf that
+  the output its group's commands share; or, in `libs/puni/shared/records`, what every command that
   files a record is built from.
 - **feature** (`.feature.ts`): one capability a user asks for, returning a modelled outcome.
 - **rule** (`.rule.ts`): one judgement, from a reading to findings.
@@ -27,7 +27,7 @@ each kind may import (`forbiddenKinds`, `forbiddenByWiring`) and refuses the res
 
 The kinds form three layers, as a server's do. The **CLI** layer is the commands: they normalize
 flags into an input and format what comes back as text and an exit code, and
-[`runLeaf`](../../libs/puni/shared/command/src/run-leaf.ts#runLeaf) runs every leaf between the
+[`runCliCommand`](../../libs/puni/shared/command/src/run-cli-command.ts#runCliCommand) runs every command between the
 two, so refusals and defects print one way. The **service** layer is the features: each group's
 services take one bag, `{ input, env }`, and answer `{ output }`, success data rather than text, as
 [`PuniService`](../../libs/puni/shared/service/src/service.ts#PuniService) says; calling one adds `meta`. The **repository** layer is the ports and the repositories behind them: every source

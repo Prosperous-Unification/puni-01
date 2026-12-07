@@ -1,10 +1,10 @@
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { planForm2Draft } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
-import { refuseCall, type PuniLeafServices } from '@puni-monorepo/shared-service';
+import { refuseCall, type PuniServiceTable } from '@puni-monorepo/shared-service';
 import type {
   PuniFiledPlans,
-  PuniPlanLeaves,
+  PuniPlanCommandSignatures,
   PuniPlanRequirements,
   PuniPlanRunServices,
 } from './contract';
@@ -43,7 +43,7 @@ export function createPlanServices({
   filedPlans,
 }: PuniPlanRequirements & {
   readonly filedPlans: PuniFiledPlans;
-}): PuniLeafServices<PuniPlanLeaves> {
+}): PuniServiceTable<PuniPlanCommandSignatures> {
   return {
     'navigator plan add': recordFiling.service(planAdd),
     'navigator plan export': planExport(filedPlans),

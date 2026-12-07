@@ -7,7 +7,7 @@ import {
   fixtureRemotes,
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
-  runTestLeaf,
+  runTestCliCommand,
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
@@ -28,7 +28,7 @@ afterAll(async () => {
 });
 
 function runMap(partition?: string, cwd = root) {
-  return runTestLeaf(
+  return runTestCliCommand(
     { commands: wikiCommands, services: container.resolve('burokratWikiServices') },
     'burokrat wiki map',
     { kind: 'burokrat wiki map', partition },

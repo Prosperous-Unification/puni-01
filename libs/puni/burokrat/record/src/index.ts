@@ -5,7 +5,7 @@ export type {
   PuniCandidateVerdict,
   PuniPublishOutcome,
   PuniRecordExports,
-  PuniRecordLeaves,
+  PuniRecordCommandSignatures,
   PuniRecordsRepository,
 } from './contract';
 export { recordCommands, recordParser } from './group';

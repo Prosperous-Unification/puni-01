@@ -1,8 +1,8 @@
-import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 import type {
   PuniCallSecrets,
   PuniServiceCallEnv,
-  PuniLeafServices,
+  PuniServiceTable,
 } from '@puni-monorepo/shared-service';
 import type {
   PuniProfileChoice,
@@ -190,8 +190,8 @@ export interface PuniJsonFiles {
   appendLine(path: string, value: unknown): void;
 }
 
-/** The leaves of the workflow group, by command path. */
-export interface PuniWorkflowRunLeaves {
+/** The command signatures of the workflow group, by command path. */
+export interface PuniWorkflowRunCommandSignatures {
   readonly 'workflow list': {
     readonly request: PuniWorkflowListRequest;
     readonly input: PuniWorkflowListInput;
@@ -240,7 +240,7 @@ export interface PuniWorkflowRunLeaves {
 }
 
 /** The commands of the workflow group, as the command line runs them. */
-export type PuniWorkflowRunCommands = PuniLeafCommands<PuniWorkflowRunLeaves>;
+export type PuniWorkflowRunCommands = PuniCommandBindings<PuniWorkflowRunCommandSignatures>;
 
 /**
  * What finds the workflow of a run from its state: the old engine answers at once, the LangGraph
@@ -262,9 +262,9 @@ export interface PuniWorkflowRunRequirements {
   readonly serviceSecrets: PuniCallSecrets;
 }
 
-/** What the workflow module exports: the services of its leaves, by command path. */
+/** What the workflow module exports: the services of its commands, by command path. */
 export interface PuniWorkflowRunExports {
   /** The workflows the governed repository of a call's workspace declares, for the catalog. */
   readonly workflowRepositoryWorkflows: PuniRepositoryWorkflows;
-  readonly workflowRunServices: PuniLeafServices<PuniWorkflowRunLeaves>;
+  readonly workflowRunServices: PuniServiceTable<PuniWorkflowRunCommandSignatures>;
 }

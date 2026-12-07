@@ -4,8 +4,8 @@ import {
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import { authorOf, type PuniRecordsCatalog, refusesRecord } from '@puni-monorepo/shared-records';
-import { defectCall, refuseCall, type PuniLeafServices } from '@puni-monorepo/shared-service';
-import type { PuniRecordLeaves } from './contract';
+import { defectCall, refuseCall, type PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniRecordCommandSignatures } from './contract';
 
 /** What giving a record a status needs from its host. */
 export interface PuniRecordStatusRequirements {
@@ -23,7 +23,7 @@ export function recordStatus({
   checkoutRegistry,
   checkoutFiles,
   recordsCatalog,
-}: PuniRecordStatusRequirements): PuniLeafServices<PuniRecordLeaves>['burokrat record status'] {
+}: PuniRecordStatusRequirements): PuniServiceTable<PuniRecordCommandSignatures>['burokrat record status'] {
   return {
     name: 'burokrat record status',
     run: ({ input, env }) =>

@@ -1,5 +1,5 @@
-import type { PuniLeafServices } from '@puni-monorepo/shared-service';
-import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 import type {
   PuniCheckoutFilesResource,
   PuniProjectSource,
@@ -53,8 +53,8 @@ export interface PuniWikiMapPrinted {
   readonly text: string;
 }
 
-/** The leaves of the wiki group, by command path. */
-export interface PuniWikiLeaves {
+/** The command signatures of the wiki group, by command path. */
+export interface PuniWikiCommandSignatures {
   readonly 'burokrat wiki map': {
     readonly request: PuniWikiMapRequest;
     readonly input: PuniWikiMapInput;
@@ -63,9 +63,9 @@ export interface PuniWikiLeaves {
 }
 
 /** The commands of the wiki group, as the command line runs them. */
-export type PuniWikiCommands = PuniLeafCommands<PuniWikiLeaves>;
+export type PuniWikiCommands = PuniCommandBindings<PuniWikiCommandSignatures>;
 
-/** What the wiki module exports: the services of its leaves, by command path. */
+/** What the wiki module exports: the services of its commands, by command path. */
 export interface PuniWikiExports {
-  readonly burokratWikiServices: PuniLeafServices<PuniWikiLeaves>;
+  readonly burokratWikiServices: PuniServiceTable<PuniWikiCommandSignatures>;
 }

@@ -1,13 +1,13 @@
-import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 import type { PuniDecisionReach, PuniPlanDraftProblem } from '@puni-monorepo/shared-plan';
 import type {
   PuniPlanForm2,
   PuniPlanForm2Draft,
-  PuniRecordAddLeafTypes,
+  PuniRecordAddCommandSignature,
   PuniRecordAddRequest,
   PuniRecordFiling,
 } from '@puni-monorepo/shared-records';
-import type { PuniService, PuniLeafServices } from '@puni-monorepo/shared-service';
+import type { PuniService, PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniExportedPlan, PuniWbsPlan } from './wbs-plan';
 
 /** A parsed `plan add` request: the plan's title, topics and summary, and its body file. */
@@ -76,9 +76,9 @@ export interface PuniPlanRequirements {
   readonly recordFiling: PuniRecordFiling;
 }
 
-/** The leaves of the plan group, by command path: `add` files a plan, `export` writes it for the WBS platform, and `impact` shows what changing one of its decisions reaches. */
-export interface PuniPlanLeaves {
-  readonly 'navigator plan add': PuniRecordAddLeafTypes<'navigator plan add'>;
+/** The command signatures of the plan group, by command path: `add` files a plan, `export` writes it for the WBS platform, and `impact` shows what changing one of its decisions reaches. */
+export interface PuniPlanCommandSignatures {
+  readonly 'navigator plan add': PuniRecordAddCommandSignature<'navigator plan add'>;
   readonly 'navigator plan export': {
     readonly request: PuniPlanExportRequest;
     readonly input: PuniPlanExportInput;
@@ -92,7 +92,7 @@ export interface PuniPlanLeaves {
 }
 
 /** The commands of the plan group, as the command line runs them. */
-export type PuniPlanCommands = PuniLeafCommands<PuniPlanLeaves>;
+export type PuniPlanCommands = PuniCommandBindings<PuniPlanCommandSignatures>;
 
 /**
  * A drafted plan of form 2, its points and the plans it replaces, judged as `judgeForm2` judges a
@@ -125,8 +125,8 @@ export type PuniPlanRunServices = {
   >;
 };
 
-/** What the plan module exports: the services of its leaves and of runs, by path. */
+/** What the plan module exports: the services of its commands and of runs, by path. */
 export interface PuniPlanExports {
   readonly navigatorPlanRunServices: PuniPlanRunServices;
-  readonly navigatorPlanServices: PuniLeafServices<PuniPlanLeaves>;
+  readonly navigatorPlanServices: PuniServiceTable<PuniPlanCommandSignatures>;
 }

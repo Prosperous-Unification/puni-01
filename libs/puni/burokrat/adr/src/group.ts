@@ -15,7 +15,7 @@ export const adrParser = map(
       brief: message`File an architecture decision record in the records repository.`,
     }),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the adr group, by command path. */

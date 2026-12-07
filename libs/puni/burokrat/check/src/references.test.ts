@@ -15,7 +15,7 @@ import {
   removeScratchDirectoriesAfterEach,
   removeScratchPath,
   runGit,
-  runTestLeaf,
+  runTestCliCommand,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { createCheckServices } from './check-services.feature';
@@ -611,7 +611,7 @@ describe('sources.read', () => {
         },
       },
     });
-    const { code, stdout, stderr } = await runTestLeaf(
+    const { code, stdout, stderr } = await runTestCliCommand(
       { commands: checkCommands, services },
       'burokrat check',
       { kind: 'burokrat check' },

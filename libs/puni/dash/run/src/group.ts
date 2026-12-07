@@ -15,7 +15,7 @@ export const runParser = map(
       brief: message`Record a run's outcome as an assessment in the records repository.`,
     }),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the run group, by command path. */

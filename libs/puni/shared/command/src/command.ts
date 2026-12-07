@@ -1,8 +1,8 @@
-import type { PuniLeafTypes } from '@puni-monorepo/shared-service';
+import type { PuniCommandSignature } from '@puni-monorepo/shared-service';
 /** What a command may touch outside its request. */
 export interface PuniCommandIo {
   /**
-   * The directory the command line was run from. A leaf's work reads its call's env instead,
+   * The directory the command line was run from. A command's work reads its call's env instead,
    * whose workspace root `runPuni` makes this directory.
    */
   readonly cwd: string;
@@ -23,21 +23,23 @@ export type PuniCommandExitCode = number;
 export const unexpectedFailureExitCode = 3;
 
 /**
- * How the command line runs one leaf: `input` turns its parsed request into its service's input,
+ * How the command line runs one command: `input` turns its parsed request into its service's input,
  * and `print` writes the service's output through `io` and answers the exit code, 0 unless the
  * output is a failed judgement (1) or a pass-through command's own code. The service itself runs
  * between the two, in a call `runPuni` opens; its refusals and defects are printed there.
  */
-export interface PuniLeafCommand<Request, Input, Output> {
+export interface PuniCommandBinding<Request, Input, Output> {
   input(request: Request): Input;
   print(output: Output, io: PuniCommandIo, request: Request): PuniCommandExitCode;
 }
 
-/** The commands of a group's leaves, by command path, each typed from its {@link PuniLeafTypes}. */
-export type PuniLeafCommands<Leaves extends { readonly [Path in keyof Leaves]: PuniLeafTypes }> = {
-  readonly [Path in keyof Leaves]: PuniLeafCommand<
-    Leaves[Path]['request'],
-    Leaves[Path]['input'],
-    Leaves[Path]['output']
+/** The command bindings of a group's commands, by command path, each typed from its {@link PuniCommandSignature}. */
+export type PuniCommandBindings<
+  Signatures extends { readonly [Path in keyof Signatures]: PuniCommandSignature },
+> = {
+  readonly [Path in keyof Signatures]: PuniCommandBinding<
+    Signatures[Path]['request'],
+    Signatures[Path]['input'],
+    Signatures[Path]['output']
   >;
 };

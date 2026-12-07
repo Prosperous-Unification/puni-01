@@ -28,7 +28,7 @@ const certsParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? certsHelpRequest,
+  (parsed) => parsed ?? certsHelpRequest,
 );
 
 /** The `ops vm` sub-group, parsed after its name. A bare `ops vm` yields its help. */
@@ -41,7 +41,7 @@ const vmParser = map(
       command('down', vmDownParser, { brief: message`Remove a test VM, or every one.` }),
     ),
   ),
-  (leaf) => leaf ?? vmHelpRequest,
+  (parsed) => parsed ?? vmHelpRequest,
 );
 
 /**
@@ -66,7 +66,7 @@ export const opsParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the ops group, by command path. */

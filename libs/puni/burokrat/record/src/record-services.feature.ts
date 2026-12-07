@@ -1,6 +1,6 @@
 import { type PuniRecordDataSchemas, recordKinds } from '@puni-monorepo/shared-records';
-import { refuseCall, type PuniLeafServices, serviceOf } from '@puni-monorepo/shared-service';
-import type { PuniRecordLeaves, PuniRecordRequirements } from './contract';
+import { refuseCall, type PuniServiceTable, serviceOf } from '@puni-monorepo/shared-service';
+import type { PuniRecordCommandSignatures, PuniRecordRequirements } from './contract';
 import { listRecords } from './record-listing';
 import { recordStatus } from './record-status';
 
@@ -15,7 +15,10 @@ export function recordServicesOver(schemas: PuniRecordDataSchemas) {
     checkoutRegistry,
     checkoutFiles,
     recordsCatalog,
-  }: Omit<PuniRecordRequirements, 'recordsCheck'>): PuniLeafServices<PuniRecordLeaves> => ({
+  }: Omit<
+    PuniRecordRequirements,
+    'recordsCheck'
+  >): PuniServiceTable<PuniRecordCommandSignatures> => ({
     'burokrat record status': recordStatus({ checkoutRegistry, checkoutFiles, recordsCatalog }),
     'burokrat record list': serviceOf('burokrat record list', (root, { kind, current = false }) => {
       if (!recordKinds.includes(kind)) {

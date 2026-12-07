@@ -12,7 +12,7 @@ import {
   fixtureRemotes,
   type PuniMemoryTree,
   memoryHost,
-  runTestLeaf,
+  runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { type } from 'arktype';
 import { DiBag } from 'di-bag';
@@ -96,7 +96,7 @@ function open(tree: PuniMemoryTree) {
   const shipped = container.resolve('burokratRecordServices');
   const fixture = container.resolve('servicesOverFixtureSchemas');
   const run = (changes: Partial<PuniRecordListRequest> = {}, services = shipped) =>
-    runTestLeaf(
+    runTestCliCommand(
       { commands: recordCommands, services },
       leaf,
       { kind: leaf, recordKind: 'plan', current: false, json: false, ...changes },

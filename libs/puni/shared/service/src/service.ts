@@ -130,17 +130,27 @@ export function serviceOf<Input, Output>(
 }
 
 /**
- * A leaf's three types: the request its parser yields, whose `kind` is its command path, the
- * input of its service, and that service's output. A group declares one entry per leaf, keyed
+ * A command's three types: the request its parser yields, whose `kind` is its command path, the
+ * input of its service, and that service's output. A group declares one entry per command, keyed
  * by the path, and every table of the group is typed from it.
  */
-export interface PuniLeafTypes {
+export interface PuniCommandSignature {
   readonly request: { readonly kind: string };
   readonly input: unknown;
   readonly output: unknown;
 }
 
-/** The services of a group's leaves, by command path, each typed from its {@link PuniLeafTypes}. */
-export type PuniLeafServices<Leaves extends { readonly [Path in keyof Leaves]: PuniLeafTypes }> = {
-  readonly [Path in keyof Leaves]: PuniService<Leaves[Path]['input'], Leaves[Path]['output']>;
+/**
+ * Services by path, each typed from what it takes and answers: a group's commands, typed from
+ * their {@link PuniCommandSignature}s, or any other operations, such as those only workflows call.
+ */
+export type PuniServiceTable<
+  Signatures extends {
+    readonly [Path in keyof Signatures]: { readonly input: unknown; readonly output: unknown };
+  },
+> = {
+  readonly [Path in keyof Signatures]: PuniService<
+    Signatures[Path]['input'],
+    Signatures[Path]['output']
+  >;
 };

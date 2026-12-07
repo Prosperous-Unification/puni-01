@@ -1,10 +1,14 @@
 import {
   defectCall,
   refuseCall,
-  type PuniLeafServices,
+  type PuniServiceTable,
   serviceOf,
 } from '@puni-monorepo/shared-service';
-import type { PuniRepoLeaves, PuniRepositoryPairSetup, PuniRulesPinUpgrade } from './contract';
+import type {
+  PuniRepoCommandSignatures,
+  PuniRepositoryPairSetup,
+  PuniRulesPinUpgrade,
+} from './contract';
 
 /**
  * The services of the repo group: `burokrat repo init` creates the pair from the call's workspace
@@ -18,7 +22,7 @@ export function createRepoServices({
 }: {
   readonly repositoryPairSetup: PuniRepositoryPairSetup;
   readonly rulesPinUpgrade: PuniRulesPinUpgrade;
-}): PuniLeafServices<PuniRepoLeaves> {
+}): PuniServiceTable<PuniRepoCommandSignatures> {
   return {
     'burokrat repo init': serviceOf('burokrat repo init', (root, input) => {
       const outcome = repositoryPairSetup.init(root, { kind: 'burokrat repo init', ...input });

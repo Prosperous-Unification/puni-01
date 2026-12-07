@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
-  runTestLeaf,
+  runTestCliCommand,
   fixtureRemotes,
   type PuniMemoryTree,
   memoryHost,
@@ -34,7 +34,7 @@ function open(tree: PuniMemoryTree = {}) {
   );
   return {
     run(platform?: PuniSkillsInstallRequest['platform'], cwd = `${root}/sub`) {
-      return runTestLeaf(
+      return runTestCliCommand(
         { commands: skillsCommands, services: container.resolve('burokratSkillsServices') },
         'burokrat skills install',
         { kind: 'burokrat skills install', platform },

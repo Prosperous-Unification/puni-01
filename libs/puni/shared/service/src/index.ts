@@ -20,7 +20,7 @@ export {
 export { serviceModule } from './module';
 export {
   type PuniServiceCallContainer,
-  type PuniLeafTypes,
+  type PuniCommandSignature,
   callService,
   envOutsideCall,
   type PuniServiceCallMeta,
@@ -28,6 +28,6 @@ export {
   type PuniServiceCall,
   type PuniServiceHost,
   type PuniServiceResult,
-  type PuniLeafServices,
+  type PuniServiceTable,
   serviceOf,
 } from './service';

@@ -9,7 +9,7 @@ import {
   memoryHost,
   type PuniMemoryHostOptions,
   type PuniMemoryTree,
-  runTestLeaf,
+  runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniOutcomeBreakdown, PuniAssessOutcomesRequest } from './contract';
@@ -231,7 +231,7 @@ async function assess(
       .withServices(memoryHost(fixture, hostOptions).services)
       .buildContainer(),
   );
-  return runTestLeaf(
+  return runTestCliCommand(
     { commands: assessCommands, services: container.resolve('burokratAssessServices') },
     'burokrat assess outcomes',
     { ...request, ...changes },

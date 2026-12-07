@@ -1,5 +1,5 @@
-import type { PuniLeafServices } from '@puni-monorepo/shared-service';
-import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 
 /** A parsed `resources create` request: the new resource's name and the commit it starts at. */
@@ -137,8 +137,8 @@ export type PuniResourcesRemoveInput = Omit<PuniResourcesRemoveRequest, 'kind'>;
 /** How a command run in a resource ended once it started: its exit code. */
 export type PuniResourceRunExited = Extract<PuniResourceRunOutcome, { readonly kind: 'exited' }>;
 
-/** The leaves of the resources group, by command path. */
-export interface PuniResourcesLeaves {
+/** The command signatures of the resources group, by command path. */
+export interface PuniResourcesCommandSignatures {
   readonly 'dash resources create': {
     readonly request: PuniResourcesCreateRequest;
     readonly input: PuniResourcesCreateInput;
@@ -162,9 +162,9 @@ export interface PuniResourcesLeaves {
 }
 
 /** The commands of the resources group, as the command line runs them. */
-export type PuniResourcesCommands = PuniLeafCommands<PuniResourcesLeaves>;
+export type PuniResourcesCommands = PuniCommandBindings<PuniResourcesCommandSignatures>;
 
-/** What the resources module exports: the services of its leaves, by command path. */
+/** What the resources module exports: the services of its commands, by command path. */
 export interface PuniResourcesExports {
-  readonly dashResourcesServices: PuniLeafServices<PuniResourcesLeaves>;
+  readonly dashResourcesServices: PuniServiceTable<PuniResourcesCommandSignatures>;
 }

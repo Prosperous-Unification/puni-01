@@ -29,7 +29,7 @@ export const resourcesParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the resources group, by command path. */

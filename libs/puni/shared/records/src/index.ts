@@ -1,7 +1,7 @@
 export type {
   PuniRecordAddInput,
-  PuniRecordAddLeaf,
-  PuniRecordAddLeafTypes,
+  PuniRecordAddCommand,
+  PuniRecordAddCommandSignature,
   PuniRecordAddRequest,
   PuniRecordAddService,
   PuniRecordDraft,

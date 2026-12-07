@@ -53,11 +53,11 @@ export function createRecordFiling({
         return { kind: 'defective', reason };
       }
     },
-    service: (leaf) => ({
-      name: leaf.request,
+    service: (addCommand) => ({
+      name: addCommand.request,
       run: ({ input, env }) =>
         Promise.resolve().then(() => {
-          const outcome = filing.file(env.workspace.root, leaf, input, authorOf(env));
+          const outcome = filing.file(env.workspace.root, addCommand, input, authorOf(env));
           switch (outcome.kind) {
             case 'filed':
               return { output: { path: outcome.path } };

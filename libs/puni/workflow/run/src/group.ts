@@ -45,7 +45,7 @@ export const workflowParser = map(
       }),
     ),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the workflow group, by command path. */

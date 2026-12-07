@@ -10,7 +10,7 @@ import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing
 import {
   type PuniServiceCallEnv,
   envOutsideCall,
-  type PuniLeafServices,
+  type PuniServiceTable,
 } from '@puni-monorepo/shared-service';
 import { DiBag } from 'di-bag';
 import { createPuniContainer, type PuniContainer, puniHostOf } from './composition';
@@ -19,7 +19,7 @@ import {
   type PuniCommandSelection,
   localCliEnv,
   type PuniHost,
-  type PuniLeaves,
+  type PuniCommandSignatures,
   runProcess,
   runPuni,
 } from './main';
@@ -181,7 +181,7 @@ describe('runProcess', () => {
     const closeFailure = new Error('the disposer failed');
     const failingServices = {
       'burokrat check': { name: 'burokrat check', run: () => Promise.reject(commandFailure) },
-    } as unknown as PuniLeafServices<PuniLeaves>;
+    } as unknown as PuniServiceTable<PuniCommandSignatures>;
     const failing = DiBag.createBuilder()
       .withServices({
         serviceEnv: DiBag.providerWithLifetime({
@@ -229,7 +229,7 @@ describe('runPuni runs each leaf in its own call', () => {
     const verdict = { findings: [], summary: 'system-state, 1 rule', newer: undefined };
     const services = {
       'burokrat check': { name: 'burokrat check', run: () => Promise.resolve({ output: verdict }) },
-    } as unknown as PuniLeafServices<PuniLeaves>;
+    } as unknown as PuniServiceTable<PuniCommandSignatures>;
     const host: PuniHost = {
       openCall: (env) => {
         opened.push(env);

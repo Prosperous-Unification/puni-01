@@ -14,7 +14,7 @@ export interface PuniCommandCatalog {
 }
 
 /**
- * Every group and leaf of `program`'s tree, read from the doc pages of its parser: each command
+ * Every group and command of `program`'s tree, read from the doc pages of its parser: each command
  * entry on the page at a path is a child, visited in turn. Paths use canonical names; help and
  * completion, which the runner adds, are not part of the tree.
  *

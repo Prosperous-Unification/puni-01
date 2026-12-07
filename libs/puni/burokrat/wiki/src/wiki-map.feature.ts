@@ -13,11 +13,11 @@ import {
 import {
   defectCall,
   refuseCall,
-  type PuniLeafServices,
+  type PuniServiceTable,
   serviceOf,
 } from '@puni-monorepo/shared-service';
 import type {
-  PuniWikiLeaves,
+  PuniWikiCommandSignatures,
   PuniWikiMapOutcome,
   PuniWikiMapPrinter,
   PuniWikiRequirements,
@@ -106,7 +106,7 @@ export function createWikiServices({
   wikiMapPrinter,
 }: {
   readonly wikiMapPrinter: PuniWikiMapPrinter;
-}): PuniLeafServices<PuniWikiLeaves> {
+}): PuniServiceTable<PuniWikiCommandSignatures> {
   return {
     'burokrat wiki map': serviceOf('burokrat wiki map', (root, input) => {
       const outcome = wikiMapPrinter.print(root, input.partition);

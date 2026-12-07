@@ -2,7 +2,7 @@ import type {
   PuniCheckoutFilesResource,
   PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import type {
   PuniInspectionDocument,
@@ -17,7 +17,7 @@ import type {
   PuniRecordStatusChanged,
   PuniRemoteRecords,
 } from '@puni-monorepo/shared-records';
-import type { PuniService, PuniLeafServices } from '@puni-monorepo/shared-service';
+import type { PuniService, PuniServiceTable } from '@puni-monorepo/shared-service';
 
 /** A parsed `record list` request; `json` is how the command line prints. */
 export interface PuniRecordListRequest {
@@ -68,8 +68,8 @@ export interface PuniRecordStatusRequest extends PuniRecordStatusInput {
   readonly kind: 'burokrat record status';
 }
 
-/** The leaves of the record group, by command path. */
-export interface PuniRecordLeaves {
+/** The command signatures of the record group, by command path. */
+export interface PuniRecordCommandSignatures {
   readonly 'burokrat record status': {
     readonly request: PuniRecordStatusRequest;
     readonly input: PuniRecordStatusInput;
@@ -83,7 +83,7 @@ export interface PuniRecordLeaves {
 }
 
 /** The commands of the record group, as the command line runs them. */
-export type PuniRecordCommands = PuniLeafCommands<PuniRecordLeaves>;
+export type PuniRecordCommands = PuniCommandBindings<PuniRecordCommandSignatures>;
 
 /** The records repository a run works for, as it was when the run started. */
 export interface PuniRecordsRepository {
@@ -269,9 +269,9 @@ export interface PuniCandidateGit {
   forward(repository: PuniRecordsRepository, commit: string): void;
 }
 
-/** What the record module exports: the services of its leaves and of candidates, by path, and the records of a remote. */
+/** What the record module exports: the services of its commands and of candidates, by path, and the records of a remote. */
 export interface PuniRecordExports {
-  readonly burokratRecordServices: PuniLeafServices<PuniRecordLeaves>;
+  readonly burokratRecordServices: PuniServiceTable<PuniRecordCommandSignatures>;
   readonly burokratCandidateServices: PuniCandidateServices;
   readonly remoteRecords: PuniRemoteRecords;
 }

@@ -348,7 +348,7 @@ export function openPuniSdk(): { readonly puni: PuniSdk; close(): Promise<void> 
   return { puni: createPuniSdk(puniHostOf(container)), close: () => container.close() };
 }
 
-/** The host leaves of `container` run in: a call per leaf, the host's clock and puni's version. */
+/** The host commands of `container` run in: a call per command, the host's clock and puni's version. */
 export function puniHostOf(container: PuniContainer) {
   return {
     openCall: (env: PuniServiceCallEnv) => openPuniCall(container, env),

@@ -1,3 +1,3 @@
-export type { PuniPlanExports, PuniPlanLeaves, PuniPlanOperations } from './contract';
+export type { PuniPlanExports, PuniPlanCommandSignatures, PuniPlanOperations } from './contract';
 export { planCommands, planParser } from './group';
 export { navigatorPlanModule } from './module';

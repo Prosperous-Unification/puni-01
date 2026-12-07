@@ -1,7 +1,7 @@
-import type { PuniLeafServices } from '@puni-monorepo/shared-service';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import type {
   PuniCommandCatalog,
-  PuniLeafCommands,
+  PuniCommandBindings,
   PuniProgramSource,
 } from '@puni-monorepo/shared-command';
 import type {
@@ -89,8 +89,8 @@ export interface PuniCheckRequirements {
   readonly workflowDeclarations: { read(text: string): unknown };
 }
 
-/** The leaves of the check group, by command path. */
-export interface PuniCheckLeaves {
+/** The command signatures of the check group, by command path. */
+export interface PuniCheckCommandSignatures {
   readonly 'burokrat check': {
     readonly request: PuniCheckRequest;
     readonly input: PuniCheckInput;
@@ -99,11 +99,11 @@ export interface PuniCheckLeaves {
 }
 
 /** The commands of the check group, as the command line runs them. */
-export type PuniCheckCommands = PuniLeafCommands<PuniCheckLeaves>;
+export type PuniCheckCommands = PuniCommandBindings<PuniCheckCommandSignatures>;
 
-/** What the check module exports: its leaves' services by command path, and what groups judge by. */
+/** What the check module exports: its commands' services by command path, and what groups judge by. */
 export interface PuniCheckExports {
-  readonly burokratCheckServices: PuniLeafServices<PuniCheckLeaves>;
+  readonly burokratCheckServices: PuniServiceTable<PuniCheckCommandSignatures>;
   /** The judgement `puni burokrat repo upgrade` raises a repository's pin by. */
   readonly latestRules: PuniLatestRules;
   /** The check `puni burokrat record` judges a candidate by. */

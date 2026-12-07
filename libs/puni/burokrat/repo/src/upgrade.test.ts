@@ -9,7 +9,7 @@ import {
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import {
   closeAfterEach,
-  runTestLeaf,
+  runTestCliCommand,
   fixtureRemotes,
   type PuniMemoryTree,
   memoryHost,
@@ -86,7 +86,7 @@ function open({
       .buildContainer(),
   );
   const run = () =>
-    runTestLeaf(
+    runTestCliCommand(
       { commands: repoCommands, services: container.resolve('burokratRepoServices') },
       'burokrat repo upgrade',
       { kind: 'burokrat repo upgrade' },

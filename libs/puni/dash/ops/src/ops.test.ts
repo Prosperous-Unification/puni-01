@@ -7,7 +7,7 @@ import {
   memoryHost,
   type PuniMemoryTree,
   recordingTraceSender,
-  runTestLeaf,
+  runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { opsCommands } from './group';
@@ -57,7 +57,7 @@ function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> =
   const tables = () => ({ commands: opsCommands, services: container.resolve('dashOpsServices') });
   return {
     ssh: async (node: string, command: readonly string[] = [], cwd = state): Promise<Run> => {
-      const { code, stderr } = await runTestLeaf(
+      const { code, stderr } = await runTestCliCommand(
         tables(),
         'dash ops ssh',
         { kind: 'dash ops ssh', node, command },
@@ -66,7 +66,7 @@ function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> =
       return { code, stderr, attached: host.attachedRuns };
     },
     k3s: async (args: readonly string[]): Promise<Run> => {
-      const { code, stderr } = await runTestLeaf(
+      const { code, stderr } = await runTestCliCommand(
         tables(),
         'dash ops k3s',
         { kind: 'dash ops k3s', args },
