@@ -1,0 +1,157 @@
+import { describe, expect, test } from 'bun:test';
+import { planSettings } from '@puni-monorepo/shared-planning';
+import type { Point } from '@puni-monorepo/shared-points';
+import type { PlanForm2Draft } from '@puni-monorepo/shared-records';
+import { describeGraphWorkflow } from '@puni-monorepo/shared-workflow';
+import { plan } from './plan';
+import { designDigest, nextStage, type Shape, type StageReason, stageRoutes } from './plan-run';
+
+const settingsOf = (values: typeof planSettings.defaults) => ({
+  source: 'default' as const,
+  commit: null,
+  digest: 'd'.repeat(64),
+  overrides: {},
+  values,
+});
+
+/** A run of `plan` that has pinned its default settings and done nothing else yet. */
+const begun: Shape = {
+  puniInputs: { goal: 'Brew tea.' },
+  puniTurns: {},
+  points: [],
+  candidates: [],
+  added: [],
+  passes: 0,
+  authors: [],
+  repositories: undefined,
+  filing: undefined,
+  candidate: undefined,
+  alsoFound: undefined,
+  published: undefined,
+  commit: 'c'.repeat(40),
+  run: { id: 'run-1', startedAt: '2031-01-01T00:00:00.000Z' },
+  settings: settingsOf(planSettings.defaults),
+  stressCriteria: [],
+  replaces: [],
+  facts: [],
+  asked: undefined,
+  chosenSize: undefined,
+  proposal: undefined,
+  approvedDesign: undefined,
+  stressed: undefined,
+  feedback: undefined,
+  reviews: [],
+  rounds: [],
+  reachedAt: undefined,
+};
+
+/** Which kettle: scored at a low impact, and settled unless `resolution` says otherwise. */
+const kettle = (point: Partial<Point> = {}): Point => ({
+  ...{ id: 'f-1', kind: 'decision', title: 'Which kettle', criteria: [], evidence: [] },
+  options: [
+    { id: 'k1', text: 'k1', consequences: 'k1 it is.', effect: 'none', reversible: true },
+    { id: 'k2', text: 'k2', consequences: 'k2 it is.', effect: 'none', reversible: true },
+  ],
+  impact: 2,
+  resolution: { outcome: 'chosen', option: 'k1', effect: 'none', reason: 'Cheaper.', by: 'owner' },
+  ...point,
+});
+
+const design = {
+  ...{ overview: 'A kettle.', requirements: [], components: [] },
+  ...{ interfaces: [], risks: [], leftOut: [] },
+};
+const draft = (workItems: PlanForm2Draft['workItems']): PlanForm2Draft => ({
+  record: { title: 'Tea', topics: 'tea', summary: 'Brew tea.' },
+  goal: 'Brew tea.',
+  scope: { includes: ['Tea.'], leavesOut: [] },
+  design,
+  steps: [{ code: 'build', title: 'Build' }],
+  estimating: {
+    method: 'pert',
+    pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
+    rounding: 'exact',
+    depReach: 'whole-item',
+  },
+  workItems,
+  dispositions: [],
+  mayMerge: false,
+});
+const tasked = draft([
+  {
+    ...{ number: '010', name: 'Brew', type: null, notes: '', evidence: ['Tea.'] },
+    ...{ delivery: 'pr', dependsOn: [], priority: null, traces: [{ kind: 'goal' }] },
+    estimates: [{ step: 'build', optimistic: 0.1, realistic: 0.2, pessimistic: 0.3 }],
+    touches: ['src/tea.ts'],
+  },
+]);
+
+/** One state of a run for each reason `nextStage` can give, as its rules are checked in order. */
+const cases: readonly (readonly [StageReason, Partial<Shape>])[] = [
+  ['unscored-points', { points: [kettle({ impact: undefined })] }],
+  ['owner-has-points', { points: [kettle({ resolution: undefined })] }],
+  ['no-draft', { points: [kettle()] }],
+  ['design-not-approved', { points: [kettle()], chosenSize: 'risky', proposal: tasked }],
+  ['tasks-not-drafted', { points: [kettle()], proposal: draft([]) }],
+  [
+    'changes-to-make',
+    {
+      points: [
+        kettle({
+          resolution: {
+            outcome: 'chosen',
+            option: 'k1',
+            effect: 'change',
+            reason: 'Cheaper.',
+            by: 'owner',
+          },
+        }),
+      ],
+      proposal: tasked,
+    },
+  ],
+  ['not-stress-tested', { points: [kettle()], chosenSize: 'normal', proposal: tasked }],
+  [
+    'waived',
+    {
+      points: [kettle()],
+      proposal: tasked,
+      settings: settingsOf({ ...planSettings.defaults, acceptance: 'waived' }),
+    },
+  ],
+  ['owner-accepts', { points: [kettle()], proposal: tasked }],
+];
+
+describe('where a run of plan goes next', () => {
+  test.each(cases)('is %s for its state', (reason, state) => {
+    expect(nextStage({ ...begun, ...state })).toBe(reason);
+  });
+
+  test('is a risky plan drafting its tasks once its owner approves the design shown', () => {
+    const designOnly = draft([]);
+    const state = { points: [kettle()], chosenSize: 'risky' as const, proposal: designOnly };
+    expect(nextStage({ ...begun, ...state })).toBe('design-not-approved');
+    const approved = { ...state, approvedDesign: designDigest(designOnly) };
+    expect(nextStage({ ...begun, ...approved })).toBe('tasks-not-drafted');
+  });
+
+  test('is drawn from the node route, each step under the reasons that lead to it', () => {
+    const read = describeGraphWorkflow(plan, null as never);
+    if ('problem' in read) throw new Error(read.problem);
+    const fromRoute = (read.description.routes ?? []).filter(({ from }) => from === 'route');
+    const reasonsOf = (to: string) =>
+      Object.entries(stageRoutes)
+        .filter(([, target]) => target === to)
+        .map(([reason]) => reason)
+        .sort();
+    expect(fromRoute).toEqual(
+      [...new Set(Object.values(stageRoutes))].sort().map((to) => ({
+        from: 'route',
+        to,
+        conditional: true,
+        when: reasonsOf(to),
+      })),
+    );
+    expect(cases.map(([reason]): string => reason).sort()).toEqual(Object.keys(stageRoutes).sort());
+  });
+});

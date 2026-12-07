@@ -7,14 +7,15 @@ function sortByKey<Value>(keyed: readonly (readonly [string, Value])[]): Value[]
     .map(([, value]) => value);
 }
 
-/** `routes` with each `from`, `to` and `conditional` once, sorted. */
+/** `routes` with each `from`, `to` and `conditional` once, sorted, the reasons of those it joins kept together. */
 export function sortRoutes(routes: readonly DescribedRoute[]): DescribedRoute[] {
-  return sortByKey(
-    routes.map((route) => [
-      `${route.from}\u0000${route.to}\u0000${String(route.conditional)}`,
-      route,
-    ]),
-  );
+  const joined = new Map<string, DescribedRoute>();
+  for (const route of routes) {
+    const key = `${route.from}\u0000${route.to}\u0000${String(route.conditional)}`;
+    const when = [...new Set([...(joined.get(key)?.when ?? []), ...(route.when ?? [])])].sort();
+    joined.set(key, { ...route, ...(when.length === 0 ? {} : { when }) });
+  }
+  return sortByKey([...joined.entries()]);
 }
 
 /** The joins of LangGraph's `waitingEdges`, each once, whatever order they and their tasks were declared in. */

@@ -185,8 +185,20 @@ export function readGraph(
           problem: `the branch ${name} out of ${from} declares no targets; give addConditionalEdges the nodes it may go to`,
         };
       }
-      for (const to of new Set(Object.values(branch.ends)))
-        routes.push({ from, to, conditional: true });
+      const reasons = new Map<string, string[]>();
+      for (const [reason, to] of Object.entries(branch.ends)) {
+        const named = reasons.get(to) ?? [];
+        if (reason !== to) named.push(reason);
+        reasons.set(to, named);
+      }
+      for (const [to, when] of reasons) {
+        routes.push({
+          from,
+          to,
+          conditional: true,
+          ...(when.length === 0 ? {} : { when: when.sort() }),
+        });
+      }
     }
   }
   for (const [from, node] of Object.entries(graph.nodes)) {
