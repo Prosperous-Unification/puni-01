@@ -6,10 +6,6 @@ import { assessTemplatesCommandBinding, assessTemplatesParser } from './template
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['assess'] };
 
-/**
- * The `assess` group, parsed after its name. A bare `assess` yields a request to print the
- * group's help.
- */
 export const assessParser = map(
   optional(
     or(
@@ -24,7 +20,6 @@ export const assessParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the assess group, by command path. */
 export const assessCommandBindings: PuniAssessCommandBindings = {
   'burokrat assess templates': assessTemplatesCommandBinding,
   'burokrat assess outcomes': assessOutcomesCommandBinding,

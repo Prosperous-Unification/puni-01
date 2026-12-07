@@ -4,12 +4,6 @@ import type { PuniRecordCommandSignatures, PuniRecordRequirements } from './cont
 import { listRecords } from './record-listing';
 import { recordStatus } from './record-status';
 
-/**
- * The services of the record group, reading data blocks by `schemas`. `burokrat record list`
- * answers the records of a kind, sorted by path, in the working tree of the records repository of
- * the pair found from the call's workspace root, as {@link listRecords} says. A kind that is none is
- * thrown as `PuniServiceCallRefused`, and a repository that cannot be read as the checkout's defect.
- */
 export function recordServicesOver(schemas: PuniRecordDataSchemas) {
   return ({
     checkoutRegistry,

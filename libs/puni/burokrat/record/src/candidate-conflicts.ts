@@ -16,13 +16,11 @@ import {
 } from './candidate-document';
 import { judgeOutcome } from './listed-record';
 
-/** The records of a repository, and the paths of those another one supersedes. */
 export interface PuniRecordsReading {
   readonly records: readonly PuniRecordFileText[];
   readonly superseded: ReadonlySet<string>;
 }
 
-/** Whether the data of `record` names `path` in its `replaces`. */
 function replaces(record: PuniRecordFileText, path: string): boolean {
   const replaced = readDocument(record)?.['replaces'];
   return (
@@ -31,14 +29,12 @@ function replaces(record: PuniRecordFileText, path: string): boolean {
   );
 }
 
-/** Whether the plan `record` is in force and made from the intent at `path`. */
 function isOf(record: PuniRecordFileText, path: string): boolean {
   const held = readDocument(record);
   const from = held?.['derivedFrom'];
   return held?.['outcome'] === 'accepted' && isRecord(from) && from['path'] === path;
 }
 
-/** How the plans a plan supersedes differ from those `intent`, which it promotes, claims. */
 function judgeClaims(
   intent: PuniRecordFileText,
   predecessors: readonly PuniRecordRef[],
@@ -61,7 +57,6 @@ function judgeClaims(
   ];
 }
 
-/** Why the evidence an `inspection` holds does not allow an intent, whatever outcome it says it has. */
 function judgeEvidence(inspection: PuniRecordFileText): string | undefined {
   const judged = judgeInspectionDocument(readDocument(inspection));
   if ('problem' in judged) return judged.problem;
@@ -71,13 +66,11 @@ function judgeEvidence(inspection: PuniRecordFileText): string | undefined {
   return promotes ? undefined : reasons.join('; ');
 }
 
-/** Why `intent` was not accepted by what it holds, whatever its outcome says. */
 function judgeAccepted(intent: PuniRecordFileText): string | undefined {
   const judged = judgeIntentDocument(readDocument(intent));
   return 'problem' in judged ? judged.problem : judgeIntentAcceptance(judged.document);
 }
 
-/** What has become of the record `ref` names, as a conflict says it; nothing when it is as it was. */
 function judgeNeeded(
   { path, digest }: PuniRecordRef,
   record: PuniRecordFileText | undefined,
@@ -91,14 +84,6 @@ function judgeNeeded(
   return outcome === 'in-force' ? undefined : 'is not in force';
 }
 
-/**
- * Why a record with `links` that supersedes `predecessors` cannot come into force in a repository: a
- * record it needs is gone, changed or no longer current, the one it promotes does not allow that, as
- * an inspection by the evidence it holds and an intent by the acceptance it holds, or,
- * as a plan's intent, claims other plans or has another current plan, or another current intent
- * claims a plan it claims. Empty when it can. `unreadable` names the intents
- * whose claims cannot be read, so that nobody can say.
- */
 export function listConflicts(
   { records, superseded }: PuniRecordsReading,
   { inputs, promotes, claims }: PuniDocumentLinks,

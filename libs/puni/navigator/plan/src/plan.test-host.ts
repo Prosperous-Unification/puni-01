@@ -12,22 +12,17 @@ import {
   type PuniPlanDraft,
 } from '@puni-monorepo/shared-records';
 
-/** The records of a remote that has what the checkout holds. */
 export const asInTheCheckout = (given: {
   checkoutFiles: PuniCheckoutFilesResource;
 }): PuniRemoteRecords => ({
   read: (root, work) => work(given.checkoutFiles.open(root, 'system-records')),
 });
 
-/** The time every test reply is taken at. */
 export const at = '2031-04-05T06:07:08.000Z';
-/** A SHA-256, as a digest or a tree. */
 export const hash = 'a'.repeat(64);
-/** Who makes every test reply. */
 export const actor = { kind: 'person', id: 'owner' } as const;
 
 const { defaults } = planSettings;
-/** Shipped settings with the stress test off, over which the owner accepts. */
 export const settings: PuniResolvedPlanningSettings<PuniPlanSettings> = {
   source: 'default',
   commit: null,
@@ -35,12 +30,10 @@ export const settings: PuniResolvedPlanningSettings<PuniPlanSettings> = {
   overrides: {},
   values: { ...defaults, stress: { ...defaults.stress, enabled: false } },
 };
-/** Shipped settings: the stress test on, with one discovery run to keep tests short. */
 export const stressed: PuniResolvedPlanningSettings<PuniPlanSettings> = {
   ...settings,
   values: { ...defaults, stress: { ...defaults.stress, runs: 1 } },
 };
-/** `of`, as a committed file that waives acceptance gives them. */
 export const waive = (
   of: PuniResolvedPlanningSettings<PuniPlanSettings>,
 ): PuniResolvedPlanningSettings<PuniPlanSettings> => ({
@@ -50,7 +43,6 @@ export const waive = (
   values: { ...of.values, acceptance: 'waived' },
 });
 
-/** The stamp of a reply of `node`. */
 export const stampOf = (node: string) => ({
   node,
   startedAt: at,
@@ -65,17 +57,14 @@ export const stampOf = (node: string) => ({
 });
 
 type StoredItem = PuniPlanDraft['workItems'][number];
-/** A work item of a form 1 plan, its `type` and `priority` none when left out. */
 export type PuniFixtureForm1WorkItem = Omit<StoredItem, 'type' | 'priority'> & {
   readonly type?: StoredItem['type'];
   readonly priority?: StoredItem['priority'];
 };
-/** The work of a form 1 plan, its work items as {@link PuniFixtureForm1WorkItem} gives them. */
 export type PuniFixtureForm1Draft = Omit<PuniPlanDraft, 'workItems'> & {
   readonly workItems: readonly PuniFixtureForm1WorkItem[];
 };
 
-/** A leaf that passes every check, over any changes. */
 export const leaf = (
   number: string,
   over: Partial<PuniFixtureForm1WorkItem> = {},
@@ -91,13 +80,11 @@ export const leaf = (
   ...over,
 });
 
-/** A parent that passes every check, over any changes. */
 export const parent = (
   number: string,
   over: Partial<PuniFixtureForm1WorkItem> = {},
 ): PuniFixtureForm1WorkItem => leaf(number, { traces: [], evidence: [], estimates: [], ...over });
 
-/** A draft that passes every check, over any changes. */
 export const draft = (over: Partial<PuniFixtureForm1Draft> = {}): PuniFixtureForm1Draft => ({
   record: { title: 'A title', topics: 'planning', summary: 'What it says.' },
   goal: 'Do it.',
@@ -114,7 +101,6 @@ export const draft = (over: Partial<PuniFixtureForm1Draft> = {}): PuniFixtureFor
   ...over,
 });
 
-/** `plan` as a plan of form 1 holds it: a type or priority left out is none. */
 export const stored = (plan: PuniFixtureForm1Draft): PuniPlanDraft => ({
   ...plan,
   workItems: plan.workItems.map((entry) => ({
@@ -124,12 +110,6 @@ export const stored = (plan: PuniFixtureForm1Draft): PuniPlanDraft => ({
   })),
 });
 
-/**
- * The data of a plan record of form 1 that a run filed for `plan` under `resolved`, with its stress
- * test off, or on and finding nothing. With acceptance waived, it is accepted with no review;
- * otherwise its owner gave `verdict` on what they were shown. A document that is not a plan
- * record throws.
- */
 export function filed(
   plan: PuniFixtureForm1Draft,
   {

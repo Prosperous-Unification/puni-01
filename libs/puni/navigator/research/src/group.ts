@@ -5,10 +5,6 @@ import { researchAddCommandBinding, researchAddParser } from './research-add.com
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['research'] };
 
-/**
- * The `research` group, parsed after its name. A bare `research` yields a request to print the group's
- * help.
- */
 export const researchParser = map(
   optional(
     command('add', researchAddParser, {
@@ -18,7 +14,6 @@ export const researchParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the research group, by command path. */
 export const researchCommandBindings: PuniResearchCommandBindings = {
   'navigator research add': researchAddCommandBinding,
 };

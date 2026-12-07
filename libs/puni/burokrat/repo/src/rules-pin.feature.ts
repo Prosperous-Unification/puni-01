@@ -15,18 +15,11 @@ import type { PuniRepoRequirements, PuniRulesPinUpgrader } from './contract';
 import { PuniRulesSectionMissing, PuniSourceRulesMissing, PuniSourceRulesStale } from './failures';
 import { readSourceCheckout } from './source-checkout';
 
-/** The entry files raising a pin to {@link docTypesEpoch} declares a type in, by repository type. */
 const entryTypes = {
   'system-state': { 'AGENTS.md': 'agents', 'README.md': 'readme' },
   'system-records': { 'AGENTS.md': 'agents' },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, PuniDocTypeName>>>>;
 
-/**
- * The entry files of `files`, a checkout of a `type` repository, that raising the pin `from` to
- * {@link docTypesEpoch} or later declares a type in, each with its text then: its text in `texts`
- * or else on disk, opened by the front matter of its type when it declares none. Only those it
- * changes are returned.
- */
 function declareEntryTypes(
   files: PuniCheckoutFiles,
   type: PuniRegisteredRepository['type'],
@@ -42,28 +35,13 @@ function declareEntryTypes(
   return declared;
 }
 
-/**
- * The {@link PuniRulesPinUpgrader}. The repository is the system-state one of the nearest `puni.json`
- * at or above `cwd`; the latest epoch is `latestRules.epoch`, and the rules section in force
- * there is that of the `AGENTS.md` `puni` ships, as `repo init` copies it. A pin at the latest
- * is `current`, and one past it `refused`. Otherwise every repository of the project is judged
- * by `latestRules` as the upgrade would leave it: with findings it is `failing` and nothing is
- * written; with none, the `AGENTS.md` rules section is rewritten with the one in force, then
- * `puni.json` with the latest pin, every other key kept in its order, and it is `upgraded`.
- * Raising a pin below {@link docTypesEpoch} to it or later also opens each entry file of either
- * repository that declares no document type (`AGENTS.md`, and the system-state `README.md`)
- * with the front matter of its type, as `repo init` now seeds them, judged so and written with
- * the rest; any other Markdown file declaring none is a finding of the judgement. A repository
- * that cannot be found or read, an `AGENTS.md` of it with no rules section, or a shipped
- * `AGENTS.md` without the latest epoch's rules, is `defective`. Anything else propagates.
- */
+/** Judges every repository as the upgrade would leave it; with findings, writes nothing. */
 export function createRulesPinUpgrade({
   checkoutRegistry,
   checkoutFiles,
   programSource,
   latestRules,
 }: PuniRepoRequirements): PuniRulesPinUpgrader {
-  /** The records checkout of the project of `found`, or `undefined` when it is not beside it. */
   const openRecords = (found: PuniRegisteredRepository): PuniCheckoutFiles | undefined => {
     try {
       const records = checkoutRegistry.resolve(found, 'system-records');

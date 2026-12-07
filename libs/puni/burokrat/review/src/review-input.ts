@@ -9,7 +9,6 @@ import { refuseReview } from './failures';
 
 const defaultRunLimit = 5;
 
-/** Requires a nonempty text field and gives callers a field-specific refusal. */
 export function reviewText(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim() === '')
     refuseReview(`${field} must be nonempty text`);
@@ -49,7 +48,6 @@ function checkedCriteria(value: unknown) {
   }
 }
 
-/** Resolves a request into fixed criteria and review settings. */
 export function readReviewRequest(value: unknown, root: string, templates: PuniReviewTemplates) {
   if (!isRecord(value)) refuseReview('review request must be a JSON object');
   requireOnlyKeys(
@@ -74,7 +72,6 @@ export function readReviewRequest(value: unknown, root: string, templates: PuniR
   return { ...base, criteria, template, workingTree };
 }
 
-/** Validates the frozen review input on reopening the journal. */
 export function readReviewInput(value: unknown): PuniReviewBrief {
   if (!isRecord(value)) refuseReview('review state must hold a frozen input object');
   const root = reviewText(value['root'], 'root');

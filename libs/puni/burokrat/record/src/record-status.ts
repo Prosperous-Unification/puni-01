@@ -7,18 +7,12 @@ import { authorOf, type PuniRecordsCatalog, refusesRecord } from '@puni-monorepo
 import { defectCall, refuseCall, type PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniRecordCommandSignatures } from './contract';
 
-/** What giving a record a status needs from its host. */
 export interface PuniRecordStatusRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
   readonly recordsCatalog: PuniRecordsCatalog;
 }
 
-/**
- * `record status`: gives a record of the records repository found from the call's workspace root a status,
- * as `PuniRecordsCatalog.changeStatus` says. One that cannot have it is refused; a registry or checkout
- * that cannot be found is a defect.
- */
 export function recordStatus({
   checkoutRegistry,
   checkoutFiles,

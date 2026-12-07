@@ -1,17 +1,11 @@
 import type { PuniRateCard, PuniUnpricedReason, PuniUsageTokens } from './contract';
 import { usageCategories } from './usage-tokens';
 
-/** What `tokens` cost in millionths of the card's currency, or why they cannot be priced. */
 export type PuniTokenPrice =
   | { readonly kind: 'priced'; readonly micros: number }
   | { readonly kind: 'unpriced'; readonly reason: PuniUnpricedReason };
 
-/**
- * Prices `tokens` of `model` at `card`: per category, tokens times the per-million price is
- * millionths of the currency, rounded once per category. A model the card does not list, or a
- * non-zero category its entry does not price, leaves the tokens unpriced with the reason; they
- * are never priced at zero or at another model's prices.
- */
+/** Rounded once per category; never priced at zero or at another model's prices. */
 export function priceTokens(
   card: PuniRateCard,
   model: string,

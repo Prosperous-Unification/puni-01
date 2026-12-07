@@ -42,10 +42,6 @@ import { readVars, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
 import { hostnameOf, readSshTarget } from './ssh-target';
 
-/**
- * What the controller needs: the host's ports, and the resources it reads a node's inventory and
- * the test VMs' files through, so it can check a node again just before it changes it.
- */
 export interface PuniConvergeControllerRequirements {
   readonly processRunner: PuniProcessRunner;
   readonly fileSystem: PuniFileSystem;
@@ -58,14 +54,7 @@ export interface PuniConvergeControllerRequirements {
   readonly testVms: PuniTestVmsResource;
 }
 
-/**
- * The {@link PuniConvergeControllerResource}. The playbooks are taken from the pinned commit with
- * `git archive` into a new private directory (`mktemp -d`), removed after the run. Ansible's JSON
- * callback gives the report; its OpenTelemetry callback, switched on by `PUNI_ANSIBLE_TRACING=true`,
- * sends each task's span as `puni-converge`. Ansible's whole output goes to a file in a private
- * directory of puni's cache, never to a reason or a span. The container runs without blocking this
- * process, and is stopped by name when the run's signal is aborted.
- */
+/** Ansible's whole output goes to a private file in puni's cache, never to a reason or a span. */
 export function createConvergeController({
   processRunner,
   fileSystem,
@@ -85,19 +74,16 @@ export function createConvergeController({
   const cache = () => puniCacheDirectory(ambientEnvironment.variables(), home());
   const stamp = () => clock.now().toISOString().replaceAll(/[:.]/gu, '');
 
-  /** The root of the puni repository the call works in, which holds `infra/ansible`. */
   const repositoryOf = (cwd: string) => {
     const ansible = ansibleDirectoryOf(checkoutRegistry, checkoutFiles, cwd);
     return join(ansible, '..', '..');
   };
 
-  /** What `ssh -G` says of `alias`, through the test VMs' SSH configuration for a test VM. */
   const sshSettings = (alias: string, inventory: PuniConvergeTarget['inventory']) => {
     const config = inventory === 'test-vms' ? ['-F', join(testVms.directory(), 'ssh_config')] : [];
     return run(['ssh', '-G', ...config, alias]);
   };
 
-  /** Every file under `directory`, as paths relative to `base`. */
   const filesUnder = (directory: string, base: string): string[] =>
     fileSystem.list(directory).flatMap((entry) => {
       const path = join(directory, entry.name);
@@ -105,10 +91,6 @@ export function createConvergeController({
       return entry.kind === 'file' ? [relative(base, path)] : [];
     });
 
-  /**
-   * Runs `work` with the playbooks of `commit` taken into a new private directory, after
-   * refusing any that could run something outside the node; removes the directory after.
-   */
   const withTree = async <Value>(
     cwd: string,
     commit: string,
@@ -144,7 +126,6 @@ export function createConvergeController({
     }
   };
 
-  /** Writes `done`'s whole output to a new file in a private directory of puni's cache. */
   const writeLog = (node: string, what: string, done: PuniProcessOutcome): string => {
     const directory = join(cache(), 'converge-runs', 'logs');
     fileSystem.makeDirectory(directory);
@@ -157,7 +138,6 @@ export function createConvergeController({
     return path;
   };
 
-  /** Runs `argv` in the node's container without blocking; stops it by name when `signal` aborts. */
   const runContainer = async (
     node: string,
     argv: readonly string[],
@@ -180,10 +160,6 @@ export function createConvergeController({
     }
   };
 
-  /**
-   * The machine an apply to `node` connects to: where its alias points, refused unless directly
-   * at a loopback address, with the SHA-256 of the host keys the test VMs' known hosts hold for it.
-   */
   const appliedTargetOf = (node: PuniConvergeNode, inventory: PuniConvergeTarget['inventory']) => {
     if (!node.test) {
       refuse(
@@ -238,7 +214,6 @@ export function createConvergeController({
     };
   };
 
-  /** The vars file of `target`, read and checked, with the SHA-256 of its text. */
   const varsOf = (target: PuniConvergeTarget) => {
     if (target.vars === undefined) return { sha256: '', vars: undefined };
     const text = fileSystem.readText(target.vars);
@@ -315,7 +290,6 @@ export function createConvergeController({
         const read = node(target);
         const vms = testVms.directory();
         let applied: PuniAppliedMachine | undefined;
-        /** How a test VM is reached: exactly the checked address, port and user. */
         const reach = (checked: PuniSshTarget) => ({
           connection: { ansible_host: checked.address, ansible_user: checked.user },
           mounts: [[vms, vms] as const],

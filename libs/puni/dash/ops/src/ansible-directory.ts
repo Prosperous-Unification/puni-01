@@ -5,12 +5,6 @@ import type {
 } from '@puni-monorepo/shared-checkout';
 import { PuniAnsibleMissing } from './failures';
 
-/**
- * The absolute `infra/ansible` directory of the repository holding the nearest `puni.json` at or
- * above `root`: the puni repository, whose playbooks converge runs.
- *
- * @throws PuniAnsibleMissing naming where it looked when that repository has none.
- */
 export function ansibleDirectoryOf(
   checkoutRegistry: PuniRepositoryRegistryResource,
   checkoutFiles: PuniCheckoutFilesResource,

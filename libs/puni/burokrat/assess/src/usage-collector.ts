@@ -12,27 +12,19 @@ import { PuniHarnessLogInvalid } from './failures';
 import { isInPeriod, readInstant } from './period';
 import { isNoUsage } from './usage-tokens';
 
-/** Reads the lines of one Codex rollout, in order; `finish` after its last line. */
 export interface PuniCodexRolloutReader {
   readLine(raw: string, at: PuniHarnessLogLocation): void;
   finish(): void;
 }
 
-/**
- * Folds harness log lines into the {@link PuniHarnessUsage} of one period. Claude Code transcripts
- * are read line by line in any order, every file into one view; each Codex rollout is read
- * whole, in order, by its own reader.
- */
 export interface PuniUsageCollector {
   readClaudeLine(raw: string, at: PuniHarnessLogLocation): void;
   startCodexRollout(): PuniCodexRolloutReader;
-  /** The usage of every line read, rows oldest first. */
   collect(): PuniHarnessUsage;
 }
 
 type Fields = Readonly<Record<string, unknown>>;
 
-/** The line of `at` does not hold what usage is read from: `problem` says what. */
 function malformed(at: PuniHarnessLogLocation, problem: string): never {
   throw new PuniHarnessLogInvalid({ details: { ...at, problem } });
 }
@@ -63,7 +55,6 @@ function readOptionalCount(
   return fields[key] === undefined ? 0 : readCount(fields, key, where, at);
 }
 
-/** The branch a log names, none when it names none or the empty one. */
 function readBranch(value: unknown, where: string, at: PuniHarnessLogLocation): string | null {
   if (value === undefined || value === '') return null;
   if (typeof value === 'string') return value;
@@ -81,10 +72,7 @@ function readTimestamp(
   return { spelled, instant };
 }
 
-/**
- * The tokens of a Claude `message.usage`. `cache_creation_input_tokens` counts both cache
- * lifetimes; where `cache_creation` splits it, its hour-long part is the extended write.
- */
+/** Where `cache_creation` splits cache writes, its hour-long part is the extended write. */
 function readClaudeTokens(usage: Fields, at: PuniHarnessLogLocation): PuniUsageTokens {
   const where = 'message.usage.';
   const split =
@@ -107,7 +95,7 @@ function readClaudeTokens(usage: Fields, at: PuniHarnessLogLocation): PuniUsageT
   };
 }
 
-/** Whether two lines of one request agree on everything but output, which only grows. */
+/** Output is left out: it only grows across the lines of one request. */
 function sameInput(left: PuniUsageTokens, right: PuniUsageTokens): boolean {
   return (
     left.input === right.input &&
@@ -117,7 +105,6 @@ function sameInput(left: PuniUsageTokens, right: PuniUsageTokens): boolean {
   );
 }
 
-/** The cumulative counts of a Codex `total_token_usage`. */
 interface CodexTotals {
   readonly input: number;
   readonly cached: number;
@@ -139,27 +126,11 @@ function readCodexTotals(info: Fields, at: PuniHarnessLogLocation): CodexTotals 
 }
 
 /**
- * A {@link PuniUsageCollector} for `period`, collecting the pull requests of the repository
- * `repositorySlug` (`owner/name`) each session's lines link to.
+ * Claude Code repeats a request's usage per streamed block, output growing: the line with the
+ * largest output per session and `requestId` counts.
  *
- * A line that is not JSON is skipped and listed: a live session leaves its last line torn while
- * it writes. A JSON line that is no object is no entry and is skipped. A JSON entry that lacks a
- * field usage is read from, or contradicts another, throws {@link PuniHarnessLogInvalid}.
- *
- * Claude Code writes a line per streamed content block of a request, repeating its usage with
- * the output count growing, so a request is the line with the largest output of its session and
- * `requestId` (the last one written), across every file: a subagent's transcript, in
- * `<project>/<session>/subagents/`, carries its own requests. Its input and cache counts never
- * change; a repeat that changes them throws. An entry without a `requestId` is a synthetic one
- * with no usage; one with usage throws. A request counts in the period its kept line's
- * `timestamp` falls in.
- *
- * Codex repeats `token_count` events and restarts their counter within one rollout, so a row is
- * the advance of `total_token_usage` over the event before, per category, never
- * `last_token_usage`; a total lower than the one before is a restart, counted from zero. Its
- * `input_tokens` includes the cached ones, so the uncached input is the difference. A category
- * that falls while the total does not throws, as does a count before the rollout's
- * `session_meta` or `turn_context`.
+ * Codex restarts its `token_count` totals: a row is the advance of `total_token_usage`, and a
+ * falling total is a restart from zero.
  */
 export function createUsageCollector(
   period: PuniUsagePeriod,

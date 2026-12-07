@@ -4,21 +4,13 @@ import { PuniAcceptedOutcomesUnreadable } from './failures';
 import { readMergeSubject } from './merge-subject';
 import { isInPeriod } from './period';
 
-/** What the accepted outcomes resource needs from its host. */
 export interface PuniAcceptedOutcomesRequirements {
   readonly git: PuniGit;
 }
 
-/** The branch whose first-parent merges are the accepted outcomes. */
 const acceptingBranch = 'main';
 
-/**
- * The {@link PuniAcceptedOutcomesResource} of `git`. An outcome is a first-parent merge into `main`
- * committed in the period, whether or not its subject names a pull request, so the count of
- * outcomes is the count of merges. Its nested pull requests and member branches are those of
- * the merges `<hash>^1..<hash>` reaches whose subjects name pull requests: what a plan branch
- * gathered before it was merged.
- */
+/** Any first-parent merge into `main` is an outcome, naming a pull request or not. */
 export function createAcceptedOutcomes({
   git,
 }: PuniAcceptedOutcomesRequirements): PuniAcceptedOutcomesResource {

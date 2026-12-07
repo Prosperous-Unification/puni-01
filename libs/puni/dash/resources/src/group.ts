@@ -8,10 +8,6 @@ import { resourcesRemoveCommandBinding, resourcesRemoveParser } from './remove.c
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['resources'] };
 
-/**
- * The `resources` group, parsed after its name. A bare `resources` yields a request to print the
- * group's help.
- */
 export const resourcesParser = map(
   optional(
     or(
@@ -32,7 +28,6 @@ export const resourcesParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the resources group, by command path. */
 export const resourcesCommandBindings: PuniResourcesCommandBindings = {
   'dash resources create': resourcesCreateCommandBinding,
   'dash resources list': resourcesListCommandBinding,

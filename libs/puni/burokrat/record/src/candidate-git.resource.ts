@@ -5,10 +5,8 @@ import type { PuniGit } from '@puni-monorepo/shared-ports';
 import type { PuniCandidateGitResource } from './contract';
 import { PuniCandidateGitFailed } from './failures';
 
-/** The directory, in the main checkout, that holds the private worktrees. */
 export const privateWorktrees = '.git/puni/candidates';
 
-/** The value of a git outcome; a failure is thrown, saying what git was `doing`. */
 function orThrow<Value extends object>(outcome: PuniOrFailure<Value>, doing: string): Value {
   if ('failure' in outcome) {
     throw new PuniCandidateGitFailed({ details: { doing, reason: outcome.failure } });
@@ -16,16 +14,13 @@ function orThrow<Value extends object>(outcome: PuniOrFailure<Value>, doing: str
   return outcome;
 }
 
-/** What {@link createCandidateGit} needs from its host. */
 export interface PuniCandidateGitRequirements {
   readonly git: PuniGit;
 }
 
-/** The {@link PuniCandidateGitResource} over `git`. */
 export function createCandidateGit({
   git,
 }: PuniCandidateGitRequirements): PuniCandidateGitResource {
-  /** Removes the private worktree of `run`, if it has one, and answers the path it has or would have. */
   const close = ({ root }: Pick<PuniRecordsRepository, 'root'>, run: string): string => {
     const { worktrees } = orThrow(git.listWorktrees(root), `list the worktrees of ${root}`);
     const path = posix.join(worktrees[0]?.path ?? root, privateWorktrees, run);
@@ -34,7 +29,6 @@ export function createCandidateGit({
     }
     return path;
   };
-  /** Fails for a file at or below `paths` of the worktree `path` that is not as its commit holds it. */
   const requireAsCommitted = (path: string, paths: readonly string[]): void => {
     const doing = `read in ${path} what its commit holds`;
     const { files } = orThrow(git.listAltered(path, paths), doing);
@@ -42,7 +36,6 @@ export function createCandidateGit({
     const reason = `git changes ${files.join(', ')} between the commit and the worktree; have no attribute or configuration convert its line endings or filter it`;
     throw new PuniCandidateGitFailed({ details: { doing, reason } });
   };
-  /** How many commits `to` reaches and `from` does not. */
   const countCommits = (root: string, from: string, to: string): number => {
     const listed = git.listCommits(root, from, to);
     const doing = `list the commits from ${from} to ${to}`;

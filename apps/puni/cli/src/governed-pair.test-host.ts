@@ -30,21 +30,14 @@ import { createPuniContainer, type PuniContainer, puniHostOf } from './compositi
 import { runPuni } from './main';
 import { stampedRecord } from './stamped-record.test-host';
 
-/** The file names of the two plans the fixture records repository holds. */
 const seeds = { planA: '2031-04-01-a.md', planB: '2031-04-01-b.md' } as const;
 
-/**
- * Where the fixture records repository pinned at rules epoch `rules` holds the plan `seed`:
- * directly under `nav/plans` below {@link recordStatusEpoch}, as a legacy record, and from it in
- * the directory of its status, `040-completed`.
- */
 export function seedAt(seed: keyof typeof seeds, rules: number): string {
   const directory =
     rules < recordStatusEpoch ? recordDirectories.plan : statusDirectory('plan', '040-completed');
   return `${directory}/${seeds[seed]}`;
 }
 
-/** What git printed for `args` in `directory`, whatever the host's own configuration. */
 export function plain(directory: string, ...args: string[]): string {
   const child = Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
     cwd: directory,
@@ -55,14 +48,9 @@ export function plain(directory: string, ...args: string[]): string {
   return child.stdout.toString().trim();
 }
 
-/** The text of the legacy plan at `path`. */
 export const legacy = (path: string) =>
   `---\npuni-doc-type: record\nkind: plan\ntitle: Old\ndate: 2031-04-01\ncommit: abc1234\ntopics: fixtures\nsummary: A fixture.\n---\n\n# ${path}\n`;
 
-/**
- * A pair pinned at rules epoch `rules`, each a clone of a bare remote of its own with the default
- * branch `trunk`, its identity in its own configuration, with the `extra` files by their paths: the directory that holds them.
- */
 export function buildPairTemplate(
   scratch: PuniScratchDirectoryOwner,
   rules = 6,
@@ -123,10 +111,8 @@ export function buildPairTemplate(
   return parent;
 }
 
-/** What a fake agent answers each task with, the last answer repeated; a function is given the task's input. */
 export type PuniFakeAgentAnswers = Readonly<Record<string, readonly unknown[]>>;
 
-/** A fake agent that answers each task from `answers`, and the rounds it saw. */
 function fakeAgent(answers: PuniFakeAgentAnswers) {
   const seen: PuniAdapterRoundRequest[] = [];
   const adapter: PuniAgentAdapter = {
@@ -164,7 +150,6 @@ const profile = (model: string) => ({
   model: { model },
 });
 
-/** The host's profiles: one that asks, and one that scores. */
 const profiles = {
   profiles: { asking: profile('m-ask'), scoring: profile('m-score') },
   hints: { score: 'scoring' },
@@ -172,12 +157,10 @@ const profiles = {
 
 const lifetime = 'singleton:one-per-container-tree';
 
-/** What a workflow command answered. */
 export type PuniTestWorkflowAnswer = PuniWorkflowAnswer & {
   readonly outputs?: Readonly<Record<string, unknown>>;
 };
 
-/** What a run that is done published. */
 export function publishedOf(answered: PuniTestWorkflowAnswer): {
   readonly path: string;
   readonly commit: string;
@@ -186,11 +169,6 @@ export function publishedOf(answered: PuniTestWorkflowAnswer): {
   return answered.outputs['published'] as { path: string; commit: string };
 }
 
-/**
- * A copy of `template` and the commands run in it as `puni` is, over the real services but the
- * records check, which finds what `findings` holds, and the sandboxes, unless `real` names them, and it runs the workflow `real` names. Every command gets a container of its own, as
- * every process does.
- */
 export function openPair(
   scratch: PuniScratchDirectoryOwner,
   template: string,
@@ -199,7 +177,6 @@ export function openPair(
     readonly check?: true;
     readonly sandboxes?: true;
     readonly workflow: 'plan' | 'build' | 'review';
-    /** Scores with the profile that asks, so one model writes and scores. */
     readonly oneModel?: true;
   },
 ) {
@@ -319,7 +296,6 @@ export function openPair(
     last = JSON.parse(ran.stdout) as PuniTestWorkflowAnswer;
     return last;
   };
-  /** The pause the last answer's ticket for `task` names, as every reply must. */
   const pauseFor = (task: string): string => {
     const tickets = last?.status === 'needs_agent' ? last.tasks : [];
     const pause = tickets.find((ticket) => ticket.task === task)?.pause;
@@ -331,9 +307,7 @@ export function openPair(
     state,
     records,
     remote,
-    /** The state file of the run. */
     stateFile: () => file,
-    /** Keeps the next run in another state file. */
     useState: (name: string) => {
       file = join(parent, name);
     },
@@ -341,7 +315,6 @@ export function openPair(
     worktree,
     seen: agent.seen,
     run,
-    /** What every later check does before it judges. */
     onCheck: (next: (root: string) => void) => {
       beforeCheck = next;
     },
@@ -358,7 +331,6 @@ export function openPair(
       const given = ['--state', file, '--task', task, '--pause', pauseFor(task)];
       return answer(['workflow', 'submit', ...given, '--result', replyFile], cwd);
     },
-    /** Submits `reply` in a process that dies as the engine keeps its record. */
     async submitAndDie(task: string, reply: unknown) {
       const replyFile = join(parent, 'reply.json');
       writeFileSync(replyFile, JSON.stringify(reply));
@@ -371,7 +343,6 @@ export function openPair(
       dying.at = undefined;
       equal(died instanceof Error && died.message, 'killed');
     },
-    /** Commits `changes` in another clone of the records repository and pushes them. */
     pushOther(changes: Readonly<Record<string, string>>) {
       const other = scratch.createDirectory('puni-other-');
       plain(other, 'clone', '-q', remote, 'clone');
@@ -381,9 +352,7 @@ export function openPair(
       plain(clone, 'commit', '-qm', 'other');
       plain(clone, 'push', '-q', 'origin', 'HEAD:trunk');
     },
-    /** The text the records remote holds at `path`. */
     held: (path: string) => plain(remote, 'show', `refs/heads/trunk:${path}`),
-    /** The data of the record the records remote holds at `path`. */
     recorded: (path: string): Record<string, unknown> => {
       const text = plain(remote, 'show', `refs/heads/trunk:${path}`);
       const [, json = ''] = /```json puni-data\n([\s\S]*?)\n```/u.exec(text) ?? [];
@@ -392,10 +361,8 @@ export function openPair(
   };
 }
 
-/** What {@link openPair} gives. */
 export type PuniTestGovernedPairHost = ReturnType<typeof openPair>;
 
-/** The one ticket `answered` hands out. */
 export function ticketOf(answered: PuniTestWorkflowAnswer) {
   equal(answered.status, 'needs_agent', JSON.stringify(answered));
   const [ticket, ...more] = answered.tasks;

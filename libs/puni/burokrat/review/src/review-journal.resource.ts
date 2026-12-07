@@ -11,7 +11,6 @@ function eventPath(path: string, index: number): string {
   return `${path}.${String(index + 1)}.json`;
 }
 
-/** Stores frozen inputs and result events in separate, create-only JSON files. */
 export function createReviewJournal({
   fileSystem,
 }: {

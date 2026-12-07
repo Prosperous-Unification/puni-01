@@ -10,19 +10,11 @@ import { PuniHarnessLogUnreadable } from './failures';
 import { readInstant } from './period';
 import { createUsageCollector } from './usage-collector';
 
-/** What the harness logs resource needs from its host. */
 export interface PuniHarnessLogsRequirements {
   readonly fileSystem: PuniFileSystem;
 }
 
-/**
- * The {@link PuniHarnessLogsResource} of `fileSystem`. Claude Code's projects are
- * `~/.claude/projects`, Codex's sessions `~/.codex/sessions`, `~` the home directory. Every
- * `*.jsonl` file below a directory is a log, in name order, through subdirectories; a symlink is
- * not followed. A file last modified before the period holds no line of it and is not read, so
- * a period of days reads days of logs. Lines are read as they are taken, so a rollout larger
- * than memory is read too; how they are folded is {@link createUsageCollector}'s.
- */
+/** A symlink is not followed; a file modified before the period is not read. */
 export function createHarnessLogs({
   fileSystem,
 }: PuniHarnessLogsRequirements): PuniHarnessLogsResource {

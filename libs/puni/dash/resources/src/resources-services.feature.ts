@@ -10,20 +10,10 @@ import type {
   PuniResourcesOutcome,
 } from './contract';
 
-/**
- * The result of `outcome`. A refused command line is thrown as `PuniServiceCallRefused`; a
- * defective repository or git as `PuniServiceCallDefective`.
- */
 function answer<Done>(outcome: PuniResourcesOutcome<Done>): Done {
   return unlessStopped(outcome).done;
 }
 
-/**
- * The services of the resources group, each named by its command path and finding the
- * system-state repository from the call's workspace root. `dash resources exec` runs attached
- * to this terminal and answers the command's exit code; a command that could not start is
- * thrown as `PuniServiceCallDefective`.
- */
 export function createResourcesServices({
   resources,
 }: {

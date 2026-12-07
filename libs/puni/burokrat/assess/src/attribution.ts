@@ -1,7 +1,6 @@
 import type { PuniAcceptedOutcome, PuniRemainderReason, PuniUsageRow } from './contract';
 import { readInstant } from './period';
 
-/** Where a row's cost goes: to one outcome by a rule, or to the remainder with the reason. */
 export type PuniCostAttribution =
   | {
       readonly kind: 'outcome';
@@ -10,16 +9,8 @@ export type PuniCostAttribution =
     }
   | { readonly kind: 'remainder'; readonly reason: PuniRemainderReason };
 
-/** The branch outcomes merge into; work on it belongs to no one outcome. */
 const defaultBranch = 'main';
 
-/**
- * Attributes rows to `outcomes`. A row whose session links to exactly one accepted pull request,
- * a nested one included, goes to that outcome; links to several are `ambiguous-references`.
- * Otherwise its branch decides: none is `no-branch`, `main` is `on-default-branch`, and a branch
- * no outcome merged, as head or member, is `branch-not-accepted`. A branch several outcomes
- * merged goes to the first merged at or after the row, else the last.
- */
 export function createAttribution(
   outcomes: readonly PuniAcceptedOutcome[],
 ): (row: PuniUsageRow, pullRequests: readonly number[]) => PuniCostAttribution {

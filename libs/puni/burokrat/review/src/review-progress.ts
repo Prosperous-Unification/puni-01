@@ -20,7 +20,6 @@ export function openReview(input: PuniReviewBrief): PuniReviewProgress {
   return { task: { ...input, kind: 'discover', run: 1 }, runs: [] };
 }
 
-/** The completed review of `input` with these discovery counts and scored findings. */
 export function completeReview(
   input: PuniReviewBrief,
   runs: readonly number[],
@@ -189,7 +188,7 @@ function score(
   return completeReview(input, previousRuns, findings);
 }
 
-/** Keeps the pool outside discovery prompts and accepts only the currently expected response. */
+/** Keeps the pool out of discovery prompts; accepts only the currently expected response. */
 export function advanceReview(
   input: PuniReviewBrief,
   state: PuniReviewProgress,

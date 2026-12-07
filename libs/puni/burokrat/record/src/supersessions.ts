@@ -2,17 +2,12 @@ import { posix } from 'node:path';
 import { parseFrontMatter } from '@puni-monorepo/shared-checkout';
 import { listSuperseded, nameRecord } from '@puni-monorepo/shared-records';
 
-/** One side of a supersession: the record whose front matter names it, and the other one. */
 interface Side {
   readonly path: string;
   readonly other: string;
 }
 
-/**
- * The records superseded, by path, as the front matter of `records` says from either side, and what
- * is wrong with a supersession of or by a listed record: that only one of its two records names it.
- * Front matter that cannot be read names none.
- */
+/** Front matter that cannot be read names none. */
 export function readSupersessions(
   records: readonly { readonly path: string; readonly text: string; readonly isListed: boolean }[],
 ): { readonly superseded: ReadonlySet<string>; readonly problems: readonly string[] } {

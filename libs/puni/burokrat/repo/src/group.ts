@@ -6,10 +6,6 @@ import { repoUpgradeCommandBinding, repoUpgradeParser } from './repo-upgrade.com
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['repo'] };
 
-/**
- * The `repo` group, parsed after its name. A bare `repo` yields a request to print the group's
- * help.
- */
 export const repoParser = map(
   optional(
     or(
@@ -24,7 +20,6 @@ export const repoParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the repo group, by command path. */
 export const repoCommandBindings: PuniRepoCommandBindings = {
   'burokrat repo init': repoInitCommandBinding,
   'burokrat repo upgrade': repoUpgradeCommandBinding,

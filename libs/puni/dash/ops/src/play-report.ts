@@ -1,44 +1,27 @@
 import type { PuniConvergePlayReport } from '@puni-monorepo/shared-converge';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 
-/**
- * What one run of a playbook did to one node, read from Ansible's JSON output: the names of the
- * tasks that changed (or would change, in a preview); how many changed tasks Ansible's recap
- * counts; the digest of those changes; and why the run failed, when it did. A reason names only a
- * task and what kind of failure it was, never what a module printed, which can hold secrets.
- */
+/** A reason never holds what a module printed, which can hold secrets. */
 export type PuniPlayReport = Omit<PuniConvergePlayReport, 'log' | 'applied'>;
 
-/** What a digest covers besides the changes: the commit the playbooks came from, and the vars file. */
 export interface PuniDigestInputs {
   readonly commit: string;
   readonly varsSha256: string;
 }
 
-/** A value of Ansible's JSON output, read without trusting its shape. */
 type Json = Readonly<Record<string, unknown>>;
 
 const isJson = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** `value` as a list of JSON objects, dropping anything else. */
 const objectsOf = (value: unknown): readonly Json[] =>
   Array.isArray(value) ? value.filter(isJson) : [];
 
-/**
- * The fields where Ansible writes a path of its own temporary files, which differ every run:
- * the headers of a diff, and the `src` a copy or template uploads. Nothing else is touched, so
- * a file's content always counts.
- */
+/** Ansible's own per-run temporary paths; nothing else is touched, so content always counts. */
 const temporaryFields = new Set(['before_header', 'after_header', 'src']);
 
-/** A path under one of Ansible's temporary directories, or Python's `/tmp/tmp…` files. */
 const temporaryPath = /(?:^|\/)(?:ansible-(?:tmp|local)-[^/]*|tmp[a-z0-9_]{6,})(?:\/|$)/u;
 
-/**
- * `value` with every known temporary field (see {@link temporaryFields}) that holds a temporary
- * path replaced by `<tmp>`, at any depth.
- */
 export function withoutTemporaryPaths(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutTemporaryPaths);
   if (!isJson(value)) return value;
@@ -52,10 +35,7 @@ export function withoutTemporaryPaths(value: unknown): unknown {
   );
 }
 
-/**
- * What one changed result counts for in a digest: its module's arguments as Ansible resolved
- * them, and its diff. A `no_log` result shows neither, so its censored result is hashed instead.
- */
+/** A `no_log` result shows neither, so its censored result is hashed instead. */
 function changeOf(outcome: Json): unknown {
   if (outcome['censored'] !== undefined) {
     return { censored: sha256(JSON.stringify(outcome)) };
@@ -64,7 +44,6 @@ function changeOf(outcome: Json): unknown {
   return { args: invocation['module_args'] ?? null, diff: outcome['diff'] ?? null };
 }
 
-/** The changes of `outcome`: its own, or those of each changed entry of a loop. */
 function changesOf(outcome: Json): readonly unknown[] {
   const entries = objectsOf(outcome['results']);
   if (entries.length > 0) {
@@ -73,16 +52,7 @@ function changesOf(outcome: Json): readonly unknown[] {
   return [changeOf(outcome)];
 }
 
-/**
- * The {@link PuniPlayReport} for `node` of a run of `ansible-playbook` with the JSON callback, whose
- * standard output is `stdout` and exit code `exitCode`. The digest is the SHA-256 of `inputs` and,
- * in order, each changed task's name, resolved module arguments and diff, with only Ansible's own
- * temporary paths removed: the same changes from the same commit and vars give the same digest,
- * and any other change gives another. The run fails when it printed no report; when the recap has
- * no line for the node, or no task ran there; when the recap's count of changed tasks is not the
- * number of changed task rows; when a task failed or could not reach the node; or when
- * `ansible-playbook` exited other than 0.
- */
+/** Same changes, commit and vars give the same digest; any other change gives another. */
 export function readPlayReport(
   node: string,
   run: { readonly stdout: string; readonly exitCode: number | null },
@@ -141,11 +111,7 @@ export function readPlayReport(
   };
 }
 
-/**
- * The Ansible inventory for one node, as JSON, which Ansible's YAML inventory reads: a group
- * named for its type holding the node, with its type as `puni_node_type` and `host` as
- * `ansible_host`. Every value is a JSON string, so nothing in it is read as anything else.
- */
+/** Every value is a JSON string, so nothing in it is read as anything else. */
 export function inventoryText(node: {
   readonly name: string;
   readonly type: string;

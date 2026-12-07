@@ -7,20 +7,12 @@ import { privateWorktrees } from './candidate-git.resource';
 import type { PuniCandidateGitResource } from './contract';
 import { PuniCandidateGitFailed } from './failures';
 
-/** The remote records are read from. */
 const remote = 'origin';
 
-/**
- * How old a reader's worktree is, in milliseconds, before a read takes it for one a killed process
- * left: an hour, far longer than any read takes.
- */
+/** An hour, far longer than any read takes. */
 const staleReaderMs = 60 * 60 * 1000;
 
-/**
- * The private worktrees of readers in the repository at `root` that are stale at `now`: named
- * `read-<ms>-<uuid>` and older than {@link staleReaderMs}, or named `read-<uuid>`, as puni named
- * them before it put the time in the name.
- */
+/** `read-<uuid>` is how puni named them before it put the time in the name. */
 function staleReaders(git: PuniGit, root: string, now: number): string[] {
   const listed = git.listWorktrees(root);
   if ('failure' in listed)
@@ -35,10 +27,6 @@ function staleReaders(git: PuniGit, root: string, now: number): string[] {
   });
 }
 
-/**
- * The {@link PuniRemoteRecords}, read in a private worktree that is gone afterwards. Each read first
- * removes the stale worktrees of readers a killed process left (see {@link staleReaders}).
- */
 export function createRemoteRecords({
   git,
   clock,

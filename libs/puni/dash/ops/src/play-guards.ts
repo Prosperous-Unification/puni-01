@@ -1,7 +1,4 @@
-/**
- * What a playbook may never hold, each with why: each runs something even in a preview, or runs
- * it somewhere other than on the node over the SSH connection puni checked.
- */
+/** Each runs something even in a preview, or off the node's checked SSH connection. */
 const forbidden: readonly (readonly [RegExp, string])[] = [
   [
     /^\s*(?:-\s+)?check_mode:\s*(?:false|no)\b/iu,
@@ -20,10 +17,6 @@ const forbidden: readonly (readonly [RegExp, string])[] = [
   ],
 ];
 
-/**
- * Why the playbook files `files` may not be run, naming the first file and line that breaks a
- * rule of {@link forbidden}, or `undefined` when none does. A comment line is skipped.
- */
 export function scanPlaybooks(
   files: readonly { readonly path: string; readonly text: string }[],
 ): string | undefined {
@@ -37,16 +30,10 @@ export function scanPlaybooks(
   return undefined;
 }
 
-/** Whether `value` is a plain JSON object. */
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/**
- * The extra Ansible variables in the JSON text `text` of the vars file `file`, or why they may not
- * be used. The file must hold a JSON object. No key, at any depth, may start with `ansible_`,
- * since those choose how and where Ansible connects; and no string may hold `{{` or `{%`, since a
- * template there, such as a lookup, runs on the controller even in a preview.
- */
+/** No `ansible_` key at any depth, and no `{{` or `{%`: a template runs even in a preview. */
 export function readVars(
   file: string,
   text: string,
