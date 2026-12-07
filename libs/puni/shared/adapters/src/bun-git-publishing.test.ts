@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBunGit } from './bun-git.repository';
-import { gitLocalEnvVars } from './bun-git-run.repository';
+import { gitRepositoryPointerEnvUnset } from './bun-git-run.repository';
 import { createBunProcessRunner } from './bun-process-runner.repository';
 
 /** Puts the host's git configuration, language and proxy out of reach. */
@@ -569,7 +569,7 @@ describe('in a hook of another repository', () => {
   test('every variable git calls local is unset but those that hold configuration', () => {
     const kept = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'];
     const local = plain(tmpdir(), 'rev-parse', '--local-env-vars').split('\n');
-    const missing = local.filter((name) => !(name in gitLocalEnvVars));
+    const missing = local.filter((name) => !(name in gitRepositoryPointerEnvUnset));
     expect(missing.toSorted()).toEqual(kept);
   });
 });

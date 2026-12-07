@@ -6,7 +6,7 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import type { PuniMapProjectsReading } from './map-sources';
 import type { PuniCheckScope, PuniRepositoryProject, PuniProjectScope } from './ownership';
-import type { PuniRepository, PuniRepositoryType } from './registry';
+import type { PuniRegisteredRepository, PuniRepositoryType } from './registry';
 
 export type {
   PuniFileSystem,
@@ -32,7 +32,7 @@ export interface PuniRepositoryRegistryResource {
    * @throws PuniFileUnreadable naming the file when it exists but cannot be read.
    * @throws PuniRegistryInvalid when the file is not a valid registry.
    */
-  locate(cwd: string): PuniRepository;
+  locate(cwd: string): PuniRegisteredRepository;
   /**
    * The repository of `type` in the registry `found` was read from: `found` itself for its own
    * type, else the directory named after that repository's remote URL beside the checkout a run
@@ -40,7 +40,7 @@ export interface PuniRepositoryRegistryResource {
    *
    * @throws PuniCheckoutMissing naming the expected path when it is not a directory.
    */
-  resolve(found: PuniRepository, type: PuniRepositoryType): PuniRepository;
+  resolve(found: PuniRegisteredRepository, type: PuniRepositoryType): PuniRegisteredRepository;
 }
 
 /** One visible path that exists in the working tree, and what it is. */
@@ -361,7 +361,7 @@ export interface PuniSourceReader {
    * Everything the reader reads in `text`.
    *
    * @throws PuniSourceUnreadable when the text itself cannot be read, as one its parser gives up on.
-   * @throws PuniSourceReaderBroken when the reader cannot load what it reads with, as its compiler:
+   * @throws PuniSourceReaderUnusable when the reader cannot load what it reads with, as its compiler:
    *   a defect of puni's installation, never of the file.
    * @throws PuniSourceReaderFailed when the reader fails otherwise while reading the text: a defect
    *   of the reader, never of the file.
@@ -372,7 +372,7 @@ export interface PuniSourceReader {
    * directory `root`: those puni installs, and those the repository installs and configures,
    * with the packages it lists that are not installed (see {@link PuniInstalledGlobals}).
    *
-   * @throws PuniSourceReaderBroken when the libraries puni installs cannot be read.
+   * @throws PuniSourceReaderUnusable when the libraries puni installs cannot be read.
    */
   globals(root: string): PuniInstalledGlobals;
 }

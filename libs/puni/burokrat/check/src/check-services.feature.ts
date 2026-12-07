@@ -3,8 +3,8 @@ import {
   PuniProjectUnknown,
   PuniRevisionUnknown,
   PuniRulesPinAhead,
-  PuniSourceReaderBroken,
-  PuniSourceReadingFailed,
+  PuniSourceReaderUnusable,
+  PuniSourceReaderFailedOnFile,
 } from '@puni-monorepo/shared-checkout';
 import {
   defectCall,
@@ -40,8 +40,8 @@ export function createCheckServices({
       } catch (caught) {
         if (
           caught instanceof PuniFileUnreadable ||
-          caught instanceof PuniSourceReaderBroken ||
-          caught instanceof PuniSourceReadingFailed
+          caught instanceof PuniSourceReaderUnusable ||
+          caught instanceof PuniSourceReaderFailedOnFile
         ) {
           return defectCall(caught.message, caught);
         }

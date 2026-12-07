@@ -173,12 +173,12 @@ const profiles = {
 const lifetime = 'singleton:one-per-container-tree';
 
 /** What a workflow command answered. */
-export type PuniAnswered = PuniWorkflowAnswer & {
+export type PuniTestWorkflowAnswer = PuniWorkflowAnswer & {
   readonly outputs?: Readonly<Record<string, unknown>>;
 };
 
 /** What a run that is done published. */
-export function publishedOf(answered: PuniAnswered): {
+export function publishedOf(answered: PuniTestWorkflowAnswer): {
   readonly path: string;
   readonly commit: string;
 } {
@@ -312,11 +312,11 @@ export function openPair(
     }
   };
   let file = join(parent, 'run.sqlite');
-  let last: PuniAnswered | undefined;
-  const answer = async (args: readonly string[], cwd = state): Promise<PuniAnswered> => {
+  let last: PuniTestWorkflowAnswer | undefined;
+  const answer = async (args: readonly string[], cwd = state): Promise<PuniTestWorkflowAnswer> => {
     const ran = await run(args, cwd);
     equal(ran.stderr, '');
-    last = JSON.parse(ran.stdout) as PuniAnswered;
+    last = JSON.parse(ran.stdout) as PuniTestWorkflowAnswer;
     return last;
   };
   /** The pause the last answer's ticket for `task` names, as every reply must. */
@@ -396,7 +396,7 @@ export function openPair(
 export type PuniTestGovernedPairHost = ReturnType<typeof openPair>;
 
 /** The one ticket `answered` hands out. */
-export function ticketOf(answered: PuniAnswered) {
+export function ticketOf(answered: PuniTestWorkflowAnswer) {
   equal(answered.status, 'needs_agent', JSON.stringify(answered));
   const [ticket, ...more] = answered.tasks;
   equal(more.length, 0);

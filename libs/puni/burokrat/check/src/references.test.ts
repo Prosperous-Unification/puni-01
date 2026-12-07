@@ -5,10 +5,10 @@ import {
   openSourceRegistry,
   repositoryScope,
   type PuniSourceReader,
-  PuniSourceReaderBroken,
+  PuniSourceReaderUnusable,
   PuniSourceReaderFailed,
   type PuniSourceReading,
-  PuniSourceReadingFailed,
+  PuniSourceReaderFailedOnFile,
   PuniSourceUnreadable,
 } from '@puni-monorepo/shared-checkout';
 import {
@@ -438,7 +438,7 @@ describe('docs.comment-links', () => {
 
   test('globals puni cannot read stop the judgement, named, and blame no file', () => {
     writeRepositoryFile(root, 'libs/x/src/a.ts', '/** {@link gone} */\nexport const a = 1;\n');
-    const broken = new PuniSourceReaderBroken({
+    const broken = new PuniSourceReaderUnusable({
       details: {
         reader: 'TypeScript',
         problem: 'the global types of bun-types are not installed beside puni',
@@ -568,7 +568,7 @@ describe('sources.read', () => {
   test('a reader that fails otherwise, as without its compiler, stops the judgement once, blaming no file', () => {
     writeRepositoryFile(root, 'libs/x/src/one.ts', 'defect\n');
     writeRepositoryFile(root, 'libs/x/src/two.ts', 'defect\n');
-    const broken = new PuniSourceReaderBroken({
+    const broken = new PuniSourceReaderUnusable({
       details: {
         reader: 'TypeScript',
         problem: 'the typescript package is not installed beside puni',
@@ -591,14 +591,14 @@ describe('sources.read', () => {
     throws(
       () => run(judgeSourceReading, failingReader(failed)),
       (caught) =>
-        caught instanceof PuniSourceReadingFailed &&
+        caught instanceof PuniSourceReaderFailedOnFile &&
         caught.message ===
           'the TypeScript source reader failed reading libs/x/src/one.ts: a bug; this is a defect of puni: report it with that file',
     );
   });
 
   test('the check command prints a broken reader as one error, judging nothing', async () => {
-    const broken = new PuniSourceReaderBroken({
+    const broken = new PuniSourceReaderUnusable({
       details: {
         reader: 'TypeScript',
         problem: 'the typescript package is not installed beside puni',

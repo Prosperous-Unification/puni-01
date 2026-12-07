@@ -1,4 +1,4 @@
-import { explainDefect, type PuniRepository } from '@puni-monorepo/shared-checkout';
+import { explainDefect, type PuniRegisteredRepository } from '@puni-monorepo/shared-checkout';
 import {
   planSettings,
   type PuniPlanningLookInput,
@@ -111,7 +111,7 @@ export function createPlanningServices({
     }
     const records = checkoutRegistry.resolve(state, 'system-records');
     const place = (
-      { registry }: PuniRepository,
+      { registry }: PuniRegisteredRepository,
       type: 'system-state' | 'system-records',
       at: string,
     ) => ({ root: at, remote, url: registry.repos[type].remote.url }) as const;
