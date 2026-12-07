@@ -15,7 +15,7 @@ const schema = arktype({
   '+': 'reject',
   acceptance: acceptanceModeSchemaText,
   leaf: { '+': 'reject', maxDays: '0 < number <= 365' },
-  /** `enabled` (on when left out) and `runs` count only for plans of form 1; the `plan` workflow refuses them. */
+  /** `enabled` and `runs` are in plans filed with them; the `plan` workflow refuses them in new settings. */
   stress: {
     '+': 'reject',
     'enabled?': 'boolean',
@@ -55,8 +55,6 @@ const schema = arktype({
 });
 
 export type PuniPlanSettings = typeof schema.infer;
-
-export const stressRunsByDefault = 3;
 
 export const planSettings: PuniPlanningSettingsDefinition<PuniPlanSettings> = {
   workflow: 'plan',
