@@ -32,6 +32,12 @@ const codeQuality: PuniReviewTemplate = {
       id: 'verification',
       goal: 'Exercise the behavior that could regress through an ordinary entry point.',
     },
+    {
+      id: 'comments',
+      goal: 'Say in comments only what the names, types and tests cannot.',
+      guidance:
+        'A doc comment holds why, a unit or format no name or type carries, an invariant, failure or absence behavior, or a needed link; flag one that paraphrases its name.',
+    },
   ],
 };
 

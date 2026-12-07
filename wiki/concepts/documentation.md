@@ -20,7 +20,7 @@ code already shows, a copy of a fact that has a home, or history.
 ## Where it goes
 
 AGENTS.md rule 2 orders the homes of a fact. Between its last two: a fact that changes with
-exactly one library is JSDoc on its symbols, which `jsdoc/require-jsdoc` gives every export;
+exactly one library is JSDoc on its symbols, holding only what [comments](comments.md) may;
 only what spans libraries is a wiki page.
 
 ## Document types

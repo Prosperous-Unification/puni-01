@@ -75,7 +75,6 @@ export type PuniPlanSettings = typeof schema.infer;
 /** The most discovery runs of a stress test of a plan of form 1 whose settings name none. */
 export const stressRunsByDefault = 3;
 
-/** The settings of `plan`. */
 export const planSettings: PuniPlanningSettingsDefinition<PuniPlanSettings> = {
   workflow: 'plan',
   schema,

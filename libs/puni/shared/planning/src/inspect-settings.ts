@@ -76,7 +76,6 @@ export function nobodyIsAsked({ interview, acceptance }: PuniOutcomeSettings): b
 /** What an inspection can be told: how it asks, when it stops and whom it interviews. */
 export type PuniInspectSettings = typeof schema.infer;
 
-/** The settings of `inspect`. */
 export const inspectSettings: PuniPlanningSettingsDefinition<PuniInspectSettings> = {
   workflow: 'inspect',
   schema,
