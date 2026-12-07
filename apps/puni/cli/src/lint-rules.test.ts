@@ -139,34 +139,16 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     'no-console',
   ],
   [
-    'an exported function without JSDoc',
-    `${check}/x.ts`,
+    'an exported function without JSDoc in a library index',
+    'libs/puni/burokrat/check/src/index.ts',
     'export function f(): number {\n  return 1;\n}',
     'jsdoc/require-jsdoc',
   ],
   [
-    'an exported constant without JSDoc',
+    'a doc comment that repeats its name',
     `${check}/x.ts`,
-    'export const a = 1;',
-    'jsdoc/require-jsdoc',
-  ],
-  [
-    'an exported interface without JSDoc',
-    `${check}/x.ts`,
-    'export interface A {\n  readonly b: number;\n}',
-    'jsdoc/require-jsdoc',
-  ],
-  [
-    'an exported type without JSDoc',
-    `${check}/x.ts`,
-    'export type A = number;',
-    'jsdoc/require-jsdoc',
-  ],
-  [
-    'an app export without JSDoc',
-    'apps/puni/cli/src/main.ts',
-    'export const a = 1;',
-    'jsdoc/require-jsdoc',
+    '/** The settings. */\nexport const settings = 1;',
+    'jsdoc/informative-docs',
   ],
   [
     'a local export list in a library file',
@@ -202,20 +184,30 @@ const refused: readonly (readonly [string, string, string, string])[] = [
 
 const allowed: readonly (readonly [string, string, string])[] = [
   ['a test over 400 lines', `${check}/x.test.ts`, longFile.join('\n')],
-  ['domain constructing a given date', `${check}/x.ts`, '/** A. */\nexport const a = new Date(0);'],
+  [
+    'domain constructing a given date',
+    `${check}/x.ts`,
+    '/** In milliseconds. */\nexport const a = new Date(0);',
+  ],
   [
     'a command constructing a given date',
     `${check}/x.command.ts`,
-    '/** A. */\nexport const a = new Date(0);',
+    '/** In milliseconds. */\nexport const a = new Date(0);',
   ],
   ['a test writing to the console', `${check}/x.test.ts`, "console.log('x');"],
   ['the app writing to the console', 'apps/puni/cli/src/main.ts', "console.log('x');"],
   [
     'a repository reading the clock',
     'libs/puni/shared/adapters/src/x.repository.ts',
-    '/** A. */\nexport const a = Date.now();',
+    '/** In milliseconds. */\nexport const a = Date.now();',
   ],
   ['a re-export from another module', `${check}/x.ts`, "export { a } from './y';"],
+  [
+    'an exported function without JSDoc',
+    `${check}/x.ts`,
+    'export function f(): number {\n  return 1;\n}',
+  ],
+  ['an app export without JSDoc', 'apps/puni/cli/src/main.ts', 'export const a = 1;'],
   [
     'an exported declaration of a test without JSDoc',
     `${check}/x.test-host.ts`,
@@ -224,7 +216,7 @@ const allowed: readonly (readonly [string, string, string])[] = [
   [
     'an unexported declaration without JSDoc',
     `${check}/x.ts`,
-    'function f(): number {\n  return 1;\n}\n/** G. */\nexport function g(): number {\n  return f();\n}',
+    'function f(): number {\n  return 1;\n}\n/** Never zero. */\nexport function g(): number {\n  return f();\n}',
   ],
   [
     'a described disable directive that disables a problem',
@@ -271,7 +263,7 @@ async function lintTyped(path: string, source: string): Promise<string[]> {
 }
 
 describe('the type-checked lint rules', () => {
-  const assertion = "/** A. */\nexport const a = JSON.parse('{}') as { a: number };";
+  const assertion = "/** Parsed once. */\nexport const a = JSON.parse('{}') as { a: number };";
 
   test('an unchecked type assertion in production code is refused', async () => {
     expect(await lintTyped(`${check}/probe-x.ts`, assertion)).toEqual([
@@ -331,7 +323,7 @@ describe('the plugin boundary', () => {
 
   test('only a plugin that loads its tool registers a repository in its module.ts', async () => {
     const source =
-      "import { createX } from './x.repository';\n\n/** A. */\nexport const a = createX;";
+      "import { createX } from './x.repository';\n\n/** Shared by every caller. */\nexport const a = createX;";
     expect(await lintRules('libs/puni/shared/typescript/src/module.ts', source)).not.toContain(
       'no-restricted-imports',
     );
@@ -344,7 +336,7 @@ describe('the plugin boundary', () => {
     expect(
       await lintRules(
         'libs/puni/shared/typescript/src/x.ts',
-        "import type ts from 'typescript';\n\n/** A. */\nexport type A = typeof ts;",
+        "import type ts from 'typescript';\n\n/** Loaded at run time. */\nexport type A = typeof ts;",
       ),
     ).not.toContain('@typescript-eslint/no-restricted-imports');
   });

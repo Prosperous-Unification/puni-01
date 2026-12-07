@@ -17,7 +17,6 @@ const schema = arktype({
 /** What an intent can be told: who accepts it and what it must trace. */
 export type PuniIntentSettings = typeof schema.infer;
 
-/** The settings of `intent`. */
 export const intentSettings: PuniPlanningSettingsDefinition<PuniIntentSettings> = {
   workflow: 'intent',
   schema,

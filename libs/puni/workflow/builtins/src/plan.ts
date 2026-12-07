@@ -149,7 +149,6 @@ function shapeProblem(state: PuniPlanRunState, { design, workItems }: PuniPlanFo
     : undefined;
 }
 
-/** The step `draft`. */
 function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
   return agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof draftReply>('draft', {
     profileHint: 'propose',

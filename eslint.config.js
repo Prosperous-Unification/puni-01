@@ -325,10 +325,14 @@ export default tseslint.config(
   },
   { files: ['**/*.ts'], rules: { 'jsdoc/no-types': 'error' } },
   {
-    // A library documents itself: every declaration a production file exports carries the JSDoc
-    // that says what it is, so the reader of a `readFirst` file learns the library from it.
+    // JSDoc holds only what a name, a type or a test cannot say (wiki/concepts/documentation.md),
+    // so no rule asks for it on every export; only declarations in a library's index.ts need it.
     files: ['**/*.ts'],
     ignores: tests,
+    rules: { 'jsdoc/informative-docs': 'error' },
+  },
+  {
+    files: ['**/src/index.ts'],
     rules: {
       'jsdoc/require-jsdoc': [
         'error',
