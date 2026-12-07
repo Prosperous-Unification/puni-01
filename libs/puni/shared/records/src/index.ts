@@ -134,7 +134,8 @@ export {
   formatReviewBody,
   isReviewRecordKind,
   judgeReviewBody,
-  readReviewBody,
+  type PuniFiledReviewRecord,
+  readFiledReview,
 } from './review-markdown';
 export { stressTemplateId } from './contract';
 export {

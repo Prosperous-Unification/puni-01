@@ -122,10 +122,15 @@ function fakeSdk(
     report?: string;
     owner?: string;
     pending?: boolean;
-    review?: PuniFinalReview;
+    /** The final review each call finds, in turn, the last again once they run out. */
+    reviews?: PuniFinalReview[];
     gate?: string;
+    /** The revision each gate passes on, in turn, the last again once they run out. */
+    revisions?: string[];
   } = {},
 ) {
+  const reviews = [...(shape.reviews ?? [{ revision: 'abcdef1', record: 'bur/r.md' }])];
+  const revisions = [...(shape.revisions ?? ['abcdef1'])];
   const calls: string[] = [];
   let completed: PuniBuildReport | undefined;
   const entries = new Map<string, PuniLeafJournalEntry>();
@@ -192,12 +197,15 @@ function fakeSdk(
         }),
       review: () => {
         calls.push('review');
-        return Promise.resolve(shape.review ?? { record: 'bur/findings/r.md', required: [] });
+        const found = (reviews.length > 1 ? reviews.shift() : reviews[0]) as PuniFinalReview;
+        return Promise.resolve(found);
       },
       gate: () => {
         calls.push('gate');
         return Promise.resolve(
-          shape.gate === undefined ? { revision: 'abcdef1' } : { failure: shape.gate },
+          shape.gate === undefined
+            ? { revision: (revisions.length > 1 ? revisions.shift() : revisions[0]) as string }
+            : { failure: shape.gate },
         );
       },
       complete: (path, report) => {
@@ -248,11 +256,7 @@ describe('build', () => {
   });
 
   test('a confirmed plan moves to in progress, its leaves are delivered, and it is reported complete', async () => {
-    const review = {
-      record: 'bur/assessment-reviews/r.md',
-      required: [{ finding: 'f-2', what: 'name the timeout', seen: 'abcdef2' }],
-    };
-    const { puni, calls, completed } = fakeSdk({ review });
+    const { puni, calls, completed } = fakeSdk();
     const answer = await run(puni);
     expect(answer).toMatchObject({
       status: 'done',
@@ -278,7 +282,7 @@ describe('build', () => {
       },
       plan: { digest },
       gate: { revision: 'abcdef1', passed: true },
-      review: { record: review.record, required: [{ finding: 'f-2', seen: 'abcdef2' }] },
+      review: { record: 'bur/r.md' },
       leaves: [
         { number: '010', commits: ['m0100000'], tests: ['libs/010/a.test.ts'], scores: [0.9] },
         { number: '020', commits: ['m0200000'] },
@@ -355,14 +359,42 @@ describe('build', () => {
     expect(calls).not.toContain('review');
   });
 
-  test('a final review whose requirement is not seen blocks before the gate', async () => {
-    const review = {
-      record: 'bur/findings/r.md',
-      required: [{ finding: 'f-1', what: 'name the timeout' }],
-    };
-    const { puni, calls } = fakeSdk({ review });
-    expect(await run(puni)).toMatchObject({ status: 'blocked', task: 'review' });
+  test('a final review not filed yet blocks before the gate, naming the review run to start', async () => {
+    const missing = 'no final review of abcdef1 by code-quality@1 is filed: run review';
+    const { puni, calls } = fakeSdk({ reviews: [{ revision: 'abcdef1', missing }] });
+    expect(await run(puni)).toMatchObject({ status: 'blocked', task: 'review', reason: missing });
     expect(calls).not.toContain('gate');
+  });
+
+  test('a final review that does not pass blocks before the gate', async () => {
+    const problem = 'it holds findings at impact 7 or more: f-1 Name the timeout (8)';
+    const { puni, calls } = fakeSdk({
+      reviews: [{ revision: 'abcdef1', record: 'bur/r.md', problem }],
+    });
+    expect(await run(puni)).toMatchObject({
+      status: 'blocked',
+      task: 'review',
+      reason: `the final review bur/r.md does not pass: ${problem}`,
+    });
+    expect(calls).not.toContain('gate');
+  });
+
+  test('a base that moved since the final review is reviewed again before the report', async () => {
+    const { puni, calls, completed } = fakeSdk({
+      reviews: [
+        { revision: 'abcdef1', record: 'bur/r1.md' },
+        { revision: 'abcdef2', record: 'bur/r2.md' },
+      ],
+      revisions: ['abcdef2'],
+    });
+    expect(await run(puni)).toMatchObject({ status: 'done' });
+    expect(calls.filter((call) => call === 'review' || call === 'gate')).toEqual([
+      'review',
+      'gate',
+      'review',
+      'gate',
+    ]);
+    expect(completed()?.review).toEqual({ record: 'bur/r2.md' });
   });
 
   test('a whole gate that fails blocks before the report', async () => {

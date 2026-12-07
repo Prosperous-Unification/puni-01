@@ -1,4 +1,4 @@
-import { parseJson, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
+import { parseFrontMatter, parseJson, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import type { PuniRunLink } from './document-parts';
 import { parseReviewRecord, type PuniReviewRecord } from './review-record';
 
@@ -273,6 +273,30 @@ export function isReviewRecordKind(kind: PuniRecordKind): kind is 'finding' | 'a
  */
 export function readReviewBody(body: string): PuniReviewRecord {
   return parseBody(body.replaceAll('\r\n', '\n').replace(/\n+$/u, ''));
+}
+
+/** A filed review record: the commit its front matter names, and the review its body holds. */
+export interface PuniFiledReviewRecord {
+  readonly commit: string | undefined;
+  readonly review: PuniReviewRecord;
+}
+
+/**
+ * The commit and review of `text`, a whole review record as filed.
+ *
+ * @throws Error naming the first problem when its front matter or its body does not read.
+ */
+export function readFiledReview(text: string): PuniFiledReviewRecord {
+  const front = parseFrontMatter(text);
+  if ('problem' in front) throw new Error(`its front matter is ${front.problem}`);
+  const commit = front.fields.find(({ key }) => key === 'commit')?.value;
+  const lines = text.split(/\r?\n/u);
+  const start = lines.indexOf('---', 1) + 1;
+  const body = lines.slice(lines[start] === '' ? start + 1 : start).join('\n');
+  return {
+    commit: commit === '' ? undefined : commit,
+    review: readReviewBody(body),
+  };
 }
 
 /** The first problem with a structured review body, if any. Other kinds allow free-form bodies. */

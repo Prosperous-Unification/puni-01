@@ -1,4 +1,4 @@
-import { buildDigest, judgeBuildReport } from '@puni-monorepo/shared-plan';
+import { buildDigest, judgeBuildReport, judgeFinalReview } from '@puni-monorepo/shared-plan';
 import {
   type PuniBuildReport,
   buildReportSchemaNames,
@@ -8,8 +8,8 @@ import {
   recordDataSchemas,
   type PuniRecordFile,
   isPlanForm2Schema,
-  isReviewRecordKind,
-  readReviewBody,
+  type PuniFiledReviewRecord,
+  readFiledReview,
 } from '@puni-monorepo/shared-records';
 import { posix } from 'node:path';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
@@ -39,11 +39,12 @@ const isBuildReport = (document: unknown): document is PuniBuildReport =>
   buildReportSchemaNames.some((name) => name === Reflect.get(document, 'schema'));
 
 /**
- * Why the final review `report` names is not what it says, or nothing when it is. A report of
- * version 3 names its final review's required findings by id: the review must be a review record
- * here, whatever status directory it is in, and hold each of them. Older reports copied the text.
+ * Why the final review a report of version 3 names is not the plan's, or nothing when it is: it
+ * must be a review record here, whatever status directory it is in, that passes
+ * `judgeFinalReview` for the gate's revision. Older reports ran their final review inside the build.
  */
-function judgeFinalReview(
+function finalReviewProblem(
+  plan: Extract<PuniPlanForm2, { plan: unknown }>,
   report: PuniBuildReport,
   records: readonly PuniRecordFile[],
   { files }: PuniRuleReading,
@@ -51,29 +52,26 @@ function judgeFinalReview(
   if (report.schema !== 'puni.assessment/3') return undefined;
   const name = posix.basename(report.review.record);
   const file = records.find(
-    ({ kind, path }) => isReviewRecordKind(kind) && posix.basename(path) === name,
+    ({ kind, path }) => kind === 'assessment-review' && posix.basename(path) === name,
   );
   if (file === undefined) return `its final review ${report.review.record} is no review record`;
-  let ids: ReadonlySet<string>;
+  let filed: PuniFiledReviewRecord;
   try {
-    const body = (readRecordBody(files.readText(file.path)) ?? '').replace(/^\r?\n/u, '');
-    ids = new Set(readReviewBody(body).findings.map(({ id }) => id));
+    filed = readFiledReview(files.readText(file.path));
   } catch (error) {
     if (!(error instanceof Error)) throw error;
     return `its final review ${file.path} does not read: ${error.message}`;
   }
-  const missing = report.review.required.find(({ finding }) => !ids.has(finding));
-  return missing === undefined
-    ? undefined
-    : `it requires the finding ${missing.finding}, which its final review ${file.path} does not hold`;
+  const problem = judgeFinalReview(plan, report.gate.revision, filed);
+  return problem === undefined ? undefined : `its final review ${file.path}: ${problem}`;
 }
 
 /**
  * An accepted plan of form 2 in `040-completed`, whoever moved it there, has a build report: an assessment
  * naming the plan's digest that cites the whole gate passing on the final revision, the final
  * review with what it required seen, and for each leaf its commits or result, tests,
- * documentation, scores, points and any `Docs: none`, as `judgeBuildReport` says, and a report
- * that names its final review's findings by id names findings that review holds. Data that
+ * documentation, scores, points and any `Docs: none`, as `judgeBuildReport` says, and for a
+ * report of version 3 a final review that passes, as `judgeFinalReview` says. Data that
  * does not read is the `records.data` rule's.
  */
 export const requireBuildReports: PuniRepositoryRule = {
@@ -103,7 +101,8 @@ export const requireBuildReports: PuniRepositoryRule = {
       }
       const problems = named.map(
         (report) =>
-          judgeBuildReport(plan, file.path, report) ?? judgeFinalReview(report, records, reading),
+          judgeBuildReport(plan, file.path, report) ??
+          finalReviewProblem(plan, report, records, reading),
       );
       if (problems.includes(undefined)) return [];
       return [

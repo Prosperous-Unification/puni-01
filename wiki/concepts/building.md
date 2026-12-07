@@ -32,9 +32,9 @@ worktree of its own, and a hook there refuses a push.
 and when it refuses it. A refused leaf is tried twice more by a fresh agent, then waits for the
 owner. A `record` or `operation` leaf is handed out and needs its result cited.
 
-The leaf's agent, the agent that scores it and the final review are rounds of the run's profiles,
-through [`roundsTask`](../../libs/puni/shared/workflow/src/graph-rounds.ts#roundsTask). The hints
-`score` and `review` choose their profiles. A leaf's agent reports each decision the plan did not
+The leaf's agent and the agent that scores it are rounds of the run's profiles, through
+[`roundsTask`](../../libs/puni/shared/workflow/src/graph-rounds.ts#roundsTask). The hint `score`
+chooses the scorer's profile. A leaf's agent reports each decision the plan did not
 make. A decision against the design stops every leaf that touches what it bears on, and the owner
 needs a new plan.
 
@@ -47,9 +47,11 @@ does this over git.
 
 ## End
 
-The plan's final review runs and is filed as an `assessment-review` record naming the run. Each
-finding the plan requires must be seen in a commit. Then the whole
-gate runs on the final revision. Last, the build report and the plan's move to `040-completed` go in
+A `review` run of its own does the plan's final review, so it runs anywhere and alone; the build
+blocks, naming its command, until the review of the base's revision is filed and passes
+[`judgeFinalReview`](../../libs/puni/shared/plan/src/final-review.ts#judgeFinalReview). Then the
+whole gate runs on the final revision. Last, the build report, the final review and the plan's move
+to `040-completed` go in
 one commit. Each records commit is pushed to the records checkout's upstream; a failed push stops
 the run.
 

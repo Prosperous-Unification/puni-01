@@ -32,12 +32,7 @@ afterAll(async () => {
 describe('the reply schemas of the shipped workflows', () => {
   test('include the draft of plan and the rounds the build host performs', () => {
     const ids = tasks.map(({ id }) => id);
-    for (const id of [
-      'plan draft',
-      'build host leaf',
-      'build host score-leaf',
-      'build host review',
-    ]) {
+    for (const id of ['plan draft', 'build host leaf', 'build host score-leaf']) {
       expect(ids).toContain(id);
     }
   });

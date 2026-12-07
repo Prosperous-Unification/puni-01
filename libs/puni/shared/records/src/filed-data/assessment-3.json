@@ -16,13 +16,7 @@
     "passed": true
   },
   "review": {
-    "record": "bur/assessment-reviews/020-confirmed/2031-04-08-final-review-of-a-plan.md",
-    "required": [
-      {
-        "finding": "f-1",
-        "seen": "abcdef0"
-      }
-    ]
+    "record": "bur/assessment-reviews/020-confirmed/2031-04-08-final-review-of-a-plan.md"
   },
   "leaves": [
     {

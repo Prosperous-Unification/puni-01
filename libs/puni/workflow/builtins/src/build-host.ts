@@ -5,17 +5,16 @@ import {
   placeRecord,
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import type {
-  PuniLeafChecks,
-  PuniLeafDeliveries,
-  PuniLeafWorkers,
+import {
+  judgeFinalReview,
+  type PuniLeafChecks,
+  type PuniLeafDeliveries,
+  type PuniLeafWorkers,
 } from '@puni-monorepo/shared-plan';
 import {
   authorOf,
   buildReportSchema,
-  formatReviewBody,
-  parseReviewCriteria,
-  runLinkOf,
+  readFiledReview,
   judgePlanForm2,
   readRecordBody,
   readRecordData,
@@ -27,11 +26,7 @@ import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { isProfileHint } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
 import type { PuniBuildHost, PuniBuildPlanRecord } from './build';
-import {
-  buildLeafReplySchema,
-  buildFinalReviewReplySchema,
-  buildLeafScoreReplySchema,
-} from './build-replies';
+import { buildLeafReplySchema, buildLeafScoreReplySchema } from './build-replies';
 import type { PuniLeafBuildOptions } from './leaf-build-options';
 
 /**
@@ -42,9 +37,6 @@ export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
   readonly recordsCatalog: PuniRecordsCatalog;
-  readonly reviewTemplates: {
-    load(root: string, id: string, version?: string): { readonly criteria: readonly unknown[] };
-  };
   /** Why a build cannot start a plan, as the plan checks say. */
   readonly judgeBuildable: (
     document: Extract<PuniPlanForm2, { plan: unknown }>,
@@ -82,10 +74,6 @@ export interface PuniBuildHostRequirements {
     readonly deliveries: PuniLeafDeliveries;
   };
 }
-
-/** What the final review's agent is asked, and what its review record says it was asked. */
-const finalReviewInstruction =
-  'Review what the build delivered, at the revision given, against the criteria. Reply with each finding as a review records it, whether the plan requires it, and the commit where it is seen, if it is.';
 
 /** The profile hint `name`, which every hint a task gives is. */
 const hintOf = (name: string) => (isProfileHint(name) ? name : undefined);
@@ -326,71 +314,54 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         },
       };
     },
-    async review(plan, env, rounds) {
+    async review(plan, env) {
       const template = plan.plan.finalReview;
       if (template === undefined)
         throw new Error('the plan names no template for its final review');
-      const { root, files, state, rules } = recordsOf(env);
-      const { criteria } = needs.reviewTemplates.load(state, template.id, template.version);
       const revision = await git.fetchTip(
         env.workspace.root,
         await git.baseBranch(env.workspace.root),
       );
-      const round = await rounds.perform({
-        task: 'final-review',
-        key: revision,
-        hint: hintOf('review'),
-        instructions: finalReviewInstruction,
-        input: { goal: plan.plan.goal, revision, template, criteria },
-        replySchema: buildFinalReviewReplySchema,
-      });
-      if ('failure' in round) throw new Error(`the final review could not run: ${round.failure}`);
-      const ranked = [...round.reply.findings].sort((a, b) => b.impact - a.impact);
-      const findings = ranked.map((finding, index) => ({
-        ...finding,
-        id: `f-${String(index + 1)}`,
-      }));
-      const title = `Final review of ${plan.plan.record.title}`;
-      let body: string;
-      try {
-        body = formatReviewBody({
-          subject: `What the build of ${plan.plan.record.title} delivered, at ${revision}`,
-          instruction: finalReviewInstruction,
-          criteria: parseReviewCriteria(criteria),
-          template,
-          run: runLinkOf(env),
-          runs: [findings.length],
-          maxRuns: 1,
-          stop: 'run-limit',
-          findings: findings.map(
-            ({ id, title, criteria, evidence, improvement, impact, rationale }) => ({
-              ...{ id, title, criteria, evidence, improvement, impact, rationale },
-            }),
-          ),
-        });
-      } catch (error) {
-        throw new Error(
-          `the final review's reply is no review record: ${error instanceof Error ? error.message : String(error)}`,
-          { cause: error },
-        );
+      const by = `${template.id}@${template.version}`;
+      const { title } = plan.plan.record;
+      const { files } = recordsOf(env);
+      // A review record that does not read is the records.review rule's finding, not this one.
+      const filed = recordsCatalog
+        .list(files)
+        .filter(({ kind }) => kind === 'assessment-review')
+        .flatMap(({ path }) => {
+          try {
+            return [{ path, read: readFiledReview(files.readText(path)) }];
+          } catch {
+            return [];
+          }
+        })
+        .filter(
+          ({ read }) =>
+            read.commit === revision &&
+            read.review.template?.id === template.id &&
+            read.review.template.version === template.version,
+        )
+        .sort((a, b) => a.path.localeCompare(b.path));
+      const last = filed.at(-1);
+      if (last === undefined) {
+        return {
+          revision,
+          missing: [
+            `no final review of ${revision} by ${by} is filed. In a checkout at ${revision}, run`,
+            `puni workflow run review --state STATE --input template=${by} --input subject=${revision}`,
+            `--input instruction="Review what the build of ${title} delivered."`,
+            '--input journal=JOURNAL',
+            `--input title="Final review of ${title}" --input topics=build,review`,
+            `--input summary="The final review of the build of ${title}."`,
+            'until it is done, then next',
+          ].join(' '),
+        };
       }
-      const record = recordsCatalog.file(files, {
-        kind: 'assessment-review',
-        title,
-        topics: 'build,review',
-        summary: `The final review of the build, by ${template.id}@${template.version}.`,
-        commit: revision,
-        rules,
-        body,
-        author: authorOf(env),
-      });
-      await git.commit(root, [record], `File ${record}`);
-      await git.push(root);
       return {
-        record,
-        required: findings
-          .filter(({ required }) => required)
-          .map(({ id, title, seen }) => ({ finding: id, what: title, seen })),
+        revision,
+        record: last.path,
+        problem: judgeFinalReview(plan, revision, last.read),
       };
     },
     async gate(env) {
@@ -418,9 +389,11 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         status: '040-completed',
         author: authorOf(env),
       });
+      // The final review a review run filed is committed with the report that names it, if it is not yet.
+      const review = report.schema === 'puni.assessment/3' ? [report.review.record] : [];
       await git.commit(
         root,
-        [record, moved.from, moved.path],
+        [record, moved.from, moved.path, ...review],
         `File ${record}, and complete ${moved.path}`,
       );
       await git.push(root);
