@@ -1,4 +1,5 @@
 import { Annotation } from '@langchain/langgraph';
+import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import type { PuniPlanningLook, PuniPlanningRunRepositories } from '@puni-monorepo/shared-planning';
 import type {
   PuniPublishOutcome,
@@ -20,11 +21,8 @@ export type PuniWorkflowSdkCall<Input, Output> = (
   call: PuniServiceCall<Input>,
 ) => Promise<{ readonly output: Output }>;
 
-/** What the records check found. */
-export interface PuniCandidateCheckFinding {
-  readonly path: string;
-  readonly message: string;
-}
+/** What the records check found, as much of each finding as the closing reports. */
+export type PuniCandidateCheckFinding = Pick<PuniRuleFinding, 'path' | 'message'>;
 
 /** The part of the `puni.*` SDK {@link closingTasks} calls. */
 export interface PuniClosingSdk {

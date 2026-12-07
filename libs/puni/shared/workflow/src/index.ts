@@ -57,6 +57,7 @@ export type {
   PuniRunEnd,
   PuniRunSubject,
   PuniTaskAttempt,
+  PuniProcessWorkspace,
   PuniTaskFailure,
   PuniTaskPerformer,
   PuniTaskStatus,
