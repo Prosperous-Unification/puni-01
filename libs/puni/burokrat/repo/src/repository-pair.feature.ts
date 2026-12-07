@@ -10,8 +10,8 @@ import {
   recordKindsAt,
 } from '@puni-monorepo/shared-checkout';
 import type {
-  PuniRepoInitRequest,
-  PuniRepositoryPairSetup,
+  PuniRepoInitInput,
+  PuniRepositoryPairCreator,
   PuniRepoRequirements,
 } from './contract';
 import { PuniRemoteNameRefused, PuniSourceRulesMissing, PuniSourceRulesStale } from './failures';
@@ -27,7 +27,7 @@ const ownerPattern = /^[A-Za-z0-9-]+$/u;
 /**
  * The two remote URLs of the pair `name` under `owner`.
  *
- * @throws RemoteNameRefused when either is not a name GitHub and the registry accept.
+ * @throws PuniRemoteNameRefused when either is not a name GitHub and the registry accept.
  */
 function nameRemotes(name: string, owner: string) {
   if (!ownerPattern.test(owner)) {
@@ -62,7 +62,7 @@ function listNavDirectories(rules: number): string {
 }
 
 /**
- * The {@link PuniRepositoryPairSetup}. The program itself gives the rules section, copied byte for
+ * The {@link PuniRepositoryPairCreator}. The program itself gives the rules section, copied byte for
  * byte from the `AGENTS.md` it ships, and the default owner, that of the repository it was built
  * from, so an installed `puni` needs no checkout of its own.
  * `cwd` must be an empty directory but for `.git`, and `../<name>-records` must not exist; both
@@ -77,8 +77,8 @@ export function createRepositoryPairSetup({
   checkoutFiles,
   programSource,
   latestRules,
-}: PuniRepoRequirements): PuniRepositoryPairSetup {
-  const create = (cwd: string, request: PuniRepoInitRequest) => {
+}: PuniRepoRequirements): PuniRepositoryPairCreator {
+  const create = (cwd: string, request: PuniRepoInitInput) => {
     const source = readSourceCheckout({ programSource, latestRules });
     const remotes = nameRemotes(request.name, request.owner ?? source.owner);
     const recordsRoot = join(dirname(cwd), `${request.name}-records`);

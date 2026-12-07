@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { PuniRunRequirements } from './contract';
+import type { PuniDashRunRequirements } from './contract';
 import { dashRunModule } from './module';
 
-declare const requirements: PuniRunRequirements;
+declare const requirements: PuniDashRunRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([dashRunModule])

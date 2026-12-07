@@ -17,7 +17,7 @@ import {
 import { type } from 'arktype';
 import { DiBag } from 'di-bag';
 import type { PuniRecordListRequest } from './contract';
-import { recordCommands, recordParser } from './group';
+import { recordCommandBindings, recordParser } from './group';
 import { burokratRecordModule } from './module';
 import { recordServicesOver } from './record-services.feature';
 
@@ -25,7 +25,7 @@ const track = closeAfterEach();
 
 const state = '/w/demo';
 const records = '/w/demo-records';
-const leaf = 'burokrat record list';
+const command = 'burokrat record list';
 const fix = '; fix: correct each record named, in the records repository\n';
 
 /** Fixture schemas: a plan may hold a data block with an outcome, a research record must hold one. */
@@ -97,9 +97,9 @@ function open(tree: PuniMemoryTree) {
   const fixture = container.resolve('servicesOverFixtureSchemas');
   const run = (changes: Partial<PuniRecordListRequest> = {}, services = shipped) =>
     runTestCliCommand(
-      { commands: recordCommands, services },
-      leaf,
-      { kind: leaf, recordKind: 'plan', current: false, json: false, ...changes },
+      { commands: recordCommandBindings, services },
+      command,
+      { kind: command, recordKind: 'plan', current: false, json: false, ...changes },
       state,
     );
   const list = async (
@@ -124,7 +124,7 @@ const successor: Fixture = {
 };
 const research: Fixture = { day: '2031-04-08', kind: 'research' };
 
-describe(leaf, () => {
+describe(command, () => {
   test('lists every record of the kind, and no other, by path', async () => {
     const { run, list } = open(treeOf([superseded, first, research]));
     expect(await list()).toEqual([listed(first), listed(superseded)]);

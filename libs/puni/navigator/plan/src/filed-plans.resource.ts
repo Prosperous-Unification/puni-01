@@ -24,7 +24,7 @@ import {
   isPlanForm2Schema,
 } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
-import type { PuniFiledForm2, PuniFiledPlans } from './contract';
+import type { PuniFiledForm2, PuniFiledPlansResource } from './contract';
 import type { PuniExportedPlan } from './wbs-plan';
 
 /** What reading filed plans needs from its host. */
@@ -122,13 +122,13 @@ function supersederOf(
   return undefined;
 }
 
-/** The {@link PuniFiledPlans} of the records remote of the pair found from a directory. */
+/** The {@link PuniFiledPlansResource} of the records remote of the pair found from a directory. */
 export function createFiledPlans({
   checkoutRegistry,
   recordsCatalog,
   remoteRecords,
   clock,
-}: PuniFiledPlansRequirements): PuniFiledPlans {
+}: PuniFiledPlansRequirements): PuniFiledPlansResource {
   /** What `use` makes of the text of the current plan at `path` on the records remote found from `root`. */
   const readCurrent = <Value>(
     root: string,

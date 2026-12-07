@@ -1,14 +1,14 @@
 import { constant, message, object, option } from '@optique/core';
-import type { PuniWorkflowRunCommands } from './contract';
+import type { PuniWorkflowGroupCommandBindings } from './contract';
 
 /** `list [--json]`: the workflows this puni can run. */
-export const listParser = object({
+export const workflowListParser = object({
   kind: constant('workflow list'),
   json: option('--json', { description: message`Print the workflows and their inputs as JSON.` }),
 });
 
 /** Prints each workflow as `<name>: <description>`, or with `--json` every one with its inputs. */
-export const workflowListCommand: PuniWorkflowRunCommands['workflow list'] = {
+export const workflowListCommandBinding: PuniWorkflowGroupCommandBindings['workflow list'] = {
   input: () => ({}),
   print(workflows, io, request) {
     const text = request.json

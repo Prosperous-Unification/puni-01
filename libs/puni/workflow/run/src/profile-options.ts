@@ -23,7 +23,7 @@ export const profileOptions = {
 
 /**
  * The profile choice `--profile` and `--profile-for` give, or `undefined` when neither is given;
- * a hint without a profile, a malformed or repeated one is thrown as `PuniCallRefused`.
+ * a hint without a profile, a malformed or repeated one is thrown as `PuniServiceCallRefused`.
  */
 export function readProfileChoice(given: {
   readonly profile?: string | undefined;

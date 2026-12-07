@@ -36,7 +36,7 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import { DiBag } from 'di-bag';
-import { workflowParser, workflowRunCommands } from './group';
+import { workflowParser, workflowGroupCommandBindings } from './group';
 import { workflowRunModule } from './module';
 
 const track = closeAfterEach();
@@ -173,12 +173,12 @@ function open(
       .buildContainer(),
   );
   const tables = () => ({
-    commands: workflowRunCommands,
+    commands: workflowGroupCommandBindings,
     services: container.resolve('workflowRunServices'),
   });
-  const leaf = <Path extends keyof typeof workflowRunCommands>(
+  const leaf = <Path extends keyof typeof workflowGroupCommandBindings>(
     path: Path,
-    request: Parameters<(typeof workflowRunCommands)[Path]['input']>[0],
+    request: Parameters<(typeof workflowGroupCommandBindings)[Path]['input']>[0],
   ) => runTestCliCommand(tables(), path, request, root);
   /** The bytes of the file `name` under the root, to show a command left it as it was. */
   const bytes = (name: string) => readFileSync(join(root, name));

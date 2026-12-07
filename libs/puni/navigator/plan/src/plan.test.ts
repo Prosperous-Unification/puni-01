@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import { PuniCallRefused } from '@puni-monorepo/shared-service';
+import { PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import {
   closeAfterEach,
   runTestCliCommand,
@@ -14,7 +14,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniPlanAddRequest } from './contract';
-import { planCommands } from './group';
+import { planCommandBindings } from './group';
 import { navigatorPlanModule } from './module';
 import { asInTheCheckout } from './plan.test-host';
 
@@ -50,7 +50,7 @@ function open(
   const services = () => container.resolve('navigatorPlanServices');
   const run = (changes: Partial<PuniPlanAddRequest> = {}, cwd = state) =>
     runTestCliCommand(
-      { commands: planCommands, services: services() },
+      { commands: planCommandBindings, services: services() },
       'navigator plan add',
       { ...request, ...changes },
       cwd,
@@ -89,7 +89,7 @@ describe('the navigator plan add service', () => {
         (error: unknown) => error,
       );
 
-    expect(caught).toBeInstanceOf(PuniCallRefused);
+    expect(caught).toBeInstanceOf(PuniServiceCallRefused);
   });
 
   test.each([
@@ -104,7 +104,8 @@ describe('the navigator plan add service', () => {
       open()
         .services()
         ['navigator plan add'].run({ input, env: testEnv(state) }),
-      (caught: unknown) => caught instanceof PuniCallRefused && caught.details.repair === repair,
+      (caught: unknown) =>
+        caught instanceof PuniServiceCallRefused && caught.details.repair === repair,
     );
   });
 });

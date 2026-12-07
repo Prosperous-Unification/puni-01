@@ -38,7 +38,7 @@ export function permissionAnswer(
 }
 
 /** What one tool call reported, in a `tool_call` or `tool_call_update` session update. */
-export interface PuniToolCallReport {
+export interface PuniAcpToolCallReport {
   readonly toolCallId: string;
   readonly kind?: string | null | undefined;
   readonly title?: string | null | undefined;
@@ -47,12 +47,12 @@ export interface PuniToolCallReport {
 
 /**
  * Watches one turn's tool calls against `tools`. A permission request puni answers is recorded
- * with {@link PuniToolGuard.answered}; every tool call the agent reports goes to
- * {@link PuniToolGuard.reported}. A tool call of a kind the profile forbids that completes without
+ * with {@link PuniAcpToolGuard.answered}; every tool call the agent reports goes to
+ * {@link PuniAcpToolGuard.reported}. A tool call of a kind the profile forbids that completes without
  * puni allowing it is a breach: the agent's mode approved it itself, or the agent ignored the
  * denial. The breach is observed, not prevented, since the agent did it before saying so.
  */
-export class PuniToolGuard {
+export class PuniAcpToolGuard {
   readonly #tools: PuniToolPermissions;
   readonly #kinds = new Map<string, string>();
   readonly #titles = new Map<string, string>();
@@ -71,7 +71,7 @@ export class PuniToolGuard {
   }
 
   /** Takes a tool call's report; returns the breach it is, the first time one is found. */
-  reported(report: PuniToolCallReport): string | undefined {
+  reported(report: PuniAcpToolCallReport): string | undefined {
     const { toolCallId } = report;
     if (typeof report.kind === 'string') this.#kinds.set(toolCallId, report.kind);
     if (typeof report.title === 'string') this.#titles.set(toolCallId, report.title);

@@ -1,4 +1,4 @@
-import { riskOf } from '@puni-monorepo/shared-plan';
+import { riskReasonOf } from '@puni-monorepo/shared-plan';
 import { needsOwner, type PuniWorkflowPoint, planConfidence } from '@puni-monorepo/shared-points';
 
 /** How much care a plan takes: see {@link planSizes}. */
@@ -50,7 +50,7 @@ export const stressOf = (size: PuniPlanSize, settings: PuniPlanSizeSettings): bo
 
 /** The size puni proposes: `risky` as `riskOf` says, `small` when every point is under `ownerAt`, the impact from which the owner settles a point, else `normal`. */
 export function proposeSize(points: readonly PuniWorkflowPoint[], ownerAt: number): PuniPlanSize {
-  if (points.some((point) => riskOf(point) !== undefined)) return 'risky';
+  if (points.some((point) => riskReasonOf(point) !== undefined)) return 'risky';
   return points.every(({ impact = 0 }) => impact < ownerAt) ? 'small' : 'normal';
 }
 

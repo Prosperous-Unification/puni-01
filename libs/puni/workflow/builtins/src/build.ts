@@ -1,6 +1,6 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
-  type PuniBuildLeafPorts,
+  type PuniLeafBuildPorts,
   buildDigest,
   buildLeaves,
   claimOf,
@@ -17,17 +17,18 @@ import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   blockTask,
   type PuniGraphWorkflow,
-  type PuniAgentRounds,
+  type PuniTaskRounds,
   puniChannels,
   roundsTask,
   runTask,
 } from '@puni-monorepo/shared-workflow';
+import { lastValueChannel } from './closing';
 
 /** An accepted plan of form 2, which holds its work. */
 type BuiltPlan = Extract<PuniPlanForm2, { plan: unknown }>;
 
 /** A plan record as the build reads it: where it lies, its status, its data, and why a build cannot start it. */
-export interface PuniReadPlan {
+export interface PuniBuildPlanRecord {
   readonly path: string;
   readonly status: PuniRecordStatus;
   readonly document: BuiltPlan;
@@ -47,49 +48,49 @@ export interface PuniFinalReview {
  * the step's agent rounds, so they run through the run's profiles.
  */
 export interface PuniBuildSdk {
-  readonly build: {
-    /** The plan record at `path`, a path or a name in the records repository. */
-    readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniReadPlan>;
-    /** Claims `digest` for the run whose leaf journal is `journal`; why not, when another holds it. */
-    claim(digest: string, journal: string, env: PuniServiceCallEnv): Promise<string | undefined>;
-    /** Gives the record at `path` the status `status` in a commit of its own, and answers where it lies now. */
-    moveTo(path: string, status: PuniRecordStatus, env: PuniServiceCallEnv): Promise<string>;
-    /** The build report filed for `digest`; none when there is none. */
-    findReport(digest: string, env: PuniServiceCallEnv): Promise<string | undefined>;
-    /** What the leaves of `plan` run through, keeping their journal in `journal`. */
-    leaves(
-      plan: BuiltPlan,
-      digest: string,
-      journal: string,
-      env: PuniServiceCallEnv,
-      rounds: PuniAgentRounds,
-    ): Promise<PuniBuildLeafPorts>;
-    /** Runs the plan's final review over what the build delivered. */
-    review(
-      plan: BuiltPlan,
-      env: PuniServiceCallEnv,
-      rounds: PuniAgentRounds,
-    ): Promise<PuniFinalReview>;
-    /** Runs the whole gate on the final revision of the base: its commit, or why it fails. */
-    gate(
-      env: PuniServiceCallEnv,
-    ): Promise<{ readonly revision: string } | { readonly failed: string }>;
-    /** Files `report` and moves the plan at `path` to `040-completed`, in one commit; answers the report's path. */
-    complete(path: string, report: PuniBuildReport, env: PuniServiceCallEnv): Promise<string>;
-  };
+  readonly build: PuniBuildHost;
 }
 
-const latest = <Value>() =>
-  Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
+/** What `build` asks of its host: plans and their records, the leaves' ports, the review and the gate. */
+export interface PuniBuildHost {
+  /** The plan record at `path`, a path or a name in the records repository. */
+  readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniBuildPlanRecord>;
+  /** Claims `digest` for the run whose leaf journal is `journal`; why not, when another holds it. */
+  claim(digest: string, journal: string, env: PuniServiceCallEnv): Promise<string | undefined>;
+  /** Gives the record at `path` the status `status` in a commit of its own, and answers where it lies now. */
+  moveTo(path: string, status: PuniRecordStatus, env: PuniServiceCallEnv): Promise<string>;
+  /** The build report filed for `digest`; none when there is none. */
+  findReport(digest: string, env: PuniServiceCallEnv): Promise<string | undefined>;
+  /** What the leaves of `plan` run through, keeping their journal in `journal`. */
+  leaves(
+    plan: BuiltPlan,
+    digest: string,
+    journal: string,
+    env: PuniServiceCallEnv,
+    rounds: PuniTaskRounds,
+  ): Promise<PuniLeafBuildPorts>;
+  /** Runs the plan's final review over what the build delivered. */
+  review(
+    plan: BuiltPlan,
+    env: PuniServiceCallEnv,
+    rounds: PuniTaskRounds,
+  ): Promise<PuniFinalReview>;
+  /** Runs the whole gate on the final revision of the base: its commit, or why it fails. */
+  gate(
+    env: PuniServiceCallEnv,
+  ): Promise<{ readonly revision: string } | { readonly failed: string }>;
+  /** Files `report` and moves the plan at `path` to `040-completed`, in one commit; answers the report's path. */
+  complete(path: string, report: PuniBuildReport, env: PuniServiceCallEnv): Promise<string>;
+}
 
 /** `build`'s state: puni's channels, the plan, what it took of each leaf, the final review, the gate's revision and the filed report. */
 const BuildState = Annotation.Root({
   ...puniChannels,
-  plan: latest<{ readonly path: string; readonly digest: string }>(),
-  taken: latest<readonly PuniTakenLeaf[]>(),
-  reviewed: latest<PuniFinalReview>(),
-  revision: latest<string>(),
-  filed: latest<string>(),
+  plan: lastValueChannel<{ readonly path: string; readonly digest: string }>(),
+  taken: lastValueChannel<readonly PuniTakenLeaf[]>(),
+  reviewed: lastValueChannel<PuniFinalReview>(),
+  revision: lastValueChannel<string>(),
+  filed: lastValueChannel<string>(),
 });
 type Shape = typeof BuildState.State;
 type Update = typeof BuildState.Update;
@@ -119,7 +120,7 @@ async function planOf(
   puni: PuniBuildSdk,
   state: Shape,
   env: PuniServiceCallEnv,
-): Promise<PuniReadPlan> {
+): Promise<PuniBuildPlanRecord> {
   if (state.plan === undefined) throw new Error('the plan was never claimed');
   const read = await puni.build.readPlan(state.plan.path, env);
   if (buildDigest(read.document) !== state.plan.digest) {

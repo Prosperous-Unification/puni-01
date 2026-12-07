@@ -25,7 +25,7 @@ import {
   type PuniReferenceReach,
   type PuniRepositoryRule,
 } from './finding';
-import { checkCommands } from './group';
+import { checkCommandBindings } from './group';
 import {
   createLatestRules,
   createRecordsCheck,
@@ -151,7 +151,7 @@ export function openCheckHost(
     /** Runs `puni burokrat check` with the options of `request` from `cwd`, in a call rooted there. */
     runCheck(request: PuniCheckInput, cwd: string): Promise<PuniCheckRun> {
       return runTestCliCommand(
-        { commands: checkCommands, services: container.resolve('burokratCheckServices') },
+        { commands: checkCommandBindings, services: container.resolve('burokratCheckServices') },
         'burokrat check',
         { kind: 'burokrat check', ...request },
         cwd,
@@ -165,12 +165,12 @@ export function openCheckHost(
 }
 
 /** A finding as a test compares it, without its remedy. */
-export type PuniJudged = Omit<PuniRuleFinding, 'remedy'>;
+export type PuniFindingWithoutRemedy = Omit<PuniRuleFinding, 'remedy'>;
 
 /** `findings` without their remedies, for tests that judge only where and what. */
-export function dropRemedies(findings: readonly PuniRuleFinding[]): PuniJudged[] {
+export function dropRemedies(findings: readonly PuniRuleFinding[]): PuniFindingWithoutRemedy[] {
   return findings.map(({ rule, path, message }) => ({ rule, path, message }));
 }
 
 /** What {@link openCheckHost} returns. */
-export type PuniCheckHost = ReturnType<typeof openCheckHost>;
+export type PuniTestCheckHost = ReturnType<typeof openCheckHost>;

@@ -2,22 +2,22 @@ import type {
   PuniCheckoutFilesResource,
   PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import type {
-  PuniInspectionDocument,
-  PuniIntentDocument,
-  PuniPlanDocument,
-  PuniPlanForm2,
+  PuniPublishOutcome,
+  PuniRecordCandidate,
+  PuniRecordFileInput,
   PuniRecordKind,
   PuniRecordRef,
   PuniRecordsCatalog,
   PuniRecordsCheck,
   PuniRecordStatus,
-  PuniRecordStatusChanged,
+  PuniRecordStatusChangeResult,
+  PuniRecordsRepository,
   PuniRemoteRecords,
 } from '@puni-monorepo/shared-records';
-import type { PuniService, PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 
 /** A parsed `record list` request; `json` is how the command line prints. */
 export interface PuniRecordListRequest {
@@ -73,7 +73,7 @@ export interface PuniRecordCommandSignatures {
   readonly 'burokrat record status': {
     readonly request: PuniRecordStatusRequest;
     readonly input: PuniRecordStatusInput;
-    readonly output: PuniRecordStatusChanged;
+    readonly output: PuniRecordStatusChangeResult;
   };
   readonly 'burokrat record list': {
     readonly request: PuniRecordListRequest;
@@ -83,70 +83,7 @@ export interface PuniRecordCommandSignatures {
 }
 
 /** The commands of the record group, as the command line runs them. */
-export type PuniRecordCommands = PuniCommandBindings<PuniRecordCommandSignatures>;
-
-/** The records repository a run works for, as it was when the run started. */
-export interface PuniRecordsRepository {
-  /** The absolute directory of the shared checkout. */
-  readonly root: string;
-  /** The name of the configured remote that is pushed to. */
-  readonly remote: string;
-  /** That remote's default branch. */
-  readonly branch: string;
-  /**
-   * The one place that remote is fetched from and pushed to, as `PuniGitRemoteDestinations` names it:
-   * it tells neither the URL nor a credential in it.
-   */
-  readonly destination: string;
-}
-
-/** The data of a record a planning run files. */
-export type PuniPlanningDocument =
-  PuniInspectionDocument | PuniIntentDocument | PuniPlanDocument | PuniPlanForm2;
-
-/**
- * What a run files, frozen before its candidate is made. The document gives the record's kind, the
- * run it is of, the records it needs, and the plans an intent claims.
- */
-export interface PuniRecordCandidateRequest {
-  readonly repository: PuniRecordsRepository;
-  /** `YYYY-MM-DD`. */
-  readonly date: string;
-  /** When the run froze it, as an ISO time; a plan is made then. */
-  readonly at?: string | undefined;
-  readonly title: string;
-  /** Comma-separated topics. */
-  readonly topics: string;
-  readonly summary: string;
-  /** The system-state commit the record was written against. */
-  readonly commit: string;
-  /** The Markdown body before the data block. */
-  readonly body: string;
-  readonly document: PuniPlanningDocument;
-  /** The records it supersedes; for an inspection or a plan, those its document says. */
-  readonly predecessors: readonly PuniRecordRef[];
-}
-
-/** A commit that files one record, to be checked and pushed. Plain JSON, so a run can keep it. */
-export interface PuniRecordCandidate {
-  /** `conflict` when the record was filed as one, superseding nothing. */
-  readonly outcome: 'filed' | 'conflict';
-  /** What made filing it a conflict; empty when nothing did. */
-  readonly conflicts: readonly string[];
-  readonly repository: PuniRecordsRepository;
-  /** The id of the run that filed it. */
-  readonly run: string;
-  /** The remote's tip it was made on; the commit itself when the remote already had the record. */
-  readonly base: string;
-  readonly commit: string;
-  readonly record: PuniRecordRef;
-  /** Where the record lies; none in a candidate made before it was kept. */
-  readonly path?: string | undefined;
-  /** The paths of the records it supersedes. */
-  readonly predecessors: readonly string[];
-  /** The paths of the records it was made from; none when it never came into force. */
-  readonly inputs: readonly string[];
-}
+export type PuniRecordCommandBindings = PuniCommandBindingTable<PuniRecordCommandSignatures>;
 
 /** The records check of a candidate: the findings that block it, and the others. */
 export interface PuniCandidateVerdict {
@@ -154,29 +91,15 @@ export interface PuniCandidateVerdict {
   readonly others: readonly PuniRuleFinding[];
 }
 
-/**
- * A candidate the remote holds, or `moved`: the remote has other commits, so it must be filed again.
- * `checkout` says whether the shared checkout was fast-forwarded, and `notes` what is left to do.
- */
-export type PuniPublishOutcome =
-  | { readonly kind: 'moved' }
-  | {
-      readonly kind: 'published';
-      readonly commit: string;
-      readonly branch: string;
-      readonly checkout: 'forwarded' | 'kept';
-      readonly notes: readonly string[];
-    };
-
 /** What `record current` takes: the run that asks, and the kind it needs. */
-export interface PuniCurrentRecordsInput {
+export interface PuniRecordCurrentInput {
   readonly repository: PuniRecordsRepository;
   readonly run: string;
   readonly kind: PuniRecordKind;
 }
 
 /** What `record input` takes: the record a run is made from, by its path and kind. */
-export interface PuniRecordInputRequest {
+export interface PuniRunSourceRecordInput {
   readonly repository: PuniRecordsRepository;
   readonly run: string;
   readonly kind: 'inspection' | 'intent';
@@ -190,7 +113,7 @@ export interface PuniHeldRecord {
 }
 
 /** A record a run can be made from, the document it holds, and the plans it claims. */
-export interface PuniRecordInput extends PuniHeldRecord {
+export interface PuniRunSourceRecord extends PuniHeldRecord {
   readonly document: unknown;
   readonly claims: readonly PuniHeldRecord[];
 }
@@ -204,14 +127,14 @@ export interface PuniRecordClaimsInput {
 }
 
 /** What the services that file a run's record take and answer. Only workflows call them; none is a command. */
-export interface PuniCandidateOperations {
+export interface PuniRecordWorkflowOperations {
   readonly 'burokrat record current': {
-    readonly input: PuniCurrentRecordsInput;
+    readonly input: PuniRecordCurrentInput;
     readonly output: readonly PuniListedRecord[];
   };
   readonly 'burokrat record input': {
-    readonly input: PuniRecordInputRequest;
-    readonly output: PuniRecordInput;
+    readonly input: PuniRunSourceRecordInput;
+    readonly output: PuniRunSourceRecord;
   };
   readonly 'burokrat record claims': {
     readonly input: PuniRecordClaimsInput;
@@ -219,7 +142,7 @@ export interface PuniCandidateOperations {
     readonly output: { readonly conflicts: readonly string[] };
   };
   readonly 'burokrat record file': {
-    readonly input: PuniRecordCandidateRequest;
+    readonly input: PuniRecordFileInput;
     readonly output: PuniRecordCandidate;
   };
   readonly 'burokrat record check': {
@@ -232,16 +155,8 @@ export interface PuniCandidateOperations {
   };
 }
 
-/** The services that file a run's record, by path. */
-export type PuniCandidateServices = {
-  readonly [Path in keyof PuniCandidateOperations]: PuniService<
-    PuniCandidateOperations[Path]['input'],
-    PuniCandidateOperations[Path]['output']
-  >;
-};
-
 /** Git's work on candidates. Every method throws `PuniCandidateGitFailed` when git fails. */
-export interface PuniCandidateGit {
+export interface PuniCandidateGitResource {
   /** Fails unless the remote is fetched from, and pushed to, `destination` alone. */
   requireDestination(repository: PuniRecordsRepository): void;
   /** The tip the remote's default branch has now; another default branch than the run's fails. */
@@ -272,6 +187,6 @@ export interface PuniCandidateGit {
 /** What the record module exports: the services of its commands and of candidates, by path, and the records of a remote. */
 export interface PuniRecordExports {
   readonly burokratRecordServices: PuniServiceTable<PuniRecordCommandSignatures>;
-  readonly burokratCandidateServices: PuniCandidateServices;
+  readonly burokratCandidateServices: PuniServiceTable<PuniRecordWorkflowOperations>;
   readonly remoteRecords: PuniRemoteRecords;
 }

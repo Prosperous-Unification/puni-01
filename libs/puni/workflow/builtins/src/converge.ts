@@ -1,5 +1,12 @@
 import { isAbsolute, resolve } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
+import type {
+  PuniAppliedMachine,
+  PuniConvergeHost,
+  PuniConvergeNode,
+  PuniConvergePlayOptions,
+  PuniConvergeTarget,
+} from '@puni-monorepo/shared-converge';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   agentTask,
@@ -12,125 +19,12 @@ import {
   spanIdsOf,
 } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
+import { lastValueChannel } from './closing';
 
-/**
- * The node a converge run works on: its name, which inventory names it (the records
- * repository's, or the test VMs' that `puni dash ops vm up` writes), the file of extra Ansible
- * variables as an absolute path, when one is given, and the directory the run works in.
- */
-export interface PuniConvergeTarget {
-  readonly node: string;
-  readonly inventory: 'records' | 'test-vms';
-  readonly vars?: string | undefined;
-  readonly cwd: string;
-}
-
-/**
- * A node as its inventory gives it, read again each time a step asks: its name, its type (which
- * chooses the playbook), whether it is a throwaway test machine, the SSH alias that reaches it,
- * the address that alias points at, and why changes may not be applied through that alias, when
- * the host says they may not.
- */
-export interface PuniConvergeNode {
-  readonly name: string;
-  readonly type: string;
-  readonly test: boolean;
-  readonly ssh: string;
-  readonly address: string;
-  readonly addressRefusal?: string | undefined;
-}
-
-/** The machine an apply changed: its address, port and SSH user, and a hash of its host keys. */
-export interface PuniAppliedTarget {
-  readonly address: string;
-  readonly port: number;
-  readonly user: string;
-  readonly hostKey: string;
-}
-
-/**
- * What one run of the playbook did, or would do in a preview: the names of the tasks that
- * changed, how many changed tasks Ansible's recap counts, the digest of the changes, why it
- * failed when it did, the file holding Ansible's whole output, and for an apply, the machine it
- * changed.
- */
-export interface PuniConvergePlay {
-  readonly changed: readonly string[];
-  readonly recapChanged: number;
-  readonly digest: string;
-  readonly failed?: string | undefined;
-  readonly log: string;
-  readonly applied?: PuniAppliedTarget | undefined;
-}
-
-/**
- * How the host runs the playbook: as a preview or an apply, from the pinned commit, sending
- * Ansible's spans as children of `telemetry.traceparent`; for the second apply, the machine the
- * first changed, which it must find again; and the step's signal, which stops it.
- */
-export interface PuniConvergeRun {
-  readonly mode: 'preview' | 'apply';
-  readonly commit: string;
-  readonly telemetry: { readonly endpoint: string; readonly traceparent?: string | undefined };
-  readonly expected?: PuniAppliedTarget | undefined;
-  readonly signal?: AbortSignal | undefined;
-}
-
-/**
- * The part of the host `converge` calls. Each call that reads the node reads its inventory again,
- * so a node that stopped being a test machine is seen at once; and the host's `play` guards an
- * apply itself, so these checks are not the only ones.
- */
+/** The part of the host `converge` calls. */
 export interface PuniConvergeSdk {
-  readonly converge: {
-    /**
-     * The collector's OTLP/HTTP base address from the host's `telemetry.json`.
-     *
-     * @throws naming `telemetry.json` when the host has none, or it cannot be used.
-     */
-    collector(env: PuniServiceCallEnv): Promise<string>;
-    /**
-     * The node `target` names.
-     *
-     * @throws when the inventory does not name it, or names it with no type.
-     */
-    node(target: PuniConvergeTarget, env: PuniServiceCallEnv): Promise<PuniConvergeNode>;
-    /**
-     * The commit of the puni repository the playbooks are taken from.
-     *
-     * @throws when `infra/ansible` has changes not committed.
-     */
-    pin(target: PuniConvergeTarget, env: PuniServiceCallEnv): Promise<string>;
-    /**
-     * Checks the playbook of `commit`: its syntax, then `ansible-lint`.
-     *
-     * @throws with what failed.
-     */
-    prepare(
-      target: PuniConvergeTarget,
-      commit: string,
-      env: PuniServiceCallEnv,
-      signal?: AbortSignal,
-    ): Promise<void>;
-    /**
-     * Runs the playbook as `run` says.
-     *
-     * @throws when the host refuses it before anything runs.
-     */
-    play(
-      target: PuniConvergeTarget,
-      run: PuniConvergeRun,
-      env: PuniServiceCallEnv,
-    ): Promise<PuniConvergePlay>;
-    /** Sends an OTLP/HTTP JSON body of spans to the collector at `endpoint`. */
-    send(endpoint: string, body: unknown): Promise<void>;
-    /** The time now, which each span's start and end are read from. */
-    now(): Date;
-  };
+  readonly converge: PuniConvergeHost;
 }
-
-const latest = <Value>() =>
-  Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
 
 /**
  * `converge`'s state: puni's channels; the pinned commit; the preview, when it ended, and the
@@ -139,12 +33,15 @@ const latest = <Value>() =>
  */
 const ConvergeState = Annotation.Root({
   ...puniChannels,
-  commit: latest<string>(),
-  previewed: latest<{ readonly changed: readonly string[]; readonly digest: string }>(),
-  previewedAt: latest<string>(),
-  approved: latest<string>(),
-  applied: latest<{ readonly changed: readonly string[]; readonly target: PuniAppliedTarget }>(),
-  verified: latest<{
+  commit: lastValueChannel<string>(),
+  previewed: lastValueChannel<{ readonly changed: readonly string[]; readonly digest: string }>(),
+  previewedAt: lastValueChannel<string>(),
+  approved: lastValueChannel<string>(),
+  applied: lastValueChannel<{
+    readonly changed: readonly string[];
+    readonly target: PuniAppliedMachine;
+  }>(),
+  verified: lastValueChannel<{
     readonly changed: readonly string[];
     readonly recapChanged: number;
     readonly failed?: string | undefined;
@@ -226,7 +123,7 @@ async function traced(
   env: PuniServiceCallEnv,
   step: string,
   work: (
-    telemetry: PuniConvergeRun['telemetry'],
+    telemetry: PuniConvergePlayOptions['telemetry'],
     node: PuniConvergeNode,
     target: PuniConvergeTarget,
   ) => Promise<Update>,

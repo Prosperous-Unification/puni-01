@@ -1,5 +1,5 @@
 import type ts from 'typescript';
-import type { PuniCompiler } from './declarations';
+import type { PuniTypescriptModule } from './declarations';
 
 /**
  * The members a file gives its top-level names after declaring them, by the name and the member
@@ -20,7 +20,7 @@ const keyOf = (head: string, path: string): string => `${head}\u0000${path}`;
  * many of them a literal names before a computed key, if one comes.
  */
 function readTarget(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   target: ts.Expression,
 ): { readonly root: ts.Expression; readonly segments: string[]; readonly computedAt?: number } {
   const reversed: (string | undefined)[] = [];
@@ -54,7 +54,7 @@ function readTarget(
  * method among them, whose `this` is its own.
  */
 function thisClass(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   node: ts.Node,
   parents: ReadonlyMap<ts.Node, ts.Node>,
 ): string | undefined {
@@ -77,7 +77,7 @@ function thisClass(
  * in a method of a named class adds `x` to the class.
  */
 export function listExpandos(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   nodes: readonly ts.Node[],
   parents: ReadonlyMap<ts.Node, ts.Node>,
   inScope: (node: ts.Node, name: string) => boolean,

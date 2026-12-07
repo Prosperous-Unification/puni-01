@@ -30,6 +30,7 @@ import {
   waitsForOwner,
 } from './point-tasks';
 import { checkTask, fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
+import { lastValueChannel } from './closing';
 
 /**
  * `task` with `check` run first, each time its node runs: before each round an agent is paid for,
@@ -93,24 +94,21 @@ export type PuniReviewSdk = PuniFindingsSdk &
     };
   };
 
-const latest = <Value>() =>
-  Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
-
 /** `review`'s state: puni's channels, the points, what is reviewed and by which criteria, the report, the filed record and the check's summary. */
 const ReviewState = Annotation.Root({
   ...puniChannels,
   ...pointChannels,
   ...recordChannels,
   /** The subject of a stress test, as its record may hold it. */
-  subject: latest<string>(),
+  subject: lastValueChannel<string>(),
   /** What a code review started, or the stress template's criteria and run limit. */
-  review: latest<{
+  review: lastValueChannel<{
     readonly criteria?: readonly PuniWorkflowPointCriterion[];
     readonly maxRuns?: number;
   }>(),
-  report: latest<string>(),
-  filed: latest<{ readonly path: string }>(),
-  checkSummary: latest<string>(),
+  report: lastValueChannel<string>(),
+  filed: lastValueChannel<{ readonly path: string }>(),
+  checkSummary: lastValueChannel<string>(),
 });
 type Shape = typeof ReviewState.State;
 type Update = Partial<Shape>;

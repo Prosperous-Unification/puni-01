@@ -18,7 +18,7 @@ export function writeRepositoryFile(root: string, path: string, content: string)
 }
 
 /** Project metadata as a fixture writes it; an undefined field is left out of the JSON. */
-export interface PuniFixtureMetadata {
+export interface PuniFixtureProjectMetadata {
   readonly readWhen?: string | undefined;
   readonly readFirst?: string | undefined;
   readonly index?: readonly string[] | undefined;
@@ -33,7 +33,7 @@ export function writeProject(
   root: string,
   directory: string,
   name: string,
-  metadata: PuniFixtureMetadata,
+  metadata: PuniFixtureProjectMetadata,
   scope = 'app',
 ): void {
   const run = (command: string) => ({ executor: 'nx:run-commands', options: { command } });
@@ -54,7 +54,7 @@ export function writeProject(
 /**
  * Runs git in `root`.
  *
- * @throws FixtureGitFailed when git exits non-zero.
+ * @throws PuniFixtureGitFailed when git exits non-zero.
  */
 export function runGit(root: string, args: readonly string[]): void {
   const child = Bun.spawnSync(['git', ...args], { cwd: root, stdout: 'pipe', stderr: 'pipe' });

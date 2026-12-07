@@ -32,7 +32,7 @@ export function isCalendarDate(text: string): boolean {
 /**
  * Each record group (`nav`, `bur`) and the kind directories inside it at the rules epoch `rules`.
  *
- * @throws RecordDirectoryInvalid when a kind directory is not `group/name`.
+ * @throws PuniRecordDirectoryInvalid when a kind directory is not `group/name`.
  */
 export function groupDirectoriesAt(rules: number): ReadonlyMap<string, readonly string[]> {
   const groups = new Map<string, string[]>();

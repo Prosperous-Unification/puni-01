@@ -1,7 +1,7 @@
 import type { PuniSecretRef } from './contract';
 
 /** Who asked for a call: a person at a terminal, an agent, or a worker running a task. */
-export interface PuniCallActor {
+export interface PuniServiceCallActor {
   readonly kind: 'person' | 'agent' | 'worker';
   readonly id: string;
 }
@@ -37,7 +37,7 @@ export interface PuniServiceCallEnv {
     readonly labels: Readonly<Record<string, string>>;
   };
   readonly workspace: { readonly root: string };
-  readonly actor: PuniCallActor;
+  readonly actor: PuniServiceCallActor;
   readonly secrets: Readonly<Record<string, PuniSecretRef>>;
   readonly run?: PuniRunContext | undefined;
 }

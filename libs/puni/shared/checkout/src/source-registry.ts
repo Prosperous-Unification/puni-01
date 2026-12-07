@@ -47,7 +47,7 @@ function remember(reader: PuniSourceReader): PuniSourceReader {
  * path's last segment, lower-cased, while its `since` reaches the epoch asked for; each text it
  * reads, and its globals for each root, read once, a failure thrown again on every ask.
  *
- * @throws SourceReadersOverlap when two readers claim one extension.
+ * @throws PuniSourceReadersOverlap when two readers claim one extension.
  */
 export function openSourceRegistry(readers: readonly PuniSourceReader[]): PuniSourceRegistry {
   const byExtension = new Map<string, PuniSourceReader>();

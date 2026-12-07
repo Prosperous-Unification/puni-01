@@ -4,7 +4,7 @@ import {
   type PuniCheckScope,
   type PuniCommitChange,
   findOwner,
-  type PuniProject,
+  type PuniRepositoryProject,
   type PuniProjectSource,
   type PuniRepositoryRegistry,
   type PuniRepositoryType,
@@ -23,8 +23,8 @@ export { type PuniRuleFinding, formatFinding } from '@puni-monorepo/shared-failu
  */
 export type PuniReferenceReach =
   | { readonly kind: 'all' }
-  | { readonly kind: 'within-project'; readonly projects: readonly PuniProject[] }
-  | { readonly kind: 'cross-project'; readonly projects: readonly PuniProject[] };
+  | { readonly kind: 'within-project'; readonly projects: readonly PuniRepositoryProject[] }
+  | { readonly kind: 'cross-project'; readonly projects: readonly PuniRepositoryProject[] };
 
 /**
  * What a rule judges: the checkout, the project's registry, the composed CLI's commands, the

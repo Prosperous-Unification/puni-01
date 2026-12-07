@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniConversationId,
   PuniExecutionKey,
   PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
 import {
-  type PuniClaudeCliSpec,
+  type PuniClaudeCliAgentSpec,
   claudeSessionOf,
   createClaudeCliAgent,
 } from './claude-cli-agent.repository';
@@ -101,19 +101,19 @@ const profileOf = (
       tools: { read: 'allowed', edit: 'allowed', execute: 'forbidden', fetch: 'forbidden' },
     },
     limits: { refusals: 3, roundTimeoutMs: 60_000 },
-  }) as unknown as PuniAgentProfile<PuniClaudeCliSpec>;
+  }) as unknown as PuniAgentProfile<PuniClaudeCliAgentSpec>;
 
 function roundOf(
-  profile: PuniAgentProfile<PuniClaudeCliSpec>,
+  profile: PuniAgentProfile<PuniClaudeCliAgentSpec>,
   ambient: Readonly<Record<string, string>>,
-  overrides: Partial<PuniAgentRound<PuniClaudeCliSpec>> = {},
+  overrides: Partial<PuniAdapterRoundRequest<PuniClaudeCliAgentSpec>> = {},
 ) {
   const remembered: { sessions: PuniSessionHandle[]; pids: number[]; progress: unknown[] } = {
     sessions: [],
     pids: [],
     progress: [],
   };
-  const round: PuniAgentRound<PuniClaudeCliSpec> = {
+  const round: PuniAdapterRoundRequest<PuniClaudeCliAgentSpec> = {
     profile,
     session: {},
     telemetry: { kind: 'off' },

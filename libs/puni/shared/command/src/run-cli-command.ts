@@ -1,23 +1,23 @@
 import {
-  PuniCallDefective,
-  PuniCallRefused,
+  PuniServiceCallDefective,
+  PuniServiceCallRefused,
   type PuniServiceCallEnv,
   type PuniService,
-  type PuniServiceResult,
+  type PuniServiceCallResult,
 } from '@puni-monorepo/shared-service';
 import type { PuniCommandBinding, PuniCommandExitCode, PuniCommandIo } from './command';
 
 /**
  * Runs one command from the command line: `command` turns `request` into its service's input,
  * `call` runs the service, and `command` prints its output and answers the exit code. A
- * {@link PuniCallRefused} prints its reason as one `error: ` line and answers 2; a
- * {@link PuniCallDefective}, or a failure `explain` gives a reason for (the app passes the checkout's
+ * {@link PuniServiceCallRefused} prints its reason as one `error: ` line and answers 2; a
+ * {@link PuniServiceCallDefective}, or a failure `explain` gives a reason for (the app passes the checkout's
  * `explainDefect`, naming a defective repository), one `error: ` line and 1. Anything else
  * propagates, an unexpected failure.
  */
 export async function runCliCommand<Request, Input, Output>(
   command: PuniCommandBinding<Request, Input, Output>,
-  call: (input: Input) => Promise<PuniServiceResult<Output> | { readonly output: Output }>,
+  call: (input: Input) => Promise<PuniServiceCallResult<Output> | { readonly output: Output }>,
   request: Request,
   io: PuniCommandIo,
   explain: (cause: unknown) => string | undefined = () => undefined,
@@ -26,11 +26,11 @@ export async function runCliCommand<Request, Input, Output>(
   try {
     ({ output } = await call(command.input(request)));
   } catch (cause) {
-    if (cause instanceof PuniCallRefused) {
+    if (cause instanceof PuniServiceCallRefused) {
       io.stderr(`error: ${cause.message}\n`);
       return 2;
     }
-    const reason = cause instanceof PuniCallDefective ? cause.message : explain(cause);
+    const reason = cause instanceof PuniServiceCallDefective ? cause.message : explain(cause);
     if (reason === undefined) throw cause;
     io.stderr(`error: ${reason}\n`);
     return 1;

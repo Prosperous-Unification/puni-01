@@ -1,14 +1,13 @@
 import type ts from 'typescript';
 import type { PuniAugmentation } from '@puni-monorepo/shared-checkout';
 import type { PuniExpandos } from './expandos';
+import { bindingNames, nameOf } from './declaration-syntax';
 import {
-  bindingNames,
-  type PuniCompiler,
+  type PuniTypescriptModule,
   isGlobalBlock,
-  type PuniMembers,
+  type PuniShapeMembers,
   membersOfMember,
-  nameOf,
-  type PuniTopLevel,
+  type PuniTopLevelName,
 } from './declarations';
 
 /** The names the members of every function have, which a class or function is linked by too. */
@@ -41,7 +40,7 @@ const objectMembers: ReadonlySet<string> = new Set([
 ]);
 
 /** The names a statement declares in the block it stands in. */
-function statementNames(compiler: PuniCompiler, statement: ts.Statement): string[] {
+function statementNames(compiler: PuniTypescriptModule, statement: ts.Statement): string[] {
   if (compiler.isVariableStatement(statement)) {
     return statement.declarationList.declarations.flatMap((declaration) =>
       bindingNames(compiler, declaration.name),
@@ -77,17 +76,20 @@ function statementNames(compiler: PuniCompiler, statement: ts.Statement): string
 }
 
 /** The names the statements of one block declare in it. */
-function blockNames(compiler: PuniCompiler, statements: readonly ts.Statement[]): string[] {
+function blockNames(compiler: PuniTypescriptModule, statements: readonly ts.Statement[]): string[] {
   return statements.flatMap((statement) => statementNames(compiler, statement));
 }
 
 /** The names of the named members of `members`. */
-function memberNames(compiler: PuniCompiler, members: readonly ts.NamedDeclaration[]): string[] {
+function memberNames(
+  compiler: PuniTypescriptModule,
+  members: readonly ts.NamedDeclaration[],
+): string[] {
   return members.flatMap((member) => nameOf(compiler, member.name) ?? []);
 }
 
 /** The names the type parameters of `node` declare, if it has any. */
-function typeParameterNames(compiler: PuniCompiler, node: ts.Node): string[] {
+function typeParameterNames(compiler: PuniTypescriptModule, node: ts.Node): string[] {
   const parameters =
     compiler.isFunctionLike(node) ||
     compiler.isClassLike(node) ||
@@ -99,7 +101,10 @@ function typeParameterNames(compiler: PuniCompiler, node: ts.Node): string[] {
 }
 
 /** The properties the parameters of a class's constructor declare by a modifier. */
-function parameterProperties(compiler: PuniCompiler, node: ts.ClassLikeDeclaration): string[] {
+function parameterProperties(
+  compiler: PuniTypescriptModule,
+  node: ts.ClassLikeDeclaration,
+): string[] {
   return node.members.flatMap((member) =>
     compiler.isConstructorDeclaration(member)
       ? member.parameters.flatMap((parameter) =>
@@ -113,7 +118,7 @@ function parameterProperties(compiler: PuniCompiler, node: ts.ClassLikeDeclarati
 }
 
 /** The variables a `for` loop's initializer declares. */
-function loopNames(compiler: PuniCompiler, node: ts.Node): string[] {
+function loopNames(compiler: PuniTypescriptModule, node: ts.Node): string[] {
   if (
     !compiler.isForStatement(node) &&
     !compiler.isForInStatement(node) &&
@@ -135,7 +140,7 @@ function loopNames(compiler: PuniCompiler, node: ts.Node): string[] {
  * among them), interface, type literal, object literal or enum, and the statements of a
  * namespace. A function or class expression puts its own name there too.
  */
-function scopeNames(compiler: PuniCompiler, node: ts.Node): string[] {
+function scopeNames(compiler: PuniTypescriptModule, node: ts.Node): string[] {
   const names = [...typeParameterNames(compiler, node), ...loopNames(compiler, node)];
   if (compiler.isFunctionLike(node)) {
     names.push(...node.parameters.flatMap((parameter) => bindingNames(compiler, parameter.name)));
@@ -167,7 +172,10 @@ function scopeNames(compiler: PuniCompiler, node: ts.Node): string[] {
 }
 
 /** `expression` without the parentheses, `as` and `satisfies` around it. */
-function unwrapExpression(compiler: PuniCompiler, expression: ts.Expression): ts.Expression {
+function unwrapExpression(
+  compiler: PuniTypescriptModule,
+  expression: ts.Expression,
+): ts.Expression {
   let inner = expression;
   while (
     compiler.isParenthesizedExpression(inner) ||
@@ -185,7 +193,7 @@ function unwrapExpression(compiler: PuniCompiler, expression: ts.Expression): ts
  * declaration or a property assignment, the type of a property signature, and the value an
  * assignment statement or `export default` gives.
  */
-function effectiveHosts(compiler: PuniCompiler, host: ts.Node): ts.Node[] {
+function effectiveHosts(compiler: PuniTypescriptModule, host: ts.Node): ts.Node[] {
   const hosts: ts.Node[] = [];
   const add = (node: ts.Node): void => {
     hosts.push(node);
@@ -215,14 +223,14 @@ function effectiveHosts(compiler: PuniCompiler, host: ts.Node): ts.Node[] {
 }
 
 /** What a reading of one file resolves the links of its doc comments against. */
-export interface PuniLinkContext {
-  readonly compiler: PuniCompiler;
+export interface PuniDocCommentLinkContext {
+  readonly compiler: PuniTypescriptModule;
   readonly file: ts.SourceFile;
   /** The node each node of the file stands in. */
   readonly parents: ReadonlyMap<ts.Node, ts.Node>;
   /** The names the file declares at its top level: its statements, imports and global blocks. */
   readonly topNames: ReadonlySet<string>;
-  readonly topLevel: readonly PuniTopLevel[];
+  readonly topLevel: readonly PuniTopLevelName[];
   /** The names the file's doc comments declare by tag for the whole file (`@typedef`). */
   readonly tagged: ReadonlySet<string>;
   /** The names a `@template` tag of a JavaScript doc comment declares, by the node it leads. */
@@ -233,7 +241,7 @@ export interface PuniLinkContext {
 
 /** Whether a scope holding `node`, below the file's top level, declares `name`. */
 export function isShadowed(
-  context: Pick<PuniLinkContext, 'compiler' | 'file' | 'parents'>,
+  context: Pick<PuniDocCommentLinkContext, 'compiler' | 'file' | 'parents'>,
   node: ts.Node,
   name: string,
 ): boolean {
@@ -245,7 +253,7 @@ export function isShadowed(
 }
 
 /** Whether a scope a doc comment leading `host` sees declares `name`, the top level aside. */
-function inScope(context: PuniLinkContext, host: ts.Node, name: string): boolean {
+function inScope(context: PuniDocCommentLinkContext, host: ts.Node, name: string): boolean {
   const { compiler, file, parents } = context;
   const declares = (node: ts.Node): boolean =>
     context.templates.get(node)?.includes(name) === true ||
@@ -262,7 +270,11 @@ function inScope(context: PuniLinkContext, host: ts.Node, name: string): boolean
 }
 
 /** Whether the nearest class, interface or object literal holding `host` has the member `name`. */
-function isEnclosingMember(context: PuniLinkContext, host: ts.Node, name: string): boolean {
+function isEnclosingMember(
+  context: PuniDocCommentLinkContext,
+  host: ts.Node,
+  name: string,
+): boolean {
   const { compiler, file, parents } = context;
   for (
     let node: ts.Node | undefined = host;
@@ -285,7 +297,10 @@ function isEnclosingMember(context: PuniLinkContext, host: ts.Node, name: string
  * level outside a global block, as shapes whose members are all listed. A name a global block
  * declares may be merged into by any file.
  */
-function closedMembersOf(context: PuniLinkContext, head: string): PuniMembers | undefined {
+function closedMembersOf(
+  context: PuniDocCommentLinkContext,
+  head: string,
+): PuniShapeMembers | undefined {
   const parts = context.topLevel.filter(({ name }) => name === head);
   if (parts.length === 0 || parts.some(({ global }) => global)) return undefined;
   if (!parts.every(({ members }) => members.closed)) return undefined;
@@ -304,9 +319,9 @@ function closedMembersOf(context: PuniLinkContext, head: string): PuniMembers | 
  * not list whole, anything.
  */
 function resolvesMembers(
-  context: PuniLinkContext,
+  context: PuniDocCommentLinkContext,
   head: string,
-  members: PuniMembers | undefined,
+  members: PuniShapeMembers | undefined,
   segments: readonly string[],
 ): boolean {
   let current = members;
@@ -340,7 +355,7 @@ export function nameOfTarget(target: string): string {
 }
 
 /**
- * What the doc comment leading `host` makes of the link target `target` (see {@link PuniLinkVerdict}). Its first
+ * What the doc comment leading `host` makes of the link target `target` (see {@link PuniDocCommentLinkVerdict}). Its first
  * name is declared in a scope the comment sees (see `scopeNames`): one of the nodes it documents
  * (see `effectiveHosts`) or one they stand in, then the file's top level (its statements,
  * imports and global blocks) and the names its doc comments declare by tag. A name a scope
@@ -350,10 +365,10 @@ export function nameOfTarget(target: string): string {
  * object literal. A type argument list, call or index after the name is not judged.
  */
 export function resolvesInFile(
-  context: PuniLinkContext,
+  context: PuniDocCommentLinkContext,
   host: ts.Node,
   target: string,
-): PuniLinkVerdict {
+): PuniDocCommentLinkVerdict {
   const [head = '', ...segments] = nameOfTarget(target).split(/[.#]/u);
   if (head === 'this') {
     const [member] = segments;
@@ -374,7 +389,7 @@ export function resolvesInFile(
  * What the file makes of a link: it resolves the link, or declares its first name but none of
  * the members after it, or does not declare that name.
  */
-export type PuniLinkVerdict = 'resolved' | 'member-missing' | 'unresolved';
+export type PuniDocCommentLinkVerdict = 'resolved' | 'member-missing' | 'unresolved';
 
 /** The name a link target starts with. */
 export function headOf(target: string): string {
@@ -395,7 +410,10 @@ export function isJudgedTarget(target: string): boolean {
  * The names the file's top-level statements, imports and global blocks declare, a global block
  * inside a `declare module` block among them.
  */
-export function listTopNames(compiler: PuniCompiler, file: ts.SourceFile): ReadonlySet<string> {
+export function listTopNames(
+  compiler: PuniTypescriptModule,
+  file: ts.SourceFile,
+): ReadonlySet<string> {
   return new Set([
     ...blockNames(compiler, file.statements),
     ...listAmbientNames(compiler, file, true),
@@ -406,7 +424,10 @@ export function listTopNames(compiler: PuniCompiler, file: ts.SourceFile): Reado
  * The names statements declare for every file: those `statementNames` gives, so none for a
  * module named by a string; an import makes its file a module, whose top level gives none.
  */
-function ambientNames(compiler: PuniCompiler, statements: readonly ts.Statement[]): string[] {
+function ambientNames(
+  compiler: PuniTypescriptModule,
+  statements: readonly ts.Statement[],
+): string[] {
   return statements.flatMap((statement) => statementNames(compiler, statement));
 }
 
@@ -417,7 +438,7 @@ function ambientNames(compiler: PuniCompiler, statements: readonly ts.Statement[
  * inside a `declare module` block, and the name `export as namespace X` gives a UMD library.
  */
 export function listAmbientNames(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   isModule: boolean,
 ): string[] {
@@ -450,7 +471,7 @@ export function listAmbientNames(
  * Whether `nodes`, a file's, use CommonJS, which makes the file a module: a call of `require`,
  * or `module.exports` or `exports.<name>`.
  */
-export function usesCommonJs(compiler: PuniCompiler, nodes: readonly ts.Node[]): boolean {
+export function usesCommonJs(compiler: PuniTypescriptModule, nodes: readonly ts.Node[]): boolean {
   return nodes.some(
     (node) =>
       (compiler.isCallExpression(node) &&
@@ -470,7 +491,7 @@ export function usesCommonJs(compiler: PuniCompiler, nodes: readonly ts.Node[]):
  * its own rather than augmenting one, and augments nothing.
  */
 export function listAugmentations(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   isModule: boolean,
 ): PuniAugmentation[] {

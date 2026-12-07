@@ -5,7 +5,7 @@ import { repositoryScope, type PuniUpgradeTexts } from '@puni-monorepo/shared-ch
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { digestRulesSection, rulesDigestAt } from './agents-rules';
 import {
-  type PuniCheckHost,
+  type PuniTestCheckHost,
   dropRemedies,
   fixtureCheckRules,
   fixtureVersion,
@@ -136,7 +136,7 @@ const laterRules: PuniCheckRules = {
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let state = '';
 let records = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 
 beforeAll(() => {
   host = openCheckHost(undefined, undefined, laterRules);

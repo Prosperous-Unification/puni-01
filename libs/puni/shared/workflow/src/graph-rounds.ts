@@ -9,17 +9,17 @@ import {
   performRound,
   roundContextOf,
 } from './agent-rounds';
-import { envOf, type PuniGraphTask, type PuniState, type PuniReplySchema } from './graph-tasks';
+import {
+  envOf,
+  type PuniGraphTask,
+  type PuniGraphChannelsState,
+  type PuniReplySchema,
+} from './graph-tasks';
+import type { PuniProcessWorkspace } from './contract';
 import { impedimentReason } from './impediments';
 
-/** Where a round works: a directory, and what every process the round starts runs with beside its own. */
-export interface PuniRoundWorkspace {
-  readonly directory: string;
-  readonly environment: Readonly<Record<string, string>>;
-}
-
 /** One round a task asks an agent for, beside its node's own, whose reply meets `Schema`. */
-export interface PuniRoundRequest<Schema extends PuniReplySchema = PuniReplySchema> {
+export interface PuniTaskRoundRequest<Schema extends PuniReplySchema = PuniReplySchema> {
   readonly task: string;
   /** Tells this round apart from the node's others, the same on every replay of it. */
   readonly key: string;
@@ -28,18 +28,18 @@ export interface PuniRoundRequest<Schema extends PuniReplySchema = PuniReplySche
   readonly input: unknown;
   readonly replySchema: Schema;
   /** A worktree of its own, where the round may not push or open a pull request; the run's sandbox when none. */
-  readonly workspace?: PuniRoundWorkspace | undefined;
+  readonly workspace?: PuniProcessWorkspace | undefined;
 }
 
 /** What a round left: its reply, as its schema read it, or why there is none. */
-export type PuniRoundResult<Reply = unknown> =
+export type PuniTaskRoundResult<Reply = unknown> =
   { readonly reply: Reply } | { readonly failed: string };
 
 /** Rounds a node performs itself, each through the run's profile for its hint. */
-export interface PuniAgentRounds {
+export interface PuniTaskRounds {
   perform<Schema extends PuniReplySchema>(
-    request: PuniRoundRequest<Schema>,
-  ): Promise<PuniRoundResult<Schema['infer']>>;
+    request: PuniTaskRoundRequest<Schema>,
+  ): Promise<PuniTaskRoundResult<Schema['infer']>>;
 }
 
 /**
@@ -48,11 +48,11 @@ export interface PuniAgentRounds {
  * others, with pushing and pull requests forbidden whatever its profile allows; one in the run's
  * sandbox takes its turn there. A replayed round reuses a kept reply.
  */
-function roundsOf(config: LangGraphRunnableConfig): PuniAgentRounds {
+function roundsOf(config: LangGraphRunnableConfig): PuniTaskRounds {
   return {
     async perform<Schema extends PuniReplySchema>(
-      request: PuniRoundRequest<Schema>,
-    ): Promise<PuniRoundResult<Schema['infer']>> {
+      request: PuniTaskRoundRequest<Schema>,
+    ): Promise<PuniTaskRoundResult<Schema['infer']>> {
       const context = roundContextOf(config);
       if (context === undefined) {
         return {
@@ -133,13 +133,13 @@ function roundsOf(config: LangGraphRunnableConfig): PuniAgentRounds {
  * A task the workflow runs itself, as `runTask`, that also performs agent rounds of its own
  * through `rounds`, such as several at once, each in a worktree of its own.
  */
-export function roundsTask<State extends PuniState, Update>(
+export function roundsTask<State extends PuniGraphChannelsState, Update>(
   id: string,
   spec: {
     readonly run: (
       state: State,
       env: PuniServiceCallEnv,
-      rounds: PuniAgentRounds,
+      rounds: PuniTaskRounds,
     ) => Promise<Update>;
   },
 ): PuniGraphTask<State, Update> {

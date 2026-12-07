@@ -17,11 +17,11 @@ import {
 } from '@puni-monorepo/shared-service';
 import type {
   PuniPooledFinding,
-  PuniReviewJournal,
+  PuniReviewJournalResource,
   PuniReviewCommandSignatures,
   PuniReviewRequirements,
-  PuniReviewSource,
-  PuniReviewWorkflow,
+  PuniReviewSourceResource,
+  PuniJournaledReview,
 } from './contract';
 import { refuseReview, PuniReviewInputFailed, PuniReviewRefused } from './failures';
 import { readReviewRequest } from './review-input';
@@ -38,7 +38,7 @@ function journalPath(cwd: string, path: string, root: string, needsOutside: bool
 }
 
 /** Controls the ordered review tasks and files the final scored record into the private checkout. */
-export function createReviewWorkflow({
+export function createJournaledReview({
   checkoutRegistry,
   checkoutFiles,
   recordsCatalog,
@@ -46,9 +46,9 @@ export function createReviewWorkflow({
   reviewJournal,
   reviewSource,
 }: PuniReviewRequirements & {
-  readonly reviewJournal: PuniReviewJournal;
-  readonly reviewSource: PuniReviewSource;
-}): PuniReviewWorkflow {
+  readonly reviewJournal: PuniReviewJournalResource;
+  readonly reviewSource: PuniReviewSourceResource;
+}): PuniJournaledReview {
   function reopen(cwd: string, location: string) {
     const found = checkoutRegistry.locate(cwd);
     const root = checkoutRegistry.resolve(found, 'system-state').root;
@@ -135,8 +135,8 @@ export function createReviewWorkflow({
 }
 
 /**
- * Runs `work`, answering its result: a refused review is thrown as `PuniCallRefused`, a journal,
- * source, template or checkout path that cannot be used as `PuniCallDefective`.
+ * Runs `work`, answering its result: a refused review is thrown as `PuniServiceCallRefused`, a journal,
+ * source, template or checkout path that cannot be used as `PuniServiceCallDefective`.
  */
 function answer<Output>(work: () => Output): Output {
   try {
@@ -158,28 +158,28 @@ function answer<Output>(work: () => Output): Output {
 /**
  * The services of the review group. Each is named by its command path and works from the call's
  * workspace root, where relative request, journal and result paths are read; a refusal is thrown
- * as `PuniCallRefused`, a defective input as `PuniCallDefective`.
+ * as `PuniServiceCallRefused`, a defective input as `PuniServiceCallDefective`.
  */
 export function createReviewServices({
-  reviewWorkflow,
+  journaledReview,
 }: {
-  readonly reviewWorkflow: PuniReviewWorkflow;
+  readonly journaledReview: PuniJournaledReview;
 }): PuniServiceTable<PuniReviewCommandSignatures> {
   return {
     'burokrat review start': serviceOf('burokrat review start', (root, input) =>
-      answer(() => reviewWorkflow.start(root, input)),
+      answer(() => journaledReview.start(root, input)),
     ),
     'burokrat review next': serviceOf('burokrat review next', (root, input) =>
-      answer(() => reviewWorkflow.next(root, { kind: 'burokrat review next', ...input })),
+      answer(() => journaledReview.next(root, input)),
     ),
     'burokrat review submit': serviceOf('burokrat review submit', (root, input) =>
-      answer(() => reviewWorkflow.submit(root, input)),
+      answer(() => journaledReview.submit(root, input)),
     ),
     'burokrat review file': {
       name: 'burokrat review file',
       run: ({ input, env }) =>
         Promise.resolve().then(() => ({
-          output: answer(() => reviewWorkflow.file(env.workspace.root, input, authorOf(env))),
+          output: answer(() => journaledReview.file(env.workspace.root, input, authorOf(env))),
         })),
     },
   };

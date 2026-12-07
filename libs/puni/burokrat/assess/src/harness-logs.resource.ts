@@ -1,7 +1,11 @@
 import { posix } from 'node:path';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
-import type { PuniHarnessLogsResource, PuniHarnessLogSources, PuniLogLine } from './contract';
+import type {
+  PuniHarnessLogsResource,
+  PuniHarnessLogSources,
+  PuniHarnessLogLocation,
+} from './contract';
 import { PuniHarnessLogUnreadable } from './failures';
 import { readInstant } from './period';
 import { createUsageCollector } from './usage-collector';
@@ -46,7 +50,7 @@ export function createHarnessLogs({
         return kind === 'file' && name.endsWith('.jsonl') ? [path] : [];
       });
   };
-  function* readLines(path: string): Generator<readonly [string, PuniLogLine]> {
+  function* readLines(path: string): Generator<readonly [string, PuniHarnessLogLocation]> {
     let line = 0;
     let lines;
     try {

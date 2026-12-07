@@ -11,7 +11,7 @@ import {
   memoryPerformanceLog,
   memorySlots,
   performingHost,
-  type PuniPerformingHostGiven,
+  type PuniPerformingHostOverrides,
   recordingStopper,
   testEnv,
   workspaceSandboxes,
@@ -19,10 +19,10 @@ import {
 import type {
   PuniAgentAdapter,
   PuniAgentAdapterEntry,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniObservedLogin,
   PuniProfileName,
-  PuniRoundOutcome,
+  PuniAdapterRoundOutcome,
   PuniSessionHandle,
 } from './agent-port';
 import type { PuniRunSandboxes } from './contract';
@@ -52,8 +52,8 @@ interface Reply {
 
 /** A round the fake agent saw, as it saw it. */
 interface SeenRound {
-  readonly ask: PuniAgentRound['ask'];
-  readonly conversation: PuniAgentRound['conversation'];
+  readonly ask: PuniAdapterRoundRequest['ask'];
+  readonly conversation: PuniAdapterRoundRequest['conversation'];
   readonly model: string;
 }
 
@@ -63,10 +63,10 @@ interface SeenRound {
  */
 function fakeAdapter(
   answer: (
-    round: PuniAgentRound,
+    round: PuniAdapterRoundRequest,
     seen: readonly SeenRound[],
     signal: AbortSignal,
-  ) => Promise<PuniRoundOutcome>,
+  ) => Promise<PuniAdapterRoundOutcome>,
   login: PuniObservedLogin = { billing: 'subscription', method: 'claude.ai' },
 ) {
   const seen: SeenRound[] = [];
@@ -103,7 +103,7 @@ function fakeAdapter(
   return { entry, seen };
 }
 
-const replied = (text: string): PuniRoundOutcome => ({
+const replied = (text: string): PuniAdapterRoundOutcome => ({
   kind: 'replied',
   reply: { text },
   receipt: { model: 'm-1', login: { billing: 'subscription', method: 'claude.ai' } },
@@ -159,7 +159,7 @@ function open(
   adapter: PuniAgentAdapterEntry,
   configuration: Readonly<Record<string, unknown>> = { profiles },
   given: Omit<
-    PuniPerformingHostGiven<PuniAgentAdapterEntry>,
+    PuniPerformingHostOverrides<PuniAgentAdapterEntry>,
     'configuration' | 'agentAdapters'
   > = {},
 ) {
@@ -258,7 +258,7 @@ describe('a run that performs its agent tasks', () => {
   });
 
   test("a host's telemetry.json sends each round's telemetry to its collector, in the run's trace", async () => {
-    let seen: PuniAgentRound | undefined;
+    let seen: PuniAdapterRoundRequest | undefined;
     const fake = fakeAdapter((round) => {
       seen = round;
       return Promise.resolve(replied('green tea'));
@@ -282,7 +282,7 @@ describe('a run that performs its agent tasks', () => {
   });
 
   test('a host without telemetry.json gives its rounds no telemetry', async () => {
-    let seen: PuniAgentRound | undefined;
+    let seen: PuniAdapterRoundRequest | undefined;
     const fake = fakeAdapter((round) => {
       seen = round;
       return Promise.resolve(replied('green tea'));

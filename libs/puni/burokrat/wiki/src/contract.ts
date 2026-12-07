@@ -1,5 +1,5 @@
-import type { PuniServiceTable } from '@puni-monorepo/shared-service';
-import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
+import type { PuniCallStop, PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type {
   PuniCheckoutFilesResource,
   PuniProjectSource,
@@ -27,7 +27,7 @@ export type PuniWikiMapOutcome =
       readonly partitions: readonly string[];
       readonly sections: readonly string[];
     }
-  | { readonly kind: 'refused'; readonly reason: string };
+  | PuniCallStop;
 
 /** The capability "print the map". */
 export interface PuniWikiMapPrinter {
@@ -63,7 +63,7 @@ export interface PuniWikiCommandSignatures {
 }
 
 /** The commands of the wiki group, as the command line runs them. */
-export type PuniWikiCommands = PuniCommandBindings<PuniWikiCommandSignatures>;
+export type PuniWikiCommandBindings = PuniCommandBindingTable<PuniWikiCommandSignatures>;
 
 /** What the wiki module exports: the services of its commands, by command path. */
 export interface PuniWikiExports {

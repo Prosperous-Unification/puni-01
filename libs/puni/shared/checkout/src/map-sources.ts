@@ -13,7 +13,7 @@ import { placePage, wikiSections } from './wiki-sections';
  * `scope` for its place in the map, `section` for a page outside the wiki root and its sections,
  * `read-when` for the rest.
  */
-export interface PuniSourceDefect {
+export interface PuniMapSourceDefect {
   readonly topic: 'read-when' | 'read-first' | 'scope' | 'section';
   readonly path: string;
   readonly message: string;
@@ -56,19 +56,19 @@ export interface PuniMapProject {
 }
 
 /** What one {@link PuniProjectSource} read: its projects, and every defect it found. */
-export interface PuniProjectReading {
+export interface PuniMapProjectsReading {
   readonly projects: readonly PuniMapProject[];
-  readonly defects: readonly PuniSourceDefect[];
+  readonly defects: readonly PuniMapSourceDefect[];
 }
 
 /** Everything the map is built from, with every defect found while reading it, sorted by path. */
 export interface PuniMapSources {
   readonly pages: readonly PuniMapPage[];
   readonly projects: readonly PuniMapProject[];
-  readonly defects: readonly PuniSourceDefect[];
+  readonly defects: readonly PuniMapSourceDefect[];
 }
 
-type PageReading = { readonly page: PuniMapPage } | { readonly defect: PuniSourceDefect };
+type PageReading = { readonly page: PuniMapPage } | { readonly defect: PuniMapSourceDefect };
 
 function defectOf(path: string, message: string): PageReading {
   return { defect: { topic: 'read-when', path, message, remedy: readWhenRemedy } };

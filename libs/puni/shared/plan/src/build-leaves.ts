@@ -8,10 +8,10 @@ import {
   type PuniLeafLimits,
   pathsOverlap,
   type PuniPlannedLeaf,
-  type PuniScheduledPlan,
+  type PuniSchedulablePlan,
 } from './leaf-schedule';
+import type { PuniLeafCandidate } from './contract';
 import {
-  type PuniLeafCandidate,
   type PuniLeafChecks,
   type PuniLeafVerdict,
   type PuniTakenLeaf,
@@ -23,7 +23,7 @@ import {
 export type PuniLeafFailure = { readonly failed: string };
 
 /** Where the agents of a build do its leaves. */
-export interface PuniLeafWork {
+export interface PuniLeafWorkers {
   /**
    * Has a fresh agent do `attempt` at `leaf` in a worktree of its own, from the base as it is now,
    * with pushing and pull requests forbidden, told `earlier`, why the attempt before failed;
@@ -77,8 +77,8 @@ export interface PuniTakenLeaves {
 }
 
 /** What the leaves of a build run through. */
-export interface PuniBuildLeafPorts {
-  readonly work: PuniLeafWork;
+export interface PuniLeafBuildPorts {
+  readonly work: PuniLeafWorkers;
   readonly checks: PuniLeafChecks;
   readonly deliveries: PuniLeafDeliveries;
   readonly journal: PuniLeafJournal;
@@ -106,9 +106,9 @@ const changesCode = (leaf: PuniPlannedLeaf): boolean =>
  * is stopped before it is delivered.
  */
 export async function buildLeaves(
-  plan: PuniScheduledPlan,
+  plan: PuniSchedulablePlan,
   limits: PuniLeafLimits,
-  { work, checks, deliveries, journal, taken }: PuniBuildLeafPorts,
+  { work, checks, deliveries, journal, taken }: PuniLeafBuildPorts,
 ): Promise<PuniBuiltLeaves> {
   let turn: Promise<unknown> = Promise.resolve();
   /** Paths a decision against the design bears on: leaves that touch them wait for a new plan. */

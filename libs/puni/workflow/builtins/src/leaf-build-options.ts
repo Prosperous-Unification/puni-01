@@ -1,4 +1,4 @@
-import type { PuniRunPoint } from '@puni-monorepo/shared-plan';
+import type { PuniUnplannedDecision } from '@puni-monorepo/shared-plan';
 
 /**
  * What the git side of a build is made from, as the host's `createGitLeafBuilds` takes it, but its
@@ -37,7 +37,7 @@ export interface PuniLeafBuildOptions {
       readonly environment: Readonly<Record<string, string>>;
     },
     earlier?: string,
-  ) => Promise<{ readonly points: readonly PuniRunPoint[] } | { readonly failed: string }>;
+  ) => Promise<{ readonly points: readonly PuniUnplannedDecision[] } | { readonly failed: string }>;
   /** The command that runs a leaf's test, and writes its JUnit report to the path `report`. */
   readonly testCommand: (
     file: string,

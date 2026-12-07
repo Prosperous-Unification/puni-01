@@ -62,7 +62,7 @@ export interface PuniRunRecords {
  * One try at one round of a task, as {@link PuniRoundJournal} keeps it: the round's execution key,
  * the try's number at that key counted from 1, its entry as JSON, and whether it has finished.
  */
-export interface PuniJournalledRound {
+export interface PuniJournalledRoundTry {
   readonly executionKey: string;
   readonly tryNumber: number;
   readonly entry: unknown;
@@ -77,9 +77,9 @@ export interface PuniJournalledRound {
  */
 export interface PuniRoundJournal {
   /** The tries at `executionKey` of run `runId`, oldest first. */
-  tries(runId: string, executionKey: string): Promise<readonly PuniJournalledRound[]>;
+  tries(runId: string, executionKey: string): Promise<readonly PuniJournalledRoundTry[]>;
   /** Every try of run `runId`, in the order they began. */
-  list(runId: string): Promise<readonly PuniJournalledRound[]>;
+  list(runId: string): Promise<readonly PuniJournalledRoundTry[]>;
   /**
    * Adds try `tryNumber` at `executionKey` of run `runId` holding `entry`, answering whether it
    * did: not when `holder` does not hold the run's lease, or that try is already there.

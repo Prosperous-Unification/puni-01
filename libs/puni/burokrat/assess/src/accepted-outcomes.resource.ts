@@ -1,6 +1,6 @@
 import type { PuniGit, PuniGitMerge } from '@puni-monorepo/shared-ports';
 import type { PuniAcceptedOutcome, PuniAcceptedOutcomesResource } from './contract';
-import { PuniOutcomesUnreadable } from './failures';
+import { PuniAcceptedOutcomesUnreadable } from './failures';
 import { readMergeSubject } from './merge-subject';
 import { isInPeriod } from './period';
 
@@ -29,7 +29,7 @@ export function createAcceptedOutcomes({
   ): readonly PuniGitMerge[] => {
     const listed = git.listMerges(root, revisions, ancestry);
     if ('failure' in listed) {
-      throw new PuniOutcomesUnreadable({ details: { root, reason: listed.failure } });
+      throw new PuniAcceptedOutcomesUnreadable({ details: { root, reason: listed.failure } });
     }
     return listed.merges;
   };

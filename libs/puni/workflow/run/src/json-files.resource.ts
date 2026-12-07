@@ -1,7 +1,7 @@
 import { parseJson } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
-import type { PuniJsonFiles } from './contract';
+import type { PuniJsonFilesResource } from './contract';
 import { PuniJsonFileUnreadable } from './failures';
 
 /** What the JSON files a call reads need of the host. */
@@ -14,7 +14,7 @@ export interface PuniJsonFilesRequirements {
  * that cannot be read or parsed is {@link PuniJsonFileUnreadable}, naming the file by its role. A line
  * is appended by writing the file again with it at the end.
  */
-export function createJsonFiles({ fileSystem }: PuniJsonFilesRequirements): PuniJsonFiles {
+export function createJsonFiles({ fileSystem }: PuniJsonFilesRequirements): PuniJsonFilesResource {
   return {
     read(path, role) {
       let text: string;

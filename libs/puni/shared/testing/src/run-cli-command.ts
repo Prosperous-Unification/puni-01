@@ -1,4 +1,4 @@
-import { type PuniCommandBindings, runCliCommandDirectly } from '@puni-monorepo/shared-command';
+import { type PuniCommandBindingTable, runCliCommandDirectly } from '@puni-monorepo/shared-command';
 import type {
   PuniServiceCallEnv,
   PuniCommandSignature,
@@ -23,7 +23,7 @@ export async function runTestCliCommand<
   Path extends keyof Signatures,
 >(
   tables: {
-    readonly commands: PuniCommandBindings<Signatures>;
+    readonly commands: PuniCommandBindingTable<Signatures>;
     readonly services: PuniServiceTable<Signatures>;
     readonly explain?: (cause: unknown) => string | undefined;
   },

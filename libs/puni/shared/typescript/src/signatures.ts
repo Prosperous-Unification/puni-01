@@ -1,9 +1,10 @@
-import type { PuniSourceSignature } from '@puni-monorepo/shared-checkout';
+import type { PuniSourceOffering } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
-import { type PuniCompiler, nameOf } from './declarations';
+import { nameOf } from './declaration-syntax';
+import type { PuniTypescriptModule } from './declarations';
 
 /** The doc comments that lead `node`, as one text. */
-function docOf(compiler: PuniCompiler, file: ts.SourceFile, node: ts.Node): string {
+function docOf(compiler: PuniTypescriptModule, file: ts.SourceFile, node: ts.Node): string {
   return (compiler.getLeadingCommentRanges(file.text, node.pos) ?? [])
     .map(({ pos, end }) => file.text.slice(pos, end))
     .filter((raw) => raw.startsWith('/**'))
@@ -15,7 +16,7 @@ function docOf(compiler: PuniCompiler, file: ts.SourceFile, node: ts.Node): stri
  * that differ only in layout are the same.
  */
 function tokensOf(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   node: ts.Node,
   skip: (part: ts.Node, parent: ts.Node | undefined) => boolean,
@@ -43,7 +44,7 @@ function tokensOf(
 }
 
 /** Whether `member` is one no other file can use. */
-function isPrivate(compiler: PuniCompiler, member: ts.Node): boolean {
+function isPrivate(compiler: PuniTypescriptModule, member: ts.Node): boolean {
   if (compiler.canHaveModifiers(member)) {
     const kinds = (compiler.getModifiers(member) ?? []).map(({ kind }) => kind);
     if (kinds.includes(compiler.SyntaxKind.PrivateKeyword)) return true;
@@ -55,7 +56,11 @@ function isPrivate(compiler: PuniCompiler, member: ts.Node): boolean {
 }
 
 /** Whether `part` of a declaration says what it does rather than what its type is. */
-function isBehaviour(compiler: PuniCompiler, part: ts.Node, parent: ts.Node | undefined): boolean {
+function isBehaviour(
+  compiler: PuniTypescriptModule,
+  part: ts.Node,
+  parent: ts.Node | undefined,
+): boolean {
   if (compiler.isBlock(part)) return true;
   if (compiler.isClassElement(part) && isPrivate(compiler, part)) return true;
   if (compiler.isClassStaticBlockDeclaration(part)) return true;
@@ -71,7 +76,7 @@ function isBehaviour(compiler: PuniCompiler, part: ts.Node, parent: ts.Node | un
 
 /** What the type of the variable `declaration` is declared as; empty where nothing declares it. */
 function variableSignature(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   { type, initializer }: ts.VariableDeclaration,
 ): string {
@@ -96,7 +101,7 @@ function variableSignature(
  * `export { a, b as c }` gives `a` as `a` and `b` as `c`.
  */
 function listedExports(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
 ): ReadonlyMap<string, readonly string[]> {
   const listed = new Map<string, string[]>();
@@ -116,9 +121,9 @@ function listedExports(
 
 /** The exported declarations of `file`, overloads of one name together. */
 function exportedSignatures(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
-): readonly PuniSourceSignature[] {
+): readonly PuniSourceOffering[] {
   const listed = listedExports(compiler, file);
   const found = new Map<string, { signature: string; doc: string }>();
   const add = (name: string, signature: string, doc: string) => {
@@ -177,7 +182,7 @@ const wrapping = new Set(['optional', 'withDefault', 'multiple']);
 
 /** The names of what `call` declares: each name that starts with `-`, else its `metavar`. */
 function declaredNames(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   call: ts.CallExpression,
 ): readonly string[] {
@@ -196,10 +201,10 @@ function declaredNames(
  * named by its first name, its other names its aliases; an argument by its `metavar`.
  */
 function optionSignatures(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   nodes: readonly ts.Node[],
-): readonly PuniSourceSignature[] {
+): readonly PuniSourceOffering[] {
   const calleeOf = (node: ts.Node) =>
     compiler.isCallExpression(node) ? node.expression.getText(file) : undefined;
   const wrapped = new Set(
@@ -242,9 +247,9 @@ function optionSignatures(
  * declared type, without what it does, and each option, flag and argument of a command.
  */
 export function listSignatures(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   nodes: readonly ts.Node[],
-): readonly PuniSourceSignature[] {
+): readonly PuniSourceOffering[] {
   return [...exportedSignatures(compiler, file), ...optionSignatures(compiler, file, nodes)];
 }

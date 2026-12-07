@@ -1,13 +1,13 @@
 import { type as arktype } from 'arktype';
+import { impactSchemaText } from '@puni-monorepo/shared-points';
 import {
-  withAcceptanceSchemaText,
-  impactSchemaText,
-  type PuniSettingsDefinition,
+  acceptanceModeSchemaText,
+  type PuniPlanningSettingsDefinition,
 } from './settings-definition';
 
 const schema = arktype({
   '+': 'reject',
-  acceptance: withAcceptanceSchemaText,
+  acceptance: acceptanceModeSchemaText,
   /** The impact from which a question of the inspection must be traced. */
   traceAt: impactSchemaText,
   /** How often publishing tries again when the remote has moved. */
@@ -18,7 +18,7 @@ const schema = arktype({
 export type PuniIntentSettings = typeof schema.infer;
 
 /** The settings of `intent`. */
-export const intentSettings: PuniSettingsDefinition<PuniIntentSettings> = {
+export const intentSettings: PuniPlanningSettingsDefinition<PuniIntentSettings> = {
   workflow: 'intent',
   schema,
   defaults: { acceptance: 'owner', traceAt: 7, publish: { retries: 5 } },

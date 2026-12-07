@@ -12,7 +12,7 @@ import {
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import { wikiCommands } from './group';
+import { wikiCommandBindings } from './group';
 import { burokratWikiModule } from './module';
 import { formatFixtureRegistry, makeRepository } from './wiki.test-host';
 
@@ -29,7 +29,7 @@ afterAll(async () => {
 
 function runMap(partition?: string, cwd = root) {
   return runTestCliCommand(
-    { commands: wikiCommands, services: container.resolve('burokratWikiServices') },
+    { commands: wikiCommandBindings, services: container.resolve('burokratWikiServices') },
     'burokrat wiki map',
     { kind: 'burokrat wiki map', partition },
     cwd,

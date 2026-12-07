@@ -1,7 +1,8 @@
 import { type PuniRecordLeak, leakIn } from '@puni-monorepo/shared-points';
 import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
-import type { PuniReplyVerdict, PuniRoundStamp } from '@puni-monorepo/shared-workflow';
-import type { PuniRunFiling, PuniRunLook, PuniClosingRunRepositories } from './closing';
+import type { PuniReplyVerdict, PuniReplyStamp } from '@puni-monorepo/shared-workflow';
+import type { PuniPlanningLook, PuniPlanningRunRepositories } from '@puni-monorepo/shared-planning';
+import type { PuniRunFiling } from '@puni-monorepo/shared-records';
 
 /** When, and by which puni, an SDK call was made. */
 interface CallMeta {
@@ -10,14 +11,14 @@ interface CallMeta {
 }
 
 /** One SDK call as a workflow sees it: its bag in, its output out, and its {@link CallMeta}. */
-export type PuniStampedCall<Input, Output> = (call: PuniServiceCall<Input>) => Promise<{
+export type PuniWorkflowSdkCallWithMeta<Input, Output> = (call: PuniServiceCall<Input>) => Promise<{
   readonly output: Output;
   readonly meta: CallMeta;
 }>;
 
 /** The paths of this host a run's documents may not name. */
 export function hostRoots(
-  repositories: PuniClosingRunRepositories,
+  repositories: PuniPlanningRunRepositories,
   env: PuniServiceCallEnv,
 ): readonly string[] {
   return [env.workspace.root, repositories.state.root, repositories.records.root];
@@ -77,9 +78,9 @@ export function withholdPaths<Value>(value: Value, roots: readonly string[]): Va
 export function stampOf(
   node: string,
   reachedAt: string | undefined,
-  { output: look, meta }: { readonly output: PuniRunLook; readonly meta: CallMeta },
+  { output: look, meta }: { readonly output: PuniPlanningLook; readonly meta: CallMeta },
   env: PuniServiceCallEnv,
-  { made, refusals }: PuniRoundStamp,
+  { made, refusals }: PuniReplyStamp,
   roots: readonly string[],
 ) {
   const endedAt = meta.finishedAt;

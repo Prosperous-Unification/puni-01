@@ -1,13 +1,13 @@
-import { Annotation } from '@langchain/langgraph';
-import { PuniCallRefused, type PuniServiceCall } from '@puni-monorepo/shared-service';
+import { PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import { type } from 'arktype';
 import {
   agentTask,
   blockTask,
   type PuniGraphTask,
-  type PuniState,
+  type PuniGraphChannelsState,
   runTask,
 } from '@puni-monorepo/shared-workflow';
+import { lastValueChannel, type PuniWorkflowSdkCall } from './closing';
 
 /** The title, topics and summary a record is filed under. */
 export interface PuniRecordTaskValues {
@@ -16,17 +16,14 @@ export interface PuniRecordTaskValues {
   readonly summary: string;
 }
 
-const latest = <Value>() =>
-  Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
-
 /** The channels of a workflow that files a record: the values given after a refusal, and why filing was refused. */
 export const recordChannels = {
-  recordValues: latest<PuniRecordTaskValues>(),
-  unfiled: latest<string>(),
+  recordValues: lastValueChannel<PuniRecordTaskValues>(),
+  unfiled: lastValueChannel<string>(),
 };
 
 /** The part of a state {@link recordChannels} gives. */
-export interface PuniRecordState extends PuniState {
+export interface PuniRecordTaskState extends PuniGraphChannelsState {
   readonly recordValues?: PuniRecordTaskValues | undefined;
   readonly unfiled?: string | undefined;
 }
@@ -35,7 +32,7 @@ export interface PuniRecordState extends PuniState {
 export function recordValuesOf({
   recordValues,
   puniInputs,
-}: PuniRecordState): PuniRecordTaskValues {
+}: PuniRecordTaskState): PuniRecordTaskValues {
   const { title = '', topics = '', summary = '' } = puniInputs;
   return recordValues ?? { title, topics, summary };
 }
@@ -48,7 +45,7 @@ export async function fileOrAsk<Filed>(
     const { output } = await file();
     return { filed: output, unfiled: undefined };
   } catch (cause) {
-    if (cause instanceof PuniCallRefused && cause.details.repair === 'record-values') {
+    if (cause instanceof PuniServiceCallRefused && cause.details.repair === 'record-values') {
       return { unfiled: cause.message };
     }
     throw cause;
@@ -63,9 +60,9 @@ const recordReply = type({
 });
 
 /** The node `record`: a person gives other values for a record that was refused, and it goes back to `file`. */
-export function recordTask<State extends PuniRecordState>(): PuniGraphTask<
+export function recordTask<State extends PuniRecordTaskState>(): PuniGraphTask<
   State,
-  { readonly recordValues?: PuniRecordTaskValues } | Partial<PuniState>
+  { readonly recordValues?: PuniRecordTaskValues } | Partial<PuniGraphChannelsState>
 > {
   return agentTask<State, { readonly recordValues?: PuniRecordTaskValues }, typeof recordReply>(
     'record',
@@ -87,14 +84,15 @@ export function recordTask<State extends PuniRecordState>(): PuniGraphTask<
 /** The part of the `puni.*` SDK {@link checkTask} calls. */
 export interface PuniRecordsCheckSdk {
   readonly burokrat: {
-    readonly check: (call: PuniServiceCall<{ readonly repo: 'system-records' }>) => Promise<{
-      readonly output: { readonly summary: string; readonly findings: readonly unknown[] };
-    }>;
+    readonly check: PuniWorkflowSdkCall<
+      { readonly repo: 'system-records' },
+      { readonly summary: string; readonly findings: readonly unknown[] }
+    >;
   };
 }
 
 /** The node `check`: the records repository is checked once a record is filed, and findings block the run until they are fixed. */
-export function checkTask<State extends PuniState>(
+export function checkTask<State extends PuniGraphChannelsState>(
   puni: PuniRecordsCheckSdk,
 ): PuniGraphTask<State, { readonly checkSummary?: string }> {
   return runTask<State, { readonly checkSummary?: string }>('check', {

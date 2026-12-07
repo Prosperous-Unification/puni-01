@@ -25,7 +25,7 @@ export interface PuniServiceCallMeta {
 }
 
 /** A call's result: the service's output and the call's {@link PuniServiceCallMeta}. */
-export interface PuniServiceResult<Output> {
+export interface PuniServiceCallResult<Output> {
   readonly output: Output;
   readonly meta: PuniServiceCallMeta;
 }
@@ -70,7 +70,7 @@ export async function callService<Services, Input, Output>(
   host: PuniServiceHost<Services>,
   select: (container: PuniServiceCallContainer<Services>) => PuniService<Input, Output>,
   call: PuniServiceCall<Input>,
-): Promise<PuniServiceResult<Output>> {
+): Promise<PuniServiceCallResult<Output>> {
   const startedAt = host.clock.now().toISOString();
   const container = host.openCall(call.env);
   let service: PuniService<Input, Output>;
@@ -129,15 +129,19 @@ export function serviceOf<Input, Output>(
   };
 }
 
+/** What a service takes and what it answers, the two types a {@link PuniServiceTable} entry is typed from. */
+export interface PuniServiceSignature {
+  readonly input: unknown;
+  readonly output: unknown;
+}
+
 /**
  * A command's three types: the request its parser yields, whose `kind` is its command path, the
  * input of its service, and that service's output. A group declares one entry per command, keyed
  * by the path, and every table of the group is typed from it.
  */
-export interface PuniCommandSignature {
+export interface PuniCommandSignature extends PuniServiceSignature {
   readonly request: { readonly kind: string };
-  readonly input: unknown;
-  readonly output: unknown;
 }
 
 /**
@@ -145,9 +149,7 @@ export interface PuniCommandSignature {
  * their {@link PuniCommandSignature}s, or any other operations, such as those only workflows call.
  */
 export type PuniServiceTable<
-  Signatures extends {
-    readonly [Path in keyof Signatures]: { readonly input: unknown; readonly output: unknown };
-  },
+  Signatures extends { readonly [Path in keyof Signatures]: PuniServiceSignature },
 > = {
   readonly [Path in keyof Signatures]: PuniService<
     Signatures[Path]['input'],

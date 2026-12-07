@@ -1,13 +1,13 @@
-import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type {
-  PuniCallSecrets,
+  PuniServiceCallSecrets,
   PuniServiceCallEnv,
   PuniServiceTable,
 } from '@puni-monorepo/shared-service';
 import type {
   PuniProfileChoice,
   PuniRunSubject,
-  PuniStepMatch,
+  PuniWbsStepMatch,
   PuniWbsPlans,
   PuniWbsSyncReport,
   PuniWorkflowAnswer,
@@ -15,7 +15,7 @@ import type {
   PuniWorkflowCatalog,
   PuniWorkflowDescription,
   PuniWorkflowHeading,
-  PuniWorkflowInput,
+  PuniWorkflowInputDeclaration,
   PuniWorkflowRunReport,
 } from '@puni-monorepo/shared-workflow';
 
@@ -114,7 +114,7 @@ export interface PuniWorkflowDescribeRequest {
 export interface PuniListedWorkflow {
   readonly name: string;
   readonly description: string;
-  readonly inputs: Readonly<Record<string, PuniWorkflowInput>>;
+  readonly inputs: Readonly<Record<string, PuniWorkflowInputDeclaration>>;
 }
 
 /** A `workflow list` call's input, which holds nothing. */
@@ -163,7 +163,7 @@ export interface PuniRepositoryWorkflow {
 }
 
 /** The workflows a system-state repository declares, read from its checkout. */
-export interface PuniRepositoryWorkflowFiles {
+export interface PuniRepositoryWorkflowFilesResource {
   /**
    * The workflows of the repository at `root`, one per `.ts` file of its `puni-workflows`, none
    * when it has no such directory. Reading them runs none of their modules. A file whose heading
@@ -185,13 +185,13 @@ export interface PuniRepositoryWorkflows {
  * JSON files a call reads, each as the value it holds, `role` naming the file in a refusal; and
  * files of JSON lines a call appends to, such as a run's progress.
  */
-export interface PuniJsonFiles {
+export interface PuniJsonFilesResource {
   read(path: string, role: string): unknown;
   appendLine(path: string, value: unknown): void;
 }
 
 /** The command signatures of the workflow group, by command path. */
-export interface PuniWorkflowRunCommandSignatures {
+export interface PuniWorkflowGroupCommandSignatures {
   readonly 'workflow list': {
     readonly request: PuniWorkflowListRequest;
     readonly input: PuniWorkflowListInput;
@@ -235,12 +235,13 @@ export interface PuniWorkflowRunCommandSignatures {
   readonly 'workflow match': {
     readonly request: PuniWorkflowMatchRequest;
     readonly input: PuniWorkflowMatchInput;
-    readonly output: PuniStepMatch;
+    readonly output: PuniWbsStepMatch;
   };
 }
 
 /** The commands of the workflow group, as the command line runs them. */
-export type PuniWorkflowRunCommands = PuniCommandBindings<PuniWorkflowRunCommandSignatures>;
+export type PuniWorkflowGroupCommandBindings =
+  PuniCommandBindingTable<PuniWorkflowGroupCommandSignatures>;
 
 /**
  * What finds the workflow of a run from its state: the old engine answers at once, the LangGraph
@@ -255,16 +256,16 @@ export interface PuniRunLocator {
  * reads which workflow a state file runs, the plans of WBS servers and the call's secrets, which
  * hold the WBS API key as `wbs`; the JSON files resource needs the host's file system.
  */
-export interface PuniWorkflowRunRequirements {
+export interface PuniWorkflowGroupRequirements {
   readonly workflowCatalog: PuniWorkflowCatalog;
   readonly workflowRunLocator: PuniRunLocator;
   readonly wbsPlans: PuniWbsPlans;
-  readonly serviceSecrets: PuniCallSecrets;
+  readonly serviceSecrets: PuniServiceCallSecrets;
 }
 
 /** What the workflow module exports: the services of its commands, by command path. */
-export interface PuniWorkflowRunExports {
+export interface PuniWorkflowGroupExports {
   /** The workflows the governed repository of a call's workspace declares, for the catalog. */
   readonly workflowRepositoryWorkflows: PuniRepositoryWorkflows;
-  readonly workflowRunServices: PuniServiceTable<PuniWorkflowRunCommandSignatures>;
+  readonly workflowRunServices: PuniServiceTable<PuniWorkflowGroupCommandSignatures>;
 }

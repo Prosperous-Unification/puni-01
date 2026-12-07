@@ -10,7 +10,7 @@ import {
   runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import { opsCommands } from './group';
+import { opsCommandBindings } from './group';
 import { dashOpsModule } from './module';
 
 const track = closeAfterEach();
@@ -54,7 +54,10 @@ function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> =
       })
       .buildContainer(),
   );
-  const tables = () => ({ commands: opsCommands, services: container.resolve('dashOpsServices') });
+  const tables = () => ({
+    commands: opsCommandBindings,
+    services: container.resolve('dashOpsServices'),
+  });
   return {
     ssh: async (node: string, command: readonly string[] = [], cwd = state): Promise<Run> => {
       const { code, stderr } = await runTestCliCommand(

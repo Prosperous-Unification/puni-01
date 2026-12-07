@@ -35,7 +35,7 @@ import {
   fieldOrder,
   formatRecord,
   listSuperseded,
-  type PuniStatusFields,
+  type PuniRecordStatusFields,
   statusFieldOrder,
   readRecordFields,
   type PuniRecordFields,
@@ -55,9 +55,9 @@ import { judgeReviewBody } from './review-markdown';
  * The body of `draft`: inline Markdown, its body file's text, or `# <title>` and an empty
  * `## <heading>` section for each of its `sections`.
  *
- * @throws RecordBodyRefused when both body sources are supplied.
- * @throws BodyFileMissing when the body file names nothing.
- * @throws FileUnreadable when it exists but cannot be read.
+ * @throws PuniRecordBodyRefused when both body sources are supplied.
+ * @throws PuniBodyFileMissing when the body file names nothing.
+ * @throws PuniFileUnreadable when it exists but cannot be read.
  */
 function readBody(
   draft: PuniRecordDraft,
@@ -129,8 +129,8 @@ interface Superseding {
  * {@link supersedesListEpoch}, that its front matter parses and that it is not already superseded,
  * but by `by` itself when `isHalfFiled`: then there is nothing to add.
  *
- * @throws RecordValueRefused when `path` is empty, absolute or leaves the repository.
- * @throws SupersededRecordRefused naming the first problem otherwise.
+ * @throws PuniRecordValueRefused when `path` is empty, absolute or leaves the repository.
+ * @throws PuniSupersededRecordRefused naming the first problem otherwise.
  */
 function supersede(
   files: PuniCheckoutFiles,
@@ -171,8 +171,8 @@ function supersede(
 /**
  * Each record `draft` supersedes, by path, with what {@link supersede} gives it, if anything.
  *
- * @throws RecordValueRefused as {@link supersede} does.
- * @throws SupersededRecordRefused as {@link supersede} does, when several are named before
+ * @throws PuniRecordValueRefused as {@link supersede} does.
+ * @throws PuniSupersededRecordRefused as {@link supersede} does, when several are named before
  *   {@link supersedesListEpoch}, or when one is named twice.
  */
 function supersedeAll(
@@ -221,7 +221,7 @@ function isSameFiling(held: string, fields: PuniRecordFields, body: string): boo
 }
 
 /** The status and stamps of a record made at `at` when it is filed. */
-function statusFieldsOf(draft: PuniRecordDraft, at: Date): PuniStatusFields {
+function statusFieldsOf(draft: PuniRecordDraft, at: Date): PuniRecordStatusFields {
   const { author } = draft;
   if (author === undefined) {
     const details = {

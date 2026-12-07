@@ -5,7 +5,7 @@ import {
   removeScratchDirectoriesAfterEach,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { type PuniCheckHost, dropRemedies, openCheckHost } from './check.test-host';
+import { type PuniTestCheckHost, dropRemedies, openCheckHost } from './check.test-host';
 import type { PuniRepositoryRule } from './finding';
 import { listAnchors, slugHeading } from './links';
 import { forbidFileHeaders, opensWithHeader } from './rules/code.rule';
@@ -23,7 +23,7 @@ import {
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 let root = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();

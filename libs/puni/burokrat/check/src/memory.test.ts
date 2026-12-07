@@ -7,7 +7,7 @@ import {
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import {
-  type PuniCheckHost,
+  type PuniTestCheckHost,
   fixtureCheckRules,
   fixtureVersion,
   openCheckHost,
@@ -54,7 +54,7 @@ describe('a rule over a memory file system', () => {
 });
 
 describe('the repository check turns defect kinds into findings', () => {
-  function createCheck(host: PuniCheckHost) {
+  function createCheck(host: PuniTestCheckHost) {
     const { container } = host;
     return createRepositoryCheck({
       checkoutRegistry: container.resolve('checkoutRegistry'),

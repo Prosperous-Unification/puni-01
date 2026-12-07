@@ -1,6 +1,6 @@
 import { constant, message, object, option, string } from '@optique/core';
-import type { PuniReviewCommands } from './contract';
-import { taskCommand } from './output.command';
+import type { PuniReviewCommandBindings } from './contract';
+import { reviewTaskCommandBinding } from './output.command';
 
 /** `next --state FILE`: read the current review task as JSON. */
 export const reviewNextParser = object({
@@ -11,6 +11,5 @@ export const reviewNextParser = object({
 });
 
 /** Prints the review's current task. */
-export const reviewNextCommand: PuniReviewCommands['burokrat review next'] = taskCommand(
-  ({ state }) => ({ state }),
-);
+export const reviewNextCommandBinding: PuniReviewCommandBindings['burokrat review next'] =
+  reviewTaskCommandBinding(({ state }) => ({ state }));

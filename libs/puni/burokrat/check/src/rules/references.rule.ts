@@ -340,9 +340,9 @@ function collectRepositoryNames(reading: PuniRuleReading): {
 
 /**
  * Every inline link of a doc comment of the files of `listCommentedFiles` names something: the
- * file itself resolves it where the comment stands (see `DocLink.resolved`); or the file
+ * file itself resolves it where the comment stands (see `PuniDocCommentLink.resolved`); or the file
  * declares its first name but not the member after it, and another module augments that name
- * of this file by a `declare module` whose relative specifier resolves to it; or its first name is a global of the libraries puni or the repository installs (see `SourceReader.globals`), or
+ * of this file by a `declare module` whose relative specifier resolves to it; or its first name is a global of the libraries puni or the repository installs (see `PuniSourceReader.globals`), or
  * one some source file of the repository declares for every file. A type package the
  * repository's configuration lists but does not install is one finding of the file listing it,
  * when the globals are first needed. Globals puni's own installation cannot give stop the check,

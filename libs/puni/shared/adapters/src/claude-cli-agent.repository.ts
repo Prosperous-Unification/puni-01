@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import type {
   PuniAgentAdapter,
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniAgentSpec,
   PuniObservedLogin,
-  PuniRoundOutcome,
+  PuniAdapterRoundOutcome,
   PuniSecretUse,
   PuniSessionAttributes,
   PuniSessionHandle,
@@ -46,7 +46,7 @@ export function claudeSessionOf(id: string): PuniSessionHandle {
 }
 
 /** A profile's agent on the Claude Code CLI: `command`, `claude` on the `PATH` unless named. */
-export interface PuniClaudeCliSpec extends PuniAgentSpec {
+export interface PuniClaudeCliAgentSpec extends PuniAgentSpec {
   readonly command?: string | undefined;
 }
 
@@ -126,7 +126,7 @@ function answeringModel(ending: Readonly<Record<string, unknown>>): string | und
 }
 
 /** The impediment or failure a Claude Code error `text` is. */
-function erroredWith(text: string, profile: PuniAgentProfile): PuniRoundOutcome {
+function erroredWith(text: string, profile: PuniAgentProfile): PuniAdapterRoundOutcome {
   if (/not logged in|please run \/login|invalid api key|oauth token has expired/iu.test(text)) {
     return {
       kind: 'blocked',
@@ -163,8 +163,8 @@ interface ClaudeRun {
  * `--permission-mode dontAsk`; the user's own settings left out with `--setting-sources ""`; and
  * an environment from an allow-list, so the profile's credential is the one used.
  */
-export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliSpec> {
-  const commandOf = (profile: PuniAgentProfile<PuniClaudeCliSpec>) =>
+export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec> {
+  const commandOf = (profile: PuniAgentProfile<PuniClaudeCliAgentSpec>) =>
     profile.agent.command ?? 'claude';
 
   /**
@@ -172,7 +172,7 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliSpec> {
    * prompt goes in on standard input, as Linux refuses an argument over 128 KiB.
    */
   async function run(
-    round: PuniAgentRound<PuniClaudeCliSpec>,
+    round: PuniAdapterRoundRequest<PuniClaudeCliAgentSpec>,
     args: readonly string[],
     prompt: string,
     environment: Readonly<Record<string, string>>,
@@ -358,7 +358,7 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliSpec> {
         '--setting-sources',
         '',
       ];
-      const opening = async (ask: PuniAgentRound['ask']) => {
+      const opening = async (ask: PuniAdapterRoundRequest['ask']) => {
         const session = claudeSessionOf(round.conversation.id);
         await round.rememberSession(session);
         return run(

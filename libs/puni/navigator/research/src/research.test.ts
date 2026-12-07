@@ -11,7 +11,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniResearchAddRequest } from './contract';
-import { researchCommands } from './group';
+import { researchCommandBindings } from './group';
 import { navigatorResearchModule } from './module';
 
 const track = closeAfterEach();
@@ -45,7 +45,10 @@ function open(
   );
   const run = (changes: Partial<PuniResearchAddRequest> = {}, cwd = state) =>
     runTestCliCommand(
-      { commands: researchCommands, services: container.resolve('navigatorResearchServices') },
+      {
+        commands: researchCommandBindings,
+        services: container.resolve('navigatorResearchServices'),
+      },
       'navigator research add',
       { ...request, ...changes },
       cwd,

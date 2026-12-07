@@ -7,9 +7,9 @@ import type {
   PuniGraphRunRecord,
   PuniGraphWorkflowEngine,
   PuniRunStore,
-  PuniStepOptions,
-  PuniTaskReading,
-  PuniTaskStep,
+  PuniRunStepOptions,
+  PuniTaskStatus,
+  PuniTaskWbsStep,
   PuniWorkflowDescription,
 } from './contract';
 import { judgeInputs } from './definition';
@@ -27,7 +27,7 @@ import { refuseAnotherPerson } from './graph-attempts';
 import { advanceStep, attemptsAt, configOf, runSession } from './graph-step';
 import { cancelSpans, sendSpans } from './run-spans';
 import { isTicket, throwMalformedRunRecord, readRecord } from './graph-run-record';
-import { holdingLease, type PuniStepLease } from './graph-lease';
+import { holdingLease, type PuniRunStepLease } from './graph-lease';
 import { syncRun } from './wbs-sync';
 import { cancelledRecord, refuseEnded, stopRounds } from './run-cancel';
 
@@ -92,7 +92,7 @@ export function createGraphWorkflowEngine(
   const leased = <Value>(
     store: PuniRunStore,
     runId: string,
-    work: (lease: PuniStepLease) => Promise<Value>,
+    work: (lease: PuniRunStepLease) => Promise<Value>,
   ): Promise<Value> => holdingLease({ records: store.records, clock, timers }, runId, work);
 
   /**
@@ -132,7 +132,7 @@ export function createGraphWorkflowEngine(
   function describe<Sdk>(workflow: PuniGraphWorkflow<Sdk>, sdk: Sdk) {
     const read = describeGraphWorkflow(workflow, sdk);
     if ('problem' in read) return refuseWorkflow(read.problem);
-    const steps: Record<string, PuniTaskStep> = {};
+    const steps: Record<string, PuniTaskWbsStep> = {};
     for (const task of read.description.tasks)
       if (task.step !== undefined) steps[task.id] = task.step;
     return { description: read.description, steps };
@@ -151,7 +151,7 @@ export function createGraphWorkflowEngine(
       return refuseWorkflow(`the host's profiles cannot be read: ${describeCause(cause)}`);
     }
     const read = readProfilesFile(raw);
-    if ('value' in read) return read.value;
+    if (read.problem === undefined) return read.value;
     if (record.profileChoice === undefined) return noProfiles;
     return refuseWorkflow(`the host's profiles file cannot be used: ${read.problem}`);
   }
@@ -160,7 +160,7 @@ export function createGraphWorkflowEngine(
   function choosing(
     record: PuniGraphRunRecord,
     env: PuniServiceCallEnv,
-    options: PuniStepOptions,
+    options: PuniRunStepOptions,
   ): PuniGraphRunRecord {
     if (options.profileChoice === undefined) return record;
     return {
@@ -185,8 +185,8 @@ export function createGraphWorkflowEngine(
     record: PuniGraphRunRecord,
     revision: number,
     input: unknown,
-    lease: PuniStepLease,
-    options: PuniStepOptions,
+    lease: PuniRunStepLease,
+    options: PuniRunStepOptions,
   ) {
     const stepped = await advanceStep(host, {
       graph,
@@ -352,7 +352,7 @@ export function createGraphWorkflowEngine(
         const runId = await runIdOf(store, path);
         const { record } = await recordOf(store, path, runId, workflow, description);
         const standing = await compiled(workflow, sdk, store).getState(configOf(runId, env));
-        const readingOf = (task: string): PuniTaskReading => {
+        const readingOf = (task: string): PuniTaskStatus => {
           const last = attemptsAt(record.attempts, task).at(-1);
           const outcome = last?.outcome === 'timed_out' ? 'failed' : last?.outcome;
           if (record.ended !== undefined) return outcome === 'succeeded' ? 'done' : 'cancelled';

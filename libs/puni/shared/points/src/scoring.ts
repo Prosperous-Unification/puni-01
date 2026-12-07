@@ -1,5 +1,6 @@
-import type { PuniRuleVerdict, PuniWorkflowPointOption } from './point';
-import type { scoreReply } from './replies';
+import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
+import type { PuniWorkflowPointOption } from './point';
+import type { scoreReplySchema } from './replies';
 
 /** One thing a scorer can be asked about: its id and the options it offers. */
 export interface PuniScorablePoint {
@@ -47,8 +48,8 @@ export function leadingOption<Chance extends { readonly chance: number }>(
 /** The score of each of `asked`, in its order, or the first thing wrong with `scores`. */
 export function judgeScores(
   asked: readonly PuniScorablePoint[],
-  scores: (typeof scoreReply.infer)['scores'],
-): PuniRuleVerdict<readonly PuniPointScore[]> {
+  scores: (typeof scoreReplySchema.infer)['scores'],
+): PuniValueOrProblem<readonly PuniPointScore[]> {
   const ids = asked.map(({ id }) => id);
   const problem = idMismatch(
     scores.map(({ point }) => point),

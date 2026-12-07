@@ -1,5 +1,5 @@
 /** A project: a directory holding a `project.json` that names it. The root project's is `.`. */
-export interface PuniProject {
+export interface PuniRepositoryProject {
   readonly name: string;
   readonly directory: string;
 }
@@ -13,8 +13,8 @@ export type PuniCheckScope =
   | { readonly kind: 'repository' }
   | {
       readonly kind: 'project';
-      readonly project: PuniProject;
-      readonly projects: readonly PuniProject[];
+      readonly project: PuniRepositoryProject;
+      readonly projects: readonly PuniRepositoryProject[];
     };
 
 /** The scope of one project. */
@@ -28,7 +28,10 @@ function contains(directory: string, path: string): boolean {
 }
 
 /** The directory of the project owning `path`: the deepest project directory containing it. */
-export function findOwner(projects: readonly PuniProject[], path: string): string | undefined {
+export function findOwner(
+  projects: readonly PuniRepositoryProject[],
+  path: string,
+): string | undefined {
   let owner: string | undefined;
   for (const { directory } of projects) {
     if (!contains(directory, path)) continue;

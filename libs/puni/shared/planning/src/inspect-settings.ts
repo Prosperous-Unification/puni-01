@@ -1,16 +1,18 @@
 import { type as arktype } from 'arktype';
 import {
-  withAcceptanceSchemaText,
   countFromOneSchemaText,
   impactSchemaText,
-  judgeOrder,
-  type PuniSettingsDefinition,
   shareSchemaText,
+} from '@puni-monorepo/shared-points';
+import {
+  acceptanceModeSchemaText,
+  judgeOrder,
+  type PuniPlanningSettingsDefinition,
 } from './settings-definition';
 
 const schema = arktype({
   '+': 'reject',
-  acceptance: withAcceptanceSchemaText,
+  acceptance: acceptanceModeSchemaText,
   /** The inspection decides which current plans belong together. */
   reconcile: 'boolean',
   /** What the two ends of the impact scale mean, in words. */
@@ -55,16 +57,16 @@ const schema = arktype({
  * The part of {@link PuniInspectSettings} that says how an inspection ends, which must be read from every
  * inspection that was filed: any other key may be there, or not.
  */
-export const outcomeSettings = arktype({
-  acceptance: withAcceptanceSchemaText,
+export const outcomeSettingsSchema = arktype({
+  acceptance: acceptanceModeSchemaText,
   reconcile: 'boolean',
   threshold: shareSchemaText,
   stop: { blocker: { impact: impactSchemaText, p: shareSchemaText } },
   interview: { mode: "'all' | 'top' | 'none'" },
 });
 
-/** The settings {@link outcomeSettings} reads. */
-export type PuniOutcomeSettings = typeof outcomeSettings.infer;
+/** The settings {@link outcomeSettingsSchema} reads. */
+export type PuniOutcomeSettings = typeof outcomeSettingsSchema.infer;
 
 /** Whether nobody is asked anything, not even to finish: an agent then decides. */
 export function nobodyIsAsked({ interview, acceptance }: PuniOutcomeSettings): boolean {
@@ -75,7 +77,7 @@ export function nobodyIsAsked({ interview, acceptance }: PuniOutcomeSettings): b
 export type PuniInspectSettings = typeof schema.infer;
 
 /** The settings of `inspect`. */
-export const inspectSettings: PuniSettingsDefinition<PuniInspectSettings> = {
+export const inspectSettings: PuniPlanningSettingsDefinition<PuniInspectSettings> = {
   workflow: 'inspect',
   schema,
   defaults: {

@@ -1,4 +1,4 @@
-import type { PuniDescribedInside, PuniDescribedTask, PuniWorkflowDescription } from './contract';
+import type { PuniDescribedSubgraph, PuniDescribedTask, PuniWorkflowDescription } from './contract';
 import { canonicalJson } from './graph-description';
 import { sha256 } from './sha256';
 
@@ -19,7 +19,7 @@ function taskWithoutWording(task: PuniDescribedTask): unknown {
 }
 
 /** `inside` without the wording of its tasks. */
-function insideWithoutWording(inside: PuniDescribedInside): unknown {
+function insideWithoutWording(inside: PuniDescribedSubgraph): unknown {
   return { ...inside, tasks: inside.tasks.map(taskWithoutWording) };
 }
 

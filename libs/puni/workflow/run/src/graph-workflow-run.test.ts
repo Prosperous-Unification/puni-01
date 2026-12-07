@@ -23,7 +23,7 @@ import {
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import { workflowRunCommands } from './group';
+import { workflowGroupCommandBindings } from './group';
 import { workflowRunModule } from './module';
 
 const track = closeAfterEach();
@@ -122,12 +122,12 @@ function open() {
       .buildContainer(),
   );
   const tables = () => ({
-    commands: workflowRunCommands,
+    commands: workflowGroupCommandBindings,
     services: container.resolve('workflowRunServices'),
   });
-  const leaf = <Path extends keyof typeof workflowRunCommands>(
+  const leaf = <Path extends keyof typeof workflowGroupCommandBindings>(
     path: Path,
-    request: Parameters<(typeof workflowRunCommands)[Path]['input']>[0],
+    request: Parameters<(typeof workflowGroupCommandBindings)[Path]['input']>[0],
   ) => runTestCliCommand(tables(), path, request, root);
   const reply = (name: string, value: unknown) => {
     hostFileSystem().write(join(root, name), JSON.stringify(value));

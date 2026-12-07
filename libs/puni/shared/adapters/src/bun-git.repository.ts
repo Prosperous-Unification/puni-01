@@ -2,22 +2,23 @@ import type {
   PuniGit,
   PuniGitAddedLine,
   PuniGitBranches,
-  PuniGitChange,
+  PuniGitChangeResult,
   PuniGitCommit,
   PuniGitCommitPaths,
-  PuniGitCommits,
-  PuniGitIndexEntries,
+  PuniGitCommitsResult,
+  PuniGitFailure,
+  PuniGitIndexEntriesResult,
   PuniGitIndexEntry,
   PuniGitListing,
   PuniGitMerge,
-  PuniGitMerges,
+  PuniGitMergesResult,
   PuniGitText,
   PuniGitWorktree,
-  PuniGitWorktrees,
+  PuniGitWorktreesResult,
   PuniProcessRunner,
 } from '@puni-monorepo/shared-ports';
 import { createGitPublishing } from './bun-git-publishing.repository';
-import { type PuniGitRun, readRun, startGit } from './bun-git-run.repository';
+import { type PuniGitRunResult, readRun, startGit } from './bun-git-run.repository';
 
 /** The escapes git writes inside a quoted path, by the letter after the backslash. */
 const pathEscapes: Readonly<Record<string, number>> = {
@@ -145,22 +146,25 @@ const indexModes: Readonly<Record<string, PuniGitIndexEntry['kind']>> = {
  * names the index a hook must judge. Reading, making and pushing commits is {@link createGitPublishing}'s.
  */
 export function createBunGit({ processRunner }: { processRunner: PuniProcessRunner }): PuniGit {
-  const runWith = (root: string, globals: readonly string[], args: readonly string[]): PuniGitRun =>
-    readRun(args, startGit(processRunner, root, [...globals, ...args]));
-  const run = (root: string, args: readonly string[]): PuniGitRun => runWith(root, [], args);
+  const runWith = (
+    root: string,
+    globals: readonly string[],
+    args: readonly string[],
+  ): PuniGitRunResult => readRun(args, startGit(processRunner, root, [...globals, ...args]));
+  const run = (root: string, args: readonly string[]): PuniGitRunResult => runWith(root, [], args);
   /** `run` over the index of the commit being made, which git names to its hooks, if one is. */
-  const runStaged = (root: string, args: readonly string[]): PuniGitRun => {
+  const runStaged = (root: string, args: readonly string[]): PuniGitRunResult => {
     const index = process.env['GIT_INDEX_FILE'];
     const env = index === undefined ? {} : { GIT_INDEX_FILE: index };
     return readRun(args, startGit(processRunner, root, args, env));
   };
   const split = (stdout: string): string[] => stdout.split('\0').filter((path) => path !== '');
-  const change = (root: string, args: readonly string[]): PuniGitChange => {
+  const change = (root: string, args: readonly string[]): PuniGitChangeResult => {
     const outcome = run(root, args);
     return 'failure' in outcome ? outcome : { changed: true };
   };
   /** Why the index at `root` cannot be listed: it holds unmerged entries, or git failed. */
-  const refuseUnmerged = (root: string): { readonly failure: string } | undefined => {
+  const refuseUnmerged = (root: string): PuniGitFailure | undefined => {
     const unmerged = run(root, ['ls-files', '-z', '--unmerged']);
     if ('failure' in unmerged) return unmerged;
     const conflicted = [...new Set(split(unmerged.stdout).map((line) => line.split('\t')[1]))];
@@ -176,7 +180,7 @@ export function createBunGit({ processRunner }: { processRunner: PuniProcessRunn
       const visible = run(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
       return 'failure' in visible ? visible : { files: split(visible.stdout) };
     },
-    listIndexEntries(root): PuniGitIndexEntries {
+    listIndexEntries(root): PuniGitIndexEntriesResult {
       const refused = refuseUnmerged(root);
       if (refused !== undefined) return refused;
       const listed = run(root, ['ls-files', '-z', '--stage']);
@@ -244,7 +248,7 @@ export function createBunGit({ processRunner }: { processRunner: PuniProcessRunn
       const head = run(root, ['rev-parse', '--short', '--verify', 'HEAD']);
       return 'failure' in head ? head : { text: head.stdout.trim() };
     },
-    listWorktrees(root): PuniGitWorktrees {
+    listWorktrees(root): PuniGitWorktreesResult {
       const listed = run(root, ['worktree', 'list', '--porcelain', '-z']);
       if ('failure' in listed) return listed;
       const worktrees: PuniGitWorktree[] = [];
@@ -289,7 +293,7 @@ export function createBunGit({ processRunner }: { processRunner: PuniProcessRunn
       }
       return { files };
     },
-    listMerges(root, revisions, ancestry): PuniGitMerges {
+    listMerges(root, revisions, ancestry): PuniGitMergesResult {
       const logged = run(root, [
         'log',
         '--merges',
@@ -317,7 +321,7 @@ export function createBunGit({ processRunner }: { processRunner: PuniProcessRunn
       }
       return { merges };
     },
-    listCommits(root, base, head): PuniGitCommits {
+    listCommits(root, base, head): PuniGitCommitsResult {
       for (const revision of [base, head]) {
         const verify = [
           'rev-parse',

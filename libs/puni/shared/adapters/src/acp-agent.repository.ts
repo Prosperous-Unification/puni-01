@@ -1,7 +1,7 @@
 import type { PuniAgentAdapter, PuniAgentName } from '@puni-monorepo/shared-ports';
 import { hostLoginReplacingAgents } from './acp-choices.repository';
 import { isRecord, processAmbientNames, shellProblem } from './agent-processes.repository';
-import { type PuniAcpSpec, afterDenialMs, performAcpRound } from './acp-session.repository';
+import { type PuniAcpAgentSpec, afterDenialMs, performAcpRound } from './acp-session.repository';
 
 /**
  * The {@link PuniAgentAdapter} of the ACP agent named `agent`, one client for every agent that speaks
@@ -30,7 +30,7 @@ import { type PuniAcpSpec, afterDenialMs, performAcpRound } from './acp-session.
 export function createAcpAgent(
   agent: PuniAgentName,
   { denialGraceMs = afterDenialMs }: { readonly denialGraceMs?: number } = {},
-): PuniAgentAdapter<PuniAcpSpec> {
+): PuniAgentAdapter<PuniAcpAgentSpec> {
   return {
     strategy: 'acp',
     agent,

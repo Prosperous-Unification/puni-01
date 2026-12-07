@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import {
-  type PuniBuildLeafPorts,
+  type PuniLeafBuildPorts,
   buildLeaves,
   type PuniLeafCandidate,
   type PuniLeafChecks,
-  type PuniLeafEntry,
+  type PuniLeafJournalEntry,
   type PuniPlannedLeaf,
-  type PuniScheduledPlan,
+  type PuniSchedulablePlan,
   type PuniTakenLeaf,
   takeLeaf,
   type PuniTestRun,
@@ -33,7 +33,7 @@ function leaf(number: string, shape: Partial<PuniPlannedLeaf> = {}): PuniPlanned
   };
 }
 
-const planOf = (...workItems: PuniPlannedLeaf[]): PuniScheduledPlan => ({
+const planOf = (...workItems: PuniPlannedLeaf[]): PuniSchedulablePlan => ({
   workItems,
   estimating: {
     method: 'pert',
@@ -204,12 +204,12 @@ function portsOf(
     moved?: boolean;
   } = {},
 ) {
-  const entries = new Map<string, PuniLeafEntry>();
+  const entries = new Map<string, PuniLeafJournalEntry>();
   const kept = new Map<string, PuniTakenLeaf>();
   const base: string[] = [];
   const delivering: string[] = [];
   const rechecked: string[] = [];
-  const ports: PuniBuildLeafPorts = {
+  const ports: PuniLeafBuildPorts = {
     work: {
       perform: (one, attempt) =>
         Promise.resolve((shape.candidates ?? ((at) => candidateOf(at.number)))(one, attempt)),
@@ -369,7 +369,7 @@ describe('buildLeaves', () => {
         return candidateOf(one.number, one.number === '010' ? { points: [against] } : {});
       },
     });
-    const pendingFirst: PuniBuildLeafPorts = {
+    const pendingFirst: PuniLeafBuildPorts = {
       ...ports,
       deliveries: {
         deliver: (one) =>

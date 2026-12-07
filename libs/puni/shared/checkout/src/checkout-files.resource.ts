@@ -21,7 +21,7 @@ import {
   PuniRevisionUnknown,
   PuniStagedTextUnreadable,
 } from './failures';
-import { type PuniCheckScope, findOwner, ownsPath, type PuniProject } from './ownership';
+import { type PuniCheckScope, findOwner, ownsPath, type PuniRepositoryProject } from './ownership';
 import { commitMessagePath, leavesRoot } from './paths';
 import { recordDirectories, recordPlaces } from './record-directories';
 import type { PuniRepositoryType } from './registry';
@@ -147,7 +147,7 @@ function openCheckout(
   const listGit = listOnce(() => git.listVisibleFiles(root));
   const listIndex = listIndexOnce(git, root);
   // The owner of each path, found once for each list of projects a scope names.
-  const owners = new WeakMap<readonly PuniProject[], Map<string, string | undefined>>();
+  const owners = new WeakMap<readonly PuniRepositoryProject[], Map<string, string | undefined>>();
   const owns = (scope: PuniCheckScope, path: string): boolean => {
     if (scope.kind === 'repository') return true;
     let known = owners.get(scope.projects);
@@ -233,7 +233,7 @@ function openStaged(root: string, fileSystem: PuniFileSystem, git: PuniGit): Pun
 /**
  * The files the commit `fullHash` of the checkout at `root` changes, as `PuniCommitChange` says.
  *
- * @throws CommitsUnlistable when git cannot list the commit's paths or read one of its texts.
+ * @throws PuniCommitsUnlistable when git cannot list the commit's paths or read one of its texts.
  */
 function readChangedFiles(
   root: string,

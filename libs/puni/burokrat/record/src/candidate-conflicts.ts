@@ -9,17 +9,21 @@ import {
   type PuniRecordRef,
   referToRecord,
 } from '@puni-monorepo/shared-records';
-import { type PuniDocumentLinks, readDocument, type PuniReadRecord } from './candidate-document';
+import {
+  type PuniDocumentLinks,
+  readDocument,
+  type PuniRecordFileText,
+} from './candidate-document';
 import { judgeOutcome } from './listed-record';
 
 /** The records of a repository, and the paths of those another one supersedes. */
 export interface PuniRecordsReading {
-  readonly records: readonly PuniReadRecord[];
+  readonly records: readonly PuniRecordFileText[];
   readonly superseded: ReadonlySet<string>;
 }
 
 /** Whether the data of `record` names `path` in its `replaces`. */
-function replaces(record: PuniReadRecord, path: string): boolean {
+function replaces(record: PuniRecordFileText, path: string): boolean {
   const replaced = readDocument(record)?.['replaces'];
   return (
     Array.isArray(replaced) &&
@@ -28,7 +32,7 @@ function replaces(record: PuniReadRecord, path: string): boolean {
 }
 
 /** Whether the plan `record` is in force and made from the intent at `path`. */
-function isOf(record: PuniReadRecord, path: string): boolean {
+function isOf(record: PuniRecordFileText, path: string): boolean {
   const held = readDocument(record);
   const from = held?.['derivedFrom'];
   return held?.['outcome'] === 'accepted' && isRecord(from) && from['path'] === path;
@@ -36,7 +40,7 @@ function isOf(record: PuniReadRecord, path: string): boolean {
 
 /** How the plans a plan supersedes differ from those `intent`, which it promotes, claims. */
 function judgeClaims(
-  intent: PuniReadRecord,
+  intent: PuniRecordFileText,
   predecessors: readonly PuniRecordRef[],
 ): readonly string[] {
   const held = readDocument(intent)?.['replaces'];
@@ -58,7 +62,7 @@ function judgeClaims(
 }
 
 /** Why the evidence an `inspection` holds does not allow an intent, whatever outcome it says it has. */
-function judgeEvidence(inspection: PuniReadRecord): string | undefined {
+function judgeEvidence(inspection: PuniRecordFileText): string | undefined {
   const judged = judgeInspectionDocument(readDocument(inspection));
   if ('problem' in judged) return judged.problem;
   const settings = outcomeSettingsOf(judged.document);
@@ -68,7 +72,7 @@ function judgeEvidence(inspection: PuniReadRecord): string | undefined {
 }
 
 /** Why `intent` was not accepted by what it holds, whatever its outcome says. */
-function judgeAccepted(intent: PuniReadRecord): string | undefined {
+function judgeAccepted(intent: PuniRecordFileText): string | undefined {
   const judged = judgeIntentDocument(readDocument(intent));
   return 'problem' in judged ? judged.problem : judgeIntentAcceptance(judged.document);
 }
@@ -76,7 +80,7 @@ function judgeAccepted(intent: PuniReadRecord): string | undefined {
 /** What has become of the record `ref` names, as a conflict says it; nothing when it is as it was. */
 function judgeNeeded(
   { path, digest }: PuniRecordRef,
-  record: PuniReadRecord | undefined,
+  record: PuniRecordFileText | undefined,
   superseded: ReadonlySet<string>,
 ): string | undefined {
   if (record === undefined) return 'is gone';

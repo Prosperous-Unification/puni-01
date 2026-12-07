@@ -23,7 +23,7 @@ export const newRecordsGitignore = `${newGitignore}/dash/runs/\n`;
  * `template` with each `{{key}}` replaced by `values[key]`; a value is inserted as it is, never
  * read for placeholders itself.
  *
- * @throws TemplatePlaceholderUnfilled when a placeholder has no value.
+ * @throws PuniTemplatePlaceholderUnfilled when a placeholder has no value.
  */
 export function fillTemplate(template: string, values: Readonly<Record<string, string>>): string {
   return template.replace(/\{\{([a-zA-Z]+)\}\}/gu, (_match, key: string) => {

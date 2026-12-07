@@ -36,7 +36,7 @@ export interface PuniLatestRules {
 /**
  * Refuses a `registry` pinned past `latest`, the latest epoch the `puni` of `version` knows.
  *
- * @throws RulesPinAhead naming both epochs and the version.
+ * @throws PuniRulesPinAhead naming both epochs and the version.
  */
 export function requirePinReached(
   registry: PuniRepositoryRegistry,

@@ -13,3 +13,4 @@ export {
   remedyDefect,
 } from './defect';
 export { reportFailure } from './report-failure';
+export type { PuniValueOrProblem } from './value-or-problem';

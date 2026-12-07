@@ -149,7 +149,7 @@ function buildRecordsRepository(root: string): void {
 }
 
 /** A fixture project: a system-state repository and its records repository beside it. */
-export interface PuniRepositoryPair {
+export interface PuniFixtureRepositoryPair {
   readonly state: string;
   readonly records: string;
 }
@@ -162,7 +162,7 @@ export interface PuniRepositoryPair {
 export function makeRepositoryPair(
   scratchDirectories: PuniScratchDirectoryOwner,
   epoch = 1,
-): PuniRepositoryPair {
+): PuniFixtureRepositoryPair {
   const parent = scratchDirectories.createDirectory('puni-pair-');
   const pair = { state: join(parent, 'demo'), records: join(parent, 'demo-records') };
   buildStateRepository(pair.state, epoch);

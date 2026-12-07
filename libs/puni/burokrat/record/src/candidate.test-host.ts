@@ -12,6 +12,9 @@ import {
   type PuniRecordRef,
   recordsModule,
   referToRecord,
+  type PuniRecordCandidate,
+  type PuniRecordFileInput,
+  type PuniRecordsRepository,
 } from '@puni-monorepo/shared-records';
 import {
   fixtureRemotes,
@@ -22,11 +25,6 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import type {
-  PuniRecordCandidate,
-  PuniRecordCandidateRequest,
-  PuniRecordsRepository,
-} from './contract';
 import { burokratRecordModule } from './module';
 
 const at = '2031-04-05T06:07:08.000Z';
@@ -204,7 +202,7 @@ export function plan(
 }
 
 /** What git answers in place of a run of it, given a way to make that run. */
-export type PuniGitHook = (args: readonly string[], make: () => GitAnswer) => GitAnswer;
+export type PuniFakeGitInterceptor = (args: readonly string[], make: () => GitAnswer) => GitAnswer;
 
 interface GitAnswer {
   readonly exitCode: number | null;
@@ -275,7 +273,7 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
     return plain(other, 'rev-parse', 'HEAD');
   };
 
-  let hook: PuniGitHook = (_args, make) => make();
+  let hook: PuniFakeGitInterceptor = (_args, make) => make();
   const findings: PuniRuleFinding[] = [];
   const container = DiBag.createBuilder()
     .withInstalledModules([nodeHostModule, checkoutModule, recordsModule, burokratRecordModule])
@@ -326,14 +324,14 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
     refTo,
     pushOther,
     /** Sets what every later run of git passes. */
-    onGit: (next: PuniGitHook) => {
+    onGit: (next: PuniFakeGitInterceptor) => {
       hook = next;
     },
     requestOf: (
-      document: PuniRecordCandidateRequest['document'],
+      document: PuniRecordFileInput['document'],
       predecessors: readonly PuniRecordRef[] = [],
-      changes: Partial<PuniRecordCandidateRequest> = {},
-    ): PuniRecordCandidateRequest => ({
+      changes: Partial<PuniRecordFileInput> = {},
+    ): PuniRecordFileInput => ({
       repository,
       date: '2031-04-05',
       title: 'New thing',
@@ -360,7 +358,7 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
       const input = { repository, run: 'run-one', claims, predecessors };
       return (await services['burokrat record claims'].run({ input, env })).output.conflicts;
     },
-    file: async (request: PuniRecordCandidateRequest, from = env) =>
+    file: async (request: PuniRecordFileInput, from = env) =>
       (await services['burokrat record file'].run({ input: request, env: from })).output,
     check: async (candidate: PuniRecordCandidate) =>
       (await services['burokrat record check'].run({ input: candidate, env })).output,
@@ -386,4 +384,4 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
 }
 
 /** What {@link openCandidates} gives. */
-export type PuniCandidateHost = ReturnType<typeof openCandidates>;
+export type PuniTestCandidateHost = ReturnType<typeof openCandidates>;

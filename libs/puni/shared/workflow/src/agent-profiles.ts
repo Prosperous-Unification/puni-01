@@ -1,3 +1,4 @@
+import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import type { PuniSandboxKind } from './contract';
 import type { PuniSecretRef } from '@puni-monorepo/shared-service';
@@ -15,11 +16,10 @@ import {
   isLoginName,
   isProfileHint,
   isProfileName,
-  type PuniToolPermission,
+  type PuniPermissionSetting,
   type PuniProfileChoice,
   type PuniProfileHint,
   type PuniProfileName,
-  type PuniConfigReading,
   type PuniRoundLimits,
   type PuniToolPermissions,
 } from './agent-port';
@@ -59,7 +59,7 @@ export function namesOf(value: unknown): Record<string, PuniProfileName> | undef
 }
 
 /** The profiles file `value` holds, or why it is not one; an absent file names no profiles. */
-export function readProfilesFile(value: unknown): PuniConfigReading<PuniProfilesFile> {
+export function readProfilesFile(value: unknown): PuniValueOrProblem<PuniProfilesFile> {
   if (value === undefined) return { value: noProfiles };
   if (!isRecord(value)) return { problem: 'the profiles file is not a JSON object' };
   const profiles = value['profiles'] ?? {};
@@ -123,27 +123,28 @@ export function profileNameFor(
 /** The permission `value` holds, `fallback` when absent, or `undefined` when it is not one. */
 function permissionOf(
   value: unknown,
-  fallback: PuniToolPermission,
-): PuniToolPermission | undefined {
+  fallback: PuniPermissionSetting,
+): PuniPermissionSetting | undefined {
   if (value === undefined) return fallback;
   return value === 'allowed' || value === 'forbidden' ? value : undefined;
 }
 
 /** The permissions `value` holds over the defaults, or why it does not. */
-function readPermissions(value: unknown): PuniConfigReading<PuniAgentPermissions> {
+function readPermissions(value: unknown): PuniValueOrProblem<PuniAgentPermissions> {
   if (value === undefined) return { value: defaultPermissions };
   if (!isRecord(value)) return { problem: 'its permissions are not an object' };
   const tools = value['tools'] ?? {};
   if (!isRecord(tools)) return { problem: 'its tool permissions are not an object' };
-  const readTools: Partial<Record<keyof PuniToolPermissions, PuniToolPermission>> = {};
+  const readTools: Partial<Record<keyof PuniToolPermissions, PuniPermissionSetting>> = {};
   for (const kind of ['read', 'edit', 'execute', 'fetch'] as const) {
     const permission = permissionOf(tools[kind], defaultPermissions.tools[kind]);
     if (permission === undefined)
       return { problem: `its tool permission ${kind} is not allowed or forbidden` };
     readTools[kind] = permission;
   }
-  const actions: Partial<Record<'subscriptionLogin' | 'push' | 'pullRequest', PuniToolPermission>> =
-    {};
+  const actions: Partial<
+    Record<'subscriptionLogin' | 'push' | 'pullRequest', PuniPermissionSetting>
+  > = {};
   for (const action of ['subscriptionLogin', 'push', 'pullRequest'] as const) {
     const permission = permissionOf(value[action], defaultPermissions[action]);
     if (permission === undefined)
@@ -175,7 +176,7 @@ function secretRefOf(value: unknown): PuniSecretRef | undefined {
 }
 
 /** The credential source `value` holds, the host's login when absent, or why it is not one. */
-function readCredential(value: unknown): PuniConfigReading<PuniCredentialSource> {
+function readCredential(value: unknown): PuniValueOrProblem<PuniCredentialSource> {
   if (value === undefined) return { value: { source: 'hostLogin' } };
   if (!isRecord(value)) return { problem: 'its credential is not an object' };
   const { source } = value;
@@ -208,7 +209,7 @@ function readCredential(value: unknown): PuniConfigReading<PuniCredentialSource>
 }
 
 /** The endpoint `value` holds, the vendor's when absent, or why it is not one. */
-function readEndpoint(value: unknown): PuniConfigReading<PuniAgentEndpoint> {
+function readEndpoint(value: unknown): PuniValueOrProblem<PuniAgentEndpoint> {
   if (value === undefined) return { value: { kind: 'vendor' } };
   if (!isRecord(value)) return { problem: 'its endpoint is not an object' };
   if (value['kind'] === 'vendor') return { value: { kind: 'vendor' } };
@@ -220,7 +221,7 @@ function readEndpoint(value: unknown): PuniConfigReading<PuniAgentEndpoint> {
 }
 
 /** The round limits `value` holds over the defaults, or why it does not. */
-function readLimits(value: unknown): PuniConfigReading<PuniRoundLimits> {
+function readLimits(value: unknown): PuniValueOrProblem<PuniRoundLimits> {
   if (value === undefined) return { value: defaultLimits };
   if (!isRecord(value)) return { problem: 'its limits are not an object' };
   const refusals = value['refusals'] ?? defaultLimits.refusals;
@@ -278,19 +279,19 @@ export async function resolveProfile(
     return { blocked: { kind: 'adapter', strategy, agent } };
   }
   const spec = adapter.readSpec(raw['agent']);
-  if ('problem' in spec) return refuse(spec.problem);
+  if (spec.problem !== undefined) return refuse(spec.problem);
   const model = adapter.readModel(raw['model']);
-  if ('problem' in model) return refuse(model.problem);
+  if (model.problem !== undefined) return refuse(model.problem);
   const credential = readCredential(raw['credential']);
-  if ('problem' in credential) return refuse(credential.problem);
+  if (credential.problem !== undefined) return refuse(credential.problem);
   const endpoint = readEndpoint(raw['endpoint']);
-  if ('problem' in endpoint) return refuse(endpoint.problem);
+  if (endpoint.problem !== undefined) return refuse(endpoint.problem);
   const permissions = readPermissions(raw['permissions']);
-  if ('problem' in permissions) return refuse(permissions.problem);
+  if (permissions.problem !== undefined) return refuse(permissions.problem);
   const tools = adapter.readPermissions(permissions.value.tools);
-  if ('problem' in tools) return refuse(tools.problem);
+  if (tools.problem !== undefined) return refuse(tools.problem);
   const limits = readLimits(raw['limits']);
-  if ('problem' in limits) return refuse(limits.problem);
+  if (limits.problem !== undefined) return refuse(limits.problem);
   const profile: PuniAgentProfile = {
     name,
     agent: spec.value,

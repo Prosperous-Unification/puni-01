@@ -7,16 +7,17 @@ import {
   recordDataSchemas,
   type PuniRecordFile,
   type PuniRecordRef,
+  type PuniRecordFileInput,
+  type PuniPlanningDocument,
 } from '@puni-monorepo/shared-records';
 import { canonicalJson } from '@puni-monorepo/shared-workflow';
-import type { PuniRecordCandidateRequest, PuniPlanningDocument } from './contract';
 import { isDeadOutcome } from './listed-record';
 
 /** The kinds of record a planning run files. */
-export type PuniPlanningKind = 'inspection' | 'intent' | 'plan';
+export type PuniPlanningRecordKind = 'inspection' | 'intent' | 'plan';
 
 /** A record file with its text. */
-export interface PuniReadRecord {
+export interface PuniRecordFileText {
   readonly file: PuniRecordFile;
   readonly text: string;
 }
@@ -24,7 +25,7 @@ export interface PuniReadRecord {
 /** The record a document promotes, and what it must be to allow that. */
 export interface PuniRecordPromotion {
   readonly ref: PuniRecordRef;
-  readonly kind: PuniPlanningKind;
+  readonly kind: PuniPlanningRecordKind;
   readonly outcome: string;
 }
 
@@ -40,7 +41,7 @@ export interface PuniDocumentLinks {
 }
 
 /** The kind of record `document` is the data of, or none. */
-export function kindOf(document: PuniPlanningDocument): PuniPlanningKind | undefined {
+export function kindOf(document: PuniPlanningDocument): PuniPlanningRecordKind | undefined {
   const named = /^puni\.(\w+)\//u.exec(document.schema)?.[1];
   return (['inspection', 'intent', 'plan'] as const).find((kind) => kind === named);
 }
@@ -83,7 +84,10 @@ export function linksOf(document: PuniPlanningDocument): PuniDocumentLinks {
 }
 
 /** The data of `record`, if it holds valid data. */
-export function readDocument({ file, text }: PuniReadRecord): Record<string, unknown> | undefined {
+export function readDocument({
+  file,
+  text,
+}: PuniRecordFileText): Record<string, unknown> | undefined {
   const held = readRecordData(file.kind, readRecordBody(text) ?? '', recordDataSchemas);
   return held.kind === 'document' && isRecord(held.document) ? held.document : undefined;
 }
@@ -110,7 +114,7 @@ function reopenBody(body: string, opening: string): string {
  * sections, and so its draft and reviews, are kept.
  */
 export function renderConflict(
-  { body, document }: Pick<PuniRecordCandidateRequest, 'body' | 'document'>,
+  { body, document }: Pick<PuniRecordFileInput, 'body' | 'document'>,
   conflicts: readonly string[],
 ): string {
   const reason = conflicts.join('; ');
@@ -169,11 +173,7 @@ function wordsOf(text: string): string {
  * Whether `text`, a record holding the data `held`, is what `request` files: its front matter, its
  * Markdown and its data, or those of the conflict `held` says it became.
  */
-function isFilingOf(
-  text: string,
-  held: Record<string, unknown>,
-  request: PuniRecordCandidateRequest,
-) {
+function isFilingOf(text: string, held: Record<string, unknown>, request: PuniRecordFileInput) {
   const { document, body, predecessors } = request;
   const isConflict = held['outcome'] === 'conflict' && document.outcome !== 'conflict';
   const filed = isConflict
@@ -209,12 +209,12 @@ function hasStatusField(text: string): boolean {
 
 /** The record of `kind` that the run of `request` filed, its data, and whether it is this filing. */
 export function findOwn(
-  records: readonly PuniReadRecord[],
-  kind: PuniPlanningKind,
-  request: PuniRecordCandidateRequest,
+  records: readonly PuniRecordFileText[],
+  kind: PuniPlanningRecordKind,
+  request: PuniRecordFileInput,
 ):
   | {
-      readonly record: PuniReadRecord;
+      readonly record: PuniRecordFileText;
       readonly held: Record<string, unknown>;
       readonly same: boolean;
     }

@@ -1,10 +1,10 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
-import type { PuniResourcesCommands } from './contract';
-import { createCommand, createParser } from './create.command';
-import { execCommand, execParser } from './exec.command';
-import { listCommand, listParser } from './list.command';
-import { removeCommand, removeParser } from './remove.command';
+import type { PuniResourcesCommandBindings } from './contract';
+import { resourcesCreateCommandBinding, resourcesCreateParser } from './create.command';
+import { resourcesExecCommandBinding, resourcesExecParser } from './exec.command';
+import { resourcesListCommandBinding, resourcesListParser } from './list.command';
+import { resourcesRemoveCommandBinding, resourcesRemoveParser } from './remove.command';
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['resources'] };
 
@@ -15,16 +15,16 @@ const helpRequest: PuniHelpRequest = { kind: 'help', path: ['resources'] };
 export const resourcesParser = map(
   optional(
     or(
-      command('create', createParser, {
+      command('create', resourcesCreateParser, {
         brief: message`Create a disposable worktree of the system-state repository.`,
       }),
-      command('list', listParser, {
+      command('list', resourcesListParser, {
         brief: message`List the disposable worktrees and whether each is clean.`,
       }),
-      command('exec', execParser, {
+      command('exec', resourcesExecParser, {
         brief: message`Run a command in a disposable worktree.`,
       }),
-      command('remove', removeParser, {
+      command('remove', resourcesRemoveParser, {
         brief: message`Remove a disposable worktree and its branch.`,
       }),
     ),
@@ -33,9 +33,9 @@ export const resourcesParser = map(
 );
 
 /** The commands of the resources group, by command path. */
-export const resourcesCommands: PuniResourcesCommands = {
-  'dash resources create': createCommand,
-  'dash resources list': listCommand,
-  'dash resources exec': execCommand,
-  'dash resources remove': removeCommand,
+export const resourcesCommandBindings: PuniResourcesCommandBindings = {
+  'dash resources create': resourcesCreateCommandBinding,
+  'dash resources list': resourcesListCommandBinding,
+  'dash resources exec': resourcesExecCommandBinding,
+  'dash resources remove': resourcesRemoveCommandBinding,
 };

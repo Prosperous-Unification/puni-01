@@ -1,4 +1,4 @@
-import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindingTable } from '@puni-monorepo/shared-command';
 import type {
   PuniRecordAddCommandSignature,
   PuniRecordAddRequest,
@@ -20,7 +20,7 @@ export interface PuniAdrCommandSignatures {
 }
 
 /** The commands of the adr group, as the command line runs them. */
-export type PuniAdrCommands = PuniCommandBindings<PuniAdrCommandSignatures>;
+export type PuniAdrCommandBindings = PuniCommandBindingTable<PuniAdrCommandSignatures>;
 
 /** What the adr module exports: the services of its commands, by command path. */
 export interface PuniAdrExports {

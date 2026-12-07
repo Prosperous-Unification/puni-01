@@ -1,9 +1,9 @@
 import {
   handedAway,
   settingsDirectory,
-  type PuniResolvedSettings,
-  type PuniSettingsDefinition,
-  type PuniWithAcceptance,
+  type PuniResolvedPlanningSettings,
+  type PuniPlanningSettingsDefinition,
+  type PuniAcceptanceSettings,
 } from '@puni-monorepo/shared-planning';
 import type { PuniStoredAcceptance } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
@@ -28,7 +28,7 @@ const wrongWaiver = (handed: readonly string[]) =>
 function waiverProblem(
   workflow: string,
   { source, commit, overrides }: typeof filed.infer,
-  values: PuniWithAcceptance,
+  values: PuniAcceptanceSettings,
 ): string | undefined {
   const handed = handedAway(values);
   const isFromFile = commit !== null && source.startsWith(settingsDirectory(workflow));
@@ -41,10 +41,10 @@ function waiverProblem(
  * The settings a document keeps, checked against `definition`, or what is wrong with them. Settings
  * that waive acceptance count only as they are resolved: from a committed file, with nothing set on top.
  */
-export function readDraftedSettings<Values extends PuniWithAcceptance>(
-  definition: PuniSettingsDefinition<Values>,
+export function readDraftedSettings<Values extends PuniAcceptanceSettings>(
+  definition: PuniPlanningSettingsDefinition<Values>,
   stored: unknown,
-): { readonly settings: PuniResolvedSettings<Values> } | { readonly problem: string } {
+): { readonly settings: PuniResolvedPlanningSettings<Values> } | { readonly problem: string } {
   const { workflow } = definition;
   const read = resolved(stored);
   if (read instanceof type.errors) return { problem: read.summary };
@@ -63,11 +63,11 @@ export function readDraftedSettings<Values extends PuniWithAcceptance>(
  * is wrong with them. Any other key may be there, or not: the settings of a workflow change, and what
  * was filed under earlier ones stays. A waiver counts as it does for {@link readDraftedSettings}.
  */
-export function readFiledSettings<Values extends PuniWithAcceptance>(
+export function readFiledSettings<Values extends PuniAcceptanceSettings>(
   workflow: string,
   schema: (values: unknown) => Values | type.errors,
   stored: unknown,
-): { readonly settings: PuniResolvedSettings<Values> } | { readonly problem: string } {
+): { readonly settings: PuniResolvedPlanningSettings<Values> } | { readonly problem: string } {
   const read = filed(stored);
   if (read instanceof type.errors) return { problem: read.summary };
   const values = schema(read.values);
@@ -83,8 +83,8 @@ export function readFiledSettings<Values extends PuniWithAcceptance>(
  * them, waive it; `undefined` where its owner must review it. `irreversible` is the ids of its
  * choices that cannot be undone.
  */
-export function waiverReason(
-  { values, source, commit, digest }: PuniResolvedSettings<PuniWithAcceptance>,
+export function waivedAcceptanceOf(
+  { values, source, commit, digest }: PuniResolvedPlanningSettings<PuniAcceptanceSettings>,
   irreversible: readonly string[],
 ): PuniStoredAcceptance | undefined {
   if (values.acceptance !== 'waived' || commit === null) return undefined;

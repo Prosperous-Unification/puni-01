@@ -7,7 +7,7 @@ import { refuseWorkflow } from './failures';
  * whole list a leaf of that type resolves, every-type steps included. Each list is in the
  * project's step order, which may interleave a type's own steps with every-type ones.
  */
-export interface PuniStepManifest {
+export interface PuniWbsStepManifest {
   readonly version: 1;
   readonly project: { readonly id: string; readonly revision: number };
   readonly default: readonly string[];
@@ -24,7 +24,7 @@ export interface PuniStepManifest {
  * and `isChainInStepOrder`, whether each step comes after exactly the one before it in that order,
  * the only step graph the platform holds.
  */
-export interface PuniStepMatch {
+export interface PuniWbsStepMatch {
   readonly matches: boolean;
   readonly projectId: string;
   readonly projectRevision: number;
@@ -53,7 +53,7 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
 /** The type `value` holds, or what is wrong with it. */
 function readType(
   value: unknown,
-): { readonly type: PuniStepManifest['types'][number] } | { readonly problem: string } {
+): { readonly type: PuniWbsStepManifest['types'][number] } | { readonly problem: string } {
   if (!isObject(value)) return { problem: 'has a type that is not an object' };
   const { workItemTypeId, codes } = value;
   if (typeof workItemTypeId !== 'string' || workItemTypeId === '') {
@@ -72,7 +72,7 @@ function readType(
  */
 export function readStepManifest(
   value: unknown,
-): { readonly manifest: PuniStepManifest } | { readonly problem: string } {
+): { readonly manifest: PuniWbsStepManifest } | { readonly problem: string } {
   if (!isObject(value) || value['version'] !== 1) {
     return { problem: 'is not a version 1 step manifest' };
   }
@@ -92,7 +92,7 @@ export function readStepManifest(
     return { problem: 'has default codes that are not distinct strings' };
   }
   if (!Array.isArray(types)) return { problem: 'has no types' };
-  const read: PuniStepManifest['types'][number][] = [];
+  const read: PuniWbsStepManifest['types'][number][] = [];
   for (const entry of types) {
     const checked = readType(entry);
     if ('problem' in checked) return checked;
@@ -112,7 +112,7 @@ export function readStepManifest(
 }
 
 /** The codes a leaf of `workItemTypeId`, or an untyped leaf, resolves in `manifest`. */
-function resolveCodes(manifest: PuniStepManifest, workItemTypeId: string | undefined) {
+function resolveCodes(manifest: PuniWbsStepManifest, workItemTypeId: string | undefined) {
   if (workItemTypeId === undefined) return manifest.default;
   const typed = manifest.types.find((type) => type.workItemTypeId === workItemTypeId);
   if (typed === undefined) {
@@ -126,14 +126,14 @@ function resolveCodes(manifest: PuniStepManifest, workItemTypeId: string | undef
 
 /**
  * How the steps of `description` match those a leaf of `workItemTypeId`, or an untyped leaf when
- * it is `undefined`, resolves in `manifest`, as {@link PuniStepMatch} says. A type the manifest does
+ * it is `undefined`, resolves in `manifest`, as {@link PuniWbsStepMatch} says. A type the manifest does
  * not list is refused, naming those it does, as the platform refuses an unmapped type.
  */
 export function matchSteps(
   description: PuniWorkflowDescription,
-  manifest: PuniStepManifest,
+  manifest: PuniWbsStepManifest,
   workItemTypeId?: string,
-): PuniStepMatch {
+): PuniWbsStepMatch {
   const resolvedCodes = resolveCodes(manifest, workItemTypeId);
   const done = description.steps.map((step) => step.code);
   const missingCodes = resolvedCodes.filter((code) => !done.includes(code));

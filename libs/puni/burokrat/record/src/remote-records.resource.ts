@@ -4,7 +4,7 @@ import type { PuniClock, PuniGit } from '@puni-monorepo/shared-ports';
 import type { PuniRemoteRecords } from '@puni-monorepo/shared-records';
 import { defectCall } from '@puni-monorepo/shared-service';
 import { privateWorktrees } from './candidate-git.resource';
-import type { PuniCandidateGit } from './contract';
+import type { PuniCandidateGitResource } from './contract';
 import { PuniCandidateGitFailed } from './failures';
 
 /** The remote records are read from. */
@@ -48,7 +48,7 @@ export function createRemoteRecords({
   readonly git: PuniGit;
   readonly clock: PuniClock;
   readonly checkoutFiles: PuniCheckoutFilesResource;
-  readonly candidateGit: PuniCandidateGit;
+  readonly candidateGit: PuniCandidateGitResource;
 }): PuniRemoteRecords {
   return {
     read(root, work) {

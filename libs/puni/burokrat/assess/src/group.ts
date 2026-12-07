@@ -1,8 +1,8 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
-import type { PuniAssessCommands } from './contract';
-import { outcomesCommand, outcomesParser } from './outcomes.command';
-import { templatesCommand, templatesParser } from './templates.command';
+import type { PuniAssessCommandBindings } from './contract';
+import { assessOutcomesCommandBinding, assessOutcomesParser } from './outcomes.command';
+import { assessTemplatesCommandBinding, assessTemplatesParser } from './templates.command';
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['assess'] };
 
@@ -13,10 +13,10 @@ const helpRequest: PuniHelpRequest = { kind: 'help', path: ['assess'] };
 export const assessParser = map(
   optional(
     or(
-      command('outcomes', outcomesParser, {
+      command('outcomes', assessOutcomesParser, {
         brief: message`Say what the agent work of a period cost per accepted outcome.`,
       }),
-      command('templates', templatesParser, {
+      command('templates', assessTemplatesParser, {
         brief: message`List versioned assessment criteria maps.`,
       }),
     ),
@@ -25,7 +25,7 @@ export const assessParser = map(
 );
 
 /** The commands of the assess group, by command path. */
-export const assessCommands: PuniAssessCommands = {
-  'burokrat assess templates': templatesCommand,
-  'burokrat assess outcomes': outcomesCommand,
+export const assessCommandBindings: PuniAssessCommandBindings = {
+  'burokrat assess templates': assessTemplatesCommandBinding,
+  'burokrat assess outcomes': assessOutcomesCommandBinding,
 };

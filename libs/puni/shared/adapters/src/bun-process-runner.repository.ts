@@ -7,7 +7,7 @@ import { PuniSignalUnknown } from './failures';
  * The exit code of a child the signal `signalCode` ended: 128 plus the signal's number, as a POSIX
  * shell reports it.
  *
- * @throws SignalUnknown when the runtime names a signal this platform has no number for.
+ * @throws PuniSignalUnknown when the runtime names a signal this platform has no number for.
  */
 function exitCodeOfSignal(signalCode: string | number): number {
   if (typeof signalCode === 'number') return 128 + signalCode;
@@ -96,8 +96,8 @@ export function createBunProcessRunnerWithin(timeLimit: number): PuniProcessRunn
   };
 }
 
-/** How an awaited child ended: its exit code (128 plus the signal's number when one killed it) and what it printed. */
-export interface PuniAwaitedRun {
+/** How a child process ended: its exit code (128 plus the signal's number when one killed it) and what it printed. */
+export interface PuniProcessExit {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
@@ -115,7 +115,7 @@ export async function runAwaited(
     readonly env: Readonly<Record<string, string | undefined>>;
     readonly timeoutMs: number;
   },
-): Promise<PuniAwaitedRun | 'unstarted'> {
+): Promise<PuniProcessExit | 'unstarted'> {
   let child;
   try {
     child = Bun.spawn([...argv], {

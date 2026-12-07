@@ -4,7 +4,7 @@ import { DiBag } from 'di-bag';
 import { closeAfterEach, memoryHost } from '@puni-monorepo/shared-testing';
 import { type PuniServiceCallEnv, PuniEnvOutsideCall } from '@puni-monorepo/shared-service';
 import { createPuniContainer } from './composition';
-import { type PuniHost, puniCommands, runPuni } from './main';
+import { type PuniCliServiceHost, puniCommandBindings, runPuni } from './main';
 
 const exportedKeys = [
   'agentAdapters',
@@ -71,7 +71,7 @@ const exportedKeys = [
 
 const track = closeAfterEach();
 
-async function runIn(host: PuniHost, cwd: string, args: readonly string[]) {
+async function runIn(host: PuniCliServiceHost, cwd: string, args: readonly string[]) {
   let stdout = '';
   let stderr = '';
   const code = await runPuni(
@@ -90,8 +90,8 @@ async function runIn(host: PuniHost, cwd: string, args: readonly string[]) {
   return { code, stdout, stderr };
 }
 
-describe('the services of the leaves', () => {
-  test('every leaf has one, named by its command path, and so does what only workflows call', async () => {
+describe('the services of the commands', () => {
+  test('every command has one, named by its path, and so does what only workflows call', async () => {
     const container = track(createPuniContainer());
     const call = container.createChildContainer(['serviceEnv'], {
       serviceEnv: (): PuniServiceCallEnv => ({
@@ -111,7 +111,7 @@ describe('the services of the leaves', () => {
         ...['plan judge', 'planning look', 'planning pin plan'].map((name) => `navigator ${name}`),
       ];
       expect(Object.keys(services).sort()).toEqual(
-        [...Object.keys(puniCommands), ...uncommanded].sort(),
+        [...Object.keys(puniCommandBindings), ...uncommanded].sort(),
       );
       for (const [path, name] of named) expect(name).toBe(path);
     } finally {
@@ -172,7 +172,7 @@ describe('the puni container', () => {
         host.providers,
       ),
     );
-    const puniHost: PuniHost = {
+    const puniHost: PuniCliServiceHost = {
       openCall: (env) => container.createChildContainer(['serviceEnv'], { serviceEnv: () => env }),
       clock: container.resolve('clock'),
       puniVersion: '0.0.0',
@@ -201,7 +201,7 @@ describe('the puni container', () => {
         }),
       }),
     );
-    const puniHost: PuniHost = {
+    const puniHost: PuniCliServiceHost = {
       openCall: (env) => container.createChildContainer(['serviceEnv'], { serviceEnv: () => env }),
       clock: container.resolve('clock'),
       puniVersion: '0.0.0',

@@ -7,17 +7,17 @@ import { isRecord } from './agent-processes.repository';
  * `session/load` and `session/resume` with `models.availableModels` and `modes.availableModes`
  * instead of config options.
  */
-export type PuniSessionChoices = ReadonlyMap<string, readonly string[]>;
+export type PuniAcpSessionChoices = ReadonlyMap<string, readonly string[]>;
 
-/** The method and parameter that set a category of {@link PuniSessionChoices}. */
+/** The method and parameter that set a category of {@link PuniAcpSessionChoices}. */
 export const choiceSetters: ReadonlyMap<string, { readonly method: string; readonly key: string }> =
   new Map([
     ['model', { method: 'session/set_model', key: 'modelId' }],
     ['mode', { method: 'session/set_mode', key: 'modeId' }],
   ]);
 
-/** The {@link PuniSessionChoices} in a session response, empty when it offers none. */
-export function sessionChoicesOf(response: unknown): PuniSessionChoices {
+/** The {@link PuniAcpSessionChoices} in a session response, empty when it offers none. */
+export function sessionChoicesOf(response: unknown): PuniAcpSessionChoices {
   const choices = new Map<string, readonly string[]>();
   if (!isRecord(response)) return choices;
   const lists = [

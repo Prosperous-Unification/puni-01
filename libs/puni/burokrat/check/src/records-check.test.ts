@@ -10,7 +10,7 @@ import {
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { recordDirectories } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
-import { type PuniCheckHost, openCheckHost } from './check.test-host';
+import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -25,7 +25,7 @@ const inspection = `${recordDirectories.inspection}/2031-04-05-look.md`;
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let state = '';
 let worktree = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();

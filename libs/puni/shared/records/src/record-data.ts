@@ -1,14 +1,14 @@
 import { isRecord, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
-import { buildReport } from './build-report';
-import { inspectionDocument } from './inspection-document';
-import { intentDocument } from './intent-document';
-import { planDocument } from './plan-document';
-import { planForm2, planForm3, planForm4 } from './plan-form-2';
+import { buildReportSchema } from './build-report';
+import { inspectionDocumentSchema } from './inspection-document';
+import { intentDocumentSchema } from './intent-document';
+import { planDocumentSchema } from './plan-document';
+import { planForm2DataV2Schema, planForm2DataV3Schema, planForm2DataV4Schema } from './plan-form-2';
 
 /** The data schemas of one record kind. */
-export interface PuniRecordKindData {
+export interface PuniRecordKindDataSchemas {
   /** Whether a record of the kind must hold a data block, or may. */
   readonly presence: 'required' | 'optional';
   /** The schema of each version ever filed, by its number from 1. */
@@ -16,19 +16,26 @@ export interface PuniRecordKindData {
 }
 
 /** The data schemas of each record kind that has any. */
-export type PuniRecordDataSchemas = Readonly<Partial<Record<PuniRecordKind, PuniRecordKindData>>>;
+export type PuniRecordDataSchemas = Readonly<
+  Partial<Record<PuniRecordKind, PuniRecordKindDataSchemas>>
+>;
 
 /**
  * The data schemas of the records this `puni` knows. A plan may go without a block: those filed
  * before plans had one hold none. An assessment holds one only when it is a build report.
  */
 export const recordDataSchemas: PuniRecordDataSchemas = {
-  assessment: { presence: 'optional', versions: { 1: buildReport } },
-  inspection: { presence: 'required', versions: { 1: inspectionDocument } },
-  intent: { presence: 'required', versions: { 1: intentDocument } },
+  assessment: { presence: 'optional', versions: { 1: buildReportSchema } },
+  inspection: { presence: 'required', versions: { 1: inspectionDocumentSchema } },
+  intent: { presence: 'required', versions: { 1: intentDocumentSchema } },
   plan: {
     presence: 'optional',
-    versions: { 1: planDocument, 2: planForm2, 3: planForm3, 4: planForm4 },
+    versions: {
+      1: planDocumentSchema,
+      2: planForm2DataV2Schema,
+      3: planForm2DataV3Schema,
+      4: planForm2DataV4Schema,
+    },
   },
 };
 

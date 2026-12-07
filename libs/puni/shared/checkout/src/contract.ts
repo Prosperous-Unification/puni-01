@@ -4,8 +4,8 @@ import type {
   PuniGitIndexEntry,
   PuniPathKind,
 } from '@puni-monorepo/shared-ports';
-import type { PuniProjectReading } from './map-sources';
-import type { PuniCheckScope, PuniProject, PuniProjectScope } from './ownership';
+import type { PuniMapProjectsReading } from './map-sources';
+import type { PuniCheckScope, PuniRepositoryProject, PuniProjectScope } from './ownership';
 import type { PuniRepository, PuniRepositoryType } from './registry';
 
 export type {
@@ -28,9 +28,9 @@ export interface PuniRepositoryRegistryResource {
    * The repository holding the nearest `puni.json` at or above `cwd`, of the type that file
    * declares for it.
    *
-   * @throws RegistryMissing when no such file exists up to the file system root.
-   * @throws FileUnreadable naming the file when it exists but cannot be read.
-   * @throws RegistryInvalid when the file is not a valid registry.
+   * @throws PuniRegistryMissing when no such file exists up to the file system root.
+   * @throws PuniFileUnreadable naming the file when it exists but cannot be read.
+   * @throws PuniRegistryInvalid when the file is not a valid registry.
    */
   locate(cwd: string): PuniRepository;
   /**
@@ -38,7 +38,7 @@ export interface PuniRepositoryRegistryResource {
    * type, else the directory named after that repository's remote URL beside the checkout a run
    * opened `found` from, beside `found`, or beside the main checkout `found` is a worktree of.
    *
-   * @throws CheckoutMissing naming the expected path when it is not a directory.
+   * @throws PuniCheckoutMissing naming the expected path when it is not a directory.
    */
   resolve(found: PuniRepository, type: PuniRepositoryType): PuniRepository;
 }
@@ -64,7 +64,7 @@ export interface PuniCheckoutFiles {
   /**
    * The text of the file at `path`.
    *
-   * @throws FileUnreadable naming `path` when it cannot be read, with the runtime's error as cause.
+   * @throws PuniFileUnreadable naming `path` when it cannot be read, with the runtime's error as cause.
    */
   readText(path: string): string;
   /** What `path` is, a final symlink not followed; a path below a file is `absent`. */
@@ -82,7 +82,7 @@ export interface PuniCheckoutFiles {
   /**
    * The abbreviated hash of the commit the checkout's `HEAD` names.
    *
-   * @throws HeadCommitUnreadable (the `repository.git` defect) when git gives none, as in a
+   * @throws PuniHeadCommitUnreadable (the `repository.git` defect) when git gives none, as in a
    *   repository with no commit.
    */
   readHeadCommit(): string;
@@ -146,7 +146,7 @@ export interface PuniCommitCheckout {
   /**
    * What it changes, read when asked.
    *
-   * @throws CommitsUnlistable (the `repository.git` defect) when git cannot read it.
+   * @throws PuniCommitsUnlistable (the `repository.git` defect) when git cannot read it.
    */
   readonly readChange: () => PuniCommitChange;
 }
@@ -182,7 +182,7 @@ export interface PuniCheckoutFilesResource {
    * modifies or renames, read as the index holds them; describing, existence and the `HEAD`
    * commit still look at the working tree, and every write is refused.
    *
-   * @throws StagedTextUnreadable when git cannot give the staged text of a file.
+   * @throws PuniStagedTextUnreadable when git cannot give the staged text of a file.
    */
   openStaged(root: string): PuniCheckoutFiles;
   /**
@@ -193,15 +193,15 @@ export interface PuniCheckoutFilesResource {
    * parent. Describing, existence and the `HEAD`
    * commit still look at the working tree, and every write is refused.
    *
-   * @throws RevisionUnknown when `base` or `head` names no commit.
-   * @throws CommitsUnlistable (the `repository.git` defect) when git cannot list the commits.
+   * @throws PuniRevisionUnknown when `base` or `head` names no commit.
+   * @throws PuniCommitsUnlistable (the `repository.git` defect) when git cannot list the commits.
    */
   openCommits(root: string, base: string, head: string): readonly PuniCommitCheckout[];
   /**
    * A new repository of `type` at the absolute directory `root`, which must be `place`. It
    * judges `root` when called and writes nothing until asked.
    *
-   * @throws CheckoutRootRefused when `root` holds anything but `.git` or is not a directory
+   * @throws PuniCheckoutRootRefused when `root` holds anything but `.git` or is not a directory
    *   (`empty-directory`), or when something exists there (`absent`).
    */
   create(root: string, type: PuniRepositoryType, place: PuniNewCheckoutPlace): PuniNewCheckout;
@@ -213,15 +213,15 @@ export interface PuniProjectScopeResource {
    * Every project: each visible `project.json` that parses and names its project, sorted by
    * directory. One that does not is no project; its files belong to the enclosing one.
    *
-   * @throws ProjectNameShared when two projects share a name.
+   * @throws PuniProjectNameShared when two projects share a name.
    */
-  list(files: PuniCheckoutFiles): PuniProject[];
+  list(files: PuniCheckoutFiles): PuniRepositoryProject[];
   /**
    * The scope of the project named `name`.
    *
-   * @throws RootProjectMissing when the root has no project, which must own every file no other
+   * @throws PuniRootProjectMissing when the root has no project, which must own every file no other
    *   project owns.
-   * @throws ProjectUnknown when no project has that name.
+   * @throws PuniProjectUnknown when no project has that name.
    */
   resolve(files: PuniCheckoutFiles, name: string): PuniProjectScope;
 }
@@ -237,7 +237,7 @@ export interface PuniProjectSource {
    * The projects of `files` as a repository pinned at the rules epoch `epoch` declares them: a
    * setting a later epoch introduced is ignored below it, as the puni of that epoch ignored it.
    */
-  readProjects(files: PuniCheckoutFiles, epoch: number): PuniProjectReading;
+  readProjects(files: PuniCheckoutFiles, epoch: number): PuniMapProjectsReading;
   /**
    * How a project of this source is given a deeper partition, as a remedy names it: the setting
    * that places it, in words a reader of the source's files knows.
@@ -281,7 +281,7 @@ export interface PuniDocComment {
  * comment stands, by the scopes holding the comment and the file's top level and imports. A link
  * in code inside the comment is no link.
  */
-export interface PuniDocLink {
+export interface PuniDocCommentLink {
   readonly target: string;
   /** The 1-based line of the link. */
   readonly line: number;
@@ -291,7 +291,7 @@ export interface PuniDocLink {
   readonly resolved: boolean;
   /**
    * Whether the file declares the target's first name but not a member after it: another file
-   * augmenting that name (see `SourceReading.augmented`) may declare the member.
+   * augmenting that name (see `PuniSourceReading.augmented`) may declare the member.
    */
   readonly memberMissing: boolean;
 }
@@ -308,12 +308,12 @@ export interface PuniSourceReading {
    * names are its declarations too, which one text cannot list.
    */
   readonly reexports: readonly string[];
-  /** What the text offers to others (see {@link PuniSourceSignature}); none where its reader reads no types. */
-  readonly signatures?: readonly PuniSourceSignature[] | undefined;
+  /** What the text offers to others (see {@link PuniSourceOffering}); none where its reader reads no types. */
+  readonly signatures?: readonly PuniSourceOffering[] | undefined;
   /** The doc comments of the text, in order. */
   readonly docComments: readonly PuniDocComment[];
-  /** The inline links of its doc comments, in order (see {@link PuniDocLink}). */
-  readonly links: readonly PuniDocLink[];
+  /** The inline links of its doc comments, in order (see {@link PuniDocCommentLink}). */
+  readonly links: readonly PuniDocCommentLink[];
   /** The names the text declares for every file: those of a script, or of a global block. */
   readonly ambient: readonly string[];
   /**
@@ -329,7 +329,7 @@ export interface PuniSourceReading {
  * `signature` is its declared type alone, empty where none is declared; `doc` is what documents it.
  * `aliases` are the other names it is known by: those it is exported as, or an option's other flags.
  */
-export interface PuniSourceSignature {
+export interface PuniSourceOffering {
   readonly name: string;
   readonly signature: string;
   readonly doc: string;
@@ -360,10 +360,10 @@ export interface PuniSourceReader {
   /**
    * Everything the reader reads in `text`.
    *
-   * @throws SourceUnreadable when the text itself cannot be read, as one its parser gives up on.
-   * @throws SourceReaderBroken when the reader cannot load what it reads with, as its compiler:
+   * @throws PuniSourceUnreadable when the text itself cannot be read, as one its parser gives up on.
+   * @throws PuniSourceReaderBroken when the reader cannot load what it reads with, as its compiler:
    *   a defect of puni's installation, never of the file.
-   * @throws SourceReaderFailed when the reader fails otherwise while reading the text: a defect
+   * @throws PuniSourceReaderFailed when the reader fails otherwise while reading the text: a defect
    *   of the reader, never of the file.
    */
   read(text: string): PuniSourceReading;
@@ -372,7 +372,7 @@ export interface PuniSourceReader {
    * directory `root`: those puni installs, and those the repository installs and configures,
    * with the packages it lists that are not installed (see {@link PuniInstalledGlobals}).
    *
-   * @throws SourceReaderBroken when the libraries puni installs cannot be read.
+   * @throws PuniSourceReaderBroken when the libraries puni installs cannot be read.
    */
   globals(root: string): PuniInstalledGlobals;
 }

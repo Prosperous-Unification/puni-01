@@ -1,8 +1,8 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import type { PuniCallActor } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallActor } from '@puni-monorepo/shared-service';
 import type { PuniRoundImpediment } from './agent-port';
 import { impedimentReason } from './impediments';
-import type { PuniGraphRunRecord, PuniRoundPointer, PuniTaskAttempt } from './contract';
+import type { PuniGraphRunRecord, PuniRoundTryPointer, PuniTaskAttempt } from './contract';
 import { refuseWorkflow, PuniRoundTimedOut, PuniTaskBlocked } from './failures';
 import type { PuniGraphBlockage } from './graph-tasks';
 import type { PuniEndedAttempt } from './run-spans';
@@ -43,7 +43,7 @@ export interface PuniTaskFailureEvent {
  */
 export function recordTaskEvents(
   record: PuniGraphRunRecord,
-  actor: PuniCallActor,
+  actor: PuniServiceCallActor,
   now: () => string,
 ) {
   const attempts: Record<string, PuniTaskAttempt[]> = Object.fromEntries(
@@ -51,7 +51,7 @@ export function recordTaskEvents(
   );
   const paused = new Set(record.paused);
   const startedAt = new Map<string, string>();
-  const rounds = new Map<string, PuniRoundPointer>();
+  const rounds = new Map<string, PuniRoundTryPointer>();
   const endedNow: PuniEndedAttempt[] = [];
   let failure: PuniTaskFailureEvent | undefined;
   const listOf = (task: string) => {
@@ -92,7 +92,7 @@ export function recordTaskEvents(
   };
   return {
     /** Notes the round `task` performed, which its attempt names when it ends. */
-    noteRound(task: string, round: PuniRoundPointer): void {
+    noteRound(task: string, round: PuniRoundTryPointer): void {
       rounds.set(task, round);
     },
     /** Records one task event of the stream. */
@@ -160,7 +160,7 @@ export function recordTaskEvents(
 export function refuseAnotherPerson(
   task: string,
   open: PuniTaskAttempt | undefined,
-  actor: PuniCallActor,
+  actor: PuniServiceCallActor,
 ): void {
   if (actor.kind !== 'person') {
     refuseWorkflow(`the task ${task} is a person's to answer, not the ${actor.kind} ${actor.id}'s`);

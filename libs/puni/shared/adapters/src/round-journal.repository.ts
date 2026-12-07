@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import type { PuniJournalledRound, PuniRoundJournal } from '@puni-monorepo/shared-ports';
+import type { PuniJournalledRoundTry, PuniRoundJournal } from '@puni-monorepo/shared-ports';
 import type { Pool } from 'pg';
 
 /** A row of `puni_round_journal`; PostgreSQL's driver answers a BIGINT as a string. */
@@ -17,7 +17,7 @@ const createJournal = `CREATE TABLE IF NOT EXISTS puni_round_journal (
   PRIMARY KEY (run_id, execution_key, try_number))`;
 
 /** `row` as the journal answers it. */
-function roundOf(row: JournalRow): PuniJournalledRound {
+function roundOf(row: JournalRow): PuniJournalledRoundTry {
   return {
     executionKey: row.execution_key,
     tryNumber: Number(row.try_number),
@@ -45,7 +45,7 @@ export class PuniBunSqliteRoundJournal implements PuniRoundJournal {
     this.#db.close();
   }
 
-  tries(runId: string, executionKey: string): Promise<readonly PuniJournalledRound[]> {
+  tries(runId: string, executionKey: string): Promise<readonly PuniJournalledRoundTry[]> {
     return Promise.resolve(
       this.#db
         .query<JournalRow, [string, string]>(
@@ -57,7 +57,7 @@ export class PuniBunSqliteRoundJournal implements PuniRoundJournal {
     );
   }
 
-  list(runId: string): Promise<readonly PuniJournalledRound[]> {
+  list(runId: string): Promise<readonly PuniJournalledRoundTry[]> {
     return Promise.resolve(
       this.#db
         .query<JournalRow, [string]>(
@@ -121,7 +121,7 @@ export class PuniPostgresRoundJournal implements PuniRoundJournal {
     return this.#ready;
   }
 
-  async tries(runId: string, executionKey: string): Promise<readonly PuniJournalledRound[]> {
+  async tries(runId: string, executionKey: string): Promise<readonly PuniJournalledRoundTry[]> {
     await this.#table();
     const answer = await this.#pool.query<JournalRow>(
       `SELECT execution_key, try_number, entry, finished FROM puni_round_journal
@@ -131,7 +131,7 @@ export class PuniPostgresRoundJournal implements PuniRoundJournal {
     return answer.rows.map(roundOf);
   }
 
-  async list(runId: string): Promise<readonly PuniJournalledRound[]> {
+  async list(runId: string): Promise<readonly PuniJournalledRoundTry[]> {
     await this.#table();
     const answer = await this.#pool.query<JournalRow>(
       `SELECT execution_key, try_number, entry, finished FROM puni_round_journal
