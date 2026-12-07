@@ -18,7 +18,6 @@ import {
   slugPattern,
 } from './records-schema';
 
-/** Whether `text` is `YYYY-MM-DD` naming a day that exists in the Gregorian calendar. */
 export function isCalendarDate(text: string): boolean {
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(text);
   if (parts?.[1] === undefined || parts[2] === undefined || parts[3] === undefined) return false;
@@ -29,11 +28,6 @@ export function isCalendarDate(text: string): boolean {
   );
 }
 
-/**
- * Each record group (`nav`, `bur`) and the kind directories inside it at the rules epoch `rules`.
- *
- * @throws PuniRecordDirectoryInvalid when a kind directory is not `group/name`.
- */
 export function groupDirectoriesAt(rules: number): ReadonlyMap<string, readonly string[]> {
   const groups = new Map<string, string[]>();
   for (const kind of recordKindsAt(rules)) {
@@ -47,38 +41,29 @@ export function groupDirectoriesAt(rules: number): ReadonlyMap<string, readonly 
   return groups;
 }
 
-/** A front-matter key a record may hold. */
 export type PuniRecordKey =
   keyof typeof requiredRecordKeys | keyof typeof statusRecordKeys | keyof typeof optionalRecordKeys;
 
-/** Every record key with the form a finding states. */
 export const recordKeyForms: Readonly<Record<PuniRecordKey, string>> = {
   ...requiredRecordKeys,
   ...statusRecordKeys,
   ...optionalRecordKeys,
 };
 
-/** Whether `text` is a time of a day that exists, in UTC, to the second: `YYYY-MM-DDTHH:MM:SSZ`. */
 export function isInstant(text: string): boolean {
   const parts = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\dZ$/u.exec(text);
   return parts?.[1] !== undefined && isCalendarDate(parts[1]);
 }
 
-/** `at` as a record holds it. */
 export function formatInstant(at: Date): string {
   return `${at.toISOString().slice(0, 19)}Z`;
 }
 
-/** Whether `key` is a record key. */
 export function isRecordKey(key: string): key is PuniRecordKey {
   return Object.hasOwn(recordKeyForms, key);
 }
 
-/**
- * Why `value` is not a valid `key` of the record `file`, or `undefined` when it is. A value
- * holding a line break is never valid: front matter holds one value per line. The document type
- * is judged by the `docs.type` rule, which knows every type, not here.
- */
+/** A value holding a line break is never valid: front matter holds one value per line. */
 export function judgeRecordValue(
   file: Pick<PuniRecordFile, 'path' | 'kind'>,
   key: PuniRecordKey,
@@ -142,7 +127,6 @@ export function judgeRecordValue(
   }
 }
 
-/** Why the status fields of a record, each valid by itself, do not agree. */
 export function judgeStatusFields(fields: ReadonlyMap<string, string>): readonly string[] {
   const of = (key: keyof typeof statusRecordKeys) => fields.get(key) ?? '';
   const [created, changed, updated] = [of('created-at'), of('status-changed-at'), of('updated-at')];
@@ -154,10 +138,8 @@ export function judgeStatusFields(fields: ReadonlyMap<string, string>): readonly
   return problems;
 }
 
-/** The title, topics and summary a record is filed under. */
 type FiledUnder = Readonly<Record<'title' | 'topics' | 'summary', string>>;
 
-/** `values` trimmed, for a new record of `kind`, or everything wrong with them. */
 export function judgeRecordValues(
   kind: PuniRecordFile['kind'],
   values: FiledUnder,
@@ -177,7 +159,6 @@ export function judgeRecordValues(
   return problems.length === 0 ? { record } : { problems };
 }
 
-/** The whole record schema in one line, for a record that has no front matter. */
 export function describeSchema(): string {
   const required = Object.entries(requiredRecordKeys).map(([key, form]) => `${key}: ${form}`);
   const optional = Object.entries(optionalRecordKeys).map(([key, form]) => `${key}: ${form}`);

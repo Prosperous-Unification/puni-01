@@ -1,10 +1,8 @@
-/** A criterion points are found by. */
 export interface PuniWorkflowPointCriterion {
   readonly id: string;
   readonly goal: string;
 }
 
-/** What a plan's stress test judges it by. */
 export const planCriteria: readonly PuniWorkflowPointCriterion[] = [
   { id: 'fits-the-facts', goal: 'Nothing contradicts the code, the docs or the records.' },
   { id: 'says-its-assumptions', goal: 'Everything it relies on is said.' },

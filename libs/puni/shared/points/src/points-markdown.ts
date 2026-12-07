@@ -1,6 +1,5 @@
 import { type PuniWorkflowPoint, rankPoints } from './point';
 
-/** `text` on one line. */
 const line = (text: string): string => text.replaceAll(/\s+/gu, ' ').trim();
 
 function resolutionOf(point: PuniWorkflowPoint): string {
@@ -20,10 +19,6 @@ function resolutionOf(point: PuniWorkflowPoint): string {
   return `${what} (${resolution.by}${round}: ${line(resolution.reason)})`;
 }
 
-/**
- * `points` as Markdown, the most important first: each with the status and the round it was added
- * in where it keeps them, its evidence, options, recommendation, resolution and verification.
- */
 export function formatPoints(points: readonly PuniWorkflowPoint[]): string {
   if (points.length === 0) return 'No points.';
   return rankPoints(points)

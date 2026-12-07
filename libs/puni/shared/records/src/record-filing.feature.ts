@@ -5,15 +5,7 @@ import type { PuniRecordFiling, PuniRecordsCatalog, PuniRecordsRequirements } fr
 import { refusesRecord, refusesRecordValues } from './failures';
 import { authorOf } from './record-author';
 
-/**
- * The {@link PuniRecordFiling}, the one filing path of every `<group> add` command. From the
- * repository holding the nearest `puni.json` it finds the system-state and records checkouts
- * through the registry, reads the system-state `HEAD` commit, and files the record there through
- * the records catalog, which dates it. A value or body the records schema refuses, a title with no
- * letter or digit, an existing record, a missing body file or a record that cannot be superseded is `refused`; a registry or checkout that
- * cannot be found, a system-state repository with no commit, or a body file that cannot be read
- * is `defective`, a defect's reason ending in `; fix: <remedy>`. Anything else propagates.
- */
+/** A defect's reason ends in `; fix: <remedy>`; what is neither refused nor defective propagates. */
 export function createRecordFiling({
   checkoutRegistry,
   checkoutFiles,

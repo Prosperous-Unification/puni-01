@@ -9,7 +9,6 @@ import { readFiledSettings, waivedAcceptanceOf } from './drafted-settings';
 
 const withAcceptance = type({ acceptance: acceptanceModeSchemaText });
 
-/** What an accepted document keeps of how it was accepted. */
 interface KeptAcceptance {
   readonly acceptance: PuniStoredAcceptance;
   readonly reviews: readonly PuniStoredDraftReview[];
@@ -17,12 +16,6 @@ interface KeptAcceptance {
   readonly settings: unknown;
 }
 
-/**
- * Why the acceptance a document keeps is not one of what it holds, whose digest is `digest`; nothing
- * when it is. An owner's is a person's, names that digest and repeats the last review, which accepts
- * it, and whose reply the last stamp says was handed out and made by them. A waiver names the settings file
- * that the document keeps its settings from, and that waives acceptance.
- */
 export function judgeAcceptance(
   workflow: string,
   { acceptance, reviews, rounds, settings }: KeptAcceptance,

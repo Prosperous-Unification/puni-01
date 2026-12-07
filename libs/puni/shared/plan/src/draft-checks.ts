@@ -3,7 +3,6 @@ import type { PuniPlanDraftProblem } from './draft-problem';
 import { judgeLeaves, judgeLimits, judgeSteps } from './leaf-checks';
 import { judgeDependencies, judgeNumbers, type PuniPlanDraftWork } from './tree-checks';
 
-/** What is wrong with `work`, no leaf of which may be more than `maxDays`. */
 export function judgeWork(
   work: PuniPlanDraftWork,
   maxDays: number,
@@ -17,7 +16,6 @@ export function judgeWork(
   ];
 }
 
-/** What is wrong with the steps and work items of a filed `draft`, of which a leaf may be any size. */
 export function judgeFiled({
   workItems,
   ...draft

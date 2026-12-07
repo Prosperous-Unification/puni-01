@@ -8,7 +8,6 @@ import type {
 import { draftDigest, pointsOf, reviewDigest } from './plan';
 import { riskReasonOf } from './plan-risk';
 
-/** Why `document` is no accepted plan by what it holds, whatever it says; nothing when it is. */
 export function judgePlanAcceptance(document: PuniPlanDocument): string | undefined {
   if (document.outcome !== 'accepted') return `it is ${document.outcome}`;
   const points = pointsOf(document.stress);
@@ -18,16 +17,10 @@ export function judgePlanAcceptance(document: PuniPlanDocument): string | undefi
     : judgeAcceptance('plan', document, reviewDigest(document.plan, points));
 }
 
-/** The digest of the work of a plan of form 2 and its points together, which a build claims it by. */
 export function form2Digest(plan: PuniPlanForm2Draft, points: PuniPlanForm2['points']): string {
   return digestOfDraft([plan, points]);
 }
 
-/**
- * The digest its owner accepts a plan of form 2 by: its work and points, and what else changes
- * what the acceptance means: the plans it replaces, whether it is reshaped, which lets parts be
- * missing, and its size.
- */
 export function acceptedForm2Digest({
   plan,
   points,
@@ -40,11 +33,7 @@ export function acceptedForm2Digest({
   return digestOfDraft([plan, points, { replaces, reshaped, size }]);
 }
 
-/**
- * Why `document` is no accepted plan of form 2 by what it holds; nothing when it is. A plan that
- * one of its points makes risky, as `riskOf` says, is accepted by its owner, never under a waiver;
- * so is one whose points the run's agents decided for its owner, whose acceptance ratifies them.
- */
+/** A plan a point makes risky, or whose points agents decided, is accepted by its owner, never waived. */
 export function judgeForm2Acceptance(document: PuniPlanForm2): string | undefined {
   if (document.outcome !== 'accepted') return `it is ${document.outcome}`;
   const { plan, points, acceptance } = document;

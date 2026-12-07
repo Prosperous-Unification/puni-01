@@ -6,7 +6,6 @@ import type { PuniPlanDraftWork } from './tree-checks';
 /** The most days the platform takes for any one point of an estimate. */
 const mostDays = 44_739_242;
 
-/** What is wrong with the leaves of a draft, none of which may be estimated at more than `maxDays`, and with its parents. */
 export function judgeLeaves(
   { workItems, steps, estimating }: PuniPlanDraftWork,
   maxDays: number,
@@ -95,7 +94,7 @@ export function judgeLeaves(
   ];
 }
 
-/** What is wrong with the steps of a draft. The platform compares titles trimmed, letter by letter. */
+/** The platform compares titles trimmed, letter by letter. */
 export function judgeSteps({ steps }: PuniPlanDraftWork): readonly PuniPlanDraftProblem[] {
   const codes = steps.map(({ code }) => code);
   return [
@@ -117,10 +116,9 @@ export function judgeSteps({ steps }: PuniPlanDraftWork): readonly PuniPlanDraft
   ];
 }
 
-/** Whether `value` is a whole number from `least` that the platform keeps exactly. */
 const isWhole = (value: number, least: number) => Number.isSafeInteger(value) && value >= least;
 
-/** What of a draft the platform would refuse, which nothing could mend once the plan is filed. */
+/** Nothing could mend these once the plan is filed. */
 export function judgeLimits({
   steps,
   workItems,

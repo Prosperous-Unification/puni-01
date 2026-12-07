@@ -3,14 +3,12 @@ import { type } from 'arktype';
 import { type PuniRunLink, runLinkSchema } from './document-parts';
 import { slugPattern } from './records-schema';
 
-/** A criterion describing what the review should achieve. */
 export interface PuniReviewCriterion {
   readonly id: string;
   readonly goal: string;
   readonly guidance?: string;
 }
 
-/** A potential improvement with cited evidence and the criteria it addresses. */
 export interface PuniReviewCandidate {
   readonly title: string;
   readonly criteria: readonly string[];
@@ -18,19 +16,16 @@ export interface PuniReviewCandidate {
   readonly improvement: string;
 }
 
-/** The inputs, runs and scored findings of one review, each finding with its confidence when it has one. */
 export interface PuniReviewRecord {
   readonly subject: string;
   readonly instruction: string;
   readonly criteria: readonly PuniReviewCriterion[];
   readonly template?: { readonly id: string; readonly version: string };
-  /** SHA-256 digest identifying a snapshot of the working copy, when included. */
   readonly snapshot?: string;
   readonly model?: string;
   readonly effort?: string;
-  /** The workflow run that filed the review; absent for one filed outside a run, and in records filed before reviews named theirs. */
+  /** Absent for a review filed outside a run, and in records filed before reviews named theirs. */
   readonly run?: PuniRunLink;
-  /** New findings added by each run, in order. */
   readonly runs: readonly number[];
   readonly maxRuns: number;
   readonly stop: 'no-new-findings' | 'run-limit';
@@ -38,12 +33,11 @@ export interface PuniReviewRecord {
     readonly id: string;
     readonly impact: number;
     readonly rationale: string;
-    /** The chance, from 0 to 1, of the option the scorer recommends; absent where none leads, and in records filed before findings carried it. */
+    /** From 0 to 1; absent where no option leads, and in records filed before findings carried it. */
     readonly confidence?: number;
   })[];
 }
 
-/** Refuses an invalid review field with the field's name and expected value. */
 function refuse(field: string, expected: string): never {
   throw new Error(`${field} must ${expected}`);
 }
@@ -145,11 +139,6 @@ function readCandidate(
   };
 }
 
-/**
- * Parses a potential finding against the review's criteria.
- *
- * @throws Error when the candidate is missing a required field or refers to an unknown criterion.
- */
 export function parseReviewCandidate(
   value: unknown,
   criteria: readonly PuniReviewCriterion[],
@@ -161,11 +150,6 @@ export function parseReviewCandidate(
   );
 }
 
-/**
- * Parses the criteria of a review, each with a unique ID.
- *
- * @throws Error when a criterion is invalid, an ID repeats, or there are no criteria.
- */
 export function parseReviewCriteria(value: unknown): readonly PuniReviewCriterion[] {
   const criteria = nonempty(list(value, 'criteria'), 'criteria').map(readCriterion);
   unique(
@@ -206,7 +190,6 @@ function readTemplate(value: unknown): NonNullable<PuniReviewRecord['template']>
   };
 }
 
-/** The stop reason established by the discovery counts, if discovery is over. */
 export function reviewStopReason(
   runs: readonly number[],
   maxRuns: number,
@@ -237,12 +220,6 @@ function readStop(
   );
 }
 
-/**
- * Parses the review document, including criteria references, scores in descending order and a
- * stop reason supported by the run counts.
- *
- * @throws Error when a field or the relationship between fields is invalid.
- */
 export function parseReviewRecord(value: unknown): PuniReviewRecord {
   const review = object(value, 'review');
   const criteria = parseReviewCriteria(review['criteria']);

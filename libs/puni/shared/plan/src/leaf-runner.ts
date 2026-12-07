@@ -9,22 +9,12 @@ import {
   triesPerLeaf,
 } from './leaf-schedule';
 
-/**
- * How one attempt at a leaf ended: what it delivered, such as a merge; why it failed, so a fresh
- * agent tries again; why it waits for the owner, tried no more, with the paths that stops for
- * every other leaf, as a decision against the design does; or the pull request left `pending` for
- * the owner to merge, which is looked for again on the next run.
- */
 export type PuniLeafOutcome =
   | { readonly delivered: string }
   | PuniFailure
   | { readonly owner: string; readonly stops?: readonly string[] }
   | { readonly pending: string };
 
-/**
- * What the journal keeps of one leaf: started, failed (with the paths its outcome stops, when it
- * stops any), done with its delivery, or pending on its pull request.
- */
 export type PuniLeafJournalEntry =
   | { readonly state: 'started'; readonly failures: number }
   | {
@@ -36,42 +26,29 @@ export type PuniLeafJournalEntry =
   | { readonly state: 'done'; readonly failures: number; readonly delivery: string }
   | { readonly state: 'pending'; readonly failures: number; readonly delivery: string };
 
-/** Where a build keeps what became of each leaf, so a build started again after a crash goes on. */
 export interface PuniLeafJournal {
   readonly read: () => Promise<ReadonlyMap<string, PuniLeafJournalEntry>>;
   readonly write: (number: string, entry: PuniLeafJournalEntry) => Promise<void>;
 }
 
-/** What the leaves of a build are run through. */
 export interface PuniLeafRunPorts {
-  /**
-   * Performs `attempt` at `leaf` with a fresh agent, in its own worktree, told `earlier`: why the
-   * attempt before it failed, when one did, so the agent does not fail the same way again.
-   */
   readonly start: (
     leaf: PuniPlannedLeaf,
     attempt: number,
     earlier?: string,
   ) => Promise<PuniLeafOutcome>;
-  /**
-   * The delivery of `leaf` that already exists, such as its merged pull request; why it is the
-   * `owner`'s, as when its pull request was closed without being merged; or none.
-   */
   readonly findDelivery: (
     leaf: PuniPlannedLeaf,
   ) => Promise<string | { readonly owner: string } | undefined>;
   readonly journal: PuniLeafJournal;
 }
 
-/** What became of the leaves of a build once nothing more can start. */
 export interface PuniLeafRunReport {
   readonly done: readonly string[];
-  /** Leaves that failed every try. */
   readonly owner: readonly string[];
   readonly blocked: readonly PuniBlockedLeaf[];
-  /** Leaves whose pull request waits for the owner, each as `number: pull request`. */
+  /** Each as `number: pull request`. */
   readonly pending: readonly string[];
-  /** Leaves that wait for one of the owner's, a blocked one or a pending one. */
   readonly waiting: readonly string[];
 }
 
@@ -79,16 +56,7 @@ type Settled =
   | { readonly number: string; readonly outcome: PuniLeafOutcome }
   | { readonly number: string; readonly crash: unknown };
 
-/**
- * Runs the leaves of `plan` by {@link scheduleLeaves} until nothing more can start. Each leaf's
- * delivery is written in the journal as the leaf is marked done. A leaf the journal says was
- * started, as before a crash, or left pending for the owner, is looked for first: a delivery found is recorded and not done
- * again, and one found to be the owner's, such as a pull request closed unmerged, waits for the owner; an operation with none blocks, since it may have ended; any other leaf starts again. A
- * failed leaf is tried again while others go on, and one whose outcome is the owner's is not tried
- * again. A crash of `start`, or a journal write that fails, stops the run: nothing more starts,
- * the leaves still running are awaited and their outcomes kept as far as the journal takes them, so
- * none is started twice when the build resumes, and then the first such error is thrown.
- */
+/** A crash of `start` or of a journal write stops new starts; the rest are awaited, then it is thrown. */
 export async function runLeaves(
   plan: PuniSchedulablePlan,
   limits: PuniLeafLimits,
@@ -113,9 +81,7 @@ export async function runLeaves(
   const pendingOf = () =>
     [...entries].flatMap(([number, entry]) => (entry.state === 'pending' ? [number] : []));
   const running = new Map<string, Promise<Settled>>();
-  /** The first crash of a start or a journal write: nothing more starts, and it is thrown once the rest settle. */
   let crash: { readonly cause: unknown } | undefined;
-  /** Records `entry`, answering whether it was; a failed write is kept as the run's crash. */
   const kept = async (number: string, entry: PuniLeafJournalEntry): Promise<boolean> => {
     try {
       await record(number, entry);

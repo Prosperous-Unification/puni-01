@@ -1,26 +1,19 @@
 import type { PuniLeafCandidate, PuniTestRun } from './contract';
 import { homePath, isWithin, normalPath, type PuniPlannedLeaf } from './leaf-schedule';
 
-/** Another agent's score of a finished leaf: the chance it does what was asked, and why. */
 export interface PuniLeafScore {
   readonly confidence: number;
   readonly reason: string;
 }
 
-/** What judges a leaf's candidate. */
 export interface PuniLeafChecks {
-  /**
-   * How the test `name` ran on `candidate`: `with` the change, or `without` it, where only the
-   * change's test files are put on its base.
-   */
+  /** `without`: only the change's test files are put on its base. */
   runTest(
     candidate: PuniLeafCandidate,
     name: string,
     side: 'with' | 'without',
   ): Promise<PuniTestRun>;
-  /** Why the gate of what `candidate` affects fails; nothing when it passes. */
   gate(candidate: PuniLeafCandidate): Promise<string | undefined>;
-  /** Another agent reads `candidate` against the leaf's tests, docs and traces and scores it; `fresh` for the one fresh review. */
   score(
     leaf: PuniPlannedLeaf,
     candidate: PuniLeafCandidate,
@@ -28,7 +21,6 @@ export interface PuniLeafChecks {
   ): Promise<PuniLeafScore>;
 }
 
-/** What puni keeps of a leaf it took, for the build report. */
 export interface PuniTakenLeaf {
   readonly number: string;
   readonly commits?: readonly string[] | undefined;
@@ -37,28 +29,16 @@ export interface PuniTakenLeaf {
   readonly docs: readonly string[];
   readonly scores: readonly number[];
   readonly docsNone: readonly string[];
-  /** The decisions made while doing it, each as `question: decision`. */
+  /** Each as `question: decision`. */
   readonly points: readonly string[];
 }
 
-/**
- * What puni makes of a leaf's candidate: `taken`; `refused`, so the attempt fails and a fresh
- * agent tries again; or `owner`, so it waits for the owner.
- */
 export type PuniLeafVerdict =
   { readonly taken: PuniTakenLeaf } | { readonly refused: string } | { readonly owner: string };
 
-/** The least score a leaf that passed every check is taken with. */
 export const leastTakenScore = 0.8;
 
-/**
- * Takes a leaf's candidate, or says why not. A decision its agent made against the design sends it
- * to the owner, since a new plan is needed. It is refused when the round pushed; when it changes
- * a path, either one of a rename, outside the leaf's `touches`; when a named test passes without
- * the change or fails with it; when a named documentation home is unchanged; or when the affected
- * gate fails. Then another agent scores it: under {@link leastTakenScore} it gets one fresh
- * review, and under it again it waits for the owner. A score never clears a failed check.
- */
+/** A score never clears a failed check; under {@link leastTakenScore} one fresh review, then the owner. */
 export async function takeLeaf(
   leaf: PuniPlannedLeaf,
   candidate: PuniLeafCandidate,
@@ -126,10 +106,6 @@ export async function takeLeaf(
   };
 }
 
-/**
- * Takes a `record` or `operation` leaf, which is handed out: by the result it cites, which must
- * not be empty, or refused.
- */
 export function takeCited(leaf: PuniPlannedLeaf, cited: string): PuniLeafVerdict {
   if (cited.trim() === '') {
     return { refused: `${leaf.number} cites no result` };

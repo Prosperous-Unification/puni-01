@@ -8,13 +8,10 @@ import {
 const schema = arktype({
   '+': 'reject',
   acceptance: acceptanceModeSchemaText,
-  /** The impact from which a question of the inspection must be traced. */
   traceAt: impactSchemaText,
-  /** How often publishing tries again when the remote has moved. */
   publish: { '+': 'reject', retries: 'number.integer >= 0' },
 });
 
-/** What an intent can be told: who accepts it and what it must trace. */
 export type PuniIntentSettings = typeof schema.infer;
 
 export const intentSettings: PuniPlanningSettingsDefinition<PuniIntentSettings> = {

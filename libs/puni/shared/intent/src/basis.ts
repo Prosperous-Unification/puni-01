@@ -2,10 +2,8 @@ import { type PuniInspectionQuestion, standingAnswer } from '@puni-monorepo/shar
 import type { PuniInspectionDocument, PuniIntentDocument } from '@puni-monorepo/shared-records';
 import { PuniBasisIncomplete } from './failures';
 
-/** A question of the inspection with its answer, as an intent copies it. */
 export type PuniIntentBasis = PuniIntentDocument['basis'][number];
 
-/** The text of the option `id` of `question`, which must have it. */
 function optionText({ id: question, options }: PuniInspectionQuestion, id: string | null): string {
   const option = options.find((known) => known.id === id);
   if (option === undefined) {
@@ -14,12 +12,7 @@ function optionText({ id: question, options }: PuniInspectionQuestion, id: strin
   return option.text;
 }
 
-/**
- * Every question of `inspection` that is not moot, with the owner's answer that stands, else what was assumed. A
- * question neither answered nor assumed is there without an answer.
- *
- * @throws PuniBasisIncomplete when an answer or an option the inspection names is not in it.
- */
+/** @throws PuniBasisIncomplete when an answer or option the inspection names is not in it. */
 export function basisOf({
   questions,
   answers,

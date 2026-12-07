@@ -1,17 +1,15 @@
 import type { PuniPlanDraft } from './plan-document';
 import type { PuniPlanForm2Draft } from './plan-form-2';
 
-/** `text` on one line, so that nothing in it can open a heading or a code block. */
+/** So that nothing in it can open a heading or a code block. */
 export function oneLine(text: string): string {
   return text.trim().split(/\s+/u).join(' ');
 }
 
-/** `name` and `texts` after it; nothing when there are none. */
 export function namedTexts(name: string, texts: readonly string[]): string {
   return texts.length === 0 ? '' : ` ${name}: ${texts.join('; ')}.`;
 }
 
-/** What `traces` name, in brackets; nothing when there are none. */
 export function tracedIds(
   traces: readonly { readonly kind: string; readonly id?: string | undefined }[],
 ): string {
@@ -23,12 +21,10 @@ type Days = Pick<
   'optimistic' | 'realistic' | 'pessimistic'
 >;
 
-/** Three figures as one word. */
 export function threeDays({ optimistic, realistic, pessimistic }: Days): string {
   return [optimistic, realistic, pessimistic].map(String).join('/');
 }
 
-/** One work item, all of it. */
 function itemLine(
   entry: PuniPlanDraft['workItems'][number] | PuniPlanForm2Draft['workItems'][number],
 ): string {
@@ -47,7 +43,6 @@ function itemLine(
   ].join('');
 }
 
-/** What became of one thing the plan replaces. */
 function dispositionLine(entry: PuniPlanDraft['dispositions'][number]): string {
   const { ref, workItem } = entry.from;
   const what = workItem === undefined ? ref.path : `${workItem} of ${ref.path}`;
@@ -55,12 +50,10 @@ function dispositionLine(entry: PuniPlanDraft['dispositions'][number]): string {
   return `${what}: ${became}. ${entry.reason}`;
 }
 
-/** One open question. */
 function questionLine(entry: PuniPlanDraft['openQuestions'][number]): string {
   return `${entry.question} Decided by: ${entry.decider}.${namedTexts('Blocks', entry.blocks)}`;
 }
 
-/** What the body of a plan lists of `draft` with numbers of work items in it, by section. */
 export function planLines({ workItems, dispositions, openQuestions }: PuniPlanDraft) {
   return {
     work: workItems.map(itemLine),
@@ -69,7 +62,6 @@ export function planLines({ workItems, dispositions, openQuestions }: PuniPlanDr
   };
 }
 
-/** What a leaf names, or why it names nothing. */
 function saidOf(
   name: string,
   said: readonly string[] | { readonly none: string } | undefined,
@@ -78,7 +70,6 @@ function saidOf(
   return 'none' in said ? ` ${name}: none, ${oneLine(said.none)}.` : namedTexts(name, said);
 }
 
-/** One work item of a plan of form 2, all of it. */
 function form2ItemLine(entry: PuniPlanForm2Draft['workItems'][number]): string {
   const { tests, docs, touches, estimates } = entry;
   const sure = estimates.flatMap(({ step, confidence }) =>
@@ -99,7 +90,6 @@ function form2ItemLine(entry: PuniPlanForm2Draft['workItems'][number]): string {
   ].join('');
 }
 
-/** What the body of a plan of form 2 lists with numbers of work items in it, by section. */
 export function planForm2Lines({ workItems, dispositions }: PuniPlanForm2Draft) {
   return { work: workItems.map(form2ItemLine), dispositions: dispositions.map(dispositionLine) };
 }

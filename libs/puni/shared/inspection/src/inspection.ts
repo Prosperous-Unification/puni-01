@@ -15,7 +15,6 @@ import {
 import { type } from 'arktype';
 import { askReplySchema } from './replies';
 
-/** Where each reply may lead. `file` ends the run's questions; no reply comes from there. */
 export const inspectionTargets = {
   ask: ['assess', 'ask', 'interview', 'conclude', 'file'],
   assess: ['ask', 'conclude', 'interview'],
@@ -24,10 +23,8 @@ export const inspectionTargets = {
   conclude: ['file'],
 } as const;
 
-/** A node that takes a reply. */
 export type PuniInspectionNode = keyof typeof inspectionTargets;
 
-/** Where a reply can lead. */
 export type PuniInspectionTarget = PuniInspectionNode | 'file';
 
 const work = type({
@@ -48,32 +45,22 @@ const work = type({
   },
 });
 
-/** What a run keeps beside its document until it is filed. */
 export interface PuniInspectionRunProgress {
-  /** The node the next reply comes from. */
   readonly next: PuniInspectionTarget;
-  /** The round whose questions are not scored yet. */
   readonly asking?: {
     readonly stamp: string;
     readonly saturated: boolean;
     readonly revisions: PuniInspectionDocument['rounds'][number]['revisions'];
   };
-  /** The ids of the owner's deferrals judged so far, each of which counts as it did when it first came. */
   readonly deferrals?: readonly string[];
-  /** What the record is filed under, once known. */
   readonly record?: PuniRecordValues;
 }
 
-/**
- * An inspection while it runs: at every step the whole document its record would hold, with the
- * outcome it would end in now, and its {@link PuniInspectionRunProgress}.
- */
 export interface PuniInspection {
   readonly document: PuniInspectionDocument;
   readonly work: PuniInspectionRunProgress;
 }
 
-/** What a run starts from. */
 export type PuniInspectionStart = Pick<
   PuniInspectionDocument,
   'revision' | 'goal' | 'commit' | 'tree' | 'supersedes' | 'carriedFrom' | 'reconciles'
@@ -82,7 +69,6 @@ export type PuniInspectionStart = Pick<
   readonly settings: PuniResolvedPlanningSettings<PuniInspectSettings>;
 };
 
-/** The inspection of a run that has had no reply. */
 export function startInspection({ run, ...given }: PuniInspectionStart): PuniInspection {
   const document: PuniInspectionDocument = {
     schema: 'puni.inspection/1',
@@ -110,10 +96,6 @@ export function startInspection({ run, ...given }: PuniInspectionStart): PuniIns
   return { document, work: { next: 'ask' } };
 }
 
-/**
- * The settings an inspection document holds, or `undefined` when they are not those of `inspect` or
- * waive what they may not.
- */
 export function settingsOfInspection({
   settings,
 }: Pick<PuniInspectionDocument, 'settings'>): PuniInspectSettings | undefined {
@@ -121,7 +103,6 @@ export function settingsOfInspection({
   return 'problem' in read ? undefined : read.settings.values;
 }
 
-/** The settings a filed inspection holds that say how it ends, or `undefined` when it holds none. */
 export function outcomeSettingsOf({
   settings,
 }: Pick<PuniInspectionDocument, 'settings'>): PuniOutcomeSettings | undefined {
@@ -129,7 +110,6 @@ export function outcomeSettingsOf({
   return 'problem' in read ? undefined : read.settings.values;
 }
 
-/** The inspection `value` is, with its settings, or why it is none. */
 export function readInspection(
   value: unknown,
 ):
