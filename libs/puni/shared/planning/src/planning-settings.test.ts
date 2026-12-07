@@ -41,14 +41,14 @@ const committed = {
   'plan/list.json': '[]',
 };
 const write = (name: string, text: string) => {
-  writeRepositoryFile(root, `puni-planning/${name}`, text);
+  writeRepositoryFile(root, `dash/planning/${name}`, text);
 };
 
 beforeAll(async () => {
   root = scratch.createDirectory('planning-');
   for (const [name, text] of Object.entries(committed)) write(name, text);
   runGit(root, ['init', '-q']);
-  runGit(root, ['add', 'puni-planning']);
+  runGit(root, ['add', 'dash']);
   const identity = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false'];
   runGit(root, [...identity, 'commit', '-q', '-m', 'settings']);
   const host = open();
@@ -96,7 +96,7 @@ describe('precedence', () => {
   });
 
   test('set beats the file, the file beats the defaults, and objects merge', () => {
-    const settings = 'puni-planning/inspect/team.json';
+    const settings = 'dash/planning/inspect/team.json';
     const overrides = { maxRounds: 3, interview: { mode: 'all' } };
     const set = JSON.stringify(overrides);
     const { defaults } = inspectSettings;
@@ -114,7 +114,7 @@ describe('precedence', () => {
   });
 
   test('a lean file makes changes once and notes small or unsure points', () => {
-    const settings = 'puni-planning/plan/lean.json';
+    const settings = 'dash/planning/plan/lean.json';
     const { stress } = resolve({ definition: planSettings, settings }).values;
     expect(stress).toMatchObject({ rounds: 1, minImpact: 5, minConfidence: 0.5, ownerAt: 7 });
     expect(resolve({ definition: planSettings }).values.stress.minConfidence).toBeUndefined();
@@ -122,7 +122,7 @@ describe('precedence', () => {
   });
 
   test('a single value replaces an object', () => {
-    const settings = 'puni-planning/inspect/gated.json';
+    const settings = 'dash/planning/inspect/gated.json';
     const asked = { definition: inspectSettings, settings };
     expect(resolve(asked).values.stop.gate).toEqual({ below: 0.3, afterRound: 2 });
     expect(resolve({ ...asked, set: '{"stop":{"gate":null}}' }).values.stop.gate).toBeNull();
@@ -156,7 +156,7 @@ describe('refused settings', () => {
   );
 
   test('an unknown key in the file', () => {
-    const settings = 'puni-planning/inspect/typo.json';
+    const settings = 'dash/planning/inspect/typo.json';
     refuses({ definition: inspectSettings, settings }, /interview\.topp must be removed/u);
   });
 
@@ -187,33 +187,33 @@ describe('refused settings', () => {
   });
 
   test.each(['text', 'list'])('a file that is no JSON object: %s', (name) => {
-    const settings = `puni-planning/plan/${name}.json`;
+    const settings = `dash/planning/plan/${name}.json`;
     refuses({ definition: planSettings, settings }, /\.json is not/u);
   });
 
   test.each([
-    'puni-planning/intent/waived.json',
-    'puni-planning/flan/waived.json',
-    'puni-planning/plan/../intent/waived.json',
+    'dash/planning/intent/waived.json',
+    'dash/planning/flan/waived.json',
+    'dash/planning/plan/../intent/waived.json',
     'slow',
   ])('a name that is no settings file of the workflow: %s', (settings) => {
     refuses({ definition: planSettings, settings }, /is not default, quick or/u);
   });
 
   test('a missing file', () => {
-    const settings = 'puni-planning/plan/missing.json';
+    const settings = 'dash/planning/plan/missing.json';
     refuses({ definition: planSettings, settings }, /has no file .*missing\.json/u);
   });
 
   test('a commit that is not pinned, and one git lacks', () => {
-    const asked = { definition: planSettings, settings: 'puni-planning/plan/waived.json' };
+    const asked = { definition: planSettings, settings: 'dash/planning/plan/waived.json' };
     refuses({ ...asked, commit: 'HEAD' }, /HEAD is not the full hash/u);
     throws(() => resolve({ ...asked, commit: 'a'.repeat(40) }), SettingsUnreadable);
   });
 });
 
 describe('a waiver', () => {
-  const waived = { definition: planSettings, settings: 'puni-planning/plan/waived.json' };
+  const waived = { definition: planSettings, settings: 'dash/planning/plan/waived.json' };
 
   test('counts from a committed file, and its stress with it', () => {
     const { values } = resolve(waived);
@@ -227,7 +227,7 @@ describe('a waiver', () => {
   });
 
   test('is refused from an uncommitted file, and an uncommitted edit does not count', () => {
-    const directory = 'puni-planning/plan';
+    const directory = 'dash/planning/plan';
     const refused = { definition: planSettings, settings: `${directory}/uncommitted.json` };
     refuses(refused, /has no file/u);
     const edited = resolve({ definition: planSettings, settings: `${directory}/edited.json` });
@@ -236,7 +236,7 @@ describe('a waiver', () => {
 
   test('keeps set from changing anything, unless set takes the waiver back', () => {
     refuses({ ...waived, set: '{"stress":{"enabled":true}}' }, /set cannot change stress/u);
-    const intent = { definition: intentSettings, settings: 'puni-planning/intent/waived.json' };
+    const intent = { definition: intentSettings, settings: 'dash/planning/intent/waived.json' };
     refuses({ ...intent, set: '{"traceAt":5}' }, /set cannot change traceAt/u);
     expect(resolve({ ...waived, set: '{}' }).values.acceptance).toBe('waived');
     const set = '{"acceptance":"owner","stress":{"enabled":true}}';
@@ -246,7 +246,7 @@ describe('a waiver', () => {
 });
 
 describe("delegating the owner's decisions", () => {
-  const delegated = { definition: planSettings, settings: 'puni-planning/plan/delegated.json' };
+  const delegated = { definition: planSettings, settings: 'dash/planning/plan/delegated.json' };
 
   test('counts from a committed file, with its budget', () => {
     expect(resolve(delegated).values.autonomy).toEqual({ mode: 'delegate', budget: { hours: 8 } });
@@ -265,7 +265,7 @@ describe("delegating the owner's decisions", () => {
   });
 
   test('cannot go with waiving acceptance', () => {
-    const both = { definition: planSettings, settings: 'puni-planning/plan/both.json' };
+    const both = { definition: planSettings, settings: 'dash/planning/plan/both.json' };
     refuses(both, /cannot also waive their acceptance/u);
   });
 

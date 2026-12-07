@@ -21,7 +21,7 @@ describe('the settings a document keeps', () => {
   };
   const waived = {
     ...shipped,
-    source: 'puni-planning/plan/ours.json',
+    source: 'dash/planning/plan/ours.json',
     commit: 'b'.repeat(40),
     values: { ...planSettings.defaults, acceptance: 'waived' as const },
   };
@@ -56,7 +56,7 @@ describe('the settings a document keeps', () => {
     ['a waiver from no file', { ...waived, source: 'default' }, 'only a committed settings file'],
     [
       'a waiver from another file',
-      { ...waived, source: 'puni-planning/intent/ours.json' },
+      { ...waived, source: 'dash/planning/intent/ours.json' },
       'only a committed settings file',
     ],
     ['a waiver set over', { ...waived, overrides: { a: 1 } }, 'only a committed settings file'],

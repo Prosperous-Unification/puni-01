@@ -43,7 +43,7 @@ export const stressed: ResolvedSettings<PlanSettings> = {
 /** `of`, as a committed file that waives acceptance gives them. */
 export const waive = (of: ResolvedSettings<PlanSettings>): ResolvedSettings<PlanSettings> => ({
   ...of,
-  source: 'puni-planning/plan/ours.json',
+  source: 'dash/planning/plan/ours.json',
   commit: 'b'.repeat(40),
   values: { ...of.values, acceptance: 'waived' },
 });

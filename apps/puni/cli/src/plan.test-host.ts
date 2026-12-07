@@ -7,8 +7,8 @@ import {
   ticketOf,
 } from './governed-pair.test-host';
 
-/** A committed settings file that waives the owner's review. */
-export const waived = 'puni-planning/plan/waived.json';
+/** A settings file of the records repository that waives the owner's review. */
+export const waived = 'dash/planning/plan/waived.json';
 
 /** The rules epoch {@link buildPlanTemplate} pins its pair at. */
 export const planPin = 10;
@@ -16,7 +16,7 @@ export const planPin = 10;
 /** The pair `plan` runs in, pinned at {@link planPin}, with {@link waived}. */
 export function buildPlanTemplate(scratch: ScratchDirectoryOwner): string {
   return buildPairTemplate(scratch, planPin, {
-    state: { [waived]: JSON.stringify({ acceptance: 'waived' }) },
+    records: { [waived]: JSON.stringify({ acceptance: 'waived' }) },
   });
 }
 
