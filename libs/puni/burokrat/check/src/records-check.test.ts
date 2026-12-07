@@ -21,7 +21,7 @@ import {
 } from './repository-pair.test-host';
 
 const third = 'nav/research/2031-04-07-third-plan.md';
-const inspection = `${recordDirectories.inspection}/2031-04-05-look.md`;
+const plan = `${recordDirectories.plan}/2031-04-05-look.md`;
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let state = '';
 let worktree = '';
@@ -74,10 +74,11 @@ describe('the check of a records worktree', () => {
   });
 
   test('judges the worktree by the rules of the epoch the pair pins', () => {
-    write(inspection, {});
-    expect(judge()).toEqual([{ rule: 'records.data', path: inspection, about: undefined }]);
+    const fields = { 'puni-doc-type': 'record', ...describeRecord(plan, {}) };
+    writeRecord(worktree, plan, fields, '# A\n\n```json puni-data\n{}\n```');
+    expect(judge()).toEqual([{ rule: 'records.data', path: plan, about: undefined }]);
     writeEpochFiles(state, 5);
-    expect(judge().map(({ rule }) => rule)).toEqual(['records.layout']);
+    expect(judge()).toEqual([]);
   });
 
   test('a link only one of two records names is about both', () => {

@@ -10,8 +10,6 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import {
-  inspectSettings,
-  intentSettings,
   planningModule,
   planSettings,
   PuniPlanningSettingsRefused,
@@ -28,10 +26,8 @@ let root = '';
 let commit = '';
 
 const committed = {
-  'inspect/team.json': '{"maxRounds":4,"interview":{"top":3,"mode":"top"}}',
-  'inspect/typo.json': '{"interview":{"topp":3}}',
-  'inspect/gated.json': '{"stop":{"gate":{"below":0.3,"afterRound":2}}}',
-  'intent/waived.json': '{"acceptance":"waived"}',
+  'plan/team.json': '{"leaf":{"maxDays":4},"stress":{"rounds":3,"minImpact":4}}',
+  'plan/typo.json': '{"stress":{"rouds":1}}',
   'plan/waived.json': '{"acceptance":"waived","stress":{"enabled":false}}',
   'plan/edited.json': '{}',
   'plan/lean.json': '{"stress":{"rounds":1,"minImpact":5,"minConfidence":0.5}}',
@@ -89,32 +85,25 @@ function refuses<Values extends PuniAcceptanceSettings>(
 
 describe('precedence', () => {
   test('the defaults stand alone, and pass their own rules', () => {
-    const resolved = [
-      resolve({ definition: inspectSettings }),
-      resolve({ definition: intentSettings }),
-      resolve({ definition: planSettings }),
-    ];
-    const defaults = [inspectSettings, intentSettings, planSettings].map((each) => each.defaults);
-    expect(resolved.map(({ values }): unknown => values)).toEqual(defaults);
-    for (const { source, commit: at, overrides, values } of resolved) {
-      expect([source, at, overrides, values.acceptance]).toEqual(['default', null, {}, 'owner']);
-    }
+    const { source, commit: at, overrides, values } = resolve({ definition: planSettings });
+    expect(values).toEqual(planSettings.defaults);
+    expect([source, at, overrides, values.acceptance]).toEqual(['default', null, {}, 'owner']);
   });
 
   test('set beats the file, the file beats the defaults, and objects merge', () => {
-    const settings = 'nav/settings/inspect/team.json';
-    const overrides = { maxRounds: 3, interview: { mode: 'all' } };
+    const settings = 'nav/settings/plan/team.json';
+    const overrides = { stress: { rounds: 2 } };
     const set = JSON.stringify(overrides);
-    const { defaults } = inspectSettings;
-    expect(resolve({ definition: inspectSettings, settings, set })).toEqual({
+    const { defaults } = planSettings;
+    expect(resolve({ definition: planSettings, settings, set })).toEqual({
       source: settings,
       commit,
-      digest: createHash('sha256').update(committed['inspect/team.json']).digest('hex'),
+      digest: createHash('sha256').update(committed['plan/team.json']).digest('hex'),
       overrides,
       values: {
         ...defaults,
-        maxRounds: 3,
-        interview: { ...defaults.interview, top: 3, mode: 'all' },
+        leaf: { maxDays: 4 },
+        stress: { ...defaults.stress, rounds: 2, minImpact: 4 },
       },
     });
   });
@@ -127,27 +116,9 @@ describe('precedence', () => {
     refuses({ definition: planSettings, set: '{"stress":{"minConfidence":1.5}}' }, /minConfidence/);
   });
 
-  test('a single value replaces an object', () => {
-    const settings = 'nav/settings/inspect/gated.json';
-    const asked = { definition: inspectSettings, settings };
-    expect(resolve(asked).values.stop.gate).toEqual({ below: 0.3, afterRound: 2 });
-    expect(resolve({ ...asked, set: '{"stop":{"gate":null}}' }).values.stop.gate).toBeNull();
-  });
-
-  test('quick is short, asks its owner a few questions, makes changes once and keeps acceptance', () => {
-    const settings = 'quick';
-    const inspect = resolve({ definition: inspectSettings, settings });
-    const intent = resolve({ definition: intentSettings, settings });
-    const plan = resolve({ definition: planSettings, settings });
-    expect([inspect.source, inspect.commit]).toEqual(['quick', null]);
-    expect([inspect, intent, plan].map(({ values }) => values.acceptance)).toEqual([
-      'owner',
-      'owner',
-      'owner',
-    ]);
-    const { minRounds, maxRounds, interview, questions } = inspect.values;
-    expect([minRounds, maxRounds, interview.mode]).toEqual([1, 1, 'top']);
-    expect(interview.top).toBe(questions.max);
+  test('quick makes changes once and keeps acceptance', () => {
+    const plan = resolve({ definition: planSettings, settings: 'quick' });
+    expect([plan.source, plan.commit, plan.values.acceptance]).toEqual(['quick', null, 'owner']);
     expect(plan.values.stress).toEqual({ ...planSettings.defaults.stress, rounds: 1 });
     expect(plan.digest).not.toBe(resolve({ definition: planSettings }).digest);
   });
@@ -162,18 +133,8 @@ describe('refused settings', () => {
   );
 
   test('an unknown key in the file', () => {
-    const settings = 'nav/settings/inspect/typo.json';
-    refuses({ definition: inspectSettings, settings }, /interview\.topp must be removed/u);
-  });
-
-  test.each([
-    ['{"questions":{"min":11}}', /questions\.min is 11, above questions\.max, which is 10/u],
-    ['{"options":{"min":6}}', /options\.min is 6, above options\.max, which is 5/u],
-    ['{"minRounds":6}', /minRounds is 6, above maxRounds, which is 5/u],
-    ['{"reconcile":true,"interview":{"mode":"none"}}', /nobody could say which plans belong/u],
-    ['{"stop":{"gate":{"below":0.85,"afterRound":1}}}', /gate\.below is 0\.85, not below/u],
-  ])('fields of inspect that contradict: %s', (set, message) => {
-    refuses({ definition: inspectSettings, set }, message);
+    const settings = 'nav/settings/plan/typo.json';
+    refuses({ definition: planSettings, settings }, /stress\.rouds must be removed/u);
   });
 
   test('fields of plan that contradict', () => {
@@ -198,9 +159,9 @@ describe('refused settings', () => {
   });
 
   test.each([
-    'nav/settings/intent/waived.json',
+    'nav/settings/build/waived.json',
     'nav/settings/flan/waived.json',
-    'nav/settings/plan/../intent/waived.json',
+    'nav/settings/plan/../build/waived.json',
     'slow',
   ])('a name that is no settings file of the workflow: %s', (settings) => {
     refuses({ definition: planSettings, settings }, /is not default, quick or/u);
@@ -228,7 +189,7 @@ describe('a waiver', () => {
 
   test('is refused from settings-override, even over a file that waives', () => {
     const set = '{"acceptance":"waived"}';
-    refuses({ definition: intentSettings, set }, /settings-override cannot waive/u);
+    refuses({ definition: planSettings, set }, /settings-override cannot waive/u);
     refuses({ ...waived, set }, /settings-override cannot waive/u);
   });
 
@@ -245,8 +206,6 @@ describe('a waiver', () => {
       { ...waived, set: '{"stress":{"enabled":true}}' },
       /settings-override cannot change stress/u,
     );
-    const intent = { definition: intentSettings, settings: 'nav/settings/intent/waived.json' };
-    refuses({ ...intent, set: '{"traceAt":5}' }, /settings-override cannot change traceAt/u);
     expect(resolve({ ...waived, set: '{}' }).values.acceptance).toBe('waived');
     const set = '{"acceptance":"owner","stress":{"enabled":true}}';
     const { values } = resolve({ ...waived, set });

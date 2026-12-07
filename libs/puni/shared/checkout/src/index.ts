@@ -102,7 +102,7 @@ export {
   placeRecord,
   statusDirectory,
   statusOfOutcome,
-  planningKindsEpoch,
+  planningRecordsEpoch,
   planningSettingsDirectory,
   planningSettingsEpoch,
   type PuniRecordStatus,
@@ -111,7 +111,6 @@ export {
   recordDirectories,
   type PuniRecordKind,
   recordKinds,
-  recordKindsAt,
   type PuniRecordPlace,
   recordPlaces,
 } from './record-directories';

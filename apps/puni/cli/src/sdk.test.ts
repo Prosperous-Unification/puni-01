@@ -44,9 +44,7 @@ function listPaths(tree: object, prefix: readonly string[] = []): string[] {
 describe('the puni SDK', () => {
   test('has one function for every command, at its command path, and those only workflows call', () => {
     const uncommanded = [
-      ...['current', 'input', 'claims', 'file', 'check', 'publish'].map(
-        (name) => `burokrat record ${name}`,
-      ),
+      ...['current', 'file', 'check', 'publish'].map((name) => `burokrat record ${name}`),
       ...['plan judge', 'planning look', 'planning pin plan'].map((name) => `navigator ${name}`),
     ];
     expect(listPaths(sdk.puni).sort()).toEqual(

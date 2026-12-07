@@ -1,5 +1,4 @@
 import {
-  judgePlanningLayout,
   judgeRecordsLayout,
   judgeSettingsLayout,
   judgeStatusLayout,
@@ -18,7 +17,6 @@ import {
   firstStatuses,
   recordDirectories,
   recordKinds,
-  recordKindsAt,
   recordStatusEpoch,
   recordsTopLevel,
   recordSummaryWordBudget,
@@ -137,7 +135,7 @@ describe('the fixture records repository passes every records rule of records wi
   });
 
   test('a record in every kind directory passes', () => {
-    for (const kind of recordKindsAt(5)) {
+    for (const kind of recordKinds) {
       const path = `${statusDirectory(kind, firstStatuses[kind])}/2031-04-07-one-${kind}.md`;
       const body = isReviewRecordKind(kind)
         ? formatReviewBody({
@@ -203,7 +201,7 @@ describe('document types in a records repository', () => {
         rule: 'docs.type',
         path: '.github/notes.md',
         message:
-          'declares puni-doc-type record, which lives only directly in a kind directory of the records repository or that of one of its statuses (nav/plans, nav/research, nav/inspections, nav/intents, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive)',
+          'declares puni-doc-type record, which lives only directly in a kind directory of the records repository or that of one of its statuses (nav/plans, nav/research, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive)',
       },
     ]);
   });
@@ -314,7 +312,7 @@ describe('records.layout', () => {
     expect(findings[0]?.message).toStartWith(message);
   });
 
-  test.each(['nav/inspections', 'nav/intents'])('%s holds records from epoch 6', (directory) => {
+  test.each(['nav/inspections', 'nav/intents'])('%s is no kind directory', (directory) => {
     writeRepositoryFile(root, `${directory}/2031-04-07-a.md`, 'x');
     expect(judge(judgeRecordsLayout)).toEqual([
       {
@@ -323,7 +321,6 @@ describe('records.layout', () => {
         message: 'is not a kind directory; nav/ holds only the directories plans, research',
       },
     ]);
-    expect([judgePlanningLayout.since, judge(judgePlanningLayout)]).toEqual([6, []]);
   });
 
   test('a top-level name of the wrong type is a finding', () => {
@@ -695,12 +692,6 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
     },
   ],
   [
-    judgePlanningLayout,
-    () => {
-      writeRepositoryFile(root, 'nav/drafts/x.md', 'stray');
-    },
-  ],
-  [
     judgeStatusLayout,
     () => {
       writePlan('nav/plans/2031-04-07-flat.md');
@@ -721,8 +712,13 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
   [
     judgeRecordData,
     () => {
-      const intent = 'nav/intents/2031-04-07-an-intent.md';
-      writeRecord(root, intent, describeRecord(intent));
+      const invalid = 'nav/plans/020-confirmed/2031-04-07-invalid.md';
+      writeRecord(
+        root,
+        invalid,
+        describeRecord(invalid),
+        completedPlanBody({ schema: 'puni.plan/2' }),
+      );
     },
   ],
   [
@@ -1051,7 +1047,7 @@ describe('records from rules epoch 11', () => {
 
   test('nav/settings holds the settings files of each planning workflow', () => {
     writeRepositoryFile(root, 'nav/settings/plan/lean.json', '{}');
-    writeRepositoryFile(root, 'nav/settings/intent/quick-one.json', '{}');
+    writeRepositoryFile(root, 'nav/settings/review/quick-one.json', '{}');
     expect(layout()).toEqual([]);
     expect(judge(judgeStatusLayout).map(({ path }) => path)).toEqual(['nav/settings']);
   });
@@ -1059,13 +1055,13 @@ describe('records from rules epoch 11', () => {
   test('a settings file named otherwise, or a directory below a workflow, is a finding', () => {
     writeRepositoryFile(root, 'nav/settings/plan/Lean.json', '{}');
     writeRepositoryFile(root, 'nav/settings/plan/lean.yaml', 'x');
-    writeRepositoryFile(root, 'nav/settings/intent/deep/x.json', '{}');
+    writeRepositoryFile(root, 'nav/settings/review/deep/x.json', '{}');
     writeRepositoryFile(root, 'nav/settings/loose.json', '{}');
     expect(layout()).toEqual([
-      ['nav/settings/intent', refused],
       ['nav/settings/loose.json', refused],
       ['nav/settings/plan/Lean.json', refused],
       ['nav/settings/plan/lean.yaml', refused],
+      ['nav/settings/review', refused],
     ]);
   });
 
@@ -1074,7 +1070,7 @@ describe('records from rules epoch 11', () => {
     expect(layout()).toEqual([
       [
         'nav/other',
-        'is not a kind directory; nav/ holds only the directories plans, research, inspections, intents, settings',
+        'is not a kind directory; nav/ holds only the directories plans, research, settings',
       ],
     ]);
   });

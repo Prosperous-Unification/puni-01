@@ -6,14 +6,6 @@ export type {
   PuniPlanningSettingsRequest,
 } from './contract';
 export { PuniPlanningSettingsRefused, PuniPlanningSettingsUnreadable } from './failures';
-export {
-  type PuniInspectSettings,
-  inspectSettings,
-  nobodyIsAsked,
-  type PuniOutcomeSettings,
-  outcomeSettingsSchema,
-} from './inspect-settings';
-export { type PuniIntentSettings, intentSettings } from './intent-settings';
 export { planningModule } from './module';
 export { type PuniPlanSettings, planSettings, stressRunsByDefault } from './plan-settings';
 export type {

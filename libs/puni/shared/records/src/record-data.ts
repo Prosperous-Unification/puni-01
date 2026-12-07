@@ -2,8 +2,6 @@ import { isRecord, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
 import { buildReportV1Schema, buildReportV2Schema, buildReportV3Schema } from './build-report';
-import { inspectionDocumentSchema } from './inspection-document';
-import { intentDocumentSchema } from './intent-document';
 import { planDocumentSchema } from './plan-document';
 import {
   planForm2DataV2Schema,
@@ -35,8 +33,6 @@ export const recordDataSchemas: PuniRecordDataSchemas = {
     presence: 'optional',
     versions: { 1: buildReportV1Schema, 2: buildReportV2Schema, 3: buildReportV3Schema },
   },
-  inspection: { presence: 'required', versions: { 1: inspectionDocumentSchema } },
-  intent: { presence: 'required', versions: { 1: intentDocumentSchema } },
   plan: {
     presence: 'optional',
     versions: {

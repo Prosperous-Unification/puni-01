@@ -7,9 +7,7 @@ import {
   parseFrontMatter,
   statusDirectory,
   placeRecord,
-  planningKindsEpoch,
   recordDirectories,
-  recordKindsAt,
   recordPlaces,
   repositoryScope,
 } from '@puni-monorepo/shared-checkout';
@@ -270,12 +268,6 @@ export function createRecordsCatalog({
     locate,
     readFrontMatter: (files, path) => parseFrontMatter(files.readText(path)),
     file(files: PuniCheckoutFiles, draft) {
-      const kinds = recordKindsAt(draft.rules);
-      if (!kinds.includes(draft.kind)) {
-        const problem = `is ${draft.kind}, which rules epoch ${String(planningKindsEpoch)} allows; puni.json pins ${String(draft.rules)}`;
-        const form = `one of ${kinds.join(', ')}`;
-        throw new PuniRecordValueRefused({ details: { key: 'kind', problem, form } });
-      }
       const title = draft.title.trim();
       const isStamped = hasStatus(draft.rules);
       const now = clock.now();

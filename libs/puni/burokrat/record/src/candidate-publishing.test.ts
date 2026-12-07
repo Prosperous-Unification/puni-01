@@ -10,7 +10,6 @@ import {
 import {
   buildCandidateTemplate,
   type PuniTestCandidateHost,
-  intended,
   openCandidates,
   plain,
   plan,
@@ -43,7 +42,7 @@ afterEach(async () => {
 /** The request of the plan this file publishes. */
 function request() {
   const refs = [host.refTo(planA), host.refTo(planB)];
-  return host.requestOf(plan('run-one', host.refTo(intended), refs), refs);
+  return host.requestOf(plan('run-one', refs), refs);
 }
 
 /** The commits on the remote that changed the record. */

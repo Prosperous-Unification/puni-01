@@ -162,10 +162,10 @@ describe('burokrat repo init', () => {
 
   test.each([
     [5, '`plans/`, `research/`'],
-    [6, '`plans/`, `research/`, `inspections/`, `intents/`'],
+    [6, '`plans/`, `research/`'],
     [
       7,
-      "`plans/`, `research/`, `inspections/`, `intents/`. A record\n  lies in the directory of its status inside its kind's: `010-draft/`, `020-confirmed/`, `030-in-progress/`, `040-completed/`",
+      "`plans/`, `research/`. A record\n  lies in the directory of its status inside its kind's: `010-draft/`, `020-confirmed/`, `030-in-progress/`, `040-completed/`",
     ],
   ])('at rules epoch %p the records AGENTS.md names %s', async (epoch, directories) => {
     const { host, run } = open(undefined, undefined, epoch);

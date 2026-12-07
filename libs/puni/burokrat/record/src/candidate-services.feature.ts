@@ -43,14 +43,11 @@ import { listConflicts, type PuniRecordsReading } from './candidate-conflicts';
 import type {
   PuniCandidateGitResource,
   PuniRecordWorkflowOperations,
-  PuniRecordClaimsInput,
   PuniRecordCurrentInput,
-  PuniRunSourceRecordInput,
   PuniRecordRequirements,
 } from './contract';
 import { isDeadOutcome } from './listed-record';
 import { PuniCandidateGitFailed } from './failures';
-import { readInput } from './record-inputs';
 import { listRecords } from './record-listing';
 import { readSupersessions } from './supersessions';
 
@@ -122,12 +119,6 @@ function concerns({ path, about = [path] }: PuniRuleFinding, paths: readonly str
       named === '.' ||
       paths.some((own) => own === nameRecord(named) || own.startsWith(`${named}/`)),
   );
-}
-
-function conflictsOf({ conflicts, unreadable }: ReturnType<typeof listConflicts>) {
-  return conflicts.length === 0 && unreadable.length > 0
-    ? defectCall(`what is claimed cannot be read: ${unreadable.join('; ')}`)
-    : conflicts;
 }
 
 /** Each is safe to repeat; after a push, failing to clean up is a note: the record is published. */
@@ -215,7 +206,7 @@ export function createCandidateServices({
 
     const isDead = isDeadOutcome(document.outcome);
     const wanted = isDead ? [] : predecessors;
-    const conflicts = conflictsOf(listConflicts(reading, linksOf(document), wanted));
+    const conflicts = listConflicts(reading, linksOf(document), wanted);
     const isConflict = conflicts.length > 0;
     const replaced = isConflict ? [] : wanted.map(({ path }) => path);
     const path = recordsCatalog.file(files, {
@@ -299,22 +290,6 @@ export function createCandidateServices({
           atTip(root, input, (files) => {
             const wanted = { kind: input.kind, current: true };
             return listRecords(recordsCatalog, files, recordDataSchemas, wanted);
-          }),
-        ),
-    ),
-    'burokrat record input': serviceOf(
-      'burokrat record input',
-      (root, input: PuniRunSourceRecordInput) =>
-        inCall(() => atTip(root, input, (files) => readInput(readAll(files), input))),
-    ),
-    'burokrat record claims': serviceOf(
-      'burokrat record claims',
-      (root, input: PuniRecordClaimsInput) =>
-        inCall(() =>
-          atTip(root, input, (files) => {
-            const { claims, predecessors } = input;
-            const links = { inputs: claims, claims };
-            return { conflicts: conflictsOf(listConflicts(readAll(files), links, predecessors)) };
           }),
         ),
     ),

@@ -1,13 +1,8 @@
 import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
-import { digestOfDraft } from '@puni-monorepo/shared-drafting';
-import { reviewedIntent } from '@puni-monorepo/shared-intent';
-import { inspectSettings } from '@puni-monorepo/shared-planning';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import {
-  type PuniInspectionDocument,
-  type PuniIntentDocument,
   type PuniPlanDocument,
   type PuniRecordRef,
   recordsModule,
@@ -45,8 +40,6 @@ export function plain(directory: string, ...args: string[]): string {
 export const planA = 'nav/plans/2031-04-01-a.md';
 export const planB = 'nav/plans/2031-04-01-b.md';
 export const planC = 'nav/plans/2031-04-01-c.md';
-export const inspected = 'nav/inspections/2031-04-02-inspected.md';
-export const intended = 'nav/intents/2031-04-03-intended.md';
 
 export function recordText(path: string, document?: object, extra = ''): string {
   const [, directory = '', name = ''] = path.split('/');
@@ -59,66 +52,9 @@ export function recordText(path: string, document?: object, extra = ''): string 
 
 const run = (id: string) => ({ id, startedAt: at, endedAt: at });
 
-const settings = {
-  source: 'default',
-  commit: null,
-  digest: hash,
-  overrides: {},
-  values: inspectSettings.defaults,
-};
-
-export function inspection(
-  id: string,
-  changes: Partial<PuniInspectionDocument> = {},
-): PuniInspectionDocument {
-  return {
-    schema: 'puni.inspection/1',
-    revision: 1,
-    run: run(id),
-    goal: 'Do it.',
-    commit: 'abc1234',
-    tree: hash,
-    settings,
-    supersedes: [],
-    reconciles: [],
-    facts: [],
-    questions: [],
-    tickets: [{ number: 1, at, seed: 0, shown: [] }],
-    answers: [],
-    notices: [],
-    reassessments: [],
-    rounds: [],
-    stamps: [],
-    leftRounds: [],
-    assumptions: [],
-    groups: [],
-    calibration: {
-      brier: { score: null, of: 0 },
-      audited: { hits: 0, of: 0 },
-      unaudited: { hits: 0, of: 0 },
-    },
-    direction: 'This way.',
-    decision: { by: 'owner', verdict: 'proceed', reason: 'It is clear.', ticket: 1 },
-    outcome: 'concluded',
-    ...changes,
-  };
-}
-
 const values = { title: 'A title', topics: 'fixtures', summary: 'What it says.' };
 const by = { kind: 'person', id: 'owner' } as const;
 const acceptance = { kind: 'owner', digest: hash, by } as const;
-
-const intentDraft = {
-  record: values,
-  problem: 'It is missing.',
-  outcome: 'It is there.',
-  requirements: [],
-  nonGoals: [],
-  constraints: [],
-  design: { overview: 'Simple.', components: [], interfaces: [], decisions: [] },
-  risks: [],
-  assumptions: [],
-};
 
 export const reviewStamp = {
   id: 'S1',
@@ -134,35 +70,14 @@ export const reviewStamp = {
   refusals: [],
 } as const;
 
-export function intent(
-  id: string,
-  derivedFrom: PuniRecordRef,
-  replaces: readonly PuniRecordRef[],
-): Extract<PuniIntentDocument, { outcome: 'accepted' }> {
-  const digest = digestOfDraft(reviewedIntent({ derivedFrom, replaces }, intentDraft));
-  return {
-    schema: 'puni.intent/1',
-    revision: 1,
-    run: run(id),
-    derivedFrom,
-    replaces,
-    goal: 'Do it.',
-    direction: 'This way.',
-    settings: {},
-    rounds: [reviewStamp],
-    reviews: [{ digest, verdict: 'accept', by, at }],
-    basis: [],
-    outcome: 'accepted',
-    acceptance: { ...acceptance, digest },
-    intent: intentDraft,
-  };
-}
+/** What a plan of form 1 names as the intent it was made from. */
+export const derivedFrom: PuniRecordRef = {
+  path: 'nav/intents/2031-04-03-intended.md',
+  digest: hash,
+};
 
-export function plan(
-  id: string,
-  derivedFrom: PuniRecordRef,
-  replaces: readonly PuniRecordRef[],
-): PuniPlanDocument {
+/** An accepted plan of form 1 of the run `id` that replaces `replaces`. */
+export function plan(id: string, replaces: readonly PuniRecordRef[]): PuniPlanDocument {
   return {
     schema: 'puni.plan/1',
     revision: 1,
@@ -207,11 +122,6 @@ const texts: Record<string, string> = {
   [planC]: recordText(planC),
 };
 const refTo = (path: string) => referToRecord(path, texts[path] ?? '');
-texts[inspected] = recordText(inspected, inspection('old-inspection'));
-texts[intended] = recordText(
-  intended,
-  intent('old-intent', refTo(inspected), [refTo(planA), refTo(planB)]),
-);
 
 export function buildCandidateTemplate(scratch: PuniScratchDirectoryOwner): string {
   const parent = scratch.createDirectory('puni-candidates-');
@@ -322,20 +232,9 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
       predecessors,
       ...changes,
     }),
-    current: async (kind: 'plan' | 'inspection', at = repository, run = 'run-one') => {
+    current: async (kind: 'plan', at = repository, run = 'run-one') => {
       const input = { repository: at, run, kind };
       return (await services['burokrat record current'].run({ input, env })).output;
-    },
-    input: async (kind: 'inspection' | 'intent', path: string) => {
-      const input = { repository, run: 'run-one', kind, path };
-      return (await services['burokrat record input'].run({ input, env })).output;
-    },
-    claims: async (
-      claims: readonly PuniRecordRef[],
-      predecessors: readonly PuniRecordRef[] = [],
-    ) => {
-      const input = { repository, run: 'run-one', claims, predecessors };
-      return (await services['burokrat record claims'].run({ input, env })).output.conflicts;
     },
     file: async (request: PuniRecordFileInput, from = env) =>
       (await services['burokrat record file'].run({ input: request, env: from })).output,

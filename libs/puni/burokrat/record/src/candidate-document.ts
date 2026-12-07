@@ -13,66 +13,25 @@ import {
 import { canonicalJson } from '@puni-monorepo/shared-workflow';
 import { isDeadOutcome } from './listed-record';
 
-export type PuniPlanningRecordKind = 'inspection' | 'intent' | 'plan';
+export type PuniPlanningRecordKind = 'plan';
 
 export interface PuniRecordFileText {
   readonly file: PuniRecordFile;
   readonly text: string;
 }
 
-export interface PuniRecordPromotion {
-  readonly ref: PuniRecordRef;
-  readonly kind: PuniPlanningRecordKind;
-  readonly outcome: string;
-}
-
 export interface PuniDocumentLinks {
   readonly inputs: readonly PuniRecordRef[];
-  readonly promotes?: PuniRecordPromotion | undefined;
-  readonly claims: readonly PuniRecordRef[];
   readonly supersedes?: readonly PuniRecordRef[] | undefined;
 }
 
 export function kindOf(document: PuniPlanningDocument): PuniPlanningRecordKind | undefined {
-  const named = /^puni\.(\w+)\//u.exec(document.schema)?.[1];
-  return (['inspection', 'intent', 'plan'] as const).find((kind) => kind === named);
+  return /^puni\.plan\//u.test(document.schema) ? 'plan' : undefined;
 }
 
-export const promotingOutcomes = { inspection: 'concluded', intent: 'accepted' } as const;
-
 export function linksOf(document: PuniPlanningDocument): PuniDocumentLinks {
-  if (isDeadOutcome(document.outcome)) return { inputs: [], claims: [] };
-  switch (document.schema) {
-    case 'puni.inspection/1':
-      return {
-        inputs: [...document.reconciles, ...document.groups.flatMap(({ sources }) => sources)],
-        claims: [],
-        supersedes: document.supersedes,
-      };
-    case 'puni.intent/1':
-      return {
-        inputs: document.replaces,
-        promotes: {
-          ref: document.derivedFrom,
-          kind: 'inspection',
-          outcome: promotingOutcomes.inspection,
-        },
-        claims: document.replaces,
-      };
-    case 'puni.plan/2':
-    case 'puni.plan/3':
-    case 'puni.plan/4':
-    case 'puni.plan/5':
-    case 'puni.plan/6':
-      return { inputs: [], claims: [], supersedes: document.replaces };
-    case 'puni.plan/1':
-      return {
-        inputs: [],
-        promotes: { ref: document.derivedFrom, kind: 'intent', outcome: promotingOutcomes.intent },
-        claims: [],
-        supersedes: document.replaces,
-      };
-  }
+  if (isDeadOutcome(document.outcome)) return { inputs: [] };
+  return { inputs: [], supersedes: document.replaces };
 }
 
 export function readDocument({
@@ -107,18 +66,12 @@ export function renderConflict(
     ...Object.fromEntries(kept),
     outcome: 'conflict',
     reason,
-    ...(document.schema === 'puni.inspection/1' ? { conflict: reason } : {}),
   });
 }
 
 export function listInputs(document: PuniPlanningDocument): readonly string[] {
   if (isDeadOutcome(document.outcome)) return [];
-  const { inputs, promotes, claims } = linksOf(document);
-  const refs = [...inputs, ...claims, ...(promotes === undefined ? [] : [promotes.ref])];
-  if (document.schema === 'puni.inspection/1') {
-    if (document.carriedFrom !== undefined) refs.push(document.carriedFrom);
-  }
-  return [...new Set(refs.map(({ path }) => path))];
+  return [...new Set(linksOf(document).inputs.map(({ path }) => path))];
 }
 
 const changingKeys: readonly string[] = [
