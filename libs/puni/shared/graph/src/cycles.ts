@@ -1,10 +1,6 @@
 import { compareBytes } from '@puni-monorepo/shared-checkout';
 
-/**
- * The strongly connected components of the graph `edges` holds, each vertex's successors by vertex,
- * by Tarjan's algorithm without recursion, so a graph of any size cannot exhaust the
- * stack. A vertex on no cycle is a component of its own.
- */
+/** Tarjan's algorithm without recursion, so a graph of any size cannot exhaust the stack. */
 function stronglyConnectedComponents(edges: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
   const index = new Map<string, number>();
   const lowLink = new Map<string, number>();
@@ -63,11 +59,7 @@ function stronglyConnectedComponents(edges: ReadonlyMap<string, ReadonlySet<stri
   return components;
 }
 
-/**
- * The cycles of the graph `edges` holds, each vertex's successors by vertex: each set of two or more
- * vertices that can all reach one another, sorted, the sets by their first. A vertex that is its own
- * successor is not one, and every successor must be a vertex.
- */
+/** A vertex that is its own successor is no cycle; every successor must be a vertex. */
 export function findCycles(
   edges: ReadonlyMap<string, ReadonlySet<string>>,
 ): readonly (readonly string[])[] {

@@ -1,12 +1,10 @@
 import type ts from 'typescript';
 import type { PuniTypescriptCompilerLoader, PuniWorkflowDeclarationsReader } from './contract';
 
-/** What stands for a function a module's source declares: it was read, never run. */
 function declaredFunction(): never {
   throw new Error('this function was read from a workflow module, not run');
 }
 
-/** The expression under `expression`'s parentheses, `as`, `satisfies` and `!`. */
 function unwrap(compiler: typeof ts, expression: ts.Expression): ts.Expression {
   let current = expression;
   while (
@@ -21,7 +19,6 @@ function unwrap(compiler: typeof ts, expression: ts.Expression): ts.Expression {
   return current;
 }
 
-/** The value of the literal `expression` as plain data, `undefined` when it is no literal. */
 function literalOf(compiler: typeof ts, expression: ts.Expression): unknown {
   const node = unwrap(compiler, expression);
   if (compiler.isStringLiteral(node) || compiler.isNoSubstitutionTemplateLiteral(node)) {
@@ -52,7 +49,6 @@ function literalOf(compiler: typeof ts, expression: ts.Expression): unknown {
   return read;
 }
 
-/** The expression `source` exports by default, through a top-level `const` it names; if any. */
 function defaultExportOf(compiler: typeof ts, source: ts.SourceFile): ts.Expression | undefined {
   const exported = source.statements.find(
     (statement): statement is ts.ExportAssignment =>
@@ -77,10 +73,6 @@ function defaultExportOf(compiler: typeof ts, source: ts.SourceFile): ts.Express
   return undefined;
 }
 
-/**
- * The {@link PuniWorkflowDeclarationsReader} of the compiler `typescriptCompiler` loads, which parses each
- * text and runs none of it.
- */
 export function createWorkflowDeclarations({
   typescriptCompiler,
 }: {

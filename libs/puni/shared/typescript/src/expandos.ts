@@ -1,24 +1,13 @@
 import type ts from 'typescript';
 import type { PuniTypescriptModule } from './declarations';
 
-/**
- * The members a file gives its top-level names after declaring them, by the name and the member
- * path below it (`''` for the name itself, `a` for `Head.a`): those added by name, and the paths
- * whose members anything may be, as an element write by a computed key leaves them.
- */
 export interface PuniExpandos {
   added(head: string, path: string): ReadonlySet<string> | undefined;
   isOpen(head: string, path: string): boolean;
 }
 
-/** The key one member path of one name is recorded under. */
 const keyOf = (head: string, path: string): string => `${head}\u0000${path}`;
 
-/**
- * The member path an assignment target `target` writes: the identifier it starts from, the
- * segments it passes, a `prototype` dropped as an instance member is the shape's own, and how
- * many of them a literal names before a computed key, if one comes.
- */
 function readTarget(
   compiler: PuniTypescriptModule,
   target: ts.Expression,
@@ -48,11 +37,6 @@ function readTarget(
     : { root: inner, segments, computedAt: computed };
 }
 
-/**
- * The name of the class whose `this` an assignment at `node` writes: the walk up passes arrow
- * functions and the class's own members, and stops at any other function, an object literal's
- * method among them, whose `this` is its own.
- */
 function thisClass(
   compiler: PuniTypescriptModule,
   node: ts.Node,
@@ -68,14 +52,6 @@ function thisClass(
   return undefined;
 }
 
-/**
- * The {@link PuniExpandos} of `nodes`, a file's, from each assignment (`=` or a compound one) to a
- * member of a name the file declares at its top level, the name not shadowed where it is
- * written (`inScope` says whether a scope below the top level declares it): `Head.x = …` adds
- * `x` to `Head`, `Head.a.b = …` adds `b` to `Head.a`, `Head['k'] = …` adds `k`, and a computed
- * key, `Head[k] = …`, or `Object.assign(Head, …)` leaves `Head`'s members open. `this.x = …`
- * in a method of a named class adds `x` to the class.
- */
 export function listExpandos(
   compiler: PuniTypescriptModule,
   nodes: readonly ts.Node[],
