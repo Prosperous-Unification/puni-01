@@ -22,6 +22,7 @@ export const point = {
   recommended: 'a',
   confidence: 0.7,
   resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
+  status: 'decided',
 };
 export const leaf = {
   number: '1',
@@ -81,9 +82,12 @@ export const acceptedDigestOf = (work: {
   );
 export const accepted = acceptedDigestOf({ plan, points: [point], ...bound });
 export const document = {
-  schema: 'puni.plan/3',
+  schema: 'puni.plan/6',
   revision: 0,
-  run: { id: 'run-1', startedAt: at, endedAt: at },
+  run: {
+    ...{ id: 'run-1', workflow: 'plan', definitionDigest: 'd'.repeat(64) },
+    ...{ startedAt: at, endedAt: at },
+  },
   ...bound,
   settings: {},
   rounds: [

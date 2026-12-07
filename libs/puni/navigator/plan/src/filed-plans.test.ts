@@ -6,19 +6,14 @@ import {
   planConfidence,
   type PuniWorkflowPoint,
 } from '@puni-monorepo/shared-points';
-import {
-  acceptedForm2Digest,
-  judgeForm2,
-  judgeForm2Acceptance,
-  reviewDigest,
-} from '@puni-monorepo/shared-plan';
-import type { PuniPlanDocument } from '@puni-monorepo/shared-records';
+import { acceptedForm2Digest, judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
+import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import { PuniServiceCallDefective, PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import { fixtureRemotes, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { createFiledPlans } from './filed-plans.resource';
-import { draft, filed, settings, stressed, waive } from './plan.test-host';
+import { draft, filed, settings, waive } from './plan.test-host';
 import {
   document as form2,
   reaccepted,
@@ -27,7 +22,7 @@ import {
 } from './form-2.test-host';
 import { accepted, planRecord } from './wbs-plan.test-host';
 
-type Accepted = Extract<PuniPlanDocument, { outcome: 'accepted' }>;
+type Accepted = Extract<PuniPlanForm2, { outcome: 'accepted' }>;
 
 const path = 'nav/plans/2031-04-01-a.md';
 const open: { close(): Promise<void> }[] = [];
@@ -63,40 +58,16 @@ function read(document: unknown, link = '', others: Readonly<Record<string, stri
   }).read('/w/demo', path);
 }
 
-/** A plan whose stress test found nothing, which its owner accepted. */
-function tested(): PuniPlanDocument {
-  return filed(draft(), { resolved: stressed, stress: 'none found' });
-}
-
 /** A plan a committed settings file put in force. */
-function unattended(): PuniPlanDocument {
+function unattended(): PuniPlanForm2 {
   return filed(draft(), { resolved: waive(settings) });
 }
 
 test('a plan accepted as it is, by its owner or a waiver, is read', () => {
-  for (const document of [accepted(draft()), tested(), unattended()]) {
+  for (const document of [accepted(draft()), unattended()]) {
     expect(read(document).plan.goal).toBe('Do it.');
   }
 });
-
-const point = {
-  id: 'f-1',
-  kind: 'question',
-  title: 'Why?',
-  criteria: [],
-  evidence: [],
-  options: [],
-} as const;
-
-/** What `document` would hold, had its owner accepted it with an open point. */
-function withOpenPoint({ plan, acceptance, reviews }: Accepted) {
-  const digest = reviewDigest(plan, [point]);
-  return {
-    stress: { points: [point] },
-    acceptance: { ...acceptance, digest },
-    reviews: reviews.map((review) => ({ ...review, digest })),
-  };
-}
 
 const newer = 'nav/plans/2031-04-02-b.md';
 
@@ -114,16 +85,14 @@ test.each([
   );
 });
 
-test.each<[string, (document: Accepted) => object, () => PuniPlanDocument]>([
+test.each<[string, (document: Accepted) => object, () => PuniPlanForm2]>([
   [
     'another draft than was accepted',
     ({ plan }) => ({ plan: { ...plan, goal: 'Other.' } }),
     () => accepted(draft()),
   ],
-  ['points nobody saw', () => ({ stress: { points: [point] } }), tested],
   ['no review that accepts it', () => ({ reviews: [] }), () => accepted(draft())],
   ['no stamp of that review', () => ({ rounds: [] }), () => accepted(draft())],
-  ['a point still open', withOpenPoint, tested],
   ['a waiver of other settings', () => ({ settings: { ...settings, commit: null } }), unattended],
 ])('a plan with %s is not exported', (_what, change, made) => {
   const document = made() as Accepted;

@@ -54,9 +54,9 @@ const unbound: Bound = { replaces: [], reshaped: false, size: 'normal' };
 function accepted(plan = work, bound = unbound): Accepted {
   const digest = acceptedForm2Digest({ plan, points: [], ...bound });
   return {
-    schema: 'puni.plan/2',
+    schema: 'puni.plan/6',
     revision: 1,
-    run: { id: 'r', startedAt: at, endedAt: at },
+    run: { id: 'r', workflow: 'plan', definitionDigest: hash, startedAt: at, endedAt: at },
     ...bound,
     settings: {},
     rounds: [
@@ -143,6 +143,7 @@ test('a risky plan is not accepted under a waiver, whatever its waiver says', ()
     recommended: 'a',
     confidence: 0.7,
     resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
+    status: 'decided',
   } as const;
   const derivedOfNoPoints = { confidence: planConfidence([]), calibration: calibratePoints([]) };
   const waived: Accepted = {
@@ -189,10 +190,10 @@ test('a plan whose points the run decided for its owner is not accepted under a 
     recommended: 'a',
     confidence: 0.7,
     resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'delegate' },
+    status: 'decided',
   } as const;
   const waived: Accepted = {
     ...accepted(),
-    schema: 'puni.plan/4',
     settings,
     points: [decided],
     confidence: planConfidence([decided]),

@@ -21,6 +21,7 @@ const point = (id: string, over: object = {}): Accepted['points'][number] => ({
   evidence: [],
   options: [option('a'), option('b')],
   resolution: { outcome: 'chosen', option: 'a', effect: 'change', reason: 'So.', by: 'owner' },
+  status: 'decided',
   ...over,
 });
 /** A leaf `number` of `days` realistic days, tracing `traces`. */

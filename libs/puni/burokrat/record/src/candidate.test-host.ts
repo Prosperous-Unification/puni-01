@@ -2,8 +2,10 @@ import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
+import { acceptedForm2Digest } from '@puni-monorepo/shared-plan';
 import {
-  type PuniPlanDocument,
+  type PuniPlanForm2,
+  type PuniPlanForm2Draft,
   type PuniRecordRef,
   recordsModule,
   referToRecord,
@@ -54,7 +56,6 @@ const run = (id: string) => ({ id, startedAt: at, endedAt: at });
 
 const values = { title: 'A title', topics: 'fixtures', summary: 'What it says.' };
 const by = { kind: 'person', id: 'owner' } as const;
-const acceptance = { kind: 'owner', digest: hash, by } as const;
 
 export const reviewStamp = {
   id: 'S1',
@@ -70,41 +71,39 @@ export const reviewStamp = {
   refusals: [],
 } as const;
 
-/** What a plan of form 1 names as the intent it was made from. */
-export const derivedFrom: PuniRecordRef = {
-  path: 'nav/intents/2031-04-03-intended.md',
-  digest: hash,
-};
-
-/** An accepted plan of form 1 of the run `id` that replaces `replaces`. */
-export function plan(id: string, replaces: readonly PuniRecordRef[]): PuniPlanDocument {
-  return {
-    schema: 'puni.plan/1',
-    revision: 1,
-    run: run(id),
-    derivedFrom,
-    replaces,
-    settings: {},
-    rounds: [],
-    reviews: [],
-    unchecked: [],
-    stress: 'off',
-    outcome: 'accepted',
-    acceptance,
-    plan: {
-      record: values,
-      goal: 'Do it.',
-      steps: [],
-      estimating: {
-        method: 'pert',
-        pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
-        rounding: 'exact',
-        depReach: 'whole-item',
-      },
-      workItems: [],
-      dispositions: [],
-      openQuestions: [],
+export function plan(
+  id: string,
+  replaces: readonly PuniRecordRef[],
+  digest?: string,
+): Extract<PuniPlanForm2, { readonly outcome: 'accepted' }> {
+  const work: PuniPlanForm2Draft = {
+    record: values,
+    ...{ goal: 'Do it.', steps: [], dispositions: [], workItems: [] },
+    estimating: {
+      ...{ method: 'pert', rounding: 'exact', depReach: 'whole-item' },
+      pertWeights: { optimistic: 1, realistic: 4, pessimistic: 1 },
     },
+    scope: { includes: ['It.'], leavesOut: [] },
+    design: {
+      ...{ overview: 'It.', requirements: [], components: [] },
+      ...{ interfaces: [], risks: [], leftOut: [] },
+    },
+    finalReview: { id: 'code-quality', version: '1' },
+    mayMerge: false,
+  };
+  const bound = { replaces, reshaped: false, size: 'normal' } as const;
+  const made = digest ?? acceptedForm2Digest({ plan: work, points: [], ...bound });
+  return {
+    ...{ schema: 'puni.plan/6', revision: 1, ...bound },
+    run: { ...run(id), workflow: 'plan', definitionDigest: hash },
+    settings: {},
+    rounds: [reviewStamp],
+    reviews: [{ digest: made, verdict: 'accept', by, at }],
+    ...{ points: [], confidence: 1 },
+    calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
+    outcome: 'accepted',
+    acceptance: { kind: 'owner', digest: made, by },
+    plan: work,
   };
 }
 

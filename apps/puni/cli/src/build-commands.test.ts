@@ -108,8 +108,14 @@ function planDocument() {
     size: 'normal',
   });
   const document = {
-    ...{ schema: 'puni.plan/2', revision: 1, replaces: [], reshaped: false, size: 'normal' },
-    run: { id: 'r', startedAt: at, endedAt: at },
+    ...{ schema: 'puni.plan/6', revision: 1, replaces: [], reshaped: false, size: 'normal' },
+    run: {
+      id: 'r',
+      workflow: 'plan',
+      definitionDigest: 'd'.repeat(64),
+      startedAt: at,
+      endedAt: at,
+    },
     settings: {},
     rounds: [
       {

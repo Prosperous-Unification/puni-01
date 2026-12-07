@@ -1,39 +1,31 @@
-import { isRecord } from '@puni-monorepo/shared-checkout';
-import { pointStatusNames, relationKindNames } from '@puni-monorepo/shared-points';
+import {
+  countFromOneSchemaText,
+  impactSchemaText,
+  pointStatusNames,
+  relationKindNames,
+  shareSchemaText,
+} from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
-import { impactSchemaText, shareSchemaText } from '@puni-monorepo/shared-points';
 import {
   acceptanceSchema,
   countFromZeroSchemaText,
   recordRefSchema,
+  recordValuesSchema,
   draftReviewSchema,
   endedRunLinkSchema,
-  runSchema,
   replyStampIdSchema,
   replyStampSchema,
   type PuniDeepReadonly,
   textSchemaText,
 } from './document-parts';
-import { draftFields, pointFields, resolutionFields, workItemFields } from './plan-document';
 
 const texts = type(textSchemaText).array();
 const none = type({ '+': 'reject', none: textSchemaText });
+const number = type(/^\d+(?:\.\d+)*$/u);
+const numbers = number.array();
+const amount = 'number >= 0';
 
-/** A point of a plan of form 2: one of form 1, with what it assumes, its earlier scores and what would reopen it. */
-const planPoint = type({
-  ...pointFields,
-  'assumes?': type({ '+': 'reject', point: textSchemaText, option: textSchemaText })
-    .array()
-    .or('undefined'),
-  'history?': type({
-    '+': 'reject',
-    impact: impactSchemaText,
-    forecast: type({ '+': 'reject', option: textSchemaText, chance: shareSchemaText }).array(),
-  })
-    .array()
-    .or('undefined'),
-  'reopenedBy?': 'string | undefined',
-});
+const roundId = replyStampIdSchema;
 
 /** A relation a point holds to another: see `relationKinds` of `@puni-monorepo/shared-points`. */
 const relation = type({
@@ -45,8 +37,64 @@ const relation = type({
   why: textSchemaText,
 });
 
-/** A point of a plan of form 2 from data version 3: one of version 2, with the relations it holds. */
-const relatedPoint = planPoint.merge({ 'relations?': relation.array().or('undefined') });
+/** Unlike the plan's other parts, it ignores a key it does not declare, as it did when plans of this version were filed. */
+const point = type({
+  id: /^f-[1-9]\d*$/u,
+  kind: "'bug' | 'improvement' | 'decision' | 'question'",
+  title: textSchemaText,
+  criteria: texts,
+  evidence: texts,
+  options: type({
+    '+': 'reject',
+    id: textSchemaText,
+    text: textSchemaText,
+    consequences: textSchemaText,
+    effect: "'change' | 'none'",
+    reversible: 'boolean',
+  }).array(),
+  'impact?': type(impactSchemaText).or('undefined'),
+  'rationale?': 'string | undefined',
+  'forecast?': type({ '+': 'reject', option: textSchemaText, chance: shareSchemaText })
+    .array()
+    .or('undefined'),
+  'recommended?': 'string | undefined',
+  'confidence?': type(shareSchemaText).or('undefined'),
+  'reopened?': 'string | undefined',
+  'verification?': type({
+    '+': 'reject',
+    holds: 'boolean',
+    evidence: textSchemaText,
+    draft: textSchemaText,
+  }).or('undefined'),
+  'assumes?': type({ '+': 'reject', point: textSchemaText, option: textSchemaText })
+    .array()
+    .or('undefined'),
+  'history?': type({
+    '+': 'reject',
+    impact: impactSchemaText,
+    forecast: type({ '+': 'reject', option: textSchemaText, chance: shareSchemaText }).array(),
+  })
+    .array()
+    .or('undefined'),
+  'reopenedBy?': 'string | undefined',
+  'relations?': relation.array().or('undefined'),
+  status: type.enumerated(...pointStatusNames),
+  'addedIn?': type(roundId).or('undefined'),
+  'draftChanges?': texts.or('undefined'),
+  'resolution?': type({
+    '+': 'reject',
+    outcome: "'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted'",
+    'option?': 'string | undefined',
+    'text?': 'string | undefined',
+    effect: "'change' | 'none'",
+    'undo?': 'true | undefined',
+    'removed?': texts.or('undefined'),
+    'replaces?': texts.or('undefined'),
+    reason: textSchemaText,
+    by: "'owner' | 'rule' | 'delegate'",
+    'round?': type(roundId).or('undefined'),
+  }).or('undefined'),
+});
 
 /** A test a leaf adds, and what it proves. */
 const test = type({ '+': 'reject', name: textSchemaText, proves: textSchemaText });
@@ -58,7 +106,15 @@ const tests = test.array().or(none);
 const docs = texts.or(none);
 
 const workItem = type({
-  ...workItemFields,
+  '+': 'reject',
+  number,
+  name: textSchemaText,
+  type: type(textSchemaText).or('null'),
+  notes: 'string',
+  evidence: texts,
+  delivery: "'pr' | 'record' | 'operation'",
+  dependsOn: numbers,
+  priority: type(countFromOneSchemaText).or('null'),
   traces: type({
     '+': 'reject',
     kind: "'goal' | 'point' | 'requirement' | 'component'",
@@ -67,9 +123,9 @@ const workItem = type({
   estimates: type({
     '+': 'reject',
     step: textSchemaText,
-    optimistic: 'number >= 0',
-    realistic: 'number >= 0',
-    pessimistic: 'number >= 0',
+    optimistic: amount,
+    realistic: amount,
+    pessimistic: amount,
     'tokens?': countFromZeroSchemaText,
     /** The chance that its time lies between its least and greatest estimate. */
     'confidence?': shareSchemaText,
@@ -82,8 +138,7 @@ const workItem = type({
   'result?': textSchemaText,
 });
 
-/** How the work is done, for its owner to approve. */
-const design = type({
+const draftedDesign = type({
   '+': 'reject',
   overview: textSchemaText,
   requirements: type({
@@ -103,22 +158,61 @@ const design = type({
   leftOut: texts,
 });
 
-/** The work of a plan of form 2, as an agent drafts it: scope, design, tasks and how they are reviewed. */
-export const planForm2DraftSchema = type({
-  ...draftFields,
+const draftFields = {
+  '+': 'reject',
+  record: recordValuesSchema,
+  goal: textSchemaText,
+  steps: type({ '+': 'reject', code: textSchemaText, title: textSchemaText }).array(),
+  estimating: {
+    '+': 'reject',
+    method: "'pert' | 'optimistic' | 'realistic' | 'pessimistic'",
+    pertWeights: { '+': 'reject', optimistic: amount, realistic: amount, pessimistic: amount },
+    rounding: "'exact' | 'floor' | 'round' | 'ceil'",
+    depReach: "'whole-item' | 'anchor-slice'",
+  },
+  dispositions: type({
+    '+': 'reject',
+    from: { '+': 'reject', ref: recordRefSchema, 'workItem?': number },
+    outcome: "'became' | 'dropped' | 'done'",
+    items: numbers,
+    reason: textSchemaText,
+  }).array(),
   scope: { '+': 'reject', includes: texts, leavesOut: texts },
-  design,
   workItems: workItem.array(),
   /** The template the final review of its build uses; a reshaped plan may name none. */
   'finalReview?': type({ '+': 'reject', id: textSchemaText, version: textSchemaText }),
   mayMerge: 'boolean',
+} as const;
+
+/** The work of a plan of form 2, as an agent drafts it: scope, design, tasks and how they are reviewed. */
+export const planForm2DraftSchema = type({ ...draftFields, design: draftedDesign });
+
+const restsOn = { 'points?': texts.or('undefined') } as const;
+
+const filedDraft = planForm2DraftSchema.merge({
+  design: draftedDesign.merge({
+    requirements: type({
+      '+': 'reject',
+      id: textSchemaText,
+      text: textSchemaText,
+      scenarios: texts,
+      ...restsOn,
+    }).array(),
+    components: type({
+      '+': 'reject',
+      id: textSchemaText,
+      purpose: textSchemaText,
+      paths: texts,
+      ...restsOn,
+    }).array(),
+  }),
 });
 
 const common = {
   '+': 'reject',
-  schema: "'puni.plan/2'",
+  schema: "'puni.plan/6'",
   revision: countFromZeroSchemaText,
-  run: runSchema,
+  run: endedRunLinkSchema,
   replaces: recordRefSchema.array(),
   /** Whether it is an older plan in this form, whose missing parts say so. */
   reshaped: 'boolean',
@@ -126,7 +220,7 @@ const common = {
   settings: 'object',
   rounds: replyStampSchema.array(),
   reviews: draftReviewSchema.array(),
-  points: planPoint.array(),
+  points: point.array(),
   confidence: shareSchemaText,
   calibration: {
     '+': 'reject',
@@ -136,202 +230,28 @@ const common = {
 } as const;
 
 /**
- * The data of a `plan` record, version 2: points, design and tasks in one. It checks shape alone;
- * `judgeForm2` of `@puni-monorepo/shared-plan` judges the rest, and from rules epoch 10 the records
- * rule `records.plan` runs it on every filed one that holds a plan, whatever its outcome.
+ * The data of a `plan` record: points, design and tasks in one. It checks shape alone;
+ * `judgeForm2` of `@puni-monorepo/shared-plan` judges the rest, and the records rule `records.plan`
+ * runs it on every filed one that holds a plan, whatever its outcome.
  */
-export const planForm2DataV2Schema = type({
+export const planForm2DataSchema = type({
   ...common,
   outcome: "'accepted'",
-  plan: planForm2DraftSchema,
+  plan: filedDraft,
   acceptance: acceptanceSchema,
 })
-  .or({ ...common, outcome: "'rejected'", plan: planForm2DraftSchema })
+  .or({ ...common, outcome: "'rejected'", plan: filedDraft })
   .or({
     ...common,
     outcome: "'abandoned' | 'conflict'",
     reason: textSchemaText,
-    'plan?': planForm2DraftSchema,
+    'plan?': filedDraft,
   });
 
-/** What a plan of form 2 keeps from data version 3: version 2's, its points holding relations. */
-const common3 = { ...common, schema: "'puni.plan/3'", points: relatedPoint.array() } as const;
+export const isPlanForm2Schema = (schema: unknown): schema is 'puni.plan/6' =>
+  schema === 'puni.plan/6';
 
-/** The points a part of the design rests on, by their ids, from data version 3. */
-const restsOn = { 'points?': texts.or('undefined') } as const;
-
-/** The design of a plan of form 2 from data version 3: its requirements and components may name the points they rest on. */
-const design3 = design.merge({
-  requirements: type({
-    '+': 'reject',
-    id: textSchemaText,
-    text: textSchemaText,
-    scenarios: texts,
-    ...restsOn,
-  }).array(),
-  components: type({
-    '+': 'reject',
-    id: textSchemaText,
-    purpose: textSchemaText,
-    paths: texts,
-    ...restsOn,
-  }).array(),
-});
-
-/** The work of a plan of form 2 from data version 3: version 2's, with {@link design3}. */
-const planForm3Draft = planForm2DraftSchema.merge({ design: design3 });
-
-/**
- * The data of a `plan` record, version 3: a plan of form 2 whose points may hold relations to each
- * other, and whose requirements and components may name the points they rest on. It is judged as
- * version 2 is.
- */
-export const planForm2DataV3Schema = type({
-  ...common3,
-  outcome: "'accepted'",
-  plan: planForm3Draft,
-  acceptance: acceptanceSchema,
-})
-  .or({ ...common3, outcome: "'rejected'", plan: planForm3Draft })
-  .or({
-    ...common3,
-    outcome: "'abandoned' | 'conflict'",
-    reason: textSchemaText,
-    'plan?': planForm3Draft,
-  });
-
-/**
- * A point of a plan of form 2 from data version 4: one of version 3, whose resolution may have been
- * made by the run's agents under a delegation (`by: 'delegate'`).
- */
-const delegatedPoint = relatedPoint.merge({
-  'resolution?': type({ ...resolutionFields, by: "'owner' | 'rule' | 'delegate'" }).or('undefined'),
-});
-
-/** What a plan of form 2 keeps from data version 4: version 3's, its points those of {@link delegatedPoint}. */
-const common4 = { ...common3, schema: "'puni.plan/4'", points: delegatedPoint.array() } as const;
-
-/** The data of a `plan` record, version 4: a plan of form 2 whose points the run's agents may have resolved for its owner. */
-export const planForm2DataV4Schema = type({
-  ...common4,
-  outcome: "'accepted'",
-  plan: planForm3Draft,
-  acceptance: acceptanceSchema,
-})
-  .or({ ...common4, outcome: "'rejected'", plan: planForm3Draft })
-  .or({
-    ...common4,
-    outcome: "'abandoned' | 'conflict'",
-    reason: textSchemaText,
-    'plan?': planForm3Draft,
-  });
-
-/** A round of the run, as `S<n>` names it among the run's `rounds`. */
-const roundId = replyStampIdSchema;
-
-/**
- * A point of a plan of form 2 from data version 5: one of version 4, whose `status` is kept, whose
- * changes in the draft are `draftChanges`, and that names the round it was added in and the round
- * that made its resolution, where a reply made it.
- */
-const linkedPoint = delegatedPoint.omit('inDraft', 'resolution').merge({
-  status: type.enumerated(...pointStatusNames),
-  'addedIn?': type(roundId).or('undefined'),
-  'draftChanges?': texts.or('undefined'),
-  'resolution?': type({
-    ...resolutionFields,
-    by: "'owner' | 'rule' | 'delegate'",
-    'round?': type(roundId).or('undefined'),
-  }).or('undefined'),
-});
-
-/** What a plan of form 2 keeps from data version 5: version 4's, its points those of {@link linkedPoint}. */
-const common5 = { ...common4, schema: "'puni.plan/5'", points: linkedPoint.array() } as const;
-
-/**
- * The data of a `plan` record, version 5: a plan of form 2 whose points keep their status and name
- * the rounds of its run that added and resolved them. `judgeForm2` of `@puni-monorepo/shared-plan`
- * checks each status against the point's other fields, and each round against the plan's rounds.
- */
-export const planForm2DataV5Schema = type({
-  ...common5,
-  outcome: "'accepted'",
-  plan: planForm3Draft,
-  acceptance: acceptanceSchema,
-})
-  .or({ ...common5, outcome: "'rejected'", plan: planForm3Draft })
-  .or({
-    ...common5,
-    outcome: "'abandoned' | 'conflict'",
-    reason: textSchemaText,
-    'plan?': planForm3Draft,
-  });
-
-/** What a plan of form 2 keeps from data version 6: version 5's, naming its run by {@link endedRunLinkSchema}. */
-const common6 = { ...common5, schema: "'puni.plan/6'", run: endedRunLinkSchema } as const;
-
-/**
- * The data of a `plan` record, version 6: one of version 5 that names its run's workflow, the
- * digest of that workflow's description, the commit it started at and the WBS work item it was
- * about, so the plan reads without the run's state file.
- */
-export const planForm2DataV6Schema = type({
-  ...common6,
-  outcome: "'accepted'",
-  plan: planForm3Draft,
-  acceptance: acceptanceSchema,
-})
-  .or({ ...common6, outcome: "'rejected'", plan: planForm3Draft })
-  .or({
-    ...common6,
-    outcome: "'abandoned' | 'conflict'",
-    reason: textSchemaText,
-    'plan?': planForm3Draft,
-  });
-
-/** The names a plan of form 2 gives in its `schema` field: one per data version it is filed under. */
-export const planForm2SchemaNames = [
-  'puni.plan/2',
-  'puni.plan/3',
-  'puni.plan/4',
-  'puni.plan/5',
-  'puni.plan/6',
-] as const;
-
-/** Whether `schema` names a data version of a plan of form 2. */
-export const isPlanForm2Schema = (
-  schema: unknown,
-): schema is (typeof planForm2SchemaNames)[number] =>
-  planForm2SchemaNames.some((name) => name === schema);
-
-/** `document` as either data version of a plan of form 2 names it. */
-type EitherVersion<Document> = Document extends unknown
-  ? Omit<Document, 'schema'> & { readonly schema: (typeof planForm2SchemaNames)[number] }
-  : never;
-
-/**
- * A plan of form 2, of any of its data versions: version 2's points hold no relations, only from
- * version 4 are they resolved by `delegate`, only from version 5 do they keep a status and their
- * rounds, and only version 6 names more of its run than its id and times. Before version 5 a
- * point's changes in the draft are `inDraft`, kept as filed, since its acceptance names the digest
- * of the points as they were filed.
- */
-export type PuniPlanForm2 = EitherVersion<
-  PuniDeepReadonly<
-    typeof planForm2DataV6Schema.infer extends infer Document
-      ? Document extends { readonly points: readonly (infer Point)[] }
-        ? Omit<Document, 'points' | 'run'> & {
-            readonly run: typeof runSchema.infer &
-              Partial<Omit<typeof endedRunLinkSchema.infer, keyof typeof runSchema.infer>>;
-            readonly points: readonly (Omit<Point, 'status'> & {
-              readonly status?: (typeof pointStatusNames)[number] | undefined;
-              readonly inDraft?: readonly string[] | undefined;
-            })[];
-          }
-        : never
-      : never
-  >
->;
+export type PuniPlanForm2 = PuniDeepReadonly<typeof planForm2DataSchema.infer>;
 
 /**
  * A leaf as an agent drafts it: its `tests` and `docs` are each a `list`, or an empty one and `none`
@@ -379,24 +299,13 @@ export function draftOfReply(
   return problem === undefined ? { draft: { ...reply, workItems } } : { problem };
 }
 
-/** The work of a plan of form 2 of either data version, as {@link planForm3Draft} checks it. */
-export type PuniPlanForm2Draft = PuniDeepReadonly<typeof planForm3Draft.infer>;
+export type PuniPlanForm2Draft = PuniDeepReadonly<typeof filedDraft.infer>;
 
 /** `value` as a plan of form 2, or what is wrong with it. */
 export function judgePlanForm2(
   value: unknown,
 ): { readonly document: PuniPlanForm2 } | { readonly problem: string } {
-  const schema = isRecord(value) ? value['schema'] : undefined;
-  const document =
-    schema === 'puni.plan/6'
-      ? planForm2DataV6Schema(value)
-      : schema === 'puni.plan/5'
-        ? planForm2DataV5Schema(value)
-        : schema === 'puni.plan/4'
-          ? planForm2DataV4Schema(value)
-          : schema === 'puni.plan/3'
-            ? planForm2DataV3Schema(value)
-            : planForm2DataV2Schema(value);
+  const document = planForm2DataSchema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 

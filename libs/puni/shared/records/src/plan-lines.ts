@@ -1,4 +1,3 @@
-import type { PuniPlanDraft } from './plan-document';
 import type { PuniPlanForm2Draft } from './plan-form-2';
 
 /** So that nothing in it can open a heading or a code block. */
@@ -17,7 +16,7 @@ export function tracedIds(
 }
 
 type Days = Pick<
-  PuniPlanDraft['estimating']['pertWeights'],
+  PuniPlanForm2Draft['estimating']['pertWeights'],
   'optimistic' | 'realistic' | 'pessimistic'
 >;
 
@@ -25,9 +24,7 @@ export function threeDays({ optimistic, realistic, pessimistic }: Days): string 
   return [optimistic, realistic, pessimistic].map(String).join('/');
 }
 
-function itemLine(
-  entry: PuniPlanDraft['workItems'][number] | PuniPlanForm2Draft['workItems'][number],
-): string {
+function itemLine(entry: PuniPlanForm2Draft['workItems'][number]): string {
   const { number, name, type, notes, traces, evidence, delivery, dependsOn, priority } = entry;
   const kinds = [...(type === null ? [] : [type]), delivery];
   if (priority !== null) kinds.push(`priority ${String(priority)}`);
@@ -43,23 +40,11 @@ function itemLine(
   ].join('');
 }
 
-function dispositionLine(entry: PuniPlanDraft['dispositions'][number]): string {
+function dispositionLine(entry: PuniPlanForm2Draft['dispositions'][number]): string {
   const { ref, workItem } = entry.from;
   const what = workItem === undefined ? ref.path : `${workItem} of ${ref.path}`;
   const became = [entry.outcome, entry.items.join(', ')].join(' ').trim();
   return `${what}: ${became}. ${entry.reason}`;
-}
-
-function questionLine(entry: PuniPlanDraft['openQuestions'][number]): string {
-  return `${entry.question} Decided by: ${entry.decider}.${namedTexts('Blocks', entry.blocks)}`;
-}
-
-export function planLines({ workItems, dispositions, openQuestions }: PuniPlanDraft) {
-  return {
-    work: workItems.map(itemLine),
-    dispositions: dispositions.map(dispositionLine),
-    questions: openQuestions.map(questionLine),
-  };
 }
 
 function saidOf(

@@ -26,7 +26,8 @@
     "gate:test:rest:affected": "nx affected -t test --exclude=puni-cli",
     "gate:test:cli:1": "nx run puni-cli:test-1",
     "gate:test:cli:2": "nx run puni-cli:test-2",
-    "fix": "bun fmt"
+    "fix": "bun fmt",
+    "records:versions": "bun run puni burokrat record versions > libs/puni/shared/records/src/filed-versions.json && bun fmt libs/puni/shared/records/src/filed-versions.json"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.12.0",

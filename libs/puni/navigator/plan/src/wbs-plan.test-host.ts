@@ -1,12 +1,12 @@
-import { pointsOf, reviewDigest } from '@puni-monorepo/shared-plan';
-import type { PuniPlanDocument } from '@puni-monorepo/shared-records';
+import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import {
-  type PuniFixtureForm1Draft,
+  acceptedDigest,
+  type PuniFixtureDraft,
   draft,
   filed,
   leaf,
   parent,
-  type PuniFixtureForm1WorkItem,
+  type PuniFixtureWorkItem,
 } from './plan.test-host';
 
 const figures = (days: number, tokens?: number) => [
@@ -47,7 +47,7 @@ export const singlePlan = draft({
   },
 });
 
-export const cyclicItems: readonly PuniFixtureForm1WorkItem[] = [
+export const cyclicItems: readonly PuniFixtureWorkItem[] = [
   parent('010'),
   leaf('010.1', { dependsOn: ['020'] }),
   leaf('010.2'),
@@ -55,22 +55,17 @@ export const cyclicItems: readonly PuniFixtureForm1WorkItem[] = [
   leaf('020.1', { dependsOn: ['010'] }),
 ];
 
-export function accepted(
-  plan: PuniFixtureForm1Draft,
-): Extract<PuniPlanDocument, { outcome: 'accepted' }> {
+export function accepted(plan: PuniFixtureDraft): Extract<PuniPlanForm2, { outcome: 'accepted' }> {
   const document = filed(plan);
   if (document.outcome !== 'accepted') throw new Error('the fixture is not accepted');
   return document;
 }
 
-export function unchecked(
-  plan: PuniFixtureForm1Draft,
-  workItems: readonly PuniFixtureForm1WorkItem[],
-) {
+export function unchecked(plan: PuniFixtureDraft, workItems: readonly PuniFixtureWorkItem[]) {
   const document = accepted(plan);
   const items = workItems.map((entry) => ({ type: null, priority: null, ...entry }));
   const held = { ...document.plan, workItems: items };
-  const digest = reviewDigest(held, pointsOf(document.stress));
+  const digest = acceptedDigest(held);
   const { acceptance } = document;
   return {
     ...document,

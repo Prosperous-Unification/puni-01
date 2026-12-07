@@ -503,7 +503,7 @@ describe('the status of a point', () => {
   test('is kept on each point, and a point already right is the same one', () => {
     const open = point({ status: 'open' });
     const [same, restated] = withStatuses([open, point({ resolution, status: 'open' })], 'd1');
-    expect(same).toBe(open);
+    expect<PuniWorkflowPoint | undefined>(same).toBe(open);
     expect(restated?.status).toBe('decided');
   });
 
