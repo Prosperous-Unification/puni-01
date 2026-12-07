@@ -1,20 +1,16 @@
 import type { PuniChangedFile, PuniSourceOffering } from '@puni-monorepo/shared-checkout';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
-/** The line of a commit message that says a change needs no documentation, and why. */
 const exemption = /^Docs: none - \S.*$/mu;
 
-/** Whether the file at `path` is TypeScript, the only language the rule judges. */
 function isTypeScript(path: string): boolean {
   return /\.[cm]?tsx?$/u.test(path);
 }
 
-/** Whether the file at `path` is one only tests read. */
 function isTestFile(path: string): boolean {
   return /\.(?:test|test-host|check)\.[cm]?[jt]sx?$/u.test(path);
 }
 
-/** The paragraphs, list items and table rows of the Markdown `text`. */
 function passagesOf(text = ''): readonly string[] {
   return text
     .split(/\n\s*\n|\n(?=\s*(?:[-*+]|\d+\.)\s)|\n(?=\|)/u)
@@ -22,7 +18,6 @@ function passagesOf(text = ''): readonly string[] {
     .filter((passage) => passage !== '');
 }
 
-/** The passages of the pages of `files` that are new, changed or gone. */
 function changedPassages(files: readonly PuniChangedFile[]): readonly string[] {
   return files
     .filter(({ path }) => path.endsWith('.md'))
@@ -35,13 +30,11 @@ function changedPassages(files: readonly PuniChangedFile[]): readonly string[] {
     });
 }
 
-/** Whether `passage` names `name` as a whole word. */
 function names(passage: string, name: string): boolean {
   const escaped = name.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   return new RegExp(`(?<![\\w$-])${escaped}(?![\\w$-])`, 'u').test(passage);
 }
 
-/** What `text` of the file at `path` offers; nothing where no reader reads it. */
 function offers(
   { sources, registry }: PuniRuleReading,
   path: string,
@@ -50,17 +43,14 @@ function offers(
   return sources.readerOf(path, registry.rules)?.read(text).signatures ?? [];
 }
 
-/** Which time, from 0, `signatures` holds the name of its entry at `at`. */
 const occurrence = (signatures: readonly PuniSourceOffering[], at: number): number =>
   signatures.slice(0, at).filter(({ name }) => name === signatures[at]?.name).length;
 
-/** A name of something offered, and the other names it is known by. */
 interface Named {
   readonly name: string;
   readonly aliases: readonly string[];
 }
 
-/** `signature` by its names, with `more` aliases. */
 const namedOf = (
   { name, aliases = [] }: PuniSourceOffering,
   more: readonly string[] = [],
@@ -69,11 +59,6 @@ const namedOf = (
   aliases: [...new Set([...aliases, ...more])],
 });
 
-/**
- * What `now` offers otherwise than `old`, without other documentation of its own, by its names.
- * Where a name is offered more than once, each is held against the one offered as many times
- * before it.
- */
 function undocumented(
   old: readonly PuniSourceOffering[],
   now: readonly PuniSourceOffering[],
@@ -95,13 +80,7 @@ function undocumented(
   return [...changed, ...added.map((is) => namedOf(is))];
 }
 
-/**
- * Each name `files` change without other documentation of their own, with the path it is found
- * at. A file that stays is judged against each version a parent held, and a name counts only
- * where every one finds it: a merge brings its parents' changes, judged in their own commits. The
- * files that are new or gone are judged together, as one, so that a moved declaration is judged
- * where it went and a gone command file loses its options.
- */
+/** A name counts only where every parent finds it: a merge brings changes judged in their own commits. */
 function undocumentedIn(
   reading: PuniRuleReading,
   files: readonly PuniChangedFile[],
@@ -135,13 +114,7 @@ function undocumentedIn(
   ];
 }
 
-/**
- * A commit that changes the declared type of an exported TypeScript declaration, or an option of a command,
- * changes its documentation too: its JSDoc or description, or a passage of a page that names it.
- * A commit that says `Docs: none - reason` on a line of its message is let through. Each commit is
- * judged by itself, what a merge brings by the commits it brings, and a merge by what it changes
- * against every parent. It cannot tell a true line from a touched one.
- */
+/** It cannot tell a true line from a touched one. */
 export const requireChangedDocs: PuniRepositoryRule = {
   id: 'changes.docs',
   since: 8,

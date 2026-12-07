@@ -1,14 +1,10 @@
 import type { PuniRepositoryRule } from '../finding';
 
-/** Whether the file at `path` is production TypeScript: a `.ts` file that is no test or test host. */
 function isProductionCode(path: string): boolean {
   return path.endsWith('.ts') && !/\.test(-host)?\.ts$/u.test(path);
 }
 
-/**
- * Whether `text` opens with a header comment: a comment, after any `#!` line, followed by a blank
- * line, an import or nothing. A comment directly on the first declaration is its JSDoc.
- */
+/** A comment directly on the first declaration is its JSDoc, not a header. */
 export function opensWithHeader(text: string): boolean {
   const lines = text.replace(/^\uFEFF/u, '').split('\n');
   let index = lines[0]?.startsWith('#!') === true ? 1 : 0;
@@ -25,10 +21,6 @@ export function opensWithHeader(text: string): boolean {
   return next === '' || /^import\b/u.test(next);
 }
 
-/**
- * No production `.ts` file the scope owns opens with a header comment (see `opensWithHeader`):
- * what a file holds is said by its names and by JSDoc on its symbols.
- */
 export const forbidFileHeaders: PuniRepositoryRule = {
   id: 'code.header',
   since: 1,

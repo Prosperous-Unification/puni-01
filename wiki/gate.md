@@ -8,7 +8,7 @@ read-when: the gate fails, a finding names a rule you do not know, or you change
 
 Nx owns the task graph: affected projects, caching and ESLint under `lint`; `bun fmt` formats. Burokrat judges what no tool knows:
 `puni burokrat check` applies the rules of
-[rule-set.rule.ts](../libs/puni/burokrat/check/src/rule-set.rule.ts), whose JSDoc says which run
+[rule-set.rule.ts](../libs/puni/burokrat/check/src/rule-set.rule.ts), whose rule sets say which run
 per project, which only for the root project and which across projects. It applies only the
 rules that apply at the `rules` pin of [puni.json](../puni.json), by their `since` and `until`,
 and names the newer ones; `puni burokrat repo upgrade` raises the pin once the repository passes
@@ -26,7 +26,7 @@ files, and [check-targets.test.ts](../tests/check-targets.test.ts) holds the sha
 
 - **`bun fmt --check`**: run `bun run fix`.
 - **`puni burokrat check`** prints `<rule> <path>: <message>; fix: <remedy>`. Do what the remedy
-  says. The rule's JSDoc, in `libs/puni/burokrat/check/src/rules/`, says what it judges; word
+  says. The rule's id, message and remedy, in `libs/puni/burokrat/check/src/rules/`, say what it judges; word
   budgets and other limits are named constants in `libs/puni/burokrat/check/src/budgets.ts`,
   but for the map's [`indexWordBudget`](../libs/puni/shared/checkout/src/render-map.ts#indexWordBudget), which its renderer in the checkout library obeys.
 - **`puni burokrat check --commits <base>..<head>`** runs in `gate:affected` over a pull

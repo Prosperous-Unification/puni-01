@@ -1,18 +1,15 @@
 import { posix } from 'node:path';
 import { type PuniCheckoutFiles, repositoryScope } from '@puni-monorepo/shared-checkout';
 
-/** One `.gitattributes` file of a checkout: the directory it stands in, and its text. */
 export interface PuniAttributesFile {
   readonly directory: string;
   readonly text: string;
 }
 
-/** How deep the directory `directory` lies below the root, the root `.` at 0. */
 function depthOf(directory: string): number {
   return directory === '.' ? 0 : directory.split('/').length;
 }
 
-/** Every visible `.gitattributes` file of `files`, outermost first. */
 export function readAttributes(files: PuniCheckoutFiles): PuniAttributesFile[] {
   return files
     .listVisible(repositoryScope)
@@ -21,7 +18,6 @@ export function readAttributes(files: PuniCheckoutFiles): PuniAttributesFile[] {
     .sort((left, right) => depthOf(left.directory) - depthOf(right.directory));
 }
 
-/** The characters each POSIX class of a bracket expression stands for, as a JavaScript class holds them. */
 const posixClasses: Readonly<Record<string, string>> = {
   alnum: 'A-Za-z0-9',
   alpha: 'A-Za-z',
@@ -37,11 +33,6 @@ const posixClasses: Readonly<Record<string, string>> = {
   xdigit: '0-9A-Fa-f',
 };
 
-/**
- * The bracket expression opening at `open` in `segment` as a JavaScript class, and where it ends;
- * `undefined` when it does not close. A leading `!` or `^` negates it, a `]` first is a
- * character, and `[:name:]` is a POSIX class; it never matches a `/`.
- */
 function readBracket(
   segment: string,
   open: number,
@@ -74,10 +65,6 @@ function readBracket(
   return undefined;
 }
 
-/**
- * One segment of a pattern, no `/` in it, as an expression: `*` and `?` never cross a `/`;
- * `undefined` for a bracket expression that never closes, which makes git match nothing.
- */
 function compileSegment(segment: string): string | undefined {
   let expression = '';
   for (let at = 0; at < segment.length; at += 1) {
@@ -101,13 +88,6 @@ function compileSegment(segment: string): string | undefined {
   return expression;
 }
 
-/**
- * The expression a path below its attributes file's directory matches the pattern `pattern` by,
- * as git's wildmatch reads it: a pattern with a `/` but at its end is anchored at the directory,
- * one without matches a name at any depth; a `**` segment matches any directories, the last
- * one anything below; a pattern ending in `/` names a directory, which no file is, and one with
- * an unclosed `[` matches nothing.
- */
 function compilePattern(pattern: string): RegExp {
   const anchored = pattern.replace(/\/$/u, '').includes('/');
   const segments = pattern.replace(/^\//u, '').split('/');
@@ -122,7 +102,6 @@ function compilePattern(pattern: string): RegExp {
   return new RegExp(anchored ? `^${expression}$` : `(?:^|/)${expression}$`, 'u');
 }
 
-/** The state an attribute line gives `linguist-generated` or `linguist-vendored`, if it names one. */
 function readSetting(setting: string): { readonly name: string; readonly on: boolean } | undefined {
   const match = /^([-!]?)(linguist-(?:generated|vendored))(?:=(.*))?$/u.exec(setting);
   if (match === null) return undefined;
@@ -130,16 +109,7 @@ function readSetting(setting: string): { readonly name: string; readonly on: boo
   return { name, on: prefix === '' && value !== 'false' };
 }
 
-/**
- * Whether git attributes the file at `path` as generated or vendored code, as `git check-attr`
- * reads `linguist-generated` and `linguist-vendored` from `attributes`, the checkout's
- * `.gitattributes` files: each file's lines apply to the paths below its directory, a deeper
- * file's after an outer one's and a later line's after an earlier one, the last line naming an
- * attribute deciding it. A pattern without a slash matches a name at any depth, one with a slash
- * the path from the file's directory, `*` and `?` never crossing a `/` and `**` crossing any;
- * a pattern ending in `/` matches no file. `name` and `name=<value>` set an attribute, but for
- * `=false`; `-name` unsets it and `!name` leaves it unspecified.
- */
+/** Mirrors `git check-attr` of `linguist-generated` and `linguist-vendored`, wildmatch included. */
 export function isGeneratedFile(attributes: readonly PuniAttributesFile[], path: string): boolean {
   const state = new Map<string, boolean>();
   for (const { directory, text } of attributes) {

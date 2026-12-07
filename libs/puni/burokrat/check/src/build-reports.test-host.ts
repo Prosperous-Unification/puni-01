@@ -1,6 +1,5 @@
 const run = { id: 'r', startedAt: '2031-04-07T00:00:00Z', endedAt: '2031-04-07T00:00:00Z' };
 
-/** The data of a plan of form 2 its owner accepted, valid by `judgeForm2`, with one estimated leaf, `010`, that names a test and a page. */
 export const acceptedPlan = {
   ...{ schema: 'puni.plan/2', revision: 1, run, replaces: [], reshaped: false },
   ...{ size: 'normal', settings: {}, rounds: [], reviews: [], points: [], confidence: 1 },
@@ -34,7 +33,6 @@ export const acceptedPlan = {
   },
 };
 
-/** The body of a record holding `held` as its data. */
 export function completedPlanBody(held: object): string {
   return `# A\n\n\`\`\`json puni-data\n${JSON.stringify(held, null, 2)}\n\`\`\``;
 }

@@ -4,29 +4,16 @@ import { holdsAddress } from '@puni-monorepo/shared-failures';
 import { type PuniRuleBreach, reachesReference, type PuniRepositoryRule } from '../finding';
 import { holdsCredential } from './secrets.rule';
 
-/**
- * `target` as a finding prints it: itself, unless it holds what `secrets.plaintext` or
- * `secrets.addresses` refuses to print, which those rules report.
- */
+/** Never prints what the secrets rules refuse to print; they report it. */
 function showTarget(target: string): string {
   return holdsCredential(target) || holdsAddress(target)
     ? 'a target the secrets rules refuse to print'
     : target;
 }
 
-/** How to take out an entry the repository may not hold. */
 const removal = (path: string): string => `remove it: git rm --cached ${path}`;
 
-/**
- * Every git index entry the scope owns is a regular file, or a symlink whose target is relative,
- * stays inside the repository and is a tracked regular file, as `CLAUDE.md` to `AGENTS.md` is.
- * Git modes decide, whatever the working tree holds, so the entries no visible listing shows
- * are judged here. A symlink to an absolute path, one leaving the repository, one to anything
- * but a tracked file, and every gitlink, are breaches; a symlink's breach names its target,
- * unless the target holds a credential or an address, which the secrets rules report. A
- * missing target is judged among the references the run reaches, so one in another project is
- * the cross-project run's; every other breach is the owning project's alone.
- */
+/** Git modes decide, whatever the working tree holds. */
 export const judgeEntryKinds: PuniRepositoryRule = {
   id: 'entries.kind',
   since: 1,

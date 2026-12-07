@@ -18,12 +18,6 @@ import {
 } from '@puni-monorepo/shared-records';
 import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 
-/**
- * The records layout, over the paths git shows: only the names in {@link recordsTopLevel} at the
- * top level, only kind directories in `nav/` and `bur/`, and only regular files directly in a
- * kind directory. `dash/` is not inspected. Ignored files and empty directories are invisible.
- * Its kind directories are those before {@link judgePlanningLayout}, which replaces it, starts.
- */
 export const judgeRecordsLayout: PuniRepositoryRule = {
   id: 'records.layout',
   since: 1,
@@ -32,7 +26,6 @@ export const judgeRecordsLayout: PuniRepositoryRule = {
   judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch - 1),
 };
 
-/** {@link judgeRecordsLayout} with the kind directories of inspections and intents. */
 export const judgePlanningLayout: PuniRepositoryRule = {
   id: judgeRecordsLayout.id,
   since: planningKindsEpoch,
@@ -41,10 +34,6 @@ export const judgePlanningLayout: PuniRepositoryRule = {
   judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch),
 };
 
-/**
- * {@link judgePlanningLayout}, where a kind directory holds only those of the statuses of its kind,
- * each only regular files, and no record lies in two of them.
- */
 export const judgeStatusLayout: PuniRepositoryRule = {
   id: judgeRecordsLayout.id,
   since: recordStatusEpoch,
@@ -57,10 +46,6 @@ export const judgeStatusLayout: PuniRepositoryRule = {
   },
 };
 
-/**
- * {@link judgeStatusLayout}, where `nav/` also holds the settings files of the planning workflows,
- * in {@link planningSettingsDirectory}.
- */
 export const judgeSettingsLayout: PuniRepositoryRule = {
   id: judgeRecordsLayout.id,
   since: planningSettingsEpoch,
@@ -71,7 +56,6 @@ export const judgeSettingsLayout: PuniRepositoryRule = {
   },
 };
 
-/** The records of `entries` that lie in more than one status's directory. */
 function judgeRepeated(entries: readonly PuniCheckoutEntry[]): PuniRuleBreach[] {
   const paths = new Map<string, string[]>();
   for (const { path } of entries) {
