@@ -81,7 +81,7 @@ describe('readRegistry', () => {
       thisType: 'system-state',
       rules: 1,
       repos: { 'system-state': state, 'system-records': records },
-      map: new Map(),
+      partitionReadWhen: new Map(),
     });
   });
 
@@ -98,11 +98,11 @@ describe('readRegistry', () => {
       thisType: 'system-state',
       rules: 4,
       repos: { 'system-state': state, 'system-records': records },
-      map: new Map(),
+      partitionReadWhen: new Map(),
     });
   });
 
-  test('reads the purpose of each partition from map, as formatRegistry writes it', () => {
+  test('reads the purpose of each partition from this-repo-partition-read-when, as formatRegistry writes it', () => {
     const map = new Map([
       ['dash', 'operating nodes'],
       ['dash/ops', 'reaching a node'],
@@ -111,7 +111,7 @@ describe('readRegistry', () => {
       join(pair.state, 'puni.json'),
       formatRegistry('system-state', fixtureRemotes, 1, map),
     );
-    expect(readRegistry(pair.state).map).toEqual(map);
+    expect(readRegistry(pair.state).partitionReadWhen).toEqual(map);
   });
 
   const defects: readonly (readonly [string, unknown, string])[] = [
@@ -120,7 +120,7 @@ describe('readRegistry', () => {
     ...(['repos', 'xtra'] as const).map((key): readonly [string, unknown, string] => [
       `an unknown top-level key ${key}`,
       { 'this-repo-type': 'system-state', rules: 1, 'all-repos': [state, records], [key]: {} },
-      `has unknown keys ${key}; it holds only this-repo-type, rules, all-repos, map and keys starting x- (or upgrade puni, if a newer puni wrote them)`,
+      `has unknown keys ${key}; it holds only this-repo-type, rules, all-repos, this-repo-partition-read-when and keys starting x- (or upgrade puni, if a newer puni wrote them)`,
     ]),
     [
       'rules missing',
@@ -220,20 +220,25 @@ describe('readRegistry', () => {
       `all-repos[1].remote.url is ${JSON.stringify(url)}; expected https://github.com/<owner>/<name> with no trailing slash or .git`,
     ]),
     [
-      'a map not an object',
-      { 'this-repo-type': 'system-state', rules: 1, 'all-repos': [state, records], map: ['dash'] },
-      'map is ["dash"]; expected an object',
+      'this-repo-partition-read-when not an object',
+      {
+        'this-repo-type': 'system-state',
+        rules: 1,
+        'all-repos': [state, records],
+        'this-repo-partition-read-when': ['dash'],
+      },
+      'this-repo-partition-read-when is ["dash"]; expected an object',
     ],
     ...['Dash', 'dash/', '/dash', 'dash//ops', '1dash', ''].map(
       (path): readonly [string, unknown, string] => [
-        `a map key ${JSON.stringify(path)}`,
+        `a this-repo-partition-read-when key ${JSON.stringify(path)}`,
         {
           'this-repo-type': 'system-state',
           rules: 1,
           'all-repos': [state, records],
-          map: { [path]: 'x' },
+          'this-repo-partition-read-when': { [path]: 'x' },
         },
-        `map key ${JSON.stringify(path)} is no partition path; expected lower-case segments joined by /`,
+        `this-repo-partition-read-when key ${JSON.stringify(path)} is no partition path; expected lower-case segments joined by /`,
       ],
     ),
     [
@@ -242,9 +247,19 @@ describe('readRegistry', () => {
         'this-repo-type': 'system-state',
         rules: 1,
         'all-repos': [state, records],
-        map: { dash: '' },
+        'this-repo-partition-read-when': { dash: '' },
       },
-      'map.dash is ""; expected a non-empty string',
+      'this-repo-partition-read-when.dash is ""; expected a non-empty string',
+    ],
+    [
+      'the key map, which is now this-repo-partition-read-when',
+      {
+        'this-repo-type': 'system-state',
+        rules: 1,
+        'all-repos': [state, records],
+        map: { dash: 'x' },
+      },
+      'has unknown keys map; it holds only this-repo-type, rules, all-repos, this-repo-partition-read-when and keys starting x- (or upgrade puni, if a newer puni wrote them)',
     ],
     [
       'this-repo-type missing',

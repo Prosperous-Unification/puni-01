@@ -104,7 +104,7 @@ export const checkoutDefects = [
   remedyDefect(
     PuniRegistryInvalid,
     () =>
-      'correct puni.json as the message says: this-repo-type, rules (the rules epoch), all-repos listing every type once, and optionally map (each partition path to its purpose) and keys starting x-',
+      'correct puni.json as the message says: this-repo-type, rules (the rules epoch), all-repos listing every type once, and optionally this-repo-partition-read-when (each partition path to its purpose) and keys starting x-',
   ),
   remedyDefect(PuniCheckoutMissing, ({ url, root }) => `clone it: git clone ${url} ${root}`),
   remedyDefect(

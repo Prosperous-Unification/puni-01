@@ -463,8 +463,10 @@ const negatives: readonly (readonly [
     {
       rule: 'index.purpose',
       path: 'puni.json',
-      message: 'map has no purpose for partition app, which the map shows',
-      remedy: 'add "app": "<the task an agent comes to app for>" to the map of puni.json',
+      message:
+        'this-repo-partition-read-when has no purpose for partition app, which the map shows',
+      remedy:
+        'add "app": "<the task an agent comes to app for>" to this-repo-partition-read-when of puni.json',
     },
   ],
   [
@@ -479,8 +481,10 @@ const negatives: readonly (readonly [
     {
       rule: 'index.purpose',
       path: 'puni.json',
-      message: 'map gives a purpose for partition dash/ops, where no project is placed',
-      remedy: 'remove "dash/ops" from the map of puni.json, or place a project there',
+      message:
+        'this-repo-partition-read-when gives a purpose for partition dash/ops, where no project is placed',
+      remedy:
+        'remove "dash/ops" from this-repo-partition-read-when of puni.json, or place a project there',
     },
   ],
   [
@@ -492,7 +496,8 @@ const negatives: readonly (readonly [
     {
       rule: 'index.purpose',
       path: 'puni.json',
-      message: 'map.app must start with a lower-case letter, must not end with a full stop',
+      message:
+        'this-repo-partition-read-when.app must start with a lower-case letter, must not end with a full stop',
       remedy:
         'make the purpose of app a phrase completing "Read this when …": lower-case first letter, one line, no full stop, at most 20 words',
     },
@@ -507,7 +512,7 @@ const negatives: readonly (readonly [
       rule: 'index.words',
       path: 'puni.json',
       message: `the map of partition app (\`puni burokrat wiki map app\`) prints ${String(crowdedWords)} words; at most ${String(indexWordBudget)}`,
-      remedy: `place some of its projects in a partition below app (${nxPlacementHint}) and give that partition a purpose in the map of puni.json, or shorten their read-when`,
+      remedy: `place some of its projects in a partition below app (${nxPlacementHint}) and give that partition a purpose in this-repo-partition-read-when of puni.json, or shorten their read-when`,
     },
   ],
   [
@@ -521,7 +526,7 @@ const negatives: readonly (readonly [
       path: 'puni.json',
       message: `the map of partition app (\`puni burokrat wiki map app\`) prints 541 words; at most ${String(indexWordBudget)}`,
       remedy:
-        'shorten the purposes of the partitions below app in the map of puni.json, or group them under an intermediate partition',
+        'shorten the purposes of the partitions below app in this-repo-partition-read-when of puni.json, or group them under an intermediate partition',
     },
   ],
   [
@@ -536,7 +541,7 @@ const negatives: readonly (readonly [
       path: 'wiki',
       message: `the root map (\`bun run puni burokrat wiki map\`) prints 576 words; at most ${String(indexWordBudget)}`,
       remedy:
-        'shorten the purposes of the top-level partitions in the map of puni.json, or group them under fewer top-level partitions',
+        'shorten the purposes of the top-level partitions in this-repo-partition-read-when of puni.json, or group them under fewer top-level partitions',
     },
   ],
   [
@@ -1661,7 +1666,8 @@ describe('rule boundaries', () => {
       {
         rule: 'index.purpose',
         path: 'puni.json',
-        message: 'map has no purpose for partition dash, which the map shows',
+        message:
+          'this-repo-partition-read-when has no purpose for partition dash, which the map shows',
       },
     ]);
   });
@@ -1898,7 +1904,7 @@ describe('the check command', () => {
     const run = await runIn(root);
     expect(run.code).toBe(1);
     expect(run.printed).toBe(
-      `repository.config puni.json: ${join(root, 'puni.json')} all-repos is []; expected a non-empty array; fix: correct puni.json as the message says: this-repo-type, rules (the rules epoch), all-repos listing every type once, and optionally map (each partition path to its purpose) and keys starting x-\nfail: no repository, 1 finding.\n`,
+      `repository.config puni.json: ${join(root, 'puni.json')} all-repos is []; expected a non-empty array; fix: correct puni.json as the message says: this-repo-type, rules (the rules epoch), all-repos listing every type once, and optionally this-repo-partition-read-when (each partition path to its purpose) and keys starting x-\nfail: no repository, 1 finding.\n`,
     );
   });
 });
