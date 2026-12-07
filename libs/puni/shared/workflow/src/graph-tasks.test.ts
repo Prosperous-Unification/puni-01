@@ -4,13 +4,13 @@ import { Annotation, Command, END, MemorySaver, START, StateGraph } from '@langc
 import { type } from 'arktype';
 import { testEnv } from '@puni-monorepo/shared-testing';
 import {
-  agentTask,
+  createAgentTask,
   envKey,
   type PuniGraphTicket,
   puniChannels,
   type PuniReplyVerdict,
-  runTask,
-  subgraphTask,
+  createTask,
+  createSubgraphTask,
 } from './graph-tasks';
 
 const State = Annotation.Root({
@@ -29,13 +29,13 @@ function open(judge: (reply: unknown, state: Shape) => PuniReplyVerdict<Update>)
   const judged: unknown[] = [];
   const graph = new StateGraph(State)
     .addNode(
-      ...runTask<Shape, Update>('init', {
+      ...createTask<Shape, Update>('init', {
         step: { code: 'dev', title: 'Dev' },
         run: (_state, env) => Promise.resolve({ log: [`init by ${env.actor.id}`] }),
       }),
     )
     .addNode(
-      ...agentTask<Shape, Update>('review', {
+      ...createAgentTask<Shape, Update>('review', {
         performer: 'person',
         step: { code: 'qa', title: 'QA' },
         instructions: 'Say whether it passed.',
@@ -51,7 +51,7 @@ function open(judge: (reply: unknown, state: Shape) => PuniReplyVerdict<Update>)
       }),
     )
     .addNode(
-      ...runTask<Shape, Update>('report', { run: () => Promise.resolve({ log: ['report'] }) }),
+      ...createTask<Shape, Update>('report', { run: () => Promise.resolve({ log: ['report'] }) }),
     )
     .addEdge(START, 'init')
     .addEdge('init', 'review')
@@ -83,7 +83,7 @@ describe('puni tasks on LangGraph', () => {
     const stop = new AbortController();
     stop.abort();
     let seen: AbortSignal | undefined;
-    const [, action] = runTask<Shape, Update>('watch', {
+    const [, action] = createTask<Shape, Update>('watch', {
       run: (_state, _env, signal) => {
         seen = signal;
         return Promise.resolve({});
@@ -101,7 +101,7 @@ describe('puni tasks on LangGraph', () => {
 
   test('a reply schema no JSON schema can hold is refused naming its task', () => {
     const asking = (schema: type.Any) => () =>
-      agentTask<Shape, Update>('review', {
+      createAgentTask<Shape, Update>('review', {
         instructions: 'Say whether it passed.',
         input: () => null,
         reply: { schema, judge: () => Promise.resolve({ kind: 'accepted', update: {} }) },
@@ -119,7 +119,7 @@ describe('puni tasks on LangGraph', () => {
     const schema = type({ passed: 'boolean', note: "string = 'none'" });
     const graph = new StateGraph(State)
       .addNode(
-        ...agentTask<Shape, Update, typeof schema>('review', {
+        ...createAgentTask<Shape, Update, typeof schema>('review', {
           performer: 'person',
           instructions: 'Say whether it passed.',
           input: () => null,
@@ -229,7 +229,7 @@ describe('puni tasks on LangGraph', () => {
     let failing = true;
     const graph = new StateGraph(State)
       .addNode(
-        ...runTask<Shape, Update>('init', {
+        ...createTask<Shape, Update>('init', {
           run: (_state, env) => {
             seen.push(env.run);
             return Promise.resolve({ log: ['init'] });
@@ -237,7 +237,7 @@ describe('puni tasks on LangGraph', () => {
         }),
       )
       .addNode(
-        ...agentTask<Shape, Update>('review', {
+        ...createAgentTask<Shape, Update>('review', {
           performer: 'person',
           instructions: 'Say whether it passed.',
           input: () => null,
@@ -308,7 +308,7 @@ describe('puni tasks on LangGraph', () => {
     });
     const child = new StateGraph(Child)
       .addNode(
-        ...agentTask<typeof Child.State, typeof Child.Update>('ask', {
+        ...createAgentTask<typeof Child.State, typeof Child.Update>('ask', {
           instructions: 'Ask.',
           input: ({ topic }) => ({ about: topic }),
           reply: {
@@ -321,10 +321,10 @@ describe('puni tasks on LangGraph', () => {
       .addEdge(START, 'ask');
     const graph = new StateGraph(State)
       .addNode(
-        ...runTask<Shape, Update>('first', { run: () => Promise.resolve({ log: ['first'] }) }),
+        ...createTask<Shape, Update>('first', { run: () => Promise.resolve({ log: ['first'] }) }),
       )
       .addNode(
-        ...subgraphTask<Shape, Update, { topic: string }, typeof Child.State>('sub', {
+        ...createSubgraphTask<Shape, Update, { topic: string }, typeof Child.State>('sub', {
           graph: child,
           input: (state) => ({ topic: state.log.join(',') }),
           output: (done) => ({ log: [`sub got ${JSON.stringify(done.answer)}`] }),

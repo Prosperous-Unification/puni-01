@@ -6,7 +6,7 @@ read-when: having puni perform a workflow's agent tasks itself, or adding an age
 
 # Performing agent tasks
 
-An [`agentTask`](../../libs/puni/shared/workflow/src/graph-tasks.ts#agentTask) is handed out to
+An [`createAgentTask`](../../libs/puni/shared/workflow/src/graph-tasks.ts#createAgentTask) is handed out to
 whoever drives `puni workflow`, unless the run has a profile: `--profile` on `workflow run` or
 `workflow next` (their `--help` gives the rest). [Writing agent profiles](write-agent-profiles.md)
 says how a host names its profiles.

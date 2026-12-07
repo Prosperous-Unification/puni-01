@@ -1,5 +1,5 @@
 import type { PuniAdapterRoundRequest } from '@puni-monorepo/shared-ports';
-import { agentEnvironment, agentVariables } from './agent-processes.repository';
+import { agentEnvironment, agentVariableNames } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
 
 const commitTimeoutMs = 30 * 60 * 1000;
@@ -16,7 +16,7 @@ export async function commitRound(round: PuniAdapterRoundRequest): Promise<strin
   const git = async (args: readonly string[]) => {
     const run = await runAwaited(['git', '-C', round.workspace.directory, ...args], {
       env: agentEnvironment(round.ambient, {
-        agentOwn: agentVariables('codex', round.profile),
+        agentOwn: agentVariableNames('codex', round.profile),
         workspace: round.workspace.environment,
         added: { GIT_TERMINAL_PROMPT: '0' },
       }),

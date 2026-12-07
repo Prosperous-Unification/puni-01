@@ -36,10 +36,12 @@ positional; so does an argument that completes the phrase of the name, as in
 
 ## Words
 
-- Include every word needed to avoid ambiguity; omit words that only repeat the type.
+- Include every word that avoids ambiguity; omit words that repeat the type.
 - Name a variable or parameter by its role (`greeting`, `supplier`), not its type (`string`).
-- No abbreviation that is not a term of the trade: `id`, `url`, `env`, `pid`, `ref` and `repo` are
-  terms; "ctx", "idx" and "argList" are not.
+- No abbreviation that is not a term of the trade: `id`, `url`, `env`, `pid`, `ref`, `repo` and
+  `args` are terms; "ctx", "idx" and "argList" are not.
+- A name held outside the code keeps its spelling: a key in a record, a run or an inventory, or
+  a field carrying a command-line option. Filed schema versions do not change.
 - Keep a term's established meaning, and one word for one meaning across the code.
 - Case: `PascalCase` for types, `camelCase` for the rest, and an acronym as a word
   ([`parseJson`](../../libs/puni/shared/checkout/src/json.ts#parseJson), [`githubUrlPattern`](../../libs/puni/shared/checkout/src/registry.ts#githubUrlPattern)), as TypeScript's own precedent has it rather than Swift's.

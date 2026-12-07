@@ -8,7 +8,7 @@ import type {
   PuniProcessOutcome,
   PuniProcessRunner,
 } from '@puni-monorepo/shared-ports';
-import { memoryHost } from './memory-host';
+import { createMemoryHost } from './memory-host';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 
 /** A git and a repository whose `main` holds the commits {@link expected} lists after `base`. */
@@ -116,7 +116,7 @@ function openMemoryGit(): Subject {
       fullHash: String(index).padEnd(40, 'a'),
       shortHash: String(index).padEnd(7, 'a'),
     }));
-  const git = memoryHost(
+  const git = createMemoryHost(
     {},
     { commits: { '/r': { 'base..main': hashed(expected), 'main..orphan': hashed(expectedRoot) } } },
   ).services.git();

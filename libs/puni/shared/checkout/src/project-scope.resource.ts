@@ -2,11 +2,11 @@ import { compareBytes } from './byte-order';
 import type { PuniCheckoutFiles, PuniProjectScopeResource } from './contract';
 import { PuniProjectNameShared, PuniProjectUnknown, PuniRootProjectMissing } from './failures';
 import { type PuniRepositoryProject, repositoryScope } from './ownership';
-import { nameProject, readProjectFiles } from './project-files';
+import { projectNameOf, readProjectFiles } from './project-files';
 
 function listProjects(files: PuniCheckoutFiles): PuniRepositoryProject[] {
   const projects = readProjectFiles(files, repositoryScope).flatMap((file) => {
-    const name = nameProject(file);
+    const name = projectNameOf(file);
     return name === undefined ? [] : [{ name, directory: file.directory }];
   });
   for (const [index, project] of projects.entries()) {

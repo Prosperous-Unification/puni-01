@@ -11,7 +11,7 @@ import {
   judgeReviewBody,
   listSuperseded,
   hasStatus,
-  nameRecord,
+  recordNameOf,
   optionalRecordKeys,
   recordStatusEpoch,
   readRecordBody,
@@ -206,7 +206,7 @@ function readSupersessions(
           if (!isSupersessionKey(key)) return [];
           const targets =
             form === 'lists' && key === 'supersedes' ? listSuperseded(value) : [value];
-          return targets.map((target) => ({ key, target: nameRecord(posix.normalize(target)) }));
+          return targets.map((target) => ({ key, target: recordNameOf(posix.normalize(target)) }));
         }),
       ];
     }),

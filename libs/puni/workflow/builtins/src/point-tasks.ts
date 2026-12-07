@@ -31,12 +31,12 @@ import {
 import { type } from 'arktype';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
-  agentTask,
+  createAgentTask,
   type PuniGraphTask,
   type PuniGraphChannelsState,
   type PuniReplyOrigin,
   type PuniReplyVerdict,
-  runTask,
+  createTask,
 } from '@puni-monorepo/shared-workflow';
 import findStep from './point-find.md' with { type: 'text' };
 import mergeStep from './point-merge.md' with { type: 'text' };
@@ -105,7 +105,7 @@ export function pathProblem(reply: object, env: PuniServiceCallEnv): string | un
 }
 
 /** The workflow enters at `find` and draws the edge out of `settle`; a discovery that finds no point goes to `none`. */
-export function findingTasks<State extends PuniWorkflowPointState>(
+export function createFindingTasks<State extends PuniWorkflowPointState>(
   spec: PuniWorkflowPointSubject<State> & {
     readonly maxRuns: (state: State) => number;
     readonly alwaysEvidence?: ((state: State) => boolean) | undefined;
@@ -124,7 +124,7 @@ export function findingTasks<State extends PuniWorkflowPointState>(
     return next === 'none' ? none : next;
   };
   return {
-    find: agentTask<State, PuniWorkflowPointUpdate, typeof findReplySchema>('find', {
+    find: createAgentTask<State, PuniWorkflowPointUpdate, typeof findReplySchema>('find', {
       ...performPoints.find,
       input: (state) => findInput(subject(state), criteria(state), state.added),
       reply: {
@@ -144,7 +144,7 @@ export function findingTasks<State extends PuniWorkflowPointState>(
           added === undefined ? 'merge' : onward(state, added, state.points),
       },
     }),
-    merge: agentTask<State, PuniWorkflowPointUpdate, typeof mergeReplySchema>('merge', {
+    merge: createAgentTask<State, PuniWorkflowPointUpdate, typeof mergeReplySchema>('merge', {
       ...performPoints.merge,
       input: mergeInput,
       reply: {
@@ -156,7 +156,7 @@ export function findingTasks<State extends PuniWorkflowPointState>(
         route: ({ added = [], points = [] }, state) => onward(state, added, points),
       },
     }),
-    score: agentTask<State, PuniWorkflowPointUpdate, typeof scoreReplySchema>('score', {
+    score: createAgentTask<State, PuniWorkflowPointUpdate, typeof scoreReplySchema>('score', {
       ...performPoints.score,
       input: (state) => ({
         subject: subject(state),
@@ -175,7 +175,7 @@ export function findingTasks<State extends PuniWorkflowPointState>(
       },
       then: 'settle',
     }),
-    settle: runTask<State, PuniWorkflowPointUpdate>('settle', {
+    settle: createTask<State, PuniWorkflowPointUpdate>('settle', {
       run: (state) => {
         const settings = spec.settings(state);
         return Promise.resolve(
@@ -186,7 +186,7 @@ export function findingTasks<State extends PuniWorkflowPointState>(
   };
 }
 
-export function verifyTask<State extends PuniWorkflowPointState>(
+export function createVerificationTask<State extends PuniWorkflowPointState>(
   spec: PuniWorkflowPointSubject<State> & {
     readonly digest: (state: State) => string;
     readonly rounds: number;
@@ -195,7 +195,7 @@ export function verifyTask<State extends PuniWorkflowPointState>(
   },
 ): PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>> {
   const { subject, criteria, digest, rounds, redo, done } = spec;
-  return agentTask<State, PuniWorkflowPointUpdate, typeof verifyReplySchema>('verify', {
+  return createAgentTask<State, PuniWorkflowPointUpdate, typeof verifyReplySchema>('verify', {
     ...performPoints.verify,
     input: (state) => verifyInput(subject(state), criteria(state), state.points, digest(state)),
     reply: {
@@ -284,10 +284,10 @@ export function waitsForOwner({ puniInputs, points }: PuniWorkflowPointState): b
   return readResolve(puniInputs) !== 'off' && points.some(needsOwner);
 }
 
-export function resolveTask<State extends PuniWorkflowPointState>(
+export function createResolutionTask<State extends PuniWorkflowPointState>(
   done: string,
 ): PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>> {
-  return agentTask<State, PuniWorkflowPointUpdate, typeof resolveReply>('resolve', {
+  return createAgentTask<State, PuniWorkflowPointUpdate, typeof resolveReply>('resolve', {
     performer: 'person',
     instructions:
       'Decide the points in needsYou: choose an option, give another answer, dismiss it or defer it, each with a reason. You may decide some now and the rest on the next ticket, and overrule any in resolved.',

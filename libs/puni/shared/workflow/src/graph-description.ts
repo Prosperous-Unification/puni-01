@@ -131,7 +131,9 @@ export function readGraph(
   for (const [id, node] of Object.entries(graph.nodes)) {
     const metadata = taskMetadataOf(node.metadata);
     if (metadata === undefined) {
-      return { problem: `the node ${id} was not made by runTask, agentTask or subgraphTask` };
+      return {
+        problem: `the node ${id} was not made by createTask, createAgentTask or createSubgraphTask`,
+      };
     }
     if (metadata.kind === 'subgraph' && 'problem' in metadata.inside) {
       return { problem: `in the subgraph ${id}, ${metadata.inside.problem}` };

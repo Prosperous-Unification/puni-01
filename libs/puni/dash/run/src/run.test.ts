@@ -8,7 +8,7 @@ import {
   fixtureRemotes,
   type PuniMemoryHostOptions,
   type PuniMemoryTree,
-  memoryHost,
+  createMemoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniDashRunLogRequest } from './contract';
@@ -37,7 +37,7 @@ function open(
   tree: PuniMemoryTree = pair,
   options: PuniMemoryHostOptions = { heads: { [state]: 'abc1234' } },
 ) {
-  const host = memoryHost(tree, options);
+  const host = createMemoryHost(tree, options);
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, dashRunModule])

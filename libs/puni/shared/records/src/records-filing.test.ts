@@ -9,7 +9,7 @@ import {
 import {
   closeAfterEach,
   type PuniMemoryTree,
-  memoryHost,
+  createMemoryHost,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
@@ -45,17 +45,17 @@ function open(
   tree: PuniMemoryTree = {},
   options: {
     readonly now?: Date;
-    readonly beforeBodyRead?: (host: ReturnType<typeof memoryHost>) => void;
-    readonly afterMakeDirectory?: (path: string, host: ReturnType<typeof memoryHost>) => void;
+    readonly beforeBodyRead?: (host: ReturnType<typeof createMemoryHost>) => void;
+    readonly afterMakeDirectory?: (path: string, host: ReturnType<typeof createMemoryHost>) => void;
     /** Runs around each new file and each write; one that throws is a process that stopped there. */
     readonly atWrite?: (
       path: string,
-      host: ReturnType<typeof memoryHost>,
+      host: ReturnType<typeof createMemoryHost>,
       write: () => void,
     ) => void;
   } = {},
 ) {
-  const host = memoryHost(tree, options.now === undefined ? {} : { now: options.now });
+  const host = createMemoryHost(tree, options.now === undefined ? {} : { now: options.now });
   let now = host.services.clock().now();
   const fileSystem = host.services.fileSystem();
   const container = track(
@@ -524,7 +524,7 @@ describe('recordsCatalog.file', () => {
 });
 
 /** The text of the file at `path`. */
-function textAt(host: ReturnType<typeof memoryHost>, path: string): string {
+function textAt(host: ReturnType<typeof createMemoryHost>, path: string): string {
   const held = host.nodes.get(path);
   if (typeof held !== 'string') throw new Error(`${path} is no file`);
   return held;

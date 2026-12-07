@@ -3,7 +3,7 @@ import {
   explainDefect,
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import { authorOf, type PuniRecordsCatalog, refusesRecord } from '@puni-monorepo/shared-records';
+import { authorOf, type PuniRecordsCatalog, isRecordRefusal } from '@puni-monorepo/shared-records';
 import { defectCall, refuseCall, type PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniRecordCommandSignatures } from './contract';
 
@@ -13,7 +13,7 @@ export interface PuniRecordStatusRequirements {
   readonly recordsCatalog: PuniRecordsCatalog;
 }
 
-export function recordStatus({
+export function createRecordStatusService({
   checkoutRegistry,
   checkoutFiles,
   recordsCatalog,
@@ -29,7 +29,7 @@ export function recordStatus({
           const change = { ...input, author: authorOf(env) };
           return { output: recordsCatalog.changeStatus(files, change) };
         } catch (caught) {
-          if (refusesRecord(caught)) return refuseCall(caught.message, caught);
+          if (isRecordRefusal(caught)) return refuseCall(caught.message, caught);
           const reason = explainDefect(caught);
           if (reason === undefined) throw caught;
           return defectCall(reason, caught);

@@ -15,20 +15,20 @@ import { type } from 'arktype';
 import { parse } from '@optique/core';
 import {
   closeAfterEach,
-  hostFileSystem,
-  hostRunStores,
-  memoryHost,
-  performingProviders,
+  createHostFileSystem,
+  createHostRunStores,
+  createMemoryHost,
+  createPerformingProviders,
   runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { PuniSecretNotDeclared } from '@puni-monorepo/shared-service';
 import {
-  agentTask,
+  createAgentTask,
   catalogGraphWorkflow,
   type PuniGraphWorkflow,
   type PuniGraphWorkflowEngine,
   puniChannels,
-  runTask,
+  createTask,
   type PuniWbsCommand,
   type PuniWbsServer,
   type PuniWbsStep,
@@ -64,12 +64,12 @@ const greet: PuniGraphWorkflow<Greeter> = {
   build: (sdk) =>
     new StateGraph(State)
       .addNode(
-        ...runTask<Shape, Update>('hello', {
+        ...createTask<Shape, Update>('hello', {
           run: async (state) => ({ greeting: await sdk.greet(state.puniInputs['name'] ?? '') }),
         }),
       )
       .addNode(
-        ...agentTask<Shape, Update>('review', {
+        ...createAgentTask<Shape, Update>('review', {
           step: { code: 'review', title: 'Review the greeting' },
           instructions: 'Say whether the greeting is kind.',
           input: (state) => ({ greeting: state.greeting }),
@@ -136,15 +136,15 @@ function open(
   const root = mkdtempSync(join(tmpdir(), 'puni-workflow-run-'));
   roots.push(root);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(root, name), text);
-  const host = memoryHost({});
+  const host = createMemoryHost({});
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule, workflowRunModule])
       .withInstalledModules([checkoutModule])
-      .withServices({ ...host.services, fileSystem: hostFileSystem })
+      .withServices({ ...host.services, fileSystem: createHostFileSystem })
       .withServices({
-        runStores: () => hostRunStores(),
-        ...performingProviders(),
+        runStores: () => createHostRunStores(),
+        ...createPerformingProviders(),
         workflowModules: () => ({ load: () => undefined }),
         workflowDeclarations: () => ({ read: () => undefined }),
         wbsPlans: () => wbs.plans,

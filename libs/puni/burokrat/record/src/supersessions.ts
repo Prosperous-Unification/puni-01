@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import { parseFrontMatter } from '@puni-monorepo/shared-checkout';
-import { listSuperseded, nameRecord } from '@puni-monorepo/shared-records';
+import { listSuperseded, recordNameOf } from '@puni-monorepo/shared-records';
 
 interface Side {
   readonly path: string;
@@ -20,11 +20,11 @@ export function readSupersessions(
     for (const { key, value } of 'fields' in frontMatter ? frontMatter.fields : []) {
       if (key === 'supersedes') {
         for (const named of listSuperseded(value)) {
-          const other = nameRecord(posix.normalize(named));
+          const other = recordNameOf(posix.normalize(named));
           fromNewer.set(linkOf(path, other), { path, other });
         }
       } else if (key === 'superseded-by') {
-        const other = nameRecord(posix.normalize(value));
+        const other = recordNameOf(posix.normalize(value));
         fromOlder.set(linkOf(other, path), { path, other });
       }
     }

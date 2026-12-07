@@ -6,18 +6,18 @@ import { basename, dirname, join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
   fixtureRemotes,
-  hostRunStores,
-  manualTimers,
-  performingHost,
+  createHostRunStores,
+  createManualTimers,
+  createPerformingHost,
   testEnv,
-  workspaceSandboxes,
+  createWorkspaceSandboxes,
 } from '@puni-monorepo/shared-testing';
 import { type } from 'arktype';
 import type { PuniProfileName } from './agent-port';
 import type { PuniRunSandbox } from './contract';
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import { agentTask, puniChannels } from './graph-tasks';
+import { createAgentTask, puniChannels } from './graph-tasks';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -36,7 +36,7 @@ const asking: PuniGraphWorkflow<object> = {
   build: () =>
     new StateGraph(State)
       .addNode(
-        ...agentTask<Shape, Partial<Shape>>('ask', {
+        ...createAgentTask<Shape, Partial<Shape>>('ask', {
           pin: 'handOut',
           instructions: 'Answer.',
           input: () => null,
@@ -76,12 +76,12 @@ async function openRun(sandbox = 'one/run', withHead = true) {
   const starts: unknown[] = [];
   let head: string | undefined = withHead ? 'a'.repeat(40) : undefined;
   const engine = createGraphWorkflowEngine({
-    runStores: hostRunStores(),
+    runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
-    timers: manualTimers().timers,
-    ...performingHost({
+    timers: createManualTimers().timers,
+    ...createPerformingHost({
       runSandboxes: {
-        ...workspaceSandboxes(),
+        ...createWorkspaceSandboxes(),
         headOf: () => Promise.resolve(head),
         open: ({ root: asked, kind, opened, startCommit }) => {
           given.push(opened);

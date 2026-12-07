@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import {
   closeAfterEach,
   type PuniMemoryTree,
-  memoryHost,
+  createMemoryHost,
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
   runGit,
@@ -39,8 +39,8 @@ function fixedSource(path: string): PuniProjectSource {
   };
 }
 
-function openMemory(tree: PuniMemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
-  const host = memoryHost(tree, options);
+function openMemory(tree: PuniMemoryTree, options: Parameters<typeof createMemoryHost>[1] = {}) {
+  const host = createMemoryHost(tree, options);
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule])

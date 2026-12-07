@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import type { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { attemptKeyOf } from './agent-rounds';
-import { otlpTraceBody, runSpanIds, spanIdsOf, stepSpanIds, traceparentOf } from './run-spans';
+import { otlpTraceBody, runSpanIdsOf, spanIdsOf, stepSpanIds, traceparentOf } from './run-spans';
 
 describe("a span's ids", () => {
   test('make a W3C traceparent, sampled', () => {
@@ -19,7 +19,7 @@ describe("a span's ids", () => {
   });
 
   test("a run's span and each of its steps' differ", () => {
-    const spans = [runSpanIds('run-1'), stepSpanIds('run-1', 1), stepSpanIds('run-1', 2)];
+    const spans = [runSpanIdsOf('run-1'), stepSpanIds('run-1', 1), stepSpanIds('run-1', 2)];
     expect(new Set(spans.map(({ spanId }) => spanId)).size).toBe(3);
   });
 });
@@ -41,7 +41,7 @@ describe('the attempt a node belongs to', () => {
 describe('an OTLP/HTTP JSON body', () => {
   test('holds hex ids, times in nanoseconds, a parent, and a status', () => {
     const ids = stepSpanIds('run-1', 1);
-    const parent = runSpanIds('run-1').spanId;
+    const parent = runSpanIdsOf('run-1').spanId;
     expect(
       otlpTraceBody('puni-converge', [
         {

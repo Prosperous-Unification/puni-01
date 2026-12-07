@@ -2,7 +2,7 @@ import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import { join, resolve } from 'node:path';
 import {
   type PuniCheckoutFilesResource,
-  placeRecord,
+  recordPlaceOf,
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import {
@@ -148,7 +148,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       const { files } = recordsOf(env);
       const file = recordsCatalog.locate(files, path);
       if (file?.kind !== 'plan') throw new Error(`${path} is no plan record`);
-      const status = placeRecord(file.path)?.status;
+      const status = recordPlaceOf(file.path)?.status;
       if (status === undefined) throw new Error(`${file.path} has no status`);
       const judged = judgePlanForm2(dataOf(env, file.path, 'plan'));
       if ('problem' in judged)
@@ -358,7 +358,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
     },
     async complete(path, report, env) {
       const { root, files, rules } = recordsOf(env);
-      const title = `Build of ${placeRecord(path)?.name.split('/').at(-1)?.replace(/\.md$/u, '') ?? path}`;
+      const title = `Build of ${recordPlaceOf(path)?.name.split('/').at(-1)?.replace(/\.md$/u, '') ?? path}`;
       const record = recordsCatalog.file(files, {
         kind: 'assessment',
         title,

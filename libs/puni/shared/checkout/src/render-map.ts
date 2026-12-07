@@ -3,7 +3,7 @@ import type { PuniCheckoutFiles } from './contract';
 import { isRecord, parseJson } from './json';
 import type { PuniMapPage, PuniMapProject } from './map-sources';
 import { judgeReadWhen } from './read-when';
-import { placePage, type PuniWikiSection, wikiSections } from './wiki-sections';
+import { pageSectionOf, type PuniWikiSection, wikiSections } from './wiki-sections';
 import { countWords } from './word-count';
 
 export const indexWordBudget = 400;
@@ -42,7 +42,7 @@ export function formatMapCommand(invocation: string, argument?: string): string 
   return argument === undefined ? command : `${command} ${argument}`;
 }
 
-export function placeProject(project: PuniMapProject): string {
+export function projectPlaceOf(project: PuniMapProject): string {
   return project.index.join('/');
 }
 
@@ -127,7 +127,7 @@ function describe(purpose: string): string {
 }
 
 function sectionOf(page: PuniMapPage): PuniWikiSection | undefined {
-  const place = placePage(page.path);
+  const place = pageSectionOf(page.path);
   if (place.kind === 'unplaced') {
     throw new Error(`${page.path} lies in no section; readMapSources reports it as a defect`);
   }
@@ -185,7 +185,7 @@ function listPartitionLines(content: PuniMapContent, partitions: readonly string
 function listProjectLines(content: PuniMapContent, partition: string): string[] {
   return listReadWhen(
     content.projects
-      .filter((project) => placeProject(project) === partition)
+      .filter((project) => projectPlaceOf(project) === partition)
       .map(({ name, readFirst, readWhen }) => ({ name, path: readFirst, readWhen })),
   );
 }

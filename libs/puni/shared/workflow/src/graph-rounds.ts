@@ -121,7 +121,7 @@ function roundsOf(config: LangGraphRunnableConfig): PuniTaskRounds {
   };
 }
 
-export function roundsTask<State extends PuniGraphChannelsState, Update>(
+export function createRoundsTask<State extends PuniGraphChannelsState, Update>(
   id: string,
   spec: {
     readonly run: (

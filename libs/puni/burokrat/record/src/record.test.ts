@@ -11,7 +11,7 @@ import {
   closeAfterEach,
   fixtureRemotes,
   type PuniMemoryTree,
-  memoryHost,
+  createMemoryHost,
   runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { type } from 'arktype';
@@ -19,7 +19,7 @@ import { DiBag } from 'di-bag';
 import type { PuniRecordListRequest } from './contract';
 import { recordCommandBindings, recordParser } from './group';
 import { burokratRecordModule } from './module';
-import { recordServicesOver } from './record-services.feature';
+import { createRecordServices } from './record-services.feature';
 
 const track = closeAfterEach();
 
@@ -80,7 +80,7 @@ function listed(fixture: Fixture) {
 }
 
 function open(tree: PuniMemoryTree) {
-  const host = memoryHost({
+  const host = createMemoryHost({
     [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
     [`${records}/AGENTS.md`]: '# records\n',
     ...tree,
@@ -90,7 +90,7 @@ function open(tree: PuniMemoryTree) {
       .withInstalledModules([checkoutModule, recordsModule, burokratRecordModule])
       .withServices(host.services)
       .withServices({ recordsCheck: () => ({ judge: () => [] }) })
-      .withServices({ servicesOverFixtureSchemas: recordServicesOver(schemas) })
+      .withServices({ servicesOverFixtureSchemas: createRecordServices(schemas) })
       .buildContainer(),
   );
   const shipped = container.resolve('burokratRecordServices');

@@ -5,7 +5,7 @@ import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
   fixtureRemotes,
-  memoryHost,
+  createMemoryHost,
   runTestCliCommand,
   testEnv,
 } from '@puni-monorepo/shared-testing';
@@ -39,7 +39,7 @@ const asked: PuniPlanExportRequest = {
 
 /** The services of the plan group over a pair whose records repository holds `text` at two paths. */
 function open(text: string) {
-  const host = memoryHost(
+  const host = createMemoryHost(
     {
       '/w/demo/puni.json': formatRegistry('system-state', fixtureRemotes, 6),
       '/w/demo-records/AGENTS.md': '# records\n',

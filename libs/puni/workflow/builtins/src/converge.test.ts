@@ -4,15 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   closeAfterEach,
-  hostFileSystem,
-  hostRunStores,
-  manualTimers,
-  noCheckouts,
-  performingProviders,
-  recordingTraceSender,
+  createHostFileSystem,
+  createHostRunStores,
+  createManualTimers,
+  createAbsentCheckouts,
+  createPerformingProviders,
+  createRecordingTraceSender,
   testEnv,
 } from '@puni-monorepo/shared-testing';
-import { runSpanIds, workflowModule } from '@puni-monorepo/shared-workflow';
+import { runSpanIdsOf, workflowModule } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
 import type { PuniAppliedMachine, PuniConvergeNode } from '@puni-monorepo/shared-converge';
 import { convergeWorkflow, type PuniConvergeSdk } from './converge';
@@ -26,7 +26,7 @@ afterEach(() => {
 const testNode: PuniConvergeNode = {
   name: 't1bast1',
   type: 'bast',
-  test: true,
+  isTestMachine: true,
   ssh: 't1bast1',
   address: '127.0.0.1',
 };
@@ -136,20 +136,20 @@ function fakeHost(
 function openEngine() {
   const root = mkdtempSync(join(tmpdir(), 'puni-converge-'));
   roots.push(root);
-  const traceSender = recordingTraceSender();
+  const traceSender = createRecordingTraceSender();
   const engine = track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule])
       .withServices({
-        fileSystem: hostFileSystem,
+        fileSystem: createHostFileSystem,
         clock: () => ({ now: () => new Date(Date.UTC(2031, 0, 1)) }),
-        runStores: hostRunStores,
-        timers: () => manualTimers().timers,
-        ...performingProviders({
+        runStores: createHostRunStores,
+        timers: () => createManualTimers().timers,
+        ...createPerformingProviders({
           configuration: { telemetry: { endpoint: 'http://127.0.0.1:4318' } },
           traceSender,
         }),
-        checkoutRegistry: noCheckouts,
+        checkoutRegistry: createAbsentCheckouts,
       })
       .buildContainer(),
   ).resolve('graphWorkflowEngine');
@@ -205,7 +205,7 @@ describe('converge', () => {
         untraced: [],
       },
     });
-    const { traceId } = runSpanIds(paused.runId);
+    const { traceId } = runSpanIdsOf(paused.runId);
     const spanOf = (name: string) => host.spans.find((span) => span.name === name)?.spanId ?? '';
     const traceparentOf = (step: string) => `00-${traceId}-${spanOf(`converge ${step}`)}-01`;
     expect(host.plays).toEqual([
@@ -247,7 +247,7 @@ describe('converge', () => {
   test.each<[string, Partial<PuniConvergeNode>, string]>([
     [
       'a node that is not a test machine',
-      { test: false },
+      { isTestMachine: false },
       't1bast1 is not a test machine (its inventory does not say test: true)',
     ],
     [
@@ -274,7 +274,7 @@ describe('converge', () => {
     const { puni, host } = fakeHost();
     const run = openEngine();
     await run.start(puni);
-    host.node = { ...testNode, test: false };
+    host.node = { ...testNode, isTestMachine: false };
     expect(await run.approve(puni, 'd1')).toMatchObject({ status: 'failed', task: 'apply' });
     expect(appliesOf(host.plays)).toEqual([]);
   });

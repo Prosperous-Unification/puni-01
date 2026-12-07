@@ -1,7 +1,7 @@
 import { dirname, join, resolve } from 'node:path';
 import type { PuniFileSystem, PuniRepositoryRegistryResource } from './contract';
 import { PuniCheckoutMissing, PuniRegistryMissing } from './failures';
-import { nameRepository, parseRegistry } from './registry';
+import { repositoryNameOf, parseRegistry } from './registry';
 import { readOrRefuse } from './unreadable';
 import { peerOrigins } from './worktree-origin';
 
@@ -30,7 +30,7 @@ export function createRepositoryRegistry({
     resolve(found, type) {
       if (type === found.type) return found;
       const entry = found.registry.repos[type];
-      const name = nameRepository(entry);
+      const name = repositoryNameOf(entry);
       const beside = peerOrigins(fileSystem, found.root).map((origin) =>
         join(dirname(origin), name),
       );

@@ -76,7 +76,7 @@ export interface PuniRecordPlace {
   readonly status?: PuniRecordStatus;
 }
 
-export function placeRecord(path: string): PuniRecordPlace | undefined {
+export function recordPlaceOf(path: string): PuniRecordPlace | undefined {
   const directory = posix.dirname(path);
   for (const kind of recordKinds) {
     if (directory === recordDirectories[kind]) return { kind, name: path };
@@ -88,6 +88,6 @@ export function placeRecord(path: string): PuniRecordPlace | undefined {
   return undefined;
 }
 
-export function nameRecord(path: string): string {
-  return placeRecord(path)?.name ?? path;
+export function recordNameOf(path: string): string {
+  return recordPlaceOf(path)?.name ?? path;
 }

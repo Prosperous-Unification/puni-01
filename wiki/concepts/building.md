@@ -15,7 +15,7 @@ the records repository, git and agent profiles. Each step's symbol:
   [`buildDigest`](../../libs/puni/shared/plan/src/build-report.ts#buildDigest).
 - **leaves**: [`buildLeaves`](../../libs/puni/shared/plan/src/build-leaves.ts#buildLeaves) schedules them,
   [`takeLeaf`](../../libs/puni/shared/plan/src/leaf-take.ts#takeLeaf) takes or refuses each, rounds come
-  from [`roundsTask`](../../libs/puni/shared/workflow/src/graph-rounds.ts#roundsTask), and
+  from [`createRoundsTask`](../../libs/puni/shared/workflow/src/graph-rounds.ts#createRoundsTask), and
   [`createGitLeafBuilds`](../../libs/puni/shared/adapters/src/git-leaf-builds.repository.ts#createGitLeafBuilds)
   merges or pushes them.
 - **review**: a separate `review` run, judged by

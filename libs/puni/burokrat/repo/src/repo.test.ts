@@ -7,7 +7,7 @@ import {
   runTestCliCommand,
   testEnv,
   type PuniMemoryTree,
-  memoryHost,
+  createMemoryHost,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
@@ -29,7 +29,7 @@ function open(
   agents = shippedAgents,
   epoch = 3,
 ) {
-  const host = memoryHost(tree);
+  const host = createMemoryHost(tree);
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, burokratRepoModule])

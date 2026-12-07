@@ -5,7 +5,7 @@ import {
   judgeReadWhen,
   leavesRoot,
   type PuniMapProject,
-  nameProject,
+  projectNameOf,
   partitionSegmentPattern,
   type PuniProjectFile,
   type PuniMapProjectsReading,
@@ -96,7 +96,7 @@ function readIndex(
 function readProject(files: PuniCheckoutFiles, file: PuniProjectFile, epoch: number): Reading[] {
   const { path, directory } = file;
   if ('problem' in file) return [defectOf('read-when', path, file.problem, invalidJsonRemedy)];
-  const name = nameProject(file);
+  const name = projectNameOf(file);
   if (name === undefined) return [defectOf('read-when', path, 'has no name', nameRemedy)];
   const metadata = isRecord(file.json['metadata']) ? file.json['metadata'] : {};
   const defects: Reading[] = [];

@@ -6,7 +6,7 @@ import {
   PuniRecordExists,
   PuniRecordTitleUnsluggable,
   PuniRecordValueRefused,
-  refusesRecordValues,
+  isRecordValuesRefusal,
   PuniReviewTemplateFailed,
   runLinkOf,
 } from '@puni-monorepo/shared-records';
@@ -81,7 +81,7 @@ export function createJournaledReview({
         reviewTemplates,
       );
       const path = journalPath(cwd, request.state, root, workingTree);
-      const input = { ...settings, root, ...reviewSource.capture(root, workingTree) };
+      const input = { ...settings, root, ...reviewSource.capture(root, { workingTree }) };
       reviewJournal.create(path, input);
       return openReview(input).task;
     },
@@ -126,7 +126,7 @@ export function createJournaledReview({
           cause instanceof PuniRecordValueRefused ||
           cause instanceof PuniRecordTitleUnsluggable
         ) {
-          refuseReview(cause.message, refusesRecordValues(cause) ? 'record-values' : undefined);
+          refuseReview(cause.message, isRecordValuesRefusal(cause) ? 'record-values' : undefined);
         }
         throw cause;
       }

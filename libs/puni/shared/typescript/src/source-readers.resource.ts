@@ -32,16 +32,16 @@ import {
 export const typescriptReadersSince = 3;
 
 const languages = [
-  { extensions: ['.ts', '.mts', '.cts'], kind: 'TS', javascript: false },
-  { extensions: ['.tsx'], kind: 'TSX', javascript: false },
-  { extensions: ['.js', '.mjs', '.cjs'], kind: 'JS', javascript: true },
-  { extensions: ['.jsx'], kind: 'JSX', javascript: true },
+  { extensions: ['.ts', '.mts', '.cts'], kind: 'TS', isJavaScript: false },
+  { extensions: ['.tsx'], kind: 'TSX', isJavaScript: false },
+  { extensions: ['.js', '.mjs', '.cjs'], kind: 'JS', isJavaScript: true },
+  { extensions: ['.jsx'], kind: 'JSX', isJavaScript: true },
 ] as const;
 
 function readFile(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
-  javascript: boolean,
+  isJavaScript: boolean,
 ): PuniSourceReading {
   const { nodes, parents } = listNodes(compiler, file);
   const form: PuniSourceForm =
@@ -52,10 +52,10 @@ function readFile(
     compiler,
     file,
     docComments.map(({ text }) => text),
-    javascript,
+    isJavaScript,
   );
   const templates = new Map<ts.Node, string[]>();
-  if (javascript) {
+  if (isJavaScript) {
     for (const { comment, host } of hosted) {
       const names = listTemplateNames(comment.text);
       if (names.length > 0) templates.set(host, [...(templates.get(host) ?? []), ...names]);
@@ -138,7 +138,7 @@ export function createTypescriptSourceReaders({
     byRoot.set(root, globals);
     return globals;
   };
-  return languages.map(({ extensions, kind, javascript }) => ({
+  return languages.map(({ extensions, kind, isJavaScript }) => ({
     extensions,
     since: typescriptReadersSince,
     read(text) {
@@ -151,7 +151,7 @@ export function createTypescriptSourceReaders({
           false,
           compiler.ScriptKind[kind],
         );
-        return readFile(compiler, file, javascript);
+        return readFile(compiler, file, isJavaScript);
       } catch (caught) {
         if (caught instanceof RangeError) {
           throw new PuniSourceUnreadable({

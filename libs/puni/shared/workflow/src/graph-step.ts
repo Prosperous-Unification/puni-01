@@ -6,7 +6,7 @@ import type { PuniSessionAttributes } from './agent-port';
 import { labelsOfAgent, type PuniProfilesFile } from './agent-profiles';
 import { type PuniRoundContext, roundsKey } from './agent-rounds';
 import type { PuniTelemetrySettings } from './round-telemetry';
-import { attemptSpan, runSpan, sendSpans, stepSpan, stepSpanIds } from './run-spans';
+import { attemptSpan, runSpanOf, sendSpans, stepSpan, stepSpanIds } from './run-spans';
 import type {
   PuniAgentTicket,
   PuniBlockedTask,
@@ -161,7 +161,7 @@ export interface PuniRunStepContext {
   readonly options: PuniRunStepOptions;
 }
 
-export function runSession(
+export function sessionAttributesOf(
   record: Pick<PuniGraphRunRecord, 'runId' | 'workflow' | 'subject' | 'startedBy'>,
   env: Pick<PuniServiceCallEnv, 'actor' | 'host'>,
 ): PuniSessionAttributes {
@@ -235,7 +235,7 @@ export async function advanceStep(
   const recorder = recordTaskEvents(record, env.actor, now);
   const rounds: PuniRoundContext = {
     runId: record.runId,
-    session: runSession(record, env),
+    session: sessionAttributesOf(record, env),
     telemetry: step.telemetry,
     holder: step.holder,
     journal: store.journal,
@@ -306,14 +306,14 @@ export async function advanceStep(
   const failure = recorder.failure();
   const next: PuniGraphRunRecord = { ...record, attempts, paused };
   await store.records.replace(record.runId, next, revision, step.holder);
-  const session = runSession(next, env);
+  const session = sessionAttributesOf(next, env);
   const sendStepSpans = async (status: string): Promise<void> => {
     const end = host.clock.now();
     const parent = stepSpanIds(runId, revision).spanId;
     const spans = [
       ...recorder.ended().map((ended) => attemptSpan(runId, parent, session, ended, end)),
       stepSpan(record, revision, session, { start: began, end }, status),
-      ...(status === 'done' ? [runSpan(record, session, end, 'done')] : []),
+      ...(status === 'done' ? [runSpanOf(record, session, end, 'done')] : []),
     ];
     await sendSpans(host.traceSender, step.telemetry, spans, step.options.observe);
   };

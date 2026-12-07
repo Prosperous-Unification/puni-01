@@ -9,8 +9,8 @@ import type {
   PuniPlanWorkflowOperations,
 } from './contract';
 import { planAdd } from './plan-add';
-import { planExport } from './plan-export';
-import { planImpact } from './plan-impact';
+import { createPlanExportService } from './plan-export';
+import { createPlanImpactService } from './plan-impact';
 
 export function createPlanRunServices(): PuniServiceTable<PuniPlanWorkflowOperations> {
   return {
@@ -38,7 +38,7 @@ export function createPlanServices({
 }): PuniServiceTable<PuniPlanCommandSignatures> {
   return {
     'navigator plan add': recordFiling.service(planAdd),
-    'navigator plan export': planExport(filedPlans),
-    'navigator plan impact': planImpact(filedPlans),
+    'navigator plan export': createPlanExportService(filedPlans),
+    'navigator plan impact': createPlanImpactService(filedPlans),
   };
 }

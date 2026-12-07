@@ -10,13 +10,13 @@ import {
   authorOf,
   hasStatus,
   listSuperseded,
-  nameRecord,
+  recordNameOf,
   readRecordData,
   recordDataSchemas,
   type PuniRecordRef,
   referToRecord,
-  refusesRecord,
-  refusesRecordValues,
+  isRecordRefusal,
+  isRecordValuesRefusal,
   slugifyTitle,
   statusOfOutcome,
   type PuniRecordCandidate,
@@ -63,8 +63,8 @@ function inCall<Answer>(work: () => Answer): Answer {
   } catch (caught) {
     if (caught instanceof PuniCandidateGitFailed) return defectCall(caught.message, caught);
     if (caught instanceof PuniRulesPinAhead) return refuseCall(caught.message, caught);
-    if (refusesRecord(caught)) {
-      const repair = refusesRecordValues(caught) ? 'record-values' : undefined;
+    if (isRecordRefusal(caught)) {
+      const repair = isRecordValuesRefusal(caught) ? 'record-values' : undefined;
       return refuseCall(caught.message, caught, repair);
     }
     const reason = explainDefect(caught);
@@ -110,7 +110,7 @@ function concerns({ path, about = [path] }: PuniRuleFinding, paths: readonly str
   return about.some(
     (named) =>
       named === '.' ||
-      paths.some((own) => own === nameRecord(named) || own.startsWith(`${named}/`)),
+      paths.some((own) => own === recordNameOf(named) || own.startsWith(`${named}/`)),
   );
 }
 
@@ -230,7 +230,7 @@ export function createCandidateServices({
       run,
       base,
       commit,
-      record: referToRecord(nameRecord(path), files.readText(path)),
+      record: referToRecord(recordNameOf(path), files.readText(path)),
       path,
       predecessors: replaced,
       inputs: isConflict ? [] : listInputs(document),

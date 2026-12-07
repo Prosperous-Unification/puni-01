@@ -40,7 +40,7 @@ export function spanIdsOf(runId: string, key: string): PuniSpanIds {
   return { traceId, spanId, traceparent };
 }
 
-export function runSpanIds(runId: string): PuniSpanIds {
+export function runSpanIdsOf(runId: string): PuniSpanIds {
   return spanIdsOf(runId, `run:${runId}`);
 }
 
@@ -120,7 +120,7 @@ export function stepSpan(
     name: `${record.workflow} step ${String(revision)}`,
     traceId: ids.traceId,
     spanId: ids.spanId,
-    parentSpanId: runSpanIds(record.runId).spanId,
+    parentSpanId: runSpanIdsOf(record.runId).spanId,
     start: times.start,
     end: times.end,
     error: status === 'failed' || status === 'stopped' ? status : undefined,
@@ -132,13 +132,13 @@ export function stepSpan(
   };
 }
 
-export function runSpan(
+export function runSpanOf(
   record: Pick<PuniGraphRunRecord, 'runId' | 'workflow' | 'startedAt'>,
   session: PuniSessionAttributes,
   end: Date,
   outcome: 'done' | 'cancelled',
 ): PuniRunSpan {
-  const ids = runSpanIds(record.runId);
+  const ids = runSpanIdsOf(record.runId);
   return {
     name: `${record.workflow} ${record.runId}`,
     traceId: ids.traceId,
@@ -156,7 +156,7 @@ export function cancelSpans(
   session: PuniSessionAttributes,
   end: Date,
 ): PuniRunSpan[] {
-  const parent = runSpanIds(cancelled.runId).spanId;
+  const parent = runSpanIdsOf(cancelled.runId).spanId;
   const ended = Object.entries(cancelled.attempts).flatMap(([task, list]) => {
     const last = list.at(-1);
     const earlier = Object.hasOwn(before.attempts, task) ? before.attempts[task] : undefined;
@@ -165,7 +165,7 @@ export function cancelSpans(
   });
   return [
     ...ended.map((attempt) => attemptSpan(cancelled.runId, parent, session, attempt, end)),
-    runSpan(cancelled, session, end, 'cancelled'),
+    runSpanOf(cancelled, session, end, 'cancelled'),
   ];
 }
 

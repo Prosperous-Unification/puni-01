@@ -25,7 +25,7 @@ export function readProjectFiles(
     });
 }
 
-export function nameProject(file: PuniProjectFile): string | undefined {
+export function projectNameOf(file: PuniProjectFile): string | undefined {
   if (!('json' in file)) return undefined;
   const name = file.json['name'];
   return typeof name === 'string' && name !== '' ? name : undefined;

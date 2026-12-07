@@ -7,7 +7,7 @@ function isTimezone(zone: string): boolean {
   return Intl.supportedValuesOf('timeZone').includes(zone);
 }
 
-export function planExport(
+export function createPlanExportService(
   filedPlans: PuniFiledPlansResource,
 ): PuniService<PuniPlanExportInput, PuniWbsPlan> {
   return serviceOf('navigator plan export', (root, { path, ...target }) => {

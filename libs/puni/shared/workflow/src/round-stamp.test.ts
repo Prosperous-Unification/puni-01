@@ -6,9 +6,9 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
 import { parseEnv, type PuniRunContext } from '@puni-monorepo/shared-service';
 import {
-  hostRunStores,
-  manualTimers,
-  performingHost,
+  createHostRunStores,
+  createManualTimers,
+  createPerformingHost,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import type {
@@ -20,7 +20,7 @@ import type {
 import type { PuniGraphWorkflow } from './graph-description';
 import type { PuniRunSubject } from './contract';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import { agentTask, puniChannels, type PuniReplyStamp, runTask } from './graph-tasks';
+import { createAgentTask, puniChannels, type PuniReplyStamp, createTask } from './graph-tasks';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -58,10 +58,10 @@ function open(outcomes: readonly PuniAdapterRoundOutcome[] = []) {
   // Every instant is a second later, so the run's start is told apart from a step's.
   let tick = 0;
   const engine = createGraphWorkflowEngine({
-    runStores: hostRunStores(),
+    runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.parse(startedAt) + 1000 * tick++) },
-    timers: manualTimers().timers,
-    ...performingHost({
+    timers: createManualTimers().timers,
+    ...createPerformingHost({
       configuration: {
         profiles: {
           profiles: {
@@ -85,7 +85,7 @@ function open(outcomes: readonly PuniAdapterRoundOutcome[] = []) {
     build: () =>
       new StateGraph(State)
         .addNode(
-          ...runTask<Shape, Update>('note', {
+          ...createTask<Shape, Update>('note', {
             run: (_state, env) => {
               runs.push(parseEnv(JSON.parse(JSON.stringify(env)))?.run);
               return Promise.resolve({});
@@ -93,7 +93,7 @@ function open(outcomes: readonly PuniAdapterRoundOutcome[] = []) {
           }),
         )
         .addNode(
-          ...agentTask<Shape, Update, typeof replySchema>('write', {
+          ...createAgentTask<Shape, Update, typeof replySchema>('write', {
             instructions: 'Write a text.',
             input: () => null,
             reply: {

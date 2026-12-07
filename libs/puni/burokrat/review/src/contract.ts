@@ -93,7 +93,10 @@ export interface PuniReviewJournalResource {
 }
 
 export interface PuniReviewSourceResource {
-  capture(root: string, workingTree: boolean): Pick<PuniReviewBrief, 'commit' | 'snapshot'>;
+  capture(
+    root: string,
+    options: { readonly workingTree: boolean },
+  ): Pick<PuniReviewBrief, 'commit' | 'snapshot'>;
   verify(input: PuniReviewBrief): void;
 }
 

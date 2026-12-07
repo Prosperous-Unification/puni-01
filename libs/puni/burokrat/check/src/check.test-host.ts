@@ -19,7 +19,7 @@ import { DiBag } from 'di-bag';
 import { createCheckServices } from './check-services.feature';
 import type { PuniCheckInput } from './contract';
 import {
-  applyRule,
+  findingsOfRule,
   type PuniCheckRules,
   type PuniRuleFinding,
   type PuniReferenceReach,
@@ -115,7 +115,7 @@ export function openCheckHost(
     ): PuniRuleFinding[] {
       const located = container.resolve('checkoutRegistry').locate(registryRoot);
       const type = root === located.root ? located.type : 'system-records';
-      return applyRule(rule, {
+      return findingsOfRule(rule, {
         files: container.resolve('checkoutFiles').open(root, type),
         registry: located.registry,
         commands,

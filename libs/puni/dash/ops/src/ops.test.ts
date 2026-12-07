@@ -4,9 +4,9 @@ import {
   closeAfterEach,
   fixtureRemotes,
   type PuniMemoryHost,
-  memoryHost,
+  createMemoryHost,
   type PuniMemoryTree,
-  recordingTraceSender,
+  createRecordingTraceSender,
   runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
@@ -41,7 +41,7 @@ interface Run {
 }
 
 function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> = {}) {
-  const host: PuniMemoryHost = memoryHost(tree, { attached });
+  const host: PuniMemoryHost = createMemoryHost(tree, { attached });
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, dashOpsModule])
@@ -50,7 +50,7 @@ function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> =
         ambientEnvironment: () => ({ variables: () => ({}) }),
         hostConfiguration: () => ({ read: () => Promise.resolve(undefined) }),
         workflowCatalog: () => ({ list: () => Promise.resolve([]) }),
-        traceSender: () => recordingTraceSender(),
+        traceSender: () => createRecordingTraceSender(),
       })
       .buildContainer(),
   );

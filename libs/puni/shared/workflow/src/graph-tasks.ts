@@ -112,7 +112,7 @@ function taskEnvOf(config: LangGraphRunnableConfig, id: string): PuniServiceCall
 }
 
 /** `run` must be safe to repeat: a run resumed before its update was kept runs it again with the same `env.run.executionKey`, which an effect outside the run carries to happen once. */
-export function runTask<State extends PuniGraphChannelsState, Update>(
+export function createTask<State extends PuniGraphChannelsState, Update>(
   id: string,
   spec: {
     readonly step?: PuniTaskWbsStep | undefined;
@@ -171,7 +171,7 @@ function replySchemaOf(id: string, schema: PuniReplySchema): PuniJsonSchema {
 }
 
 /** `input` must be pure: LangGraph runs a resumed node again from its start. The task routes itself with `Command`; an edge out of it would be followed on every round. */
-export function agentTask<
+export function createAgentTask<
   State extends PuniGraphChannelsState,
   Update,
   Schema extends PuniReplySchema = PuniReplySchema,
@@ -365,7 +365,12 @@ export function agentTask<
 }
 
 /** Runs the subgraph inside a node rather than adding it as one, so the parent's appending channels are never appended twice. `input` must be pure. */
-export function subgraphTask<State extends PuniGraphChannelsState, Update, ChildInput, ChildState>(
+export function createSubgraphTask<
+  State extends PuniGraphChannelsState,
+  Update,
+  ChildInput,
+  ChildState,
+>(
   id: string,
   spec: {
     readonly step?: PuniTaskWbsStep | undefined;

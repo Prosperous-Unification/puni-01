@@ -16,11 +16,11 @@ import type {
 } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
-  hostFileSystem,
-  hostRunStores,
-  manualTimers,
-  noCheckouts,
-  performingProviders,
+  createHostFileSystem,
+  createHostRunStores,
+  createManualTimers,
+  createAbsentCheckouts,
+  createPerformingProviders,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import { workflowModule } from '@puni-monorepo/shared-workflow';
@@ -234,12 +234,12 @@ function openEngine() {
     DiBag.createBuilder()
       .withInstalledModules([workflowModule])
       .withServices({
-        fileSystem: hostFileSystem,
+        fileSystem: createHostFileSystem,
         clock: () => ({ now: () => new Date(Date.UTC(2031, 0, 1)) }),
-        runStores: hostRunStores,
-        timers: () => manualTimers().timers,
-        ...performingProviders(),
-        checkoutRegistry: noCheckouts,
+        runStores: createHostRunStores,
+        timers: () => createManualTimers().timers,
+        ...createPerformingProviders(),
+        checkoutRegistry: createAbsentCheckouts,
       })
       .buildContainer(),
   ).resolve('graphWorkflowEngine');

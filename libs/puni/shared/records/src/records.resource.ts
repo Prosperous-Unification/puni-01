@@ -3,10 +3,10 @@ import {
   type PuniCheckoutFiles,
   PuniFileUnreadable,
   leavesRoot,
-  nameRecord,
+  recordNameOf,
   parseFrontMatter,
   statusDirectory,
-  placeRecord,
+  recordPlaceOf,
   recordDirectories,
   recordPlaces,
   repositoryScope,
@@ -84,15 +84,15 @@ function locate(files: PuniCheckoutFiles, path: string): PuniRecordFile | undefi
 function locateAll(files: PuniCheckoutFiles, path: string): readonly PuniRecordFile[] {
   const normal = posix.normalize(path);
   if (leavesRoot(normal) || posix.isAbsolute(normal)) return [];
-  const name = placeRecord(normal)?.name;
+  const name = recordPlaceOf(normal)?.name;
   if (name === undefined) return [];
   const base = posix.basename(name);
   return [...new Set([normal, ...recordPlaces.map((place) => `${place}/${base}`)])]
-    .filter((candidate) => placeRecord(candidate)?.name === name)
+    .filter((candidate) => recordPlaceOf(candidate)?.name === name)
     .filter((candidate) => files.describe(candidate) === 'file')
     .map((candidate) => ({
       path: candidate,
-      kind: placeRecord(candidate)?.kind ?? 'plan',
+      kind: recordPlaceOf(candidate)?.kind ?? 'plan',
       name,
     }));
 }
@@ -154,7 +154,7 @@ function supersedeAll(
 ): Map<string, Superseding | undefined> {
   const superseded = new Map<string, Superseding | undefined>();
   if (draft.supersedes === undefined) return superseded;
-  const paths = listSuperseded(draft.supersedes).map(nameRecord);
+  const paths = listSuperseded(draft.supersedes).map(recordNameOf);
   if (paths.length > 1 && draft.rules < supersedesListEpoch) {
     const problem = `names several records, which rules epoch ${String(supersedesListEpoch)} allows; puni.json pins ${String(draft.rules)}`;
     throw new PuniSupersededRecordRefused({ details: { path: draft.supersedes, problem } });
@@ -219,11 +219,11 @@ export function createRecordsCatalog({
       if (files.describe(directory) !== 'directory') continue;
       for (const { name, kind } of fileSystem.list(join(files.root, directory))) {
         const rival = `${directory}/${name}`;
-        if (kind !== 'file' || nameRecord(rival) === by) continue;
+        if (kind !== 'file' || recordNameOf(rival) === by) continue;
         const frontMatter = parseFrontMatter(files.readText(rival));
         const fields = 'fields' in frontMatter ? frontMatter.fields : [];
         const named = fields.flatMap(({ key, value }) =>
-          key === 'supersedes' ? listSuperseded(value).map(nameRecord) : [],
+          key === 'supersedes' ? listSuperseded(value).map(recordNameOf) : [],
         );
         const path = paths.find((candidate) => named.includes(candidate));
         if (path !== undefined) return { path, rival };
@@ -262,7 +262,7 @@ export function createRecordsCatalog({
   return {
     list: (files) =>
       files.listVisible(repositoryScope).flatMap((path) => {
-        const place = placeRecord(path);
+        const place = recordPlaceOf(path);
         return place === undefined ? [] : [{ path, kind: place.kind, name: place.name }];
       }),
     locate,
@@ -287,7 +287,7 @@ export function createRecordsCatalog({
       const supersedes =
         stamps === undefined || draft.supersedes === undefined
           ? draft.supersedes
-          : listSuperseded(draft.supersedes).map(nameRecord).join(', ');
+          : listSuperseded(draft.supersedes).map(recordNameOf).join(', ');
       const fields = readRecordFields({
         ...draft,
         date,
@@ -374,7 +374,7 @@ export function createRecordsCatalog({
       }
       if (!isRecordStatus(previous)) return refuse('holds no status');
       if (previous === status) return refuse(`is ${status} already`);
-      const lies = placeRecord(record.path)?.status;
+      const lies = recordPlaceOf(record.path)?.status;
       if (lies !== previous) return refuse(`says it is ${previous} and lies elsewhere`);
       const at = formatInstant(clock.now());
       const changed = changeFields(text, {

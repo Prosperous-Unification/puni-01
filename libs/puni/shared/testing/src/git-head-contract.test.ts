@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBunGit, createBunProcessRunner } from '@puni-monorepo/shared-adapters';
 import type { PuniGit } from '@puni-monorepo/shared-ports';
-import { memoryHost } from './memory-host';
+import { createMemoryHost } from './memory-host';
 import { runGit } from './repository-files';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 
@@ -27,7 +27,7 @@ function openBunGit(): Subject {
 }
 
 function openMemoryGit(): Subject {
-  const git = memoryHost({}, { heads: { '/committed': 'abc1234' } }).services.git();
+  const git = createMemoryHost({}, { heads: { '/committed': 'abc1234' } }).services.git();
   return { git, committed: '/committed', empty: '/empty' };
 }
 

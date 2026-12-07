@@ -11,7 +11,7 @@ import {
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import {
   fixtureRemotes,
-  performingHost,
+  createPerformingHost,
   runGit,
   type PuniScratchDirectoryOwner,
   writeProject,
@@ -215,7 +215,7 @@ export function openPair(
     },
   };
   const worktree = join(parent, 'sandbox');
-  const host = performingHost<PuniAgentAdapterEntry>({
+  const host = createPerformingHost<PuniAgentAdapterEntry>({
     configuration: {
       profiles: real.oneModel === true ? { ...profiles, hints: { score: 'asking' } } : profiles,
     },

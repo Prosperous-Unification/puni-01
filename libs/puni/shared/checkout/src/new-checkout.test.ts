@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { closeAfterEach, type PuniMemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
+import {
+  closeAfterEach,
+  type PuniMemoryTree,
+  createMemoryHost,
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { PuniCheckoutPathRefused, PuniCheckoutRootRefused } from './failures';
 import { checkoutModule } from './module';
@@ -7,7 +11,7 @@ import { checkoutModule } from './module';
 const track = closeAfterEach();
 
 function openHost(tree: PuniMemoryTree) {
-  const host = memoryHost(tree);
+  const host = createMemoryHost(tree);
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule])

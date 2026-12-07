@@ -2,7 +2,7 @@ import { posix } from 'node:path';
 import {
   type PuniCheckoutFiles,
   isRecord,
-  nameProject,
+  projectNameOf,
   parseJson,
   readProjectFiles,
 } from '@puni-monorepo/shared-checkout';
@@ -85,7 +85,7 @@ export const requireProjectTargets: PuniRepositoryRule = {
     const targetDefaults = readObject(files, 'nx.json')?.['targetDefaults'];
     const defaults = isRecord(targetDefaults) ? targetDefaults : {};
     return readProjectFiles(files, scope).flatMap((file) => {
-      const name = nameProject(file);
+      const name = projectNameOf(file);
       if (name === undefined || !('json' in file)) return [];
       if (file.path !== 'project.json') {
         return judgeProject(files, file.path, name, file.json, defaults);

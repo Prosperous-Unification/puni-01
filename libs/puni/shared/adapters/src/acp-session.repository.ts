@@ -18,7 +18,7 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import {
   agentEnvironment,
-  agentVariables,
+  agentVariableNames,
   isRecord,
   roundPrompt,
   stopGroup,
@@ -108,7 +108,7 @@ export async function performAcpRound(
     child = Bun.spawn([command, ...args], {
       cwd: round.workspace.directory,
       env: agentEnvironment(round.ambient, {
-        agentOwn: agentVariables(agent, profile),
+        agentOwn: agentVariableNames(agent, profile),
         workspace: round.workspace.environment,
         added: { ...sessionVariables(round.session), ...telemetryVariables(round.telemetry) },
       }),

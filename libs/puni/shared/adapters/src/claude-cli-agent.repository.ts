@@ -13,7 +13,7 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import {
   agentEnvironment,
-  agentVariables,
+  agentVariableNames,
   allowedKinds,
   isRecord,
   roundPrompt,
@@ -58,7 +58,7 @@ const variableOfUse: ReadonlyMap<PuniSecretUse, string> = new Map([
   ['bearerToken', 'ANTHROPIC_AUTH_TOKEN'],
 ]);
 
-function credentialEnvironment(
+function credentialVariables(
   profile: PuniAgentProfile,
   secret: string | undefined,
 ): Record<string, string> {
@@ -75,7 +75,7 @@ function credentialEnvironment(
   return added;
 }
 
-function sessionEnvironment(
+function claudeSessionVariables(
   session: PuniSessionAttributes,
   endpoint: PuniAgentProfile['endpoint'],
 ): Record<string, string> {
@@ -262,8 +262,8 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
         };
       }
       const environment = agentEnvironment(ambient, {
-        agentOwn: agentVariables('claude', profile),
-        added: credentialEnvironment(profile, undefined),
+        agentOwn: agentVariableNames('claude', profile),
+        added: credentialVariables(profile, undefined),
       });
       const status = await runAwaited([commandOf(profile), 'auth', 'status', '--json'], {
         env: environment,
@@ -299,12 +299,12 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
       const { profile } = round;
       const secret = await round.credential();
       const environment = agentEnvironment(round.ambient, {
-        agentOwn: agentVariables('claude', profile),
+        agentOwn: agentVariableNames('claude', profile),
         workspace: round.workspace.environment,
         added: {
-          ...sessionEnvironment(round.session, profile.endpoint),
+          ...claudeSessionVariables(round.session, profile.endpoint),
           ...claudeTelemetryVariables(round.telemetry),
-          ...credentialEnvironment(profile, secret),
+          ...credentialVariables(profile, secret),
         },
       });
       const tools = allowedKinds(profile.permissions.tools).flatMap((kind) => toolsByKind[kind]);

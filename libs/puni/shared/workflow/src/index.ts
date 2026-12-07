@@ -100,13 +100,13 @@ export {
   type PuniTaskRounds,
   type PuniTaskRoundRequest,
   type PuniTaskRoundResult,
-  roundsTask,
+  createRoundsTask,
 } from './graph-rounds';
 export { planWbsSync } from './wbs-sync';
 export { workflowModule } from './module';
 export type { PuniReplyOrigin, PuniRoundTrySummary } from './agent-rounds';
 export {
-  agentTask,
+  createAgentTask,
   envKey,
   envOf,
   type PuniGraphTask,
@@ -120,8 +120,8 @@ export {
   type PuniReplyRefusal,
   type PuniReplyVerdict,
   type PuniReplyStamp,
-  runTask,
-  subgraphTask,
+  createTask,
+  createSubgraphTask,
   type PuniTaskTurn,
 } from './graph-tasks';
 export {
@@ -143,7 +143,7 @@ export { readTelemetryFile, type PuniTelemetrySettings } from './round-telemetry
 export {
   attemptSpanIds,
   otlpTraceBody,
-  runSpanIds,
+  runSpanIdsOf,
   type PuniRunSpan,
   type PuniSpanIds,
   spanIdsOf,

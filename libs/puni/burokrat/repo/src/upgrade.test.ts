@@ -12,7 +12,7 @@ import {
   runTestCliCommand,
   fixtureRemotes,
   type PuniMemoryTree,
-  memoryHost,
+  createMemoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { repoCommandBindings } from './group';
@@ -69,7 +69,7 @@ function open({
     },
     holdsRulesOf: (section, at) => section === latestText && at === epoch,
   };
-  const host = memoryHost({
+  const host = createMemoryHost({
     [`${here}/puni.json`]: registry(pin),
     [`${here}/AGENTS.md`]: target,
     [`${here}/deep`]: { directory: true },

@@ -7,7 +7,7 @@ import {
   docTypesEpoch,
   formatRegistry,
 } from '@puni-monorepo/shared-checkout';
-import { placeRecord, recordDirectories, recordKinds } from '@puni-monorepo/shared-records';
+import { recordPlaceOf, recordDirectories, recordKinds } from '@puni-monorepo/shared-records';
 import {
   fixtureRemotes,
   removeScratchPath,
@@ -148,7 +148,7 @@ export function describeRecord(
   const kind = recordKinds.find((candidate) => path.startsWith(`${recordDirectories[candidate]}/`));
   if (kind === undefined) throw new Error(`${path} is not in a kind directory`);
   const day = posix.basename(path).slice(0, 10);
-  const status = placeRecord(path)?.status;
+  const status = recordPlaceOf(path)?.status;
   const by = 'h_host/u_user/w_none/h_claude-code/m_model-1/e_high';
   const made = `${day}T10:00:00Z`;
   const stamps =

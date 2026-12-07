@@ -19,16 +19,16 @@ import {
 import { forbidFileHeaders } from './rules/code.rule';
 import { requireValidWorkflows } from './rules/workflows.rule';
 import {
-  agentsExists,
-  agentsKeepRules,
-  agentsNamesIndex,
-  agentsNamesMap,
-  agentsWords,
-  claudeLinksAgents,
-  readmeExists,
-  readmeWords,
-  recordsAgentsHeadings,
-  stateAgentsHeadings,
+  requireAgents,
+  keepAgentsRules,
+  requireAgentsIndexLine,
+  requireAgentsMapLine,
+  limitAgentsWords,
+  requireClaudeLink,
+  requireReadme,
+  limitReadmeWords,
+  limitRecordsAgentsHeadings,
+  limitStateAgentsHeadings,
 } from './rules/entry.rule';
 import { judgeEntryKinds } from './rules/entries.rule';
 import { judgeRecordsDocTypes, judgeStateDocTypes } from './rules/doc-types.rule';
@@ -93,15 +93,15 @@ const at =
 
 export const codeRules: readonly PuniLeveledRule[] = [
   ...[
-    agentsExists,
-    agentsWords,
-    agentsNamesIndex,
-    agentsNamesMap,
-    ...agentsKeepRules,
-    stateAgentsHeadings,
-    claudeLinksAgents,
-    readmeExists,
-    readmeWords,
+    requireAgents,
+    limitAgentsWords,
+    requireAgentsIndexLine,
+    requireAgentsMapLine,
+    ...keepAgentsRules,
+    limitStateAgentsHeadings,
+    requireClaudeLink,
+    requireReadme,
+    limitReadmeWords,
     limitIndexWords,
     matchRecordsLocation,
     matchReadRecordsLocation,
@@ -147,10 +147,10 @@ export const codeRules: readonly PuniLeveledRule[] = [
 ];
 
 export const recordsRules: readonly PuniLeveledRule[] = [
-  agentsExists,
-  claudeLinksAgents,
-  agentsWords,
-  recordsAgentsHeadings,
+  requireAgents,
+  requireClaudeLink,
+  limitAgentsWords,
+  limitRecordsAgentsHeadings,
   judgeEntryKinds,
   resolveAgentsLinks,
   judgeRecordsLayout,

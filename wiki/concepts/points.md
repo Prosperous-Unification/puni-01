@@ -11,9 +11,9 @@ that needs a resolution. Deciding is not doing: a resolution says what was decid
 whether the change is there.
 
 Each step is a node a workflow adds to its own graph, so it can leave out the ones it does not
-need: [`findingTasks`](../../libs/puni/workflow/builtins/src/point-tasks.ts#findingTasks),
-[`resolveTask`](../../libs/puni/workflow/builtins/src/point-tasks.ts#resolveTask) and
-[`verifyTask`](../../libs/puni/workflow/builtins/src/point-tasks.ts#verifyTask). Points are weighed in
+need: [`createFindingTasks`](../../libs/puni/workflow/builtins/src/point-tasks.ts#createFindingTasks),
+[`createResolutionTask`](../../libs/puni/workflow/builtins/src/point-tasks.ts#createResolutionTask) and
+[`createVerificationTask`](../../libs/puni/workflow/builtins/src/point-tasks.ts#createVerificationTask). Points are weighed in
 [`weighing.ts`](../../libs/puni/shared/points/src/weighing.ts) and may rest on each other: see
 [decision graphs](decision-graphs.md). [`reviewWorkflow`](../../libs/puni/workflow/builtins/src/review.ts#reviewWorkflow)
 runs the steps once on a subject.
@@ -21,7 +21,7 @@ runs the steps once on a subject.
 ## A workflow of points
 
 1. Spread [`pointChannels`](../../libs/puni/workflow/builtins/src/point-tasks.ts#pointChannels) into the workflow's state.
-2. Give [`findingTasks`](../../libs/puni/workflow/builtins/src/point-tasks.ts#findingTasks) the subject, the criteria, the most runs and where to go when nothing is found.
+2. Give [`createFindingTasks`](../../libs/puni/workflow/builtins/src/point-tasks.ts#createFindingTasks) the subject, the criteria, the most runs and where to go when nothing is found.
 3. Draw the edge out of `settle`: to `resolve`, to the step that makes changes, or to the end.
 4. File the points where the workflow's record belongs.
 

@@ -1,6 +1,6 @@
 import type { PuniTimers } from '@puni-monorepo/shared-ports';
 
-export function manualTimers() {
+export function createManualTimers() {
   const beats = new Set<() => void>();
   const timers: PuniTimers = {
     every(_intervalMs, beat) {

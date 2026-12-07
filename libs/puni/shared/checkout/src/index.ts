@@ -98,8 +98,8 @@ export { judgeReadWhen, readWhenWordBudget } from './read-when';
 export {
   firstStatuses,
   isRecordStatus,
-  nameRecord,
-  placeRecord,
+  recordNameOf,
+  recordPlaceOf,
   statusDirectory,
   statusOfOutcome,
   planningRecordsEpoch,
@@ -114,7 +114,7 @@ export {
   type PuniRecordPlace,
   recordPlaces,
 } from './record-directories';
-export { nameProject, type PuniProjectFile, readProjectFiles } from './project-files';
+export { projectNameOf, type PuniProjectFile, readProjectFiles } from './project-files';
 export {
   type PuniLatestRules,
   requirePinReached,
@@ -127,7 +127,7 @@ export { openSourceRegistry } from './source-registry';
 export {
   formatRegistry,
   githubUrlPattern,
-  nameRepository,
+  repositoryNameOf,
   repinRegistry,
   type PuniRegisteredRepository,
   type PuniRepositoryRegistry,
@@ -144,7 +144,7 @@ export {
   type PuniMapContent,
   type PuniMapLevel,
   type PuniMapLineKind,
-  placeProject,
+  projectPlaceOf,
   type PuniMapPurposeProblem,
   readPuniCommandWords,
   type PuniRenderedMapLevel,
@@ -153,5 +153,5 @@ export {
   renderRootMap,
   renderSectionMap,
 } from './render-map';
-export { placePage, type PuniWikiSection, wikiSections } from './wiki-sections';
+export { pageSectionOf, type PuniWikiSection, wikiSections } from './wiki-sections';
 export { countWords } from './word-count';

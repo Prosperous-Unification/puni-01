@@ -19,7 +19,7 @@ export type {
   PuniReviewTemplateReference,
   PuniReviewTemplates,
 } from './contract';
-export { recordAddCommandBinding, recordAddParser } from './record-add.command';
+export { recordAddCommandBinding, createRecordAddParser } from './record-add.command';
 export {
   PuniBodyFileMissing,
   PuniRecordBodyRefused,
@@ -27,8 +27,8 @@ export {
   PuniRecordFrontMatterUnreadable,
   PuniRecordTitleUnsluggable,
   PuniRecordValueRefused,
-  refusesRecord,
-  refusesRecordValues,
+  isRecordRefusal,
+  isRecordValuesRefusal,
   PuniReviewTemplateFailed,
   PuniSupersededRecordRefused,
 } from './failures';
@@ -90,9 +90,9 @@ export {
   hasStatus,
   firstStatuses,
   isRecordStatus,
-  nameRecord,
+  recordNameOf,
   optionalRecordKeys,
-  placeRecord,
+  recordPlaceOf,
   statusDirectory,
   statusOfOutcome,
   planningRecordsEpoch,

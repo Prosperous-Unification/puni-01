@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBunGit, createBunProcessRunner } from '@puni-monorepo/shared-adapters';
 import type { PuniGit, PuniGitMerge } from '@puni-monorepo/shared-ports';
-import { memoryHost } from './memory-host';
+import { createMemoryHost } from './memory-host';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 
 const scratchDirectories = removeScratchDirectoriesAfterAll();
@@ -71,7 +71,7 @@ function openMemoryGit(): Subject {
     committedAt: new Date(times[branch]),
     subject: `Merge pull request #${String(number)} from acme/${branch}`,
   });
-  const git = memoryHost(
+  const git = createMemoryHost(
     {},
     {
       merges: {

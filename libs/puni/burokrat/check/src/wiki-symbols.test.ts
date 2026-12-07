@@ -24,9 +24,9 @@ describe('listSymbolNames', () => {
       'In prose renderGone is no symbol; `renderIndex(entries)` and `create<Leaf>Command` are code.',
       '',
       '```ts',
-      'const host = memoryHost(tree);',
+      'const host = createMemoryHost(tree);',
       '```',
     ].join('\n');
-    expect(listSymbolNames(text)).toEqual(['renderIndex', 'memoryHost']);
+    expect(listSymbolNames(text)).toEqual(['renderIndex', 'createMemoryHost']);
   });
 });

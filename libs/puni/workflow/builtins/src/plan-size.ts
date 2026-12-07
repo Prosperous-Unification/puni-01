@@ -8,15 +8,15 @@ export const planSizes: Readonly<
     PuniPlanSize,
     {
       readonly askRounds: number;
-      readonly fullDesign: boolean;
-      readonly stress: boolean;
-      readonly approveDesign: boolean;
+      readonly draftsFullDesign: boolean;
+      readonly isStressTested: boolean;
+      readonly approvesDesign: boolean;
     }
   >
 > = {
-  small: { askRounds: 1, fullDesign: false, stress: false, approveDesign: false },
-  normal: { askRounds: 3, fullDesign: true, stress: true, approveDesign: false },
-  risky: { askRounds: 3, fullDesign: true, stress: true, approveDesign: true },
+  small: { askRounds: 1, draftsFullDesign: false, isStressTested: false, approvesDesign: false },
+  normal: { askRounds: 3, draftsFullDesign: true, isStressTested: true, approvesDesign: false },
+  risky: { askRounds: 3, draftsFullDesign: true, isStressTested: true, approvesDesign: true },
 };
 
 export const wantedConfidence = 0.8;
@@ -34,8 +34,8 @@ export interface PuniPlanSizeSettings {
 export const askRoundsOf = (size: PuniPlanSize, settings: PuniPlanSizeSettings): number =>
   settings.ask?.rounds?.[size] ?? planSizes[size].askRounds;
 
-export const stressOf = (size: PuniPlanSize, settings: PuniPlanSizeSettings): boolean =>
-  settings.stress.bySize?.[size] ?? planSizes[size].stress;
+export const isStressTested = (size: PuniPlanSize, settings: PuniPlanSizeSettings): boolean =>
+  settings.stress.bySize?.[size] ?? planSizes[size].isStressTested;
 
 export function proposeSize(points: readonly PuniWorkflowPoint[], ownerAt: number): PuniPlanSize {
   if (points.some((point) => riskReasonOf(point) !== undefined)) return 'risky';

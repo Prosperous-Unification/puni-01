@@ -33,7 +33,7 @@ export function createReviewSource({
   }
 
   return {
-    capture(root, workingTree) {
+    capture(root, { workingTree }) {
       const commit = head(root);
       return workingTree ? { commit, snapshot: snapshotOf(root, commit) } : { commit };
     },

@@ -56,7 +56,7 @@ export const PuniRecordFrontMatterUnreadable = defineException({
   message: ({ path }: { readonly path: string }) => `${path} has front matter that cannot be read`,
 });
 
-export function refusesRecord(caught: unknown): caught is Error {
+export function isRecordRefusal(caught: unknown): caught is Error {
   return (
     caught instanceof PuniRecordValueRefused ||
     caught instanceof PuniRecordBodyRefused ||
@@ -68,7 +68,7 @@ export function refusesRecord(caught: unknown): caught is Error {
   );
 }
 
-export function refusesRecordValues(caught: unknown): boolean {
+export function isRecordValuesRefusal(caught: unknown): boolean {
   return (
     caught instanceof PuniRecordExists ||
     caught instanceof PuniRecordTitleUnsluggable ||

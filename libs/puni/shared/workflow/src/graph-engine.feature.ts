@@ -13,21 +13,23 @@ import type {
   PuniWorkflowDescription,
 } from './contract';
 import { judgeInputs } from './definition';
-import {
-  type PuniCompiledWorkflowGraph,
-  describeGraphWorkflow,
-  type PuniGraphWorkflow,
-} from './graph-description';
+import { describeGraphWorkflow, type PuniGraphWorkflow } from './graph-description';
 import { runDigestOf } from './run-digest';
 import { refuseWorkflow, PuniWorkflowStateFailed } from './failures';
 import { judgeSubject } from './run-attempts';
 import { noProfiles, type PuniProfilesFile, readProfilesFile } from './agent-profiles';
 import { hostTelemetry } from './round-telemetry';
 import { refuseAnotherPerson } from './graph-attempts';
-import { advanceStep, attemptsAt, configOf, runSession } from './graph-step';
+import {
+  advanceStep,
+  attemptsAt,
+  configOf,
+  type PuniRunStepContext,
+  sessionAttributesOf,
+} from './graph-step';
 import { cancelSpans, sendSpans } from './run-spans';
 import { isTicket, throwMalformedRunRecord, readRecord } from './graph-run-record';
-import { holdingLease, type PuniRunStepLease } from './graph-lease';
+import { compiledGraphOf, holdingLease, type PuniRunStepLease } from './graph-lease';
 import { syncRun } from './wbs-sync';
 import { cancelledRecord, refuseEnded, stopRounds } from './run-cancel';
 
@@ -149,49 +151,26 @@ export function createGraphWorkflowEngine(
   }
 
   /** A step that ends the run done closes its worktree, keeping its branch while it holds work no other ref holds. */
-  async function advance(
-    graph: PuniCompiledWorkflowGraph,
-    store: PuniRunStore,
-    state: string,
-    env: PuniServiceCallEnv,
-    record: PuniGraphRunRecord,
-    revision: number,
-    input: unknown,
-    lease: PuniRunStepLease,
-    options: PuniRunStepOptions,
-  ) {
+  async function advance({
+    lease,
+    ...step
+  }: Omit<PuniRunStepContext, 'holder' | 'lost' | 'profiles' | 'telemetry'> & {
+    readonly lease: PuniRunStepLease;
+  }) {
     const stepped = await advanceStep(host, {
-      graph,
-      store,
-      state,
-      env,
-      record,
-      revision,
-      input,
+      ...step,
       holder: lease.holder,
       lost: lease.lost,
-      profiles: await profilesFor(record),
+      profiles: await profilesFor(step.record),
       telemetry: await hostTelemetry(hostConfiguration),
-      options,
     });
     const { sandbox } = stepped.record;
     if (stepped.answer.status === 'done' && sandbox?.kind === 'worktree') {
-      const root = sandbox.openedFrom ?? env.workspace.root;
-      await runSandboxes.close({ runId: record.runId, root, keepWork: true });
+      const root = sandbox.openedFrom ?? step.env.workspace.root;
+      await runSandboxes.close({ runId: step.record.runId, root, keepWork: true });
     }
     return stepped;
   }
-
-  /** Fenced by the step's lease, so nothing it writes is kept once the lease is lost. */
-  const compiled = <Sdk>(
-    workflow: PuniGraphWorkflow<Sdk>,
-    sdk: Sdk,
-    store: PuniRunStore,
-    holder?: string,
-  ) =>
-    workflow.build(sdk).compile({
-      checkpointer: holder === undefined ? store.checkpointer : store.checkpointerFor(holder),
-    });
 
   return {
     async start(workflow, sdk, { inputs, env, state, subject, sandbox, ...options }) {
@@ -227,9 +206,21 @@ export function createGraphWorkflowEngine(
         await hostTelemetry(hostConfiguration);
         await store.records.create(record.runId, record);
         return leased(store, record.runId, async (lease) => {
-          const graph = compiled(workflow, sdk, store, lease.holder);
+          const graph = compiledGraphOf(workflow, sdk, store, lease.holder);
           const input = { puniInputs: inputs };
-          return (await advance(graph, store, path, env, record, 1, input, lease, options)).answer;
+          return (
+            await advance({
+              graph,
+              store,
+              state: path,
+              env,
+              record,
+              revision: 1,
+              input,
+              lease,
+              options,
+            })
+          ).answer;
         });
       });
     },
@@ -241,11 +232,21 @@ export function createGraphWorkflowEngine(
           const read = await recordOf(store, path, runId, workflow, description);
           refuseEnded(read.record, path);
           const record = choosing(read.record, env, options);
-          const graph = compiled(workflow, sdk, store, lease.holder);
+          const graph = compiledGraphOf(workflow, sdk, store, lease.holder);
           const standing = await graph.getState(configOf(runId, env));
           const input = standing.createdAt === undefined ? { puniInputs: record.inputs } : null;
           return (
-            await advance(graph, store, path, env, record, read.revision, input, lease, options)
+            await advance({
+              graph,
+              store,
+              state: path,
+              env,
+              record,
+              revision: read.revision,
+              input,
+              lease,
+              options,
+            })
           ).answer;
         });
       });
@@ -259,7 +260,7 @@ export function createGraphWorkflowEngine(
           refuseEnded(read.record, path);
           const { revision } = read;
           const record = choosing(read.record, env, options);
-          const graph = compiled(workflow, sdk, store, lease.holder);
+          const graph = compiledGraphOf(workflow, sdk, store, lease.holder);
           const standing = await graph.getState(configOf(runId, env));
           const waiting = standing.tasks.flatMap((graphTask) =>
             graphTask.interrupts.flatMap((pause) =>
@@ -290,17 +291,17 @@ export function createGraphWorkflowEngine(
               `the reply is for attempt ${String(attempt)} of the task ${task}, but attempt ${String(open.number)} is open; it is stale`,
             );
           }
-          const stepped = await advance(
+          const stepped = await advance({
             graph,
             store,
-            path,
+            state: path,
             env,
             record,
             revision,
-            new Command({ resume: { [pending.pauseId]: reply } }),
+            input: new Command({ resume: { [pending.pauseId]: reply } }),
             lease,
             options,
-          );
+          });
           const ended = attemptsAt(stepped.record.attempts, pending.graphTask).find(
             (candidate) => candidate.number === open?.number,
           );
@@ -320,7 +321,7 @@ export function createGraphWorkflowEngine(
       return withStore(env, state, async (store, path) => {
         const runId = await runIdOf(store, path);
         const { record } = await recordOf(store, path, runId, workflow, description);
-        const standing = await compiled(workflow, sdk, store).getState(configOf(runId, env));
+        const standing = await compiledGraphOf(workflow, sdk, store).getState(configOf(runId, env));
         const statusOf = (task: string): PuniTaskStatus => {
           const last = attemptsAt(record.attempts, task).at(-1);
           const outcome = last?.outcome === 'timed_out' ? 'failed' : last?.outcome;
@@ -383,7 +384,12 @@ export function createGraphWorkflowEngine(
           if (sandbox?.kind === 'worktree') {
             await runSandboxes.close({ runId, root: sandbox.openedFrom ?? env.workspace.root });
           }
-          const spans = cancelSpans(record, cancelled, runSession(cancelled, env), clock.now());
+          const spans = cancelSpans(
+            record,
+            cancelled,
+            sessionAttributesOf(cancelled, env),
+            clock.now(),
+          );
           await sendSpans(traceSender, telemetry, spans, options.observe);
         });
       });
