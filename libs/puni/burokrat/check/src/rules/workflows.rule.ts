@@ -3,10 +3,8 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 import { readWorkflowHeading } from '@puni-monorepo/shared-workflow';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
-/** Where a system-state repository declares its own workflows. */
 const workflowsDirectory = 'puni-workflows/';
 
-/** The breaches of the workflows `files` declares, each module's text read by `workflowDeclarations`. */
 function judgeWorkflows({ files, workflowDeclarations }: PuniRuleReading): PuniRuleBreach[] {
   if (workflowDeclarations === undefined) return [];
   return files
@@ -27,13 +25,7 @@ function judgeWorkflows({ files, workflowDeclarations }: PuniRuleReading): PuniR
     });
 }
 
-/**
- * Every file of `puni-workflows/` is a TypeScript module whose default export is an object literal
- * declaring a workflow: its name, description and inputs as literals, and a `build` function, as
- * `readWorkflowHeading` judges it. The rule reads each module's source and runs none of it, so
- * checking a checkout runs none of its code; the graph `build` makes is judged when a run of the
- * workflow starts. Judged on the working tree only.
- */
+/** Reads each module and runs none of it, so checking a checkout runs none of its code. */
 export const requireValidWorkflows: PuniRepositoryRule = {
   id: 'workflows.valid',
   since: 5,

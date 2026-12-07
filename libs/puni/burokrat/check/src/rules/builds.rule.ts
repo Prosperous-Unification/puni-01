@@ -14,10 +14,8 @@ import {
 import { posix } from 'node:path';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
-/** The rules epoch from which a completed plan of form 2 needs its build report. */
 export const buildReportEpoch = 9;
 
-/** The document a record's data block holds, or nothing when it holds none or an invalid one. */
 function documentOf({ path, kind }: PuniRecordFile, { files }: PuniRuleReading): unknown {
   const body = readRecordBody(files.readText(path));
   if (body === undefined) return undefined;
@@ -25,24 +23,18 @@ function documentOf({ path, kind }: PuniRecordFile, { files }: PuniRuleReading):
   return held.kind === 'document' ? held.document : undefined;
 }
 
-/** Whether `document` is an accepted plan of form 2. */
 const isBuiltPlan = (document: unknown): document is Extract<PuniPlanForm2, { plan: unknown }> =>
   typeof document === 'object' &&
   document !== null &&
   isPlanForm2Schema(Reflect.get(document, 'schema')) &&
   Reflect.get(document, 'outcome') === 'accepted';
 
-/** Whether `document` is a build report. */
 const isBuildReport = (document: unknown): document is PuniBuildReport =>
   typeof document === 'object' &&
   document !== null &&
   buildReportSchemaNames.some((name) => name === Reflect.get(document, 'schema'));
 
-/**
- * Why the final review a report of version 3 names is not the plan's, or nothing when it is: it
- * must be a review record here, whatever status directory it is in, that passes
- * `judgeFinalReview` for the gate's revision. Older reports ran their final review inside the build.
- */
+/** Only reports of version 3: older ones ran their final review inside the build. */
 function finalReviewProblem(
   plan: Extract<PuniPlanForm2, { plan: unknown }>,
   report: PuniBuildReport,
@@ -66,14 +58,6 @@ function finalReviewProblem(
   return problem === undefined ? undefined : `its final review ${file.path}: ${problem}`;
 }
 
-/**
- * An accepted plan of form 2 in `040-completed`, whoever moved it there, has a build report: an assessment
- * naming the plan's digest that cites the whole gate passing on the final revision, the final
- * review with what it required seen, and for each leaf its commits or result, tests,
- * documentation, scores, points and any `Docs: none`, as `judgeBuildReport` says, and for a
- * report of version 3 a final review that passes, as `judgeFinalReview` says. Data that
- * does not read is the `records.data` rule's.
- */
 export const requireBuildReports: PuniRepositoryRule = {
   id: 'records.build-report',
   since: buildReportEpoch,

@@ -41,10 +41,8 @@ import {
   PuniScopeOptionsConflict,
 } from './failures';
 
-/** What the check features need: the module's requirements and the rules it judges by. */
 type CheckServices = PuniCheckRequirements & { readonly checkRules: PuniCheckRules };
 
-/** What one run judges, chosen by the request's options. */
 type CheckMode =
   | { readonly kind: 'whole' }
   | { readonly kind: 'project'; readonly name: string }
@@ -57,7 +55,6 @@ type CheckMode =
       readonly merged: boolean;
     };
 
-/** A run: the scope it lists files in, the references it reaches, its rules and its label. */
 interface RunPlan {
   readonly scope: PuniCheckScope;
   readonly references: PuniReferenceReach;
@@ -67,13 +64,7 @@ interface RunPlan {
 
 const needsState = new Set<CheckMode['kind']>(['project', 'cross-project']);
 
-/**
- * The ends of `range`, `<base>..<head>`: two non-empty revisions around one `..`, which no
- * revision name holds; a symmetric `...`, and an end starting `^`, which would negate it, are
- * refused.
- *
- * @throws PuniCommitRangeRefused when `range` is not that.
- */
+/** Refuses `...` and an end starting `^`, which would negate it. */
 function parseCommitRange(range: string): { readonly base: string; readonly head: string } {
   const [base, head, ...rest] = range.split('..');
   if (
@@ -91,12 +82,6 @@ function parseCommitRange(range: string): { readonly base: string; readonly head
   return { base, head };
 }
 
-/**
- * `finding`, made in the commit `shortHash`, as the range check prints it: its path prefixed with
- * the commit, its remedy saying that the commit is public and how to take it out: on a branch not
- * yet merged, by rewriting the branch from `base`; in `merged` history, which is never rewritten,
- * by a pull request removing it.
- */
 function locateInCommit(
   finding: PuniRuleFinding,
   shortHash: string,
@@ -140,12 +125,10 @@ function selectMode(request: PuniCheckInput, type: PuniRepositoryType): CheckMod
   return mode;
 }
 
-/** `<n> rule` or `<n> rules`. */
 function countRules(rules: readonly PuniRepositoryRule[]): string {
   return `${String(rules.length)} ${rules.length === 1 ? 'rule' : 'rules'}`;
 }
 
-/** `findings` sorted by their printed form. */
 function sortFindings(findings: readonly PuniRuleFinding[]): PuniRuleFinding[] {
   return findings
     .map((finding) => ({ finding, line: formatFinding(finding) }))
@@ -153,17 +136,11 @@ function sortFindings(findings: readonly PuniRuleFinding[]): PuniRuleFinding[] {
     .map(({ finding }) => finding);
 }
 
-/** The ids of `rules` that start applying after the pin `pin`, sorted, once each. */
 function listNewer(rules: readonly PuniRepositoryRule[], pin: number): string[] {
   const ids = rules.filter((rule) => rule.since > pin).map(({ id }) => id);
   return [...new Set(ids)].sort(compareBytes);
 }
 
-/**
- * The reading of the whole repository `files` holds, registered by `registry`: every file, every
- * reference, the composed CLI's commands, the project sources of the map, a registry of the
- * source readers of its own, so what it reads of a text is read once, and the records.
- */
 function readWhole(
   { commandCatalog, projectSources, sourceReaders, recordsCatalog }: CheckServices,
   files: PuniCheckoutFiles,
@@ -183,7 +160,6 @@ function readWhole(
   };
 }
 
-/** The findings of `run`, or the one finding of the checkout defect it throws. */
 function judgeOrDefect(run: () => PuniRuleFinding[]): PuniRuleFinding[] {
   try {
     return run();
@@ -194,7 +170,6 @@ function judgeOrDefect(run: () => PuniRuleFinding[]): PuniRuleFinding[] {
   }
 }
 
-/** The rules a project scope runs: repository- and project-level at the root, else project-level. */
 function selectProjectRules(
   rules: readonly PuniLeveledRule[],
   scope: PuniCheckScope,
@@ -203,23 +178,7 @@ function selectProjectRules(
   return rules.filter(({ level }) => levels.includes(level)).map(({ rule }) => rule);
 }
 
-/**
- * The {@link PuniRepositoryChecker}. The repository holding the nearest `puni.json` is found as the
- * type that file declares; `repo` names the type to judge instead, resolved through the registry
- * to the checkout beside it. The judged type selects its rule set from `checkRules`, which the
- * module supplies from the rule set. Without an option the whole repository is judged by every
- * rule. With `project`, only what that project of the `system-state` repository owns, by the
- * rules of its level, references reaching only paths the same project owns. With
- * `crossProjectLinks`, every file, by its cross-project rules, references reaching only paths
- * another project owns. So every project check and the cross-project check together find what
- * the whole check finds. With `staged`, the staged files as the index holds them, by the secret
- * rules of the type. With `commits`, what each commit of the range adds and its message, judged
- * apart, by the same rules, each finding's path `<commit>:<path>` and its remedy saying how to
- * take the commit out: by rewriting the branch, or, with `merged`, by a pull request. Every run
- * applies only the rules that apply at its `puni.json` pin, by
- * {@link appliesAt}, and names those that start after it. Findings are sorted by their printed
- * form.
- */
+/** Every project check and the cross-project check together find what the whole check finds. */
 export function createRepositoryCheck(services: CheckServices): PuniRepositoryChecker {
   const { checkoutRegistry, checkoutFiles, checkoutProjectScope, programSource, checkRules } =
     services;
@@ -321,13 +280,6 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
   };
 }
 
-/**
- * The {@link PuniLatestRules} of `checkRules`, which the module supplies as the `checkRules` of the rule set: its
- * epoch is the latest of every rule there. It judges each whole repository of the project by
- * the rules of its type that apply at that epoch, with the registry pinned there and a view of
- * the checkout in which each file the given texts name reads as that text. Whether a section
- * holds an epoch's rules is judged by the digest in force at that epoch.
- */
 export function createLatestRules(services: CheckServices): PuniLatestRules {
   const { checkoutRegistry, checkoutFiles, checkRules } = services;
   const epoch = latestEpoch(listEveryRule(checkRules));
@@ -365,7 +317,6 @@ export function createLatestRules(services: CheckServices): PuniLatestRules {
   };
 }
 
-/** The {@link PuniRecordsCheck}, by the records rules of `checkRules`, which the module supplies. */
 export function createRecordsCheck(services: CheckServices): PuniRecordsCheck {
   const { checkoutRegistry, checkoutFiles, programSource, checkRules } = services;
   const latest = latestEpoch(listEveryRule(checkRules));

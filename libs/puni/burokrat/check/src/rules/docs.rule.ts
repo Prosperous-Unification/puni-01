@@ -26,31 +26,22 @@ import { readSourceFile } from '../source-files';
 import { listReadAnchors, readAsBefore } from '../links';
 import { findMissingAnchor } from './links.rule';
 
-/**
- * The code a docs rule reads in the file at `path`: the inline code spans, and, for commands,
- * the code-block lines too, each with the line it stands on when the file is source, whose doc
- * comment holds it.
- */
 export interface PuniDocCode {
   readonly path: string;
-  /** Whether the code stands in a doc comment of a source file, not in documentation. */
   readonly inComment: boolean;
   readonly spans: readonly PuniCodePiece[];
   readonly blocks: readonly PuniCodePiece[];
 }
 
-/** One piece of code, and its 1-based line in a source file, if it stands in one. */
 export interface PuniCodePiece {
   readonly code: string;
   readonly line?: number;
 }
 
-/** How a breach names where a piece of code stands. */
 function placeIn({ line }: PuniCodePiece): string {
   return line === undefined ? '' : `line ${String(line)} `;
 }
 
-/** The visible documentation files the scope owns by `selection` (see `selectsDocumentation`). */
 function listDocumentationFiles(
   { files, scope }: PuniRuleReading,
   selection: PuniDocSelection,
@@ -58,10 +49,6 @@ function listDocumentationFiles(
   return files.listVisible(scope).filter((path) => selectsDocumentation(files, path, selection));
 }
 
-/**
- * The code of the documentation the scope owns as epochs 1 and 2 read it: inline spans outside
- * fenced blocks and, as blocks, each fenced line (see `listInlineCode`).
- */
 function listEarlierDocumentationCode(reading: PuniRuleReading): PuniDocCode[] {
   return listDocumentationFiles(reading, 'path').map((path) => {
     const text = reading.files.readText(path);
@@ -73,10 +60,6 @@ function listEarlierDocumentationCode(reading: PuniRuleReading): PuniDocCode[] {
   });
 }
 
-/**
- * The code of `text`, Markdown, as `readMarkdown` reads it with {@link readAsBefore}, each line
- * moved by `shift`: its spans, and the lines of its fenced and indented code blocks.
- */
 function readCode(text: string, shift: number | undefined) {
   const markdown = readMarkdown(text, readAsBefore);
   const at = (line: number) => (shift === undefined ? {} : { line: line + shift });
@@ -86,11 +69,6 @@ function readCode(text: string, shift: number | undefined) {
   };
 }
 
-/**
- * The visible files the scope owns whose doc comments the run judges: those a source reader
- * reads at the repository's pin and can read, but for what `.gitattributes` marks generated or
- * vendored (see `isGeneratedFile`), whose comments no one writes.
- */
 export function listCommentedFiles(reading: PuniRuleReading): string[] {
   const attributes = readAttributes(reading.files);
   return reading.files
@@ -100,10 +78,6 @@ export function listCommentedFiles(reading: PuniRuleReading): string[] {
     );
 }
 
-/**
- * The code of the documentation the scope owns by `selection`, then that of the doc comments of
- * its sources.
- */
 function listEveryDocCode(reading: PuniRuleReading, selection: PuniDocSelection): PuniDocCode[] {
   const documentation = listDocumentationFiles(reading, selection).map((path) => ({
     path,
@@ -120,13 +94,6 @@ function listEveryDocCode(reading: PuniRuleReading, selection: PuniDocSelection)
   return [...documentation, ...comments];
 }
 
-/**
- * The repository path a backticked `token` of `doc` names, or `undefined` when it names none
- * this repository holds. A token of a documentation file is a path from the root. One of a doc
- * comment is a path from the commented file's directory when that exists, which it holds, else
- * from the root when its first segment exists there, else a path of something else: another
- * repository, a URL path, a git ref.
- */
 function placeToken(
   files: PuniRuleReading['files'],
   doc: PuniDocCode,
@@ -138,10 +105,6 @@ function placeToken(
   return files.isShown(first) ? path : undefined;
 }
 
-/**
- * The breaches of the backticked paths of `docs` (see {@link judgeDocPaths}), a fragment matched
- * against the anchors `anchors` reads.
- */
 function judgePaths(
   reading: PuniRuleReading,
   docs: readonly PuniDocCode[],
@@ -180,12 +143,6 @@ function judgePaths(
 
 const pathsRemedy = 'correct the path to one that exists, or remove it';
 
-/**
- * Every backticked token in the documentation the scope owns that looks like a repository path
- * (see `readPathReference`) names something that exists, and its `#fragment`, if the path is
- * Markdown, one of its headings, among the references the run's reach judges. Epochs 1 and 2;
- * {@link judgeDocPaths} judges doc comments too.
- */
 export const judgeMarkdownPaths: PuniRepositoryRule = {
   id: 'docs.paths',
   since: 1,
@@ -194,12 +151,6 @@ export const judgeMarkdownPaths: PuniRepositoryRule = {
   judge: (reading) => judgePaths(reading, listEarlierDocumentationCode(reading)),
 };
 
-/**
- * {@link judgeMarkdownPaths} over the documentation the scope owns and the doc comments of the
- * files of {@link listCommentedFiles}, a token in a comment placed by `placeToken` and a breach
- * naming the line it stands on. Epoch 3; {@link judgeTypedDocPaths} chooses the documentation
- * by its declared type.
- */
 export const judgeDocPaths: PuniRepositoryRule = {
   id: 'docs.paths',
   since: 3,
@@ -208,10 +159,6 @@ export const judgeDocPaths: PuniRepositoryRule = {
   judge: (reading) => judgePaths(reading, listEveryDocCode(reading, 'path'), listReadAnchors),
 };
 
-/**
- * {@link judgeDocPaths} over the Markdown whose declared type the documentation rules judge,
- * wherever it lies, and every doc comment.
- */
 export const judgeTypedDocPaths: PuniRepositoryRule = {
   id: 'docs.paths',
   since: 4,
@@ -219,7 +166,6 @@ export const judgeTypedDocPaths: PuniRepositoryRule = {
   judge: (reading) => judgePaths(reading, listEveryDocCode(reading, 'type'), listReadAnchors),
 };
 
-/** The scripts of the root `package.json`, or the breach of one that cannot be read. */
 function readScripts({
   files,
 }: PuniRuleReading):
@@ -240,11 +186,6 @@ function readScripts({
   return { scripts: new Set(names) };
 }
 
-/**
- * The first word of `words` that names no command below the longest command path the catalog
- * holds for them, with that path; `undefined` when every word is a command, or the rest are the
- * arguments of a command. The program and its role groups always take a command next.
- */
 function findUnknownCommand(
   commands: readonly PuniCommandBrief[],
   program: string,
@@ -264,7 +205,6 @@ function findUnknownCommand(
   return undefined;
 }
 
-/** The Nx commands that take no project as their next word; any other first word is a target. */
 const nxCommands: ReadonlySet<string> = new Set([
   'add',
   'affected',
@@ -296,11 +236,6 @@ const nxCommands: ReadonlySet<string> = new Set([
 
 const projectName = String.raw`[A-Za-z0-9@][\w.@/-]*`;
 
-/**
- * The Nx project names a piece of code gives: `nx run <project>:<target>`, `nx <target> <project>`
- * (the first word not an Nx command), and each name of `-p` or `--projects` after an `nx`.
- * Placeholders and globs are no names.
- */
 function listNxProjects(code: string): string[] {
   const named: string[] = [];
   for (const match of code.matchAll(new RegExp(`\\bnx run (${projectName}):`, 'gu'))) {
@@ -321,7 +256,6 @@ function listNxProjects(code: string): string[] {
   return named;
 }
 
-/** The breaches of the commands of `docs` (see {@link judgeMarkdownCommands}). */
 function judgeCommands(reading: PuniRuleReading, docs: readonly PuniDocCode[]): PuniRuleBreach[] {
   const read = readScripts(reading);
   if ('breach' in read) return [read.breach];
@@ -368,14 +302,6 @@ function judgeCommands(reading: PuniRuleReading, docs: readonly PuniDocCode[]): 
 
 const commandsRemedy = 'name a command that `puni --help` lists, or remove it';
 
-/**
- * Every `bun run <script>` in the code of the documentation the scope owns names a script of the
- * root `package.json`; every `<program> <words…>` names a command of the CLI's tree: the
- * longest prefix of plain lower-case words that the tree holds, flags and placeholders ending
- * the words; and every Nx project named by `nx run`, `nx <target>` or `-p` (see
- * `listNxProjects`) is a project of the repository. Epochs 1 and 2; {@link judgeDocCommands}
- * judges doc comments too.
- */
 export const judgeMarkdownCommands: PuniRepositoryRule = {
   id: 'docs.commands',
   since: 1,
@@ -384,11 +310,6 @@ export const judgeMarkdownCommands: PuniRepositoryRule = {
   judge: (reading) => judgeCommands(reading, listEarlierDocumentationCode(reading)),
 };
 
-/**
- * {@link judgeMarkdownCommands} over the documentation the scope owns and the doc comments of
- * the files of {@link listCommentedFiles}, a breach naming the line it stands on. Epoch 3;
- * {@link judgeTypedDocCommands} chooses the documentation by its declared type.
- */
 export const judgeDocCommands: PuniRepositoryRule = {
   id: 'docs.commands',
   since: 3,
@@ -397,10 +318,6 @@ export const judgeDocCommands: PuniRepositoryRule = {
   judge: (reading) => judgeCommands(reading, listEveryDocCode(reading, 'path')),
 };
 
-/**
- * {@link judgeDocCommands} over the Markdown whose declared type the documentation rules judge,
- * wherever it lies, and every doc comment.
- */
 export const judgeTypedDocCommands: PuniRepositoryRule = {
   id: 'docs.commands',
   since: 4,

@@ -35,10 +35,6 @@ import { fixtureAgentsRulesDigest, fixtureCommands } from './repository-pair.tes
 import { checkRules } from './rule-set.rule';
 import { pinAgentsRules } from './rules/entry.rule';
 
-/**
- * {@link checkRules} judging the fixtures' rules section, not this repository's: the
- * `agents.rules` rules made of `digests` in place of the production ones, at the same level.
- */
 export function fixtureCheckRules(
   digests: Readonly<Record<number, string>> = { 1: fixtureAgentsRulesDigest },
 ): PuniCheckRules {
@@ -58,7 +54,6 @@ export function fixtureCheckRules(
 
 const fixtureRules = fixtureCheckRules();
 
-/** The rule sets of {@link fixtureCheckRules}. */
 export const fixtureRuleSets = fixtureRules.sets;
 
 function findAgentsRule(): PuniRepositoryRule {
@@ -67,22 +62,12 @@ function findAgentsRule(): PuniRepositoryRule {
   return found.rule;
 }
 
-/** The one `agents.rules` rule of {@link fixtureRuleSets}. */
 export const fixtureAgentsKeepRules: PuniRepositoryRule = findAgentsRule();
 
-/** One run of the check command: its exit code and what it printed. */
 export type PuniTestCheckRun = PuniTestCliCommandRun;
 
-/** The version the check host's program source names. */
 export const fixtureVersion = '9.8.7';
 
-/**
- * The check module's services, judging by `rules` ({@link fixtureCheckRules} unless given),
- * with the checkout, records, Nx and TypeScript modules they need, the Nx project source and the
- * TypeScript source readers as the only ones,
- * `commands` as the command catalog and a program of {@link fixtureVersion}, over this machine,
- * or over the memory host services `memory` put in its place. Its owner closes it.
- */
 export function openCheckHost(
   memory?: PuniMemoryHost['providers'],
   commands: readonly PuniCommandBrief[] = fixtureCommands,
@@ -118,12 +103,6 @@ export function openCheckHost(
   const container = independent ?? machine;
   return {
     container,
-    /**
-     * Runs `rule` on the checkout at `root`, with the registry found from `registryRoot`; the
-     * references it reaches are every one in the whole repository and those within the project
-     * in a project scope, unless `references` says otherwise; the run's source registry is that
-     * of the host's readers unless `sources` is given.
-     */
     judge(
       rule: PuniRepositoryRule,
       root: string,
@@ -148,7 +127,6 @@ export function openCheckHost(
         workflowDeclarations: container.resolve('workflowDeclarations'),
       });
     },
-    /** Runs `puni burokrat check` with the options of `request` from `cwd`, in a call rooted there. */
     runCheck(request: PuniCheckInput, cwd: string): Promise<PuniTestCheckRun> {
       return runTestCliCommand(
         { commands: checkCommandBindings, services: container.resolve('burokratCheckServices') },
@@ -164,13 +142,10 @@ export function openCheckHost(
   };
 }
 
-/** A finding as a test compares it, without its remedy. */
 export type PuniTestFindingWithoutRemedy = Omit<PuniRuleFinding, 'remedy'>;
 
-/** `findings` without their remedies, for tests that judge only where and what. */
 export function dropRemedies(findings: readonly PuniRuleFinding[]): PuniTestFindingWithoutRemedy[] {
   return findings.map(({ rule, path, message }) => ({ rule, path, message }));
 }
 
-/** What {@link openCheckHost} returns. */
 export type PuniTestCheckHost = ReturnType<typeof openCheckHost>;

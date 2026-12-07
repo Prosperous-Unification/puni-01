@@ -26,7 +26,6 @@ import {
 } from '@puni-monorepo/shared-records';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
-/** Runs `judge` over the visible record files. */
 function judgeRecordFiles(
   { files, records }: PuniRuleReading,
   judge: (recordFiles: readonly PuniRecordFile[]) => PuniRuleBreach[],
@@ -34,7 +33,6 @@ function judgeRecordFiles(
   return judge(records.list(files));
 }
 
-/** Every record file is named `YYYY-MM-DD-<slug>.md` with a real calendar date. */
 export const judgeRecordNames: PuniRepositoryRule = {
   id: 'records.name',
   since: 1,
@@ -55,11 +53,6 @@ export const judgeRecordNames: PuniRepositoryRule = {
     ),
 };
 
-/**
- * Every record file opens with front matter holding exactly the keys of
- * `requiredKeysAt`, optionally those of the optional record keys, each in its form. A
- * file without front matter gets one finding that states the whole schema.
- */
 export const judgeRecordFrontMatter: PuniRepositoryRule = {
   id: 'records.front-matter',
   since: 1,
@@ -68,10 +61,6 @@ export const judgeRecordFrontMatter: PuniRepositoryRule = {
   judge: (reading) => judgeFrontMatter(reading, recordStatusEpoch - 1),
 };
 
-/**
- * {@link judgeRecordFrontMatter}, where a record holds its status and stamps in place of its date,
- * these agree with each other, and the front matter is YAML that says what the record holds.
- */
 export const judgeStatusFrontMatter: PuniRepositoryRule = {
   id: judgeRecordFrontMatter.id,
   since: recordStatusEpoch,
@@ -84,7 +73,6 @@ export const judgeStatusFrontMatter: PuniRepositoryRule = {
   ],
 };
 
-/** The lines of the front matter of `file` that YAML does not read as the value they hold. */
 function judgeYaml(
   { path }: PuniRecordFile,
   { files, records }: PuniRuleReading,
@@ -151,7 +139,6 @@ function judgeFrontMatter(reading: PuniRuleReading, rules: number): PuniRuleBrea
   );
 }
 
-/** Findings and assessment reviews hold a structured review body with consistent runs and scores. */
 export const judgeReviewRecords: PuniRepositoryRule = {
   id: 'records.review',
   since: 1,
@@ -171,10 +158,6 @@ export const judgeReviewRecords: PuniRepositoryRule = {
     ),
 };
 
-/**
- * Each record of a kind with a schema in `schemas` holds data blocks as `readRecordData` requires.
- * Front matter that does not parse is the `records.front-matter` rule's.
- */
 export function requireRecordData(schemas: PuniRecordDataSchemas): PuniRepositoryRule {
   return {
     id: 'records.data',
@@ -194,7 +177,6 @@ export function requireRecordData(schemas: PuniRecordDataSchemas): PuniRepositor
   };
 }
 
-/** {@link requireRecordData} over the schemas `puni` knows. */
 export const judgeRecordData: PuniRepositoryRule = requireRecordData(recordDataSchemas);
 
 const opposite = { supersedes: 'superseded-by', 'superseded-by': 'supersedes' } as const;
@@ -205,10 +187,6 @@ function isSupersessionKey(key: string): key is SupersessionKey {
   return Object.hasOwn(opposite, key);
 }
 
-/**
- * Each record's supersession fields as `{ key, target }`, the target normalised: one per field, or
- * one per path of a `supersedes` where it is a list.
- */
 function readSupersessions(
   reading: PuniRuleReading,
   recordFiles: readonly PuniRecordFile[],
@@ -231,12 +209,6 @@ function readSupersessions(
   );
 }
 
-/**
- * The cycles of the supersession graph, each as its records sorted: a record waits for every
- * record it supersedes and for every record naming it in `superseded-by`, and a cycle is a
- * strongly connected set that can never be ordered. Targets that are not records are left out;
- * they are breaches of their own.
- */
 function findSupersessionCycles(
   supersessions: ReadonlyMap<string, readonly { key: SupersessionKey; target: string }[]>,
 ): readonly (readonly string[])[] {
@@ -253,10 +225,6 @@ function findSupersessionCycles(
   return findCycles(older);
 }
 
-/**
- * The breaches of `supersedes` lists alone: a list repeating a record or naming one of another
- * kind, and a record that several others supersede.
- */
 function judgeSupersededLists(
   recordFiles: readonly PuniRecordFile[],
   supersessions: ReadonlyMap<string, readonly { key: SupersessionKey; target: string }[]>,
@@ -293,7 +261,6 @@ function judgeSupersededLists(
   return breaches;
 }
 
-/** Judges the supersession links, `supersedes` naming several records of one kind if `isList`. */
 function judgeSupersessionLinks(reading: PuniRuleReading, isList: boolean): PuniRuleBreach[] {
   return judgeRecordFiles(reading, (recordFiles) => {
     const paths = recordFiles.map((file) => file.name);
@@ -327,11 +294,6 @@ function judgeSupersessionLinks(reading: PuniRuleReading, isList: boolean): Puni
 const supersessionRemedy =
   'make the newer record say supersedes and the older say superseded-by, each naming the other';
 
-/**
- * Every `supersedes` and `superseded-by` names another existing record in a kind directory, the
- * named record answers with the opposite key naming this one, and no chain of supersessions
- * returns to where it started. {@link judgeSupersessionLists} replaces it.
- */
 export const judgeSupersession: PuniRepositoryRule = {
   id: 'records.supersession',
   since: 1,
@@ -340,10 +302,6 @@ export const judgeSupersession: PuniRepositoryRule = {
   judge: (reading) => judgeSupersessionLinks(reading, false),
 };
 
-/**
- * {@link judgeSupersession}, where `supersedes` may name several records, comma-separated: each
- * once, of the superseding record's kind, and superseded by no other record.
- */
 export const judgeSupersessionLists: PuniRepositoryRule = {
   id: 'records.supersession',
   since: supersedesListEpoch,
