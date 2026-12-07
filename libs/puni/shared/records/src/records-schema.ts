@@ -12,7 +12,7 @@ export {
   nameRecord,
   statusDirectory,
   statusOfOutcome,
-  planningKindsEpoch,
+  planningRecordsEpoch,
   type PuniRecordStatus,
   recordStatusEpoch,
   recordStatuses,
@@ -20,7 +20,6 @@ export {
   type PuniRecordKind,
   recordDirectories,
   recordKinds,
-  recordKindsAt,
 } from '@puni-monorepo/shared-checkout';
 
 /** `dash/` holds anything and is not inspected; `nav/` and `bur/` hold only kind directories. */

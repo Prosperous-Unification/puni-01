@@ -1444,7 +1444,7 @@ const negatives: readonly (readonly [
       path: 'libs/x/AGENTS.md',
       message: 'declares no puni-doc-type in its front matter',
       remedy:
-        "move or rename it to where its type lives: agents only as AGENTS.md at the repository root; readme only as README.md at the repository root; wiki-page only directly in wiki/ or in one of its sections (wiki/concepts/, wiki/how-to/); product outside wiki/ and the records' kind directories, under a name other than AGENTS.md, CLAUDE.md, README.md; record only directly in a kind directory of the records repository or that of one of its statuses (nav/plans, nav/research, nav/inspections, nav/intents, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive)",
+        "move or rename it to where its type lives: agents only as AGENTS.md at the repository root; readme only as README.md at the repository root; wiki-page only directly in wiki/ or in one of its sections (wiki/concepts/, wiki/how-to/); product outside wiki/ and the records' kind directories, under a name other than AGENTS.md, CLAUDE.md, README.md; record only directly in a kind directory of the records repository or that of one of its statuses (nav/plans, nav/research, bur/adr, bur/assessments, bur/findings, bur/assessment-reviews, bur/archive)",
     },
   ],
   [

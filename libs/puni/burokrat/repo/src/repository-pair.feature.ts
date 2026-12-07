@@ -7,7 +7,7 @@ import {
   recordStatusEpoch,
   recordStatuses,
   recordDirectories,
-  recordKindsAt,
+  recordKinds,
 } from '@puni-monorepo/shared-checkout';
 import type {
   PuniRepoInitInput,
@@ -43,7 +43,7 @@ function nameRemotes(name: string, owner: string) {
 }
 
 function listNavDirectories(rules: number): string {
-  const directories = recordKindsAt(rules)
+  const directories = recordKinds
     .map((kind) => recordDirectories[kind])
     .filter((directory) => directory.startsWith('nav/'))
     .map((directory) => `\`${directory.slice('nav/'.length)}/\``)

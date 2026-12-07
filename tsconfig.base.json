@@ -30,8 +30,6 @@
       "@puni-monorepo/shared-drafting": ["./libs/puni/shared/drafting/src/index.ts"],
       "@puni-monorepo/shared-graph": ["./libs/puni/shared/graph/src/index.ts"],
       "@puni-monorepo/shared-plan": ["./libs/puni/shared/plan/src/index.ts"],
-      "@puni-monorepo/shared-intent": ["./libs/puni/shared/intent/src/index.ts"],
-      "@puni-monorepo/shared-inspection": ["./libs/puni/shared/inspection/src/index.ts"],
       "@puni-monorepo/shared-planning": ["./libs/puni/shared/planning/src/index.ts"],
       "@puni-monorepo/shared-workflow": ["./libs/puni/shared/workflow/src/index.ts"],
       "@puni-monorepo/workflow-builtins": ["./libs/puni/workflow/builtins/src/index.ts"],

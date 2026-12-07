@@ -1,5 +1,4 @@
 import {
-  judgePlanningLayout,
   judgeRecordsLayout,
   judgeSettingsLayout,
   judgeStatusLayout,
@@ -155,7 +154,6 @@ export const recordsRules: readonly PuniLeveledRule[] = [
   judgeEntryKinds,
   resolveAgentsLinks,
   judgeRecordsLayout,
-  judgePlanningLayout,
   judgeStatusLayout,
   judgeSettingsLayout,
   judgeRecordNames,

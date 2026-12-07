@@ -82,42 +82,14 @@ export interface PuniRecordCurrentInput {
   readonly kind: PuniRecordKind;
 }
 
-export interface PuniRunSourceRecordInput {
-  readonly repository: PuniRecordsRepository;
-  readonly run: string;
-  readonly kind: 'inspection' | 'intent';
-  readonly path: string;
-}
-
-export interface PuniHeldRecord {
-  readonly ref: PuniRecordRef;
-  readonly document?: unknown;
-}
-
-export interface PuniRunSourceRecord extends PuniHeldRecord {
-  readonly document: unknown;
-  readonly claims: readonly PuniHeldRecord[];
-}
-
-export interface PuniRecordClaimsInput {
-  readonly repository: PuniRecordsRepository;
-  readonly run: string;
-  readonly claims: readonly PuniRecordRef[];
-  readonly predecessors: readonly PuniRecordRef[];
-}
-
+/**
+ * What the services a planning run uses take and answer: the current records of a kind, and the
+ * filing, check and publishing of the run's record. Only workflows call them; none is a command.
+ */
 export interface PuniRecordWorkflowOperations {
   readonly 'burokrat record current': {
     readonly input: PuniRecordCurrentInput;
     readonly output: readonly PuniListedRecord[];
-  };
-  readonly 'burokrat record input': {
-    readonly input: PuniRunSourceRecordInput;
-    readonly output: PuniRunSourceRecord;
-  };
-  readonly 'burokrat record claims': {
-    readonly input: PuniRecordClaimsInput;
-    readonly output: { readonly conflicts: readonly string[] };
   };
   readonly 'burokrat record file': {
     readonly input: PuniRecordFileInput;

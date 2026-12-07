@@ -98,17 +98,8 @@ describe('records.data', () => {
     expect(host.judge(rule, records, state)).toEqual([]);
   });
 
-  test('over the schemas puni knows, an intent needs a block and older plans do not', () => {
+  test('over the schemas puni knows, older plans need no block', () => {
     file('Body.');
     expect(host.judge(judgeRecordData, records, state)).toEqual([]);
-    const intent = 'nav/intents/2031-04-07-an-intent.md';
-    writeRecord(records, intent, describeRecord(intent));
-    expect(dropRemedies(host.judge(judgeRecordData, records, state))).toEqual([
-      {
-        rule: 'records.data',
-        path: intent,
-        message: 'has 0 puni-data blocks; expected exactly one',
-      },
-    ]);
   });
 });

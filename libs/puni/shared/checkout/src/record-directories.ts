@@ -4,8 +4,6 @@ import { posix } from 'node:path';
 export const recordDirectories = {
   plan: 'nav/plans',
   research: 'nav/research',
-  inspection: 'nav/inspections',
-  intent: 'nav/intents',
   adr: 'bur/adr',
   assessment: 'bur/assessments',
   finding: 'bur/findings',
@@ -18,8 +16,6 @@ export type PuniRecordKind = keyof typeof recordDirectories;
 export const recordKinds: readonly PuniRecordKind[] = [
   'plan',
   'research',
-  'inspection',
-  'intent',
   'adr',
   'assessment',
   'finding',
@@ -27,15 +23,8 @@ export const recordKinds: readonly PuniRecordKind[] = [
   'archive',
 ];
 
-export const planningKindsEpoch = 6;
-
-const planningKinds: readonly PuniRecordKind[] = ['inspection', 'intent'];
-
-export function recordKindsAt(rules: number): readonly PuniRecordKind[] {
-  return rules >= planningKindsEpoch
-    ? recordKinds
-    : recordKinds.filter((kind) => !planningKinds.includes(kind));
-}
+/** The rules epoch from which a planning run may file its records. */
+export const planningRecordsEpoch = 6;
 
 export const planningSettingsEpoch = 11;
 
@@ -56,8 +45,6 @@ export type PuniRecordStatus = (typeof recordStatuses)[number];
 export const firstStatuses: Readonly<Record<PuniRecordKind, PuniRecordStatus>> = {
   plan: '010-draft',
   research: '020-confirmed',
-  inspection: '010-draft',
-  intent: '010-draft',
   adr: '020-confirmed',
   assessment: '040-completed',
   finding: '020-confirmed',

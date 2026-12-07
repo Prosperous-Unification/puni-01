@@ -1,5 +1,3 @@
-import type { PuniInspectionDocument } from './inspection-document';
-import type { PuniIntentDocument } from './intent-document';
 import type { PuniPlanDocument } from './plan-document';
 import type { PuniPlanForm2 } from './plan-form-2';
 import type { PuniRecordRef } from './record-ref';
@@ -12,8 +10,7 @@ export interface PuniRecordsRepository {
   readonly destination: string;
 }
 
-export type PuniPlanningDocument =
-  PuniInspectionDocument | PuniIntentDocument | PuniPlanDocument | PuniPlanForm2;
+export type PuniPlanningDocument = PuniPlanDocument | PuniPlanForm2;
 
 /** Frozen by the judge of its last reply, before its candidate is made. */
 export interface PuniRunFiling {

@@ -5,10 +5,9 @@ import {
   planningSettingsEpoch,
 } from '@puni-monorepo/shared-checkout';
 import {
-  groupDirectoriesAt,
+  groupDirectories,
   isRecordStatus,
   nameRecord,
-  planningKindsEpoch,
   recordDirectories,
   recordKinds,
   recordStatusEpoch,
@@ -21,17 +20,9 @@ import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 export const judgeRecordsLayout: PuniRepositoryRule = {
   id: 'records.layout',
   since: 1,
-  until: planningKindsEpoch,
-  remedy: 'move or remove it; the records AGENTS.md says where each kind of record goes',
-  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch - 1),
-};
-
-export const judgePlanningLayout: PuniRepositoryRule = {
-  id: judgeRecordsLayout.id,
-  since: planningKindsEpoch,
   until: recordStatusEpoch,
-  remedy: judgeRecordsLayout.remedy,
-  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), planningKindsEpoch),
+  remedy: 'move or remove it; the records AGENTS.md says where each kind of record goes',
+  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), recordStatusEpoch - 1),
 };
 
 export const judgeStatusLayout: PuniRepositoryRule = {
@@ -82,7 +73,7 @@ const settingsFileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
 const settingsMessage = `is not a settings file; ${planningSettingsDirectory}/ holds only <workflow>/<name>.json files, each name lower-case letters and digits joined by single hyphens`;
 
 function judgeLayout(entries: readonly PuniCheckoutEntry[], rules: number): PuniRuleBreach[] {
-  const groupDirectories = groupDirectoriesAt(rules);
+  const groups = groupDirectories();
   const found = new Map<string, string>();
   const allowedTop = Object.keys(recordsTopLevel).join(', ');
   for (const { path, kind } of entries) {
@@ -105,7 +96,7 @@ function judgeLayout(entries: readonly PuniCheckoutEntry[], rules: number): Puni
       continue;
     }
     const names = [
-      ...(groupDirectories.get(top) ?? []),
+      ...(groups.get(top) ?? []),
       ...(rules >= planningSettingsEpoch && `${top}/` === settingsTop ? [settingsInner] : []),
     ];
     if (names.length === 0) continue;

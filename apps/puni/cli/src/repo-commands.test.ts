@@ -68,9 +68,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
         readlinkSync(join(root, 'CLAUDE.md')),
       ]).toEqual([true, 'AGENTS.md']);
     }
-    expect(readFileSync(join(records, 'AGENTS.md'), 'utf8')).toContain(
-      '`plans/`, `research/`, `inspections/`, `intents/`.',
-    );
+    expect(readFileSync(join(records, 'AGENTS.md'), 'utf8')).toContain('`plans/`, `research/`.');
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
     expect(await runPuni(['burokrat', 'check'], state)).toEqual({
