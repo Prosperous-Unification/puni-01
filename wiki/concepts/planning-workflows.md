@@ -12,7 +12,7 @@ and tasks.
 
 ## `plan`, one run
 
-[`planWorkflow`](../../libs/puni/workflow/builtins/src/plan.ts#planWorkflow) goes through these steps:
+The `plan` workflow ([`planWorkflow`](../../libs/puni/workflow/builtins/src/plan.ts#planWorkflow)) goes through these steps:
 
 | Step       | Who           | What                                                         |
 | ---------- | ------------- | ------------------------------------------------------------ |
@@ -26,7 +26,7 @@ and tasks.
 | `verify`   | another agent | each chosen change is seen in the draft, else made again     |
 | `review`   | owner         | accepts the digest of draft, points, replaced plans and size |
 
-Then [`closingNodes`](../../libs/puni/workflow/builtins/src/closing.ts#closingNodes) files, checks and pushes the
+Then [`closingTasks`](../../libs/puni/workflow/builtins/src/closing.ts#closingTasks) files, checks and pushes the
 record. Notes in `review` send the draft back.
 
 From rules epoch 10 the records check
@@ -37,7 +37,7 @@ moving it to another status changes nothing.
 
 [`planSizes`](../../libs/puni/workflow/builtins/src/plan-size.ts#planSizes) says what `small`, `normal` and
 `risky` change. Puni proposes the size again whenever the points change.
-[`riskOf`](../../libs/puni/shared/plan/src/plan-risk.ts#riskOf) says which points make a plan
+[`riskReasonOf`](../../libs/puni/shared/plan/src/plan-risk.ts#riskReasonOf) says which points make a plan
 risky; neither the input `size` nor a waiver makes such a plan less.
 
 A paused run keeps the definition that started it: a changed one refuses to resume it, and says so.
@@ -48,7 +48,7 @@ Agent tasks carry the hint `propose` or `score`, which a host maps to
 ## Settings
 
 Each is resolved by
-[`PuniPlanningSettings`](../../libs/puni/shared/planning/src/contract.ts#PuniPlanningSettings): the defaults,
+[`PuniPlanningSettingsResolver`](../../libs/puni/shared/planning/src/contract.ts#PuniPlanningSettingsResolver): the defaults,
 then the file the input `settings` names, then the JSON object of the input `set`. `settings` is
 `default`, `quick` or a file of the records repository,
 [`settingsDirectory`](../../libs/puni/shared/planning/src/settings-definition.ts#settingsDirectory)

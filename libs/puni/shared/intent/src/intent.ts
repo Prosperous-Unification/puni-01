@@ -3,7 +3,7 @@ import { readDraftedSettings, unsettledEnding } from '@puni-monorepo/shared-draf
 import {
   type PuniIntentSettings,
   intentSettings,
-  type PuniResolvedSettings,
+  type PuniResolvedPlanningSettings,
 } from '@puni-monorepo/shared-planning';
 import {
   type PuniInspectionDocument,
@@ -48,7 +48,7 @@ export interface PuniIntentStart extends Pick<PuniIntentDocument, 'revision' | '
   readonly run: { readonly id: string; readonly startedAt: string };
   /** The inspection, and its record. */
   readonly inspection: { readonly ref: PuniRecordRef; readonly document: PuniInspectionDocument };
-  readonly settings: PuniResolvedSettings<PuniIntentSettings>;
+  readonly settings: PuniResolvedPlanningSettings<PuniIntentSettings>;
   /** The id of the group the plans it replaces are in. */
   readonly group?: string | undefined;
 }
@@ -57,7 +57,7 @@ export interface PuniIntentStart extends Pick<PuniIntentDocument, 'revision' | '
  * The intent of a run that has had no reply. Whether the inspection is one to build on is the
  * caller's to judge.
  *
- * @throws BasisIncomplete when the inspection lacks an answer or an option it names.
+ * @throws PuniBasisIncomplete when the inspection lacks an answer or an option it names.
  */
 export function startIntent({
   revision,
@@ -86,10 +86,11 @@ export function startIntent({
 }
 
 /** The intent `value` is, with its settings, or why it is none. */
-export function readIntent(
-  value: unknown,
-):
-  | { readonly intent: PuniIntent; readonly settings: PuniResolvedSettings<PuniIntentSettings> }
+export function readIntent(value: unknown):
+  | {
+      readonly intent: PuniIntent;
+      readonly settings: PuniResolvedPlanningSettings<PuniIntentSettings>;
+    }
   | { readonly problem: string } {
   if (!isRecord(value)) return { problem: 'the intent is not a JSON object' };
   const kept = work(value['work']);

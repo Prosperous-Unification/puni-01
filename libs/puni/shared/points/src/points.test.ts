@@ -1,3 +1,4 @@
+import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import { describe, expect, test } from 'bun:test';
 import { type } from 'arktype';
 import {
@@ -6,24 +7,23 @@ import {
   decidePoints,
   defaultSettleSettings,
   discoveryIsOver,
-  findReply,
+  findReplySchema,
   formatPoints,
   isUndone,
-  type PuniRuleVerdict,
   judgeCandidates,
   mergeCandidates,
-  mergeReply,
+  mergeReplySchema,
   needsOwner,
-  ownerDecision,
+  ownerDecisionSchema,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
   type PuniWorkflowPointKind,
   rankPoints,
   scorePoints,
-  scoreReply,
+  scoreReplySchema,
   settlePoints,
   verifyPoints,
-  verifyReply,
+  verifyReplySchema,
   hostPathIn,
 } from './index';
 
@@ -61,7 +61,7 @@ const score = (impact: number, weights: readonly [number, number], other = 0, id
   ],
   other,
 });
-const valueOf = <Value>(judged: PuniRuleVerdict<Value>): Value => {
+const valueOf = <Value>(judged: PuniValueOrProblem<Value>): Value => {
   if (judged.problem !== undefined) throw new Error(judged.problem);
   return judged.value;
 };
@@ -450,11 +450,11 @@ test('a run outside a home directory refuses only paths under its root', () => {
 
 test('every reply is one closed object with no union of shapes', () => {
   const schemas = {
-    findReply,
-    mergeReply,
-    scoreReply,
-    verifyReply,
-    ownerDecision,
+    findReply: findReplySchema,
+    mergeReply: mergeReplySchema,
+    scoreReply: scoreReplySchema,
+    verifyReply: verifyReplySchema,
+    ownerDecision: ownerDecisionSchema,
     claims: type({ '+': 'reject', ...applyClaims }),
   };
   for (const schema of Object.values(schemas)) {

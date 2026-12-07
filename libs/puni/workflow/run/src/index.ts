@@ -1,8 +1,8 @@
 export type {
   PuniListedWorkflow,
-  PuniWorkflowRunExports,
-  PuniWorkflowRunCommandSignatures,
-  PuniWorkflowRunRequirements,
+  PuniWorkflowGroupExports,
+  PuniWorkflowGroupCommandSignatures,
+  PuniWorkflowGroupRequirements,
 } from './contract';
-export { workflowParser, workflowRunCommands } from './group';
+export { workflowParser, workflowGroupCommandBindings } from './group';
 export { workflowRunModule } from './module';

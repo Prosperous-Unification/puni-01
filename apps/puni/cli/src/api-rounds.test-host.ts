@@ -4,7 +4,7 @@ import {
   createApiChatAgent,
 } from '@puni-monorepo/shared-adapters/api-agents';
 import type {
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniConversationId,
   PuniExecutionKey,
 } from '@puni-monorepo/shared-workflow';
@@ -71,7 +71,7 @@ export async function performApiRound(
     reportProgress: () => undefined,
     rememberSession: () => Promise.resolve(),
     rememberProcess: () => Promise.resolve(),
-  } as unknown as PuniAgentRound<{ strategy: 'api'; agent: PuniApiAgentName }>;
+  } as unknown as PuniAdapterRoundRequest<{ strategy: 'api'; agent: PuniApiAgentName }>;
   const adapter = createApiChatAgent(agent, {
     fetch: Object.assign(fetcher, { preconnect: () => undefined }),
   });

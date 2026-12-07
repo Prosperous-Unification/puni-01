@@ -1,6 +1,6 @@
 import { type PuniDocComment, readMarkdown } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
-import type { PuniCompiler } from './declarations';
+import type { PuniTypescriptModule } from './declarations';
 
 /**
  * The text of the doc comment `raw` (`/** … *\/`), without its markers and leading `*`s, and how
@@ -25,7 +25,7 @@ function cleanComment(raw: string): { readonly text: string; readonly dropped: n
  * a deeply nested expression cannot exhaust the stack.
  */
 export function listNodes(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
 ): { readonly nodes: ts.Node[]; readonly parents: ReadonlyMap<ts.Node, ts.Node> } {
   const nodes: ts.Node[] = [];
@@ -59,7 +59,7 @@ export interface PuniHostedComment {
  * one placed before a closing brace alone is not read; each with the outermost node it leads.
  */
 export function findDocComments(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   nodes: readonly ts.Node[],
 ): PuniHostedComment[] {
@@ -93,7 +93,7 @@ function blankCode(text: string): string {
 }
 
 /** One inline link tag of a doc comment: its target as written and its line in the comment. */
-export interface PuniLinkTag {
+export interface PuniDocCommentLinkTag {
   readonly target: string;
   /** The 0-based line of the tag within the comment's text. */
   readonly offset: number;
@@ -104,7 +104,7 @@ export interface PuniLinkTag {
  * `{@linkcode …}` and `{@linkplain …}` with a target, the target running to the first space,
  * `|` or `}`, a line break inside the tag allowed.
  */
-export function listLinkTags(text: string): PuniLinkTag[] {
+export function listLinkTags(text: string): PuniDocCommentLinkTag[] {
   const blanked = blankCode(text);
   return [...blanked.matchAll(/\{@link(?:code|plain)?\s+([^\s|}]+)/gu)].map((match) => ({
     target: match[1] ?? '',

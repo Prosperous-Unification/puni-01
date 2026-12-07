@@ -1,5 +1,13 @@
+/** Why git gave nothing, or made no change: its error, as the failure names it. */
+export interface PuniGitFailure {
+  readonly failure: string;
+}
+
+/** What a git operation answers when it works, `Payload`, or the {@link PuniGitFailure} it ended in. */
+export type PuniGitResult<Payload> = Payload | PuniGitFailure;
+
 /** Paths relative to the repository root, or why git gave none. */
-export type PuniGitListing = { readonly files: readonly string[] } | { readonly failure: string };
+export type PuniGitListing = PuniGitResult<{ readonly files: readonly string[] }>;
 
 /**
  * One entry of a git index, by the kind its mode names: a regular file, executable or not; a
@@ -12,11 +20,12 @@ export type PuniGitIndexEntry =
   | { readonly path: string; readonly kind: 'gitlink' };
 
 /** The entries of a git index by path, or why git gave none. */
-export type PuniGitIndexEntries =
-  { readonly entries: readonly PuniGitIndexEntry[] } | { readonly failure: string };
+export type PuniGitIndexEntriesResult = PuniGitResult<{
+  readonly entries: readonly PuniGitIndexEntry[];
+}>;
 
 /** The text of one file as git holds it, or why git gave none. */
-export type PuniGitText = { readonly text: string } | { readonly failure: string };
+export type PuniGitText = PuniGitResult<{ readonly text: string }>;
 
 /** One worktree of a repository: its absolute path as git prints it, and its branch if any. */
 export interface PuniGitWorktree {
@@ -26,12 +35,12 @@ export interface PuniGitWorktree {
 }
 
 /** The worktrees of a repository, the main one first, or why git gave none. */
-export type PuniGitWorktrees =
-  { readonly worktrees: readonly PuniGitWorktree[] } | { readonly failure: string };
+export type PuniGitWorktreesResult = PuniGitResult<{
+  readonly worktrees: readonly PuniGitWorktree[];
+}>;
 
 /** Branch names without `refs/heads/`, or why git gave none. */
-export type PuniGitBranches =
-  { readonly branches: readonly string[] } | { readonly failure: string };
+export type PuniGitBranches = PuniGitResult<{ readonly branches: readonly string[] }>;
 
 /** One merge commit: its full hash, when it was committed, and its subject line. */
 export interface PuniGitMerge {
@@ -41,8 +50,7 @@ export interface PuniGitMerge {
 }
 
 /** Merge commits, newest first, or why git gave none. */
-export type PuniGitMerges =
-  { readonly merges: readonly PuniGitMerge[] } | { readonly failure: string };
+export type PuniGitMergesResult = PuniGitResult<{ readonly merges: readonly PuniGitMerge[] }>;
 
 /** Which ancestors of a revision a history walk follows: every parent, or only the first. */
 export type PuniGitAncestry = 'all' | 'first-parent';
@@ -70,18 +78,18 @@ export interface PuniGitCommit {
  * The commits of a range, oldest first; or the revision of it that names no commit; or why git
  * gave none.
  */
-export type PuniGitCommits =
-  | { readonly commits: readonly PuniGitCommit[] }
-  | { readonly unknown: string }
-  | { readonly failure: string };
+export type PuniGitCommitsResult = PuniGitResult<
+  { readonly commits: readonly PuniGitCommit[] } | { readonly unknown: string }
+>;
 
 /** The paths a commit adds, changes or removes against its first parent, and its parents' full hashes; or why git gave none. */
-export type PuniGitCommitPaths =
-  | { readonly parents: readonly string[]; readonly paths: readonly string[] }
-  | { readonly failure: string };
+export type PuniGitCommitPaths = PuniGitResult<{
+  readonly parents: readonly string[];
+  readonly paths: readonly string[];
+}>;
 
 /** A change git made, or why it made none. */
-export type PuniGitChange = { readonly changed: true } | { readonly failure: string };
+export type PuniGitChangeResult = PuniGitResult<{ readonly changed: true }>;
 
 /**
  * The text of a file in a commit; or `absent` when the commit has no such path; or `irregular` when
@@ -91,8 +99,7 @@ export type PuniGitCommittedText =
   PuniGitText | { readonly absent: true } | { readonly irregular: true };
 
 /** A branch of a remote and the full hash of its tip, or why git gave none. */
-export type PuniGitRemoteTip =
-  { readonly branch: string; readonly commit: string } | { readonly failure: string };
+export type PuniGitRemoteTip = PuniGitResult<{ readonly branch: string; readonly commit: string }>;
 
 /**
  * Where a remote is fetched from and pushed to, one entry for each URL its configuration resolves
@@ -100,26 +107,27 @@ export type PuniGitRemoteTip =
  * and password it may hold, so that it can be kept and compared without telling either; the user of
  * an SSH URL, which names the place, stays in it.
  */
-export type PuniGitRemoteDestinations =
-  | { readonly fetch: readonly string[]; readonly push: readonly string[] }
-  | { readonly failure: string };
+export type PuniGitRemoteDestinations = PuniGitResult<{
+  readonly fetch: readonly string[];
+  readonly push: readonly string[];
+}>;
 
 /** The full hash of a commit git made, or why it made none. */
-export type PuniGitNewCommit = { readonly commit: string } | { readonly failure: string };
+export type PuniGitNewCommit = PuniGitResult<{ readonly commit: string }>;
 
 /**
  * A push the remote took; or `moved` when it was refused because the remote branch is at another
  * commit than the one the push was to replace; or why it was refused otherwise.
  */
-export type PuniGitPush =
-  { readonly pushed: true } | { readonly moved: true } | { readonly failure: string };
+export type PuniGitPushResult = PuniGitResult<{ readonly pushed: true } | { readonly moved: true }>;
 
 /** The URLs a remote's configuration names, as it names them; or why git gave none. */
-export type PuniGitUrls = { readonly urls: readonly string[] } | { readonly failure: string };
+export type PuniGitUrls = PuniGitResult<{ readonly urls: readonly string[] }>;
 
 /** The id of the blob a commit holds at a path; `absent` when it holds no regular file there; or why git gave none. */
-export type PuniGitBlob =
-  { readonly blob: string } | { readonly absent: true } | { readonly failure: string };
+export type PuniGitBlobResult = PuniGitResult<
+  { readonly blob: string } | { readonly absent: true }
+>;
 
 /** Raw access to git. */
 export interface PuniGit {
@@ -133,7 +141,7 @@ export interface PuniGit {
    * The entries of the index of the repository at `root`, sorted by path. An index holding
    * unmerged entries, or an entry of a mode git does not write, is a `failure` naming them.
    */
-  listIndexEntries(root: string): PuniGitIndexEntries;
+  listIndexEntries(root: string): PuniGitIndexEntriesResult;
   /**
    * The files and symlinks added, copied, modified or renamed in the index of the repository at
    * `root`, the one a commit being made uses when this runs in its hook; a gitlink, which has no
@@ -152,11 +160,11 @@ export interface PuniGit {
   /** The paths of the regular files `commit` holds, relative to the top of its repository. */
   listCommittedFiles(root: string, commit: string): PuniGitListing;
   /** The blob `commit` holds at `path`, relative to the top of the repository. */
-  findCommittedBlob(root: string, commit: string, path: string): PuniGitBlob;
+  findCommittedBlob(root: string, commit: string, path: string): PuniGitBlobResult;
   /** The URLs `remote.<remote>.url` is set to in the repository at `root`, none set a `failure`. */
   readRemoteUrls(root: string, remote: string): PuniGitUrls;
   /** The worktrees of the repository at `root`, any of them: the main worktree first. */
-  listWorktrees(root: string): PuniGitWorktrees;
+  listWorktrees(root: string): PuniGitWorktreesResult;
   /**
    * The branches of the repository at `root` under `prefix`, a ref path matched up to a slash
    * (`resources` holds `resources/a`, not `resourcesa`), sorted; with `unmerged`, only those
@@ -173,33 +181,33 @@ export interface PuniGit {
    * or range such as `main` or `<hash>^1..<hash>`, following `ancestry`; an unknown revision is
    * a `failure`.
    */
-  listMerges(root: string, revisions: string, ancestry: PuniGitAncestry): PuniGitMerges;
+  listMerges(root: string, revisions: string, ancestry: PuniGitAncestry): PuniGitMergesResult;
   /**
    * The commits `head` reaches and `base` does not in the repository at `root`, as
    * `git log base..head` lists them, oldest first, each with the lines it adds, read as text
    * whatever attributes the repository gives a path. A `base` or `head` naming no commit is
    * `unknown`, naming it.
    */
-  listCommits(root: string, base: string, head: string): PuniGitCommits;
+  listCommits(root: string, base: string, head: string): PuniGitCommitsResult;
   /** The paths of the commit `fullHash` of the repository at `root`; a renamed file is its old path and its new one. */
   listCommitPaths(root: string, fullHash: string): PuniGitCommitPaths;
   /** Adds a worktree at `path`, checking out a new `branch` that starts at the commit `from`. */
-  addWorktree(root: string, path: string, branch: string, from: string): PuniGitChange;
+  addWorktree(root: string, path: string, branch: string, from: string): PuniGitChangeResult;
   /**
    * Adds a worktree at `path` with `HEAD` detached at `commit`, its files as committed whatever
    * `core.autocrlf` this host sets.
    */
-  addDetachedWorktree(root: string, path: string, commit: string): PuniGitChange;
+  addDetachedWorktree(root: string, path: string, commit: string): PuniGitChangeResult;
   /**
    * Removes the worktree at `path`; refused for a worktree with changes unless `force`, which
    * discards them.
    */
-  removeWorktree(root: string, path: string, force: boolean): PuniGitChange;
+  removeWorktree(root: string, path: string, force: boolean): PuniGitChangeResult;
   /**
    * Deletes `branch`; refused for a branch not merged into `HEAD` unless `force`, which discards
    * its commits.
    */
-  deleteBranch(root: string, branch: string, force: boolean): PuniGitChange;
+  deleteBranch(root: string, branch: string, force: boolean): PuniGitChangeResult;
   /**
    * The text `commit` holds for `path`, relative to the top of the repository. A `commit` git does
    * not have, and a `path` that is not normalised, are failures.
@@ -243,11 +251,11 @@ export interface PuniGit {
     branch: string,
     base: string,
     commit: string,
-  ): PuniGitPush;
+  ): PuniGitPushResult;
   /**
    * Moves `branch`, which the worktree at `root` must have checked out, forward to `commit`, with
    * its files. Refused when that is not a fast-forward, or would overwrite a changed, untracked or
    * ignored file.
    */
-  fastForward(root: string, branch: string, commit: string): PuniGitChange;
+  fastForward(root: string, branch: string, commit: string): PuniGitChangeResult;
 }

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { buildDigest, judgeForm2 } from '@puni-monorepo/shared-plan';
 import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
-import { type PuniCheckHost, openCheckHost } from './check.test-host';
+import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -17,7 +17,7 @@ const plan = 'nav/plans/040-completed/2031-04-07-ship-it.md';
 const report = 'bur/assessments/040-completed/2031-04-08-build-of-ship-it.md';
 let state = '';
 let records = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();

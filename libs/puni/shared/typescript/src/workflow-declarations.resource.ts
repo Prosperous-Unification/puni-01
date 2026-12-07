@@ -1,5 +1,5 @@
 import type ts from 'typescript';
-import type { PuniTypescriptCompiler, PuniWorkflowDeclarations } from './contract';
+import type { PuniTypescriptCompilerLoader, PuniWorkflowDeclarationsReader } from './contract';
 
 /** What stands for a function a module's source declares: it was read, never run. */
 function declaredFunction(): never {
@@ -78,14 +78,14 @@ function defaultExportOf(compiler: typeof ts, source: ts.SourceFile): ts.Express
 }
 
 /**
- * The {@link PuniWorkflowDeclarations} of the compiler `typescriptCompiler` loads, which parses each
+ * The {@link PuniWorkflowDeclarationsReader} of the compiler `typescriptCompiler` loads, which parses each
  * text and runs none of it.
  */
 export function createWorkflowDeclarations({
   typescriptCompiler,
 }: {
-  readonly typescriptCompiler: PuniTypescriptCompiler;
-}): PuniWorkflowDeclarations {
+  readonly typescriptCompiler: PuniTypescriptCompilerLoader;
+}): PuniWorkflowDeclarationsReader {
   return {
     read(text) {
       const compiler = typescriptCompiler.load();

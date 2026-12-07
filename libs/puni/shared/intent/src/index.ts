@@ -12,4 +12,4 @@ export {
   startIntent,
   unsettled,
 } from './intent';
-export { type PuniIntentDraftReply, intentDraftReply, intentReplies } from './replies';
+export { type PuniIntentDraftReply, intentDraftReplySchema, intentReplies } from './replies';

@@ -1,3 +1,3 @@
-export type { PuniRunExports, PuniRunCommandSignatures } from './contract';
-export { runCommands, runParser } from './group';
+export type { PuniDashRunExports, PuniDashRunCommandSignatures } from './contract';
+export { dashRunCommandBindings, dashRunParser } from './group';
 export { dashRunModule } from './module';

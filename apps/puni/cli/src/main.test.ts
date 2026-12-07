@@ -18,8 +18,8 @@ import {
   type PuniCliEnv,
   type PuniCommandSelection,
   localCliEnv,
-  type PuniHost,
-  type PuniCommandSignatures,
+  type PuniCliServiceHost,
+  type PuniAllCommandSignatures,
   runProcess,
   runPuni,
 } from './main';
@@ -181,7 +181,7 @@ describe('runProcess', () => {
     const closeFailure = new Error('the disposer failed');
     const failingServices = {
       'burokrat check': { name: 'burokrat check', run: () => Promise.reject(commandFailure) },
-    } as unknown as PuniServiceTable<PuniCommandSignatures>;
+    } as unknown as PuniServiceTable<PuniAllCommandSignatures>;
     const failing = DiBag.createBuilder()
       .withServices({
         serviceEnv: DiBag.providerWithLifetime({
@@ -222,15 +222,15 @@ describe('runProcess', () => {
   });
 });
 
-describe('runPuni runs each leaf in its own call', () => {
+describe('runPuni runs each command in its own call', () => {
   function spyCalls() {
     const opened: PuniServiceCallEnv[] = [];
     let closed = 0;
     const verdict = { findings: [], summary: 'system-state, 1 rule', newer: undefined };
     const services = {
       'burokrat check': { name: 'burokrat check', run: () => Promise.resolve({ output: verdict }) },
-    } as unknown as PuniServiceTable<PuniCommandSignatures>;
-    const host: PuniHost = {
+    } as unknown as PuniServiceTable<PuniAllCommandSignatures>;
+    const host: PuniCliServiceHost = {
       openCall: (env) => {
         opened.push(env);
         return {

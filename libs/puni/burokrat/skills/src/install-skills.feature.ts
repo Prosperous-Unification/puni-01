@@ -1,7 +1,7 @@
 import { explainDefect } from '@puni-monorepo/shared-checkout';
-import { defectCall, type PuniServiceTable, serviceOf } from '@puni-monorepo/shared-service';
+import { type PuniServiceTable, serviceOf, unlessStopped } from '@puni-monorepo/shared-service';
 import type {
-  PuniSkillFiles,
+  PuniSkillFilesResource,
   PuniSkillsInstaller,
   PuniSkillsCommandSignatures,
   PuniSkillsRequirements,
@@ -12,14 +12,14 @@ export function createSkillsInstaller({
   checkoutRegistry,
   skillFiles,
 }: Pick<PuniSkillsRequirements, 'checkoutRegistry'> & {
-  readonly skillFiles: PuniSkillFiles;
+  readonly skillFiles: PuniSkillFilesResource;
 }): PuniSkillsInstaller {
   return (cwd, platform) => {
     try {
       const repository = checkoutRegistry.locate(cwd);
       if (repository.type !== 'system-state') {
         return {
-          kind: 'refused',
+          kind: 'defective',
           reason: `skills install needs the system-state repository; ${repository.root}/puni.json declares this-repo-type ${repository.type}`,
         };
       }
@@ -27,15 +27,15 @@ export function createSkillsInstaller({
     } catch (caught) {
       const reason = explainDefect(caught);
       if (reason === undefined) throw caught;
-      return { kind: 'refused', reason };
+      return { kind: 'defective', reason };
     }
   };
 }
 
 /**
  * The services of the skills group: `burokrat skills install` installs into the call's workspace
- * and answers what it created; a refused installation is thrown as `PuniCallDefective`, as the
- * command has always failed it with exit 1.
+ * and answers what it created; an installation that cannot be made is thrown as
+ * `PuniServiceCallDefective`, as the command has always failed it with exit 1.
  */
 export function createSkillsServices({
   skillsInstaller,
@@ -44,9 +44,7 @@ export function createSkillsServices({
 }): PuniServiceTable<PuniSkillsCommandSignatures> {
   return {
     'burokrat skills install': serviceOf('burokrat skills install', (root, input) => {
-      const outcome = skillsInstaller(root, input.platform);
-      if (outcome.kind === 'refused') return defectCall(outcome.reason);
-      return outcome;
+      return unlessStopped(skillsInstaller(root, input.platform));
     }),
   };
 }

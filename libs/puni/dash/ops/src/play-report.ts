@@ -1,3 +1,4 @@
+import type { PuniConvergePlayReport } from '@puni-monorepo/shared-converge';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 
 /**
@@ -6,12 +7,7 @@ import { sha256 } from '@puni-monorepo/shared-workflow';
  * counts; the digest of those changes; and why the run failed, when it did. A reason names only a
  * task and what kind of failure it was, never what a module printed, which can hold secrets.
  */
-export interface PuniPlayReport {
-  readonly changed: readonly string[];
-  readonly recapChanged: number;
-  readonly digest: string;
-  readonly failed?: string | undefined;
-}
+export type PuniPlayReport = Omit<PuniConvergePlayReport, 'log' | 'applied'>;
 
 /** What a digest covers besides the changes: the commit the playbooks came from, and the vars file. */
 export interface PuniDigestInputs {

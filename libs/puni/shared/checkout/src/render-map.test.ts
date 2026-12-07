@@ -10,7 +10,7 @@ import {
   judgePurposes,
   listPartitions,
   type PuniMapContent,
-  readInvocation,
+  readPuniCommandWords,
   renderMapLevels,
   renderPartitionMap,
   renderRootMap,
@@ -410,10 +410,12 @@ describe('readInvocation', () => {
     ['other scripts', { scripts: { gate: 'puni burokrat check' } }, 'puni'],
     ['no scripts', { name: 'demo' }, 'puni'],
   ])('a package.json with %s runs it as %s', (_name, manifest, invocation) => {
-    expect(readInvocation(open({ '/r/package.json': JSON.stringify(manifest) }))).toBe(invocation);
+    expect(readPuniCommandWords(open({ '/r/package.json': JSON.stringify(manifest) }))).toBe(
+      invocation,
+    );
   });
 
   test('a repository without package.json runs the installed puni', () => {
-    expect(readInvocation(open({ '/r/README.md': 'r' }))).toBe('puni');
+    expect(readPuniCommandWords(open({ '/r/README.md': 'r' }))).toBe('puni');
   });
 });

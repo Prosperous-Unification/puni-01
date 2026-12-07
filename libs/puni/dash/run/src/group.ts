@@ -1,7 +1,7 @@
 import { command, map, message, optional } from '@optique/core';
 import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
-import type { PuniRunCommands } from './contract';
-import { runLogCommand, runLogParser } from './run-log.command';
+import type { PuniDashRunCommandBindings } from './contract';
+import { dashRunLogCommandBinding, dashRunLogParser } from './run-log.command';
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['run'] };
 
@@ -9,9 +9,9 @@ const helpRequest: PuniHelpRequest = { kind: 'help', path: ['run'] };
  * The `run` group, parsed after its name. A bare `run` yields a request to print the group's
  * help.
  */
-export const runParser = map(
+export const dashRunParser = map(
   optional(
-    command('log', runLogParser, {
+    command('log', dashRunLogParser, {
       brief: message`Record a run's outcome as an assessment in the records repository.`,
     }),
   ),
@@ -19,6 +19,6 @@ export const runParser = map(
 );
 
 /** The commands of the run group, by command path. */
-export const runCommands: PuniRunCommands = {
-  'dash run log': runLogCommand,
+export const dashRunCommandBindings: PuniDashRunCommandBindings = {
+  'dash run log': dashRunLogCommandBinding,
 };

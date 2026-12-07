@@ -4,7 +4,7 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import { resolve } from 'node:path';
 import {
-  type PuniCallSecrets,
+  type PuniServiceCallSecrets,
   defectCall,
   type PuniServiceCallEnv,
   refuseCall,
@@ -15,7 +15,7 @@ import {
   type PuniCatalogedWorkflow,
   matchSteps,
   readStepManifest,
-  type PuniRoundReport,
+  type PuniRunStepProgress,
   type PuniWbsPlans,
   PuniWbsSyncFailed,
   type PuniWorkflowCatalog,
@@ -23,11 +23,11 @@ import {
   PuniWorkflowStateFailed,
 } from '@puni-monorepo/shared-workflow';
 import type {
-  PuniJsonFiles,
-  PuniRepositoryWorkflowFiles,
+  PuniJsonFilesResource,
+  PuniRepositoryWorkflowFilesResource,
   PuniRepositoryWorkflows,
   PuniRunLocator,
-  PuniWorkflowRunCommandSignatures,
+  PuniWorkflowGroupCommandSignatures,
 } from './contract';
 import { PuniJsonFileUnreadable } from './failures';
 
@@ -67,8 +67,8 @@ async function workflowOfRun(
 }
 
 /**
- * What `work` answers; a refused workflow, input, state path or step is thrown as `PuniCallRefused`,
- * a state or reply file that cannot be read as `PuniCallDefective`. Anything else propagates.
+ * What `work` answers; a refused workflow, input, state path or step is thrown as `PuniServiceCallRefused`,
+ * a state or reply file that cannot be read as `PuniServiceCallDefective`. Anything else propagates.
  */
 async function answering<Output>(
   work: () => Promise<Output>,
@@ -93,9 +93,9 @@ async function answering<Output>(
  * run, and spans it could not send: a line of JSON each, appended to `<state>.progress.jsonl`
  * beside the state file, which a person follows as the run goes.
  */
-function progressOf(jsonFiles: PuniJsonFiles, env: PuniServiceCallEnv, state: string) {
+function progressOf(jsonFiles: PuniJsonFilesResource, env: PuniServiceCallEnv, state: string) {
   const path = resolve(env.workspace.root, `${state}.progress.jsonl`);
-  return (progress: PuniRoundReport): void => {
+  return (progress: PuniRunStepProgress): void => {
     jsonFiles.appendLine(path, progress);
   };
 }
@@ -124,10 +124,10 @@ export function createWorkflowRunServices({
 }: {
   readonly workflowCatalog: PuniWorkflowCatalog;
   readonly workflowRunLocator: PuniRunLocator;
-  readonly jsonFiles: PuniJsonFiles;
+  readonly jsonFiles: PuniJsonFilesResource;
   readonly wbsPlans: PuniWbsPlans;
-  readonly serviceSecrets: PuniCallSecrets;
-}): PuniServiceTable<PuniWorkflowRunCommandSignatures> {
+  readonly serviceSecrets: PuniServiceCallSecrets;
+}): PuniServiceTable<PuniWorkflowGroupCommandSignatures> {
   /** The WBS API key the call's env declares as the secret `wbs`, refused naming how to declare it. */
   const wbsApiKey = async () => {
     try {
@@ -273,14 +273,14 @@ export function createWorkflowRunServices({
 
 /**
  * The workflows the governed repository of a call's workspace declares, as
- * {@link PuniRepositoryWorkflowFiles} reads them; none outside a governed repository.
+ * {@link PuniRepositoryWorkflowFilesResource} reads them; none outside a governed repository.
  */
 export function createRepositoryWorkflows({
   checkoutRegistry,
   repositoryWorkflowFiles,
 }: {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
-  readonly repositoryWorkflowFiles: PuniRepositoryWorkflowFiles;
+  readonly repositoryWorkflowFiles: PuniRepositoryWorkflowFilesResource;
 }): PuniRepositoryWorkflows {
   return {
     load(env) {

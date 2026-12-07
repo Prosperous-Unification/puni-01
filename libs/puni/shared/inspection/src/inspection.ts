@@ -4,15 +4,16 @@ import {
   type PuniInspectSettings,
   inspectSettings,
   type PuniOutcomeSettings,
-  outcomeSettings,
-  type PuniResolvedSettings,
+  outcomeSettingsSchema,
+  type PuniResolvedPlanningSettings,
 } from '@puni-monorepo/shared-planning';
 import {
   type PuniInspectionDocument,
   judgeInspectionDocument,
+  type PuniRecordValues,
 } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
-import { askReply, type PuniInspectionRecordValues } from './replies';
+import { askReplySchema } from './replies';
 
 /** Where each reply may lead. `file` ends the run's questions; no reply comes from there. */
 export const inspectionTargets = {
@@ -36,7 +37,7 @@ const work = type({
     '+': 'reject',
     stamp: 'string > 0',
     saturated: 'boolean',
-    revisions: askReply.get('revisions'),
+    revisions: askReplySchema.get('revisions'),
   },
   'deferrals?': 'string[]',
   'record?': {
@@ -48,7 +49,7 @@ const work = type({
 });
 
 /** What a run keeps beside its document until it is filed. */
-export interface PuniInspectionWork {
+export interface PuniInspectionRunProgress {
   /** The node the next reply comes from. */
   readonly next: PuniInspectionTarget;
   /** The round whose questions are not scored yet. */
@@ -60,16 +61,16 @@ export interface PuniInspectionWork {
   /** The ids of the owner's deferrals judged so far, each of which counts as it did when it first came. */
   readonly deferrals?: readonly string[];
   /** What the record is filed under, once known. */
-  readonly record?: PuniInspectionRecordValues;
+  readonly record?: PuniRecordValues;
 }
 
 /**
  * An inspection while it runs: at every step the whole document its record would hold, with the
- * outcome it would end in now, and its {@link PuniInspectionWork}.
+ * outcome it would end in now, and its {@link PuniInspectionRunProgress}.
  */
 export interface PuniInspection {
   readonly document: PuniInspectionDocument;
-  readonly work: PuniInspectionWork;
+  readonly work: PuniInspectionRunProgress;
 }
 
 /** What a run starts from. */
@@ -78,7 +79,7 @@ export type PuniInspectionStart = Pick<
   'revision' | 'goal' | 'commit' | 'tree' | 'supersedes' | 'carriedFrom' | 'reconciles'
 > & {
   readonly run: { readonly id: string; readonly startedAt: string };
-  readonly settings: PuniResolvedSettings<PuniInspectSettings>;
+  readonly settings: PuniResolvedPlanningSettings<PuniInspectSettings>;
 };
 
 /** The inspection of a run that has had no reply. */
@@ -124,7 +125,7 @@ export function settingsOfInspection({
 export function outcomeSettingsOf({
   settings,
 }: Pick<PuniInspectionDocument, 'settings'>): PuniOutcomeSettings | undefined {
-  const read = readFiledSettings(inspectSettings.workflow, outcomeSettings, settings);
+  const read = readFiledSettings(inspectSettings.workflow, outcomeSettingsSchema, settings);
   return 'problem' in read ? undefined : read.settings.values;
 }
 

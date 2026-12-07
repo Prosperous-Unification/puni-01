@@ -77,7 +77,7 @@ export const PuniNodeTypeMissing = defineException({
  * A host that names no collector for converge's spans, or names one in a `telemetry.json` that
  * cannot be used: converge never runs untraced.
  */
-export const PuniCollectorMissing = defineException({
+export const PuniTelemetryCollectorMissing = defineException({
   tag: 'puni/dash-ops/CollectorMissing',
   message: ({ problem }: { problem: string }) => problem,
 });

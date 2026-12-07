@@ -5,7 +5,7 @@ import type { PuniWorkflowPoint } from './point';
  * its resolution and scores it again, `review` flags it for its owner with its resolution kept, and
  * `order` only puts it after the other when its owner is asked.
  */
-export type PuniRelationEffect = 'reopen' | 'review' | 'order';
+export type PuniPointRelationEffect = 'reopen' | 'review' | 'order';
 
 /** The kinds of relation a point may hold to another, in the order they are listed: see {@link relationKinds}. */
 export const relationKindNames = [
@@ -17,7 +17,7 @@ export const relationKindNames = [
 ] as const;
 
 /** A kind of relation: see {@link relationKinds}. */
-export type PuniRelationKind = (typeof relationKindNames)[number];
+export type PuniPointRelationKind = (typeof relationKindNames)[number];
 
 /**
  * The kinds of relation a point may hold to another, each with its effect and whether it names
@@ -35,9 +35,9 @@ export const relationKinds = {
   informs: { effect: 'review', option: 'none', toOption: 'none' },
   precedes: { effect: 'order', option: 'none', toOption: 'none' },
 } as const satisfies Record<
-  PuniRelationKind,
+  PuniPointRelationKind,
   {
-    readonly effect: PuniRelationEffect;
+    readonly effect: PuniPointRelationEffect;
     readonly option: 'required' | 'optional' | 'none';
     readonly toOption: 'required' | 'none';
   }
@@ -49,7 +49,7 @@ export const relationKinds = {
  * the holder's own; `why` says what the relation rests on.
  */
 export interface PuniPointRelation {
-  readonly kind: PuniRelationKind;
+  readonly kind: PuniPointRelationKind;
   readonly to: string;
   readonly option?: string | undefined;
   readonly toOption?: string | undefined;
@@ -112,12 +112,12 @@ export function relationProblems(points: readonly PuniWorkflowPoint[]): readonly
 }
 
 /** A point a change reaches: how, and through which relation of which point. */
-export interface PuniReached {
+export interface PuniReachedPoint {
   readonly id: string;
   readonly effect: 'reopen' | 'review';
   /** The point whose change reached it, and the relation it holds to that point. */
   readonly from: string;
-  readonly kind: PuniRelationKind;
+  readonly kind: PuniPointRelationKind;
 }
 
 /**
@@ -159,9 +159,9 @@ export function affectedBy(
   points: readonly PuniWorkflowPoint[],
   id: string,
   option?: string,
-): readonly PuniReached[] {
+): readonly PuniReachedPoint[] {
   const byId = new Map(points.map((point) => [point.id, point]));
-  const reached = new Map<string, PuniReached>();
+  const reached = new Map<string, PuniReachedPoint>();
   const queue: {
     readonly id: string;
     readonly before: string | undefined;
@@ -199,7 +199,10 @@ export function affectedBy(
 export function followChanges(
   before: readonly PuniWorkflowPoint[],
   after: readonly PuniWorkflowPoint[],
-): { readonly points: readonly PuniWorkflowPoint[]; readonly flagged: readonly PuniReached[] } {
+): {
+  readonly points: readonly PuniWorkflowPoint[];
+  readonly flagged: readonly PuniReachedPoint[];
+} {
   const byId = new Map(before.map((point) => [point.id, point]));
   const changed = after.filter((point) => standingOf(point) !== standingOf(byId.get(point.id)));
   const decided = new Set(changed.map(({ id }) => id));
@@ -229,12 +232,16 @@ export function followChanges(
 }
 
 /** A change the owner makes to the relations of `points`: see {@link editRelations}. */
-export interface PuniRelationEdits {
+export interface PuniPointRelationEdits {
   /** Relations to add, each to the point `point`. */
   readonly relate?: readonly (PuniPointRelation & { readonly point: string })[] | undefined;
   /** Relations to take away: the one of `kind` that the point `point` holds to `to`. */
   readonly unrelate?:
-    | readonly { readonly point: string; readonly kind: PuniRelationKind; readonly to: string }[]
+    | readonly {
+        readonly point: string;
+        readonly kind: PuniPointRelationKind;
+        readonly to: string;
+      }[]
     | undefined;
 }
 
@@ -245,9 +252,9 @@ export interface PuniRelationEdits {
  */
 export function editRelations(
   points: readonly PuniWorkflowPoint[],
-  { relate = [], unrelate = [] }: PuniRelationEdits,
+  { relate = [], unrelate = [] }: PuniPointRelationEdits,
 ): { readonly points: readonly PuniWorkflowPoint[] } | { readonly problem: string } {
-  const same = (one: PuniPointRelation, kind: PuniRelationKind, to: string) =>
+  const same = (one: PuniPointRelation, kind: PuniPointRelationKind, to: string) =>
     one.kind === kind && one.to === to;
   const edited = new Map(points.map((point) => [point.id, point]));
   for (const { point: id, kind, to } of unrelate) {

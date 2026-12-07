@@ -19,7 +19,7 @@ import {
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { agentsWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
-import { type PuniCheckHost, openCheckHost } from './check.test-host';
+import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import { appliesAt } from './finding';
 import { codeRules, crossProjectRules, latestRulesEpoch } from './rule-set.rule';
 import { credentialSamples, forbiddenAddress } from './secrets.test-host';
@@ -28,7 +28,7 @@ import { fixturePurposes, makeRepository } from './repository-pair.test-host';
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 let root = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();

@@ -1,4 +1,4 @@
-import type { PuniChangedFile, PuniSourceSignature } from '@puni-monorepo/shared-checkout';
+import type { PuniChangedFile, PuniSourceOffering } from '@puni-monorepo/shared-checkout';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
 /** The line of a commit message that says a change needs no documentation, and why. */
@@ -46,12 +46,12 @@ function offers(
   { sources, registry }: PuniRuleReading,
   path: string,
   text: string,
-): readonly PuniSourceSignature[] {
+): readonly PuniSourceOffering[] {
   return sources.readerOf(path, registry.rules)?.read(text).signatures ?? [];
 }
 
 /** Which time, from 0, `signatures` holds the name of its entry at `at`. */
-const occurrence = (signatures: readonly PuniSourceSignature[], at: number): number =>
+const occurrence = (signatures: readonly PuniSourceOffering[], at: number): number =>
   signatures.slice(0, at).filter(({ name }) => name === signatures[at]?.name).length;
 
 /** A name of something offered, and the other names it is known by. */
@@ -62,7 +62,7 @@ interface Named {
 
 /** `signature` by its names, with `more` aliases. */
 const namedOf = (
-  { name, aliases = [] }: PuniSourceSignature,
+  { name, aliases = [] }: PuniSourceOffering,
   more: readonly string[] = [],
 ): Named => ({
   name,
@@ -75,8 +75,8 @@ const namedOf = (
  * before it.
  */
 function undocumented(
-  old: readonly PuniSourceSignature[],
-  now: readonly PuniSourceSignature[],
+  old: readonly PuniSourceOffering[],
+  now: readonly PuniSourceOffering[],
 ): readonly Named[] {
   const changed = old.flatMap((was, at) => {
     const nth = occurrence(old, at);

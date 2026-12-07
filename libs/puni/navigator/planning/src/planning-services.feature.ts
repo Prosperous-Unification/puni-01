@@ -1,21 +1,26 @@
 import { explainDefect, type PuniRepository } from '@puni-monorepo/shared-checkout';
 import {
   planSettings,
-  type PuniSettingsDefinition,
-  PuniSettingsRefused,
-  PuniSettingsUnreadable,
-  type PuniWithAcceptance,
+  type PuniPlanningLookInput,
+  type PuniPlanningPin,
+  type PuniPlanningPinInput,
+  type PuniPlanningRunRepositories,
+  type PuniPlanningSettingsDefinition,
+  PuniPlanningSettingsRefused,
+  PuniPlanningSettingsUnreadable,
+  type PuniAcceptanceSettings,
 } from '@puni-monorepo/shared-planning';
 import { planningKindsEpoch } from '@puni-monorepo/shared-records';
-import { defectCall, refuseCall, serviceOf } from '@puni-monorepo/shared-service';
+import {
+  defectCall,
+  type PuniServiceTable,
+  refuseCall,
+  serviceOf,
+} from '@puni-monorepo/shared-service';
 import type {
-  PuniCheckoutState,
-  PuniPlanningLookInput,
-  PuniPlanningPin,
-  PuniPlanningPinInput,
+  PuniCheckoutStateResource,
   PuniPlanningRunRequirements,
-  PuniPlanningRunServices,
-  PuniPlanningRunRepositories,
+  PuniPlanningWorkflowOperations,
 } from './contract';
 import { PuniCheckoutStateUnreadable } from './failures';
 
@@ -27,8 +32,11 @@ function inCall<Answer>(work: () => Answer): Answer {
   try {
     return work();
   } catch (caught) {
-    if (caught instanceof PuniSettingsRefused) return refuseCall(caught.message, caught);
-    if (caught instanceof PuniCheckoutStateUnreadable || caught instanceof PuniSettingsUnreadable) {
+    if (caught instanceof PuniPlanningSettingsRefused) return refuseCall(caught.message, caught);
+    if (
+      caught instanceof PuniCheckoutStateUnreadable ||
+      caught instanceof PuniPlanningSettingsUnreadable
+    ) {
       return defectCall(caught.message, caught);
     }
     const reason = explainDefect(caught);
@@ -82,20 +90,20 @@ function identityOf(url: string): string | undefined {
 }
 
 /**
- * The {@link PuniPlanningRunServices}. Each `pin` answers what a run of its workflow that starts here is pinned to, and
+ * The services of planning runs. Each `pin` answers what a run of its workflow that starts here is pinned to, and
  * refuses a pair whose rules do not know the records it would file, and a records checkout of another
  * repository than `puni.json` registers. It reads a settings file as the default branch of the records
  * remote, fetched, holds it, so what is only in a checkout is never used. `look` answers the checkout as
  * it is, and refuses one of other repositories than the run was pinned to. Both fail as
- * `PuniCallDefective` where git, a remote or a file cannot be read.
+ * `PuniServiceCallDefective` where git, a remote or a file cannot be read.
  */
 export function createPlanningServices({
   checkoutRegistry,
   planningSettings,
   checkoutState,
 }: PuniPlanningRunRequirements & {
-  readonly checkoutState: PuniCheckoutState;
-}): PuniPlanningRunServices {
+  readonly checkoutState: PuniCheckoutStateResource;
+}): PuniServiceTable<PuniPlanningWorkflowOperations> {
   const locate = (root: string) => {
     const state = checkoutRegistry.locate(root);
     if (state.type !== 'system-state') {
@@ -146,7 +154,7 @@ export function createPlanningServices({
     } satisfies PuniPlanningRunRepositories;
   };
   const pin =
-    <Values extends PuniWithAcceptance>(definition: PuniSettingsDefinition<Values>) =>
+    <Values extends PuniAcceptanceSettings>(definition: PuniPlanningSettingsDefinition<Values>) =>
     (cwd: string, given: PuniPlanningPinInput): PuniPlanningPin<Values> =>
       inCall(() => {
         const { state, places } = locate(cwd);

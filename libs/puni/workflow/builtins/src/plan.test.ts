@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { PuniRepository } from '@puni-monorepo/shared-checkout';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { type PuniPlanSettings, planSettings } from '@puni-monorepo/shared-planning';
-import { judgePlanForm2 } from '@puni-monorepo/shared-records';
+import { judgePlanForm2, type PuniRunFiling } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
   hostFileSystem,
@@ -22,7 +22,6 @@ import {
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import type { PuniRunFiling } from './closing';
 import { planWorkflow, type PuniPlanSdk } from './plan';
 
 const track = closeAfterEach();

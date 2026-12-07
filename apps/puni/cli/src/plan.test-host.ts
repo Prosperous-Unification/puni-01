@@ -1,6 +1,6 @@
 import type { PuniScratchDirectoryOwner } from '@puni-monorepo/shared-testing';
 import {
-  type PuniAgentAnswers,
+  type PuniFakeAgentAnswers,
   type PuniAnswered,
   buildPairTemplate,
   openPair,
@@ -33,7 +33,7 @@ export function buildPlanTemplate(scratch: PuniScratchDirectoryOwner): string {
 export function openPlan(
   scratch: PuniScratchDirectoryOwner,
   template: string,
-  answers: PuniAgentAnswers = {},
+  answers: PuniFakeAgentAnswers = {},
   oneModel?: true,
 ) {
   return openPair(scratch, template, answers, {

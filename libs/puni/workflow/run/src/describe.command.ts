@@ -1,8 +1,8 @@
 import { argument, constant, message, object, string } from '@optique/core';
-import type { PuniWorkflowRunCommands } from './contract';
+import type { PuniWorkflowGroupCommandBindings } from './contract';
 
 /** `describe NAME`: a workflow as data, its tasks and the WBS steps they do. */
-export const describeParser = object({
+export const workflowDescribeParser = object({
   kind: constant('workflow describe'),
   name: argument(string({ metavar: 'NAME' }), {
     description: message`The workflow to describe, as workflow list names it.`,
@@ -10,10 +10,11 @@ export const describeParser = object({
 });
 
 /** Prints the workflow's description as JSON. */
-export const workflowDescribeCommand: PuniWorkflowRunCommands['workflow describe'] = {
-  input: ({ name }) => ({ name }),
-  print(description, io) {
-    io.stdout(`${JSON.stringify(description)}\n`);
-    return 0;
-  },
-};
+export const workflowDescribeCommandBinding: PuniWorkflowGroupCommandBindings['workflow describe'] =
+  {
+    input: ({ name }) => ({ name }),
+    print(description, io) {
+      io.stdout(`${JSON.stringify(description)}\n`);
+      return 0;
+    },
+  };

@@ -1,8 +1,8 @@
 import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import type {
   PuniCommandCatalog,
-  PuniCommandBindings,
-  PuniProgramSource,
+  PuniCommandBindingTable,
+  PuniProgramBuildFacts,
 } from '@puni-monorepo/shared-command';
 import type {
   PuniCheckoutFilesResource,
@@ -52,24 +52,24 @@ export interface PuniCheckVerdict {
 }
 
 /** The capability "judge a repository". */
-export interface PuniRepositoryCheck {
+export interface PuniRepositoryChecker {
   /**
    * Judges the repository a `check` request names, starting the search for `puni.json` at
    * `cwd`. A defect of the repository's own inputs is one finding; a git that cannot list the
    * checkout is the one `repository.git` finding at `.`.
    *
-   * @throws FileUnreadable when a file the check needs exists but cannot be read.
-   * @throws SourceReaderBroken when a source reader cannot read at all, as without its compiler.
-   * @throws SourceReadingFailed when a source reader fails on a file, a defect of puni.
-   * @throws RulesPinAhead when `puni.json` pins a rules epoch later than the latest of the rules.
-   * @throws ProjectUnknown when `project` names no project.
-   * @throws ProjectScopeRefused when `project` or `crossProjectLinks` is given for a repository
+   * @throws PuniFileUnreadable when a file the check needs exists but cannot be read.
+   * @throws PuniSourceReaderBroken when a source reader cannot read at all, as without its compiler.
+   * @throws PuniSourceReadingFailed when a source reader fails on a file, a defect of puni.
+   * @throws PuniRulesPinAhead when `puni.json` pins a rules epoch later than the latest of the rules.
+   * @throws PuniProjectUnknown when `project` names no project.
+   * @throws PuniProjectScopeRefused when `project` or `crossProjectLinks` is given for a repository
    *   other than `system-state`.
-   * @throws ScopeOptionsConflict when more than one of `project`, `crossProjectLinks`, `staged`
+   * @throws PuniScopeOptionsConflict when more than one of `project`, `crossProjectLinks`, `staged`
    *   and `commits` is given.
-   * @throws CommitRangeRefused when `commits` is not `<base>..<head>`.
-   * @throws MergedNeedsCommits when `merged` is given without `commits`.
-   * @throws RevisionUnknown when an end of `commits` names no commit.
+   * @throws PuniCommitRangeRefused when `commits` is not `<base>..<head>`.
+   * @throws PuniMergedNeedsCommits when `merged` is given without `commits`.
+   * @throws PuniRevisionUnknown when an end of `commits` names no commit.
    */
   check(request: PuniCheckInput, cwd: string): PuniCheckVerdict;
 }
@@ -84,7 +84,7 @@ export interface PuniCheckRequirements {
   readonly sourceReaders: readonly PuniSourceReader[];
   readonly recordsCatalog: PuniRecordsCatalog;
   readonly commandCatalog: PuniCommandCatalog;
-  readonly programSource: PuniProgramSource;
+  readonly programSource: PuniProgramBuildFacts;
   /** How a workflow module's text is read, unrun, for the `workflows.valid` rule. */
   readonly workflowDeclarations: { read(text: string): unknown };
 }
@@ -99,7 +99,7 @@ export interface PuniCheckCommandSignatures {
 }
 
 /** The commands of the check group, as the command line runs them. */
-export type PuniCheckCommands = PuniCommandBindings<PuniCheckCommandSignatures>;
+export type PuniCheckCommandBindings = PuniCommandBindingTable<PuniCheckCommandSignatures>;
 
 /** What the check module exports: its commands' services by command path, and what groups judge by. */
 export interface PuniCheckExports {

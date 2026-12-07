@@ -15,7 +15,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { typescriptModule } from './module';
-import type { PuniTypescriptCompiler } from './contract';
+import type { PuniTypescriptCompilerLoader } from './contract';
 import { createTypescriptSourceReaders, typescriptReadersSince } from './source-readers.resource';
 import {
   createTypescriptCompiler,
@@ -1030,7 +1030,7 @@ describe('the failures of the TypeScript readers', () => {
         problem: 'the typescript package is not installed beside puni',
       },
     });
-    const compilerOf = (load: () => never): PuniTypescriptCompiler => ({
+    const compilerOf = (load: () => never): PuniTypescriptCompilerLoader => ({
       load,
       globalDeclarationTexts: () => [],
       repositoryDeclarations: () => ({ texts: [], missing: [] }),

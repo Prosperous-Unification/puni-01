@@ -83,7 +83,7 @@ function* readLines(path: string): Generator<string> {
 /**
  * `path`, which a method changing the file system is given.
  *
- * @throws PathNotAbsolute when it is relative.
+ * @throws PuniPathNotAbsolute when it is relative.
  */
 function requireAbsolute(path: string): string {
   if (!isAbsolute(path)) throw new PuniPathNotAbsolute({ details: { path } });

@@ -1,6 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { type PuniDraftCode, judgeWork, type PuniPlanDraftWork } from '@puni-monorepo/shared-plan';
-import { type PuniDraft, draft, leaf, parent, type PuniWorkItem as Item } from './plan.test-host';
+import {
+  type PuniPlanDraftProblemCode,
+  judgeWork,
+  type PuniPlanDraftWork,
+} from '@puni-monorepo/shared-plan';
+import {
+  type PuniForm1DraftFixture,
+  draft,
+  leaf,
+  parent,
+  type PuniForm1WorkItemFixture as Item,
+} from './plan.test-host';
 const of = (...workItems: readonly Item[]) => draft({ workItems: [...workItems] });
 const base = draft();
 const estimate = { step: 'build', optimistic: 0.5, realistic: 1, pessimistic: 1.5 };
@@ -40,7 +50,7 @@ const steps = (...given: readonly (readonly [string, string])[]) =>
     ],
   });
 /** The work of `reply` as `judgeWork` takes it: a type or priority that is none is left out. */
-const workOf = ({ workItems, ...rest }: PuniDraft): PuniPlanDraftWork => ({
+const workOf = ({ workItems, ...rest }: PuniForm1DraftFixture): PuniPlanDraftWork => ({
   ...rest,
   workItems: workItems.map(({ type, priority, ...entry }) => ({
     ...entry,
@@ -49,10 +59,11 @@ const workOf = ({ workItems, ...rest }: PuniDraft): PuniPlanDraftWork => ({
   })),
 });
 /** The codes of what is wrong with the work of `reply`, whose leaves may be two days. */
-const codesOf = (reply: PuniDraft) => judgeWork(workOf(reply), 2).map(({ code }) => code);
+const codesOf = (reply: PuniForm1DraftFixture) =>
+  judgeWork(workOf(reply), 2).map(({ code }) => code);
 
 describe('the work of a plan is refused as', () => {
-  test.each<[PuniDraftCode, PuniDraft]>([
+  test.each<[PuniPlanDraftProblemCode, PuniForm1DraftFixture]>([
     ['malformed-number', of(leaf('010'), leaf('a'))],
     ['malformed-number', of(leaf('010'), leaf('020.'))],
     ['repeated-number', of(leaf('010'), leaf('010'))],
@@ -177,7 +188,7 @@ test('a cycle is told by the leaves that are in it', () => {
 });
 
 describe('the work of a plan is taken when', () => {
-  test.each<[string, PuniDraft]>([
+  test.each<[string, PuniForm1DraftFixture]>([
     [
       'its numbers are in order as numbers are',
       of(parent('010'), leaf('010.9'), leaf('010.10'), leaf('100'), leaf('0200')),

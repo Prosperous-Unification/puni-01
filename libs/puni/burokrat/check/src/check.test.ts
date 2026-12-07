@@ -28,11 +28,11 @@ import {
 import { agentsWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
 import { digestRulesSection } from './agents-rules';
 import {
-  type PuniCheckHost,
+  type PuniTestCheckHost,
   dropRemedies,
   fixtureAgentsKeepRules,
   fixtureRuleSets,
-  type PuniJudged,
+  type PuniFindingWithoutRemedy,
   openCheckHost,
 } from './check.test-host';
 import { appliesAt, listEveryRule, type PuniRepositoryRule } from './finding';
@@ -98,7 +98,7 @@ import { fixtureAgentsRules, makeRepository, writeEpochFiles } from './repositor
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 let root = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();
@@ -115,7 +115,7 @@ beforeEach(() => {
 /** The system-state rules that apply at the fixture's pin, the latest epoch. */
 const pinnedCodeRules = codeRules.filter(({ rule }) => appliesAt(rule, latestRulesEpoch));
 
-function judge(rule: PuniRepositoryRule): PuniJudged[] {
+function judge(rule: PuniRepositoryRule): PuniFindingWithoutRemedy[] {
   return dropRemedies(host.judge(rule, root));
 }
 
@@ -200,7 +200,7 @@ function typedPage(body: string, fields = ''): string {
 }
 
 /** A breach and the one finding it makes; `remedy` is given only where it is not the rule's own. */
-type Expected = PuniJudged & { readonly remedy?: string };
+type Expected = PuniFindingWithoutRemedy & { readonly remedy?: string };
 
 const negatives: readonly (readonly [
   string,

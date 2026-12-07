@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
 import { memoryHost, runTestCliCommand } from '@puni-monorepo/shared-testing';
-import { opsCommands } from './group';
+import { opsCommandBindings } from './group';
 import { createOpsServices } from './ops-services.feature';
 import { controllerArguments, testVmSshArguments } from './controller-run';
 import { createConvergeController } from './converge-controller.resource';
@@ -487,7 +487,7 @@ describe('the test VMs', () => {
       checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
     });
     const run = await runTestCliCommand(
-      { commands: opsCommands, services },
+      { commands: opsCommandBindings, services },
       'dash ops vm up',
       { kind: 'dash ops vm up', name: 't2bast1', port: 2205 },
       '/repo',

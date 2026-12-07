@@ -6,7 +6,7 @@ import type {
   PuniPlanForm2Draft,
 } from '@puni-monorepo/shared-records';
 import { draftDigest, pointsOf, reviewDigest } from './plan';
-import { riskOf } from './plan-risk';
+import { riskReasonOf } from './plan-risk';
 
 /** Why `document` is no accepted plan by what it holds, whatever it says; nothing when it is. */
 export function judgePlanAcceptance(document: PuniPlanDocument): string | undefined {
@@ -50,7 +50,7 @@ export function judgeForm2Acceptance(document: PuniPlanForm2): string | undefine
   const { plan, points, acceptance } = document;
   const open = openPoints(points, digestOfDraft(plan)).map(({ id }) => id);
   if (open.length > 0) return `these points are not resolved and done: ${open.join(', ')}`;
-  const risky = points.flatMap((point) => riskOf(point) ?? []);
+  const risky = points.flatMap((point) => riskReasonOf(point) ?? []);
   if (acceptance.kind === 'waived' && risky.length > 0) {
     return `a risky plan is accepted by its owner, never under a waiver: ${risky.join('; ')}`;
   }

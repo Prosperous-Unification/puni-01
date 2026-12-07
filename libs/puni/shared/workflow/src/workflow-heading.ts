@@ -1,4 +1,4 @@
-import type { PuniWorkflowInput } from './contract';
+import type { PuniWorkflowInputDeclaration } from './contract';
 
 /** Whether `value` is an object that is not an array. */
 export function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -9,7 +9,7 @@ export function isObject(value: unknown): value is Readonly<Record<string, unkno
 export interface PuniWorkflowHeading {
   readonly name: string;
   readonly description: string;
-  readonly inputs: Readonly<Record<string, PuniWorkflowInput>>;
+  readonly inputs: Readonly<Record<string, PuniWorkflowInputDeclaration>>;
   /** Raised when what puni cannot read changes, such as a route's or a judge's code, so a run started before is refused rather than misled. */
   readonly revision?: number | undefined;
 }

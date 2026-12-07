@@ -11,7 +11,7 @@ import {
   requirePinReached,
   PuniRulesPinAhead,
 } from '@puni-monorepo/shared-checkout';
-import type { PuniRepoRequirements, PuniRulesPinUpgrade } from './contract';
+import type { PuniRepoRequirements, PuniRulesPinUpgrader } from './contract';
 import { PuniRulesSectionMissing, PuniSourceRulesMissing, PuniSourceRulesStale } from './failures';
 import { readSourceCheckout } from './source-checkout';
 
@@ -43,7 +43,7 @@ function declareEntryTypes(
 }
 
 /**
- * The {@link PuniRulesPinUpgrade}. The repository is the system-state one of the nearest `puni.json`
+ * The {@link PuniRulesPinUpgrader}. The repository is the system-state one of the nearest `puni.json`
  * at or above `cwd`; the latest epoch is `latestRules.epoch`, and the rules section in force
  * there is that of the `AGENTS.md` `puni` ships, as `repo init` copies it. A pin at the latest
  * is `current`, and one past it `refused`. Otherwise every repository of the project is judged
@@ -62,7 +62,7 @@ export function createRulesPinUpgrade({
   checkoutFiles,
   programSource,
   latestRules,
-}: PuniRepoRequirements): PuniRulesPinUpgrade {
+}: PuniRepoRequirements): PuniRulesPinUpgrader {
   /** The records checkout of the project of `found`, or `undefined` when it is not beside it. */
   const openRecords = (found: PuniRepository): PuniCheckoutFiles | undefined => {
     try {

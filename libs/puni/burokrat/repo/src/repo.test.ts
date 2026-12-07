@@ -12,7 +12,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniRepoInitRequest } from './contract';
-import { repoCommands } from './group';
+import { repoCommandBindings } from './group';
 import { burokratRepoModule } from './module';
 
 const track = closeAfterEach();
@@ -45,7 +45,7 @@ function open(
       .buildContainer(),
   );
   const tables = () => ({
-    commands: repoCommands,
+    commands: repoCommandBindings,
     services: container.resolve('burokratRepoServices'),
   });
   const run = (changes: Partial<PuniRepoInitRequest> = {}) =>

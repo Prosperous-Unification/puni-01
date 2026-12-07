@@ -1,17 +1,19 @@
 import { defaultSettleSettings } from '@puni-monorepo/shared-points';
 import { type as arktype } from 'arktype';
 import {
-  withAcceptanceSchemaText,
   countFromOneSchemaText,
   impactSchemaText,
-  judgeOrder,
-  type PuniSettingsDefinition,
   shareSchemaText,
+} from '@puni-monorepo/shared-points';
+import {
+  acceptanceModeSchemaText,
+  judgeOrder,
+  type PuniPlanningSettingsDefinition,
 } from './settings-definition';
 
 const schema = arktype({
   '+': 'reject',
-  acceptance: withAcceptanceSchemaText,
+  acceptance: acceptanceModeSchemaText,
   /** The most days a leaf may be estimated at. */
   leaf: { '+': 'reject', maxDays: '0 < number <= 365' },
   /**
@@ -74,7 +76,7 @@ export type PuniPlanSettings = typeof schema.infer;
 export const stressRunsByDefault = 3;
 
 /** The settings of `plan`. */
-export const planSettings: PuniSettingsDefinition<PuniPlanSettings> = {
+export const planSettings: PuniPlanningSettingsDefinition<PuniPlanSettings> = {
   workflow: 'plan',
   schema,
   defaults: {

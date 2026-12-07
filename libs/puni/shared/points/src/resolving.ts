@@ -1,17 +1,17 @@
+import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import { addPoints, judgeCandidates } from './finding';
 import {
   isUndone,
-  type PuniRuleVerdict,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
   type PuniWorkflowPointOption,
   type PuniWorkflowPointResolution,
 } from './point';
 import { judgeScores, idMismatch } from './scoring';
-import type { ownerDecision, scoreReply, verifyReply } from './replies';
+import type { ownerDecisionSchema, scoreReplySchema, verifyReplySchema } from './replies';
 
 /** Who settles what: see {@link settlePoints}. */
-export interface PuniSettleSettings {
+export interface PuniPointSettlingSettings {
   readonly resolve: 'mixed' | 'owner';
   /** The impact from which a point is always its owner's. */
   readonly ownerAt: number;
@@ -28,7 +28,7 @@ export interface PuniSettleSettings {
 }
 
 /** The settings a workflow settles points with unless told otherwise. */
-export const defaultSettleSettings: PuniSettleSettings = {
+export const defaultSettleSettings: PuniPointSettlingSettings = {
   resolve: 'mixed',
   ownerAt: 7,
   agentFrom: 0.7,
@@ -38,8 +38,8 @@ export const defaultSettleSettings: PuniSettleSettings = {
 /** `points` with the scorer's impacts and weights, and what follows from them. */
 export function scorePoints(
   points: readonly PuniWorkflowPoint[],
-  scores: (typeof scoreReply.infer)['scores'],
-): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+  scores: (typeof scoreReplySchema.infer)['scores'],
+): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const judged = judgeScores(points, scores);
   if (judged.problem !== undefined) return judged;
   return {
@@ -60,7 +60,7 @@ const optionOf = (
 /** How the rules settle the scored, unresolved `point`, or `undefined` when it is its owner's. */
 function settlement(
   point: PuniWorkflowPoint,
-  settings: PuniSettleSettings,
+  settings: PuniPointSettlingSettings,
 ): PuniWorkflowPointResolution | undefined {
   const { impact = 0, confidence = 0 } = point;
   const noted = minorReason(point, settings);
@@ -83,7 +83,10 @@ function settlement(
 }
 
 /** Why the scored `point` is only noted: its impact is under `minImpact`, or it is under `ownerAt` and its confidence is under `minConfidence`. */
-function minorReason(point: PuniWorkflowPoint, settings: PuniSettleSettings): string | undefined {
+function minorReason(
+  point: PuniWorkflowPoint,
+  settings: PuniPointSettlingSettings,
+): string | undefined {
   const { impact = 0, confidence } = point;
   const { minImpact, ownerAt, minConfidence = 0 } = settings;
   if (impact < minImpact) return `its impact ${String(impact)} is below ${String(minImpact)}`;
@@ -96,13 +99,13 @@ function minorReason(point: PuniWorkflowPoint, settings: PuniSettleSettings): st
 /**
  * `points` with the rules' resolutions. Under `mixed`, a point without a recommendation, one
  * whose recommendation cannot be undone stay their owner's; of the rest, minor ones (see
- * {@link PuniSettleSettings}) are noted, one of high impact and one of low confidence stay their
+ * {@link PuniPointSettlingSettings}) are noted, one of high impact and one of low confidence stay their
  * owner's, and the others take the recommendation. Under `owner`, all but the minor ones stay
  * their owner's.
  */
 export function settlePoints(
   points: readonly PuniWorkflowPoint[],
-  settings: PuniSettleSettings,
+  settings: PuniPointSettlingSettings,
 ): readonly PuniWorkflowPoint[] {
   return points.map((point) => {
     if (point.resolution !== undefined || point.impact === undefined) return point;
@@ -207,8 +210,8 @@ function changesOnceHeld(point: PuniWorkflowPoint): readonly string[] | undefine
  */
 export function decidePoints(
   points: readonly PuniWorkflowPoint[],
-  decisions: readonly (typeof ownerDecision.infer)[],
-): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+  decisions: readonly (typeof ownerDecisionSchema.infer)[],
+): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const decided = new Map<string, PuniWorkflowPoint>();
   for (const { point: id, outcome, option, text, reason } of decisions) {
     const point = points.find((candidate) => candidate.id === id);
@@ -276,7 +279,7 @@ export function claimApplied(
     readonly applied: readonly { readonly point: string; readonly at: string }[];
     readonly cannot: readonly { readonly point: string; readonly why: string }[];
   },
-): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const problem = idMismatch(
     [...claims.applied, ...claims.cannot].map(({ point }) => point),
     points.filter((point) => isUndone(point, before)).map(({ id }) => id),
@@ -313,11 +316,11 @@ export function verifyPoints(
   points: readonly PuniWorkflowPoint[],
   digest: string,
   reply: {
-    readonly checks: (typeof verifyReply.infer)['checks'];
+    readonly checks: (typeof verifyReplySchema.infer)['checks'];
     readonly noticed: readonly PuniWorkflowPointCandidate[];
   },
   criteria: readonly string[],
-): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const problem = idMismatch(
     reply.checks.map(({ point }) => point),
     pointsToVerify(points, digest).map(({ id }) => id),

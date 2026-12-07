@@ -8,12 +8,12 @@ import {
   nameProject,
   partitionSegmentPattern,
   type PuniProjectFile,
-  type PuniProjectReading,
+  type PuniMapProjectsReading,
   type PuniProjectSource,
   readProjectFiles,
   readWhenRemedy,
   repositoryScope,
-  type PuniSourceDefect,
+  type PuniMapSourceDefect,
 } from '@puni-monorepo/shared-checkout';
 import {
   invalidJsonRemedy,
@@ -27,7 +27,7 @@ import {
 /** The rules epoch from which `metadata.index` places a project; below it, the scope tag alone does. */
 export const metadataIndexEpoch = 2;
 
-type Reading = { readonly project: PuniMapProject } | { readonly defect: PuniSourceDefect };
+type Reading = { readonly project: PuniMapProject } | { readonly defect: PuniMapSourceDefect };
 
 /** The usual remedy of each defect topic a project can have. */
 const remedies = {
@@ -168,7 +168,7 @@ function readProject(files: PuniCheckoutFiles, file: PuniProjectFile, epoch: num
 export function createNxProjectSource(): PuniProjectSource {
   return {
     placementHint: nxPlacementHint,
-    readProjects(files, epoch): PuniProjectReading {
+    readProjects(files, epoch): PuniMapProjectsReading {
       const readings: Reading[] = [];
       const projectFiles = readProjectFiles(files, repositoryScope);
       const isWorkspace = files.exists('nx.json');

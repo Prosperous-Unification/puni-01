@@ -5,14 +5,14 @@ import {
   removeScratchDirectoriesAfterEach,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { type PuniCheckHost, openCheckHost } from './check.test-host';
+import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import { makeRepository } from './repository-pair.test-host';
 import { latestRulesEpoch } from './rule-set.rule';
 import { credentialLookalikes, credentialSamples, forbiddenAddress } from './secrets.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let root = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();

@@ -11,8 +11,8 @@ export type PuniAuthorityName = (typeof authorityNames)[number];
 /** What a certificate is for: a sender proving who it is, or a collector serving on an address. */
 export type PuniCertificateUse = 'client' | 'server';
 
-/** What issuing a certificate needs: its name, who signs it, its use, and a server's addresses. */
-export interface PuniCertificateIssueRequest {
+/** The certificate to issue: its name, who signs it, its use, and a server's addresses. */
+export interface PuniCertificateSpec {
   readonly name: string;
   readonly authority: PuniAuthorityName;
   readonly use: PuniCertificateUse;
@@ -41,5 +41,5 @@ export interface PuniCertificatesResource {
    * @throws when the authority doesn't exist, the name isn't a node name, a server certificate
    *   names no address, or a certificate of that name already exists.
    */
-  issue(request: PuniCertificateIssueRequest): PuniIssuedCertificate;
+  issue(spec: PuniCertificateSpec): PuniIssuedCertificate;
 }

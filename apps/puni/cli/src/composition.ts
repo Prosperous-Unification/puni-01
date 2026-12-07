@@ -31,7 +31,7 @@ import shippedRegistry from './shipped/puni.json' with { type: 'json' };
 import {
   type PuniCommandCatalog,
   listCommands,
-  type PuniProgramSource,
+  type PuniProgramBuildFacts,
 } from '@puni-monorepo/shared-command';
 import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
@@ -65,7 +65,7 @@ import type { PuniPlanningRunExports } from '@puni-monorepo/navigator-planning';
 import type { PuniPlanExports } from '@puni-monorepo/navigator-plan';
 import type { PuniResearchExports } from '@puni-monorepo/navigator-research';
 import type { PuniOpsExports } from '@puni-monorepo/dash-ops';
-import type { PuniRunExports } from '@puni-monorepo/dash-run';
+import type { PuniDashRunExports } from '@puni-monorepo/dash-run';
 import type { PuniResourcesExports } from '@puni-monorepo/dash-resources';
 import type { PuniCheckExports } from '@puni-monorepo/burokrat-check';
 import type { PuniWikiExports } from '@puni-monorepo/burokrat-wiki';
@@ -75,7 +75,7 @@ import type { PuniRecordExports } from '@puni-monorepo/burokrat-record';
 import type { PuniAssessExports } from '@puni-monorepo/burokrat-assess';
 import type { PuniReviewExports } from '@puni-monorepo/burokrat-review';
 import type { PuniSkillsExports } from '@puni-monorepo/burokrat-skills';
-import type { PuniWorkflowRunExports } from '@puni-monorepo/workflow-run';
+import type { PuniWorkflowGroupExports } from '@puni-monorepo/workflow-run';
 
 import { puniProgram } from './root-parser';
 import { createPuniSdk, type PuniSdk, type PuniServices } from './sdk';
@@ -92,7 +92,7 @@ type PuniServiceTables = PuniPlanExports &
   PuniPlanningRunExports &
   PuniResearchExports &
   PuniOpsExports &
-  PuniRunExports &
+  PuniDashRunExports &
   PuniResourcesExports &
   PuniCheckExports &
   PuniWikiExports &
@@ -102,7 +102,7 @@ type PuniServiceTables = PuniPlanExports &
   PuniAssessExports &
   PuniReviewExports &
   PuniSkillsExports &
-  PuniWorkflowRunExports;
+  PuniWorkflowGroupExports;
 
 /**
  * The one `puni` graph: every module, and the host services they require over this machine.
@@ -152,7 +152,7 @@ export const puniGraph = DiBag.createBuilder()
     }: {
       typescriptSourceReaders: readonly PuniSourceReader[];
     }) => typescriptSourceReaders,
-    programSource: (): PuniProgramSource => ({
+    programSource: (): PuniProgramBuildFacts => ({
       version: puniProgram.version,
       agents: shippedAgents,
       owner: shippedOwner(),

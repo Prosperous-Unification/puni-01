@@ -8,7 +8,7 @@ import {
   type PuniWorkflowGraph,
 } from './graph-description';
 import { puniChannels, runTask } from './graph-tasks';
-import { matchSteps, readStepManifest, type PuniStepManifest } from './step-manifest';
+import { matchSteps, readStepManifest, type PuniWbsStepManifest } from './step-manifest';
 
 const State = Annotation.Root({ ...puniChannels });
 type Shape = typeof State.State;
@@ -55,7 +55,7 @@ const line = (
 const change = line(['dev', 'dev'], ['build'], ['qa', 'qa']);
 
 /** As the platform exports it: each type's list is its whole resolved list, in step order. */
-const manifest: PuniStepManifest = {
+const manifest: PuniWbsStepManifest = {
   version: 1,
   project: { id: 'shop', revision: 4 },
   default: ['dev'],

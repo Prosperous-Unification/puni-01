@@ -13,7 +13,7 @@ export type PuniProcessOutcome =
  * signal ended exits 128 plus the signal's number as a POSIX shell reports it; or why it never
  * started.
  */
-export type PuniAttachedOutcome =
+export type PuniAttachedProcessOutcome =
   | { readonly kind: 'exited'; readonly exitCode: number }
   | { readonly kind: 'unstarted'; readonly reason: string };
 
@@ -34,7 +34,10 @@ export interface PuniProcessRunner {
    * Runs `argv` (an argument vector, never a shell string) in `cwd` with this process's standard
    * input, output and error, and waits for it.
    */
-  runAttached(argv: readonly string[], options: { readonly cwd: string }): PuniAttachedOutcome;
+  runAttached(
+    argv: readonly string[],
+    options: { readonly cwd: string },
+  ): PuniAttachedProcessOutcome;
   /**
    * Runs `argv` as {@link PuniProcessRunner.run} does, but without blocking this process, so its
    * timers keep firing (a run's lease keeps renewing, say). It has no time limit. When `signal`

@@ -14,10 +14,10 @@ import {
   intentSettings,
   planningModule,
   planSettings,
-  PuniSettingsRefused,
-  type PuniSettingsRequest,
-  PuniSettingsUnreadable,
-  type PuniWithAcceptance,
+  PuniPlanningSettingsRefused,
+  type PuniPlanningSettingsRequest,
+  PuniPlanningSettingsUnreadable,
+  type PuniAcceptanceSettings,
 } from './index';
 
 const scratch = removeScratchDirectoriesAfterAll();
@@ -60,24 +60,27 @@ beforeAll(async () => {
   write('plan/edited.json', '{"acceptance":"waived"}');
 });
 
-type Asked<Values extends PuniWithAcceptance> = Omit<
-  PuniSettingsRequest<Values>,
+type Asked<Values extends PuniAcceptanceSettings> = Omit<
+  PuniPlanningSettingsRequest<Values>,
   'root' | 'commit'
 > & {
   readonly commit?: string;
 };
 
-function resolve<Values extends PuniWithAcceptance>(asked: Asked<Values>) {
+function resolve<Values extends PuniAcceptanceSettings>(asked: Asked<Values>) {
   return track(open())
     .resolve('planningSettings')
     .resolve({ root, commit, ...asked });
 }
 
-function refuses<Values extends PuniWithAcceptance>(asked: Asked<Values>, message: RegExp): void {
+function refuses<Values extends PuniAcceptanceSettings>(
+  asked: Asked<Values>,
+  message: RegExp,
+): void {
   throws(
     () => resolve(asked),
     (thrown) => {
-      ok(thrown instanceof PuniSettingsRefused);
+      ok(thrown instanceof PuniPlanningSettingsRefused);
       expect(thrown.message).toMatch(message);
       return true;
     },
@@ -211,7 +214,7 @@ describe('refused settings', () => {
   test('a commit that is not pinned, and one git lacks', () => {
     const asked = { definition: planSettings, settings: 'nav/settings/plan/waived.json' };
     refuses({ ...asked, commit: 'HEAD' }, /HEAD is not the full hash/u);
-    throws(() => resolve({ ...asked, commit: 'a'.repeat(40) }), PuniSettingsUnreadable);
+    throws(() => resolve({ ...asked, commit: 'a'.repeat(40) }), PuniPlanningSettingsUnreadable);
   });
 });
 

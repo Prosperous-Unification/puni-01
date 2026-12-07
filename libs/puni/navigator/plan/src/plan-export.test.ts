@@ -11,7 +11,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniPlanExportRequest } from './contract';
-import { planCommands } from './group';
+import { planCommandBindings } from './group';
 import { navigatorPlanModule } from './module';
 import { document as form2 } from './form-2.test-host';
 import { asInTheCheckout, at, draft, filed, leaf } from './plan.test-host';
@@ -59,7 +59,7 @@ function open(text: string) {
 /** What the command line prints of the record holding `text`. */
 const run = (text: string, over: Partial<PuniPlanExportRequest> = {}) =>
   runTestCliCommand(
-    { commands: planCommands, services: open(text) },
+    { commands: planCommandBindings, services: open(text) },
     kind,
     { ...asked, ...over },
     '/w/demo',

@@ -1,12 +1,4 @@
-/**
- * Where an SSH alias really connects, as `ssh -G` reads it: the address, port and user. The
- * controller connects to exactly these when it applies, never to the alias again.
- */
-export interface PuniSshTarget {
-  readonly address: string;
-  readonly port: number;
-  readonly user: string;
-}
+import type { PuniSshTarget } from '@puni-monorepo/shared-converge';
 
 /**
  * Whether `address` is a loopback address written as an address: IPv4 `127/8`, or IPv6 `::1`.

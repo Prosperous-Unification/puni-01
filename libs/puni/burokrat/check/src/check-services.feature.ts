@@ -12,7 +12,7 @@ import {
   type PuniServiceTable,
   serviceOf,
 } from '@puni-monorepo/shared-service';
-import type { PuniCheckCommandSignatures, PuniRepositoryCheck } from './contract';
+import type { PuniCheckCommandSignatures, PuniRepositoryChecker } from './contract';
 import {
   PuniCommitRangeRefused,
   PuniMergedNeedsCommits,
@@ -25,13 +25,13 @@ import {
  * root stands in and answers the verdict. A `project` that names no project, a scoping option for
  * a repository other than `system-state`, two scoping options, a `--commits` that is no range or
  * names no commit, `--merged` without it, or a pin later than every rule this puni knows is
- * thrown as `PuniCallRefused`: nothing was judged. A file the check needs that cannot be read, a
- * source reader that cannot read at all, or one failing on a file, as `PuniCallDefective`.
+ * thrown as `PuniServiceCallRefused`: nothing was judged. A file the check needs that cannot be read, a
+ * source reader that cannot read at all, or one failing on a file, as `PuniServiceCallDefective`.
  */
 export function createCheckServices({
   repositoryCheck,
 }: {
-  readonly repositoryCheck: PuniRepositoryCheck;
+  readonly repositoryCheck: PuniRepositoryChecker;
 }): PuniServiceTable<PuniCheckCommandSignatures> {
   return {
     'burokrat check': serviceOf('burokrat check', (root, input) => {

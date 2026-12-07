@@ -16,7 +16,7 @@ export interface PuniRecordStatusRequirements {
 
 /**
  * `record status`: gives a record of the records repository found from the call's workspace root a status,
- * as `RecordsCatalog.changeStatus` says. One that cannot have it is refused; a registry or checkout
+ * as `PuniRecordsCatalog.changeStatus` says. One that cannot have it is refused; a registry or checkout
  * that cannot be found is a defect.
  */
 export function recordStatus({

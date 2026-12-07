@@ -14,7 +14,7 @@ export type {
   PuniCommitChange,
   PuniCommitCheckout,
   PuniDocComment,
-  PuniDocLink,
+  PuniDocCommentLink,
   PuniInstalledGlobals,
   PuniMissingTypes,
   PuniNewCheckout,
@@ -26,7 +26,7 @@ export type {
   PuniSourceRange,
   PuniSourceReader,
   PuniSourceReading,
-  PuniSourceSignature,
+  PuniSourceOffering,
   PuniSourceRegistry,
 } from './contract';
 export {
@@ -67,11 +67,11 @@ export {
   type PuniMapPage,
   type PuniMapProject,
   type PuniMapSources,
-  type PuniProjectReading,
+  type PuniMapProjectsReading,
   readMapSources,
   readWhenRemedy,
   sectionRemedy,
-  type PuniSourceDefect,
+  type PuniMapSourceDefect,
 } from './map-sources';
 export { describeValue, isRecord, parseJson, type PuniParsedJson, requireOnlyKeys } from './json';
 export {
@@ -89,7 +89,7 @@ export {
   findOwner,
   isRepositoryLevel,
   ownsPath,
-  type PuniProject,
+  type PuniRepositoryProject,
   repositoryScope,
 } from './ownership';
 export { isPartitionPath, partitionSegmentPattern } from './partition-path';
@@ -146,9 +146,9 @@ export {
   type PuniMapLevel,
   type PuniMapLineKind,
   placeProject,
-  type PuniPurposeProblem,
-  readInvocation,
-  type PuniRenderedLevel,
+  type PuniMapPurposeProblem,
+  readPuniCommandWords,
+  type PuniRenderedMapLevel,
   renderMapLevels,
   renderPartitionMap,
   renderRootMap,

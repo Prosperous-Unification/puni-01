@@ -2,19 +2,19 @@ import { describeValue, isRecord } from '@puni-monorepo/shared-checkout';
 import type {
   PuniAgentHarness,
   PuniHarnessUsage,
-  PuniLogLine,
+  PuniHarnessLogLocation,
   PuniSessionReferences,
   PuniUsagePeriod,
   PuniUsageRow,
   PuniUsageTokens,
 } from './contract';
-import { PuniHarnessLogMalformed } from './failures';
+import { PuniHarnessLogInvalid } from './failures';
 import { isInPeriod, readInstant } from './period';
 import { isNoUsage } from './usage-tokens';
 
 /** Reads the lines of one Codex rollout, in order; `finish` after its last line. */
 export interface PuniCodexRolloutReader {
-  readLine(raw: string, at: PuniLogLine): void;
+  readLine(raw: string, at: PuniHarnessLogLocation): void;
   finish(): void;
 }
 
@@ -24,7 +24,7 @@ export interface PuniCodexRolloutReader {
  * whole, in order, by its own reader.
  */
 export interface PuniUsageCollector {
-  readClaudeLine(raw: string, at: PuniLogLine): void;
+  readClaudeLine(raw: string, at: PuniHarnessLogLocation): void;
   startCodexRollout(): PuniCodexRolloutReader;
   /** The usage of every line read, rows oldest first. */
   collect(): PuniHarnessUsage;
@@ -33,39 +33,47 @@ export interface PuniUsageCollector {
 type Fields = Readonly<Record<string, unknown>>;
 
 /** The line of `at` does not hold what usage is read from: `problem` says what. */
-function malformed(at: PuniLogLine, problem: string): never {
-  throw new PuniHarnessLogMalformed({ details: { ...at, problem } });
+function malformed(at: PuniHarnessLogLocation, problem: string): never {
+  throw new PuniHarnessLogInvalid({ details: { ...at, problem } });
 }
 
-function readFields(value: unknown, where: string, at: PuniLogLine): Fields {
+function readFields(value: unknown, where: string, at: PuniHarnessLogLocation): Fields {
   if (isRecord(value)) return value;
   return malformed(at, `has ${where} ${describeValue(value)}; expected an object`);
 }
 
-function readName(fields: Fields, key: string, where: string, at: PuniLogLine): string {
+function readName(fields: Fields, key: string, where: string, at: PuniHarnessLogLocation): string {
   const value = fields[key];
   if (typeof value === 'string' && value !== '') return value;
   return malformed(at, `has ${where}${key} ${describeValue(value)}; expected a non-empty string`);
 }
 
-function readCount(fields: Fields, key: string, where: string, at: PuniLogLine): number {
+function readCount(fields: Fields, key: string, where: string, at: PuniHarnessLogLocation): number {
   const value = fields[key];
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value;
   return malformed(at, `has ${where}${key} ${describeValue(value)}; expected a count`);
 }
 
-function readOptionalCount(fields: Fields, key: string, where: string, at: PuniLogLine): number {
+function readOptionalCount(
+  fields: Fields,
+  key: string,
+  where: string,
+  at: PuniHarnessLogLocation,
+): number {
   return fields[key] === undefined ? 0 : readCount(fields, key, where, at);
 }
 
 /** The branch a log names, none when it names none or the empty one. */
-function readBranch(value: unknown, where: string, at: PuniLogLine): string | null {
+function readBranch(value: unknown, where: string, at: PuniHarnessLogLocation): string | null {
   if (value === undefined || value === '') return null;
   if (typeof value === 'string') return value;
   return malformed(at, `has ${where} ${describeValue(value)}; expected a branch name`);
 }
 
-function readTimestamp(fields: Fields, at: PuniLogLine): { spelled: string; instant: number } {
+function readTimestamp(
+  fields: Fields,
+  at: PuniHarnessLogLocation,
+): { spelled: string; instant: number } {
   const spelled = readName(fields, 'timestamp', '', at);
   const instant = readInstant(spelled);
   if (Number.isNaN(instant))
@@ -77,7 +85,7 @@ function readTimestamp(fields: Fields, at: PuniLogLine): { spelled: string; inst
  * The tokens of a Claude `message.usage`. `cache_creation_input_tokens` counts both cache
  * lifetimes; where `cache_creation` splits it, its hour-long part is the extended write.
  */
-function readClaudeTokens(usage: Fields, at: PuniLogLine): PuniUsageTokens {
+function readClaudeTokens(usage: Fields, at: PuniHarnessLogLocation): PuniUsageTokens {
   const where = 'message.usage.';
   const split =
     usage['cache_creation'] === undefined
@@ -118,7 +126,7 @@ interface CodexTotals {
   readonly total: number;
 }
 
-function readCodexTotals(info: Fields, at: PuniLogLine): CodexTotals {
+function readCodexTotals(info: Fields, at: PuniHarnessLogLocation): CodexTotals {
   const where = 'payload.info.total_token_usage.';
   const totals = readFields(info['total_token_usage'], where.slice(0, -1), at);
   return {
@@ -136,7 +144,7 @@ function readCodexTotals(info: Fields, at: PuniLogLine): CodexTotals {
  *
  * A line that is not JSON is skipped and listed: a live session leaves its last line torn while
  * it writes. A JSON line that is no object is no entry and is skipped. A JSON entry that lacks a
- * field usage is read from, or contradicts another, throws {@link PuniHarnessLogMalformed}.
+ * field usage is read from, or contradicts another, throws {@link PuniHarnessLogInvalid}.
  *
  * Claude Code writes a line per streamed content block of a request, repeating its usage with
  * the output count growing, so a request is the line with the largest output of its session and
@@ -160,7 +168,7 @@ export function createUsageCollector(
   const escaped = repositorySlug.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   const pullRequestLink = new RegExp(`github\\.com/${escaped}/pull/(\\d+)`, 'gu');
   const rows: PuniUsageRow[] = [];
-  const unreadableLines: PuniLogLine[] = [];
+  const unreadableLines: PuniHarnessLogLocation[] = [];
   const references = new Map<
     string,
     { harness: PuniAgentHarness; sessionId: string; pulls: Set<number> }
@@ -171,7 +179,7 @@ export function createUsageCollector(
   }
   const requests = new Map<string, ClaudeRequest>();
 
-  const parse = (raw: string, at: PuniLogLine): Fields | undefined => {
+  const parse = (raw: string, at: PuniHarnessLogLocation): Fields | undefined => {
     if (raw.trim() === '') return undefined;
     let value: unknown;
     try {
@@ -194,7 +202,7 @@ export function createUsageCollector(
     references.set(key, known);
   };
 
-  const readClaudeLine = (raw: string, at: PuniLogLine): void => {
+  const readClaudeLine = (raw: string, at: PuniHarnessLogLocation): void => {
     const entry = parse(raw, at);
     if (entry === undefined) return;
     const pulls = linkedPulls(raw);

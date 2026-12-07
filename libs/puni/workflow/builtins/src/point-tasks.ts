@@ -4,36 +4,36 @@ import {
   decidePoints,
   defaultSettleSettings,
   findInput,
-  findReply,
+  findReplySchema,
   hostPathIn,
   mayRedo,
   mergeInput,
-  mergeReply,
+  mergeReplySchema,
   needsOwner,
-  ownerDecision,
+  ownerDecisionSchema,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
   type PuniWorkflowPointCriterion,
   type PuniWorkflowPointProgress,
   rankPoints,
-  scoreReply,
+  scoreReplySchema,
   scorerProblem,
   settlePoints,
-  type PuniSettleSettings,
+  type PuniPointSettlingSettings,
   takeChecks,
   takeFound,
   takeMerged,
   type PuniWorkflowPointStepResult,
   takeScores,
   verifyInput,
-  verifyReply,
+  verifyReplySchema,
 } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   agentTask,
   type PuniGraphTask,
-  type PuniState,
+  type PuniGraphChannelsState,
   type PuniReplyOrigin,
   type PuniReplyVerdict,
   runTask,
@@ -65,12 +65,12 @@ export const pointChannels = {
 };
 
 /** The part of a state {@link pointChannels} gives: the progress of its points, and their authors. */
-export interface PuniPointState extends PuniState, PuniWorkflowPointProgress {
+export interface PuniWorkflowPointState extends PuniGraphChannelsState, PuniWorkflowPointProgress {
   readonly authors: readonly PuniReplyOrigin[];
 }
 
 /** What a point task writes: its progress, and how a reply that wrote points was made. */
-export type PuniPointUpdate = Partial<PuniWorkflowPointProgress> & {
+export type PuniWorkflowPointUpdate = Partial<PuniWorkflowPointProgress> & {
   readonly authors?: readonly PuniReplyOrigin[];
 };
 
@@ -83,16 +83,16 @@ export const performPoints = {
 } as const;
 
 /** What a workflow's points are about, and how they are found. */
-export interface PuniPointSubject<State> {
+export interface PuniWorkflowPointSubject<State> {
   readonly subject: (state: State) => unknown;
   readonly criteria: (state: State) => readonly PuniWorkflowPointCriterion[];
 }
 
-const accepted = (update: PuniPointUpdate): PuniReplyVerdict<PuniPointUpdate> => ({
+const accepted = (update: PuniWorkflowPointUpdate): PuniReplyVerdict<PuniWorkflowPointUpdate> => ({
   kind: 'accepted',
   update,
 });
-const refused = (code: string, reason: string): PuniReplyVerdict<PuniPointUpdate> => ({
+const refused = (code: string, reason: string): PuniReplyVerdict<PuniWorkflowPointUpdate> => ({
   kind: 'refused',
   reason,
   code,
@@ -101,7 +101,7 @@ const refused = (code: string, reason: string): PuniReplyVerdict<PuniPointUpdate
 const verdict = (
   taken: PuniWorkflowPointStepResult<string>,
   made?: PuniReplyOrigin,
-): Promise<PuniReplyVerdict<PuniPointUpdate>> =>
+): Promise<PuniReplyVerdict<PuniWorkflowPointUpdate>> =>
   Promise.resolve(
     'update' in taken
       ? accepted({ ...taken.update, ...(made === undefined ? {} : { authors: [made] }) })
@@ -123,19 +123,19 @@ export function pathProblem(reply: object, env: PuniServiceCallEnv): string | un
  * `alwaysEvidence` answers, for each state, whether every point must cite evidence.
  * The workflow enters at `find` and draws the edge out of `settle`.
  */
-export function findingTasks<State extends PuniPointState>(
-  spec: PuniPointSubject<State> & {
+export function findingTasks<State extends PuniWorkflowPointState>(
+  spec: PuniWorkflowPointSubject<State> & {
     readonly maxRuns: (state: State) => number;
     /** Whether a point of any kind must cite evidence in `state`; by default only some kinds must. */
     readonly alwaysEvidence?: ((state: State) => boolean) | undefined;
     readonly none: string;
-    readonly settings: (state: State) => PuniSettleSettings | undefined;
+    readonly settings: (state: State) => PuniPointSettlingSettings | undefined;
   },
 ): {
-  readonly find: PuniGraphTask<State, PuniPointUpdate | Partial<PuniState>>;
-  readonly merge: PuniGraphTask<State, PuniPointUpdate | Partial<PuniState>>;
-  readonly score: PuniGraphTask<State, PuniPointUpdate | Partial<PuniState>>;
-  readonly settle: PuniGraphTask<State, PuniPointUpdate>;
+  readonly find: PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>>;
+  readonly merge: PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>>;
+  readonly score: PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>>;
+  readonly settle: PuniGraphTask<State, PuniWorkflowPointUpdate>;
 } {
   const { subject, criteria, maxRuns, none } = spec;
   const onward = (state: State, added: readonly number[], points: readonly PuniWorkflowPoint[]) => {
@@ -143,11 +143,11 @@ export function findingTasks<State extends PuniPointState>(
     return next === 'none' ? none : next;
   };
   return {
-    find: agentTask<State, PuniPointUpdate, typeof findReply>('find', {
+    find: agentTask<State, PuniWorkflowPointUpdate, typeof findReplySchema>('find', {
       ...performPoints.find,
       input: (state) => findInput(subject(state), criteria(state), state.added),
       reply: {
-        schema: findReply,
+        schema: findReplySchema,
         judge: (reply, state, env, { made }) => {
           const path = pathProblem(reply.candidates, env);
           if (path !== undefined) return Promise.resolve(refused('host-path', path));
@@ -163,11 +163,11 @@ export function findingTasks<State extends PuniPointState>(
           added === undefined ? 'merge' : onward(state, added, state.points),
       },
     }),
-    merge: agentTask<State, PuniPointUpdate, typeof mergeReply>('merge', {
+    merge: agentTask<State, PuniWorkflowPointUpdate, typeof mergeReplySchema>('merge', {
       ...performPoints.merge,
       input: mergeInput,
       reply: {
-        schema: mergeReply,
+        schema: mergeReplySchema,
         judge: (reply, state, _env, { made }) => verdict(takeMerged(reply, state), made),
       },
       then: {
@@ -175,7 +175,7 @@ export function findingTasks<State extends PuniPointState>(
         route: ({ added = [], points = [] }, state) => onward(state, added, points),
       },
     }),
-    score: agentTask<State, PuniPointUpdate, typeof scoreReply>('score', {
+    score: agentTask<State, PuniWorkflowPointUpdate, typeof scoreReplySchema>('score', {
       ...performPoints.score,
       input: (state) => ({
         subject: subject(state),
@@ -183,7 +183,7 @@ export function findingTasks<State extends PuniPointState>(
         points: state.points,
       }),
       reply: {
-        schema: scoreReply,
+        schema: scoreReplySchema,
         judge: (reply, { points, authors }, env, { made }) => {
           const scorer = scorerProblem(authors, made);
           if (scorer !== undefined) return Promise.resolve(refused('scorer', scorer));
@@ -194,7 +194,7 @@ export function findingTasks<State extends PuniPointState>(
       },
       then: 'settle',
     }),
-    settle: runTask<State, PuniPointUpdate>('settle', {
+    settle: runTask<State, PuniWorkflowPointUpdate>('settle', {
       run: (state) => {
         const settings = spec.settings(state);
         return Promise.resolve(
@@ -210,20 +210,20 @@ export function findingTasks<State extends PuniPointState>(
  * digest `digest` answers. One that is missing goes to `redo` until `rounds` passes are used, then
  * everything goes to `done`.
  */
-export function verifyTask<State extends PuniPointState>(
-  spec: PuniPointSubject<State> & {
+export function verifyTask<State extends PuniWorkflowPointState>(
+  spec: PuniWorkflowPointSubject<State> & {
     readonly digest: (state: State) => string;
     readonly rounds: number;
     readonly redo: string;
     readonly done: string;
   },
-): PuniGraphTask<State, PuniPointUpdate | Partial<PuniState>> {
+): PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>> {
   const { subject, criteria, digest, rounds, redo, done } = spec;
-  return agentTask<State, PuniPointUpdate, typeof verifyReply>('verify', {
+  return agentTask<State, PuniWorkflowPointUpdate, typeof verifyReplySchema>('verify', {
     ...performPoints.verify,
     input: (state) => verifyInput(subject(state), criteria(state), state.points, digest(state)),
     reply: {
-      schema: verifyReply,
+      schema: verifyReplySchema,
       judge: (reply, state, env) => {
         const path = pathProblem(reply, env);
         if (path !== undefined) return Promise.resolve(refused('host-path', path));
@@ -238,7 +238,10 @@ export function verifyTask<State extends PuniPointState>(
   });
 }
 
-const resolveReply = type({ '+': 'reject', decisions: ownerDecision.array().atLeastLength(1) });
+const resolveReply = type({
+  '+': 'reject',
+  decisions: ownerDecisionSchema.array().atLeastLength(1),
+});
 
 /** The inputs of a workflow that ends with its points resolved only when asked. */
 export const resolveInput = {
@@ -255,7 +258,7 @@ export function readResolve(inputs: Readonly<Record<string, string>>): 'off' | '
   return resolve;
 }
 
-/** The inputs that cut minor points: below them a point is only noted, as {@link PuniSettleSettings} says. */
+/** The inputs that cut minor points: below them a point is only noted, as {@link PuniPointSettlingSettings} says. */
 export const cutInputs = {
   'min-impact': {
     description: `An impact from 1 to 10 (default ${String(defaultSettleSettings.minImpact)}): a point below it is only noted.`,
@@ -274,7 +277,8 @@ export const cutInputs = {
  */
 export function readCuts(
   inputs: Readonly<Record<string, string>>,
-): Pick<PuniSettleSettings, 'minConfidence'> & Partial<Pick<PuniSettleSettings, 'minImpact'>> {
+): Pick<PuniPointSettlingSettings, 'minConfidence'> &
+  Partial<Pick<PuniPointSettlingSettings, 'minImpact'>> {
   const read = (name: string, valid: (value: number) => boolean, range: string) => {
     const text = inputs[name];
     if (text === undefined) return undefined;
@@ -303,22 +307,22 @@ export function readCuts(
 /** The settling settings the inputs `resolve`, `min-impact` and `min-confidence` ask for, none when `resolve` is off. */
 export function settleSettingsOf(
   inputs: Readonly<Record<string, string>>,
-): PuniSettleSettings | undefined {
+): PuniPointSettlingSettings | undefined {
   const resolve = readResolve(inputs);
   const cuts = readCuts(inputs);
   return resolve === 'off' ? undefined : { ...defaultSettleSettings, ...cuts, resolve };
 }
 
 /** Whether the owner still has points to decide in a run that resolves its points. */
-export function waitsForOwner({ puniInputs, points }: PuniPointState): boolean {
+export function waitsForOwner({ puniInputs, points }: PuniWorkflowPointState): boolean {
   return readResolve(puniInputs) !== 'off' && points.some(needsOwner);
 }
 
 /** The node `resolve`: the owner decides points, over as many tickets as they like, until none needs them; then `done`. */
-export function resolveTask<State extends PuniPointState>(
+export function resolveTask<State extends PuniWorkflowPointState>(
   done: string,
-): PuniGraphTask<State, PuniPointUpdate | Partial<PuniState>> {
-  return agentTask<State, PuniPointUpdate, typeof resolveReply>('resolve', {
+): PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>> {
+  return agentTask<State, PuniWorkflowPointUpdate, typeof resolveReply>('resolve', {
     performer: 'person',
     instructions:
       'Decide the points in needsYou: choose an option, give another answer, dismiss it or defer it, each with a reason. You may decide some now and the rest on the next ticket, and overrule any in resolved.',

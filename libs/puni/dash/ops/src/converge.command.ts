@@ -1,11 +1,11 @@
 import { argument, constant, message, object, option, optional, string } from '@optique/core';
-import type { PuniOpsCommands } from './contract';
+import type { PuniOpsCommandBindings } from './contract';
 
 /**
  * `converge NODE [--test-vms] [--vars FILE] [--apply] [--yes] [--state FILE]`: preview the
  * node's playbook, or apply it through the `converge` workflow.
  */
-export const convergeParser = object({
+export const opsConvergeParser = object({
   kind: constant('dash ops converge'),
   node: argument(string({ metavar: 'NODE' }), {
     description: message`The node, by its name in its inventory.`,
@@ -39,7 +39,7 @@ export const convergeParser = object({
  * unknown node, a node with no type, a host with no `telemetry.json`, and anything converge
  * refuses before it runs, such as uncommitted playbooks or a vars file that sets `ansible_` keys.
  */
-export const convergeCommand: PuniOpsCommands['dash ops converge'] = {
+export const opsConvergeCommandBinding: PuniOpsCommandBindings['dash ops converge'] = {
   input: ({ node, testVms, vars, apply, yes, state }) => ({
     node,
     testVms,

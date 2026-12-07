@@ -1,10 +1,6 @@
-import {
-  type PuniRuleVerdict,
-  needsEvidence,
-  type PuniWorkflowPoint,
-  type PuniWorkflowPointCandidate,
-} from './point';
-import type { mergeReply } from './replies';
+import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
+import { needsEvidence, type PuniWorkflowPoint, type PuniWorkflowPointCandidate } from './point';
+import type { mergeReplySchema } from './replies';
 
 /** What is wrong with `candidate`, judged by `criteria`, or `undefined`. */
 function candidateProblem(
@@ -36,7 +32,7 @@ function candidateProblem(
 export function judgeCandidates(
   candidates: readonly PuniWorkflowPointCandidate[],
   criteria: readonly string[],
-): PuniRuleVerdict<readonly PuniWorkflowPointCandidate[]> {
+): PuniValueOrProblem<readonly PuniWorkflowPointCandidate[]> {
   const problem = candidates
     .map((candidate) => candidateProblem(candidate, criteria))
     .find((found) => found !== undefined);
@@ -68,8 +64,8 @@ const union = (left: readonly string[], right: readonly string[]) => [
 export function mergeCandidates(
   pool: readonly PuniWorkflowPoint[],
   candidates: readonly PuniWorkflowPointCandidate[],
-  duplicates: (typeof mergeReply.infer)['duplicates'],
-): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+  duplicates: (typeof mergeReplySchema.infer)['duplicates'],
+): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const places = new Set<number>();
   for (const { candidate, point, earlier } of duplicates) {
     const name = `duplicate ${String(candidate)}`;

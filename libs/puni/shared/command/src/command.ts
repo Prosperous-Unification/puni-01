@@ -34,7 +34,7 @@ export interface PuniCommandBinding<Request, Input, Output> {
 }
 
 /** The command bindings of a group's commands, by command path, each typed from its {@link PuniCommandSignature}. */
-export type PuniCommandBindings<
+export type PuniCommandBindingTable<
   Signatures extends { readonly [Path in keyof Signatures]: PuniCommandSignature },
 > = {
   readonly [Path in keyof Signatures]: PuniCommandBinding<

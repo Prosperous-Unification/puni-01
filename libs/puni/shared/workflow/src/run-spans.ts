@@ -2,7 +2,7 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniSessionAttributes } from './agent-port';
 import type {
   PuniGraphRunRecord,
-  PuniRoundReport,
+  PuniRunStepProgress,
   PuniTaskAttempt,
   PuniTraceSender,
 } from './contract';
@@ -267,7 +267,7 @@ export async function sendSpans(
   sender: PuniTraceSender,
   telemetry: PuniTelemetrySettings,
   spans: readonly PuniRunSpan[],
-  observe: ((report: PuniRoundReport) => void) | undefined,
+  observe: ((report: PuniRunStepProgress) => void) | undefined,
 ): Promise<void> {
   if (telemetry.kind === 'off' || spans.length === 0) return;
   try {

@@ -9,10 +9,10 @@ import {
   string,
 } from '@optique/core';
 import { authorityNames } from './certificates';
-import type { PuniOpsCommands } from './contract';
+import type { PuniOpsCommandBindings } from './contract';
 
 /** `certs ca NAME`: make the certificate authority NAME. */
-export const certsCaParser = object({
+export const opsCertsCaParser = object({
   kind: constant('dash ops certs ca'),
   authority: argument(choice(authorityNames, { metavar: 'NAME' }), {
     description: message`The authority: platform signs servers' telemetry certificates, sessions the agent host's.`,
@@ -20,7 +20,7 @@ export const certsCaParser = object({
 });
 
 /** `certs issue NAME --ca CA --use client|server [--address ADDRESS]...`: issue a certificate. */
-export const certsIssueParser = object({
+export const opsCertsIssueParser = object({
   kind: constant('dash ops certs issue'),
   name: argument(string({ metavar: 'NAME' }), {
     description: message`The node the certificate is for, such as m1plat1.`,
@@ -48,13 +48,13 @@ function printMade(
 }
 
 /** The `ops certs ca` command: makes the authority and prints where its files are. */
-export const certsCaCommand: PuniOpsCommands['dash ops certs ca'] = {
+export const opsCertsCaCommandBinding: PuniOpsCommandBindings['dash ops certs ca'] = {
   input: ({ authority }) => ({ authority }),
   print: printMade,
 };
 
 /** The `ops certs issue` command: issues the certificate and prints where its files are. */
-export const certsIssueCommand: PuniOpsCommands['dash ops certs issue'] = {
+export const opsCertsIssueCommandBinding: PuniOpsCommandBindings['dash ops certs issue'] = {
   input: ({ name, authority, use, addresses }) => ({ name, authority, use, addresses }),
   print: printMade,
 };

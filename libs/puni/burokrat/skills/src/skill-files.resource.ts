@@ -5,11 +5,8 @@ import build from './bundled/puni-build/SKILL.md' with { type: 'text' };
 import review from './bundled/puni-review/SKILL.md' with { type: 'text' };
 import converge from './bundled/puni-converge/SKILL.md' with { type: 'text' };
 import workflow from './bundled/puni-workflow/SKILL.md' with { type: 'text' };
-import type {
-  PuniSkillFiles,
-  PuniSkillsInstallOutcome,
-  PuniSkillsInstallRequest,
-} from './contract';
+import type { PuniCallStop } from '@puni-monorepo/shared-service';
+import type { PuniSkillFilesResource, PuniSkillsInstallRequest } from './contract';
 
 const bundledSkills = [
   { name: 'puni-plan', text: plan },
@@ -56,7 +53,9 @@ function destination(
 }
 
 /** The bundled files are published only at missing destinations, after checking them all. */
-export function createSkillFiles({ fileSystem }: PuniSkillFilesRequirements): PuniSkillFiles {
+export function createSkillFiles({
+  fileSystem,
+}: PuniSkillFilesRequirements): PuniSkillFilesResource {
   return {
     install(root, platform) {
       const missing: SkillFile[] = [];
@@ -64,7 +63,7 @@ export function createSkillFiles({ fileSystem }: PuniSkillFilesRequirements): Pu
         for (const { name, text } of bundledSkills) {
           const file = { path: `${directory}/${name}/SKILL.md`, text };
           const status = destination(fileSystem, root, file);
-          if (typeof status !== 'string') return { kind: 'refused', reason: status.conflict };
+          if (typeof status !== 'string') return { kind: 'defective', reason: status.conflict };
           if (status === 'missing') missing.push(file);
         }
       }
@@ -90,11 +89,11 @@ function writeMissing(
   fileSystem: PuniFileSystem,
   root: string,
   file: SkillFile,
-): 'current' | 'written' | Extract<PuniSkillsInstallOutcome, { kind: 'refused' }> {
+): 'current' | 'written' | Extract<PuniCallStop, { kind: 'defective' }> {
   const target = join(root, file.path);
   const status = destination(fileSystem, root, file);
   if (status === 'current') return status;
-  if (typeof status !== 'string') return { kind: 'refused', reason: status.conflict };
+  if (typeof status !== 'string') return { kind: 'defective', reason: status.conflict };
 
   fileSystem.makeDirectory(join(root, posix.dirname(file.path)));
   try {
@@ -105,6 +104,6 @@ function writeMissing(
     const concurrent = destination(fileSystem, root, file);
     return concurrent === 'current'
       ? 'current'
-      : { kind: 'refused', reason: `${file.path} changed during installation` };
+      : { kind: 'defective', reason: `${file.path} changed during installation` };
   }
 }

@@ -1,7 +1,7 @@
-import type { PuniRecordAddCommand } from '@puni-monorepo/shared-records';
+import type { PuniRecordAddCommandDefinition } from '@puni-monorepo/shared-records';
 
 /** `research add`: a `research` record, its body by default only a heading of its title. */
-export const researchAdd: PuniRecordAddCommand<'navigator research add'> = {
+export const researchAdd: PuniRecordAddCommandDefinition<'navigator research add'> = {
   request: 'navigator research add',
   kind: 'research',
   sections: [],

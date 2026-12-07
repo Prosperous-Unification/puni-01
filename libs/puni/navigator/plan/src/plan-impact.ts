@@ -1,6 +1,6 @@
 import { reachOf, type PuniDecisionReach } from '@puni-monorepo/shared-plan';
 import { refuseCall, type PuniService, serviceOf } from '@puni-monorepo/shared-service';
-import type { PuniFiledPlans, PuniPlanImpactInput } from './contract';
+import type { PuniFiledPlansResource, PuniPlanImpactInput } from './contract';
 
 /**
  * The service of `navigator plan impact`: what changing one decision of a filed plan of form 2
@@ -8,7 +8,7 @@ import type { PuniFiledPlans, PuniPlanImpactInput } from './contract';
  * does not offer, is refused.
  */
 export function planImpact(
-  filedPlans: PuniFiledPlans,
+  filedPlans: PuniFiledPlansResource,
 ): PuniService<PuniPlanImpactInput, PuniDecisionReach> {
   return serviceOf('navigator plan impact', (root, { path, point, option }) => {
     const { plan, points } = filedPlans.readForm2(root, path);

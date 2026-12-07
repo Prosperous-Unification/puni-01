@@ -1,8 +1,8 @@
 export { hostPathIn, type PuniRecordLeak, leakIn } from './leaks';
+export { countFromOneSchemaText, impactSchemaText, shareSchemaText } from './schema-texts';
 export {
   compareImportance,
   isUndone,
-  type PuniRuleVerdict,
   needsOwner,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
@@ -16,14 +16,14 @@ export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
 export { addPoints, discoveryIsOver, judgeCandidates, mergeCandidates } from './finding';
 export {
   applyClaims,
-  findReply,
-  mergeReply,
-  ownerDecision,
-  pointCandidate,
+  findReplySchema,
+  mergeReplySchema,
+  ownerDecisionSchema,
+  pointCandidateSchema,
   relatedCandidate,
-  relationReply,
-  scoreReply,
-  verifyReply,
+  relationReplySchema,
+  scoreReplySchema,
+  verifyReplySchema,
 } from './replies';
 export {
   claimApplied,
@@ -34,7 +34,7 @@ export {
   settlePoints,
   takeRecommendations,
   delegatePoints,
-  type PuniSettleSettings,
+  type PuniPointSettlingSettings,
   verifyPoints,
 } from './resolving';
 export {
@@ -66,7 +66,7 @@ export {
 } from './scoring';
 export { scorerProblem } from './scorer';
 export {
-  type PuniBlockerSettings,
+  type PuniPointBlockerSettings,
   calibratePoints,
   countHits,
   isBlockingPoint,
@@ -83,11 +83,11 @@ export {
   affectedBy,
   followChanges,
   editRelations,
-  type PuniRelationEdits,
+  type PuniPointRelationEdits,
   type PuniPointRelation,
-  type PuniReached,
-  type PuniRelationEffect,
-  type PuniRelationKind,
+  type PuniReachedPoint,
+  type PuniPointRelationEffect,
+  type PuniPointRelationKind,
   relationKindNames,
   relationKinds,
   relationProblems,

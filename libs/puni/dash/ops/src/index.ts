@@ -1,3 +1,3 @@
 export type { PuniOpsExports, PuniOpsCommandSignatures } from './contract';
-export { opsCommands, opsParser } from './group';
+export { opsCommandBindings, opsParser } from './group';
 export { dashOpsModule } from './module';

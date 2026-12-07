@@ -1,24 +1,33 @@
 export type {
   PuniPlanningExports,
   PuniPlanningRequirements,
-  PuniPlanningSettings,
-  PuniResolvedSettings,
-  PuniSettingsRequest,
+  PuniPlanningSettingsResolver,
+  PuniResolvedPlanningSettings,
+  PuniPlanningSettingsRequest,
 } from './contract';
-export { PuniSettingsRefused, PuniSettingsUnreadable } from './failures';
+export { PuniPlanningSettingsRefused, PuniPlanningSettingsUnreadable } from './failures';
 export {
   type PuniInspectSettings,
   inspectSettings,
   nobodyIsAsked,
   type PuniOutcomeSettings,
-  outcomeSettings,
+  outcomeSettingsSchema,
 } from './inspect-settings';
 export { type PuniIntentSettings, intentSettings } from './intent-settings';
 export { planningModule } from './module';
 export { type PuniPlanSettings, planSettings, stressRunsByDefault } from './plan-settings';
 export type {
-  PuniSettingsDefinition,
-  PuniSettingsOverlay,
-  PuniWithAcceptance,
+  PuniPlanningSettingsDefinition,
+  PuniPlanningSettingsOverlay,
+  PuniAcceptanceSettings,
 } from './settings-definition';
-export { handedAway, settingsDirectory } from './settings-definition';
+export { acceptanceModeSchemaText, handedAway, settingsDirectory } from './settings-definition';
+export type {
+  PuniCitedSource,
+  PuniPlanningLook,
+  PuniPlanningLookInput,
+  PuniPlanningPin,
+  PuniPlanningPinInput,
+  PuniPlanningRunRepositories,
+  PuniRunRepository,
+} from './run-pin';

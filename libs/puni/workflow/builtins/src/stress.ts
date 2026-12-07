@@ -4,18 +4,17 @@ import {
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import { hostPathIn } from '@puni-monorepo/shared-points';
-import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
-
-/** One SDK call as a workflow sees it: its bag in, its output out. */
-type Call<Input, Output> = (call: PuniServiceCall<Input>) => Promise<{ readonly output: Output }>;
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
+import type { PuniWorkflowSdkCall } from './closing';
+import type { PuniRecordsCheckSdk } from './record-task';
 
 /** The part of the `puni.*` SDK a stress test calls, the registry its repositories are found by, and what is on the disk. */
-export interface PuniStressSdk {
+export interface PuniStressSdk extends PuniRecordsCheckSdk {
   readonly fileSystem: { exists(path: string): boolean };
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly navigator: {
     readonly research: {
-      readonly add: Call<
+      readonly add: PuniWorkflowSdkCall<
         {
           readonly title: string;
           readonly topics: string;
@@ -25,12 +24,6 @@ export interface PuniStressSdk {
         { readonly path: string }
       >;
     };
-  };
-  readonly burokrat: {
-    readonly check: Call<
-      { readonly repo: 'system-records' },
-      { readonly summary: string; readonly findings: readonly unknown[] }
-    >;
   };
 }
 

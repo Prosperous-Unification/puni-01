@@ -6,10 +6,10 @@ import { PuniCommandTreeInvalid, PuniUsageRefused } from './failures';
 import type { PuniCliProgram } from './program';
 import { printHelp, readInvocation } from './run-parser';
 
-const program: PuniCliProgram<{ readonly leaf: 'one' } | { readonly leaf: 'two' }> = {
+const program: PuniCliProgram<{ readonly action: 'one' } | { readonly action: 'two' }> = {
   parser: or(
-    command('one', object({ leaf: constant('one') }), { brief: message`The first.` }),
-    command('two', object({ leaf: constant('two') }), { brief: message`The second.` }),
+    command('one', object({ action: constant('one') }), { brief: message`The first.` }),
+    command('two', object({ action: constant('two') }), { brief: message`The second.` }),
   ),
   name: 'demo',
   version: '1.2.3',
@@ -24,10 +24,10 @@ function collect(run: (stdout: (text: string) => void) => unknown): string {
 }
 
 describe('readInvocation', () => {
-  test('a leaf is a command', () => {
+  test('an action is a command', () => {
     expect(readInvocation(program, ['two'], () => undefined)).toEqual({
       kind: 'command',
-      command: { leaf: 'two' },
+      command: { action: 'two' },
     });
   });
 
@@ -69,11 +69,11 @@ describe('printHelp', () => {
 
 describe('listCommands', () => {
   test('a command without a brief is CommandTreeInvalid naming it', () => {
-    const briefless: PuniCliProgram<{ readonly leaf: 'one' } | { readonly leaf: 'two' }> = {
+    const briefless: PuniCliProgram<{ readonly action: 'one' } | { readonly action: 'two' }> = {
       ...program,
       parser: or(
-        command('one', object({ leaf: constant('one') }), { brief: message`The first.` }),
-        command('two', object({ leaf: constant('two') })),
+        command('one', object({ action: constant('one') }), { brief: message`The first.` }),
+        command('two', object({ action: constant('two') })),
       ),
     };
     throws(

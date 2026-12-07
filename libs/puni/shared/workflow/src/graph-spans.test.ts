@@ -14,10 +14,10 @@ import { type } from 'arktype';
 import type {
   PuniAgentAdapter,
   PuniAgentAdapterEntry,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniProfileName,
 } from './agent-port';
-import type { PuniRoundReport, PuniTraceSender } from './contract';
+import type { PuniRunStepProgress, PuniTraceSender } from './contract';
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { agentTask, puniChannels } from './graph-tasks';
@@ -78,7 +78,7 @@ const drafting: PuniGraphWorkflow<object> = {
 
 /** An agent that replies `green tea` to every round, keeping each round it was given. */
 function replyingAgent() {
-  const rounds: PuniAgentRound[] = [];
+  const rounds: PuniAdapterRoundRequest[] = [];
   const adapter: PuniAgentAdapter = {
     strategy: 'cli',
     agent: 'fake',
@@ -307,8 +307,8 @@ describe('the spans of a workflow run', () => {
   test('a collector that cannot be reached never fails the run: each step reports it to its observer', async () => {
     const sender = recordingTraceSender('connection refused');
     const { engine, env } = open(sender);
-    const reports: PuniRoundReport[] = [];
-    const observe = (report: PuniRoundReport) => void reports.push(report);
+    const reports: PuniRunStepProgress[] = [];
+    const observe = (report: PuniRunStepProgress) => void reports.push(report);
 
     const first = await engine().start(
       drafting,

@@ -10,20 +10,17 @@ export {
   createHostConfiguration,
   hostConfigurationDirectory,
 } from './host-configuration.repository';
-export { type PuniBuildGit, createBuildGit } from './build-git.repository';
+export { type PuniBuildHostOperations, createBuildGit } from './build-git.repository';
 export { createRunSandboxes } from './run-sandboxes.repository';
 export {
   createGitLeafBuilds,
-  type PuniGitCandidate,
   type PuniGitLeaf,
   type PuniGitLeafBuildOptions,
-  type PuniGitPoint,
-  type PuniLeafWorkspace,
 } from './git-leaf-builds.repository';
-export { type PuniClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
+export { type PuniClaudeCliAgentSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
 export { createAcpAgent } from './acp-agent.repository';
-export type { PuniAcpSpec } from './acp-session.repository';
-export { type PuniCodexCliSpec, createCodexCliAgent } from './codex-cli-agent.repository';
+export type { PuniAcpAgentSpec } from './acp-session.repository';
+export { type PuniCodexCliAgentSpec, createCodexCliAgent } from './codex-cli-agent.repository';
 export {
   createPerformanceLog,
   createProcessStopper,

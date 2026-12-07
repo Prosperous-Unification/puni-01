@@ -1,5 +1,5 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import type { PuniCallActor } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallActor } from '@puni-monorepo/shared-service';
 import {
   type PuniRoundImpediment,
   isImpediment,
@@ -10,9 +10,9 @@ import { namesOf } from './agent-profiles';
 import type {
   PuniRunEnd,
   PuniAttemptOutcome,
-  PuniOpenedSandbox,
+  PuniRecordedSandbox,
   PuniProfileChange,
-  PuniRoundPointer,
+  PuniRoundTryPointer,
   PuniRunSubject,
   PuniTaskAttempt,
   PuniWbsSyncMark,
@@ -42,7 +42,7 @@ export function readProfileChanges(value: unknown): PuniProfileChange[] | undefi
 }
 
 /** The opened sandbox `value` holds, or `undefined` when it is not one. */
-export function readSandbox(value: unknown): PuniOpenedSandbox | undefined {
+export function readSandbox(value: unknown): PuniRecordedSandbox | undefined {
   if (!isRecord(value)) return undefined;
   const { kind, directory, baseCommit, branch, openedFrom } = value;
   if ((kind !== 'worktree' && kind !== 'workspace') || typeof directory !== 'string') {
@@ -61,7 +61,7 @@ export function readSandbox(value: unknown): PuniOpenedSandbox | undefined {
 }
 
 /** The round pointer `value` holds, or `undefined` when it is not one. */
-function readRoundPointer(value: unknown): PuniRoundPointer | undefined {
+function readRoundPointer(value: unknown): PuniRoundTryPointer | undefined {
   if (!isRecord(value)) return undefined;
   const { executionKey, tryNumber } = value;
   return typeof executionKey === 'string' && typeof tryNumber === 'number'
@@ -95,7 +95,7 @@ export function readRunEnd(value: unknown): PuniRunEnd | undefined {
 }
 
 /** The actor `value` holds, or `undefined` when it is not one. */
-export function readActor(value: unknown): PuniCallActor | undefined {
+export function readActor(value: unknown): PuniServiceCallActor | undefined {
   if (!isRecord(value)) return undefined;
   const { kind, id } = value;
   if (kind !== 'person' && kind !== 'agent' && kind !== 'worker') return undefined;

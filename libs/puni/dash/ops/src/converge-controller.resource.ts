@@ -22,18 +22,25 @@ import {
 } from './controller-run';
 import { ensureImage, mustRun } from './container-images.resource';
 import type {
-  PuniAppliedTarget,
-  PuniConvergeControllerResource,
+  PuniAppliedMachine,
   PuniConvergeNode,
   PuniConvergeTarget,
+  PuniSshTarget,
+} from '@puni-monorepo/shared-converge';
+import type {
+  PuniConvergeControllerResource,
   PuniNodeInventoryResource,
   PuniTestVmsResource,
 } from './contract';
-import { PuniCollectorMissing, PuniConvergeRefused, PuniNodeTypeMissing } from './failures';
+import {
+  PuniTelemetryCollectorMissing,
+  PuniConvergeRefused,
+  PuniNodeTypeMissing,
+} from './failures';
 import { puniCacheDirectory } from './nodes';
 import { readVars, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
-import { hostnameOf, readSshTarget, type PuniSshTarget } from './ssh-target';
+import { hostnameOf, readSshTarget } from './ssh-target';
 
 /**
  * What the controller needs: the host's ports, and the resources it reads a node's inventory and
@@ -243,13 +250,13 @@ export function createConvergeController({
   return {
     async collector() {
       const read = readTelemetryFile(await hostConfiguration.read('telemetry'));
-      if ('problem' in read) {
-        throw new PuniCollectorMissing({
+      if (read.problem !== undefined) {
+        throw new PuniTelemetryCollectorMissing({
           details: { problem: `the host's telemetry.json cannot be used: ${read.problem}` },
         });
       }
       if (read.value.kind === 'off') {
-        throw new PuniCollectorMissing({
+        throw new PuniTelemetryCollectorMissing({
           details: {
             problem:
               'converge sends its spans to a collector, and this host names none: add telemetry.json to its puni configuration, holding {"endpoint": "http://127.0.0.1:4318"}',
@@ -307,7 +314,7 @@ export function createConvergeController({
       return withTree(target.cwd, request.commit, async (directory, ansible) => {
         const read = node(target);
         const vms = testVms.directory();
-        let applied: PuniAppliedTarget | undefined;
+        let applied: PuniAppliedMachine | undefined;
         /** How a test VM is reached: exactly the checked address, port and user. */
         const reach = (checked: PuniSshTarget) => ({
           connection: { ansible_host: checked.address, ansible_user: checked.user },

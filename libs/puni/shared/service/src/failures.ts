@@ -29,7 +29,7 @@ export const PuniSecretProviderUnknown = defineException({
  * CLI prints its reason as one `error: ` line and exits 2. `repair` is what a caller may change for
  * the call to be taken, where one can: the values a record is filed under.
  */
-export const PuniCallRefused = defineException({
+export const PuniServiceCallRefused = defineException({
   tag: 'puni/shared-service/CallRefused',
   message: ({
     reason,
@@ -43,17 +43,17 @@ export const PuniCallRefused = defineException({
  * A call that could not do what it asked because an input is defective or unreadable: a
  * repository, a file, a tool. The CLI prints its reason as one `error: ` line and exits 1.
  */
-export const PuniCallDefective = defineException({
+export const PuniServiceCallDefective = defineException({
   tag: 'puni/shared-service/CallDefective',
   message: ({ reason }: { readonly reason: string }) => reason,
 });
 
-/** Throws {@link PuniCallRefused} with `reason` and `repair`, keeping `cause` when there is one. */
+/** Throws {@link PuniServiceCallRefused} with `reason` and `repair`, keeping `cause` when there is one. */
 export function refuseCall(reason: string, cause?: unknown, repair?: 'record-values'): never {
-  throw new PuniCallRefused({ details: { reason, repair }, cause });
+  throw new PuniServiceCallRefused({ details: { reason, repair }, cause });
 }
 
-/** Throws {@link PuniCallDefective} with `reason`, keeping `cause` when there is one. */
+/** Throws {@link PuniServiceCallDefective} with `reason`, keeping `cause` when there is one. */
 export function defectCall(reason: string, cause?: unknown): never {
-  throw new PuniCallDefective({ details: { reason }, cause });
+  throw new PuniServiceCallDefective({ details: { reason }, cause });
 }

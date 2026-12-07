@@ -32,9 +32,9 @@ import {
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import {
-  type PuniCheckHost,
+  type PuniTestCheckHost,
   dropRemedies,
-  type PuniJudged,
+  type PuniFindingWithoutRemedy,
   openCheckHost,
 } from './check.test-host';
 import type { PuniCheckInput } from './contract';
@@ -91,7 +91,7 @@ const newerRecords =
   'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n';
 
 let root = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 
 beforeAll(() => {
   host = openCheckHost(undefined, []);
@@ -110,7 +110,7 @@ function stateRoot(): string {
   return join(dirname(root), 'demo');
 }
 
-function judge(rule: PuniRepositoryRule): PuniJudged[] {
+function judge(rule: PuniRepositoryRule): PuniFindingWithoutRemedy[] {
   return dropRemedies(host.judge(rule, root, stateRoot()));
 }
 
@@ -127,7 +127,7 @@ function writeAdr(extra: Readonly<Record<string, string>> = {}, drop?: string): 
   writeRecord(root, record, fields);
 }
 
-function frontMatterFinding(message: string): PuniJudged[] {
+function frontMatterFinding(message: string): PuniFindingWithoutRemedy[] {
   return [{ rule: 'records.front-matter', path: record, message }];
 }
 
@@ -168,7 +168,7 @@ describe('the fixture records repository passes every records rule of records wi
 });
 
 describe('document types in a records repository', () => {
-  const docType = (path: string, text: string): PuniJudged[] => {
+  const docType = (path: string, text: string): PuniFindingWithoutRemedy[] => {
     writeRepositoryFile(root, path, text);
     return judge(judgeRecordsDocTypes);
   };
@@ -788,7 +788,7 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
 ];
 
 describe('secrets.addresses in a records repository', () => {
-  const finding = (path: string): PuniJudged[] => [
+  const finding = (path: string): PuniFindingWithoutRemedy[] => [
     { rule: 'secrets.addresses', path, message: 'line 1 holds an IPv4 address' },
   ];
 

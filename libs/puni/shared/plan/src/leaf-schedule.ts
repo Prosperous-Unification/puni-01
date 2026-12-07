@@ -8,7 +8,7 @@ import { posix } from 'node:path';
 import { PuniLeafScheduleRefused } from './failures';
 
 /** The part of a plan of form 2 its leaves are scheduled by. */
-export type PuniScheduledPlan = Pick<PuniPlanForm2Draft, 'workItems' | 'estimating'>;
+export type PuniSchedulablePlan = Pick<PuniPlanForm2Draft, 'workItems' | 'estimating'>;
 
 /** A work item of a plan of form 2. */
 export type PuniPlannedLeaf = PuniPlanForm2Draft['workItems'][number];
@@ -61,7 +61,7 @@ const refuse = (reason: string): never => {
  * `path` as a normal path in the repository: no `./`, no `//`, no `a/../`, no trailing `/`; `.`
  * for the whole repository.
  *
- * @throws LeafScheduleRefused for an absolute path, one that leaves the repository, or a glob,
+ * @throws PuniLeafScheduleRefused for an absolute path, one that leaves the repository, or a glob,
  * which names no one path.
  */
 export function normalPath(path: string): string {
@@ -122,7 +122,7 @@ function needsOf(items: readonly PuniPlannedLeaf[], leaves: readonly PuniPlanned
 
 /** For each leaf, the days of the longest chain of leaves that waits for it, its own included. */
 function chainsOf(
-  { estimating }: PuniScheduledPlan,
+  { estimating }: PuniSchedulablePlan,
   leaves: readonly PuniPlannedLeaf[],
   needs: ReadonlyMap<string, ReadonlySet<string>>,
 ): ReadonlyMap<string, number> {
@@ -153,7 +153,7 @@ function chainsOf(
  * it touches is refused, since no change it may make could ever change that home.
  */
 export function scheduleLeaves(
-  plan: PuniScheduledPlan,
+  plan: PuniSchedulablePlan,
   progress: PuniLeafProgress,
   limits: PuniLeafLimits,
 ): PuniLeafSchedule {

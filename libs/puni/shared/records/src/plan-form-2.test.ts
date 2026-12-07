@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { type } from 'arktype';
-import { draftOfReply, planForm2Draft, planForm2DraftReply } from './plan-form-2';
+import { draftOfReply, planForm2DraftSchema, planForm2DraftReplySchema } from './plan-form-2';
 
 const leaf = (said: object) => ({
   number: '010',
@@ -17,7 +17,7 @@ const leaf = (said: object) => ({
   ...said,
 });
 const reply = (said: object) =>
-  planForm2DraftReply.assert({
+  planForm2DraftReplySchema.assert({
     record: { title: 'Tea', topics: 'tea', summary: 'Tea.' },
     goal: 'Tea.',
     scope: { includes: ['Tea.'], leavesOut: [] },
@@ -56,7 +56,7 @@ test('a drafted leaf gives its tests and docs as lists, or none with why, as a p
     reply({ tests: { list: [], none: 'no code' }, docs: { list: [], none: 'no home' } }),
   );
   expect(leafOf(none)).toMatchObject({ tests: { none: 'no code' }, docs: { none: 'no home' } });
-  expect('draft' in none && planForm2Draft(none.draft) instanceof type.errors).toBe(false);
+  expect('draft' in none && planForm2DraftSchema(none.draft) instanceof type.errors).toBe(false);
 });
 
 test('a drafted leaf that gives a list and says why it has none is refused', () => {

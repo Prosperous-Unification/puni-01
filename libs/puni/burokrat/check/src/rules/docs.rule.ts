@@ -243,7 +243,7 @@ function readScripts({
 /**
  * The first word of `words` that names no command below the longest command path the catalog
  * holds for them, with that path; `undefined` when every word is a command, or the rest are the
- * arguments of a leaf. The program and its role groups always take a command next.
+ * arguments of a command. The program and its role groups always take a command next.
  */
 function findUnknownCommand(
   commands: readonly PuniCommandBrief[],

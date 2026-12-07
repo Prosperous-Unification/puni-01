@@ -30,8 +30,8 @@ a planned group with none, such as `libs/puni/dash/mcp`, for one without.
    `or(…)` once the role has two groups.
 5. `composition.ts`, once it has a module: the module in the last `withInstalledModules`, and its
    services table in `puniServices`.
-6. `main.ts`, once it has commands: its command signatures in [`PuniCommandSignatures`](../../apps/puni/cli/src/main.ts#PuniCommandSignatures)
-   and its commands table in [`puniCommands`](../../apps/puni/cli/src/main.ts#puniCommands). A
+6. `main.ts`, once it has commands: its command signatures in [`PuniAllCommandSignatures`](../../apps/puni/cli/src/main.ts#PuniAllCommandSignatures)
+   and its commands table in [`puniCommandBindings`](../../apps/puni/cli/src/main.ts#puniCommandBindings). A
    bare group needs nothing more: [`runPuni`](../../apps/puni/cli/src/main.ts#runPuni) prints the
    help of every help request.
 7. The [tests](add-a-command.md#tests) of each command, and the bare group in `main.test.ts`'s

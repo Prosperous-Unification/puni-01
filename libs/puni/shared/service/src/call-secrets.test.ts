@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { DiBag } from 'di-bag';
-import type { PuniCallSecrets, PuniSecretLease, PuniSecretProvider } from './contract';
+import type { PuniServiceCallSecrets, PuniSecretLease, PuniSecretProvider } from './contract';
 import type { PuniServiceCallEnv } from './env';
 import { PuniSecretNotDeclared, PuniSecretProviderUnknown } from './failures';
 import { createCallSecrets } from './call-secrets.resource';
@@ -37,7 +37,7 @@ function buildHost(providers: readonly PuniSecretProvider[]) {
       read: ({
         serviceSecrets,
       }: {
-        serviceSecrets: PuniCallSecrets;
+        serviceSecrets: PuniServiceCallSecrets;
       }): PuniService<string, string> => ({
         name: 'test read',
         run: async ({ input }) => ({ output: await serviceSecrets.get(input) }),

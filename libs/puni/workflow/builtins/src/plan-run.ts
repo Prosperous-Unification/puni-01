@@ -1,7 +1,16 @@
 import { Annotation } from '@langchain/langgraph';
 import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
-import type { PuniPlanSettings, PuniResolvedSettings } from '@puni-monorepo/shared-planning';
+import type { PuniPlanDraftProblem } from '@puni-monorepo/shared-plan';
+import type {
+  PuniPlanningLook,
+  PuniPlanningLookInput,
+  PuniPlanningPin,
+  PuniPlanningPinInput,
+  PuniPlanningRunRepositories,
+  PuniPlanSettings,
+  PuniResolvedPlanningSettings,
+} from '@puni-monorepo/shared-planning';
 import {
   calibratePoints,
   needsOwner,
@@ -12,36 +21,35 @@ import {
   planCriteria,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCriterion,
-  type PuniReached,
+  type PuniReachedPoint,
   settlePoints,
 } from '@puni-monorepo/shared-points';
 import {
   maskPlanNumbers,
   type PuniPlanForm2,
   type PuniPlanForm2Draft,
+  type PuniRunFiling,
   type PuniRecordRef,
+  type PuniRecordsRepository,
   type PuniStoredAcceptance,
-  type PuniStoredReview,
+  type PuniStoredDraftReview,
   withoutPlanNumbers,
 } from '@puni-monorepo/shared-records';
 import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
 import {
   type PuniGraphTask,
   puniChannels,
-  type PuniState,
+  type PuniGraphChannelsState,
   type PuniReplyOrigin,
   type PuniReplyVerdict,
-  type PuniRoundStamp,
+  type PuniReplyStamp,
 } from '@puni-monorepo/shared-workflow';
 import {
   closingChannels,
   type PuniClosingSdk,
-  type PuniFiledIn,
   filedIn,
   requireKept,
   lastValueChannel,
-  type PuniRunFiling,
-  type PuniClosingRunRepositories,
 } from './closing';
 import { renderPlanForm2 } from './plan-form-2-body';
 import { asksAgain, type PuniPlanSize, sizeOf, planSizes, stressOf } from './plan-size';
@@ -51,15 +59,9 @@ import {
   judgeFiling,
   refuseReply,
   refuseLeak,
-  type PuniStampedCall,
+  type PuniWorkflowSdkCallWithMeta,
   stampOf,
 } from './reply-round';
-
-/** A problem `navigator plan judge` finds. */
-export interface PuniPlanJudgeProblem {
-  readonly code: string;
-  readonly reason: string;
-}
 
 /**
  * The part of the `puni.*` SDK `plan` calls, by the shape it relies on, among it the current plans
@@ -73,7 +75,7 @@ export interface PuniPlanSdk {
     readonly record: {
       readonly current: (
         call: PuniServiceCall<{
-          readonly repository: PuniFiledIn;
+          readonly repository: PuniRecordsRepository;
           readonly run: string;
           readonly kind: 'plan';
         }>,
@@ -85,33 +87,22 @@ export interface PuniPlanSdk {
   readonly navigator: {
     readonly planning: {
       readonly pin: {
-        readonly plan: PuniStampedCall<
-          { readonly settings?: string | undefined; readonly set?: string | undefined },
-          {
-            readonly commit: string;
-            readonly repositories: PuniClosingRunRepositories;
-            readonly settings: PuniResolvedSettings<PuniPlanSettings>;
-          }
+        readonly plan: PuniWorkflowSdkCallWithMeta<
+          PuniPlanningPinInput,
+          Omit<PuniPlanningPin<PuniPlanSettings>, 'tree'>
         >;
       };
-      readonly look: PuniStampedCall<
-        {
-          readonly repositories: PuniClosingRunRepositories;
-          readonly commit: string;
-          readonly branches?: boolean;
-        },
-        { readonly head: string; readonly tree: string; readonly missing: readonly string[] }
-      >;
+      readonly look: PuniWorkflowSdkCallWithMeta<PuniPlanningLookInput, PuniPlanningLook>;
     };
     readonly plan: {
-      readonly judge: PuniStampedCall<
+      readonly judge: PuniWorkflowSdkCallWithMeta<
         {
           readonly plan: PuniPlanForm2Draft;
           readonly points: PuniPlanForm2['points'];
           readonly maxDays: number;
           readonly replaces: PuniPlanForm2['replaces'];
         },
-        { readonly problems: readonly PuniPlanJudgeProblem[] }
+        { readonly problems: readonly PuniPlanDraftProblem[] }
       >;
     };
   };
@@ -138,13 +129,13 @@ type Stamp = Omit<PuniPlanForm2['rounds'][number], 'id'>;
  * approved, whether the stress review ran, the feedback, the reviews, the stamps, and when its
  * current node was reached.
  */
-export const PuniPlanState = Annotation.Root({
+export const PuniPlanRunStateAnnotation = Annotation.Root({
   ...puniChannels,
   ...pointChannels,
   ...closingChannels,
   commit: lastValueChannel<string>(),
   run: lastValueChannel<{ readonly id: string; readonly startedAt: string }>(),
-  settings: lastValueChannel<PuniResolvedSettings<PuniPlanSettings>>(),
+  settings: lastValueChannel<PuniResolvedPlanningSettings<PuniPlanSettings>>(),
   stressCriteria: lastValueChannel<readonly PuniWorkflowPointCriterion[]>(),
   replaces: lastValueChannel<readonly PuniRecordRef[]>(),
   facts: lastValueChannel<readonly string[]>(),
@@ -153,21 +144,21 @@ export const PuniPlanState = Annotation.Root({
   proposal: lastValueChannel<PuniPlanForm2Draft>(),
   approvedDesign: lastValueChannel<string>(),
   /** Points to look at again, since a point they relate to was decided anew: see `followChanges`. */
-  flagged: lastValueChannel<readonly PuniReached[]>(),
+  flagged: lastValueChannel<readonly PuniReachedPoint[]>(),
   stressed: lastValueChannel<boolean>(),
   feedback: lastValueChannel<string>(),
-  reviews: appended<PuniStoredReview>(),
+  reviews: appended<PuniStoredDraftReview>(),
   rounds: appended<Stamp>(),
   reachedAt: lastValueChannel<string>(),
 });
 /** The state of a run of `plan`. */
-export type PuniPlanRunState = typeof PuniPlanState.State;
+export type PuniPlanRunState = typeof PuniPlanRunStateAnnotation.State;
 /** What a step of `plan` writes. */
 export type PuniPlanRunUpdate = Partial<PuniPlanRunState>;
 /** A node of `plan`. */
-export type PuniPlanRunNode = PuniGraphTask<
+export type PuniPlanRunTask = PuniGraphTask<
   PuniPlanRunState,
-  PuniPlanRunUpdate | Partial<PuniState>
+  PuniPlanRunUpdate | Partial<PuniGraphChannelsState>
 >;
 
 /**
@@ -206,7 +197,7 @@ export const sizeNow = (state: PuniPlanRunState): PuniPlanSize =>
   sizeOf(state.points, valuesOf(state).stress.ownerAt, state.chosenSize);
 
 /** The digest of the draft, which a change seen in it names. */
-export const draftDigest = ({ proposal }: Pick<PuniPlanRunState, 'proposal'>): string =>
+export const planRunDraftDigest = ({ proposal }: Pick<PuniPlanRunState, 'proposal'>): string =>
   digestOfDraft(proposal ?? {});
 
 /** The digest of the design of `proposal`, which a risky plan's owner approves. */
@@ -300,12 +291,12 @@ export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
   }
   if (proposal.workItems.length === 0) return 'tasks-not-drafted';
   if (isBudgetSpent(state)) return 'owner-accepts';
-  if (mayRedo({ points, passes }, draftDigest(state), valuesOf(state).stress.rounds)) {
+  if (mayRedo({ points, passes }, planRunDraftDigest(state), valuesOf(state).stress.rounds)) {
     return 'changes-to-make';
   }
   if (stressOf(size, values) && state.stressed !== true) return 'not-stress-tested';
   const isWaived = valuesOf(state).acceptance === 'waived' && size !== 'risky';
-  return isWaived && openPoints(points, draftDigest(state)).length === 0
+  return isWaived && openPoints(points, planRunDraftDigest(state)).length === 0
     ? 'waived'
     : 'owner-accepts';
 }
@@ -364,7 +355,7 @@ export function filingOf(
 }
 
 /** The verdict of a reply after which the run files `document`: refused when it holds what no record may. */
-export function judgeFiled(
+export function judgePlanFiling(
   state: PuniPlanRunState,
   document: PuniPlanForm2,
   at: string,
@@ -406,7 +397,7 @@ export function judgeAtRunPin<Reply>(
     reply: Reply,
     state: PuniPlanRunState,
     env: PuniServiceCallEnv,
-    made: PuniRoundStamp,
+    made: PuniReplyStamp,
   ): Promise<PuniReplyVerdict<PuniPlanRunUpdate>> => {
     const repositories = requireKept(state.repositories, 'repositories');
     const looked = await puni.navigator.planning.look({
@@ -426,7 +417,7 @@ export function judgeAtRunPin<Reply>(
 }
 
 /** A refusal of the problems `navigator plan judge` found, under their codes. */
-export function refuseProblems(problems: readonly PuniPlanJudgeProblem[]) {
+export function refuseProblems(problems: readonly PuniPlanDraftProblem[]) {
   const codes = [...new Set(problems.map(({ code }) => code))].join(' ');
   return refuseReply(codes, problems.map(({ code, reason }) => `${code}: ${reason}`).join('; '));
 }
@@ -468,7 +459,7 @@ export function unusedSettingProblem({ stress }: PuniPlanSettings): string | und
 export async function replacedPlans(
   puni: PuniPlanSdk,
   given: string,
-  repositories: PuniClosingRunRepositories,
+  repositories: PuniPlanningRunRepositories,
   run: string,
   env: PuniServiceCallEnv,
 ): Promise<readonly PuniRecordRef[]> {

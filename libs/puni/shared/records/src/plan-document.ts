@@ -1,19 +1,21 @@
 import { type } from 'arktype';
 import {
+  countFromOneSchemaText,
+  impactSchemaText,
+  shareSchemaText,
+} from '@puni-monorepo/shared-points';
+import {
   acceptanceSchema,
-  countFromZeroSchema,
+  countFromZeroSchemaText,
   draftedFields,
-  impactSchema,
-  ordinalSchema,
   recordRefSchema,
   recordValuesSchema,
-  shareSchema,
-  type PuniStoredDocument,
-  textSchema,
+  type PuniDeepReadonly,
+  textSchemaText,
   traceSchema,
 } from './document-parts';
 
-const texts = type(textSchema).array();
+const texts = type(textSchemaText).array();
 const number = type(/^\d+(?:\.\d+)*$/u);
 const numbers = number.array();
 const amount = 'number >= 0';
@@ -22,21 +24,21 @@ const amount = 'number >= 0';
 export const workItemFields = {
   '+': 'reject',
   number,
-  name: textSchema,
-  type: type(textSchema).or('null'),
+  name: textSchemaText,
+  type: type(textSchemaText).or('null'),
   notes: 'string',
   evidence: texts,
   delivery: "'pr' | 'record' | 'operation'",
   dependsOn: numbers,
-  priority: type(ordinalSchema).or('null'),
+  priority: type(countFromOneSchemaText).or('null'),
 } as const;
 
 /** What every form of draft holds, beside its work items. */
 export const draftFields = {
   '+': 'reject',
   record: recordValuesSchema,
-  goal: textSchema,
-  steps: type({ '+': 'reject', code: textSchema, title: textSchema }).array(),
+  goal: textSchemaText,
+  steps: type({ '+': 'reject', code: textSchemaText, title: textSchemaText }).array(),
   estimating: {
     '+': 'reject',
     method: "'pert' | 'optimistic' | 'realistic' | 'pessimistic'",
@@ -49,7 +51,7 @@ export const draftFields = {
     from: { '+': 'reject', ref: recordRefSchema, 'workItem?': number },
     outcome: "'became' | 'dropped' | 'done'",
     items: numbers,
-    reason: textSchema,
+    reason: textSchemaText,
   }).array(),
 } as const;
 
@@ -61,17 +63,17 @@ const draft = type({
     traces: traceSchema.array(),
     estimates: type({
       '+': 'reject',
-      step: textSchema,
+      step: textSchemaText,
       optimistic: amount,
       realistic: amount,
       pessimistic: amount,
-      'tokens?': countFromZeroSchema,
+      'tokens?': countFromZeroSchemaText,
     }).array(),
   }).array(),
   openQuestions: type({
     '+': 'reject',
-    question: textSchema,
-    decider: textSchema,
+    question: textSchemaText,
+    decider: textSchemaText,
     blocks: numbers,
   }).array(),
 });
@@ -86,7 +88,7 @@ export const resolutionFields = {
   'undo?': 'true | undefined',
   'removed?': texts.or('undefined'),
   'replaces?': texts.or('undefined'),
-  reason: textSchema,
+  reason: textSchemaText,
 } as const;
 
 /** A `PuniWorkflowPoint` of the points library, as a plan keeps it. */
@@ -94,32 +96,32 @@ export const pointFields = {
   '+': 'reject',
   id: /^f-[1-9]\d*$/u,
   kind: "'bug' | 'improvement' | 'decision' | 'question'",
-  title: textSchema,
+  title: textSchemaText,
   criteria: texts,
   evidence: texts,
   options: type({
     '+': 'reject',
-    id: textSchema,
-    text: textSchema,
-    consequences: textSchema,
+    id: textSchemaText,
+    text: textSchemaText,
+    consequences: textSchemaText,
     effect: "'change' | 'none'",
     reversible: 'boolean',
   }).array(),
-  'impact?': type(impactSchema).or('undefined'),
+  'impact?': type(impactSchemaText).or('undefined'),
   'rationale?': 'string | undefined',
-  'forecast?': type({ '+': 'reject', option: textSchema, chance: shareSchema })
+  'forecast?': type({ '+': 'reject', option: textSchemaText, chance: shareSchemaText })
     .array()
     .or('undefined'),
   'recommended?': 'string | undefined',
-  'confidence?': type(shareSchema).or('undefined'),
+  'confidence?': type(shareSchemaText).or('undefined'),
   'resolution?': type({ ...resolutionFields, by: "'owner' | 'rule'" }).or('undefined'),
   'reopened?': 'string | undefined',
   'inDraft?': texts.or('undefined'),
   'verification?': type({
     '+': 'reject',
     holds: 'boolean',
-    evidence: textSchema,
-    draft: textSchema,
+    evidence: textSchemaText,
+    draft: textSchemaText,
   }).or('undefined'),
 } as const;
 
@@ -140,26 +142,26 @@ const common = {
  * The data of a `plan` record, version 1: the work that delivers an intent. It checks shape alone,
  * as `inspectionDocument` does.
  */
-export const planDocument = type({
+export const planDocumentSchema = type({
   ...common,
   outcome: "'accepted'",
   plan: draft,
   acceptance: acceptanceSchema,
 })
   .or({ ...common, outcome: "'rejected'", plan: draft })
-  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: textSchema, 'plan?': draft });
+  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: textSchemaText, 'plan?': draft });
 
 /** The data of a `plan` record. */
-export type PuniPlanDocument = PuniStoredDocument<typeof planDocument.infer>;
+export type PuniPlanDocument = PuniDeepReadonly<typeof planDocumentSchema.infer>;
 
 /** The work to do. */
-export type PuniPlanDraft = PuniStoredDocument<typeof draft.infer>;
+export type PuniPlanDraft = PuniDeepReadonly<typeof draft.infer>;
 
 /** `value` as a plan document, or what is wrong with it. */
 export function judgePlanDocument(
   value: unknown,
 ): { readonly document: PuniPlanDocument } | { readonly problem: string } {
-  const document = planDocument(value);
+  const document = planDocumentSchema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 

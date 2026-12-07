@@ -1,3 +1,3 @@
 export type { PuniRepoExports, PuniRepoCommandSignatures } from './contract';
-export { repoCommands, repoParser } from './group';
+export { repoCommandBindings, repoParser } from './group';
 export { burokratRepoModule } from './module';

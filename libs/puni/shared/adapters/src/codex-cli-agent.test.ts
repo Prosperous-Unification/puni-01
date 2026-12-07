@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   PuniAgentProfile,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniConversationId,
   PuniExecutionKey,
   PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
-import { type PuniCodexCliSpec, createCodexCliAgent } from './codex-cli-agent.repository';
+import { type PuniCodexCliAgentSpec, createCodexCliAgent } from './codex-cli-agent.repository';
 
 const directories: string[] = [];
 
@@ -111,7 +111,7 @@ const profileOf = (
       tools: { read: 'allowed', ...tools, fetch: 'forbidden' },
     },
     limits: { refusals: 3, roundTimeoutMs: 60_000 },
-  }) as unknown as PuniAgentProfile<PuniCodexCliSpec>;
+  }) as unknown as PuniAgentProfile<PuniCodexCliAgentSpec>;
 
 const schema = {
   type: 'object',
@@ -121,11 +121,11 @@ const schema = {
 };
 
 function roundOf(
-  profile: PuniAgentProfile<PuniCodexCliSpec>,
-  overrides: Partial<PuniAgentRound<PuniCodexCliSpec>> = {},
+  profile: PuniAgentProfile<PuniCodexCliAgentSpec>,
+  overrides: Partial<PuniAdapterRoundRequest<PuniCodexCliAgentSpec>> = {},
 ) {
   const sessions: PuniSessionHandle[] = [];
-  const round: PuniAgentRound<PuniCodexCliSpec> = {
+  const round: PuniAdapterRoundRequest<PuniCodexCliAgentSpec> = {
     profile,
     session: {},
     telemetry: { kind: 'off' },

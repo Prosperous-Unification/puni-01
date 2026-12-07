@@ -6,8 +6,13 @@ import {
   PuniSourceUnreadable,
 } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
-import type { PuniTypescriptCompiler } from './contract';
-import { type PuniCompiler, declarationsOf, listReexports, listTopLevel } from './declarations';
+import type { PuniTypescriptCompilerLoader } from './contract';
+import {
+  type PuniTypescriptModule,
+  declarationsOf,
+  listReexports,
+  listTopLevel,
+} from './declarations';
 import { findDocComments, listLinkTags, listNodes } from './doc-comments';
 import { listExpandos } from './expandos';
 import { listTemplateNames } from './jsdoc-tags';
@@ -36,7 +41,7 @@ const languages = [
 
 /** Everything a reader reads in the parsed `file`, in one walk of its nodes. */
 function readFile(
-  compiler: PuniCompiler,
+  compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   javascript: boolean,
 ): PuniSourceReading {
@@ -94,7 +99,11 @@ function readFile(
 }
 
 /** The names `texts`, declaration files, declare for every file, each parsed as a script would be. */
-function collectGlobals(compiler: PuniCompiler, texts: readonly string[], into: Set<string>): void {
+function collectGlobals(
+  compiler: PuniTypescriptModule,
+  texts: readonly string[],
+  into: Set<string>,
+): void {
   for (const text of texts) {
     const file = compiler.createSourceFile('lib.d.ts', text, compiler.ScriptTarget.Latest, false);
     for (const name of listAmbientNames(compiler, file, compiler.isExternalModule(file))) {
@@ -111,14 +120,14 @@ function collectGlobals(compiler: PuniCompiler, texts: readonly string[], into: 
  * cannot follow, as one nested past the stack, is `PuniSourceUnreadable`; any other failure of a
  * reading is the reader's own, `PuniSourceReaderFailed`. The compiler is loaded on the first
  * reading, a compiler that cannot be loaded being `PuniSourceReaderBroken`. The globals of a repository are the names the global declarations puni installs
- * declare for every file (see `TypescriptCompiler.globalDeclarationTexts`), with `globalThis`,
+ * declare for every file (see `PuniTypescriptCompilerLoader.globalDeclarationTexts`), with `globalThis`,
  * which the compiler knows without declaring it, and those the repository installs (see
- * `TypescriptCompiler.repositoryDeclarations`), read once for all the readers.
+ * `PuniTypescriptCompilerLoader.repositoryDeclarations`), read once for all the readers.
  */
 export function createTypescriptSourceReaders({
   typescriptCompiler,
 }: {
-  typescriptCompiler: PuniTypescriptCompiler;
+  typescriptCompiler: PuniTypescriptCompilerLoader;
 }): readonly PuniSourceReader[] {
   let installed: ReadonlySet<string> | undefined;
   const byRoot = new Map<string, PuniInstalledGlobals>();

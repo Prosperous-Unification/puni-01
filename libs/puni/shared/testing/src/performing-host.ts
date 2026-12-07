@@ -1,7 +1,7 @@
 import type {
   PuniAmbientEnvironment,
   PuniHostConfiguration,
-  PuniPerformanceLog,
+  PuniPerformedRoundLog,
   PuniProcessStopper,
   PuniRoundSlots,
   PuniRunSandboxes,
@@ -58,7 +58,7 @@ export function memorySlots(): PuniRoundSlots {
 }
 
 /** A log of rounds that keeps its lines in `lines`. */
-export function memoryPerformanceLog(): PuniPerformanceLog & {
+export function memoryPerformanceLog(): PuniPerformedRoundLog & {
   readonly lines: Readonly<Record<string, unknown>>[];
 } {
   const lines: Readonly<Record<string, unknown>>[] = [];
@@ -108,14 +108,14 @@ export function recordingStopper(): PuniProcessStopper & {
 }
 
 /** What a test gives {@link performingHost} in place of its defaults, the trace sender included. */
-export interface PuniPerformingHostGiven<Adapter> {
+export interface PuniPerformingHostOverrides<Adapter> {
   readonly configuration?: Readonly<Record<string, unknown>>;
   readonly ambient?: Readonly<Record<string, string>>;
   readonly secretProviders?: readonly PuniSecretProvider[];
   readonly agentAdapters?: readonly Adapter[];
   readonly runSandboxes?: PuniRunSandboxes;
   readonly roundSlots?: PuniRoundSlots;
-  readonly performanceLog?: PuniPerformanceLog;
+  readonly performanceLog?: PuniPerformedRoundLog;
   readonly processStopper?: PuniProcessStopper;
   readonly traceSender?: PuniTraceSender;
 }
@@ -127,7 +127,7 @@ export interface PuniPerformingHostGiven<Adapter> {
  * process stopper and trace sender; none or a memory one of each unless given, sandboxes in the workspace.
  */
 export function performingHost<Adapter = never>(
-  given: PuniPerformingHostGiven<Adapter> = {},
+  given: PuniPerformingHostOverrides<Adapter> = {},
 ): {
   readonly hostConfiguration: PuniHostConfiguration;
   readonly ambientEnvironment: PuniAmbientEnvironment;
@@ -136,7 +136,7 @@ export function performingHost<Adapter = never>(
   readonly runSandboxes: PuniRunSandboxes;
   readonly checkoutRegistry: ReturnType<typeof noCheckouts>;
   readonly roundSlots: PuniRoundSlots;
-  readonly performanceLog: PuniPerformanceLog;
+  readonly performanceLog: PuniPerformedRoundLog;
   readonly processStopper: PuniProcessStopper;
   readonly traceSender: PuniTraceSender;
 } {
@@ -158,7 +158,9 @@ export function performingHost<Adapter = never>(
  * {@link performingHost} as the providers of a container's services, for a test that builds the
  * workflow module in a container.
  */
-export function performingProviders<Adapter = never>(given: PuniPerformingHostGiven<Adapter> = {}) {
+export function performingProviders<Adapter = never>(
+  given: PuniPerformingHostOverrides<Adapter> = {},
+) {
   const host = performingHost(given);
   return {
     hostConfiguration: () => host.hostConfiguration,

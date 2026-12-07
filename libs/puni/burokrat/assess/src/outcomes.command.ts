@@ -1,11 +1,11 @@
 import { constant, message, multiple, object, option, optional, string } from '@optique/core';
-import type { PuniAssessCommands, PuniOutcomeBreakdown } from './contract';
+import type { PuniAssessCommandBindings, PuniOutcomeBreakdown } from './contract';
 
 /**
  * `outcomes --since INSTANT --until INSTANT [--rate-card PATH] [--claude-projects DIR]...
  * [--codex-sessions DIR]... [--json]`: the period to assess and where its inputs are.
  */
-export const outcomesParser = object({
+export const assessOutcomesParser = object({
   kind: constant('burokrat assess outcomes'),
   since: option('--since', string({ metavar: 'INSTANT' }), {
     description: message`The start of the period, included, in UTC, such as 2026-11-22T00:00:00Z.`,
@@ -70,7 +70,7 @@ function formatSummary(breakdown: PuniOutcomeBreakdown): string {
  * its share, the remainder by reason, the unpriced rows and the unreadable lines skipped), or
  * with `json` the whole breakdown as JSON, and returns 0.
  */
-export const outcomesCommand: PuniAssessCommands['burokrat assess outcomes'] = {
+export const assessOutcomesCommandBinding: PuniAssessCommandBindings['burokrat assess outcomes'] = {
   input: ({ since, until, rateCard, claudeProjects, codexSessions }) => ({
     since,
     until,

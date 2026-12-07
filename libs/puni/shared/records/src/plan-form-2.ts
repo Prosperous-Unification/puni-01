@@ -1,33 +1,32 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import { relationKindNames } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
+import { impactSchemaText, shareSchemaText } from '@puni-monorepo/shared-points';
 import {
   acceptanceSchema,
-  countFromZeroSchema,
-  impactSchema,
+  countFromZeroSchemaText,
   recordRefSchema,
   draftReviewSchema,
   runSchema,
-  shareSchema,
-  storedReplySchema,
-  type PuniStoredDocument,
-  textSchema,
+  replyStampSchema,
+  type PuniDeepReadonly,
+  textSchemaText,
 } from './document-parts';
 import { draftFields, pointFields, resolutionFields, workItemFields } from './plan-document';
 
-const texts = type(textSchema).array();
-const none = type({ '+': 'reject', none: textSchema });
+const texts = type(textSchemaText).array();
+const none = type({ '+': 'reject', none: textSchemaText });
 
 /** A point of a plan of form 2: one of form 1, with what it assumes, its earlier scores and what would reopen it. */
 const planPoint = type({
   ...pointFields,
-  'assumes?': type({ '+': 'reject', point: textSchema, option: textSchema })
+  'assumes?': type({ '+': 'reject', point: textSchemaText, option: textSchemaText })
     .array()
     .or('undefined'),
   'history?': type({
     '+': 'reject',
-    impact: impactSchema,
-    forecast: type({ '+': 'reject', option: textSchema, chance: shareSchema }).array(),
+    impact: impactSchemaText,
+    forecast: type({ '+': 'reject', option: textSchemaText, chance: shareSchemaText }).array(),
   })
     .array()
     .or('undefined'),
@@ -38,17 +37,17 @@ const planPoint = type({
 const relation = type({
   '+': 'reject',
   kind: type.enumerated(...relationKindNames),
-  to: textSchema,
-  'option?': type(textSchema).or('undefined'),
-  'toOption?': type(textSchema).or('undefined'),
-  why: textSchema,
+  to: textSchemaText,
+  'option?': type(textSchemaText).or('undefined'),
+  'toOption?': type(textSchemaText).or('undefined'),
+  why: textSchemaText,
 });
 
 /** A point of a plan of form 2 from data version 3: one of version 2, with the relations it holds. */
 const relatedPoint = planPoint.merge({ 'relations?': relation.array().or('undefined') });
 
 /** A test a leaf adds, and what it proves. */
-const test = type({ '+': 'reject', name: textSchema, proves: textSchema });
+const test = type({ '+': 'reject', name: textSchemaText, proves: textSchemaText });
 
 /** What a leaf's change proves, or why it needs no test. */
 const tests = test.array().or(none);
@@ -61,66 +60,76 @@ const workItem = type({
   traces: type({
     '+': 'reject',
     kind: "'goal' | 'point' | 'requirement' | 'component'",
-    'id?': textSchema,
+    'id?': textSchemaText,
   }).array(),
   estimates: type({
     '+': 'reject',
-    step: textSchema,
+    step: textSchemaText,
     optimistic: 'number >= 0',
     realistic: 'number >= 0',
     pessimistic: 'number >= 0',
-    'tokens?': countFromZeroSchema,
+    'tokens?': countFromZeroSchemaText,
     /** The chance that its time lies between its least and greatest estimate. */
-    'confidence?': shareSchema,
+    'confidence?': shareSchemaText,
   }).array(),
   /** The paths it changes. */
   touches: texts,
   'tests?': tests,
   'docs?': docs,
   /** What a `record` or an `operation` leaves that can be looked at. */
-  'result?': textSchema,
+  'result?': textSchemaText,
 });
 
 /** How the work is done, for its owner to approve. */
 const design = type({
   '+': 'reject',
-  overview: textSchema,
-  requirements: type({ '+': 'reject', id: textSchema, text: textSchema, scenarios: texts }).array(),
-  components: type({ '+': 'reject', id: textSchema, purpose: textSchema, paths: texts }).array(),
+  overview: textSchemaText,
+  requirements: type({
+    '+': 'reject',
+    id: textSchemaText,
+    text: textSchemaText,
+    scenarios: texts,
+  }).array(),
+  components: type({
+    '+': 'reject',
+    id: textSchemaText,
+    purpose: textSchemaText,
+    paths: texts,
+  }).array(),
   interfaces: texts,
   risks: texts,
   leftOut: texts,
 });
 
 /** The work of a plan of form 2, as an agent drafts it: scope, design, tasks and how they are reviewed. */
-export const planForm2Draft = type({
+export const planForm2DraftSchema = type({
   ...draftFields,
   scope: { '+': 'reject', includes: texts, leavesOut: texts },
   design,
   workItems: workItem.array(),
   /** The template the final review of its build uses; a reshaped plan may name none. */
-  'finalReview?': type({ '+': 'reject', id: textSchema, version: textSchema }),
+  'finalReview?': type({ '+': 'reject', id: textSchemaText, version: textSchemaText }),
   mayMerge: 'boolean',
 });
 
 const common = {
   '+': 'reject',
   schema: "'puni.plan/2'",
-  revision: countFromZeroSchema,
+  revision: countFromZeroSchemaText,
   run: runSchema,
   replaces: recordRefSchema.array(),
   /** Whether it is an older plan in this form, whose missing parts say so. */
   reshaped: 'boolean',
   size: "'small' | 'normal' | 'risky'",
   settings: 'object',
-  rounds: storedReplySchema.array(),
+  rounds: replyStampSchema.array(),
   reviews: draftReviewSchema.array(),
   points: planPoint.array(),
-  confidence: shareSchema,
+  confidence: shareSchemaText,
   calibration: {
     '+': 'reject',
-    brier: { '+': 'reject', score: 'number | null', of: countFromZeroSchema },
-    recommended: { '+': 'reject', hits: countFromZeroSchema, of: countFromZeroSchema },
+    brier: { '+': 'reject', score: 'number | null', of: countFromZeroSchemaText },
+    recommended: { '+': 'reject', hits: countFromZeroSchemaText, of: countFromZeroSchemaText },
   },
 } as const;
 
@@ -129,18 +138,18 @@ const common = {
  * `judgeForm2` of `@puni-monorepo/shared-plan` judges the rest, and from rules epoch 10 the records
  * rule `records.plan` runs it on every filed one that holds a plan, whatever its outcome.
  */
-export const planForm2 = type({
+export const planForm2DataV2Schema = type({
   ...common,
   outcome: "'accepted'",
-  plan: planForm2Draft,
+  plan: planForm2DraftSchema,
   acceptance: acceptanceSchema,
 })
-  .or({ ...common, outcome: "'rejected'", plan: planForm2Draft })
+  .or({ ...common, outcome: "'rejected'", plan: planForm2DraftSchema })
   .or({
     ...common,
     outcome: "'abandoned' | 'conflict'",
-    reason: textSchema,
-    'plan?': planForm2Draft,
+    reason: textSchemaText,
+    'plan?': planForm2DraftSchema,
   });
 
 /** What a plan of form 2 keeps from data version 3: version 2's, its points holding relations. */
@@ -153,29 +162,29 @@ const restsOn = { 'points?': texts.or('undefined') } as const;
 const design3 = design.merge({
   requirements: type({
     '+': 'reject',
-    id: textSchema,
-    text: textSchema,
+    id: textSchemaText,
+    text: textSchemaText,
     scenarios: texts,
     ...restsOn,
   }).array(),
   components: type({
     '+': 'reject',
-    id: textSchema,
-    purpose: textSchema,
+    id: textSchemaText,
+    purpose: textSchemaText,
     paths: texts,
     ...restsOn,
   }).array(),
 });
 
 /** The work of a plan of form 2 from data version 3: version 2's, with {@link design3}. */
-const planForm3Draft = planForm2Draft.merge({ design: design3 });
+const planForm3Draft = planForm2DraftSchema.merge({ design: design3 });
 
 /**
  * The data of a `plan` record, version 3: a plan of form 2 whose points may hold relations to each
  * other, and whose requirements and components may name the points they rest on. It is judged as
  * version 2 is.
  */
-export const planForm3 = type({
+export const planForm2DataV3Schema = type({
   ...common3,
   outcome: "'accepted'",
   plan: planForm3Draft,
@@ -185,7 +194,7 @@ export const planForm3 = type({
   .or({
     ...common3,
     outcome: "'abandoned' | 'conflict'",
-    reason: textSchema,
+    reason: textSchemaText,
     'plan?': planForm3Draft,
   });
 
@@ -201,7 +210,7 @@ const delegatedPoint = relatedPoint.merge({
 const common4 = { ...common3, schema: "'puni.plan/4'", points: delegatedPoint.array() } as const;
 
 /** The data of a `plan` record, version 4: a plan of form 2 whose points the run's agents may have resolved for its owner. */
-export const planForm4 = type({
+export const planForm2DataV4Schema = type({
   ...common4,
   outcome: "'accepted'",
   plan: planForm3Draft,
@@ -211,24 +220,26 @@ export const planForm4 = type({
   .or({
     ...common4,
     outcome: "'abandoned' | 'conflict'",
-    reason: textSchema,
+    reason: textSchemaText,
     'plan?': planForm3Draft,
   });
 
 /** The names a plan of form 2 gives in its `schema` field: one per data version it is filed under. */
-export const planForm2Schemas = ['puni.plan/2', 'puni.plan/3', 'puni.plan/4'] as const;
+export const planForm2SchemaNames = ['puni.plan/2', 'puni.plan/3', 'puni.plan/4'] as const;
 
 /** Whether `schema` names a data version of a plan of form 2. */
-export const isPlanForm2Schema = (schema: unknown): schema is (typeof planForm2Schemas)[number] =>
-  planForm2Schemas.some((name) => name === schema);
+export const isPlanForm2Schema = (
+  schema: unknown,
+): schema is (typeof planForm2SchemaNames)[number] =>
+  planForm2SchemaNames.some((name) => name === schema);
 
 /** `document` as either data version of a plan of form 2 names it. */
 type EitherVersion<Document> = Document extends unknown
-  ? Omit<Document, 'schema'> & { readonly schema: (typeof planForm2Schemas)[number] }
+  ? Omit<Document, 'schema'> & { readonly schema: (typeof planForm2SchemaNames)[number] }
   : never;
 
 /** A plan of form 2, of any of its data versions: version 2's points hold no relations, and only version 4's are resolved by `delegate`. */
-export type PuniPlanForm2 = EitherVersion<PuniStoredDocument<typeof planForm4.infer>>;
+export type PuniPlanForm2 = EitherVersion<PuniDeepReadonly<typeof planForm2DataV4Schema.infer>>;
 
 /**
  * A leaf as an agent drafts it: its `tests` and `docs` are each a `list`, or an empty one and `none`
@@ -236,12 +247,12 @@ export type PuniPlanForm2 = EitherVersion<PuniStoredDocument<typeof planForm4.in
  */
 const draftedWorkItem = workItem.omit('tests', 'docs').merge({
   '+': 'reject',
-  'tests?': { '+': 'reject', list: test.array(), 'none?': textSchema },
-  'docs?': { '+': 'reject', list: texts, 'none?': textSchema },
+  'tests?': { '+': 'reject', list: test.array(), 'none?': textSchemaText },
+  'docs?': { '+': 'reject', list: texts, 'none?': textSchemaText },
 });
 
 /** The work of a plan of form 2 as the `plan` workflow's `draft` step replies with it. */
-export const planForm2DraftReply = planForm2Draft
+export const planForm2DraftReplySchema = planForm2DraftSchema
   .omit('workItems')
   .merge({ '+': 'reject', workItems: draftedWorkItem.array() });
 
@@ -256,7 +267,7 @@ interface Said<Item> {
  * or the problem, when a leaf gives both a list and why it has none.
  */
 export function draftOfReply(
-  reply: typeof planForm2DraftReply.infer,
+  reply: typeof planForm2DraftReplySchema.infer,
 ): { readonly draft: PuniPlanForm2Draft } | { readonly problem: string } {
   const problems: string[] = [];
   const stored = <Item>(number: string, name: string, said: Said<Item> | undefined) => {
@@ -277,7 +288,7 @@ export function draftOfReply(
 }
 
 /** The work of a plan of form 2 of either data version, as {@link planForm3Draft} checks it. */
-export type PuniPlanForm2Draft = PuniStoredDocument<typeof planForm3Draft.infer>;
+export type PuniPlanForm2Draft = PuniDeepReadonly<typeof planForm3Draft.infer>;
 
 /** `value` as a plan of form 2, or what is wrong with it. */
 export function judgePlanForm2(
@@ -286,10 +297,10 @@ export function judgePlanForm2(
   const schema = isRecord(value) ? value['schema'] : undefined;
   const document =
     schema === 'puni.plan/4'
-      ? planForm4(value)
+      ? planForm2DataV4Schema(value)
       : schema === 'puni.plan/3'
-        ? planForm3(value)
-        : planForm2(value);
+        ? planForm2DataV3Schema(value)
+        : planForm2DataV2Schema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 

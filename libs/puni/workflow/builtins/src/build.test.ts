@@ -6,7 +6,7 @@ import {
   acceptedForm2Digest,
   form2Digest,
   judgeForm2,
-  type PuniLeafEntry,
+  type PuniLeafJournalEntry,
   type PuniTakenLeaf,
 } from '@puni-monorepo/shared-plan';
 import type {
@@ -128,7 +128,7 @@ function fakeSdk(
 ) {
   const calls: string[] = [];
   let completed: PuniBuildReport | undefined;
-  const entries = new Map<string, PuniLeafEntry>();
+  const entries = new Map<string, PuniLeafJournalEntry>();
   const kept = new Map<string, PuniTakenLeaf>();
   const puni: PuniBuildSdk = {
     build: {

@@ -13,7 +13,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniOutcomeBreakdown, PuniAssessOutcomesRequest } from './contract';
-import { assessCommands } from './group';
+import { assessCommandBindings } from './group';
 import { burokratAssessModule } from './module';
 
 const track = closeAfterEach();
@@ -232,7 +232,7 @@ async function assess(
       .buildContainer(),
   );
   return runTestCliCommand(
-    { commands: assessCommands, services: container.resolve('burokratAssessServices') },
+    { commands: assessCommandBindings, services: container.resolve('burokratAssessServices') },
     'burokrat assess outcomes',
     { ...request, ...changes },
     state,

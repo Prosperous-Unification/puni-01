@@ -13,7 +13,7 @@ const option = type({
 });
 
 /** A point as an agent proposes it, before it has an id: its kind, title, criteria, evidence and options. */
-export const pointCandidate = type({
+export const pointCandidateSchema = type({
   '+': 'reject',
   kind: "'bug' | 'improvement' | 'decision' | 'question'",
   title: text,
@@ -23,10 +23,10 @@ export const pointCandidate = type({
 });
 
 /** What a finder replies: the run it answers, as its input names it, and the points it found. */
-export const findReply = type({
+export const findReplySchema = type({
   '+': 'reject',
   run: 'number.integer',
-  candidates: pointCandidate.array(),
+  candidates: pointCandidateSchema.array(),
 });
 
 /**
@@ -34,7 +34,7 @@ export const findReply = type({
  * `point` it repeats or the `earlier` candidate's place. Two optional fields, for some agents can
  * be held to no union.
  */
-export const mergeReply = type({
+export const mergeReplySchema = type({
   '+': 'reject',
   duplicates: type({
     '+': 'reject',
@@ -45,7 +45,7 @@ export const mergeReply = type({
 });
 
 /** What a scorer replies: each point's impact and why, and whole-number weights for its options and any other answer. */
-export const scoreReply = type({
+export const scoreReplySchema = type({
   '+': 'reject',
   scores: type({
     '+': 'reject',
@@ -64,18 +64,18 @@ export const applyClaims = {
 } as const;
 
 /** What a verifier replies: the digest of its input, whether each decided change is there, and any new problem the changes made. */
-export const verifyReply = type({
+export const verifyReplySchema = type({
   '+': 'reject',
   digest: text,
   checks: type({ '+': 'reject', point: text, holds: 'boolean', evidence: text }).array(),
-  noticed: pointCandidate.array(),
+  noticed: pointCandidateSchema.array(),
 });
 
 /**
  * One decision of the owner about a point. `held` keeps the point's resolution and overrules a
  * verifier that found its change missing: the owner holds the draft as it is.
  */
-export const ownerDecision = type({
+export const ownerDecisionSchema = type({
   '+': 'reject',
   point: text,
   outcome: "'chosen' | 'other' | 'dismissed' | 'deferred' | 'held'",
@@ -84,8 +84,8 @@ export const ownerDecision = type({
   reason: text,
 });
 
-/** A relation as an agent proposes it on a point: see `PointRelation`. */
-export const relationReply = type({
+/** A relation as an agent proposes it on a point: see `PuniPointRelation`. */
+export const relationReplySchema = type({
   '+': 'reject',
   kind: type.enumerated(...relationKindNames),
   to: text,
@@ -95,6 +95,6 @@ export const relationReply = type({
 });
 
 /** A point as an agent proposes it together with the relations it holds to others. */
-export const relatedCandidate = pointCandidate
-  .merge({ 'relations?': relationReply.array() })
+export const relatedCandidate = pointCandidateSchema
+  .merge({ 'relations?': relationReplySchema.array() })
   .onUndeclaredKey('reject');

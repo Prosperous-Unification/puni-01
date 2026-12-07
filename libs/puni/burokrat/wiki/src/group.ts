@@ -1,7 +1,7 @@
 import { command, map, message, optional } from '@optique/core';
 import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
-import type { PuniWikiCommands } from './contract';
-import { wikiMapCommand, wikiMapParser } from './wiki-map.command';
+import type { PuniWikiCommandBindings } from './contract';
+import { wikiMapCommandBinding, wikiMapParser } from './wiki-map.command';
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['wiki'] };
 
@@ -19,6 +19,6 @@ export const wikiParser = map(
 );
 
 /** The commands of the wiki group, by command path. */
-export const wikiCommands: PuniWikiCommands = {
-  'burokrat wiki map': wikiMapCommand,
+export const wikiCommandBindings: PuniWikiCommandBindings = {
+  'burokrat wiki map': wikiMapCommandBinding,
 };

@@ -17,7 +17,7 @@ let resolvedTemporaryDirectory: string | undefined;
 /**
  * The resolved operating-system temporary directory, read from `os.tmpdir()` once per process.
  *
- * @throws TemporaryDirectoryUnresolved when it is relative (a `TMPDIR` of `.` names the working
+ * @throws PuniTemporaryDirectoryUnresolved when it is relative (a `TMPDIR` of `.` names the working
  *   directory), does not exist or cannot be resolved; nothing is remembered then.
  */
 function resolveTemporaryDirectory(): string {
@@ -74,9 +74,9 @@ function listSegmentsBelow(resolved: string, temporaryDirectory: string): string
  * process's scratch root, a `puni-test-<pid>-XXXXXX` directory directly in the resolved
  * `os.tmpdir()`. A checkout or worktree elsewhere in the temporary directory is never removable.
  *
- * @throws ScratchRemovalRefused when `path` is empty or relative (`.` included), or resolves
+ * @throws PuniScratchRemovalRefused when `path` is empty or relative (`.` included), or resolves
  *   anywhere but strictly below such a root of this process.
- * @throws TemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
+ * @throws PuniTemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
  */
 export function resolveRemovableScratchPath(path: string): string {
   const refuse = (reason: string) => new PuniScratchRemovalRefused({ details: { path, reason } });
@@ -96,8 +96,8 @@ export function resolveRemovableScratchPath(path: string): string {
  * Removes `path` and everything below it after {@link resolveRemovableScratchPath} accepts it;
  * a final symbolic link is removed, never its target, and a path already gone is not an error.
  *
- * @throws ScratchRemovalRefused when the guard refuses `path`.
- * @throws TemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
+ * @throws PuniScratchRemovalRefused when the guard refuses `path`.
+ * @throws PuniTemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
  */
 export function removeScratchPath(path: string): void {
   rmSync(resolveRemovableScratchPath(path), { recursive: true, force: true });
@@ -126,7 +126,7 @@ function isProcessAlive(pid: number): boolean {
  * Removes the whole scratch root at `path`: one directly in the temporary directory, named for
  * this process or for a process that no longer exists.
  *
- * @throws ScratchRemovalRefused when `path` is anything else.
+ * @throws PuniScratchRemovalRefused when `path` is anything else.
  */
 function removeScratchRoot(path: string): void {
   const temporaryDirectory = resolveTemporaryDirectory();
@@ -169,7 +169,7 @@ let ownedDirectoryCount = 0;
  * not run `process.on('exit')` handlers, and signal handlers would delay an interrupt until the
  * runner yields, so what an ended run leaves is swept by the next one instead.
  *
- * @throws TemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
+ * @throws PuniTemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
  */
 function acquireScratchRoot(): string {
   if (scratchRoot !== undefined) return scratchRoot;
@@ -189,8 +189,8 @@ export interface PuniScratchDirectoryOwner {
    * Creates `<scratch root>/<prefix>XXXXXX`, records it as owned, and returns its absolute path.
    * When it throws, nothing is recorded and no root is left that no directory needs.
    *
-   * @throws ScratchPrefixRefused when `prefix` holds `/`, `\` or `..`.
-   * @throws TemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
+   * @throws PuniScratchPrefixRefused when `prefix` holds `/`, `\` or `..`.
+   * @throws PuniTemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
    * @throws Error what `mkdtempSync` throws, such as `ENAMETOOLONG`.
    */
   createDirectory(prefix: string): string;
@@ -198,8 +198,8 @@ export interface PuniScratchDirectoryOwner {
    * Removes, newest first, every directory this owner created and has not yet removed, then the
    * scratch root when no owner holds a directory in it any more.
    *
-   * @throws ScratchRemovalRefused when the guard refuses one; it and older ones stay recorded.
-   * @throws TemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
+   * @throws PuniScratchRemovalRefused when the guard refuses one; it and older ones stay recorded.
+   * @throws PuniTemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
    * @throws Error what `rmSync` throws, such as `EACCES` below a directory a test locked.
    */
   removeCreatedDirectories(): void;

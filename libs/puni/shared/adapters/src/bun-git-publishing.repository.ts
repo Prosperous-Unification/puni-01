@@ -1,6 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { PuniGit, PuniGitRemoteTip, PuniProcessRunner } from '@puni-monorepo/shared-ports';
-import { type PuniGitRun, hideCredentials, readRun, startGit } from './bun-git-run.repository';
+import type {
+  PuniGit,
+  PuniGitFailure,
+  PuniGitRemoteTip,
+  PuniProcessRunner,
+} from '@puni-monorepo/shared-ports';
+import {
+  type PuniGitRunResult,
+  hideCredentials,
+  readRun,
+  startGit,
+} from './bun-git-run.repository';
 
 /**
  * What keeps git, ssh and Git Credential Manager from asking anyone anything: a run that needs an
@@ -80,10 +90,10 @@ export function createGitPublishing({
 }): GitPublishing {
   const start = (root: string, args: readonly string[]) =>
     startGit(processRunner, root, args, unattended);
-  const run = (root: string, args: readonly string[]): PuniGitRun =>
+  const run = (root: string, args: readonly string[]): PuniGitRunResult =>
     readRun(args, start(root, args));
   /** Like `run`, but a failure gives all git printed. */
-  const runExplained = (root: string, args: readonly string[]): PuniGitRun => {
+  const runExplained = (root: string, args: readonly string[]): PuniGitRunResult => {
     const outcome = start(root, args);
     if (outcome.kind === 'unstarted' || outcome.exitCode === 0) return readRun(args, outcome);
     const printed = [outcome.stdout.trim(), outcome.stderr.trim()].filter((text) => text !== '');
@@ -93,7 +103,7 @@ export function createGitPublishing({
     };
   };
   /** The full hash of the commit `revision` names. */
-  const resolve = (root: string, revision: string): PuniGitRun => {
+  const resolve = (root: string, revision: string): PuniGitRunResult => {
     const args = ['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`];
     const resolved = run(root, args);
     return 'failure' in resolved ? resolved : { stdout: resolved.stdout.trim() };
@@ -150,7 +160,7 @@ export function createGitPublishing({
     [base, commit]: readonly [string, string],
     paths: readonly string[],
     blobs: ReadonlyMap<string, string>,
-  ): { readonly failure: string } | undefined => {
+  ): PuniGitFailure | undefined => {
     const names = ['diff-tree', '-r', '-z', '--no-renames', '--name-only', base, commit];
     const changed = run(root, names);
     if ('failure' in changed) return changed;

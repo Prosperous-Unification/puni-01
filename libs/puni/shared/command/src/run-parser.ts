@@ -3,7 +3,7 @@ import { PuniHelpNotPrinted, PuniUsageRefused } from './failures';
 import type { PuniCliProgram } from './program';
 
 /** What one invocation did: a parsed command to run, or help, version or a completion printed. */
-export type PuniInvocation<Value> =
+export type PuniCliInvocation<Value> =
   { readonly kind: 'command'; readonly command: Value } | { readonly kind: 'printed' };
 
 /**
@@ -31,13 +31,13 @@ class Printed extends Error {
  * scripts go to `stdout` and return `{ kind: 'printed' }`. Never exits the process, and never
  * reads terminal width or colour.
  *
- * @throws UsageRefused with a one-line reason; nothing is written to `stdout`.
+ * @throws PuniUsageRefused with a one-line reason; nothing is written to `stdout`.
  */
 export function readInvocation<Value>(
   program: PuniCliProgram<Value>,
   args: readonly string[],
   stdout: (text: string) => void,
-): PuniInvocation<Value> {
+): PuniCliInvocation<Value> {
   let errorText = '';
   try {
     const parsed = run(program.parser, {
@@ -70,7 +70,7 @@ export function readInvocation<Value>(
  * Prints the help page of one group or sub-group of `program` to `stdout`, exactly as
  * `<name> <path...> --help` does.
  *
- * @throws HelpNotPrinted if Optique parses `<path...> --help` as a command instead of printing help.
+ * @throws PuniHelpNotPrinted if Optique parses `<path...> --help` as a command instead of printing help.
  */
 export function printHelp<Value>(
   program: PuniCliProgram<Value>,

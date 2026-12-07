@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects, throws } from 'node:assert/strict';
 import {
-  type PuniLeafEntry,
+  type PuniLeafJournalEntry,
   type PuniLeafJournal,
   type PuniLeafOutcome,
   type PuniLeafProgress,
@@ -9,7 +9,7 @@ import {
   type PuniPlannedLeaf,
   runLeaves,
   scheduleLeaves,
-  type PuniScheduledPlan,
+  type PuniSchedulablePlan,
 } from './index';
 
 interface Shape {
@@ -42,7 +42,7 @@ function workItem(number: string, shape: Shape = {}): PuniPlannedLeaf {
   };
 }
 
-const planOf = (...workItems: PuniPlannedLeaf[]): PuniScheduledPlan => ({
+const planOf = (...workItems: PuniPlannedLeaf[]): PuniSchedulablePlan => ({
   workItems,
   estimating: {
     method: 'pert',
@@ -173,7 +173,7 @@ describe('scheduleLeaves', () => {
   });
 
   test('it refuses a dependency on no item, a cycle and a limit below one', () => {
-    const refused = (plan: PuniScheduledPlan, limits = roomy) => {
+    const refused = (plan: PuniSchedulablePlan, limits = roomy) => {
       throws(() => scheduleLeaves(plan, nothingYet, limits), PuniLeafScheduleRefused);
     };
     refused(planOf(workItem('010', { days: 1, dependsOn: ['099'] })));
@@ -188,8 +188,8 @@ describe('scheduleLeaves', () => {
 });
 
 /** A journal in memory. */
-function memoryJournal(entries = new Map<string, PuniLeafEntry>()): PuniLeafJournal & {
-  readonly entries: Map<string, PuniLeafEntry>;
+function memoryJournal(entries = new Map<string, PuniLeafJournalEntry>()): PuniLeafJournal & {
+  readonly entries: Map<string, PuniLeafJournalEntry>;
 } {
   return {
     entries,

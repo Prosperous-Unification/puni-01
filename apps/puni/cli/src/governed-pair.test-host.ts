@@ -21,7 +21,7 @@ import type { PuniRunStores } from '@puni-monorepo/shared-ports';
 import type {
   PuniAgentAdapter,
   PuniAgentAdapterEntry,
-  PuniAgentRound,
+  PuniAdapterRoundRequest,
   PuniSessionHandle,
   PuniWorkflowAnswer,
 } from '@puni-monorepo/shared-workflow';
@@ -124,11 +124,11 @@ export function buildPairTemplate(
 }
 
 /** What a fake agent answers each task with, the last answer repeated; a function is given the task's input. */
-export type PuniAgentAnswers = Readonly<Record<string, readonly unknown[]>>;
+export type PuniFakeAgentAnswers = Readonly<Record<string, readonly unknown[]>>;
 
 /** A fake agent that answers each task from `answers`, and the rounds it saw. */
-function fakeAgent(answers: PuniAgentAnswers) {
-  const seen: PuniAgentRound[] = [];
+function fakeAgent(answers: PuniFakeAgentAnswers) {
+  const seen: PuniAdapterRoundRequest[] = [];
   const adapter: PuniAgentAdapter = {
     strategy: 'cli',
     agent: 'fake',
@@ -194,7 +194,7 @@ export function publishedOf(answered: PuniAnswered): {
 export function openPair(
   scratch: PuniScratchDirectoryOwner,
   template: string,
-  answers: PuniAgentAnswers = {},
+  answers: PuniFakeAgentAnswers = {},
   real: {
     readonly check?: true;
     readonly sandboxes?: true;
@@ -393,7 +393,7 @@ export function openPair(
 }
 
 /** What {@link openPair} gives. */
-export type PuniPairHost = ReturnType<typeof openPair>;
+export type PuniTestGovernedPairHost = ReturnType<typeof openPair>;
 
 /** The one ticket `answered` hands out. */
 export function ticketOf(answered: PuniAnswered) {

@@ -18,7 +18,7 @@ export interface PuniMapContent {
   readonly projects: readonly PuniMapProject[];
   /** The purpose of each partition, a phrase completing "Read this when …", by partition path. */
   readonly purposes: ReadonlyMap<string, string>;
-  /** The words that run `puni` in the repository, as {@link readInvocation} gives them. */
+  /** The words that run `puni` in the repository, as {@link readPuniCommandWords} gives them. */
   readonly invocation: string;
 }
 
@@ -40,7 +40,7 @@ export type PuniMapLevel =
 export type PuniMapLineKind = 'pages' | 'sections' | 'partitions' | 'projects' | 'children';
 
 /** A printed level: its text, its words, and the kind of line that holds the most of them. */
-export interface PuniRenderedLevel {
+export interface PuniRenderedMapLevel {
   readonly level: PuniMapLevel;
   readonly text: string;
   readonly words: number;
@@ -53,7 +53,7 @@ export interface PuniRenderedLevel {
  * `package.json` has a `puni` script, as a repository holding the CLI's source does, else `puni`,
  * the installed program.
  */
-export function readInvocation(files: PuniCheckoutFiles): string {
+export function readPuniCommandWords(files: PuniCheckoutFiles): string {
   if (!files.exists('package.json')) return 'puni';
   const read = parseJson(files.readText('package.json'));
   const scripts = 'value' in read && isRecord(read.value) ? read.value['scripts'] : undefined;
@@ -105,7 +105,7 @@ export function listSections(pages: readonly PuniMapPage[]): PuniWikiSection[] {
 }
 
 /** One reason the map cannot be printed from its purposes, on the `map` of `puni.json`. */
-export interface PuniPurposeProblem {
+export interface PuniMapPurposeProblem {
   readonly partition: string;
   readonly message: string;
   readonly remedy: string;
@@ -123,9 +123,9 @@ export function judgePurposes(
   projects: readonly PuniMapProject[],
   purposes: ReadonlyMap<string, string>,
   projectsComplete = true,
-): PuniPurposeProblem[] {
+): PuniMapPurposeProblem[] {
   const shown = listPartitions(projects);
-  const problems: PuniPurposeProblem[] = [];
+  const problems: PuniMapPurposeProblem[] = [];
   for (const partition of shown) {
     if (!purposes.has(partition)) {
       problems.push({
@@ -200,7 +200,7 @@ function section(heading: string, kind: PuniMapLineKind, lines: readonly string[
 }
 
 /** The level printed from `blocks`, and the kind of line holding the most of its words. */
-function print(level: PuniMapLevel, blocks: readonly Block[]): PuniRenderedLevel {
+function print(level: PuniMapLevel, blocks: readonly Block[]): PuniRenderedMapLevel {
   const text = blocks.flatMap(({ lines }) => lines).join('\n');
   const byKind = new Map<PuniMapLineKind, number>();
   for (const { kind, lines } of blocks) {
@@ -262,7 +262,7 @@ function listChildren(content: PuniMapContent, parent: string | undefined): stri
  * one line, its purpose and the command that prints it (`wiki map <directory>`). Links are
  * repository-root-relative paths; the text has LF endings and carries no dates or absolute paths.
  */
-export function renderRootMap(content: PuniMapContent): PuniRenderedLevel {
+export function renderRootMap(content: PuniMapContent): PuniRenderedMapLevel {
   const level: PuniMapLevel = { kind: 'root' };
   const sections = listSections(content.pages);
   const rootPages = listPageLines(content, undefined);
@@ -308,7 +308,7 @@ export function renderRootMap(content: PuniMapContent): PuniRenderedLevel {
 export function renderSectionMap(
   content: PuniMapContent,
   within: PuniWikiSection,
-): PuniRenderedLevel {
+): PuniRenderedMapLevel {
   return print({ kind: 'section', section: within }, [
     plain(`# Wiki map: ${within.directory}`, '', describe(within.purpose), ''),
     ...section('## Read when', 'pages', listPageLines(content, within)),
@@ -324,7 +324,10 @@ export function renderSectionMap(
  *
  * @throws Error when `partition` is not one {@link listPartitions} gives.
  */
-export function renderPartitionMap(content: PuniMapContent, partition: string): PuniRenderedLevel {
+export function renderPartitionMap(
+  content: PuniMapContent,
+  partition: string,
+): PuniRenderedMapLevel {
   if (!listPartitions(content.projects).includes(partition)) {
     throw new Error(`the map shows no partition ${partition}`);
   }
@@ -361,7 +364,7 @@ export function renderPartitionMap(content: PuniMapContent, partition: string): 
  * Every level the map prints: the root, then each wiki section holding pages, then each
  * partition.
  */
-export function renderMapLevels(content: PuniMapContent): PuniRenderedLevel[] {
+export function renderMapLevels(content: PuniMapContent): PuniRenderedMapLevel[] {
   return [
     renderRootMap(content),
     ...listSections(content.pages).map((within) => renderSectionMap(content, within)),

@@ -4,7 +4,7 @@ import {
   editRelations,
   followChanges,
   type PuniPointRelation,
-  type PuniReached,
+  type PuniReachedPoint,
   relationProblems,
   relationsOf,
 } from './relations';
@@ -80,7 +80,8 @@ const relate = (
   why: 'So.',
   ...over,
 });
-const ids = (reached: readonly PuniReached[]) => reached.map(({ id, effect }) => `${id}:${effect}`);
+const ids = (reached: readonly PuniReachedPoint[]) =>
+  reached.map(({ id, effect }) => `${id}:${effect}`);
 
 test('a change that keeps the chosen option reaches nothing', () => {
   const points = [

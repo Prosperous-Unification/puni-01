@@ -79,7 +79,7 @@ export function countHits(judged: readonly PuniJudgedForecast[]): {
 }
 
 /** When a point is its owner's first: from this impact, under this confidence. */
-export interface PuniBlockerSettings {
+export interface PuniPointBlockerSettings {
   readonly impact: number;
   readonly p: number;
 }
@@ -90,7 +90,7 @@ export interface PuniBlockerSettings {
  */
 export function isBlockingPoint(
   point: PuniWorkflowPoint,
-  { impact, p }: PuniBlockerSettings,
+  { impact, p }: PuniPointBlockerSettings,
 ): boolean {
   if (!needsOwner(point)) return false;
   const isUnclear = point.forecast !== undefined && point.recommended === undefined;
@@ -111,7 +111,7 @@ function assumedPoints(
  */
 export function rankForOwner(
   points: readonly PuniWorkflowPoint[],
-  blocker: PuniBlockerSettings,
+  blocker: PuniPointBlockerSettings,
 ): readonly PuniWorkflowPoint[] {
   const waiting = points.filter(needsOwner);
   return orderAfterAssumed(

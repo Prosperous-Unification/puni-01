@@ -1,1 +1,1 @@
-export { progressParser } from './group';
+export { navigatorProgressParser } from './group';

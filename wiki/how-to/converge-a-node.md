@@ -34,8 +34,8 @@ that sets Ansible's own settings or holds a template
 
 ## Apply, to a test VM only
 
-`puni dash ops converge NODE --apply` starts the
-[`convergeWorkflow`](../../libs/puni/workflow/builtins/src/converge.ts#convergeWorkflow) workflow:
+`puni dash ops converge NODE --apply` starts the `converge` workflow
+([`convergeWorkflow`](../../libs/puni/workflow/builtins/src/converge.ts#convergeWorkflow)):
 
 1. **prepare**: pins the commit, checks the playbook's syntax and lints it;
 2. **preview**: previews it and keeps the digest;
@@ -44,7 +44,7 @@ that sets Ansible's own settings or holds a template
 5. **verify**: applies again to the same machine;
 6. **check**: fails unless that second apply changed nothing.
 
-In this build, changes are applied only to a test VM: a node marked `test: true` whose SSH alias
+Changes are applied only to a test VM: a node marked `test: true` whose SSH alias
 points straight at a loopback address, as
 [`readSshTarget`](../../libs/puni/dash/ops/src/ssh-target.ts#readSshTarget) says. The apply
 step refuses anything else, however the run started. The controller checks again just before

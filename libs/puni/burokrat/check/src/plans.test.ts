@@ -11,7 +11,7 @@ import {
 import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { acceptedPlan, completedPlanBody } from './build-reports.test-host';
-import { type PuniCheckHost, openCheckHost } from './check.test-host';
+import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -26,7 +26,7 @@ const confirmed = statusDirectory('plan', '020-confirmed');
 const inProgress = statusDirectory('plan', '030-in-progress');
 let state = '';
 let records = '';
-let host: PuniCheckHost;
+let host: PuniTestCheckHost;
 /** The plan records a case wrote, whose findings it judges; the fixture's older records are left out. */
 let written: string[] = [];
 

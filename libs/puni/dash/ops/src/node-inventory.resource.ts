@@ -122,7 +122,7 @@ function readNode(value: unknown, where: string, refuse: Refuse): PuniOpsNode {
  * `name` (unique), `ssh` and `roles`, and optionally `type` and `test`. A problem names the
  * inventory as `path`.
  *
- * @throws NodeInventoryInvalid naming the file and the first problem, with the node's index.
+ * @throws PuniNodeInventoryInvalid naming the file and the first problem, with the node's index.
  */
 function parseInventory(text: string, file: string, path: string): readonly PuniOpsNode[] {
   const refuse = refuserOf(file, path);

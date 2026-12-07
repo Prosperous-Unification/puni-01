@@ -43,7 +43,7 @@ A point may rest on others: see [decision graphs](decision-graphs.md).
 
 ## Review
 
-The [`reviewWorkflow`](../../libs/puni/workflow/builtins/src/review.ts#reviewWorkflow) workflow runs the steps
+The `review` workflow ([`reviewWorkflow`](../../libs/puni/workflow/builtins/src/review.ts#reviewWorkflow)) runs the steps
 once on a subject. It judges the subject by a template or by the criteria in a request file. It
 files a review record, or nothing with `save=off`. The template `stress` holds the criteria of a
 plan's stress test. It is for a goal or a plan, never code, and its run files a research record.

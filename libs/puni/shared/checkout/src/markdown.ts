@@ -3,7 +3,7 @@ export interface PuniMarkdownSpan {
   readonly code: string;
   /** The 1-based line the span opens on. */
   readonly line: number;
-  /** The index in `MarkdownReading.links` of the link whose text holds the span. */
+  /** The index in `PuniMarkdownReading.links` of the link whose text holds the span. */
   readonly link: number | undefined;
 }
 

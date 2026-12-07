@@ -1,9 +1,14 @@
-import { acceptedForm2Digest, riskOf, riskyBelow, riskyFrom } from '@puni-monorepo/shared-plan';
+import {
+  acceptedForm2Digest,
+  riskReasonOf,
+  riskyBelow,
+  riskyFrom,
+} from '@puni-monorepo/shared-plan';
 import {
   acceptProblem,
   openPoints,
   needsOwner,
-  ownerDecision,
+  ownerDecisionSchema,
   planConfidence,
   rankForOwner,
   rankPoints,
@@ -11,10 +16,10 @@ import {
   editRelations,
   followChanges,
   relationKindNames,
-  relationReply,
+  relationReplySchema,
   takeDecisions,
 } from '@puni-monorepo/shared-points';
-import type { PuniStoredReview } from '@puni-monorepo/shared-records';
+import type { PuniStoredDraftReview } from '@puni-monorepo/shared-records';
 import { agentTask } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
 import { requireKept } from './closing';
@@ -22,8 +27,8 @@ import {
   acceptReply,
   designDigest,
   documentOf,
-  draftDigest,
-  judgeFiled,
+  planRunDraftDigest,
+  judgePlanFiling,
   type PuniPlanSdk,
   refuseProblems,
   type PuniPlanRunState,
@@ -31,7 +36,7 @@ import {
   isDelegated,
   sizeNow,
   judgeAtRunPin,
-  type PuniPlanRunNode,
+  type PuniPlanRunTask,
   type PuniPlanRunUpdate,
   valuesOf,
 } from './plan-run';
@@ -40,7 +45,7 @@ import { refuseReply } from './reply-round';
 
 const askReply = type({
   '+': 'reject',
-  decisions: ownerDecision.array(),
+  decisions: ownerDecisionSchema.array(),
   'size?': "'small' | 'normal' | 'risky'",
 });
 const designReply = type({
@@ -54,8 +59,8 @@ const reviewReply = type({
   verdict: "'accept' | 'revise' | 'abandon'",
   digest: 'string',
   'notes?': 'string',
-  'decisions?': ownerDecision.array(),
-  'relate?': relationReply.merge({ point: 'string > 0' }).onUndeclaredKey('reject').array(),
+  'decisions?': ownerDecisionSchema.array(),
+  'relate?': relationReplySchema.merge({ point: 'string > 0' }).onUndeclaredKey('reject').array(),
   'unrelate?': type({
     '+': 'reject',
     point: 'string > 0',
@@ -68,12 +73,12 @@ const reviewReply = type({
 export function reviewChoices(
   state: PuniPlanRunState,
 ): readonly ('accept' | 'revise' | 'abandon')[] {
-  const open = openPoints(state.points, draftDigest(state));
+  const open = openPoints(state.points, planRunDraftDigest(state));
   return open.length === 0 ? ['accept', 'revise', 'abandon'] : ['revise', 'abandon'];
 }
 
 /** The steps `ask` and `design`, which the owner performs. */
-export function ownerSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
+export function ownerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   return [
     agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof askReply>('ask', {
       performer: 'person',
@@ -111,7 +116,7 @@ export function ownerSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
       input: (state) => {
         const proposal = requireKept(state.proposal, 'draft');
         return {
-          risky: state.points.flatMap((point) => riskOf(point) ?? []),
+          risky: state.points.flatMap((point) => riskReasonOf(point) ?? []),
           design: proposal.design,
           digest: designDigest(proposal),
         };
@@ -154,7 +159,7 @@ function takeFollowed(state: PuniPlanRunState, decisions: Parameters<typeof take
 }
 
 /** The step `review`: the owner accepts, revises or abandons the draft with its points. */
-export function reviewStep(puni: PuniPlanSdk): PuniPlanRunNode {
+export function reviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
   const digestOf = (state: PuniPlanRunState) =>
     acceptedForm2Digest({
       plan: requireKept(state.proposal, 'draft'),
@@ -178,7 +183,7 @@ export function reviewStep(puni: PuniPlanSdk): PuniPlanRunNode {
       draft: state.proposal,
       digest: digestOf(state),
       choices: reviewChoices(state),
-      ...reviewInput(state.points, draftDigest(state)),
+      ...reviewInput(state.points, planRunDraftDigest(state)),
     }),
     reply: {
       schema: reviewReply,
@@ -198,13 +203,13 @@ export function reviewStep(puni: PuniPlanSdk): PuniPlanRunNode {
           );
         }
         const by = turn.env.actor;
-        const review: PuniStoredReview = {
+        const review: PuniStoredDraftReview = {
           ...{ digest, verdict, by, at: turn.at },
           ...(notes.trim() === '' ? {} : { notes }),
         };
         const reviewed = { ...state, reviews: [...state.reviews, review] };
         const file = (end: Parameters<typeof documentOf>[2]) =>
-          judgeFiled(
+          judgePlanFiling(
             state,
             documentOf(reviewed, turn.at, end, [turn.stamp]),
             turn.at,
@@ -217,7 +222,7 @@ export function reviewStep(puni: PuniPlanSdk): PuniPlanRunNode {
             : file({ outcome: 'abandoned', reason: notes });
         }
         if (verdict === 'accept') {
-          const open = acceptProblem(state.points, draftDigest(state), { decisions, notes });
+          const open = acceptProblem(state.points, planRunDraftDigest(state), { decisions, notes });
           if (open !== undefined) return refuseReply(open.code, open.reason);
           const { output } = await puni.navigator.plan.judge({
             input: {

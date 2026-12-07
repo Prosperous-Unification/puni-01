@@ -1,8 +1,8 @@
 import { command, map, message, optional, or } from '@optique/core';
 import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
-import type { PuniRecordCommands } from './contract';
-import { recordListCommand, recordListParser } from './record-list.command';
-import { recordStatusCommand, recordStatusParser } from './record-status.command';
+import type { PuniRecordCommandBindings } from './contract';
+import { recordListCommandBinding, recordListParser } from './record-list.command';
+import { recordStatusCommandBinding, recordStatusParser } from './record-status.command';
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['record'] };
 
@@ -25,7 +25,7 @@ export const recordParser = map(
 );
 
 /** The commands of the record group, by command path. */
-export const recordCommands: PuniRecordCommands = {
-  'burokrat record list': recordListCommand,
-  'burokrat record status': recordStatusCommand,
+export const recordCommandBindings: PuniRecordCommandBindings = {
+  'burokrat record list': recordListCommandBinding,
+  'burokrat record status': recordStatusCommandBinding,
 };

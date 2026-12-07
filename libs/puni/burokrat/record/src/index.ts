@@ -1,12 +1,8 @@
 export type {
-  PuniRecordCandidate,
-  PuniCandidateOperations,
-  PuniRecordCandidateRequest,
+  PuniRecordWorkflowOperations,
   PuniCandidateVerdict,
-  PuniPublishOutcome,
   PuniRecordExports,
   PuniRecordCommandSignatures,
-  PuniRecordsRepository,
 } from './contract';
-export { recordCommands, recordParser } from './group';
+export { recordCommandBindings, recordParser } from './group';
 export { burokratRecordModule } from './module';

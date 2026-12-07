@@ -1,7 +1,7 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type {
   PuniTaskAttempt,
-  PuniTaskStep,
+  PuniTaskWbsStep,
   PuniWbsCommand,
   PuniWbsSyncMark,
   PuniWbsSyncReport,
@@ -78,7 +78,7 @@ function planAttempt(
 export function planWbsSync(
   state: Omit<PuniSyncSource, 'subject'>,
   workItemId: string,
-  steps: Readonly<Record<string, PuniTaskStep>>,
+  steps: Readonly<Record<string, PuniTaskWbsStep>>,
   stepIdOf: (code: string) => string,
 ): {
   readonly commands: readonly PuniWbsCommand[];
@@ -137,7 +137,7 @@ export interface PuniSyncSource {
  * work package lacks, is refused naming the run at `path`; a WBS failure is {@link PuniWbsSyncFailed}.
  */
 export async function syncRun(
-  steps: Readonly<Record<string, PuniTaskStep>>,
+  steps: Readonly<Record<string, PuniTaskWbsStep>>,
   source: PuniSyncSource,
   path: string,
   target: PuniWbsTarget,

@@ -4,7 +4,7 @@ export {
   type PuniInspectionStart,
   type PuniInspectionTarget,
   inspectionTargets,
-  type PuniInspectionWork,
+  type PuniInspectionRunProgress,
   outcomeSettingsOf,
   readInspection,
   settingsOfInspection,
@@ -14,10 +14,10 @@ export {
   confidenceOf,
   isBlocker,
   leaveReason,
-  type PuniLeaveReason,
+  type PuniInspectionLeaveReason,
   lossOf,
   measureRound,
-  type PuniRoundMeasures,
+  type PuniInspectionRoundMeasures,
   totalImpact,
 } from './measures';
 export { type PuniInspectionOutcome, outcomeOf } from './outcome';
@@ -33,13 +33,17 @@ export {
   unassessedAnswers,
 } from './questions';
 export {
-  askReply,
-  assessReply,
-  concludeReply,
-  type PuniInspectionReply,
+  askReplySchema,
+  assessReplySchema,
+  concludeReplySchema,
+  type PuniInspectionRepliesByNode,
   inspectionReplies,
-  interviewReply,
-  reassessReply,
-  type PuniInspectionRecordValues,
+  interviewReplySchema,
+  reassessReplySchema,
 } from './replies';
-export { replyOfSaid, type PuniOwnerAnswerOrDeferral, saidIn, type PuniSaidReply } from './said';
+export {
+  replyOfSaid,
+  type PuniOwnerAnswerOrDeferral,
+  answersAndDeferralsInOrder,
+  type PuniOwnerAnswersAndDeferrals,
+} from './said';

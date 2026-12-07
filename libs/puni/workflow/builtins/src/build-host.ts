@@ -4,10 +4,14 @@ import {
   placeRecord,
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import type { PuniLeafChecks, PuniLeafDeliveries, PuniLeafWork } from '@puni-monorepo/shared-plan';
+import type {
+  PuniLeafChecks,
+  PuniLeafDeliveries,
+  PuniLeafWorkers,
+} from '@puni-monorepo/shared-plan';
 import {
   authorOf,
-  buildReport,
+  buildReportSchema,
   judgePlanForm2,
   readRecordBody,
   readRecordData,
@@ -18,8 +22,12 @@ import {
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { isProfileHint } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
-import type { PuniBuildSdk, PuniReadPlan } from './build';
-import { leafReply, reviewReply, scoreReply } from './build-replies';
+import type { PuniBuildHost, PuniBuildPlanRecord } from './build';
+import {
+  buildLeafReplySchema,
+  buildFinalReviewReplySchema,
+  buildLeafScoreReplySchema,
+} from './build-replies';
 import type { PuniLeafBuildOptions } from './leaf-build-options';
 
 /**
@@ -65,7 +73,7 @@ export interface PuniBuildHostRequirements {
     writeText(path: string, text: string): void;
   };
   readonly leafBuilds: (options: PuniLeafBuildOptions) => {
-    readonly work: Pick<PuniLeafWork, 'perform'>;
+    readonly work: Pick<PuniLeafWorkers, 'perform'>;
     readonly checks: Omit<PuniLeafChecks, 'score'>;
     readonly deliveries: PuniLeafDeliveries;
   };
@@ -74,7 +82,7 @@ export interface PuniBuildHostRequirements {
 /** The profile hint `name`, which every hint a task gives is. */
 const hintOf = (name: string) => (isProfileHint(name) ? name : undefined);
 
-/** What the journal keeps of each leaf, as `PuniLeafEntry` says. */
+/** What the journal keeps of each leaf, as `PuniLeafJournalEntry` says. */
 const leafEntries = type({
   '[string]': type({ state: "'started'", failures: 'number' })
     .or({ state: "'failed'", failures: 'number', reason: 'string', 'stops?': 'string[]' })
@@ -129,7 +137,7 @@ const affectedGate = (base: string) => [
  * stopping the run; leaves through git and the run's agent profiles; the
  * whole gate as `bun run gate` in a worktree of the remote's base branch.
  */
-export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildSdk['build'] {
+export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost {
   const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
   const readFile = <Schema extends type.Any>(
     path: string,
@@ -169,7 +177,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildSdk[
       if (document.plan === undefined || document.outcome !== 'accepted') {
         throw new Error(`${file.path} holds no accepted plan`);
       }
-      const read: PuniReadPlan = {
+      const read: PuniBuildPlanRecord = {
         path: file.path,
         status,
         document,
@@ -203,7 +211,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildSdk[
         .list(files)
         .filter(({ kind }) => kind === 'assessment')
         .find(({ path }) => {
-          const held = buildReport(dataOf(env, path, 'assessment'));
+          const held = buildReportSchema(dataOf(env, path, 'assessment'));
           return !(held instanceof type.errors) && held.plan.digest === digest;
         });
       return Promise.resolve(found?.path);
@@ -237,7 +245,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildSdk[
               goal: plan.plan.goal,
               ...(earlier === undefined ? {} : { earlier }),
             },
-            replySchema: leafReply,
+            replySchema: buildLeafReplySchema,
             workspace,
           });
           return 'failed' in round ? round : round.reply;
@@ -264,7 +272,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildSdk[
           instructions:
             'Read the change from base to commit against the leaf: its tests, documentation and what it traces. Reply with the chance that it does what was asked, and why.',
           input: { leaf, base: candidate.base, commit: candidate.commit },
-          replySchema: scoreReply,
+          replySchema: buildLeafScoreReplySchema,
         });
         if ('failed' in round) throw new Error(`the leaf could not be scored: ${round.failed}`);
         return round.reply;
@@ -327,7 +335,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildSdk[
         instructions:
           'Review what the build delivered, at the revision given, against the criteria. Reply with each finding, whether the plan requires it, and the commit where it is seen, if it is.',
         input: { goal: plan.plan.goal, revision, template, criteria },
-        replySchema: reviewReply,
+        replySchema: buildFinalReviewReplySchema,
       });
       if ('failed' in round) throw new Error(`the final review could not run: ${round.failed}`);
       const { findings } = round.reply;
