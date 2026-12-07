@@ -32,6 +32,7 @@ import {
   type PuniRunFiling,
   type PuniRecordRef,
   type PuniRecordsRepository,
+  type PuniRunLink,
   type PuniStoredAcceptance,
   type PuniStoredDraftReview,
   withoutPlanNumbers,
@@ -136,7 +137,7 @@ export const PuniPlanRunStateAnnotation = Annotation.Root({
   ...pointChannels,
   ...closingChannels,
   commit: lastValueChannel<string>(),
-  run: lastValueChannel<{ readonly id: string; readonly startedAt: string }>(),
+  run: lastValueChannel<PuniRunLink>(),
   settings: lastValueChannel<PuniResolvedPlanningSettings<PuniPlanSettings>>(),
   stressCriteria: lastValueChannel<readonly PuniWorkflowPointCriterion[]>(),
   replaces: lastValueChannel<readonly PuniRecordRef[]>(),
@@ -166,9 +167,10 @@ export type PuniPlanRunTask = PuniGraphTask<
 /**
  * Raised when a route or a judge changes what a run in flight would do. 7: a run whose settings
  * delegate the owner's decisions has its agents decide them, and its design is approved at review;
- * the settings may change when the owner is asked and which planSizes are stress-tested.
+ * the settings may change when the owner is asked and which planSizes are stress-tested. 9: a run
+ * keeps and files its whole run link, so its plan reads without the state file.
  */
-export const planRunRevision = 8;
+export const planRunRevision = 9;
 
 /** Whether the settings of the run delegate the owner's decisions to its agents. */
 export const isDelegated = (state: PuniPlanRunState): boolean =>
@@ -325,7 +327,7 @@ export function documentOf(
     ...stamp,
   }));
   const ended = {
-    schema: 'puni.plan/5',
+    schema: 'puni.plan/6',
     revision: planRunRevision,
     run: { ...requireKept(state.run, 'run'), endedAt: at },
     replaces: state.replaces ?? [],

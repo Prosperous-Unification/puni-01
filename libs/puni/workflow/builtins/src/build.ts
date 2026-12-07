@@ -24,6 +24,7 @@ import {
   runTask,
 } from '@puni-monorepo/shared-workflow';
 import { lastValueChannel } from './closing';
+import { runLinkOf } from './run-link';
 
 /** An accepted plan of form 2, which holds its work. */
 type BuiltPlan = Extract<PuniPlanForm2, { plan: unknown }>;
@@ -135,7 +136,7 @@ async function planOf(
  * default), each by a fresh agent in a worktree of its own with pushing forbidden; puni takes a
  * leaf only as `takeLeaf` allows and delivers taken leaves one at a time. Then the plan's final
  * review runs and what it requires must be seen, the whole gate runs on the final revision, and
- * the build report, an `assessment` naming the plan's digest, is filed as the plan moves to
+ * the build report, an `assessment` naming the plan's digest and the run, is filed as the plan moves to
  * `040-completed`, in one commit. A leaf that waits for the owner, or a review or gate that does
  * not pass, blocks its step; `next` runs it again.
  */
@@ -247,7 +248,8 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
           run: async (state, env) => {
             const { path, document } = await planOf(puni, state, env);
             const report: PuniBuildReport = {
-              schema: 'puni.assessment/1',
+              schema: 'puni.assessment/2',
+              run: runLinkOf(env),
               plan: { path, digest: state.plan?.digest ?? '' },
               gate: { revision: state.revision ?? '', passed: true },
               review: {

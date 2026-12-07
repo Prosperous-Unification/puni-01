@@ -1,7 +1,7 @@
 import { isRecord, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
-import { buildReportSchema } from './build-report';
+import { buildReportV1Schema, buildReportV2Schema } from './build-report';
 import { inspectionDocumentSchema } from './inspection-document';
 import { intentDocumentSchema } from './intent-document';
 import { planDocumentSchema } from './plan-document';
@@ -10,6 +10,7 @@ import {
   planForm2DataV3Schema,
   planForm2DataV4Schema,
   planForm2DataV5Schema,
+  planForm2DataV6Schema,
 } from './plan-form-2';
 
 /** The data schemas of one record kind. */
@@ -30,7 +31,10 @@ export type PuniRecordDataSchemas = Readonly<
  * before plans had one hold none. An assessment holds one only when it is a build report.
  */
 export const recordDataSchemas: PuniRecordDataSchemas = {
-  assessment: { presence: 'optional', versions: { 1: buildReportSchema } },
+  assessment: {
+    presence: 'optional',
+    versions: { 1: buildReportV1Schema, 2: buildReportV2Schema },
+  },
   inspection: { presence: 'required', versions: { 1: inspectionDocumentSchema } },
   intent: { presence: 'required', versions: { 1: intentDocumentSchema } },
   plan: {
@@ -41,6 +45,7 @@ export const recordDataSchemas: PuniRecordDataSchemas = {
       3: planForm2DataV3Schema,
       4: planForm2DataV4Schema,
       5: planForm2DataV5Schema,
+      6: planForm2DataV6Schema,
     },
   },
 };

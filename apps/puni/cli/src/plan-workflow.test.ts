@@ -91,7 +91,11 @@ describe('plan, by size', () => {
     const { path } = publishedOf(done);
     const stored = host.recorded(path);
     expect(stored).toMatchObject({
-      schema: 'puni.plan/5',
+      schema: 'puni.plan/6',
+      run: {
+        workflow: 'plan',
+        definitionDigest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
+      },
       size: 'small',
       outcome: 'accepted',
       acceptance: { kind: 'owner' },
@@ -218,7 +222,7 @@ describe('plan, left to itself', () => {
     const { path } = publishedOf(await host.submit('review', verdictOn(shown, 'accept')));
     const stored = host.recorded(path);
     expect(stored).toMatchObject({
-      schema: 'puni.plan/5',
+      schema: 'puni.plan/6',
       acceptance: { kind: 'owner' },
       points: [
         {

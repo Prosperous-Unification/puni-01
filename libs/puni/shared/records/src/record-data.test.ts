@@ -145,6 +145,7 @@ describe('referToRecord', () => {
  */
 const frozenSchemas = {
   'assessment/1': '3ae438aad741520fb2cff02bf72b9ab468160f7663cf0a5ce3f2c0d9eee848aa',
+  'assessment/2': '08997f3e8b9115fa986629f4b0be9657486aaefa858ea249d727bb3ce1d80667',
   'inspection/1': '80e62d1b5ee9868cb7afd3d5a8b96d258e12dfc3d9b0f46bf945cc3784534d0e',
   'intent/1': '59deb6d0847e2602ab11bdb402a50a85f6d44fda03c122071bd24a2177ca67e4',
   'plan/1': '390e67f57d1e83016bf6f27a8c3df0635254c2ab6e60f731e9044ef701fe1625',
@@ -152,6 +153,7 @@ const frozenSchemas = {
   'plan/3': 'b5c6dfd9bd2429daa8ccc29403fea6783b9293d01d9d63ae06bd286979bf8d23',
   'plan/4': 'cdacb014e93bb99fdc4cff856be7377ff9a42082685c500556b4a3eacbb29ae6',
   'plan/5': '8212cd477d4a8bca1be20182c41f83f7d8cb4a139dddbc252028d8ce4548b7f4',
+  'plan/6': 'aede6e833b37ec5fc82fd3522d1bcbc235f3a00156cb5f8bec975573006cb88d',
 };
 
 test('the schema of a data version never changes under its number', () => {

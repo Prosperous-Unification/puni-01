@@ -1,6 +1,7 @@
 import { buildDigest, judgeBuildReport } from '@puni-monorepo/shared-plan';
 import {
   type PuniBuildReport,
+  buildReportSchemaNames,
   type PuniPlanForm2,
   readRecordBody,
   readRecordData,
@@ -32,7 +33,7 @@ const isBuiltPlan = (document: unknown): document is Extract<PuniPlanForm2, { pl
 const isBuildReport = (document: unknown): document is PuniBuildReport =>
   typeof document === 'object' &&
   document !== null &&
-  Reflect.get(document, 'schema') === 'puni.assessment/1';
+  buildReportSchemaNames.some((name) => name === Reflect.get(document, 'schema'));
 
 /**
  * An accepted plan of form 2 in `040-completed`, whoever moved it there, has a build report: an assessment

@@ -37,7 +37,12 @@ const begun: PuniPlanRunState = {
   alsoFound: undefined,
   published: undefined,
   commit: 'c'.repeat(40),
-  run: { id: 'run-1', startedAt: '2031-01-01T00:00:00.000Z' },
+  run: {
+    id: 'run-1',
+    workflow: 'plan',
+    definitionDigest: 'd'.repeat(64),
+    startedAt: '2031-01-01T00:00:00.000Z',
+  },
   settings: settingsOf(planSettings.defaults),
   stressCriteria: [],
   replaces: [],
@@ -176,7 +181,7 @@ describe('where a run of plan goes next', () => {
     });
     const state = { ...begun, points: [changed], proposal: tasked, settings };
     const startedAt = '2031-01-01T00:00:00.000Z';
-    const run = { id: 'r', startedAt };
+    const run = { id: 'r', workflow: 'plan', definitionDigest: 'd'.repeat(64), startedAt };
     const early = { ...state, run, reachedAt: '2031-01-01T07:59:59.000Z' };
     const late = { ...state, run, reachedAt: '2031-01-01T08:00:00.000Z' };
     expect([isBudgetSpent(early), nextStage(early)]).toEqual([false, 'changes-to-make']);

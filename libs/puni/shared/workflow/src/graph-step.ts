@@ -250,7 +250,7 @@ export async function advanceStep(
   const now = () => host.clock.now().toISOString();
   const began = host.clock.now();
   const { record, sandbox } = await sandboxed(host, step);
-  const { runId, workflow, startedAt } = record;
+  const { runId, workflow, startedAt, definitionDigest, startCommit, subject } = record;
   const env: PuniServiceCallEnv = {
     ...step.env,
     ...(sandbox === undefined ? {} : { workspace: { root: sandbox.directory } }),
@@ -261,7 +261,15 @@ export async function advanceStep(
         ...labelsOfAgent(record.profileChoice, step.profiles),
       },
     },
-    run: { runId, workflow, startedAt, state: step.state },
+    run: {
+      runId,
+      workflow,
+      startedAt,
+      definitionDigest,
+      ...(startCommit === undefined ? {} : { startCommit }),
+      ...(subject === undefined ? {} : { subject }),
+      state: step.state,
+    },
   };
   let turn: Promise<unknown> = Promise.resolve();
   const lost =

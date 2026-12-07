@@ -7,6 +7,7 @@ import {
   countFromZeroSchemaText,
   recordRefSchema,
   draftReviewSchema,
+  endedRunLinkSchema,
   runSchema,
   replyStampIdSchema,
   replyStampSchema,
@@ -266,12 +267,35 @@ export const planForm2DataV5Schema = type({
     'plan?': planForm3Draft,
   });
 
+/** What a plan of form 2 keeps from data version 6: version 5's, naming its run by {@link endedRunLinkSchema}. */
+const common6 = { ...common5, schema: "'puni.plan/6'", run: endedRunLinkSchema } as const;
+
+/**
+ * The data of a `plan` record, version 6: one of version 5 that names its run's workflow, the
+ * digest of that workflow's description, the commit it started at and the WBS work item it was
+ * about, so the plan reads without the run's state file.
+ */
+export const planForm2DataV6Schema = type({
+  ...common6,
+  outcome: "'accepted'",
+  plan: planForm3Draft,
+  acceptance: acceptanceSchema,
+})
+  .or({ ...common6, outcome: "'rejected'", plan: planForm3Draft })
+  .or({
+    ...common6,
+    outcome: "'abandoned' | 'conflict'",
+    reason: textSchemaText,
+    'plan?': planForm3Draft,
+  });
+
 /** The names a plan of form 2 gives in its `schema` field: one per data version it is filed under. */
 export const planForm2SchemaNames = [
   'puni.plan/2',
   'puni.plan/3',
   'puni.plan/4',
   'puni.plan/5',
+  'puni.plan/6',
 ] as const;
 
 /** Whether `schema` names a data version of a plan of form 2. */
@@ -287,15 +311,18 @@ type EitherVersion<Document> = Document extends unknown
 
 /**
  * A plan of form 2, of any of its data versions: version 2's points hold no relations, only from
- * version 4 are they resolved by `delegate`, and only version 5's keep a status and their rounds.
- * Before version 5 a point's changes in the draft are `inDraft`, kept as filed, since its acceptance
- * names the digest of the points as they were filed.
+ * version 4 are they resolved by `delegate`, only from version 5 do they keep a status and their
+ * rounds, and only version 6 names more of its run than its id and times. Before version 5 a
+ * point's changes in the draft are `inDraft`, kept as filed, since its acceptance names the digest
+ * of the points as they were filed.
  */
 export type PuniPlanForm2 = EitherVersion<
   PuniDeepReadonly<
-    typeof planForm2DataV5Schema.infer extends infer Document
+    typeof planForm2DataV6Schema.infer extends infer Document
       ? Document extends { readonly points: readonly (infer Point)[] }
-        ? Omit<Document, 'points'> & {
+        ? Omit<Document, 'points' | 'run'> & {
+            readonly run: typeof runSchema.infer &
+              Partial<Omit<typeof endedRunLinkSchema.infer, keyof typeof runSchema.infer>>;
             readonly points: readonly (Omit<Point, 'status'> & {
               readonly status?: (typeof pointStatusNames)[number] | undefined;
               readonly inDraft?: readonly string[] | undefined;
@@ -361,13 +388,15 @@ export function judgePlanForm2(
 ): { readonly document: PuniPlanForm2 } | { readonly problem: string } {
   const schema = isRecord(value) ? value['schema'] : undefined;
   const document =
-    schema === 'puni.plan/5'
-      ? planForm2DataV5Schema(value)
-      : schema === 'puni.plan/4'
-        ? planForm2DataV4Schema(value)
-        : schema === 'puni.plan/3'
-          ? planForm2DataV3Schema(value)
-          : planForm2DataV2Schema(value);
+    schema === 'puni.plan/6'
+      ? planForm2DataV6Schema(value)
+      : schema === 'puni.plan/5'
+        ? planForm2DataV5Schema(value)
+        : schema === 'puni.plan/4'
+          ? planForm2DataV4Schema(value)
+          : schema === 'puni.plan/3'
+            ? planForm2DataV3Schema(value)
+            : planForm2DataV2Schema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 

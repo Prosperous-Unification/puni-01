@@ -39,6 +39,7 @@ export {
   type PuniStoredDraftReview,
   type PuniStoredReplyStamp,
   type PuniRecordValues,
+  type PuniRunLink,
   recordValuesSchema,
 } from './document-parts';
 export { type PuniInspectionDocument, judgeInspectionDocument } from './inspection-document';
@@ -54,7 +55,12 @@ export {
   type PuniPlanDocument,
   type PuniPlanDraft,
 } from './plan-document';
-export { type PuniBuildReport, buildReportSchema, type PuniBuiltLeaf } from './build-report';
+export {
+  type PuniBuildReport,
+  buildReportSchema,
+  buildReportSchemaNames,
+  type PuniBuiltLeaf,
+} from './build-report';
 export {
   draftOfReply,
   isPlanForm2Schema,

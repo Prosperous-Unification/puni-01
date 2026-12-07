@@ -6,16 +6,29 @@ export interface PuniServiceCallActor {
   readonly id: string;
 }
 
+/** The WBS work item a run is about: its project at a revision, its work package and the work item. */
+export interface PuniRunContextSubject {
+  readonly projectId: string;
+  readonly projectRevision: number;
+  readonly workPackageId: string;
+  readonly workItemId: string;
+}
+
 /**
  * The workflow run a call runs for and when that run started, and, where the caller knows them, the
- * absolute path of the run's state file, the task and which attempt at it this is, counted from 1,
- * and the task's execution key: the same each time the task's run is resumed or replayed, so a call
- * with an effect outside the run can carry it as an idempotency key.
+ * digest of the workflow's description the run started with, the commit its workspace started at,
+ * the WBS work item it is about, the absolute path of the run's state file, the task and which
+ * attempt at it this is, counted from 1, and the task's execution key: the same each time the
+ * task's run is resumed or replayed, so a call with an effect outside the run can carry it as an
+ * idempotency key. A record a run files names the run by these, so it reads without the state file.
  */
 export interface PuniRunContext {
   readonly runId: string;
   readonly workflow: string;
   readonly startedAt: string;
+  readonly definitionDigest?: string | undefined;
+  readonly startCommit?: string | undefined;
+  readonly subject?: PuniRunContextSubject | undefined;
   readonly state?: string | undefined;
   readonly task?: string | undefined;
   readonly attempt?: number | undefined;
@@ -68,6 +81,15 @@ function readSecretRef(value: unknown): PuniSecretRef | undefined {
   return { provider, path, field, version };
 }
 
+/** The run subject `value` holds, or `undefined`. */
+function readRunSubject(value: unknown): PuniRunContextSubject | undefined {
+  if (!isRecord(value)) return undefined;
+  const { projectId, projectRevision, workPackageId, workItemId } = value;
+  if (typeof projectId !== 'string' || typeof projectRevision !== 'number') return undefined;
+  if (typeof workPackageId !== 'string' || typeof workItemId !== 'string') return undefined;
+  return { projectId, projectRevision, workPackageId, workItemId };
+}
+
 /**
  * The {@link PuniServiceCallEnv} `value` holds, as a state file or a task sent to another host carries one, or
  * `undefined` when any part of it is not an env's. Every field of {@link PuniServiceCallEnv} is read here, so a
@@ -97,14 +119,30 @@ export function parseEnv(value: unknown): PuniServiceCallEnv | undefined {
   let runContext: PuniServiceCallEnv['run'];
   if (run !== undefined) {
     if (!isRecord(run)) return undefined;
-    const { runId, workflow, startedAt, state, task, attempt, executionKey } = run;
+    const { runId, workflow, startedAt, definitionDigest, startCommit, subject } = run;
+    const { state, task, attempt, executionKey } = run;
     if (typeof runId !== 'string' || typeof workflow !== 'string') return undefined;
     if (typeof startedAt !== 'string') return undefined;
+    if (definitionDigest !== undefined && typeof definitionDigest !== 'string') return undefined;
+    if (startCommit !== undefined && typeof startCommit !== 'string') return undefined;
+    const readSubject = subject === undefined ? undefined : readRunSubject(subject);
+    if (subject !== undefined && readSubject === undefined) return undefined;
     if (state !== undefined && typeof state !== 'string') return undefined;
     if (task !== undefined && typeof task !== 'string') return undefined;
     if (attempt !== undefined && typeof attempt !== 'number') return undefined;
     if (executionKey !== undefined && typeof executionKey !== 'string') return undefined;
-    runContext = { runId, workflow, startedAt, state, task, attempt, executionKey };
+    runContext = {
+      runId,
+      workflow,
+      startedAt,
+      definitionDigest,
+      startCommit,
+      subject: readSubject,
+      state,
+      task,
+      attempt,
+      executionKey,
+    };
   }
   return {
     host: { id, platform, labels },

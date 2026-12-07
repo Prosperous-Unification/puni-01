@@ -66,6 +66,7 @@ import {
 import { planSizes } from './plan-size';
 import { performPoints } from './point-tasks';
 import { hostRoots, refuseReply } from './reply-round';
+import { runLinkOf } from './run-link';
 import { stepText } from './step-text';
 
 export type { PuniPlanSdk } from './plan-run';
@@ -259,7 +260,8 @@ function contextTask(puni: PuniPlanSdk) {
       if (size !== undefined && size !== 'small' && size !== 'normal' && size !== 'risky') {
         throw new Error(`the input size is ${size}, which is not small, normal or risky`);
       }
-      const { runId, startedAt } = requireKept(env.run, 'run in its env');
+      const run = runLinkOf(env);
+      const runId = run.id;
       const { output, meta } = await puni.navigator.planning.pin.plan({
         input: {
           settings: puniInputs['settings-preset'],
@@ -283,7 +285,7 @@ function contextTask(puni: PuniPlanSdk) {
         repositories: output.repositories,
         commit: output.commit,
         settings: output.settings,
-        run: { id: runId, startedAt },
+        run,
         stressCriteria: criteria,
         ...(size === undefined ? {} : { chosenSize: size }),
         reachedAt: meta.finishedAt,
