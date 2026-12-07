@@ -7,9 +7,8 @@ puni-doc-type: product
 # PUNI build
 
 A build runs as the `build` workflow; activate the installed `puni-workflow` skill to drive it.
-Run it from the governed system-state checkout with `--profile`: agents do the leaves, score
-them and run the final review. Map the hints `score` and `review` to another model than the one
-that writes the leaves. The records checkout needs an upstream; the build pushes its records there.
+Run it from the governed system-state checkout with `--profile`: agents do the leaves and score
+them. Map the hint `score` to another model than the one that writes the leaves. The records checkout needs an upstream; the build pushes its records there.
 
 Start the workflow with these inputs:
 
@@ -26,6 +25,7 @@ When a step is `blocked`, report its reason to the user and stop:
 - A pull request waits for the owner when the plan may not merge. Run `next` once it is merged.
 - A `record` or `operation` leaf waits for its result. Do it or have the user do it, write the
   result in the file the reason names, and run `next`.
+- No final review is filed: run the `review` command it gives, then `next`.
 - The final review or the whole gate did not pass.
 
 When the run is `done`, report the build report's path from the `filed` output, the plan's new

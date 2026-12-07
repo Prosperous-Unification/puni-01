@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { buildDigest, judgeForm2 } from '@puni-monorepo/shared-plan';
-import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
+import { buildDigest, finalReviewBar, judgeForm2 } from '@puni-monorepo/shared-plan';
+import { formatReviewBody, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import {
@@ -101,6 +101,72 @@ describe('records.build-report', () => {
     ];
     for (const held of wrong) {
       write(report, held);
+      expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);
+    }
+  });
+
+  test('a report of version 3 needs a final review that a review run filed of its revision and that passes', () => {
+    write(plan, accepted);
+    const review = 'bur/assessment-reviews/020-confirmed/2031-04-08-final-review.md';
+    const run = {
+      ...{ id: 'run-1', workflow: 'review', definitionDigest: 'e'.repeat(64) },
+      startedAt: '2031-04-08T06:07:08.000Z',
+    };
+    /** Files the final review of `commit` holding a finding of `impact`, by `workflow`'s run. */
+    const fileReview = (commit: string, impact: number, workflow = 'review') => {
+      writeRecord(
+        records,
+        review,
+        { 'puni-doc-type': 'record', ...describeRecord(review, { commit }) },
+        formatReviewBody({
+          ...{ subject: commit, instruction: 'Review it.', runs: [1], maxRuns: 1 },
+          criteria: [{ id: 'clear', goal: 'Clear code.' }],
+          template: { id: 'code-quality', version: '1' },
+          run: { ...run, workflow },
+          stop: 'run-limit',
+          findings: [
+            {
+              ...{
+                id: 'f-1',
+                title: 'Name the timeout',
+                criteria: ['clear'],
+                evidence: ['a.ts:1'],
+              },
+              ...{ improvement: 'Name it.', impact, rationale: 'Readers guess it.' },
+            },
+          ],
+        }),
+      );
+    };
+    const v3 = (record: string) => ({
+      ...reportOf(['libs/a/a.test.ts']),
+      schema: 'puni.assessment/3',
+      run: { ...run, workflow: 'build' },
+      review: { record },
+    });
+    fileReview('abcdef1', finalReviewBar - 1);
+    write(report, v3(review));
+    expect(judge()).toEqual([]);
+    write(report, v3(review.replace('020-confirmed', '040-completed')));
+    expect(judge()).toEqual([]);
+    const breaches: readonly (() => void)[] = [
+      () => {
+        fileReview('abcdef1', finalReviewBar);
+      },
+      () => {
+        fileReview('abcdef9', 1);
+      },
+      () => {
+        fileReview('abcdef1', 1, 'build');
+      },
+      () => {
+        fileReview('abcdef1', 1);
+        write(report, v3('bur/assessment-reviews/020-confirmed/2031-04-08-none.md'));
+      },
+    ];
+    for (const breach of breaches) {
+      write(report, v3(review));
+      breach();
       expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);
     }
   });

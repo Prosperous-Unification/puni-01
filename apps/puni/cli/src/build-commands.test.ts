@@ -184,13 +184,69 @@ describe('puni workflow run build', () => {
       {
         leaf: [doLeaf],
         'score-leaf': [{ confidence: 0.9, reason: 'It does what was asked.' }],
-        'final-review': [{ findings: [] }],
+        find: [
+          {
+            run: 1,
+            candidates: [
+              {
+                ...{
+                  kind: 'improvement',
+                  title: 'Name the timeout',
+                  criteria: ['maintainability'],
+                },
+                evidence: ['apps/one/src/a.ts:1'],
+                options: [
+                  ...[{ id: 'a', text: 'Name it.', consequences: 'Clear.', effect: 'change' }],
+                  ...[{ id: 'b', text: 'Leave it.', consequences: 'Unclear.', effect: 'none' }],
+                ].map((option) => ({ ...option, reversible: true })),
+              },
+            ],
+          },
+          { run: 2, candidates: [] },
+        ],
+        merge: [{ duplicates: [] }],
+        score: [
+          {
+            scores: [
+              {
+                ...{ point: 'f-1', impact: 3, rationale: 'Readers guess it.', other: 0 },
+                weights: [
+                  { option: 'a', weight: 4 },
+                  { option: 'b', weight: 1 },
+                ],
+              },
+            ],
+          },
+        ],
       },
       { check: true, sandboxes: true, workflow: 'build' },
     );
     plain(host.records, 'branch', '--set-upstream-to=origin/trunk', 'trunk');
     const journal = join(host.parent, 'journal');
-    const answered = await host.start({ plan: confirmed, journal }, '--profile', 'asking');
+    const blocked = await host.start({ plan: confirmed, journal }, '--profile', 'asking');
+    expect(blocked).toMatchObject({ status: 'blocked', task: 'review' });
+    const [, revision = ''] =
+      /no final review of ([0-9a-f]{40}) by code-quality@1 is filed/u.exec(
+        JSON.stringify(blocked),
+      ) ?? [];
+    const branch = plain(host.state, 'rev-parse', '--abbrev-ref', 'HEAD');
+    plain(host.state, 'checkout', '-q', '--detach', revision);
+    const reviewed = await host.run([
+      ...['workflow', 'run', 'review', '--state', join(host.parent, 'review.sqlite')],
+      ...['--profile', 'asking', '--input', 'template=code-quality@1'],
+      ...['--input', `subject=${revision}`, '--input', 'instruction=Review the build.'],
+      ...['--input', `journal=${join(host.parent, 'review.json')}`],
+      ...['--input', 'title=Final review of the build', '--input', 'topics=build,review'],
+      ...['--input', 'summary=The final review of the build.'],
+    ]);
+    plain(host.state, 'checkout', '-q', branch);
+    const review = (JSON.parse(reviewed.stdout) as { outputs: { filed: { path: string } } }).outputs
+      .filed.path;
+    expect(review).toStartWith('bur/assessment-reviews/');
+    const filedReview = readFileSync(join(host.records, review), 'utf8');
+    expect(filedReview).toContain(`\ncommit: ${revision}\n`);
+    expect(filedReview).toMatch(/\n- Workflow: review\n/u);
+    const answered = await host.next();
     expect(answered).toMatchObject({ status: 'done' });
     const report = (answered.outputs?.['filed'] ?? '') as string;
     expect(report).toStartWith('bur/assessments/040-completed/');
@@ -199,7 +255,11 @@ describe('puni workflow run build', () => {
     expect(held).toContain('"tests": [\n        "apps/one/src/a.test.ts"');
     expect(plain(host.records, 'status', '--porcelain')).toBe('');
     expect(host.held(completed)).toContain('status: 040-completed');
-    expect(host.held(report)).toContain('"schema": "puni.assessment/2"');
+    expect(host.recorded(report)).toMatchObject({
+      schema: 'puni.assessment/3',
+      gate: { revision },
+      review: { record: review },
+    });
     expect(host.held(report)).toMatch(
       /"run": \{\n {4}"id": "[^"]+",\n {4}"workflow": "build",\n {4}"definitionDigest": "[0-9a-f]{64}",\n {4}"startCommit": "[0-9a-f]{40}"/u,
     );
@@ -207,7 +267,9 @@ describe('puni workflow run build', () => {
     const leafMerge = plain(host.state, 'log', '--format=%s', '-1', 'origin/trunk^2');
     expect(forged).toMatch(/^Merge pull request of puni\/leaves\/\w+\/010$/u);
     expect(leafMerge).toBe('Merge leaf 010');
-    expect(host.seen.map(({ task }) => task)).toEqual(['leaf', 'score-leaf', 'final-review']);
+    expect(host.seen.map(({ task }) => task)).toEqual([
+      ...['leaf', 'score-leaf', 'find', 'merge', 'find', 'score'],
+    ]);
     const checked = await host.run(['burokrat', 'check', '--repo', 'system-records']);
     expect(checked).toMatchObject({ code: 0, stderr: '' });
     host.useState('again.sqlite');
