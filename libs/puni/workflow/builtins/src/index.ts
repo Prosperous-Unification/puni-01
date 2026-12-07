@@ -10,4 +10,4 @@ export { buildHostReplies } from './build-replies';
 export type { PuniLeafBuildOptions } from './leaf-build-options';
 export { planWorkflow, type PuniPlanSdk } from './plan';
 export { reviewWorkflow, type PuniReviewSdk } from './review';
-export { applyRefusal, convergeWorkflow, type PuniConvergeSdk } from './converge';
+export { refusalToApply, convergeWorkflow, type PuniConvergeSdk } from './converge';

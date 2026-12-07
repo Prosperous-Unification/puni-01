@@ -102,7 +102,7 @@ export function readRecordBody(text: string): string | undefined {
   return lines.slice(end + 1).join('');
 }
 
-export function addSupersededBy(text: string, path: string): string {
+export function withSupersededBy(text: string, path: string): string {
   const { lines, end } = splitFrontMatter(text);
   const ending = /\r\n$/u.test(lines[0] ?? '') ? '\r\n' : '\n';
   return [...lines.slice(0, end), `superseded-by: ${path}${ending}`, ...lines.slice(end)].join('');

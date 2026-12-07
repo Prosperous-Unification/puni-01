@@ -17,7 +17,7 @@ export interface PuniLeafChecks {
   score(
     leaf: PuniPlannedLeaf,
     candidate: PuniLeafCandidate,
-    fresh: boolean,
+    review: 'first' | 'fresh',
   ): Promise<PuniLeafScore>;
 }
 
@@ -83,9 +83,9 @@ export async function takeLeaf(
   }
   const failure = await checks.gate(candidate);
   if (failure !== undefined) return { refused: `the affected gate fails: ${failure}` };
-  const scores = [await checks.score(leaf, candidate, false)];
+  const scores = [await checks.score(leaf, candidate, 'first')];
   if ((scores[0]?.confidence ?? 0) < leastTakenScore) {
-    scores.push(await checks.score(leaf, candidate, true));
+    scores.push(await checks.score(leaf, candidate, 'fresh'));
   }
   const last = scores.at(-1) ?? { confidence: 0, reason: 'no score' };
   if (last.confidence < leastTakenScore) {

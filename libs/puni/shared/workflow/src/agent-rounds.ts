@@ -296,7 +296,7 @@ export async function performRound(
     const began = await journal.begin(runId, round.executionKey, tryNumber, current, holder);
     if (!began) leaseLost();
   }
-  const write = async (next: PuniRoundJournalEntry, finished: boolean) => {
+  const write = async (next: PuniRoundJournalEntry, { finished = false } = {}) => {
     current = next;
     const written = await journal.write(
       runId,
@@ -310,7 +310,10 @@ export async function performRound(
   };
   let observedLogin: PuniObservedLogin | undefined;
   const finish = async (outcome: PuniAdapterRoundOutcome) => {
-    await write({ ...current, endedAt: context.now(), outcome }, outcome.kind !== 'cancelled');
+    await write(
+      { ...current, endedAt: context.now(), outcome },
+      { finished: outcome.kind !== 'cancelled' },
+    );
     await context.log.append(
       logLine(context, current, round.executionKey, tryNumber, 'ended', observedLogin),
     );
@@ -341,7 +344,7 @@ export async function performRound(
     return await context.inSandbox(async () => {
       const { directory } = context.workspace;
       const before = current.remoteTips ?? (await context.sandboxes.remoteTips(directory));
-      await write({ ...current, remoteTips: before }, false);
+      await write({ ...current, remoteTips: before });
       await context.log.append(
         logLine(context, current, round.executionKey, tryNumber, 'began', observed.login),
       );
@@ -354,10 +357,10 @@ export async function performRound(
         input: round.input,
         replySchema: round.replySchema,
         telemetry: roundTelemetry(context.telemetry, runId, round.attemptKey),
-        rememberSession: (session) => write({ ...current, session }, false),
+        rememberSession: (session) => write({ ...current, session }),
         rememberProcess: async (pid) => {
           const pidIdentity = await context.stopper.identify(pid);
-          await write({ ...current, pid, pidIdentity }, false);
+          await write({ ...current, pid, pidIdentity });
         },
       });
       const pushes = await context.sandboxes.pushesSince(directory, before);

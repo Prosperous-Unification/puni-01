@@ -41,11 +41,30 @@ const codeQuality: PuniReviewTemplate = {
   ],
 };
 
+/**
+ * {@link codeQuality} with the Swift API Design Guidelines, adapted to TypeScript, as `naming`. Swift's
+ * doc comment on every declaration is left out: `comments` keeps a doc comment only where a name
+ * and type cannot speak.
+ */
+const codeQuality2: PuniReviewTemplate = {
+  ...codeQuality,
+  version: '2',
+  criteria: [
+    ...codeQuality.criteria,
+    {
+      id: 'naming',
+      goal: 'Make each use site clear without opening the declaration: a call says what it does and to what.',
+      guidance:
+        "A function that changes something is an imperative verb; one that returns a value is named by that value (linksOf, sortedRoutes). A boolean reads as an assertion (isEmpty, waitsForOwner). An argument the call site cannot tell apart, such as a bare true, is a string-literal value or an options field. Name by role, not type; no needless word, no abbreviation that is not a term of the trade; keep a word's established meaning and the code's precedent. An API that cannot be named or described simply is itself a finding.",
+    },
+  ],
+};
+
 /** A team replaces it by filing `puni-assessments/stress/2.json`, whose criteria win as the higher version. */
 const stress: PuniReviewTemplate = { id: stressTemplateId, version: '1', criteria: planCriteria };
 
 /** A team's file of the same id and version replaces one. */
-const bundled: readonly PuniReviewTemplate[] = [codeQuality, stress];
+const bundled: readonly PuniReviewTemplate[] = [codeQuality, codeQuality2, stress];
 
 const bundledAs = (id: string, version: string): PuniReviewTemplate | undefined =>
   bundled.find((template) => template.id === id && template.version === version);

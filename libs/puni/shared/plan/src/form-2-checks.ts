@@ -71,9 +71,8 @@ function isScored({ impact, forecast, options }: Judged['points'][number]): bool
 
 function isMissingInSource(
   part: readonly unknown[] | { readonly none: string } | undefined,
-  reshaped: boolean,
 ): boolean {
-  return reshaped && part !== undefined && 'none' in part && part.none === notInSource;
+  return part !== undefined && 'none' in part && part.none === notInSource;
 }
 
 function judgeLeaf(leaf: Item, reshaped: boolean): readonly PuniPlanDraftProblem[] {
@@ -287,7 +286,7 @@ const pointScoreCodes = new Set<PuniPlanDraftProblem['code']>([
 export function judgeBuildable(document: Judged): readonly PuniPlanDraftProblem[] {
   const { workItems } = document.plan;
   const lacking = workItems.filter(
-    ({ tests, docs }) => isMissingInSource(tests, true) || isMissingInSource(docs, true),
+    ({ tests, docs }) => isMissingInSource(tests) || isMissingInSource(docs),
   );
   const resultless = workItems.filter(
     (leaf) => leaf.delivery !== 'pr' && leaf.result === notInSource,

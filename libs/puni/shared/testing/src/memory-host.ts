@@ -236,7 +236,7 @@ export function createMemoryGit(
       fileSystem.makeDirectory(path);
       return { changed: true };
     },
-    removeWorktree(root, path, force): PuniGitChangeResult {
+    removeWorktree(root, path, { force = false } = {}): PuniGitChangeResult {
       const repository = open(root);
       const index = repository.worktrees.findIndex((worktree) => worktree.path === path);
       if (index <= 0) return { failure: `${path} is not a linked worktree` };
@@ -245,7 +245,7 @@ export function createMemoryGit(
       fileSystem.removeTree(path);
       return { changed: true };
     },
-    deleteBranch(root, branch, force): PuniGitChangeResult {
+    deleteBranch(root, branch, { force = false } = {}): PuniGitChangeResult {
       const repository = open(root);
       if (!repository.branches.has(branch)) return { failure: `no branch named ${branch}` };
       if (repository.worktrees.some((worktree) => worktree.branch === branch)) {

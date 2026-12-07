@@ -125,7 +125,7 @@ function erroredWith(text: string, profile: PuniAgentProfile): PuniAdapterRoundO
   return { kind: 'failed', reason: `claude: ${text.slice(0, 500)} (model ${profile.model.model})` };
 }
 
-function stopped(signal: AbortSignal): boolean {
+function isAborted(signal: AbortSignal): boolean {
   return signal.aborted;
 }
 
@@ -375,7 +375,7 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
       }
       const { ending, stderr, code } = answered;
       if (ending === undefined) {
-        if (stopped(signal)) return { kind: 'cancelled' };
+        if (isAborted(signal)) return { kind: 'cancelled' };
         if (/json-schema is not a valid json schema/iu.test(stderr)) {
           return { kind: 'unsupported', what: 'replySchema', reason: stderr.trim() };
         }

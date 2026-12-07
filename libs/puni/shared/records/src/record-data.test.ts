@@ -14,7 +14,7 @@ import {
   unfiledVersionProblems,
 } from './record-data';
 import { referToRecord } from './record-ref';
-import { addSupersededBy } from './record-text';
+import { withSupersededBy } from './record-text';
 
 const schemas: PuniRecordDataSchemas = {
   adr: {
@@ -148,7 +148,7 @@ describe('referToRecord', () => {
 
   test.each(['\n', '\r\n'])('a superseded-by edit keeps the digest, line ends %j', (ending) => {
     const text = (head + body).replaceAll('\n', ending);
-    const edited = addSupersededBy(text, 'nav/plans/2031-04-06-second-plan.md');
+    const edited = withSupersededBy(text, 'nav/plans/2031-04-06-second-plan.md');
     expect(edited).not.toBe(text);
     expect(referToRecord(path, edited)).toEqual(referToRecord(path, text));
   });

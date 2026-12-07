@@ -28,7 +28,7 @@ import {
   PuniSupersededRecordRefused,
 } from './failures';
 import {
-  addSupersededBy,
+  withSupersededBy,
   changeFields,
   fieldOrder,
   formatRecord,
@@ -142,7 +142,7 @@ function supersede(
     draft.author === undefined
       ? {}
       : { 'updated-at': formatInstant(now), 'updated-by': draft.author };
-  return { path: record.path, read, text: addSupersededBy(changeFields(read, stamp), by) };
+  return { path: record.path, read, text: withSupersededBy(changeFields(read, stamp), by) };
 }
 
 function supersedeAll(

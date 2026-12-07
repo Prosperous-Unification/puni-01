@@ -180,6 +180,18 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     'expect(() => 1).toThrowError();',
     'no-restricted-syntax',
   ],
+  [
+    'a bare boolean among other arguments',
+    `${check}/x.ts`,
+    'declare function f(a: number, b: boolean): void;\nf(1, true);',
+    'no-restricted-syntax',
+  ],
+  [
+    'a bare boolean among other arguments of a library file',
+    `${check}/x.feature.ts`,
+    'declare function f(a: boolean, b: number): void;\nf(false, 1);',
+    'no-restricted-syntax',
+  ],
 ];
 
 const allowed: readonly (readonly [string, string, string])[] = [
@@ -223,6 +235,18 @@ const allowed: readonly (readonly [string, string, string])[] = [
     `${check}/x.ts`,
     '// eslint-disable-next-line no-debugger -- the probe stops here\ndebugger;',
   ],
+  ['a boolean as the only argument', `${check}/x.ts`, 'export const a = Promise.resolve(true);'],
+  [
+    'a named boolean option',
+    `${check}/x.ts`,
+    'declare function f(a: number, b: { readonly force: boolean }): void;\nf(1, { force: true });',
+  ],
+  [
+    "Optique's withDefault and TypeScript's createSourceFile",
+    `${check}/x.ts`,
+    "declare function withDefault(a: number, b: boolean): void;\ndeclare const ts: { createSourceFile(a: string, b: boolean): void };\nwithDefault(1, false);\nts.createSourceFile('x', false);",
+  ],
+  ['a bare boolean among arguments in a test', `${check}/x.test.ts`, 'expect(1).toBe(1, true);'],
 ];
 
 describe('the repository lint rules', () => {

@@ -386,8 +386,9 @@ export function createBunGit({ processRunner }: { processRunner: PuniProcessRunn
     },
     addWorktree: (root, path, branch, from) =>
       change(root, ['worktree', 'add', '-q', '-b', branch, path, from]),
-    removeWorktree: (root, path, force) =>
+    removeWorktree: (root, path, { force = false } = {}) =>
       change(root, ['worktree', 'remove', ...(force ? ['--force'] : []), path]),
-    deleteBranch: (root, branch, force) => change(root, ['branch', force ? '-D' : '-d', branch]),
+    deleteBranch: (root, branch, { force = false } = {}) =>
+      change(root, ['branch', force ? '-D' : '-d', branch]),
   };
 }

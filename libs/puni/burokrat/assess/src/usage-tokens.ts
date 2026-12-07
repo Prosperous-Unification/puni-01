@@ -16,7 +16,7 @@ export const noTokens: PuniUsageTokens = {
   output: 0,
 };
 
-export function addTokens(left: PuniUsageTokens, right: PuniUsageTokens): PuniUsageTokens {
+export function sumOfTokens(left: PuniUsageTokens, right: PuniUsageTokens): PuniUsageTokens {
   return {
     input: left.input + right.input,
     cacheWrite: left.cacheWrite + right.cacheWrite,
