@@ -300,7 +300,7 @@ describe('an intent that only says it was accepted', () => {
   const path = 'nav/intents/2031-04-04-said.md';
   const said = () => intent('said', host.refTo(inspected), []);
   const ours = {
-    path: 'puni-planning/intent/ours.json',
+    path: 'nav/settings/intent/ours.json',
     commit: 'abc1234',
     digest: 'c'.repeat(64),
   };
@@ -332,7 +332,7 @@ describe('an intent that only says it was accepted', () => {
     }),
     ...Object.fromEntries(
       Object.entries({
-        path: 'puni-planning/intent/x.json',
+        path: 'nav/settings/intent/x.json',
         commit: 'abc1235',
         digest: 'd'.repeat(64),
       }).map(([key, value]) => [

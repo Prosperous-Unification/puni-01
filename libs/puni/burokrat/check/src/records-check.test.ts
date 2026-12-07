@@ -241,12 +241,12 @@ describe('the check of a records worktree', () => {
     expect(judge()).toEqual([{ rule: supersession, path: first, about: [first, second] }]);
   });
 
-  test('a pin later than every rule is refused, naming epoch 10 as the latest', () => {
-    writeEpochFiles(state, 11);
+  test('a pin later than every rule is refused, naming epoch 11 as the latest', () => {
+    writeEpochFiles(state, 12);
     throws(
       judge,
       (caught) =>
-        caught instanceof RulesPinAhead && caught.message.includes('rules only up to epoch 10;'),
+        caught instanceof RulesPinAhead && caught.message.includes('rules only up to epoch 11;'),
     );
   });
 });

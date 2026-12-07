@@ -103,6 +103,8 @@ export {
   statusDirectory,
   statusOfOutcome,
   planningKindsEpoch,
+  planningSettingsDirectory,
+  planningSettingsEpoch,
   type RecordStatus,
   recordStatusEpoch,
   recordStatuses,
