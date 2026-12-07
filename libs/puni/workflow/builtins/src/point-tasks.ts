@@ -44,15 +44,9 @@ import scoreStep from './point-score.md' with { type: 'text' };
 import verifyStep from './point-verify.md' with { type: 'text' };
 import { stepText } from './step-text';
 
-/** A channel holding the last value written to it. */
 const last = <Value>(initial: () => Value) =>
   Annotation<Value>({ reducer: (_, next) => next, default: initial });
 
-/**
- * The channels of a workflow that finds and resolves points, spread into its `Annotation.Root`: its
- * `PuniWorkflowPointProgress`, and `authors`, how each reply that wrote points was made, which keeps every value
- * written to it.
- */
 export const pointChannels = {
   points: last<readonly PuniWorkflowPoint[]>(() => []),
   candidates: last<readonly PuniWorkflowPointCandidate[]>(() => []),
@@ -64,17 +58,14 @@ export const pointChannels = {
   }),
 };
 
-/** The part of a state {@link pointChannels} gives: the progress of its points, and their authors. */
 export interface PuniWorkflowPointState extends PuniGraphChannelsState, PuniWorkflowPointProgress {
   readonly authors: readonly PuniReplyOrigin[];
 }
 
-/** What a point task writes: its progress, and how a reply that wrote points was made. */
 export type PuniWorkflowPointUpdate = Partial<PuniWorkflowPointProgress> & {
   readonly authors?: readonly PuniReplyOrigin[];
 };
 
-/** How each step of points is performed and what it is told. */
 export const performPoints = {
   find: { profileHint: 'propose', instructions: stepText(findStep) },
   merge: { profileHint: 'propose', instructions: stepText(mergeStep) },
@@ -82,7 +73,6 @@ export const performPoints = {
   verify: { profileHint: 'score', instructions: stepText(verifyStep) },
 } as const;
 
-/** What a workflow's points are about, and how they are found. */
 export interface PuniWorkflowPointSubject<State> {
   readonly subject: (state: State) => unknown;
   readonly criteria: (state: State) => readonly PuniWorkflowPointCriterion[];
@@ -97,7 +87,6 @@ const refused = (code: string, reason: string): PuniReplyVerdict<PuniWorkflowPoi
   reason,
   code,
 });
-/** What a step made of a reply, as its judge answers it; one that wrote points adds how it was made, `made`, to the authors. */
 const verdict = (
   taken: PuniWorkflowPointStepResult<string>,
   made?: PuniReplyOrigin,
@@ -108,7 +97,6 @@ const verdict = (
       : refused(taken.code, taken.reason),
   );
 
-/** Why a reply that names a path of the host the run works on is refused, or `undefined`. */
 export function pathProblem(reply: object, env: PuniServiceCallEnv): string | undefined {
   const path = hostPathIn(reply, env.workspace.root);
   return path === undefined
@@ -116,17 +104,10 @@ export function pathProblem(reply: object, env: PuniServiceCallEnv): string | un
     : `the reply names ${path}; name a file by its path in its repository, not on this host`;
 }
 
-/**
- * The nodes `find`, `merge`, `score` and `settle`: independent discovery runs until one after the
- * first adds nothing or `maxRuns` is reached, each run's candidates merged into the points, then
- * an independent scorer, then the settling rules, unless `settings` answers none. A discovery that finds no point goes to `none`.
- * `alwaysEvidence` answers, for each state, whether every point must cite evidence.
- * The workflow enters at `find` and draws the edge out of `settle`.
- */
+/** The workflow enters at `find` and draws the edge out of `settle`; a discovery that finds no point goes to `none`. */
 export function findingTasks<State extends PuniWorkflowPointState>(
   spec: PuniWorkflowPointSubject<State> & {
     readonly maxRuns: (state: State) => number;
-    /** Whether a point of any kind must cite evidence in `state`; by default only some kinds must. */
     readonly alwaysEvidence?: ((state: State) => boolean) | undefined;
     readonly none: string;
     readonly settings: (state: State) => PuniPointSettlingSettings | undefined;
@@ -205,11 +186,6 @@ export function findingTasks<State extends PuniWorkflowPointState>(
   };
 }
 
-/**
- * The node `verify`: an independent agent checks each decided change against the subject, whose
- * digest `digest` answers. One that is missing goes to `redo` until `rounds` passes are used, then
- * everything goes to `done`.
- */
 export function verifyTask<State extends PuniWorkflowPointState>(
   spec: PuniWorkflowPointSubject<State> & {
     readonly digest: (state: State) => string;
@@ -243,13 +219,11 @@ const resolveReply = type({
   decisions: ownerDecisionSchema.array().atLeastLength(1),
 });
 
-/** The inputs of a workflow that ends with its points resolved only when asked. */
 export const resolveInput = {
   description: 'off (the default), mixed or owner: whether each point is resolved, and by whom.',
   optional: true,
 } as const;
 
-/** The input `resolve` as {@link resolveInput} says, refused naming it when it is another word. */
 export function readResolve(inputs: Readonly<Record<string, string>>): 'off' | 'mixed' | 'owner' {
   const { resolve = 'off' } = inputs;
   if (resolve !== 'off' && resolve !== 'mixed' && resolve !== 'owner') {
@@ -258,7 +232,6 @@ export function readResolve(inputs: Readonly<Record<string, string>>): 'off' | '
   return resolve;
 }
 
-/** The inputs that cut minor points: below them a point is only noted, as {@link PuniPointSettlingSettings} says. */
 export const cutInputs = {
   'min-impact': {
     description: `An impact from 1 to 10 (default ${String(defaultSettleSettings.minImpact)}): a point below it is only noted.`,
@@ -270,11 +243,6 @@ export const cutInputs = {
   },
 } as const;
 
-/**
- * The inputs `min-impact` and `min-confidence`, each left out when not given.
- *
- * @throws Error naming an input that is not a number in its range.
- */
 export function readCuts(
   inputs: Readonly<Record<string, string>>,
 ): Pick<PuniPointSettlingSettings, 'minConfidence'> &
@@ -304,7 +272,6 @@ export function readCuts(
   };
 }
 
-/** The settling settings the inputs `resolve`, `min-impact` and `min-confidence` ask for, none when `resolve` is off. */
 export function settleSettingsOf(
   inputs: Readonly<Record<string, string>>,
 ): PuniPointSettlingSettings | undefined {
@@ -313,12 +280,10 @@ export function settleSettingsOf(
   return resolve === 'off' ? undefined : { ...defaultSettleSettings, ...cuts, resolve };
 }
 
-/** Whether the owner still has points to decide in a run that resolves its points. */
 export function waitsForOwner({ puniInputs, points }: PuniWorkflowPointState): boolean {
   return readResolve(puniInputs) !== 'off' && points.some(needsOwner);
 }
 
-/** The node `resolve`: the owner decides points, over as many tickets as they like, until none needs them; then `done`. */
 export function resolveTask<State extends PuniWorkflowPointState>(
   done: string,
 ): PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>> {

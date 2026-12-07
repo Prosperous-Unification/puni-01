@@ -1,11 +1,5 @@
 import { type PuniWorkflowPoint, withStatuses } from '@puni-monorepo/shared-points';
 
-/**
- * The points of `state` once `update` is taken in the round the run stamps next, `S<n>` after its
- * `rounds`, where any of them changes: a point new to the run is `addedIn` that round, a resolution
- * the round made is of it, and each point's `status` is that of the draft whose digest is `draft`.
- * A resolution a step made with no reply, as `delegate` does, names no round.
- */
 export function stampedPoints(
   state: { readonly points: readonly PuniWorkflowPoint[]; readonly rounds: readonly unknown[] },
   update: { readonly points?: readonly PuniWorkflowPoint[] | undefined },

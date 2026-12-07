@@ -2,7 +2,6 @@ import { constant, message, object, option, string } from '@optique/core';
 import { refuseCall } from '@puni-monorepo/shared-service';
 import type { PuniWorkflowGroupCommandBindings } from './contract';
 
-/** `sync --state FILE --wbs-mcp-url URL`: post what a run has done to its WBS work item. */
 export const workflowSyncParser = object({
   kind: constant('workflow sync'),
   state: option('--state', string({ metavar: 'FILE' }), {
@@ -13,7 +12,6 @@ export const workflowSyncParser = object({
   }),
 });
 
-/** `url` when it is an http or https URL, refused as `PuniServiceCallRefused` otherwise. */
 function readEndpoint(url: string): string {
   let parsed: URL;
   try {
@@ -27,7 +25,6 @@ function readEndpoint(url: string): string {
   return url;
 }
 
-/** Prints what the sync posted as JSON. */
 export const workflowSyncCommandBinding: PuniWorkflowGroupCommandBindings['workflow sync'] = {
   input: ({ state, mcpUrl }) => ({ state, mcpUrl: readEndpoint(mcpUrl) }),
   print(report, io) {
