@@ -1,10 +1,18 @@
 import { describe, expect, test } from 'bun:test';
-import { planSettings } from '@puni-monorepo/shared-planning';
+import { type PlanSettings, planSettings } from '@puni-monorepo/shared-planning';
 import type { Point } from '@puni-monorepo/shared-points';
 import type { PlanForm2Draft } from '@puni-monorepo/shared-records';
 import { describeGraphWorkflow } from '@puni-monorepo/shared-workflow';
 import { plan } from './plan';
-import { designDigest, nextStage, type Shape, type StageReason, stageRoutes } from './plan-run';
+import {
+  designDigest,
+  isBudgetSpent,
+  isDesignOnly,
+  nextStage,
+  type Shape,
+  type StageReason,
+  stageRoutes,
+} from './plan-run';
 
 const settingsOf = (values: typeof planSettings.defaults) => ({
   source: 'default' as const,
@@ -38,6 +46,7 @@ const begun: Shape = {
   chosenSize: undefined,
   proposal: undefined,
   approvedDesign: undefined,
+  flagged: undefined,
   stressed: undefined,
   feedback: undefined,
   reviews: [],
@@ -90,6 +99,13 @@ const tasked = draft([
 const cases: readonly (readonly [StageReason, Partial<Shape>])[] = [
   ['unscored-points', { points: [kettle({ impact: undefined })] }],
   ['owner-has-points', { points: [kettle({ resolution: undefined })] }],
+  [
+    'delegated-points',
+    {
+      points: [kettle({ resolution: undefined })],
+      settings: settingsOf({ ...planSettings.defaults, autonomy: { mode: 'delegate' } }),
+    },
+  ],
   ['no-draft', { points: [kettle()] }],
   ['design-not-approved', { points: [kettle()], chosenSize: 'risky', proposal: tasked }],
   ['tasks-not-drafted', { points: [kettle()], proposal: draft([]) }],
@@ -125,6 +141,59 @@ const cases: readonly (readonly [StageReason, Partial<Shape>])[] = [
 describe('where a run of plan goes next', () => {
   test.each(cases)('is %s for its state', (reason, state) => {
     expect(nextStage({ ...begun, ...state })).toBe(reason);
+  });
+
+  test('asks the owner, and stress-tests, as the settings say, else as the size does', () => {
+    const open = { points: [kettle({ resolution: undefined })] };
+    const under = (values: Partial<PlanSettings>) => ({
+      ...begun,
+      settings: settingsOf({ ...planSettings.defaults, ...values }),
+    });
+    const stress = planSettings.defaults.stress;
+    expect(nextStage({ ...under({}), ...open })).toBe('owner-has-points');
+    expect(nextStage({ ...under({ ask: { rounds: { small: 0 } } }), ...open })).toBe('no-draft');
+    expect(nextStage({ ...under({ ask: { confidence: 0 } }), ...open })).toBe('no-draft');
+    const asked = { ...open, asked: 1 };
+    expect(nextStage({ ...under({}), ...asked })).toBe('no-draft');
+    expect(nextStage({ ...under({ ask: { rounds: { small: 2 } } }), ...asked })).toBe(
+      'owner-has-points',
+    );
+    const drafted = { points: [kettle()], proposal: tasked };
+    expect(nextStage({ ...under({}), ...drafted })).toBe('owner-accepts');
+    const small = { stress: { ...stress, bySize: { small: true } } };
+    expect(nextStage({ ...under(small), ...drafted })).toBe('not-stress-tested');
+    const normal = { ...drafted, chosenSize: 'normal' as const };
+    expect(nextStage({ ...under({}), ...normal })).toBe('not-stress-tested');
+    const off = { stress: { ...stress, bySize: { normal: false } } };
+    expect(nextStage({ ...under(off), ...normal })).toBe('owner-accepts');
+  });
+
+  test('goes to review with what it drafted once a delegated run has spent its budget', () => {
+    const autonomy = { mode: 'delegate', budget: { hours: 8 } } as const;
+    const settings = settingsOf({ ...planSettings.defaults, autonomy });
+    const changed = kettle({
+      resolution: { outcome: 'chosen', option: 'k1', effect: 'change', reason: 'So.', by: 'owner' },
+    });
+    const state = { ...begun, points: [changed], proposal: tasked, settings };
+    const startedAt = '2031-01-01T00:00:00.000Z';
+    const run = { id: 'r', startedAt };
+    const early = { ...state, run, reachedAt: '2031-01-01T07:59:59.000Z' };
+    const late = { ...state, run, reachedAt: '2031-01-01T08:00:00.000Z' };
+    expect([isBudgetSpent(early), nextStage(early)]).toEqual([false, 'changes-to-make']);
+    expect([isBudgetSpent(late), nextStage(late)]).toEqual([true, 'owner-accepts']);
+    expect(nextStage({ ...late, proposal: draft([]) })).toBe('tasks-not-drafted');
+    const owned = { ...late, settings: settingsOf({ ...planSettings.defaults }) };
+    expect([isBudgetSpent(owned), nextStage(owned)]).toEqual([false, 'changes-to-make']);
+  });
+
+  test('is a risky plan reviewed with its design where its owner delegated', () => {
+    const settings = settingsOf({ ...planSettings.defaults, autonomy: { mode: 'delegate' } });
+    const state = { points: [kettle()], chosenSize: 'risky' as const, settings };
+    expect(nextStage({ ...begun, ...state, proposal: draft([]) })).toBe('tasks-not-drafted');
+    expect(isDesignOnly({ ...begun, ...state, proposal: draft([]) })).toBe(false);
+    expect(nextStage({ ...begun, ...state, proposal: tasked, stressed: true })).toBe(
+      'owner-accepts',
+    );
   });
 
   test('is a risky plan drafting its tasks once its owner approves the design shown', () => {

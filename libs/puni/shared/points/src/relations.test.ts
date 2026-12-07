@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import {
   affectedBy,
+  editRelations,
+  followChanges,
   type PointRelation,
   type Reached,
   relationProblems,
@@ -155,4 +157,103 @@ test('a cycle of reopening ends', () => {
     point('f-2', { ...chosen('a'), relations: [relate('assumes', 'f-1', { option: 'a' })] }),
   ];
   expect(ids(affectedBy(points, 'f-1', 'b'))).toEqual(['f-2:reopen']);
+});
+
+const chose = (id: string, by: 'owner' | 'rule' = 'owner') => ({
+  outcome: 'chosen' as const,
+  option: id,
+  effect: 'none' as const,
+  reason: 'So.',
+  by,
+});
+
+test('a decision taken anew reopens what assumes it and flags what it informs', () => {
+  const before = [
+    point('f-1', { resolution: chose('a', 'rule') }),
+    point('f-2', {
+      resolution: chose('b'),
+      relations: [{ kind: 'assumes', to: 'f-1', option: 'a', why: 'Brewed.' }],
+    }),
+    point('f-3', {
+      resolution: chose('a'),
+      relations: [{ kind: 'informs', to: 'f-1', why: 'Seen.' }],
+    }),
+    point('f-4', {
+      resolution: chose('a'),
+      relations: [{ kind: 'assumes', to: 'f-2', option: 'b', why: 'Poured.' }],
+    }),
+  ];
+  const after = before.map((one) => (one.id === 'f-1' ? { ...one, resolution: chose('b') } : one));
+  const { points, flagged } = followChanges(before, after);
+  expect(points.map(({ id, resolution, reopened }) => [id, resolution?.option, reopened])).toEqual([
+    ['f-1', 'b', undefined],
+    ['f-2', undefined, 'f-1 was decided anew, which it assumes'],
+    ['f-3', 'a', undefined],
+    ['f-4', undefined, 'f-2 was decided anew, which it assumes'],
+  ]);
+  expect(flagged).toEqual([{ id: 'f-3', effect: 'review', from: 'f-1', kind: 'informs' }]);
+});
+
+test('a point decided in the same change keeps that decision', () => {
+  const before = [
+    point('f-1', { resolution: chose('a') }),
+    point('f-2', {
+      resolution: chose('b'),
+      relations: [{ kind: 'assumes', to: 'f-1', option: 'a', why: 'Brewed.' }],
+    }),
+  ];
+  const after = [
+    { ...before[0], resolution: chose('b') },
+    { ...before[1], resolution: chose('a') },
+  ] as Point[];
+  expect(followChanges(before, after)).toEqual({ points: after, flagged: [] });
+});
+
+test('a decision taken again as it was reaches nothing', () => {
+  const before = [
+    point('f-1', { resolution: chose('a') }),
+    point('f-2', {
+      resolution: chose('b'),
+      relations: [{ kind: 'assumes', to: 'f-1', option: 'a', why: 'Brewed.' }],
+    }),
+  ];
+  expect(followChanges(before, before)).toEqual({ points: before, flagged: [] });
+});
+
+test('the owner adds and takes away relations, each checked', () => {
+  const first = point('f-1');
+  const second = point('f-2', { assumes: [{ point: 'f-1', option: 'a' }] });
+  const points = [first, second];
+  const assumes = { kind: 'assumes', to: 'f-1', option: 'a', why: 'Brewed.' } as const;
+  expect(
+    editRelations(points, { relate: [{ point: 'f-1', kind: 'informs', to: 'f-2', why: 'Seen.' }] }),
+  ).toEqual({
+    points: [
+      {
+        ...first,
+        relations: [{ kind: 'informs', to: 'f-2', why: 'Seen.' }],
+        assumes: undefined,
+      },
+      second,
+    ],
+  });
+  const taken = editRelations(points, { unrelate: [{ point: 'f-2', kind: 'assumes', to: 'f-1' }] });
+  expect('points' in taken ? taken.points[1] : undefined).toEqual({
+    ...second,
+    relations: [],
+    assumes: undefined,
+  });
+  expect(editRelations(points, { relate: [{ point: 'f-2', ...assumes }] })).toEqual({
+    problem: 'f-2 already holds the assumes relation to f-1',
+  });
+  expect(
+    editRelations(points, { unrelate: [{ point: 'f-1', kind: 'informs', to: 'f-2' }] }),
+  ).toEqual({
+    problem: 'f-1 holds no informs relation to f-2',
+  });
+  expect(
+    editRelations(points, { relate: [{ point: 'f-1', kind: 'informs', to: 'f-9', why: 'No.' }] }),
+  ).toEqual({
+    problem: 'the informs relation of f-1 to f-9 names a point that is not in the plan',
+  });
 });

@@ -5,6 +5,7 @@ import { planSettings } from '@puni-monorepo/shared-planning';
 import {
   addPoints,
   changesToMake,
+  delegatePoints,
   findInput,
   findReply,
   judgeCandidates,
@@ -12,6 +13,8 @@ import {
   planCriteria,
   pointCandidate,
   rankPoints,
+  relatedCandidate,
+  relationProblems,
   scorePoints,
   scoreReply,
   scorerProblem,
@@ -69,7 +72,7 @@ export type { PlanSdk } from './plan-run';
 const exploreReply = type({
   '+': 'reject',
   facts: type('string > 0').array(),
-  points: pointCandidate.array(),
+  points: relatedCandidate.array(),
 });
 const draftReply = type({
   '+': 'reject',
@@ -88,6 +91,7 @@ function pointSteps(puni: PlanSdk): readonly Task[] {
       input: (state) => ({
         goal: state.puniInputs['goal'],
         criteria: planCriteria,
+        firstId: `f-${String(state.points.length + 1)}`,
         ...(state.chosenSize === undefined ? {} : { size: state.chosenSize }),
       }),
       reply: {
@@ -95,7 +99,10 @@ function pointSteps(puni: PlanSdk): readonly Task[] {
         judge: stamped(puni, 'explore', ({ facts, points }, state, { made }) => {
           const judged = judgeCandidates(points, idsOf(planCriteria));
           if (judged.problem !== undefined) return refused('candidates', judged.problem);
-          return accept({ facts, points: addPoints(state.points, points), authors: [made] });
+          const added = addPoints(state.points, points);
+          const unrelated = relationProblems(added);
+          if (unrelated.length > 0) return refused('relations', unrelated.join('; '));
+          return accept({ facts, points: added, authors: [made] });
         }),
       },
       then: 'route',
@@ -280,6 +287,14 @@ function contextTask(puni: PlanSdk) {
  */
 const routeTask = runTask<Shape, Update>('route', { run: () => Promise.resolve({}) });
 
+/**
+ * The node `delegate`: where the settings delegate the owner's decisions, the run's agents decide
+ * every point waiting for the owner, as `delegatePoints` says, for the owner's review to ratify.
+ */
+const delegateTask = runTask<Shape, Update>('delegate', {
+  run: (state) => Promise.resolve({ points: delegatePoints(state.points) }),
+});
+
 const waiveTask = runTask<Shape, Update>('waive', {
   run: (state) => {
     const at = kept(state.reachedAt, 'time');
@@ -346,6 +361,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
       ...ownerSteps(puni),
       reviewStep(puni),
       routeTask,
+      delegateTask,
       waiveTask,
     ];
     for (const task of tasks) graph.addNode(...task);
@@ -356,6 +372,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
       .addEdge(START, 'context')
       .addEdge('context', 'explore')
       .addConditionalEdges('route', nextStage, stageRoutes)
+      .addEdge('delegate', 'route')
       .addEdge('waive', 'file')
       .addEdge('file', 'check')
       .addEdge('check', 'publish')

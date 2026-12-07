@@ -10,13 +10,19 @@ import {
 /** A settings file of the records repository that waives the owner's review. */
 export const waived = 'nav/settings/plan/waived.json';
 
+/** A settings file of the records repository that delegates the owner's decisions, within 8 hours. */
+export const delegated = 'nav/settings/plan/delegated.json';
+
 /** The rules epoch {@link buildPlanTemplate} pins its pair at. */
 export const planPin = 11;
 
-/** The pair `plan` runs in, pinned at {@link planPin}, with {@link waived}. */
+/** The pair `plan` runs in, pinned at {@link planPin}, with {@link waived} and {@link delegated}. */
 export function buildPlanTemplate(scratch: ScratchDirectoryOwner): string {
   return buildPairTemplate(scratch, planPin, {
-    records: { [waived]: JSON.stringify({ acceptance: 'waived' }) },
+    records: {
+      [waived]: JSON.stringify({ acceptance: 'waived' }),
+      [delegated]: JSON.stringify({ autonomy: { mode: 'delegate', budget: { hours: 8 } } }),
+    },
   });
 }
 

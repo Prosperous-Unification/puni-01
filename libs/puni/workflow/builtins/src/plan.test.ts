@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Repository } from '@puni-monorepo/shared-checkout';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
-import { planSettings } from '@puni-monorepo/shared-planning';
+import { type PlanSettings, planSettings } from '@puni-monorepo/shared-planning';
 import { judgePlanForm2 } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
@@ -46,11 +46,12 @@ const repositories = {
 };
 
 /**
- * A fake host for `plan`: it pins the default settings, finds no stress criteria and no problem in
- * a draft, and files, checks and publishes whatever it is given; `filed` keeps what it was asked to
- * file.
+ * A fake host for `plan`: it pins settings of `values`, the defaults unless given (others as if
+ * from a committed file), finds no stress
+ * criteria and no problem in a draft, and files, checks and publishes whatever it is given; `filed`
+ * keeps what it was asked to file.
  */
-function fakeSdk() {
+function fakeSdk(values: PlanSettings = planSettings.defaults) {
   const filed: RunFiling[] = [];
   const found = { root: '/srv/state', type: 'system-state' } as Repository;
   const puni: PlanSdk = {
@@ -63,11 +64,12 @@ function fakeSdk() {
                 commit: 'c'.repeat(40),
                 repositories,
                 settings: {
-                  source: 'default',
-                  commit: null,
+                  ...(values === planSettings.defaults
+                    ? { source: 'default', commit: null }
+                    : { source: 'nav/settings/plan/ours.json', commit: 'c'.repeat(40) }),
                   digest: 'd'.repeat(64),
                   overrides: {},
-                  values: planSettings.defaults,
+                  values,
                 },
               },
               meta,
@@ -194,7 +196,11 @@ function handedOut(answer: WorkflowAnswer, task: string): Record<string, unknown
  * `score` and `draft` to `review`: `reply` replies to its open task, and `filed` is what the host
  * was asked to file.
  */
-async function atReview(definition: GraphWorkflow<PlanSdk>) {
+async function atReview(
+  definition: GraphWorkflow<PlanSdk>,
+  values?: PlanSettings,
+  exploration: unknown = explored,
+) {
   const root = mkdtempSync(join(tmpdir(), 'puni-plan-'));
   roots.push(root);
   const engine = track(
@@ -211,7 +217,7 @@ async function atReview(definition: GraphWorkflow<PlanSdk>) {
       .buildContainer(),
   ).resolve('graphWorkflowEngine');
   const env = testEnv(root, { actor: { kind: 'person', id: 'owner' } });
-  const { puni, filed } = fakeSdk();
+  const { puni, filed } = fakeSdk(values);
   const state = 'run.sqlite';
   const reply = (task: string, given: unknown) =>
     engine.submit(definition, puni, env, { state, task, reply: given });
@@ -219,7 +225,11 @@ async function atReview(definition: GraphWorkflow<PlanSdk>) {
     await engine.start(definition, puni, { inputs: { goal: 'Brew tea.' }, env, state }),
     'explore',
   );
-  handedOut(await reply('explore', explored), 'score');
+  const explore = await reply('explore', exploration);
+  if (explore.status === 'needs_agent' && explore.tasks[0]?.refusal !== undefined) {
+    throw new Error(`explore was refused: ${explore.tasks[0].refusal}`);
+  }
+  handedOut(explore, 'score');
   handedOut(await reply('score', scored), 'draft');
   const review = handedOut(await reply('draft', drafted), 'review');
   return { engine, env, puni, state, reply, review, filed };
@@ -247,8 +257,8 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      schema: 'puni.plan/3',
-      revision: 6,
+      schema: 'puni.plan/4',
+      revision: 7,
       outcome: 'abandoned',
       reason: notes,
       points: [{ id: 'f-1' }, { id: 'f-2', resolution: { outcome: 'chosen', option: 'c1' } }],
@@ -295,13 +305,105 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      revision: 6,
+      revision: 7,
       outcome: 'accepted',
       acceptance: { kind: 'owner', digest: again['digest'] },
       plan: { record: drafted.draft.record, workItems: [{ number: '010' }] },
     });
     if (document?.outcome !== 'accepted') throw new Error('the filed plan is not accepted');
     expect(judgeForm2(document, Infinity)).toEqual([]);
+  });
+});
+
+describe("a plan whose settings delegate the owner's decisions", () => {
+  const delegating = { ...planSettings.defaults, autonomy: { mode: 'delegate' as const } };
+
+  test('reaches review with nobody asked, shows what it decided, and files once the owner accepts', async () => {
+    const run = await atReview(plan, delegating);
+    expect(run.review['decidedForYou']).toEqual(['f-1']);
+    expect(run.review['needsYou']).toEqual([]);
+    const accepted = { verdict: 'accept', digest: run.review['digest'] };
+    expect(await run.reply('review', accepted)).toMatchObject({ status: 'done' });
+    const { document } = fileOf(run.filed);
+    expect(document).toMatchObject({
+      schema: 'puni.plan/4',
+      acceptance: { kind: 'owner' },
+      points: [{ id: 'f-1', resolution: { outcome: 'chosen', option: 'k1', by: 'delegate' } }, {}],
+    });
+  });
+});
+
+describe('a plan whose points rest on one another', () => {
+  test('reopens a point when the decision it assumes is taken anew at review', async () => {
+    const [kettle, cup] = explored.points;
+    const related = {
+      ...explored,
+      points: [
+        {
+          ...kettle,
+          relations: [{ kind: 'assumes', to: 'f-2', option: 'c1', why: 'Sized for it.' }],
+        },
+        cup,
+      ],
+    };
+    const run = await atReview(plan, undefined, related);
+    const decide = (digest: unknown, point: string, option: string) => ({
+      verdict: 'revise',
+      digest,
+      decisions: [{ point, outcome: 'chosen', option, reason: 'So.' }],
+    });
+    const kettleDecided = handedOut(
+      await run.reply('review', decide(run.review['digest'], 'f-1', 'k1')),
+      'review',
+    );
+    expect(kettleDecided['needsYou']).toEqual([]);
+    const cupChanged = handedOut(
+      await run.reply('review', decide(kettleDecided['digest'], 'f-2', 'c2')),
+      'review',
+    );
+    expect(cupChanged['needsYou']).toMatchObject([
+      { id: 'f-1', reopened: 'f-2 was decided anew, which it assumes' },
+    ]);
+  });
+
+  test('lets the owner relate points at review, and follows the relation from then on', async () => {
+    const run = await atReview(plan);
+    const assumes = {
+      point: 'f-1',
+      kind: 'assumes',
+      to: 'f-2',
+      option: 'c1',
+      why: 'Sized for it.',
+    };
+    const revise = (digest: unknown, more: object) => ({ verdict: 'revise', digest, ...more });
+    const refused = await run.reply(
+      'review',
+      revise(run.review['digest'], { relate: [{ ...assumes, to: 'f-9' }] }),
+    );
+    expect(refused).toMatchObject({ status: 'needs_agent', tasks: [{ task: 'review' }] });
+    const refusal = refused.status === 'needs_agent' ? refused.tasks[0]?.refusal : undefined;
+    expect(refusal).toMatch(/f-9/u);
+    const decisions = [{ point: 'f-1', outcome: 'chosen', option: 'k1', reason: 'So.' }];
+    const related = handedOut(
+      await run.reply('review', revise(run.review['digest'], { relate: [assumes], decisions })),
+      'review',
+    );
+    expect(related['needsYou']).toEqual([]);
+    const cup = [{ point: 'f-2', outcome: 'chosen', option: 'c2', reason: 'So.' }];
+    const changed = handedOut(
+      await run.reply('review', revise(related['digest'], { decisions: cup })),
+      'review',
+    );
+    expect(changed['needsYou']).toMatchObject([{ id: 'f-1' }]);
+  });
+
+  test('refuses an explore reply whose relation names no point', async () => {
+    const [kettle, cup] = explored.points;
+    const dangling = {
+      ...explored,
+      points: [{ ...kettle, relations: [{ kind: 'informs', to: 'f-9', why: 'Seen.' }] }, cup],
+    };
+    await rejects(atReview(plan, undefined, dangling), /explore was refused: .*f-9/u);
   });
 });
 

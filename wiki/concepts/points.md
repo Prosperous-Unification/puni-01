@@ -39,6 +39,8 @@ A point's confidence is the chance that its owner picks the option it recommends
 it: a finding in a review record has a `confidence`, and the stress test's report shows it next to
 the recommended option.
 
+A point may rest on others: see [decision graphs](decision-graphs.md).
+
 ## Review
 
 The [`review`](../../libs/puni/workflow/builtins/src/review.ts#review) workflow runs the steps

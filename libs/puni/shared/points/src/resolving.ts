@@ -125,6 +125,42 @@ export function takeRecommendations(points: readonly Point[]): readonly Point[] 
   });
 }
 
+/**
+ * `points` with what the run's agents decide for an owner who delegated their decisions: each point
+ * waiting for its owner takes its recommendation where that can be undone, and is otherwise
+ * deferred, the thing it judges left as it is, so that nothing irreversible and nothing without a
+ * recommendation is decided for the owner. A reopened point, whose change could not be made or
+ * whose ground was decided anew, is deferred too. Each resolution is `by: 'delegate'`, for the owner's review to ratify.
+ */
+export function delegatePoints(points: readonly Point[]): readonly Point[] {
+  return points.map((point): Point => {
+    if (point.resolution !== undefined) return point;
+    const option = optionOf(point, point.recommended);
+    const confidence = (point.confidence ?? 0).toFixed(2);
+    const resolution: PointResolution =
+      point.reopened === undefined && option?.reversible === true
+        ? {
+            outcome: 'chosen',
+            option: option.id,
+            effect: option.effect,
+            reason: `recommended with confidence ${confidence} and reversible, decided for the owner, who delegated`,
+            by: 'delegate',
+          }
+        : {
+            outcome: 'deferred',
+            effect: 'none',
+            reason:
+              point.reopened !== undefined
+                ? `open again (${point.reopened}); left for the owner, who delegated`
+                : option === undefined
+                  ? 'no option is recommended; left for the owner, who delegated'
+                  : `the recommended ${option.id} cannot be undone; left for the owner, who delegated`,
+            by: 'delegate',
+          };
+    return { ...point, resolution };
+  });
+}
+
 /** What the change `resolution` asks of `point` does, or `undefined` when it adds none. */
 function changeOf(point: Point, resolution: PointResolution | undefined): string | undefined {
   if (resolution?.effect !== 'change' || resolution.undo === true) return undefined;
