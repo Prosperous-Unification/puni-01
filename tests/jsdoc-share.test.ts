@@ -9,7 +9,7 @@ const root = new URL('../', import.meta.url).pathname;
  * a test cannot say (wiki/concepts/documentation.md); lowering this is free, raising it is the
  * owner's decision.
  */
-const jsdocShareLimit = 0.175;
+const jsdocShareLimit = 0.02;
 
 /** Lines of `text` inside a `/** … *\/` block that opens a line, the opening and closing lines included. */
 function countJsdocLines(text: string): number {
