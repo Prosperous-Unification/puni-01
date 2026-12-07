@@ -256,11 +256,19 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      schema: 'puni.plan/4',
-      revision: 7,
+      schema: 'puni.plan/5',
+      revision: 8,
       outcome: 'abandoned',
       reason: notes,
-      points: [{ id: 'f-1' }, { id: 'f-2', resolution: { outcome: 'chosen', option: 'c1' } }],
+      points: [
+        { id: 'f-1', status: 'open', addedIn: 'S1' },
+        {
+          id: 'f-2',
+          status: 'decided',
+          addedIn: 'S1',
+          resolution: { outcome: 'chosen', option: 'c1', by: 'rule', round: 'S2' },
+        },
+      ],
       reviews: [{ verdict: 'abandon', notes }],
     });
     expect(document?.points[0]).not.toHaveProperty('resolution');
@@ -304,9 +312,20 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      revision: 7,
+      revision: 8,
       outcome: 'accepted',
       acceptance: { kind: 'owner', digest: again['digest'] },
+      points: [
+        { id: 'f-1', status: 'decided', resolution: { by: 'owner', round: 'S4' } },
+        { id: 'f-2', status: 'decided', resolution: { by: 'rule', round: 'S2' } },
+      ],
+      rounds: [
+        { id: 'S1', node: 'explore' },
+        { id: 'S2', node: 'score' },
+        {},
+        { id: 'S4', node: 'review' },
+        {},
+      ],
       plan: { record: drafted.draft.record, workItems: [{ number: '010' }] },
     });
     if (document?.outcome !== 'accepted') throw new Error('the filed plan is not accepted');
@@ -325,10 +344,18 @@ describe("a plan whose settings delegate the owner's decisions", () => {
     expect(await run.reply('review', accepted)).toMatchObject({ status: 'done' });
     const { document } = fileOf(run.filed);
     expect(document).toMatchObject({
-      schema: 'puni.plan/4',
+      schema: 'puni.plan/5',
       acceptance: { kind: 'owner' },
-      points: [{ id: 'f-1', resolution: { outcome: 'chosen', option: 'k1', by: 'delegate' } }, {}],
+      points: [
+        {
+          id: 'f-1',
+          status: 'decided',
+          resolution: { outcome: 'chosen', option: 'k1', by: 'delegate' },
+        },
+        {},
+      ],
     });
+    expect(document?.points[0]?.resolution).not.toHaveProperty('round');
   });
 });
 

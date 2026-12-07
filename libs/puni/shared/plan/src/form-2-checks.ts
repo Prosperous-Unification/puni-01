@@ -3,15 +3,17 @@ import {
   needsOwner,
   planConfidence,
   relationProblems,
+  statusOf,
 } from '@puni-monorepo/shared-points';
 import { notInSource, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { type PuniPlanDraftProblem, problemsOf, repeatedIn } from './draft-problem';
 import { judgeWork } from './draft-checks';
+import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 
 type Accepted = Extract<PuniPlanForm2, { readonly outcome: 'accepted' }>;
 type Item = Accepted['plan']['workItems'][number];
 type Judged = Pick<PuniPlanForm2, 'points' | 'reshaped'> &
-  Partial<Pick<PuniPlanForm2, 'confidence' | 'calibration' | 'replaces'>> & {
+  Partial<Pick<PuniPlanForm2, 'confidence' | 'calibration' | 'replaces' | 'rounds'>> & {
     readonly plan: Accepted['plan'];
   };
 type Judgeable = Judged['points'][number];
@@ -118,10 +120,13 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly PuniPlanDraftProblem
  * confidence and calibration, where given, what its points make, every requirement with a scenario
  * and a leaf, every component with a leaf, and for each leaf what it touches, tests and documents,
  * in words that are not blank. A disposition says what became of each plan it replaces. A reshaped
- * plan replaces a plan, and says of a part its source lacks that it does.
+ * plan replaces a plan, and says of a part its source lacks that it does. Where its `rounds` are
+ * given, as a filed plan gives them, each status a point keeps is what its other fields make it,
+ * and each round a point names is one of them; a draft in a run is judged before the run restamps
+ * its points under it, so is given none.
  */
 export function judgeForm2(
-  { points, plan, reshaped, confidence, calibration, replaces }: Judged,
+  { points, plan, reshaped, confidence, calibration, replaces, rounds }: Judged,
   maxDays: number,
 ): readonly PuniPlanDraftProblem[] {
   const { workItems, design, finalReview } = plan;
@@ -161,8 +166,39 @@ export function judgeForm2(
         : [{ id, what: `${option} of ${point}` }];
     }),
   );
+  const draft = digestOfDraft(plan);
+  const misstated = (rounds === undefined ? [] : points).flatMap((point) => {
+    const derived = statusOf(point, draft);
+    return point.status === undefined || point.status === derived
+      ? []
+      : [{ id: point.id, kept: point.status, derived }];
+  });
+  const roundIds = new Set((rounds ?? []).map(({ id }) => id));
+  const unstamped =
+    rounds === undefined
+      ? []
+      : points.flatMap(({ id, addedIn, resolution }) =>
+          [
+            ...(addedIn === undefined ? [] : [{ id, what: 'was added in', round: addedIn }]),
+            ...(resolution?.round === undefined
+              ? []
+              : [{ id, what: 'was resolved in', round: resolution.round }]),
+          ].filter(({ round }) => !roundIds.has(round)),
+        );
   return [
     ...judgeWork({ ...plan, workItems: given }, maxDays),
+    ...problemsOf(
+      'point-status',
+      misstated,
+      ({ id, kept, derived }) =>
+        `the point ${id} is kept as ${kept}, but what it holds makes it ${derived}`,
+    ),
+    ...problemsOf(
+      'unknown-round',
+      unstamped,
+      ({ id, what, round }) =>
+        `the point ${id} ${what} the round ${round}, which the plan does not hold`,
+    ),
     ...problemsOf(
       'point-without-options',
       points.filter(({ options }) => !reshaped && (options.length < 2 || options.length > 5)),

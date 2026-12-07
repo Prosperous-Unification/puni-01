@@ -23,6 +23,7 @@ import {
   type PuniWorkflowPointCriterion,
   type PuniReachedPoint,
   settlePoints,
+  withStatuses,
 } from '@puni-monorepo/shared-points';
 import {
   maskPlanNumbers,
@@ -53,6 +54,7 @@ import {
 } from './closing';
 import { renderPlanForm2 } from './plan-form-2-body';
 import { asksAgain, type PuniPlanSize, sizeOf, planSizes, stressOf } from './plan-size';
+import { stampedPoints } from './point-stamps';
 import { pointChannels } from './point-tasks';
 import {
   hostRoots,
@@ -166,7 +168,7 @@ export type PuniPlanRunTask = PuniGraphTask<
  * delegate the owner's decisions has its agents decide them, and its design is approved at review;
  * the settings may change when the owner is asked and which planSizes are stress-tested.
  */
-export const planRunRevision = 7;
+export const planRunRevision = 8;
 
 /** Whether the settings of the run delegate the owner's decisions to its agents. */
 export const isDelegated = (state: PuniPlanRunState): boolean =>
@@ -314,13 +316,16 @@ export function documentOf(
     | { readonly outcome: 'abandoned'; readonly reason: string },
   last: readonly Stamp[],
 ): PuniPlanForm2 {
-  const { points } = state;
+  const points = withStatuses(
+    state.points,
+    end.outcome === 'accepted' ? planRunDraftDigest(state) : undefined,
+  );
   const rounds = [...state.rounds, ...last].map((stamp, index) => ({
     id: `S${String(index + 1)}`,
     ...stamp,
   }));
   const ended = {
-    schema: 'puni.plan/4',
+    schema: 'puni.plan/5',
     revision: planRunRevision,
     run: { ...requireKept(state.run, 'run'), endedAt: at },
     replaces: state.replaces ?? [],
@@ -411,7 +416,19 @@ export function judgeAtRunPin<Reply>(
     const stamp = stampOf(node, state.reachedAt, looked, env, made, roots) as Stamp;
     const verdict = await judge(reply, state, { env, at, stamp, made: made.made, roots });
     return verdict.kind === 'accepted'
-      ? { kind: 'accepted', update: { ...verdict.update, rounds: [stamp], reachedAt: at } }
+      ? {
+          kind: 'accepted',
+          update: {
+            ...verdict.update,
+            ...stampedPoints(
+              state,
+              verdict.update,
+              planRunDraftDigest({ proposal: verdict.update.proposal ?? state.proposal }),
+            ),
+            rounds: [stamp],
+            reachedAt: at,
+          },
+        }
       : verdict;
   };
 }

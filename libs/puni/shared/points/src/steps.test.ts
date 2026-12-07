@@ -95,7 +95,7 @@ test('checks count only for the draft and the changes they were asked of', () =>
   expect(take(digestOf(settled, 'new'))).toMatchObject({
     update: { points: [{ verification: { holds: true, draft: 'new' } }] },
   });
-  const other = settled.map((one) => ({ ...one, inDraft: ['Do it otherwise.'] }));
+  const other = settled.map((one) => ({ ...one, draftChanges: ['Do it otherwise.'] }));
   for (const digest of [digestOf(settled, 'old'), digestOf(other, 'new'), '']) {
     expect(take(digest)).toMatchObject({ code: 'another-digest' });
   }

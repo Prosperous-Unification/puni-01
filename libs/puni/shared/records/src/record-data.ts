@@ -5,7 +5,12 @@ import { buildReportSchema } from './build-report';
 import { inspectionDocumentSchema } from './inspection-document';
 import { intentDocumentSchema } from './intent-document';
 import { planDocumentSchema } from './plan-document';
-import { planForm2DataV2Schema, planForm2DataV3Schema, planForm2DataV4Schema } from './plan-form-2';
+import {
+  planForm2DataV2Schema,
+  planForm2DataV3Schema,
+  planForm2DataV4Schema,
+  planForm2DataV5Schema,
+} from './plan-form-2';
 
 /** The data schemas of one record kind. */
 export interface PuniRecordKindDataSchemas {
@@ -35,6 +40,7 @@ export const recordDataSchemas: PuniRecordDataSchemas = {
       2: planForm2DataV2Schema,
       3: planForm2DataV3Schema,
       4: planForm2DataV4Schema,
+      5: planForm2DataV5Schema,
     },
   },
 };

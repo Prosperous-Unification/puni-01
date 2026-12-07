@@ -61,7 +61,9 @@ export function repeatedIn(values: readonly string[]): readonly string[] {
  * replaces no plan, so nothing can have lacked what it says its source lacked;
  * `replaced-without-disposition` is a plan it replaces that no disposition comes from;
  * `point-relation` is a relation a point holds that names what is not there, or an option its kind
- * does not take.
+ * does not take; `point-status` is a status a point keeps that is not what its other fields make it,
+ * as `statusOf` of the points library derives it under the plan's draft; `unknown-round` is a round
+ * a point names, as added or resolved in, that the plan's rounds do not hold.
  */
 export type PuniPlanForm2ProblemCode =
   | 'point-without-options'
@@ -74,6 +76,8 @@ export type PuniPlanForm2ProblemCode =
   | 'point-without-resolution'
   | 'unknown-point'
   | 'point-relation'
+  | 'point-status'
+  | 'unknown-round'
   | 'requirement-without-scenario'
   | 'requirement-without-leaf'
   | 'component-without-leaf'
