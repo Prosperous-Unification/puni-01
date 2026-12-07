@@ -4,26 +4,26 @@ import { type } from 'arktype';
 import {
   applyClaims,
   claimApplied,
-  decidePoints,
+  decidedPoints,
   defaultSettleSettings,
   discoveryIsOver,
   findReplySchema,
   formatPoints,
   isUndone,
   judgeCandidates,
-  mergeCandidates,
+  mergedCandidates,
   mergeReplySchema,
   needsOwner,
   ownerDecisionSchema,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
   type PuniWorkflowPointKind,
-  rankPoints,
-  scorePoints,
+  rankedPoints,
+  scoredPoints,
   scoreReplySchema,
-  settlePoints,
+  settledPoints,
   statusOf,
-  verifyPoints,
+  verifiedPoints,
   verifyReplySchema,
   hostPathIn,
   withStatuses,
@@ -71,7 +71,7 @@ const scored = (
   impact: number,
   weights: readonly [number, number],
   over: Partial<PuniWorkflowPoint> = {},
-) => valueOf(scorePoints([point(over)], [score(impact, weights)]));
+) => valueOf(scoredPoints([point(over)], [score(impact, weights)]));
 
 describe('finding points', () => {
   test.each<[string, Partial<PuniWorkflowPointCandidate>, string]>([
@@ -103,7 +103,7 @@ describe('finding points', () => {
       found('Milk again', { evidence: ['c'] }),
     ];
     const merged = valueOf(
-      mergeCandidates([point()], candidates, [
+      mergedCandidates([point()], candidates, [
         { candidate: 1, point: 'f-1' },
         { candidate: 3, earlier: 2 },
       ]),
@@ -121,7 +121,7 @@ describe('finding points', () => {
     [{ candidate: 1, point: 'f-9' }, 'names the unknown point f-9'],
     [{ candidate: 1, earlier: 1 }, 'must name an earlier candidate'],
   ])('the duplicate %p is refused', (duplicate, problem) => {
-    expect(mergeCandidates([point()], [found('Tea')], [duplicate]).problem).toContain(problem);
+    expect(mergedCandidates([point()], [found('Tea')], [duplicate]).problem).toContain(problem);
   });
 
   test('discovery ends after a later run with nothing new, or at the limit', () => {
@@ -138,12 +138,12 @@ describe('scoring and settling points', () => {
 
   test('a tie, and another answer leading, recommend nothing', () => {
     expect(scored(5, [1, 1])[0]?.recommended).toBeUndefined();
-    const other = valueOf(scorePoints([point()], [score(5, [1, 0], 3)]));
+    const other = valueOf(scoredPoints([point()], [score(5, [1, 0], 3)]));
     expect(other[0]?.recommended).toBeUndefined();
   });
 
   test('a new score that ties clears the recommendation of the old one', () => {
-    const [tied] = valueOf(scorePoints(scored(5, [3, 1]), [score(5, [1, 1])]));
+    const [tied] = valueOf(scoredPoints(scored(5, [3, 1]), [score(5, [1, 1])]));
     expect(tied?.recommended).toBeUndefined();
     expect(tied?.confidence).toBeUndefined();
   });
@@ -158,7 +158,7 @@ describe('scoring and settling points', () => {
     [[score(5, [0, 0])], 'are all 0'],
     [[{ ...score(5, [1, 0]), weights: [{ option: 'a', weight: 1 }] }], 'leaves out b'],
   ])('the scores %# are refused', (scores, problem) => {
-    expect(scorePoints([point()], scores).problem).toContain(problem);
+    expect(scoredPoints([point()], scores).problem).toContain(problem);
   });
 
   test.each<[string, readonly PuniWorkflowPoint[], PuniWorkflowPoint['resolution'] | 'owner']>([
@@ -191,7 +191,7 @@ describe('scoring and settling points', () => {
       }) as PuniWorkflowPoint['resolution'],
     ],
   ])('%s is settled by rule or left to the owner', (_name, points, expected) => {
-    const [settled] = settlePoints(points, defaultSettleSettings);
+    const [settled] = settledPoints(points, defaultSettleSettings);
     if (settled === undefined) throw new Error('no point');
     expect(needsOwner(settled)).toBe(expected === 'owner');
     if (expected !== 'owner') expect(settled.resolution).toEqual(expected);
@@ -199,30 +199,30 @@ describe('scoring and settling points', () => {
 
   test('minConfidence notes an unsure point under ownerAt, and nothing else', () => {
     const lean = { ...defaultSettleSettings, minImpact: 5, minConfidence: 0.5 };
-    const unsure = valueOf(scorePoints([point()], [score(5, [4, 3], 3)]));
+    const unsure = valueOf(scoredPoints([point()], [score(5, [4, 3], 3)]));
     expect(unsure[0]?.confidence).toBe(0.4);
-    expect(settlePoints(unsure, lean)[0]?.resolution).toMatchObject({
+    expect(settledPoints(unsure, lean)[0]?.resolution).toMatchObject({
       outcome: 'noted',
       reason: expect.stringContaining('confidence 0.40 is below 0.5') as string,
     });
-    expect(settlePoints(unsure, defaultSettleSettings)[0]?.resolution).toBeUndefined();
-    const unsureAndBig = valueOf(scorePoints([point()], [score(8, [4, 3], 3)]));
-    expect(settlePoints(unsureAndBig, lean).map(needsOwner)).toEqual([true]);
-    expect(settlePoints(scored(4, [9, 1]), lean)[0]?.resolution?.outcome).toBe('noted');
-    expect(settlePoints(scored(2, [1, 1]), lean).map(needsOwner)).toEqual([true]);
+    expect(settledPoints(unsure, defaultSettleSettings)[0]?.resolution).toBeUndefined();
+    const unsureAndBig = valueOf(scoredPoints([point()], [score(8, [4, 3], 3)]));
+    expect(settledPoints(unsureAndBig, lean).map(needsOwner)).toEqual([true]);
+    expect(settledPoints(scored(4, [9, 1]), lean)[0]?.resolution?.outcome).toBe('noted');
+    expect(settledPoints(scored(2, [1, 1]), lean).map(needsOwner)).toEqual([true]);
     const owner = { ...lean, resolve: 'owner' as const };
-    expect(settlePoints(unsure, owner)[0]?.resolution?.outcome).toBe('noted');
+    expect(settledPoints(unsure, owner)[0]?.resolution?.outcome).toBe('noted');
   });
 
   test('under owner, every point but a small one is the owner’s', () => {
     const settings = { ...defaultSettleSettings, resolve: 'owner' as const };
-    expect(settlePoints(scored(5, [9, 1]), settings).map(needsOwner)).toEqual([true]);
-    expect(settlePoints(scored(2, [9, 1]), settings).map(needsOwner)).toEqual([false]);
+    expect(settledPoints(scored(5, [9, 1]), settings).map(needsOwner)).toEqual([true]);
+    expect(settledPoints(scored(2, [9, 1]), settings).map(needsOwner)).toEqual([false]);
   });
 });
 
 describe('resolving points', () => {
-  const settled = settlePoints(scored(5, [9, 1]), defaultSettleSettings);
+  const settled = settledPoints(scored(5, [9, 1]), defaultSettleSettings);
 
   test('the owner overrules a rule, and an earlier verification no longer counts', () => {
     const verified = settled.map((entry) => ({
@@ -230,7 +230,7 @@ describe('resolving points', () => {
       verification: { holds: true, evidence: 'x', draft: 'd1' },
     }));
     const [decided] = valueOf(
-      decidePoints(verified, [
+      decidedPoints(verified, [
         { point: 'f-1', outcome: 'other', text: 'Sell milk.', reason: 'Cold.' },
       ]),
     );
@@ -249,13 +249,13 @@ describe('resolving points', () => {
     [{ point: 'f-1', outcome: 'chosen' as const, option: 'z', reason: 'No.' }, 'has no option z'],
     [{ point: 'f-1', outcome: 'other' as const, reason: 'No.' }, 'the text is missing'],
   ])('the decision %# is refused', (decision, problem) => {
-    expect(decidePoints(settled, [decision]).problem).toContain(problem);
+    expect(decidedPoints(settled, [decision]).problem).toContain(problem);
   });
 
   test('overruling a change that is in the draft asks for it to be taken out, until it is seen gone', () => {
     const check = (points: readonly PuniWorkflowPoint[], holds: boolean) =>
       valueOf(
-        verifyPoints(
+        verifiedPoints(
           points,
           'd2',
           { checks: [{ point: 'f-1', holds, evidence: 'x' }], noticed: [] },
@@ -268,7 +268,7 @@ describe('resolving points', () => {
       { outcome: 'chosen' as const, option: 'b' },
     ]) {
       const decide = (points: readonly PuniWorkflowPoint[]) =>
-        valueOf(decidePoints(points, [{ ...decision, point: 'f-1', reason: 'No.' }]));
+        valueOf(decidedPoints(points, [{ ...decision, point: 'f-1', reason: 'No.' }]));
       const undoing = decide(check(settled, true));
       expect(undoing[0]?.resolution).toMatchObject({ effect: 'change', undo: true });
       expect(decide(check(undoing, false))[0]?.resolution?.undo).toBe(true);
@@ -285,10 +285,10 @@ describe('resolving points', () => {
   const decideOne = (
     points: readonly PuniWorkflowPoint[],
     decision: { outcome: 'chosen' | 'other' | 'dismissed'; option?: string; text?: string },
-  ) => valueOf(decidePoints(points, [{ ...decision, point: 'f-1', reason: 'No.' }]));
+  ) => valueOf(decidedPoints(points, [{ ...decision, point: 'f-1', reason: 'No.' }]));
   const checkOne = (points: readonly PuniWorkflowPoint[], holds: boolean) =>
     valueOf(
-      verifyPoints(
+      verifiedPoints(
         points,
         'd2',
         { checks: [{ point: 'f-1', holds, evidence: 'x' }], noticed: [] },
@@ -348,22 +348,22 @@ describe('resolving points', () => {
 
   test('what a later verifier notices again is not added twice', () => {
     const resolved = { checks: [], noticed: [found(' tea')] };
-    expect(valueOf(verifyPoints(checkOne(settled, true), 'd2', resolved, ['facts']))).toHaveLength(
-      1,
-    );
+    expect(
+      valueOf(verifiedPoints(checkOne(settled, true), 'd2', resolved, ['facts'])),
+    ).toHaveLength(1);
     const reply = {
       checks: [{ point: 'f-1', holds: false, evidence: 'x' }],
       noticed: [found('Clash')],
     };
-    const once = valueOf(verifyPoints(settled, 'd2', reply, ['facts']));
-    const twice = valueOf(verifyPoints(once, 'd3', reply, ['facts']));
+    const once = valueOf(verifiedPoints(settled, 'd2', reply, ['facts']));
+    const twice = valueOf(verifiedPoints(once, 'd3', reply, ['facts']));
     expect(twice.map(({ id }) => id)).toEqual(['f-1', 'f-2']);
   });
 
   test('deferring and dismissing change nothing in the draft', () => {
     for (const outcome of ['deferred', 'dismissed'] as const) {
       const [decided] = valueOf(
-        decidePoints(settled, [{ point: 'f-1', outcome, reason: 'Later.' }]),
+        decidedPoints(settled, [{ point: 'f-1', outcome, reason: 'Later.' }]),
       );
       expect(decided !== undefined && isUndone(decided, 'd1')).toBe(false);
     }
@@ -382,10 +382,10 @@ describe('resolving points', () => {
 
   test('a change counts as done only for the draft it was seen in', () => {
     const checks = [{ point: 'f-1', holds: true, evidence: 'body line 3' }];
-    const [done] = valueOf(verifyPoints(settled, 'd2', { checks, noticed: [] }, ['facts']));
+    const [done] = valueOf(verifiedPoints(settled, 'd2', { checks, noticed: [] }, ['facts']));
     expect(done !== undefined && isUndone(done, 'd2')).toBe(false);
     expect(done !== undefined && isUndone(done, 'd3')).toBe(true);
-    expect(verifyPoints(settled, 'd2', { checks: [], noticed: [] }, ['facts']).problem).toContain(
+    expect(verifiedPoints(settled, 'd2', { checks: [], noticed: [] }, ['facts']).problem).toContain(
       'leaves out f-1',
     );
   });
@@ -393,21 +393,21 @@ describe('resolving points', () => {
   test('what a verifier notices waits for the owner, unscored and first', () => {
     const checks = [{ point: 'f-1', holds: true, evidence: 'x' }];
     const points = valueOf(
-      verifyPoints(settled, 'd2', { checks, noticed: [found('Clash')] }, ['facts']),
+      verifiedPoints(settled, 'd2', { checks, noticed: [found('Clash')] }, ['facts']),
     );
     expect(points.map(({ id }) => id)).toEqual(['f-1', 'f-2']);
     expect(
-      settlePoints(points, defaultSettleSettings)
+      settledPoints(points, defaultSettleSettings)
         .filter(needsOwner)
         .map(({ id }) => id),
     ).toEqual(['f-2']);
-    expect(rankPoints(points).map(({ id }) => id)).toEqual(['f-2', 'f-1']);
+    expect(rankedPoints(points).map(({ id }) => id)).toEqual(['f-2', 'f-1']);
   });
 
   test('are written out with their options, resolution and verification', () => {
     const checks = [{ point: 'f-1', holds: false, evidence: 'not there' }];
     const text = formatPoints(
-      valueOf(verifyPoints(settled, 'd2', { checks, noticed: [] }, ['facts'])),
+      valueOf(verifiedPoints(settled, 'd2', { checks, noticed: [] }, ['facts'])),
     );
     expect(text).toContain('### f-1 Tea');
     expect(text).toContain('- Option a: Do a. Then a. (recommended, confidence 0.90)');

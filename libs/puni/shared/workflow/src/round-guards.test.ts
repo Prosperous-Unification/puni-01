@@ -36,11 +36,25 @@ describe('the slot of a host login', () => {
     now += 5 * slotMs;
     for (let beat = 0; beat < 15; beat += 1) jest.advanceTimersByTime(slotMs / 3);
     await Promise.resolve();
-    expect(await slots.acquire('cli/fake', 1, 'another round', now, now + slotMs)).toBe(false);
+    expect(
+      await slots.acquire('cli/fake', {
+        limit: 1,
+        holder: 'another round',
+        now,
+        until: now + slotMs,
+      }),
+    ).toBe(false);
 
     jest.clearAllTimers();
     now += slotMs + 1;
-    expect(await slots.acquire('cli/fake', 1, 'another round', now, now + slotMs)).toBe(true);
+    expect(
+      await slots.acquire('cli/fake', {
+        limit: 1,
+        holder: 'another round',
+        now,
+        until: now + slotMs,
+      }),
+    ).toBe(true);
     await free?.();
   });
 });

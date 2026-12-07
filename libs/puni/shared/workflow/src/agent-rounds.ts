@@ -146,13 +146,12 @@ export async function decideRound(
     };
   }
   const handOut = async (): Promise<PuniRoundDecision> => {
-    const began = await journal.begin(
-      runId,
-      round.executionKey,
-      (last?.tryNumber ?? 0) + 1,
-      entry(context, round.task, 'handOut'),
+    const began = await journal.begin(runId, {
+      executionKey: round.executionKey,
+      tryNumber: (last?.tryNumber ?? 0) + 1,
+      entry: entry(context, round.task, 'handOut'),
       holder,
-    );
+    });
     if (!began) leaseLost();
     return { kind: 'handOut' };
   };
@@ -292,20 +291,14 @@ export async function performRound(
     conversation: conversation.id,
     ...(conversation.kind === 'continuing' ? { session: conversation.session } : {}),
   };
+  const tried = { executionKey: round.executionKey, tryNumber, holder };
   if (opened === undefined) {
-    const began = await journal.begin(runId, round.executionKey, tryNumber, current, holder);
+    const began = await journal.begin(runId, { ...tried, entry: current });
     if (!began) leaseLost();
   }
   const write = async (next: PuniRoundJournalEntry, { finished = false } = {}) => {
     current = next;
-    const written = await journal.write(
-      runId,
-      round.executionKey,
-      tryNumber,
-      next,
-      finished,
-      holder,
-    );
+    const written = await journal.write(runId, { ...tried, entry: next, finished });
     if (!written) leaseLost();
   };
   let observedLogin: PuniObservedLogin | undefined;

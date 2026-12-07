@@ -63,12 +63,12 @@ export async function takeSlot(
   for (;;) {
     if (signal.aborted) return undefined;
     const now = Date.parse(context.now());
-    if (await context.slots.acquire(login, limit, holder, now, now + slotMs)) {
+    if (await context.slots.acquire(login, { limit, holder, now, until: now + slotMs })) {
       const heartbeat = setInterval(() => {
         // A renewal that fails or finds the slot lapsed lets one more round run at once on the
         // login; the round goes on, since stopping a working agent costs more than that.
         void context.slots
-          .renew(login, holder, Date.parse(context.now()) + slotMs)
+          .renew(login, { holder, until: Date.parse(context.now()) + slotMs })
           .catch(() => undefined);
       }, slotMs / 3);
       return () => {

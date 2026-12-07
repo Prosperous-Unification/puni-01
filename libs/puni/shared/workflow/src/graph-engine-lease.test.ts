@@ -121,19 +121,27 @@ describe('the lease of a running step', () => {
     }
     const store = await run.store();
     const [runId = ''] = await store.records.list();
-    expect(await store.records.lease(runId, 'another step', run.now(), run.now() + minute)).toEqual(
-      {
-        heldBy: expect.any(String) as unknown as string,
-        until: run.now() + 2 * minute,
-      },
-    );
+    expect(
+      await store.records.lease(runId, {
+        holder: 'another step',
+        now: run.now(),
+        until: run.now() + minute,
+      }),
+    ).toEqual({
+      heldBy: expect.any(String) as unknown as string,
+      until: run.now() + 2 * minute,
+    });
 
     run.open();
     expect(await answer).toMatchObject({ status: 'done', outputs: { done: true } });
     expect(run.timers.running()).toBe(0);
-    expect(await store.records.lease(runId, 'another step', run.now(), run.now() + minute)).toBe(
-      undefined,
-    );
+    expect(
+      await store.records.lease(runId, {
+        holder: 'another step',
+        now: run.now(),
+        until: run.now() + minute,
+      }),
+    ).toBe(undefined);
     await store.close();
   });
 
@@ -149,7 +157,11 @@ describe('the lease of a running step', () => {
 
     run.pass(3 * minute);
     expect(
-      await store.records.lease(runId, 'another step', run.now(), run.now() + 2 * minute),
+      await store.records.lease(runId, {
+        holder: 'another step',
+        now: run.now(),
+        until: run.now() + 2 * minute,
+      }),
     ).toBe(undefined);
     run.timers.beat();
     await settle();
@@ -159,9 +171,13 @@ describe('the lease of a running step', () => {
     );
     run.open();
     expect(await store.records.read(runId)).toEqual(before);
-    expect(await store.records.renew(runId, 'another step', run.now(), run.now() + minute)).toBe(
-      true,
-    );
+    expect(
+      await store.records.renew(runId, {
+        holder: 'another step',
+        now: run.now(),
+        until: run.now() + minute,
+      }),
+    ).toBe(true);
     expect(run.timers.running()).toBe(0);
     await store.close();
   });
@@ -175,7 +191,11 @@ describe('the lease of a running step', () => {
     const store = await run.store();
     const [runId = ''] = await store.records.list();
     await store.records.release(runId, (await holderOf(store, runId)) ?? '');
-    await store.records.lease(runId, 'another step', run.now(), run.now() + 2 * minute);
+    await store.records.lease(runId, {
+      holder: 'another step',
+      now: run.now(),
+      until: run.now() + 2 * minute,
+    });
 
     run.pass(beat);
     run.timers.beat();
@@ -203,7 +223,11 @@ describe('the lease of a running step', () => {
 
     run.pass(3 * minute);
     expect(
-      await store.records.lease(runId, 'another step', run.now(), run.now() + 2 * minute),
+      await store.records.lease(runId, {
+        holder: 'another step',
+        now: run.now(),
+        until: run.now() + 2 * minute,
+      }),
     ).toBe(undefined);
     run.open();
 
@@ -221,6 +245,6 @@ async function holderOf(
   store: Awaited<ReturnType<ReturnType<typeof hostRunStores>['open']>>,
   runId: string,
 ): Promise<string | undefined> {
-  const taken = await store.records.lease(runId, 'probe', 0, 0);
+  const taken = await store.records.lease(runId, { holder: 'probe', now: 0, until: 0 });
   return taken?.heldBy;
 }

@@ -1,12 +1,14 @@
 export interface PuniRoundSlots {
   acquire(
     login: string,
-    limit: number,
-    holder: string,
-    now: number,
-    until: number,
+    slot: {
+      readonly limit: number;
+      readonly holder: string;
+      readonly now: number;
+      readonly until: number;
+    },
   ): Promise<boolean>;
-  renew(login: string, holder: string, until: number): Promise<boolean>;
+  renew(login: string, slot: { readonly holder: string; readonly until: number }): Promise<boolean>;
   release(login: string, holder: string): Promise<void>;
 }
 

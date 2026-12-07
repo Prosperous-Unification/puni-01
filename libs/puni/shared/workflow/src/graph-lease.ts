@@ -25,7 +25,7 @@ export async function holdingLease<Value>(
 ): Promise<Value> {
   const holder = crypto.randomUUID();
   const at = clock.now().getTime();
-  const taken = await records.lease(runId, holder, at, at + leaseMs);
+  const taken = await records.lease(runId, { holder, now: at, until: at + leaseMs });
   if (taken !== undefined) {
     refuseWorkflow(
       `another step holds the run ${runId} until ${new Date(taken.until).toISOString()}; wait for it`,
@@ -45,7 +45,7 @@ export async function holdingLease<Value>(
     if (renewing || lost.signal.aborted) return;
     renewing = true;
     records
-      .renew(runId, holder, now, now + leaseMs)
+      .renew(runId, { holder, now, until: now + leaseMs })
       .then(
         (held) => {
           if (held) until = now + leaseMs;

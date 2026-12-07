@@ -107,12 +107,11 @@ export async function performAcpRound(
   try {
     child = Bun.spawn([command, ...args], {
       cwd: round.workspace.directory,
-      env: agentEnvironment(
-        round.ambient,
-        agentVariables(agent, profile),
-        round.workspace.environment,
-        { ...sessionVariables(round.session), ...telemetryVariables(round.telemetry) },
-      ),
+      env: agentEnvironment(round.ambient, {
+        agentOwn: agentVariables(agent, profile),
+        workspace: round.workspace.environment,
+        added: { ...sessionVariables(round.session), ...telemetryVariables(round.telemetry) },
+      }),
       stdin: 'pipe',
       stdout: 'pipe',
       stderr: 'pipe',

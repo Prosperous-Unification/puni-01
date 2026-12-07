@@ -22,7 +22,7 @@ import {
   type PuniWorkflowPoint,
   type PuniWorkflowPointCriterion,
   type PuniReachedPoint,
-  settlePoints,
+  settledPoints,
   withStatuses,
 } from '@puni-monorepo/shared-points';
 import {
@@ -187,12 +187,12 @@ export const criteriaOf = ({
   ...stressCriteria.filter(({ id }) => !idsOf(planCriteria).includes(id)),
 ];
 
-export function settlePlanPoints(
+export function settledPlanPoints(
   points: readonly PuniWorkflowPoint[],
   state: PuniPlanRunState,
 ): readonly PuniWorkflowPoint[] {
   const { resolve, ownerAt, agentFrom, minImpact, minConfidence } = valuesOf(state).stress;
-  return settlePoints(points, {
+  return settledPoints(points, {
     resolve,
     ownerAt,
     agentFrom,

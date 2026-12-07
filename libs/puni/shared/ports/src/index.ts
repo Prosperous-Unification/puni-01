@@ -54,6 +54,7 @@ export type { PuniWbsCommand, PuniWbsPlans, PuniWbsServer, PuniWbsStep } from '.
 export type {
   PuniJournalledRoundTry,
   PuniRoundJournal,
+  PuniRunLeaseTerm,
   PuniRunRecords,
   PuniRunStore,
   PuniRunStoreLocation,

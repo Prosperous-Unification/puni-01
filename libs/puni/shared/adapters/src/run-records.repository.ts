@@ -1,5 +1,9 @@
 import { Database } from 'bun:sqlite';
-import type { PuniRunRecords, PuniStoredRunRecord } from '@puni-monorepo/shared-ports';
+import type {
+  PuniRunLeaseTerm,
+  PuniRunRecords,
+  PuniStoredRunRecord,
+} from '@puni-monorepo/shared-ports';
 import type { Pool } from 'pg';
 
 /** PostgreSQL's driver answers a BIGINT as a string. */
@@ -94,7 +98,7 @@ export class PuniBunSqliteRunRecords implements PuniRunRecords {
     return Promise.reject(refusedReplace(runId, revision, holder, now ?? undefined));
   }
 
-  lease(runId: string, holder: string, now: number, until: number) {
+  lease(runId: string, { holder, now, until }: PuniRunLeaseTerm) {
     const taken = this.#db
       .query(
         `UPDATE puni_runs SET lease_holder = ?, lease_until = ? WHERE run_id = ?
@@ -111,7 +115,7 @@ export class PuniBunSqliteRunRecords implements PuniRunRecords {
     return Promise.resolve({ heldBy: row.lease_holder, until: Number(row.lease_until) });
   }
 
-  renew(runId: string, holder: string, _now: number, until: number): Promise<boolean> {
+  renew(runId: string, { holder, until }: PuniRunLeaseTerm): Promise<boolean> {
     const renewed = this.#db
       .query('UPDATE puni_runs SET lease_until = ? WHERE run_id = ? AND lease_holder = ?')
       .run(until, runId, holder);
@@ -213,7 +217,7 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
   }
 
   /** By the database's clock, so hosts whose clocks differ never take a held lease. */
-  async lease(runId: string, holder: string, now: number, until: number) {
+  async lease(runId: string, { holder, now, until }: PuniRunLeaseTerm) {
     await this.#table();
     const taken = await this.#pool.query(
       `UPDATE puni_runs SET lease_holder = $1, lease_until = ${databaseNow} + $2
@@ -231,7 +235,7 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
     return { heldBy: row.lease_holder, until: Number(row.lease_until) };
   }
 
-  async renew(runId: string, holder: string, now: number, until: number): Promise<boolean> {
+  async renew(runId: string, { holder, now, until }: PuniRunLeaseTerm): Promise<boolean> {
     await this.#table();
     const renewed = await this.#pool.query(
       `UPDATE puni_runs SET lease_until = ${databaseNow} + $1 WHERE run_id = $2 AND lease_holder = $3`,

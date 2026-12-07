@@ -1,7 +1,7 @@
 import {
   type PuniWorkflowPoint,
   type PuniWorkflowPointCriterion,
-  rankPoints,
+  rankedPoints,
 } from '@puni-monorepo/shared-points';
 import type { PuniWorkflowSdkCall } from './closing';
 import type { PuniRecordsCheckSdk } from './record-task';
@@ -66,7 +66,7 @@ function improvementOf(point: PuniWorkflowPoint): string {
 }
 
 export function findingsOf(points: readonly PuniWorkflowPoint[]): readonly PuniReviewFinding[] {
-  return rankPoints(points).map((point) => ({
+  return rankedPoints(points).map((point) => ({
     id: point.id,
     title: point.title,
     criteria: point.criteria,

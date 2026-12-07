@@ -116,10 +116,12 @@ export interface PuniGit {
   /** Only in place of exactly `base`; pushes no other ref, never asks for a credential, runs hooks. */
   pushCommit(
     root: string,
-    remote: string,
-    branch: string,
-    base: string,
-    commit: string,
+    push: {
+      readonly remote: string;
+      readonly branch: string;
+      readonly base: string;
+      readonly commit: string;
+    },
   ): PuniGitPushResult;
   fastForward(root: string, branch: string, commit: string): PuniGitChangeResult;
 }

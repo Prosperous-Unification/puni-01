@@ -12,12 +12,12 @@ export {
   type PuniWorkflowPointResolution,
   type PuniWorkflowPointStatus,
   type PuniWorkflowPointVerification,
-  rankPoints,
+  rankedPoints,
   statusOf,
   withStatuses,
 } from './point';
 export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
-export { addPoints, discoveryIsOver, judgeCandidates, mergeCandidates } from './finding';
+export { pointsWith, discoveryIsOver, judgeCandidates, mergedCandidates } from './finding';
 export {
   applyClaims,
   findReplySchema,
@@ -31,15 +31,15 @@ export {
 } from './replies';
 export {
   claimApplied,
-  decidePoints,
+  decidedPoints,
   defaultSettleSettings,
   pointsToVerify,
-  scorePoints,
-  settlePoints,
-  takeRecommendations,
-  delegatePoints,
+  scoredPoints,
+  settledPoints,
+  recommendationsTaken,
+  delegatedPoints,
   type PuniPointSettlingSettings,
-  verifyPoints,
+  verifiedPoints,
 } from './resolving';
 export {
   acceptProblem,
@@ -78,7 +78,7 @@ export {
   meanBrier,
   orderAfterAssumed,
   planConfidence,
-  rankForOwner,
+  rankedForOwner,
   riskOf,
   shareNotAtRisk,
   type PuniWeighedPoint,
@@ -86,7 +86,7 @@ export {
 export {
   affectedBy,
   followChanges,
-  editRelations,
+  editedRelations,
   type PuniPointRelationEdits,
   type PuniPointRelation,
   type PuniReachedPoint,

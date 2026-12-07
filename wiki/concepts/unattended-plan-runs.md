@@ -9,7 +9,7 @@ read-when: leaving a plan run to go on with nobody there, or changing how it dec
 The `autonomy` setting of
 [`planSettings`](../../libs/puni/shared/planning/src/plan-settings.ts#planSettings) lets a run go
 from its goal to `review` with nobody there.
-[`delegatePoints`](../../libs/puni/shared/points/src/resolving.ts#delegatePoints) decides for the owner,
+[`delegatedPoints`](../../libs/puni/shared/points/src/resolving.ts#delegatedPoints) decides for the owner,
 [`handedAway`](../../libs/puni/shared/planning/src/settings-definition.ts#handedAway) names what such
 settings hand away, and [`isBudgetSpent`](../../libs/puni/workflow/builtins/src/plan-run.ts#isBudgetSpent)
 ends the run's changes.

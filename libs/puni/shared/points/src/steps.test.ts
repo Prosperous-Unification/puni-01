@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import {
   acceptProblem,
-  delegatePoints,
+  delegatedPoints,
   type PuniWorkflowPoint,
   takeChecks,
   takeDecisions,
   takeClaims,
   takeFound,
-  takeRecommendations,
+  recommendationsTaken,
   verifyInput,
 } from './index';
 
@@ -28,7 +28,7 @@ const point = (over: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
 
 describe('taking every recommendation', () => {
   test('takes one that is the owner’s to settle otherwise', () => {
-    expect(takeRecommendations([point()])).toMatchObject([
+    expect(recommendationsTaken([point()])).toMatchObject([
       { resolution: { outcome: 'chosen', option: 'a', effect: 'change', by: 'rule' } },
     ]);
   });
@@ -41,13 +41,13 @@ describe('taking every recommendation', () => {
       point({ resolution: { outcome: 'dismissed', effect: 'none', reason: 'No.', by: 'owner' } }),
     ],
   ])('leaves a point that %s', (_, kept) => {
-    expect(takeRecommendations([kept])).toEqual([kept]);
+    expect(recommendationsTaken([kept])).toEqual([kept]);
   });
 });
 
 describe('deciding for an owner who delegated', () => {
   test('takes a recommendation that can be undone, by delegate', () => {
-    expect(delegatePoints([point({ recommended: 'b' })])).toMatchObject([
+    expect(delegatedPoints([point({ recommended: 'b' })])).toMatchObject([
       { resolution: { outcome: 'chosen', option: 'b', effect: 'change', by: 'delegate' } },
     ]);
   });
@@ -57,7 +57,7 @@ describe('deciding for an owner who delegated', () => {
     ['none', point({ recommended: undefined }), /no option is recommended/u],
     ['a reopened point', point({ recommended: 'b', reopened: 'It clashes.' }), /open again/u],
   ])('defers %s, by delegate', (_, given, reason) => {
-    const [decided] = delegatePoints([given]);
+    const [decided] = delegatedPoints([given]);
     expect(decided?.resolution).toMatchObject({
       outcome: 'deferred',
       effect: 'none',
@@ -70,12 +70,12 @@ describe('deciding for an owner who delegated', () => {
     const resolved = point({
       resolution: { outcome: 'dismissed', effect: 'none', reason: 'No.', by: 'owner' },
     });
-    expect(delegatePoints([resolved])).toEqual([resolved]);
+    expect(delegatedPoints([resolved])).toEqual([resolved]);
   });
 });
 
 test('only a reply that had changes to make is a pass', () => {
-  const settled = takeRecommendations([point()]);
+  const settled = recommendationsTaken([point()]);
   const applied = [{ point: 'f-1', at: 'here' }];
   expect(takeClaims({ applied }, { points: settled, passes: 1 }, 'd')).toMatchObject({
     update: { passes: 2 },
@@ -84,7 +84,7 @@ test('only a reply that had changes to make is a pass', () => {
 });
 
 test('checks count only for the draft and the changes they were asked of', () => {
-  const settled = takeRecommendations([point()]);
+  const settled = recommendationsTaken([point()]);
   const criteria = [{ id: 'one', goal: 'One.' }];
   const digestOf = (points: readonly PuniWorkflowPoint[], draft: string) =>
     verifyInput({}, criteria, points, draft).digest;
@@ -125,7 +125,7 @@ test('a reply counts for the run it answers alone', () => {
 
 test('the owner can hold a draft as it is for a point whose change a verifier denies, and accept it', () => {
   const criteria = [{ id: 'one', goal: 'One.' }];
-  const settled = takeRecommendations([point()]);
+  const settled = recommendationsTaken([point()]);
   const claimed = takeClaims(
     { applied: [{ point: 'f-1', at: 'here' }] },
     { points: settled, passes: 0 },

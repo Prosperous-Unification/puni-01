@@ -202,7 +202,7 @@ export interface PuniPointRelationEdits {
     | undefined;
 }
 
-export function editRelations(
+export function editedRelations(
   points: readonly PuniWorkflowPoint[],
   { relate = [], unrelate = [] }: PuniPointRelationEdits,
 ): { readonly points: readonly PuniWorkflowPoint[] } | { readonly problem: string } {

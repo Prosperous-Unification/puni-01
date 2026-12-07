@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
   affectedBy,
-  editRelations,
+  editedRelations,
   followChanges,
   type PuniPointRelation,
   type PuniReachedPoint,
@@ -231,7 +231,9 @@ test('the owner adds and takes away relations, each checked', () => {
   const points = [first, second];
   const assumes = { kind: 'assumes', to: 'f-1', option: 'a', why: 'Brewed.' } as const;
   expect(
-    editRelations(points, { relate: [{ point: 'f-1', kind: 'informs', to: 'f-2', why: 'Seen.' }] }),
+    editedRelations(points, {
+      relate: [{ point: 'f-1', kind: 'informs', to: 'f-2', why: 'Seen.' }],
+    }),
   ).toEqual({
     points: [
       {
@@ -242,22 +244,24 @@ test('the owner adds and takes away relations, each checked', () => {
       second,
     ],
   });
-  const taken = editRelations(points, { unrelate: [{ point: 'f-2', kind: 'assumes', to: 'f-1' }] });
+  const taken = editedRelations(points, {
+    unrelate: [{ point: 'f-2', kind: 'assumes', to: 'f-1' }],
+  });
   expect('points' in taken ? taken.points[1] : undefined).toEqual({
     ...second,
     relations: [],
     assumes: undefined,
   });
-  expect(editRelations(points, { relate: [{ point: 'f-2', ...assumes }] })).toEqual({
+  expect(editedRelations(points, { relate: [{ point: 'f-2', ...assumes }] })).toEqual({
     problem: 'f-2 already holds the assumes relation to f-1',
   });
   expect(
-    editRelations(points, { unrelate: [{ point: 'f-1', kind: 'informs', to: 'f-2' }] }),
+    editedRelations(points, { unrelate: [{ point: 'f-1', kind: 'informs', to: 'f-2' }] }),
   ).toEqual({
     problem: 'f-1 holds no informs relation to f-2',
   });
   expect(
-    editRelations(points, { relate: [{ point: 'f-1', kind: 'informs', to: 'f-9', why: 'No.' }] }),
+    editedRelations(points, { relate: [{ point: 'f-1', kind: 'informs', to: 'f-9', why: 'No.' }] }),
   ).toEqual({
     problem: 'the informs relation of f-1 to f-9 names a point that is not in the plan',
   });

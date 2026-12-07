@@ -1,5 +1,5 @@
 import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
-import { addPoints, judgeCandidates } from './finding';
+import { pointsWith, judgeCandidates } from './finding';
 import {
   isUndone,
   type PuniWorkflowPoint,
@@ -26,7 +26,7 @@ export const defaultSettleSettings: PuniPointSettlingSettings = {
   minImpact: 3,
 };
 
-export function scorePoints(
+export function scoredPoints(
   points: readonly PuniWorkflowPoint[],
   scores: (typeof scoreReplySchema.infer)['scores'],
 ): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
@@ -84,7 +84,7 @@ function minorReason(
   return undefined;
 }
 
-export function settlePoints(
+export function settledPoints(
   points: readonly PuniWorkflowPoint[],
   settings: PuniPointSettlingSettings,
 ): readonly PuniWorkflowPoint[] {
@@ -95,7 +95,7 @@ export function settlePoints(
   });
 }
 
-export function takeRecommendations(
+export function recommendationsTaken(
   points: readonly PuniWorkflowPoint[],
 ): readonly PuniWorkflowPoint[] {
   return points.map((point) => {
@@ -115,7 +115,9 @@ export function takeRecommendations(
 }
 
 /** Nothing irreversible and nothing without a recommendation is decided for the owner. */
-export function delegatePoints(points: readonly PuniWorkflowPoint[]): readonly PuniWorkflowPoint[] {
+export function delegatedPoints(
+  points: readonly PuniWorkflowPoint[],
+): readonly PuniWorkflowPoint[] {
   return points.map((point): PuniWorkflowPoint => {
     if (point.resolution !== undefined) return point;
     const option = optionOf(point, point.recommended);
@@ -167,7 +169,7 @@ function changesOnceHeld(point: PuniWorkflowPoint): readonly string[] | undefine
 }
 
 /** A point `held` keeps its resolution, and the verification the verifier denied becomes the owner's, for that draft alone. */
-export function decidePoints(
+export function decidedPoints(
   points: readonly PuniWorkflowPoint[],
   decisions: readonly (typeof ownerDecisionSchema.infer)[],
 ): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
@@ -265,7 +267,7 @@ export function pointsToVerify(
   return points.filter((point) => isUndone(point, digest));
 }
 
-export function verifyPoints(
+export function verifiedPoints(
   points: readonly PuniWorkflowPoint[],
   digest: string,
   reply: {
@@ -294,7 +296,7 @@ export function verifyPoints(
   });
   const known = new Set(points.map(({ title }) => title.trim().toLowerCase()));
   return {
-    value: addPoints(
+    value: pointsWith(
       checked,
       noticed.value.filter(({ title }) => !known.has(title.trim().toLowerCase())),
     ),

@@ -37,7 +37,7 @@ export function judgeCandidates(
   return problem === undefined ? { value: candidates } : { problem };
 }
 
-export function addPoints(
+export function pointsWith(
   points: readonly PuniWorkflowPoint[],
   candidates: readonly PuniWorkflowPointCandidate[],
 ): readonly PuniWorkflowPoint[] {
@@ -54,7 +54,7 @@ const union = (left: readonly string[], right: readonly string[]) => [
   ...new Set([...left, ...right]),
 ];
 
-export function mergeCandidates(
+export function mergedCandidates(
   pool: readonly PuniWorkflowPoint[],
   candidates: readonly PuniWorkflowPointCandidate[],
   duplicates: (typeof mergeReplySchema.infer)['duplicates'],

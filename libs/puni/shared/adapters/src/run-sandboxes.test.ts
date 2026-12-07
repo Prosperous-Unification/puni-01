@@ -297,7 +297,7 @@ describe('the run sandboxes of this host', () => {
       });
       const host = { PATH: process.env['PATH'] ?? '', HOME: root, SSH_AUTH_SOCK: '/agent.sock' };
       const agentOf = (push: string) =>
-        agentEnvironment(host, [], { ...sandbox.environment, PUNI_PUSH: push }, {});
+        agentEnvironment(host, { workspace: { ...sandbox.environment, PUNI_PUSH: push } });
       const forbidden = agentOf('forbidden');
       const asAgent = (args: readonly string[]) => {
         const run = Bun.spawnSync(['git', '-C', sandbox.directory, ...args], {
@@ -583,17 +583,33 @@ describe('the run sandboxes of this host', () => {
     try {
       const slots = createRoundSlots();
 
-      expect(await slots.acquire('claude', 1, 'a', 1_000, 2_000)).toBe(true);
-      expect(await slots.acquire('claude', 1, 'b', 1_500, 2_500)).toBe(false);
-      expect(await slots.acquire('codex', 1, 'b', 1_500, 2_500)).toBe(true);
-      expect(await slots.acquire('claude', 2, 'b', 1_500, 2_500)).toBe(true);
-      expect(await slots.acquire('claude', 2, 'c', 1_600, 2_600)).toBe(false);
-      expect(await slots.acquire('claude', 2, 'c', 2_100, 3_000)).toBe(true);
+      expect(
+        await slots.acquire('claude', { limit: 1, holder: 'a', now: 1_000, until: 2_000 }),
+      ).toBe(true);
+      expect(
+        await slots.acquire('claude', { limit: 1, holder: 'b', now: 1_500, until: 2_500 }),
+      ).toBe(false);
+      expect(
+        await slots.acquire('codex', { limit: 1, holder: 'b', now: 1_500, until: 2_500 }),
+      ).toBe(true);
+      expect(
+        await slots.acquire('claude', { limit: 2, holder: 'b', now: 1_500, until: 2_500 }),
+      ).toBe(true);
+      expect(
+        await slots.acquire('claude', { limit: 2, holder: 'c', now: 1_600, until: 2_600 }),
+      ).toBe(false);
+      expect(
+        await slots.acquire('claude', { limit: 2, holder: 'c', now: 2_100, until: 3_000 }),
+      ).toBe(true);
       await slots.release('claude', 'b');
-      expect(await slots.acquire('claude', 2, 'd', 2_200, 3_200)).toBe(true);
-      expect(await slots.renew('claude', 'd', 9_000)).toBe(true);
-      expect(await slots.acquire('claude', 1, 'e', 5_000, 6_000)).toBe(false);
-      expect(await slots.renew('claude', 'b', 9_000)).toBe(false);
+      expect(
+        await slots.acquire('claude', { limit: 2, holder: 'd', now: 2_200, until: 3_200 }),
+      ).toBe(true);
+      expect(await slots.renew('claude', { holder: 'd', until: 9_000 })).toBe(true);
+      expect(
+        await slots.acquire('claude', { limit: 1, holder: 'e', now: 5_000, until: 6_000 }),
+      ).toBe(false);
+      expect(await slots.renew('claude', { holder: 'b', until: 9_000 })).toBe(false);
       expect(hostStateDirectory(process.env)).toBe(state);
     } finally {
       if (previous === undefined) delete process.env['PUNI_STATE_HOME'];

@@ -1,13 +1,13 @@
 import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import { canonicalJson, sha256 } from '@puni-monorepo/shared-workflow';
 import type { PuniWorkflowPointCriterion } from './criteria';
-import { discoveryIsOver, judgeCandidates, mergeCandidates } from './finding';
+import { discoveryIsOver, judgeCandidates, mergedCandidates } from './finding';
 import {
   isUndone,
   needsOwner,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
-  rankPoints,
+  rankedPoints,
 } from './point';
 import type {
   applyClaims,
@@ -17,7 +17,7 @@ import type {
   scoreReplySchema,
   verifyReplySchema,
 } from './replies';
-import { claimApplied, decidePoints, scorePoints, verifyPoints } from './resolving';
+import { claimApplied, decidedPoints, scoredPoints, verifiedPoints } from './resolving';
 
 export interface PuniWorkflowPointProgress {
   readonly points: readonly PuniWorkflowPoint[];
@@ -88,7 +88,7 @@ export function takeMerged(
   { duplicates }: typeof mergeReplySchema.infer,
   { points, candidates, added }: Omit<PuniWorkflowPointProgress, 'passes'>,
 ): PuniWorkflowPointStepResult<'duplicates'> {
-  return taken(mergeCandidates(points, candidates, duplicates), 'duplicates', (merged) => ({
+  return taken(mergedCandidates(points, candidates, duplicates), 'duplicates', (merged) => ({
     points: merged,
     candidates: [],
     added: [...added, merged.length - points.length],
@@ -107,7 +107,7 @@ export function takeScores(
   { scores }: typeof scoreReplySchema.infer,
   points: readonly PuniWorkflowPoint[],
 ): PuniWorkflowPointStepResult<'scores'> {
-  return taken(scorePoints(points, scores), 'scores', (scored) => ({ points: scored }));
+  return taken(scoredPoints(points, scores), 'scores', (scored) => ({ points: scored }));
 }
 
 export function changesToMake(
@@ -166,7 +166,7 @@ export function takeChecks(
     const reason = `the reply is of ${reply.digest}; the draft and the changes to check are ${digest}`;
     return { code: 'another-digest', reason };
   }
-  return taken(verifyPoints(points, draft, reply, idsOf(criteria)), 'checks', (verified) => ({
+  return taken(verifiedPoints(points, draft, reply, idsOf(criteria)), 'checks', (verified) => ({
     points: verified,
   }));
 }
@@ -189,8 +189,8 @@ export function openPoints(
 export function reviewInput(points: readonly PuniWorkflowPoint[], draft: string) {
   const open = openPoints(points, draft);
   return {
-    needsYou: rankPoints(open),
-    resolved: rankPoints(points.filter((point) => !open.includes(point))),
+    needsYou: rankedPoints(open),
+    resolved: rankedPoints(points.filter((point) => !open.includes(point))),
   };
 }
 
@@ -215,7 +215,7 @@ export function takeDecisions(
   points: readonly PuniWorkflowPoint[],
   decisions: readonly (typeof ownerDecisionSchema.infer)[],
 ): PuniWorkflowPointStepResult<'decisions'> {
-  return taken(decidePoints(points, decisions), 'decisions', (decided) => ({
+  return taken(decidedPoints(points, decisions), 'decisions', (decided) => ({
     points: decided,
     passes: 0,
   }));

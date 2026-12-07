@@ -3,9 +3,9 @@ import { readDraftedSettings, waivedAcceptanceOf } from '@puni-monorepo/shared-d
 import { riskReasonOf } from '@puni-monorepo/shared-plan';
 import { planSettings } from '@puni-monorepo/shared-planning';
 import {
-  addPoints,
+  pointsWith,
   changesToMake,
-  delegatePoints,
+  delegatedPoints,
   withStatuses,
   findInput,
   findReplySchema,
@@ -13,10 +13,10 @@ import {
   leakIn,
   planCriteria,
   pointCandidateSchema,
-  rankPoints,
+  rankedPoints,
   relatedCandidate,
   relationProblems,
-  scorePoints,
+  scoredPoints,
   scoreReplySchema,
   scorerProblem,
   takeChecks,
@@ -52,7 +52,7 @@ import {
   pointCodes,
   refuseProblems,
   planRunRevision,
-  settlePlanPoints,
+  settledPlanPoints,
   stageRoutes,
   type PuniPlanRunState,
   sizeNow,
@@ -101,7 +101,7 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
         judge: judgeAtRunPin(puni, 'explore', ({ facts, points }, state, { made }) => {
           const judged = judgeCandidates(points, idsOf(planCriteria));
           if (judged.problem !== undefined) return refuseReply('candidates', judged.problem);
-          const added = addPoints(state.points, points);
+          const added = pointsWith(state.points, points);
           const unrelated = relationProblems(added);
           if (unrelated.length > 0) return refuseReply('relations', unrelated.join('; '));
           return acceptReply({ facts, points: added, authors: [made] });
@@ -121,11 +121,11 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
         judge: judgeAtRunPin(puni, 'score', ({ scores }, state, { made }) => {
           const scorer = scorerProblem(state.authors, made);
           if (scorer !== undefined) return refuseReply('scorer', scorer);
-          const scored = scorePoints(unscored(state), scores);
+          const scored = scoredPoints(unscored(state), scores);
           if (scored.problem !== undefined) return refuseReply('scores', scored.problem);
           const byId = new Map(scored.value.map((point) => [point.id, point]));
           const points = state.points.map((point) => byId.get(point.id) ?? point);
-          return acceptReply({ points: settlePlanPoints(points, state) });
+          return acceptReply({ points: settledPlanPoints(points, state) });
         }),
       },
       then: 'route',
@@ -157,7 +157,7 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
       size: sizeNow(state),
       designOnly: isDesignOnly(state),
       leaf: valuesOf(state).leaf,
-      points: rankPoints(state.points),
+      points: rankedPoints(state.points),
       replaces: state.replaces ?? [],
       ...(state.proposal === undefined ? {} : { draft: state.proposal }),
       ...(state.feedback === undefined ? {} : { feedback: state.feedback }),
@@ -176,7 +176,7 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
         if (judged.problem !== undefined) return refuseReply('choices', judged.problem);
         const claimed = takeClaims(reply, state, planRunDraftDigest(state));
         if ('code' in claimed) return refuseReply(claimed.code, claimed.reason);
-        const points = addPoints(claimed.update.points ?? state.points, choices);
+        const points = pointsWith(claimed.update.points ?? state.points, choices);
         if (draft.workItems.length > 0) {
           const { output } = await puni.navigator.plan.judge({
             input: {
@@ -219,7 +219,7 @@ function checkSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
         judge: judgeAtRunPin(puni, 'stress', (reply, state, { made }) => {
           const found = takeFound(reply, [], state.stressCriteria ?? []);
           if ('code' in found) return refuseReply(found.code, found.reason);
-          const points = addPoints(state.points, found.update.candidates ?? []);
+          const points = pointsWith(state.points, found.update.candidates ?? []);
           return acceptReply({ points, stressed: true, authors: [made] });
         }),
       },
@@ -296,7 +296,7 @@ const routeTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('route', {
 const delegateTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('delegate', {
   run: (state) =>
     Promise.resolve({
-      points: withStatuses(delegatePoints(state.points), planRunDraftDigest(state)),
+      points: withStatuses(delegatedPoints(state.points), planRunDraftDigest(state)),
     }),
 });
 

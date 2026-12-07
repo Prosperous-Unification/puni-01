@@ -388,7 +388,12 @@ describe('where a remote goes', () => {
     const { remote, work, first } = repositories();
     const echo = `echo "no to https://${login}@example.invalid/r" >&2\nexit 1`;
     script(join(work, '.git', 'hooks', 'pre-push'), echo);
-    const refused = git.pushCommit(work, 'origin', 'trunk', first, commitFile(work, 'b.txt'));
+    const refused = git.pushCommit(work, {
+      remote: 'origin',
+      branch: 'trunk',
+      base: first,
+      commit: commitFile(work, 'b.txt'),
+    });
     ok('failure' in refused, JSON.stringify(refused));
     expect(refused.failure).toContain('https://example.invalid/r');
     expect(refused.failure).not.toContain('hush');
@@ -403,7 +408,9 @@ describe('pushing a commit', () => {
     plain(work, 'tag', '-a', '-m', 'v1', 'v1');
     plain(work, 'config', 'push.followTags', 'true');
     commitFile(work, 'c.txt');
-    expect(git.pushCommit(work, 'origin', 'trunk', first, commit)).toEqual({ pushed: true });
+    expect(
+      git.pushCommit(work, { remote: 'origin', branch: 'trunk', base: first, commit }),
+    ).toEqual({ pushed: true });
     expect(tipOf(remote)).toBe(commit);
     expect(plain(remote, 'for-each-ref', '--format=%(refname)')).toBe('refs/heads/trunk');
   });
@@ -412,10 +419,16 @@ describe('pushing a commit', () => {
     const { remote, work, other, first } = repositories();
     const theirs = commitFile(other, 'theirs.txt');
     const ours = commitFile(work, 'ours.txt');
-    expect(git.pushCommit(other, 'origin', 'trunk', first, theirs)).toEqual({ pushed: true });
-    expect(git.pushCommit(work, 'origin', 'trunk', first, ours)).toEqual({ moved: true });
+    expect(
+      git.pushCommit(other, { remote: 'origin', branch: 'trunk', base: first, commit: theirs }),
+    ).toEqual({ pushed: true });
+    expect(
+      git.pushCommit(work, { remote: 'origin', branch: 'trunk', base: first, commit: ours }),
+    ).toEqual({ moved: true });
     plain(work, 'fetch', '-q');
-    expect(git.pushCommit(work, 'origin', 'trunk', first, ours)).toEqual({ moved: true });
+    expect(
+      git.pushCommit(work, { remote: 'origin', branch: 'trunk', base: first, commit: ours }),
+    ).toEqual({ moved: true });
     expect(tipOf(remote)).toBe(theirs);
   });
 
@@ -425,7 +438,9 @@ describe('pushing a commit', () => {
     plain(other, 'push', '-q', 'origin', 'HEAD:side');
     const ours = commitFile(work, 'ours.txt');
     script(join(remote, 'hooks', 'update'), `git update-ref refs/heads/trunk ${theirs}`);
-    expect(git.pushCommit(work, 'origin', 'trunk', first, ours)).toEqual({ moved: true });
+    expect(
+      git.pushCommit(work, { remote: 'origin', branch: 'trunk', base: first, commit: ours }),
+    ).toEqual({ moved: true });
     expect(tipOf(remote)).toBe(theirs);
   });
 
@@ -433,13 +448,21 @@ describe('pushing a commit', () => {
     const { remote, work, first } = repositories();
     const base = commitFile(work, 'base.txt');
     const ours = commitFile(work, 'ours.txt');
-    expect(git.pushCommit(work, 'origin', 'trunk', base, ours)).toEqual({ moved: true });
+    expect(git.pushCommit(work, { remote: 'origin', branch: 'trunk', base, commit: ours })).toEqual(
+      { moved: true },
+    );
     expect(tipOf(remote)).toBe(first);
-    expect(git.pushCommit(work, 'origin', 'trunk', first, ours)).toEqual({ pushed: true });
-    expect(git.pushCommit(work, 'origin', 'trunk', ours, base)).toEqual({
+    expect(
+      git.pushCommit(work, { remote: 'origin', branch: 'trunk', base: first, commit: ours }),
+    ).toEqual({ pushed: true });
+    expect(
+      git.pushCommit(work, { remote: 'origin', branch: 'trunk', base: ours, commit: base }),
+    ).toEqual({
       failure: `${base} is not a fast-forward of ${ours}`,
     });
-    expect(git.pushCommit(work, 'origin', 'missing', first, ours)).toEqual({ moved: true });
+    expect(
+      git.pushCommit(work, { remote: 'origin', branch: 'missing', base: first, commit: ours }),
+    ).toEqual({ moved: true });
     expect(tipOf(remote)).toBe(ours);
     expect(plain(remote, 'for-each-ref', '--format=%(refname)')).toBe('refs/heads/trunk');
   });
@@ -450,7 +473,9 @@ describe('pushing a commit', () => {
     plain(work, 'push', '-q', 'origin', 'HEAD:trunk');
     const ours = commitFile(work, 'ours.txt');
     script(join(remote, 'hooks', 'update'), `git update-ref refs/heads/trunk ${first}`);
-    expect(git.pushCommit(work, 'origin', 'trunk', base, ours)).toEqual({ moved: true });
+    expect(git.pushCommit(work, { remote: 'origin', branch: 'trunk', base, commit: ours })).toEqual(
+      { moved: true },
+    );
     expect(tipOf(remote)).toBe(first);
   });
 
@@ -459,13 +484,18 @@ describe('pushing a commit', () => {
     const commit = commitFile(work, 'b.txt');
     const hook = join(remote, 'hooks', 'pre-receive');
     script(hook, 'echo policy: no >&2\nexit 1');
-    const refused = git.pushCommit(work, 'origin', 'trunk', first, commit);
+    const refused = git.pushCommit(work, {
+      remote: 'origin',
+      branch: 'trunk',
+      base: first,
+      commit,
+    });
     ok('failure' in refused, JSON.stringify(refused));
     expect(refused.failure).toContain('[remote rejected] (pre-receive hook declined)');
     expect(refused.failure).toContain('policy: no');
     rmSync(hook);
     script(join(work, '.git', 'hooks', 'pre-push'), 'echo not from here >&2\nexit 1');
-    const held = git.pushCommit(work, 'origin', 'trunk', first, commit);
+    const held = git.pushCommit(work, { remote: 'origin', branch: 'trunk', base: first, commit });
     ok('failure' in held && held.failure.includes('not from here'), JSON.stringify(held));
     expect(tipOf(remote)).toBe(first);
   });
@@ -476,7 +506,10 @@ describe('pushing a commit', () => {
     plain(other, 'push', '-q', 'origin', 'HEAD:trunk');
     const ours = commitFile(work, 'ours.txt');
     for (const commit of ['', `+${ours}`]) {
-      expect('failure' in git.pushCommit(work, 'origin', 'trunk', first, commit)).toBe(true);
+      expect(
+        'failure' in
+          git.pushCommit(work, { remote: 'origin', branch: 'trunk', base: first, commit }),
+      ).toBe(true);
     }
     expect(tipOf(remote)).toBe(theirs);
   });
@@ -620,7 +653,7 @@ describe('a remote that wants a credential', () => {
       plain(work, 'config', 'core.askPass', join(root, 'askpass'));
       for (const refused of [
         git.fetchDefaultBranch(work, 'origin'),
-        git.pushCommit(work, 'origin', 'trunk', first, first),
+        git.pushCommit(work, { remote: 'origin', branch: 'trunk', base: first, commit: first }),
       ]) {
         ok('failure' in refused, JSON.stringify(refused));
         expect(refused.failure).toContain('terminal prompts disabled');
