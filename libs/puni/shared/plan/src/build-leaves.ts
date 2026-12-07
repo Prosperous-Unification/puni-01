@@ -1,3 +1,4 @@
+import type { PuniFailure } from '@puni-monorepo/shared-failures';
 import {
   type PuniLeafJournal,
   type PuniLeafOutcome,
@@ -19,9 +20,6 @@ import {
   takeLeaf,
 } from './leaf-take';
 
-/** A failure of a leaf's work, which a fresh agent tries again. */
-export type PuniLeafFailure = { readonly failure: string };
-
 /** Where the agents of a build do its leaves. */
 export interface PuniLeafWorkers {
   /**
@@ -33,14 +31,14 @@ export interface PuniLeafWorkers {
     leaf: PuniPlannedLeaf,
     attempt: number,
     earlier?: string,
-  ): Promise<PuniLeafCandidate | PuniLeafFailure>;
+  ): Promise<PuniLeafCandidate | PuniFailure>;
   /**
    * Hands a `record` or `operation` leaf out: answers the result its doer cites, or where the
    * result is still awaited, `pending`, which is asked for again on the next run.
    */
   handOut(
     leaf: PuniPlannedLeaf,
-  ): Promise<{ readonly cited: string } | { readonly pending: string } | PuniLeafFailure>;
+  ): Promise<{ readonly cited: string } | { readonly pending: string } | PuniFailure>;
 }
 
 /** Where taken leaves are delivered: the base branch of the remote. */
@@ -60,7 +58,7 @@ export interface PuniLeafDeliveries {
     | { readonly delivered: string }
     | { readonly pending: string }
     | { readonly owner: string }
-    | PuniLeafFailure
+    | PuniFailure
   >;
   /**
    * The commit on the base that delivered `leaf`, as after a crash or once the owner merged its

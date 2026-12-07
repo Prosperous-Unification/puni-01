@@ -1,3 +1,4 @@
+import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import { join, resolve } from 'node:path';
 import {
   type PuniCheckoutFilesResource,
@@ -63,7 +64,7 @@ export interface PuniBuildHostRequirements {
     pullRequestChecks(
       directory: string,
       head: string,
-    ): Promise<{ readonly passed: true } | { readonly failure: string } | undefined>;
+    ): Promise<PuniOrFailure<{ readonly passed: true }> | undefined>;
     mergePullRequest(
       directory: string,
       head: string,

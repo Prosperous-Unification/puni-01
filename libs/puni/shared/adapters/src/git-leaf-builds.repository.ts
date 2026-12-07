@@ -1,3 +1,4 @@
+import type { PuniFailure, PuniOrFailure } from '@puni-monorepo/shared-failures';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,11 +32,9 @@ export type PuniPullRequestEnd =
  * Where the required checks of a pull request stand: all `passed`, or one `failed` with what CI
  * said of it; `undefined` while any is still running or none has reported yet.
  */
-export type PuniPullRequestChecks =
-  { readonly passed: true } | { readonly failure: string } | undefined;
+export type PuniPullRequestChecks = PuniOrFailure<{ readonly passed: true }> | undefined;
 
 /** Why a leaf's work or delivery failed. */
-type Failure = { readonly failure: string };
 
 /** What a build over git needs from its host. */
 export interface PuniGitLeafBuildOptions {
@@ -60,7 +59,7 @@ export interface PuniGitLeafBuildOptions {
     attempt: number,
     workspace: PuniProcessWorkspace,
     earlier?: string,
-  ) => Promise<{ readonly points: readonly PuniUnplannedDecision[] } | Failure>;
+  ) => Promise<{ readonly points: readonly PuniUnplannedDecision[] } | PuniFailure>;
   /**
    * Whether puni merges each taken leaf's pull request itself once its checks pass; when not, the
    * pull request is left for the owner. Either way a leaf reaches the base branch only through one.
@@ -280,7 +279,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     attempt: number,
     attemptId: string,
     earlier?: string,
-  ): Promise<PuniLeafCandidate | Failure> => {
+  ): Promise<PuniLeafCandidate | PuniFailure> => {
     const startCommit = await fetchBase(root);
     const sandbox: PuniRunSandbox = await inTurn(() =>
       sandboxes.open({ runId: attemptId, root, kind: 'worktree', startCommit }),
@@ -328,7 +327,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
       leaf: PuniGitLeaf,
       attempt: number,
       earlier?: string,
-    ): Promise<PuniLeafCandidate | Failure> {
+    ): Promise<PuniLeafCandidate | PuniFailure> {
       for (let earlier = 1; earlier < attempt; earlier += 1) {
         await inTurn(() => sandboxes.close({ runId: attemptRun(leaf, earlier), root }));
       }
@@ -394,7 +393,7 @@ export function createGitLeafBuilds(options: PuniGitLeafBuildOptions) {
     | { readonly delivered: string }
     | { readonly pending: string }
     | { readonly owner: string }
-    | Failure
+    | PuniFailure
   > => {
     const { directory } = await deliverySandbox();
     if (!options.mayMerge) {

@@ -10,7 +10,6 @@ export {
   buildLeaves,
   type PuniBuiltLeaves,
   type PuniLeafDeliveries,
-  type PuniLeafFailure,
   type PuniLeafWorkers,
   type PuniTakenLeaves,
 } from './build-leaves';

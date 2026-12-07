@@ -1,3 +1,4 @@
+import type { PuniFailure } from '@puni-monorepo/shared-failures';
 import type {
   PuniGit,
   PuniGitAddedLine,
@@ -6,7 +7,6 @@ import type {
   PuniGitCommit,
   PuniGitCommitPaths,
   PuniGitCommitsResult,
-  PuniGitFailure,
   PuniGitIndexEntriesResult,
   PuniGitIndexEntry,
   PuniGitListing,
@@ -164,7 +164,7 @@ export function createBunGit({ processRunner }: { processRunner: PuniProcessRunn
     return 'failure' in outcome ? outcome : { changed: true };
   };
   /** Why the index at `root` cannot be listed: it holds unmerged entries, or git failed. */
-  const refuseUnmerged = (root: string): PuniGitFailure | undefined => {
+  const refuseUnmerged = (root: string): PuniFailure | undefined => {
     const unmerged = run(root, ['ls-files', '-z', '--unmerged']);
     if ('failure' in unmerged) return unmerged;
     const conflicted = [...new Set(split(unmerged.stdout).map((line) => line.split('\t')[1]))];

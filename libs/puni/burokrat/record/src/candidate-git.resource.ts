@@ -1,3 +1,4 @@
+import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import { posix } from 'node:path';
 import { recordDirectories, type PuniRecordsRepository } from '@puni-monorepo/shared-records';
 import type { PuniGit } from '@puni-monorepo/shared-ports';
@@ -8,10 +9,7 @@ import { PuniCandidateGitFailed } from './failures';
 export const privateWorktrees = '.git/puni/candidates';
 
 /** The value of a git outcome; a failure is thrown, saying what git was `doing`. */
-function orThrow<Value extends object>(
-  outcome: Value | { readonly failure: string },
-  doing: string,
-): Value {
+function orThrow<Value extends object>(outcome: PuniOrFailure<Value>, doing: string): Value {
   if ('failure' in outcome) {
     throw new PuniCandidateGitFailed({ details: { doing, reason: outcome.failure } });
   }

@@ -1,3 +1,4 @@
+import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import type { LangGraphRunnableConfig } from '@langchain/langgraph';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { type as arktype } from 'arktype';
@@ -32,8 +33,7 @@ export interface PuniTaskRoundRequest<Schema extends PuniReplySchema = PuniReply
 }
 
 /** What a round left: its reply, as its schema read it, or why there is none. */
-export type PuniTaskRoundResult<Reply = unknown> =
-  { readonly reply: Reply } | { readonly failure: string };
+export type PuniTaskRoundResult<Reply = unknown> = PuniOrFailure<{ readonly reply: Reply }>;
 
 /** Rounds a node performs itself, each through the run's profile for its hint. */
 export interface PuniTaskRounds {

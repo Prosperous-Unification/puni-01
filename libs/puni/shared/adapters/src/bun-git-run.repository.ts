@@ -1,12 +1,9 @@
-import type {
-  PuniGitResult,
-  PuniProcessOutcome,
-  PuniProcessRunner,
-} from '@puni-monorepo/shared-ports';
+import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
+import type { PuniProcessOutcome, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import type { PuniProcessExit } from './bun-process-runner.repository';
 
 /** What a git run printed, or why it failed. */
-export type PuniGitRunResult = PuniGitResult<{ readonly stdout: string }>;
+export type PuniGitRunResult = PuniOrFailure<{ readonly stdout: string }>;
 
 /**
  * The variables of `git rev-parse --local-env-vars` that point git at a repository, unset: git sets
