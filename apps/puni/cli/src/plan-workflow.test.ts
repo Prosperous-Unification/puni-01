@@ -180,7 +180,7 @@ describe('plan, by size', () => {
 
   test('a waiver files a plan that is not risky without its owner, but never a risky one', async () => {
     const small = opened();
-    await small.reach(small.host.start({ ...goal, settings: waived }), 'explore');
+    await small.reach(small.host.start({ ...goal, 'settings-preset': waived }), 'explore');
     await small.go('explore', { facts, points: [] }, 'draft');
     const filed = await small.host.submit('draft', { draft: smallDraft() });
     expect(small.host.recorded(publishedOf(filed).path)).toMatchObject({
@@ -188,7 +188,7 @@ describe('plan, by size', () => {
       acceptance: { kind: 'waived', settings: { path: waived } },
     });
     const risky = opened();
-    await risky.reach(risky.host.start({ ...goal, settings: waived }), 'explore');
+    await risky.reach(risky.host.start({ ...goal, 'settings-preset': waived }), 'explore');
     const lasting = [candidate('Drop the old menu?', false)];
     await risky.go('explore', { facts, points: lasting }, 'score');
     const scored = await risky.go('score', { scores: [score('f-1', 5)] }, 'draft');
@@ -199,7 +199,7 @@ describe('plan, by size', () => {
 describe('plan, left to itself', () => {
   test('a delegated run goes from its goal to review with nobody asked, and files once its owner accepts', async () => {
     const { host, reach, go } = opened();
-    await reach(host.start({ ...goal, settings: delegated }), 'explore');
+    await reach(host.start({ ...goal, 'settings-preset': delegated }), 'explore');
     const cup = {
       ...candidate('Which cup?'),
       relations: [{ kind: 'assumes', to: 'f-2', option: 'b', why: 'A pot pours into it.' }],
@@ -381,7 +381,7 @@ describe('plan, over what it replaces and how it is set', () => {
       ['{"stress":{"enabled":false}}', 'stress.enabled'],
       ['{"stress":{"runs":1}}', 'stress.runs'],
     ] as const) {
-      const refused = await opened().host.start({ ...goal, set });
+      const refused = await opened().host.start({ ...goal, 'settings-override': set });
       expect(JSON.stringify(refused)).toContain(`the setting ${name} is not used by plan`);
     }
   });

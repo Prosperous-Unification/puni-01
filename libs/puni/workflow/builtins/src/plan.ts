@@ -260,7 +260,10 @@ function contextTask(puni: PuniPlanSdk) {
       }
       const { runId, startedAt } = requireKept(env.run, 'run in its env');
       const { output, meta } = await puni.navigator.planning.pin.plan({
-        input: { settings: puniInputs['settings'], set: puniInputs['set'] },
+        input: {
+          settings: puniInputs['settings-preset'],
+          set: puniInputs['settings-override'],
+        },
         env,
       });
       const read = readDraftedSettings(planSettings, output.settings);
@@ -347,14 +350,14 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
         'small, normal or risky: the size the owner sets. Left out, puni proposes one. A plan puni finds risky stays risky.',
       optional: true,
     },
-    settings: {
+    'settings-preset': {
       description:
-        'default (when left out), quick, or a settings file of the records repository, nav/settings/plan/<name>.json.',
+        'The settings to start from: a settings file of the records repository, nav/settings/plan/<name>.json, or the shipped default (when left out) or quick.',
       optional: true,
     },
-    set: {
+    'settings-override': {
       description:
-        'A JSON object of settings merged on top, such as {"stress":{"rounds":1}}; stress.enabled and stress.runs are refused.',
+        'A JSON object of settings merged over the preset, such as {"stress":{"rounds":1}}; stress.enabled and stress.runs are refused.',
       optional: true,
     },
   },

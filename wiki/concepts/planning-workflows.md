@@ -49,7 +49,8 @@ Agent tasks carry the hint `propose` or `score`, which a host maps to
 
 Each is resolved by
 [`PuniPlanningSettingsResolver`](../../libs/puni/shared/planning/src/contract.ts#PuniPlanningSettingsResolver): the defaults,
-then the file the input `settings` names, then the JSON object of the input `set`. `settings` is
+then the file the input `settings-preset` names, then the JSON object of the input
+`settings-override`. `settings-preset` is
 `default`, `quick` or a file of the records repository,
 [`settingsDirectory`](../../libs/puni/shared/planning/src/settings-definition.ts#settingsDirectory)
 `<name>.json`, read as the records remote's default branch holds it when the run starts: push it
@@ -57,6 +58,6 @@ there first. What can be set is in
 [`planSettings`](../../libs/puni/shared/planning/src/plan-settings.ts#planSettings).
 
 `acceptance: waived` skips the owner, but never for a risky plan. It counts only from a committed
-file, and `set` may then change nothing but take the waiver back. Settings name no agent or model.
+file, and `settings-override` may then change nothing but take the waiver back. Settings name no agent or model.
 
 `autonomy` lets a run go on with nobody there: see [unattended plan runs](unattended-plan-runs.md).
