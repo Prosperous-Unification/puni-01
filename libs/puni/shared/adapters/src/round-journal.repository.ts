@@ -1,5 +1,8 @@
 import { Database } from 'bun:sqlite';
 import type { PuniJournalledRoundTry, PuniRoundJournal } from '@puni-monorepo/shared-ports';
+
+type PuniRoundJournalBegun = Parameters<PuniRoundJournal['begin']>[1];
+type PuniRoundJournalWritten = Parameters<PuniRoundJournal['write']>[1];
 import type { Pool } from 'pg';
 
 /** PostgreSQL's driver answers a BIGINT as a string. */
@@ -64,10 +67,7 @@ export class PuniBunSqliteRoundJournal implements PuniRoundJournal {
 
   begin(
     runId: string,
-    executionKey: string,
-    tryNumber: number,
-    entry: unknown,
-    holder: string,
+    { executionKey, tryNumber, entry, holder }: PuniRoundJournalBegun,
   ): Promise<boolean> {
     const added = this.#db
       .query(
@@ -82,11 +82,7 @@ export class PuniBunSqliteRoundJournal implements PuniRoundJournal {
 
   write(
     runId: string,
-    executionKey: string,
-    tryNumber: number,
-    entry: unknown,
-    finished: boolean,
-    holder: string,
+    { executionKey, tryNumber, entry, finished = false, holder }: PuniRoundJournalWritten,
   ): Promise<boolean> {
     const written = this.#db
       .query(
@@ -134,10 +130,7 @@ export class PuniPostgresRoundJournal implements PuniRoundJournal {
 
   async begin(
     runId: string,
-    executionKey: string,
-    tryNumber: number,
-    entry: unknown,
-    holder: string,
+    { executionKey, tryNumber, entry, holder }: PuniRoundJournalBegun,
   ): Promise<boolean> {
     await this.#table();
     const added = await this.#pool.query(
@@ -152,11 +145,7 @@ export class PuniPostgresRoundJournal implements PuniRoundJournal {
 
   async write(
     runId: string,
-    executionKey: string,
-    tryNumber: number,
-    entry: unknown,
-    finished: boolean,
-    holder: string,
+    { executionKey, tryNumber, entry, finished = false, holder }: PuniRoundJournalWritten,
   ): Promise<boolean> {
     await this.#table();
     const written = await this.#pool.query(

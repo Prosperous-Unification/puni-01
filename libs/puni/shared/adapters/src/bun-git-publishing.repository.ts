@@ -254,7 +254,7 @@ export function createGitPublishing({
       const other = judgeCommit(root, [base.stdout, head.stdout], paths, staged.blobs);
       return other ?? { commit: head.stdout };
     },
-    pushCommit(root, remote, branch, base, commit) {
+    pushCommit(root, { remote, branch, base, commit }) {
       const at = resolve(root, commit);
       if ('failure' in at) return at;
       const from = resolve(root, base);

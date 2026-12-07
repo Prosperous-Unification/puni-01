@@ -126,7 +126,7 @@ export function compareImportance(
   );
 }
 
-export function rankPoints(points: readonly PuniWorkflowPoint[]): readonly PuniWorkflowPoint[] {
+export function rankedPoints(points: readonly PuniWorkflowPoint[]): readonly PuniWorkflowPoint[] {
   return points.toSorted(
     (left, right) =>
       compareImportance(left, right) || Number(left.id.slice(2)) - Number(right.id.slice(2)),

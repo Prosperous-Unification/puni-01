@@ -15,12 +15,11 @@ export const commitNote =
 export async function commitRound(round: PuniAdapterRoundRequest): Promise<string | undefined> {
   const git = async (args: readonly string[]) => {
     const run = await runAwaited(['git', '-C', round.workspace.directory, ...args], {
-      env: agentEnvironment(
-        round.ambient,
-        agentVariables('codex', round.profile),
-        round.workspace.environment,
-        { GIT_TERMINAL_PROMPT: '0' },
-      ),
+      env: agentEnvironment(round.ambient, {
+        agentOwn: agentVariables('codex', round.profile),
+        workspace: round.workspace.environment,
+        added: { GIT_TERMINAL_PROMPT: '0' },
+      }),
       timeoutMs: commitTimeoutMs,
     });
     if (run === 'unstarted') return { code: -1, said: 'git could not be started' };

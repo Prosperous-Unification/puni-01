@@ -1,4 +1,4 @@
-import { type PuniWorkflowPoint, rankPoints } from './point';
+import { type PuniWorkflowPoint, rankedPoints } from './point';
 
 const line = (text: string): string => text.replaceAll(/\s+/gu, ' ').trim();
 
@@ -21,7 +21,7 @@ function resolutionOf(point: PuniWorkflowPoint): string {
 
 export function formatPoints(points: readonly PuniWorkflowPoint[]): string {
   if (points.length === 0) return 'No points.';
-  return rankPoints(points)
+  return rankedPoints(points)
     .map((point) =>
       [
         `### ${point.id} ${line(point.title)}`,

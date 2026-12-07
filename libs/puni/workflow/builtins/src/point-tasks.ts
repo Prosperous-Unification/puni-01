@@ -1,7 +1,7 @@
 import { Annotation } from '@langchain/langgraph';
 import {
   afterDiscovery,
-  decidePoints,
+  decidedPoints,
   defaultSettleSettings,
   findInput,
   findReplySchema,
@@ -15,10 +15,10 @@ import {
   type PuniWorkflowPointCandidate,
   type PuniWorkflowPointCriterion,
   type PuniWorkflowPointProgress,
-  rankPoints,
+  rankedPoints,
   scoreReplySchema,
   scorerProblem,
-  settlePoints,
+  settledPoints,
   type PuniPointSettlingSettings,
   takeChecks,
   takeFound,
@@ -179,7 +179,7 @@ export function findingTasks<State extends PuniWorkflowPointState>(
       run: (state) => {
         const settings = spec.settings(state);
         return Promise.resolve(
-          settings === undefined ? {} : { points: settlePoints(state.points, settings) },
+          settings === undefined ? {} : { points: settledPoints(state.points, settings) },
         );
       },
     }),
@@ -292,13 +292,13 @@ export function resolveTask<State extends PuniWorkflowPointState>(
     instructions:
       'Decide the points in needsYou: choose an option, give another answer, dismiss it or defer it, each with a reason. You may decide some now and the rest on the next ticket, and overrule any in resolved.',
     input: ({ points }) => ({
-      needsYou: rankPoints(points.filter(needsOwner)),
-      resolved: rankPoints(points.filter((point) => !needsOwner(point))),
+      needsYou: rankedPoints(points.filter(needsOwner)),
+      resolved: rankedPoints(points.filter((point) => !needsOwner(point))),
     }),
     reply: {
       schema: resolveReply,
       judge: ({ decisions }, { points }) => {
-        const decided = decidePoints(points, decisions);
+        const decided = decidedPoints(points, decisions);
         return Promise.resolve(
           decided.problem === undefined
             ? accepted({ points: decided.value })

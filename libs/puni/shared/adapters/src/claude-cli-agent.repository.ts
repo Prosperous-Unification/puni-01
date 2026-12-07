@@ -261,12 +261,10 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
           login: { billing: 'metered', method: credential.cloud },
         };
       }
-      const environment = agentEnvironment(
-        ambient,
-        agentVariables('claude', profile),
-        {},
-        credentialEnvironment(profile, undefined),
-      );
+      const environment = agentEnvironment(ambient, {
+        agentOwn: agentVariables('claude', profile),
+        added: credentialEnvironment(profile, undefined),
+      });
       const status = await runAwaited([commandOf(profile), 'auth', 'status', '--json'], {
         env: environment,
         timeoutMs: statusTimeoutMs,
@@ -300,16 +298,15 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
       if (signal.aborted) return { kind: 'cancelled' };
       const { profile } = round;
       const secret = await round.credential();
-      const environment = agentEnvironment(
-        round.ambient,
-        agentVariables('claude', profile),
-        round.workspace.environment,
-        {
+      const environment = agentEnvironment(round.ambient, {
+        agentOwn: agentVariables('claude', profile),
+        workspace: round.workspace.environment,
+        added: {
           ...sessionEnvironment(round.session, profile.endpoint),
           ...claudeTelemetryVariables(round.telemetry),
           ...credentialEnvironment(profile, secret),
         },
-      );
+      });
       const tools = allowedKinds(profile.permissions.tools).flatMap((kind) => toolsByKind[kind]);
       const common = [
         '-p',

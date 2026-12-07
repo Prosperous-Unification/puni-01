@@ -30,7 +30,7 @@ export function noCheckouts() {
 export function memorySlots(): PuniRoundSlots {
   const held = new Map<string, Map<string, number>>();
   return {
-    acquire(login, limit, holder, now, until) {
+    acquire(login, { limit, holder, now, until }) {
       const slots = held.get(login) ?? new Map<string, number>();
       held.set(login, slots);
       const others = [...slots].filter(([other, end]) => other !== holder && end > now).length;
@@ -38,7 +38,7 @@ export function memorySlots(): PuniRoundSlots {
       slots.set(holder, until);
       return Promise.resolve(true);
     },
-    renew(login, holder, until) {
+    renew(login, { holder, until }) {
       const slots = held.get(login);
       if (slots?.has(holder) !== true) return Promise.resolve(false);
       slots.set(holder, until);

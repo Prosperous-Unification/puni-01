@@ -46,7 +46,10 @@ export interface PuniBuildHostRequirements {
       revision: string,
       command: readonly string[],
     ): Promise<{ readonly passed: boolean; readonly output: string }>;
-    openPullRequest(directory: string, head: string, base: string, title: string): Promise<string>;
+    openPullRequest(
+      directory: string,
+      pullRequest: { readonly base: string; readonly head: string; readonly title: string },
+    ): Promise<string>;
     pullRequestEnd(
       directory: string,
       head: string,
@@ -205,7 +208,8 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         runId: `build-${key}`,
         key,
         mayMerge: plan.plan.mayMerge,
-        openPullRequest: (at, head, title) => git.openPullRequest(at, head, branch, title),
+        openPullRequest: (at, head, title) =>
+          git.openPullRequest(at, { base: branch, head, title }),
         pullRequestEnd: (at, head) => git.pullRequestEnd(at, head),
         pullRequestChecks: (at, head) => git.pullRequestChecks(at, head),
         mergePullRequest: (at, head, commit) => git.mergePullRequest(at, head, commit),

@@ -35,7 +35,7 @@ export function createRoundSlots(): PuniRoundSlots {
     return db;
   };
   return {
-    acquire(login, limit, holder, now, until) {
+    acquire(login, { limit, holder, now, until }) {
       const taken = open()
         .query(
           `INSERT OR REPLACE INTO puni_slots (login, holder, until)
@@ -45,7 +45,7 @@ export function createRoundSlots(): PuniRoundSlots {
         .run(login, holder, until, login, holder, now, limit);
       return Promise.resolve(taken.changes === 1);
     },
-    renew(login, holder, until) {
+    renew(login, { holder, until }) {
       const renewed = open()
         .query('UPDATE puni_slots SET until = ? WHERE login = ? AND holder = ?')
         .run(until, login, holder);

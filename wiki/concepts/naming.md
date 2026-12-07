@@ -15,8 +15,8 @@ a call says what it does and to what, without opening the declaration. Clarity b
 - A function that changes something is an imperative verb, such as `removeWorktree`.
 - One that only returns a value is named by that value, as a noun phrase ([`linksOf`](../../libs/puni/burokrat/record/src/candidate-document.ts#linksOf),
   [`kindOf`](../../libs/puni/burokrat/record/src/candidate-document.ts#kindOf)) or a past participle ([`sortedRoutes`](../../libs/puni/shared/workflow/src/graph-routes.ts#sortedRoutes)). A pure function never takes an
-  imperative verb that suggests it changes its argument, such as "add points" for a copy with
-  points added.
+  imperative verb that suggests it changes its argument, such as "add points" for what
+  [`pointsWith`](../../libs/puni/shared/points/src/finding.ts#pointsWith) returns.
 - Precedent: a factory is `create…`, a reader that may touch the file system is `read…`, a rule's
   verdict is `judge…`, a list is `list…`.
 

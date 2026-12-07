@@ -747,7 +747,11 @@ describe('the LangGraph engine refuses', () => {
       path: join(env.workspace.root, 'run.sqlite'),
     });
     const [runId = ''] = await store.records.list();
-    await store.records.lease(runId, 'another step', Date.UTC(2031, 0, 1), Date.UTC(2031, 0, 2));
+    await store.records.lease(runId, {
+      holder: 'another step',
+      now: Date.UTC(2031, 0, 1),
+      until: Date.UTC(2031, 0, 2),
+    });
 
     await rejects(
       engine.next(shipping, sdk, env, 'run.sqlite'),

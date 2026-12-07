@@ -59,9 +59,18 @@ function withoutPushing(environment: Readonly<Record<string, string>>): Record<s
 /** A round's push check still looks for pushes: an agent with a shell can undo this. */
 export function agentEnvironment(
   ambient: Readonly<Record<string, string>>,
-  agentOwn: readonly string[],
-  workspace: Readonly<Record<string, string>>,
-  added: Readonly<Record<string, string>>,
+  {
+    agentOwn = [],
+    workspace = {},
+    added = {},
+  }: {
+    /** The names of the agent's own variables kept from `ambient`. */
+    readonly agentOwn?: readonly string[];
+    /** What the run's sandbox sets; its `PUNI_PUSH` decides whether pushing is cut off. */
+    readonly workspace?: Readonly<Record<string, string>>;
+    /** Set last, over both. */
+    readonly added?: Readonly<Record<string, string>>;
+  } = {},
 ): Record<string, string> {
   const environment: Record<string, string> = {};
   for (const [name, value] of Object.entries(ambient)) {
@@ -79,9 +88,7 @@ export function checkedEnvironment(
   ambient: Readonly<Record<string, string>>,
 ): Record<string, string> {
   const rest = Object.fromEntries(
-    Object.entries(agentEnvironment(ambient, [], {}, {})).filter(
-      ([name]) => name !== 'SSH_AUTH_SOCK',
-    ),
+    Object.entries(agentEnvironment(ambient)).filter(([name]) => name !== 'SSH_AUTH_SOCK'),
   );
   return {
     ...rest,

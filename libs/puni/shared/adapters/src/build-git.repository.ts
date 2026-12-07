@@ -26,7 +26,10 @@ export interface PuniBuildHostOperations {
     revision: string,
     command: readonly string[],
   ): Promise<{ readonly passed: boolean; readonly output: string }>;
-  openPullRequest(directory: string, head: string, base: string, title: string): Promise<string>;
+  openPullRequest(
+    directory: string,
+    pullRequest: { readonly base: string; readonly head: string; readonly title: string },
+  ): Promise<string>;
   /** No check reported yet is still waiting, so a build that may merge needs CI. */
   pullRequestChecks(directory: string, head: string): Promise<PuniPullRequestChecks>;
   mergePullRequest(
@@ -143,21 +146,18 @@ export function createBuildGit(): PuniBuildHostOperations {
       const directory = join(mkdtempSync(join(tmpdir(), 'puni-build-')), 'checkout');
       await git(root, ['worktree', 'add', '--quiet', '--detach', directory, revision]);
       try {
-        const environment = agentEnvironment(
-          ambientEnvironment(),
-          [],
-          {},
-          {
+        const environment = agentEnvironment(ambientEnvironment(), {
+          added: {
             PUNI_PUSH: 'forbidden',
           },
-        );
+        });
         return await runCommand(directory, command, environment, commandTimeLimit);
       } finally {
         await runGitAwaited(root, ['worktree', 'remove', '--force', directory]);
         rmSync(dirname(directory), { recursive: true, force: true });
       }
     },
-    openPullRequest(directory, head, base, title) {
+    openPullRequest(directory, { base, head, title }) {
       return gh(directory, [
         'pr',
         'create',

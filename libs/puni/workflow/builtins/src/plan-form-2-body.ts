@@ -1,4 +1,4 @@
-import { formatPoints, rankPoints, relationsOf } from '@puni-monorepo/shared-points';
+import { formatPoints, rankedPoints, relationsOf } from '@puni-monorepo/shared-points';
 import {
   namedTexts,
   oneLine,
@@ -52,7 +52,7 @@ function tasksSection(plan: PuniPlanForm2Draft): string {
 function pointsText(points: PuniPlanForm2['points']): string {
   if (points.length === 0) return formatPoints(points);
   const byId = new Map(points.map((point) => [point.id, point]));
-  return rankPoints(points)
+  return rankedPoints(points)
     .flatMap(({ id }) => byId.get(id) ?? [])
     .map((point) => {
       const before = (point.history ?? []).map(

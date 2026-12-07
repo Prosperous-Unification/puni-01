@@ -958,7 +958,14 @@ describe('a run that performs its agent tasks', () => {
     );
     const workflow = writing({}, (reply) => ({ kind: 'accepted', update: { text: reply.text } }));
     const now = Date.UTC(2031, 0, 1);
-    expect(await slots.acquire('cli/fake', 1, 'another run', now, now + 60_000)).toBe(true);
+    expect(
+      await slots.acquire('cli/fake', {
+        limit: 1,
+        holder: 'another run',
+        now,
+        until: now + 60_000,
+      }),
+    ).toBe(true);
     const controller = new AbortController();
 
     const waiting = engine

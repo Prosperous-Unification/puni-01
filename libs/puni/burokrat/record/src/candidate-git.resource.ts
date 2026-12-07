@@ -86,7 +86,7 @@ export function createCandidateGit({
     },
     holds: ({ root }, tip, commit) => countCommits(root, tip, commit) === 0,
     push({ root, remote, branch }, base, commit) {
-      const pushed = git.pushCommit(root, remote, branch, base, commit);
+      const pushed = git.pushCommit(root, { remote, branch, base, commit });
       return 'moved' in orThrow(pushed, `push ${commit} to ${branch} of ${remote}`)
         ? 'moved'
         : 'pushed';

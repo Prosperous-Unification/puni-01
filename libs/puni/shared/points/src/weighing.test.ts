@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PuniReplyOrigin } from '@puni-monorepo/shared-workflow';
 import type { PuniWorkflowPoint } from './point';
 import { scorerProblem } from './scorer';
-import { calibratePoints, isBlockingPoint, planConfidence, rankForOwner } from './weighing';
+import { calibratePoints, isBlockingPoint, planConfidence, rankedForOwner } from './weighing';
 
 const point = (id: string, over: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
   id,
@@ -63,7 +63,7 @@ describe('the order the owner is asked in', () => {
       point('f-4', { ...tied, impact: 1 }),
       point('f-5', answered()),
     ];
-    expect(ids(rankForOwner(points, blocker))).toEqual(['f-4', 'f-3', 'f-9', 'f-10']);
+    expect(ids(rankedForOwner(points, blocker))).toEqual(['f-4', 'f-3', 'f-9', 'f-10']);
   });
   test('puts nothing before what it assumes', () => {
     const points = [
@@ -71,14 +71,14 @@ describe('the order the owner is asked in', () => {
       point('f-2', { impact: 1, assumes: [{ point: 'f-3', option: 'a' }] }),
       point('f-3', { impact: 2 }),
     ];
-    expect(ids(rankForOwner(points, blocker))).toEqual(['f-3', 'f-2', 'f-1']);
+    expect(ids(rankedForOwner(points, blocker))).toEqual(['f-3', 'f-2', 'f-1']);
   });
   test('ends where points assume each other', () => {
     const points = [
       point('f-1', { assumes: [{ point: 'f-2', option: 'a' }] }),
       point('f-2', { assumes: [{ point: 'f-1', option: 'a' }] }),
     ];
-    expect(ids(rankForOwner(points, blocker))).toEqual(['f-2', 'f-1']);
+    expect(ids(rankedForOwner(points, blocker))).toEqual(['f-2', 'f-1']);
   });
   test('takes a high impact with a low confidence for a blocker, at the limits given', () => {
     expect(isBlockingPoint(point('f-1', { impact: 7, confidence: 0.69 }), blocker)).toBe(true);

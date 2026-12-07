@@ -92,7 +92,7 @@ function assumedPoints(
 }
 
 /** Blockers, then by importance, then the lower id; but none before one it assumes. */
-export function rankForOwner(
+export function rankedForOwner(
   points: readonly PuniWorkflowPoint[],
   blocker: PuniPointBlockerSettings,
 ): readonly PuniWorkflowPoint[] {

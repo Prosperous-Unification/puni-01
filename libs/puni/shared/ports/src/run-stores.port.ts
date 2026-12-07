@@ -10,6 +10,13 @@ export interface PuniStoredRunRecord {
   readonly revision: number;
 }
 
+/** Held by `holder` from `now` until `until`, in milliseconds since the epoch. */
+export interface PuniRunLeaseTerm {
+  readonly holder: string;
+  readonly now: number;
+  readonly until: number;
+}
+
 export interface PuniRunRecords {
   list(): Promise<readonly string[]>;
   create(runId: string, record: unknown): Promise<void>;
@@ -17,12 +24,10 @@ export interface PuniRunRecords {
   replace(runId: string, record: unknown, revision: number, holder?: string): Promise<void>;
   lease(
     runId: string,
-    holder: string,
-    now: number,
-    until: number,
+    lease: PuniRunLeaseTerm,
   ): Promise<{ readonly heldBy: string; readonly until: number } | undefined>;
   /** Never takes back a lapsed lease: a holder that lost it learns so here and stops. */
-  renew(runId: string, holder: string, now: number, until: number): Promise<boolean>;
+  renew(runId: string, lease: PuniRunLeaseTerm): Promise<boolean>;
   release(runId: string, holder: string): Promise<void>;
 }
 
@@ -39,18 +44,14 @@ export interface PuniRoundJournal {
   list(runId: string): Promise<readonly PuniJournalledRoundTry[]>;
   begin(
     runId: string,
-    executionKey: string,
-    tryNumber: number,
-    entry: unknown,
-    holder: string,
+    entry: Omit<PuniJournalledRoundTry, 'finished'> & { readonly holder: string },
   ): Promise<boolean>;
   write(
     runId: string,
-    executionKey: string,
-    tryNumber: number,
-    entry: unknown,
-    finished: boolean,
-    holder: string,
+    entry: Omit<PuniJournalledRoundTry, 'finished'> & {
+      readonly finished?: boolean;
+      readonly holder: string;
+    },
   ): Promise<boolean>;
 }
 

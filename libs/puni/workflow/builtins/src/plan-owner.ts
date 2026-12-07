@@ -10,10 +10,10 @@ import {
   needsOwner,
   ownerDecisionSchema,
   planConfidence,
-  rankForOwner,
-  rankPoints,
+  rankedForOwner,
+  rankedPoints,
   reviewInput,
-  editRelations,
+  editedRelations,
   followChanges,
   relationKindNames,
   relationReplySchema,
@@ -89,8 +89,8 @@ export function ownerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
           confidence: planConfidence(state.points),
           round: (state.asked ?? 0) + 1,
           rounds: askRoundsOf(size, valuesOf(state)),
-          needsYou: rankForOwner(state.points, { impact: riskyFrom, p: riskyBelow }),
-          resolved: rankPoints(state.points.filter((point) => !needsOwner(point))),
+          needsYou: rankedForOwner(state.points, { impact: riskyFrom, p: riskyBelow }),
+          resolved: rankedPoints(state.points.filter((point) => !needsOwner(point))),
         };
       },
       reply: {
@@ -236,7 +236,7 @@ export function reviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
             'a draft sent back needs decisions, notes or relations',
           );
         }
-        const related = editRelations(state.points, { relate, unrelate });
+        const related = editedRelations(state.points, { relate, unrelate });
         if ('problem' in related) return refuseReply('relations', related.problem);
         const decided = takeFollowed({ ...state, points: related.points }, decisions);
         if ('code' in decided) return refuseReply(decided.code, decided.reason);

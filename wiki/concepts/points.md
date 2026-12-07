@@ -20,7 +20,7 @@ Each step is a node a workflow adds to its own graph, so it can leave out the on
 - **find, merge, score, settle**:
   [`findingTasks`](../../libs/puni/workflow/builtins/src/point-tasks.ts#findingTasks). Fresh agents find points
   without seeing each other's, and another agent scores them. The rules in
-  [`settlePoints`](../../libs/puni/shared/points/src/resolving.ts#settlePoints) settle the small and safe ones.
+  [`settledPoints`](../../libs/puni/shared/points/src/resolving.ts#settledPoints) settle the small and safe ones.
 - **resolve**: [`resolveTask`](../../libs/puni/workflow/builtins/src/point-tasks.ts#resolveTask). The owner decides
   the rest. A workflow with a review of its own, as `plan` has, asks there instead.
 - **verify**: [`verifyTask`](../../libs/puni/workflow/builtins/src/point-tasks.ts#verifyTask). After the workflow

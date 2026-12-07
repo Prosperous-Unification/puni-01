@@ -118,20 +118,28 @@ describe('the run stores of this host', () => {
     const { records } = store;
     await records.create('run', {});
 
-    expect(await records.lease('run', 'step-1', 1_000, 2_000)).toBeUndefined();
-    expect(await records.lease('run', 'step-2', 1_500, 2_500)).toEqual({
+    expect(
+      await records.lease('run', { holder: 'step-1', now: 1_000, until: 2_000 }),
+    ).toBeUndefined();
+    expect(await records.lease('run', { holder: 'step-2', now: 1_500, until: 2_500 })).toEqual({
       heldBy: 'step-1',
       until: 2_000,
     });
-    expect(await records.lease('run', 'step-2', 2_001, 3_000)).toBeUndefined();
+    expect(
+      await records.lease('run', { holder: 'step-2', now: 2_001, until: 3_000 }),
+    ).toBeUndefined();
     await records.release('run', 'step-1');
-    expect(await records.lease('run', 'step-3', 2_100, 3_100)).toEqual({
+    expect(await records.lease('run', { holder: 'step-3', now: 2_100, until: 3_100 })).toEqual({
       heldBy: 'step-2',
       until: 3_000,
     });
     await records.release('run', 'step-2');
-    expect(await records.lease('run', 'step-3', 2_200, 3_200)).toBeUndefined();
-    await rejects(records.lease('none', 'step', 0, 1), { message: 'the store holds no run none' });
+    expect(
+      await records.lease('run', { holder: 'step-3', now: 2_200, until: 3_200 }),
+    ).toBeUndefined();
+    await rejects(records.lease('none', { holder: 'step', now: 0, until: 1 }), {
+      message: 'the store holds no run none',
+    });
     await store.close();
   });
 
@@ -145,15 +153,19 @@ describe('the run stores of this host', () => {
     const { records } = store;
     await records.create('run', {});
 
-    expect(await records.lease('run', 'step-1', 1_000, 2_000)).toBeUndefined();
-    expect(await records.renew('run', 'step-1', 1_500, 3_000)).toBe(true);
-    expect(await records.lease('run', 'step-2', 2_500, 3_500)).toEqual({
+    expect(
+      await records.lease('run', { holder: 'step-1', now: 1_000, until: 2_000 }),
+    ).toBeUndefined();
+    expect(await records.renew('run', { holder: 'step-1', now: 1_500, until: 3_000 })).toBe(true);
+    expect(await records.lease('run', { holder: 'step-2', now: 2_500, until: 3_500 })).toEqual({
       heldBy: 'step-1',
       until: 3_000,
     });
-    expect(await records.lease('run', 'step-2', 3_001, 4_000)).toBeUndefined();
-    expect(await records.renew('run', 'step-1', 3_100, 5_000)).toBe(false);
-    expect(await records.renew('none', 'step-1', 3_100, 5_000)).toBe(false);
+    expect(
+      await records.lease('run', { holder: 'step-2', now: 3_001, until: 4_000 }),
+    ).toBeUndefined();
+    expect(await records.renew('run', { holder: 'step-1', now: 3_100, until: 5_000 })).toBe(false);
+    expect(await records.renew('none', { holder: 'step-1', now: 3_100, until: 5_000 })).toBe(false);
     await store.close();
   });
 
@@ -165,20 +177,81 @@ describe('the run stores of this host', () => {
     const { records, journal } = store;
     await records.create('run', {});
 
-    expect(await journal.begin('run', 'key-1', 1, { decision: 'perform' }, 'step-1')).toBe(false);
-    await records.lease('run', 'step-1', 1_000, 2_000);
-    expect(await journal.begin('run', 'key-1', 1, { decision: 'perform' }, 'step-1')).toBe(true);
-    expect(await journal.begin('run', 'key-1', 1, { decision: 'handOut' }, 'step-1')).toBe(false);
-    expect(await journal.write('run', 'key-1', 1, { session: 's' }, false, 'step-2')).toBe(false);
-    expect(await journal.write('run', 'key-1', 1, { session: 's' }, false, 'step-1')).toBe(true);
-    expect(await journal.write('run', 'key-1', 1, { outcome: 'failed' }, true, 'step-1')).toBe(
-      true,
-    );
-    expect(await journal.write('run', 'key-1', 1, { outcome: 'replied' }, true, 'step-1')).toBe(
-      false,
-    );
-    expect(await journal.begin('run', 'key-1', 2, { decision: 'perform' }, 'step-1')).toBe(true);
-    expect(await journal.begin('run', 'key-0', 1, { decision: 'handOut' }, 'step-1')).toBe(true);
+    expect(
+      await journal.begin('run', {
+        executionKey: 'key-1',
+        tryNumber: 1,
+        entry: { decision: 'perform' },
+        holder: 'step-1',
+      }),
+    ).toBe(false);
+    await records.lease('run', { holder: 'step-1', now: 1_000, until: 2_000 });
+    expect(
+      await journal.begin('run', {
+        executionKey: 'key-1',
+        tryNumber: 1,
+        entry: { decision: 'perform' },
+        holder: 'step-1',
+      }),
+    ).toBe(true);
+    expect(
+      await journal.begin('run', {
+        executionKey: 'key-1',
+        tryNumber: 1,
+        entry: { decision: 'handOut' },
+        holder: 'step-1',
+      }),
+    ).toBe(false);
+    expect(
+      await journal.write('run', {
+        executionKey: 'key-1',
+        tryNumber: 1,
+        entry: { session: 's' },
+        holder: 'step-2',
+      }),
+    ).toBe(false);
+    expect(
+      await journal.write('run', {
+        executionKey: 'key-1',
+        tryNumber: 1,
+        entry: { session: 's' },
+        holder: 'step-1',
+      }),
+    ).toBe(true);
+    expect(
+      await journal.write('run', {
+        executionKey: 'key-1',
+        tryNumber: 1,
+        entry: { outcome: 'failed' },
+        finished: true,
+        holder: 'step-1',
+      }),
+    ).toBe(true);
+    expect(
+      await journal.write('run', {
+        executionKey: 'key-1',
+        tryNumber: 1,
+        entry: { outcome: 'replied' },
+        finished: true,
+        holder: 'step-1',
+      }),
+    ).toBe(false);
+    expect(
+      await journal.begin('run', {
+        executionKey: 'key-1',
+        tryNumber: 2,
+        entry: { decision: 'perform' },
+        holder: 'step-1',
+      }),
+    ).toBe(true);
+    expect(
+      await journal.begin('run', {
+        executionKey: 'key-0',
+        tryNumber: 1,
+        entry: { decision: 'handOut' },
+        holder: 'step-1',
+      }),
+    ).toBe(true);
     await store.close();
 
     const reopened = await createRunStores().open({ kind: 'sqlite', path });
@@ -204,7 +277,7 @@ describe('the run stores of this host', () => {
     });
     const { records } = store;
     await records.create('run', { step: 0 });
-    await records.lease('run', 'step-1', 1_000, 2_000);
+    await records.lease('run', { holder: 'step-1', now: 1_000, until: 2_000 });
     const old = store.checkpointerFor('step-1');
     const thread = { configurable: { thread_id: 'run', checkpoint_ns: '' } };
     const kept = await old.put(
@@ -215,7 +288,9 @@ describe('the run stores of this host', () => {
     );
     await records.replace('run', { step: 1 }, 1, 'step-1');
 
-    expect(await records.lease('run', 'step-2', 3_000, 4_000)).toBeUndefined();
+    expect(
+      await records.lease('run', { holder: 'step-2', now: 3_000, until: 4_000 }),
+    ).toBeUndefined();
     const taken = /the step step-1 no longer holds the lease of the run run/u;
     await rejects(records.replace('run', { step: 9 }, 2, 'step-1'), taken);
     await rejects(

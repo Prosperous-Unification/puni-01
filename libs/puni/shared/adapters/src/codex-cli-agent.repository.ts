@@ -252,7 +252,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         };
       }
       const status = await runAwaited([commandOf(profile), 'login', 'status'], {
-        env: agentEnvironment(ambient, agentVariables('codex', profile), {}, {}),
+        env: agentEnvironment(ambient, { agentOwn: agentVariables('codex', profile) }),
         timeoutMs: statusTimeoutMs,
       });
       if (status === 'unstarted') {
@@ -284,16 +284,15 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
       if ('problem' in strict)
         return { kind: 'unsupported', what: 'replySchema', reason: strict.problem };
       const secret = await round.credential();
-      const environment = agentEnvironment(
-        round.ambient,
-        agentVariables('codex', profile),
-        round.workspace.environment,
-        {
+      const environment = agentEnvironment(round.ambient, {
+        agentOwn: agentVariables('codex', profile),
+        workspace: round.workspace.environment,
+        added: {
           ...sessionVariables(round.session),
           ...(round.telemetry.kind === 'on' ? { TRACEPARENT: round.telemetry.traceparent } : {}),
           ...credentialEnvironment(profile, secret),
         },
-      );
+      });
       const scratch = mkdtempSync(join(tmpdir(), 'puni-codex-'));
       const schemaFile = join(scratch, 'schema.json');
       writeFileSync(schemaFile, JSON.stringify(strict.schema));

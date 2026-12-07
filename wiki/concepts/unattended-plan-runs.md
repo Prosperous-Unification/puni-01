@@ -7,7 +7,7 @@ read-when: leaving a plan run to go on with nobody there, or changing how it dec
 # Unattended plan runs
 
 `autonomy: { "mode": "delegate" }` lets a run go from its goal to `review` with nobody there.
-[`delegatePoints`](../../libs/puni/shared/points/src/resolving.ts#delegatePoints) decides each point
+[`delegatedPoints`](../../libs/puni/shared/points/src/resolving.ts#delegatedPoints) decides each point
 that would have been asked: a recommendation that can be undone is taken, anything else is
 deferred, and each is resolved `by: delegate`. A risky plan's design is approved with the plan at
 `review`, where the owner sees what was decided for them first, as `decidedForYou`. Accepting
