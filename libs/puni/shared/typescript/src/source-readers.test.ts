@@ -4,7 +4,7 @@ import { readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type PuniSourceReader,
-  PuniSourceReaderBroken,
+  PuniSourceReaderUnusable,
   PuniSourceReaderFailed,
   PuniSourceUnreadable,
 } from '@puni-monorepo/shared-checkout';
@@ -1024,7 +1024,7 @@ describe('the failures of the TypeScript readers', () => {
   });
 
   test('a compiler that cannot be loaded breaks the reader, and one failing otherwise fails it, never the file', () => {
-    const broken = new PuniSourceReaderBroken({
+    const broken = new PuniSourceReaderUnusable({
       details: {
         reader: 'TypeScript',
         problem: 'the typescript package is not installed beside puni',
@@ -1175,7 +1175,7 @@ describe('the TypeScript compiler', () => {
     throws(
       () => openTypescriptCompiler(['no-such-global-types']).globalDeclarationTexts(),
       (caught) =>
-        caught instanceof PuniSourceReaderBroken &&
+        caught instanceof PuniSourceReaderUnusable &&
         caught.message ===
           'the TypeScript source reader cannot read: the global types of no-such-global-types are not installed beside puni; reinstall puni with its dependencies',
     );

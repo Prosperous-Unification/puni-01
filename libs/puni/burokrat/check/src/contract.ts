@@ -59,8 +59,8 @@ export interface PuniRepositoryChecker {
    * checkout is the one `repository.git` finding at `.`.
    *
    * @throws PuniFileUnreadable when a file the check needs exists but cannot be read.
-   * @throws PuniSourceReaderBroken when a source reader cannot read at all, as without its compiler.
-   * @throws PuniSourceReadingFailed when a source reader fails on a file, a defect of puni.
+   * @throws PuniSourceReaderUnusable when a source reader cannot read at all, as without its compiler.
+   * @throws PuniSourceReaderFailedOnFile when a source reader fails on a file, a defect of puni.
    * @throws PuniRulesPinAhead when `puni.json` pins a rules epoch later than the latest of the rules.
    * @throws PuniProjectUnknown when `project` names no project.
    * @throws PuniProjectScopeRefused when `project` or `crossProjectLinks` is given for a repository

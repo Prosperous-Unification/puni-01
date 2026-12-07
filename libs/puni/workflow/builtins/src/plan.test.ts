@@ -3,7 +3,7 @@ import { rejects } from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { PuniRepository } from '@puni-monorepo/shared-checkout';
+import type { PuniRegisteredRepository } from '@puni-monorepo/shared-checkout';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { type PuniPlanSettings, planSettings } from '@puni-monorepo/shared-planning';
 import { judgePlanForm2, type PuniRunFiling } from '@puni-monorepo/shared-records';
@@ -52,7 +52,7 @@ const repositories = {
  */
 function fakeSdk(values: PuniPlanSettings = planSettings.defaults) {
   const filed: PuniRunFiling[] = [];
-  const found = { root: '/srv/state', type: 'system-state' } as PuniRepository;
+  const found = { root: '/srv/state', type: 'system-state' } as PuniRegisteredRepository;
   const puni: PuniPlanSdk = {
     navigator: {
       planning: {

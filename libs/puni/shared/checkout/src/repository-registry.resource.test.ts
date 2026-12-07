@@ -13,7 +13,7 @@ import { checkoutDefects } from './failures';
 import { checkoutModule } from './module';
 import {
   formatRegistry,
-  type PuniRepository,
+  type PuniRegisteredRepository,
   type PuniRepositoryRegistry,
   type PuniRepositoryType,
 } from './registry';
@@ -35,7 +35,7 @@ beforeEach(() => {
   pair = makeRegistryPair(scratchDirectories);
 });
 
-function findRepository(cwd: string): PuniRepository {
+function findRepository(cwd: string): PuniRegisteredRepository {
   return container.resolve('checkoutRegistry').locate(cwd);
 }
 
@@ -43,7 +43,10 @@ function readRegistry(root: string): PuniRepositoryRegistry {
   return findRepository(root).registry;
 }
 
-function resolveRepository(found: PuniRepository, type: PuniRepositoryType): PuniRepository {
+function resolveRepository(
+  found: PuniRegisteredRepository,
+  type: PuniRepositoryType,
+): PuniRegisteredRepository {
   return container.resolve('checkoutRegistry').resolve(found, type);
 }
 

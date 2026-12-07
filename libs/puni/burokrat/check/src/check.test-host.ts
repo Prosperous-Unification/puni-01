@@ -71,7 +71,7 @@ function findAgentsRule(): PuniRepositoryRule {
 export const fixtureAgentsKeepRules: PuniRepositoryRule = findAgentsRule();
 
 /** One run of the check command: its exit code and what it printed. */
-export type PuniCheckRun = PuniTestCliCommandRun;
+export type PuniTestCheckRun = PuniTestCliCommandRun;
 
 /** The version the check host's program source names. */
 export const fixtureVersion = '9.8.7';
@@ -149,7 +149,7 @@ export function openCheckHost(
       });
     },
     /** Runs `puni burokrat check` with the options of `request` from `cwd`, in a call rooted there. */
-    runCheck(request: PuniCheckInput, cwd: string): Promise<PuniCheckRun> {
+    runCheck(request: PuniCheckInput, cwd: string): Promise<PuniTestCheckRun> {
       return runTestCliCommand(
         { commands: checkCommandBindings, services: container.resolve('burokratCheckServices') },
         'burokrat check',

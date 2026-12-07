@@ -119,7 +119,7 @@ function collectGlobals(
  * no type checking and no other file, the syntax tree dropped once read. A text the parser
  * cannot follow, as one nested past the stack, is `PuniSourceUnreadable`; any other failure of a
  * reading is the reader's own, `PuniSourceReaderFailed`. The compiler is loaded on the first
- * reading, a compiler that cannot be loaded being `PuniSourceReaderBroken`. The globals of a repository are the names the global declarations puni installs
+ * reading, a compiler that cannot be loaded being `PuniSourceReaderUnusable`. The globals of a repository are the names the global declarations puni installs
  * declare for every file (see `PuniTypescriptCompilerLoader.globalDeclarationTexts`), with `globalThis`,
  * which the compiler knows without declaring it, and those the repository installs (see
  * `PuniTypescriptCompilerLoader.repositoryDeclarations`), read once for all the readers.

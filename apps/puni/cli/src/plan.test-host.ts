@@ -1,7 +1,7 @@
 import type { PuniScratchDirectoryOwner } from '@puni-monorepo/shared-testing';
 import {
   type PuniFakeAgentAnswers,
-  type PuniAnswered,
+  type PuniTestWorkflowAnswer,
   buildPairTemplate,
   openPair,
   ticketOf,
@@ -134,13 +134,13 @@ export const decide = (point: string, outcome: string, over: object = {}) => ({
 export const applied = (point = 'f-1') => ({ applied: [{ point, at: 'its goal' }] });
 
 /** A check of the change of `point`, for the ticket of `answered`. */
-export const check = (answered: PuniAnswered, holds: boolean, point = 'f-1') => ({
+export const check = (answered: PuniTestWorkflowAnswer, holds: boolean, point = 'f-1') => ({
   digest: ticketOf(answered).input['digest'],
   checks: [{ point, holds, evidence: 'its goal' }],
   noticed: [],
 });
 
 /** A reply of a person's ticket of `answered`, naming the digest it shows. */
-export function verdictOn(answered: PuniAnswered, verdict: string, over: object = {}) {
+export function verdictOn(answered: PuniTestWorkflowAnswer, verdict: string, over: object = {}) {
   return { digest: ticketOf(answered).input['digest'], verdict, ...over };
 }

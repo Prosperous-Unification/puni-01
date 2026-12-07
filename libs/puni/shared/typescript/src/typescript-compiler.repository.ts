@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative } from 'node:path';
-import { type PuniMissingTypes, PuniSourceReaderBroken } from '@puni-monorepo/shared-checkout';
+import { type PuniMissingTypes, PuniSourceReaderUnusable } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
 import type { PuniRepositoryDeclarations, PuniTypescriptCompilerLoader } from './contract';
 
@@ -61,13 +61,13 @@ function listTypesPackages(root: string): string[] {
  * for the latest target and every library it references, then each of `packages` and every
  * declaration file its references reach; and those each repository installs, read once per root.
  *
- * @throws PuniSourceReaderBroken from `load` when the compiler is not installed or is no compiler,
+ * @throws PuniSourceReaderUnusable from `load` when the compiler is not installed or is no compiler,
  *   and from `globalDeclarationTexts` when one of `packages` is not installed beside puni.
  */
 export function openTypescriptCompiler(packages: readonly string[]): PuniTypescriptCompilerLoader {
   const requireHere = createRequire(import.meta.url);
   const broken = (problem: string, cause?: unknown) =>
-    new PuniSourceReaderBroken({ details: { reader: 'TypeScript', problem }, cause });
+    new PuniSourceReaderUnusable({ details: { reader: 'TypeScript', problem }, cause });
   let compiler: typeof ts | undefined;
   let globals: readonly string[] | undefined;
   const repositories = new Map<string, PuniRepositoryDeclarations>();

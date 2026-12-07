@@ -13,7 +13,7 @@ export type PuniGitRunResult = PuniGitResult<{ readonly stdout: string }>;
  * them for a hook, where they would turn a run in another directory to the hook's repository. The
  * rest of that list is configuration, such as the hooks a run's sandbox asks for, and is kept.
  */
-export const gitLocalEnvVars = {
+export const gitRepositoryPointerEnvUnset = {
   GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined,
   GIT_COMMON_DIR: undefined,
   GIT_CONFIG: undefined,
@@ -30,12 +30,12 @@ export const gitLocalEnvVars = {
 };
 
 /**
- * What every run of git puni starts has: no {@link gitLocalEnvVars} variable, the C locale, so git's
+ * What every run of git puni starts has: no {@link gitRepositoryPointerEnvUnset} variable, the C locale, so git's
  * words are the ones puni reads, no optional lock, so a read never takes the index's lock from
  * another git, and no prompt.
  */
 export const gitDefaults = {
-  ...gitLocalEnvVars,
+  ...gitRepositoryPointerEnvUnset,
   LC_ALL: 'C',
   GIT_OPTIONAL_LOCKS: '0',
   GIT_TERMINAL_PROMPT: '0',

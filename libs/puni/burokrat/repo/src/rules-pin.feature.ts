@@ -5,7 +5,7 @@ import {
   type PuniDocTypeName,
   docTypesEpoch,
   explainDefect,
-  type PuniRepository,
+  type PuniRegisteredRepository,
   repinRegistry,
   replaceRulesSection,
   requirePinReached,
@@ -29,7 +29,7 @@ const entryTypes = {
  */
 function declareEntryTypes(
   files: PuniCheckoutFiles,
-  type: PuniRepository['type'],
+  type: PuniRegisteredRepository['type'],
   texts: Readonly<Record<string, string>>,
 ): Record<string, string> {
   const declared: Record<string, string> = {};
@@ -64,7 +64,7 @@ export function createRulesPinUpgrade({
   latestRules,
 }: PuniRepoRequirements): PuniRulesPinUpgrader {
   /** The records checkout of the project of `found`, or `undefined` when it is not beside it. */
-  const openRecords = (found: PuniRepository): PuniCheckoutFiles | undefined => {
+  const openRecords = (found: PuniRegisteredRepository): PuniCheckoutFiles | undefined => {
     try {
       const records = checkoutRegistry.resolve(found, 'system-records');
       return checkoutFiles.open(records.root, records.type);

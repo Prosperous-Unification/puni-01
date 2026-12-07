@@ -204,7 +204,7 @@ export const PuniSourceUnreadable = defineException({
  * A source reader that cannot read any file, as one whose compiler or library types are not
  * installed or not what it expects: a defect of puni's installation, never of the file read.
  */
-export const PuniSourceReaderBroken = defineException({
+export const PuniSourceReaderUnusable = defineException({
   tag: 'puni/shared-checkout/SourceReaderBroken',
   message: ({ reader, problem }: { reader: string; problem: string }) =>
     `the ${reader} source reader cannot read: ${problem}; reinstall puni with its dependencies`,
@@ -212,7 +212,7 @@ export const PuniSourceReaderBroken = defineException({
 
 /**
  * A source reader that failed while reading one text, for no fault of the text: a defect of the
- * reader. The rules name the file it was reading (see {@link PuniSourceReadingFailed}).
+ * reader. The rules name the file it was reading (see {@link PuniSourceReaderFailedOnFile}).
  */
 export const PuniSourceReaderFailed = defineException({
   tag: 'puni/shared-checkout/SourceReaderFailed',
@@ -224,7 +224,7 @@ export const PuniSourceReaderFailed = defineException({
  * A source reader's {@link PuniSourceReaderFailed} while reading the file at `path`: a defect of
  * puni, which its user reports with the file.
  */
-export const PuniSourceReadingFailed = defineException({
+export const PuniSourceReaderFailedOnFile = defineException({
   tag: 'puni/shared-checkout/SourceReadingFailed',
   message: ({ path, reader, problem }: { path: string; reader: string; problem: string }) =>
     `the ${reader} source reader failed reading ${path}: ${problem}; this is a defect of puni: report it with that file`,

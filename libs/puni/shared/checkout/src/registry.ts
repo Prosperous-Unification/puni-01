@@ -60,7 +60,7 @@ export interface PuniRepositoryRegistry {
 }
 
 /** A located repository: its root, its type, and the registry it was found through. */
-export interface PuniRepository {
+export interface PuniRegisteredRepository {
   readonly root: string;
   readonly type: PuniRepositoryType;
   readonly registry: PuniRepositoryRegistry;
