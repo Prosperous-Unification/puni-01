@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import type { CheckoutFiles, CheckScope } from '@puni-monorepo/shared-checkout';
+import type { PuniCheckoutFiles, PuniCheckScope } from '@puni-monorepo/shared-checkout';
 import {
   configuredCredential,
   credentialShapes,
@@ -15,7 +15,7 @@ import {
   recordDataSchemas,
   withoutPlanNumbers,
 } from '@puni-monorepo/shared-records';
-import type { Breach, Rule } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 
 /** The extensions of the configuration files `configuredCredential` is judged in. */
 const configurationExtensions: readonly string[] = [
@@ -73,8 +73,8 @@ function decodeLine(line: string): string | undefined {
  * is without a finding printing it.
  */
 function listTextLines(
-  files: CheckoutFiles,
-  scope: CheckScope,
+  files: PuniCheckoutFiles,
+  scope: PuniCheckScope,
 ): { readonly path: string; readonly lines: readonly string[] }[] {
   const visible = files.listVisible(scope);
   const texts = visible.map((path) => ({
@@ -106,7 +106,7 @@ export function holdsCredential(line: string): boolean {
  * `.env`, `.toml`, `.json`, `.ini`, `.env.<name>`) a credential assigned a bare value, by
  * `configuredCredential`. The finding names the line and the shape, never the text.
  */
-export const forbidPlaintextSecrets: Rule = {
+export const forbidPlaintextSecrets: PuniRepositoryRule = {
   id: 'secrets.plaintext',
   since: 1,
   remedy:
@@ -139,14 +139,14 @@ function forbidAddresses(
   remedy: string,
   admits: (path: string, octets: readonly number[]) => boolean = () => false,
   textOf: (path: string, lines: readonly string[]) => readonly string[] = (_path, lines) => lines,
-): Rule {
+): PuniRepositoryRule {
   return {
     id: 'secrets.addresses',
     since: 1,
     remedy,
     judge({ files, scope }) {
       return listTextLines(files, scope).flatMap(({ path, lines }) =>
-        textOf(path, lines).flatMap((line, index): Breach[] =>
+        textOf(path, lines).flatMap((line, index): PuniRuleBreach[] =>
           holdsAddress(line, (octets) => admits(path, octets))
             ? [{ path, message: `line ${String(index + 1)} holds an IPv4 address` }]
             : [],

@@ -1,9 +1,9 @@
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import type { CommandBrief } from '@puni-monorepo/shared-command';
+import type { PuniCommandBrief } from '@puni-monorepo/shared-command';
 import {
   declareDocType,
-  type DocTypeName,
+  type PuniDocTypeName,
   docTypesEpoch,
   formatRegistry,
 } from '@puni-monorepo/shared-checkout';
@@ -12,14 +12,14 @@ import {
   fixtureRemotes,
   removeScratchPath,
   runGit,
-  type ScratchDirectoryOwner,
+  type PuniScratchDirectoryOwner,
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { digestRulesSection } from './agents-rules';
 
 /** The command tree fixture repositories are judged with. */
-export const fixtureCommands: readonly CommandBrief[] = [
+export const fixtureCommands: readonly PuniCommandBrief[] = [
   { path: 'demo dash', brief: 'Do it.' },
   { path: 'demo burokrat', brief: 'Judge.' },
 ];
@@ -56,7 +56,7 @@ const epochOneIndex: Readonly<Record<string, string>> = {
 };
 
 /** `text` opened by front matter declaring `type` from rules epoch 4, which introduced it. */
-function declareAt(epoch: number, type: DocTypeName, text: string): string {
+function declareAt(epoch: number, type: PuniDocTypeName, text: string): string {
   return epoch >= docTypesEpoch ? declareDocType(text, type) : text;
 }
 
@@ -149,7 +149,7 @@ function buildRecordsRepository(root: string): void {
 }
 
 /** A fixture project: a system-state repository and its records repository beside it. */
-export interface RepositoryPair {
+export interface PuniRepositoryPair {
   readonly state: string;
   readonly records: string;
 }
@@ -160,9 +160,9 @@ export interface RepositoryPair {
  * removes both.
  */
 export function makeRepositoryPair(
-  scratchDirectories: ScratchDirectoryOwner,
+  scratchDirectories: PuniScratchDirectoryOwner,
   epoch = 1,
-): RepositoryPair {
+): PuniRepositoryPair {
   const parent = scratchDirectories.createDirectory('puni-pair-');
   const pair = { state: join(parent, 'demo'), records: join(parent, 'demo-records') };
   buildStateRepository(pair.state, epoch);
@@ -171,12 +171,12 @@ export function makeRepositoryPair(
 }
 
 /** The system-state repository of a fresh {@link makeRepositoryPair}. */
-export function makeRepository(scratchDirectories: ScratchDirectoryOwner, epoch = 1): string {
+export function makeRepository(scratchDirectories: PuniScratchDirectoryOwner, epoch = 1): string {
   return makeRepositoryPair(scratchDirectories, epoch).state;
 }
 
 /** The records repository of a fresh {@link makeRepositoryPair}. */
-export function makeRecordsRepository(scratchDirectories: ScratchDirectoryOwner): string {
+export function makeRecordsRepository(scratchDirectories: PuniScratchDirectoryOwner): string {
   return makeRepositoryPair(scratchDirectories).records;
 }
 

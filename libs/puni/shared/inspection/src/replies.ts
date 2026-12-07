@@ -133,9 +133,9 @@ export const inspectionReplies = {
 } as const;
 
 /** The parsed reply of each node. */
-export type InspectionReply = {
+export type PuniInspectionReply = {
   readonly [Node in keyof typeof inspectionReplies]: (typeof inspectionReplies)[Node]['infer'];
 };
 
 /** The title, topics and summary a record is filed under. */
-export type RecordValues = typeof record.infer;
+export type PuniInspectionRecordValues = typeof record.infer;

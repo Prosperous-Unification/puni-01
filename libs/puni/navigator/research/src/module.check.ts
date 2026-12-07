@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { ResearchRequirements } from './contract';
+import type { PuniResearchRequirements } from './contract';
 import { navigatorResearchModule } from './module';
 
-declare const requirements: ResearchRequirements;
+declare const requirements: PuniResearchRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([navigatorResearchModule])

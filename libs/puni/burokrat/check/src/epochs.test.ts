@@ -1,24 +1,24 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { repositoryScope, type UpgradeTexts } from '@puni-monorepo/shared-checkout';
+import { repositoryScope, type PuniUpgradeTexts } from '@puni-monorepo/shared-checkout';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { digestRulesSection, rulesDigestAt } from './agents-rules';
 import {
-  type CheckHost,
+  type PuniCheckHost,
   dropRemedies,
   fixtureCheckRules,
   fixtureVersion,
   openCheckHost,
 } from './check.test-host';
-import type { CheckInput } from './contract';
+import type { PuniCheckInput } from './contract';
 import {
   appliesAt,
-  type CheckRules,
+  type PuniCheckRules,
   latestEpoch,
-  type LeveledRule,
+  type PuniLeveledRule,
   listEveryRule,
-  type Rule,
+  type PuniRepositoryRule,
 } from './finding';
 import {
   fixtureAgentsRules,
@@ -36,7 +36,7 @@ import {
 import { pinAgentsRules } from './rules/entry.rule';
 
 /** A rule that finds `path` wherever it exists, under `id`, from `since` (until `until`). */
-function finds(id: string, path: string, since: number, until?: number): Rule {
+function finds(id: string, path: string, since: number, until?: number): PuniRepositoryRule {
   return {
     id,
     since,
@@ -47,7 +47,7 @@ function finds(id: string, path: string, since: number, until?: number): Rule {
 }
 
 /** A rule that finds `path` when the checkout shows it, as a staged or commit view does. */
-function shows(id: string, path: string, since: number): Rule {
+function shows(id: string, path: string, since: number): PuniRepositoryRule {
   return {
     id,
     since,
@@ -64,19 +64,21 @@ const secondRules = '## Rules\n\n1. **The second rules.** Stricter than the firs
 const walked = 2;
 
 /** `rules` as epoch {@link walked} left them: none starting later, none stopping later. */
-function capRules(rules: readonly Rule[]): Rule[] {
+function capRules(rules: readonly PuniRepositoryRule[]): PuniRepositoryRule[] {
   return rules
     .filter((rule) => rule.since <= walked)
     .map((rule) => {
       if (rule.until === undefined || rule.until <= walked) return rule;
-      const capped: { -readonly [Key in keyof Rule]: Rule[Key] } = { ...rule };
+      const capped: { -readonly [Key in keyof PuniRepositoryRule]: PuniRepositoryRule[Key] } = {
+        ...rule,
+      };
       delete capped.until;
       return capped;
     });
 }
 
 /** `rules` capped (see {@link capRules}), each keeping its level. */
-function capLeveled(rules: readonly LeveledRule[]): LeveledRule[] {
+function capLeveled(rules: readonly PuniLeveledRule[]): PuniLeveledRule[] {
   return rules.flatMap(({ level, rule }) =>
     capRules([rule]).map((capped) => ({ level, rule: capped })),
   );
@@ -91,7 +93,7 @@ const fixture = fixtureCheckRules({
  * The fixture rules capped at {@link walked}, so the epochs this file walks are those of the
  * rules it adds, however far the production rules reach.
  */
-const base: CheckRules = {
+const base: PuniCheckRules = {
   ...fixture,
   sets: {
     'system-state': capLeveled(fixture.sets['system-state']),
@@ -104,13 +106,13 @@ const base: CheckRules = {
   },
   changes: { 'system-state': [], 'system-records': [] },
 };
-const project = (rule: Rule): LeveledRule => ({ level: 'project', rule });
+const project = (rule: PuniRepositoryRule): PuniLeveledRule => ({ level: 'project', rule });
 
 /**
  * The fixture rules with a later rule in every list, an epoch-2 rules text, and one rule that
  * stops applying at epoch 2.
  */
-const laterRules: CheckRules = {
+const laterRules: PuniCheckRules = {
   ...base,
   sets: {
     'system-state': [
@@ -134,7 +136,7 @@ const laterRules: CheckRules = {
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 let state = '';
 let records = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 
 beforeAll(() => {
   host = openCheckHost(undefined, undefined, laterRules);
@@ -171,7 +173,7 @@ function pin(rules: number): void {
 }
 
 /** The texts of an upgrade giving the fixture's `AGENTS.md` the rules section `section`. */
-function withRules(section: string): UpgradeTexts {
+function withRules(section: string): PuniUpgradeTexts {
   const agents = readFileSync(join(state, 'AGENTS.md'), 'utf8');
   const [head] = agents.split('## Rules');
   return { 'system-state': { 'AGENTS.md': `${head ?? ''}${section}` }, 'system-records': {} };
@@ -191,7 +193,7 @@ const newer = (ids: string) =>
   `newer: puni.json pins rules epoch 1; later epochs add or change: ${ids}; run puni burokrat repo upgrade\n`;
 const later = (id: string) => `${id} later.md: exists; fix: remove later.md`;
 
-const modes: readonly (readonly [string, CheckInput, string, string])[] = [
+const modes: readonly (readonly [string, PuniCheckInput, string, string])[] = [
   [
     'whole',
     {},
@@ -367,7 +369,7 @@ describe('agents.rules by epoch', () => {
 
 describe('the production rules', () => {
   test('each id applied at a pin is applied at the next, unless retiredRules retires it there', () => {
-    const lists: readonly (readonly Rule[])[] = [
+    const lists: readonly (readonly PuniRepositoryRule[])[] = [
       ...Object.values(checkRules.sets).map((set) => set.map(({ rule }) => rule)),
       checkRules.crossProject,
       ...Object.values(checkRules.secrets),
@@ -384,7 +386,7 @@ describe('the production rules', () => {
   });
 
   test('no id applies twice at one pin within a list, but as an until and since pair', () => {
-    const lists: readonly (readonly Rule[])[] = [
+    const lists: readonly (readonly PuniRepositoryRule[])[] = [
       ...Object.values(checkRules.sets).map((set) => set.map(({ rule }) => rule)),
       checkRules.crossProject,
       ...Object.values(checkRules.secrets),

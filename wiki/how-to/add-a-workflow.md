@@ -6,7 +6,7 @@ read-when: adding a workflow puni ships, or a task of one
 
 # Adding a workflow
 
-A workflow is a [`GraphWorkflow`](../../libs/puni/shared/workflow/src/graph-description.ts#GraphWorkflow):
+A workflow is a [`PuniGraphWorkflow`](../../libs/puni/shared/workflow/src/graph-description.ts#PuniGraphWorkflow):
 a name, a description, inputs by name, and a `build` that makes a LangGraph `StateGraph` over the
 `puni.*` SDK. Its state spreads [`puniChannels`](../../libs/puni/shared/workflow/src/graph-tasks.ts#puniChannels),
 which hold the run's inputs as `puniInputs`, and adds a channel for each output. LangGraph refuses
@@ -29,7 +29,7 @@ runs it and records each task's attempts, and [`readGraphWorkflow`](../../libs/p
 
 1. `libs/puni/workflow/builtins/src/<name>.ts`: the workflow, typed over an interface naming
    only the part of the SDK it calls, as
-   [`ReviewSdk`](../../libs/puni/workflow/builtins/src/review.ts#ReviewSdk) does.
+   [`PuniReviewSdk`](../../libs/puni/workflow/builtins/src/review.ts#PuniReviewSdk) does.
    - A task that throws fails its attempt, and `next` runs it again.
    - A task that waits on a person calls
      [`blockTask`](../../libs/puni/shared/workflow/src/failures.ts#blockTask).

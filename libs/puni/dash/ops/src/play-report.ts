@@ -6,7 +6,7 @@ import { sha256 } from '@puni-monorepo/shared-workflow';
  * counts; the digest of those changes; and why the run failed, when it did. A reason names only a
  * task and what kind of failure it was, never what a module printed, which can hold secrets.
  */
-export interface PlayReport {
+export interface PuniPlayReport {
   readonly changed: readonly string[];
   readonly recapChanged: number;
   readonly digest: string;
@@ -14,7 +14,7 @@ export interface PlayReport {
 }
 
 /** What a digest covers besides the changes: the commit the playbooks came from, and the vars file. */
-export interface DigestInputs {
+export interface PuniDigestInputs {
   readonly commit: string;
   readonly varsSha256: string;
 }
@@ -78,7 +78,7 @@ function changesOf(outcome: Json): readonly unknown[] {
 }
 
 /**
- * The {@link PlayReport} for `node` of a run of `ansible-playbook` with the JSON callback, whose
+ * The {@link PuniPlayReport} for `node` of a run of `ansible-playbook` with the JSON callback, whose
  * standard output is `stdout` and exit code `exitCode`. The digest is the SHA-256 of `inputs` and,
  * in order, each changed task's name, resolved module arguments and diff, with only Ansible's own
  * temporary paths removed: the same changes from the same commit and vars give the same digest,
@@ -90,8 +90,8 @@ function changesOf(outcome: Json): readonly unknown[] {
 export function readPlayReport(
   node: string,
   run: { readonly stdout: string; readonly exitCode: number | null },
-  inputs: DigestInputs,
-): PlayReport {
+  inputs: PuniDigestInputs,
+): PuniPlayReport {
   let parsed: unknown;
   try {
     parsed = JSON.parse(run.stdout);

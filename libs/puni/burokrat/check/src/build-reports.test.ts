@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { buildDigest, judgeForm2 } from '@puni-monorepo/shared-plan';
-import type { PlanForm2 } from '@puni-monorepo/shared-records';
+import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
-import { type CheckHost, openCheckHost } from './check.test-host';
+import { type PuniCheckHost, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -17,7 +17,7 @@ const plan = 'nav/plans/040-completed/2031-04-07-ship-it.md';
 const report = 'bur/assessments/040-completed/2031-04-08-build-of-ship-it.md';
 let state = '';
 let records = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();
@@ -39,7 +39,7 @@ const reportOf = (tests: readonly string[]) => ({
   schema: 'puni.assessment/1',
   plan: {
     path: plan,
-    digest: buildDigest(accepted as unknown as Extract<PlanForm2, { plan: unknown }>),
+    digest: buildDigest(accepted as unknown as Extract<PuniPlanForm2, { plan: unknown }>),
   },
   gate: { revision: 'abcdef1', passed: true },
   review: { record: 'bur/findings/020-confirmed/2031-04-08-review.md', required: [] },

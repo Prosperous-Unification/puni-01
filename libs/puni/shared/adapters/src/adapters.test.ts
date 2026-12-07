@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createEnvSecretProvider } from './env-secret-provider.repository';
-import { EnvSecretMissing, EnvSecretRefRefused } from './failures';
+import { PuniEnvSecretMissing, PuniEnvSecretRefRefused } from './failures';
 import { createBunGit } from './bun-git.repository';
 import { runGit, runGitAwaited } from './bun-git-run.repository';
 import { createWorkingTreeDigest } from './working-tree-digest.repository';
@@ -129,7 +129,7 @@ describe('createEnvSecretProvider', () => {
     for (const path of ['UNSET', 'EMPTY']) {
       await rejects(
         provider.resolve({ provider: 'env', path }),
-        (caught) => caught instanceof EnvSecretMissing && caught.message.includes(path),
+        (caught) => caught instanceof PuniEnvSecretMissing && caught.message.includes(path),
       );
     }
   });
@@ -139,7 +139,7 @@ describe('createEnvSecretProvider', () => {
       { provider: 'env', path: 'GITHUB_TOKEN', field: 'token' },
       { provider: 'env', path: 'GITHUB_TOKEN', version: 2 },
     ]) {
-      await rejects(provider.resolve(ref), EnvSecretRefRefused);
+      await rejects(provider.resolve(ref), PuniEnvSecretRefRefused);
     }
   });
 });

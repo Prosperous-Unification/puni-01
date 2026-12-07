@@ -1,15 +1,15 @@
 import {
-  type BuildReport,
+  type PuniBuildReport,
   leavesOf,
-  type PlanForm2,
-  type RecordStatus,
+  type PuniPlanForm2,
+  type PuniRecordStatus,
 } from '@puni-monorepo/shared-records';
 import { posix } from 'node:path';
 import { form2Digest, judgeForm2Acceptance } from './acceptance';
 import { leastTakenScore } from './leaf-take';
 
 /** What a build does with a plan, by the plan's status: start it, resume it, or answer its report. */
-export type BuildClaim = 'start' | 'resume' | 'answer';
+export type PuniBuildClaim = 'start' | 'resume' | 'answer';
 
 /**
  * What a build does with the plan `document` whose status is `status`, or why it cannot build
@@ -17,9 +17,9 @@ export type BuildClaim = 'start' | 'resume' | 'answer';
  * that is not accepted, or a draft, cannot be built.
  */
 export function claimOf(
-  document: PlanForm2,
-  status: RecordStatus,
-): { readonly claim: BuildClaim } | { readonly problem: string } {
+  document: PuniPlanForm2,
+  status: PuniRecordStatus,
+): { readonly claim: PuniBuildClaim } | { readonly problem: string } {
   const unaccepted = judgeForm2Acceptance(document);
   if (unaccepted !== undefined) return { problem: `the plan is not accepted: ${unaccepted}` };
   if (status === '020-confirmed') return { claim: 'start' };
@@ -29,7 +29,7 @@ export function claimOf(
 }
 
 /** The digest a build claims a plan of form 2 by: that of its work and points, which its owner accepted. */
-export function buildDigest({ plan, points }: Extract<PlanForm2, { plan: unknown }>): string {
+export function buildDigest({ plan, points }: Extract<PuniPlanForm2, { plan: unknown }>): string {
   return form2Digest(plan, points);
 }
 
@@ -41,9 +41,9 @@ export function buildDigest({ plan, points }: Extract<PlanForm2, { plan: unknown
  * last of them at least {@link leastTakenScore}, as a leaf is taken.
  */
 export function judgeBuildReport(
-  document: Extract<PlanForm2, { plan: unknown }>,
+  document: Extract<PuniPlanForm2, { plan: unknown }>,
   path: string,
-  report: BuildReport,
+  report: PuniBuildReport,
 ): string | undefined {
   if (report.plan.digest !== buildDigest(document)) {
     return `it names the digest ${report.plan.digest}, not the plan's`;

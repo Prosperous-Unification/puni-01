@@ -23,49 +23,59 @@ import {
 import { apiAgentNames, createApiChatAgent } from '@puni-monorepo/shared-adapters/api-agents';
 import {
   checkoutModule,
-  type ProjectSource,
-  type SourceReader,
+  type PuniProjectSource,
+  type PuniSourceReader,
 } from '@puni-monorepo/shared-checkout';
 import shippedAgents from './shipped/AGENTS.md' with { type: 'text' };
 import shippedRegistry from './shipped/puni.json' with { type: 'json' };
 import {
-  type CommandCatalog,
+  type PuniCommandCatalog,
   listCommands,
-  type ProgramSource,
+  type PuniProgramSource,
 } from '@puni-monorepo/shared-command';
 import { nxModule } from '@puni-monorepo/shared-nx';
 import { typescriptModule } from '@puni-monorepo/shared-typescript';
 import { judgeBuildable } from '@puni-monorepo/shared-plan';
 import { planningModule } from '@puni-monorepo/shared-planning';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import { type Env, envOutsideCall, serviceModule } from '@puni-monorepo/shared-service';
-import { build, converge, createBuildHost, plan, review } from '@puni-monorepo/workflow-builtins';
 import {
-  type AgentAdapterEntry,
+  type PuniServiceCallEnv,
+  envOutsideCall,
+  serviceModule,
+} from '@puni-monorepo/shared-service';
+import {
+  buildWorkflow,
+  convergeWorkflow,
+  createBuildHost,
+  planWorkflow,
+  reviewWorkflow,
+} from '@puni-monorepo/workflow-builtins';
+import {
+  type PuniAgentAdapterEntry,
   catalogGraphWorkflow,
   catalogOnUse,
   workflowAuthoring,
   workflowAuthoringSpecifier,
-  type WorkflowCatalog,
+  type PuniWorkflowCatalog,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { workflowRunModule } from '@puni-monorepo/workflow-run';
 import { DiBag } from 'di-bag';
-import type { PlanningRunExports } from '@puni-monorepo/navigator-planning';
-import type { PlanExports } from '@puni-monorepo/navigator-plan';
-import type { ResearchExports } from '@puni-monorepo/navigator-research';
-import type { OpsExports } from '@puni-monorepo/dash-ops';
-import type { RunExports } from '@puni-monorepo/dash-run';
-import type { ResourcesExports } from '@puni-monorepo/dash-resources';
-import type { CheckExports } from '@puni-monorepo/burokrat-check';
-import type { WikiExports } from '@puni-monorepo/burokrat-wiki';
-import type { RepoExports } from '@puni-monorepo/burokrat-repo';
-import type { AdrExports } from '@puni-monorepo/burokrat-adr';
-import type { RecordExports } from '@puni-monorepo/burokrat-record';
-import type { AssessExports } from '@puni-monorepo/burokrat-assess';
-import type { ReviewExports } from '@puni-monorepo/burokrat-review';
-import type { SkillsExports } from '@puni-monorepo/burokrat-skills';
-import type { WorkflowRunExports } from '@puni-monorepo/workflow-run';
+import type { PuniPlanningRunExports } from '@puni-monorepo/navigator-planning';
+import type { PuniPlanExports } from '@puni-monorepo/navigator-plan';
+import type { PuniResearchExports } from '@puni-monorepo/navigator-research';
+import type { PuniOpsExports } from '@puni-monorepo/dash-ops';
+import type { PuniRunExports } from '@puni-monorepo/dash-run';
+import type { PuniResourcesExports } from '@puni-monorepo/dash-resources';
+import type { PuniCheckExports } from '@puni-monorepo/burokrat-check';
+import type { PuniWikiExports } from '@puni-monorepo/burokrat-wiki';
+import type { PuniRepoExports } from '@puni-monorepo/burokrat-repo';
+import type { PuniAdrExports } from '@puni-monorepo/burokrat-adr';
+import type { PuniRecordExports } from '@puni-monorepo/burokrat-record';
+import type { PuniAssessExports } from '@puni-monorepo/burokrat-assess';
+import type { PuniReviewExports } from '@puni-monorepo/burokrat-review';
+import type { PuniSkillsExports } from '@puni-monorepo/burokrat-skills';
+import type { PuniWorkflowRunExports } from '@puni-monorepo/workflow-run';
 
 import { puniProgram } from './root-parser';
 import { createPuniSdk, type PuniSdk, type PuniServices } from './sdk';
@@ -78,21 +88,21 @@ import { createPuniSdk, type PuniSdk, type PuniServices } from './sdk';
 const acpAgents = ['claude', 'codex', 'gemini'];
 
 /** The services tables of every group, as `puniServices` merges them. */
-type PuniServiceTables = PlanExports &
-  PlanningRunExports &
-  ResearchExports &
-  OpsExports &
-  RunExports &
-  ResourcesExports &
-  CheckExports &
-  WikiExports &
-  RepoExports &
-  AdrExports &
-  RecordExports &
-  AssessExports &
-  ReviewExports &
-  SkillsExports &
-  WorkflowRunExports;
+type PuniServiceTables = PuniPlanExports &
+  PuniPlanningRunExports &
+  PuniResearchExports &
+  PuniOpsExports &
+  PuniRunExports &
+  PuniResourcesExports &
+  PuniCheckExports &
+  PuniWikiExports &
+  PuniRepoExports &
+  PuniAdrExports &
+  PuniRecordExports &
+  PuniAssessExports &
+  PuniReviewExports &
+  PuniSkillsExports &
+  PuniWorkflowRunExports;
 
 /**
  * The one `puni` graph: every module, and the host services they require over this machine.
@@ -133,14 +143,16 @@ export const puniGraph = DiBag.createBuilder()
     workflowRunModule,
   ])
   .withServices({
-    commandCatalog: (): CommandCatalog => ({ list: () => listCommands(puniProgram) }),
-    projectSources: ({ nxProjectSource }: { nxProjectSource: ProjectSource }) => [nxProjectSource],
+    commandCatalog: (): PuniCommandCatalog => ({ list: () => listCommands(puniProgram) }),
+    projectSources: ({ nxProjectSource }: { nxProjectSource: PuniProjectSource }) => [
+      nxProjectSource,
+    ],
     sourceReaders: ({
       typescriptSourceReaders,
     }: {
-      typescriptSourceReaders: readonly SourceReader[];
+      typescriptSourceReaders: readonly PuniSourceReader[];
     }) => typescriptSourceReaders,
-    programSource: (): ProgramSource => ({
+    programSource: (): PuniProgramSource => ({
       version: puniProgram.version,
       agents: shippedAgents,
       owner: shippedOwner(),
@@ -149,7 +161,7 @@ export const puniGraph = DiBag.createBuilder()
       provider: envOutsideCall,
       lifetime: 'scoped:one-per-container',
     }),
-    agentAdapters: (): readonly AgentAdapterEntry[] => [
+    agentAdapters: (): readonly PuniAgentAdapterEntry[] => [
       { strategy: 'cli', agent: 'claude', load: () => Promise.resolve(createClaudeCliAgent()) },
       ...apiAgentNames.map((agent) => ({
         strategy: 'api',
@@ -164,7 +176,7 @@ export const puniGraph = DiBag.createBuilder()
       { strategy: 'cli', agent: 'codex', load: () => Promise.resolve(createCodexCliAgent()) },
     ],
     workflowCatalog: DiBag.providerWithLifetime({
-      provider: (): WorkflowCatalog => ({ list: () => Promise.resolve([]) }),
+      provider: (): PuniWorkflowCatalog => ({ list: () => Promise.resolve([]) }),
       lifetime: 'scoped:one-per-container',
     }),
   })
@@ -260,25 +272,25 @@ function shippedOwner(): string {
 }
 
 /** The workflows each container runs, bound once to its engine and its own `puni.*` SDK. */
-const catalogs = new WeakMap<PuniContainer, WorkflowCatalog>();
+const catalogs = new WeakMap<PuniContainer, PuniWorkflowCatalog>();
 
 /**
  * The workflows `container` runs for a call: every workflow puni ships, then every workflow the
  * governed repository of the call's workspace declares, each bound to the engine and to the
  * `puni.*` SDK over `container`. Binding a shipped workflow checks the SDK has the shape it calls.
  */
-function catalogOf(container: PuniContainer): WorkflowCatalog {
+function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
   let catalog = catalogs.get(container);
   if (catalog === undefined) {
     const graphEngine = container.resolve('graphWorkflowEngine');
     const puni = createPuniSdk(puniHostOf(container));
     const shipped = [
-      catalogGraphWorkflow(graphEngine, plan, {
+      catalogGraphWorkflow(graphEngine, planWorkflow, {
         ...puni,
         checkoutRegistry: container.resolve('checkoutRegistry'),
         reviewTemplates: container.resolve('reviewTemplates'),
       }),
-      catalogGraphWorkflow(graphEngine, build, {
+      catalogGraphWorkflow(graphEngine, buildWorkflow, {
         build: createBuildHost({
           checkoutRegistry: container.resolve('checkoutRegistry'),
           checkoutFiles: container.resolve('checkoutFiles'),
@@ -290,13 +302,13 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
             createGitLeafBuilds({ ...options, sandboxes: container.resolve('runSandboxes') }),
         }),
       }),
-      catalogGraphWorkflow(graphEngine, review, {
+      catalogGraphWorkflow(graphEngine, reviewWorkflow, {
         ...puni,
         checkoutRegistry: container.resolve('checkoutRegistry'),
         fileSystem: container.resolve('fileSystem'),
         reviewTemplates: container.resolve('reviewTemplates'),
       }),
-      catalogGraphWorkflow(graphEngine, converge, {
+      catalogGraphWorkflow(graphEngine, convergeWorkflow, {
         converge: container.resolve('dashOpsConvergeHost'),
       }),
     ];
@@ -323,7 +335,7 @@ function catalogOf(container: PuniContainer): WorkflowCatalog {
  * The container of one call in `container`: a child holding `env` and the workflows the
  * container runs, which its opener closes.
  */
-export function openPuniCall(container: PuniContainer, env: Env) {
+export function openPuniCall(container: PuniContainer, env: PuniServiceCallEnv) {
   return container.createChildContainer(['serviceEnv', 'workflowCatalog'], {
     serviceEnv: () => env,
     workflowCatalog: () => catalogOf(container),
@@ -336,10 +348,10 @@ export function openPuniSdk(): { readonly puni: PuniSdk; close(): Promise<void> 
   return { puni: createPuniSdk(puniHostOf(container)), close: () => container.close() };
 }
 
-/** The host leaves of `container` run in: a call per leaf, the host's clock and puni's version. */
+/** The host commands of `container` run in: a call per command, the host's clock and puni's version. */
 export function puniHostOf(container: PuniContainer) {
   return {
-    openCall: (env: Env) => openPuniCall(container, env),
+    openCall: (env: PuniServiceCallEnv) => openPuniCall(container, env),
     clock: container.resolve('clock'),
     puniVersion: puniProgram.version,
   };

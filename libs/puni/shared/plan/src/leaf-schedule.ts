@@ -1,18 +1,23 @@
-import { itemDays, leavesOf, parentOf, type PlanForm2Draft } from '@puni-monorepo/shared-records';
+import {
+  itemDays,
+  leavesOf,
+  parentOf,
+  type PuniPlanForm2Draft,
+} from '@puni-monorepo/shared-records';
 import { posix } from 'node:path';
-import { LeafScheduleRefused } from './failures';
+import { PuniLeafScheduleRefused } from './failures';
 
 /** The part of a plan of form 2 its leaves are scheduled by. */
-export type ScheduledPlan = Pick<PlanForm2Draft, 'workItems' | 'estimating'>;
+export type PuniScheduledPlan = Pick<PuniPlanForm2Draft, 'workItems' | 'estimating'>;
 
 /** A work item of a plan of form 2. */
-export type PlannedLeaf = PlanForm2Draft['workItems'][number];
+export type PuniPlannedLeaf = PuniPlanForm2Draft['workItems'][number];
 
 /** How many times a leaf is tried, each by a fresh agent, before it waits for the owner: once, then twice more. */
 export const triesPerLeaf = 3;
 
 /** How many leaves may run at once. */
-export interface LeafLimits {
+export interface PuniLeafLimits {
   /** The most the build runs at once. */
   readonly atOnce: number;
   /** The most the login the agents use allows at once. */
@@ -20,7 +25,7 @@ export interface LeafLimits {
 }
 
 /** What has become of a plan's leaves so far, by number. */
-export interface LeafProgress {
+export interface PuniLeafProgress {
   /** Leaves whose delivery is recorded. */
   readonly done: ReadonlySet<string>;
   readonly running: ReadonlySet<string>;
@@ -33,23 +38,23 @@ export interface LeafProgress {
 }
 
 /** A leaf that cannot go on until someone looks at it. */
-export interface BlockedLeaf {
+export interface PuniBlockedLeaf {
   readonly number: string;
   /** `operation-end-unknown`: an operation was started and nothing shows whether it ended. */
   readonly reason: 'operation-end-unknown';
 }
 
 /** What to do with a plan's leaves now. */
-export interface LeafSchedule {
+export interface PuniLeafSchedule {
   /** The leaves to start now, the first first. */
   readonly start: readonly string[];
   /** Leaves that failed {@link triesPerLeaf} times. */
   readonly owner: readonly string[];
-  readonly blocked: readonly BlockedLeaf[];
+  readonly blocked: readonly PuniBlockedLeaf[];
 }
 
 const refuse = (reason: string): never => {
-  throw new LeafScheduleRefused({ details: { reason } });
+  throw new PuniLeafScheduleRefused({ details: { reason } });
 };
 
 /**
@@ -79,21 +84,21 @@ export function isWithin(path: string, outer: string): boolean {
 export const homePath = (home: string): string => home.split('#')[0] ?? home;
 
 /** Whether two paths overlap: the same, one a directory the other is under, or either the whole repository. */
-export function overlaps(left: string, right: string): boolean {
+export function pathsOverlap(left: string, right: string): boolean {
   const [one, other] = [normalPath(left), normalPath(right)];
   if (one === '.' || other === '.') return true;
   return one === other || one.startsWith(`${other}/`) || other.startsWith(`${one}/`);
 }
 
 /** The lowest confidence of a leaf's estimates; an estimate without one, or a leaf that gives none, counts as the least sure. */
-const confidenceOf = ({ estimates }: PlannedLeaf): number =>
+const confidenceOf = ({ estimates }: PuniPlannedLeaf): number =>
   Math.min(
     ...estimates.map(({ confidence = 0 }) => confidence),
     ...(estimates.length === 0 ? [0] : []),
   );
 
 /** For each leaf, the leaves it waits for: those at or under what it or any item above it depends on. */
-function needsOf(items: readonly PlannedLeaf[], leaves: readonly PlannedLeaf[]) {
+function needsOf(items: readonly PuniPlannedLeaf[], leaves: readonly PuniPlannedLeaf[]) {
   const byNumber = new Map(items.map((one) => [one.number, one]));
   const under = (number: string): readonly string[] => {
     if (!byNumber.has(number)) return refuse(`a dependency names ${number}, which no item has`);
@@ -117,13 +122,13 @@ function needsOf(items: readonly PlannedLeaf[], leaves: readonly PlannedLeaf[]) 
 
 /** For each leaf, the days of the longest chain of leaves that waits for it, its own included. */
 function chainsOf(
-  { estimating }: ScheduledPlan,
-  leaves: readonly PlannedLeaf[],
+  { estimating }: PuniScheduledPlan,
+  leaves: readonly PuniPlannedLeaf[],
   needs: ReadonlyMap<string, ReadonlySet<string>>,
 ): ReadonlyMap<string, number> {
   const chains = new Map<string, number>();
   const visiting = new Set<string>();
-  const chainOf = (leaf: PlannedLeaf): number => {
+  const chainOf = (leaf: PuniPlannedLeaf): number => {
     const known = chains.get(leaf.number);
     if (known !== undefined) return known;
     if (visiting.has(leaf.number)) return refuse(`${leaf.number} waits for itself`);
@@ -148,10 +153,10 @@ function chainsOf(
  * it touches is refused, since no change it may make could ever change that home.
  */
 export function scheduleLeaves(
-  plan: ScheduledPlan,
-  progress: LeafProgress,
-  limits: LeafLimits,
-): LeafSchedule {
+  plan: PuniScheduledPlan,
+  progress: PuniLeafProgress,
+  limits: PuniLeafLimits,
+): PuniLeafSchedule {
   const room = Math.min(limits.atOnce, limits.login);
   if (!Number.isInteger(room) || room < 1)
     refuse(`at most ${String(room)} may run at once, not a whole number from 1`);
@@ -190,7 +195,7 @@ export function scheduleLeaves(
   const start: string[] = [];
   for (const leaf of ready) {
     if (running.size + start.length >= room) break;
-    if (leaf.touches.some((path) => taken.some((other) => overlaps(path, other)))) continue;
+    if (leaf.touches.some((path) => taken.some((other) => pathsOverlap(path, other)))) continue;
     start.push(leaf.number);
     taken.push(...leaf.touches);
   }

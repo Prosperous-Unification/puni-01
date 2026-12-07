@@ -3,7 +3,7 @@ import { rejects } from 'node:assert/strict';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { WbsRequestFailed } from './failures';
+import { PuniWbsRequestFailed } from './failures';
 import { createWbsPlans } from './wbs-plans.repository';
 
 const servers: { stop(force?: boolean): unknown }[] = [];
@@ -109,20 +109,20 @@ describe('the WBS plans through its MCP endpoint', () => {
     await rejects(
       plans.applyCommands({ mcpUrl, apiKey: key }, 'wp', []),
       (caught: unknown) =>
-        caught instanceof WbsRequestFailed &&
+        caught instanceof PuniWbsRequestFailed &&
         caught.message ===
           'the WBS refused or failed applying 0 commands to work package wp: 409 attempt_running',
     );
     await rejects(
       plans.readSteps({ mcpUrl, apiKey: `${key}x` }, 'wp'),
       (caught: unknown) =>
-        caught instanceof WbsRequestFailed &&
+        caught instanceof PuniWbsRequestFailed &&
         caught.message.endsWith('the token endpoint answered 401 invalid_client'),
     );
     await rejects(
       plans.readSteps({ mcpUrl: 'http://wbs.example/mcp', apiKey: key }, 'wp'),
       (caught: unknown) =>
-        caught instanceof WbsRequestFailed &&
+        caught instanceof PuniWbsRequestFailed &&
         caught.message.endsWith('is not https, or http on loopback'),
     );
   });

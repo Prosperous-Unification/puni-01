@@ -1,9 +1,9 @@
 import { command, map, message, optional } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { ResearchCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniResearchCommands } from './contract';
 import { researchAddCommand, researchAddParser } from './research-add.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: ['research'] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: ['research'] };
 
 /**
  * The `research` group, parsed after its name. A bare `research` yields a request to print the group's
@@ -15,10 +15,10 @@ export const researchParser = map(
       brief: message`File research in the records repository.`,
     }),
   ),
-  (leaf) => leaf ?? helpRequest,
+  (parsed) => parsed ?? helpRequest,
 );
 
 /** The commands of the research group, by command path. */
-export const researchCommands: ResearchCommands = {
+export const researchCommands: PuniResearchCommands = {
   'navigator research add': researchAddCommand,
 };

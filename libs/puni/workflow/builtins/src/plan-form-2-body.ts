@@ -2,17 +2,17 @@ import { formatPoints, rankPoints, relationsOf } from '@puni-monorepo/shared-poi
 import {
   namedTexts,
   oneLine,
-  type PlanForm2,
-  type PlanForm2Draft,
+  type PuniPlanForm2,
+  type PuniPlanForm2Draft,
   planForm2Lines,
   threeDays,
 } from '@puni-monorepo/shared-records';
-import { list } from './body-text';
+import { listSection } from './body-text';
 
 /** The design of a plan, for its owner to approve. */
-function designSection({ design }: PlanForm2Draft): string {
+function designSection({ design }: PuniPlanForm2Draft): string {
   const part = (heading: string, items: readonly string[]) =>
-    list(heading, items).replace(/^## /u, '### ');
+    listSection(heading, items).replace(/^## /u, '### ');
   return [
     `## Design\n\n${oneLine(design.overview)}`,
     part(
@@ -34,7 +34,7 @@ function designSection({ design }: PlanForm2Draft): string {
 }
 
 /** The tasks of a plan, and how they are estimated, reviewed and merged. */
-function tasksSection(plan: PlanForm2Draft): string {
+function tasksSection(plan: PuniPlanForm2Draft): string {
   const { estimating, steps, finalReview, mayMerge } = plan;
   const { method, pertWeights, rounding, depReach } = estimating;
   const facts = [
@@ -46,8 +46,8 @@ function tasksSection(plan: PlanForm2Draft): string {
     mayMerge ? 'Its build may merge.' : 'Its owner merges.',
   ];
   return [
-    list('Tasks', planForm2Lines(plan).work),
-    list('How they are done', facts).replace(/^## /u, '### '),
+    listSection('Tasks', planForm2Lines(plan).work),
+    listSection('How they are done', facts).replace(/^## /u, '### '),
   ].join('\n\n');
 }
 
@@ -55,7 +55,7 @@ function tasksSection(plan: PlanForm2Draft): string {
  * The points of a plan, the most important first, each as `formatPoints` shows it, then how it was
  * scored before, oldest first, and what would reopen it.
  */
-function pointsText(points: PlanForm2['points']): string {
+function pointsText(points: PuniPlanForm2['points']): string {
   if (points.length === 0) return formatPoints(points);
   const byId = new Map(points.map((point) => [point.id, point]));
   return rankPoints(points)
@@ -95,7 +95,10 @@ const nodeOf = (id: string): string => `p_${id.replaceAll(/[^A-Za-z0-9]/gu, '_')
  * another, and for each point what rests on it: the points relating to it, the design parts naming
  * it and the leaves tracing it. None when no point relates to another and no design part names one.
  */
-function graphSection(plan: PlanForm2Draft, points: PlanForm2['points']): readonly string[] {
+function graphSection(
+  plan: PuniPlanForm2Draft,
+  points: PuniPlanForm2['points'],
+): readonly string[] {
   const edges = points.flatMap((point) =>
     relationsOf(point).map((relation) => ({ from: point.id, ...relation })),
   );
@@ -129,12 +132,12 @@ function graphSection(plan: PlanForm2Draft, points: PlanForm2['points']): readon
   });
   return [
     `## Decision graph\n\nAn arrow goes from a point to the point it relates to. \`puni navigator plan impact\` shows all that changing one decision reaches.\n\n${graph}`,
-    list('What rests on each point', restsOn).replace(/^## /u, '### '),
+    listSection('What rests on each point', restsOn).replace(/^## /u, '### '),
   ];
 }
 
 /** The body of the record of `document`, before its data block: every section, in the one order. */
-export function renderPlanForm2(document: PlanForm2): string {
+export function renderPlanForm2(document: PuniPlanForm2): string {
   const { plan, points } = document;
   const reason = 'reason' in document ? `: ${oneLine(document.reason)}` : '.';
   const opening = `The plan ended \`${document.outcome}\`${reason}`;
@@ -143,14 +146,14 @@ export function renderPlanForm2(document: PlanForm2): string {
   return `${[
     `# ${oneLine(plan.record.title)}`,
     opening,
-    list('Goal', [plan.goal]),
-    `${list('Scope', plan.scope.includes)}\n\n${list('Leaves out', plan.scope.leavesOut).replace(/^## /u, '### ')}`,
+    listSection('Goal', [plan.goal]),
+    `${listSection('Scope', plan.scope.includes)}\n\n${listSection('Leaves out', plan.scope.leavesOut).replace(/^## /u, '### ')}`,
     `## Points\n\nConfidence of the plan: ${document.confidence.toFixed(2)}. Recommendations the owner took: ${String(recommended.hits)} of ${String(recommended.of)}. Mean error of the forecasts: ${brier.score === null ? 'none' : brier.score.toFixed(2)}.\n\n${pointsText(points)}`,
     designSection(plan),
     ...graphSection(plan, points),
     tasksSection(plan),
     ...(document.replaces.length === 0
       ? []
-      : [list('What came of what it replaces', planForm2Lines(plan).dispositions)]),
+      : [listSection('What came of what it replaces', planForm2Lines(plan).dispositions)]),
   ].join('\n\n')}\n`;
 }

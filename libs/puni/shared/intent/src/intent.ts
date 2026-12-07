@@ -1,16 +1,16 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import { readDraftedSettings, unsettledEnding } from '@puni-monorepo/shared-drafting';
 import {
-  type IntentSettings,
+  type PuniIntentSettings,
   intentSettings,
-  type ResolvedSettings,
+  type PuniResolvedSettings,
 } from '@puni-monorepo/shared-planning';
 import {
-  type InspectionDocument,
-  type IntentDocument,
-  type IntentDraft,
+  type PuniInspectionDocument,
+  type PuniIntentDocument,
+  type PuniIntentDraft,
   judgeIntentDocument,
-  type RecordRef,
+  type PuniRecordRef,
 } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
 import { basisOf } from './basis';
@@ -22,10 +22,10 @@ export const intentTargets = {
 } as const;
 
 /** A node that takes a reply. */
-export type IntentNode = keyof typeof intentTargets;
+export type PuniIntentNode = keyof typeof intentTargets;
 
 /** Where a reply can lead. */
-export type IntentTarget = IntentNode | 'file';
+export type PuniIntentTarget = PuniIntentNode | 'file';
 
 const work = type({ '+': 'reject', next: "'draft' | 'review' | 'file'" });
 
@@ -33,22 +33,22 @@ const work = type({ '+': 'reject', next: "'draft' | 'review' | 'file'" });
  * An intent while it runs: at every step the whole document its record would hold, and the node the
  * next reply comes from. Until it is settled its outcome is `abandoned`: that is how it would end now.
  */
-export interface Intent {
-  readonly document: IntentDocument;
-  readonly work: { readonly next: IntentTarget };
+export interface PuniIntent {
+  readonly document: PuniIntentDocument;
+  readonly work: { readonly next: PuniIntentTarget };
 }
 
 /** The ending of a run that is not settled, over the draft it has so far. */
-export function unsettled(draft?: IntentDraft) {
+export function unsettled(draft?: PuniIntentDraft) {
   return { ...unsettledEnding, ...(draft === undefined ? {} : { intent: draft }) };
 }
 
 /** What a run starts from. */
-export interface IntentStart extends Pick<IntentDocument, 'revision' | 'replaces'> {
+export interface PuniIntentStart extends Pick<PuniIntentDocument, 'revision' | 'replaces'> {
   readonly run: { readonly id: string; readonly startedAt: string };
   /** The inspection, and its record. */
-  readonly inspection: { readonly ref: RecordRef; readonly document: InspectionDocument };
-  readonly settings: ResolvedSettings<IntentSettings>;
+  readonly inspection: { readonly ref: PuniRecordRef; readonly document: PuniInspectionDocument };
+  readonly settings: PuniResolvedSettings<PuniIntentSettings>;
   /** The id of the group the plans it replaces are in. */
   readonly group?: string | undefined;
 }
@@ -66,8 +66,8 @@ export function startIntent({
   replaces,
   settings,
   group,
-}: IntentStart): Intent {
-  const document: IntentDocument = {
+}: PuniIntentStart): PuniIntent {
+  const document: PuniIntentDocument = {
     schema: 'puni.intent/1',
     revision,
     run: { ...run, endedAt: run.startedAt },
@@ -89,7 +89,7 @@ export function startIntent({
 export function readIntent(
   value: unknown,
 ):
-  | { readonly intent: Intent; readonly settings: ResolvedSettings<IntentSettings> }
+  | { readonly intent: PuniIntent; readonly settings: PuniResolvedSettings<PuniIntentSettings> }
   | { readonly problem: string } {
   if (!isRecord(value)) return { problem: 'the intent is not a JSON object' };
   const kept = work(value['work']);

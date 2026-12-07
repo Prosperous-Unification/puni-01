@@ -1,5 +1,5 @@
 import { Annotation, Command, END, interrupt, Send, START, StateGraph } from '@langchain/langgraph';
-import { BunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
+import { PuniBunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
 
 /**
  * One phase of a LangGraph run over the checkpointer at the path in `argv[2]`, in a process of
@@ -13,7 +13,7 @@ const State = Annotation.Root({
   reply: Annotation<unknown>({ reducer: (_, next) => next, default: () => null }),
 });
 
-const saver = new BunSqliteCheckpointer(path);
+const saver = new PuniBunSqliteCheckpointer(path);
 const graph = new StateGraph(State)
   .addNode('work', (input: { part: string }) => ({ done: [`work ${input.part}`] }))
   .addNode('ask', () => ({ reply: interrupt('passed?') }))

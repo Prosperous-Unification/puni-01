@@ -1,21 +1,21 @@
 import {
-  type CheckoutFiles,
-  type CheckoutFilesResource,
+  type PuniCheckoutFiles,
+  type PuniCheckoutFilesResource,
   explainDefect,
-  type RepositoryRegistryResource,
+  type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import type {
-  NodeInventoryResource,
-  NodeShell,
-  NodeShellOutcome,
-  OpsNode,
-  RemoteShellResource,
+  PuniNodeInventoryResource,
+  PuniNodeShell,
+  PuniNodeShellOutcome,
+  PuniOpsNode,
+  PuniRemoteShellResource,
 } from './contract';
-import { NodeUnknown, opsDefects } from './failures';
+import { PuniNodeUnknown, opsDefects } from './failures';
 import { k3sServerRole } from './nodes';
 
 /**
- * The {@link NodeShell}. The records checkout is the `system-records` repository beside the one
+ * The {@link PuniNodeShell}. The records checkout is the `system-records` repository beside the one
  * holding the nearest `puni.json`; its inventory names the node and the SSH alias that reaches
  * it. Once `ssh` is asked to start, its outcome is returned as it is. Before that, a node the
  * inventory does not hold is `refused`; a registry or records checkout that cannot be found, an
@@ -28,22 +28,22 @@ export function createNodeShell({
   nodeInventory,
   remoteShell,
 }: {
-  checkoutRegistry: RepositoryRegistryResource;
-  checkoutFiles: CheckoutFilesResource;
-  nodeInventory: NodeInventoryResource;
-  remoteShell: RemoteShellResource;
-}): NodeShell {
+  checkoutRegistry: PuniRepositoryRegistryResource;
+  checkoutFiles: PuniCheckoutFilesResource;
+  nodeInventory: PuniNodeInventoryResource;
+  remoteShell: PuniRemoteShellResource;
+}): PuniNodeShell {
   const runOn = (
     cwd: string,
-    select: (records: CheckoutFiles) => OpsNode,
+    select: (records: PuniCheckoutFiles) => PuniOpsNode,
     command: readonly string[],
-  ): NodeShellOutcome => {
+  ): PuniNodeShellOutcome => {
     let node;
     try {
       const records = checkoutRegistry.resolve(checkoutRegistry.locate(cwd), 'system-records');
       node = select(checkoutFiles.open(records.root, records.type));
     } catch (caught) {
-      if (caught instanceof NodeUnknown) return { kind: 'refused', reason: caught.message };
+      if (caught instanceof PuniNodeUnknown) return { kind: 'refused', reason: caught.message };
       const reason = explainDefect(caught, opsDefects);
       if (reason === undefined) throw caught;
       return { kind: 'defective', reason };

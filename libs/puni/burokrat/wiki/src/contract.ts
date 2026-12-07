@@ -1,16 +1,16 @@
-import type { Services } from '@puni-monorepo/shared-service';
-import type { Commands } from '@puni-monorepo/shared-command';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 import type {
-  CheckoutFilesResource,
-  ProjectSource,
-  RepositoryRegistryResource,
+  PuniCheckoutFilesResource,
+  PuniProjectSource,
+  PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 
 /**
  * A parsed `wiki map` request: print the root of the map, or with `partition` the wiki section or
  * partition it names.
  */
-export interface WikiMapRequest {
+export interface PuniWikiMapRequest {
   readonly kind: 'burokrat wiki map';
   readonly partition?: string | undefined;
 }
@@ -19,7 +19,7 @@ export interface WikiMapRequest {
  * What printing the map gave: its text; an argument naming no section or partition the map
  * shows, with every one it does; or why it cannot be printed.
  */
-export type WikiMapOutcome =
+export type PuniWikiMapOutcome =
   | { readonly kind: 'printed'; readonly text: string }
   | {
       readonly kind: 'unknown';
@@ -30,42 +30,42 @@ export type WikiMapOutcome =
   | { readonly kind: 'refused'; readonly reason: string };
 
 /** The capability "print the map". */
-export interface WikiMapPrinter {
+export interface PuniWikiMapPrinter {
   /**
    * Renders the root of the map of the system-state repository found from `cwd`, or with
    * `argument` the wiki section or partition it names, writing nothing.
    */
-  print(cwd: string, argument: string | undefined): WikiMapOutcome;
+  print(cwd: string, argument: string | undefined): PuniWikiMapOutcome;
 }
 
 /** What the wiki module needs from its host: the checkout resources and the project sources. */
-export interface WikiRequirements {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
-  readonly projectSources: readonly ProjectSource[];
+export interface PuniWikiRequirements {
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly checkoutFiles: PuniCheckoutFilesResource;
+  readonly projectSources: readonly PuniProjectSource[];
 }
 
 /** A `wiki map` call's input: the section or partition to print, or none for the root. */
-export type WikiMapInput = Omit<WikiMapRequest, 'kind'>;
+export type PuniWikiMapInput = Omit<PuniWikiMapRequest, 'kind'>;
 
 /** The map `wiki map` printed: its text. */
-export interface WikiMapPrinted {
+export interface PuniWikiMapPrinted {
   readonly text: string;
 }
 
-/** The leaves of the wiki group, by command path. */
-export interface WikiLeaves {
+/** The command signatures of the wiki group, by command path. */
+export interface PuniWikiCommandSignatures {
   readonly 'burokrat wiki map': {
-    readonly request: WikiMapRequest;
-    readonly input: WikiMapInput;
-    readonly output: WikiMapPrinted;
+    readonly request: PuniWikiMapRequest;
+    readonly input: PuniWikiMapInput;
+    readonly output: PuniWikiMapPrinted;
   };
 }
 
 /** The commands of the wiki group, as the command line runs them. */
-export type WikiCommands = Commands<WikiLeaves>;
+export type PuniWikiCommands = PuniCommandBindings<PuniWikiCommandSignatures>;
 
-/** What the wiki module exports: the services of its leaves, by command path. */
-export interface WikiExports {
-  readonly burokratWikiServices: Services<WikiLeaves>;
+/** What the wiki module exports: the services of its commands, by command path. */
+export interface PuniWikiExports {
+  readonly burokratWikiServices: PuniServiceTable<PuniWikiCommandSignatures>;
 }

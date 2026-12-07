@@ -3,9 +3,9 @@ import { rejects } from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Repository } from '@puni-monorepo/shared-checkout';
+import type { PuniRepository } from '@puni-monorepo/shared-checkout';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
-import { type PlanSettings, planSettings } from '@puni-monorepo/shared-planning';
+import { type PuniPlanSettings, planSettings } from '@puni-monorepo/shared-planning';
 import { judgePlanForm2 } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
@@ -17,13 +17,13 @@ import {
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import {
-  type GraphWorkflow,
-  type WorkflowAnswer,
+  type PuniGraphWorkflow,
+  type PuniWorkflowAnswer,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import type { RunFiling } from './closing';
-import { plan, type PlanSdk } from './plan';
+import type { PuniRunFiling } from './closing';
+import { planWorkflow, type PuniPlanSdk } from './plan';
 
 const track = closeAfterEach();
 const roots: string[] = [];
@@ -51,10 +51,10 @@ const repositories = {
  * criteria and no problem in a draft, and files, checks and publishes whatever it is given; `filed`
  * keeps what it was asked to file.
  */
-function fakeSdk(values: PlanSettings = planSettings.defaults) {
-  const filed: RunFiling[] = [];
-  const found = { root: '/srv/state', type: 'system-state' } as Repository;
-  const puni: PlanSdk = {
+function fakeSdk(values: PuniPlanSettings = planSettings.defaults) {
+  const filed: PuniRunFiling[] = [];
+  const found = { root: '/srv/state', type: 'system-state' } as PuniRepository;
+  const puni: PuniPlanSdk = {
     navigator: {
       planning: {
         pin: {
@@ -185,7 +185,7 @@ const drafted = {
 };
 
 /** The task `answer` hands out, which must be `task`, and its input. */
-function handedOut(answer: WorkflowAnswer, task: string): Record<string, unknown> {
+function handedOut(answer: PuniWorkflowAnswer, task: string): Record<string, unknown> {
   expect(answer).toMatchObject({ status: 'needs_agent', tasks: [{ task }] });
   const out = answer.status === 'needs_agent' ? answer.tasks[0] : undefined;
   return (out?.input ?? {}) as Record<string, unknown>;
@@ -197,8 +197,8 @@ function handedOut(answer: WorkflowAnswer, task: string): Record<string, unknown
  * was asked to file.
  */
 async function atReview(
-  definition: GraphWorkflow<PlanSdk>,
-  values?: PlanSettings,
+  definition: PuniGraphWorkflow<PuniPlanSdk>,
+  values?: PuniPlanSettings,
   exploration: unknown = explored,
 ) {
   const root = mkdtempSync(join(tmpdir(), 'puni-plan-'));
@@ -236,7 +236,7 @@ async function atReview(
 }
 
 /** The one document the host was asked to file, under its title. */
-function fileOf(filed: readonly RunFiling[]) {
+function fileOf(filed: readonly PuniRunFiling[]) {
   expect(filed).toHaveLength(1);
   const [filing] = filed;
   const read = judgePlanForm2(filing?.document);
@@ -248,7 +248,7 @@ const notes = 'The office closes before the kettle arrives.';
 
 describe('plan', () => {
   test('abandoning a draft with an open point files the reason and the points, without the draft', async () => {
-    const run = await atReview(plan);
+    const run = await atReview(planWorkflow);
     expect(run.review).toMatchObject({ needsYou: [{ id: 'f-1' }], resolved: [{ id: 'f-2' }] });
     const digest = run.review['digest'];
     expect(await run.reply('review', { verdict: 'abandon', digest, notes })).toMatchObject({
@@ -269,7 +269,7 @@ describe('plan', () => {
   });
 
   test('offers its owner only the moves that can succeed', async () => {
-    const run = await atReview(plan);
+    const run = await atReview(planWorkflow);
     expect(run.review['choices']).toEqual(['revise', 'abandon']);
     const digest = run.review['digest'];
     const refusalOf = async (reply: unknown) => {
@@ -293,7 +293,7 @@ describe('plan', () => {
   });
 
   test('accepting a draft once its open point is decided files the draft', async () => {
-    const run = await atReview(plan);
+    const run = await atReview(planWorkflow);
     const decided = {
       verdict: 'revise',
       digest: run.review['digest'],
@@ -319,7 +319,7 @@ describe("a plan whose settings delegate the owner's decisions", () => {
   const delegating = { ...planSettings.defaults, autonomy: { mode: 'delegate' as const } };
 
   test('reaches review with nobody asked, shows what it decided, and files once the owner accepts', async () => {
-    const run = await atReview(plan, delegating);
+    const run = await atReview(planWorkflow, delegating);
     expect(run.review['decidedForYou']).toEqual(['f-1']);
     expect(run.review['needsYou']).toEqual([]);
     const accepted = { verdict: 'accept', digest: run.review['digest'] };
@@ -346,7 +346,7 @@ describe('a plan whose points rest on one another', () => {
         cup,
       ],
     };
-    const run = await atReview(plan, undefined, related);
+    const run = await atReview(planWorkflow, undefined, related);
     const decide = (digest: unknown, point: string, option: string) => ({
       verdict: 'revise',
       digest,
@@ -367,7 +367,7 @@ describe('a plan whose points rest on one another', () => {
   });
 
   test('lets the owner relate points at review, and follows the relation from then on', async () => {
-    const run = await atReview(plan);
+    const run = await atReview(planWorkflow);
     const assumes = {
       point: 'f-1',
       kind: 'assumes',
@@ -403,16 +403,16 @@ describe('a plan whose points rest on one another', () => {
       ...explored,
       points: [{ ...kettle, relations: [{ kind: 'informs', to: 'f-9', why: 'Seen.' }] }, cup],
     };
-    await rejects(atReview(plan, undefined, dangling), /explore was refused: .*f-9/u);
+    await rejects(atReview(planWorkflow, undefined, dangling), /explore was refused: .*f-9/u);
   });
 });
 
 describe('a run of the plan at revision 4', () => {
   test('is refused by this plan, which names why, and finishes with the definition that started it', async () => {
-    const earlier: GraphWorkflow<PlanSdk> = { ...plan, revision: 4 };
+    const earlier: PuniGraphWorkflow<PuniPlanSdk> = { ...planWorkflow, revision: 4 };
     const run = await atReview(earlier);
     await rejects(
-      run.engine.next(plan, run.puni, run.env, run.state),
+      run.engine.next(planWorkflow, run.puni, run.env, run.state),
       /the workflow plan changed since the run kept in .*run\.sqlite started; finish it with the earlier definition or start a new run/u,
     );
     const abandoned = { verdict: 'abandon', digest: run.review['digest'], notes };

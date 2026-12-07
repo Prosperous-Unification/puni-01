@@ -8,10 +8,10 @@ import {
   findOwner,
   formatRegistry,
   ownsPath,
-  type RepositoryType,
+  type PuniRepositoryType,
 } from '@puni-monorepo/shared-checkout';
 import {
-  FixtureGitFailed,
+  PuniFixtureGitFailed,
   fixtureRemotes,
   removeScratchDirectoriesAfterEach,
   runGit,
@@ -19,7 +19,7 @@ import {
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { agentsWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
-import { type CheckHost, openCheckHost } from './check.test-host';
+import { type PuniCheckHost, openCheckHost } from './check.test-host';
 import { appliesAt } from './finding';
 import { codeRules, crossProjectRules, latestRulesEpoch } from './rule-set.rule';
 import { credentialSamples, forbiddenAddress } from './secrets.test-host';
@@ -28,7 +28,7 @@ import { fixturePurposes, makeRepository } from './repository-pair.test-host';
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 let root = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();
@@ -73,7 +73,7 @@ interface Run {
 
 async function runIn(
   project?: string,
-  repo?: RepositoryType,
+  repo?: PuniRepositoryType,
   crossProjectLinks?: boolean,
 ): Promise<Run> {
   const { code, stdout, stderr } = await host.runCheck({ project, repo, crossProjectLinks }, root);
@@ -470,7 +470,7 @@ describe('an index with unmerged entries', () => {
     git('commit', '-qam', 'main');
     throws(() => {
       git('merge', '-q', 'side');
-    }, FixtureGitFailed);
+    }, PuniFixtureGitFailed);
     const run = await runIn();
     expect(run.code).toBe(1);
     expect(run.findings).toEqual([

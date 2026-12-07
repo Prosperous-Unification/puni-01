@@ -3,11 +3,15 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { nameRecord, statusDirectory } from '@puni-monorepo/shared-checkout';
 import { judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
-import { calibratePoints, planConfidence, type Point } from '@puni-monorepo/shared-points';
-import type { PlanForm2 } from '@puni-monorepo/shared-records';
+import {
+  calibratePoints,
+  planConfidence,
+  type PuniWorkflowPoint,
+} from '@puni-monorepo/shared-points';
+import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { acceptedPlan, completedPlanBody } from './build-reports.test-host';
-import { type CheckHost, openCheckHost } from './check.test-host';
+import { type PuniCheckHost, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -22,7 +26,7 @@ const confirmed = statusDirectory('plan', '020-confirmed');
 const inProgress = statusDirectory('plan', '030-in-progress');
 let state = '';
 let records = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 /** The plan records a case wrote, whose findings it judges; the fixture's older records are left out. */
 let written: string[] = [];
 
@@ -97,7 +101,7 @@ const open = {
   recommended: 'a',
   confidence: 0.7,
 };
-const points = [open as unknown as Point];
+const points = [open as unknown as PuniWorkflowPoint];
 
 /** A rejected plan whose one point is unresolved; its confidence and calibration are what its points make. */
 const rejected = {
@@ -176,7 +180,7 @@ describe('records.plan', () => {
   });
 
   test('a plan whose acceptance names another digest is not found, for acceptance is not judged', () => {
-    const document = acceptedPlan as unknown as Extract<PlanForm2, { outcome: 'accepted' }>;
+    const document = acceptedPlan as unknown as Extract<PuniPlanForm2, { outcome: 'accepted' }>;
     expect(judgeForm2Acceptance(document)).toStartWith(
       `its owner accepted ${'a'.repeat(64)}, and it holds `,
     );

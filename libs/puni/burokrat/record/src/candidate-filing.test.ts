@@ -2,8 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { ok, rejects } from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type RecordRef, referToRecord } from '@puni-monorepo/shared-records';
-import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
+import { type PuniRecordRef, referToRecord } from '@puni-monorepo/shared-records';
+import { PuniCallDefective, PuniCallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
@@ -11,7 +11,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import {
   buildCandidateTemplate,
-  type CandidateHost,
+  type PuniCandidateHost,
   inspected,
   inspection,
   intended,
@@ -25,14 +25,14 @@ import {
   recordText,
 } from './candidate.test-host';
 import { readDocument } from './candidate-document';
-import type { PublishOutcome } from './contract';
+import type { PuniPublishOutcome } from './contract';
 
 const shared = removeScratchDirectoriesAfterAll();
 const scratch = removeScratchDirectoriesAfterEach();
 const filed = 'nav/plans/2031-04-05-new-thing.md';
 
 let template = '';
-let host: CandidateHost;
+let host: PuniCandidateHost;
 
 beforeAll(() => {
   template = buildCandidateTemplate(shared);
@@ -53,7 +53,7 @@ function planRequest(run: string, paths = [planA, planB], from = host.refTo(inte
 }
 
 /** Has the remote hold another intent, which claims the fixture plans `paths`. */
-function pushIntent(paths: readonly string[]): RecordRef {
+function pushIntent(paths: readonly string[]): PuniRecordRef {
   const path = 'nav/intents/2031-04-04-other.md';
   const text = recordText(
     path,
@@ -68,7 +68,7 @@ function intentRequest(run: string, paths: readonly string[]) {
   return host.requestOf(intent(run, host.refTo(inspected), paths.map(host.refTo)));
 }
 
-function expectPublished(outcome: PublishOutcome): void {
+function expectPublished(outcome: PuniPublishOutcome): void {
   expect(outcome).toMatchObject({ kind: 'published', checkout: 'forwarded', notes: [] });
 }
 
@@ -126,7 +126,7 @@ describe('filing', () => {
     Bun.spawnSync(['chmod', '+x', join(hooks, 'pre-commit')]);
     await rejects(
       host.file(planRequest('run-one')),
-      (caught) => caught instanceof CallDefective && caught.message.includes('not this'),
+      (caught) => caught instanceof PuniCallDefective && caught.message.includes('not this'),
     );
   });
 
@@ -151,7 +151,7 @@ describe('filing', () => {
     });
     await rejects(
       host.file(planRequest('run-one')),
-      (caught) => caught instanceof CallRefused && caught.details.repair === 'record-values',
+      (caught) => caught instanceof PuniCallRefused && caught.details.repair === 'record-values',
     );
   });
 });
@@ -322,7 +322,7 @@ describe('a conflict', () => {
     host.pushOther({ 'nav/intents/2031-04-04-broken.md': recordText(intended) });
     await rejects(
       host.file(intentRequest('run-one', [planC])),
-      (caught) => caught instanceof CallDefective && caught.message.includes('broken.md'),
+      (caught) => caught instanceof PuniCallDefective && caught.message.includes('broken.md'),
     );
   });
 });
@@ -335,7 +335,7 @@ describe('a request is refused', () => {
   ] as const)('%s', async (_what, changes, reason) => {
     await rejects(
       host.file({ ...planRequest('run-one'), ...changes }),
-      (caught) => caught instanceof CallRefused && caught.message.includes(reason),
+      (caught) => caught instanceof PuniCallRefused && caught.message.includes(reason),
     );
   });
 
@@ -344,7 +344,7 @@ describe('a request is refused', () => {
     for (const document of [invalid, inspection('../x')]) {
       await rejects(
         host.file(host.requestOf(document)),
-        (caught) => caught instanceof CallRefused && /goal|run id/u.test(caught.message),
+        (caught) => caught instanceof PuniCallRefused && /goal|run id/u.test(caught.message),
       );
     }
     expect(existsSync(join(host.root, '.git', 'puni'))).toBe(false);
@@ -354,7 +354,8 @@ describe('a request is refused', () => {
     await host.publish(await host.file(host.requestOf(inspection('run-one'))));
     await rejects(
       host.file(host.requestOf(inspection('run-one', { goal: 'Other.' }))),
-      (caught) => caught instanceof CallRefused && caught.message.includes('with other content'),
+      (caught) =>
+        caught instanceof PuniCallRefused && caught.message.includes('with other content'),
     );
   });
 
@@ -369,7 +370,7 @@ describe('a request is refused', () => {
     ]) {
       await rejects(
         attempt(),
-        (caught) => caught instanceof CallRefused && caught.message.includes(host.other),
+        (caught) => caught instanceof PuniCallRefused && caught.message.includes(host.other),
       );
     }
     plain(host.remote, 'branch', 'renamed', 'trunk');
@@ -377,7 +378,7 @@ describe('a request is refused', () => {
     for (const attempt of [() => host.file(request), () => host.publish(candidate)]) {
       await rejects(
         attempt(),
-        (caught) => caught instanceof CallDefective && caught.message.includes('now renamed'),
+        (caught) => caught instanceof PuniCallDefective && caught.message.includes('now renamed'),
       );
     }
   });

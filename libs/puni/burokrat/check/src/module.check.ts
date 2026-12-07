@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { CheckRequirements } from './contract';
+import type { PuniCheckRequirements } from './contract';
 import { burokratCheckModule } from './module';
 
-declare const requirements: CheckRequirements;
+declare const requirements: PuniCheckRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([burokratCheckModule])

@@ -3,11 +3,11 @@ import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
   fixtureRemotes,
-  type MemoryHost,
+  type PuniMemoryHost,
   memoryHost,
-  type MemoryTree,
+  type PuniMemoryTree,
   recordingTraceSender,
-  runTestLeaf,
+  runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { opsCommands } from './group';
@@ -26,7 +26,7 @@ const nodes = {
   ],
 };
 
-function pair(inventoryText?: string): MemoryTree {
+function pair(inventoryText?: string): PuniMemoryTree {
   return {
     [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
     '/w/demo-records/AGENTS.md': '# records\n',
@@ -40,8 +40,8 @@ interface Run {
   readonly attached: readonly (readonly string[])[];
 }
 
-function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {}) {
-  const host: MemoryHost = memoryHost(tree, { attached });
+function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> = {}) {
+  const host: PuniMemoryHost = memoryHost(tree, { attached });
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, dashOpsModule])
@@ -57,7 +57,7 @@ function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {})
   const tables = () => ({ commands: opsCommands, services: container.resolve('dashOpsServices') });
   return {
     ssh: async (node: string, command: readonly string[] = [], cwd = state): Promise<Run> => {
-      const { code, stderr } = await runTestLeaf(
+      const { code, stderr } = await runTestCliCommand(
         tables(),
         'dash ops ssh',
         { kind: 'dash ops ssh', node, command },
@@ -66,7 +66,7 @@ function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {})
       return { code, stderr, attached: host.attachedRuns };
     },
     k3s: async (args: readonly string[]): Promise<Run> => {
-      const { code, stderr } = await runTestLeaf(
+      const { code, stderr } = await runTestCliCommand(
         tables(),
         'dash ops k3s',
         { kind: 'dash ops k3s', args },

@@ -1,8 +1,8 @@
-import type { PlanDraft } from './plan-document';
+import type { PuniPlanDraft } from './plan-document';
 
-type Estimating = PlanDraft['estimating'];
+type Estimating = PuniPlanDraft['estimating'];
 type Estimate = Pick<
-  PlanDraft['workItems'][number]['estimates'][number],
+  PuniPlanDraft['workItems'][number]['estimates'][number],
   'optimistic' | 'realistic' | 'pessimistic'
 >;
 

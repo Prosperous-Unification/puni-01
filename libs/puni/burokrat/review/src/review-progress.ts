@@ -3,24 +3,29 @@ import {
   parseReviewCandidate,
   parseReviewRecord,
   reviewStopReason,
-  type ReviewCandidate,
-  type ReviewRecord,
+  type PuniReviewCandidate,
+  type PuniReviewRecord,
 } from '@puni-monorepo/shared-records';
-import type { PooledFinding, ReviewInput, ReviewProgress, ReviewTask } from './contract';
+import type {
+  PuniPooledFinding,
+  PuniReviewInput,
+  PuniReviewProgress,
+  PuniReviewTask,
+} from './contract';
 import { refuseReview } from './failures';
 import { reviewText } from './review-input';
 
 /** The first task always discovers independently. */
-export function openReview(input: ReviewInput): ReviewProgress {
+export function openReview(input: PuniReviewInput): PuniReviewProgress {
   return { task: { ...input, kind: 'discover', run: 1 }, runs: [] };
 }
 
 /** The completed review of `input` with these discovery counts and scored findings. */
 export function completeReview(
-  input: ReviewInput,
+  input: PuniReviewInput,
   runs: readonly number[],
-  findings: ReviewRecord['findings'],
-): ReviewProgress {
+  findings: PuniReviewRecord['findings'],
+): PuniReviewProgress {
   const { subject, instruction, criteria, template, snapshot, model, effort, maxRuns } = input;
   const review = parseReviewRecord({
     subject,
@@ -39,11 +44,11 @@ export function completeReview(
 }
 
 function closeDiscovery(
-  input: ReviewInput,
+  input: PuniReviewInput,
   previousRuns: readonly number[],
-  pool: readonly PooledFinding[],
+  pool: readonly PuniPooledFinding[],
   added: number,
-): ReviewProgress {
+): PuniReviewProgress {
   const runs = [...previousRuns, added];
   if (reviewStopReason(runs, input.maxRuns) === undefined) {
     return { task: { ...input, kind: 'discover', run: runs.length + 1 }, runs };
@@ -52,7 +57,10 @@ function closeDiscovery(
   return { task: { ...input, kind: 'score', findings: pool }, runs };
 }
 
-function parseCandidates(value: unknown, criteria: ReviewInput['criteria']): ReviewCandidate[] {
+function parseCandidates(
+  value: unknown,
+  criteria: PuniReviewInput['criteria'],
+): PuniReviewCandidate[] {
   if (!Array.isArray(value)) refuseReview('candidates must be a list');
   return value.map((candidate: unknown) => {
     try {
@@ -64,12 +72,12 @@ function parseCandidates(value: unknown, criteria: ReviewInput['criteria']): Rev
 }
 
 function discover(
-  input: ReviewInput,
+  input: PuniReviewInput,
   previousRuns: readonly number[],
-  pool: readonly PooledFinding[],
-  task: Extract<ReviewTask, { kind: 'discover' }>,
+  pool: readonly PuniPooledFinding[],
+  task: Extract<PuniReviewTask, { kind: 'discover' }>,
   response: Record<string, unknown>,
-): ReviewProgress {
+): PuniReviewProgress {
   requireOnlyKeys(response, ['kind', 'run', 'candidates'], 'discovery result', refuseReview);
   if (response['run'] !== task.run) refuseReview(`expected discovery run ${String(task.run)}`);
   const candidates = parseCandidates(response['candidates'], input.criteria);
@@ -82,8 +90,8 @@ function discover(
 
 function duplicateTargets(
   value: unknown,
-  candidates: readonly ReviewCandidate[],
-  pool: readonly PooledFinding[],
+  candidates: readonly PuniReviewCandidate[],
+  pool: readonly PuniPooledFinding[],
 ): Map<number, string | number> {
   if (!Array.isArray(value)) refuseReview('duplicates must be a list');
   const targets = new Map<number, string | number>();
@@ -114,11 +122,11 @@ function duplicateTargets(
 }
 
 function compare(
-  input: ReviewInput,
+  input: PuniReviewInput,
   previousRuns: readonly number[],
-  task: Extract<ReviewTask, { kind: 'compare' }>,
+  task: Extract<PuniReviewTask, { kind: 'compare' }>,
   response: Record<string, unknown>,
-): { readonly progress: ReviewProgress; readonly pool: readonly PooledFinding[] } {
+): { readonly progress: PuniReviewProgress; readonly pool: readonly PuniPooledFinding[] } {
   requireOnlyKeys(response, ['kind', 'run', 'duplicates'], 'comparison result', refuseReview);
   if (response['run'] !== task.run) refuseReview(`expected comparison for run ${String(task.run)}`);
   const targets = duplicateTargets(response['duplicates'], task.candidates, task.pool);
@@ -150,11 +158,11 @@ function compare(
 }
 
 function score(
-  input: ReviewInput,
+  input: PuniReviewInput,
   previousRuns: readonly number[],
-  task: Extract<ReviewTask, { kind: 'score' }>,
+  task: Extract<PuniReviewTask, { kind: 'score' }>,
   response: Record<string, unknown>,
-): ReviewProgress {
+): PuniReviewProgress {
   requireOnlyKeys(response, ['kind', 'scores'], 'scoring result', refuseReview);
   const scores = response['scores'];
   if (!Array.isArray(scores)) refuseReview('scores must be a list');
@@ -183,11 +191,11 @@ function score(
 
 /** Keeps the pool outside discovery prompts and accepts only the currently expected response. */
 export function advanceReview(
-  input: ReviewInput,
-  state: ReviewProgress,
-  pool: readonly PooledFinding[],
+  input: PuniReviewInput,
+  state: PuniReviewProgress,
+  pool: readonly PuniPooledFinding[],
   response: unknown,
-): { readonly progress: ReviewProgress; readonly pool: readonly PooledFinding[] } {
+): { readonly progress: PuniReviewProgress; readonly pool: readonly PuniPooledFinding[] } {
   const { task, runs } = state;
   if (task.kind === 'complete') refuseReview('this review is already complete');
   if (!isRecord(response) || response['kind'] !== task.kind)

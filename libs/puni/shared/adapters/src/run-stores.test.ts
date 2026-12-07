@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { emptyCheckpoint } from '@langchain/langgraph-checkpoint';
-import { RunStoreUnopened } from './failures';
+import { PuniRunStoreUnopened } from './failures';
 import { createRunStores } from './run-stores.repository';
 
 const directories: string[] = [];
@@ -62,7 +62,7 @@ describe('the run stores of this host', () => {
     ],
   ])('%j is refused naming it', async (location, message) => {
     await rejects(createRunStores().open(location), (caught: unknown) => {
-      expect(caught).toBeInstanceOf(RunStoreUnopened);
+      expect(caught).toBeInstanceOf(PuniRunStoreUnopened);
       expect((caught as Error).message).toBe(message);
       return true;
     });
@@ -75,7 +75,7 @@ describe('the run stores of this host', () => {
         url: withCredential('postgres://127.0.0.1:1/runs'),
       }),
       (caught: unknown) =>
-        caught instanceof RunStoreUnopened &&
+        caught instanceof PuniRunStoreUnopened &&
         caught.message.startsWith('cannot open the run store postgres://127.0.0.1:1/runs: ') &&
         !caught.message.includes('not-a-secret'),
     );

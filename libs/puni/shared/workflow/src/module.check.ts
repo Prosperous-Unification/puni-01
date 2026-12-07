@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { WorkflowRequirements } from './contract';
+import type { PuniWorkflowRequirements } from './contract';
 import { workflowModule } from './module';
 
-declare const requirements: WorkflowRequirements;
+declare const requirements: PuniWorkflowRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([workflowModule])

@@ -6,7 +6,7 @@ read-when: building a workflow that finds, ranks or resolves points, such as a r
 
 # Points
 
-A [`Point`](../../libs/puni/shared/points/src/point.ts#Point) is one thing that needs a resolution: a
+A [`PuniWorkflowPoint`](../../libs/puni/shared/points/src/point.ts#PuniWorkflowPoint) is one thing that needs a resolution: a
 bug, an improvement, a decision or a question. Points come in a list about one subject: code, a
 document or a goal. A review's findings and the stress test of a plan are both lists of points.
 
@@ -26,7 +26,7 @@ Each step is a node a workflow adds to its own graph, so it can leave out the on
 - **verify**: [`verifyTask`](../../libs/puni/workflow/builtins/src/point-tasks.ts#verifyTask). After the workflow
   has made the decided changes, a fresh agent looks for each.
 
-What a step makes of a reply is in [`PointProgress`](../../libs/puni/shared/points/src/steps.ts#PointProgress)
+What a step makes of a reply is in [`PuniWorkflowPointProgress`](../../libs/puni/shared/points/src/steps.ts#PuniWorkflowPointProgress)
 and the functions beside it, which the workflows share.
 
 ## Confidence
@@ -43,7 +43,7 @@ A point may rest on others: see [decision graphs](decision-graphs.md).
 
 ## Review
 
-The [`review`](../../libs/puni/workflow/builtins/src/review.ts#review) workflow runs the steps
+The [`reviewWorkflow`](../../libs/puni/workflow/builtins/src/review.ts#reviewWorkflow) workflow runs the steps
 once on a subject. It judges the subject by a template or by the criteria in a request file. It
 files a review record, or nothing with `save=off`. The template `stress` holds the criteria of a
 plan's stress test. It is for a goal or a plan, never code, and its run files a research record.

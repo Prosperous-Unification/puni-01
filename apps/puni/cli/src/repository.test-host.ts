@@ -3,7 +3,7 @@ import { formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   fixtureRemotes,
   runGit,
-  type ScratchDirectoryOwner,
+  type PuniScratchDirectoryOwner,
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
@@ -14,7 +14,7 @@ import {
  * app", one project `one` under `apps/` whose map line reads "changing one", and an empty
  * `libs/`. `scratchDirectories` removes it and anything built beside it.
  */
-export function makeStateRepository(scratchDirectories: ScratchDirectoryOwner): string {
+export function makeStateRepository(scratchDirectories: PuniScratchDirectoryOwner): string {
   const root = join(scratchDirectories.createDirectory('puni-cli-'), 'demo');
   const purposes = new Map([['app', 'changing the app']]);
   writeRepositoryFile(

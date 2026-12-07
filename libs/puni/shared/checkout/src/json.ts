@@ -9,11 +9,11 @@ export function describeValue(value: unknown): string {
 }
 
 /** What parsing a JSON text gave: its value, or the problem, `is not valid JSON: …`, and its cause. */
-export type ParsedJson =
+export type PuniParsedJson =
   { readonly value: unknown } | { readonly problem: string; readonly cause: SyntaxError };
 
 /** `text` parsed as JSON; invalid JSON is the problem, any other failure propagates. */
-export function parseJson(text: string): ParsedJson {
+export function parseJson(text: string): PuniParsedJson {
   try {
     return { value: JSON.parse(text) };
   } catch (cause) {

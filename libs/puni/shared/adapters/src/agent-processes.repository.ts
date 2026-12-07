@@ -1,9 +1,9 @@
 import type {
-  AgentProfile,
-  AgentRound,
-  SessionAttributes,
-  SessionHandle,
-  ToolPermissions,
+  PuniAgentProfile,
+  PuniAgentRound,
+  PuniSessionAttributes,
+  PuniSessionHandle,
+  PuniToolPermissions,
 } from '@puni-monorepo/shared-ports';
 
 /**
@@ -119,7 +119,7 @@ export function checkedEnvironment(
  * `OTEL_RESOURCE_ATTRIBUTES`. Each value is percent-encoded, as the OpenTelemetry specification
  * asks, so a comma or an equals sign in a value can't split it. None when `session` is empty.
  */
-export function sessionVariables(session: SessionAttributes): Record<string, string> {
+export function sessionVariables(session: PuniSessionAttributes): Record<string, string> {
   const pairs = Object.entries(session).map(
     ([name, value]) => `${name}=${encodeURIComponent(value)}`,
   );
@@ -134,8 +134,8 @@ export function sessionVariables(session: SessionAttributes): Record<string, str
  * with a shell can send any header.
  */
 export function sessionHeaders(
-  session: SessionAttributes,
-  endpoint: AgentProfile['endpoint'],
+  session: PuniSessionAttributes,
+  endpoint: PuniAgentProfile['endpoint'],
 ): Record<string, string> {
   if (endpoint.kind !== 'gateway') return {};
   return Object.fromEntries(
@@ -189,7 +189,7 @@ const cloudVariables: ReadonlyMap<string, readonly string[]> = new Map([
  */
 export function agentVariables(
   agent: string,
-  profile: Pick<AgentProfile, 'credential'>,
+  profile: Pick<PuniAgentProfile, 'credential'>,
 ): readonly string[] {
   const cloud =
     profile.credential.source === 'cloudIdentity'
@@ -204,7 +204,7 @@ export function agentVariables(
  */
 export function processAmbientNames(
   agent: string,
-  profile: Pick<AgentProfile, 'credential'>,
+  profile: Pick<PuniAgentProfile, 'credential'>,
 ): readonly string[] {
   return [...kept, ...agentVariables(agent, profile)];
 }
@@ -215,7 +215,7 @@ export function processAmbientNames(
  * whatever the round asks, with the reason its last reply was refused when it was.
  */
 export function roundPrompt(
-  round: Pick<AgentRound, 'ask' | 'instructions' | 'input' | 'replySchema' | 'conversation'>,
+  round: Pick<PuniAgentRound, 'ask' | 'instructions' | 'input' | 'replySchema' | 'conversation'>,
 ): string {
   const reply = `answer with one JSON value that meets this schema:\n${JSON.stringify(round.replySchema)}`;
   const task = `${round.instructions}\n\nThe input:\n${JSON.stringify(round.input, null, 2)}\n\nThen ${reply}`;
@@ -238,7 +238,7 @@ export function roundPrompt(
  * edits and fetches whatever its tool list says, so an agent allowed to execute cannot be kept
  * from editing or fetching.
  */
-export function shellProblem(tools: ToolPermissions): string | undefined {
+export function shellProblem(tools: PuniToolPermissions): string | undefined {
   if (tools.execute !== 'allowed') return undefined;
   const forbidden = (['edit', 'fetch'] as const).filter((kind) => tools[kind] === 'forbidden');
   return forbidden.length === 0
@@ -247,7 +247,7 @@ export function shellProblem(tools: ToolPermissions): string | undefined {
 }
 
 /** Every tool kind `tools` allows. */
-export function allowedKinds(tools: ToolPermissions): (keyof ToolPermissions)[] {
+export function allowedKinds(tools: PuniToolPermissions): (keyof PuniToolPermissions)[] {
   return (['read', 'edit', 'execute', 'fetch'] as const).filter(
     (kind) => tools[kind] === 'allowed',
   );
@@ -295,7 +295,7 @@ export function stopOnAbort(
 }
 
 /** Whether `value` names a session: a string that is not empty. */
-function isSessionHandle(value: unknown): value is SessionHandle {
+function isSessionHandle(value: unknown): value is PuniSessionHandle {
   return typeof value === 'string' && value !== '';
 }
 
@@ -303,7 +303,7 @@ function isSessionHandle(value: unknown): value is SessionHandle {
  * The session handle an agent that takes a caller's session id is given for `id`: a
  * conversation's id, which LangGraph made a UUID, names its session too.
  */
-export function sessionNamed(id: string): SessionHandle {
+export function sessionNamed(id: string): PuniSessionHandle {
   if (!isSessionHandle(id)) throw new Error('a conversation id is never empty');
   return id;
 }

@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { RepoRequirements } from './contract';
+import type { PuniRepoRequirements } from './contract';
 import { burokratRepoModule } from './module';
 
-declare const requirements: RepoRequirements;
+declare const requirements: PuniRepoRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([burokratRepoModule])

@@ -1,6 +1,6 @@
 import { argument, constant, flag, message, object, option, optional, string } from '@optique/core';
-import type { DecisionReach } from '@puni-monorepo/shared-plan';
-import type { PlanCommands } from './contract';
+import type { PuniDecisionReach } from '@puni-monorepo/shared-plan';
+import type { PuniPlanCommands } from './contract';
 
 /** `impact --point ID [--option ID] [--json] PATH`: what changing one decision of a filed plan reaches. */
 export const impactParser = object({
@@ -20,7 +20,7 @@ export const impactParser = object({
 });
 
 /** The lines that say what `reach` reaches, for a person to read. */
-export function impactLines({ point, option, points, design, leaves, days }: DecisionReach) {
+export function impactLines({ point, option, points, design, leaves, days }: PuniDecisionReach) {
   const change = option === undefined ? `withdrawing ${point}` : `${point} taking ${option}`;
   const listed = (items: readonly string[]) => (items.length === 0 ? 'none' : items.join(', '));
   const by = (effect: 'reopen' | 'review') =>
@@ -38,7 +38,7 @@ export function impactLines({ point, option, points, design, leaves, days }: Dec
 }
 
 /** Prints what the change reaches, as lines or as JSON. */
-export const impactCommand: PlanCommands['navigator plan impact'] = {
+export const impactCommand: PuniPlanCommands['navigator plan impact'] = {
   input: ({ path, point, option }) => ({
     path,
     point,

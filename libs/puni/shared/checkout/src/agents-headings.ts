@@ -1,5 +1,5 @@
 import { rulesSectionTitle } from './rules-section';
-import type { RepositoryType } from './registry';
+import type { PuniRepositoryType } from './registry';
 import recordsAgents from './templates/records-agents.md.tmpl' with { type: 'text' };
 import stateAgents from './templates/state-agents.md.tmpl' with { type: 'text' };
 
@@ -9,13 +9,13 @@ import stateAgents from './templates/state-agents.md.tmpl' with { type: 'text' }
  * A system-state `AGENTS.md` is its template, a blank line, then the
  * rules section of the checkout that created it, copied whole, so the section ends the file.
  */
-export const agentsTemplates: Readonly<Record<RepositoryType, string>> = {
+export const agentsTemplates: Readonly<Record<PuniRepositoryType, string>> = {
   'system-state': stateAgents,
   'system-records': recordsAgents,
 };
 
 /** A Markdown heading of level 1 or 2: its level, its text and its line, counted from 1. */
-export interface MarkdownHeading {
+export interface PuniMarkdownHeading {
   readonly level: 1 | 2;
   readonly text: string;
   readonly line: number;
@@ -69,11 +69,11 @@ function countFrontMatterLines(lines: readonly string[]): number {
  * (a paragraph line underlined with `=` or `-`), outside closed fenced code blocks and the front
  * matter that opens the text, whose closing `---` underlines no heading.
  */
-export function readHeadings(text: string): MarkdownHeading[] {
+export function readHeadings(text: string): PuniMarkdownHeading[] {
   const lines = text.split('\n');
   const fenced = listFencedLines(lines);
   const skipped = countFrontMatterLines(lines);
-  const headings: MarkdownHeading[] = [];
+  const headings: PuniMarkdownHeading[] = [];
   lines.forEach((line, index) => {
     if (fenced.has(index) || index < skipped) return;
     const atx = atxHeading.exec(line);
@@ -107,7 +107,7 @@ function listSections(template: string): string[] {
  * its template in {@link agentsTemplates} seeds, and for a system-state repository the rules
  * section `repo init` appends.
  */
-export const agentsSections: Readonly<Record<RepositoryType, readonly string[]>> = {
+export const agentsSections: Readonly<Record<PuniRepositoryType, readonly string[]>> = {
   'system-state': [...listSections(stateAgents), rulesSectionTitle],
   'system-records': listSections(recordsAgents),
 };

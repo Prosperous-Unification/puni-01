@@ -1,6 +1,6 @@
 import { pointsOf, reviewDigest } from '@puni-monorepo/shared-plan';
-import type { PlanDocument } from '@puni-monorepo/shared-records';
-import { type Draft, draft, filed, leaf, parent, type WorkItem } from './plan.test-host';
+import type { PuniPlanDocument } from '@puni-monorepo/shared-records';
+import { type PuniDraft, draft, filed, leaf, parent, type PuniWorkItem } from './plan.test-host';
 
 /** The days of both steps of {@link treePlan}, and the tokens of the first. */
 const figures = (days: number, tokens?: number) => [
@@ -44,7 +44,7 @@ export const singlePlan = draft({
 });
 
 /** Work items with a cycle that shows only between the leaves of two parents. */
-export const cyclicItems: readonly WorkItem[] = [
+export const cyclicItems: readonly PuniWorkItem[] = [
   parent('010'),
   leaf('010.1', { dependsOn: ['020'] }),
   leaf('010.2'),
@@ -53,14 +53,14 @@ export const cyclicItems: readonly WorkItem[] = [
 ];
 
 /** The data of the record of `plan`, which its owner accepted. */
-export function accepted(plan: Draft): Extract<PlanDocument, { outcome: 'accepted' }> {
+export function accepted(plan: PuniDraft): Extract<PuniPlanDocument, { outcome: 'accepted' }> {
   const document = filed(plan);
   if (document.outcome !== 'accepted') throw new Error('the fixture is not accepted');
   return document;
 }
 
 /** The data of the record of `plan` with `workItems` instead of its own, which no run would file. */
-export function unchecked(plan: Draft, workItems: readonly WorkItem[]) {
+export function unchecked(plan: PuniDraft, workItems: readonly PuniWorkItem[]) {
   const document = accepted(plan);
   const items = workItems.map((entry) => ({ type: null, priority: null, ...entry }));
   const held = { ...document.plan, workItems: items };

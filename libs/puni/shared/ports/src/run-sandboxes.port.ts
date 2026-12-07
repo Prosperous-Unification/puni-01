@@ -1,5 +1,5 @@
 /** How a run's tasks are kept apart from the workspace it started in. */
-export type SandboxKind = 'worktree' | 'workspace';
+export type PuniSandboxKind = 'worktree' | 'workspace';
 
 /**
  * The directory a run's tasks work in, once opened: `worktree`, a git worktree of the workspace
@@ -9,8 +9,8 @@ export type SandboxKind = 'worktree' | 'workspace';
  * `askedFrom` is the checkout that asked for the sandbox, where it is neither that one nor the
  * sandbox itself.
  */
-export interface RunSandbox {
-  readonly kind: SandboxKind;
+export interface PuniRunSandbox {
+  readonly kind: PuniSandboxKind;
   readonly directory: string;
   readonly baseCommit?: string | undefined;
   readonly branch?: string | undefined;
@@ -24,7 +24,7 @@ export interface RunSandbox {
  * `insteadOf` rewrite, and the tip of each ref as `git ls-remote` reads them, by ref; no `tips`
  * where the remote could not be read.
  */
-export type RemoteTips = Readonly<
+export type PuniRemoteTips = Readonly<
   Record<
     string,
     {
@@ -35,7 +35,7 @@ export type RemoteTips = Readonly<
 >;
 
 /** A ref a round moved on a remote: which, from what tip to what. */
-export interface PushedRef {
+export interface PuniPushedRef {
   readonly remote: string;
   readonly ref: string;
   readonly from?: string | undefined;
@@ -43,7 +43,7 @@ export interface PushedRef {
 }
 
 /** A pull request a forge holds for a pushed branch. */
-export interface OpenedPullRequest {
+export interface PuniOpenedPullRequest {
   readonly url: string;
   readonly head: string;
 }
@@ -55,14 +55,14 @@ export interface OpenedPullRequest {
  * worktree that is opened first starts at `startCommit`, which must be there, or without one at the
  * commit the workspace is at.
  */
-export interface RunSandboxes {
+export interface PuniRunSandboxes {
   open(request: {
     readonly runId: string;
     readonly root: string;
-    readonly kind: SandboxKind;
+    readonly kind: PuniSandboxKind;
     readonly startCommit?: string | undefined;
-    readonly opened?: Pick<RunSandbox, 'directory' | 'openedFrom'> | undefined;
-  }): Promise<RunSandbox>;
+    readonly opened?: Pick<PuniRunSandbox, 'directory' | 'openedFrom'> | undefined;
+  }): Promise<PuniRunSandbox>;
   /**
    * Removes the worktree of run `runId` and its branch from the repository at `root`, with the
    * commits only that branch holds: for a run or an attempt that is over. With `keepWork`, for a
@@ -79,7 +79,7 @@ export interface RunSandboxes {
   /** The full hash of the commit the checkout at `root` is at; none where git has none there. */
   headOf(root: string): Promise<string | undefined>;
   /** The tips of every remote of the repository at `directory`, read from the remotes. */
-  remoteTips(directory: string): Promise<RemoteTips>;
+  remoteTips(directory: string): Promise<PuniRemoteTips>;
   /**
    * The refs that moved since `before` to a commit the `HEAD` of `directory` holds, or held since
    * it was made, and no tip of that remote in `before` does: the pushes of its work, and not those
@@ -90,14 +90,14 @@ export interface RunSandboxes {
    * what was pushed cannot be seen, the remote counts as pushed to, with no tip and a `ref` that
    * says why: its push URL changed, it was removed, or it cannot be read now.
    */
-  pushesSince(directory: string, before: RemoteTips): Promise<readonly PushedRef[]>;
+  pushesSince(directory: string, before: PuniRemoteTips): Promise<readonly PuniPushedRef[]>;
   /**
    * The pull requests the forge holds for `pushes` that were opened at `since` (ISO 8601) or after,
    * or `undefined` when no forge can be asked from this host.
    */
   pullRequestsFor(
     directory: string,
-    pushes: readonly PushedRef[],
+    pushes: readonly PuniPushedRef[],
     since: string,
-  ): Promise<readonly OpenedPullRequest[] | undefined>;
+  ): Promise<readonly PuniOpenedPullRequest[] | undefined>;
 }

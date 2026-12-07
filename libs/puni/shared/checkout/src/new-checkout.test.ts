@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { closeAfterEach, type MemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
+import { closeAfterEach, type PuniMemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import { CheckoutPathRefused, CheckoutRootRefused } from './failures';
+import { PuniCheckoutPathRefused, PuniCheckoutRootRefused } from './failures';
 import { checkoutModule } from './module';
 
 const track = closeAfterEach();
 
-function openHost(tree: MemoryTree) {
+function openHost(tree: PuniMemoryTree) {
   const host = memoryHost(tree);
   const container = track(
     DiBag.createBuilder()
@@ -77,7 +77,7 @@ describe('checkoutFiles.create', () => {
       if (how === 'file') state.write(path, 'x');
       else state.link(path, 'AGENTS.md');
     });
-    if (!(failure instanceof CheckoutPathRefused)) throw new Error('not CheckoutPathRefused');
+    if (!(failure instanceof PuniCheckoutPathRefused)) throw new Error('not CheckoutPathRefused');
     expect(failure.message).toStartWith(`${path}: ${reason}`);
     expect([...host.nodes.keys()]).toEqual(['/w/new']);
   });
@@ -96,7 +96,7 @@ describe('checkoutFiles.create', () => {
       caught(() => {
         state.link('CLAUDE.md', 'elsewhere');
       }),
-    ).toBeInstanceOf(CheckoutPathRefused);
+    ).toBeInstanceOf(PuniCheckoutPathRefused);
     expect(host.nodes.get('/w/new/AGENTS.md')).toBe('first');
     expect(host.nodes.get('/w/new/CLAUDE.md')).toEqual({ symlink: 'AGENTS.md' });
   });
@@ -122,7 +122,7 @@ describe('checkoutFiles.create', () => {
   ] as const)('%j as %s is refused when created', (tree, place, message) => {
     const { checkoutFiles } = openHost(tree);
     const failure = caught(() => checkoutFiles.create('/w/new', 'system-state', place));
-    expect(failure).toBeInstanceOf(CheckoutRootRefused);
+    expect(failure).toBeInstanceOf(PuniCheckoutRootRefused);
     expect(failure).toMatchObject({ message });
   });
 });

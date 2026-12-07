@@ -1,17 +1,17 @@
-import type { Judged, PointOption } from './point';
+import type { PuniRuleVerdict, PuniWorkflowPointOption } from './point';
 import type { scoreReply } from './replies';
 
 /** One thing a scorer can be asked about: its id and the options it offers. */
-export interface Scorable {
+export interface PuniScorablePoint {
   readonly id: string;
-  readonly options: readonly Pick<PointOption, 'id'>[];
+  readonly options: readonly Pick<PuniWorkflowPointOption, 'id'>[];
 }
 
 /**
  * What a scorer's weights say of one thing. `recommended` and `confidence` are absent where the
  * options tie or another answer is at least as likely.
  */
-export interface Score {
+export interface PuniPointScore {
   readonly impact: number;
   readonly rationale: string;
   readonly forecast: readonly { readonly option: string; readonly chance: number }[];
@@ -21,7 +21,7 @@ export interface Score {
 }
 
 /** Why the ids `named` are not exactly `expected`, each once, or `undefined`. */
-export function mismatch(
+export function idMismatch(
   named: readonly string[],
   expected: readonly string[],
   what: string,
@@ -46,17 +46,17 @@ export function leadingOption<Chance extends { readonly chance: number }>(
 
 /** The score of each of `asked`, in its order, or the first thing wrong with `scores`. */
 export function judgeScores(
-  asked: readonly Scorable[],
+  asked: readonly PuniScorablePoint[],
   scores: (typeof scoreReply.infer)['scores'],
-): Judged<readonly Score[]> {
+): PuniRuleVerdict<readonly PuniPointScore[]> {
   const ids = asked.map(({ id }) => id);
-  const problem = mismatch(
+  const problem = idMismatch(
     scores.map(({ point }) => point),
     ids,
     'the scores',
   );
   if (problem !== undefined) return { problem };
-  const judged: Score[] = [];
+  const judged: PuniPointScore[] = [];
   for (const { id, options } of asked) {
     const score = scores.find((entry) => entry.point === id);
     if (score === undefined) return { problem: `the scores leave out ${id}` };
@@ -64,7 +64,7 @@ export function judgeScores(
     if (score.impact < 1 || score.impact > 10) {
       return { problem: `the impact of ${id} must be from 1 to 10` };
     }
-    const wrong = mismatch(
+    const wrong = idMismatch(
       score.weights.map(({ option }) => option),
       options.map((option) => option.id),
       `the weights of ${id}`,

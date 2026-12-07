@@ -1,21 +1,21 @@
 import type {
-  AcceptedOutcome,
-  HarnessUsage,
-  LoadedRateCard,
-  ModelUsage,
-  OutcomeBreakdown,
-  OutcomeCharge,
-  RemainderReason,
-  UnpricedUsage,
-  UsagePeriod,
-  UsageTokens,
+  PuniAcceptedOutcome,
+  PuniHarnessUsage,
+  PuniLoadedRateCard,
+  PuniModelUsage,
+  PuniOutcomeBreakdown,
+  PuniOutcomeCharge,
+  PuniRemainderReason,
+  PuniUnpricedUsage,
+  PuniUsagePeriod,
+  PuniUsageTokens,
 } from './contract';
 import { createAttribution } from './attribution';
 import { priceTokens } from './pricing';
 import { addTokens, noTokens } from './usage-tokens';
 
 /** Every remainder reason, in the order a breakdown lists them. */
-export const remainderReasons: readonly RemainderReason[] = [
+export const remainderReasons: readonly PuniRemainderReason[] = [
   'ambiguous-references',
   'no-branch',
   'on-default-branch',
@@ -36,12 +36,12 @@ interface Charge {
  * model and reason. Pure.
  */
 export function buildBreakdown(input: {
-  readonly usage: HarnessUsage;
-  readonly outcomes: readonly AcceptedOutcome[];
-  readonly rateCard: LoadedRateCard;
-  readonly period: UsagePeriod;
+  readonly usage: PuniHarnessUsage;
+  readonly outcomes: readonly PuniAcceptedOutcome[];
+  readonly rateCard: PuniLoadedRateCard;
+  readonly period: PuniUsagePeriod;
   readonly repository: string;
-}): OutcomeBreakdown {
+}): PuniOutcomeBreakdown {
   const attribute = createAttribution(input.outcomes);
   const references = new Map(
     input.usage.sessions.map((session) => [
@@ -61,20 +61,20 @@ export function buildBreakdown(input: {
       },
     ]),
   );
-  const remainder: Record<RemainderReason, number> = {
+  const remainder: Record<PuniRemainderReason, number> = {
     'ambiguous-references': 0,
     'no-branch': 0,
     'on-default-branch': 0,
     'branch-not-accepted': 0,
   };
-  const unpriced = new Map<string, UnpricedUsage>();
-  const models = new Map<string, ModelUsage>();
+  const unpriced = new Map<string, PuniUnpricedUsage>();
+  const models = new Map<string, PuniModelUsage>();
   let pricedMicros = 0;
   let attributedMicros = 0;
   const addModelUsage = (
-    harness: ModelUsage['harness'],
+    harness: PuniModelUsage['harness'],
     model: string,
-    tokens: UsageTokens,
+    tokens: PuniUsageTokens,
     micros: number | null,
   ) => {
     const key = `${harness}\0${model}`;
@@ -125,7 +125,7 @@ export function buildBreakdown(input: {
     charge.models.add(row.model);
     charge.rules[attribution.rule] += 1;
   }
-  const outcomes: OutcomeCharge[] = input.outcomes.map((outcome) => {
+  const outcomes: PuniOutcomeCharge[] = input.outcomes.map((outcome) => {
     const charge = charges.get(outcome.mergeHash);
     if (charge === undefined) throw new Error(`no charge was opened for ${outcome.mergeHash}`);
     return {

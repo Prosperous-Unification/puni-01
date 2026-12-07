@@ -1,13 +1,13 @@
 import {
-  type InstalledGlobals,
-  type SourceReader,
-  SourceReaderFailed,
-  type SourceReading,
-  SourceUnreadable,
+  type PuniInstalledGlobals,
+  type PuniSourceReader,
+  PuniSourceReaderFailed,
+  type PuniSourceReading,
+  PuniSourceUnreadable,
 } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
-import type { TypescriptCompiler } from './contract';
-import { type Compiler, declare, listReexports, listTopLevel } from './declarations';
+import type { PuniTypescriptCompiler } from './contract';
+import { type PuniCompiler, declarationsOf, listReexports, listTopLevel } from './declarations';
 import { findDocComments, listLinkTags, listNodes } from './doc-comments';
 import { listExpandos } from './expandos';
 import { listTemplateNames } from './jsdoc-tags';
@@ -35,7 +35,11 @@ const languages = [
 ] as const;
 
 /** Everything a reader reads in the parsed `file`, in one walk of its nodes. */
-function readFile(compiler: Compiler, file: ts.SourceFile, javascript: boolean): SourceReading {
+function readFile(
+  compiler: PuniCompiler,
+  file: ts.SourceFile,
+  javascript: boolean,
+): PuniSourceReading {
   const { nodes, parents } = listNodes(compiler, file);
   const isModule = compiler.isExternalModule(file) || usesCommonJs(compiler, nodes);
   const hosted = findDocComments(compiler, file, nodes);
@@ -66,7 +70,7 @@ function readFile(compiler: Compiler, file: ts.SourceFile, javascript: boolean):
     ),
   };
   return {
-    declarations: declare(compiler, file, topLevel),
+    declarations: declarationsOf(compiler, file, topLevel),
     reexports: listReexports(compiler, file),
     signatures: listSignatures(compiler, file, nodes),
     docComments,
@@ -90,7 +94,7 @@ function readFile(compiler: Compiler, file: ts.SourceFile, javascript: boolean):
 }
 
 /** The names `texts`, declaration files, declare for every file, each parsed as a script would be. */
-function collectGlobals(compiler: Compiler, texts: readonly string[], into: Set<string>): void {
+function collectGlobals(compiler: PuniCompiler, texts: readonly string[], into: Set<string>): void {
   for (const text of texts) {
     const file = compiler.createSourceFile('lib.d.ts', text, compiler.ScriptTarget.Latest, false);
     for (const name of listAmbientNames(compiler, file, compiler.isExternalModule(file))) {
@@ -100,13 +104,13 @@ function collectGlobals(compiler: Compiler, texts: readonly string[], into: Set<
 }
 
 /**
- * The {@link SourceReader}s of TypeScript and JavaScript, read from rules epoch
+ * The {@link PuniSourceReader}s of TypeScript and JavaScript, read from rules epoch
  * {@link typescriptReadersSince}, one per way the compiler parses a file (TypeScript, TSX,
  * JavaScript, JSX), each reading a text in one pass of the compiler's parser alone: no program,
  * no type checking and no other file, the syntax tree dropped once read. A text the parser
- * cannot follow, as one nested past the stack, is `SourceUnreadable`; any other failure of a
- * reading is the reader's own, `SourceReaderFailed`. The compiler is loaded on the first
- * reading, a compiler that cannot be loaded being `SourceReaderBroken`. The globals of a repository are the names the global declarations puni installs
+ * cannot follow, as one nested past the stack, is `PuniSourceUnreadable`; any other failure of a
+ * reading is the reader's own, `PuniSourceReaderFailed`. The compiler is loaded on the first
+ * reading, a compiler that cannot be loaded being `PuniSourceReaderBroken`. The globals of a repository are the names the global declarations puni installs
  * declare for every file (see `TypescriptCompiler.globalDeclarationTexts`), with `globalThis`,
  * which the compiler knows without declaring it, and those the repository installs (see
  * `TypescriptCompiler.repositoryDeclarations`), read once for all the readers.
@@ -114,11 +118,11 @@ function collectGlobals(compiler: Compiler, texts: readonly string[], into: Set<
 export function createTypescriptSourceReaders({
   typescriptCompiler,
 }: {
-  typescriptCompiler: TypescriptCompiler;
-}): readonly SourceReader[] {
+  typescriptCompiler: PuniTypescriptCompiler;
+}): readonly PuniSourceReader[] {
   let installed: ReadonlySet<string> | undefined;
-  const byRoot = new Map<string, InstalledGlobals>();
-  const readGlobals = (root: string): InstalledGlobals => {
+  const byRoot = new Map<string, PuniInstalledGlobals>();
+  const readGlobals = (root: string): PuniInstalledGlobals => {
     const known = byRoot.get(root);
     if (known !== undefined) return known;
     const compiler = typescriptCompiler.load();
@@ -150,7 +154,7 @@ export function createTypescriptSourceReaders({
         return readFile(compiler, file, javascript);
       } catch (caught) {
         if (caught instanceof RangeError) {
-          throw new SourceUnreadable({
+          throw new PuniSourceUnreadable({
             details: {
               reason: `the text nests deeper than the parser can follow: ${caught.message}`,
             },
@@ -158,7 +162,10 @@ export function createTypescriptSourceReaders({
           });
         }
         const problem = caught instanceof Error ? caught.message : String(caught);
-        throw new SourceReaderFailed({ details: { reader: 'TypeScript', problem }, cause: caught });
+        throw new PuniSourceReaderFailed({
+          details: { reader: 'TypeScript', problem },
+          cause: caught,
+        });
       }
     },
     globals: readGlobals,

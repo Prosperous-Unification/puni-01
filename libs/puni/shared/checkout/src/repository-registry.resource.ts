@@ -1,16 +1,16 @@
 import { dirname, join, resolve } from 'node:path';
-import type { FileSystem, RepositoryRegistryResource } from './contract';
-import { CheckoutMissing, RegistryMissing } from './failures';
+import type { PuniFileSystem, PuniRepositoryRegistryResource } from './contract';
+import { PuniCheckoutMissing, PuniRegistryMissing } from './failures';
 import { nameRepository, parseRegistry } from './registry';
 import { readOrRefuse } from './unreadable';
 import { peerOrigins } from './worktree-origin';
 
-/** The {@link RepositoryRegistryResource} over `fileSystem`. */
+/** The {@link PuniRepositoryRegistryResource} over `fileSystem`. */
 export function createRepositoryRegistry({
   fileSystem,
 }: {
-  fileSystem: FileSystem;
-}): RepositoryRegistryResource {
+  fileSystem: PuniFileSystem;
+}): PuniRepositoryRegistryResource {
   return {
     locate(cwd) {
       let directory = resolve(cwd);
@@ -23,7 +23,7 @@ export function createRepositoryRegistry({
         }
         const parent = dirname(directory);
         if (parent === directory) {
-          throw new RegistryMissing({ details: { rule: 'repository.root', path: '.', cwd } });
+          throw new PuniRegistryMissing({ details: { rule: 'repository.root', path: '.', cwd } });
         }
         directory = parent;
       }
@@ -37,7 +37,7 @@ export function createRepositoryRegistry({
       );
       const root = beside.find((path) => fileSystem.stat(path, 'no-follow') === 'directory');
       if (root === undefined) {
-        throw new CheckoutMissing({
+        throw new PuniCheckoutMissing({
           details: {
             rule: 'repository.checkout',
             path: '.',

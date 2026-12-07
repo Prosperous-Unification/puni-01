@@ -1,11 +1,11 @@
 import { DiBag } from 'di-bag';
-import type { CandidateGitRequirements } from './candidate-git.resource';
-import type { RecordRequirements } from './contract';
+import type { PuniCandidateGitRequirements } from './candidate-git.resource';
+import type { PuniRecordRequirements } from './contract';
 import { burokratRecordModule } from './module';
 import type { createRemoteRecords } from './remote-records.resource';
 
-declare const requirements: RecordRequirements &
-  CandidateGitRequirements &
+declare const requirements: PuniRecordRequirements &
+  PuniCandidateGitRequirements &
   Parameters<typeof createRemoteRecords>[0];
 
 DiBag.createBuilder()

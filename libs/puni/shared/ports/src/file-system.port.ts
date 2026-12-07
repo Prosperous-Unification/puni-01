@@ -1,13 +1,13 @@
 /** What a path names; `absent` when nothing is there. */
-export type PathKind = 'file' | 'directory' | 'symlink' | 'other' | 'absent';
+export type PuniPathKind = 'file' | 'directory' | 'symlink' | 'other' | 'absent';
 
 /** Whether a final symlink is followed when a path is described. */
-export type LinkHandling = 'follow' | 'no-follow';
+export type PuniLinkHandling = 'follow' | 'no-follow';
 
 /** One entry of a directory, by name, never followed through a symlink. */
-export interface DirectoryEntry {
+export interface PuniDirectoryEntry {
   readonly name: string;
-  readonly kind: Exclude<PathKind, 'absent'>;
+  readonly kind: Exclude<PuniPathKind, 'absent'>;
 }
 
 /**
@@ -15,7 +15,7 @@ export interface DirectoryEntry {
  * every method that changes the file system throws, changing nothing, when given a relative
  * path, which would otherwise land wherever the process happens to run.
  */
-export interface FileSystem {
+export interface PuniFileSystem {
   /**
    * The UTF-8 text of the file at `path`.
    *
@@ -27,7 +27,7 @@ export interface FileSystem {
    * is `absent`. A missing path and a path below a file are `absent`; any other failure, such as
    * a symlink loop, a name too long or a directory that cannot be searched, throws.
    */
-  stat(path: string, links: LinkHandling): PathKind;
+  stat(path: string, links: PuniLinkHandling): PuniPathKind;
   /**
    * Whether something exists at `path`, a symlink followed to its target. Never throws: a path
    * that cannot be described for any reason does not exist.
@@ -52,7 +52,7 @@ export interface FileSystem {
   /** The target text of the symlink at `path`. */
   readLink(path: string): string;
   /** The entries of the directory at `path`. */
-  list(path: string): readonly DirectoryEntry[];
+  list(path: string): readonly PuniDirectoryEntry[];
   /**
    * Writes `text` to the file at `path`, whose directory exists, atomically: a reader sees the
    * old text or the new, never a part.

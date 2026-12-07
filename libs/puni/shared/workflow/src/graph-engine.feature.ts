@@ -1,38 +1,38 @@
 import { isAbsolute, resolve } from 'node:path';
 import { Command } from '@langchain/langgraph';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import type {
-  GraphEngineRequirements,
-  GraphRunRecord,
-  GraphWorkflowEngine,
-  RunStore,
-  StepOptions,
-  TaskReading,
-  TaskStep,
-  WorkflowDescription,
+  PuniGraphEngineRequirements,
+  PuniGraphRunRecord,
+  PuniGraphWorkflowEngine,
+  PuniRunStore,
+  PuniStepOptions,
+  PuniTaskReading,
+  PuniTaskStep,
+  PuniWorkflowDescription,
 } from './contract';
 import { judgeInputs } from './definition';
 import {
-  type CompiledWorkflowGraph,
+  type PuniCompiledWorkflowGraph,
   describeGraphWorkflow,
-  type GraphWorkflow,
+  type PuniGraphWorkflow,
 } from './graph-description';
 import { runDigestOf } from './run-digest';
-import { refuseWorkflow, WorkflowStateFailed } from './failures';
+import { refuseWorkflow, PuniWorkflowStateFailed } from './failures';
 import { judgeSubject } from './run-attempts';
-import { noProfiles, type ProfilesFile, readProfilesFile } from './agent-profiles';
+import { noProfiles, type PuniProfilesFile, readProfilesFile } from './agent-profiles';
 import { hostTelemetry } from './round-telemetry';
 import { refuseAnotherPerson } from './graph-attempts';
 import { advanceStep, attemptsAt, configOf, runSession } from './graph-step';
 import { cancelSpans, sendSpans } from './run-spans';
-import { isTicket, malformed, readRecord } from './graph-run-record';
-import { holdingLease, type StepLease } from './graph-lease';
+import { isTicket, throwMalformedRunRecord, readRecord } from './graph-run-record';
+import { holdingLease, type PuniStepLease } from './graph-lease';
 import { syncRun } from './wbs-sync';
 import { cancelledRecord, refuseEnded, stopRounds } from './run-cancel';
 
 /** The workspace root of `env`, refused unless absolute. */
-function workspaceOf(env: Env): string {
+function workspaceOf(env: PuniServiceCallEnv): string {
   if (!isAbsolute(env.workspace.root)) {
     refuseWorkflow(`the env's workspace root ${env.workspace.root} is not an absolute path`);
   }
@@ -40,7 +40,7 @@ function workspaceOf(env: Env): string {
 }
 
 /**
- * The {@link GraphWorkflowEngine} over `runStores`, its instants from `clock`. A step holds its
+ * The {@link PuniGraphWorkflowEngine} over `runStores`, its instants from `clock`. A step holds its
  * run's lease, compiles the workflow's graph with the run's checkpointer, and streams LangGraph's
  * task events. An attempt is recorded when its task's run ends, started when its start event came
  * (a task paused at a hand-out keeps the attempt it has; a task LangGraph only replays from its
@@ -51,23 +51,25 @@ function workspaceOf(env: Env): string {
  * and a change to the workflow's wording does not. Where the host has a `telemetry.json`, every
  * step and cancel sends the run's spans through `traceSender`, as {@link advanceStep} says.
  */
-export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphWorkflowEngine {
+export function createGraphWorkflowEngine(
+  host: PuniGraphEngineRequirements,
+): PuniGraphWorkflowEngine {
   const { runStores, clock, timers, hostConfiguration, runSandboxes } = host;
   const { processStopper, traceSender } = host;
   const now = () => clock.now().toISOString();
 
   /** Opens the store at `state` for `work`, closed after it; a store that cannot open is a defect. */
   async function withStore<Value>(
-    env: Env,
+    env: PuniServiceCallEnv,
     state: string,
-    work: (store: RunStore, path: string) => Promise<Value>,
+    work: (store: PuniRunStore, path: string) => Promise<Value>,
   ): Promise<Value> {
     const path = resolve(workspaceOf(env), state);
     let store;
     try {
       store = await runStores.open({ kind: 'sqlite', path });
     } catch (cause) {
-      throw new WorkflowStateFailed({ details: { reason: describeCause(cause) }, cause });
+      throw new PuniWorkflowStateFailed({ details: { reason: describeCause(cause) }, cause });
     }
     try {
       return await work(store, path);
@@ -77,19 +79,20 @@ export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphW
   }
 
   /** The one run the store at `path` keeps, refused when it keeps none. */
-  async function runIdOf(store: RunStore, path: string): Promise<string> {
+  async function runIdOf(store: PuniRunStore, path: string): Promise<string> {
     const [runId, ...more] = await store.records.list();
     if (runId === undefined)
       return refuseWorkflow(`${path} keeps no run; start one with workflow run`);
-    if (more.length > 0) malformed(path, `keeps ${String(more.length + 1)} runs where one belongs`);
+    if (more.length > 0)
+      throwMalformedRunRecord(path, `keeps ${String(more.length + 1)} runs where one belongs`);
     return runId;
   }
 
   /** Runs `work` holding run `runId`'s lease in `store`, as {@link holdingLease} says. */
   const leased = <Value>(
-    store: RunStore,
+    store: PuniRunStore,
     runId: string,
-    work: (lease: StepLease) => Promise<Value>,
+    work: (lease: PuniStepLease) => Promise<Value>,
   ): Promise<Value> => holdingLease({ records: store.records, clock, timers }, runId, work);
 
   /**
@@ -98,15 +101,15 @@ export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphW
    * whole description digest.
    */
   async function recordOf<Sdk>(
-    store: RunStore,
+    store: PuniRunStore,
     path: string,
     runId: string,
-    workflow: GraphWorkflow<Sdk>,
-    description: WorkflowDescription,
+    workflow: PuniGraphWorkflow<Sdk>,
+    description: PuniWorkflowDescription,
   ) {
     const stored = await store.records.read(runId);
     if (stored === undefined)
-      return malformed(path, `lists the run ${runId} but keeps no record of it`);
+      return throwMalformedRunRecord(path, `lists the run ${runId} but keeps no record of it`);
     const record = readRecord(stored.record, path);
     if (record.workflow !== workflow.name) {
       refuseWorkflow(
@@ -126,10 +129,10 @@ export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphW
   }
 
   /** The digest and step tasks of `workflow` built over `sdk`, refused when puni cannot read it. */
-  function describe<Sdk>(workflow: GraphWorkflow<Sdk>, sdk: Sdk) {
+  function describe<Sdk>(workflow: PuniGraphWorkflow<Sdk>, sdk: Sdk) {
     const read = describeGraphWorkflow(workflow, sdk);
     if ('problem' in read) return refuseWorkflow(read.problem);
-    const steps: Record<string, TaskStep> = {};
+    const steps: Record<string, PuniTaskStep> = {};
     for (const task of read.description.tasks)
       if (task.step !== undefined) steps[task.id] = task.step;
     return { description: read.description, steps };
@@ -139,7 +142,7 @@ export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphW
    * The profiles file of this host, read once per step; a run that performs with profiles from a
    * file that cannot be read is refused naming why.
    */
-  async function profilesFor(record: GraphRunRecord): Promise<ProfilesFile> {
+  async function profilesFor(record: PuniGraphRunRecord): Promise<PuniProfilesFile> {
     let raw: unknown;
     try {
       raw = await hostConfiguration.read('profiles');
@@ -154,7 +157,11 @@ export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphW
   }
 
   /** `record` with the profiles `options` choose from this step on, the change kept, by `env`'s actor. */
-  function choosing(record: GraphRunRecord, env: Env, options: StepOptions): GraphRunRecord {
+  function choosing(
+    record: PuniGraphRunRecord,
+    env: PuniServiceCallEnv,
+    options: PuniStepOptions,
+  ): PuniGraphRunRecord {
     if (options.profileChoice === undefined) return record;
     return {
       ...record,
@@ -171,15 +178,15 @@ export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphW
    * done closes its worktree, keeping its branch while it holds work no other ref holds.
    */
   async function advance(
-    graph: CompiledWorkflowGraph,
-    store: RunStore,
+    graph: PuniCompiledWorkflowGraph,
+    store: PuniRunStore,
     state: string,
-    env: Env,
-    record: GraphRunRecord,
+    env: PuniServiceCallEnv,
+    record: PuniGraphRunRecord,
     revision: number,
     input: unknown,
-    lease: StepLease,
-    options: StepOptions,
+    lease: PuniStepLease,
+    options: PuniStepOptions,
   ) {
     const stepped = await advanceStep(host, {
       graph,
@@ -208,9 +215,9 @@ export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphW
    * lease `holder` holds when a step runs it, so nothing it writes is kept once the lease is lost.
    */
   const compiled = <Sdk>(
-    workflow: GraphWorkflow<Sdk>,
+    workflow: PuniGraphWorkflow<Sdk>,
     sdk: Sdk,
-    store: RunStore,
+    store: PuniRunStore,
     holder?: string,
   ) =>
     workflow.build(sdk).compile({
@@ -227,7 +234,7 @@ export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphW
           refuseWorkflow(`${path} already keeps a run; give a new path to start a run`);
         }
         const startCommit = await runSandboxes.headOf(workspaceOf(env));
-        const record: GraphRunRecord = choosing(
+        const record: PuniGraphRunRecord = choosing(
           {
             version: 5,
             ...(sandbox === undefined ? {} : { sandboxKind: sandbox }),
@@ -345,7 +352,7 @@ export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphW
         const runId = await runIdOf(store, path);
         const { record } = await recordOf(store, path, runId, workflow, description);
         const standing = await compiled(workflow, sdk, store).getState(configOf(runId, env));
-        const readingOf = (task: string): TaskReading => {
+        const readingOf = (task: string): PuniTaskReading => {
           const last = attemptsAt(record.attempts, task).at(-1);
           const outcome = last?.outcome === 'timed_out' ? 'failed' : last?.outcome;
           if (record.ended !== undefined) return outcome === 'succeeded' ? 'done' : 'cancelled';
@@ -417,7 +424,7 @@ export function createGraphWorkflowEngine(host: GraphEngineRequirements): GraphW
         const runId = await runIdOf(store, path);
         const stored = await store.records.read(runId);
         if (stored === undefined)
-          return malformed(path, `lists the run ${runId} but keeps no record of it`);
+          return throwMalformedRunRecord(path, `lists the run ${runId} but keeps no record of it`);
         return readRecord(stored.record, path).workflow;
       });
     },

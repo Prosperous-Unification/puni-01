@@ -5,18 +5,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
-import type { ProfileName } from '@puni-monorepo/shared-ports';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { PuniProfileName } from '@puni-monorepo/shared-ports';
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   hostRunStores,
   manualTimers,
   performingHost,
   testEnv,
 } from '@puni-monorepo/shared-testing';
-import type { GraphWorkflow } from './graph-description';
+import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import { agentTask, puniChannels, type ReplyVerdict, runTask, subgraphTask } from './graph-tasks';
-import { blockTask, WorkflowRefused } from './failures';
+import {
+  agentTask,
+  puniChannels,
+  type PuniReplyVerdict,
+  runTask,
+  subgraphTask,
+} from './graph-tasks';
+import { blockTask, PuniWorkflowRefused } from './failures';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -41,7 +47,7 @@ function fakeSdk() {
     failOnce: () => {
       failNext = true;
     },
-    say: (what: string, env: Env) => {
+    say: (what: string, env: PuniServiceCallEnv) => {
       if (failNext) {
         failNext = false;
         return Promise.reject(new Error(`${what} failed`));
@@ -53,7 +59,7 @@ function fakeSdk() {
 }
 type Sdk = ReturnType<typeof fakeSdk>;
 
-const verdictOf = (reply: unknown): ReplyVerdict<Update> => {
+const verdictOf = (reply: unknown): PuniReplyVerdict<Update> => {
   const verdict =
     typeof reply === 'object' && reply !== null && 'verdict' in reply ? String(reply.verdict) : '';
   if (verdict === 'banned') return { kind: 'refused', reason: 'the verdict banned is not allowed' };
@@ -67,7 +73,7 @@ const verdictOf = (reply: unknown): ReplyVerdict<Update> => {
  */
 const shippingWorded = (
   wording = { description: '', title: 'QA', instructions: 'Review what init made.' },
-): GraphWorkflow<Sdk> => ({
+): PuniGraphWorkflow<Sdk> => ({
   name: 'shipping',
   description: `Init, then check and review, then report.${wording.description}`,
   inputs: { name: { description: 'The name.' } },
@@ -126,7 +132,7 @@ function open() {
 }
 
 const refusal = (pattern: RegExp) => (caught: unknown) =>
-  caught instanceof WorkflowRefused && pattern.test(caught.message);
+  caught instanceof PuniWorkflowRefused && pattern.test(caught.message);
 
 describe('the LangGraph engine', () => {
   test('runs ready tasks, the independent ones in one step, then pauses at a hand-out', async () => {
@@ -288,7 +294,7 @@ describe('the LangGraph engine', () => {
   test('a failing task answers beside the tickets ready in the same step', async () => {
     const { engine, env, sdk } = open();
     sdk.failOnce();
-    const beside: GraphWorkflow<Sdk> = {
+    const beside: PuniGraphWorkflow<Sdk> = {
       name: 'beside',
       description: 'A check that fails beside a question.',
       inputs: {},
@@ -337,7 +343,7 @@ describe('the LangGraph engine', () => {
     const reached = new Promise<void>((resolve) => {
       waiting = resolve;
     });
-    const stopping: GraphWorkflow<Sdk> = {
+    const stopping: PuniGraphWorkflow<Sdk> = {
       name: 'stopping',
       description: 'A first task, then one that waits.',
       inputs: {},
@@ -407,7 +413,7 @@ describe('the LangGraph engine', () => {
   test('a task that blocks ends its attempt blocked, and the next step tries it again', async () => {
     const { engine, env, sdk } = open();
     let cleared = false;
-    const gated: GraphWorkflow<Sdk> = {
+    const gated: PuniGraphWorkflow<Sdk> = {
       name: 'gated',
       description: 'A check a person clears.',
       inputs: {},
@@ -546,7 +552,7 @@ describe('the LangGraph engine refuses', () => {
       title: 'Quality',
       instructions: 'Review what init made, carefully.',
     });
-    const rerouted: GraphWorkflow<Sdk> = {
+    const rerouted: PuniGraphWorkflow<Sdk> = {
       ...shipping,
       inputs: { ...shipping.inputs, more: { description: 'One more.' } },
     };
@@ -604,7 +610,7 @@ describe('the LangGraph engine refuses', () => {
         profileHint?: string;
       } = {},
       revision?: number,
-    ): GraphWorkflow<Sdk> => ({
+    ): PuniGraphWorkflow<Sdk> => ({
       ...shipping,
       ...(revision === undefined ? {} : { revision }),
       build: () => {
@@ -720,7 +726,7 @@ describe('the LangGraph engine refuses', () => {
       inputs: { name: 'x' },
       env,
       state: 'run.sqlite',
-      profileChoice: { profile: 'brewer' as ProfileName, byHint: {} },
+      profileChoice: { profile: 'brewer' as PuniProfileName, byHint: {} },
     };
 
     await rejects(engine.start(shipping, fakeSdk(), start), refusal(/hint deep maps to gone/u));

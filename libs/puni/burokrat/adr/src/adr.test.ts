@@ -3,14 +3,14 @@ import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
-  runTestLeaf,
+  runTestCliCommand,
   fixtureRemotes,
-  type MemoryHostOptions,
-  type MemoryTree,
+  type PuniMemoryHostOptions,
+  type PuniMemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { AdrAddRequest } from './contract';
+import type { PuniAdrAddRequest } from './contract';
 import { adrCommands } from './group';
 import { burokratAdrModule } from './module';
 
@@ -20,12 +20,12 @@ const state = '/w/demo';
 const records = '/w/demo-records';
 const filed = 'bur/adr/2031-04-05-first-note.md';
 
-const pair: MemoryTree = {
+const pair: PuniMemoryTree = {
   [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
   [`${records}/AGENTS.md`]: '# records\n',
 };
 
-const request: AdrAddRequest = {
+const request: PuniAdrAddRequest = {
   kind: 'burokrat adr add',
   title: 'First note',
   topics: 'ops,k3s',
@@ -33,8 +33,8 @@ const request: AdrAddRequest = {
 };
 
 function open(
-  tree: MemoryTree = pair,
-  options: MemoryHostOptions = { heads: { [state]: 'abc1234' } },
+  tree: PuniMemoryTree = pair,
+  options: PuniMemoryHostOptions = { heads: { [state]: 'abc1234' } },
 ) {
   const host = memoryHost(tree, options);
   const container = track(
@@ -43,8 +43,8 @@ function open(
       .withServices(host.services)
       .buildContainer(),
   );
-  const run = (changes: Partial<AdrAddRequest> = {}, cwd = state) =>
-    runTestLeaf(
+  const run = (changes: Partial<PuniAdrAddRequest> = {}, cwd = state) =>
+    runTestCliCommand(
       { commands: adrCommands, services: container.resolve('burokratAdrServices') },
       'burokrat adr add',
       { ...request, ...changes },

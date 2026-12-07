@@ -9,7 +9,7 @@ import {
   string,
 } from '@optique/core';
 import { authorityNames } from './certificates';
-import type { OpsCommands } from './contract';
+import type { PuniOpsCommands } from './contract';
 
 /** `certs ca NAME`: make the certificate authority NAME. */
 export const certsCaParser = object({
@@ -48,13 +48,13 @@ function printMade(
 }
 
 /** The `ops certs ca` command: makes the authority and prints where its files are. */
-export const certsCaCommand: OpsCommands['dash ops certs ca'] = {
+export const certsCaCommand: PuniOpsCommands['dash ops certs ca'] = {
   input: ({ authority }) => ({ authority }),
   print: printMade,
 };
 
 /** The `ops certs issue` command: issues the certificate and prints where its files are. */
-export const certsIssueCommand: OpsCommands['dash ops certs issue'] = {
+export const certsIssueCommand: PuniOpsCommands['dash ops certs issue'] = {
   input: ({ name, authority, use, addresses }) => ({ name, authority, use, addresses }),
   print: printMade,
 };

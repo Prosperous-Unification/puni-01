@@ -1,24 +1,29 @@
-import type { FileSystem, Git, GitIndexEntry, PathKind } from '@puni-monorepo/shared-ports';
-import type { ProjectReading } from './map-sources';
-import type { CheckScope, Project, ProjectScope } from './ownership';
-import type { Repository, RepositoryType } from './registry';
+import type {
+  PuniFileSystem,
+  PuniGit,
+  PuniGitIndexEntry,
+  PuniPathKind,
+} from '@puni-monorepo/shared-ports';
+import type { PuniProjectReading } from './map-sources';
+import type { PuniCheckScope, PuniProject, PuniProjectScope } from './ownership';
+import type { PuniRepository, PuniRepositoryType } from './registry';
 
 export type {
-  FileSystem,
-  Git,
-  GitIndexEntry,
-  GitListing,
-  PathKind,
+  PuniFileSystem,
+  PuniGit,
+  PuniGitIndexEntry,
+  PuniGitListing,
+  PuniPathKind,
 } from '@puni-monorepo/shared-ports';
 
 /** What the checkout module needs from its host. */
-export interface CheckoutRequirements {
-  readonly fileSystem: FileSystem;
-  readonly git: Git;
+export interface PuniCheckoutRequirements {
+  readonly fileSystem: PuniFileSystem;
+  readonly git: PuniGit;
 }
 
 /** The repository registry: finding the repository a command stands in, and its peers. */
-export interface RepositoryRegistryResource {
+export interface PuniRepositoryRegistryResource {
   /**
    * The repository holding the nearest `puni.json` at or above `cwd`, of the type that file
    * declares for it.
@@ -27,7 +32,7 @@ export interface RepositoryRegistryResource {
    * @throws FileUnreadable naming the file when it exists but cannot be read.
    * @throws RegistryInvalid when the file is not a valid registry.
    */
-  locate(cwd: string): Repository;
+  locate(cwd: string): PuniRepository;
   /**
    * The repository of `type` in the registry `found` was read from: `found` itself for its own
    * type, else the directory named after that repository's remote URL beside the checkout a run
@@ -35,25 +40,25 @@ export interface RepositoryRegistryResource {
    *
    * @throws CheckoutMissing naming the expected path when it is not a directory.
    */
-  resolve(found: Repository, type: RepositoryType): Repository;
+  resolve(found: PuniRepository, type: PuniRepositoryType): PuniRepository;
 }
 
 /** One visible path that exists in the working tree, and what it is. */
-export interface CheckoutEntry {
+export interface PuniCheckoutEntry {
   readonly path: string;
-  readonly kind: Exclude<PathKind, 'absent'>;
+  readonly kind: Exclude<PuniPathKind, 'absent'>;
 }
 
 /**
  * One checkout, the single way code sees a repository's files. Paths are repository-relative
- * POSIX paths; one that is absolute or leaves the root is refused with `CheckoutPathRefused`. A
+ * POSIX paths; one that is absolute or leaves the root is refused with `PuniCheckoutPathRefused`. A
  * visible file is one git shows (tracked, or untracked and not ignored) that is a regular file in
  * the working tree; a path git ignores is invisible to every listing. A checkout asks git once,
  * on its first listing, so it shows the files as they were then; open a new one to see later
  * changes. Every listing is sorted by its paths' bytes, and every listing throws
- * `CheckoutUnlistable` (the `repository.git` defect) when git cannot list the checkout.
+ * `PuniCheckoutUnlistable` (the `repository.git` defect) when git cannot list the checkout.
  */
-export interface CheckoutFiles {
+export interface PuniCheckoutFiles {
   /** The absolute directory the checkout's paths are relative to. */
   readonly root: string;
   /**
@@ -63,11 +68,11 @@ export interface CheckoutFiles {
    */
   readText(path: string): string;
   /** What `path` is, a final symlink not followed; a path below a file is `absent`. */
-  describe(path: string): PathKind;
+  describe(path: string): PuniPathKind;
   /** Whether something exists at `path`, a symlink followed to its target. Never throws. */
   exists(path: string): boolean;
   /**
-   * Whether `path` is a file git shows, or a directory holding one. Unlike {@link CheckoutFiles.exists}, a path
+   * Whether `path` is a file git shows, or a directory holding one. Unlike {@link PuniCheckoutFiles.exists}, a path
    * git ignores (a build output, an editor directory) is not shown, so a judgement over it is the
    * same in every checkout of the same commit.
    */
@@ -82,27 +87,27 @@ export interface CheckoutFiles {
    */
   readHeadCommit(): string;
   /** The visible files `scope` owns. */
-  listVisible(scope: CheckScope): readonly string[];
+  listVisible(scope: PuniCheckScope): readonly string[];
   /** Every path git shows that exists in the working tree, of whatever kind. */
-  listVisibleEntries(): readonly CheckoutEntry[];
+  listVisibleEntries(): readonly PuniCheckoutEntry[];
   /**
    * The entries of the git index that `scope` owns, each by the kind its mode names, whatever the
    * working tree holds there: the one listing that shows a symlink's target as git records it,
    * and a gitlink at all. A staged or commit view lists none, since its visible files already
    * read each symlink as its target text.
    */
-  listIndexEntries(scope: CheckScope): readonly GitIndexEntry[];
+  listIndexEntries(scope: PuniCheckScope): readonly PuniGitIndexEntry[];
   /**
    * Writes `text` at `path`, creating its directories, replacing a file there. A system-state
    * checkout writes only `puni.json`, `AGENTS.md` and `README.md`; a records checkout only its
    * `AGENTS.md` and directly inside a kind directory. Any other path is refused with
-   * `CheckoutPathRefused`.
+   * `PuniCheckoutPathRefused`.
    */
   write(path: string, text: string): void;
   /**
    * Publishes a new file in the checkout's write area, creating its directories. Returns
    * `exists` when the destination is already occupied, and refuses a non-directory ancestor
-   * (including symlinks) or a path outside the write area with `CheckoutPathRefused`.
+   * (including symlinks) or a path outside the write area with `PuniCheckoutPathRefused`.
    */
   createFile(path: string, text: string): 'created' | 'exists';
 }
@@ -111,15 +116,15 @@ export interface CheckoutFiles {
  * Where a new repository is created: in an existing directory holding nothing but `.git`, or at
  * a path where nothing exists yet.
  */
-export type NewCheckoutPlace = 'empty-directory' | 'absent';
+export type PuniNewCheckoutPlace = 'empty-directory' | 'absent';
 
 /**
  * A repository being created: it only adds the entry files a new repository of its type starts
  * with (`seedFiles`), each once.
  * Paths are repository-relative POSIX paths; any other path, or one where something already
- * exists, is refused with `CheckoutPathRefused`.
+ * exists, is refused with `PuniCheckoutPathRefused`.
  */
-export interface NewCheckout {
+export interface PuniNewCheckout {
   /** The absolute directory the repository is created in. */
   readonly root: string;
   /** Writes `text` at `path`, creating its directories. */
@@ -133,17 +138,17 @@ export interface NewCheckout {
  * the lines it adds, and the view of its message alone, so that no path it adds can stand in for
  * the message.
  */
-export interface CommitCheckout {
+export interface PuniCommitCheckout {
   readonly fullHash: string;
   readonly shortHash: string;
-  readonly files: CheckoutFiles;
-  readonly message: CheckoutFiles;
+  readonly files: PuniCheckoutFiles;
+  readonly message: PuniCheckoutFiles;
   /**
    * What it changes, read when asked.
    *
    * @throws CommitsUnlistable (the `repository.git` defect) when git cannot read it.
    */
-  readonly readChange: () => CommitChange;
+  readonly readChange: () => PuniCommitChange;
 }
 
 /**
@@ -151,7 +156,7 @@ export interface CommitCheckout {
  * was not there or is no regular file. A merge's file also has `others`, its texts at the other
  * parents.
  */
-export interface ChangedFile {
+export interface PuniChangedFile {
   readonly path: string;
   readonly before?: string | undefined;
   readonly after?: string | undefined;
@@ -163,15 +168,15 @@ export interface ChangedFile {
  * only the files whose text it holds differs from that of every parent, such as one where it
  * resolves a conflict.
  */
-export interface CommitChange {
+export interface PuniCommitChange {
   readonly message: string;
-  readonly files: readonly ChangedFile[];
+  readonly files: readonly PuniChangedFile[];
 }
 
 /** Opens checkouts. */
-export interface CheckoutFilesResource {
+export interface PuniCheckoutFilesResource {
   /** The checkout of a repository of `type` whose root is the absolute directory `root`. */
-  open(root: string, type: RepositoryType): CheckoutFiles;
+  open(root: string, type: PuniRepositoryType): PuniCheckoutFiles;
   /**
    * The staged view of a checkout: its visible files are those the git index adds, copies,
    * modifies or renames, read as the index holds them; describing, existence and the `HEAD`
@@ -179,7 +184,7 @@ export interface CheckoutFilesResource {
    *
    * @throws StagedTextUnreadable when git cannot give the staged text of a file.
    */
-  openStaged(root: string): CheckoutFiles;
+  openStaged(root: string): PuniCheckoutFiles;
   /**
    * The commits `head` reaches and `base` does not, oldest first, each as two views. In `files`
    * the visible files are the paths it adds a line to, each read as those lines at their line
@@ -191,7 +196,7 @@ export interface CheckoutFilesResource {
    * @throws RevisionUnknown when `base` or `head` names no commit.
    * @throws CommitsUnlistable (the `repository.git` defect) when git cannot list the commits.
    */
-  openCommits(root: string, base: string, head: string): readonly CommitCheckout[];
+  openCommits(root: string, base: string, head: string): readonly PuniCommitCheckout[];
   /**
    * A new repository of `type` at the absolute directory `root`, which must be `place`. It
    * judges `root` when called and writes nothing until asked.
@@ -199,18 +204,18 @@ export interface CheckoutFilesResource {
    * @throws CheckoutRootRefused when `root` holds anything but `.git` or is not a directory
    *   (`empty-directory`), or when something exists there (`absent`).
    */
-  create(root: string, type: RepositoryType, place: NewCheckoutPlace): NewCheckout;
+  create(root: string, type: PuniRepositoryType, place: PuniNewCheckoutPlace): PuniNewCheckout;
 }
 
 /** The projects of a checkout and the scope a `--project` names. */
-export interface ProjectScopeResource {
+export interface PuniProjectScopeResource {
   /**
    * Every project: each visible `project.json` that parses and names its project, sorted by
    * directory. One that does not is no project; its files belong to the enclosing one.
    *
    * @throws ProjectNameShared when two projects share a name.
    */
-  list(files: CheckoutFiles): Project[];
+  list(files: PuniCheckoutFiles): PuniProject[];
   /**
    * The scope of the project named `name`.
    *
@@ -218,7 +223,7 @@ export interface ProjectScopeResource {
    *   project owns.
    * @throws ProjectUnknown when no project has that name.
    */
-  resolve(files: CheckoutFiles, name: string): ProjectScope;
+  resolve(files: PuniCheckoutFiles, name: string): PuniProjectScope;
 }
 
 /**
@@ -227,12 +232,12 @@ export interface ProjectScopeResource {
  * defect of their declarations, each with its remedy, instead of failing on it. The host
  * composes the sources a repository is read with as the `projectSources` list.
  */
-export interface ProjectSource {
+export interface PuniProjectSource {
   /**
    * The projects of `files` as a repository pinned at the rules epoch `epoch` declares them: a
    * setting a later epoch introduced is ignored below it, as the puni of that epoch ignored it.
    */
-  readProjects(files: CheckoutFiles, epoch: number): ProjectReading;
+  readProjects(files: PuniCheckoutFiles, epoch: number): PuniProjectReading;
   /**
    * How a project of this source is given a deeper partition, as a remedy names it: the setting
    * that places it, in words a reader of the source's files knows.
@@ -241,7 +246,7 @@ export interface ProjectSource {
 }
 
 /** A half-open range `[start, end)` of character offsets into a source text. */
-export interface SourceRange {
+export interface PuniSourceRange {
   readonly start: number;
   readonly end: number;
 }
@@ -250,21 +255,21 @@ export interface SourceRange {
  * A symbol a source file declares, by the name a typed reference gives it: a top-level name, or
  * a member of an exported type, object or namespace as `<Name>.<member>`.
  */
-export interface SourceDeclaration {
+export interface PuniSourceDeclaration {
   readonly name: string;
   /** Whether the file exports it, under this name or another, so other files may name it. */
   readonly exported: boolean;
   /** Whether the file only passes it on from another module, as a re-export does. */
   readonly reexported: boolean;
   /** Where the declaration stands in the text, its doc comment excluded. */
-  readonly range: SourceRange;
+  readonly range: PuniSourceRange;
 }
 
 /**
  * One doc comment of a source file: its text without the comment markers, and the line its
  * first line of text stands on, so line `n` of the text stands on line `line + n`.
  */
-export interface DocComment {
+export interface PuniDocComment {
   /** The 1-based line of the first line of `text`. */
   readonly line: number;
   readonly text: string;
@@ -276,7 +281,7 @@ export interface DocComment {
  * comment stands, by the scopes holding the comment and the file's top level and imports. A link
  * in code inside the comment is no link.
  */
-export interface DocLink {
+export interface PuniDocLink {
   readonly target: string;
   /** The 1-based line of the link. */
   readonly line: number;
@@ -292,31 +297,31 @@ export interface DocLink {
 }
 
 /** Everything a source reader reads in one text, read in one pass. */
-export interface SourceReading {
+export interface PuniSourceReading {
   /**
    * The symbols the text declares: its top-level declarations, every name it exports, named
    * re-exports included, and the members of what it exports as `<Name>.<member>`.
    */
-  readonly declarations: readonly SourceDeclaration[];
+  readonly declarations: readonly PuniSourceDeclaration[];
   /**
    * The modules the text re-exports whole, as it names them, relative to its own file: their
    * names are its declarations too, which one text cannot list.
    */
   readonly reexports: readonly string[];
-  /** What the text offers to others (see {@link SourceSignature}); none where its reader reads no types. */
-  readonly signatures?: readonly SourceSignature[] | undefined;
+  /** What the text offers to others (see {@link PuniSourceSignature}); none where its reader reads no types. */
+  readonly signatures?: readonly PuniSourceSignature[] | undefined;
   /** The doc comments of the text, in order. */
-  readonly docComments: readonly DocComment[];
-  /** The inline links of its doc comments, in order (see {@link DocLink}). */
-  readonly links: readonly DocLink[];
+  readonly docComments: readonly PuniDocComment[];
+  /** The inline links of its doc comments, in order (see {@link PuniDocLink}). */
+  readonly links: readonly PuniDocLink[];
   /** The names the text declares for every file: those of a script, or of a global block. */
   readonly ambient: readonly string[];
   /**
    * The names the text, a module, adds members to in another module of the repository, by a
    * `declare module './other' { … }` naming it relative to the text's file (see
-   * {@link Augmentation}).
+   * {@link PuniAugmentation}).
    */
-  readonly augmented: readonly Augmentation[];
+  readonly augmented: readonly PuniAugmentation[];
 }
 
 /**
@@ -324,7 +329,7 @@ export interface SourceReading {
  * `signature` is its declared type alone, empty where none is declared; `doc` is what documents it.
  * `aliases` are the other names it is known by: those it is exported as, or an option's other flags.
  */
-export interface SourceSignature {
+export interface PuniSourceSignature {
   readonly name: string;
   readonly signature: string;
   readonly doc: string;
@@ -332,7 +337,7 @@ export interface SourceSignature {
 }
 
 /** One name a module augments: the module as the augmentation names it, and the name. */
-export interface Augmentation {
+export interface PuniAugmentation {
   /** The relative specifier the `declare module` names, as written. */
   readonly module: string;
   readonly name: string;
@@ -341,10 +346,10 @@ export interface Augmentation {
 /**
  * A plugin that reads the source files of one language: what a file declares, its doc comments
  * and their links, from the file's text alone, in one pass. The host composes the readers a
- * repository is read with as the `sourceReaders` list, and a {@link SourceRegistry} picks one by
+ * repository is read with as the `sourceReaders` list, and a {@link PuniSourceRegistry} picks one by
  * a file's extension.
  */
-export interface SourceReader {
+export interface PuniSourceReader {
   /** The file extensions this reader reads, each lower-case with its dot, as `.md` is written. */
   readonly extensions: readonly string[];
   /**
@@ -361,25 +366,25 @@ export interface SourceReader {
    * @throws SourceReaderFailed when the reader fails otherwise while reading the text: a defect
    *   of the reader, never of the file.
    */
-  read(text: string): SourceReading;
+  read(text: string): PuniSourceReading;
   /**
    * The names the language's libraries declare for every file of the repository at the absolute
    * directory `root`: those puni installs, and those the repository installs and configures,
-   * with the packages it lists that are not installed (see {@link InstalledGlobals}).
+   * with the packages it lists that are not installed (see {@link PuniInstalledGlobals}).
    *
    * @throws SourceReaderBroken when the libraries puni installs cannot be read.
    */
-  globals(root: string): InstalledGlobals;
+  globals(root: string): PuniInstalledGlobals;
 }
 
 /** The global names a repository's files may use, and the type packages it lists but lacks. */
-export interface InstalledGlobals {
+export interface PuniInstalledGlobals {
   readonly names: ReadonlySet<string>;
-  readonly missing: readonly MissingTypes[];
+  readonly missing: readonly PuniMissingTypes[];
 }
 
 /** One type package a repository's configuration lists that its `node_modules` does not hold. */
-export interface MissingTypes {
+export interface PuniMissingTypes {
   readonly name: string;
   /** The repository-relative configuration file that lists it. */
   readonly listedIn: string;
@@ -389,19 +394,19 @@ export interface MissingTypes {
  * The source readers of one run by extension, each text read once however often a rule asks
  * for it.
  */
-export interface SourceRegistry {
+export interface PuniSourceRegistry {
   /** The extensions some reader reads from the rules epoch `epoch`, sorted. */
   extensions(epoch: number): readonly string[];
   /**
    * The reader of the file at `path`, by its extension in any case, that a rule may read from
-   * the rules epoch `epoch` (see {@link SourceReader.since}); `undefined` when there is none.
+   * the rules epoch `epoch` (see {@link PuniSourceReader.since}); `undefined` when there is none.
    */
-  readerOf(path: string, epoch: number): SourceReader | undefined;
+  readerOf(path: string, epoch: number): PuniSourceReader | undefined;
 }
 
 /** What the checkout module exports. */
-export interface CheckoutExports {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
-  readonly checkoutProjectScope: ProjectScopeResource;
+export interface PuniCheckoutExports {
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly checkoutFiles: PuniCheckoutFilesResource;
+  readonly checkoutProjectScope: PuniProjectScopeResource;
 }

@@ -1,12 +1,12 @@
 import { resolve } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
 import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
-import type { RecordFiling, RecordsCatalog, RecordsRequirements } from './contract';
+import type { PuniRecordFiling, PuniRecordsCatalog, PuniRecordsRequirements } from './contract';
 import { refusesRecord, refusesRecordValues } from './failures';
 import { authorOf } from './record-author';
 
 /**
- * The {@link RecordFiling}, the one filing path of every `<group> add` command. From the
+ * The {@link PuniRecordFiling}, the one filing path of every `<group> add` command. From the
  * repository holding the nearest `puni.json` it finds the system-state and records checkouts
  * through the registry, reads the system-state `HEAD` commit, and files the record there through
  * the records catalog, which dates it. A value or body the records schema refuses, a title with no
@@ -18,10 +18,10 @@ export function createRecordFiling({
   checkoutRegistry,
   checkoutFiles,
   recordsCatalog,
-}: Pick<RecordsRequirements, 'checkoutRegistry' | 'checkoutFiles'> & {
-  readonly recordsCatalog: RecordsCatalog;
-}): RecordFiling {
-  const filing: RecordFiling = {
+}: Pick<PuniRecordsRequirements, 'checkoutRegistry' | 'checkoutFiles'> & {
+  readonly recordsCatalog: PuniRecordsCatalog;
+}): PuniRecordFiling {
+  const filing: PuniRecordFiling = {
     file(cwd, shape, input, author) {
       try {
         const found = checkoutRegistry.locate(cwd);
@@ -53,11 +53,11 @@ export function createRecordFiling({
         return { kind: 'defective', reason };
       }
     },
-    service: (leaf) => ({
-      name: leaf.request,
+    service: (addCommand) => ({
+      name: addCommand.request,
       run: ({ input, env }) =>
         Promise.resolve().then(() => {
-          const outcome = filing.file(env.workspace.root, leaf, input, authorOf(env));
+          const outcome = filing.file(env.workspace.root, addCommand, input, authorOf(env));
           switch (outcome.kind) {
             case 'filed':
               return { output: { path: outcome.path } };

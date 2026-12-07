@@ -1,16 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { type PlanSettings, planSettings } from '@puni-monorepo/shared-planning';
-import type { Point } from '@puni-monorepo/shared-points';
-import type { PlanForm2Draft } from '@puni-monorepo/shared-records';
+import { type PuniPlanSettings, planSettings } from '@puni-monorepo/shared-planning';
+import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
+import type { PuniPlanForm2Draft } from '@puni-monorepo/shared-records';
 import { describeGraphWorkflow } from '@puni-monorepo/shared-workflow';
-import { plan } from './plan';
+import { planWorkflow } from './plan';
 import {
   designDigest,
   isBudgetSpent,
   isDesignOnly,
   nextStage,
-  type Shape,
-  type StageReason,
+  type PuniPlanRunState,
+  type PuniPlanStageReason,
   stageRoutes,
 } from './plan-run';
 
@@ -23,7 +23,7 @@ const settingsOf = (values: typeof planSettings.defaults) => ({
 });
 
 /** A run of `plan` that has pinned its default settings and done nothing else yet. */
-const begun: Shape = {
+const begun: PuniPlanRunState = {
   puniInputs: { goal: 'Brew tea.' },
   puniTurns: {},
   points: [],
@@ -55,7 +55,7 @@ const begun: Shape = {
 };
 
 /** Which kettle: scored at a low impact, and settled unless `resolution` says otherwise. */
-const kettle = (point: Partial<Point> = {}): Point => ({
+const kettle = (point: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
   ...{ id: 'f-1', kind: 'decision', title: 'Which kettle', criteria: [], evidence: [] },
   options: [
     { id: 'k1', text: 'k1', consequences: 'k1 it is.', effect: 'none', reversible: true },
@@ -70,7 +70,7 @@ const design = {
   ...{ overview: 'A kettle.', requirements: [], components: [] },
   ...{ interfaces: [], risks: [], leftOut: [] },
 };
-const draft = (workItems: PlanForm2Draft['workItems']): PlanForm2Draft => ({
+const draft = (workItems: PuniPlanForm2Draft['workItems']): PuniPlanForm2Draft => ({
   record: { title: 'Tea', topics: 'tea', summary: 'Brew tea.' },
   goal: 'Brew tea.',
   scope: { includes: ['Tea.'], leavesOut: [] },
@@ -96,7 +96,7 @@ const tasked = draft([
 ]);
 
 /** One state of a run for each reason `nextStage` can give, as its rules are checked in order. */
-const cases: readonly (readonly [StageReason, Partial<Shape>])[] = [
+const cases: readonly (readonly [PuniPlanStageReason, Partial<PuniPlanRunState>])[] = [
   ['unscored-points', { points: [kettle({ impact: undefined })] }],
   ['owner-has-points', { points: [kettle({ resolution: undefined })] }],
   [
@@ -145,7 +145,7 @@ describe('where a run of plan goes next', () => {
 
   test('asks the owner, and stress-tests, as the settings say, else as the size does', () => {
     const open = { points: [kettle({ resolution: undefined })] };
-    const under = (values: Partial<PlanSettings>) => ({
+    const under = (values: Partial<PuniPlanSettings>) => ({
       ...begun,
       settings: settingsOf({ ...planSettings.defaults, ...values }),
     });
@@ -205,7 +205,7 @@ describe('where a run of plan goes next', () => {
   });
 
   test('is drawn from the node route, each step under the reasons that lead to it', () => {
-    const read = describeGraphWorkflow(plan, null as never);
+    const read = describeGraphWorkflow(planWorkflow, null as never);
     if ('problem' in read) throw new Error(read.problem);
     const fromRoute = (read.description.routes ?? []).filter(({ from }) => from === 'route');
     const reasonsOf = (to: string) =>

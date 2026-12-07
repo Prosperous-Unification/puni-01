@@ -1,5 +1,5 @@
 import { argument, map, message, object, passThrough, string } from '@optique/core';
-import type { ExecRequest, ResourcesCommands } from './contract';
+import type { PuniResourcesExecRequest, PuniResourcesCommands } from './contract';
 
 /**
  * `exec NAME COMMAND...`: the resource, then every later token, flags included, as the command;
@@ -14,7 +14,7 @@ export const execParser = map(
       description: message`The command to run, with its arguments.`,
     }),
   }),
-  ({ name, command }): ExecRequest => ({
+  ({ name, command }): PuniResourcesExecRequest => ({
     kind: 'dash resources exec',
     name,
     command: command[0] === '--' ? command.slice(1) : command,
@@ -25,7 +25,7 @@ export const execParser = map(
  * The `resources exec` command: the service runs the command in the resource's worktree attached
  * to this terminal, never through a shell; this returns its exit code unchanged.
  */
-export const execCommand: ResourcesCommands['dash resources exec'] = {
+export const execCommand: PuniResourcesCommands['dash resources exec'] = {
   input: ({ name, command }) => ({ name, command }),
   print: ({ exitCode }) => exitCode,
 };

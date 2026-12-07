@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Git, GitRemoteTip, ProcessRunner } from '@puni-monorepo/shared-ports';
-import { type GitRun, hideCredentials, readRun, startGit } from './bun-git-run.repository';
+import type { PuniGit, PuniGitRemoteTip, PuniProcessRunner } from '@puni-monorepo/shared-ports';
+import { type PuniGitRun, hideCredentials, readRun, startGit } from './bun-git-run.repository';
 
 /**
  * What keeps git, ssh and Git Credential Manager from asking anyone anything: a run that needs an
@@ -22,7 +22,7 @@ const isNormalised = (path: string): boolean =>
 const pathsPerRun = 500;
 
 /**
- * The digest that stands for `url` in `GitRemoteDestinations`: of `url` without its user and
+ * The digest that stands for `url` in `PuniGitRemoteDestinations`: of `url` without its user and
  * password, or for SSH its password alone.
  */
 function digestDestination(url: string): string {
@@ -34,9 +34,9 @@ function digestDestination(url: string): string {
   return createHash('sha256').update(bare).digest('hex');
 }
 
-/** The methods of {@link Git} that {@link createGitPublishing} gives. */
+/** The methods of {@link PuniGit} that {@link createGitPublishing} gives. */
 type GitPublishing = Pick<
-  Git,
+  PuniGit,
   | 'addDetachedWorktree'
   | 'readCommittedText'
   | 'fetchDefaultBranch'
@@ -48,7 +48,7 @@ type GitPublishing = Pick<
 >;
 
 /**
- * The part of this machine's {@link Git} that reads, makes and pushes commits. Every run of git is
+ * The part of this machine's {@link PuniGit} that reads, makes and pushes commits. Every run of git is
  * {@link unattended}; failures are worded as `createBunGit` words them, but a refused commit, fetch
  * or push gives all git printed, since a hook's reason may be on any line. No failure holds the user
  * or password of a URL.
@@ -76,13 +76,14 @@ type GitPublishing = Pick<
 export function createGitPublishing({
   processRunner,
 }: {
-  processRunner: ProcessRunner;
+  processRunner: PuniProcessRunner;
 }): GitPublishing {
   const start = (root: string, args: readonly string[]) =>
     startGit(processRunner, root, args, unattended);
-  const run = (root: string, args: readonly string[]): GitRun => readRun(args, start(root, args));
+  const run = (root: string, args: readonly string[]): PuniGitRun =>
+    readRun(args, start(root, args));
   /** Like `run`, but a failure gives all git printed. */
-  const runExplained = (root: string, args: readonly string[]): GitRun => {
+  const runExplained = (root: string, args: readonly string[]): PuniGitRun => {
     const outcome = start(root, args);
     if (outcome.kind === 'unstarted' || outcome.exitCode === 0) return readRun(args, outcome);
     const printed = [outcome.stdout.trim(), outcome.stderr.trim()].filter((text) => text !== '');
@@ -92,12 +93,12 @@ export function createGitPublishing({
     };
   };
   /** The full hash of the commit `revision` names. */
-  const resolve = (root: string, revision: string): GitRun => {
+  const resolve = (root: string, revision: string): PuniGitRun => {
     const args = ['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`];
     const resolved = run(root, args);
     return 'failure' in resolved ? resolved : { stdout: resolved.stdout.trim() };
   };
-  const fetchBranch = (root: string, remote: string, branch: string): GitRemoteTip => {
+  const fetchBranch = (root: string, remote: string, branch: string): PuniGitRemoteTip => {
     const own = `refs/puni/fetched/${randomUUID()}`;
     const fetched = runExplained(root, [
       'fetch',

@@ -26,7 +26,7 @@ export const failureReportMaxBytes = 16_384;
  * The reports of one unexpected failure, or why they were lost: losing a report is a modelled
  * outcome with its own reference, never silent.
  */
-export type FailureReporting =
+export type PuniFailureReporting =
   | { readonly reported: true; readonly reports: ReportPair }
   | { readonly reported: false; readonly occurrenceId: string; readonly reason: string };
 
@@ -46,7 +46,7 @@ function readOccurrenceId(caught: unknown): string {
 export function reportFailure(
   caught: unknown,
   context: Readonly<Record<string, string>> = {},
-): FailureReporting {
+): PuniFailureReporting {
   try {
     const redact = createFailureRedaction();
     const reports = makeReportPair(caught, {

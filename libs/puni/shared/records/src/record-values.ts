@@ -1,8 +1,8 @@
 import { posix } from 'node:path';
 import { countWords, leavesRoot } from '@puni-monorepo/shared-checkout';
 import { isAuthor } from './record-author';
-import type { RecordFile } from './contract';
-import { RecordDirectoryInvalid } from './failures';
+import type { PuniRecordFile } from './contract';
+import { PuniRecordDirectoryInvalid } from './failures';
 import { slugifyTitle } from './record-text';
 import {
   isRecordStatus,
@@ -40,7 +40,7 @@ export function groupDirectoriesAt(rules: number): ReadonlyMap<string, readonly 
     const directory = recordDirectories[kind];
     const [group, name] = directory.split('/');
     if (group === undefined || name === undefined) {
-      throw new RecordDirectoryInvalid({ details: { directory } });
+      throw new PuniRecordDirectoryInvalid({ details: { directory } });
     }
     groups.set(group, [...(groups.get(group) ?? []), name]);
   }
@@ -48,11 +48,11 @@ export function groupDirectoriesAt(rules: number): ReadonlyMap<string, readonly 
 }
 
 /** A front-matter key a record may hold. */
-export type RecordKey =
+export type PuniRecordKey =
   keyof typeof requiredRecordKeys | keyof typeof statusRecordKeys | keyof typeof optionalRecordKeys;
 
 /** Every record key with the form a finding states. */
-export const recordKeyForms: Readonly<Record<RecordKey, string>> = {
+export const recordKeyForms: Readonly<Record<PuniRecordKey, string>> = {
   ...requiredRecordKeys,
   ...statusRecordKeys,
   ...optionalRecordKeys,
@@ -70,7 +70,7 @@ export function formatInstant(at: Date): string {
 }
 
 /** Whether `key` is a record key. */
-export function isRecordKey(key: string): key is RecordKey {
+export function isRecordKey(key: string): key is PuniRecordKey {
   return Object.hasOwn(recordKeyForms, key);
 }
 
@@ -80,8 +80,8 @@ export function isRecordKey(key: string): key is RecordKey {
  * is judged by the `docs.type` rule, which knows every type, not here.
  */
 export function judgeRecordValue(
-  file: Pick<RecordFile, 'path' | 'kind'>,
-  key: RecordKey,
+  file: Pick<PuniRecordFile, 'path' | 'kind'>,
+  key: PuniRecordKey,
   value: string,
 ): string | undefined {
   if (/[\r\n]/u.test(value)) return 'is not on one line';
@@ -159,7 +159,7 @@ type FiledUnder = Readonly<Record<'title' | 'topics' | 'summary', string>>;
 
 /** `values` trimmed, for a new record of `kind`, or everything wrong with them. */
 export function judgeRecordValues(
-  kind: RecordFile['kind'],
+  kind: PuniRecordFile['kind'],
   values: FiledUnder,
 ): { readonly record: FiledUnder } | { readonly problems: readonly string[] } {
   const record = {

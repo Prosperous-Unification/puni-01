@@ -20,7 +20,7 @@ prints. Five shapes:
   readers; only the app, which composes them, and tests import them.
 - **group**: one library per command group at `libs/puni/<role>/<group>` (`scope:<role>`,
   `type:group`); the roles are navigator, dash and burokrat. Every planned group has its library;
-  one with no leaves yet holds only `group.ts`, whose parser accepts the bare group as a help
+  one with no commands yet holds only `group.ts`, whose parser accepts the bare group as a help
   request, and `index.ts`.
 - **workflow**: `libs/puni/workflow/<group>` (`scope:workflow`, `type:group`): what runs across the
   roles, beside them on the command line as `puni workflow`. It is shaped as a group and imports only

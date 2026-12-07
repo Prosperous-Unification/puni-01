@@ -1,28 +1,28 @@
-import type { Commands } from '@puni-monorepo/shared-command';
+import type { PuniCommandBindings } from '@puni-monorepo/shared-command';
 import type {
-  RecordAddLeafTypes,
-  RecordAddRequest,
-  RecordFiling,
+  PuniRecordAddCommandSignature,
+  PuniRecordAddRequest,
+  PuniRecordFiling,
 } from '@puni-monorepo/shared-records';
-import type { Services } from '@puni-monorepo/shared-service';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 
 /** A parsed `adr add` request: the record's title, topics and summary, and its body file. */
-export type AdrAddRequest = RecordAddRequest<'burokrat adr add'>;
+export type PuniAdrAddRequest = PuniRecordAddRequest<'burokrat adr add'>;
 
 /** What the adr module needs from its host. */
-export interface AdrRequirements {
-  readonly recordFiling: RecordFiling;
+export interface PuniAdrRequirements {
+  readonly recordFiling: PuniRecordFiling;
 }
 
-/** The leaves of the adr group, by command path. */
-export interface AdrLeaves {
-  readonly 'burokrat adr add': RecordAddLeafTypes<'burokrat adr add'>;
+/** The command signatures of the adr group, by command path. */
+export interface PuniAdrCommandSignatures {
+  readonly 'burokrat adr add': PuniRecordAddCommandSignature<'burokrat adr add'>;
 }
 
 /** The commands of the adr group, as the command line runs them. */
-export type AdrCommands = Commands<AdrLeaves>;
+export type PuniAdrCommands = PuniCommandBindings<PuniAdrCommandSignatures>;
 
-/** What the adr module exports: the services of its leaves, by command path. */
-export interface AdrExports {
-  readonly burokratAdrServices: Services<AdrLeaves>;
+/** What the adr module exports: the services of its commands, by command path. */
+export interface PuniAdrExports {
+  readonly burokratAdrServices: PuniServiceTable<PuniAdrCommandSignatures>;
 }

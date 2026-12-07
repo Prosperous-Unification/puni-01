@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import { closeAfterEach, type MemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
+import { closeAfterEach, type PuniMemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { MapPage, MapProject } from './map-sources';
+import type { PuniMapPage, PuniMapProject } from './map-sources';
 import { checkoutModule } from './module';
 import {
   comparePartitions,
   indexWordBudget,
   judgePurposes,
   listPartitions,
-  type MapContent,
+  type PuniMapContent,
   readInvocation,
   renderMapLevels,
   renderPartitionMap,
@@ -23,10 +23,16 @@ const track = closeAfterEach();
 
 function project(name: string, index: readonly string[], readWhen = `changing ${name}`) {
   const root = `libs/${name}`;
-  return { name, root, index, readWhen, readFirst: `${root}/src/index.ts` } satisfies MapProject;
+  return {
+    name,
+    root,
+    index,
+    readWhen,
+    readFirst: `${root}/src/index.ts`,
+  } satisfies PuniMapProject;
 }
 
-const pages: readonly MapPage[] = [
+const pages: readonly PuniMapPage[] = [
   { name: 'Gate', path: 'wiki/gate.md', readWhen: 'the gate fails' },
   { name: 'Layers', path: 'wiki/concepts/layers.md', readWhen: 'placing code' },
   { name: 'Deploy', path: 'wiki/how-to/deploy.md', readWhen: 'deploying' },
@@ -40,7 +46,7 @@ const purposes = new Map([
   ['dash/ops/k3s', 'asking the cluster'],
 ]);
 
-const content: MapContent = {
+const content: PuniMapContent = {
   pages,
   projects: [
     project('cli', ['app']),
@@ -166,8 +172,8 @@ describe('renderRootMap', () => {
    * `content` with pages directly in `wiki/` padding its expanded root to exactly the budget, and
    * `extra` more words on the last of them.
    */
-  function padRoot(extra: number): MapContent {
-    const padded: MapPage[] = [];
+  function padRoot(extra: number): PuniMapContent {
+    const padded: PuniMapPage[] = [];
     const withPads = () => ({ ...content, pages: [...pages, ...padded] });
     for (let at = 0; ; at += 1) {
       const left = indexWordBudget - renderRootMap(withPads()).words;
@@ -199,7 +205,7 @@ describe('renderRootMap', () => {
 
   test('over budget even collapsed, it names the kind of line that holds the most words', () => {
     const tops = Array.from({ length: 30 }, (_, at) => `top${String(at)}`);
-    const wide: MapContent = {
+    const wide: PuniMapContent = {
       ...content,
       projects: tops.map((top) => project(top, [top])),
       purposes: new Map(tops.map((top) => [top, words(15)])),
@@ -258,7 +264,7 @@ describe('renderPartitionMap', () => {
   });
 
   test('an intermediate partition with no project of its own prints only its purpose and subtree', () => {
-    const middle: MapContent = {
+    const middle: PuniMapContent = {
       ...content,
       projects: [project('kube', ['dash', 'ops', 'k3s'])],
     };
@@ -280,7 +286,7 @@ describe('renderPartitionMap', () => {
   });
 
   test('a sibling partition sharing a prefix is not part of the subtree', () => {
-    const siblings: MapContent = {
+    const siblings: PuniMapContent = {
       ...content,
       projects: [project('a', ['dash']), project('b', ['dash-x'])],
       purposes: new Map([
@@ -292,7 +298,7 @@ describe('renderPartitionMap', () => {
   });
 
   /** `content` with `dash/ops` holding one more project whose read-when pads `dash` to `total` words. */
-  function padDash(total: number, invocation = 'puni'): MapContent {
+  function padDash(total: number, invocation = 'puni'): PuniMapContent {
     const base = { ...content, invocation };
     const filler = (readWhen: string) => ({
       ...base,
@@ -329,7 +335,7 @@ describe('renderPartitionMap', () => {
 
   test('collapses the partitions below it when the subtree does not fit, naming the overflow', () => {
     const long = `changing ${words(18)}`;
-    const crowded: MapContent = {
+    const crowded: PuniMapContent = {
       ...content,
       invocation: 'bun run puni',
       projects: [
@@ -388,7 +394,7 @@ describe('renderPartitionMap', () => {
 });
 
 describe('readInvocation', () => {
-  function open(tree: MemoryTree) {
+  function open(tree: PuniMemoryTree) {
     const host = memoryHost(tree);
     const container = track(
       DiBag.createBuilder()

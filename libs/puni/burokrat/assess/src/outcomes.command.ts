@@ -1,5 +1,5 @@
 import { constant, message, multiple, object, option, optional, string } from '@optique/core';
-import type { AssessCommands, OutcomeBreakdown } from './contract';
+import type { PuniAssessCommands, PuniOutcomeBreakdown } from './contract';
 
 /**
  * `outcomes --since INSTANT --until INSTANT [--rate-card PATH] [--claude-projects DIR]...
@@ -39,7 +39,7 @@ function formatMoney(micros: number | null, currency: string): string {
 }
 
 /** The summary of `breakdown`, one fact per line. */
-function formatSummary(breakdown: OutcomeBreakdown): string {
+function formatSummary(breakdown: PuniOutcomeBreakdown): string {
   const { currency } = breakdown;
   const money = (micros: number | null) => formatMoney(micros, currency);
   const coverage =
@@ -70,7 +70,7 @@ function formatSummary(breakdown: OutcomeBreakdown): string {
  * its share, the remainder by reason, the unpriced rows and the unreadable lines skipped), or
  * with `json` the whole breakdown as JSON, and returns 0.
  */
-export const outcomesCommand: AssessCommands['burokrat assess outcomes'] = {
+export const outcomesCommand: PuniAssessCommands['burokrat assess outcomes'] = {
   input: ({ since, until, rateCard, claudeProjects, codexSessions }) => ({
     since,
     until,

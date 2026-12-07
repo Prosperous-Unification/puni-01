@@ -1,24 +1,24 @@
 import { GraphRecursionError } from '@langchain/langgraph';
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { Env } from '@puni-monorepo/shared-service';
-import type { SessionAttributes } from './agent-port';
-import { labelsOfAgent, type ProfilesFile } from './agent-profiles';
-import { type RoundContext, roundsKey } from './agent-rounds';
-import type { TelemetrySettings } from './round-telemetry';
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
+import type { PuniSessionAttributes } from './agent-port';
+import { labelsOfAgent, type PuniProfilesFile } from './agent-profiles';
+import { type PuniRoundContext, roundsKey } from './agent-rounds';
+import type { PuniTelemetrySettings } from './round-telemetry';
 import { attemptSpan, runSpan, sendSpans, stepSpan, stepSpanIds } from './run-spans';
 import type {
-  AgentTicket,
-  BlockedTask,
-  GraphEngineRequirements,
-  GraphRunRecord,
-  RunSandbox,
-  RunStore,
-  StepOptions,
-  TaskAttempt,
-  WorkflowAnswer,
+  PuniAgentTicket,
+  PuniBlockedTask,
+  PuniGraphEngineRequirements,
+  PuniGraphRunRecord,
+  PuniRunSandbox,
+  PuniRunStore,
+  PuniStepOptions,
+  PuniTaskAttempt,
+  PuniWorkflowAnswer,
 } from './contract';
-import type { CompiledWorkflowGraph } from './graph-description';
+import type { PuniCompiledWorkflowGraph } from './graph-description';
 import { isBlockage, recordTaskEvents } from './graph-attempts';
 import { isTicket } from './graph-run-record';
 import { envKey } from './graph-tasks';
@@ -37,14 +37,14 @@ const puniChannelNames = new Set(['puniInputs', 'puniTurns']);
 
 /** The attempts of `attempts` at `task`, oldest first. */
 export function attemptsAt(
-  attempts: Readonly<Record<string, readonly TaskAttempt[]>>,
+  attempts: Readonly<Record<string, readonly PuniTaskAttempt[]>>,
   task: string,
-): readonly TaskAttempt[] {
+): readonly PuniTaskAttempt[] {
   return Object.hasOwn(attempts, task) ? (attempts[task] ?? []) : [];
 }
 
 /** The configuration of a step of run `runId` in `env`, and the rounds of its agent tasks. */
-export function configOf(runId: string, env: Env, rounds?: RoundContext) {
+export function configOf(runId: string, env: PuniServiceCallEnv, rounds?: PuniRoundContext) {
   return {
     configurable: {
       thread_id: runId,
@@ -56,7 +56,7 @@ export function configOf(runId: string, env: Env, rounds?: RoundContext) {
 
 /** The records repository of the checkout at `root`, or `undefined` where it cannot be told. */
 function recordsOf(
-  registry: GraphEngineRequirements['checkoutRegistry'],
+  registry: PuniGraphEngineRequirements['checkoutRegistry'],
   root: string,
 ): string | undefined {
   try {
@@ -72,8 +72,8 @@ function recordsOf(
  * run files none.
  */
 function judgeOrigin(
-  registry: GraphEngineRequirements['checkoutRegistry'],
-  { directory, openedFrom = directory, askedFrom }: RunSandbox,
+  registry: PuniGraphEngineRequirements['checkoutRegistry'],
+  { directory, openedFrom = directory, askedFrom }: PuniRunSandbox,
 ): void {
   if (askedFrom === undefined) return;
   const own = recordsOf(registry, directory);
@@ -95,15 +95,15 @@ async function sandboxed(
   {
     runSandboxes,
     checkoutRegistry,
-  }: Pick<GraphEngineRequirements, 'runSandboxes' | 'checkoutRegistry'>,
-  step: StepRun,
-): Promise<{ readonly record: GraphRunRecord; readonly sandbox: RunSandbox | undefined }> {
+  }: Pick<PuniGraphEngineRequirements, 'runSandboxes' | 'checkoutRegistry'>,
+  step: PuniStepRun,
+): Promise<{ readonly record: PuniGraphRunRecord; readonly sandbox: PuniRunSandbox | undefined }> {
   const { record } = step;
   if (record.sandbox === undefined && record.profileChoice === undefined) {
     return { record, sandbox: undefined };
   }
   const kind = record.sandbox?.kind ?? record.sandboxKind ?? step.profiles.sandbox;
-  let sandbox: RunSandbox;
+  let sandbox: PuniRunSandbox;
   try {
     sandbox = await runSandboxes.open({
       runId: record.runId,
@@ -135,10 +135,10 @@ function waitingIn(
     readonly name: string;
     readonly interrupts: readonly { readonly id?: string | undefined; value?: unknown }[];
   }[],
-  attempts: Readonly<Record<string, readonly TaskAttempt[]>>,
-): { readonly tasks: readonly AgentTicket[]; readonly blocked: readonly BlockedTask[] } {
-  const tasks: AgentTicket[] = [];
-  const blocked: BlockedTask[] = [];
+  attempts: Readonly<Record<string, readonly PuniTaskAttempt[]>>,
+): { readonly tasks: readonly PuniAgentTicket[]; readonly blocked: readonly PuniBlockedTask[] } {
+  const tasks: PuniAgentTicket[] = [];
+  const blocked: PuniBlockedTask[] = [];
   for (const task of graphTasks) {
     const attempt = attemptsAt(attempts, task.name).at(-1)?.number ?? 1;
     for (const { id, value } of task.interrupts) {
@@ -172,20 +172,20 @@ function waitingIn(
  * What one step runs with: the graph, the run's store and record, where the step stands, and the
  * host's telemetry settings, which decide whether its rounds send telemetry and where.
  */
-export interface StepRun {
-  readonly graph: CompiledWorkflowGraph;
-  readonly store: RunStore;
+export interface PuniStepRun {
+  readonly graph: PuniCompiledWorkflowGraph;
+  readonly store: PuniRunStore;
   /** The absolute path of the run's state file. */
   readonly state: string;
-  readonly env: Env;
-  readonly record: GraphRunRecord;
+  readonly env: PuniServiceCallEnv;
+  readonly record: PuniGraphRunRecord;
   readonly revision: number;
   readonly input: unknown;
   readonly holder: string;
   readonly lost: AbortSignal;
-  readonly profiles: ProfilesFile;
-  readonly telemetry: TelemetrySettings;
-  readonly options: StepOptions;
+  readonly profiles: PuniProfilesFile;
+  readonly telemetry: PuniTelemetrySettings;
+  readonly options: PuniStepOptions;
 }
 
 /**
@@ -194,9 +194,9 @@ export interface StepRun {
  * person or agent who started it and who runs this step, and the host.
  */
 export function runSession(
-  record: Pick<GraphRunRecord, 'runId' | 'workflow' | 'subject' | 'startedBy'>,
-  env: Pick<Env, 'actor' | 'host'>,
-): SessionAttributes {
+  record: Pick<PuniGraphRunRecord, 'runId' | 'workflow' | 'subject' | 'startedBy'>,
+  env: Pick<PuniServiceCallEnv, 'actor' | 'host'>,
+): PuniSessionAttributes {
   const { subject } = record;
   return {
     'puni.run.id': record.runId,
@@ -232,7 +232,7 @@ export function runSession(
  */
 export async function advanceStep(
   host: Pick<
-    GraphEngineRequirements,
+    PuniGraphEngineRequirements,
     | 'ambientEnvironment'
     | 'secretProviders'
     | 'agentAdapters'
@@ -244,14 +244,14 @@ export async function advanceStep(
     | 'traceSender'
     | 'clock'
   >,
-  step: StepRun,
-): Promise<{ readonly answer: WorkflowAnswer; readonly record: GraphRunRecord }> {
+  step: PuniStepRun,
+): Promise<{ readonly answer: PuniWorkflowAnswer; readonly record: PuniGraphRunRecord }> {
   const { graph, store, revision, input } = step;
   const now = () => host.clock.now().toISOString();
   const began = host.clock.now();
   const { record, sandbox } = await sandboxed(host, step);
   const { runId, workflow, startedAt } = record;
-  const env: Env = {
+  const env: PuniServiceCallEnv = {
     ...step.env,
     ...(sandbox === undefined ? {} : { workspace: { root: sandbox.directory } }),
     host: {
@@ -269,7 +269,7 @@ export async function advanceStep(
       ? step.lost
       : AbortSignal.any([step.lost, step.options.signal]);
   const recorder = recordTaskEvents(record, env.actor, now);
-  const rounds: RoundContext = {
+  const rounds: PuniRoundContext = {
     runId: record.runId,
     session: runSession(record, env),
     telemetry: step.telemetry,
@@ -340,7 +340,7 @@ export async function advanceStep(
   if (step.lost.aborted) throw step.lost.reason;
   const { attempts, paused } = recorder.standing();
   const failure = recorder.failure();
-  const next: GraphRunRecord = { ...record, attempts, paused };
+  const next: PuniGraphRunRecord = { ...record, attempts, paused };
   await store.records.replace(record.runId, next, revision, step.holder);
   const session = runSession(next, env);
   const sendStepSpans = async (status: string): Promise<void> => {
@@ -353,7 +353,7 @@ export async function advanceStep(
     ];
     await sendSpans(host.traceSender, step.telemetry, spans, step.options.observe);
   };
-  let answer: WorkflowAnswer;
+  let answer: PuniWorkflowAnswer;
   try {
     answer = await answerOf();
   } catch (cause) {
@@ -364,7 +364,7 @@ export async function advanceStep(
   return { answer, record: next };
 
   /** Where the run stands once the step wrote its record; throws when the step ended in error. */
-  async function answerOf(): Promise<WorkflowAnswer> {
+  async function answerOf(): Promise<PuniWorkflowAnswer> {
     if (stopped !== undefined) throw stopped.cause;
     if (lost.aborted) throw lost.reason;
     if (unsettled) {

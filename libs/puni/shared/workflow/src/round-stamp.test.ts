@@ -4,17 +4,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
-import { parseEnv, type RunContext } from '@puni-monorepo/shared-service';
+import { parseEnv, type PuniRunContext } from '@puni-monorepo/shared-service';
 import {
   hostRunStores,
   manualTimers,
   performingHost,
   testEnv,
 } from '@puni-monorepo/shared-testing';
-import type { AgentAdapter, ProfileName, RoundOutcome, RoundReceipt } from './agent-port';
-import type { GraphWorkflow } from './graph-description';
+import type {
+  PuniAgentAdapter,
+  PuniProfileName,
+  PuniRoundOutcome,
+  PuniRoundReceipt,
+} from './agent-port';
+import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import { agentTask, puniChannels, type RoundStamp, runTask } from './graph-tasks';
+import { agentTask, puniChannels, type PuniRoundStamp, runTask } from './graph-tasks';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -33,11 +38,11 @@ const startedAt = '2031-01-01T00:00:00.000Z';
  * `more` and accepts the rest, over a fake agent that gives `outcomes` in order. Accepting
  * `once more` starts over. Keeps every stamp and every env's run the tasks were given.
  */
-function open(outcomes: readonly RoundOutcome[] = []) {
+function open(outcomes: readonly PuniRoundOutcome[] = []) {
   const root = mkdtempSync(join(tmpdir(), 'puni-round-stamp-'));
   directories.push(root);
   const left = [...outcomes];
-  const adapter: AgentAdapter = {
+  const adapter: PuniAgentAdapter = {
     strategy: 'cli',
     agent: 'fake',
     continuation: 'none',
@@ -70,9 +75,9 @@ function open(outcomes: readonly RoundOutcome[] = []) {
       agentAdapters: [{ strategy: 'cli', agent: 'fake', load: () => Promise.resolve(adapter) }],
     }),
   });
-  const stamps: RoundStamp[] = [];
-  const runs: (RunContext | undefined)[] = [];
-  const workflow: GraphWorkflow<object> = {
+  const stamps: PuniRoundStamp[] = [];
+  const runs: (PuniRunContext | undefined)[] = [];
+  const workflow: PuniGraphWorkflow<object> = {
     name: 'writing',
     description: 'Write a text.',
     inputs: {},
@@ -114,7 +119,7 @@ function open(outcomes: readonly RoundOutcome[] = []) {
   };
   const env = testEnv(root);
   const state = 'run.sqlite';
-  const profileChoice = { profile: 'writer' as ProfileName, byHint: {} };
+  const profileChoice = { profile: 'writer' as PuniProfileName, byHint: {} };
   return {
     stateFile: join(root, state),
     stamps,
@@ -126,12 +131,12 @@ function open(outcomes: readonly RoundOutcome[] = []) {
   };
 }
 
-const receipt = (usage?: RoundReceipt['usage']): RoundReceipt => ({
+const receipt = (usage?: PuniRoundReceipt['usage']): PuniRoundReceipt => ({
   model: 'm-used',
   login: { billing: 'subscription', method: 'fake' },
   usage,
 });
-const replied = (text: string, usage?: RoundReceipt['usage']): RoundOutcome => ({
+const replied = (text: string, usage?: PuniRoundReceipt['usage']): PuniRoundOutcome => ({
   kind: 'replied',
   reply: { text },
   receipt: receipt(usage),

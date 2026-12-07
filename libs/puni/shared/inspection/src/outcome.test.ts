@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { type InspectSettings, inspectSettings } from '@puni-monorepo/shared-planning';
-import type { InspectionDocument } from '@puni-monorepo/shared-records';
+import { type PuniInspectSettings, inspectSettings } from '@puni-monorepo/shared-planning';
+import type { PuniInspectionDocument } from '@puni-monorepo/shared-records';
 import { readInspection, startInspection } from './inspection';
 import { confidenceOf } from './measures';
 import { outcomeOf } from './outcome';
-import type { InspectionAnswer, InspectionQuestion } from './questions';
+import type { PuniInspectionAnswer, PuniInspectionQuestion } from './questions';
 
 const at = '2031-04-05T06:07:08.000Z';
 const hash = 'a'.repeat(64);
@@ -23,7 +23,7 @@ const start = startInspection({
 
 const group = { id: 'G1', sources: [{ path: 'nav/plans/a.md', digest: hash }] };
 const forecast = { options: [{ option: 'Q1.a', chance: 0.9 }], other: 0.1 };
-const question: InspectionQuestion = {
+const question: PuniInspectionQuestion = {
   id: 'Q1',
   text: 'Shall we?',
   facts: [],
@@ -37,7 +37,7 @@ const question: InspectionQuestion = {
   origin: 'round',
   history: [],
 };
-const answer: InspectionAnswer = {
+const answer: PuniInspectionAnswer = {
   id: 'one',
   ticket: 1,
   question: 'Q1',
@@ -60,7 +60,7 @@ const tickets = [{ number: 1, at, seed: 0, shown: [] }];
 
 const byAgent = { decision: { by: 'agent', verdict: 'proceed', reason: 'So.' } } as const;
 
-const proceeding: InspectionDocument = {
+const proceeding: PuniInspectionDocument = {
   ...start.document,
   questions: [question],
   tickets,
@@ -68,14 +68,16 @@ const proceeding: InspectionDocument = {
 };
 
 describe('the outcome', () => {
-  const outcome = (over: Partial<InspectionDocument> = {}, values: InspectSettings = settings) =>
-    outcomeOf({ ...proceeding, ...over }, values);
+  const outcome = (
+    over: Partial<PuniInspectionDocument> = {},
+    values: PuniInspectSettings = settings,
+  ) => outcomeOf({ ...proceeding, ...over }, values);
 
   test('concluded, the only one that promotes', () => {
     expect(outcome()).toEqual({ outcome: 'concluded', promotes: true, reasons: [] });
   });
 
-  test.each<[string, Partial<InspectionDocument>, Partial<InspectSettings>, string]>([
+  test.each<[string, Partial<PuniInspectionDocument>, Partial<PuniInspectSettings>, string]>([
     [
       'the confidence is too low',
       { questions: [{ ...question, recommended: undefined }] as never },

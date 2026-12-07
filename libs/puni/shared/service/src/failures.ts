@@ -4,21 +4,21 @@ import { defineException } from 'application-exception';
  * The env was asked for outside a call. The env exists only in the child container a call opens,
  * so whatever asked was resolved from the host's own container.
  */
-export const EnvOutsideCall = defineException({
+export const PuniEnvOutsideCall = defineException({
   tag: 'puni/shared-service/EnvOutsideCall',
   message: () =>
     'the env exists only inside a service call; resolve the service from the call container callService opens',
 });
 
 /** A call asked for a secret by a name its env does not declare. */
-export const SecretNotDeclared = defineException({
+export const PuniSecretNotDeclared = defineException({
   tag: 'puni/shared-service/SecretNotDeclared',
   message: ({ name }: { name: string }) =>
     `the call asked for the secret ${name}, which its env does not declare; add ${name} to env.secrets`,
 });
 
 /** A secret reference names a provider this host does not install. */
-export const SecretProviderUnknown = defineException({
+export const PuniSecretProviderUnknown = defineException({
   tag: 'puni/shared-service/SecretProviderUnknown',
   message: ({ name, provider, installed }: { name: string; provider: string; installed: string }) =>
     `the secret ${name} names the provider ${provider}, which this host does not install; installed: ${installed}`,
@@ -29,7 +29,7 @@ export const SecretProviderUnknown = defineException({
  * CLI prints its reason as one `error: ` line and exits 2. `repair` is what a caller may change for
  * the call to be taken, where one can: the values a record is filed under.
  */
-export const CallRefused = defineException({
+export const PuniCallRefused = defineException({
   tag: 'puni/shared-service/CallRefused',
   message: ({
     reason,
@@ -43,17 +43,17 @@ export const CallRefused = defineException({
  * A call that could not do what it asked because an input is defective or unreadable: a
  * repository, a file, a tool. The CLI prints its reason as one `error: ` line and exits 1.
  */
-export const CallDefective = defineException({
+export const PuniCallDefective = defineException({
   tag: 'puni/shared-service/CallDefective',
   message: ({ reason }: { readonly reason: string }) => reason,
 });
 
-/** Throws {@link CallRefused} with `reason` and `repair`, keeping `cause` when there is one. */
+/** Throws {@link PuniCallRefused} with `reason` and `repair`, keeping `cause` when there is one. */
 export function refuseCall(reason: string, cause?: unknown, repair?: 'record-values'): never {
-  throw new CallRefused({ details: { reason, repair }, cause });
+  throw new PuniCallRefused({ details: { reason, repair }, cause });
 }
 
-/** Throws {@link CallDefective} with `reason`, keeping `cause` when there is one. */
+/** Throws {@link PuniCallDefective} with `reason`, keeping `cause` when there is one. */
 export function defectCall(reason: string, cause?: unknown): never {
-  throw new CallDefective({ details: { reason }, cause });
+  throw new PuniCallDefective({ details: { reason }, cause });
 }

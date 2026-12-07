@@ -1,29 +1,29 @@
 import {
-  type CheckScope,
+  type PuniCheckScope,
   checkoutModule,
   openSourceRegistry,
   repositoryScope,
-  type SourceRegistry,
+  type PuniSourceRegistry,
 } from '@puni-monorepo/shared-checkout';
-import { type NxExports, nxModule } from '@puni-monorepo/shared-nx';
-import { type TypescriptExports, typescriptModule } from '@puni-monorepo/shared-typescript';
-import type { CommandBrief } from '@puni-monorepo/shared-command';
+import { type PuniNxExports, nxModule } from '@puni-monorepo/shared-nx';
+import { type PuniTypescriptExports, typescriptModule } from '@puni-monorepo/shared-typescript';
+import type { PuniCommandBrief } from '@puni-monorepo/shared-command';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import {
-  type LeafRun,
-  type MemoryHost,
+  type PuniTestCliCommandRun,
+  type PuniMemoryHost,
   nodeHostModule,
-  runTestLeaf,
+  runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { createCheckServices } from './check-services.feature';
-import type { CheckInput } from './contract';
+import type { PuniCheckInput } from './contract';
 import {
   applyRule,
-  type CheckRules,
-  type Finding,
-  type ReferenceReach,
-  type Rule,
+  type PuniCheckRules,
+  type PuniRuleFinding,
+  type PuniReferenceReach,
+  type PuniRepositoryRule,
 } from './finding';
 import { checkCommands } from './group';
 import {
@@ -41,7 +41,7 @@ import { pinAgentsRules } from './rules/entry.rule';
  */
 export function fixtureCheckRules(
   digests: Readonly<Record<number, string>> = { 1: fixtureAgentsRulesDigest },
-): CheckRules {
+): PuniCheckRules {
   const state = checkRules.sets['system-state'].filter(({ rule }) => rule.id !== 'agents.rules');
   return {
     ...checkRules,
@@ -61,17 +61,17 @@ const fixtureRules = fixtureCheckRules();
 /** The rule sets of {@link fixtureCheckRules}. */
 export const fixtureRuleSets = fixtureRules.sets;
 
-function findAgentsRule(): Rule {
+function findAgentsRule(): PuniRepositoryRule {
   const found = fixtureRuleSets['system-state'].find(({ rule }) => rule.id === 'agents.rules');
   if (found === undefined) throw new Error('the fixture rule set has no agents.rules');
   return found.rule;
 }
 
 /** The one `agents.rules` rule of {@link fixtureRuleSets}. */
-export const fixtureAgentsKeepRules: Rule = findAgentsRule();
+export const fixtureAgentsKeepRules: PuniRepositoryRule = findAgentsRule();
 
 /** One run of the check command: its exit code and what it printed. */
-export type CheckRun = LeafRun;
+export type PuniCheckRun = PuniTestCliCommandRun;
 
 /** The version the check host's program source names. */
 export const fixtureVersion = '9.8.7';
@@ -84,9 +84,9 @@ export const fixtureVersion = '9.8.7';
  * or over the memory host services `memory` put in its place. Its owner closes it.
  */
 export function openCheckHost(
-  memory?: MemoryHost['providers'],
-  commands: readonly CommandBrief[] = fixtureCommands,
-  rules: CheckRules = fixtureRules,
+  memory?: PuniMemoryHost['providers'],
+  commands: readonly PuniCommandBrief[] = fixtureCommands,
+  rules: PuniCheckRules = fixtureRules,
 ) {
   const machine = DiBag.createBuilder()
     .withInstalledModules([
@@ -99,8 +99,9 @@ export function openCheckHost(
     .withServices({
       commandCatalog: () => ({ list: () => commands }),
       programSource: () => ({ version: fixtureVersion, agents: '', owner: 'acme' }),
-      projectSources: ({ nxProjectSource }: NxExports) => [nxProjectSource],
-      sourceReaders: ({ typescriptSourceReaders }: TypescriptExports) => typescriptSourceReaders,
+      projectSources: ({ nxProjectSource }: PuniNxExports) => [nxProjectSource],
+      sourceReaders: ({ typescriptSourceReaders }: PuniTypescriptExports) =>
+        typescriptSourceReaders,
     })
     .withServices({ checkRules: () => rules })
     .withServices({
@@ -124,15 +125,15 @@ export function openCheckHost(
      * of the host's readers unless `sources` is given.
      */
     judge(
-      rule: Rule,
+      rule: PuniRepositoryRule,
       root: string,
       registryRoot: string = root,
-      scope: CheckScope = repositoryScope,
-      references: ReferenceReach = scope.kind === 'repository'
+      scope: PuniCheckScope = repositoryScope,
+      references: PuniReferenceReach = scope.kind === 'repository'
         ? { kind: 'all' }
         : { kind: 'within-project', projects: scope.projects },
-      sources: SourceRegistry = openSourceRegistry(container.resolve('sourceReaders')),
-    ): Finding[] {
+      sources: PuniSourceRegistry = openSourceRegistry(container.resolve('sourceReaders')),
+    ): PuniRuleFinding[] {
       const located = container.resolve('checkoutRegistry').locate(registryRoot);
       const type = root === located.root ? located.type : 'system-records';
       return applyRule(rule, {
@@ -148,8 +149,8 @@ export function openCheckHost(
       });
     },
     /** Runs `puni burokrat check` with the options of `request` from `cwd`, in a call rooted there. */
-    runCheck(request: CheckInput, cwd: string): Promise<CheckRun> {
-      return runTestLeaf(
+    runCheck(request: PuniCheckInput, cwd: string): Promise<PuniCheckRun> {
+      return runTestCliCommand(
         { commands: checkCommands, services: container.resolve('burokratCheckServices') },
         'burokrat check',
         { kind: 'burokrat check', ...request },
@@ -164,12 +165,12 @@ export function openCheckHost(
 }
 
 /** A finding as a test compares it, without its remedy. */
-export type Judged = Omit<Finding, 'remedy'>;
+export type PuniJudged = Omit<PuniRuleFinding, 'remedy'>;
 
 /** `findings` without their remedies, for tests that judge only where and what. */
-export function dropRemedies(findings: readonly Finding[]): Judged[] {
+export function dropRemedies(findings: readonly PuniRuleFinding[]): PuniJudged[] {
   return findings.map(({ rule, path, message }) => ({ rule, path, message }));
 }
 
 /** What {@link openCheckHost} returns. */
-export type CheckHost = ReturnType<typeof openCheckHost>;
+export type PuniCheckHost = ReturnType<typeof openCheckHost>;

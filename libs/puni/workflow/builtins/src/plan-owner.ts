@@ -14,29 +14,29 @@ import {
   relationReply,
   takeDecisions,
 } from '@puni-monorepo/shared-points';
-import type { StoredReview } from '@puni-monorepo/shared-records';
+import type { PuniStoredReview } from '@puni-monorepo/shared-records';
 import { agentTask } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
-import { kept } from './closing';
+import { requireKept } from './closing';
 import {
-  accept,
+  acceptReply,
   designDigest,
   documentOf,
   draftDigest,
   judgeFiled,
-  type PlanSdk,
+  type PuniPlanSdk,
   refuseProblems,
-  type Shape,
+  type PuniPlanRunState,
   isBudgetSpent,
   isDelegated,
   sizeNow,
-  stamped,
-  type Task,
-  type Update,
+  judgeAtRunPin,
+  type PuniPlanRunNode,
+  type PuniPlanRunUpdate,
   valuesOf,
 } from './plan-run';
 import { askRoundsOf } from './plan-size';
-import { refused } from './reply-round';
+import { refuseReply } from './reply-round';
 
 const askReply = type({
   '+': 'reject',
@@ -65,15 +65,17 @@ const reviewReply = type({
 });
 
 /** The moves the owner of `state`'s draft may make now: accepting waits until no point is open. */
-export function reviewChoices(state: Shape): readonly ('accept' | 'revise' | 'abandon')[] {
+export function reviewChoices(
+  state: PuniPlanRunState,
+): readonly ('accept' | 'revise' | 'abandon')[] {
   const open = openPoints(state.points, draftDigest(state));
   return open.length === 0 ? ['accept', 'revise', 'abandon'] : ['revise', 'abandon'];
 }
 
 /** The steps `ask` and `design`, which the owner performs. */
-export function ownerSteps(puni: PlanSdk): readonly Task[] {
+export function ownerSteps(puni: PuniPlanSdk): readonly PuniPlanRunNode[] {
   return [
-    agentTask<Shape, Update, typeof askReply>('ask', {
+    agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof askReply>('ask', {
       performer: 'person',
       instructions:
         'Decide the points in needsYou, the first first: choose an option, give another answer, dismiss it or defer it, each with a reason. Decide as many as you like; the rest wait for the draft. You may set the size of the plan: small, normal or risky. A plan puni finds risky stays risky.',
@@ -90,10 +92,10 @@ export function ownerSteps(puni: PlanSdk): readonly Task[] {
       },
       reply: {
         schema: askReply,
-        judge: stamped(puni, 'ask', ({ decisions, size }, state) => {
+        judge: judgeAtRunPin(puni, 'ask', ({ decisions, size }, state) => {
           const decided = takeFollowed(state, decisions);
-          if ('code' in decided) return refused(decided.code, decided.reason);
-          return accept({
+          if ('code' in decided) return refuseReply(decided.code, decided.reason);
+          return acceptReply({
             ...decided.update,
             asked: (state.asked ?? 0) + 1,
             ...(size === undefined ? {} : { chosenSize: size }),
@@ -102,12 +104,12 @@ export function ownerSteps(puni: PlanSdk): readonly Task[] {
       },
       then: 'route',
     }),
-    agentTask<Shape, Update, typeof designReply>('design', {
+    agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof designReply>('design', {
       performer: 'person',
       instructions:
         'The plan is risky, for the reasons in risky. Read its design. Approve it, giving the digest shown, before its tasks are drafted; or change it, with feedback. A design that changes comes back to you.',
       input: (state) => {
-        const proposal = kept(state.proposal, 'draft');
+        const proposal = requireKept(state.proposal, 'draft');
         return {
           risky: state.points.flatMap((point) => riskOf(point) ?? []),
           design: proposal.design,
@@ -116,15 +118,15 @@ export function ownerSteps(puni: PlanSdk): readonly Task[] {
       },
       reply: {
         schema: designReply,
-        judge: stamped(puni, 'design', ({ verdict, digest, feedback = '' }, state) => {
+        judge: judgeAtRunPin(puni, 'design', ({ verdict, digest, feedback = '' }, state) => {
           if (verdict === 'approve') {
-            return digest === designDigest(kept(state.proposal, 'draft'))
-              ? accept({ approvedDesign: digest })
-              : refused('another-digest', 'the digest is not the one of the design shown');
+            return digest === designDigest(requireKept(state.proposal, 'draft'))
+              ? acceptReply({ approvedDesign: digest })
+              : refuseReply('another-digest', 'the digest is not the one of the design shown');
           }
           return feedback.trim() === ''
-            ? refused('empty-change', 'a design sent back needs feedback')
-            : accept({ feedback });
+            ? refuseReply('empty-change', 'a design sent back needs feedback')
+            : acceptReply({ feedback });
         }),
       },
       then: {
@@ -140,7 +142,7 @@ export function ownerSteps(puni: PlanSdk): readonly Task[] {
  * a decision now changed are open again, and points that relate to one otherwise are flagged, with
  * those flagged before and not decided now. See `followChanges`.
  */
-function takeFollowed(state: Shape, decisions: Parameters<typeof takeDecisions>[1]) {
+function takeFollowed(state: PuniPlanRunState, decisions: Parameters<typeof takeDecisions>[1]) {
   const decided = takeDecisions(state.points, decisions);
   if ('code' in decided) return decided;
   const after = decided.update.points ?? state.points;
@@ -152,16 +154,16 @@ function takeFollowed(state: Shape, decisions: Parameters<typeof takeDecisions>[
 }
 
 /** The step `review`: the owner accepts, revises or abandons the draft with its points. */
-export function reviewStep(puni: PlanSdk): Task {
-  const digestOf = (state: Shape) =>
+export function reviewStep(puni: PuniPlanSdk): PuniPlanRunNode {
+  const digestOf = (state: PuniPlanRunState) =>
     acceptedForm2Digest({
-      plan: kept(state.proposal, 'draft'),
+      plan: requireKept(state.proposal, 'draft'),
       points: state.points,
       replaces: state.replaces ?? [],
       reshaped: false,
       size: sizeNow(state),
     });
-  return agentTask<Shape, Update, typeof reviewReply>('review', {
+  return agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof reviewReply>('review', {
     performer: 'person',
     instructions:
       'Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points, relations to add (relate) or take away (unrelate), or any of them; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason.',
@@ -180,20 +182,23 @@ export function reviewStep(puni: PlanSdk): Task {
     }),
     reply: {
       schema: reviewReply,
-      judge: stamped(puni, 'review', async (reply, state, turn) => {
+      judge: judgeAtRunPin(puni, 'review', async (reply, state, turn) => {
         const { verdict, digest, notes = '', decisions = [] } = reply;
         const edits = (reply.relate ?? []).length + (reply.unrelate ?? []).length;
         if (verdict !== 'revise' && edits > 0) {
-          return refused('accept-alone', 'relations are changed only by sending the draft back');
+          return refuseReply(
+            'accept-alone',
+            'relations are changed only by sending the draft back',
+          );
         }
         if (digest !== digestOf(state)) {
-          return refused(
+          return refuseReply(
             'another-digest',
             'the digest is not the one of the draft and points shown',
           );
         }
         const by = turn.env.actor;
-        const review: StoredReview = {
+        const review: PuniStoredReview = {
           ...{ digest, verdict, by, at: turn.at },
           ...(notes.trim() === '' ? {} : { notes }),
         };
@@ -208,15 +213,15 @@ export function reviewStep(puni: PlanSdk): Task {
           );
         if (verdict === 'abandon') {
           return notes.trim() === ''
-            ? refused('empty-abandon', 'an abandoned plan needs notes that say why')
+            ? refuseReply('empty-abandon', 'an abandoned plan needs notes that say why')
             : file({ outcome: 'abandoned', reason: notes });
         }
         if (verdict === 'accept') {
           const open = acceptProblem(state.points, draftDigest(state), { decisions, notes });
-          if (open !== undefined) return refused(open.code, open.reason);
+          if (open !== undefined) return refuseReply(open.code, open.reason);
           const { output } = await puni.navigator.plan.judge({
             input: {
-              plan: kept(state.proposal, 'draft'),
+              plan: requireKept(state.proposal, 'draft'),
               points: state.points,
               maxDays: valuesOf(state).leaf.maxDays,
               replaces: state.replaces ?? [],
@@ -229,13 +234,16 @@ export function reviewStep(puni: PlanSdk): Task {
         const { relate = [], unrelate = [] } = reply;
         const relating = relate.length + unrelate.length > 0;
         if (decisions.length === 0 && notes.trim() === '' && !relating) {
-          return refused('empty-change', 'a draft sent back needs decisions, notes or relations');
+          return refuseReply(
+            'empty-change',
+            'a draft sent back needs decisions, notes or relations',
+          );
         }
         const related = editRelations(state.points, { relate, unrelate });
-        if ('problem' in related) return refused('relations', related.problem);
+        if ('problem' in related) return refuseReply('relations', related.problem);
         const decided = takeFollowed({ ...state, points: related.points }, decisions);
-        if ('code' in decided) return refused(decided.code, decided.reason);
-        return accept({
+        if ('code' in decided) return refuseReply(decided.code, decided.reason);
+        return acceptReply({
           ...decided.update,
           reviews: [review],
           feedback: notes.trim() === '' ? undefined : notes,

@@ -4,14 +4,14 @@ import {
   planConfidence,
   relationProblems,
 } from '@puni-monorepo/shared-points';
-import { notInSource, type PlanForm2 } from '@puni-monorepo/shared-records';
-import { type Problem, problemsOf, repeatedIn } from './draft-problem';
+import { notInSource, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
+import { type PuniPlanDraftProblem, problemsOf, repeatedIn } from './draft-problem';
 import { judgeWork } from './draft-checks';
 
-type Accepted = Extract<PlanForm2, { readonly outcome: 'accepted' }>;
+type Accepted = Extract<PuniPlanForm2, { readonly outcome: 'accepted' }>;
 type Item = Accepted['plan']['workItems'][number];
-type Judged = Pick<PlanForm2, 'points' | 'reshaped'> &
-  Partial<Pick<PlanForm2, 'confidence' | 'calibration' | 'replaces'>> & {
+type Judged = Pick<PuniPlanForm2, 'points' | 'reshaped'> &
+  Partial<Pick<PuniPlanForm2, 'confidence' | 'calibration' | 'replaces'>> & {
     readonly plan: Accepted['plan'];
   };
 type Judgeable = Judged['points'][number];
@@ -86,11 +86,11 @@ function isMissingInSource(
 }
 
 /** What is wrong with how `leaf` says what it changes, proves and documents. */
-function judgeLeaf(leaf: Item, reshaped: boolean): readonly Problem[] {
+function judgeLeaf(leaf: Item, reshaped: boolean): readonly PuniPlanDraftProblem[] {
   const { number, delivery, touches, tests, docs } = leaf;
   const isPr = delivery === 'pr';
-  const problems: Problem[] = [];
-  const add = (isWrong: boolean, code: Problem['code'], reason: string) => {
+  const problems: PuniPlanDraftProblem[] = [];
+  const add = (isWrong: boolean, code: PuniPlanDraftProblem['code'], reason: string) => {
     if (isWrong) problems.push({ code, reason: `${number} ${reason}` });
   };
   add(
@@ -123,7 +123,7 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly Problem[] {
 export function judgeForm2(
   { points, plan, reshaped, confidence, calibration, replaces }: Judged,
   maxDays: number,
-): readonly Problem[] {
+): readonly PuniPlanDraftProblem[] {
   const { workItems, design, finalReview } = plan;
   const given = workItems.map(({ type, priority, ...entry }) => ({
     ...entry,
@@ -264,7 +264,7 @@ export function judgeForm2(
 }
 
 /** The codes of what is wrong with the options and scores of points, which a reshaped plan's source may lack. */
-const pointScoreCodes = new Set<Problem['code']>([
+const pointScoreCodes = new Set<PuniPlanDraftProblem['code']>([
   'point-without-options',
   'point-without-score',
   'point-forecast',
@@ -272,7 +272,7 @@ const pointScoreCodes = new Set<Problem['code']>([
 ]);
 
 /** Why a build cannot start `document`, beyond what makes a plan invalid: what a reshaped plan may lack, a build needs, but for the options and scores of its points. */
-export function judgeBuildable(document: Judged): readonly Problem[] {
+export function judgeBuildable(document: Judged): readonly PuniPlanDraftProblem[] {
   const { workItems } = document.plan;
   const lacking = workItems.filter(
     ({ tests, docs }) => isMissingInSource(tests, true) || isMissingInSource(docs, true),

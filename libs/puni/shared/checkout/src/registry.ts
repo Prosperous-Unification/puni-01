@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { RegistryInvalid } from './failures';
+import { PuniRegistryInvalid } from './failures';
 import { describeValue, isRecord, parseJson, requireOnlyKeys } from './json';
 import { formatJson } from './json-format';
 import { isPartitionPath } from './partition-path';
@@ -25,7 +25,7 @@ export const mapKey = 'map';
 export const repositoryTypes = ['system-state', 'system-records'] as const;
 
 /** A repository type. */
-export type RepositoryType = (typeof repositoryTypes)[number];
+export type PuniRepositoryType = (typeof repositoryTypes)[number];
 
 /** The remote types a repository may name. */
 export const remoteTypes = ['github'] as const;
@@ -35,15 +35,15 @@ export const githubUrlPattern =
   /^https:\/\/github\.com\/[A-Za-z0-9-]+\/(?![^/]*\.git$)[A-Za-z0-9._-]+$/u;
 
 /** Where a repository lives. */
-export interface Remote {
+export interface PuniRemote {
   readonly type: (typeof remoteTypes)[number];
   readonly url: string;
 }
 
 /** One listed repository. */
-export interface RepositoryEntry {
-  readonly type: RepositoryType;
-  readonly remote: Remote;
+export interface PuniRepositoryEntry {
+  readonly type: PuniRepositoryType;
+  readonly remote: PuniRemote;
 }
 
 /**
@@ -51,33 +51,33 @@ export interface RepositoryEntry {
  * repositories are judged at, every repository, and the purpose of each partition of the map by
  * partition path (empty when `map` is absent).
  */
-export interface RepositoryRegistry {
-  readonly thisType: RepositoryType;
+export interface PuniRepositoryRegistry {
+  readonly thisType: PuniRepositoryType;
   /** The rules epoch: `puni burokrat check` applies only the rules introduced at or before it. */
   readonly rules: number;
-  readonly repos: Readonly<Record<RepositoryType, RepositoryEntry>>;
+  readonly repos: Readonly<Record<PuniRepositoryType, PuniRepositoryEntry>>;
   readonly map: ReadonlyMap<string, string>;
 }
 
 /** A located repository: its root, its type, and the registry it was found through. */
-export interface Repository {
+export interface PuniRepository {
   readonly root: string;
-  readonly type: RepositoryType;
-  readonly registry: RepositoryRegistry;
+  readonly type: PuniRepositoryType;
+  readonly registry: PuniRepositoryRegistry;
 }
 
-function isRepositoryType(value: unknown): value is RepositoryType {
+function isRepositoryType(value: unknown): value is PuniRepositoryType {
   return repositoryTypes.some((type) => type === value);
 }
 
 /** The last path segment of a repository's remote URL: its name, and its directory beside its peers. */
-export function nameRepository(entry: RepositoryEntry): string {
+export function nameRepository(entry: PuniRepositoryEntry): string {
   return posix.basename(entry.remote.url);
 }
 
 type Refuse = (problem: string) => never;
 
-function readRemote(value: unknown, where: string, refuse: Refuse): Remote {
+function readRemote(value: unknown, where: string, refuse: Refuse): PuniRemote {
   if (!isRecord(value)) return refuse(`${where} is ${describeValue(value)}; expected an object`);
   requireOnlyKeys(value, ['type', 'url'], where, refuse);
   const type = remoteTypes.find((candidate) => candidate === value['type']);
@@ -95,7 +95,7 @@ function readRemote(value: unknown, where: string, refuse: Refuse): Remote {
   return { type, url };
 }
 
-function readEntry(value: unknown, where: string, refuse: Refuse): RepositoryEntry {
+function readEntry(value: unknown, where: string, refuse: Refuse): PuniRepositoryEntry {
   if (!isRecord(value)) return refuse(`${where} is ${describeValue(value)}; expected an object`);
   requireOnlyKeys(value, ['type', 'remote'], where, refuse);
   const type = value['type'];
@@ -135,7 +135,7 @@ function readMap(value: unknown, refuse: Refuse): ReadonlyMap<string, string> {
  *
  * @throws RegistryInvalid naming the file and the problem, with the index of the offending entry.
  */
-export function parseRegistry(text: string, file: string): RepositoryRegistry {
+export function parseRegistry(text: string, file: string): PuniRepositoryRegistry {
   return readRegistryDocument(text, file).registry;
 }
 
@@ -147,12 +147,15 @@ export function parseRegistry(text: string, file: string): RepositoryRegistry {
 function readRegistryDocument(
   text: string,
   file: string,
-): { readonly document: Readonly<Record<string, unknown>>; readonly registry: RepositoryRegistry } {
+): {
+  readonly document: Readonly<Record<string, unknown>>;
+  readonly registry: PuniRepositoryRegistry;
+} {
   const refuse = (problem: string, cause?: unknown): never => {
     const details = { rule: 'repository.config', path: 'puni.json', file, problem } as const;
     throw cause === undefined
-      ? new RegistryInvalid({ details })
-      : new RegistryInvalid({ details, cause });
+      ? new PuniRegistryInvalid({ details })
+      : new PuniRegistryInvalid({ details, cause });
   };
   const read = parseJson(text);
   if ('problem' in read) return refuse(read.problem, read.cause);
@@ -176,7 +179,7 @@ function readRegistryDocument(
   const entries = list.map((value: unknown, index) =>
     readEntry(value, `${allReposKey}[${String(index)}]`, refuse),
   );
-  const byType = new Map<RepositoryType, RepositoryEntry>();
+  const byType = new Map<PuniRepositoryType, PuniRepositoryEntry>();
   for (const [index, entry] of entries.entries()) {
     if (byType.has(entry.type)) {
       refuse(
@@ -201,7 +204,7 @@ function readRegistryDocument(
       `${rulesKey} is ${describeValue(rules)}; expected a positive integer of at most ${String(Number.MAX_SAFE_INTEGER)}${keep}`,
     );
   }
-  const listed = (type: RepositoryType): RepositoryEntry =>
+  const listed = (type: PuniRepositoryType): PuniRepositoryEntry =>
     byType.get(type) ?? refuse(`${allReposKey} lacks the types ${type}`);
   return {
     document: parsed,
@@ -223,8 +226,8 @@ function readRegistryDocument(
  * {@link parseRegistry} reads back as the same registry.
  */
 export function formatRegistry(
-  thisType: RepositoryType,
-  remotes: Readonly<Record<RepositoryType, string>>,
+  thisType: PuniRepositoryType,
+  remotes: Readonly<Record<PuniRepositoryType, string>>,
   rules: number,
   map: ReadonlyMap<string, string> = new Map(),
 ): string {

@@ -7,12 +7,12 @@ read-when: planning through the plan workflow, writing a planning settings file,
 # Planning workflows and their settings
 
 `plan` is the one planning workflow puni ships. From a goal, it files a plan of form 2. A
-[form 2 plan](../../libs/puni/shared/records/src/plan-form-2.ts#PlanForm2) holds its points, design
+[form 2 plan](../../libs/puni/shared/records/src/plan-form-2.ts#PuniPlanForm2) holds its points, design
 and tasks.
 
 ## `plan`, one run
 
-[`plan`](../../libs/puni/workflow/builtins/src/plan.ts#plan) goes through these steps:
+[`planWorkflow`](../../libs/puni/workflow/builtins/src/plan.ts#planWorkflow) goes through these steps:
 
 | Step       | Who           | What                                                         |
 | ---------- | ------------- | ------------------------------------------------------------ |
@@ -26,7 +26,7 @@ and tasks.
 | `verify`   | another agent | each chosen change is seen in the draft, else made again     |
 | `review`   | owner         | accepts the digest of draft, points, replaced plans and size |
 
-Then [`closing`](../../libs/puni/workflow/builtins/src/closing.ts#closing) files, checks and pushes the
+Then [`closingNodes`](../../libs/puni/workflow/builtins/src/closing.ts#closingNodes) files, checks and pushes the
 record. Notes in `review` send the draft back.
 
 From rules epoch 10 the records check
@@ -35,7 +35,7 @@ form-2 checks on every filed plan of form 2 that holds a plan, whatever its outc
 reports each problem. A filed plan that fails them is superseded by one that passes, or removed;
 moving it to another status changes nothing.
 
-[`sizes`](../../libs/puni/workflow/builtins/src/plan-size.ts#sizes) says what `small`, `normal` and
+[`planSizes`](../../libs/puni/workflow/builtins/src/plan-size.ts#planSizes) says what `small`, `normal` and
 `risky` change. Puni proposes the size again whenever the points change.
 [`riskOf`](../../libs/puni/shared/plan/src/plan-risk.ts#riskOf) says which points make a plan
 risky; neither the input `size` nor a waiver makes such a plan less.
@@ -48,7 +48,7 @@ Agent tasks carry the hint `propose` or `score`, which a host maps to
 ## Settings
 
 Each is resolved by
-[`PlanningSettings`](../../libs/puni/shared/planning/src/contract.ts#PlanningSettings): the defaults,
+[`PuniPlanningSettings`](../../libs/puni/shared/planning/src/contract.ts#PuniPlanningSettings): the defaults,
 then the file the input `settings` names, then the JSON object of the input `set`. `settings` is
 `default`, `quick` or a file of the records repository,
 [`settingsDirectory`](../../libs/puni/shared/planning/src/settings-definition.ts#settingsDirectory)

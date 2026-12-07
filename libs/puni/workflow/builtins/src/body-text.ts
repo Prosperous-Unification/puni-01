@@ -1,19 +1,19 @@
 import {
-  type IntentDocument,
+  type PuniIntentDocument,
   namedTexts,
   oneLine,
-  type PlanDocument,
+  type PuniPlanDocument,
 } from '@puni-monorepo/shared-records';
-import type { RecordValues } from './record-task';
+import type { PuniRecordTaskValues } from './record-task';
 
 /** The section `heading` listing `items`, or that there are none. */
-export function list(heading: string, items: readonly string[]): string {
+export function listSection(heading: string, items: readonly string[]): string {
   const body = items.length === 0 ? 'None.' : items.map((text) => `- ${oneLine(text)}`).join('\n');
   return `## ${heading}\n\n${body}`;
 }
 
 /** The heading of a draft, and what it is filed under. */
-export function headingOf({ title, summary, topics }: RecordValues): readonly string[] {
+export function headingOf({ title, summary, topics }: PuniRecordTaskValues): readonly string[] {
   return [`# ${oneLine(title)}`, `${oneLine(summary)} Topics: ${oneLine(topics)}.`];
 }
 
@@ -21,7 +21,7 @@ export function headingOf({ title, summary, topics }: RecordValues): readonly st
 export function openingOf(
   kind: 'intent' | 'plan',
   title: string,
-  document: IntentDocument | PlanDocument,
+  document: PuniIntentDocument | PuniPlanDocument,
 ): readonly string[] {
   const reason = 'reason' in document ? `: ${oneLine(document.reason)}` : '.';
   const opening = [`# ${oneLine(title)}`, `The ${kind} ended \`${document.outcome}\`${reason}`];
@@ -36,8 +36,8 @@ export function openingOf(
 }
 
 /** What its owner made of each draft. */
-export function reviewsOf({ reviews }: IntentDocument | PlanDocument): string {
-  return list(
+export function reviewsOf({ reviews }: PuniIntentDocument | PuniPlanDocument): string {
+  return listSection(
     'Reviews',
     reviews.map(
       ({ verdict, notes, at }) => `${at}: ${verdict}${notes === undefined ? '' : `: ${notes}`}`,

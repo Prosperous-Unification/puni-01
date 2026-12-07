@@ -1,6 +1,6 @@
-import type { Clock } from '@puni-monorepo/shared-ports';
+import type { PuniClock } from '@puni-monorepo/shared-ports';
 
-/** The {@link Clock} of this machine. */
-export function createSystemClock(): Clock {
+/** The {@link PuniClock} of this machine. */
+export function createSystemClock(): PuniClock {
   return { now: () => new Date() };
 }

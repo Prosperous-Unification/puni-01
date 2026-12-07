@@ -1,21 +1,21 @@
 import { posix } from 'node:path';
-import { leavesRoot, type MarkdownOptions, readMarkdown } from '@puni-monorepo/shared-checkout';
+import { leavesRoot, type PuniMarkdownOptions, readMarkdown } from '@puni-monorepo/shared-checkout';
 import { splitFences } from './docs';
 
 /**
  * How the rules epochs 1 and 2 hold read Markdown from epoch 3: front matter and HTML comments
  * as prose, as those epochs read them, so a later pin reads no less.
  */
-export const readAsBefore: MarkdownOptions = { frontMatter: 'prose', comments: 'prose' };
+export const readAsBefore: PuniMarkdownOptions = { frontMatter: 'prose', comments: 'prose' };
 
 /** One inline link: its target path without `?query` (empty for a bare `#fragment`) and fragment. */
-export interface LinkTarget {
+export interface PuniLinkTarget {
   readonly target: string;
   readonly fragment: string | undefined;
 }
 
-/** A link destination as the {@link LinkTarget} it names. */
-function readLinkTarget(raw: string): LinkTarget {
+/** A link destination as the {@link PuniLinkTarget} it names. */
+function readLinkTarget(raw: string): PuniLinkTarget {
   const hash = raw.indexOf('#');
   const beforeHash = hash === -1 ? raw : raw.slice(0, hash);
   return {
@@ -25,7 +25,7 @@ function readLinkTarget(raw: string): LinkTarget {
 }
 
 /** The inline links of `text` outside fenced code blocks, as epochs 1 and 2 read them. */
-export function listLinkTargets(text: string): LinkTarget[] {
+export function listLinkTargets(text: string): PuniLinkTarget[] {
   return splitFences(text).prose.flatMap((line) =>
     [...line.matchAll(/\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/gu)].map((link) =>
       readLinkTarget(link[1] ?? ''),
@@ -37,7 +37,7 @@ export function listLinkTargets(text: string): LinkTarget[] {
  * The links of `text` as `readMarkdown` reads them with {@link readAsBefore}, from epoch 3:
  * inline and by reference, outside fenced and indented code.
  */
-export function listReadLinkTargets(text: string): LinkTarget[] {
+export function listReadLinkTargets(text: string): PuniLinkTarget[] {
   return readMarkdown(text, readAsBefore).links.map(({ destination }) =>
     readLinkTarget(destination),
   );

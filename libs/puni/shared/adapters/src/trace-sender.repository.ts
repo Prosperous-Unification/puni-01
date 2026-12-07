@@ -1,15 +1,15 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { TraceSender } from '@puni-monorepo/shared-ports';
-import { TraceUnsent } from './failures';
+import type { PuniTraceSender } from '@puni-monorepo/shared-ports';
+import { PuniTraceUnsent } from './failures';
 
 /** How long a send waits for the collector before it gives up. */
 const sendTimeoutMs = 5000;
 
 /**
- * The {@link TraceSender} of this machine: an HTTP POST of the JSON body, which gives up after
+ * The {@link PuniTraceSender} of this machine: an HTTP POST of the JSON body, which gives up after
  * {@link sendTimeoutMs}.
  */
-export function createTraceSender(): TraceSender {
+export function createTraceSender(): PuniTraceSender {
   return {
     async send(endpoint, body) {
       const address = `${endpoint}/v1/traces`;
@@ -23,11 +23,11 @@ export function createTraceSender(): TraceSender {
           signal: AbortSignal.timeout(sendTimeoutMs),
         });
       } catch (cause) {
-        throw new TraceUnsent({ details: { address, reason: describeCause(cause) }, cause });
+        throw new PuniTraceUnsent({ details: { address, reason: describeCause(cause) }, cause });
       }
       await response.body?.cancel();
       if (!response.ok) {
-        throw new TraceUnsent({
+        throw new PuniTraceUnsent({
           details: { address, reason: `it answered ${String(response.status)}` },
         });
       }

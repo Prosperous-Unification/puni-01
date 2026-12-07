@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects, throws } from 'node:assert/strict';
 import {
-  type LeafEntry,
-  type LeafJournal,
-  type LeafOutcome,
-  type LeafProgress,
-  LeafScheduleRefused,
-  type PlannedLeaf,
+  type PuniLeafEntry,
+  type PuniLeafJournal,
+  type PuniLeafOutcome,
+  type PuniLeafProgress,
+  PuniLeafScheduleRefused,
+  type PuniPlannedLeaf,
   runLeaves,
   scheduleLeaves,
-  type ScheduledPlan,
+  type PuniScheduledPlan,
 } from './index';
 
 interface Shape {
@@ -17,11 +17,11 @@ interface Shape {
   readonly days?: number;
   readonly confidence?: number;
   readonly touches?: readonly string[];
-  readonly delivery?: PlannedLeaf['delivery'];
+  readonly delivery?: PuniPlannedLeaf['delivery'];
 }
 
 /** A work item: a leaf estimated at `days`, or a parent with no `days`. */
-function workItem(number: string, shape: Shape = {}): PlannedLeaf {
+function workItem(number: string, shape: Shape = {}): PuniPlannedLeaf {
   const { dependsOn = [], days, confidence, touches = [`src/${number}`] } = shape;
   const estimate = { step: 'build', optimistic: days ?? 0, realistic: days ?? 0 };
   return {
@@ -42,7 +42,7 @@ function workItem(number: string, shape: Shape = {}): PlannedLeaf {
   };
 }
 
-const planOf = (...workItems: PlannedLeaf[]): ScheduledPlan => ({
+const planOf = (...workItems: PuniPlannedLeaf[]): PuniScheduledPlan => ({
   workItems,
   estimating: {
     method: 'pert',
@@ -52,7 +52,7 @@ const planOf = (...workItems: PlannedLeaf[]): ScheduledPlan => ({
   },
 });
 
-const nothingYet: LeafProgress = {
+const nothingYet: PuniLeafProgress = {
   done: new Set(),
   running: new Set(),
   failures: new Map(),
@@ -173,8 +173,8 @@ describe('scheduleLeaves', () => {
   });
 
   test('it refuses a dependency on no item, a cycle and a limit below one', () => {
-    const refused = (plan: ScheduledPlan, limits = roomy) => {
-      throws(() => scheduleLeaves(plan, nothingYet, limits), LeafScheduleRefused);
+    const refused = (plan: PuniScheduledPlan, limits = roomy) => {
+      throws(() => scheduleLeaves(plan, nothingYet, limits), PuniLeafScheduleRefused);
     };
     refused(planOf(workItem('010', { days: 1, dependsOn: ['099'] })));
     refused(
@@ -188,8 +188,8 @@ describe('scheduleLeaves', () => {
 });
 
 /** A journal in memory. */
-function memoryJournal(entries = new Map<string, LeafEntry>()): LeafJournal & {
-  readonly entries: Map<string, LeafEntry>;
+function memoryJournal(entries = new Map<string, PuniLeafEntry>()): PuniLeafJournal & {
+  readonly entries: Map<string, PuniLeafEntry>;
 } {
   return {
     entries,
@@ -215,7 +215,7 @@ describe('runLeaves', () => {
     const active = new Set<string>();
     const together: string[][] = [];
     const journal = memoryJournal();
-    const start = async ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+    const start = async ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       active.add(number);
       together.push([...active]);
       await pause();
@@ -244,8 +244,8 @@ describe('runLeaves', () => {
     const journal = memoryJournal();
     const pullRequests = new Map<string, string>();
     const starts: string[] = [];
-    const findDelivery = ({ number }: PlannedLeaf) => Promise.resolve(pullRequests.get(number));
-    const crashing = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+    const findDelivery = ({ number }: PuniPlannedLeaf) => Promise.resolve(pullRequests.get(number));
+    const crashing = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       starts.push(number);
       if (deliverFirst) pullRequests.set(number, `pr of ${number}`);
       return Promise.reject(new Error('the host went down'));
@@ -256,7 +256,7 @@ describe('runLeaves', () => {
     );
     expect(crash instanceof Error && crash.message).toBe('the host went down');
     expect(journal.entries.get('010')).toEqual({ state: 'started', failures: 0 });
-    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+    const start = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       starts.push(number);
       return Promise.resolve({ delivered: `pr again of ${number}` });
     };
@@ -287,7 +287,7 @@ describe('runLeaves', () => {
       new Map([['010', { state: 'pending', failures: 0, delivery: 'pr of 010' } as const]]),
     );
     const starts: string[] = [];
-    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+    const start = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       starts.push(number);
       return Promise.resolve({ delivered: number });
     };
@@ -311,7 +311,7 @@ describe('runLeaves', () => {
     );
     const journal = memoryJournal(new Map([['010', { state: 'started', failures: 0 } as const]]));
     const starts: string[] = [];
-    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+    const start = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       starts.push(number);
       return Promise.resolve({ delivered: number });
     };
@@ -330,7 +330,7 @@ describe('runLeaves', () => {
     );
     const journal = memoryJournal();
     const attempts: string[] = [];
-    const start = ({ number }: PlannedLeaf, attempt: number): Promise<LeafOutcome> => {
+    const start = ({ number }: PuniPlannedLeaf, attempt: number): Promise<PuniLeafOutcome> => {
       attempts.push(`${number}#${String(attempt)}`);
       return Promise.resolve(number === '010' ? { failed: 'tests fail' } : { delivered: number });
     };
@@ -355,7 +355,11 @@ describe('runLeaves', () => {
     const plan = planOf(workItem('010', { days: 1 }));
     const journal = memoryJournal();
     const told: (string | undefined)[] = [];
-    const start = (_: PlannedLeaf, attempt: number, earlier?: string): Promise<LeafOutcome> => {
+    const start = (
+      _: PuniPlannedLeaf,
+      attempt: number,
+      earlier?: string,
+    ): Promise<PuniLeafOutcome> => {
       told.push(earlier);
       return Promise.resolve(
         attempt < 3 ? { failed: `scored low on try ${String(attempt)}` } : { delivered: '010' },
@@ -373,7 +377,7 @@ describe('runLeaves', () => {
     );
     const journal = memoryJournal();
     const started: string[] = [];
-    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+    const start = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       started.push(number);
       return Promise.resolve(number === '010' ? { pending: 'pr/1' } : { delivered: number });
     };
@@ -399,7 +403,7 @@ describe('runLeaves', () => {
       workItem('030', { days: 1, dependsOn: ['010'] }),
     );
     const journal = memoryJournal();
-    const failing: LeafJournal = {
+    const failing: PuniLeafJournal = {
       read: journal.read,
       write: (number, entry) =>
         number === '010' && entry.state === 'done'
@@ -407,7 +411,7 @@ describe('runLeaves', () => {
           : journal.write(number, entry),
     };
     const started: string[] = [];
-    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+    const start = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       started.push(number);
       return new Promise((done) =>
         setTimeout(
@@ -439,7 +443,7 @@ describe('runLeaves', () => {
       new Map([['010', { state: 'done', failures: 0, delivery: 'merge-1' } as const]]),
     );
     const started: string[] = [];
-    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+    const start = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       started.push(number);
       return Promise.resolve({ delivered: number });
     };
@@ -460,7 +464,7 @@ describe('runLeaves', () => {
     );
     const journal = memoryJournal();
     const started: string[] = [];
-    const start = ({ number }: PlannedLeaf): Promise<LeafOutcome> => {
+    const start = ({ number }: PuniPlannedLeaf): Promise<PuniLeafOutcome> => {
       started.push(number);
       if (number === '020') return Promise.reject(new Error('the host died'));
       return new Promise((done) =>
@@ -518,7 +522,7 @@ describe('scheduleLeaves holds the paths of', () => {
     const plan = planOf(workItem('010', { days: 1, touches: [path] }));
     throws(
       () => scheduleLeaves(plan, nothingYet, roomy),
-      (caught) => caught instanceof LeafScheduleRefused,
+      (caught) => caught instanceof PuniLeafScheduleRefused,
     );
   });
 });

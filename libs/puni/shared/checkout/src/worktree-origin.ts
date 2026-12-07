@@ -1,5 +1,5 @@
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import type { FileSystem } from './contract';
+import type { PuniFileSystem } from './contract';
 
 /**
  * The checkouts whose neighbours may be the peers of the one at `root`, first to last: the checkout
@@ -8,7 +8,7 @@ import type { FileSystem } from './contract';
  * `root` alone when it is not a linked worktree.
  */
 export function peerOrigins(
-  fileSystem: Pick<FileSystem, 'stat' | 'readText'>,
+  fileSystem: Pick<PuniFileSystem, 'stat' | 'readText'>,
   root: string,
 ): readonly string[] {
   const link = join(root, '.git');

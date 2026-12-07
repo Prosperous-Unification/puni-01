@@ -26,10 +26,10 @@ A provider is scoped, one per container, unless it says otherwise. The host serv
 env is `scoped:one-per-container` and exists only in the child container that
 [`callService`](../../libs/puni/shared/service/src/service.ts#callService) opens for one call,
 which it replaces with that call's env and closes when the call ends, disposing what the call
-acquired. The CLI runs every leaf in a call of its own the same way: [`runPuni`](../../apps/puni/cli/src/main.ts#runPuni)
-resolves the leaf's command from a call container whose env is rooted at the working directory.
+acquired. The CLI runs every command in a call of its own the same way: [`runPuni`](../../apps/puni/cli/src/main.ts#runPuni)
+resolves the command's binding from a call container whose env is rooted at the working directory.
 Anywhere else the env throws
-[`EnvOutsideCall`](../../libs/puni/shared/service/src/failures.ts#EnvOutsideCall). A singleton never depends on the env
+[`PuniEnvOutsideCall`](../../libs/puni/shared/service/src/failures.ts#PuniEnvOutsideCall). A singleton never depends on the env
 or on anything bound to it: `di-bag` refuses that graph when it is compiled, and refuses the
 singleton when untyped code resolves it. A test that puts memory
 host services in place of the machine's uses `memoryHost(…).providers`, which are singletons too.

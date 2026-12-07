@@ -1,7 +1,12 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { SessionAttributes } from './agent-port';
-import type { GraphRunRecord, RoundReport, TaskAttempt, TraceSender } from './contract';
-import type { TelemetrySettings } from './round-telemetry';
+import type { PuniSessionAttributes } from './agent-port';
+import type {
+  PuniGraphRunRecord,
+  PuniRoundReport,
+  PuniTaskAttempt,
+  PuniTraceSender,
+} from './contract';
+import type { PuniTelemetrySettings } from './round-telemetry';
 import { sha256 } from './sha256';
 
 /**
@@ -9,7 +14,7 @@ import { sha256 } from './sha256';
  * ended, whether it ended in error with why, and its attributes. A span holds no prompt, reply or
  * secret.
  */
-export interface Span {
+export interface PuniRunSpan {
   readonly name: string;
   readonly traceId: string;
   readonly spanId: string;
@@ -33,7 +38,7 @@ export function traceparentOf(runId: string, key: string): string {
 }
 
 /** The ids of one span: its trace, its own id, and both as a W3C `traceparent`. */
-export interface SpanIds {
+export interface PuniSpanIds {
   readonly traceId: string;
   readonly spanId: string;
   readonly traceparent: string;
@@ -44,14 +49,14 @@ export interface SpanIds {
  * always give the same ids and nothing needs storing: a step run again, or a run continued in
  * another process, sends the span it would have sent, not a second one.
  */
-export function spanIdsOf(runId: string, key: string): SpanIds {
+export function spanIdsOf(runId: string, key: string): PuniSpanIds {
   const traceparent = traceparentOf(runId, key);
   const [, traceId = '', spanId = ''] = traceparent.split('-');
   return { traceId, spanId, traceparent };
 }
 
 /** The ids of run `runId`'s own span, the parent of every step's. */
-export function runSpanIds(runId: string): SpanIds {
+export function runSpanIds(runId: string): PuniSpanIds {
   return spanIdsOf(runId, `run:${runId}`);
 }
 
@@ -60,7 +65,7 @@ export function runSpanIds(runId: string): SpanIds {
  * step writes the record once, so each has its own revision; a step that stopped before it wrote
  * is run again from the same revision, and is the same span.
  */
-export function stepSpanIds(runId: string, revision: number): SpanIds {
+export function stepSpanIds(runId: string, revision: number): PuniSpanIds {
   return spanIdsOf(runId, `step:${runId}:${String(revision)}`);
 }
 
@@ -69,19 +74,19 @@ export function stepSpanIds(runId: string, revision: number): SpanIds {
  * gave the node run the attempt is. The attempt's agent rounds know that key too, so their
  * `TRACEPARENT` names this span.
  */
-export function attemptSpanIds(runId: string, executionKey: string): SpanIds {
+export function attemptSpanIds(runId: string, executionKey: string): PuniSpanIds {
   return spanIdsOf(runId, `attempt:${executionKey}`);
 }
 
 /** A task attempt a step or a cancel ended, and the key of the node run it was, when one ended it. */
-export interface EndedAttempt {
+export interface PuniEndedAttempt {
   readonly task: string;
-  readonly attempt: TaskAttempt;
+  readonly attempt: PuniTaskAttempt;
   readonly executionKey?: string | undefined;
 }
 
 /** The outcomes of an attempt whose span ends in error, its status message the outcome. */
-const failedOutcomes = new Set<TaskAttempt['outcome']>([
+const failedOutcomes = new Set<PuniTaskAttempt['outcome']>([
   'failed',
   'timed_out',
   'blocked',
@@ -100,10 +105,10 @@ const failedOutcomes = new Set<TaskAttempt['outcome']>([
 export function attemptSpan(
   runId: string,
   parentSpanId: string,
-  session: SessionAttributes,
-  ended: EndedAttempt,
+  session: PuniSessionAttributes,
+  ended: PuniEndedAttempt,
   end: Date,
-): Span {
+): PuniRunSpan {
   const { task, attempt } = ended;
   const ids =
     ended.executionKey === undefined
@@ -145,12 +150,12 @@ export function attemptSpan(
  * failed or stopped.
  */
 export function stepSpan(
-  record: Pick<GraphRunRecord, 'runId' | 'workflow'>,
+  record: Pick<PuniGraphRunRecord, 'runId' | 'workflow'>,
   revision: number,
-  session: SessionAttributes,
+  session: PuniSessionAttributes,
   times: { readonly start: Date; readonly end: Date },
   status: string,
-): Span {
+): PuniRunSpan {
   const ids = stepSpanIds(record.runId, revision);
   return {
     name: `${record.workflow} step ${String(revision)}`,
@@ -173,11 +178,11 @@ export function stepSpan(
  * `done` or `cancelled`, with the run's `session`; a cancelled run's ends in error.
  */
 export function runSpan(
-  record: Pick<GraphRunRecord, 'runId' | 'workflow' | 'startedAt'>,
-  session: SessionAttributes,
+  record: Pick<PuniGraphRunRecord, 'runId' | 'workflow' | 'startedAt'>,
+  session: PuniSessionAttributes,
   end: Date,
   outcome: 'done' | 'cancelled',
-): Span {
+): PuniRunSpan {
   const ids = runSpanIds(record.runId);
   return {
     name: `${record.workflow} ${record.runId}`,
@@ -196,11 +201,11 @@ export function runSpan(
  * ended in error. Each carries the run's `session`.
  */
 export function cancelSpans(
-  before: GraphRunRecord,
-  cancelled: GraphRunRecord,
-  session: SessionAttributes,
+  before: PuniGraphRunRecord,
+  cancelled: PuniGraphRunRecord,
+  session: PuniSessionAttributes,
   end: Date,
-): Span[] {
+): PuniRunSpan[] {
   const parent = runSpanIds(cancelled.runId).spanId;
   const ended = Object.entries(cancelled.attempts).flatMap(([task, list]) => {
     const last = list.at(-1);
@@ -223,7 +228,7 @@ function nanosOf(date: Date): string {
  * The OTLP/HTTP JSON body that sends `spans` from the service `service`: ids in hex, times in
  * nanoseconds, every span `INTERNAL` (1), its status OK (1) or ERROR (2) with the reason.
  */
-export function otlpTraceBody(service: string, spans: readonly Span[]): unknown {
+export function otlpTraceBody(service: string, spans: readonly PuniRunSpan[]): unknown {
   const text = (key: string, value: string) => ({ key, value: { stringValue: value } });
   return {
     resourceSpans: [
@@ -259,10 +264,10 @@ export const engineService = 'puni';
  * `observe`, with no task, as `spans_unsent`, naming the collector and why.
  */
 export async function sendSpans(
-  sender: TraceSender,
-  telemetry: TelemetrySettings,
-  spans: readonly Span[],
-  observe: ((report: RoundReport) => void) | undefined,
+  sender: PuniTraceSender,
+  telemetry: PuniTelemetrySettings,
+  spans: readonly PuniRunSpan[],
+  observe: ((report: PuniRoundReport) => void) | undefined,
 ): Promise<void> {
   if (telemetry.kind === 'off' || spans.length === 0) return;
   try {

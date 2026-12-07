@@ -1,15 +1,15 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type {
-  TaskAttempt,
-  TaskStep,
-  WbsCommand,
-  WbsSyncMark,
-  WbsSyncReport,
-  WbsTarget,
-  RunSubject,
+  PuniTaskAttempt,
+  PuniTaskStep,
+  PuniWbsCommand,
+  PuniWbsSyncMark,
+  PuniWbsSyncReport,
+  PuniWbsTarget,
+  PuniRunSubject,
 } from './contract';
-import { own } from './definition';
-import { refuseWorkflow, WbsSyncFailed } from './failures';
+import { ownProperty } from './definition';
+import { refuseWorkflow, PuniWbsSyncFailed } from './failures';
 
 /** An attempt outcome as the platform's attempt outcome reads it. */
 const platformOutcomes = {
@@ -30,10 +30,10 @@ function epochOf(instant: string): number {
 function planAttempt(
   node: { readonly workItemId: string; readonly stepId: string },
   label: string,
-  attempt: TaskAttempt,
-  mark: WbsSyncMark,
-): { readonly commands: WbsCommand[]; readonly mark: WbsSyncMark } {
-  const commands: WbsCommand[] = [];
+  attempt: PuniTaskAttempt,
+  mark: PuniWbsSyncMark,
+): { readonly commands: PuniWbsCommand[]; readonly mark: PuniWbsSyncMark } {
+  const commands: PuniWbsCommand[] = [];
   let next = mark;
   if (attempt.number > next.started) {
     if (next.blocked) commands.push({ kind: 'setStepBlocked', ...node, isBlocked: false });
@@ -76,25 +76,28 @@ function planAttempt(
  * the node then stated blocked; and, once the task is done, the node marked done.
  */
 export function planWbsSync(
-  state: Omit<SyncSource, 'subject'>,
+  state: Omit<PuniSyncSource, 'subject'>,
   workItemId: string,
-  steps: Readonly<Record<string, TaskStep>>,
+  steps: Readonly<Record<string, PuniTaskStep>>,
   stepIdOf: (code: string) => string,
-): { readonly commands: readonly WbsCommand[]; readonly marks: Record<string, WbsSyncMark> } {
-  const commands: WbsCommand[] = [];
-  const marks: [string, WbsSyncMark][] = [];
+): {
+  readonly commands: readonly PuniWbsCommand[];
+  readonly marks: Record<string, PuniWbsSyncMark>;
+} {
+  const commands: PuniWbsCommand[] = [];
+  const marks: [string, PuniWbsSyncMark][] = [];
   for (const [task, step] of Object.entries(steps)) {
     const node = { workItemId, stepId: stepIdOf(step.code) };
     const label = `puni run ${state.runId} task ${task}`;
-    let mark: WbsSyncMark = (state.wbsSync === undefined
+    let mark: PuniWbsSyncMark = (state.wbsSync === undefined
       ? undefined
-      : own(state.wbsSync, task)) ?? {
+      : ownProperty(state.wbsSync, task)) ?? {
       started: 0,
       ended: 0,
       blocked: false,
       done: false,
     };
-    for (const attempt of own(state.attempts, task) ?? []) {
+    for (const attempt of ownProperty(state.attempts, task) ?? []) {
       const planned = planAttempt(node, label, attempt, mark);
       commands.push(...planned.commands);
       mark = planned.mark;
@@ -109,38 +112,38 @@ export function planWbsSync(
   return { commands, marks: Object.fromEntries(marks) };
 }
 
-/** What `work` answers, a failure of the WBS thrown as {@link WbsSyncFailed} naming `what`. */
+/** What `work` answers, a failure of the WBS thrown as {@link PuniWbsSyncFailed} naming `what`. */
 async function fromWbs<Value>(what: string, work: () => Promise<Value>): Promise<Value> {
   try {
     return await work();
   } catch (cause) {
-    throw new WbsSyncFailed({ details: { reason: `${what}: ${describeCause(cause)}` }, cause });
+    throw new PuniWbsSyncFailed({ details: { reason: `${what}: ${describeCause(cause)}` }, cause });
   }
 }
 
 /** What a sync reads of a run: its id and subject, its attempts and finished tasks, and its marks. */
-export interface SyncSource {
+export interface PuniSyncSource {
   readonly runId: string;
-  readonly subject?: RunSubject | undefined;
-  readonly attempts: Readonly<Record<string, readonly TaskAttempt[]>>;
+  readonly subject?: PuniRunSubject | undefined;
+  readonly attempts: Readonly<Record<string, readonly PuniTaskAttempt[]>>;
   readonly finishedTasks: readonly string[];
-  readonly wbsSync?: Readonly<Record<string, WbsSyncMark>> | undefined;
+  readonly wbsSync?: Readonly<Record<string, PuniWbsSyncMark>> | undefined;
 }
 
 /**
  * Posts to `target` what the run `source` describes has done since its last sync, its step tasks
  * `steps` by task id, as {@link planWbsSync} plans it, and answers what it posted with the marks
  * to record, `undefined` when nothing was posted. A run without a subject, or a step code its
- * work package lacks, is refused naming the run at `path`; a WBS failure is {@link WbsSyncFailed}.
+ * work package lacks, is refused naming the run at `path`; a WBS failure is {@link PuniWbsSyncFailed}.
  */
 export async function syncRun(
-  steps: Readonly<Record<string, TaskStep>>,
-  source: SyncSource,
+  steps: Readonly<Record<string, PuniTaskStep>>,
+  source: PuniSyncSource,
   path: string,
-  target: WbsTarget,
+  target: PuniWbsTarget,
 ): Promise<{
-  readonly marks: Readonly<Record<string, WbsSyncMark>> | undefined;
-  readonly report: WbsSyncReport;
+  readonly marks: Readonly<Record<string, PuniWbsSyncMark>> | undefined;
+  readonly report: PuniWbsSyncReport;
 }> {
   const { subject } = source;
   if (subject === undefined) {

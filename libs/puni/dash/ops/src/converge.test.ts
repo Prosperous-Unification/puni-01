@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
-import { memoryHost, runTestLeaf } from '@puni-monorepo/shared-testing';
+import { memoryHost, runTestCliCommand } from '@puni-monorepo/shared-testing';
 import { opsCommands } from './group';
 import { createOpsServices } from './ops-services.feature';
 import { controllerArguments, testVmSshArguments } from './controller-run';
@@ -486,7 +486,7 @@ describe('the test VMs', () => {
       } as never,
       checkoutFiles: { open: () => ({ describe: () => 'directory' }) } as never,
     });
-    const run = await runTestLeaf(
+    const run = await runTestCliCommand(
       { commands: opsCommands, services },
       'dash ops vm up',
       { kind: 'dash ops vm up', name: 't2bast1', port: 2205 },

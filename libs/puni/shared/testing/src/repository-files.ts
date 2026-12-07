@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { FixtureGitFailed } from './failures';
+import { PuniFixtureGitFailed } from './failures';
 
 /**
  * The remote URL of each fixture repository: `demo` (system-state) and `demo-records`
@@ -18,7 +18,7 @@ export function writeRepositoryFile(root: string, path: string, content: string)
 }
 
 /** Project metadata as a fixture writes it; an undefined field is left out of the JSON. */
-export interface FixtureMetadata {
+export interface PuniFixtureMetadata {
   readonly readWhen?: string | undefined;
   readonly readFirst?: string | undefined;
   readonly index?: readonly string[] | undefined;
@@ -33,7 +33,7 @@ export function writeProject(
   root: string,
   directory: string,
   name: string,
-  metadata: FixtureMetadata,
+  metadata: PuniFixtureMetadata,
   scope = 'app',
 ): void {
   const run = (command: string) => ({ executor: 'nx:run-commands', options: { command } });
@@ -59,6 +59,6 @@ export function writeProject(
 export function runGit(root: string, args: readonly string[]): void {
   const child = Bun.spawnSync(['git', ...args], { cwd: root, stdout: 'pipe', stderr: 'pipe' });
   if (child.exitCode !== 0) {
-    throw new FixtureGitFailed({ details: { args, stderr: child.stderr.toString() } });
+    throw new PuniFixtureGitFailed({ details: { args, stderr: child.stderr.toString() } });
   }
 }

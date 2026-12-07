@@ -4,22 +4,22 @@ import {
   readRecordBody,
   readRecordData,
   recordDataSchemas,
-  type RecordRef,
+  type PuniRecordRef,
   referToRecord,
 } from '@puni-monorepo/shared-records';
 import { refuseCall } from '@puni-monorepo/shared-service';
-import { listConflicts, type RecordsReading } from './candidate-conflicts';
+import { listConflicts, type PuniRecordsReading } from './candidate-conflicts';
 import { promotingOutcomes, readDocument } from './candidate-document';
-import type { HeldRecord, RecordInput, RecordInputRequest } from './contract';
+import type { PuniHeldRecord, PuniRecordInput, PuniRecordInputRequest } from './contract';
 
 /** The plans the intent `document` claims; an inspection claims none. */
-function claimedBy(document: unknown): readonly RecordRef[] {
+function claimedBy(document: unknown): readonly PuniRecordRef[] {
   const judged = judgeIntentDocument(document);
   return 'problem' in judged ? [] : judged.document.replaces;
 }
 
 /** The record of `reading` that `ref` names, with the data it holds. */
-function holding({ records }: RecordsReading, ref: RecordRef): HeldRecord {
+function holding({ records }: PuniRecordsReading, ref: PuniRecordRef): PuniHeldRecord {
   const record = records.find(({ file }) => file.name === nameRecord(ref.path));
   const document = record === undefined ? undefined : readDocument(record);
   return { ref, ...(document === undefined ? {} : { document }) };
@@ -30,9 +30,9 @@ function holding({ records }: RecordsReading, ref: RecordRef): HeldRecord {
  * allows that, by the rules that judge that other one when it is filed. With it, the plans it claims, as they are there. Any other is refused by name.
  */
 export function readInput(
-  reading: RecordsReading,
-  { kind, path }: Pick<RecordInputRequest, 'kind' | 'path'>,
-): RecordInput {
+  reading: PuniRecordsReading,
+  { kind, path }: Pick<PuniRecordInputRequest, 'kind' | 'path'>,
+): PuniRecordInput {
   const record = reading.records.find(({ file }) => file.name === nameRecord(path));
   if (record === undefined) {
     return refuseCall(`the records remote has no record ${path}; name one of the kind ${kind}`);

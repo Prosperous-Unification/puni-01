@@ -1,19 +1,19 @@
 import { posix } from 'node:path';
 import {
-  type CheckoutFiles,
+  type PuniCheckoutFiles,
   isRecord,
   judgeReadWhen,
   leavesRoot,
-  type MapProject,
+  type PuniMapProject,
   nameProject,
   partitionSegmentPattern,
-  type ProjectFile,
-  type ProjectReading,
-  type ProjectSource,
+  type PuniProjectFile,
+  type PuniProjectReading,
+  type PuniProjectSource,
   readProjectFiles,
   readWhenRemedy,
   repositoryScope,
-  type SourceDefect,
+  type PuniSourceDefect,
 } from '@puni-monorepo/shared-checkout';
 import {
   invalidJsonRemedy,
@@ -27,7 +27,7 @@ import {
 /** The rules epoch from which `metadata.index` places a project; below it, the scope tag alone does. */
 export const metadataIndexEpoch = 2;
 
-type Reading = { readonly project: MapProject } | { readonly defect: SourceDefect };
+type Reading = { readonly project: PuniMapProject } | { readonly defect: PuniSourceDefect };
 
 /** The usual remedy of each defect topic a project can have. */
 const remedies = {
@@ -51,7 +51,7 @@ function defectOf(
  * regular file (not a symlink).
  */
 function judgeReadFirst(
-  files: CheckoutFiles,
+  files: PuniCheckoutFiles,
   directory: string,
   readFirst: string,
 ): string | undefined {
@@ -111,7 +111,7 @@ function readIndex(
  * `metadata.readFirst` and index path (see `readIndex`; `metadata.index` only from
  * {@link metadataIndexEpoch}). Returns the project, or one defect per invalid field.
  */
-function readProject(files: CheckoutFiles, file: ProjectFile, epoch: number): Reading[] {
+function readProject(files: PuniCheckoutFiles, file: PuniProjectFile, epoch: number): Reading[] {
   const { path, directory } = file;
   if ('problem' in file) return [defectOf('read-when', path, file.problem, invalidJsonRemedy)];
   const name = nameProject(file);
@@ -159,16 +159,16 @@ function readProject(files: CheckoutFiles, file: ProjectFile, epoch: number): Re
 }
 
 /**
- * The {@link ProjectSource} of an Nx workspace: every visible `project.json` under `apps/` and
+ * The {@link PuniProjectSource} of an Nx workspace: every visible `project.json` under `apps/` and
  * `libs/`, not below `node_modules`, is a project, its place in the map its `metadata.index` (from
  * rules epoch {@link metadataIndexEpoch}) or else its scope tag (see `readIndex`). A workspace (a repository with `nx.json`) keeps its
  * projects there, so each of `apps/` and `libs/` it lacks is a defect; a repository without
  * `nx.json` holds no code and needs neither.
  */
-export function createNxProjectSource(): ProjectSource {
+export function createNxProjectSource(): PuniProjectSource {
   return {
     placementHint: nxPlacementHint,
-    readProjects(files, epoch): ProjectReading {
+    readProjects(files, epoch): PuniProjectReading {
       const readings: Reading[] = [];
       const projectFiles = readProjectFiles(files, repositoryScope);
       const isWorkspace = files.exists('nx.json');

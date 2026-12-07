@@ -2,14 +2,14 @@ import { remedyDefect } from '@puni-monorepo/shared-failures';
 import { defineException } from 'application-exception';
 
 /** No `puni.json` at or above the directory a command started from. */
-export const RegistryMissing = defineException({
+export const PuniRegistryMissing = defineException({
   tag: 'puni/shared-checkout/RegistryMissing',
   message: ({ cwd }: { rule: 'repository.root'; path: '.'; cwd: string }) =>
     `no puni.json in ${cwd} or any directory above it; run puni from the system-state repository, which holds puni.json`,
 });
 
 /** A `puni.json` that is not the registry it must be; `file` is its absolute path. */
-export const RegistryInvalid = defineException({
+export const PuniRegistryInvalid = defineException({
   tag: 'puni/shared-checkout/RegistryInvalid',
   message: ({
     file,
@@ -26,14 +26,14 @@ export const RegistryInvalid = defineException({
  * A `puni.json` pinning a rules epoch later than the latest this `puni` knows: a refusal, since
  * the rules that epoch holds are not here to judge by.
  */
-export const RulesPinAhead = defineException({
+export const PuniRulesPinAhead = defineException({
   tag: 'puni/shared-checkout/RulesPinAhead',
   message: ({ pin, latest, version }: { pin: number; latest: number; version: string }) =>
     `puni.json pins rules epoch ${String(pin)}, but puni ${version} knows rules only up to epoch ${String(latest)}; upgrade puni`,
 });
 
 /** A registered repository that is not checked out beside the one holding `puni.json`. */
-export const CheckoutMissing = defineException({
+export const PuniCheckoutMissing = defineException({
   tag: 'puni/shared-checkout/CheckoutMissing',
   message: ({
     type,
@@ -49,13 +49,13 @@ export const CheckoutMissing = defineException({
 });
 
 /** Git cannot list the files of a checkout; `reason` is git's. */
-export const CheckoutUnlistable = defineException({
+export const PuniCheckoutUnlistable = defineException({
   tag: 'puni/shared-checkout/CheckoutUnlistable',
   message: ({ reason }: { rule: 'repository.git'; path: '.'; reason: string }) => reason,
 });
 
 /** Git cannot list the commits of a range; `reason` is git's. */
-export const CommitsUnlistable = defineException({
+export const PuniCommitsUnlistable = defineException({
   tag: 'puni/shared-checkout/CommitsUnlistable',
   message: ({
     range,
@@ -69,7 +69,7 @@ export const CommitsUnlistable = defineException({
 });
 
 /** Git gives no `HEAD` commit for a checkout, as in a repository with no commit; `reason` is git's. */
-export const HeadCommitUnreadable = defineException({
+export const PuniHeadCommitUnreadable = defineException({
   tag: 'puni/shared-checkout/HeadCommitUnreadable',
   message: ({
     root,
@@ -83,7 +83,7 @@ export const HeadCommitUnreadable = defineException({
 });
 
 /** Two `project.json` files name the same project. */
-export const ProjectNameShared = defineException({
+export const PuniProjectNameShared = defineException({
   tag: 'puni/shared-checkout/ProjectNameShared',
   message: ({
     name,
@@ -99,7 +99,7 @@ export const ProjectNameShared = defineException({
 });
 
 /** A project scope was asked for in a checkout without a root `project.json`. */
-export const RootProjectMissing = defineException<
+export const PuniRootProjectMissing = defineException<
   'puni/shared-checkout/RootProjectMissing',
   { rule: 'repository.projects'; path: 'project.json' }
 >({
@@ -111,37 +111,40 @@ export const RootProjectMissing = defineException<
 /** The repository defects this library raises and their remedies; a feature reports each as one finding. */
 export const checkoutDefects = [
   remedyDefect(
-    RegistryMissing,
+    PuniRegistryMissing,
     () => 'run puni from the system-state repository or a directory in it',
   ),
   remedyDefect(
-    RegistryInvalid,
+    PuniRegistryInvalid,
     () =>
       'correct puni.json as the message says: this-repo-type, rules (the rules epoch), all-repos listing every type once, and optionally map (each partition path to its purpose) and keys starting x-',
   ),
-  remedyDefect(CheckoutMissing, ({ url, root }) => `clone it: git clone ${url} ${root}`),
+  remedyDefect(PuniCheckoutMissing, ({ url, root }) => `clone it: git clone ${url} ${root}`),
   remedyDefect(
-    CheckoutUnlistable,
+    PuniCheckoutUnlistable,
     () =>
       'make `git ls-files` succeed in the repository: resolve what git reports, such as unmerged entries, then rerun',
   ),
   remedyDefect(
-    CommitsUnlistable,
+    PuniCommitsUnlistable,
     ({ range }) => `make \`git log ${range}\` succeed in the repository, then rerun`,
   ),
   remedyDefect(
-    HeadCommitUnreadable,
+    PuniHeadCommitUnreadable,
     ({ root }) => `commit in ${root} so that HEAD names a commit, then rerun`,
   ),
   remedyDefect(
-    ProjectNameShared,
+    PuniProjectNameShared,
     ({ second }) => `rename the project in ${second}/project.json; every project name is unique`,
   ),
-  remedyDefect(RootProjectMissing, () => 'add a project.json at the root naming the root project'),
+  remedyDefect(
+    PuniRootProjectMissing,
+    () => 'add a project.json at the root naming the root project',
+  ),
 ] as const;
 
 /** A `--project` naming no project of the checkout: a refused command line. */
-export const ProjectUnknown = defineException({
+export const PuniProjectUnknown = defineException({
   tag: 'puni/shared-checkout/ProjectUnknown',
   message: ({ name, known }: { name: string; known: string }) =>
     `no project named ${name}; the projects are ${known}`,
@@ -151,7 +154,7 @@ export const ProjectUnknown = defineException({
  * A path a checkout refuses: absolute, leaving the root, or written where the checkout writes nothing.
  * Only a defect in the code that asked raises it.
  */
-export const CheckoutPathRefused = defineException({
+export const PuniCheckoutPathRefused = defineException({
   tag: 'puni/shared-checkout/CheckoutPathRefused',
   message: ({ path, reason }: { path: string; reason: string }) => `${path}: ${reason}`,
 });
@@ -160,20 +163,20 @@ export const CheckoutPathRefused = defineException({
  * A directory a new repository may not be created in: one that is not empty but for `.git`, or
  * one that must not exist and does. A refused command line.
  */
-export const CheckoutRootRefused = defineException({
+export const PuniCheckoutRootRefused = defineException({
   tag: 'puni/shared-checkout/CheckoutRootRefused',
   message: ({ root, reason }: { root: string; reason: string }) => `${root} ${reason}`,
 });
 
 /** An end of a commit range naming no commit of the repository: a refused command line. */
-export const RevisionUnknown = defineException({
+export const PuniRevisionUnknown = defineException({
   tag: 'puni/shared-checkout/RevisionUnknown',
   message: ({ revision }: { revision: string }) =>
     `${revision} names no commit of the repository; fetch it, or name a commit that exists`,
 });
 
 /** A staged file whose text git does not give, though it listed the file as staged. */
-export const StagedTextUnreadable = defineException({
+export const PuniStagedTextUnreadable = defineException({
   tag: 'puni/shared-checkout/StagedTextUnreadable',
   message: ({ path, reason }: { path: string; reason: string }) =>
     `the staged text of ${path} cannot be read: ${reason}`,
@@ -183,7 +186,7 @@ export const StagedTextUnreadable = defineException({
  * A file the code needs that exists but cannot be read, such as one without read permission or a
  * directory where a file belongs. `path` is as the caller named it; `cause` is the runtime's error.
  */
-export const FileUnreadable = defineException({
+export const PuniFileUnreadable = defineException({
   tag: 'puni/shared-checkout/FileUnreadable',
   message: ({ path, reason }: { path: string; reason: string }) => `cannot read ${path}: ${reason}`,
 });
@@ -192,7 +195,7 @@ export const FileUnreadable = defineException({
  * A source file's text that its reader cannot read, as one nested past what its parser can
  * follow: a fault of the file, which `reason` names.
  */
-export const SourceUnreadable = defineException({
+export const PuniSourceUnreadable = defineException({
   tag: 'puni/shared-checkout/SourceUnreadable',
   message: ({ reason }: { reason: string }) => reason,
 });
@@ -201,7 +204,7 @@ export const SourceUnreadable = defineException({
  * A source reader that cannot read any file, as one whose compiler or library types are not
  * installed or not what it expects: a defect of puni's installation, never of the file read.
  */
-export const SourceReaderBroken = defineException({
+export const PuniSourceReaderBroken = defineException({
   tag: 'puni/shared-checkout/SourceReaderBroken',
   message: ({ reader, problem }: { reader: string; problem: string }) =>
     `the ${reader} source reader cannot read: ${problem}; reinstall puni with its dependencies`,
@@ -209,19 +212,19 @@ export const SourceReaderBroken = defineException({
 
 /**
  * A source reader that failed while reading one text, for no fault of the text: a defect of the
- * reader. The rules name the file it was reading (see {@link SourceReadingFailed}).
+ * reader. The rules name the file it was reading (see {@link PuniSourceReadingFailed}).
  */
-export const SourceReaderFailed = defineException({
+export const PuniSourceReaderFailed = defineException({
   tag: 'puni/shared-checkout/SourceReaderFailed',
   message: ({ reader, problem }: { reader: string; problem: string }) =>
     `the ${reader} source reader failed: ${problem}`,
 });
 
 /**
- * A source reader's {@link SourceReaderFailed} while reading the file at `path`: a defect of
+ * A source reader's {@link PuniSourceReaderFailed} while reading the file at `path`: a defect of
  * puni, which its user reports with the file.
  */
-export const SourceReadingFailed = defineException({
+export const PuniSourceReadingFailed = defineException({
   tag: 'puni/shared-checkout/SourceReadingFailed',
   message: ({ path, reader, problem }: { path: string; reader: string; problem: string }) =>
     `the ${reader} source reader failed reading ${path}: ${problem}; this is a defect of puni: report it with that file`,
@@ -231,7 +234,7 @@ export const SourceReadingFailed = defineException({
  * Two composed source readers claiming one file extension, so no one reader reads its files: a
  * defect of the composition.
  */
-export const SourceReadersOverlap = defineException({
+export const PuniSourceReadersOverlap = defineException({
   tag: 'puni/shared-checkout/SourceReadersOverlap',
   message: ({ extension }: { extension: string }) =>
     `two source readers read ${extension}; compose one reader per extension`,

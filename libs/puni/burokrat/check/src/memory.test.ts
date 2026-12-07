@@ -3,11 +3,11 @@ import { formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
   fixtureRemotes,
-  type MemoryTree,
+  type PuniMemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import {
-  type CheckHost,
+  type PuniCheckHost,
   fixtureCheckRules,
   fixtureVersion,
   openCheckHost,
@@ -17,7 +17,7 @@ import { claudeLinksAgents, readmeWords } from './rules/entry.rule';
 
 const track = closeAfterEach();
 
-function openMemoryHost(tree: MemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
+function openMemoryHost(tree: PuniMemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
   return track(openCheckHost(memoryHost(tree, options).providers));
 }
 
@@ -54,7 +54,7 @@ describe('a rule over a memory file system', () => {
 });
 
 describe('the repository check turns defect kinds into findings', () => {
-  function createCheck(host: CheckHost) {
+  function createCheck(host: PuniCheckHost) {
     const { container } = host;
     return createRepositoryCheck({
       checkoutRegistry: container.resolve('checkoutRegistry'),

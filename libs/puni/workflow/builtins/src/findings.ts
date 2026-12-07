@@ -1,17 +1,21 @@
-import { type Point, type PointCriterion, rankPoints } from '@puni-monorepo/shared-points';
-import type { ServiceCall } from '@puni-monorepo/shared-service';
+import {
+  type PuniWorkflowPoint,
+  type PuniWorkflowPointCriterion,
+  rankPoints,
+} from '@puni-monorepo/shared-points';
+import type { PuniServiceCall } from '@puni-monorepo/shared-service';
 
 /** One SDK call as a workflow sees it: its bag in, its output out. */
-type Call<Input, Output> = (call: ServiceCall<Input>) => Promise<{ readonly output: Output }>;
+type Call<Input, Output> = (call: PuniServiceCall<Input>) => Promise<{ readonly output: Output }>;
 
 /** What a started review answers: what is reviewed and how, its criteria and its run limit. */
 interface ReviewTask {
-  readonly criteria?: readonly PointCriterion[];
+  readonly criteria?: readonly PuniWorkflowPointCriterion[];
   readonly maxRuns?: number;
 }
 
 /** A finding as a review record holds it. */
-export interface Finding {
+export interface PuniReviewFinding {
   readonly id: string;
   readonly title: string;
   readonly criteria: readonly string[];
@@ -27,7 +31,7 @@ export interface Finding {
  * The part of the `puni.*` SDK a findings review calls, by the shape it relies on. The app binds
  * `review` to the real SDK, so the compiler checks that SDK has this shape.
  */
-export interface FindingsSdk {
+export interface PuniFindingsSdk {
   readonly burokrat: {
     readonly review: {
       readonly start: Call<
@@ -43,7 +47,7 @@ export interface FindingsSdk {
           readonly summary: string;
           readonly completed: {
             readonly runs: readonly number[];
-            readonly findings: readonly Finding[];
+            readonly findings: readonly PuniReviewFinding[];
           };
         },
         { readonly path: string; readonly findings: readonly unknown[] }
@@ -57,7 +61,7 @@ export interface FindingsSdk {
 }
 
 /** What a finding's record says should be done: the resolution, else the recommended option, then the options. */
-function improvementOf(point: Point): string {
+function improvementOf(point: PuniWorkflowPoint): string {
   const { options, recommended, resolution } = point;
   const textOf = (id: string | undefined) => options.find((option) => option.id === id)?.text;
   const advice = textOf(recommended);
@@ -75,7 +79,7 @@ function improvementOf(point: Point): string {
 }
 
 /** The scored `points` as a record's findings, in the order `rankPoints` gives, each with its point's confidence. */
-export function findingsOf(points: readonly Point[]): readonly Finding[] {
+export function findingsOf(points: readonly PuniWorkflowPoint[]): readonly PuniReviewFinding[] {
   return rankPoints(points).map((point) => ({
     id: point.id,
     title: point.title,

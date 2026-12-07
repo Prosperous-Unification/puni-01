@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
-import type { Env } from '@puni-monorepo/shared-service';
-import type { FileSystem, GraphWorkflowEngine } from './contract';
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
+import type { PuniFileSystem, PuniGraphWorkflowEngine } from './contract';
 import { refuseWorkflow } from './failures';
 
 /** The first bytes of every SQLite database file. */
@@ -15,11 +15,11 @@ export function createWorkflowRunLocator({
   graphWorkflowEngine,
   fileSystem,
 }: {
-  readonly graphWorkflowEngine: Pick<GraphWorkflowEngine, 'workflowOf'>;
-  readonly fileSystem: FileSystem;
+  readonly graphWorkflowEngine: Pick<PuniGraphWorkflowEngine, 'workflowOf'>;
+  readonly fileSystem: PuniFileSystem;
 }) {
   return {
-    workflowOf(env: Env, state: string): Promise<string> {
+    workflowOf(env: PuniServiceCallEnv, state: string): Promise<string> {
       const path = isAbsolute(state) ? state : resolve(env.workspace.root, state);
       if (!fileSystem.exists(path)) {
         refuseWorkflow(`there is no run at ${path}; start one with workflow run`);

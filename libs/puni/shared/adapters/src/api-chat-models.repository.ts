@@ -5,7 +5,7 @@ import { ChatBedrockConverse } from '@langchain/aws';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatVertexAI } from '@langchain/google-vertexai';
 import { ChatOpenAI } from '@langchain/openai';
-import type { AgentProfile, Impediment } from '@puni-monorepo/shared-ports';
+import type { PuniAgentProfile, PuniRoundImpediment } from '@puni-monorepo/shared-ports';
 
 /** The providers the API strategy reaches, each an agent of strategy `api`. */
 export const apiAgentNames = [
@@ -17,7 +17,7 @@ export const apiAgentNames = [
 ] as const;
 
 /** A provider the API strategy reaches: Anthropic, OpenAI, Bedrock, Vertex, or an OpenAI-compatible gateway. */
-export type ApiAgentName = (typeof apiAgentNames)[number];
+export type PuniApiAgentName = (typeof apiAgentNames)[number];
 
 /** The effort levels Anthropic's messages API takes in `output_config.effort`. */
 export const anthropicEfforts = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -28,18 +28,18 @@ export function isAnthropicEffort(effort: string): effort is (typeof anthropicEf
 }
 
 /** How an API adapter reaches its provider: `fetch`, the global one unless given, for the HTTP providers. */
-export interface ApiTransport {
+export interface PuniApiTransport {
   readonly fetch?: typeof fetch | undefined;
 }
 
 /** The URLs Anthropic and OpenAI serve their APIs at, used unless a profile names a gateway. */
-const vendorUrls: ReadonlyMap<ApiAgentName, string> = new Map([
+const vendorUrls: ReadonlyMap<PuniApiAgentName, string> = new Map([
   ['anthropic', 'https://api.anthropic.com'],
   ['openai', 'https://api.openai.com/v1'],
 ]);
 
 /** The cloud whose identity each cloud provider performs on; the others perform on a secret. */
-const cloudOf: ReadonlyMap<ApiAgentName, string> = new Map([
+const cloudOf: ReadonlyMap<PuniApiAgentName, string> = new Map([
   ['bedrock', 'aws'],
   ['vertex', 'gcp'],
 ]);
@@ -70,10 +70,10 @@ function awsRegion(ambient: Readonly<Record<string, string>>): string | undefine
  * subscription token; or, for Bedrock, a host naming no AWS region.
  */
 export function credentialImpediment(
-  agent: ApiAgentName,
-  profile: AgentProfile,
+  agent: PuniApiAgentName,
+  profile: PuniAgentProfile,
   ambient: Readonly<Record<string, string>>,
-): Impediment | undefined {
+): PuniRoundImpediment | undefined {
   const { credential } = profile;
   const cloud = cloudOf.get(agent);
   const found = credential.source === 'secret' ? credential.use : credential.source;
@@ -109,12 +109,12 @@ export function credentialImpediment(
 }
 
 /** What a chat model for a round is built from. */
-export interface ChatModelSettings {
-  readonly profile: AgentProfile;
+export interface PuniChatModelSettings {
+  readonly profile: PuniAgentProfile;
   /** The profile's secret, resolved for the round, `undefined` on a cloud identity. */
   readonly secret: string | undefined;
   readonly ambient: Readonly<Record<string, string>>;
-  readonly transport: ApiTransport;
+  readonly transport: PuniApiTransport;
   /**
    * Headers added to every request, so a gateway logs the run each call was for. Anthropic and
    * OpenAI-style providers send them; Bedrock and Vertex sign their requests and send none.
@@ -126,14 +126,14 @@ export interface ChatModelSettings {
  * The secret `settings` holds, which a provider performing on a secret cannot do without. Its
  * absence is a fault of the caller, which resolves the profile's secret before building.
  */
-function secretOf(settings: ChatModelSettings): string {
+function secretOf(settings: PuniChatModelSettings): string {
   if (settings.secret === undefined)
     throw new Error('the round resolved no secret for its profile');
   return settings.secret;
 }
 
 /** The base URL `settings` sends requests to: the profile's gateway, or `vendor`. */
-function baseUrlOf(settings: ChatModelSettings, vendor: string | undefined): string {
+function baseUrlOf(settings: PuniChatModelSettings, vendor: string | undefined): string {
   const { endpoint } = settings.profile;
   if (endpoint.kind === 'gateway') return endpoint.baseUrl;
   if (vendor === undefined)
@@ -161,7 +161,10 @@ function picked(
  * round ends, and the run's next try is the retry. The effort, when the profile names one, goes
  * to Anthropic as `output_config.effort` and to OpenAI as `reasoning_effort`.
  */
-export function chatModelOf(agent: ApiAgentName, settings: ChatModelSettings): BaseChatModel {
+export function chatModelOf(
+  agent: PuniApiAgentName,
+  settings: PuniChatModelSettings,
+): BaseChatModel {
   const { profile, ambient, transport, headers } = settings;
   const { model, effort } = profile.model;
   const fetchOf = transport.fetch === undefined ? {} : { fetch: transport.fetch };

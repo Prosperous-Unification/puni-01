@@ -1,11 +1,11 @@
 import { join } from 'node:path';
-import type { FileSystem, ProcessRunner } from '@puni-monorepo/shared-ports';
+import type { PuniFileSystem, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import { sha256 } from '@puni-monorepo/shared-workflow';
 
 /** What building an image needs from the host. */
-export interface ContainerImageRequirements {
-  readonly processRunner: ProcessRunner;
-  readonly fileSystem: FileSystem;
+export interface PuniContainerImageRequirements {
+  readonly processRunner: PuniProcessRunner;
+  readonly fileSystem: PuniFileSystem;
 }
 
 /**
@@ -13,7 +13,11 @@ export interface ContainerImageRequirements {
  *
  * @throws naming the command and what it said when it does not start or exits other than 0.
  */
-export function mustRun(processRunner: ProcessRunner, argv: readonly string[], cwd = '/'): string {
+export function mustRun(
+  processRunner: PuniProcessRunner,
+  argv: readonly string[],
+  cwd = '/',
+): string {
   const done = processRunner.run(argv, { cwd });
   if (done.kind === 'unstarted')
     throw new Error(`${argv[0] ?? ''} could not start: ${done.reason}`);
@@ -32,7 +36,7 @@ export function mustRun(processRunner: ProcessRunner, argv: readonly string[], c
  * @throws naming the directory when it has no `Containerfile`, or the build when it fails.
  */
 export function ensureImage(
-  { processRunner, fileSystem }: ContainerImageRequirements,
+  { processRunner, fileSystem }: PuniContainerImageRequirements,
   name: string,
   directory: string,
 ): string {

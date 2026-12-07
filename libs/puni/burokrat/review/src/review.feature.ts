@@ -1,24 +1,29 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { CheckoutPathRefused } from '@puni-monorepo/shared-checkout';
+import { PuniCheckoutPathRefused } from '@puni-monorepo/shared-checkout';
 import {
   authorOf,
   formatReviewBody,
-  RecordExists,
-  RecordTitleUnsluggable,
-  RecordValueRefused,
+  PuniRecordExists,
+  PuniRecordTitleUnsluggable,
+  PuniRecordValueRefused,
   refusesRecordValues,
-  ReviewTemplateFailed,
+  PuniReviewTemplateFailed,
 } from '@puni-monorepo/shared-records';
-import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
+import {
+  defectCall,
+  refuseCall,
+  type PuniServiceTable,
+  serviceOf,
+} from '@puni-monorepo/shared-service';
 import type {
-  PooledFinding,
-  ReviewJournal,
-  ReviewLeaves,
-  ReviewRequirements,
-  ReviewSource,
-  ReviewWorkflow,
+  PuniPooledFinding,
+  PuniReviewJournal,
+  PuniReviewCommandSignatures,
+  PuniReviewRequirements,
+  PuniReviewSource,
+  PuniReviewWorkflow,
 } from './contract';
-import { refuseReview, ReviewInputFailed, ReviewRefused } from './failures';
+import { refuseReview, PuniReviewInputFailed, PuniReviewRefused } from './failures';
 import { readReviewRequest } from './review-input';
 import { advanceReview, completeReview, openReview } from './review-progress';
 
@@ -40,10 +45,10 @@ export function createReviewWorkflow({
   reviewTemplates,
   reviewJournal,
   reviewSource,
-}: ReviewRequirements & {
-  readonly reviewJournal: ReviewJournal;
-  readonly reviewSource: ReviewSource;
-}): ReviewWorkflow {
+}: PuniReviewRequirements & {
+  readonly reviewJournal: PuniReviewJournal;
+  readonly reviewSource: PuniReviewSource;
+}): PuniReviewWorkflow {
   function reopen(cwd: string, location: string) {
     const found = checkoutRegistry.locate(cwd);
     const root = checkoutRegistry.resolve(found, 'system-state').root;
@@ -52,10 +57,11 @@ export function createReviewWorkflow({
     if (input.root !== root) refuseReview('the review journal belongs to another code checkout');
     journalPath(cwd, location, root, input.snapshot !== undefined);
     reviewSource.verify(input);
-    const initial: { progress: ReturnType<typeof openReview>; pool: readonly PooledFinding[] } = {
-      progress: openReview(input),
-      pool: [],
-    };
+    const initial: { progress: ReturnType<typeof openReview>; pool: readonly PuniPooledFinding[] } =
+      {
+        progress: openReview(input),
+        pool: [],
+      };
     const current = results.reduce<typeof initial>(
       (state, response) => advanceReview(input, state.progress, state.pool, response),
       initial,
@@ -116,9 +122,9 @@ export function createReviewWorkflow({
         return { path, findings: task.findings };
       } catch (cause) {
         if (
-          cause instanceof RecordExists ||
-          cause instanceof RecordValueRefused ||
-          cause instanceof RecordTitleUnsluggable
+          cause instanceof PuniRecordExists ||
+          cause instanceof PuniRecordValueRefused ||
+          cause instanceof PuniRecordTitleUnsluggable
         ) {
           refuseReview(cause.message, refusesRecordValues(cause) ? 'record-values' : undefined);
         }
@@ -129,19 +135,19 @@ export function createReviewWorkflow({
 }
 
 /**
- * Runs `work`, answering its result: a refused review is thrown as `CallRefused`, a journal,
- * source, template or checkout path that cannot be used as `CallDefective`.
+ * Runs `work`, answering its result: a refused review is thrown as `PuniCallRefused`, a journal,
+ * source, template or checkout path that cannot be used as `PuniCallDefective`.
  */
 function answer<Output>(work: () => Output): Output {
   try {
     return work();
   } catch (cause) {
-    if (cause instanceof ReviewRefused)
+    if (cause instanceof PuniReviewRefused)
       return refuseCall(cause.message, cause, cause.details.repair);
     if (
-      cause instanceof ReviewInputFailed ||
-      cause instanceof ReviewTemplateFailed ||
-      cause instanceof CheckoutPathRefused
+      cause instanceof PuniReviewInputFailed ||
+      cause instanceof PuniReviewTemplateFailed ||
+      cause instanceof PuniCheckoutPathRefused
     ) {
       return defectCall(cause.message, cause);
     }
@@ -152,13 +158,13 @@ function answer<Output>(work: () => Output): Output {
 /**
  * The services of the review group. Each is named by its command path and works from the call's
  * workspace root, where relative request, journal and result paths are read; a refusal is thrown
- * as `CallRefused`, a defective input as `CallDefective`.
+ * as `PuniCallRefused`, a defective input as `PuniCallDefective`.
  */
 export function createReviewServices({
   reviewWorkflow,
 }: {
-  readonly reviewWorkflow: ReviewWorkflow;
-}): Services<ReviewLeaves> {
+  readonly reviewWorkflow: PuniReviewWorkflow;
+}): PuniServiceTable<PuniReviewCommandSignatures> {
   return {
     'burokrat review start': serviceOf('burokrat review start', (root, input) =>
       answer(() => reviewWorkflow.start(root, input)),

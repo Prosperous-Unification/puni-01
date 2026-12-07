@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { AgentProfile, ExecutionKey } from './agent-port';
+import type { PuniAgentProfile, PuniExecutionKey } from './agent-port';
 import { runSession } from './graph-step';
 import { sessionOf } from './round-guards';
 
@@ -50,8 +50,8 @@ describe("a round's session", () => {
       name: 'careful',
       agent: { strategy: 'cli', agent: 'claude' },
       model: { model: 'opus', effort: 'high' },
-    } as unknown as AgentProfile;
-    const round = { task: 'write', executionKey: 'k-1' as ExecutionKey };
+    } as unknown as PuniAgentProfile;
+    const round = { task: 'write', executionKey: 'k-1' as PuniExecutionKey };
 
     expect(sessionOf({ session: {} }, profile, round)['puni.agent.effort']).toBe('high');
     expect(

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readSync, readlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { ProcessRunner, WorkingTreeDigest } from '@puni-monorepo/shared-ports';
+import type { PuniProcessRunner, PuniWorkingTreeDigest } from '@puni-monorepo/shared-ports';
 import { startGit } from './bun-git-run.repository';
 
 function hashFile(path: string, buffer: Buffer): string {
@@ -24,8 +24,8 @@ function hashFile(path: string, buffer: Buffer): string {
 export function createWorkingTreeDigest({
   processRunner,
 }: {
-  readonly processRunner: ProcessRunner;
-}): WorkingTreeDigest {
+  readonly processRunner: PuniProcessRunner;
+}): PuniWorkingTreeDigest {
   return {
     read(root, commit) {
       const listed = startGit(processRunner, root, [

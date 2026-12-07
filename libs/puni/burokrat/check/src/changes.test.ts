@@ -5,7 +5,7 @@ import {
   removeScratchDirectoriesAfterEach,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { type CheckHost, openCheckHost } from './check.test-host';
+import { type PuniCheckHost, openCheckHost } from './check.test-host';
 import { makeRepository } from './repository-pair.test-host';
 import { latestRulesEpoch } from './rule-set.rule';
 
@@ -18,7 +18,7 @@ const command = (kind: string, description = 'Old.') =>
   `const p = { x: option('--leaf', ${kind}(), { description: message\`${description}\` }) };\n`;
 
 let root = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 beforeAll(() => {
   host = openCheckHost();
 });

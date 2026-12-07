@@ -1,4 +1,4 @@
-import type { InspectionDocument, RecordRef } from '@puni-monorepo/shared-records';
+import type { PuniInspectionDocument, PuniRecordRef } from '@puni-monorepo/shared-records';
 
 /**
  * The plans an intent of the inspection with `groups` replaces: those of the group with the id
@@ -6,9 +6,9 @@ import type { InspectionDocument, RecordRef } from '@puni-monorepo/shared-record
  * such a group can be.
  */
 export function replacedBy(
-  { groups }: Pick<InspectionDocument, 'groups'>,
+  { groups }: Pick<PuniInspectionDocument, 'groups'>,
   group: string | undefined,
-): { readonly refs: readonly RecordRef[] } | { readonly problem: string } {
+): { readonly refs: readonly PuniRecordRef[] } | { readonly problem: string } {
   const open = groups.filter(({ keep }) => keep !== true);
   const ids = open.map(({ id }) => id).join(', ');
   if (group === undefined) {

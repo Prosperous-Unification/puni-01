@@ -1,20 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import {
-  type BuildLeafPorts,
+  type PuniBuildLeafPorts,
   buildLeaves,
-  type LeafCandidate,
-  type LeafChecks,
-  type LeafEntry,
-  type PlannedLeaf,
-  type ScheduledPlan,
-  type TakenLeaf,
+  type PuniLeafCandidate,
+  type PuniLeafChecks,
+  type PuniLeafEntry,
+  type PuniPlannedLeaf,
+  type PuniScheduledPlan,
+  type PuniTakenLeaf,
   takeLeaf,
-  type TestRun,
+  type PuniTestRun,
 } from './index';
 
 /** A leaf touching `libs/<number>`, naming the test `libs/<number>/a.test.ts` and the home `wiki/<number>.md`. */
-function leaf(number: string, shape: Partial<PlannedLeaf> = {}): PlannedLeaf {
+function leaf(number: string, shape: Partial<PuniPlannedLeaf> = {}): PuniPlannedLeaf {
   return {
     number,
     name: `item ${number}`,
@@ -33,7 +33,7 @@ function leaf(number: string, shape: Partial<PlannedLeaf> = {}): PlannedLeaf {
   };
 }
 
-const planOf = (...workItems: PlannedLeaf[]): ScheduledPlan => ({
+const planOf = (...workItems: PuniPlannedLeaf[]): PuniScheduledPlan => ({
   workItems,
   estimating: {
     method: 'pert',
@@ -44,7 +44,7 @@ const planOf = (...workItems: PlannedLeaf[]): ScheduledPlan => ({
 });
 
 /** A candidate of `leaf` that changes its test, its code and its page. */
-function candidateOf(number: string, shape: Partial<LeafCandidate> = {}): LeafCandidate {
+function candidateOf(number: string, shape: Partial<PuniLeafCandidate> = {}): PuniLeafCandidate {
   return {
     base: 'b0',
     commit: `c${number}`,
@@ -63,12 +63,12 @@ function candidateOf(number: string, shape: Partial<LeafCandidate> = {}): LeafCa
  */
 function checksOf(
   shape: {
-    without?: TestRun;
-    with?: TestRun;
+    without?: PuniTestRun;
+    with?: PuniTestRun;
     gate?: string;
     scores?: number[];
   } = {},
-): LeafChecks & { readonly fresh: boolean[] } {
+): PuniLeafChecks & { readonly fresh: boolean[] } {
   const scores = [...(shape.scores ?? [0.9])];
   const fresh: boolean[] = [];
   return {
@@ -195,18 +195,21 @@ describe('takeLeaf scores', () => {
 /** Ports over fakes: each leaf's agent leaves `candidates`' one, deliveries go onto a base list. */
 function portsOf(
   shape: {
-    candidates?: (leaf: PlannedLeaf, attempt: number) => LeafCandidate | Promise<LeafCandidate>;
+    candidates?: (
+      leaf: PuniPlannedLeaf,
+      attempt: number,
+    ) => PuniLeafCandidate | Promise<PuniLeafCandidate>;
     cited?: string;
-    checks?: LeafChecks;
+    checks?: PuniLeafChecks;
     moved?: boolean;
   } = {},
 ) {
-  const entries = new Map<string, LeafEntry>();
-  const kept = new Map<string, TakenLeaf>();
+  const entries = new Map<string, PuniLeafEntry>();
+  const kept = new Map<string, PuniTakenLeaf>();
   const base: string[] = [];
   const delivering: string[] = [];
   const rechecked: string[] = [];
-  const ports: BuildLeafPorts = {
+  const ports: PuniBuildLeafPorts = {
     work: {
       perform: (one, attempt) =>
         Promise.resolve((shape.candidates ?? ((at) => candidateOf(at.number)))(one, attempt)),
@@ -299,7 +302,7 @@ describe('buildLeaves', () => {
       moved: true,
     });
     let gates = 0;
-    const checks: LeafChecks = {
+    const checks: PuniLeafChecks = {
       ...ports.checks,
       gate: () => Promise.resolve((gates += 1) === 2 ? 'the merged change fails' : undefined),
     };
@@ -366,7 +369,7 @@ describe('buildLeaves', () => {
         return candidateOf(one.number, one.number === '010' ? { points: [against] } : {});
       },
     });
-    const pendingFirst: BuildLeafPorts = {
+    const pendingFirst: PuniBuildLeafPorts = {
       ...ports,
       deliveries: {
         deliver: (one) =>
@@ -393,7 +396,7 @@ describe('buildLeaves', () => {
     };
     const { ports } = portsOf({
       candidates: (one) =>
-        new Promise<LeafCandidate>((done) =>
+        new Promise<PuniLeafCandidate>((done) =>
           setTimeout(
             () => {
               done(candidateOf(one.number, one.number === '010' ? { points: [against] } : {}));
@@ -451,7 +454,7 @@ describe('buildLeaves', () => {
       ...ports,
       taken: {
         ...ports.taken,
-        write: (one: TakenLeaf) => {
+        write: (one: PuniTakenLeaf) => {
           if (one.commits?.includes('m010') === true && crashes > 0) {
             crashes -= 1;
             return Promise.reject(new Error('crashed'));

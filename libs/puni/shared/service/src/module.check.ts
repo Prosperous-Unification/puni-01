@@ -1,10 +1,10 @@
 import { DiBag } from 'di-bag';
-import type { SecretProvider } from './contract';
-import type { Env } from './env';
+import type { PuniSecretProvider } from './contract';
+import type { PuniServiceCallEnv } from './env';
 import { serviceModule } from './module';
 
-declare const env: Env;
-declare const secretProviders: readonly SecretProvider[];
+declare const env: PuniServiceCallEnv;
+declare const secretProviders: readonly PuniSecretProvider[];
 
 DiBag.createBuilder()
   .withInstalledModules([serviceModule])

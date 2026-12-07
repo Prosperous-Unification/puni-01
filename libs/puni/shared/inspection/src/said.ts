@@ -1,18 +1,22 @@
-import type { InspectionReply } from './replies';
+import type { PuniInspectionReply } from './replies';
 
-type Interview = InspectionReply['interview'];
+type Interview = PuniInspectionReply['interview'];
 
 /** One answer or deferral of the owner. */
-export type Said =
+export type PuniOwnerAnswerOrDeferral =
   | (Interview['answers'][number] & { readonly kind: 'answer' })
   | (Interview['defer'][number] & { readonly kind: 'defer' });
 
 /** The answers and deferrals of an interview's reply, and their order. */
-export type SaidReply = Pick<Interview, 'answers' | 'defer' | 'order'>;
+export type PuniSaidReply = Pick<Interview, 'answers' | 'defer' | 'order'>;
 
 /** What `reply` holds in the order it was said: as its `order` names it, and then the rest, answers first. */
-export function saidIn({ answers, defer, order = [] }: SaidReply): readonly Said[] {
-  const place = ({ id }: Said): number => {
+export function saidIn({
+  answers,
+  defer,
+  order = [],
+}: PuniSaidReply): readonly PuniOwnerAnswerOrDeferral[] {
+  const place = ({ id }: PuniOwnerAnswerOrDeferral): number => {
     const at = order.indexOf(id);
     return at === -1 ? order.length : at;
   };
@@ -23,7 +27,7 @@ export function saidIn({ answers, defer, order = [] }: SaidReply): readonly Said
 }
 
 /** The reply that holds `said`, naming their order where a deferral came before an answer. */
-export function replyOfSaid(said: readonly Said[]): SaidReply {
+export function replyOfSaid(said: readonly PuniOwnerAnswerOrDeferral[]): PuniSaidReply {
   const answers: Interview['answers'] = [];
   const defer: Interview['defer'] = [];
   let isMixed = false;

@@ -1,9 +1,9 @@
-import type { DescribedInside, DescribedTask, WorkflowDescription } from './contract';
+import type { PuniDescribedInside, PuniDescribedTask, PuniWorkflowDescription } from './contract';
 import { canonicalJson } from './graph-description';
 import { sha256 } from './sha256';
 
 /** `task` without its wording: its step's title and its instructions, inside a subgraph too. */
-function taskWithoutWording(task: DescribedTask): unknown {
+function taskWithoutWording(task: PuniDescribedTask): unknown {
   const { id, kind, performer, needs, step, replySchema, pin, profileHint, inside } = task;
   return {
     id,
@@ -19,7 +19,7 @@ function taskWithoutWording(task: DescribedTask): unknown {
 }
 
 /** `inside` without the wording of its tasks. */
-function insideWithoutWording(inside: DescribedInside): unknown {
+function insideWithoutWording(inside: PuniDescribedInside): unknown {
   return { ...inside, tasks: inside.tasks.map(taskWithoutWording) };
 }
 
@@ -30,7 +30,7 @@ function insideWithoutWording(inside: DescribedInside): unknown {
  * leaves out the wording (the description, the inputs' descriptions, step titles and instructions),
  * so rewording a workflow leaves its runs in flight going on.
  */
-export function runDigestOf(description: WorkflowDescription): string {
+export function runDigestOf(description: PuniWorkflowDescription): string {
   return sha256(
     canonicalJson({
       name: description.name,

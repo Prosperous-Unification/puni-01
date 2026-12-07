@@ -1,20 +1,20 @@
 import { buildDigest, judgeBuildReport } from '@puni-monorepo/shared-plan';
 import {
-  type BuildReport,
-  type PlanForm2,
+  type PuniBuildReport,
+  type PuniPlanForm2,
   readRecordBody,
   readRecordData,
   recordDataSchemas,
-  type RecordFile,
+  type PuniRecordFile,
   isPlanForm2Schema,
 } from '@puni-monorepo/shared-records';
-import type { Breach, Rule, RuleReading } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
 /** The rules epoch from which a completed plan of form 2 needs its build report. */
 export const buildReportEpoch = 9;
 
 /** The document a record's data block holds, or nothing when it holds none or an invalid one. */
-function documentOf({ path, kind }: RecordFile, { files }: RuleReading): unknown {
+function documentOf({ path, kind }: PuniRecordFile, { files }: PuniRuleReading): unknown {
   const body = readRecordBody(files.readText(path));
   if (body === undefined) return undefined;
   const held = readRecordData(kind, body, recordDataSchemas);
@@ -22,14 +22,14 @@ function documentOf({ path, kind }: RecordFile, { files }: RuleReading): unknown
 }
 
 /** Whether `document` is an accepted plan of form 2. */
-const isBuiltPlan = (document: unknown): document is Extract<PlanForm2, { plan: unknown }> =>
+const isBuiltPlan = (document: unknown): document is Extract<PuniPlanForm2, { plan: unknown }> =>
   typeof document === 'object' &&
   document !== null &&
   isPlanForm2Schema(Reflect.get(document, 'schema')) &&
   Reflect.get(document, 'outcome') === 'accepted';
 
 /** Whether `document` is a build report. */
-const isBuildReport = (document: unknown): document is BuildReport =>
+const isBuildReport = (document: unknown): document is PuniBuildReport =>
   typeof document === 'object' &&
   document !== null &&
   Reflect.get(document, 'schema') === 'puni.assessment/1';
@@ -41,7 +41,7 @@ const isBuildReport = (document: unknown): document is BuildReport =>
  * documentation, scores, points and any `Docs: none`, as `judgeBuildReport` says. Data that
  * does not read is the `records.data` rule's.
  */
-export const requireBuildReports: Rule = {
+export const requireBuildReports: PuniRepositoryRule = {
   id: 'records.build-report',
   since: buildReportEpoch,
   remedy:
@@ -52,7 +52,7 @@ export const requireBuildReports: Rule = {
       .filter(({ kind }) => kind === 'assessment')
       .map((file) => documentOf(file, reading))
       .filter(isBuildReport);
-    return records.flatMap((file): Breach[] => {
+    return records.flatMap((file): PuniRuleBreach[] => {
       if (file.kind !== 'plan' || !file.path.includes('/040-completed/')) return [];
       const plan = documentOf(file, reading);
       if (!isBuiltPlan(plan)) return [];

@@ -7,7 +7,7 @@ read-when: adding a command group that has no library yet
 # Adding a group
 
 Each command group is one library at `libs/puni/<role>/<group>`, shaped as
-[libraries](../concepts/libraries.md) says. `libs/puni/dash/ops` is the model for one with leaves;
+[libraries](../concepts/libraries.md) says. `libs/puni/dash/ops` is the model for one with commands;
 a planned group with none, such as `libs/puni/dash/mcp`, for one without.
 
 ## Steps
@@ -17,23 +17,23 @@ a planned group with none, such as `libs/puni/dash/mcp`, for one without.
    targets `test`, `lint`, `typecheck` and `puni-bur-check` as empty objects, and `metadata`
    with `readWhen` and `readFirst` as
    [documentation](../concepts/documentation.md#how-an-agent-finds-it) says. While the group
-   has no leaves, `readWhen` says what it is for ("adding a command that …") and `readFirst` is
+   has no commands, `readWhen` says what it is for ("adding a command that …") and `readFirst` is
    its `group.ts`.
 2. `tsconfig.base.json`: the alias `@puni-monorepo/<role>-<group>` for its `index.ts` in `paths`.
-3. Its source: `group.ts` exporting `<group>Parser` (a group that is itself the leaf exports its
-   command's parser instead) and `index.ts`, exporting only the `…Exports` and `…Leaves` types,
-   the parser, the commands table and the module. A group with no leaves yet has only these two, its parser `constant` of the help
-   request, and a `group.test.ts` that the bare group parses to it. With leaves it adds
+3. Its source: `group.ts` exporting `<group>Parser` (a group that is itself the command exports its
+   command's parser instead) and `index.ts`, exporting only the `…Exports` type and its command signatures (as [`PuniOpsCommandSignatures`](../../libs/puni/dash/ops/src/contract.ts#PuniOpsCommandSignatures)),
+   the parser, the commands table and the module. A group with no commands yet has only these two, its parser `constant` of the help
+   request, and a `group.test.ts` that the bare group parses to it. With commands it adds
    `contract.ts`, `failures.ts` when needed, the commands and features of
    [adding a command](add-a-command.md), and `module.ts` with `module.check.ts`.
 4. `root-parser.ts`: `command('<group>', <group>Parser, { brief })` in the role's parser, inside an
    `or(…)` once the role has two groups.
 5. `composition.ts`, once it has a module: the module in the last `withInstalledModules`, and its
    services table in `puniServices`.
-6. `main.ts`, once it has leaves: its `…Leaves` in [`PuniLeaves`](../../apps/puni/cli/src/main.ts#PuniLeaves)
+6. `main.ts`, once it has commands: its command signatures in [`PuniCommandSignatures`](../../apps/puni/cli/src/main.ts#PuniCommandSignatures)
    and its commands table in [`puniCommands`](../../apps/puni/cli/src/main.ts#puniCommands). A
    bare group needs nothing more: [`runPuni`](../../apps/puni/cli/src/main.ts#runPuni) prints the
    help of every help request.
-7. The [tests](add-a-command.md#tests) of each leaf, and the bare group in `main.test.ts`'s
+7. The [tests](add-a-command.md#tests) of each command, and the bare group in `main.test.ts`'s
    `a bare %s prints its help`.
 8. `bun run fix`, then `bun run gate`.

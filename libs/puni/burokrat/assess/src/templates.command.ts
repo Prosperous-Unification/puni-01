@@ -1,5 +1,5 @@
 import { constant, message, object, option } from '@optique/core';
-import type { AssessCommands } from './contract';
+import type { PuniAssessCommands } from './contract';
 
 /** `templates [--json]`: available assessment criteria maps and their versions. */
 export const templatesParser = object({
@@ -8,7 +8,7 @@ export const templatesParser = object({
 });
 
 /** Lists the available templates, one `<id>@<version>` per line or with `json` as JSON. */
-export const templatesCommand: AssessCommands['burokrat assess templates'] = {
+export const templatesCommand: PuniAssessCommands['burokrat assess templates'] = {
   input: () => ({}),
   print(templates, io, request) {
     io.stdout(

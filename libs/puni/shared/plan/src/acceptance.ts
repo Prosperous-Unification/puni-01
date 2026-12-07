@@ -1,11 +1,15 @@
 import { digestOfDraft, judgeAcceptance } from '@puni-monorepo/shared-drafting';
 import { openPoints } from '@puni-monorepo/shared-points';
-import type { PlanDocument, PlanForm2, PlanForm2Draft } from '@puni-monorepo/shared-records';
+import type {
+  PuniPlanDocument,
+  PuniPlanForm2,
+  PuniPlanForm2Draft,
+} from '@puni-monorepo/shared-records';
 import { draftDigest, pointsOf, reviewDigest } from './plan';
 import { riskOf } from './plan-risk';
 
 /** Why `document` is no accepted plan by what it holds, whatever it says; nothing when it is. */
-export function judgePlanAcceptance(document: PlanDocument): string | undefined {
+export function judgePlanAcceptance(document: PuniPlanDocument): string | undefined {
   if (document.outcome !== 'accepted') return `it is ${document.outcome}`;
   const points = pointsOf(document.stress);
   const open = openPoints(points, draftDigest(document.plan)).map(({ id }) => id);
@@ -15,7 +19,7 @@ export function judgePlanAcceptance(document: PlanDocument): string | undefined 
 }
 
 /** The digest of the work of a plan of form 2 and its points together, which a build claims it by. */
-export function form2Digest(plan: PlanForm2Draft, points: PlanForm2['points']): string {
+export function form2Digest(plan: PuniPlanForm2Draft, points: PuniPlanForm2['points']): string {
   return digestOfDraft([plan, points]);
 }
 
@@ -30,8 +34,8 @@ export function acceptedForm2Digest({
   replaces,
   reshaped,
   size,
-}: Pick<PlanForm2, 'points' | 'replaces' | 'reshaped' | 'size'> & {
-  readonly plan: PlanForm2Draft;
+}: Pick<PuniPlanForm2, 'points' | 'replaces' | 'reshaped' | 'size'> & {
+  readonly plan: PuniPlanForm2Draft;
 }): string {
   return digestOfDraft([plan, points, { replaces, reshaped, size }]);
 }
@@ -41,7 +45,7 @@ export function acceptedForm2Digest({
  * one of its points makes risky, as `riskOf` says, is accepted by its owner, never under a waiver;
  * so is one whose points the run's agents decided for its owner, whose acceptance ratifies them.
  */
-export function judgeForm2Acceptance(document: PlanForm2): string | undefined {
+export function judgeForm2Acceptance(document: PuniPlanForm2): string | undefined {
   if (document.outcome !== 'accepted') return `it is ${document.outcome}`;
   const { plan, points, acceptance } = document;
   const open = openPoints(points, digestOfDraft(plan)).map(({ id }) => id);

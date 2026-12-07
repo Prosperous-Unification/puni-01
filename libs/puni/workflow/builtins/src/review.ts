@@ -1,20 +1,20 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import { formatPoints, type PointCriterion } from '@puni-monorepo/shared-points';
-import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
+import { formatPoints, type PuniWorkflowPointCriterion } from '@puni-monorepo/shared-points';
+import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
 import { stressTemplateId } from '@puni-monorepo/shared-records';
 import {
   envOf,
-  type GraphTask,
-  type GraphWorkflow,
+  type PuniGraphTask,
+  type PuniGraphWorkflow,
   puniChannels,
   runTask,
 } from '@puni-monorepo/shared-workflow';
-import { type FindingsSdk, findingsOf } from './findings';
+import { type PuniFindingsSdk, findingsOf } from './findings';
 import {
-  type StressSdk,
+  type PuniStressSdk,
   recordedSubject,
-  type RepositoryPlace,
+  type PuniRepositoryPlace,
   repositoryPlaces,
   stressBody,
 } from './stress';
@@ -36,9 +36,9 @@ import { checkTask, fileOrAsk, recordChannels, recordTask, recordValuesOf } from
  * before a reply handed back is judged, and before the rules settle the points scored.
  */
 function checkedFirst<State, Update>(
-  task: GraphTask<State, Update>,
-  check: (state: State, env: Env) => Promise<unknown>,
-): GraphTask<State, Update> {
+  task: PuniGraphTask<State, Update>,
+  check: (state: State, env: PuniServiceCallEnv) => Promise<unknown>,
+): PuniGraphTask<State, Update> {
   const [id, action, options] = task;
   return [
     id,
@@ -75,12 +75,12 @@ function readRuns(inputs: Readonly<Record<string, string>>): number | undefined 
  * template from, as `puni burokrat assess templates` lists them. `review.next` reopens a code
  * review's journal, which refuses a working tree that changed since the review started.
  */
-export type ReviewSdk = FindingsSdk &
-  StressSdk & {
+export type PuniReviewSdk = PuniFindingsSdk &
+  PuniStressSdk & {
     readonly burokrat: {
       readonly review: {
         readonly next: (
-          call: ServiceCall<{ readonly state: string }>,
+          call: PuniServiceCall<{ readonly state: string }>,
         ) => Promise<{ readonly output: unknown }>;
       };
     };
@@ -89,7 +89,7 @@ export type ReviewSdk = FindingsSdk &
         root: string,
         id: string,
         version?: string,
-      ): { readonly criteria: readonly PointCriterion[] };
+      ): { readonly criteria: readonly PuniWorkflowPointCriterion[] };
     };
   };
 
@@ -104,7 +104,10 @@ const ReviewState = Annotation.Root({
   /** The subject of a stress test, as its record may hold it. */
   subject: latest<string>(),
   /** What a code review started, or the stress template's criteria and run limit. */
-  review: latest<{ readonly criteria?: readonly PointCriterion[]; readonly maxRuns?: number }>(),
+  review: latest<{
+    readonly criteria?: readonly PuniWorkflowPointCriterion[];
+    readonly maxRuns?: number;
+  }>(),
   report: latest<string>(),
   filed: latest<{ readonly path: string }>(),
   checkSummary: latest<string>(),
@@ -171,7 +174,7 @@ const revisionWord = /^(?:[^\s.]\S*\.{2,3}\S+|[0-9a-f]{7,40})$/u;
  */
 export function codeIn(
   subject: string,
-  places: readonly RepositoryPlace[],
+  places: readonly PuniRepositoryPlace[],
   exists: (path: string) => boolean,
 ): string | undefined {
   const code = (text: string) => {
@@ -207,7 +210,12 @@ export function codeIn(
  *
  * @throws Error naming why the subject cannot be stress-tested.
  */
-function stressSubject(puni: ReviewSdk, subject: string, env: Env, save: boolean): string {
+function stressSubject(
+  puni: PuniReviewSdk,
+  subject: string,
+  env: PuniServiceCallEnv,
+  save: boolean,
+): string {
   const places = repositoryPlaces(puni.checkoutRegistry, env);
   const exists = (path: string) => puni.fileSystem.exists(path);
   const code = codeIn(subject, places, exists);
@@ -232,7 +240,7 @@ function stressSubject(puni: ReviewSdk, subject: string, env: Env, save: boolean
  * The `stress` template, which a team replaces by filing a higher version, stress-tests a goal or
  * a plan instead: its subject is text or a record, never code, and it files a research record.
  */
-export const review: GraphWorkflow<ReviewSdk> = {
+export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
   name: 'review',
   description:
     'Review a subject against a template or criteria with fresh agents, and file or show the ranked points.',
@@ -282,7 +290,7 @@ export const review: GraphWorkflow<ReviewSdk> = {
      * Refuses a code review whose commit or working tree changed since it started, as
      * `burokrat review next` does, so no round is paid for on a tree that changed.
      */
-    const unchanged = async ({ puniInputs }: Shape, env: Env) => {
+    const unchanged = async ({ puniInputs }: Shape, env: PuniServiceCallEnv) => {
       if (isStress(puniInputs)) return;
       await puni.burokrat.review.next({ input: { state: puniInputs['journal'] ?? '' }, env });
     };

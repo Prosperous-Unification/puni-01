@@ -19,21 +19,21 @@ export {
   subgraphTask,
 } from '@puni-monorepo/shared-workflow';
 export type {
-  GraphTask,
-  GraphTicket,
-  GraphWorkflow,
+  PuniGraphTask,
+  PuniGraphTicket,
+  PuniGraphWorkflow,
   PuniState,
-  ReplyVerdict,
-  RoundStamp,
-  TaskPerformer,
-  TaskStep,
-  WorkflowInput,
+  PuniReplyVerdict,
+  PuniRoundStamp,
+  PuniTaskPerformer,
+  PuniTaskStep,
+  PuniWorkflowInput,
 } from '@puni-monorepo/shared-workflow';
 export type {
-  Env,
-  Meta,
-  SecretRef,
-  ServiceCall,
-  ServiceResult,
+  PuniServiceCallEnv,
+  PuniServiceCallMeta,
+  PuniSecretRef,
+  PuniServiceCall,
+  PuniServiceResult,
 } from '@puni-monorepo/shared-service';
 export type { PuniSdk } from './sdk';

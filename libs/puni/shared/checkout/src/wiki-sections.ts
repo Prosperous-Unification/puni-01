@@ -4,7 +4,7 @@ import { posix } from 'node:path';
  * A kind of authored wiki page: the directory below `wiki/` that holds its pages, the heading its
  * pages are listed under in the map, and what a page of it is for.
  */
-export interface WikiSection {
+export interface PuniWikiSection {
   readonly directory: string;
   readonly heading: string;
   readonly purpose: string;
@@ -14,7 +14,7 @@ export interface WikiSection {
  * The sections an authored page may live in, in the order the map lists them. A page directly
  * in `wiki/` belongs to none: it is listed first, under the map's own "Read when".
  */
-export const wikiSections: readonly WikiSection[] = [
+export const wikiSections: readonly PuniWikiSection[] = [
   {
     directory: 'concepts',
     heading: 'Concepts',
@@ -35,7 +35,7 @@ export function placePage(
   path: string,
 ):
   | { readonly kind: 'root' }
-  | { readonly kind: 'section'; readonly section: WikiSection }
+  | { readonly kind: 'section'; readonly section: PuniWikiSection }
   | { readonly kind: 'unplaced'; readonly directory: string } {
   const directory = posix.dirname(posix.relative('wiki', path));
   if (directory === '.') return { kind: 'root' };

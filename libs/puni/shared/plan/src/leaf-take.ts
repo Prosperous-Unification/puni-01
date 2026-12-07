@@ -1,10 +1,10 @@
-import { homePath, isWithin, normalPath, type PlannedLeaf } from './leaf-schedule';
+import { homePath, isWithin, normalPath, type PuniPlannedLeaf } from './leaf-schedule';
 
 /**
  * A decision the leaf's agent made that the plan did not: what was asked, what it chose, whether
  * that goes against the plan's design, and the paths it bears on.
  */
-export interface RunPoint {
+export interface PuniRunPoint {
   readonly question: string;
   readonly decision: string;
   readonly againstDesign: boolean;
@@ -12,7 +12,7 @@ export interface RunPoint {
 }
 
 /** A leaf's change as its agent left it in its worktree, before puni takes it. */
-export interface LeafCandidate {
+export interface PuniLeafCandidate {
   /** The commit the change was made from. */
   readonly base: string;
   /** The last commit of the change. */
@@ -26,11 +26,11 @@ export interface LeafCandidate {
   /** The `Docs: none - reason` lines of its commit messages. */
   readonly docsNone: readonly string[];
   /** The decisions its agent made that the plan did not. */
-  readonly points: readonly RunPoint[];
+  readonly points: readonly PuniRunPoint[];
 }
 
 /** Another agent's score of a finished leaf: the chance it does what was asked, and why. */
-export interface LeafScore {
+export interface PuniLeafScore {
   readonly confidence: number;
   readonly reason: string;
 }
@@ -40,26 +40,34 @@ export interface LeafScore {
  * `broken`, because it never ran (it did not load, a module was missing, or no test had its name),
  * and `why`. Only a failed run shows that the behaviour was missing.
  */
-export type TestRun =
+export type PuniTestRun =
   | { readonly kind: 'passed' }
   | { readonly kind: 'failed' }
   | { readonly kind: 'broken'; readonly why: string };
 
 /** What judges a leaf's candidate. */
-export interface LeafChecks {
+export interface PuniLeafChecks {
   /**
    * How the test `name` ran on `candidate`: `with` the change, or `without` it, where only the
    * change's test files are put on its base.
    */
-  runTest(candidate: LeafCandidate, name: string, side: 'with' | 'without'): Promise<TestRun>;
+  runTest(
+    candidate: PuniLeafCandidate,
+    name: string,
+    side: 'with' | 'without',
+  ): Promise<PuniTestRun>;
   /** Why the gate of what `candidate` affects fails; nothing when it passes. */
-  gate(candidate: LeafCandidate): Promise<string | undefined>;
+  gate(candidate: PuniLeafCandidate): Promise<string | undefined>;
   /** Another agent reads `candidate` against the leaf's tests, docs and traces and scores it; `fresh` for the one fresh review. */
-  score(leaf: PlannedLeaf, candidate: LeafCandidate, fresh: boolean): Promise<LeafScore>;
+  score(
+    leaf: PuniPlannedLeaf,
+    candidate: PuniLeafCandidate,
+    fresh: boolean,
+  ): Promise<PuniLeafScore>;
 }
 
 /** What puni keeps of a leaf it took, for the build report. */
-export interface TakenLeaf {
+export interface PuniTakenLeaf {
   readonly number: string;
   readonly commits?: readonly string[] | undefined;
   readonly cited?: string | undefined;
@@ -75,8 +83,8 @@ export interface TakenLeaf {
  * What puni makes of a leaf's candidate: `taken`; `refused`, so the attempt fails and a fresh
  * agent tries again; or `owner`, so it waits for the owner.
  */
-export type LeafVerdict =
-  { readonly taken: TakenLeaf } | { readonly refused: string } | { readonly owner: string };
+export type PuniLeafVerdict =
+  { readonly taken: PuniTakenLeaf } | { readonly refused: string } | { readonly owner: string };
 
 /** The least score a leaf that passed every check is taken with. */
 export const leastTakenScore = 0.8;
@@ -90,10 +98,10 @@ export const leastTakenScore = 0.8;
  * review, and under it again it waits for the owner. A score never clears a failed check.
  */
 export async function takeLeaf(
-  leaf: PlannedLeaf,
-  candidate: LeafCandidate,
-  checks: LeafChecks,
-): Promise<LeafVerdict> {
+  leaf: PuniPlannedLeaf,
+  candidate: PuniLeafCandidate,
+  checks: PuniLeafChecks,
+): Promise<PuniLeafVerdict> {
   const against = candidate.points.filter(({ againstDesign }) => againstDesign);
   if (against.length > 0) {
     const questions = against.map(({ question }) => question).join('; ');
@@ -160,7 +168,7 @@ export async function takeLeaf(
  * Takes a `record` or `operation` leaf, which is handed out: by the result it cites, which must
  * not be empty, or refused.
  */
-export function takeCited(leaf: PlannedLeaf, cited: string): LeafVerdict {
+export function takeCited(leaf: PuniPlannedLeaf, cited: string): PuniLeafVerdict {
   if (cited.trim() === '') {
     return { refused: `${leaf.number} cites no result` };
   }

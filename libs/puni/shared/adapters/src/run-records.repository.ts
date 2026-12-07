@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import type { RunRecords, StoredRunRecord } from '@puni-monorepo/shared-ports';
+import type { PuniRunRecords, PuniStoredRunRecord } from '@puni-monorepo/shared-ports';
 import type { Pool } from 'pg';
 
 /** A row of `puni_runs`; PostgreSQL's driver answers a BIGINT as a string. */
@@ -15,7 +15,7 @@ interface LeaseRow {
 }
 
 /** The record text of `row` read back as JSON. */
-function storedOf(row: RunRow): StoredRunRecord {
+function storedOf(row: RunRow): PuniStoredRunRecord {
   return { record: JSON.parse(row.record) as unknown, revision: Number(row.revision) };
 }
 
@@ -47,11 +47,11 @@ const createTable = `CREATE TABLE IF NOT EXISTS puni_runs (
   lease_holder TEXT, lease_until BIGINT)`;
 
 /**
- * The {@link RunRecords} of a SQLite file through `bun:sqlite`, beside the checkpoints a
- * `BunSqliteCheckpointer` keeps in the same file. Each change is one statement, so two processes
+ * The {@link PuniRunRecords} of a SQLite file through `bun:sqlite`, beside the checkpoints a
+ * `PuniBunSqliteCheckpointer` keeps in the same file. Each change is one statement, so two processes
  * on the file never see half a change, and a replace for a lease holder checks the lease in it.
  */
-export class BunSqliteRunRecords implements RunRecords {
+export class PuniBunSqliteRunRecords implements PuniRunRecords {
   readonly #db: Database;
 
   constructor(path: string) {
@@ -82,7 +82,7 @@ export class BunSqliteRunRecords implements RunRecords {
     );
   }
 
-  read(runId: string): Promise<StoredRunRecord | undefined> {
+  read(runId: string): Promise<PuniStoredRunRecord | undefined> {
     const row = this.#db
       .query<RunRow, [string]>('SELECT record, revision FROM puni_runs WHERE run_id = ?')
       .get(runId);
@@ -145,10 +145,10 @@ export class BunSqliteRunRecords implements RunRecords {
 }
 
 /**
- * The {@link RunRecords} of a PostgreSQL database, over the pool its checkpointer shares; a
+ * The {@link PuniRunRecords} of a PostgreSQL database, over the pool its checkpointer shares; a
  * replace for a lease holder checks the lease in the same statement.
  */
-export class PostgresRunRecords implements RunRecords {
+export class PuniPostgresRunRecords implements PuniRunRecords {
   readonly #pool: Pool;
   #ready: Promise<unknown> | undefined;
 
@@ -171,7 +171,7 @@ export class PostgresRunRecords implements RunRecords {
   }
 
   /**
-   * Creates the run as {@link RunRecords.create} says, the table locked against other writers
+   * Creates the run as {@link PuniRunRecords.create} says, the table locked against other writers
    * while it checks that no run is there, so two creates at once never both see it empty.
    */
   async create(runId: string, record: unknown): Promise<void> {
@@ -201,7 +201,7 @@ export class PostgresRunRecords implements RunRecords {
     if (held !== undefined) throw new Error(`the store already holds the run ${held}`);
   }
 
-  async read(runId: string): Promise<StoredRunRecord | undefined> {
+  async read(runId: string): Promise<PuniStoredRunRecord | undefined> {
     await this.#table();
     const answer = await this.#pool.query<RunRow>(
       'SELECT record, revision FROM puni_runs WHERE run_id = $1',
@@ -233,7 +233,7 @@ export class PostgresRunRecords implements RunRecords {
   }
 
   /**
-   * Takes the lease as {@link RunRecords.lease} says, by the database's clock rather than the
+   * Takes the lease as {@link PuniRunRecords.lease} says, by the database's clock rather than the
    * caller's: the lease runs for `until - now` from the database's instant, so hosts whose clocks
    * differ never take a lease another still holds.
    */
@@ -256,7 +256,7 @@ export class PostgresRunRecords implements RunRecords {
   }
 
   /**
-   * Extends the lease as {@link RunRecords.renew} says, by the database's clock: to `until - now`
+   * Extends the lease as {@link PuniRunRecords.renew} says, by the database's clock: to `until - now`
    * from the database's instant.
    */
   async renew(runId: string, holder: string, now: number, until: number): Promise<boolean> {

@@ -3,9 +3,9 @@ import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import {
-  ScratchPrefixRefused,
-  ScratchRemovalRefused,
-  TemporaryDirectoryUnresolved,
+  PuniScratchPrefixRefused,
+  PuniScratchRemovalRefused,
+  PuniTemporaryDirectoryUnresolved,
 } from './failures';
 
 /** The name `mkdtemp` gives a scratch root, `puni-test-<pid>-XXXXXX`; the group is the pid. */
@@ -25,13 +25,13 @@ function resolveTemporaryDirectory(): string {
   const temporaryDirectory = tmpdir();
   if (!isAbsolute(temporaryDirectory)) {
     const details = { temporaryDirectory, reason: 'it is not an absolute path' };
-    throw new TemporaryDirectoryUnresolved({ details });
+    throw new PuniTemporaryDirectoryUnresolved({ details });
   }
   try {
     resolvedTemporaryDirectory = realpathSync(temporaryDirectory);
   } catch (cause) {
     const details = { temporaryDirectory, reason: 'it does not exist or cannot be read' };
-    throw new TemporaryDirectoryUnresolved({ details, cause });
+    throw new PuniTemporaryDirectoryUnresolved({ details, cause });
   }
   return resolvedTemporaryDirectory;
 }
@@ -79,7 +79,7 @@ function listSegmentsBelow(resolved: string, temporaryDirectory: string): string
  * @throws TemporaryDirectoryUnresolved when the temporary directory cannot be resolved.
  */
 export function resolveRemovableScratchPath(path: string): string {
-  const refuse = (reason: string) => new ScratchRemovalRefused({ details: { path, reason } });
+  const refuse = (reason: string) => new PuniScratchRemovalRefused({ details: { path, reason } });
   if (!isAbsolute(path)) throw refuse('it is not an absolute path');
   const temporaryDirectory = resolveTemporaryDirectory();
   const resolved = resolveParentKeepingFinalComponent(path);
@@ -135,7 +135,7 @@ function removeScratchRoot(path: string): void {
   const pid = segments.length === 1 ? scratchRootName.exec(segments[0] ?? '')?.[1] : undefined;
   if (pid === undefined || (Number(pid) !== process.pid && isProcessAlive(Number(pid)))) {
     const reason = `it is not a scratch root of this process or of a process that has ended, directly in ${temporaryDirectory}`;
-    throw new ScratchRemovalRefused({ details: { path, reason } });
+    throw new PuniScratchRemovalRefused({ details: { path, reason } });
   }
   rmSync(resolved, { recursive: true, force: true });
 }
@@ -184,7 +184,7 @@ function acquireScratchRoot(): string {
  * a teardown after a setup that failed before creating anything removes nothing. One owner
  * serves the tests of one file in turn; tests running concurrently must not share one.
  */
-export interface ScratchDirectoryOwner {
+export interface PuniScratchDirectoryOwner {
   /**
    * Creates `<scratch root>/<prefix>XXXXXX`, records it as owned, and returns its absolute path.
    * When it throws, nothing is recorded and no root is left that no directory needs.
@@ -205,12 +205,12 @@ export interface ScratchDirectoryOwner {
   removeCreatedDirectories(): void;
 }
 
-/** A {@link ScratchDirectoryOwner} whose removal is left to the caller. */
-export function createScratchDirectoryOwner(): ScratchDirectoryOwner {
+/** A {@link PuniScratchDirectoryOwner} whose removal is left to the caller. */
+export function createScratchDirectoryOwner(): PuniScratchDirectoryOwner {
   const createdDirectories: string[] = [];
   return {
     createDirectory(prefix) {
-      if (/[/\\]|\.\./u.test(prefix)) throw new ScratchPrefixRefused({ details: { prefix } });
+      if (/[/\\]|\.\./u.test(prefix)) throw new PuniScratchPrefixRefused({ details: { prefix } });
       const root = acquireScratchRoot();
       let directory: string;
       try {
@@ -248,7 +248,7 @@ export function createScratchDirectoryOwner(): ScratchDirectoryOwner {
  * Registers an `afterEach` that removes every directory the returned owner created during the
  * test, and returns that owner. Call it once at the top level of a test file.
  */
-export function removeScratchDirectoriesAfterEach(): ScratchDirectoryOwner {
+export function removeScratchDirectoriesAfterEach(): PuniScratchDirectoryOwner {
   const owner = createScratchDirectoryOwner();
   afterEach(() => {
     owner.removeCreatedDirectories();
@@ -262,7 +262,7 @@ export function removeScratchDirectoriesAfterEach(): ScratchDirectoryOwner {
  * directories in `beforeAll` or tests, never while tests are collected, so a filtered run that
  * selects none of them creates nothing.
  */
-export function removeScratchDirectoriesAfterAll(): ScratchDirectoryOwner {
+export function removeScratchDirectoriesAfterAll(): PuniScratchDirectoryOwner {
   const owner = createScratchDirectoryOwner();
   afterAll(() => {
     owner.removeCreatedDirectories();

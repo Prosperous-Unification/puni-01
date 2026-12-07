@@ -14,8 +14,8 @@ import {
   indexWordBudget,
   openSourceRegistry,
   repositoryScope,
-  type SourceRegistry,
-  SourceUnreadable,
+  type PuniSourceRegistry,
+  PuniSourceUnreadable,
 } from '@puni-monorepo/shared-checkout';
 import { nxPlacementHint, readFirstRemedy, scopeRemedy } from '@puni-monorepo/shared-nx';
 import {
@@ -28,14 +28,14 @@ import {
 import { agentsWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
 import { digestRulesSection } from './agents-rules';
 import {
-  type CheckHost,
+  type PuniCheckHost,
   dropRemedies,
   fixtureAgentsKeepRules,
   fixtureRuleSets,
-  type Judged,
+  type PuniJudged,
   openCheckHost,
 } from './check.test-host';
-import { appliesAt, listEveryRule, type Rule } from './finding';
+import { appliesAt, listEveryRule, type PuniRepositoryRule } from './finding';
 import { checkRules, codeRules, latestRulesEpoch } from './rule-set.rule';
 import {
   agentsExists,
@@ -98,7 +98,7 @@ import { fixtureAgentsRules, makeRepository, writeEpochFiles } from './repositor
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 let root = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();
@@ -115,7 +115,7 @@ beforeEach(() => {
 /** The system-state rules that apply at the fixture's pin, the latest epoch. */
 const pinnedCodeRules = codeRules.filter(({ rule }) => appliesAt(rule, latestRulesEpoch));
 
-function judge(rule: Rule): Judged[] {
+function judge(rule: PuniRepositoryRule): PuniJudged[] {
   return dropRemedies(host.judge(rule, root));
 }
 
@@ -200,9 +200,15 @@ function typedPage(body: string, fields = ''): string {
 }
 
 /** A breach and the one finding it makes; `remedy` is given only where it is not the rule's own. */
-type Expected = Judged & { readonly remedy?: string };
+type Expected = PuniJudged & { readonly remedy?: string };
 
-const negatives: readonly (readonly [string, Rule, () => void, Expected, SourceRegistry?])[] = [
+const negatives: readonly (readonly [
+  string,
+  PuniRepositoryRule,
+  () => void,
+  Expected,
+  PuniSourceRegistry?,
+])[] = [
   [
     'AGENTS.md missing',
     agentsExists,
@@ -778,18 +784,20 @@ const negatives: readonly (readonly [string, Rule, () => void, Expected, SourceR
     },
     { rule: 'index.read-when', path: 'wiki/deploy.md', message: 'has no read-when' },
   ],
-  ...credentialSamples.map(([shape, sample]): readonly [string, Rule, () => void, Expected] => [
-    `${shape} in a file`,
-    forbidPlaintextSecrets,
-    () => {
-      writeRepositoryFile(root, 'apps/one/src/settings.ts', `// settings\n${sample}\n`);
-    },
-    {
-      rule: 'secrets.plaintext',
-      path: 'apps/one/src/settings.ts',
-      message: `line 2 holds what looks like ${shape}`,
-    },
-  ]),
+  ...credentialSamples.map(
+    ([shape, sample]): readonly [string, PuniRepositoryRule, () => void, Expected] => [
+      `${shape} in a file`,
+      forbidPlaintextSecrets,
+      () => {
+        writeRepositoryFile(root, 'apps/one/src/settings.ts', `// settings\n${sample}\n`);
+      },
+      {
+        rule: 'secrets.plaintext',
+        path: 'apps/one/src/settings.ts',
+        message: `line 2 holds what looks like ${shape}`,
+      },
+    ],
+  ),
   [
     'a project without a lint target',
     requireProjectTargets,
@@ -987,7 +995,7 @@ const negatives: readonly (readonly [string, Rule, () => void, Expected, SourceR
         since: 1,
         read(text) {
           if (text.startsWith('unreadable')) {
-            throw new SourceUnreadable({ details: { reason: 'the text is unreadable' } });
+            throw new PuniSourceUnreadable({ details: { reason: 'the text is unreadable' } });
           }
           return {
             declarations: [],

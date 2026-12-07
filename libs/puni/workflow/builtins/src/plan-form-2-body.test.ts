@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { calibratePoints } from '@puni-monorepo/shared-points';
-import { type PlanForm2, readRecordData, recordDataSchemas } from '@puni-monorepo/shared-records';
+import {
+  type PuniPlanForm2,
+  readRecordData,
+  recordDataSchemas,
+} from '@puni-monorepo/shared-records';
 import { renderPlanForm2 } from './plan-form-2-body';
 
-type Point = PlanForm2['points'][number];
+type Point = PuniPlanForm2['points'][number];
 
 const at = '2031-04-05T06:07:08.000Z';
 const hash = 'a'.repeat(64);
@@ -49,7 +53,7 @@ const ended = {
   confidence: 1,
   calibration: calibratePoints(points),
 } as const;
-const document: PlanForm2 = {
+const document: PuniPlanForm2 = {
   ...ended,
   outcome: 'accepted',
   acceptance: { kind: 'owner', digest: hash, by: { kind: 'person', id: 'owner' } },
@@ -95,7 +99,7 @@ const document: PlanForm2 = {
 };
 
 /** `held`, which must be a valid plan of form 2. */
-function valid(held: PlanForm2): PlanForm2 {
+function valid(held: PuniPlanForm2): PuniPlanForm2 {
   if (held.plan === undefined) throw new Error('the fixture holds no plan');
   expect(judgeForm2({ ...held, plan: held.plan }, Infinity)).toEqual([]);
   return held;
@@ -157,7 +161,7 @@ test('the body shows the decision graph, whose titles cannot break its fence or 
       { kind: 'informs', to: 'f-1', why: 'Cups follow pots.' },
     ],
   };
-  const related: PlanForm2 = {
+  const related: PuniPlanForm2 = {
     ...document,
     schema: 'puni.plan/3',
     points: [titled, resting],

@@ -11,13 +11,13 @@ import {
   hostRunStores,
   memoryHost,
   performingProviders,
-  runTestLeaf,
+  runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import {
   agentTask,
   catalogGraphWorkflow,
-  type GraphWorkflow,
-  type GraphWorkflowEngine,
+  type PuniGraphWorkflow,
+  type PuniGraphWorkflowEngine,
   puniChannels,
   runTask,
   workflowModule,
@@ -41,7 +41,7 @@ type Shape = typeof State.State;
 type Update = typeof State.Update;
 
 /** A greeting a run task makes, then a person's review of it, as a workflow on LangGraph. */
-const greet: GraphWorkflow<null> = {
+const greet: PuniGraphWorkflow<null> = {
   name: 'greet',
   description: 'Greet someone, then have a person review the greeting.',
   inputs: { name: { description: 'Whom to greet.' } },
@@ -114,7 +114,7 @@ function open() {
         workflowCatalog: ({
           graphWorkflowEngine,
         }: {
-          graphWorkflowEngine: GraphWorkflowEngine;
+          graphWorkflowEngine: PuniGraphWorkflowEngine;
         }) => ({
           list: () => Promise.resolve([catalogGraphWorkflow(graphWorkflowEngine, greet, null)]),
         }),
@@ -128,7 +128,7 @@ function open() {
   const leaf = <Path extends keyof typeof workflowRunCommands>(
     path: Path,
     request: Parameters<(typeof workflowRunCommands)[Path]['input']>[0],
-  ) => runTestLeaf(tables(), path, request, root);
+  ) => runTestCliCommand(tables(), path, request, root);
   const reply = (name: string, value: unknown) => {
     hostFileSystem().write(join(root, name), JSON.stringify(value));
   };

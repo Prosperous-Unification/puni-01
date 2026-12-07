@@ -2,11 +2,11 @@ import { command, constant, message, object, or } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import { listCommands } from './command-catalog';
-import { CommandTreeInvalid, UsageRefused } from './failures';
-import type { CliProgram } from './program';
+import { PuniCommandTreeInvalid, PuniUsageRefused } from './failures';
+import type { PuniCliProgram } from './program';
 import { printHelp, readInvocation } from './run-parser';
 
-const program: CliProgram<{ readonly leaf: 'one' } | { readonly leaf: 'two' }> = {
+const program: PuniCliProgram<{ readonly leaf: 'one' } | { readonly leaf: 'two' }> = {
   parser: or(
     command('one', object({ leaf: constant('one') }), { brief: message`The first.` }),
     command('two', object({ leaf: constant('two') }), { brief: message`The second.` }),
@@ -48,7 +48,7 @@ describe('readInvocation', () => {
     } catch (caught) {
       refusal = caught;
     }
-    expect(refusal).toBeInstanceOf(UsageRefused);
+    expect(refusal).toBeInstanceOf(PuniUsageRefused);
     expect(refusal).toMatchObject({
       _tag: 'puni/shared-command/UsageRefused',
       message: 'Unexpected option or subcommand: `three`.',
@@ -69,7 +69,7 @@ describe('printHelp', () => {
 
 describe('listCommands', () => {
   test('a command without a brief is CommandTreeInvalid naming it', () => {
-    const briefless: CliProgram<{ readonly leaf: 'one' } | { readonly leaf: 'two' }> = {
+    const briefless: PuniCliProgram<{ readonly leaf: 'one' } | { readonly leaf: 'two' }> = {
       ...program,
       parser: or(
         command('one', object({ leaf: constant('one') }), { brief: message`The first.` }),
@@ -79,7 +79,7 @@ describe('listCommands', () => {
     throws(
       () => listCommands(briefless),
       (caught) => {
-        expect(caught).toBeInstanceOf(CommandTreeInvalid);
+        expect(caught).toBeInstanceOf(PuniCommandTreeInvalid);
         expect(caught).toMatchObject({ message: 'demo two has no brief' });
         return true;
       },

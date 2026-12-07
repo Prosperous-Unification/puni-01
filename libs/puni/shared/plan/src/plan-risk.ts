@@ -1,4 +1,4 @@
-import type { Point } from '@puni-monorepo/shared-points';
+import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
 
 /** A point of this impact or more makes a plan risky unless it recommends an option at least {@link riskyBelow} likely. */
 export const riskyFrom = 8;
@@ -11,7 +11,7 @@ export const riskyBelow = 0.7;
  * cannot be undone, or it is of impact {@link riskyFrom} or more with no recommendation or one
  * under {@link riskyBelow}.
  */
-export function riskOf(point: Point): string | undefined {
+export function riskOf(point: PuniWorkflowPoint): string | undefined {
   const { options, recommended, resolution, impact = 0, confidence = 0 } = point;
   const chosen = resolution?.outcome === 'chosen' ? resolution.option : undefined;
   const lasting = options.find(

@@ -1,22 +1,22 @@
-import type { Services } from '@puni-monorepo/shared-service';
+import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import type {
-  CheckoutFilesResource,
-  LatestRules,
-  RepositoryRegistryResource,
-  RepositoryType,
+  PuniCheckoutFilesResource,
+  PuniLatestRules,
+  PuniRepositoryRegistryResource,
+  PuniRepositoryType,
 } from '@puni-monorepo/shared-checkout';
-import type { Commands, ProgramSource } from '@puni-monorepo/shared-command';
-import type { Finding } from '@puni-monorepo/shared-failures';
+import type { PuniCommandBindings, PuniProgramSource } from '@puni-monorepo/shared-command';
+import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 
 /** A parsed `repo init` request: the new system's name and, if given, its GitHub owner. */
-export interface RepoInitRequest {
+export interface PuniRepoInitRequest {
   readonly kind: 'burokrat repo init';
   readonly name: string;
   readonly owner?: string | undefined;
 }
 
 /** A repository `repo init` created: its absolute root and the GitHub URL it is registered at. */
-export interface CreatedRepository {
+export interface PuniCreatedRepository {
   readonly root: string;
   readonly url: string;
   /** Whether the root held a `.git` before, so it needs no `git init`. */
@@ -27,26 +27,26 @@ export interface CreatedRepository {
  * What `repo init` did: the governed pair it created, a `refused` command line, or a
  * `defective` shipped `AGENTS.md`, each with its one-line reason.
  */
-export type RepoInitOutcome =
+export type PuniRepoInitOutcome =
   | {
       readonly kind: 'created';
-      readonly state: CreatedRepository;
-      readonly records: CreatedRepository;
+      readonly state: PuniCreatedRepository;
+      readonly records: PuniCreatedRepository;
     }
   | { readonly kind: 'refused'; readonly reason: string }
   | { readonly kind: 'defective'; readonly reason: string };
 
 /** The capability "set up a governed repository pair". */
-export interface RepositoryPairSetup {
+export interface PuniRepositoryPairSetup {
   /**
    * Creates the system-state repository `request` names in the empty directory `cwd`, and its
    * records repository beside it.
    */
-  init(cwd: string, request: RepoInitRequest): RepoInitOutcome;
+  init(cwd: string, request: PuniRepoInitRequest): PuniRepoInitOutcome;
 }
 
 /** A parsed `repo upgrade` request: it takes no options. */
-export interface RepoUpgradeRequest {
+export interface PuniRepoUpgradeRequest {
   readonly kind: 'burokrat repo upgrade';
 }
 
@@ -56,65 +56,68 @@ export interface RepoUpgradeRequest {
  * of each) and changed nothing, or a `refused` pin, or a `defective` repository or shipped
  * `AGENTS.md`, each with its one-line reason.
  */
-export type RepoUpgradeOutcome =
+export type PuniRepoUpgradeOutcome =
   | { readonly kind: 'upgraded'; readonly from: number; readonly to: number }
   | { readonly kind: 'current'; readonly epoch: number }
   | {
       readonly kind: 'failing';
       readonly from: number;
       readonly to: number;
-      readonly findings: Readonly<Record<RepositoryType, readonly Finding[]>>;
+      readonly findings: Readonly<Record<PuniRepositoryType, readonly PuniRuleFinding[]>>;
     }
   | { readonly kind: 'refused'; readonly reason: string }
   | { readonly kind: 'defective'; readonly reason: string };
 
 /** The capability "raise a repository's rules pin to the latest epoch". */
-export interface RulesPinUpgrade {
+export interface PuniRulesPinUpgrade {
   /** Raises the pin of the system-state repository of the nearest `puni.json` at or above `cwd`. */
-  upgrade(cwd: string): RepoUpgradeOutcome;
+  upgrade(cwd: string): PuniRepoUpgradeOutcome;
 }
 
 /** What the repo module needs from its host. */
-export interface RepoRequirements {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
-  readonly programSource: ProgramSource;
-  readonly latestRules: LatestRules;
+export interface PuniRepoRequirements {
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly checkoutFiles: PuniCheckoutFilesResource;
+  readonly programSource: PuniProgramSource;
+  readonly latestRules: PuniLatestRules;
 }
 
 /** The pair `repo init` created: each repository's root, URL and whether it held `.git`. */
-export interface CreatedPair {
-  readonly state: CreatedRepository;
-  readonly records: CreatedRepository;
+export interface PuniCreatedPair {
+  readonly state: PuniCreatedRepository;
+  readonly records: PuniCreatedRepository;
 }
 
 /** What `repo upgrade` found and did, when it was neither refused nor defective. */
-export type RepoUpgraded = Exclude<RepoUpgradeOutcome, { readonly kind: 'refused' | 'defective' }>;
+export type PuniRepoUpgraded = Exclude<
+  PuniRepoUpgradeOutcome,
+  { readonly kind: 'refused' | 'defective' }
+>;
 
 /** A `repo init` call's input: the repository name, and its owner when not the default. */
-export type RepoInitInput = Omit<RepoInitRequest, 'kind'>;
+export type PuniRepoInitInput = Omit<PuniRepoInitRequest, 'kind'>;
 
 /** A `repo upgrade` call's input, which holds nothing: the call's workspace says where. */
-export type RepoUpgradeInput = Readonly<Record<string, never>>;
+export type PuniRepoUpgradeInput = Readonly<Record<string, never>>;
 
-/** The leaves of the repo group, by command path. */
-export interface RepoLeaves {
+/** The command signatures of the repo group, by command path. */
+export interface PuniRepoCommandSignatures {
   readonly 'burokrat repo init': {
-    readonly request: RepoInitRequest;
-    readonly input: RepoInitInput;
-    readonly output: CreatedPair;
+    readonly request: PuniRepoInitRequest;
+    readonly input: PuniRepoInitInput;
+    readonly output: PuniCreatedPair;
   };
   readonly 'burokrat repo upgrade': {
-    readonly request: RepoUpgradeRequest;
-    readonly input: RepoUpgradeInput;
-    readonly output: RepoUpgraded;
+    readonly request: PuniRepoUpgradeRequest;
+    readonly input: PuniRepoUpgradeInput;
+    readonly output: PuniRepoUpgraded;
   };
 }
 
 /** The commands of the repo group, as the command line runs them. */
-export type RepoCommands = Commands<RepoLeaves>;
+export type PuniRepoCommands = PuniCommandBindings<PuniRepoCommandSignatures>;
 
-/** What the repo module exports: the services of its leaves, by command path. */
-export interface RepoExports {
-  readonly burokratRepoServices: Services<RepoLeaves>;
+/** What the repo module exports: the services of its commands, by command path. */
+export interface PuniRepoExports {
+  readonly burokratRepoServices: PuniServiceTable<PuniRepoCommandSignatures>;
 }

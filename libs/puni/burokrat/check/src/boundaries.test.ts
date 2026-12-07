@@ -5,8 +5,8 @@ import {
   removeScratchDirectoriesAfterEach,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { type CheckHost, dropRemedies, openCheckHost } from './check.test-host';
-import type { Rule } from './finding';
+import { type PuniCheckHost, dropRemedies, openCheckHost } from './check.test-host';
+import type { PuniRepositoryRule } from './finding';
 import { listAnchors, slugHeading } from './links';
 import { forbidFileHeaders, opensWithHeader } from './rules/code.rule';
 import { judgeDocCommands, judgeDocPaths } from './rules/docs.rule';
@@ -23,7 +23,7 @@ import {
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 let root = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 
 beforeAll(() => {
   host = openCheckHost();
@@ -37,7 +37,7 @@ beforeEach(() => {
   root = makeRepository(scratchDirectories);
 });
 
-function judge(rule: Rule) {
+function judge(rule: PuniRepositoryRule) {
   return dropRemedies(host.judge(rule, root));
 }
 

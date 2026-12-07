@@ -1,4 +1,4 @@
-import type { CommandBrief } from '@puni-monorepo/shared-command';
+import type { PuniCommandBrief } from '@puni-monorepo/shared-command';
 import { posix } from 'node:path';
 import {
   isRecord,
@@ -8,9 +8,14 @@ import {
   readProjectFiles,
   repositoryScope,
 } from '@puni-monorepo/shared-checkout';
-import { type Breach, reachesReference, type Rule, type RuleReading } from '../finding';
 import {
-  type DocSelection,
+  type PuniRuleBreach,
+  reachesReference,
+  type PuniRepositoryRule,
+  type PuniRuleReading,
+} from '../finding';
+import {
+  type PuniDocSelection,
   listCode,
   listInlineCode,
   readPathReference,
@@ -26,27 +31,30 @@ import { findMissingAnchor } from './links.rule';
  * the code-block lines too, each with the line it stands on when the file is source, whose doc
  * comment holds it.
  */
-export interface DocCode {
+export interface PuniDocCode {
   readonly path: string;
   /** Whether the code stands in a doc comment of a source file, not in documentation. */
   readonly inComment: boolean;
-  readonly spans: readonly CodePiece[];
-  readonly blocks: readonly CodePiece[];
+  readonly spans: readonly PuniCodePiece[];
+  readonly blocks: readonly PuniCodePiece[];
 }
 
 /** One piece of code, and its 1-based line in a source file, if it stands in one. */
-export interface CodePiece {
+export interface PuniCodePiece {
   readonly code: string;
   readonly line?: number;
 }
 
 /** How a breach names where a piece of code stands. */
-function placeIn({ line }: CodePiece): string {
+function placeIn({ line }: PuniCodePiece): string {
   return line === undefined ? '' : `line ${String(line)} `;
 }
 
 /** The visible documentation files the scope owns by `selection` (see `selectsDocumentation`). */
-function listDocumentationFiles({ files, scope }: RuleReading, selection: DocSelection): string[] {
+function listDocumentationFiles(
+  { files, scope }: PuniRuleReading,
+  selection: PuniDocSelection,
+): string[] {
   return files.listVisible(scope).filter((path) => selectsDocumentation(files, path, selection));
 }
 
@@ -54,7 +62,7 @@ function listDocumentationFiles({ files, scope }: RuleReading, selection: DocSel
  * The code of the documentation the scope owns as epochs 1 and 2 read it: inline spans outside
  * fenced blocks and, as blocks, each fenced line (see `listInlineCode`).
  */
-function listEarlierDocumentationCode(reading: RuleReading): DocCode[] {
+function listEarlierDocumentationCode(reading: PuniRuleReading): PuniDocCode[] {
   return listDocumentationFiles(reading, 'path').map((path) => {
     const text = reading.files.readText(path);
     const spans = listInlineCode(text).map((code) => ({ code }));
@@ -83,7 +91,7 @@ function readCode(text: string, shift: number | undefined) {
  * reads at the repository's pin and can read, but for what `.gitattributes` marks generated or
  * vendored (see `isGeneratedFile`), whose comments no one writes.
  */
-export function listCommentedFiles(reading: RuleReading): string[] {
+export function listCommentedFiles(reading: PuniRuleReading): string[] {
   const attributes = readAttributes(reading.files);
   return reading.files
     .listVisible(reading.scope)
@@ -96,7 +104,7 @@ export function listCommentedFiles(reading: RuleReading): string[] {
  * The code of the documentation the scope owns by `selection`, then that of the doc comments of
  * its sources.
  */
-function listEveryDocCode(reading: RuleReading, selection: DocSelection): DocCode[] {
+function listEveryDocCode(reading: PuniRuleReading, selection: PuniDocSelection): PuniDocCode[] {
   const documentation = listDocumentationFiles(reading, selection).map((path) => ({
     path,
     inComment: false,
@@ -119,7 +127,11 @@ function listEveryDocCode(reading: RuleReading, selection: DocSelection): DocCod
  * from the root when its first segment exists there, else a path of something else: another
  * repository, a URL path, a git ref.
  */
-function placeToken(files: RuleReading['files'], doc: DocCode, path: string): string | undefined {
+function placeToken(
+  files: PuniRuleReading['files'],
+  doc: PuniDocCode,
+  path: string,
+): string | undefined {
   if (!doc.inComment) return path;
   if (files.isShown(posix.join(posix.dirname(doc.path), path))) return undefined;
   const [first = ''] = path.split('/');
@@ -131,13 +143,13 @@ function placeToken(files: RuleReading['files'], doc: DocCode, path: string): st
  * against the anchors `anchors` reads.
  */
 function judgePaths(
-  reading: RuleReading,
-  docs: readonly DocCode[],
+  reading: PuniRuleReading,
+  docs: readonly PuniDocCode[],
   anchors?: (text: string) => ReadonlySet<string>,
-): Breach[] {
+): PuniRuleBreach[] {
   const { files, references } = reading;
   return docs.flatMap((doc) =>
-    doc.spans.flatMap((piece): Breach[] => {
+    doc.spans.flatMap((piece): PuniRuleBreach[] => {
       const span = piece.code;
       const reference = readPathReference(span);
       const placed = reference === undefined ? undefined : placeToken(files, doc, reference.path);
@@ -174,7 +186,7 @@ const pathsRemedy = 'correct the path to one that exists, or remove it';
  * Markdown, one of its headings, among the references the run's reach judges. Epochs 1 and 2;
  * {@link judgeDocPaths} judges doc comments too.
  */
-export const judgeMarkdownPaths: Rule = {
+export const judgeMarkdownPaths: PuniRepositoryRule = {
   id: 'docs.paths',
   since: 1,
   until: 3,
@@ -188,7 +200,7 @@ export const judgeMarkdownPaths: Rule = {
  * naming the line it stands on. Epoch 3; {@link judgeTypedDocPaths} chooses the documentation
  * by its declared type.
  */
-export const judgeDocPaths: Rule = {
+export const judgeDocPaths: PuniRepositoryRule = {
   id: 'docs.paths',
   since: 3,
   until: 4,
@@ -200,7 +212,7 @@ export const judgeDocPaths: Rule = {
  * {@link judgeDocPaths} over the Markdown whose declared type the documentation rules judge,
  * wherever it lies, and every doc comment.
  */
-export const judgeTypedDocPaths: Rule = {
+export const judgeTypedDocPaths: PuniRepositoryRule = {
   id: 'docs.paths',
   since: 4,
   remedy: pathsRemedy,
@@ -210,7 +222,8 @@ export const judgeTypedDocPaths: Rule = {
 /** The scripts of the root `package.json`, or the breach of one that cannot be read. */
 function readScripts({
   files,
-}: RuleReading): { readonly scripts: ReadonlySet<string> } | { readonly breach: Breach } {
+}: PuniRuleReading):
+  { readonly scripts: ReadonlySet<string> } | { readonly breach: PuniRuleBreach } {
   if (!files.exists('package.json')) return { scripts: new Set() };
   const read = parseJson(files.readText('package.json'));
   if ('problem' in read) {
@@ -233,7 +246,7 @@ function readScripts({
  * arguments of a leaf. The program and its role groups always take a command next.
  */
 function findUnknownCommand(
-  commands: readonly CommandBrief[],
+  commands: readonly PuniCommandBrief[],
   program: string,
   words: readonly string[],
 ): { readonly known: string; readonly word: string } | undefined {
@@ -309,7 +322,7 @@ function listNxProjects(code: string): string[] {
 }
 
 /** The breaches of the commands of `docs` (see {@link judgeMarkdownCommands}). */
-function judgeCommands(reading: RuleReading, docs: readonly DocCode[]): Breach[] {
+function judgeCommands(reading: PuniRuleReading, docs: readonly PuniDocCode[]): PuniRuleBreach[] {
   const read = readScripts(reading);
   if ('breach' in read) return [read.breach];
   const { scripts } = read;
@@ -318,11 +331,11 @@ function judgeCommands(reading: RuleReading, docs: readonly DocCode[]): Breach[]
     readProjectFiles(reading.files, repositoryScope).flatMap((file) => nameProject(file) ?? []),
   );
   return docs.flatMap((doc) =>
-    [...doc.spans, ...doc.blocks].flatMap((piece): Breach[] => {
+    [...doc.spans, ...doc.blocks].flatMap((piece): PuniRuleBreach[] => {
       const { path } = doc;
       const { code } = piece;
       const at = placeIn(piece);
-      const breaches: Breach[] = [...code.matchAll(/\bbun run ([\w:.-]+)/gu)]
+      const breaches: PuniRuleBreach[] = [...code.matchAll(/\bbun run ([\w:.-]+)/gu)]
         .map((match) => match[1] ?? '')
         .filter((script) => !scripts.has(script))
         .map((script) => ({
@@ -363,7 +376,7 @@ const commandsRemedy = 'name a command that `puni --help` lists, or remove it';
  * `listNxProjects`) is a project of the repository. Epochs 1 and 2; {@link judgeDocCommands}
  * judges doc comments too.
  */
-export const judgeMarkdownCommands: Rule = {
+export const judgeMarkdownCommands: PuniRepositoryRule = {
   id: 'docs.commands',
   since: 1,
   until: 3,
@@ -376,7 +389,7 @@ export const judgeMarkdownCommands: Rule = {
  * the files of {@link listCommentedFiles}, a breach naming the line it stands on. Epoch 3;
  * {@link judgeTypedDocCommands} chooses the documentation by its declared type.
  */
-export const judgeDocCommands: Rule = {
+export const judgeDocCommands: PuniRepositoryRule = {
   id: 'docs.commands',
   since: 3,
   until: 4,
@@ -388,7 +401,7 @@ export const judgeDocCommands: Rule = {
  * {@link judgeDocCommands} over the Markdown whose declared type the documentation rules judge,
  * wherever it lies, and every doc comment.
  */
-export const judgeTypedDocCommands: Rule = {
+export const judgeTypedDocCommands: PuniRepositoryRule = {
   id: 'docs.commands',
   since: 4,
   remedy: commandsRemedy,

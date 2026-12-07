@@ -4,7 +4,7 @@ import { formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   fixtureRemotes,
   runGit,
-  type ScratchDirectoryOwner,
+  type PuniScratchDirectoryOwner,
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
@@ -20,7 +20,7 @@ export function formatFixtureRegistry(map: Readonly<Record<string, string>>): st
  * under `apps/` tagged `scope:app`, an empty `libs/`, and the page `wiki/gate.md`.
  * `scratchDirectories` removes it.
  */
-export function makeRepository(scratchDirectories: ScratchDirectoryOwner): string {
+export function makeRepository(scratchDirectories: PuniScratchDirectoryOwner): string {
   const root = join(scratchDirectories.createDirectory('puni-wiki-'), 'demo');
   writeRepositoryFile(root, 'puni.json', formatFixtureRegistry({ app: 'changing the app' }));
   writeRepositoryFile(root, 'project.json', JSON.stringify({ name: 'workspace' }));

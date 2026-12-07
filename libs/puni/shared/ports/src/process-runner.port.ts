@@ -1,5 +1,5 @@
 /** How a child process ended: its exit code (`null` when a signal ended it) and output, or why it never started. */
-export type ProcessOutcome =
+export type PuniProcessOutcome =
   | {
       readonly kind: 'exited';
       readonly exitCode: number | null;
@@ -13,12 +13,12 @@ export type ProcessOutcome =
  * signal ended exits 128 plus the signal's number as a POSIX shell reports it; or why it never
  * started.
  */
-export type AttachedOutcome =
+export type PuniAttachedOutcome =
   | { readonly kind: 'exited'; readonly exitCode: number }
   | { readonly kind: 'unstarted'; readonly reason: string };
 
 /** Runs child processes to completion. */
-export interface ProcessRunner {
+export interface PuniProcessRunner {
   /**
    * Runs `argv` (an argument vector, never a shell string) in `cwd` and waits for it. Its
    * environment is this process's, with `env` added; a variable `env` gives as `undefined` is unset.
@@ -29,14 +29,14 @@ export interface ProcessRunner {
       readonly cwd: string;
       readonly env?: Readonly<Record<string, string | undefined>> | undefined;
     },
-  ): ProcessOutcome;
+  ): PuniProcessOutcome;
   /**
    * Runs `argv` (an argument vector, never a shell string) in `cwd` with this process's standard
    * input, output and error, and waits for it.
    */
-  runAttached(argv: readonly string[], options: { readonly cwd: string }): AttachedOutcome;
+  runAttached(argv: readonly string[], options: { readonly cwd: string }): PuniAttachedOutcome;
   /**
-   * Runs `argv` as {@link ProcessRunner.run} does, but without blocking this process, so its
+   * Runs `argv` as {@link PuniProcessRunner.run} does, but without blocking this process, so its
    * timers keep firing (a run's lease keeps renewing, say). It has no time limit. When `signal`
    * is aborted, the child is killed and the answer is its exit as it then ends.
    */
@@ -47,5 +47,5 @@ export interface ProcessRunner {
       readonly env?: Readonly<Record<string, string | undefined>> | undefined;
       readonly signal?: AbortSignal | undefined;
     },
-  ): Promise<ProcessOutcome>;
+  ): Promise<PuniProcessOutcome>;
 }

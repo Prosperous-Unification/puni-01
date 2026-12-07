@@ -1,16 +1,20 @@
 import { afterEach, expect, test } from 'bun:test';
 import { equal, throws } from 'node:assert/strict';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
-import { calibratePoints, planConfidence, type Point } from '@puni-monorepo/shared-points';
+import {
+  calibratePoints,
+  planConfidence,
+  type PuniWorkflowPoint,
+} from '@puni-monorepo/shared-points';
 import {
   acceptedForm2Digest,
   judgeForm2,
   judgeForm2Acceptance,
   reviewDigest,
 } from '@puni-monorepo/shared-plan';
-import type { PlanDocument } from '@puni-monorepo/shared-records';
+import type { PuniPlanDocument } from '@puni-monorepo/shared-records';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
+import { PuniCallDefective, PuniCallRefused } from '@puni-monorepo/shared-service';
 import { fixtureRemotes, memoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { createFiledPlans } from './filed-plans.resource';
@@ -23,7 +27,7 @@ import {
 } from './form-2.test-host';
 import { accepted, planRecord } from './wbs-plan.test-host';
 
-type Accepted = Extract<PlanDocument, { outcome: 'accepted' }>;
+type Accepted = Extract<PuniPlanDocument, { outcome: 'accepted' }>;
 
 const path = 'nav/plans/2031-04-01-a.md';
 const open: { close(): Promise<void> }[] = [];
@@ -60,12 +64,12 @@ function read(document: unknown, link = '', others: Readonly<Record<string, stri
 }
 
 /** A plan whose stress test found nothing, which its owner accepted. */
-function tested(): PlanDocument {
+function tested(): PuniPlanDocument {
   return filed(draft(), { resolved: stressed, stress: 'none found' });
 }
 
 /** A plan a committed settings file put in force. */
-function unattended(): PlanDocument {
+function unattended(): PuniPlanDocument {
   return filed(draft(), { resolved: waive(settings) });
 }
 
@@ -105,12 +109,12 @@ test.each([
   throws(
     () => read(accepted(draft()), own, { [newer]: text }),
     (caught) =>
-      caught instanceof CallRefused &&
+      caught instanceof PuniCallRefused &&
       caught.message.startsWith(`${path} is superseded by ${newer}`),
   );
 });
 
-test.each<[string, (document: Accepted) => object, () => PlanDocument]>([
+test.each<[string, (document: Accepted) => object, () => PuniPlanDocument]>([
   [
     'another draft than was accepted',
     ({ plan }) => ({ plan: { ...plan, goal: 'Other.' } }),
@@ -126,7 +130,7 @@ test.each<[string, (document: Accepted) => object, () => PlanDocument]>([
   throws(
     () => read({ ...document, ...change(document) }),
     (caught) =>
-      caught instanceof CallDefective &&
+      caught instanceof PuniCallDefective &&
       caught.message.startsWith(`${path} was not accepted as it is: `),
   );
 });
@@ -139,14 +143,14 @@ test('a plan of form 2 that is not accepted is refused', () => {
   throws(
     () => read({ ...form2, outcome: 'rejected', acceptance: undefined }),
     (caught) =>
-      caught instanceof CallRefused &&
+      caught instanceof PuniCallRefused &&
       caught.message === `${path} is rejected; only an accepted plan is exported`,
   );
 });
 
 test('a plan of form 2 its owner accepted that fails its checks is not exported', () => {
   const points = [{ ...settled, confidence: 0.9 }];
-  const scored = points as readonly Point[];
+  const scored = points as readonly PuniWorkflowPoint[];
   const failing = reaccepted({
     ...form2,
     points,
@@ -161,7 +165,8 @@ test('a plan of form 2 its owner accepted that fails its checks is not exported'
   throws(
     () => read(failing),
     (caught) =>
-      caught instanceof CallDefective && caught.message === `${path} cannot be exported: ${reason}`,
+      caught instanceof PuniCallDefective &&
+      caught.message === `${path} cannot be exported: ${reason}`,
   );
 });
 
@@ -174,7 +179,7 @@ test('a plan of form 2 that holds other work than its owner accepted is not expo
   throws(
     () => read(resized),
     (caught) =>
-      caught instanceof CallDefective &&
+      caught instanceof PuniCallDefective &&
       caught.message === `${path} was not accepted as it is: ${problem}`,
   );
 });

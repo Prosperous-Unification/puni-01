@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { findDefect, type Finding } from '@puni-monorepo/shared-failures';
+import { findDefect, type PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import {
   fixtureRemotes,
   nodeHostModule,
@@ -13,15 +13,15 @@ import { checkoutDefects } from './failures';
 import { checkoutModule } from './module';
 import {
   formatRegistry,
-  type Repository,
-  type RepositoryRegistry,
-  type RepositoryType,
+  type PuniRepository,
+  type PuniRepositoryRegistry,
+  type PuniRepositoryType,
 } from './registry';
-import { makeRegistryPair, type RegistryPair } from './registry.test-host';
+import { makeRegistryPair, type PuniRegistryPair } from './registry.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
-let pair: RegistryPair = { state: '', records: '' };
+let pair: PuniRegistryPair = { state: '', records: '' };
 
 const container = DiBag.createBuilder()
   .withInstalledModules([nodeHostModule, checkoutModule])
@@ -35,19 +35,19 @@ beforeEach(() => {
   pair = makeRegistryPair(scratchDirectories);
 });
 
-function findRepository(cwd: string): Repository {
+function findRepository(cwd: string): PuniRepository {
   return container.resolve('checkoutRegistry').locate(cwd);
 }
 
-function readRegistry(root: string): RepositoryRegistry {
+function readRegistry(root: string): PuniRepositoryRegistry {
   return findRepository(root).registry;
 }
 
-function resolveRepository(found: Repository, type: RepositoryType): Repository {
+function resolveRepository(found: PuniRepository, type: PuniRepositoryType): PuniRepository {
   return container.resolve('checkoutRegistry').resolve(found, type);
 }
 
-function refusal(run: () => unknown): Finding {
+function refusal(run: () => unknown): PuniRuleFinding {
   try {
     run();
   } catch (cause) {

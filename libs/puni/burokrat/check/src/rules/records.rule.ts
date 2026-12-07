@@ -16,26 +16,26 @@ import {
   recordStatusEpoch,
   readRecordBody,
   readRecordData,
-  type RecordDataSchemas,
+  type PuniRecordDataSchemas,
   recordDataSchemas,
-  type RecordFile,
+  type PuniRecordFile,
   recordKeyForms,
   recordNamePattern,
   requiredKeysAt,
   supersedesListEpoch,
 } from '@puni-monorepo/shared-records';
-import type { Breach, Rule, RuleReading } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
 /** Runs `judge` over the visible record files. */
 function judgeRecordFiles(
-  { files, records }: RuleReading,
-  judge: (recordFiles: readonly RecordFile[]) => Breach[],
-): Breach[] {
+  { files, records }: PuniRuleReading,
+  judge: (recordFiles: readonly PuniRecordFile[]) => PuniRuleBreach[],
+): PuniRuleBreach[] {
   return judge(records.list(files));
 }
 
 /** Every record file is named `YYYY-MM-DD-<slug>.md` with a real calendar date. */
-export const judgeRecordNames: Rule = {
+export const judgeRecordNames: PuniRepositoryRule = {
   id: 'records.name',
   since: 1,
   remedy: 'rename it YYYY-MM-DD-<slug>.md with git mv, and keep its date or created-at on that day',
@@ -60,7 +60,7 @@ export const judgeRecordNames: Rule = {
  * `requiredKeysAt`, optionally those of the optional record keys, each in its form. A
  * file without front matter gets one finding that states the whole schema.
  */
-export const judgeRecordFrontMatter: Rule = {
+export const judgeRecordFrontMatter: PuniRepositoryRule = {
   id: 'records.front-matter',
   since: 1,
   until: recordStatusEpoch,
@@ -72,7 +72,7 @@ export const judgeRecordFrontMatter: Rule = {
  * {@link judgeRecordFrontMatter}, where a record holds its status and stamps in place of its date,
  * these agree with each other, and the front matter is YAML that says what the record holds.
  */
-export const judgeStatusFrontMatter: Rule = {
+export const judgeStatusFrontMatter: PuniRepositoryRule = {
   id: judgeRecordFrontMatter.id,
   since: recordStatusEpoch,
   remedy: judgeRecordFrontMatter.remedy,
@@ -85,7 +85,10 @@ export const judgeStatusFrontMatter: Rule = {
 };
 
 /** The lines of the front matter of `file` that YAML does not read as the value they hold. */
-function judgeYaml({ path }: RecordFile, { files, records }: RuleReading): Breach[] {
+function judgeYaml(
+  { path }: PuniRecordFile,
+  { files, records }: PuniRuleReading,
+): PuniRuleBreach[] {
   const frontMatter = records.readFrontMatter(files, path);
   if ('problem' in frontMatter) return [];
   const lines = files
@@ -103,12 +106,12 @@ function judgeYaml({ path }: RecordFile, { files, records }: RuleReading): Breac
   });
 }
 
-function judgeFrontMatter(reading: RuleReading, rules: number): Breach[] {
+function judgeFrontMatter(reading: PuniRuleReading, rules: number): PuniRuleBreach[] {
   const { files, records } = reading;
   return judgeRecordFiles(reading, (recordFiles) =>
     recordFiles.flatMap((file) => {
       const frontMatter = records.readFrontMatter(files, file.path);
-      const finding = (message: string): Breach => ({ path: file.path, message });
+      const finding = (message: string): PuniRuleBreach => ({ path: file.path, message });
       if ('problem' in frontMatter) {
         return [
           frontMatter.problem === 'absent'
@@ -120,7 +123,7 @@ function judgeFrontMatter(reading: RuleReading, rules: number): Breach[] {
               ),
         ];
       }
-      const findings: Breach[] = [];
+      const findings: PuniRuleBreach[] = [];
       const seen = new Set<string>();
       const required = requiredKeysAt(rules);
       const allowed = [...Object.keys(required), ...Object.keys(optionalRecordKeys)];
@@ -149,7 +152,7 @@ function judgeFrontMatter(reading: RuleReading, rules: number): Breach[] {
 }
 
 /** Findings and assessment reviews hold a structured review body with consistent runs and scores. */
-export const judgeReviewRecords: Rule = {
+export const judgeReviewRecords: PuniRepositoryRule = {
   id: 'records.review',
   since: 1,
   remedy: 'file the review with the generated Markdown body and all required review fields',
@@ -172,7 +175,7 @@ export const judgeReviewRecords: Rule = {
  * Each record of a kind with a schema in `schemas` holds data blocks as `readRecordData` requires.
  * Front matter that does not parse is the `records.front-matter` rule's.
  */
-export function requireRecordData(schemas: RecordDataSchemas): Rule {
+export function requireRecordData(schemas: PuniRecordDataSchemas): PuniRepositoryRule {
   return {
     id: 'records.data',
     since: 6,
@@ -192,7 +195,7 @@ export function requireRecordData(schemas: RecordDataSchemas): Rule {
 }
 
 /** {@link requireRecordData} over the schemas `puni` knows. */
-export const judgeRecordData: Rule = requireRecordData(recordDataSchemas);
+export const judgeRecordData: PuniRepositoryRule = requireRecordData(recordDataSchemas);
 
 const opposite = { supersedes: 'superseded-by', 'superseded-by': 'supersedes' } as const;
 
@@ -207,8 +210,8 @@ function isSupersessionKey(key: string): key is SupersessionKey {
  * one per path of a `supersedes` where it is a list.
  */
 function readSupersessions(
-  reading: RuleReading,
-  recordFiles: readonly RecordFile[],
+  reading: PuniRuleReading,
+  recordFiles: readonly PuniRecordFile[],
   isList: boolean,
 ): Map<string, { readonly key: SupersessionKey; readonly target: string }[]> {
   const { files, records } = reading;
@@ -255,12 +258,12 @@ function findSupersessionCycles(
  * kind, and a record that several others supersede.
  */
 function judgeSupersededLists(
-  recordFiles: readonly RecordFile[],
+  recordFiles: readonly PuniRecordFile[],
   supersessions: ReadonlyMap<string, readonly { key: SupersessionKey; target: string }[]>,
-): Breach[] {
+): PuniRuleBreach[] {
   const kinds = new Map(recordFiles.map(({ name, kind }) => [name, kind]));
   const successors = new Map<string, string[]>();
-  const breaches: Breach[] = [];
+  const breaches: PuniRuleBreach[] = [];
   for (const { name: path, kind } of recordFiles) {
     const seen = new Set<string>();
     for (const { key, target } of supersessions.get(path) ?? []) {
@@ -291,13 +294,13 @@ function judgeSupersededLists(
 }
 
 /** Judges the supersession links, `supersedes` naming several records of one kind if `isList`. */
-function judgeSupersessionLinks(reading: RuleReading, isList: boolean): Breach[] {
+function judgeSupersessionLinks(reading: PuniRuleReading, isList: boolean): PuniRuleBreach[] {
   return judgeRecordFiles(reading, (recordFiles) => {
     const paths = recordFiles.map((file) => file.name);
     const supersessions = readSupersessions(reading, recordFiles, isList);
     const pairs = paths.flatMap((path) =>
-      (supersessions.get(path) ?? []).flatMap(({ key, target }): Breach[] => {
-        const finding = (message: string): Breach[] => [{ path, message }];
+      (supersessions.get(path) ?? []).flatMap(({ key, target }): PuniRuleBreach[] => {
+        const finding = (message: string): PuniRuleBreach[] => [{ path, message }];
         if (target === path) return finding(`${key} names the record itself`);
         if (!paths.includes(target)) {
           return finding(`${key} ${target} is not a record in a kind directory`);
@@ -329,7 +332,7 @@ const supersessionRemedy =
  * named record answers with the opposite key naming this one, and no chain of supersessions
  * returns to where it started. {@link judgeSupersessionLists} replaces it.
  */
-export const judgeSupersession: Rule = {
+export const judgeSupersession: PuniRepositoryRule = {
   id: 'records.supersession',
   since: 1,
   until: supersedesListEpoch,
@@ -341,7 +344,7 @@ export const judgeSupersession: Rule = {
  * {@link judgeSupersession}, where `supersedes` may name several records, comma-separated: each
  * once, of the superseding record's kind, and superseded by no other record.
  */
-export const judgeSupersessionLists: Rule = {
+export const judgeSupersessionLists: PuniRepositoryRule = {
   id: 'records.supersession',
   since: supersedesListEpoch,
   remedy: `${supersessionRemedy}; a record supersedes records of its own kind and has one successor`,

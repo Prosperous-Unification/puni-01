@@ -1,10 +1,10 @@
 import { DiBag } from 'di-bag';
-import type { ReviewRequirements } from './contract';
+import type { PuniReviewRequirements } from './contract';
 import { burokratReviewModule } from './module';
 import { createReviewJournal } from './review-journal.resource';
 import { createReviewSource } from './review-source.resource';
 
-declare const requirements: ReviewRequirements &
+declare const requirements: PuniReviewRequirements &
   Parameters<typeof createReviewJournal>[0] &
   Parameters<typeof createReviewSource>[0];
 

@@ -13,9 +13,9 @@ import {
   workspaceSandboxes,
 } from '@puni-monorepo/shared-testing';
 import { type } from 'arktype';
-import type { ProfileName } from './agent-port';
-import type { RunSandbox } from './contract';
-import type { GraphWorkflow } from './graph-description';
+import type { PuniProfileName } from './agent-port';
+import type { PuniRunSandbox } from './contract';
+import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { agentTask, puniChannels } from './graph-tasks';
 
@@ -29,7 +29,7 @@ const State = Annotation.Root({ ...puniChannels });
 type Shape = typeof State.State;
 
 /** A workflow of one task, handed out. */
-const asking: GraphWorkflow<object> = {
+const asking: PuniGraphWorkflow<object> = {
   name: 'asking',
   description: 'Ask.',
   inputs: {},
@@ -92,7 +92,7 @@ async function openRun(sandbox = 'one/run', withHead = true) {
             openedFrom: first,
             ...(asked === first ? {} : { askedFrom: asked }),
             environment: {},
-          } satisfies RunSandbox);
+          } satisfies PuniRunSandbox);
         },
       },
     }),
@@ -111,7 +111,7 @@ async function openRun(sandbox = 'one/run', withHead = true) {
     },
   });
   const state = join(root, 'run.sqlite');
-  const profileChoice = { profile: 'writer' as ProfileName, byHint: {} };
+  const profileChoice = { profile: 'writer' as PuniProfileName, byHint: {} };
   const started = await engine.start(
     asking,
     {},

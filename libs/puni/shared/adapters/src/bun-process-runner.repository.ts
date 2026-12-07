@@ -1,7 +1,7 @@
 import { constants } from 'node:os';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { ProcessRunner } from '@puni-monorepo/shared-ports';
-import { SignalUnknown } from './failures';
+import type { PuniProcessRunner } from '@puni-monorepo/shared-ports';
+import { PuniSignalUnknown } from './failures';
 
 /**
  * The exit code of a child the signal `signalCode` ended: 128 plus the signal's number, as a POSIX
@@ -12,24 +12,24 @@ import { SignalUnknown } from './failures';
 function exitCodeOfSignal(signalCode: string | number): number {
   if (typeof signalCode === 'number') return 128 + signalCode;
   const number = Object.entries(constants.signals).find(([name]) => name === signalCode)?.[1];
-  if (number === undefined) throw new SignalUnknown({ details: { signalCode } });
+  if (number === undefined) throw new PuniSignalUnknown({ details: { signalCode } });
   return 128 + number;
 }
 
 /** How long a run waits for its child, in milliseconds, before it kills it: ten minutes. */
 export const processTimeLimit = 600_000;
 
-/** The {@link ProcessRunner} of this machine, which kills a piped child after {@link processTimeLimit}. */
-export const createBunProcessRunner = (): ProcessRunner =>
+/** The {@link PuniProcessRunner} of this machine, which kills a piped child after {@link processTimeLimit}. */
+export const createBunProcessRunner = (): PuniProcessRunner =>
   createBunProcessRunnerWithin(processTimeLimit);
 
 /**
- * The {@link ProcessRunner} of this machine, through `Bun.spawnSync`; output is read as UTF-8. A
+ * The {@link PuniProcessRunner} of this machine, through `Bun.spawnSync`; output is read as UTF-8. A
  * piped child that outlasts `timeLimit` milliseconds is killed, and exits 124 with a first line of
  * stderr naming it. An attached child inherits this process's standard streams, so it reads and
  * writes the terminal, and is waited for as long as the person at it takes.
  */
-export function createBunProcessRunnerWithin(timeLimit: number): ProcessRunner {
+export function createBunProcessRunnerWithin(timeLimit: number): PuniProcessRunner {
   return {
     run(argv, { cwd, env }) {
       let child;
@@ -97,7 +97,7 @@ export function createBunProcessRunnerWithin(timeLimit: number): ProcessRunner {
 }
 
 /** How an awaited child ended: its exit code (128 plus the signal's number when one killed it) and what it printed. */
-export interface AwaitedRun {
+export interface PuniAwaitedRun {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
@@ -115,7 +115,7 @@ export async function runAwaited(
     readonly env: Readonly<Record<string, string | undefined>>;
     readonly timeoutMs: number;
   },
-): Promise<AwaitedRun | 'unstarted'> {
+): Promise<PuniAwaitedRun | 'unstarted'> {
   let child;
   try {
     child = Bun.spawn([...argv], {

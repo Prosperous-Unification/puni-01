@@ -14,7 +14,12 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { runSpanIds, workflowModule } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import { type AppliedTarget, converge, type ConvergeNode, type ConvergeSdk } from './converge';
+import {
+  type PuniAppliedTarget,
+  convergeWorkflow,
+  type PuniConvergeNode,
+  type PuniConvergeSdk,
+} from './converge';
 
 const track = closeAfterEach();
 const roots: string[] = [];
@@ -22,7 +27,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const testNode: ConvergeNode = {
+const testNode: PuniConvergeNode = {
   name: 't1bast1',
   type: 'bast',
   test: true,
@@ -30,7 +35,7 @@ const testNode: ConvergeNode = {
   address: '127.0.0.1',
 };
 
-const machine: AppliedTarget = { address: '127.0.0.1', port: 2204, user: 'ops', hostKey: 'k1' };
+const machine: PuniAppliedTarget = { address: '127.0.0.1', port: 2204, user: 'ops', hostKey: 'k1' };
 
 /** One OTLP span as the fake collector received it. */
 interface SentSpan {
@@ -66,14 +71,14 @@ function fakeHost(
     node: testNode,
     commit: 'c1',
     plays: [] as string[],
-    expected: [] as (AppliedTarget | undefined)[],
+    expected: [] as (PuniAppliedTarget | undefined)[],
     spans: [] as SentSpan[],
   };
   const previews = [...(shape.previews ?? ['d1'])];
   const applies = [...(shape.applies ?? [{ changed: ['write the config'] }, { changed: [] }])];
   const next = <Value>(list: Value[]): Value => (list.length > 1 ? list.shift() : list[0]) as Value;
   let tick = 0;
-  const puni: ConvergeSdk = {
+  const puni: PuniConvergeSdk = {
     converge: {
       collector: () =>
         shape.collector === undefined
@@ -155,19 +160,19 @@ function openEngine() {
     });
   return {
     engineSpans,
-    start: (puni: ConvergeSdk) =>
-      engine.start(converge, puni, {
+    start: (puni: PuniConvergeSdk) =>
+      engine.start(convergeWorkflow, puni, {
         inputs: { node: 't1bast1', inventory: 'test-vms' },
         env,
         state: 'run.sqlite',
       }),
-    approve: (puni: ConvergeSdk, digest: string) =>
-      engine.submit(converge, puni, env, {
+    approve: (puni: PuniConvergeSdk, digest: string) =>
+      engine.submit(convergeWorkflow, puni, env, {
         state: 'run.sqlite',
         task: 'approve',
         reply: { digest },
       }),
-    next: (puni: ConvergeSdk) => engine.next(converge, puni, env, 'run.sqlite'),
+    next: (puni: PuniConvergeSdk) => engine.next(convergeWorkflow, puni, env, 'run.sqlite'),
   };
 }
 
@@ -238,7 +243,7 @@ describe('converge', () => {
     expect(appliesOf(host.plays)).toEqual([]);
   });
 
-  test.each<[string, Partial<ConvergeNode>, string]>([
+  test.each<[string, Partial<PuniConvergeNode>, string]>([
     [
       'a node that is not a test machine',
       { test: false },

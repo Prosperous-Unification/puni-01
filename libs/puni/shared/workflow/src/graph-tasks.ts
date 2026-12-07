@@ -1,27 +1,27 @@
 import { Annotation, Command, interrupt, type LangGraphRunnableConfig } from '@langchain/langgraph';
-import { type Env, parseEnv } from '@puni-monorepo/shared-service';
+import { type PuniServiceCallEnv, parseEnv } from '@puni-monorepo/shared-service';
 import { type as arktype } from 'arktype';
 import {
-  type ConversationId,
-  type Impediment,
+  type PuniConversationId,
+  type PuniRoundImpediment,
   isProfileHint,
-  type JsonSchema,
-  type TaskPin,
+  type PuniJsonSchema,
+  type PuniTaskPin,
 } from './agent-port';
 import {
   decideRound,
   attemptKeyOf,
   executionKeyOf,
   performRound,
-  type ReplyOrigin,
+  type PuniReplyOrigin,
   roundContextOf,
   triesOf,
 } from './agent-rounds';
-import type { DescribedInside, TaskPerformer, TaskStep } from './contract';
-import { describeInside, type WorkflowGraph } from './graph-description';
-import { RoundTimedOut } from './failures';
+import type { PuniDescribedInside, PuniTaskPerformer, PuniTaskStep } from './contract';
+import { describeInside, type PuniWorkflowGraph } from './graph-description';
+import { PuniRoundTimedOut } from './failures';
 
-/** What refused a reply, as {@link ReplyRefusal} says. */
+/** What refused a reply, as {@link PuniReplyRefusal} says. */
 type RefusalCode =
   | { readonly code: 'unreadable' | 'schema' }
   | { readonly code: 'judge'; readonly judged?: string | undefined };
@@ -31,15 +31,15 @@ type RefusalCode =
  * schema, or the judge refused it, under its verdict's code as `judged` when it gave one. The reason
  * is not kept, for it may quote the agent or name a path of the host.
  */
-export type ReplyRefusal = RefusalCode & { readonly made: ReplyOrigin };
+export type PuniReplyRefusal = RefusalCode & { readonly made: PuniReplyOrigin };
 
 /**
  * What a judge is told of the reply it is given: how it was made, and every refusal, oldest first,
  * since the task was last accepted or first reached.
  */
-export interface RoundStamp {
-  readonly made: ReplyOrigin;
-  readonly refusals: readonly ReplyRefusal[];
+export interface PuniRoundStamp {
+  readonly made: PuniReplyOrigin;
+  readonly refusals: readonly PuniReplyRefusal[];
 }
 
 /**
@@ -48,27 +48,27 @@ export interface RoundStamp {
  * performed rounds in a row were refused; every refusal since the task was last accepted; and whether it is handed out from now on, its
  * refusals run out or its schema one its agent cannot be held to.
  */
-export interface TaskTurn {
+export interface PuniTaskTurn {
   readonly refusal?: string | undefined;
   readonly refused?: string | undefined;
   readonly nextInput?: { readonly value: unknown } | undefined;
-  readonly conversation?: ConversationId | undefined;
+  readonly conversation?: PuniConversationId | undefined;
   readonly refusals?: number | undefined;
-  readonly visitRefusals?: readonly ReplyRefusal[] | undefined;
+  readonly visitRefusals?: readonly PuniReplyRefusal[] | undefined;
   readonly handOutNow?: boolean | undefined;
 }
 
 /**
  * The channels every puni workflow's state holds beside its own, spread into its
  * `Annotation.Root`: the run's inputs by name, which the engine sets when the run starts, and each
- * handed-out task's {@link TaskTurn} by task id.
+ * handed-out task's {@link PuniTaskTurn} by task id.
  */
 export const puniChannels = {
   puniInputs: Annotation<Readonly<Record<string, string>>>({
     reducer: (_current, update) => update,
     default: () => ({}),
   }),
-  puniTurns: Annotation<Readonly<Record<string, TaskTurn>>>({
+  puniTurns: Annotation<Readonly<Record<string, PuniTaskTurn>>>({
     reducer: (current, update) => ({ ...current, ...update }),
     default: () => ({}),
   }),
@@ -77,7 +77,7 @@ export const puniChannels = {
 /** The state a puni task reads: its workflow's own, and {@link puniChannels}. */
 export interface PuniState {
   readonly puniInputs: Readonly<Record<string, string>>;
-  readonly puniTurns: Readonly<Record<string, TaskTurn>>;
+  readonly puniTurns: Readonly<Record<string, PuniTaskTurn>>;
 }
 
 /**
@@ -86,18 +86,18 @@ export interface PuniState {
  * WBS step it does, a handed-out task's instructions, reply schema, pin and profile hint, and what
  * is inside a subgraph, or why puni cannot read it.
  */
-export type GraphTaskMetadata =
-  | { readonly kind: 'run'; readonly step?: TaskStep | undefined }
+export type PuniGraphTaskMetadata =
+  | { readonly kind: 'run'; readonly step?: PuniTaskStep | undefined }
   | {
       readonly kind: 'subgraph';
-      readonly step?: TaskStep | undefined;
-      readonly inside: DescribedInside | { readonly problem: string };
+      readonly step?: PuniTaskStep | undefined;
+      readonly inside: PuniDescribedInside | { readonly problem: string };
     }
   | {
       readonly kind: 'agent';
-      readonly performer: TaskPerformer;
-      readonly step?: TaskStep | undefined;
-      readonly pin?: TaskPin | undefined;
+      readonly performer: PuniTaskPerformer;
+      readonly step?: PuniTaskStep | undefined;
+      readonly pin?: PuniTaskPin | undefined;
       readonly profileHint?: string | undefined;
       readonly instructions: string;
       readonly replySchema: Readonly<Record<string, unknown>>;
@@ -105,26 +105,26 @@ export type GraphTaskMetadata =
 
 /**
  * A node of a puni workflow, as LangGraph's `addNode` takes it: its id, the action, and the
- * options holding its {@link GraphTaskMetadata} and, for a task that loops back to itself, the
+ * options holding its {@link PuniGraphTaskMetadata} and, for a task that loops back to itself, the
  * nodes it may go to. Spread it into `addNode`: `.addNode(...task)`.
  */
-export type GraphTask<State, Update> = readonly [
+export type PuniGraphTask<State, Update> = readonly [
   id: string,
   action: (state: State, config: LangGraphRunnableConfig) => Promise<Update | Command>,
   options: {
-    readonly metadata: { readonly puni: GraphTaskMetadata };
+    readonly metadata: { readonly puni: PuniGraphTaskMetadata };
     ends?: string[];
   },
 ];
 
-/** The key of a run's {@link Env} in LangGraph's `configurable`, set by the engine on each step. */
+/** The key of a run's {@link PuniServiceCallEnv} in LangGraph's `configurable`, set by the engine on each step. */
 export const envKey = 'puni_env';
 
 /**
  * The env of the step running a node, from `config.configurable[envKey]`. A node run outside
  * puni's engine has none, which is refused naming the key.
  */
-export function envOf(config: LangGraphRunnableConfig): Env {
+export function envOf(config: LangGraphRunnableConfig): PuniServiceCallEnv {
   const configurable: Readonly<Record<string, unknown>> = config.configurable ?? {};
   const env = parseEnv(configurable[envKey]);
   if (env === undefined) {
@@ -140,7 +140,7 @@ export function envOf(config: LangGraphRunnableConfig): Env {
  * execution key, which LangGraph keeps the same each time it runs the node again from the same
  * checkpoint. A node run with no run in its env is given none.
  */
-function taskEnvOf(config: LangGraphRunnableConfig, id: string): Env {
+function taskEnvOf(config: LangGraphRunnableConfig, id: string): PuniServiceCallEnv {
   const env = envOf(config);
   if (env.run === undefined) return env;
   const info: unknown = 'executionInfo' in config ? config.executionInfo : undefined;
@@ -163,10 +163,10 @@ function taskEnvOf(config: LangGraphRunnableConfig, id: string): Env {
 export function runTask<State extends PuniState, Update>(
   id: string,
   spec: {
-    readonly step?: TaskStep | undefined;
-    readonly run: (state: State, env: Env, signal: AbortSignal) => Promise<Update>;
+    readonly step?: PuniTaskStep | undefined;
+    readonly run: (state: State, env: PuniServiceCallEnv, signal: AbortSignal) => Promise<Update>;
   },
-): GraphTask<State, Update> {
+): PuniGraphTask<State, Update> {
   return [
     id,
     (state, config) =>
@@ -179,11 +179,11 @@ export function runTask<State extends PuniState, Update>(
 
 /**
  * What a judge makes of a reply that met its schema: `accepted`, with the state `update` the task
- * ends with; `refused`, the task handed out again with the reason, and the {@link ReplyRefusal} kept
+ * ends with; `refused`, the task handed out again with the reason, and the {@link PuniReplyRefusal} kept
  * with the `code`, a fixed word of the judge's own; or `again`, the reply taken as
  * one round and the task handed out again with `nextInput`.
  */
-export type ReplyVerdict<Update> =
+export type PuniReplyVerdict<Update> =
   | { readonly kind: 'accepted'; readonly update: Update }
   | { readonly kind: 'refused'; readonly reason: string; readonly code?: string | undefined }
   | { readonly kind: 'again'; readonly nextInput: unknown };
@@ -194,10 +194,10 @@ export type ReplyVerdict<Update> =
  * the last reply was refused, if one was, and the directory the run works in, when it works in
  * one of its own.
  */
-export interface GraphTicket {
+export interface PuniGraphTicket {
   readonly task: string;
-  readonly performer: TaskPerformer;
-  readonly step?: TaskStep | undefined;
+  readonly performer: PuniTaskPerformer;
+  readonly step?: PuniTaskStep | undefined;
   readonly instructions: string;
   readonly input: unknown;
   readonly replySchema: Readonly<Record<string, unknown>>;
@@ -209,20 +209,20 @@ export interface GraphTicket {
  * What a task blocked by an impediment pauses its run with, as LangGraph's interrupt carries it,
  * so the tasks running beside it go on: the task and what stops it. The next step runs it again.
  */
-export interface GraphBlockage {
+export interface PuniGraphBlockage {
   readonly blocked: string;
-  readonly impediment: Impediment;
+  readonly impediment: PuniRoundImpediment;
 }
 
 /** The reply schema a task declares: an ArkType type, whose output the task's judge is given. */
-export type ReplySchema = arktype.Any<unknown>;
+export type PuniReplySchema = arktype.Any<unknown>;
 
 /**
  * How an agent task is performed: by a person, always handed out; by an agent, pinned to be
  * handed out; or by an agent the run's profile for `profileHint` performs, pinned to be performed
  * when `pin` says so, else handed out in a run that chose no profile.
  */
-export type AgentTaskPerforming =
+export type PuniAgentTaskPerforming =
   | { readonly performer: 'person'; readonly pin?: undefined; readonly profileHint?: undefined }
   | { readonly performer?: 'agent'; readonly pin: 'handOut'; readonly profileHint?: undefined }
   | {
@@ -236,7 +236,7 @@ export type AgentTaskPerforming =
  * reader of schemas knows. A `schema` no JSON schema can hold, such as one with a predicate or a
  * morph, is refused naming the task: its agent could not be told the rule.
  */
-function replySchemaOf(id: string, schema: ReplySchema): JsonSchema {
+function replySchemaOf(id: string, schema: PuniReplySchema): PuniJsonSchema {
   try {
     return { ...schema.toJsonSchema({ dialect: null }) };
   } catch (cause) {
@@ -248,29 +248,29 @@ function replySchemaOf(id: string, schema: ReplySchema): JsonSchema {
  * A task an agent, or a person when `performer` says so, does from its instructions and input,
  * answering a reply that must meet `reply.schema`, then `reply.judge`. Where the run chose a
  * profile, puni performs it through that profile's agent; otherwise, or when the task is pinned
- * `handOut`, the node pauses the run with its {@link GraphTicket} through LangGraph's `interrupt`
+ * `handOut`, the node pauses the run with its {@link PuniGraphTicket} through LangGraph's `interrupt`
  * and the reply comes with the resume. A refused reply, or one the judge takes as a round, gives
  * the task again; after `limits.refusals` performed refusals in a row it is handed out, or fails
  * when pinned `perform`. An accepted one ends the task with the judge's update and goes to
  * `then`: a node's id, LangGraph's `END`, or a route of the update and state with every target it
  * may answer. A task routes itself with LangGraph's `Command`, so the workflow adds no edge out of
  * it: LangGraph would follow such an edge on every round too. A round that cannot be performed
- * pauses the task with a {@link GraphBlockage} naming what stops it, and the tasks beside it go on.
+ * pauses the task with a {@link PuniGraphBlockage} naming what stops it, and the tasks beside it go on.
  *
  * LangGraph runs a resumed node again from its start, so `input` must be pure: it runs once per
  * round and again on each resume. The judge runs after the reply arrives, once per resume, and
- * may call the SDK. It is told how the reply was made, as a {@link RoundStamp}. Its env names the
+ * may call the SDK. It is told how the reply was made, as a {@link PuniRoundStamp}. Its env names the
  * task and its execution key, the same when a lost step makes it judge the same reply again, so a
  * call with an effect outside the run carries the key to do it once.
  */
 export function agentTask<
   State extends PuniState,
   Update,
-  Schema extends ReplySchema = ReplySchema,
+  Schema extends PuniReplySchema = PuniReplySchema,
 >(
   id: string,
-  spec: AgentTaskPerforming & {
-    readonly step?: TaskStep | undefined;
+  spec: PuniAgentTaskPerforming & {
+    readonly step?: PuniTaskStep | undefined;
     readonly instructions: string;
     readonly input: (state: State) => unknown;
     readonly reply: {
@@ -278,9 +278,9 @@ export function agentTask<
       readonly judge: (
         reply: Schema['infer'],
         state: State,
-        env: Env,
-        stamp: RoundStamp,
-      ) => Promise<ReplyVerdict<Update>>;
+        env: PuniServiceCallEnv,
+        stamp: PuniRoundStamp,
+      ) => Promise<PuniReplyVerdict<Update>>;
     };
     readonly then:
       | string
@@ -289,15 +289,15 @@ export function agentTask<
           readonly targets: readonly string[];
         };
   },
-): GraphTask<State, Update | Partial<PuniState>> {
+): PuniGraphTask<State, Update | Partial<PuniState>> {
   const performer = spec.performer ?? 'agent';
-  const pin: TaskPin | undefined = performer === 'person' ? 'handOut' : spec.pin;
+  const pin: PuniTaskPin | undefined = performer === 'person' ? 'handOut' : spec.pin;
   const step = spec.step === undefined ? {} : { step: spec.step };
   const schema = replySchemaOf(id, spec.reply.schema);
-  const again = (turn: TaskTurn) =>
+  const again = (turn: PuniTaskTurn) =>
     new Command({ goto: id, update: { puniTurns: { [id]: turn } } });
-  const blocked = (impediment: Impediment): never => {
-    interrupt({ blocked: id, impediment } satisfies GraphBlockage);
+  const blocked = (impediment: PuniRoundImpediment): never => {
+    interrupt({ blocked: id, impediment } satisfies PuniGraphBlockage);
     throw new Error(`the task ${id} was resumed while blocked by ${impediment.kind}`);
   };
   return [
@@ -319,12 +319,12 @@ export function agentTask<
             });
       let reply: unknown;
       let answer: string | undefined;
-      let made: ReplyOrigin = { kind: 'handedOut' };
+      let made: PuniReplyOrigin = { kind: 'handedOut' };
       let limit = Number.POSITIVE_INFINITY;
       let conversation = turn.conversation;
       if (decision.kind === 'blocked') return blocked(decision.by);
       if (decision.kind === 'handOut' || context === undefined || executionKey === undefined) {
-        const ticket: GraphTicket = {
+        const ticket: PuniGraphTicket = {
           task: id,
           performer,
           ...step,
@@ -371,7 +371,7 @@ export function agentTask<
         if (outcome.kind === 'blocked') return blocked(outcome.by);
         if (outcome.kind === 'failed') throw new Error(outcome.reason);
         if (outcome.kind === 'timedOut') {
-          throw new RoundTimedOut({ details: { afterMs: outcome.afterMs } });
+          throw new PuniRoundTimedOut({ details: { afterMs: outcome.afterMs } });
         }
         if (outcome.kind === 'cancelled') throw config.signal?.reason ?? new Error('cancelled');
         if (outcome.kind === 'unsupported') {
@@ -468,8 +468,8 @@ export function agentTask<
 export function subgraphTask<State extends PuniState, Update, ChildInput, ChildState>(
   id: string,
   spec: {
-    readonly step?: TaskStep | undefined;
-    readonly graph: Omit<WorkflowGraph, 'compile'> & {
+    readonly step?: PuniTaskStep | undefined;
+    readonly graph: Omit<PuniWorkflowGraph, 'compile'> & {
       compile(): {
         invoke(input: ChildInput, config: LangGraphRunnableConfig): Promise<ChildState>;
       };
@@ -477,7 +477,7 @@ export function subgraphTask<State extends PuniState, Update, ChildInput, ChildS
     readonly input: (state: State) => ChildInput;
     readonly output: (child: ChildState, state: State) => Update;
   },
-): GraphTask<State, Update> {
+): PuniGraphTask<State, Update> {
   const compiled = spec.graph.compile();
   return [
     id,

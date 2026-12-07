@@ -9,7 +9,7 @@ import {
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
   runGit,
-  runTestLeaf,
+  runTestCliCommand,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
@@ -82,23 +82,23 @@ describe('dash resources over a temporary system-state repository', () => {
   });
 
   const create = (name = 'probe', from = 'HEAD') =>
-    runTestLeaf(
+    runTestCliCommand(
       tables,
       'dash resources create',
       { kind: 'dash resources create', name, from },
       state,
     );
   const list = (cwd = state) =>
-    runTestLeaf(tables, 'dash resources list', { kind: 'dash resources list' }, cwd);
+    runTestCliCommand(tables, 'dash resources list', { kind: 'dash resources list' }, cwd);
   const exec = (command: readonly string[], name = 'probe') =>
-    runTestLeaf(
+    runTestCliCommand(
       tables,
       'dash resources exec',
       { kind: 'dash resources exec', name, command },
       state,
     );
   const remove = (force = false, name = 'probe') =>
-    runTestLeaf(
+    runTestCliCommand(
       tables,
       'dash resources remove',
       { kind: 'dash resources remove', name, force },

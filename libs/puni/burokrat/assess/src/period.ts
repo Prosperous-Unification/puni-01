@@ -1,5 +1,5 @@
-import type { UsagePeriod } from './contract';
-import { PeriodRefused } from './failures';
+import type { PuniUsagePeriod } from './contract';
+import { PuniPeriodRefused } from './failures';
 
 /**
  * The spelling of an instant on the command line: a UTC date and time to the second, with up to
@@ -18,7 +18,7 @@ export function readInstant(spelled: string): number {
  * @throws PeriodRefused when either is no instant of {@link instantPattern}, a date the calendar
  *   lacks included, or `until` is not after `since`.
  */
-export function readPeriod(since: string, until: string): UsagePeriod {
+export function readPeriod(since: string, until: string): PuniUsagePeriod {
   const bounds = [since, until].map((spelled) => {
     const instant = readInstant(spelled);
     // A runtime may read 2026-02-30 as March 2: the instant must spell its own seconds.
@@ -26,18 +26,18 @@ export function readPeriod(since: string, until: string): UsagePeriod {
       !Number.isNaN(instant) &&
       new Date(instant).toISOString().slice(0, 19) === spelled.slice(0, 19);
     if (!instantPattern.test(spelled) || !isCalendar) {
-      throw new PeriodRefused({ details: { problem: `${spelled} is no UTC instant` } });
+      throw new PuniPeriodRefused({ details: { problem: `${spelled} is no UTC instant` } });
     }
     return new Date(instant);
   });
   const [start, end] = bounds;
   if (start === undefined || end === undefined || end <= start) {
-    throw new PeriodRefused({ details: { problem: `${until} is not after ${since}` } });
+    throw new PuniPeriodRefused({ details: { problem: `${until} is not after ${since}` } });
   }
   return { since: start.toISOString(), until: end.toISOString() };
 }
 
 /** Whether the instant `instant`, in milliseconds, falls in `period`. */
-export function isInPeriod(instant: number, period: UsagePeriod): boolean {
+export function isInPeriod(instant: number, period: PuniUsagePeriod): boolean {
   return instant >= readInstant(period.since) && instant < readInstant(period.until);
 }

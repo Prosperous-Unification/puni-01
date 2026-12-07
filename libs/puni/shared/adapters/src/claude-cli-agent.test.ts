@@ -3,14 +3,14 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
-  AgentProfile,
-  AgentRound,
-  ConversationId,
-  ExecutionKey,
-  SessionHandle,
+  PuniAgentProfile,
+  PuniAgentRound,
+  PuniConversationId,
+  PuniExecutionKey,
+  PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
 import {
-  type ClaudeCliSpec,
+  type PuniClaudeCliSpec,
   claudeSessionOf,
   createClaudeCliAgent,
 } from './claude-cli-agent.repository';
@@ -86,7 +86,7 @@ cat '${root}/result'
 
 const profileOf = (
   command: string,
-  credential: AgentProfile['credential'] = { source: 'hostLogin' },
+  credential: PuniAgentProfile['credential'] = { source: 'hostLogin' },
 ) =>
   ({
     name: 'writer',
@@ -101,24 +101,27 @@ const profileOf = (
       tools: { read: 'allowed', edit: 'allowed', execute: 'forbidden', fetch: 'forbidden' },
     },
     limits: { refusals: 3, roundTimeoutMs: 60_000 },
-  }) as unknown as AgentProfile<ClaudeCliSpec>;
+  }) as unknown as PuniAgentProfile<PuniClaudeCliSpec>;
 
 function roundOf(
-  profile: AgentProfile<ClaudeCliSpec>,
+  profile: PuniAgentProfile<PuniClaudeCliSpec>,
   ambient: Readonly<Record<string, string>>,
-  overrides: Partial<AgentRound<ClaudeCliSpec>> = {},
+  overrides: Partial<PuniAgentRound<PuniClaudeCliSpec>> = {},
 ) {
-  const remembered: { sessions: SessionHandle[]; pids: number[]; progress: unknown[] } = {
+  const remembered: { sessions: PuniSessionHandle[]; pids: number[]; progress: unknown[] } = {
     sessions: [],
     pids: [],
     progress: [],
   };
-  const round: AgentRound<ClaudeCliSpec> = {
+  const round: PuniAgentRound<PuniClaudeCliSpec> = {
     profile,
     session: {},
     telemetry: { kind: 'off' },
-    executionKey: 'k-1' as ExecutionKey,
-    conversation: { kind: 'opening', id: '0c4a1c6e-7a9b-5d3e-9f00-1b2c3d4e5f60' as ConversationId },
+    executionKey: 'k-1' as PuniExecutionKey,
+    conversation: {
+      kind: 'opening',
+      id: '0c4a1c6e-7a9b-5d3e-9f00-1b2c3d4e5f60' as PuniConversationId,
+    },
     ask: { kind: 'task' },
     task: 'write',
     instructions: 'Write a text.',
@@ -160,7 +163,7 @@ describe('the Claude Code CLI agent', () => {
     const claude = fakeClaude();
     const agent = createClaudeCliAgent();
     const ambient = { PATH: process.env['PATH'] ?? '', HOME: tmpdir() };
-    const id = '3f2b9c1e-run-task/010#1' as ConversationId;
+    const id = '3f2b9c1e-run-task/010#1' as PuniConversationId;
     const { round, remembered } = roundOf(profileOf(claude.command), ambient, {
       conversation: { kind: 'opening', id },
     });
@@ -253,8 +256,8 @@ describe('the Claude Code CLI agent', () => {
       {
         conversation: {
           kind: 'continuing',
-          id: 'c' as ConversationId,
-          session: 's-1' as SessionHandle,
+          id: 'c' as PuniConversationId,
+          session: 's-1' as PuniSessionHandle,
         },
         ask: { kind: 'refusal', reason: 'coffee is not tea' },
       },

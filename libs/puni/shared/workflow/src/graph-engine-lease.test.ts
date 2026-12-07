@@ -9,10 +9,10 @@ import {
   performingHost,
   testEnv,
 } from '@puni-monorepo/shared-testing';
-import type { GraphWorkflow } from './graph-description';
+import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { puniChannels, runTask } from './graph-tasks';
-import { WorkflowRefused } from './failures';
+import { PuniWorkflowRefused } from './failures';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -33,7 +33,7 @@ const minute = 60 * 1000;
 const beat = (2 * minute) / 3;
 
 /** A workflow of one long task, which ends when the test opens its gate or its signal aborts. */
-function longTask(gate: Promise<void>, started: () => void): GraphWorkflow<object> {
+function longTask(gate: Promise<void>, started: () => void): PuniGraphWorkflow<object> {
   return {
     name: 'long',
     description: 'One long task.',
@@ -59,7 +59,7 @@ function refusalOf(step: Promise<unknown>): Promise<string | undefined> {
   return step.then(
     () => undefined,
     (caught: unknown) => {
-      if (caught instanceof WorkflowRefused) return caught.message;
+      if (caught instanceof PuniWorkflowRefused) return caught.message;
       throw caught;
     },
   );

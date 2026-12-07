@@ -1,15 +1,15 @@
 import { posix } from 'node:path';
 import {
-  type CheckoutFiles,
+  type PuniCheckoutFiles,
   isRecord,
   nameProject,
   parseJson,
   readProjectFiles,
 } from '@puni-monorepo/shared-checkout';
-import type { Breach, Rule } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 
 /** The JSON object at `path`, or `undefined` when it is absent or not a JSON object. */
-function readObject(files: CheckoutFiles, path: string): Record<string, unknown> | undefined {
+function readObject(files: PuniCheckoutFiles, path: string): Record<string, unknown> | undefined {
   if (!files.exists(path)) return undefined;
   const read = parseJson(files.readText(path));
   return 'value' in read && isRecord(read.value) ? read.value : undefined;
@@ -34,7 +34,7 @@ function includesSource(include: unknown): boolean {
 
 /** The breaches of the project whose `project.json` is at `path`. */
 function judgeProject(
-  files: CheckoutFiles,
+  files: PuniCheckoutFiles,
   path: string,
   name: string,
   project: Readonly<Record<string, unknown>>,
@@ -44,7 +44,7 @@ function judgeProject(
   const targets = isRecord(project['targets']) ? project['targets'] : {};
   const required = ['test', 'lint', 'typecheck'];
   if (project['projectType'] === 'application') required.push('build');
-  const breaches: Breach[] = required
+  const breaches: PuniRuleBreach[] = required
     .filter((target) => !Object.hasOwn(targets, target))
     .map((target) => ({
       path,
@@ -70,7 +70,7 @@ function judgeTimeouts(
   path: string,
   targets: Readonly<Record<string, unknown>>,
   defaults: Readonly<Record<string, unknown>>,
-): Breach[] {
+): PuniRuleBreach[] {
   return Object.entries(targets).flatMap(([target, declared]) => {
     const own = listTargetCommands(declared);
     const commands = own.length > 0 ? own : listTargetCommands(defaults[target]);
@@ -91,7 +91,7 @@ function judgeTimeouts(
  * own or the `nx.json` target default, carries `--timeout`. A `project.json` that names no
  * project is not a project.
  */
-export const requireProjectTargets: Rule = {
+export const requireProjectTargets: PuniRepositoryRule = {
   id: 'project.targets',
   since: 1,
   remedy:

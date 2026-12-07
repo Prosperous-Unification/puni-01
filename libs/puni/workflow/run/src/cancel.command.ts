@@ -1,5 +1,5 @@
 import { constant, message, object, option, string } from '@optique/core';
-import type { WorkflowRunCommands } from './contract';
+import type { PuniWorkflowRunCommands } from './contract';
 
 /**
  * `cancel --state FILE --reason TEXT`: end a run for good. Its open attempts end cancelled, the
@@ -16,7 +16,7 @@ export const cancelParser = object({
 });
 
 /** Prints the cancelled run's report as JSON. */
-export const workflowCancelCommand: WorkflowRunCommands['workflow cancel'] = {
+export const workflowCancelCommand: PuniWorkflowRunCommands['workflow cancel'] = {
   input: ({ state, reason }) => ({ state, reason }),
   print(report, io) {
     io.stdout(`${JSON.stringify(report)}\n`);

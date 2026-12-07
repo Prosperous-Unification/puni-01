@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import cliPackage from '../package.json' with { type: 'json' };
 import { puniCommands } from './main';
@@ -21,7 +21,7 @@ afterAll(async () => {
   await sdk.close();
 });
 
-function envAt(root: string): Env {
+function envAt(root: string): PuniServiceCallEnv {
   return {
     host: { id: 'test', platform: process.platform, labels: {} },
     workspace: { root },

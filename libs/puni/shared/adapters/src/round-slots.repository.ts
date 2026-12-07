@@ -2,7 +2,11 @@ import { Database } from 'bun:sqlite';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { PerformanceLog, ProcessStopper, RoundSlots } from '@puni-monorepo/shared-ports';
+import type {
+  PuniPerformanceLog,
+  PuniProcessStopper,
+  PuniRoundSlots,
+} from '@puni-monorepo/shared-ports';
 import { stopGraceMs } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
 
@@ -20,10 +24,10 @@ export function hostStateDirectory(
 }
 
 /**
- * The {@link RoundSlots} of this host, in `slots.sqlite` in its state directory, shared by every
+ * The {@link PuniRoundSlots} of this host, in `slots.sqlite` in its state directory, shared by every
  * puni process on it: taking a slot is one statement that counts the unexpired ones.
  */
-export function createRoundSlots(): RoundSlots {
+export function createRoundSlots(): PuniRoundSlots {
   let db: Database | undefined;
   const open = () => {
     if (db === undefined) {
@@ -61,8 +65,8 @@ export function createRoundSlots(): RoundSlots {
   };
 }
 
-/** The {@link PerformanceLog} of this host: `rounds.jsonl` in its state directory, a line per round. */
-export function createPerformanceLog(): PerformanceLog {
+/** The {@link PuniPerformanceLog} of this host: `rounds.jsonl` in its state directory, a line per round. */
+export function createPerformanceLog(): PuniPerformanceLog {
   return {
     append(entry) {
       const path = join(hostStateDirectory(process.env), 'rounds.jsonl');
@@ -121,11 +125,11 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
 }
 
 /**
- * The {@link ProcessStopper} of this host. A process is identified by when it started; it is
+ * The {@link PuniProcessStopper} of this host. A process is identified by when it started; it is
  * stopped as an agent is (see {@link stopGraceMs}): `SIGTERM` to its group, `SIGKILL` when it has
  * not ended within the grace, and then waited for as long again.
  */
-export function createProcessStopper(): ProcessStopper {
+export function createProcessStopper(): PuniProcessStopper {
   return {
     identify: startOf,
     async stop(pid, identity) {

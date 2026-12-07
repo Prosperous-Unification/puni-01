@@ -11,15 +11,15 @@ import {
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import type {
-  AgentAdapter,
-  AgentAdapterEntry,
-  AgentRound,
-  ProfileName,
-  RoundOutcome,
+  PuniAgentAdapter,
+  PuniAgentAdapterEntry,
+  PuniAgentRound,
+  PuniProfileName,
+  PuniRoundOutcome,
 } from './agent-port';
-import type { GraphWorkflow } from './graph-description';
+import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import { type RoundRequest, type RoundResult, roundsTask } from './graph-rounds';
+import { type PuniRoundRequest, type PuniRoundResult, roundsTask } from './graph-rounds';
 import { puniChannels } from './graph-tasks';
 
 const directories: string[] = [];
@@ -38,9 +38,9 @@ type Update = typeof State.Update;
 const replySchema = type({ text: 'string' });
 
 /** A fake agent adapter that answers each round by `answer`, and keeps every round it was given. */
-function fakeAdapter(answer: (round: AgentRound) => RoundOutcome) {
-  const rounds: AgentRound[] = [];
-  const adapter: AgentAdapter = {
+function fakeAdapter(answer: (round: PuniAgentRound) => PuniRoundOutcome) {
+  const rounds: PuniAgentRound[] = [];
+  const adapter: PuniAgentAdapter = {
     strategy: 'cli',
     agent: 'fake',
     continuation: 'chosenId',
@@ -58,7 +58,7 @@ function fakeAdapter(answer: (round: AgentRound) => RoundOutcome) {
       return Promise.resolve(answer(round));
     },
   };
-  const entry: AgentAdapterEntry = {
+  const entry: PuniAgentAdapterEntry = {
     strategy: 'cli',
     agent: 'fake',
     load: () => Promise.resolve(adapter),
@@ -66,7 +66,7 @@ function fakeAdapter(answer: (round: AgentRound) => RoundOutcome) {
   return { entry, rounds };
 }
 
-const replied = (reply: unknown): RoundOutcome => ({
+const replied = (reply: unknown): PuniRoundOutcome => ({
   kind: 'replied',
   reply,
   receipt: { model: 'm-1', login: { billing: 'subscription', method: 'claude.ai' } },
@@ -77,10 +77,10 @@ const replied = (reply: unknown): RoundOutcome => ({
  * left in `results`; it throws after the round while `crashes` is above zero, counting it down.
  */
 function brewing(
-  request: Omit<RoundRequest<typeof replySchema>, 'replySchema'>,
-  results: RoundResult<{ text: string }>[],
+  request: Omit<PuniRoundRequest<typeof replySchema>, 'replySchema'>,
+  results: PuniRoundResult<{ text: string }>[],
   crashes = { left: 0 },
-): GraphWorkflow<object> {
+): PuniGraphWorkflow<object> {
   return {
     name: 'brewing',
     description: 'Brew a tea through a round.',
@@ -116,7 +116,7 @@ const profiles = {
 };
 
 /** An engine over the fake adapter `adapter`, and the env of a run in a scratch workspace. */
-function open(adapter: AgentAdapterEntry) {
+function open(adapter: PuniAgentAdapterEntry) {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-rounds-'));
   directories.push(root);
   const engine = createGraphWorkflowEngine({
@@ -128,13 +128,13 @@ function open(adapter: AgentAdapterEntry) {
   return { engine, env: testEnv(root) };
 }
 
-const chosen = { profileChoice: { profile: 'writer' as ProfileName, byHint: {} } };
+const chosen = { profileChoice: { profile: 'writer' as PuniProfileName, byHint: {} } };
 
 describe('the rounds a task performs itself', () => {
   test('a round in a workspace of its own works there, and may not push or open a pull request whatever its profile allows', async () => {
     const fake = fakeAdapter(() => replied({ text: 'green tea' }));
     const { engine, env } = open(fake.entry);
-    const results: RoundResult<{ text: string }>[] = [];
+    const results: PuniRoundResult<{ text: string }>[] = [];
     const workspace = { directory: join(env.workspace.root, 'leaf'), environment: { A: '1' } };
 
     const answer = await engine.start(
@@ -159,7 +159,7 @@ describe('the rounds a task performs itself', () => {
   test('a run that chose no profile fails the round naming why, and no agent is asked', async () => {
     const fake = fakeAdapter(() => replied({ text: 'green tea' }));
     const { engine, env } = open(fake.entry);
-    const results: RoundResult<{ text: string }>[] = [];
+    const results: PuniRoundResult<{ text: string }>[] = [];
 
     await engine.start(
       brewing({ task: 'brew', key: 'one', instructions: 'Brew.', input: {} }, results),
@@ -175,8 +175,8 @@ describe('the rounds a task performs itself', () => {
   test('a round that fails, or whose reply does not meet its schema, fails naming why', async () => {
     const failing = fakeAdapter(() => ({ kind: 'failed', reason: 'the kettle broke' }));
     const unreadable = fakeAdapter(() => replied({ cups: 2 }));
-    const failed: RoundResult<{ text: string }>[] = [];
-    const misread: RoundResult<{ text: string }>[] = [];
+    const failed: PuniRoundResult<{ text: string }>[] = [];
+    const misread: PuniRoundResult<{ text: string }>[] = [];
     const request = { task: 'brew', key: 'one', instructions: 'Brew.', input: {} };
 
     const first = open(failing.entry);
@@ -211,7 +211,7 @@ describe('the rounds a task performs itself', () => {
   test('a round replayed after its node crashed reuses its kept reply, and its agent is not asked again', async () => {
     const fake = fakeAdapter(() => replied({ text: 'green tea' }));
     const { engine, env } = open(fake.entry);
-    const results: RoundResult<{ text: string }>[] = [];
+    const results: PuniRoundResult<{ text: string }>[] = [];
     const workflow = brewing(
       { task: 'brew', key: 'one', instructions: 'Brew.', input: {} },
       results,

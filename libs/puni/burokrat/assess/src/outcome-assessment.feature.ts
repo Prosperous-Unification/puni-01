@@ -1,24 +1,24 @@
 import { posix } from 'node:path';
-import { explainDefect, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import { explainDefect, type PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import type {
-  AcceptedOutcomesResource,
-  HarnessLogsResource,
-  OutcomeAssessment,
-  RateCardResource,
+  PuniAcceptedOutcomesResource,
+  PuniHarnessLogsResource,
+  PuniOutcomeAssessment,
+  PuniRateCardResource,
 } from './contract';
 import { buildBreakdown } from './breakdown';
 import {
-  HarnessLogMalformed,
-  HarnessLogUnreadable,
-  OutcomesUnreadable,
-  PeriodRefused,
-  RateCardMalformed,
-  RateCardUnreadable,
+  PuniHarnessLogMalformed,
+  PuniHarnessLogUnreadable,
+  PuniOutcomesUnreadable,
+  PuniPeriodRefused,
+  PuniRateCardMalformed,
+  PuniRateCardUnreadable,
 } from './failures';
 import { readPeriod } from './period';
 
 /**
- * The {@link OutcomeAssessment}. The repository is the system-state one the nearest `puni.json`
+ * The {@link PuniOutcomeAssessment}. The repository is the system-state one the nearest `puni.json`
  * at or above `cwd` names, its `<owner>/<name>` read from its remote URL; a relative rate card or
  * log directory is read from `cwd`, and no log directory of a harness means its default. The rate
  * card is read first, then the outcomes, then the logs, the costliest. A period that is none is
@@ -32,11 +32,11 @@ export function createOutcomeAssessment({
   acceptedOutcomes,
   harnessLogs,
 }: {
-  checkoutRegistry: RepositoryRegistryResource;
-  rateCards: RateCardResource;
-  acceptedOutcomes: AcceptedOutcomesResource;
-  harnessLogs: HarnessLogsResource;
-}): OutcomeAssessment {
+  checkoutRegistry: PuniRepositoryRegistryResource;
+  rateCards: PuniRateCardResource;
+  acceptedOutcomes: PuniAcceptedOutcomesResource;
+  harnessLogs: PuniHarnessLogsResource;
+}): PuniOutcomeAssessment {
   return {
     assess(cwd, request) {
       const resolve = (path: string) => posix.resolve(cwd, path);
@@ -65,13 +65,13 @@ export function createOutcomeAssessment({
           breakdown: buildBreakdown({ usage, outcomes, rateCard, period, repository }),
         };
       } catch (caught) {
-        if (caught instanceof PeriodRefused) return { kind: 'refused', reason: caught.message };
+        if (caught instanceof PuniPeriodRefused) return { kind: 'refused', reason: caught.message };
         if (
-          caught instanceof RateCardUnreadable ||
-          caught instanceof RateCardMalformed ||
-          caught instanceof OutcomesUnreadable ||
-          caught instanceof HarnessLogUnreadable ||
-          caught instanceof HarnessLogMalformed
+          caught instanceof PuniRateCardUnreadable ||
+          caught instanceof PuniRateCardMalformed ||
+          caught instanceof PuniOutcomesUnreadable ||
+          caught instanceof PuniHarnessLogUnreadable ||
+          caught instanceof PuniHarnessLogMalformed
         ) {
           return { kind: 'failed', reason: caught.message };
         }

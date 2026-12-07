@@ -3,7 +3,7 @@ import { throws } from 'node:assert/strict';
 import { join } from 'node:path';
 import {
   closeAfterEach,
-  type MemoryTree,
+  type PuniMemoryTree,
   memoryHost,
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
@@ -11,16 +11,16 @@ import {
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { CheckoutFiles, ProjectSource } from './contract';
-import { CheckoutUnlistable } from './failures';
-import { type MapProject, readMapSources, readWhenRemedy, sectionRemedy } from './map-sources';
+import type { PuniCheckoutFiles, PuniProjectSource } from './contract';
+import { PuniCheckoutUnlistable } from './failures';
+import { type PuniMapProject, readMapSources, readWhenRemedy, sectionRemedy } from './map-sources';
 import { checkoutModule } from './module';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 const track = closeAfterEach();
 
-const one: MapProject = {
+const one: PuniMapProject = {
   name: 'one',
   root: 'apps/one',
   index: ['app'],
@@ -29,7 +29,7 @@ const one: MapProject = {
 };
 
 /** A project source giving `one` and one defect at `path`, whatever the checkout holds. */
-function fixedSource(path: string): ProjectSource {
+function fixedSource(path: string): PuniProjectSource {
   return {
     placementHint: 'set its place',
     readProjects: () => ({
@@ -39,7 +39,7 @@ function fixedSource(path: string): ProjectSource {
   };
 }
 
-function openMemory(tree: MemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
+function openMemory(tree: PuniMemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
   const host = memoryHost(tree, options);
   const container = track(
     DiBag.createBuilder()
@@ -104,7 +104,7 @@ describe('readMapSources', () => {
       '/r/wiki/index/dash.md': '# Wiki index: dash\n',
     });
     const epochs: number[] = [];
-    const source: ProjectSource = {
+    const source: PuniProjectSource = {
       placementHint: 'set its place',
       readProjects: (_read, epoch) => {
         epochs.push(epoch);
@@ -159,7 +159,7 @@ describe('readMapSources', () => {
 
   test('a git that cannot list the checkout is the repository.git defect, not a source defect', () => {
     const files = openMemory({}, { gitFailure: 'git exploded' });
-    throws(() => readMapSources(files, [], 2), CheckoutUnlistable);
+    throws(() => readMapSources(files, [], 2), PuniCheckoutUnlistable);
   });
 
   test('a page git ignores is not read, and a source reads the same checkout', () => {
@@ -172,8 +172,8 @@ describe('readMapSources', () => {
       DiBag.createBuilder().withInstalledModules([nodeHostModule, checkoutModule]).buildContainer(),
     );
     const files = container.resolve('checkoutFiles').open(root, 'system-state');
-    const seen: CheckoutFiles[] = [];
-    const source: ProjectSource = {
+    const seen: PuniCheckoutFiles[] = [];
+    const source: PuniProjectSource = {
       placementHint: 'set its place',
       readProjects: (read) => {
         seen.push(read);

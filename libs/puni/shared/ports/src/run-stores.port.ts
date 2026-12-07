@@ -5,12 +5,12 @@ import type { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
  * PostgreSQL database at a connection `url` (`postgres://` or `postgresql://`), which a team or
  * several hosts can share. A URL holds a password, so it comes from a secret, never a command line.
  */
-export type RunStoreLocation =
+export type PuniRunStoreLocation =
   | { readonly kind: 'sqlite'; readonly path: string }
   | { readonly kind: 'postgres'; readonly url: string };
 
 /** A run's record as its store keeps it: the JSON value, and its revision, counted from 1. */
-export interface StoredRunRecord {
+export interface PuniStoredRunRecord {
   readonly record: unknown;
   readonly revision: number;
 }
@@ -19,7 +19,7 @@ export interface StoredRunRecord {
  * The records puni keeps of runs beside LangGraph's checkpoints, by run id: each a JSON value
  * replaced whole at a revision, and a lease one step of the run holds while it runs.
  */
-export interface RunRecords {
+export interface PuniRunRecords {
   /** The ids of every run the store holds, sorted. */
   list(): Promise<readonly string[]>;
   /**
@@ -29,7 +29,7 @@ export interface RunRecords {
    */
   create(runId: string, record: unknown): Promise<void>;
   /** The record of run `runId`, or `undefined` when the store holds none. */
-  read(runId: string): Promise<StoredRunRecord | undefined>;
+  read(runId: string): Promise<PuniStoredRunRecord | undefined>;
   /**
    * Replaces the record of run `runId` at `revision`, making it `revision + 1`; a record at
    * another revision, which a step it did not see changed, is refused naming both revisions. With
@@ -59,10 +59,10 @@ export interface RunRecords {
 }
 
 /**
- * One try at one round of a task, as {@link RoundJournal} keeps it: the round's execution key,
+ * One try at one round of a task, as {@link PuniRoundJournal} keeps it: the round's execution key,
  * the try's number at that key counted from 1, its entry as JSON, and whether it has finished.
  */
-export interface JournalledRound {
+export interface PuniJournalledRound {
   readonly executionKey: string;
   readonly tryNumber: number;
   readonly entry: unknown;
@@ -75,11 +75,11 @@ export interface JournalledRound {
  * so a replayed round finds what was decided and done. Every write is made only while the writer
  * holds the run's lease, checked in the same statement. A finished row is never written again.
  */
-export interface RoundJournal {
+export interface PuniRoundJournal {
   /** The tries at `executionKey` of run `runId`, oldest first. */
-  tries(runId: string, executionKey: string): Promise<readonly JournalledRound[]>;
+  tries(runId: string, executionKey: string): Promise<readonly PuniJournalledRound[]>;
   /** Every try of run `runId`, in the order they began. */
-  list(runId: string): Promise<readonly JournalledRound[]>;
+  list(runId: string): Promise<readonly PuniJournalledRound[]>;
   /**
    * Adds try `tryNumber` at `executionKey` of run `runId` holding `entry`, answering whether it
    * did: not when `holder` does not hold the run's lease, or that try is already there.
@@ -110,7 +110,7 @@ export interface RoundJournal {
  * An open run store: LangGraph's checkpointer over it, puni's records of its runs, the journal
  * of their performed rounds, and a way to close it once done.
  */
-export interface RunStore {
+export interface PuniRunStore {
   readonly checkpointer: BaseCheckpointSaver;
   /**
    * The checkpointer a step holding the lease as `holder` writes with: in a SQLite store, each
@@ -119,16 +119,16 @@ export interface RunStore {
    * unfenced: LangGraph's own PostgreSQL checkpointer has no place for the check.
    */
   checkpointerFor(holder: string): BaseCheckpointSaver;
-  readonly records: RunRecords;
-  readonly journal: RoundJournal;
+  readonly records: PuniRunRecords;
+  readonly journal: PuniRoundJournal;
   close(): Promise<void>;
 }
 
 /** The run stores of this host, opened by location. */
-export interface RunStores {
+export interface PuniRunStores {
   /**
    * The store at `location`, its tables created when absent. A location that cannot be opened is
    * refused naming it, without the password a URL carries.
    */
-  open(location: RunStoreLocation): Promise<RunStore>;
+  open(location: PuniRunStoreLocation): Promise<PuniRunStore>;
 }
