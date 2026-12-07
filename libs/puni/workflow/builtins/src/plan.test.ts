@@ -66,7 +66,7 @@ function fakeSdk(values: PlanSettings = planSettings.defaults) {
                 settings: {
                   ...(values === planSettings.defaults
                     ? { source: 'default', commit: null }
-                    : { source: 'puni-planning/plan/ours.json', commit: 'c'.repeat(40) }),
+                    : { source: 'dash/planning/plan/ours.json', commit: 'c'.repeat(40) }),
                   digest: 'd'.repeat(64),
                   overrides: {},
                   values,
