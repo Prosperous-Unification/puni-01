@@ -19,7 +19,7 @@ import {
 const fullHash = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const fileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
 
-/** What lies between a run's defaults and its `set`, and where it came from. */
+/** What lies between a run's defaults and its `settings-override`, and where it came from. */
 interface Layer extends Pick<
   PuniResolvedPlanningSettings<PuniAcceptanceSettings>,
   'source' | 'commit' | 'digest'
@@ -70,7 +70,7 @@ export function createPlanningSettings({ git }: { git: PuniGit }): PuniPlanningS
       };
 
       const { overlay, ...layer } = readLayer();
-      const overrides = readObject('the input set', set);
+      const overrides = readObject('the input settings-override', set);
       const handed = handedAway({
         acceptance: overrides['acceptance'] === 'waived' ? 'waived' : 'owner',
         autonomy:
@@ -79,7 +79,9 @@ export function createPlanningSettings({ git }: { git: PuniGit }): PuniPlanningS
             : undefined,
       });
       if (handed.length > 0) {
-        refuse(`the input set cannot ${handed.join(' or ')}; only a committed settings file can`);
+        refuse(
+          `the input settings-override cannot ${handed.join(' or ')}; only a settings-preset file can`,
+        );
       }
       const values = schema(mergeSettings(mergeSettings(defaults, overlay), overrides));
       if (values instanceof arktype.errors) return refuse(values.summary);
@@ -89,7 +91,7 @@ export function createPlanningSettings({ git }: { git: PuniGit }): PuniPlanningS
       const handedByFile = handedAway(values);
       if (handedByFile.length > 0 && changed !== '') {
         refuse(
-          `the input set cannot change ${changed} when the settings ${handedByFile.join(' and ')}`,
+          `the input settings-override cannot change ${changed} when the settings ${handedByFile.join(' and ')}`,
         );
       }
       return { ...layer, overrides, values };

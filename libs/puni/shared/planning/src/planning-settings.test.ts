@@ -189,7 +189,7 @@ describe('refused settings', () => {
   );
 
   test.each(['{', '[]', 'null'])('a set that is no JSON object: %s', (set) => {
-    refuses({ definition: planSettings, set }, /the input set is not/u);
+    refuses({ definition: planSettings, set }, /the input settings-override is not/u);
   });
 
   test.each(['text', 'list'])('a file that is no JSON object: %s', (name) => {
@@ -226,10 +226,10 @@ describe('a waiver', () => {
     expect([values.acceptance, values.stress.enabled]).toEqual(['waived', false]);
   });
 
-  test('is refused from set, even over a file that waives', () => {
+  test('is refused from settings-override, even over a file that waives', () => {
     const set = '{"acceptance":"waived"}';
-    refuses({ definition: intentSettings, set }, /set cannot waive/u);
-    refuses({ ...waived, set }, /set cannot waive/u);
+    refuses({ definition: intentSettings, set }, /settings-override cannot waive/u);
+    refuses({ ...waived, set }, /settings-override cannot waive/u);
   });
 
   test('is refused from an uncommitted file, and an uncommitted edit does not count', () => {
@@ -241,9 +241,12 @@ describe('a waiver', () => {
   });
 
   test('keeps set from changing anything, unless set takes the waiver back', () => {
-    refuses({ ...waived, set: '{"stress":{"enabled":true}}' }, /set cannot change stress/u);
+    refuses(
+      { ...waived, set: '{"stress":{"enabled":true}}' },
+      /settings-override cannot change stress/u,
+    );
     const intent = { definition: intentSettings, settings: 'nav/settings/intent/waived.json' };
-    refuses({ ...intent, set: '{"traceAt":5}' }, /set cannot change traceAt/u);
+    refuses({ ...intent, set: '{"traceAt":5}' }, /settings-override cannot change traceAt/u);
     expect(resolve({ ...waived, set: '{}' }).values.acceptance).toBe('waived');
     const set = '{"acceptance":"owner","stress":{"enabled":true}}';
     const { values } = resolve({ ...waived, set });
@@ -258,14 +261,20 @@ describe("delegating the owner's decisions", () => {
     expect(resolve(delegated).values.autonomy).toEqual({ mode: 'delegate', budget: { hours: 8 } });
   });
 
-  test('is refused from set, even over a file that delegates', () => {
+  test('is refused from settings-override, even over a file that delegates', () => {
     const set = '{"autonomy":{"mode":"delegate"}}';
-    refuses({ definition: planSettings, set }, /set cannot delegate the owner's decisions/u);
-    refuses({ ...delegated, set }, /set cannot delegate the owner's decisions/u);
+    refuses(
+      { definition: planSettings, set },
+      /settings-override cannot delegate the owner's decisions/u,
+    );
+    refuses({ ...delegated, set }, /settings-override cannot delegate the owner's decisions/u);
   });
 
   test('keeps set from changing anything, unless set takes the delegation back', () => {
-    refuses({ ...delegated, set: '{"stress":{"rounds":1}}' }, /set cannot change stress/u);
+    refuses(
+      { ...delegated, set: '{"stress":{"rounds":1}}' },
+      /settings-override cannot change stress/u,
+    );
     const { values } = resolve({ ...delegated, set: '{"autonomy":{"mode":"owner"}}' });
     expect(values.autonomy?.mode).toBe('owner');
   });

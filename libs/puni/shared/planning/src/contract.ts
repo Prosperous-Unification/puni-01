@@ -13,11 +13,11 @@ export interface PuniPlanningSettingsRequest<Values extends PuniAcceptanceSettin
   /** The full hash of the records commit the run reads its settings file at. */
   readonly commit: string;
   /**
-   * The input `settings`: the shipped `default` or `quick`, or the path of a settings file,
+   * The input `settings-preset`: the shipped `default` or `quick`, or the path of a settings file,
    * `nav/settings/<workflow>/<name>.json` (see `settingsDirectory`). `default` when not given.
    */
   readonly settings?: string | undefined;
-  /** The input `set`: the JSON text of an object merged on top. */
+  /** The input `settings-override`: the JSON text of an object merged on top. */
   readonly set?: string | undefined;
 }
 
@@ -29,7 +29,7 @@ export interface PuniResolvedPlanningSettings<Values extends PuniAcceptanceSetti
   readonly commit: string | null;
   /** The SHA-256, as lower-case hex, of the file's text, or of the shipped overlay's canonical JSON. */
   readonly digest: string;
-  /** What `set` gave. */
+  /** What `settings-override` gave. */
   readonly overrides: PuniPlanningSettingsOverlay;
   readonly values: Values;
 }
@@ -40,9 +40,9 @@ export interface PuniResolvedPlanningSettings<Values extends PuniAcceptanceSetti
  */
 export interface PuniPlanningSettingsResolver {
   /**
-   * The workflow's defaults, under the settings file or the shipped settings, under `set`.
+   * The workflow's defaults, under the settings file or the shipped settings, under `settings-override`.
    *
-   * A settings file can waive acceptance, since it is read only from a records commit. `set`
+   * A settings file can waive acceptance, since it is read only from a records commit. `settings-override`
    * cannot, and under a waiver it cannot set anything else.
    *
    * @throws PuniPlanningSettingsRefused when the request, or the settings it names, cannot be used.
