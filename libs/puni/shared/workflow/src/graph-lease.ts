@@ -2,32 +2,18 @@ import type { PuniClock, PuniRunRecords, PuniTimers } from './contract';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { refuseWorkflow } from './failures';
 
-/**
- * How long one step's lease of its run lasts unless renewed. A running step renews it every
- * third of that, so a step runs as long as its work does while one whose process died frees its
- * run within two minutes, for the next step to go on from its last checkpoint.
- */
+/** Renewed every third of this, so a step runs as long as its work while a dead process frees its run soon. */
 const leaseMs = 2 * 60 * 1000;
 
-/**
- * How long before its lease ends a step that could not renew it stops: renewal that fails long
- * enough to come this close means another step may take the run.
- */
+/** Renewal failing this close to the lease's end means another step may take the run, so the step stops. */
 const leaseMarginMs = leaseMs / 6;
 
-/** The lease a step holds while it runs: its holder, and a signal aborted when it is lost. */
 export interface PuniRunStepLease {
   readonly holder: string;
   readonly lost: AbortSignal;
 }
 
-/**
- * Runs `work` holding run `runId`'s lease, renewed on every beat of a heartbeat a third of the
- * lease apart; a lease another step holds is refused naming it. `work` gets the holder and a
- * signal aborted when the lease is lost: a renewal answers that another step took it, fails, or
- * has not succeeded by the margin before it ends. A step that lost its lease keeps nothing and
- * gives nothing back: it is refused naming why.
- */
+/** A lease another step holds is refused naming it; a step that lost its lease keeps nothing. */
 export async function holdingLease<Value>(
   {
     records,

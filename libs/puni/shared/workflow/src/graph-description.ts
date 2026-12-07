@@ -13,7 +13,6 @@ import { sortJoins, sortRoutes } from './graph-routes';
 import { sha256 } from './sha256';
 import { isObject, readWorkflowHeading, type PuniWorkflowHeading } from './workflow-heading';
 
-/** `value` as JSON with every object's keys sorted, so equal values have equal text. */
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, member: unknown) =>
     typeof member === 'object' && member !== null && !Array.isArray(member)
@@ -24,15 +23,9 @@ export function canonicalJson(value: unknown): string {
   );
 }
 
-/** LangGraph's names for where a run starts and ends. */
 const start = '__start__';
 const end = '__end__';
 
-/**
- * What puni reads of a LangGraph `StateGraph` before it is compiled: its nodes with their
- * metadata and declared `ends`, its static edges, its conditional branches with their declared
- * targets, and its joins.
- */
 export interface PuniWorkflowGraph {
   readonly nodes: Readonly<
     Record<
@@ -51,14 +44,9 @@ export interface PuniWorkflowGraph {
     >
   >;
   readonly waitingEdges: ReadonlySet<readonly [readonly string[], string]>;
-  /** The graph compiled to run with LangGraph's `checkpointer`. */
   compile(options: { readonly checkpointer: BaseCheckpointSaver }): PuniCompiledWorkflowGraph;
 }
 
-/**
- * What the engine calls on a compiled graph: streaming a step's task events, stopped when `signal`
- * aborts, and reading its state.
- */
 export interface PuniCompiledWorkflowGraph {
   stream(
     input: unknown,
@@ -71,7 +59,6 @@ export interface PuniCompiledWorkflowGraph {
   ): Promise<AsyncIterable<unknown>>;
   getState(config: { readonly configurable: Readonly<Record<string, unknown>> }): Promise<{
     readonly values: unknown;
-    /** When the state's checkpoint was taken; none when the run has no checkpoint yet. */
     readonly createdAt?: string | undefined;
     readonly next: readonly string[];
     readonly tasks: readonly {
@@ -84,11 +71,7 @@ export interface PuniCompiledWorkflowGraph {
   }>;
 }
 
-/**
- * A workflow on LangGraph: its name, description and inputs, and `build`, which wires its graph of
- * puni tasks over the SDK the tasks call and answers it uncompiled; the engine compiles it with
- * the store its runs are kept in. `build` must not call the SDK.
- */
+/** `build` must not call the SDK: a workflow is described over one that refuses every use. */
 export interface PuniGraphWorkflow<
   Sdk,
   Graph extends PuniWorkflowGraph = PuniWorkflowGraph,
@@ -96,7 +79,6 @@ export interface PuniGraphWorkflow<
   build(sdk: Sdk): Graph;
 }
 
-/** Whether `value` is what `subgraphTask` keeps of a subgraph: what is inside it, or a problem. */
 function isInside(value: unknown): value is PuniDescribedSubgraph | { readonly problem: string } {
   return (
     isObject(value) &&
@@ -105,7 +87,6 @@ function isInside(value: unknown): value is PuniDescribedSubgraph | { readonly p
   );
 }
 
-/** The {@link PuniGraphTaskMetadata} `value` holds, or `undefined` when it holds none. */
 function taskMetadataOf(value: unknown): PuniGraphTaskMetadata | undefined {
   if (!isObject(value) || !isObject(value['puni'])) return undefined;
   const puni = value['puni'];
@@ -136,20 +117,13 @@ function taskMetadataOf(value: unknown): PuniGraphTaskMetadata | undefined {
   return undefined;
 }
 
-/** A graph whose tasks and routes have been read, as {@link readGraph} reads them. */
 interface ReadGraph {
   readonly tasks: ReadonlyMap<string, PuniGraphTaskMetadata>;
   readonly routes: readonly PuniDescribedRoute[];
   readonly joins: readonly PuniDescribedJoin[];
 }
 
-/**
- * The tasks, routes and joins of `graph`, or what is wrong with it: a node no puni factory made; a
- * conditional branch without declared targets, which no description could list; a static edge
- * or branch out of a handed-out task, which LangGraph would follow on each of its rounds; or a
- * route to a node the graph does not have; or a step whose code the platform cannot hold, or
- * that has no title; or a subgraph with any of these.
- */
+/** Refuses a static edge or branch out of a handed-out task, which LangGraph would follow on each of its rounds. */
 export function readGraph(
   graph: Omit<PuniWorkflowGraph, 'compile'>,
 ): ReadGraph | { readonly problem: string } {
@@ -225,7 +199,6 @@ export function readGraph(
   return { tasks, routes: sortRoutes(routes), joins: sortJoins(graph.waitingEdges) };
 }
 
-/** The tasks of `read` in the order a run reaches them from its start, ties by id. */
 function orderTasks(read: ReadGraph): string[] {
   const order: string[] = [];
   let frontier = [start];
@@ -248,7 +221,6 @@ function orderTasks(read: ReadGraph): string[] {
   return [...order, ...unreached];
 }
 
-/** The ids of the tasks with a route into `id`, itself and the run's start aside. */
 function predecessorsOf(read: ReadGraph, id: string): string[] {
   return [
     ...new Set(
@@ -259,10 +231,6 @@ function predecessorsOf(read: ReadGraph, id: string): string[] {
   ].sort();
 }
 
-/**
- * The step codes the task `id` comes after: walking back along routes from it, the first task on
- * each path that does a step, through tasks that do none.
- */
 function stepsBefore(read: ReadGraph, id: string): string[] {
   const codes = new Set<string>();
   const seen = new Set([id]);
@@ -277,7 +245,6 @@ function stepsBefore(read: ReadGraph, id: string): string[] {
   return [...codes];
 }
 
-/** Every step code the task `id` comes after, however far back. */
 function allStepsBefore(read: ReadGraph, id: string): Set<string> {
   const codes = new Set<string>();
   const seen = new Set([id]);
@@ -292,10 +259,7 @@ function allStepsBefore(read: ReadGraph, id: string): Set<string> {
   return codes;
 }
 
-/**
- * The steps the task `id` comes after, less any one another of them comes after, unless that one
- * also comes after it, as on a loop.
- */
+/** A step another of them comes after is dropped, unless it also comes after that one, as on a loop. */
 function nearestStepsBefore(read: ReadGraph, id: string): string[] {
   const direct = stepsBefore(read, id);
   const taskOf = new Map(
@@ -317,7 +281,6 @@ function nearestStepsBefore(read: ReadGraph, id: string): string[] {
   );
 }
 
-/** The tasks of `read` in the order a run reaches them, each with the tasks routing into it. */
 function describeTasks(read: ReadGraph): PuniDescribedTask[] {
   return orderTasks(read).flatMap((id): PuniDescribedTask[] => {
     const metadata = read.tasks.get(id);
@@ -346,10 +309,8 @@ function describeTasks(read: ReadGraph): PuniDescribedTask[] {
   });
 }
 
-/** The joins of `read` as a description holds them: left out when there are none. */
 const describeJoins = ({ joins }: ReadGraph) => (joins.length === 0 ? {} : { joins });
 
-/** What is inside a subgraph as data, or the problem {@link readGraph} finds. */
 export function describeInside(
   graph: Omit<PuniWorkflowGraph, 'compile'>,
 ): PuniDescribedSubgraph | { readonly problem: string } {
@@ -359,12 +320,6 @@ export function describeInside(
     : { tasks: describeTasks(read), routes: read.routes, ...describeJoins(read) };
 }
 
-/**
- * `workflow` as data, as {@link PuniWorkflowDescription} says, its graph built over `sdk` and read by
- * {@link readGraph}, which may refuse it; no task runs. Tasks come in the order a run reaches them,
- * each with the tasks routing into it as `needs`; each step comes after the nearest steps before
- * it; `routes` lists every way between tasks and `joins` each join; the digest covers all of it.
- */
 export function describeGraphWorkflow<Sdk>(
   workflow: PuniGraphWorkflow<Sdk>,
   sdk: Sdk,
@@ -400,7 +355,6 @@ export function describeGraphWorkflow<Sdk>(
   return { description: { ...described, digest: sha256(canonicalJson(described)) } };
 }
 
-/** An SDK that refuses every use, which a graph is built over to be read without running. */
 const refusingSdk: unknown = new Proxy(
   {},
   {
@@ -410,12 +364,6 @@ const refusingSdk: unknown = new Proxy(
   },
 );
 
-/**
- * The workflow on LangGraph `value` declares, as a module of a repository's `puni-workflows`
- * exports it by default, or what is wrong with it: its heading, as {@link readWorkflowHeading}
- * judges it, then its graph, built over an SDK that refuses every use and read by
- * {@link readGraph}.
- */
 export function readGraphWorkflow(
   value: unknown,
 ): { readonly workflow: PuniGraphWorkflow<unknown> } | { readonly problem: string } {
@@ -442,7 +390,6 @@ export function readGraphWorkflow(
   }
 }
 
-/** Whether `value` has the members of a {@link PuniWorkflowGraph}. */
 function isWorkflowGraph(value: unknown): value is PuniWorkflowGraph {
   return (
     isObject(value) &&
@@ -454,8 +401,4 @@ function isWorkflowGraph(value: unknown): value is PuniWorkflowGraph {
   );
 }
 
-/**
- * The specifier a repository's workflow module imports puni's authoring API by: puni serves it
- * from its own copy, as `workflowAuthoring`, to every module it loads.
- */
 export const workflowAuthoringSpecifier = '@puni-01/puni/workflow';

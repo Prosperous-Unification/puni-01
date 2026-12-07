@@ -1,11 +1,9 @@
 import type { PuniWorkflowInputDeclaration } from './contract';
 
-/** Whether `value` is an object that is not an array. */
 export function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** What a workflow says of itself without its graph: its name, description, inputs and revision. */
 export interface PuniWorkflowHeading {
   readonly name: string;
   readonly description: string;
@@ -14,13 +12,7 @@ export interface PuniWorkflowHeading {
   readonly revision?: number | undefined;
 }
 
-/**
- * The heading of the workflow `value` declares, as a module of a repository's `puni-workflows`
- * exports it by default, or what is wrong with its shape: a name of lower-case words joined by
- * hyphens, a description, inputs each with a description, a `build` function, and a
- * whole-number `revision` if any. It reads values only, so it judges a module's source read
- * without running it as well as the module loaded.
- */
+/** Reads values only, so it judges a module's source read without running it as well as the module loaded. */
 export function readWorkflowHeading(
   value: unknown,
 ): { readonly heading: PuniWorkflowHeading } | { readonly problem: string } {

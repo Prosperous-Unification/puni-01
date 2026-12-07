@@ -15,16 +15,11 @@ import {
   readSyncMarks,
 } from './run-readers';
 
-/** Throws {@link PuniWorkflowStateFailed} naming the run at `path` and what is wrong with it. */
 export function throwMalformedRunRecord(path: string, problem: string): never {
   throw new PuniWorkflowStateFailed({ details: { reason: `the run kept in ${path} ${problem}` } });
 }
 
-/**
- * The run record `value` holds, its store at `path`, refused naming what is wrong: a version 5
- * record; a version 4 one, from before run digests, read as one with none; or a version 3 one,
- * from before profiles too, read as one that chose none.
- */
+/** A version 4 record, from before run digests, reads as one with none; a version 3 one, from before profiles, as one that chose none. */
 export function readRecord(value: unknown, path: string): PuniGraphRunRecord {
   if (!isRecord(value) || ![3, 4, 5].includes(Number(value['version']))) {
     throwMalformedRunRecord(path, 'is not a version 3, 4 or 5 run record');
@@ -107,7 +102,6 @@ export function readRecord(value: unknown, path: string): PuniGraphRunRecord {
   };
 }
 
-/** Whether `value` is the ticket an `agentTask` pauses its run with. */
 export function isTicket(value: unknown): value is PuniGraphTicket {
   return (
     isRecord(value) &&
