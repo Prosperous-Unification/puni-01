@@ -56,7 +56,7 @@ describe('the settings a document keeps', () => {
     ['a waiver from no file', { ...waived, source: 'default' }, 'only a committed settings file'],
     [
       'a waiver from another file',
-      { ...waived, source: 'nav/settings/intent/ours.json' },
+      { ...waived, source: 'nav/settings/review/ours.json' },
       'only a committed settings file',
     ],
     ['a waiver set over', { ...waived, overrides: { a: 1 } }, 'only a committed settings file'],
