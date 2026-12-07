@@ -1,8 +1,4 @@
-import {
-  parentOf,
-  type PuniPlanDraft,
-  type PuniPlanForm2Draft,
-} from '@puni-monorepo/shared-records';
+import { parentOf, type PuniPlanForm2Draft } from '@puni-monorepo/shared-records';
 import {
   neutralDirectory,
   neutralLists,
@@ -12,11 +8,12 @@ import {
   wbsPlanVersion,
 } from './wbs-plan-defaults';
 
-export type PuniExportedPlan = Pick<PuniPlanDraft, 'record' | 'goal' | 'estimating' | 'steps'> & {
-  readonly workItems: readonly PlannedItem[];
-};
+export type PuniExportedPlan = Pick<
+  PuniPlanForm2Draft,
+  'record' | 'goal' | 'estimating' | 'steps' | 'workItems'
+>;
 
-type PlannedItem = PuniPlanDraft['workItems'][number] | PuniPlanForm2Draft['workItems'][number];
+type PlannedItem = PuniPlanForm2Draft['workItems'][number];
 
 export interface PuniWbsPlanTarget {
   readonly budgetFactor: number;

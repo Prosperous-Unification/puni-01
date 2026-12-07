@@ -371,10 +371,9 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         author: authorOf(env),
       });
       // The final review a review run filed is committed with the report that names it, if it is not yet.
-      const review = report.schema === 'puni.assessment/3' ? [report.review.record] : [];
       await git.commit(
         root,
-        [record, moved.from, moved.path, ...review],
+        [record, moved.from, moved.path, report.review.record],
         `File ${record}, and complete ${moved.path}`,
       );
       await git.push(root);

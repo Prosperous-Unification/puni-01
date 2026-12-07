@@ -1,7 +1,10 @@
-const run = { id: 'r', startedAt: '2031-04-07T00:00:00Z', endedAt: '2031-04-07T00:00:00Z' };
+const run = {
+  ...{ id: 'r', workflow: 'plan', definitionDigest: 'd'.repeat(64) },
+  ...{ startedAt: '2031-04-07T00:00:00Z', endedAt: '2031-04-07T00:00:00Z' },
+};
 
 export const acceptedPlan = {
-  ...{ schema: 'puni.plan/2', revision: 1, run, replaces: [], reshaped: false },
+  ...{ schema: 'puni.plan/6', revision: 1, run, replaces: [], reshaped: false },
   ...{ size: 'normal', settings: {}, rounds: [], reviews: [], points: [], confidence: 1 },
   calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
   outcome: 'accepted',

@@ -168,18 +168,14 @@ describe('a conflict', () => {
 
   test('a record that never comes into force needs nothing and supersedes nothing', async () => {
     await host.publish(await host.file(planRequest('run-one')));
-    const { run, derivedFrom, replaces } = plan('run-two', [host.refTo(planA)]);
+    const { schema, revision, run, replaces, reshaped, size, settings, ...scored } = plan(
+      'run-two',
+      [host.refTo(planA)],
+    );
+    const { points, confidence, calibration } = scored;
     const abandoned = {
-      schema: 'puni.plan/1',
-      revision: 1,
-      run,
-      derivedFrom,
-      replaces,
-      settings: {},
-      rounds: [],
-      reviews: [],
-      unchecked: [],
-      stress: 'off',
+      ...{ schema, revision, run, replaces, reshaped, size, settings, rounds: [], reviews: [] },
+      ...{ points, confidence, calibration },
       outcome: 'abandoned',
       reason: 'No longer wanted.',
     } as const;
@@ -201,12 +197,11 @@ describe('a request is refused', () => {
   });
 
   test('whose data is not valid, or whose run id is no name', async () => {
-    const invalid = { ...plan('run-one', []), stress: 'on' };
+    const invalid = { ...plan('run-one', []), size: 'huge' };
     for (const document of [invalid, plan('../x', [])]) {
       await rejects(
         host.file(host.requestOf(document as never)),
-        (caught) =>
-          caught instanceof PuniServiceCallRefused && /stress|run id/u.test(caught.message),
+        (caught) => caught instanceof PuniServiceCallRefused && /size|run id/u.test(caught.message),
       );
     }
     expect(existsSync(join(host.root, '.git', 'puni'))).toBe(false);

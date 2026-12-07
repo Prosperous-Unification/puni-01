@@ -1,21 +1,14 @@
 import { isRecord, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
-import { buildReportV1Schema, buildReportV2Schema, buildReportV3Schema } from './build-report';
-import { planDocumentSchema } from './plan-document';
-import {
-  planForm2DataV2Schema,
-  planForm2DataV3Schema,
-  planForm2DataV4Schema,
-  planForm2DataV5Schema,
-  planForm2DataV6Schema,
-} from './plan-form-2';
+import { buildReportSchema } from './build-report';
+import { planForm2DataSchema } from './plan-form-2';
 
 /** The data schemas of one record kind. */
 export interface PuniRecordKindDataSchemas {
   /** Whether a record of the kind must hold a data block, or may. */
   readonly presence: 'required' | 'optional';
-  /** The schema of each version ever filed, by its number from 1. */
+  /** The schema of each version, by its number: the highest, and each one a filed record holds. */
   readonly versions: Readonly<Record<number, arktype.Any<unknown>>>;
 }
 
@@ -31,20 +24,32 @@ export type PuniRecordDataSchemas = Readonly<
 export const recordDataSchemas: PuniRecordDataSchemas = {
   assessment: {
     presence: 'optional',
-    versions: { 1: buildReportV1Schema, 2: buildReportV2Schema, 3: buildReportV3Schema },
+    versions: { 3: buildReportSchema },
   },
   plan: {
     presence: 'optional',
-    versions: {
-      1: planDocumentSchema,
-      2: planForm2DataV2Schema,
-      3: planForm2DataV3Schema,
-      4: planForm2DataV4Schema,
-      5: planForm2DataV5Schema,
-      6: planForm2DataV6Schema,
-    },
+    versions: { 6: planForm2DataSchema },
   },
 };
+
+/** A change to a version no filed record holds is made in place, so no kind keeps another such version. */
+export function unfiledVersionProblems(
+  schemas: PuniRecordDataSchemas,
+  filed: Readonly<Partial<Record<string, readonly string[]>>>,
+): readonly string[] {
+  return Object.entries(schemas).flatMap(([kind, { versions }]) => {
+    const numbers = Object.keys(versions).map(Number);
+    const highest = Math.max(...numbers);
+    return numbers
+      .filter((version) => version !== highest)
+      .map((version) => nameSchema(kind, String(version)))
+      .filter((name) => !(filed[kind] ?? []).includes(name))
+      .map(
+        (name) =>
+          `${name} is held by no filed record and is not the highest version of ${kind}; fix: run bun run records:versions if a record holds it now, or else make its change in the highest version`,
+      );
+  });
+}
 
 /**
  * What a record's data block holds: its valid `document`; `none`, where its kind has no schema or may
@@ -56,7 +61,7 @@ export type PuniRecordDataReading =
   | { readonly kind: 'invalid'; readonly problems: readonly string[] };
 
 /** The name a data block of `kind` at `version` gives in its `schema` field. */
-function nameSchema(kind: PuniRecordKind, version: string): string {
+function nameSchema(kind: string, version: string): string {
   return `puni.${kind}/${version}`;
 }
 
@@ -114,6 +119,31 @@ function readBlock(
   return document instanceof arktype.errors
     ? { problem: `has an invalid puni-data block: ${document.summary}` }
     : { document };
+}
+
+/** Whatever version each block names, and whether or not the block is valid against it. */
+export function readDataSchemaNames(
+  body: string,
+): { readonly names: readonly string[] } | { readonly problems: readonly string[] } {
+  const names: string[] = [];
+  const problems: string[] = [];
+  for (const block of findDataBlocks(body).blocks) {
+    if (!block.closed) {
+      problems.push('has a puni-data block whose fence never closes');
+      continue;
+    }
+    let value: unknown;
+    try {
+      value = JSON.parse(block.text);
+    } catch (cause) {
+      problems.push(`has a puni-data block that is not JSON: ${describeCause(cause)}`);
+      continue;
+    }
+    const schema = isRecord(value) ? value['schema'] : undefined;
+    if (typeof schema === 'string') names.push(schema);
+    else problems.push('has a puni-data block that names no schema');
+  }
+  return problems.length === 0 ? { names } : { problems };
 }
 
 /**

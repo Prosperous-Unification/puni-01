@@ -210,6 +210,14 @@ describe('a record that is not what a run files is a defect, exit 1:', () => {
   test.each([
     ['no front matter', '# A plan\n', 'has front matter that cannot be read'],
     ['a block that is no plan', planRecord({}), 'has a puni-data block whose schema is not'],
+  ])('%s', async (_, text, reason) => {
+    const { code, stdout, stderr } = await run(text);
+    expect([code, stdout]).toEqual([1, '']);
+    expect(stderr).toStartWith(`error: ${path} ${reason}`);
+    expect(stderr).toEndWith('; fix: correct the record, in the records repository\n');
+  });
+
+  test.each([
     [
       'a cycle that shows only between the leaves of parents',
       planRecord(unchecked(singlePlan, cyclicItems)),
@@ -234,7 +242,6 @@ describe('a record that is not what a run files is a defect, exit 1:', () => {
     const { code, stdout, stderr } = await run(text);
     expect([code, stdout]).toEqual([1, '']);
     expect(stderr).toStartWith(`error: ${path} ${reason}`);
-    expect(stderr).toEndWith('; fix: correct the record, in the records repository\n');
   });
 
   test('but a leaf bigger than a run would take now is none', async () => {

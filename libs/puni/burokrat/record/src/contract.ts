@@ -40,6 +40,14 @@ export interface PuniListedRecord {
   readonly path: string;
 }
 
+export interface PuniRecordVersionsRequest {
+  readonly kind: 'burokrat record versions';
+}
+
+export type PuniRecordVersionsInput = Readonly<Record<string, never>>;
+
+export type PuniFiledVersions = Readonly<Partial<Record<PuniRecordKind, readonly string[]>>>;
+
 export interface PuniRecordRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
@@ -66,6 +74,11 @@ export interface PuniRecordCommandSignatures {
     readonly request: PuniRecordListRequest;
     readonly input: PuniRecordListInput;
     readonly output: readonly PuniListedRecord[];
+  };
+  readonly 'burokrat record versions': {
+    readonly request: PuniRecordVersionsRequest;
+    readonly input: PuniRecordVersionsInput;
+    readonly output: PuniFiledVersions;
   };
 }
 

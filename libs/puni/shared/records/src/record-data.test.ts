@@ -6,7 +6,13 @@ import { join } from 'node:path';
 import type { PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
 import { PuniRecordFrontMatterUnreadable } from './failures';
-import { readRecordData, recordDataSchemas, type PuniRecordDataSchemas } from './record-data';
+import {
+  readDataSchemaNames,
+  readRecordData,
+  recordDataSchemas,
+  type PuniRecordDataSchemas,
+  unfiledVersionProblems,
+} from './record-data';
 import { referToRecord } from './record-ref';
 import { addSupersededBy } from './record-text';
 
@@ -20,7 +26,7 @@ const schemas: PuniRecordDataSchemas = {
   },
   plan: {
     presence: 'optional',
-    versions: { 1: type({ '+': 'reject', schema: "'puni.plan/1'" }) },
+    versions: { 6: type({ '+': 'reject', schema: "'puni.plan/6'" }) },
   },
 };
 
@@ -65,7 +71,7 @@ describe('readRecordData', () => {
     ],
     [
       'of another kind',
-      fence('{"schema":"puni.plan/1"}'),
+      fence('{"schema":"puni.plan/6"}'),
       'has a puni-data block whose schema is not one of puni.adr/1, puni.adr/2',
     ],
     ['not an object', fence('[]'), 'has a puni-data block whose schema is not one of '],
@@ -97,8 +103,8 @@ describe('readRecordData', () => {
 
   test('refuses two blocks, and says what is wrong with each', () => {
     expect(problemsOf(valid + valid)).toEqual(['has 2 puni-data blocks; expected exactly one']);
-    const plan = fence('{"schema":"puni.plan/1"}');
-    expect(problemsOf(plan + fence('{"schema":"puni.plan/1","x":1}'), 'plan')).toEqual([
+    const plan = fence('{"schema":"puni.plan/6"}');
+    expect(problemsOf(plan + fence('{"schema":"puni.plan/6","x":1}'), 'plan')).toEqual([
       'has 2 puni-data blocks; expected exactly one',
       'has an invalid puni-data block: x must be removed',
     ]);
@@ -106,6 +112,27 @@ describe('readRecordData', () => {
 
   test('reads nothing of a kind without a schema', () => {
     expect(readRecordData('research', fence('{'), schemas)).toEqual({ kind: 'none' });
+  });
+});
+
+describe('readDataSchemaNames', () => {
+  test('names the schema of each block, whether or not a schema here reads it', () => {
+    const old = fence('{"schema":"puni.adr/9","gone":true}');
+    expect(readDataSchemaNames(`# Title\n\n${valid}${old}`)).toEqual({
+      names: ['puni.adr/1', 'puni.adr/9'],
+    });
+    expect(readDataSchemaNames('Body.')).toEqual({ names: [] });
+  });
+
+  test.each([
+    ['not JSON', fence('{'), 'has a puni-data block that is not JSON: '],
+    ['never closed', valid.slice(0, -4), 'has a puni-data block whose fence never closes'],
+    ['naming no schema', fence('{"choice":"a"}'), 'has a puni-data block that names no schema'],
+    ['not an object', fence('[]'), 'has a puni-data block that names no schema'],
+  ])('names what is wrong with a block %s', (_what, body, problem) => {
+    expect(readDataSchemaNames(`${valid}${body}`)).toEqual({
+      problems: [expect.stringContaining(problem) as string],
+    });
   });
 });
 
@@ -138,20 +165,14 @@ describe('referToRecord', () => {
 });
 
 /**
- * The digest of the schema of every data version ever filed. Records filed under a version must
- * stay readable, so a version's schema never changes: a new shape takes a new version number. Only
- * when arktype itself changes how it writes a schema, and filed records still read, is a digest
- * pinned again.
+ * The digest of the schema of every data version. Records filed under a version must stay
+ * readable, so the schema of a version a record holds never changes: a new shape takes a new
+ * version number. A digest is pinned again only when the highest version, which no filed record
+ * holds yet, changes in place, or when arktype itself changes how it writes a schema and filed
+ * records still read.
  */
 const frozenSchemas = {
-  'assessment/1': '3ae438aad741520fb2cff02bf72b9ab468160f7663cf0a5ce3f2c0d9eee848aa',
-  'assessment/2': '08997f3e8b9115fa986629f4b0be9657486aaefa858ea249d727bb3ce1d80667',
   'assessment/3': '5568834f6e02037b64062194e7c46af4d19c9716186d9cfd2fb3890fc6f4120a',
-  'plan/1': '390e67f57d1e83016bf6f27a8c3df0635254c2ab6e60f731e9044ef701fe1625',
-  'plan/2': '41392dc0239c2242e431e5afb9dc93f74a50868c2c56a32969bb07bae92d1883',
-  'plan/3': 'b5c6dfd9bd2429daa8ccc29403fea6783b9293d01d9d63ae06bd286979bf8d23',
-  'plan/4': 'cdacb014e93bb99fdc4cff856be7377ff9a42082685c500556b4a3eacbb29ae6',
-  'plan/5': '8212cd477d4a8bca1be20182c41f83f7d8cb4a139dddbc252028d8ce4548b7f4',
   'plan/6': 'aede6e833b37ec5fc82fd3522d1bcbc235f3a00156cb5f8bec975573006cb88d',
 };
 
@@ -182,4 +203,29 @@ test('a record filed under each data version still reads', () => {
       'document',
     ]);
   }
+});
+
+describe('unfiledVersionProblems', () => {
+  test('finds none in the schemas of this puni and the versions filed records hold', () => {
+    const filed = JSON.parse(
+      readFileSync(join(import.meta.dir, 'filed-versions.json'), 'utf8'),
+    ) as Readonly<Record<string, readonly string[]>>;
+    expect(unfiledVersionProblems(recordDataSchemas, filed)).toEqual([]);
+  });
+
+  test('names each version below the highest that no filed record holds', () => {
+    const adr = type({ schema: 'string' });
+    const versions = { 1: adr, 2: adr, 3: adr, 4: adr };
+    const made: PuniRecordDataSchemas = { adr: { presence: 'required', versions } };
+    expect(unfiledVersionProblems(made, { adr: ['puni.adr/2'] })).toEqual([
+      expect.stringContaining(
+        'puni.adr/1 is held by no filed record and is not the highest version of adr; fix: ',
+      ) as string,
+      expect.stringContaining(
+        'puni.adr/3 is held by no filed record and is not the highest version of adr; fix: ',
+      ) as string,
+    ]);
+    const all = ['puni.adr/1', 'puni.adr/2', 'puni.adr/3'];
+    expect(unfiledVersionProblems(made, { adr: all })).toEqual([]);
+  });
 });

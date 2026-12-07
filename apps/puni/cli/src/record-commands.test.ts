@@ -193,9 +193,12 @@ describe('burokrat record check in process, demo beside demo-records', () => {
     expect(JSON.parse(readFileSync(join(state, 'puni.json'), 'utf8'))).toMatchObject({ rules: 11 });
     const at = '2031-04-05T06:07:08.000Z';
     const document: PuniPlanForm2 = {
-      schema: 'puni.plan/2',
+      schema: 'puni.plan/6',
       revision: 1,
-      run: { id: 'run-one', startedAt: at, endedAt: at },
+      run: {
+        ...{ id: 'run-one', workflow: 'plan', definitionDigest: 'd'.repeat(64) },
+        ...{ startedAt: at, endedAt: at },
+      },
       replaces: [],
       reshaped: false,
       size: 'normal',

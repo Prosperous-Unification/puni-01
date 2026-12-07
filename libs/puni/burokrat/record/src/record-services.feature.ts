@@ -3,6 +3,7 @@ import { refuseCall, type PuniServiceTable, serviceOf } from '@puni-monorepo/sha
 import type { PuniRecordCommandSignatures, PuniRecordRequirements } from './contract';
 import { listRecords } from './record-listing';
 import { recordStatus } from './record-status';
+import { listFiledVersions } from './record-versions';
 
 export function recordServicesOver(schemas: PuniRecordDataSchemas) {
   return ({
@@ -22,6 +23,14 @@ export function recordServicesOver(schemas: PuniRecordDataSchemas) {
       const repository = checkoutRegistry.resolve(found, 'system-records');
       const files = checkoutFiles.open(repository.root, repository.type);
       return listRecords(recordsCatalog, files, schemas, { kind, current });
+    }),
+    'burokrat record versions': serviceOf('burokrat record versions', (root) => {
+      const found = checkoutRegistry.locate(root);
+      const repository = checkoutRegistry.resolve(found, 'system-records');
+      return listFiledVersions(
+        recordsCatalog,
+        checkoutFiles.open(repository.root, repository.type),
+      );
     }),
   });
 }

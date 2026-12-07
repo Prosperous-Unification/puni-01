@@ -94,14 +94,7 @@ function judgeRequest({
   const held = readRecordData(kind, renderBody(body, document), recordDataSchemas);
   if (held.kind === 'none') return refuseCall('the body hides the data block that follows it');
   if (held.kind === 'invalid') return refuseCall(`the ${kind} ${held.problems.join('; ')}`);
-  if (
-    (document.schema === 'puni.plan/2' ||
-      document.schema === 'puni.plan/3' ||
-      document.schema === 'puni.plan/4' ||
-      document.schema === 'puni.plan/5' ||
-      document.schema === 'puni.plan/6') &&
-    document.outcome === 'accepted'
-  ) {
+  if (document.outcome === 'accepted') {
     const problem = judgeForm2Acceptance(document);
     if (problem !== undefined) refuseCall(`the plan is not accepted by what it holds: ${problem}`);
   }

@@ -1,13 +1,9 @@
-import type { PuniPlanDocument } from './plan-document';
-import type { PuniPlanForm2 } from './plan-form-2';
-import { oneLine, planForm2Lines, planLines } from './plan-lines';
-
-type AnyPlan = PuniPlanDocument | PuniPlanForm2;
-type AnyDraft = NonNullable<AnyPlan['plan']>;
+import type { PuniPlanForm2, PuniPlanForm2Draft } from './plan-form-2';
+import { oneLine, planForm2Lines } from './plan-lines';
 
 const numberFields: ReadonlySet<string> = new Set([
   ...['number', 'numbers', 'workItem'],
-  ...['dependsOn', 'items', 'blocks'],
+  ...['dependsOn', 'items'],
 ]);
 
 const numberPattern = /^\d+(?:\.\d+)*$/u;
@@ -28,7 +24,7 @@ export function withoutPlanNumbers(value: unknown): unknown {
   return blankNumbers(value, (text) => numberPattern.test(text));
 }
 
-function planNumbersOf({ plan }: AnyPlan): ReadonlySet<string> {
+function planNumbersOf({ plan }: PuniPlanForm2): ReadonlySet<string> {
   const given = new Set((plan?.workItems ?? []).map(({ number }) => number));
   const isPlaced = (number: string): boolean => {
     const at = number.lastIndexOf('.');
@@ -38,13 +34,16 @@ function planNumbersOf({ plan }: AnyPlan): ReadonlySet<string> {
   return new Set([...[...given].filter(isPlaced), ...disposed]);
 }
 
-function listedLines(draft: AnyDraft): readonly string[] {
-  return Object.values('design' in draft ? planForm2Lines(draft) : planLines(draft))
+function listedLines(draft: PuniPlanForm2Draft): readonly string[] {
+  return Object.values(planForm2Lines(draft))
     .flat()
     .map((text) => `- ${oneLine(text)}`);
 }
 
-export function maskPlanNumbers(lines: readonly string[], document: AnyPlan): readonly string[] {
+export function maskPlanNumbers(
+  lines: readonly string[],
+  document: PuniPlanForm2,
+): readonly string[] {
   const { plan } = document;
   if (plan === undefined) return lines;
   const numbers = planNumbersOf(document);
