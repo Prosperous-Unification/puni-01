@@ -19,7 +19,6 @@ import type {
   PuniRunSandboxes,
 } from '@puni-monorepo/shared-ports';
 
-/** The hooks git runs that a sandbox passes through to the repository's own. */
 const hookNames = [
   'applypatch-msg',
   'commit-msg',
@@ -35,17 +34,11 @@ const hookNames = [
   'prepare-commit-msg',
 ] as const;
 
-/** How long one git or gh call may run before it is killed. */
 const callTimeoutMs = 5 * 60 * 1000;
 
-/**
- * Runs git with `args` in `directory` by `runGitAwaited`, never prompting for a credential, nor
- * holding the event loop.
- */
 const git = (directory: string, args: readonly string[]): Promise<PuniProcessExit> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' }, callTimeoutMs);
 
-/** The output of git with `args` in `directory`, or an error naming why it failed. */
 async function gitText(directory: string, args: readonly string[]): Promise<string> {
   const run = await git(directory, args);
   if (run.code !== 0) {
@@ -56,16 +49,10 @@ async function gitText(directory: string, args: readonly string[]): Promise<stri
   return run.stdout;
 }
 
-/** `text` as one shell word, whatever characters it holds. */
 function shellWord(text: string): string {
   return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
-/**
- * Writes the hooks a sandbox runs with into `hooks`: each runs the repository's own hook of its
- * name from `ownHooks`, when it has one, and `pre-push` first refuses when the round's
- * `PUNI_PUSH` forbids pushing.
- */
 function writeHooks(hooks: string, ownHooks: string): void {
   mkdirSync(hooks, { recursive: true });
   for (const name of hookNames) {
@@ -81,13 +68,11 @@ function writeHooks(hooks: string, ownHooks: string): void {
   }
 }
 
-/** The path `file` names, or `undefined` where there is no such file or it is empty. */
 function readPath(file: string): string | undefined {
   const text = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
   return text === '' ? undefined : text;
 }
 
-/** The workspace a run works in itself: the one at `root`, or the one it was opened in before. */
 function workspaceSandbox(root: string, opened: string = root): PuniRunSandbox {
   if (!existsSync(opened)) throw new Error(`the workspace ${opened} it was opened in is gone`);
   return {
@@ -98,7 +83,6 @@ function workspaceSandbox(root: string, opened: string = root): PuniRunSandbox {
   };
 }
 
-/** The tips `git ls-remote` reads of `remote` from `directory`, or `undefined` when it cannot. */
 async function tipsOf(
   directory: string,
   remote: string,
@@ -114,22 +98,10 @@ async function tipsOf(
 }
 
 /**
- * The {@link PuniRunSandboxes} of this host, over git. A worktree of run `runId` lives in the host's
- * puni state directory, under `worktrees/<runId>`, outside any git directory, whose files an agent
- * may refuse to write; it is on the branch `puni/runs/<runId>`, with hooks under `puni/hooks` in
- * the repository's git directory that pass through to the repository's own. A run whose worktree
- * is gone but whose branch is kept gets its worktree back on that branch, its commits with it.
- * Closing a run removes its worktree and deletes its branch.
- * The worktree's own git directory names the checkout it was first opened from in
- * `puni-opened-from`, and keeps naming it when another checkout asks for it or it is made again.
- * Remotes are read with `git ls-remote`, never prompting, and each one's push URL with
- * `git remote get-url --push`; a round's pushes are judged as {@link PuniRunSandboxes.pushesSince}
- * says, `HEAD`'s past read from the worktree's own reflog. Opens of one run at once in this
- * process take turns, so the second finds the worktree the first made. Pull requests are asked of GitHub through `gh`, when it is on
- * this host.
+ * Worktrees live outside any git directory, whose files an agent may refuse to write. Opens
+ * of one run in this process take turns, so the second finds the first's worktree.
  */
 export function createRunSandboxes(): PuniRunSandboxes {
-  /** Opens the sandbox `request` asks for; see {@link PuniRunSandboxes.open}. */
   async function openSandbox({
     runId,
     root: asking,
@@ -189,7 +161,6 @@ export function createRunSandboxes(): PuniRunSandboxes {
     } satisfies PuniRunSandbox;
   }
 
-  /** The open in progress of each run, so a second open of it waits for the first. */
   const opening = new Map<string, Promise<unknown>>();
   const sandboxes: PuniRunSandboxes = {
     async open(request) {
@@ -247,7 +218,6 @@ export function createRunSandboxes(): PuniRunSandboxes {
             .filter((commit) => commit !== ''),
         ),
       ];
-      /** Whether `commit` is one `HEAD` holds, or held since the worktree was made. */
       const isOurs = async (commit: string): Promise<boolean> => {
         for (const tip of reached) {
           if ((await git(directory, ['merge-base', '--is-ancestor', commit, tip])).code === 0) {

@@ -1,10 +1,5 @@
 import type { PuniRoundTelemetry } from '@puni-monorepo/shared-ports';
 
-/**
- * The standard OpenTelemetry variables that send an agent's logs, metrics and traces to the
- * round's collector over OTLP/HTTP, with `TRACEPARENT` making its spans children of the round's.
- * None when the round's telemetry is off.
- */
 export function telemetryVariables(telemetry: PuniRoundTelemetry): Record<string, string> {
   if (telemetry.kind === 'off') return {};
   return {
@@ -17,12 +12,7 @@ export function telemetryVariables(telemetry: PuniRoundTelemetry): Record<string
   };
 }
 
-/**
- * The variables that turn on Claude Code's telemetry for a round whose telemetry is on: the
- * standard ones (see {@link telemetryVariables}), its beta traces, and every switch that puts
- * content in its logs (prompts, replies, tool input and output, and raw API bodies), as the
- * owner keeps logs whole. None when the round's telemetry is off.
- */
+/** Every content switch is on, as the owner keeps logs whole. */
 export function claudeTelemetryVariables(telemetry: PuniRoundTelemetry): Record<string, string> {
   if (telemetry.kind === 'off') return {};
   return {
@@ -37,19 +27,9 @@ export function claudeTelemetryVariables(telemetry: PuniRoundTelemetry): Record<
   };
 }
 
-/**
- * How much of each tool's output Codex puts in its logs: 1 MiB, in place of its own 2 KiB, which
- * cuts most outputs short. The cap stays well under the 20 MiB a collector takes in one request.
- */
+/** Codex's own 2 KiB cuts most outputs short; a collector takes 20 MiB per request. */
 const toolOutputBytes = 1_048_576;
 
-/**
- * The `-c` options that turn on Codex's telemetry for a round whose telemetry is on: its `[otel]`
- * logs, traces and metrics, each sent over OTLP/HTTP in protobuf to its own path under the
- * round's collector, with the user's prompts, the agent's replies and up to {@link toolOutputBytes}
- * of each tool's output in the logs, as the owner keeps logs whole. None when the round's telemetry is off. Codex reads `TRACEPARENT` from its
- * environment for the round's parent span.
- */
 export function codexTelemetryOptions(telemetry: PuniRoundTelemetry): string[] {
   if (telemetry.kind === 'off') return [];
   const exporter = (path: string) =>

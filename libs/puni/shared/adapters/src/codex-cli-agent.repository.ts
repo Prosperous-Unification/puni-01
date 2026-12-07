@@ -26,19 +26,16 @@ import { runAwaited } from './bun-process-runner.repository';
 import { accountOf } from './login-account.repository';
 import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 
-/** A profile's agent on the Codex CLI: `command`, `codex` on the `PATH` unless named. */
 export interface PuniCodexCliAgentSpec extends PuniAgentSpec {
   readonly command?: string | undefined;
 }
 
-/** The variable Codex reads a secret from, by how the secret is used. */
 const variableOfUse: ReadonlyMap<PuniSecretUse, string> = new Map([
   ['apiKey', 'CODEX_API_KEY'],
   ['subscriptionToken', 'CODEX_ACCESS_TOKEN'],
   ['bearerToken', 'CODEX_API_KEY'],
 ]);
 
-/** The variables a round's credential and endpoint add, `secret` its resolved value. */
 function credentialEnvironment(
   profile: PuniAgentProfile,
   secret: string | undefined,
@@ -51,20 +48,16 @@ function credentialEnvironment(
   return added;
 }
 
-/** How long `codex login status` may take before it is killed. */
 const statusTimeoutMs = 30_000;
 
-/** Whether `value` names a thread: a string that is not empty. */
 function isThread(value: unknown): value is PuniSessionHandle {
   return typeof value === 'string' && value !== '';
 }
 
-/** Whether `signal` has stopped the round, read when asked. */
 function stopped(signal: AbortSignal): boolean {
   return signal.aborted;
 }
 
-/** The impediment or failure a Codex error `text` is. */
 function erroredWith(text: string): PuniAdapterRoundOutcome {
   if (/401|unauthorized|not logged in|missing bearer/iu.test(text)) {
     return {
@@ -85,7 +78,6 @@ function erroredWith(text: string): PuniAdapterRoundOutcome {
   return { kind: 'failed', reason: `codex: ${text.slice(0, 500)}` };
 }
 
-/** What one `codex exec` run answered: its thread, last message, usage, failure, stderr and code. */
 interface CodexRun {
   readonly thread: PuniSessionHandle | undefined;
   readonly message: string | undefined;
@@ -95,12 +87,7 @@ interface CodexRun {
   readonly code: number;
 }
 
-/**
- * The address of the ChatGPT account Codex is logged in with: the `email` claim of the ID token in
- * `auth.json` of its home, `CODEX_HOME` or else `.codex` in `HOME`, both as `ambient` names them.
- * Only that claim is read; the token is not checked or kept. `undefined` where there is no such
- * file or claim, as on a host that logs in another way.
- */
+/** Only the ID token's `email` claim is read; the token is neither checked nor kept. */
 function codexEmail(ambient: Readonly<Record<string, string>>): string | undefined {
   const home =
     ambient['CODEX_HOME'] ??
@@ -124,26 +111,12 @@ function codexEmail(ambient: Readonly<Record<string, string>>): string | undefin
   }
 }
 
-/**
- * The {@link PuniAgentAdapter} of Codex driven headless through the host's `codex exec --json`. Codex
- * names each conversation's thread itself, kept the moment it starts, and `codex exec resume`
- * continues it. The reply is held to a strict form of the task's schema with `--output-schema`,
- * as Codex accepts strict schemas only. Its sandbox lets a round edit and run commands in the
- * workspace together or neither (`workspace-write` or `read-only`, set by config, since `codex exec
- * resume` takes no `-s`), with network only when the
- * profile allows fetching, and approvals never asked. Codex cannot commit, so puni commits what a
- * round that replied changed in a worktree of its own (see {@link commitRound}); a commit its
- * hooks refuse fails the round. The environment comes from an allow-list, so
- * the profile's credential is the one used.
- */
+/** The sandbox is set by config, since `codex exec resume` takes no `-s`. */
 export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
   const commandOf = (profile: PuniAgentProfile<PuniCodexCliAgentSpec>) =>
     profile.agent.command ?? 'codex';
 
-  /**
-   * Runs `codex` with `args`, streaming its events to `round` until it ends or `signal` aborts. The
-   * prompt goes in on standard input, as Linux refuses an argument over 128 KiB.
-   */
+  /** The prompt goes on standard input: Linux refuses an argument over 128 KiB. */
   async function run(
     round: PuniAdapterRoundRequest<PuniCodexCliAgentSpec>,
     args: readonly string[],

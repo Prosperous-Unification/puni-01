@@ -31,32 +31,24 @@ export {
   apiAgentNames,
 } from './api-chat-models.repository';
 
-/** A profile's agent on the API strategy: a provider's chat model, reached by `api` and its name. */
 export interface PuniApiChatAgentSpec extends PuniAgentSpec {
   readonly strategy: 'api';
   readonly agent: PuniApiAgentName;
 }
 
-/** The providers whose structured output holds a reply to a strict schema derived from the task's. */
 const strictAgents: ReadonlySet<PuniApiAgentName> = new Set(['openai', 'openaiCompatible']);
 
-/**
- * The providers whose replies are held by their native JSON-schema output rather than a forced
- * tool call: Anthropic, whose newer models refuse a forced `tool_choice`.
- */
+/** Anthropic's newer models refuse a forced `tool_choice`. */
 const nativeSchemaAgents: ReadonlySet<PuniApiAgentName> = new Set(['anthropic']);
 
-/** The providers a profile may name an effort for. */
 const effortAgents: ReadonlySet<PuniApiAgentName> = new Set([
   'anthropic',
   'openai',
   'openaiCompatible',
 ]);
 
-/** The name the reply's structured output is given, as a tool or a response format. */
 const replyName = 'reply';
 
-/** Error names AWS gives a refused identity, and a throttled or exhausted quota. */
 const awsLoginErrors = new Set([
   'UnrecognizedClientException',
   'AccessDeniedException',
@@ -65,7 +57,6 @@ const awsLoginErrors = new Set([
 ]);
 const awsQuotaErrors = new Set(['ThrottlingException', 'ServiceQuotaExceededException']);
 
-/** The HTTP status `cause` carries, as a provider's SDK names it, looking through its causes. */
 function statusOf(cause: unknown, depth = 0): number | undefined {
   if (!isRecord(cause) || depth > 4) return undefined;
   const candidates = [
@@ -78,7 +69,6 @@ function statusOf(cause: unknown, depth = 0): number | undefined {
   return typeof found === 'number' ? found : statusOf(cause['cause'], depth + 1);
 }
 
-/** The message of `cause`, without LangChain's troubleshooting link and without `secret`. */
 function messageOf(cause: unknown, secret: string | undefined): string {
   const raw = cause instanceof Error ? cause.message : String(cause);
   const text = raw.split('\n\nTroubleshooting URL')[0] ?? raw;
@@ -87,11 +77,6 @@ function messageOf(cause: unknown, secret: string | undefined): string {
   return scrubbed.trim().slice(0, 500);
 }
 
-/**
- * The outcome a provider's error `cause` ends a round with: refused credentials (401, 403) block
- * it on its login, a rate limit or an exhausted quota (429) on its quota, and anything else fails
- * it with the provider's message, which never carries the secret.
- */
 function erroredWith(
   agent: PuniApiAgentName,
   profile: PuniAgentProfile,
@@ -122,15 +107,7 @@ function erroredWith(
   return { kind: 'failed', reason: `api ${agent}: ${message} (model ${profile.model.model})` };
 }
 
-/**
- * The messages of a round: the task's instructions as the system message, and one user turn
- * holding the input and the reply schema. When the last reply was refused, that reply follows as
- * the assistant's turn and the refusal as the next user turn, so the provider sees what it is
- * correcting; a refused reply puni did not perform (a handed-in one) is not the model's, and
- * its refusal stays in the first user turn as a second part, since Bedrock refuses two user turns
- * in a row. A round left unfinished is asked from the start: a provider call keeps nothing
- * between calls.
- */
+/** Bedrock refuses two user turns in a row, so a handed-in refusal joins the first one. */
 export function apiMessages(
   round: Pick<PuniAdapterRoundRequest, 'ask' | 'instructions' | 'input' | 'replySchema'>,
 ): BaseMessage[] {
@@ -144,17 +121,11 @@ export function apiMessages(
   return [system, user(task), new AIMessage(round.ask.reply), user(refusal)];
 }
 
-/** The text of a reply message no reply could be read from, its tool call's arguments if it made one. */
 function textOf(message: AIMessage): string {
   const call = message.tool_calls?.[0];
   return call === undefined ? message.text : JSON.stringify(call.args);
 }
 
-/**
- * The receipt of a round on `profile` that answered `raw`, with the model and the tokens the
- * provider reported: the model as its response names it (`model_name` or `model` of LangChain's
- * response metadata), else the profile's.
- */
 function receiptOf(profile: PuniAgentProfile, raw: unknown, method: string): PuniRoundReceipt {
   const usage = isRecord(raw) && isRecord(raw['usage_metadata']) ? raw['usage_metadata'] : {};
   const { input_tokens: inputTokens, output_tokens: outputTokens } = usage;
@@ -172,16 +143,10 @@ function receiptOf(profile: PuniAgentProfile, raw: unknown, method: string): Pun
   };
 }
 
-/** Whether `signal` has stopped the round, read when asked, not when the round began. */
 function stopped(signal: AbortSignal): boolean {
   return signal.aborted;
 }
 
-/**
- * The structured runnable of `model` for `schema`, or why the provider cannot hold a reply to it:
- * `strict` holds it to a strict JSON schema, `native` to the provider's own JSON-schema output,
- * and otherwise a forced tool call carries it.
- */
 function structuredOf(
   model: BaseChatModel,
   schema: Readonly<Record<string, unknown>>,
@@ -202,18 +167,7 @@ function structuredOf(
   }
 }
 
-/**
- * The {@link PuniAgentAdapter} of a provider's chat model reached through its API with LangChain:
- * `api/anthropic`, `api/openai`, `api/bedrock`, `api/vertex` or `api/openaiCompatible`. A round is
- * one call, its reply held to the task's schema with `withStructuredOutput`: for Anthropic, by its
- * native JSON-schema output; for OpenAI and an OpenAI-compatible gateway, to the strict form of it, the nulls of omitted properties removed
- * from the reply. The model has no tools and keeps no session (`continuation: 'none'`), so it
- * ignores the run's workspace. Anthropic and OpenAI perform on a secret, Bedrock on the host's AWS
- * identity and Vertex on its Google Cloud one; a gateway endpoint is the model's base URL, and an
- * OpenAI-compatible profile needs one. `transport` replaces the global `fetch` of the HTTP providers.
- * A round's telemetry is not used: the call runs inside puni's own process, which starts no agent
- * that could be told where to send its telemetry.
- */
+/** Telemetry is unused: the call runs in puni's own process, with no agent to tell. */
 export function createApiChatAgent(
   agent: PuniApiAgentName,
   transport: PuniApiTransport = {},

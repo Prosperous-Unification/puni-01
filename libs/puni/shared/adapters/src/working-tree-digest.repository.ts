@@ -17,10 +17,6 @@ function hashFile(path: string, buffer: Buffer): string {
   return hash.digest('hex');
 }
 
-/**
- * Hashes the raw paths, modes, and contents of tracked and visible untracked working-tree files,
- * listed by git in `root` whatever repository a hook's variables point at (see {@link startGit}).
- */
 export function createWorkingTreeDigest({
   processRunner,
 }: {

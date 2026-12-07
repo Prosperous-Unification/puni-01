@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite';
 import type { PuniJournalledRoundTry, PuniRoundJournal } from '@puni-monorepo/shared-ports';
 import type { Pool } from 'pg';
 
-/** A row of `puni_round_journal`; PostgreSQL's driver answers a BIGINT as a string. */
+/** PostgreSQL's driver answers a BIGINT as a string. */
 interface JournalRow {
   readonly execution_key: string;
   readonly try_number: number | string;
@@ -10,13 +10,11 @@ interface JournalRow {
   readonly finished: number | boolean;
 }
 
-/** The table both stores keep the round journal in, in each one's SQL. */
 const createJournal = `CREATE TABLE IF NOT EXISTS puni_round_journal (
   run_id TEXT NOT NULL, execution_key TEXT NOT NULL, try_number INTEGER NOT NULL,
   entry TEXT NOT NULL, finished INTEGER NOT NULL, began BIGINT NOT NULL,
   PRIMARY KEY (run_id, execution_key, try_number))`;
 
-/** `row` as the journal answers it. */
 function roundOf(row: JournalRow): PuniJournalledRoundTry {
   return {
     executionKey: row.execution_key,
@@ -26,21 +24,16 @@ function roundOf(row: JournalRow): PuniJournalledRoundTry {
   };
 }
 
-/**
- * The {@link PuniRoundJournal} of a SQLite file through `bun:sqlite`, in the file that keeps the
- * run's record: every write is one statement that also checks the writer holds the run's lease.
- */
+/** Every write is one statement that also checks the writer holds the run's lease. */
 export class PuniBunSqliteRoundJournal implements PuniRoundJournal {
   readonly #db: Database;
 
-  /** The journal in the SQLite file at `path`, whose `puni_runs` holds the leases it checks. */
   constructor(path: string) {
     this.#db = new Database(path, { create: true, strict: true });
     this.#db.run('PRAGMA busy_timeout = 5000');
     this.#db.run(createJournal);
   }
 
-  /** Closes the file. */
   close(): void {
     this.#db.close();
   }
@@ -106,7 +99,6 @@ export class PuniBunSqliteRoundJournal implements PuniRoundJournal {
   }
 }
 
-/** The {@link PuniRoundJournal} of a PostgreSQL database, over the pool its run records share. */
 export class PuniPostgresRoundJournal implements PuniRoundJournal {
   readonly #pool: Pool;
   #ready: Promise<unknown> | undefined;
@@ -115,7 +107,6 @@ export class PuniPostgresRoundJournal implements PuniRoundJournal {
     this.#pool = pool;
   }
 
-  /** The table, created on first use. */
   #table(): Promise<unknown> {
     this.#ready ??= this.#pool.query(createJournal);
     return this.#ready;

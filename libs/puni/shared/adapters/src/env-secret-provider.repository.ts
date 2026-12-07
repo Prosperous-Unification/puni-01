@@ -5,12 +5,6 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import { PuniEnvSecretMissing, PuniEnvSecretRefRefused } from './failures';
 
-/**
- * The {@link PuniSecretProvider} named `env`: a reference's `path` is the name of a variable of
- * `environment`, by default this process's. A variable that is unset or empty is
- * {@link PuniEnvSecretMissing}; a reference with a `field` or `version` is {@link PuniEnvSecretRefRefused}.
- * It issues no leases.
- */
 export function createEnvSecretProvider(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): PuniSecretProvider {
@@ -29,7 +23,6 @@ export function createEnvSecretProvider(
   };
 }
 
-/** The secret providers of this machine, in the order a host installs them: `env`. */
 export function createHostSecretProviders(): readonly PuniSecretProvider[] {
   return [createEnvSecretProvider()];
 }

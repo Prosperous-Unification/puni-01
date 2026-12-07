@@ -2,14 +2,9 @@ import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import type { PuniProcessOutcome, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import type { PuniProcessExit } from './bun-process-runner.repository';
 
-/** What a git run printed, or why it failed. */
 export type PuniGitRunResult = PuniOrFailure<{ readonly stdout: string }>;
 
-/**
- * The variables of `git rev-parse --local-env-vars` that point git at a repository, unset: git sets
- * them for a hook, where they would turn a run in another directory to the hook's repository. The
- * rest of that list is configuration, such as the hooks a run's sandbox asks for, and is kept.
- */
+/** Git sets these for a hook, where they would point a run elsewhere at the hook's repository. */
 export const gitRepositoryPointerEnvUnset = {
   GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined,
   GIT_COMMON_DIR: undefined,
@@ -26,11 +21,7 @@ export const gitRepositoryPointerEnvUnset = {
   GIT_WORK_TREE: undefined,
 };
 
-/**
- * What every run of git puni starts has: no {@link gitRepositoryPointerEnvUnset} variable, the C locale, so git's
- * words are the ones puni reads, no optional lock, so a read never takes the index's lock from
- * another git, and no prompt.
- */
+/** The C locale, so git's words are those puni reads; no optional lock, so reads never take it. */
 export const gitDefaults = {
   ...gitRepositoryPointerEnvUnset,
   LC_ALL: 'C',
@@ -38,7 +29,6 @@ export const gitDefaults = {
   GIT_TERMINAL_PROMPT: '0',
 };
 
-/** Starts git with `args` in `root`, as {@link gitDefaults} says, with `env` added. */
 export function startGit(
   processRunner: PuniProcessRunner,
   root: string,
@@ -48,14 +38,10 @@ export function startGit(
   return processRunner.run(['git', ...args], { cwd: root, env: { ...gitDefaults, ...env } });
 }
 
-/** How long one run of git may take, in milliseconds, before it is killed: ten minutes. */
+/** In milliseconds. */
 export const gitTimeLimit = 600_000;
 
-/**
- * Runs git with `args` in `directory`, as {@link gitDefaults} says, with `env` added. A run that
- * outlasts `timeLimit` milliseconds is killed, and answers exit code 124 with a reason naming it.
- * Its output is trimmed.
- */
+/** One outlasting `timeLimit` milliseconds is killed and exits 124. */
 export function runGit(
   directory: string,
   args: readonly string[],
@@ -80,14 +66,7 @@ export function runGit(
   };
 }
 
-/**
- * Runs git as {@link runGit} does, but without holding this process's event loop, so its timers,
- * such as a lease's heartbeat, keep firing while git runs. Git runs in a process group of its own,
- * and a run that outlasts `timeLimit` has the whole group killed, the hooks and helpers git started
- * with it, so none of them keeps the run waiting on its output.
- *
- * @throws Error when git cannot be started at all.
- */
+/** Holds no event loop, so timers keep firing; a timeout kills git's whole process group. */
 export async function runGitAwaited(
   directory: string,
   args: readonly string[],
@@ -136,11 +115,9 @@ export async function runGitAwaited(
   }
 }
 
-/** `text` without the users and passwords of its URLs, which git and hooks may print. */
 export const hideCredentials = (text: string): string =>
   text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/?#\s'"]*@/giu, '$1');
 
-/** What a git run of `args` that ended as `outcome` printed, or why it failed. */
 export function readRun(args: readonly string[], outcome: PuniProcessOutcome): PuniGitRunResult {
   if (outcome.kind === 'unstarted') return { failure: `git could not run: ${outcome.reason}` };
   if (outcome.exitCode !== 0) {

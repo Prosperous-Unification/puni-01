@@ -10,10 +10,6 @@ import type {
 import { stopGraceMs } from './agent-processes.repository';
 import { runAwaited } from './bun-process-runner.repository';
 
-/**
- * The directory this host's puni state lives in: `PUNI_STATE_HOME`, else `puni` under
- * `XDG_STATE_HOME`, else `~/.local/state/puni`.
- */
 export function hostStateDirectory(
   variables: Readonly<Record<string, string | undefined>>,
 ): string {
@@ -23,10 +19,7 @@ export function hostStateDirectory(
   return join(xdg !== undefined && xdg !== '' ? xdg : join(homedir(), '.local', 'state'), 'puni');
 }
 
-/**
- * The {@link PuniRoundSlots} of this host, in `slots.sqlite` in its state directory, shared by every
- * puni process on it: taking a slot is one statement that counts the unexpired ones.
- */
+/** Taking a slot is one statement: every puni process on the host shares the file. */
 export function createRoundSlots(): PuniRoundSlots {
   let db: Database | undefined;
   const open = () => {
@@ -65,7 +58,6 @@ export function createRoundSlots(): PuniRoundSlots {
   };
 }
 
-/** The {@link PuniPerformedRoundLog} of this host: `rounds.jsonl` in its state directory, a line per round. */
 export function createPerformanceLog(): PuniPerformedRoundLog {
   return {
     append(entry) {
@@ -77,10 +69,6 @@ export function createPerformanceLog(): PuniPerformedRoundLog {
   };
 }
 
-/**
- * When process `pid` started, as the system says: on Linux the start time in `/proc`, elsewhere
- * what `ps` prints; `undefined` when no process has the id.
- */
 async function startOf(pid: number): Promise<string | undefined> {
   if (existsSync('/proc/self/stat')) {
     let stat: string;
@@ -103,10 +91,8 @@ async function startOf(pid: number): Promise<string | undefined> {
   return run.code === 0 && start !== '' ? start : undefined;
 }
 
-/** How often a stopper looks whether the process it signalled has ended, in milliseconds. */
 const endPollMs = 50;
 
-/** Whether process `pid` with `identity` has ended within `ms` milliseconds. */
 async function endsWithin(pid: number, identity: string, ms: number): Promise<boolean> {
   for (let waited = 0; waited < ms; waited += endPollMs) {
     if ((await startOf(pid)) !== identity) return true;
@@ -115,7 +101,6 @@ async function endsWithin(pid: number, identity: string, ms: number): Promise<bo
   return (await startOf(pid)) !== identity;
 }
 
-/** Sends `signal` to the process group of `pid`; a group already gone is no failure. */
 function signalGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
@@ -124,11 +109,7 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
-/**
- * The {@link PuniProcessStopper} of this host. A process is identified by when it started; it is
- * stopped as an agent is (see {@link stopGraceMs}): `SIGTERM` to its group, `SIGKILL` when it has
- * not ended within the grace, and then waited for as long again.
- */
+/** A process is identified by when it started as well as by its pid. */
 export function createProcessStopper(): PuniProcessStopper {
   return {
     identify: startOf,
