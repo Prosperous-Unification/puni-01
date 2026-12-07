@@ -13,11 +13,6 @@ import { workflowSubmitParser, workflowSubmitCommandBinding } from './submit.com
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: [] };
 
-/**
- * The `workflow` group, parsed after its name: `list`, `describe`, `match`, `run`, `next`,
- * `submit`, `sync`, `status` and `cancel`. A bare
- * `workflow` yields a request to print the group's help.
- */
 export const workflowParser = map(
   optional(
     or(
@@ -50,7 +45,6 @@ export const workflowParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the workflow group, by command path. */
 export const workflowGroupCommandBindings: PuniWorkflowGroupCommandBindings = {
   'workflow list': workflowListCommandBinding,
   'workflow run': workflowRunCommandBinding,

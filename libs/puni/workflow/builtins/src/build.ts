@@ -26,23 +26,15 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { lastValueChannel } from './closing';
 
-/** An accepted plan of form 2, which holds its work. */
 type BuiltPlan = Extract<PuniPlanForm2, { plan: unknown }>;
 
-/** A plan record as the build reads it: where it lies, its status, its data, and why a build cannot start it. */
 export interface PuniBuildPlanRecord {
   readonly path: string;
   readonly status: PuniRecordStatus;
   readonly document: BuiltPlan;
-  /** What a build needs that the plan lacks, as the plan checks say; none when it can be built. */
   readonly unbuildable: readonly string[];
 }
 
-/**
- * The final review of the base's revision, as the host finds it: the review record a `review`
- * run of its own filed, with why it does not pass, as `judgeFinalReview` says; or, when none is
- * filed, what to run.
- */
 export type PuniFinalReview =
   | {
       readonly revision: string;
@@ -51,26 +43,16 @@ export type PuniFinalReview =
     }
   | { readonly revision: string; readonly missing: string };
 
-/**
- * What `build` needs from its host. The app binds each part to the records repository, git and
- * the agents, as `createBuildHost` does; a test binds fakes. The leaves get the step's agent
- * rounds, so they run through the run's profiles.
- */
 export interface PuniBuildSdk {
   readonly build: PuniBuildHost;
 }
 
-/** What `build` asks of its host: plans and their records, the leaves' ports, the review and the gate. */
 export interface PuniBuildHost {
-  /** The plan record at `path`, a path or a name in the records repository. */
   readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniBuildPlanRecord>;
-  /** Claims `digest` for the run whose leaf journal is `journal`; why not, when another holds it. */
+  /** Answers why not when another run holds `digest`. */
   claim(digest: string, journal: string, env: PuniServiceCallEnv): Promise<string | undefined>;
-  /** Gives the record at `path` the status `status` in a commit of its own, and answers where it lies now. */
   moveTo(path: string, status: PuniRecordStatus, env: PuniServiceCallEnv): Promise<string>;
-  /** The build report filed for `digest`; none when there is none. */
   findReport(digest: string, env: PuniServiceCallEnv): Promise<string | undefined>;
-  /** What the leaves of `plan` run through, keeping their journal in `journal`. */
   leaves(
     plan: BuiltPlan,
     digest: string,
@@ -78,15 +60,11 @@ export interface PuniBuildHost {
     env: PuniServiceCallEnv,
     rounds: PuniTaskRounds,
   ): Promise<PuniLeafBuildPorts>;
-  /** The final review of `plan` of the base's revision, filed by a `review` run of its own. */
   review(plan: BuiltPlan, env: PuniServiceCallEnv): Promise<PuniFinalReview>;
-  /** Runs the whole gate on the final revision of the base: its commit, or why it fails. */
   gate(env: PuniServiceCallEnv): Promise<PuniOrFailure<{ readonly revision: string }>>;
-  /** Files `report` and moves the plan at `path` to `040-completed`, with the final review it names when that is not committed yet, in one commit; answers the report's path. */
   complete(path: string, report: PuniBuildReport, env: PuniServiceCallEnv): Promise<string>;
 }
 
-/** `build`'s state: puni's channels, the plan, what it took of each leaf, the final review, the gate's revision and the filed report. */
 const BuildState = Annotation.Root({
   ...puniChannels,
   plan: lastValueChannel<{ readonly path: string; readonly digest: string }>(),
@@ -98,10 +76,8 @@ const BuildState = Annotation.Root({
 type Shape = typeof BuildState.State;
 type Update = typeof BuildState.Update;
 
-/** How many leaves run at once when the input `atOnce` gives no number. */
 const defaultAtOnce = 4;
 
-/** The input `atOnce` as a whole number from 1. */
 function atOnceOf(inputs: Readonly<Record<string, string>>): number {
   const given = inputs['atOnce'] ?? String(defaultAtOnce);
   const atOnce = Number(given);
@@ -111,14 +87,12 @@ function atOnceOf(inputs: Readonly<Record<string, string>>): number {
   return atOnce;
 }
 
-/** The input `name`, or an error naming it. */
 function inputOf(inputs: Readonly<Record<string, string>>, name: string): string {
   const value = (inputs[name] ?? '').trim();
   if (value === '') throw new Error(`the input ${name} is missing`);
   return value;
 }
 
-/** The plan the run builds, read again, or an error when it changed since it was claimed. */
 async function planOf(
   puni: PuniBuildSdk,
   state: Shape,
@@ -132,19 +106,6 @@ async function planOf(
   return read;
 }
 
-/**
- * `build`: builds an accepted, current plan of form 2. It claims the plan's digest once: a
- * confirmed plan starts and moves to `030-in-progress`, one in progress resumes, a completed one
- * answers its build report. Its leaves run by their dependencies, `atOnce` at a time (4 by
- * default), each by a fresh agent in a worktree of its own with pushing forbidden; puni takes a
- * leaf only as `takeLeaf` allows and delivers taken leaves one at a time. Then the plan's final
- * review must be filed by a `review` run of its own, of the base's revision, and pass, as
- * `judgeFinalReview` says; the build does not run it, but blocks naming what to run. The whole
- * gate runs on the final revision; when the base moved since the review, the review step runs
- * again. Last, the build report, an `assessment` naming the plan's digest, the run and the final
- * review's record, is filed as the plan moves to `040-completed`, in one commit. A leaf that waits
- * for the owner, or a review or gate that does not pass, blocks its step; `next` runs it again.
- */
 export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
   name: 'build',
   description:
