@@ -1,3 +1,4 @@
+import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import type { PuniUnplannedDecision } from '@puni-monorepo/shared-plan';
 import type { PuniProcessWorkspace } from '@puni-monorepo/shared-workflow';
 
@@ -20,7 +21,7 @@ export interface PuniLeafBuildOptions {
   readonly pullRequestChecks: (
     directory: string,
     branch: string,
-  ) => Promise<{ readonly passed: true } | { readonly failure: string } | undefined>;
+  ) => Promise<PuniOrFailure<{ readonly passed: true }> | undefined>;
   readonly mergePullRequest: (
     directory: string,
     branch: string,
@@ -35,9 +36,7 @@ export interface PuniLeafBuildOptions {
     attempt: number,
     workspace: PuniProcessWorkspace,
     earlier?: string,
-  ) => Promise<
-    { readonly points: readonly PuniUnplannedDecision[] } | { readonly failure: string }
-  >;
+  ) => Promise<PuniOrFailure<{ readonly points: readonly PuniUnplannedDecision[] }>>;
   /** The command that runs a leaf's test, and writes its JUnit report to the path `report`. */
   readonly testCommand: (
     file: string,

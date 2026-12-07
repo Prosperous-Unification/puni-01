@@ -1,10 +1,6 @@
+import type { PuniFailure } from '@puni-monorepo/shared-failures';
 import { createHash, randomUUID } from 'node:crypto';
-import type {
-  PuniGit,
-  PuniGitFailure,
-  PuniGitRemoteTip,
-  PuniProcessRunner,
-} from '@puni-monorepo/shared-ports';
+import type { PuniGit, PuniGitRemoteTip, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import {
   type PuniGitRunResult,
   hideCredentials,
@@ -160,7 +156,7 @@ export function createGitPublishing({
     [base, commit]: readonly [string, string],
     paths: readonly string[],
     blobs: ReadonlyMap<string, string>,
-  ): PuniGitFailure | undefined => {
+  ): PuniFailure | undefined => {
     const names = ['diff-tree', '-r', '-z', '--no-renames', '--name-only', base, commit];
     const changed = run(root, names);
     if ('failure' in changed) return changed;

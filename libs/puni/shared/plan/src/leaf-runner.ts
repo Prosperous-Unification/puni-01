@@ -1,3 +1,4 @@
+import type { PuniFailure } from '@puni-monorepo/shared-failures';
 import { leavesOf } from '@puni-monorepo/shared-records';
 import {
   type PuniBlockedLeaf,
@@ -16,7 +17,7 @@ import {
  */
 export type PuniLeafOutcome =
   | { readonly delivered: string }
-  | { readonly failure: string }
+  | PuniFailure
   | { readonly owner: string; readonly stops?: readonly string[] }
   | { readonly pending: string };
 

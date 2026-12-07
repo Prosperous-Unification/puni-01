@@ -1,3 +1,4 @@
+import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import { posix } from 'node:path';
 import type { PuniGit, PuniGitWorktree, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import type { PuniResourceWorktree, PuniWorktreesResource } from './contract';
@@ -24,7 +25,7 @@ export const resourceBranchPrefix = 'resources';
 const namePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 /** The value of a git outcome, or {@link PuniResourceGitFailed} saying what it was `doing`. */
-function orThrow<Value>(outcome: Value | { readonly failure: string }, doing: string): Value {
+function orThrow<Value>(outcome: PuniOrFailure<Value>, doing: string): Value {
   if (typeof outcome === 'object' && outcome !== null && 'failure' in outcome) {
     throw new PuniResourceGitFailed({ details: { doing, reason: outcome.failure } });
   }

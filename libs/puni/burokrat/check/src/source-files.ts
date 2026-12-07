@@ -1,3 +1,4 @@
+import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import {
   PuniSourceReaderFailed,
   type PuniSourceReading,
@@ -17,7 +18,7 @@ import type { PuniRuleReading } from './finding';
 export function tryReadSourceFile(
   { files, sources, registry }: PuniRuleReading,
   path: string,
-): { readonly reading: PuniSourceReading } | { readonly failure: string } | undefined {
+): PuniOrFailure<{ readonly reading: PuniSourceReading }> | undefined {
   const reader = sources.readerOf(path, registry.rules);
   if (reader === undefined) return undefined;
   const text = files.readText(path);

@@ -1,3 +1,4 @@
+import type { PuniOrFailure } from '@puni-monorepo/shared-failures';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
   type PuniLeafBuildPorts,
@@ -76,9 +77,7 @@ export interface PuniBuildHost {
     rounds: PuniTaskRounds,
   ): Promise<PuniFinalReview>;
   /** Runs the whole gate on the final revision of the base: its commit, or why it fails. */
-  gate(
-    env: PuniServiceCallEnv,
-  ): Promise<{ readonly revision: string } | { readonly failure: string }>;
+  gate(env: PuniServiceCallEnv): Promise<PuniOrFailure<{ readonly revision: string }>>;
   /** Files `report` and moves the plan at `path` to `040-completed`, in one commit; answers the report's path. */
   complete(path: string, report: PuniBuildReport, env: PuniServiceCallEnv): Promise<string>;
 }
