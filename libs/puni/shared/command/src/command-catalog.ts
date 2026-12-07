@@ -2,24 +2,16 @@ import { formatMessage, getDocPageSync } from '@optique/core';
 import { PuniCommandTreeInvalid } from './failures';
 import type { PuniCliProgram } from './program';
 
-/** One command of the CLI tree: its full canonical path, such as `puni burokrat`, and brief. */
 export interface PuniCommandBrief {
   readonly path: string;
   readonly brief: string;
 }
 
-/** Every command of the composed CLI; a group library cannot see the whole tree. */
+/** Of the composed CLI: a group library cannot see the whole tree. */
 export interface PuniCommandCatalog {
   list(): readonly PuniCommandBrief[];
 }
 
-/**
- * Every group and command of `program`'s tree, read from the doc pages of its parser: each command
- * entry on the page at a path is a child, visited in turn. Paths use canonical names; help and
- * completion, which the runner adds, are not part of the tree.
- *
- * @throws PuniCommandTreeInvalid when a page cannot be built or a command has no brief.
- */
 export function listCommands<Value>(program: PuniCliProgram<Value>): PuniCommandBrief[] {
   const commands: PuniCommandBrief[] = [];
   const visit = (path: readonly string[]): void => {
