@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
-import { memorySlots } from '@puni-monorepo/shared-testing';
+import { createMemorySlots } from '@puni-monorepo/shared-testing';
 import type { PuniAgentAdapter, PuniAgentProfile } from './agent-port';
 import { noProfiles } from './agent-profiles';
 import type { PuniRoundContext } from './agent-rounds';
@@ -29,7 +29,7 @@ describe('the slot of a host login', () => {
     jest.useFakeTimers();
     // The round's process dies when the timers are cleared: nothing renews its slot after.
     let now = Date.UTC(2031, 0, 1);
-    const slots = memorySlots();
+    const slots = createMemorySlots();
     const context = { profiles: noProfiles, slots, now: () => new Date(now).toISOString() };
     const free = await takeSlot(context, profile, new AbortController().signal);
 

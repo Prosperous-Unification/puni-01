@@ -1,4 +1,4 @@
-import { nameRepository } from '@puni-monorepo/shared-checkout';
+import { repositoryNameOf } from '@puni-monorepo/shared-checkout';
 import { isTypedDocumentation } from '../docs';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
@@ -46,7 +46,7 @@ export const confineRecordsName: PuniRepositoryRule = {
   since: 1,
   remedy: 'remove the name; AGENTS.md alone says where the records live',
   judge({ files, registry, scope }) {
-    const records = nameRepository(registry.repos['system-records']);
+    const records = repositoryNameOf(registry.repos['system-records']);
     const exempt: readonly string[] = ['AGENTS.md', 'CLAUDE.md', 'puni.json'];
     return files
       .listVisible(scope)

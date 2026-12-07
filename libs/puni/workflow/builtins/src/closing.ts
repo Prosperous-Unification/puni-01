@@ -13,7 +13,7 @@ import {
   blockTask,
   type PuniGraphTask,
   type PuniGraphChannelsState,
-  runTask,
+  createTask,
 } from '@puni-monorepo/shared-workflow';
 
 export type PuniWorkflowSdkCall<Input, Output> = (
@@ -100,7 +100,7 @@ export function requireKept<Value>(value: Value | undefined, name: string): Valu
  * blocked. A step that begins at `check` files again first, since the remote may have been mended.
  * Call it inside `build`, which the engine calls anew for each step, so the count is per step.
  */
-export function closingTasks<State extends PuniClosingState>(
+export function createClosingTasks<State extends PuniClosingState>(
   puni: PuniClosingSdk,
   spec: { readonly retries: (state: State) => number; readonly end: string },
 ): {
@@ -138,13 +138,13 @@ export function closingTasks<State extends PuniClosingState>(
     return output;
   };
   return {
-    file: runTask<State, ClosingUpdate>('file', {
+    file: createTask<State, ClosingUpdate>('file', {
       run: async (state, env) => {
         await look(state, env, { branches: true });
         return { candidate: await file(state, env) };
       },
     }),
-    check: runTask<State, ClosingUpdate>('check', {
+    check: createTask<State, ClosingUpdate>('check', {
       run: async (state, env) => {
         await look(state, env, { branches: false });
         const candidate = hasFiled
@@ -158,7 +158,7 @@ export function closingTasks<State extends PuniClosingState>(
         return { candidate, alsoFound: output.others };
       },
     }),
-    publish: runTask<State, ClosingUpdate>('publish', {
+    publish: createTask<State, ClosingUpdate>('publish', {
       run: async (state, env) => {
         await look(state, env, { branches: false });
         const candidate = requireKept(state.candidate, 'candidate');

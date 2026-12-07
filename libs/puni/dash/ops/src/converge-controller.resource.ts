@@ -161,7 +161,7 @@ export function createConvergeController({
   };
 
   const appliedTargetOf = (node: PuniConvergeNode, inventory: PuniConvergeTarget['inventory']) => {
-    if (!node.test) {
+    if (!node.isTestMachine) {
       refuse(
         `${node.name} is not a test machine (its inventory does not say test: true); changes are applied only to test machines, and a real server is only previewed`,
       );
@@ -207,7 +207,7 @@ export function createConvergeController({
     return {
       name: found.name,
       type: found.type,
-      test: found.test === true,
+      isTestMachine: found.test === true,
       ssh: found.ssh,
       address: hostnameOf(settings) ?? '',
       ...('refused' in read ? { addressRefusal: read.refused } : {}),

@@ -8,11 +8,11 @@ import {
   readGraphWorkflow,
 } from './graph-description';
 import {
-  agentTask,
+  createAgentTask,
   puniChannels,
   type PuniReplyVerdict,
-  runTask,
-  subgraphTask,
+  createTask,
+  createSubgraphTask,
 } from './graph-tasks';
 import { matchSteps } from './step-manifest';
 
@@ -25,12 +25,12 @@ type Update = typeof State.Update;
 const accept = (): Promise<PuniReplyVerdict<Update>> =>
   Promise.resolve({ kind: 'accepted', update: {} });
 const run = (id: string, code?: string) =>
-  runTask<Shape, Update>(id, {
+  createTask<Shape, Update>(id, {
     ...(code === undefined ? {} : { step: { code, title: code } }),
     run: () => Promise.resolve({}),
   });
 const ask = (id: string, then: string, code?: string, instructions = 'Test it.') =>
-  agentTask<Shape, Update>(id, {
+  createAgentTask<Shape, Update>(id, {
     ...(code === undefined ? {} : { step: { code, title: code } }),
     instructions,
     input: () => null,
@@ -123,7 +123,7 @@ describe('a workflow on LangGraph described as data', () => {
       build: () =>
         new StateGraph(State)
           .addNode(
-            ...agentTask<Shape, Update>('qa', {
+            ...createAgentTask<Shape, Update>('qa', {
               ...spec,
               instructions: 'Test it.',
               input: () => null,
@@ -164,7 +164,7 @@ describe('a workflow on LangGraph described as data', () => {
       build: () =>
         new StateGraph(State)
           .addNode(
-            ...subgraphTask<Shape, Update, object, Shape>('inner', {
+            ...createSubgraphTask<Shape, Update, object, Shape>('inner', {
               graph: joining(joins),
               input: () => ({}),
               output: () => ({}),
@@ -205,7 +205,7 @@ describe('a workflow on LangGraph described as data', () => {
           .addEdge(START, 'done');
         const outer = new StateGraph(State)
           .addNode(
-            ...subgraphTask<Shape, Update, object, Shape>('inner', {
+            ...createSubgraphTask<Shape, Update, object, Shape>('inner', {
               graph: inner,
               input: () => ({}),
               output: () => ({}),
@@ -214,7 +214,7 @@ describe('a workflow on LangGraph described as data', () => {
           .addEdge(START, 'inner');
         return new StateGraph(State)
           .addNode(
-            ...subgraphTask<Shape, Update, object, Shape>('outer', {
+            ...createSubgraphTask<Shape, Update, object, Shape>('outer', {
               graph: outer,
               input: () => ({}),
               output: () => ({}),
@@ -283,7 +283,9 @@ describe('a workflow on LangGraph that puni cannot read is refused', () => {
   test('a node no puni factory made', () => {
     expect(
       refusal(() => new StateGraph(State).addNode('raw', () => ({})).addEdge(START, 'raw')),
-    ).toBe('workflow odd: the node raw was not made by runTask, agentTask or subgraphTask');
+    ).toBe(
+      'workflow odd: the node raw was not made by createTask, createAgentTask or createSubgraphTask',
+    );
   });
 
   test('a subgraph with a node no puni factory made', () => {
@@ -291,7 +293,7 @@ describe('a workflow on LangGraph that puni cannot read is refused', () => {
       refusal(() =>
         new StateGraph(State)
           .addNode(
-            ...subgraphTask<Shape, Update, object, Shape>('sub', {
+            ...createSubgraphTask<Shape, Update, object, Shape>('sub', {
               graph: new StateGraph(State).addNode('raw', () => ({})).addEdge(START, 'raw'),
               input: () => ({}),
               output: () => ({}),
@@ -300,7 +302,7 @@ describe('a workflow on LangGraph that puni cannot read is refused', () => {
           .addEdge(START, 'sub'),
       ),
     ).toBe(
-      'workflow odd: in the subgraph sub, the node raw was not made by runTask, agentTask or subgraphTask',
+      'workflow odd: in the subgraph sub, the node raw was not made by createTask, createAgentTask or createSubgraphTask',
     );
   });
 
@@ -337,7 +339,10 @@ describe('a workflow on LangGraph that puni cannot read is refused', () => {
     const stepped = (code: string, title: string) => () =>
       new StateGraph(State)
         .addNode(
-          ...runTask<Shape, Update>('a', { step: { code, title }, run: () => Promise.resolve({}) }),
+          ...createTask<Shape, Update>('a', {
+            step: { code, title },
+            run: () => Promise.resolve({}),
+          }),
         )
         .addEdge(START, 'a');
 

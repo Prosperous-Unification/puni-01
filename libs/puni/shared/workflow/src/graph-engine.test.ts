@@ -8,19 +8,19 @@ import { type } from 'arktype';
 import type { PuniProfileName } from '@puni-monorepo/shared-ports';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
-  hostRunStores,
-  manualTimers,
-  performingHost,
+  createHostRunStores,
+  createManualTimers,
+  createPerformingHost,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import {
-  agentTask,
+  createAgentTask,
   puniChannels,
   type PuniReplyVerdict,
-  runTask,
-  subgraphTask,
+  createTask,
+  createSubgraphTask,
 } from './graph-tasks';
 import { blockTask, PuniWorkflowRefused } from './failures';
 
@@ -80,7 +80,7 @@ const shippingWorded = (
   build: (sdk) =>
     new StateGraph(State)
       .addNode(
-        ...runTask<Shape, Update>('init', {
+        ...createTask<Shape, Update>('init', {
           step: { code: 'dev', title: 'Dev' },
           run: async (state, env) => ({
             log: [await sdk.say(`init ${state.puniInputs['name'] ?? ''}`, env)],
@@ -88,12 +88,12 @@ const shippingWorded = (
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('check', {
+        ...createTask<Shape, Update>('check', {
           run: async (_s, env) => ({ log: [await sdk.say('check', env)] }),
         }),
       )
       .addNode(
-        ...agentTask<Shape, Update>('review', {
+        ...createAgentTask<Shape, Update>('review', {
           performer: 'person',
           step: { code: 'qa', title: wording.title },
           instructions: wording.instructions,
@@ -106,7 +106,7 @@ const shippingWorded = (
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('report', {
+        ...createTask<Shape, Update>('report', {
           run: async (state, env) => ({ log: [await sdk.say(`report ${state.verdict}`, env)] }),
         }),
       )
@@ -122,10 +122,10 @@ function open() {
   directories.push(root);
   let tick = 0;
   const engine = createGraphWorkflowEngine({
-    runStores: hostRunStores(),
+    runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1, 0, 0, tick++)) },
-    timers: manualTimers().timers,
-    ...performingHost(),
+    timers: createManualTimers().timers,
+    ...createPerformingHost(),
   });
   const as = (id: string) => testEnv(root, { actor: { kind: 'person', id } });
   return { engine, env: as('ada'), as, sdk: fakeSdk() };
@@ -301,12 +301,12 @@ describe('the LangGraph engine', () => {
       build: () =>
         new StateGraph(State)
           .addNode(
-            ...runTask<Shape, Update>('check', {
+            ...createTask<Shape, Update>('check', {
               run: async (_s, env) => ({ log: [await sdk.say('check', env)] }),
             }),
           )
           .addNode(
-            ...agentTask<Shape, Update>('ask', {
+            ...createAgentTask<Shape, Update>('ask', {
               performer: 'person',
               instructions: 'Say a verdict.',
               input: () => null,
@@ -350,10 +350,10 @@ describe('the LangGraph engine', () => {
       build: () =>
         new StateGraph(State)
           .addNode(
-            ...runTask<Shape, Update>('first', { run: () => Promise.resolve({ log: ['1'] }) }),
+            ...createTask<Shape, Update>('first', { run: () => Promise.resolve({ log: ['1'] }) }),
           )
           .addNode(
-            ...runTask<Shape, Update>('second', {
+            ...createTask<Shape, Update>('second', {
               run: async () => {
                 waiting();
                 await held;
@@ -420,7 +420,7 @@ describe('the LangGraph engine', () => {
       build: () =>
         new StateGraph(State)
           .addNode(
-            ...runTask<Shape, Update>('check', {
+            ...createTask<Shape, Update>('check', {
               run: () =>
                 cleared ? Promise.resolve({ log: ['clean'] }) : blockTask('a person must sign'),
             }),
@@ -493,7 +493,7 @@ describe('a run kept before its graph started', () => {
   test('starts from its inputs at the next step', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
-    const runStores = hostRunStores();
+    const runStores = createHostRunStores();
     const started = await runStores.open({
       kind: 'sqlite',
       path: join(env.workspace.root, 'run.sqlite'),
@@ -577,7 +577,7 @@ describe('the LangGraph engine refuses', () => {
   test('a run kept by a version 4 record, whose wording changed since it started', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
-    const store = await hostRunStores().open({
+    const store = await createHostRunStores().open({
       kind: 'sqlite',
       path: join(env.workspace.root, 'run.sqlite'),
     });
@@ -616,7 +616,7 @@ describe('the LangGraph engine refuses', () => {
       build: () => {
         const child = new StateGraph(State)
           .addNode(
-            ...agentTask<Shape, Update>('look', {
+            ...createAgentTask<Shape, Update>('look', {
               instructions: spec.instructions ?? 'Look.',
               ...(spec.pin === undefined ? {} : { pin: spec.pin }),
               ...(spec.profileHint === undefined ? {} : { profileHint: spec.profileHint }),
@@ -631,7 +631,7 @@ describe('the LangGraph engine refuses', () => {
           .addEdge(START, 'look');
         return new StateGraph(State)
           .addNode(
-            ...subgraphTask<Shape, Update, object, Shape>('sub', {
+            ...createSubgraphTask<Shape, Update, object, Shape>('sub', {
               graph: child,
               input: () => ({}),
               output: ({ verdict }) => ({ verdict }),
@@ -716,10 +716,12 @@ describe('the LangGraph engine refuses', () => {
     const root = mkdtempSync(join(tmpdir(), 'puni-graph-engine-'));
     directories.push(root);
     const engine = createGraphWorkflowEngine({
-      runStores: hostRunStores(),
+      runStores: createHostRunStores(),
       clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
-      timers: manualTimers().timers,
-      ...performingHost({ configuration: { profiles: { profiles: {}, hints: { deep: 'gone' } } } }),
+      timers: createManualTimers().timers,
+      ...createPerformingHost({
+        configuration: { profiles: { profiles: {}, hints: { deep: 'gone' } } },
+      }),
     });
     const env = testEnv(root);
     const start = {
@@ -730,7 +732,7 @@ describe('the LangGraph engine refuses', () => {
     };
 
     await rejects(engine.start(shipping, fakeSdk(), start), refusal(/hint deep maps to gone/u));
-    const store = await hostRunStores().open({
+    const store = await createHostRunStores().open({
       kind: 'sqlite',
       path: join(root, 'run.sqlite'),
     });
@@ -740,7 +742,7 @@ describe('the LangGraph engine refuses', () => {
 
   test('a step while another holds the run', async () => {
     const { engine, env, sdk } = open();
-    const runStores = hostRunStores();
+    const runStores = createHostRunStores();
     await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
     const store = await runStores.open({
       kind: 'sqlite',

@@ -3,7 +3,7 @@ import { throws } from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostFileSystem, testEnv } from '@puni-monorepo/shared-testing';
+import { createHostFileSystem, testEnv } from '@puni-monorepo/shared-testing';
 import type { PuniGraphWorkflowEngine } from './contract';
 import { PuniWorkflowRefused } from './failures';
 import { createWorkflowRunLocator } from './run-locator.feature';
@@ -26,7 +26,7 @@ function open() {
   };
   const locator = createWorkflowRunLocator({
     graphWorkflowEngine: engine,
-    fileSystem: hostFileSystem(),
+    fileSystem: createHostFileSystem(),
   });
   return { root, asked, locator, env: testEnv(root) };
 }

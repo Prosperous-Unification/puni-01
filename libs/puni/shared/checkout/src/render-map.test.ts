@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import { closeAfterEach, type PuniMemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
+import {
+  closeAfterEach,
+  type PuniMemoryTree,
+  createMemoryHost,
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniMapPage, PuniMapProject } from './map-sources';
 import { checkoutModule } from './module';
@@ -395,7 +399,7 @@ describe('renderPartitionMap', () => {
 
 describe('readInvocation', () => {
   function open(tree: PuniMemoryTree) {
-    const host = memoryHost(tree);
+    const host = createMemoryHost(tree);
     const container = track(
       DiBag.createBuilder()
         .withInstalledModules([checkoutModule])

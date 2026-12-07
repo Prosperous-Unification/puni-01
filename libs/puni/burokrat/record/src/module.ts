@@ -3,11 +3,11 @@ import { DiBag } from 'di-bag';
 import { createCandidateGit } from './candidate-git.resource';
 import { createCandidateServices } from './candidate-services.feature';
 import { createRemoteRecords } from './remote-records.resource';
-import { recordServicesOver } from './record-services.feature';
+import { createRecordServices } from './record-services.feature';
 
 export const burokratRecordModule = DiBag.createBuilder()
   .withServices({
-    burokratRecordServices: recordServicesOver(recordDataSchemas),
+    burokratRecordServices: createRecordServices(recordDataSchemas),
     candidateGit: createCandidateGit,
   })
   .withServices({

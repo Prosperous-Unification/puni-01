@@ -6,7 +6,7 @@ export {
   type PuniMemoryHost,
   memoryHome,
   type PuniMemoryHostOptions,
-  memoryHost,
+  createMemoryHost,
   type PuniMemoryTree,
 } from './memory-host';
 export { nodeHostModule } from '@puni-monorepo/shared-adapters';
@@ -18,16 +18,16 @@ export {
   removeScratchPath,
   type PuniScratchDirectoryOwner,
 } from './scratch-directories';
-export { hostFileSystem, hostRunStores } from './run-stores';
-export { manualTimers } from './timers';
+export { createHostFileSystem, createHostRunStores } from './run-stores';
+export { createManualTimers } from './timers';
 export {
-  memoryPerformanceLog,
-  memorySlots,
-  noCheckouts,
-  performingHost,
+  createMemoryPerformanceLog,
+  createMemorySlots,
+  createAbsentCheckouts,
+  createPerformingHost,
   type PuniPerformingHostOverrides,
-  performingProviders,
-  recordingStopper,
-  recordingTraceSender,
-  workspaceSandboxes,
+  createPerformingProviders,
+  createRecordingStopper,
+  createRecordingTraceSender,
+  createWorkspaceSandboxes,
 } from './performing-host';

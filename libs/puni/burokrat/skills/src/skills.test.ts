@@ -5,7 +5,7 @@ import {
   runTestCliCommand,
   fixtureRemotes,
   type PuniMemoryTree,
-  memoryHost,
+  createMemoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import type { PuniSkillsInstallRequest } from './contract';
@@ -22,7 +22,7 @@ const plan = '.agents/skills/puni-plan/SKILL.md';
 const claudePlan = '.claude/skills/puni-plan/SKILL.md';
 
 function open(tree: PuniMemoryTree = {}) {
-  const host = memoryHost({
+  const host = createMemoryHost({
     [`${root}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
     ...tree,
   });

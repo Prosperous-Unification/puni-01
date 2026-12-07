@@ -15,7 +15,7 @@ function describeDefaultBody(sections: readonly string[]): string {
   return `a heading of the title, then empty ${named.join(' and ')} sections`;
 }
 
-export function recordAddParser<Kind extends string>(
+export function createRecordAddParser<Kind extends string>(
   addCommand: PuniRecordAddCommandDefinition<Kind>,
 ) {
   return object({

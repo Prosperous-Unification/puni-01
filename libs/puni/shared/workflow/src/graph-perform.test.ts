@@ -6,15 +6,15 @@ import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
 import {
-  hostRunStores,
-  manualTimers,
-  memoryPerformanceLog,
-  memorySlots,
-  performingHost,
+  createHostRunStores,
+  createManualTimers,
+  createMemoryPerformanceLog,
+  createMemorySlots,
+  createPerformingHost,
   type PuniPerformingHostOverrides,
-  recordingStopper,
+  createRecordingStopper,
   testEnv,
-  workspaceSandboxes,
+  createWorkspaceSandboxes,
 } from '@puni-monorepo/shared-testing';
 import type {
   PuniAgentAdapter,
@@ -29,7 +29,7 @@ import type { PuniRunSandboxes } from './contract';
 import type { PuniAgentTaskPerforming, PuniReplyVerdict } from './graph-tasks';
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import { agentTask, puniChannels, runTask } from './graph-tasks';
+import { createAgentTask, puniChannels, createTask } from './graph-tasks';
 import { attemptSpanIds } from './run-spans';
 import { PuniWorkflowRefused } from './failures';
 
@@ -123,7 +123,7 @@ function writing(
     build: () =>
       new StateGraph(State)
         .addNode(
-          ...agentTask<Shape, Update, typeof replySchema>('write', {
+          ...createAgentTask<Shape, Update, typeof replySchema>('write', {
             ...performing,
             instructions: 'Write a text.',
             input: () => ({ topic: 'tea' }),
@@ -135,7 +135,7 @@ function writing(
           }),
         )
         .addNode(
-          ...runTask<Shape, Update>('side', { run: () => Promise.resolve({ aside: 'done' }) }),
+          ...createTask<Shape, Update>('side', { run: () => Promise.resolve({ aside: 'done' }) }),
         )
         .addEdge(START, 'write')
         .addEdge(START, 'side')
@@ -166,14 +166,17 @@ function open(
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-perform-'));
   directories.push(root);
   const engine = createGraphWorkflowEngine({
-    runStores: hostRunStores(),
+    runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
-    timers: manualTimers().timers,
-    ...performingHost({ ...given, configuration, agentAdapters: [adapter] }),
+    timers: createManualTimers().timers,
+    ...createPerformingHost({ ...given, configuration, agentAdapters: [adapter] }),
   });
   const env = testEnv(root);
   const journal = async () => {
-    const store = await hostRunStores().open({ kind: 'sqlite', path: join(root, 'run.sqlite') });
+    const store = await createHostRunStores().open({
+      kind: 'sqlite',
+      path: join(root, 'run.sqlite'),
+    });
     const [runId = ''] = await store.records.list();
     const rounds = await store.journal.list(runId);
     const record = await store.records.read(runId);
@@ -663,7 +666,7 @@ describe('a run that performs its agent tasks', () => {
 
   test('a run given a profile works in its sandbox from then on, and keeps where it is', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
-    const sandboxes = workspaceSandboxes();
+    const sandboxes = createWorkspaceSandboxes();
     const opened: string[] = [];
     const { engine, env, journal } = open(
       fake.entry,
@@ -720,7 +723,7 @@ describe('a run that performs its agent tasks', () => {
       { profiles },
       {
         runSandboxes: {
-          ...workspaceSandboxes(),
+          ...createWorkspaceSandboxes(),
           open: () => Promise.reject(new Error('the workspace is not a git repository')),
         },
       },
@@ -750,7 +753,7 @@ describe('a run that performs its agent tasks', () => {
 
   test('a round that pushes what its profile forbids fails naming the push, and every round is logged', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
-    const log = memoryPerformanceLog();
+    const log = createMemoryPerformanceLog();
     const push = { remote: 'origin', ref: 'refs/heads/puni/runs/r', to: 'def' };
     const { engine, env, journal } = open(
       fake.entry,
@@ -769,7 +772,7 @@ describe('a run that performs its agent tasks', () => {
       {
         performanceLog: log,
         runSandboxes: {
-          ...workspaceSandboxes(),
+          ...createWorkspaceSandboxes(),
           remoteTips: () =>
             Promise.resolve({ origin: { url: 'origin.git', tips: { 'refs/heads/main': 'abc' } } }),
           pushesSince: () => Promise.resolve([push]),
@@ -815,7 +818,7 @@ describe('a run that performs its agent tasks', () => {
   });
 
   test('cancelling a run stops the process of a round it left running', async () => {
-    const stopper = recordingStopper();
+    const stopper = createRecordingStopper();
     let remembered: () => void = () => undefined;
     const running = new Promise<void>((resolve) => {
       remembered = resolve;
@@ -864,7 +867,7 @@ describe('a run that performs its agent tasks', () => {
       { profiles },
       {
         runSandboxes: {
-          ...workspaceSandboxes(),
+          ...createWorkspaceSandboxes(),
           open: (request) =>
             Promise.resolve({
               kind: request.kind,
@@ -903,7 +906,7 @@ describe('a run that performs its agent tasks', () => {
       { profiles },
       {
         runSandboxes: {
-          ...workspaceSandboxes(),
+          ...createWorkspaceSandboxes(),
           open: (request) =>
             Promise.resolve({
               kind: request.kind,
@@ -937,8 +940,8 @@ describe('a run that performs its agent tasks', () => {
   });
 
   test('a round waits for a slot of its login, and an adopted round has its process stopped first', async () => {
-    const slots = memorySlots();
-    const stopper = recordingStopper();
+    const slots = createMemorySlots();
+    const stopper = createRecordingStopper();
     let calls = 0;
     const fake = fakeAdapter(async (round, _seen, signal) => {
       calls += 1;

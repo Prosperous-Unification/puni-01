@@ -20,7 +20,7 @@ import {
   takeDecisions,
 } from '@puni-monorepo/shared-points';
 import type { PuniStoredDraftReview } from '@puni-monorepo/shared-records';
-import { agentTask } from '@puni-monorepo/shared-workflow';
+import { createAgentTask } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
 import { requireKept } from './closing';
 import {
@@ -30,7 +30,7 @@ import {
   planRunDraftDigest,
   judgePlanFiling,
   type PuniPlanSdk,
-  refuseProblems,
+  refusedProblems,
   type PuniPlanRunState,
   isBudgetSpent,
   isDelegated,
@@ -41,7 +41,7 @@ import {
   valuesOf,
 } from './plan-run';
 import { askRoundsOf } from './plan-size';
-import { refuseReply } from './reply-round';
+import { refusedReply } from './reply-round';
 
 const askReply = type({
   '+': 'reject',
@@ -76,9 +76,9 @@ export function reviewChoices(
   return open.length === 0 ? ['accept', 'revise', 'abandon'] : ['revise', 'abandon'];
 }
 
-export function ownerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
+export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   return [
-    agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof askReply>('ask', {
+    createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof askReply>('ask', {
       performer: 'person',
       instructions:
         'Decide the points in needsYou, the first first: choose an option, give another answer, dismiss it or defer it, each with a reason. Decide as many as you like; the rest wait for the draft. You may set the size of the plan: small, normal or risky. A plan puni finds risky stays risky.',
@@ -97,7 +97,7 @@ export function ownerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
         schema: askReply,
         judge: judgeAtRunPin(puni, 'ask', ({ decisions, size }, state) => {
           const decided = takeFollowed(state, decisions);
-          if ('code' in decided) return refuseReply(decided.code, decided.reason);
+          if ('code' in decided) return refusedReply(decided.code, decided.reason);
           return acceptReply({
             ...decided.update,
             asked: (state.asked ?? 0) + 1,
@@ -107,7 +107,7 @@ export function ownerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
       },
       then: 'route',
     }),
-    agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof designReply>('design', {
+    createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof designReply>('design', {
       performer: 'person',
       instructions:
         'The plan is risky, for the reasons in risky. Read its design. Approve it, giving the digest shown, before its tasks are drafted; or change it, with feedback. A design that changes comes back to you.',
@@ -125,10 +125,10 @@ export function ownerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
           if (verdict === 'approve') {
             return digest === designDigest(requireKept(state.proposal, 'draft'))
               ? acceptReply({ approvedDesign: digest })
-              : refuseReply('another-digest', 'the digest is not the one of the design shown');
+              : refusedReply('another-digest', 'the digest is not the one of the design shown');
           }
           return feedback.trim() === ''
-            ? refuseReply('empty-change', 'a design sent back needs feedback')
+            ? refusedReply('empty-change', 'a design sent back needs feedback')
             : acceptReply({ feedback });
         }),
       },
@@ -151,7 +151,7 @@ function takeFollowed(state: PuniPlanRunState, decisions: Parameters<typeof take
   return { ...decided, update: { ...decided.update, points, flagged: all } };
 }
 
-export function reviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
+export function createReviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
   const digestOf = (state: PuniPlanRunState) =>
     acceptedForm2Digest({
       plan: requireKept(state.proposal, 'draft'),
@@ -160,7 +160,7 @@ export function reviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
       reshaped: false,
       size: sizeNow(state),
     });
-  return agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof reviewReply>('review', {
+  return createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof reviewReply>('review', {
     performer: 'person',
     instructions:
       'Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points, relations to add (relate) or take away (unrelate), or any of them; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason.',
@@ -183,13 +183,13 @@ export function reviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
         const { verdict, digest, notes = '', decisions = [] } = reply;
         const edits = (reply.relate ?? []).length + (reply.unrelate ?? []).length;
         if (verdict !== 'revise' && edits > 0) {
-          return refuseReply(
+          return refusedReply(
             'accept-alone',
             'relations are changed only by sending the draft back',
           );
         }
         if (digest !== digestOf(state)) {
-          return refuseReply(
+          return refusedReply(
             'another-digest',
             'the digest is not the one of the draft and points shown',
           );
@@ -210,12 +210,12 @@ export function reviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
           );
         if (verdict === 'abandon') {
           return notes.trim() === ''
-            ? refuseReply('empty-abandon', 'an abandoned plan needs notes that say why')
+            ? refusedReply('empty-abandon', 'an abandoned plan needs notes that say why')
             : file({ outcome: 'abandoned', reason: notes });
         }
         if (verdict === 'accept') {
           const open = acceptProblem(state.points, planRunDraftDigest(state), { decisions, notes });
-          if (open !== undefined) return refuseReply(open.code, open.reason);
+          if (open !== undefined) return refusedReply(open.code, open.reason);
           const { output } = await puni.navigator.plan.judge({
             input: {
               plan: requireKept(state.proposal, 'draft'),
@@ -225,21 +225,21 @@ export function reviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
             },
             env: turn.env,
           });
-          if (output.problems.length > 0) return refuseProblems(output.problems);
+          if (output.problems.length > 0) return refusedProblems(output.problems);
           return file({ outcome: 'accepted', acceptance: { kind: 'owner', digest, by } });
         }
         const { relate = [], unrelate = [] } = reply;
         const relating = relate.length + unrelate.length > 0;
         if (decisions.length === 0 && notes.trim() === '' && !relating) {
-          return refuseReply(
+          return refusedReply(
             'empty-change',
             'a draft sent back needs decisions, notes or relations',
           );
         }
         const related = editedRelations(state.points, { relate, unrelate });
-        if ('problem' in related) return refuseReply('relations', related.problem);
+        if ('problem' in related) return refusedReply('relations', related.problem);
         const decided = takeFollowed({ ...state, points: related.points }, decisions);
-        if ('code' in decided) return refuseReply(decided.code, decided.reason);
+        if ('code' in decided) return refusedReply(decided.code, decided.reason);
         return acceptReply({
           ...decided.update,
           reviews: [review],

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { PuniAgentProfile, PuniExecutionKey } from './agent-port';
-import { runSession } from './graph-step';
+import { sessionAttributesOf } from './graph-step';
 import { sessionOf } from './round-guards';
 
 const env = {
@@ -10,7 +10,7 @@ const env = {
 
 describe("a round's session", () => {
   test('names the WBS project, package and item of a run with a subject', () => {
-    const session = runSession(
+    const session = sessionAttributesOf(
       {
         runId: 'r-1',
         workflow: 'build',
@@ -37,7 +37,7 @@ describe("a round's session", () => {
   });
 
   test('a run with no subject names no project, package or item', () => {
-    const session = runSession(
+    const session = sessionAttributesOf(
       { runId: 'r-1', workflow: 'build', startedBy: { kind: 'person', id: 'p-1' } },
       env,
     );

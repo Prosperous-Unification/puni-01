@@ -2,7 +2,7 @@ import type { PuniCommandBrief } from '@puni-monorepo/shared-command';
 import { posix } from 'node:path';
 import {
   isRecord,
-  nameProject,
+  projectNameOf,
   parseJson,
   readMarkdown,
   readProjectFiles,
@@ -262,7 +262,7 @@ function judgeCommands(reading: PuniRuleReading, docs: readonly PuniDocCode[]): 
   const { scripts } = read;
   const program = reading.commands[0]?.path.split(' ')[0];
   const projects = new Set(
-    readProjectFiles(reading.files, repositoryScope).flatMap((file) => nameProject(file) ?? []),
+    readProjectFiles(reading.files, repositoryScope).flatMap((file) => projectNameOf(file) ?? []),
   );
   return docs.flatMap((doc) =>
     [...doc.spans, ...doc.blocks].flatMap((piece): PuniRuleBreach[] => {

@@ -10,7 +10,7 @@ export interface PuniConvergeTarget {
 export interface PuniConvergeNode {
   readonly name: string;
   readonly type: string;
-  readonly test: boolean;
+  readonly isTestMachine: boolean;
   readonly ssh: string;
   readonly address: string;
   readonly addressRefusal?: string | undefined;

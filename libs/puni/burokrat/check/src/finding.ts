@@ -97,7 +97,10 @@ export function appliesAt(rule: PuniRepositoryRule, pin: number): boolean {
   return rule.since <= pin && (rule.until === undefined || pin < rule.until);
 }
 
-export function applyRule(rule: PuniRepositoryRule, reading: PuniRuleReading): PuniRuleFinding[] {
+export function findingsOfRule(
+  rule: PuniRepositoryRule,
+  reading: PuniRuleReading,
+): PuniRuleFinding[] {
   return rule.judge(reading).map((breach) => ({
     rule: rule.id,
     path: breach.path,

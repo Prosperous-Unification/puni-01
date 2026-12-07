@@ -12,7 +12,7 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import {
   agentEnvironment,
-  agentVariables,
+  agentVariableNames,
   isRecord,
   roundPrompt,
   stopGroup,
@@ -36,7 +36,7 @@ const variableOfUse: ReadonlyMap<PuniSecretUse, string> = new Map([
   ['bearerToken', 'CODEX_API_KEY'],
 ]);
 
-function credentialEnvironment(
+function credentialVariables(
   profile: PuniAgentProfile,
   secret: string | undefined,
 ): Record<string, string> {
@@ -252,7 +252,7 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         };
       }
       const status = await runAwaited([commandOf(profile), 'login', 'status'], {
-        env: agentEnvironment(ambient, { agentOwn: agentVariables('codex', profile) }),
+        env: agentEnvironment(ambient, { agentOwn: agentVariableNames('codex', profile) }),
         timeoutMs: statusTimeoutMs,
       });
       if (status === 'unstarted') {
@@ -285,12 +285,12 @@ export function createCodexCliAgent(): PuniAgentAdapter<PuniCodexCliAgentSpec> {
         return { kind: 'unsupported', what: 'replySchema', reason: strict.problem };
       const secret = await round.credential();
       const environment = agentEnvironment(round.ambient, {
-        agentOwn: agentVariables('codex', profile),
+        agentOwn: agentVariableNames('codex', profile),
         workspace: round.workspace.environment,
         added: {
           ...sessionVariables(round.session),
           ...(round.telemetry.kind === 'on' ? { TRACEPARENT: round.telemetry.traceparent } : {}),
-          ...credentialEnvironment(profile, secret),
+          ...credentialVariables(profile, secret),
         },
       });
       const scratch = mkdtempSync(join(tmpdir(), 'puni-codex-'));

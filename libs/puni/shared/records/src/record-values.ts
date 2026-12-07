@@ -7,7 +7,7 @@ import { slugifyTitle } from './record-text';
 import {
   isRecordStatus,
   optionalRecordKeys,
-  placeRecord,
+  recordPlaceOf,
   statusRecordKeys,
   recordDirectories,
   recordKinds,
@@ -82,7 +82,7 @@ export function judgeRecordValue(
     }
     case 'status': {
       if (!isRecordStatus(value)) return `is ${value}`;
-      const lies = placeRecord(file.path)?.status;
+      const lies = recordPlaceOf(file.path)?.status;
       return lies === undefined || lies === value
         ? undefined
         : `is ${value}, and it lies in ${lies}`;

@@ -7,7 +7,7 @@ import {
 import {
   groupDirectories,
   isRecordStatus,
-  nameRecord,
+  recordNameOf,
   recordDirectories,
   recordKinds,
   recordStatusEpoch,
@@ -50,7 +50,7 @@ export const judgeSettingsLayout: PuniRepositoryRule = {
 function judgeRepeated(entries: readonly PuniCheckoutEntry[]): PuniRuleBreach[] {
   const paths = new Map<string, string[]>();
   for (const { path } of entries) {
-    const name = nameRecord(path);
+    const name = recordNameOf(path);
     if (name !== path) paths.set(name, [...(paths.get(name) ?? []), path]);
   }
   return [...paths.values()].flatMap((same) =>

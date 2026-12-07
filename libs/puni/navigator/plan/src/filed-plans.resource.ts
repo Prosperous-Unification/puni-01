@@ -8,7 +8,7 @@ import type { PuniClock } from '@puni-monorepo/shared-ports';
 import {
   judgePlanForm2,
   listSuperseded,
-  nameRecord,
+  recordNameOf,
   readRecordBody,
   readRecordData,
   recordDataSchemas,
@@ -80,10 +80,10 @@ function supersederOf(
   for (const record of records) {
     for (const { key, value } of fieldsOf(record.text)) {
       if (key === 'superseded-by' && record.path === path)
-        return nameRecord(posix.normalize(value));
+        return recordNameOf(posix.normalize(value));
       const isNewer =
         key === 'supersedes' &&
-        listSuperseded(value).some((named) => nameRecord(posix.normalize(named)) === path);
+        listSuperseded(value).some((named) => recordNameOf(posix.normalize(named)) === path);
       if (isNewer) return record.path;
     }
   }
@@ -106,7 +106,7 @@ export function createFiledPlans({
     const repository = checkoutRegistry.resolve(found, 'system-records');
     return remoteRecords.read(repository.root, (files) => {
       const records = recordsCatalog.list(files);
-      const name = nameRecord(posix.normalize(path));
+      const name = recordNameOf(posix.normalize(path));
       const record = records.find((file) => file.name === name);
       if (record?.kind !== 'plan') {
         return refuseCall(`${path} is not a plan on the records remote`);

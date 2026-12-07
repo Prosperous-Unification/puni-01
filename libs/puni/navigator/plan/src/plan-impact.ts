@@ -2,7 +2,7 @@ import { reachOf, type PuniDecisionReach } from '@puni-monorepo/shared-plan';
 import { refuseCall, type PuniService, serviceOf } from '@puni-monorepo/shared-service';
 import type { PuniFiledPlansResource, PuniPlanImpactInput } from './contract';
 
-export function planImpact(
+export function createPlanImpactService(
   filedPlans: PuniFiledPlansResource,
 ): PuniService<PuniPlanImpactInput, PuniDecisionReach> {
   return serviceOf('navigator plan impact', (root, { path, point, option }) => {

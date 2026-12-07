@@ -4,7 +4,7 @@ import { recordsModule } from '@puni-monorepo/shared-records';
 import {
   closeAfterEach,
   fixtureRemotes,
-  memoryHost,
+  createMemoryHost,
   runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
@@ -56,7 +56,7 @@ const related = reaccepted({
 
 /** What the command line prints of `request` over a records remote holding {@link related}. */
 function run(request: Omit<PuniPlanImpactRequest, 'kind' | 'path'>) {
-  const host = memoryHost(
+  const host = createMemoryHost(
     {
       '/w/demo/puni.json': formatRegistry('system-state', fixtureRemotes, 6),
       '/w/demo-records/AGENTS.md': '# records\n',

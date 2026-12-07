@@ -40,17 +40,17 @@ function limitWords(id: string, path: string, budget: number): PuniRepositoryRul
   };
 }
 
-export const agentsExists = requireFile(
+export const requireAgents = requireFile(
   'agents.exists',
   'AGENTS.md',
   'create AGENTS.md at the root: the rules every session here follows',
 );
 
-export const agentsWords = limitWords('agents.words', 'AGENTS.md', agentsWordBudget);
+export const limitAgentsWords = limitWords('agents.words', 'AGENTS.md', agentsWordBudget);
 
 const indexFile = 'wiki/index/index.md';
 
-export const agentsNamesIndex: PuniRepositoryRule = {
+export const requireAgentsIndexLine: PuniRepositoryRule = {
   id: 'agents.index',
   since: 1,
   until: 2,
@@ -64,7 +64,7 @@ export const agentsNamesIndex: PuniRepositoryRule = {
 
 const mapCommand = formatMapCommand('puni');
 
-export const agentsNamesMap: PuniRepositoryRule = {
+export const requireAgentsMapLine: PuniRepositoryRule = {
   id: 'agents.index',
   since: 2,
   remedy: `replace \`${indexFile}\` in AGENTS.md with \`${mapCommand}\`; where it names neither, add the line: - Unsure where something lives? \`${mapCommand}\` prints the map from a task to the file to read first.`,
@@ -113,7 +113,7 @@ export function pinAgentsRules(digests: Readonly<Record<number, string>>): PuniR
   });
 }
 
-export const agentsKeepRules: readonly PuniRepositoryRule[] = pinAgentsRules(agentsRulesDigests);
+export const keepAgentsRules: readonly PuniRepositoryRule[] = pinAgentsRules(agentsRulesDigests);
 
 export function limitAgentsHeadings(type: PuniRepositoryType): PuniRepositoryRule {
   const allowed = agentsSections[type];
@@ -155,11 +155,11 @@ export function limitAgentsHeadings(type: PuniRepositoryType): PuniRepositoryRul
   };
 }
 
-export const stateAgentsHeadings = limitAgentsHeadings('system-state');
+export const limitStateAgentsHeadings = limitAgentsHeadings('system-state');
 
-export const recordsAgentsHeadings = limitAgentsHeadings('system-records');
+export const limitRecordsAgentsHeadings = limitAgentsHeadings('system-records');
 
-export const claudeLinksAgents: PuniRepositoryRule = {
+export const requireClaudeLink: PuniRepositoryRule = {
   id: 'claude.symlink',
   since: 1,
   remedy: 'recreate the link: ln -sf AGENTS.md CLAUDE.md',
@@ -182,10 +182,10 @@ export const claudeLinksAgents: PuniRepositoryRule = {
   },
 };
 
-export const readmeExists = requireFile(
+export const requireReadme = requireFile(
   'readme.exists',
   'README.md',
   'create README.md at the root: what the repository is, for a person arriving',
 );
 
-export const readmeWords = limitWords('readme.words', 'README.md', readmeWordBudget);
+export const limitReadmeWords = limitWords('readme.words', 'README.md', readmeWordBudget);

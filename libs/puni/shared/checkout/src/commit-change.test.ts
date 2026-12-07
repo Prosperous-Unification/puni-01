@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
-import { memoryHost } from '@puni-monorepo/shared-testing';
+import { createMemoryHost } from '@puni-monorepo/shared-testing';
 import type { PuniGit } from '@puni-monorepo/shared-ports';
 import { createCheckoutFiles } from './checkout-files.resource';
 import { PuniCommitsUnlistable } from './failures';
@@ -10,7 +10,7 @@ const commit = 'b'.repeat(40);
 
 /** The change of one commit that touches `a.ts`, read through a git that answers `read` for its texts. */
 function changeOf(read: PuniGit['readCommittedText']) {
-  const { services } = memoryHost({});
+  const { services } = createMemoryHost({});
   const git: PuniGit = {
     ...services.git(),
     listCommits: () => ({

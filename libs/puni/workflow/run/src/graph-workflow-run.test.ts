@@ -7,19 +7,19 @@ import { type } from 'arktype';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
-  hostFileSystem,
-  hostRunStores,
-  memoryHost,
-  performingProviders,
+  createHostFileSystem,
+  createHostRunStores,
+  createMemoryHost,
+  createPerformingProviders,
   runTestCliCommand,
 } from '@puni-monorepo/shared-testing';
 import {
-  agentTask,
+  createAgentTask,
   catalogGraphWorkflow,
   type PuniGraphWorkflow,
   type PuniGraphWorkflowEngine,
   puniChannels,
-  runTask,
+  createTask,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
@@ -48,13 +48,13 @@ const greet: PuniGraphWorkflow<null> = {
   build: () =>
     new StateGraph(State)
       .addNode(
-        ...runTask<Shape, Update>('hello', {
+        ...createTask<Shape, Update>('hello', {
           step: { code: 'dev', title: 'Dev' },
           run: (state) => Promise.resolve({ greeting: `hello ${state.puniInputs['name'] ?? ''}` }),
         }),
       )
       .addNode(
-        ...agentTask<Shape, Update>('review', {
+        ...createAgentTask<Shape, Update>('review', {
           performer: 'person',
           step: { code: 'qa', title: 'QA' },
           instructions: 'Say whether the greeting is kind.',
@@ -86,15 +86,15 @@ const pauseOf = (answered: { readonly stdout: string }): string =>
 function open() {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-run-'));
   roots.push(root);
-  const host = memoryHost({});
+  const host = createMemoryHost({});
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([workflowModule, workflowRunModule])
       .withInstalledModules([checkoutModule])
-      .withServices({ ...host.services, fileSystem: hostFileSystem })
+      .withServices({ ...host.services, fileSystem: createHostFileSystem })
       .withServices({
-        runStores: () => hostRunStores(),
-        ...performingProviders(),
+        runStores: () => createHostRunStores(),
+        ...createPerformingProviders(),
         workflowModules: () => ({ load: () => undefined }),
         workflowDeclarations: () => ({ read: () => undefined }),
         wbsPlans: () => ({
@@ -130,7 +130,7 @@ function open() {
     request: Parameters<(typeof workflowGroupCommandBindings)[Path]['input']>[0],
   ) => runTestCliCommand(tables(), path, request, root);
   const reply = (name: string, value: unknown) => {
-    hostFileSystem().write(join(root, name), JSON.stringify(value));
+    createHostFileSystem().write(join(root, name), JSON.stringify(value));
   };
   return { leaf, reply, root };
 }
@@ -139,7 +139,10 @@ describe('puni workflow over the LangGraph engine', () => {
   test('a run keeps the profiles it was given; next drops them, and a hint needs a profile', async () => {
     const { leaf, root } = open();
     const recorded = async () => {
-      const store = await hostRunStores().open({ kind: 'sqlite', path: join(root, 'run.sqlite') });
+      const store = await createHostRunStores().open({
+        kind: 'sqlite',
+        path: join(root, 'run.sqlite'),
+      });
       const [runId = ''] = await store.records.list();
       const stored = await store.records.read(runId);
       await store.close();

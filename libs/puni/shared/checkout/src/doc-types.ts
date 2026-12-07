@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
 import { recordDirectories, recordPlaces } from './record-directories';
 import type { PuniRepositoryType } from './registry';
-import { placePage, wikiSections } from './wiki-sections';
+import { pageSectionOf, wikiSections } from './wiki-sections';
 
 export const docTypeKey = 'puni-doc-type';
 
@@ -35,7 +35,7 @@ const typeEntries = {
   'wiki-page': {
     judgedAs: 'documentation',
     lives: `only directly in wiki/ or in one of its sections (${wikiSections.map(({ directory }) => `wiki/${directory}/`).join(', ')})`,
-    isPlaced: (path) => path.startsWith('wiki/') && placePage(path).kind !== 'unplaced',
+    isPlaced: (path) => path.startsWith('wiki/') && pageSectionOf(path).kind !== 'unplaced',
   },
   product: {
     judgedAs: 'product',

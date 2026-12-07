@@ -10,7 +10,7 @@ import { acceptedForm2Digest, judgeForm2, judgeForm2Acceptance } from '@puni-mon
 import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { recordsModule } from '@puni-monorepo/shared-records';
 import { PuniServiceCallDefective, PuniServiceCallRefused } from '@puni-monorepo/shared-service';
-import { fixtureRemotes, memoryHost } from '@puni-monorepo/shared-testing';
+import { fixtureRemotes, createMemoryHost } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { createFiledPlans } from './filed-plans.resource';
 import { draft, filed, settings, waive } from './plan.test-host';
@@ -32,7 +32,7 @@ afterEach(async () => {
 
 /** Reads the plan record of `document`, which the remote has and the checkout does not. */
 function read(document: unknown, link = '', others: Readonly<Record<string, string>> = {}) {
-  const host = memoryHost({
+  const host = createMemoryHost({
     '/w/demo/puni.json': formatRegistry('system-state', fixtureRemotes, 6),
     '/w/demo-records/AGENTS.md': '# records\n',
     [`/w/remote/${path}`]: planRecord(document).replace('\n---\n', `\n${link}---\n`),

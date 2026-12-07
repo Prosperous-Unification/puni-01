@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
-import { memoryHost, runTestCliCommand } from '@puni-monorepo/shared-testing';
+import { createMemoryHost, runTestCliCommand } from '@puni-monorepo/shared-testing';
 import { opsCommandBindings } from './group';
 import { createOpsServices } from './ops-services.feature';
 import { controllerArguments, testVmSshArguments } from './controller-run';
@@ -314,7 +314,7 @@ describe('a vars file', () => {
 describe('the collector', () => {
   /** A controller over a memory host whose telemetry.json holds `file`. */
   const controllerWith = (file: unknown) => {
-    const host = memoryHost({});
+    const host = createMemoryHost({});
     const fileSystem = host.services.fileSystem();
     const processRunner = host.services.processRunner();
     const ambientEnvironment = { variables: () => ({}) };
@@ -355,7 +355,7 @@ describe('the collector', () => {
 describe('the test VMs', () => {
   const directory = '/cache/puni/test-vms';
   const find = (text: string | undefined, name: string) => {
-    const host = memoryHost(text === undefined ? {} : { [`${directory}/nodes.json`]: text });
+    const host = createMemoryHost(text === undefined ? {} : { [`${directory}/nodes.json`]: text });
     return createNodeInventory({ fileSystem: host.services.fileSystem() }).findTestVm(
       directory,
       name,
@@ -421,7 +421,7 @@ describe('the test VMs', () => {
   test.each(['..', '../../x', 't9bast1', 'stray'])(
     'down refuses %j, which is not a VM up started, and removes nothing',
     (name) => {
-      const host = memoryHost({
+      const host = createMemoryHost({
         [`${directory}/vms/t1bast1/port`]: '2204\n',
         [`${directory}/vms/stray/disk`]: 'x',
       });
@@ -443,7 +443,7 @@ describe('the test VMs', () => {
   );
 
   test('down removes the VM, forgets the host key SSH learned for its port, and rewrites the names', () => {
-    const host = memoryHost({ [`${directory}/vms/t1bast1/port`]: '2204\n' });
+    const host = createMemoryHost({ [`${directory}/vms/t1bast1/port`]: '2204\n' });
     const memory = host.services.processRunner();
     const ran: string[] = [];
     const vms = createTestVms({

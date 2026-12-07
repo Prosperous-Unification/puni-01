@@ -158,7 +158,7 @@ export function createOpsServices({
           ...run,
           yesIgnored: `approve is a person's task, and the caller is not a person (${env.actor.kind})`,
         };
-      } else if (node.test) {
+      } else if (node.isTestMachine) {
         answer = await workflow.submit(env, {
           state,
           task: 'approve',

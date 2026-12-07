@@ -4,7 +4,7 @@ import { checkoutModule, readWhenRemedy } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
   type PuniMemoryTree,
-  memoryHost,
+  createMemoryHost,
   nodeHostModule,
   removeScratchDirectoriesAfterEach,
   runGit,
@@ -50,7 +50,7 @@ const one = {
 };
 
 function readMemory(tree: PuniMemoryTree, epoch = 2) {
-  const host = memoryHost(tree);
+  const host = createMemoryHost(tree);
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, nxModule])

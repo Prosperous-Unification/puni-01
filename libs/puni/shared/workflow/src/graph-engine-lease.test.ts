@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
-  hostRunStores,
-  manualTimers,
-  performingHost,
+  createHostRunStores,
+  createManualTimers,
+  createPerformingHost,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import { puniChannels, runTask } from './graph-tasks';
+import { puniChannels, createTask } from './graph-tasks';
 import { PuniWorkflowRefused } from './failures';
 
 const directories: string[] = [];
@@ -41,7 +41,7 @@ function longTask(gate: Promise<void>, started: () => void): PuniGraphWorkflow<o
     build: () =>
       new StateGraph(State)
         .addNode(
-          ...runTask<Shape, Update>('work', {
+          ...createTask<Shape, Update>('work', {
             run: async () => {
               started();
               await gate;
@@ -74,12 +74,12 @@ function open() {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-lease-'));
   directories.push(root);
   let now = Date.UTC(2031, 0, 1);
-  const timers = manualTimers();
+  const timers = createManualTimers();
   const engine = createGraphWorkflowEngine({
-    runStores: hostRunStores(),
+    runStores: createHostRunStores(),
     clock: { now: () => new Date(now) },
     timers: timers.timers,
-    ...performingHost(),
+    ...createPerformingHost(),
   });
   let opened: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
@@ -100,7 +100,7 @@ function open() {
       now += ms;
     },
     now: () => now,
-    store: () => hostRunStores().open({ kind: 'sqlite', path: join(root, 'run.sqlite') }),
+    store: () => createHostRunStores().open({ kind: 'sqlite', path: join(root, 'run.sqlite') }),
   };
 }
 
@@ -242,7 +242,7 @@ describe('the lease of a running step', () => {
 
 /** The holder of run `runId`'s lease, read as another step would be refused naming it. */
 async function holderOf(
-  store: Awaited<ReturnType<ReturnType<typeof hostRunStores>['open']>>,
+  store: Awaited<ReturnType<ReturnType<typeof createHostRunStores>['open']>>,
   runId: string,
 ): Promise<string | undefined> {
   const taken = await store.records.lease(runId, { holder: 'probe', now: 0, until: 0 });

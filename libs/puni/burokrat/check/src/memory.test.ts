@@ -4,7 +4,7 @@ import {
   closeAfterEach,
   fixtureRemotes,
   type PuniMemoryTree,
-  memoryHost,
+  createMemoryHost,
 } from '@puni-monorepo/shared-testing';
 import {
   type PuniTestCheckHost,
@@ -13,12 +13,15 @@ import {
   openCheckHost,
 } from './check.test-host';
 import { createRepositoryCheck } from './repository-check.feature';
-import { claudeLinksAgents, readmeWords } from './rules/entry.rule';
+import { requireClaudeLink, limitReadmeWords } from './rules/entry.rule';
 
 const track = closeAfterEach();
 
-function openMemoryHost(tree: PuniMemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
-  return track(openCheckHost(memoryHost(tree, options).providers));
+function openMemoryHost(
+  tree: PuniMemoryTree,
+  options: Parameters<typeof createMemoryHost>[1] = {},
+) {
+  return track(openCheckHost(createMemoryHost(tree, options).providers));
 }
 
 const registry = formatRegistry('system-state', fixtureRemotes, 1);
@@ -30,7 +33,7 @@ describe('a rule over a memory file system', () => {
       '/r/README.md': 'readme',
       '/r/CLAUDE.md': { symlink: 'README.md' },
     });
-    expect(host.judge(claudeLinksAgents, '/r')).toEqual([
+    expect(host.judge(requireClaudeLink, '/r')).toEqual([
       {
         rule: 'claude.symlink',
         path: 'CLAUDE.md',
@@ -42,7 +45,7 @@ describe('a rule over a memory file system', () => {
 
   test('a README.md over its budget is a readme.words finding', () => {
     const host = openMemoryHost({ '/r/puni.json': registry, '/r/README.md': 'w '.repeat(151) });
-    expect(host.judge(readmeWords, '/r')).toEqual([
+    expect(host.judge(limitReadmeWords, '/r')).toEqual([
       {
         rule: 'readme.words',
         path: 'README.md',

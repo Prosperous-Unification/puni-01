@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
-  nameRepository,
+  repositoryNameOf,
   type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import { hostPathIn } from '@puni-monorepo/shared-points';
@@ -38,7 +38,7 @@ export function repositoryPlaces(
   const found = registry.locate(workspace.root);
   const state = registry.resolve(found, 'system-state');
   const records = registry.resolve(found, 'system-records');
-  const name = nameRepository(found.registry.repos['system-state']);
+  const name = repositoryNameOf(found.registry.repos['system-state']);
   return [
     { name: 'code', root: state.root },
     { name: 'records', root: records.root },

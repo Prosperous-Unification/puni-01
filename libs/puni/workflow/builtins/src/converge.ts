@@ -9,12 +9,12 @@ import type {
 } from '@puni-monorepo/shared-converge';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
-  agentTask,
+  createAgentTask,
   attemptSpanIds,
   type PuniGraphWorkflow,
   otlpTraceBody,
   puniChannels,
-  runTask,
+  createTask,
   type PuniRunSpan,
   spanIdsOf,
 } from '@puni-monorepo/shared-workflow';
@@ -71,7 +71,7 @@ export function convergeTargetOf(
 
 /** A real server marked `test` by mistake is refused too: its alias must point straight at a loopback address. */
 export function refusalToApply(node: PuniConvergeNode): string | undefined {
-  if (!node.test) {
+  if (!node.isTestMachine) {
     return `${node.name} is not a test machine (its inventory does not say test: true); changes are applied only to test machines, and a real server is only previewed`;
   }
   return node.addressRefusal;
@@ -184,7 +184,7 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
   build: (puni) =>
     new StateGraph(ConvergeState)
       .addNode(
-        ...runTask<Shape, Update>('prepare', {
+        ...createTask<Shape, Update>('prepare', {
           run: async (state, env, signal) =>
             traced(puni, state, env, 'prepare', async (_, __, target) => {
               const commit = await puni.converge.pin(target, env);
@@ -194,7 +194,7 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('preview', {
+        ...createTask<Shape, Update>('preview', {
           run: async (state, env, signal) =>
             traced(puni, state, env, 'preview', async (telemetry, _, target) => {
               const commit = await pinned(puni, state, target, env);
@@ -212,7 +212,7 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
         }),
       )
       .addNode(
-        ...agentTask<Shape, Update, typeof approveReply>('approve', {
+        ...createAgentTask<Shape, Update, typeof approveReply>('approve', {
           performer: 'person',
           instructions:
             'Read the preview: the tasks that would change on the node, and the digest of those changes. To apply exactly these changes, reply with the digest. Changes are applied only to a test machine.',
@@ -242,7 +242,7 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('apply', {
+        ...createTask<Shape, Update>('apply', {
           run: async (state, env, signal) => {
             if (state.applied !== undefined) return {};
             return traced(puni, state, env, 'apply', async (telemetry, read, target) => {
@@ -276,7 +276,7 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('verify', {
+        ...createTask<Shape, Update>('verify', {
           run: async (state, env, signal) => {
             if (state.verified !== undefined) return {};
             return traced(puni, state, env, 'verify', async (telemetry, read, target) => {
@@ -300,7 +300,7 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('check', {
+        ...createTask<Shape, Update>('check', {
           run: async (state, env) =>
             traced(puni, state, env, 'check', () => {
               const { verified } = state;

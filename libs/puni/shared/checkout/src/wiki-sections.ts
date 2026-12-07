@@ -19,7 +19,7 @@ export const wikiSections: readonly PuniWikiSection[] = [
   },
 ];
 
-export function placePage(
+export function pageSectionOf(
   path: string,
 ):
   | { readonly kind: 'root' }

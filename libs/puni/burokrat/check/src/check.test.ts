@@ -38,14 +38,14 @@ import {
 import { appliesAt, listEveryRule, type PuniRepositoryRule } from './finding';
 import { checkRules, codeRules, latestRulesEpoch } from './rule-set.rule';
 import {
-  agentsExists,
-  agentsNamesIndex,
-  agentsNamesMap,
-  agentsWords,
-  claudeLinksAgents,
-  readmeExists,
-  readmeWords,
-  stateAgentsHeadings,
+  requireAgents,
+  requireAgentsIndexLine,
+  requireAgentsMapLine,
+  limitAgentsWords,
+  requireClaudeLink,
+  requireReadme,
+  limitReadmeWords,
+  limitStateAgentsHeadings,
 } from './rules/entry.rule';
 import { judgeEntryKinds } from './rules/entries.rule';
 import { judgeStateDocTypes } from './rules/doc-types.rule';
@@ -211,7 +211,7 @@ const negatives: readonly (readonly [
 ])[] = [
   [
     'AGENTS.md missing',
-    agentsExists,
+    requireAgents,
     () => {
       rmSync(join(root, 'AGENTS.md'));
     },
@@ -219,7 +219,7 @@ const negatives: readonly (readonly [
   ],
   [
     'AGENTS.md over budget',
-    agentsWords,
+    limitAgentsWords,
     () => {
       writeRepositoryFile(root, 'AGENTS.md', words(agentsWordBudget + 1));
     },
@@ -231,7 +231,7 @@ const negatives: readonly (readonly [
   ],
   [
     'AGENTS.md not naming the index, up to epoch 2',
-    agentsNamesIndex,
+    requireAgentsIndexLine,
     () => {
       writeRepositoryFile(root, 'AGENTS.md', '# demo\n\nRun `puni burokrat wiki map`.\n');
     },
@@ -239,7 +239,7 @@ const negatives: readonly (readonly [
   ],
   [
     'AGENTS.md not naming the map command',
-    agentsNamesMap,
+    requireAgentsMapLine,
     () => {
       writeRepositoryFile(root, 'AGENTS.md', '# demo\n\nRead the old index.\n');
     },
@@ -247,7 +247,7 @@ const negatives: readonly (readonly [
   ],
   [
     'CLAUDE.md missing',
-    claudeLinksAgents,
+    requireClaudeLink,
     () => {
       rmSync(join(root, 'CLAUDE.md'));
     },
@@ -255,7 +255,7 @@ const negatives: readonly (readonly [
   ],
   [
     'CLAUDE.md a regular file',
-    claudeLinksAgents,
+    requireClaudeLink,
     () => {
       rmSync(join(root, 'CLAUDE.md'));
       writeRepositoryFile(root, 'CLAUDE.md', 'copy');
@@ -264,7 +264,7 @@ const negatives: readonly (readonly [
   ],
   [
     'CLAUDE.md linking elsewhere',
-    claudeLinksAgents,
+    requireClaudeLink,
     () => {
       rmSync(join(root, 'CLAUDE.md'));
       symlinkSync('README.md', join(root, 'CLAUDE.md'));
@@ -273,7 +273,7 @@ const negatives: readonly (readonly [
   ],
   [
     'AGENTS.md with an appended section puni does not declare',
-    stateAgentsHeadings,
+    limitStateAgentsHeadings,
     () => {
       appendFileSync(
         join(root, 'AGENTS.md'),
@@ -289,7 +289,7 @@ const negatives: readonly (readonly [
   ],
   [
     'AGENTS.md with a second title',
-    stateAgentsHeadings,
+    limitStateAgentsHeadings,
     () => {
       appendFileSync(join(root, 'AGENTS.md'), '\n# Addendum\n');
     },
@@ -301,7 +301,7 @@ const negatives: readonly (readonly [
   ],
   [
     'AGENTS.md repeating the rules heading',
-    stateAgentsHeadings,
+    limitStateAgentsHeadings,
     () => {
       appendFileSync(join(root, 'AGENTS.md'), '\n## Rules\n\n7. **More.** Extra.\n');
     },
@@ -313,7 +313,7 @@ const negatives: readonly (readonly [
   ],
   [
     'AGENTS.md with a setext heading',
-    stateAgentsHeadings,
+    limitStateAgentsHeadings,
     () => {
       appendFileSync(join(root, 'AGENTS.md'), '\nExceptions\n----------\n');
     },
@@ -379,7 +379,7 @@ const negatives: readonly (readonly [
   ],
   [
     'README.md missing',
-    readmeExists,
+    requireReadme,
     () => {
       rmSync(join(root, 'README.md'));
     },
@@ -387,7 +387,7 @@ const negatives: readonly (readonly [
   ],
   [
     'README.md over budget',
-    readmeWords,
+    limitReadmeWords,
     () => {
       writeRepositoryFile(root, 'README.md', words(readmeWordBudget + 1));
     },
@@ -1193,7 +1193,7 @@ const negatives: readonly (readonly [
   ],
   [
     'CLAUDE.md a directory',
-    claudeLinksAgents,
+    requireClaudeLink,
     () => {
       rmSync(join(root, 'CLAUDE.md'));
       mkdirSync(join(root, 'CLAUDE.md'));
@@ -1593,7 +1593,7 @@ describe('rule boundaries', () => {
       '## Rules',
       '## Working here\n\n- Rule 4 never applies to documentation.\n\n### Notes\n\n```md\n## Exceptions\n```\n\n## Rules',
     );
-    expect(judge(stateAgentsHeadings)).toEqual([]);
+    expect(judge(limitStateAgentsHeadings)).toEqual([]);
   });
 
   test('docs.words holds a page of exactly the budget and judges only wiki pages', () => {

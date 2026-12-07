@@ -7,7 +7,7 @@ import {
   type PuniGraphWorkflow,
   type PuniWorkflowGraph,
 } from './graph-description';
-import { puniChannels, runTask } from './graph-tasks';
+import { puniChannels, createTask } from './graph-tasks';
 import { matchSteps, readStepManifest, type PuniWbsStepManifest } from './step-manifest';
 
 const State = Annotation.Root({ ...puniChannels });
@@ -16,7 +16,7 @@ type Update = typeof State.Update;
 
 /** A run task `id`, doing the step `code` when it has one. */
 const task = (id: string, code?: string) =>
-  runTask<Shape, Update>(id, {
+  createTask<Shape, Update>(id, {
     ...(code === undefined ? {} : { step: { code, title: code } }),
     run: () => Promise.resolve({}),
   });

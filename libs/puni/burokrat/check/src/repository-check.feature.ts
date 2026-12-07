@@ -24,7 +24,7 @@ import type {
 } from './contract';
 import {
   appliesAt,
-  applyRule,
+  findingsOfRule,
   type PuniCheckRules,
   formatFinding,
   latestEpoch,
@@ -249,7 +249,7 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
             if (changes.length === 0) return [];
             const reading = { ...readWhole(services, files, registry), change: readChange() };
             return changes
-              .flatMap((rule) => applyRule(rule, reading))
+              .flatMap((rule) => findingsOfRule(rule, reading))
               .map((finding) => ({ ...finding, path: `${shortHash}:${finding.path}` }));
           };
           return commits.flatMap((commit) => [
@@ -257,7 +257,7 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
             ...[commit.files, commit.message]
               .flatMap((view) => {
                 const reading = readWhole(services, view, registry);
-                return rules.flatMap((rule) => applyRule(rule, reading));
+                return rules.flatMap((rule) => findingsOfRule(rule, reading));
               })
               .map((finding) => locateInCommit(finding, commit.shortHash, mode.base, mode.merged)),
           ]);
@@ -273,7 +273,7 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
           scope,
           references,
         };
-        return rules.flatMap((rule) => applyRule(rule, reading));
+        return rules.flatMap((rule) => findingsOfRule(rule, reading));
       });
       return { summary, findings: sortedFindings(findings), newer };
     },
@@ -301,7 +301,7 @@ export function createLatestRules(services: CheckServices): PuniLatestRules {
       return checkRules.sets[type]
         .map(({ rule }) => rule)
         .filter((rule) => appliesAt(rule, epoch))
-        .flatMap((rule) => applyRule(rule, reading));
+        .flatMap((rule) => findingsOfRule(rule, reading));
     });
   return {
     epoch,
@@ -328,7 +328,7 @@ export function createRecordsCheck(services: CheckServices): PuniRecordsCheck {
       return sortedFindings(
         checkRules.sets['system-records']
           .filter(({ rule }) => appliesAt(rule, registry.rules))
-          .flatMap(({ rule }) => applyRule(rule, reading)),
+          .flatMap(({ rule }) => findingsOfRule(rule, reading)),
       );
     },
   };

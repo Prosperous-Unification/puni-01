@@ -57,7 +57,7 @@ describe('the @puni-01/puni package, packed and installed in a project of its ow
     writeFileSync(
       join(project, 'puni-workflows/hello.ts'),
       [
-        "import { Annotation, END, START, StateGraph, puniChannels, runTask, type PuniGraphWorkflow, type PuniSdk } from '@puni-01/puni/workflow';",
+        "import { Annotation, END, START, StateGraph, puniChannels, createTask, type PuniGraphWorkflow, type PuniSdk } from '@puni-01/puni/workflow';",
         'const State = Annotation.Root({',
         '  ...puniChannels,',
         "  summary: Annotation<string>({ reducer: (_, next) => next, default: () => '' }),",
@@ -68,7 +68,7 @@ describe('the @puni-01/puni package, packed and installed in a project of its ow
         '  inputs: {},',
         '  build: (puni) =>',
         '    new StateGraph(State)',
-        "      .addNode(...runTask<typeof State.State, typeof State.Update>('check', {",
+        "      .addNode(...createTask<typeof State.State, typeof State.Update>('check', {",
         '        run: async (_state, env) => ({ summary: (await puni.burokrat.check({ input: {}, env })).output.summary }),',
         '      }))',
         "      .addEdge(START, 'check')",

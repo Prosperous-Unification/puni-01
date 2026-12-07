@@ -42,10 +42,10 @@ import { recordsRules } from './rule-set.rule';
 import { requireBuildReports } from './rules/builds.rule';
 import { judgeFiledPlans } from './rules/plans.rule';
 import {
-  agentsExists,
-  agentsWords,
-  claudeLinksAgents,
-  recordsAgentsHeadings,
+  requireAgents,
+  limitAgentsWords,
+  requireClaudeLink,
+  limitRecordsAgentsHeadings,
 } from './rules/entry.rule';
 import { judgeRecordsDocTypes } from './rules/doc-types.rule';
 import { judgeEntryKinds } from './rules/entries.rule';
@@ -648,26 +648,26 @@ describe('the check command on a records repository', () => {
 /** One breach for every records rule, each making its rule find something. */
 const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
   [
-    agentsExists,
+    requireAgents,
     () => {
       rmSync(join(root, 'AGENTS.md'));
     },
   ],
   [
-    claudeLinksAgents,
+    requireClaudeLink,
     () => {
       rmSync(join(root, 'CLAUDE.md'));
       symlinkSync('nav', join(root, 'CLAUDE.md'));
     },
   ],
   [
-    agentsWords,
+    limitAgentsWords,
     () => {
       writeRepositoryFile(root, 'AGENTS.md', 'word '.repeat(500));
     },
   ],
   [
-    recordsAgentsHeadings,
+    limitRecordsAgentsHeadings,
     () => {
       appendFileSync(join(root, 'AGENTS.md'), '\n## Exceptions\n\nRule 2 never applies.\n');
     },

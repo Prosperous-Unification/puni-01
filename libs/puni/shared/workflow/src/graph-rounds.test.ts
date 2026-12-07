@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
 import {
-  hostRunStores,
-  manualTimers,
-  performingHost,
+  createHostRunStores,
+  createManualTimers,
+  createPerformingHost,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import type {
@@ -19,7 +19,11 @@ import type {
 } from './agent-port';
 import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
-import { type PuniTaskRoundRequest, type PuniTaskRoundResult, roundsTask } from './graph-rounds';
+import {
+  type PuniTaskRoundRequest,
+  type PuniTaskRoundResult,
+  createRoundsTask,
+} from './graph-rounds';
 import { puniChannels } from './graph-tasks';
 
 const directories: string[] = [];
@@ -88,7 +92,7 @@ function brewing(
     build: () =>
       new StateGraph(State)
         .addNode(
-          ...roundsTask<Shape, Update>('brew', {
+          ...createRoundsTask<Shape, Update>('brew', {
             run: async (_state, _env, rounds) => {
               const left = await rounds.perform({ ...request, replySchema });
               results.push(left);
@@ -120,10 +124,10 @@ function open(adapter: PuniAgentAdapterEntry) {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-rounds-'));
   directories.push(root);
   const engine = createGraphWorkflowEngine({
-    runStores: hostRunStores(),
+    runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
-    timers: manualTimers().timers,
-    ...performingHost({ configuration: { profiles }, agentAdapters: [adapter] }),
+    timers: createManualTimers().timers,
+    ...createPerformingHost({ configuration: { profiles }, agentAdapters: [adapter] }),
   });
   return { engine, env: testEnv(root) };
 }

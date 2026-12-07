@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects, throws } from 'node:assert/strict';
 import { DiBag } from 'di-bag';
-import { closeAfterEach, memoryHost } from '@puni-monorepo/shared-testing';
+import { closeAfterEach, createMemoryHost } from '@puni-monorepo/shared-testing';
 import { type PuniServiceCallEnv, PuniEnvOutsideCall } from '@puni-monorepo/shared-service';
 import { createPuniContainer } from './composition';
 import { type PuniCliServiceHost, puniCommandBindings, runPuni } from './main';
@@ -163,7 +163,7 @@ describe('the puni container', () => {
   });
 
   test('runs a command over a memory host put in place of the machine', async () => {
-    const host = memoryHost({ '/work/notes.md': 'no registry here' });
+    const host = createMemoryHost({ '/work/notes.md': 'no registry here' });
     const container = track(
       track(createPuniContainer()).createIndependentContainer(
         ['fileSystem', 'git', 'processRunner', 'clock'],
@@ -185,7 +185,7 @@ describe('the puni container', () => {
 
   test('an unexpected failure inside a command propagates unchanged', async () => {
     const failure = new Error('disk on fire');
-    const host = memoryHost({ '/work/puni.json': '{}' });
+    const host = createMemoryHost({ '/work/puni.json': '{}' });
     const container = track(
       track(createPuniContainer()).createIndependentContainer(['fileSystem'], {
         fileSystem: DiBag.providerWithLifetime({

@@ -1,7 +1,7 @@
 import {
   type PuniCheckoutFiles,
   isRecord,
-  nameRepository,
+  repositoryNameOf,
   parseJson,
   readMarkdown,
 } from '@puni-monorepo/shared-checkout';
@@ -19,7 +19,7 @@ function judgeRecordsLocation(
     const text = files.readText(path);
     const records = registry.repos['system-records'];
     const { url } = records.remote;
-    const sibling = `../${nameRepository(records)}`;
+    const sibling = `../${repositoryNameOf(records)}`;
     const remedy = `write the records repository as ${url}, checked out as \`${sibling}\``;
     const breaches: PuniRuleBreach[] = [];
     if (!text.includes(url)) {

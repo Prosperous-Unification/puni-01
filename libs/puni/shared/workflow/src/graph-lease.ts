@@ -1,4 +1,5 @@
-import type { PuniClock, PuniRunRecords, PuniTimers } from './contract';
+import type { PuniClock, PuniRunRecords, PuniRunStore, PuniTimers } from './contract';
+import type { PuniGraphWorkflow } from './graph-description';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { refuseWorkflow } from './failures';
 
@@ -73,3 +74,14 @@ export async function holdingLease<Value>(
     if (!lost.signal.aborted) await records.release(runId, holder);
   }
 }
+
+/** Fenced by the step's lease when given its `holder`, so nothing it writes is kept once the lease is lost. */
+export const compiledGraphOf = <Sdk>(
+  workflow: PuniGraphWorkflow<Sdk>,
+  sdk: Sdk,
+  store: PuniRunStore,
+  holder?: string,
+) =>
+  workflow.build(sdk).compile({
+    checkpointer: holder === undefined ? store.checkpointer : store.checkpointerFor(holder),
+  });

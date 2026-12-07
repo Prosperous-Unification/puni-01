@@ -9,7 +9,7 @@ import type {
 /** Closed only when every base is a closed shape of this file; a diamond of bases costs what a chain does. */
 export function inherit(raw: readonly PuniTopLevelNameBeforeInheritance[]): PuniTopLevelName[] {
   const byName = new Map<string, PuniOwnShapeMembers[]>();
-  for (const { name, own, global } of raw) {
+  for (const { name, own, isGlobal: global } of raw) {
     if (!global) byName.set(name, [...(byName.get(name) ?? []), own]);
   }
   const resolved = new Map<string, PuniShapeMembers>();

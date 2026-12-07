@@ -5,7 +5,7 @@ import { isMarkdown } from './markdown';
 import { parseFrontMatter } from './front-matter';
 import { repositoryScope } from './ownership';
 import { judgeReadWhen } from './read-when';
-import { placePage, wikiSections } from './wiki-sections';
+import { pageSectionOf, wikiSections } from './wiki-sections';
 
 export interface PuniMapSourceDefect {
   readonly topic: 'read-when' | 'read-first' | 'scope' | 'section';
@@ -56,7 +56,7 @@ function defectOf(path: string, message: string): PageReading {
 }
 
 function readPage(path: string, text: string): PageReading {
-  const place = placePage(path);
+  const place = pageSectionOf(path);
   if (place.kind === 'unplaced') {
     const sections = wikiSections.map(({ directory }) => `wiki/${directory}/`).join(', ');
     const message = `lies in wiki/${place.directory}/, which is not wiki/ or a section (${sections})`;

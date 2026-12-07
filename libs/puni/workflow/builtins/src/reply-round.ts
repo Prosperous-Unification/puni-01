@@ -21,15 +21,15 @@ export function hostRoots(
   return [env.workspace.root, repositories.state.root, repositories.records.root];
 }
 
-export function refuseReply(
+export function refusedReply(
   code: string,
   reason: string,
 ): Extract<PuniReplyVerdict<never>, { kind: 'refused' }> {
   return { kind: 'refused', code, reason };
 }
 
-export function refuseLeak({ code, problem }: PuniRecordLeak) {
-  return refuseReply(code, `the reply cannot be kept: ${problem}`);
+export function refusedLeak({ code, problem }: PuniRecordLeak) {
+  return refusedReply(code, `the reply cannot be kept: ${problem}`);
 }
 
 export function judgeFiling<Update extends object>(
@@ -41,7 +41,7 @@ export function judgeFiling<Update extends object>(
   const leak = leakIn(checked, roots);
   return leak === undefined
     ? ({ kind: 'accepted', update: { ...update, filing } } as const)
-    : refuseReply(leak.code, `what the run would file cannot be kept: ${leak.problem}`);
+    : refusedReply(leak.code, `what the run would file cannot be kept: ${leak.problem}`);
 }
 
 function replaceTexts<Value>(value: Value, isWithheld: (text: string) => boolean): Value;

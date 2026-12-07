@@ -199,7 +199,7 @@ export interface PuniTopLevelName {
   readonly node: ts.Node;
   readonly members: PuniShapeMembers;
   readonly exported: boolean;
-  readonly global: boolean;
+  readonly isGlobal: boolean;
 }
 
 export type PuniTopLevelNameBeforeInheritance = Omit<PuniTopLevelName, 'members'> & {
@@ -258,7 +258,7 @@ export function listTopLevel(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
   docTexts: readonly string[],
-  javascript: boolean,
+  isJavaScript: boolean,
 ): PuniTopLevelName[] {
   const raw: PuniTopLevelNameBeforeInheritance[] = [];
   const unknown: PuniOwnShapeMembers = { ...unknownMembers, bases: [] };
@@ -274,27 +274,28 @@ export function listTopLevel(
               ? unknown
               : ownMembersOf(compiler, unwrap(compiler, file, initializer));
         for (const name of bindingNames(compiler, declaration.name)) {
-          raw.push({ name, node: declaration, own, exported, global });
+          raw.push({ name, node: declaration, own, exported, isGlobal: global });
         }
       }
       continue;
     }
     for (const name of commonJsExports(compiler, file, statement)) {
-      raw.push({ name, node: statement, own: unknown, exported: true, global });
+      raw.push({ name, node: statement, own: unknown, exported: true, isGlobal: global });
     }
     const declaration = declarationOf(compiler, statement);
     if (declaration === undefined) continue;
     const own = ownMembersOf(compiler, statement);
     const name = nameOf(compiler, declaration.name);
-    if (name !== undefined) raw.push({ name, node: statement, own, exported, global });
-    if (isDefault) raw.push({ name: 'default', node: statement, own, exported: true, global });
+    if (name !== undefined) raw.push({ name, node: statement, own, exported, isGlobal: global });
+    if (isDefault)
+      raw.push({ name: 'default', node: statement, own, exported: true, isGlobal: global });
   }
-  if (javascript) {
+  if (isJavaScript) {
     for (const name of docTexts.flatMap((text) => [
       ...listTypedefs(text),
       ...listImportNames(text),
     ])) {
-      raw.push({ name, node: file, own: unknown, exported: true, global: false });
+      raw.push({ name, node: file, own: unknown, exported: true, isGlobal: false });
     }
   }
   return inherit(raw);

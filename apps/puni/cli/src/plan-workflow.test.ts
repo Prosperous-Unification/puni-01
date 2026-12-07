@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
-import { nameRecord } from '@puni-monorepo/shared-checkout';
+import { recordNameOf } from '@puni-monorepo/shared-checkout';
 import {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
@@ -354,7 +354,7 @@ describe('plan, over what it replaces and how it is set', () => {
     setSystemTime(new Date('2031-04-02T10:00:00Z'));
     const { host, reach, go } = opened();
     const [planA, planB] = [seedAt('planA', planPin), seedAt('planB', planPin)];
-    const [nameA, nameB] = [nameRecord(planA), nameRecord(planB)];
+    const [nameA, nameB] = [recordNameOf(planA), recordNameOf(planB)];
     await reach(host.start({ ...goal, supersedes: `${planA},${planB}` }), 'explore');
     const drafting = await go('explore', { facts, points: [] }, 'draft');
     expect(ticketOf(drafting).input).toMatchObject({
@@ -373,7 +373,7 @@ describe('plan, over what it replaces and how it is set', () => {
     expect(host.recorded(path)).toMatchObject({ replaces: [{ path: nameA }, { path: nameB }] });
     expect(host.held(path)).toContain(`\nsupersedes: ${nameA}, ${nameB}\n`);
     for (const old of [planA, planB]) {
-      expect(host.held(old)).toContain(`\nsuperseded-by: ${nameRecord(path)}\n`);
+      expect(host.held(old)).toContain(`\nsuperseded-by: ${recordNameOf(path)}\n`);
     }
     const none = 'nav/plans/2031-04-01-none.md';
     const refused = await opened().host.start({ ...goal, supersedes: none });

@@ -8,7 +8,7 @@ import {
   type PuniGraphTask,
   type PuniGraphWorkflow,
   puniChannels,
-  runTask,
+  createTask,
 } from '@puni-monorepo/shared-workflow';
 import { type PuniFindingsSdk, findingsOf } from './findings';
 import {
@@ -19,17 +19,23 @@ import {
   stressBody,
 } from './stress';
 import {
-  findingTasks,
+  createFindingTasks,
   pointChannels,
   readResolve,
   cutInputs,
   readCuts,
   resolveInput,
-  resolveTask,
+  createResolutionTask,
   settleSettingsOf,
   waitsForOwner,
 } from './point-tasks';
-import { checkTask, fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
+import {
+  createCheckTask,
+  fileOrAsk,
+  recordChannels,
+  createRecordTask,
+  recordValuesOf,
+} from './record-task';
 import { lastValueChannel } from './closing';
 
 /** `check` runs each time the node runs: before each paid agent round, each judged reply and each settling. */
@@ -177,7 +183,7 @@ function stressSubject(
   puni: PuniReviewSdk,
   subject: string,
   env: PuniServiceCallEnv,
-  save: boolean,
+  { save }: { readonly save: boolean },
 ): string {
   const places = repositoryPlaces(puni.checkoutRegistry, env);
   const exists = (path: string) => puni.fileSystem.exists(path);
@@ -230,7 +236,7 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
     summary: { description: 'The one-line summary of the record.', optional: true },
   },
   build: (puni) => {
-    const tasks = findingTasks<Shape>({
+    const tasks = createFindingTasks<Shape>({
       subject: ({ puniInputs, subject, review: started }) =>
         isStress(puniInputs) ? subject : started,
       criteria: ({ review: started }) => started?.criteria ?? [],
@@ -246,18 +252,15 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
     };
     return new StateGraph(ReviewState)
       .addNode(
-        ...runTask<Shape, Update>('start', {
+        ...createTask<Shape, Update>('start', {
           run: async ({ puniInputs }, env) => {
             const problem = reviewInputProblem(puniInputs);
             if (problem !== undefined) throw new Error(problem);
             const { id, version } = templateOf(puniInputs);
             if (isStress(puniInputs)) {
-              const subject = stressSubject(
-                puni,
-                puniInputs['subject'] ?? '',
-                env,
-                saves(puniInputs),
-              );
+              const subject = stressSubject(puni, puniInputs['subject'] ?? '', env, {
+                save: saves(puniInputs),
+              });
               const found = puni.checkoutRegistry.locate(env.workspace.root);
               const root = puni.checkoutRegistry.resolve(found, 'system-state').root;
               const { criteria } = puni.reviewTemplates.load(root, id, version);
@@ -287,9 +290,9 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
       .addNode(...checkedFirst(tasks.merge, unchanged))
       .addNode(...checkedFirst(tasks.score, unchanged))
       .addNode(...checkedFirst(tasks.settle, unchanged))
-      .addNode(...resolveTask<Shape>('conclude'))
+      .addNode(...createResolutionTask<Shape>('conclude'))
       .addNode(
-        ...runTask<Shape, Update>('conclude', {
+        ...createTask<Shape, Update>('conclude', {
           run: async ({ points, puniInputs }, env) => {
             if (!isStress(puniInputs)) {
               await puni.burokrat.review.next({
@@ -302,7 +305,7 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('file', {
+        ...createTask<Shape, Update>('file', {
           run: (state, env) => {
             const values = recordValuesOf(state);
             if (!isStress(state.puniInputs)) {
@@ -324,8 +327,8 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
           },
         }),
       )
-      .addNode(...recordTask<Shape>())
-      .addNode(...checkTask<Shape>(puni))
+      .addNode(...createRecordTask<Shape>())
+      .addNode(...createCheckTask<Shape>(puni))
       .addEdge(START, 'start')
       .addEdge('start', 'find')
       .addConditionalEdges('settle', (state) => (waitsForOwner(state) ? 'resolve' : 'conclude'), [

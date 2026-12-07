@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
 import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
 import type { PuniRecordFiling, PuniRecordsCatalog, PuniRecordsRequirements } from './contract';
-import { refusesRecord, refusesRecordValues } from './failures';
+import { isRecordRefusal, isRecordValuesRefusal } from './failures';
 import { authorOf } from './record-author';
 
 /** A defect's reason ends in `; fix: <remedy>`; what is neither refused nor defective propagates. */
@@ -36,8 +36,8 @@ export function createRecordFiling({
         });
         return { kind: 'filed', path };
       } catch (caught) {
-        if (refusesRecord(caught)) {
-          const repair = refusesRecordValues(caught) ? { repair: 'record-values' as const } : {};
+        if (isRecordRefusal(caught)) {
+          const repair = isRecordValuesRefusal(caught) ? { repair: 'record-values' as const } : {};
           return { kind: 'refused', reason: caught.message, ...repair };
         }
         const reason = explainDefect(caught);

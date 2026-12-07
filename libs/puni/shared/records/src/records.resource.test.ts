@@ -1,18 +1,22 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import { PuniCheckoutUnlistable, checkoutModule } from '@puni-monorepo/shared-checkout';
-import { closeAfterEach, type PuniMemoryTree, memoryHost } from '@puni-monorepo/shared-testing';
+import {
+  closeAfterEach,
+  type PuniMemoryTree,
+  createMemoryHost,
+} from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { formatReviewBody } from './index';
 import { recordsModule } from './module';
 
 const track = closeAfterEach();
 
-function open(tree: PuniMemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
+function open(tree: PuniMemoryTree, options: Parameters<typeof createMemoryHost>[1] = {}) {
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule])
-      .withServices(memoryHost(tree, options).services)
+      .withServices(createMemoryHost(tree, options).services)
       .buildContainer(),
   );
   return {

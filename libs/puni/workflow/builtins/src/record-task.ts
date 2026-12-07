@@ -1,11 +1,11 @@
 import { PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import { type } from 'arktype';
 import {
-  agentTask,
+  createAgentTask,
   blockTask,
   type PuniGraphTask,
   type PuniGraphChannelsState,
-  runTask,
+  createTask,
 } from '@puni-monorepo/shared-workflow';
 import { lastValueChannel, type PuniWorkflowSdkCall } from './closing';
 
@@ -54,25 +54,26 @@ const recordReply = type({
   summary: 'string > 0',
 });
 
-export function recordTask<State extends PuniRecordTaskState>(): PuniGraphTask<
+export function createRecordTask<State extends PuniRecordTaskState>(): PuniGraphTask<
   State,
   { readonly recordValues?: PuniRecordTaskValues } | Partial<PuniGraphChannelsState>
 > {
-  return agentTask<State, { readonly recordValues?: PuniRecordTaskValues }, typeof recordReply>(
-    'record',
-    {
-      performer: 'person',
-      instructions:
-        'The record could not be filed for the reason given. Give it a title, topics and a summary that can be.',
-      input: (state) => ({ reason: state.unfiled, ...recordValuesOf(state) }),
-      reply: {
-        schema: recordReply,
-        judge: (recordValues) =>
-          Promise.resolve({ kind: 'accepted', update: { recordValues } } as const),
-      },
-      then: 'file',
+  return createAgentTask<
+    State,
+    { readonly recordValues?: PuniRecordTaskValues },
+    typeof recordReply
+  >('record', {
+    performer: 'person',
+    instructions:
+      'The record could not be filed for the reason given. Give it a title, topics and a summary that can be.',
+    input: (state) => ({ reason: state.unfiled, ...recordValuesOf(state) }),
+    reply: {
+      schema: recordReply,
+      judge: (recordValues) =>
+        Promise.resolve({ kind: 'accepted', update: { recordValues } } as const),
     },
-  );
+    then: 'file',
+  });
 }
 
 export interface PuniRecordsCheckSdk {
@@ -84,10 +85,10 @@ export interface PuniRecordsCheckSdk {
   };
 }
 
-export function checkTask<State extends PuniGraphChannelsState>(
+export function createCheckTask<State extends PuniGraphChannelsState>(
   puni: PuniRecordsCheckSdk,
 ): PuniGraphTask<State, { readonly checkSummary?: string }> {
-  return runTask<State, { readonly checkSummary?: string }>('check', {
+  return createTask<State, { readonly checkSummary?: string }>('check', {
     run: async (_state, env) => {
       const { output } = await puni.burokrat.check({ input: { repo: 'system-records' }, env });
       if (output.findings.length > 0) {

@@ -21,8 +21,8 @@ import {
   type PuniGraphWorkflow,
   type PuniTaskRounds,
   puniChannels,
-  roundsTask,
-  runTask,
+  createRoundsTask,
+  createTask,
 } from '@puni-monorepo/shared-workflow';
 import { lastValueChannel } from './closing';
 
@@ -120,7 +120,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
   build: (puni) =>
     new StateGraph(BuildState)
       .addNode(
-        ...runTask<Shape, Update>('claim', {
+        ...createTask<Shape, Update>('claim', {
           run: async ({ puniInputs }, env) => {
             atOnceOf(puniInputs);
             const read = await puni.build.readPlan(inputOf(puniInputs, 'plan'), env);
@@ -150,7 +150,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
         }),
       )
       .addNode(
-        ...roundsTask<Shape, Update>('leaves', {
+        ...createRoundsTask<Shape, Update>('leaves', {
           run: async (state, env, rounds) => {
             const { document } = await planOf(puni, state, env);
             const atOnce = atOnceOf(state.puniInputs);
@@ -185,7 +185,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('review', {
+        ...createTask<Shape, Update>('review', {
           run: async (state, env) => {
             const { document } = await planOf(puni, state, env);
             const review = await puni.build.review(document, env);
@@ -198,7 +198,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('gate', {
+        ...createTask<Shape, Update>('gate', {
           run: async (_, env) => {
             const gate = await puni.build.gate(env);
             if ('failure' in gate)
@@ -208,7 +208,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
         }),
       )
       .addNode(
-        ...runTask<Shape, Update>('report', {
+        ...createTask<Shape, Update>('report', {
           run: async (state, env) => {
             const { path, document } = await planOf(puni, state, env);
             const report: PuniBuildReport = {

@@ -54,14 +54,14 @@ import {
   lastValueChannel,
 } from './closing';
 import { renderPlanForm2 } from './plan-form-2-body';
-import { asksAgain, type PuniPlanSize, sizeOf, planSizes, stressOf } from './plan-size';
+import { asksAgain, type PuniPlanSize, sizeOf, planSizes, isStressTested } from './plan-size';
 import { stampedPoints } from './point-stamps';
 import { pointChannels } from './point-tasks';
 import {
   hostRoots,
   judgeFiling,
-  refuseReply,
-  refuseLeak,
+  refusedReply,
+  refusedLeak,
   type PuniWorkflowSdkCallWithMeta,
   stampOf,
 } from './reply-round';
@@ -175,7 +175,7 @@ export const designDigest = (proposal: PuniPlanForm2Draft): string =>
 
 export function isDesignOnly(state: PuniPlanRunState): boolean {
   const { proposal } = state;
-  if (!planSizes[sizeNow(state)].approveDesign || isDelegated(state)) return false;
+  if (!planSizes[sizeNow(state)].approvesDesign || isDelegated(state)) return false;
   if (proposal === undefined) return true;
   return proposal.workItems.length === 0 && state.approvedDesign !== designDigest(proposal);
 }
@@ -235,7 +235,7 @@ export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
   const values = valuesOf(state);
   if (!delegated && asksAgain(points, state.asked ?? 0, size, values)) return 'owner-has-points';
   if (proposal === undefined) return 'no-draft';
-  const approvesDesign = planSizes[size].approveDesign && !delegated;
+  const approvesDesign = planSizes[size].approvesDesign && !delegated;
   if (approvesDesign && state.approvedDesign !== designDigest(proposal)) {
     return 'design-not-approved';
   }
@@ -244,7 +244,7 @@ export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
   if (mayRedo({ points, passes }, planRunDraftDigest(state), valuesOf(state).stress.rounds)) {
     return 'changes-to-make';
   }
-  if (stressOf(size, values) && state.stressed !== true) return 'not-stress-tested';
+  if (isStressTested(size, values) && state.stressed !== true) return 'not-stress-tested';
   const isWaived = valuesOf(state).acceptance === 'waived' && size !== 'risky';
   return isWaived && openPoints(points, planRunDraftDigest(state)).length === 0
     ? 'waived'
@@ -347,7 +347,7 @@ export function judgeAtRunPin<Reply>(
     });
     const roots = hostRoots(repositories, env);
     const leak = leakIn({ reply: withoutPlanNumbers(reply) }, roots);
-    if (leak !== undefined) return refuseLeak(leak);
+    if (leak !== undefined) return refusedLeak(leak);
     const at = looked.meta.finishedAt;
     const stamp = stampOf(node, state.reachedAt, looked, env, made, roots) as Stamp;
     const verdict = await judge(reply, state, { env, at, stamp, made: made.made, roots });
@@ -369,9 +369,9 @@ export function judgeAtRunPin<Reply>(
   };
 }
 
-export function refuseProblems(problems: readonly PuniPlanDraftProblem[]) {
+export function refusedProblems(problems: readonly PuniPlanDraftProblem[]) {
   const codes = [...new Set(problems.map(({ code }) => code))].join(' ');
-  return refuseReply(codes, problems.map(({ code, reason }) => `${code}: ${reason}`).join('; '));
+  return refusedReply(codes, problems.map(({ code, reason }) => `${code}: ${reason}`).join('; '));
 }
 
 /** A draft may still lack these: its points are scored and settled after it. */

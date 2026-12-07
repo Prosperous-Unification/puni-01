@@ -1,6 +1,6 @@
 import { dirname, posix } from 'node:path';
 import { DiBag } from 'di-bag';
-import { manualTimers } from './timers';
+import { createManualTimers } from './timers';
 import type {
   PuniAttachedProcessOutcome,
   PuniClock,
@@ -339,7 +339,7 @@ export function createMemoryProcessRunner(
   };
 }
 
-export function memoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOptions = {}) {
+export function createMemoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOptions = {}) {
   const fileSystem = createMemoryFileSystem(tree, options);
   const git = createMemoryGit(
     fileSystem,
@@ -351,7 +351,7 @@ export function memoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOptions 
   const processRunner = createMemoryProcessRunner(options.processes, options.attached);
   const now = options.now ?? fixedInstant;
   const clock: PuniClock = { now: () => new Date(now) };
-  const timers = manualTimers();
+  const timers = createManualTimers();
   const services = {
     fileSystem: (): PuniFileSystem => fileSystem,
     git: (): PuniGit => git,
@@ -379,4 +379,4 @@ export function memoryHost(tree: PuniMemoryTree, options: PuniMemoryHostOptions 
 
 const shared = 'singleton:one-per-container-tree';
 
-export type PuniMemoryHost = ReturnType<typeof memoryHost>;
+export type PuniMemoryHost = ReturnType<typeof createMemoryHost>;

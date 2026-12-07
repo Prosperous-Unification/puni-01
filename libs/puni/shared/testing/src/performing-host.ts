@@ -9,7 +9,7 @@ import type {
   PuniTraceSender,
 } from '@puni-monorepo/shared-ports';
 
-export function workspaceSandboxes(): PuniRunSandboxes {
+export function createWorkspaceSandboxes(): PuniRunSandboxes {
   return {
     open: ({ root, kind }) => Promise.resolve({ kind, directory: root, environment: {} }),
     close: () => Promise.resolve(),
@@ -20,14 +20,14 @@ export function workspaceSandboxes(): PuniRunSandboxes {
   };
 }
 
-export function noCheckouts() {
+export function createAbsentCheckouts() {
   const find = (): never => {
     throw new Error('this test has no repository');
   };
   return { locate: find, resolve: find };
 }
 
-export function memorySlots(): PuniRoundSlots {
+export function createMemorySlots(): PuniRoundSlots {
   const held = new Map<string, Map<string, number>>();
   return {
     acquire(login, { limit, holder, now, until }) {
@@ -51,7 +51,7 @@ export function memorySlots(): PuniRoundSlots {
   };
 }
 
-export function memoryPerformanceLog(): PuniPerformedRoundLog & {
+export function createMemoryPerformanceLog(): PuniPerformedRoundLog & {
   readonly lines: Readonly<Record<string, unknown>>[];
 } {
   const lines: Readonly<Record<string, unknown>>[] = [];
@@ -64,7 +64,7 @@ export function memoryPerformanceLog(): PuniPerformedRoundLog & {
   };
 }
 
-export function recordingTraceSender(failure?: string): PuniTraceSender & {
+export function createRecordingTraceSender(failure?: string): PuniTraceSender & {
   readonly sent: { readonly endpoint: string; readonly body: unknown }[];
 } {
   const sent: { readonly endpoint: string; readonly body: unknown }[] = [];
@@ -78,7 +78,7 @@ export function recordingTraceSender(failure?: string): PuniTraceSender & {
   };
 }
 
-export function recordingStopper(): PuniProcessStopper & {
+export function createRecordingStopper(): PuniProcessStopper & {
   readonly stopped: (readonly [number, string])[];
 } {
   const stopped: (readonly [number, string])[] = [];
@@ -104,7 +104,7 @@ export interface PuniPerformingHostOverrides<Adapter> {
   readonly traceSender?: PuniTraceSender;
 }
 
-export function performingHost<Adapter = never>(
+export function createPerformingHost<Adapter = never>(
   given: PuniPerformingHostOverrides<Adapter> = {},
 ): {
   readonly hostConfiguration: PuniHostConfiguration;
@@ -112,7 +112,7 @@ export function performingHost<Adapter = never>(
   readonly secretProviders: readonly PuniSecretProvider[];
   readonly agentAdapters: readonly Adapter[];
   readonly runSandboxes: PuniRunSandboxes;
-  readonly checkoutRegistry: ReturnType<typeof noCheckouts>;
+  readonly checkoutRegistry: ReturnType<typeof createAbsentCheckouts>;
   readonly roundSlots: PuniRoundSlots;
   readonly performanceLog: PuniPerformedRoundLog;
   readonly processStopper: PuniProcessStopper;
@@ -123,19 +123,19 @@ export function performingHost<Adapter = never>(
     ambientEnvironment: { variables: () => given.ambient ?? {} },
     secretProviders: given.secretProviders ?? [],
     agentAdapters: given.agentAdapters ?? [],
-    runSandboxes: given.runSandboxes ?? workspaceSandboxes(),
-    checkoutRegistry: noCheckouts(),
-    roundSlots: given.roundSlots ?? memorySlots(),
-    performanceLog: given.performanceLog ?? memoryPerformanceLog(),
-    processStopper: given.processStopper ?? recordingStopper(),
-    traceSender: given.traceSender ?? recordingTraceSender(),
+    runSandboxes: given.runSandboxes ?? createWorkspaceSandboxes(),
+    checkoutRegistry: createAbsentCheckouts(),
+    roundSlots: given.roundSlots ?? createMemorySlots(),
+    performanceLog: given.performanceLog ?? createMemoryPerformanceLog(),
+    processStopper: given.processStopper ?? createRecordingStopper(),
+    traceSender: given.traceSender ?? createRecordingTraceSender(),
   };
 }
 
-export function performingProviders<Adapter = never>(
+export function createPerformingProviders<Adapter = never>(
   given: PuniPerformingHostOverrides<Adapter> = {},
 ) {
-  const host = performingHost(given);
+  const host = createPerformingHost(given);
   return {
     hostConfiguration: () => host.hostConfiguration,
     ambientEnvironment: () => host.ambientEnvironment,

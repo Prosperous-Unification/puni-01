@@ -1,15 +1,15 @@
 export {
-  agentTask,
+  createAgentTask,
   Annotation,
   blockTask,
   Command,
   END,
   puniChannels,
-  runTask,
+  createTask,
   Send,
   START,
   StateGraph,
-  subgraphTask,
+  createSubgraphTask,
 } from '@puni-monorepo/shared-workflow';
 export type {
   PuniGraphTask,

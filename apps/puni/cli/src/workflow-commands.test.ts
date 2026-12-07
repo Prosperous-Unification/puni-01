@@ -40,7 +40,7 @@ describe('puni workflow in process, over the real composition', () => {
       root,
       'puni-workflows/hello.ts',
       [
-        "import { Annotation, END, START, StateGraph, puniChannels, runTask } from '@puni-01/puni/workflow';",
+        "import { Annotation, END, START, StateGraph, puniChannels, createTask } from '@puni-01/puni/workflow';",
         "const State = Annotation.Root({ ...puniChannels, greeting: Annotation<string>({ reducer: (_, next) => next, default: () => '' }) });",
         'export default {',
         "  name: 'hello',",
@@ -48,7 +48,7 @@ describe('puni workflow in process, over the real composition', () => {
         "  inputs: { who: { description: 'Whom.' } },",
         '  build: () =>',
         '    new StateGraph(State)',
-        "      .addNode(...runTask('greet', { run: (state) => Promise.resolve({ greeting: `hello ${state.puniInputs.who}` }) }))",
+        "      .addNode(...createTask('greet', { run: (state) => Promise.resolve({ greeting: `hello ${state.puniInputs.who}` }) }))",
         "      .addEdge(START, 'greet')",
         "      .addEdge('greet', END),",
         '};',
@@ -94,7 +94,7 @@ describe('puni workflow in process, over the real composition', () => {
       'puni-workflows/marks.ts',
       [
         "import { writeFileSync } from 'node:fs';",
-        "import { Annotation, END, START, StateGraph, puniChannels, runTask } from '@puni-01/puni/workflow';",
+        "import { Annotation, END, START, StateGraph, puniChannels, createTask } from '@puni-01/puni/workflow';",
         `writeFileSync(${JSON.stringify(mark)}, 'ran');`,
         'const State = Annotation.Root({ ...puniChannels });',
         'const workflow = {',
@@ -102,7 +102,7 @@ describe('puni workflow in process, over the real composition', () => {
         "  description: 'Leave a mark.',",
         '  inputs: {},',
         '  build() {',
-        "    return new StateGraph(State).addNode(...runTask('mark', { run: () => Promise.resolve({}) })).addEdge(START, 'mark').addEdge('mark', END);",
+        "    return new StateGraph(State).addNode(...createTask('mark', { run: () => Promise.resolve({}) })).addEdge(START, 'mark').addEdge('mark', END);",
         '  },',
         '};',
         'export default workflow;',
@@ -142,7 +142,7 @@ describe('puni workflow in process, over the real composition', () => {
       code: 2,
       stdout: '',
       stderr:
-        'error: puni-workflows/raw.ts workflow raw: the node raw was not made by runTask, agentTask or subgraphTask\n',
+        'error: puni-workflows/raw.ts workflow raw: the node raw was not made by createTask, createAgentTask or createSubgraphTask\n',
     });
   });
 });

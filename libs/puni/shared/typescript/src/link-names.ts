@@ -266,7 +266,7 @@ function closedMembersOf(
   head: string,
 ): PuniShapeMembers | undefined {
   const parts = context.topLevel.filter(({ name }) => name === head);
-  if (parts.length === 0 || parts.some(({ global }) => global)) return undefined;
+  if (parts.length === 0 || parts.some(({ isGlobal: global }) => global)) return undefined;
   if (!parts.every(({ members }) => members.closed)) return undefined;
   return {
     listed: parts.flatMap(({ members }) => members.listed),

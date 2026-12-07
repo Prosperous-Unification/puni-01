@@ -156,7 +156,7 @@ const cloudVariables: ReadonlyMap<string, readonly string[]> = new Map([
 ]);
 
 /** A cloud's variables only when the credential is its identity: no round inherits cloud keys. */
-export function agentVariables(
+export function agentVariableNames(
   agent: string,
   profile: Pick<PuniAgentProfile, 'credential'>,
 ): readonly string[] {
@@ -171,7 +171,7 @@ export function processAmbientNames(
   agent: string,
   profile: Pick<PuniAgentProfile, 'credential'>,
 ): readonly string[] {
-  return [...kept, ...agentVariables(agent, profile)];
+  return [...kept, ...agentVariableNames(agent, profile)];
 }
 
 /** A conversation only now opening gets the whole task, whatever the round asks. */

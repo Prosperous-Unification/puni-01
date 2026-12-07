@@ -52,7 +52,7 @@ function isRepositoryType(value: unknown): value is PuniRepositoryType {
   return repositoryTypes.some((type) => type === value);
 }
 
-export function nameRepository(entry: PuniRepositoryEntry): string {
+export function repositoryNameOf(entry: PuniRepositoryEntry): string {
   return posix.basename(entry.remote.url);
 }
 

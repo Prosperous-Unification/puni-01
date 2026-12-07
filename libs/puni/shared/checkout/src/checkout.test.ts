@@ -3,7 +3,7 @@ import {
   closeAfterEach,
   fixtureRemotes,
   type PuniMemoryTree,
-  memoryHost,
+  createMemoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import {
@@ -21,8 +21,8 @@ import { formatRegistry } from './registry';
 
 const track = closeAfterEach();
 
-function openHost(tree: PuniMemoryTree, options: Parameters<typeof memoryHost>[1] = {}) {
-  const host = memoryHost(tree, options);
+function openHost(tree: PuniMemoryTree, options: Parameters<typeof createMemoryHost>[1] = {}) {
+  const host = createMemoryHost(tree, options);
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule])

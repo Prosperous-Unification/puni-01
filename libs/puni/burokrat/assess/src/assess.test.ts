@@ -6,7 +6,7 @@ import {
   closeAfterEach,
   fixtureRemotes,
   memoryHome,
-  memoryHost,
+  createMemoryHost,
   type PuniMemoryHostOptions,
   type PuniMemoryTree,
   runTestCliCommand,
@@ -228,7 +228,7 @@ async function assess(
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, recordsModule, burokratAssessModule])
-      .withServices(memoryHost(fixture, hostOptions).services)
+      .withServices(createMemoryHost(fixture, hostOptions).services)
       .buildContainer(),
   );
   return runTestCliCommand(

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { nameRecord, statusDirectory } from '@puni-monorepo/shared-checkout';
+import { recordNameOf, statusDirectory } from '@puni-monorepo/shared-checkout';
 import { judgeForm2, judgeForm2Acceptance } from '@puni-monorepo/shared-plan';
 import {
   calibratePoints,
@@ -155,10 +155,10 @@ describe('records.plan', () => {
   test('a superseded plan is not judged, and its successor is', () => {
     const older = `${confirmed}/2031-04-06-older.md`;
     const newer = `${confirmed}/2031-04-07-newer.md`;
-    write(older, withLeaf({ estimates: [] }), { 'superseded-by': nameRecord(newer) });
-    write(newer, acceptedPlan, { supersedes: nameRecord(older) });
+    write(older, withLeaf({ estimates: [] }), { 'superseded-by': recordNameOf(newer) });
+    write(newer, acceptedPlan, { supersedes: recordNameOf(older) });
     expect(judge()).toEqual([]);
-    write(newer, withLeaf({ estimates: [] }), { supersedes: nameRecord(older) });
+    write(newer, withLeaf({ estimates: [] }), { supersedes: recordNameOf(older) });
     expect(judge()).toEqual([
       { rule: 'records.plan', path: newer, message: '010 has no estimate of build' },
     ]);

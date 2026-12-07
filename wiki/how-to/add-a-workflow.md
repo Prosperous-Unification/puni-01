@@ -9,7 +9,7 @@ read-when: adding a workflow puni ships, or a task of one
 A workflow is a [`PuniGraphWorkflow`](../../libs/puni/shared/workflow/src/graph-description.ts#PuniGraphWorkflow)
 whose nodes come from the factories of
 [`graph-tasks.ts`](../../libs/puni/shared/workflow/src/graph-tasks.ts), such as
-[`agentTask`](../../libs/puni/shared/workflow/src/graph-tasks.ts#agentTask);
+[`createAgentTask`](../../libs/puni/shared/workflow/src/graph-tasks.ts#createAgentTask);
 [`readGraphWorkflow`](../../libs/puni/shared/workflow/src/graph-description.ts#readGraphWorkflow)
 refuses a graph puni cannot read. Copy
 [`PuniReviewSdk`](../../libs/puni/workflow/builtins/src/review.ts#PuniReviewSdk) and its workflow.
