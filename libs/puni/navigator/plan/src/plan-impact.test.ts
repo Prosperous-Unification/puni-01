@@ -8,7 +8,7 @@ import {
   runTestLeaf,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { ImpactRequest } from './contract';
+import type { PuniPlanImpactRequest } from './contract';
 import { document, leaf, point, reaccepted } from './form-2.test-host';
 import { planCommands } from './group';
 import { navigatorPlanModule } from './module';
@@ -55,7 +55,7 @@ const related = reaccepted({
 });
 
 /** What the command line prints of `request` over a records remote holding {@link related}. */
-function run(request: Omit<ImpactRequest, 'kind' | 'path'>) {
+function run(request: Omit<PuniPlanImpactRequest, 'kind' | 'path'>) {
   const host = memoryHost(
     {
       '/w/demo/puni.json': formatRegistry('system-state', fixtureRemotes, 6),

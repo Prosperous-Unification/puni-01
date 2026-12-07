@@ -1,5 +1,5 @@
 import { argument, constant, message, object, option, optional, string } from '@optique/core';
-import type { WorkflowRunCommands } from './contract';
+import type { PuniWorkflowRunCommands } from './contract';
 
 /**
  * `match NAME --step-manifest FILE [--work-item-type ID]`: match a workflow's steps to those
@@ -21,7 +21,7 @@ export const matchParser = object({
 });
 
 /** Prints the match as JSON; it returns 0 when the steps match and 1 when they do not. */
-export const workflowMatchCommand: WorkflowRunCommands['workflow match'] = {
+export const workflowMatchCommand: PuniWorkflowRunCommands['workflow match'] = {
   input: ({ name, stepManifest, workItemType }) => ({
     name,
     stepManifest,

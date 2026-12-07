@@ -1,39 +1,39 @@
-import type { Services } from '@puni-monorepo/shared-service';
+import type { PuniLeafServices } from '@puni-monorepo/shared-service';
 import type {
-  CheckoutFilesResource,
-  RepositoryRegistryResource,
+  PuniCheckoutFilesResource,
+  PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import type { Commands } from '@puni-monorepo/shared-command';
+import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
 import type {
-  RecordsCatalog,
-  ReviewCandidate,
-  ReviewCriterion,
-  ReviewRecord,
-  ReviewTemplates,
+  PuniRecordsCatalog,
+  PuniReviewCandidate,
+  PuniReviewCriterion,
+  PuniReviewRecord,
+  PuniReviewTemplates,
 } from '@puni-monorepo/shared-records';
 
 /** Request and destination journal of a new review. */
-export interface StartRequest {
+export interface PuniReviewStartRequest {
   readonly kind: 'burokrat review start';
   readonly request: string;
   readonly state: string;
 }
 
 /** Read the current review task. */
-export interface NextRequest {
+export interface PuniReviewNextRequest {
   readonly kind: 'burokrat review next';
   readonly state: string;
 }
 
 /** A structured response to the current review task. */
-export interface SubmitRequest {
+export interface PuniReviewSubmitRequest {
   readonly kind: 'burokrat review submit';
   readonly state: string;
   readonly responseFile: string;
 }
 
 /** Metadata for a completed review to be filed. */
-export interface FileRequest {
+export interface PuniReviewFileRequest {
   readonly kind: 'burokrat review file';
   readonly state: string;
   readonly title: string;
@@ -42,80 +42,80 @@ export interface FileRequest {
 }
 
 /** The frozen source and instructions passed to assessors. */
-export interface ReviewInput {
+export interface PuniReviewInput {
   readonly root: string;
   readonly commit: string;
   readonly snapshot?: string;
   readonly subject: string;
   readonly instruction: string;
-  readonly criteria: readonly ReviewCriterion[];
-  readonly template?: NonNullable<ReviewRecord['template']>;
+  readonly criteria: readonly PuniReviewCriterion[];
+  readonly template?: NonNullable<PuniReviewRecord['template']>;
   readonly model?: string;
   readonly effort?: string;
   readonly maxRuns: number;
 }
 
 /** An accepted finding before scoring. IDs are assigned in discovery order. */
-export interface PooledFinding extends ReviewCandidate {
+export interface PuniPooledFinding extends PuniReviewCandidate {
   readonly id: string;
 }
 
 /** The tasks returned by the CLI for a skill to execute, or the completed review. */
-export type ReviewTask =
-  | (ReviewInput & { readonly kind: 'discover'; readonly run: number })
-  | (ReviewInput & {
+export type PuniReviewTask =
+  | (PuniReviewInput & { readonly kind: 'discover'; readonly run: number })
+  | (PuniReviewInput & {
       readonly kind: 'compare';
       readonly run: number;
-      readonly candidates: readonly ReviewCandidate[];
-      readonly pool: readonly PooledFinding[];
+      readonly candidates: readonly PuniReviewCandidate[];
+      readonly pool: readonly PuniPooledFinding[];
     })
-  | (ReviewInput & { readonly kind: 'score'; readonly findings: readonly PooledFinding[] })
-  | (ReviewRecord & { readonly kind: 'complete' });
+  | (PuniReviewInput & { readonly kind: 'score'; readonly findings: readonly PuniPooledFinding[] })
+  | (PuniReviewRecord & { readonly kind: 'complete' });
 
 /** The persisted review progress while it is replayed. */
-export interface ReviewProgress {
-  readonly task: ReviewTask;
+export interface PuniReviewProgress {
+  readonly task: PuniReviewTask;
   readonly runs: readonly number[];
 }
 
 /** Review operations the command handlers can call. */
-export interface ReviewWorkflow {
+export interface PuniReviewWorkflow {
   /** Starts a review and returns the first task. */
-  start(cwd: string, request: StartInput): ReviewTask;
+  start(cwd: string, request: PuniReviewStartInput): PuniReviewTask;
   /** Reads the current task without advancing the review. */
-  next(cwd: string, request: NextRequest): ReviewTask;
+  next(cwd: string, request: PuniReviewNextRequest): PuniReviewTask;
   /** Accepts a response and returns the next task. */
-  submit(cwd: string, request: SubmitInput): ReviewTask;
+  submit(cwd: string, request: PuniReviewSubmitInput): PuniReviewTask;
   /** Files the completed review and returns the saved path and ranked findings. */
-  file(cwd: string, request: FileInput, author: string): FiledReview;
+  file(cwd: string, request: PuniReviewFileInput, author: string): PuniFiledReview;
 }
 
 /** The journal stores validated events with create-only writes. */
-export interface ReviewJournal {
+export interface PuniReviewJournal {
   /** Reads JSON for an input or response. */
   readInput(path: string): unknown;
   /** Creates a new journal at path. */
-  create(path: string, input: ReviewInput): void;
+  create(path: string, input: PuniReviewInput): void;
   /** Reads the root task and the sequentially committed results. */
-  read(path: string): { readonly input: ReviewInput; readonly results: readonly unknown[] };
+  read(path: string): { readonly input: PuniReviewInput; readonly results: readonly unknown[] };
   /** Appends one result at its expected index, failing on competing writes. */
   append(path: string, index: number, response: unknown): void;
 }
 
 /** Source capture and checking for stable review inputs. */
-export interface ReviewSource {
+export interface PuniReviewSource {
   /** Returns the pinned commit, and the working-tree digest when requested. */
-  capture(root: string, workingTree: boolean): Pick<ReviewInput, 'commit' | 'snapshot'>;
+  capture(root: string, workingTree: boolean): Pick<PuniReviewInput, 'commit' | 'snapshot'>;
   /** Verifies a requested working tree still agrees with its pinned digest. */
-  verify(input: ReviewInput): void;
+  verify(input: PuniReviewInput): void;
 }
 
 /** The checkout and records capabilities a review needs. */
-export interface ReviewRequirements {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
-  readonly recordsCatalog: RecordsCatalog;
-  readonly reviewTemplates: ReviewTemplates;
+export interface PuniReviewRequirements {
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly checkoutFiles: PuniCheckoutFilesResource;
+  readonly recordsCatalog: PuniRecordsCatalog;
+  readonly reviewTemplates: PuniReviewTemplates;
 }
 
 /**
@@ -123,59 +123,60 @@ export interface ReviewRequirements {
  * file at `request`, as the command line gives it, or as the JSON value `requested`, as a
  * workflow builds it.
  */
-export type StartInput =
+export type PuniReviewStartInput =
   | { readonly state: string; readonly request: string }
   | { readonly state: string; readonly requested: unknown };
 /** A `review next` call's input: the journal to read. */
-export type NextInput = Omit<NextRequest, 'kind'>;
+export type PuniReviewNextInput = Omit<PuniReviewNextRequest, 'kind'>;
 /**
  * A `review submit` call's input: the journal, and the result, either in the file at
  * `responseFile`, as the command line gives it, or as the JSON value `response`, as a workflow
  * or another SDK caller holds it.
  */
-export type SubmitInput =
+export type PuniReviewSubmitInput =
   | { readonly state: string; readonly responseFile: string }
   | { readonly state: string; readonly response: unknown };
 /** A `review file` call's input: the journal and the record's title, topics and summary. */
-export type FileInput = Omit<FileRequest, 'kind'> & {
+export type PuniReviewFileInput = Omit<PuniReviewFileRequest, 'kind'> & {
   /** The runs and scored findings, when a workflow ran the review itself over a journal it only started. */
   readonly completed?:
-    { readonly runs: readonly number[]; readonly findings: ReviewRecord['findings'] } | undefined;
+    | { readonly runs: readonly number[]; readonly findings: PuniReviewRecord['findings'] }
+    | undefined;
 };
 /** What `review file` answers: the saved record's path and its findings by descending impact. */
-export interface FiledReview {
+export interface PuniFiledReview {
   readonly path: string;
-  readonly findings: ReviewRecord['findings'];
+  readonly findings: PuniReviewRecord['findings'];
 }
 
 /** The leaves of the review group, by command path. */
-export interface ReviewLeaves {
+export interface PuniReviewLeaves {
   readonly 'burokrat review start': {
-    readonly request: StartRequest;
-    readonly input: StartInput;
-    readonly output: ReviewTask;
+    readonly request: PuniReviewStartRequest;
+    readonly input: PuniReviewStartInput;
+    readonly output: PuniReviewTask;
   };
   readonly 'burokrat review next': {
-    readonly request: NextRequest;
-    readonly input: NextInput;
-    readonly output: ReviewTask;
+    readonly request: PuniReviewNextRequest;
+    readonly input: PuniReviewNextInput;
+    readonly output: PuniReviewTask;
   };
   readonly 'burokrat review submit': {
-    readonly request: SubmitRequest;
-    readonly input: SubmitInput;
-    readonly output: ReviewTask;
+    readonly request: PuniReviewSubmitRequest;
+    readonly input: PuniReviewSubmitInput;
+    readonly output: PuniReviewTask;
   };
   readonly 'burokrat review file': {
-    readonly request: FileRequest;
-    readonly input: FileInput;
-    readonly output: FiledReview;
+    readonly request: PuniReviewFileRequest;
+    readonly input: PuniReviewFileInput;
+    readonly output: PuniFiledReview;
   };
 }
 
 /** The commands of the review group, as the command line runs them. */
-export type ReviewCommands = Commands<ReviewLeaves>;
+export type PuniReviewCommands = PuniLeafCommands<PuniReviewLeaves>;
 
 /** What the review module exports: the services of its leaves, by command path. */
-export interface ReviewExports {
-  readonly burokratReviewServices: Services<ReviewLeaves>;
+export interface PuniReviewExports {
+  readonly burokratReviewServices: PuniLeafServices<PuniReviewLeaves>;
 }

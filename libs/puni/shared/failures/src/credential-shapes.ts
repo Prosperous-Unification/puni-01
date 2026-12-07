@@ -1,5 +1,5 @@
 /** A look of a credential: the name a finding gives it, and the pattern its text has on one line. */
-export interface CredentialShape {
+export interface PuniCredentialShape {
   readonly name: string;
   readonly pattern: RegExp;
 }
@@ -18,7 +18,7 @@ const longValue = '16,';
  * a literal of 16 or more characters (quoted after `=` or `:`, or bare after `=` up to the end of
  * the word). Placeholders (`$NAME`, `<name>`, `${{ … }}`) are no credential.
  */
-export const credentialShapes: readonly CredentialShape[] = [
+export const credentialShapes: readonly PuniCredentialShape[] = [
   {
     name: 'a private key block',
     pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/u,
@@ -59,7 +59,7 @@ export const credentialShapes: readonly CredentialShape[] = [
  * A credential a configuration file assigns: a key naming a password, secret, token or API key,
  * `=` or `:`, then a value of 16 or more characters, quoted or bare, that is no placeholder.
  */
-export const configuredCredential: CredentialShape = {
+export const configuredCredential: PuniCredentialShape = {
   name: 'a credential assigned in configuration',
   pattern: new RegExp(`${credentialKey}\\s*[=:]\\s*["']?[^\\s"'$<{#,][^\\s"'#,]{15,}`, 'iu'),
 };

@@ -1,6 +1,6 @@
 import { command, map, message, optional, or } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { WorkflowRunCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniWorkflowRunCommands } from './contract';
 import { cancelParser, workflowCancelCommand } from './cancel.command';
 import { describeParser, workflowDescribeCommand } from './describe.command';
 import { listParser, workflowListCommand } from './list.command';
@@ -11,7 +11,7 @@ import { statusParser, workflowStatusCommand } from './status.command';
 import { syncParser, workflowSyncCommand } from './sync.command';
 import { submitParser, workflowSubmitCommand } from './submit.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: [] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: [] };
 
 /**
  * The `workflow` group, parsed after its name: `list`, `describe`, `match`, `run`, `next`,
@@ -49,7 +49,7 @@ export const workflowParser = map(
 );
 
 /** The commands of the workflow group, by command path. */
-export const workflowRunCommands: WorkflowRunCommands = {
+export const workflowRunCommands: PuniWorkflowRunCommands = {
   'workflow list': workflowListCommand,
   'workflow run': workflowRunCommand,
   'workflow next': workflowNextCommand,

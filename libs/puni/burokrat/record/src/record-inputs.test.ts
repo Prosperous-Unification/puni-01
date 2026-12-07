@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { referToRecord } from '@puni-monorepo/shared-records';
-import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
+import { PuniCallDefective, PuniCallRefused } from '@puni-monorepo/shared-service';
 import { removeScratchDirectoriesAfterAll } from '@puni-monorepo/shared-testing';
 import {
   buildCandidateTemplate,
-  type CandidateHost,
+  type PuniCandidateHost,
   inspected,
   inspection,
   intended,
@@ -23,7 +23,7 @@ const path = (name: string) => `nav/inspections/2031-04-02-${name}.md`;
 const rival = 'nav/intents/2031-04-04-rival.md';
 const broken = 'nav/intents/2031-04-04-broken.md';
 
-let host: CandidateHost;
+let host: PuniCandidateHost;
 
 beforeAll(() => {
   host = openCandidates(scratch, buildCandidateTemplate(scratch));
@@ -47,7 +47,7 @@ afterAll(async () => {
 
 /** Has `work` refused, for a reason that says `said`. */
 const refuses = (work: () => Promise<unknown>, said: string) =>
-  rejects(work, (caught) => caught instanceof CallRefused && caught.message.includes(said));
+  rejects(work, (caught) => caught instanceof PuniCallRefused && caught.message.includes(said));
 
 describe('the input of a run', () => {
   test('is a current record another can be made from, with what it holds', async () => {
@@ -103,7 +103,7 @@ describe('the claims of a run', () => {
     expect(await host.claims(refs(planC))).toEqual([`${planC} is claimed by ${rival}`]);
     await rejects(
       host.claims([host.refTo(planA)], refs(intended)),
-      (caught) => caught instanceof CallDefective && caught.message.includes(broken),
+      (caught) => caught instanceof PuniCallDefective && caught.message.includes(broken),
     );
   });
 });

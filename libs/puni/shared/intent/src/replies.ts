@@ -60,7 +60,7 @@ export const intentDraftReply = type({
 });
 
 /** The parsed reply of `draft`. */
-export type IntentDraftReply = typeof intentDraftReply.infer;
+export type PuniIntentDraftReply = typeof intentDraftReply.infer;
 
 /** The reply schema of each node. Every object is closed and none is a union, so any agent can be held to it. */
 export const intentReplies = { draft: intentDraftReply, review: reviewReply } as const;

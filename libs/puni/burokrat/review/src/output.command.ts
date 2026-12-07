@@ -1,10 +1,10 @@
-import type { Command } from '@puni-monorepo/shared-command';
-import type { ReviewTask } from './contract';
+import type { PuniLeafCommand } from '@puni-monorepo/shared-command';
+import type { PuniReviewTask } from './contract';
 
 /** A review command that prints the task its service answers as one line of JSON, and 0. */
 export function taskCommand<Request, Input>(
   inputOf: (request: Request) => Input,
-): Command<Request, Input, ReviewTask> {
+): PuniLeafCommand<Request, Input, PuniReviewTask> {
   return {
     input: inputOf,
     print(task, io) {

@@ -1,24 +1,24 @@
-import type { CheckoutFiles } from '@puni-monorepo/shared-checkout';
-import type { RecordDataSchemas, RecordsCatalog } from '@puni-monorepo/shared-records';
+import type { PuniCheckoutFiles } from '@puni-monorepo/shared-checkout';
+import type { PuniRecordDataSchemas, PuniRecordsCatalog } from '@puni-monorepo/shared-records';
 import { defectCall } from '@puni-monorepo/shared-service';
-import type { ListedRecord, RecordListInput } from './contract';
+import type { PuniListedRecord, PuniRecordListInput } from './contract';
 import { judgeOutcome, readListedRecord } from './listed-record';
 import { readSupersessions } from './supersessions';
 
 /**
  * The records `input` asks for of the records checkout `files`, sorted by path, their data blocks
- * read by `schemas`. Records that cannot be read are thrown together as `CallDefective`, each named
+ * read by `schemas`. Records that cannot be read are thrown together as `PuniCallDefective`, each named
  * with what is wrong, so no list silently lacks one; a data block is read only to judge whether a
  * record not superseded is current, and so are the supersessions, of which one that only one of its
  * two records names is a defect.
  */
 export function listRecords(
-  recordsCatalog: RecordsCatalog,
-  files: CheckoutFiles,
-  schemas: RecordDataSchemas,
-  { kind, current = false }: RecordListInput,
-): readonly ListedRecord[] {
-  const listed: ListedRecord[] = [];
+  recordsCatalog: PuniRecordsCatalog,
+  files: PuniCheckoutFiles,
+  schemas: PuniRecordDataSchemas,
+  { kind, current = false }: PuniRecordListInput,
+): readonly PuniListedRecord[] {
+  const listed: PuniListedRecord[] = [];
   const unreadable: string[] = [];
   const blame = (path: string, problems: readonly string[]) => {
     unreadable.push(...problems.map((problem) => `${path} ${problem}`));

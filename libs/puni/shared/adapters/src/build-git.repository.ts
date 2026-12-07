@@ -12,11 +12,11 @@ import { basename, dirname, join } from 'node:path';
 import { agentEnvironment, isRecord } from './agent-processes.repository';
 import { gitTimeLimit, runGitAwaited } from './bun-git-run.repository';
 import { runAwaited } from './bun-process-runner.repository';
-import { type PullRequestChecks, type PullRequestEnd } from './git-leaf-builds.repository';
+import { type PuniPullRequestChecks, type PuniPullRequestEnd } from './git-leaf-builds.repository';
 import { ambientEnvironment, commandTimeLimit, runCommand } from './leaf-commands.repository';
 
 /** What a build does on this host beside its leaves: git in its checkouts, its journal files, and commands in a worktree. */
-export interface BuildGit {
+export interface PuniBuildGit {
   /** The branch `origin`'s `HEAD` names in the repository at `root`: the base a build delivers to. */
   baseBranch(root: string): Promise<string>;
   /** Fetches `branch` from `origin` into the repository at `root`, and answers its tip's full hash. */
@@ -45,10 +45,10 @@ export interface BuildGit {
   openPullRequest(directory: string, head: string, base: string, title: string): Promise<string>;
   /**
    * Where the required checks of the pull request of `head` stand, asked of `gh` from
-   * `directory`, as {@link PullRequestChecks} says. A pull request with no check reported yet is
+   * `directory`, as {@link PuniPullRequestChecks} says. A pull request with no check reported yet is
    * still waiting, so a build that may merge needs CI.
    */
-  pullRequestChecks(directory: string, head: string): Promise<PullRequestChecks>;
+  pullRequestChecks(directory: string, head: string): Promise<PuniPullRequestChecks>;
   /**
    * Has `gh` merge the pull request of `head` with a merge commit, from `directory`, only while its
    * head is still `commit`; answers the commit that merged it, or what `gh` said when it refused.
@@ -58,8 +58,8 @@ export interface BuildGit {
     head: string,
     commit: string,
   ): Promise<{ readonly merged: string } | { readonly refused: string }>;
-  /** How the pull request of `head` ended, asked of `gh` from `directory`, as {@link PullRequestEnd} says. */
-  pullRequestEnd(directory: string, head: string): Promise<PullRequestEnd>;
+  /** How the pull request of `head` ended, asked of `gh` from `directory`, as {@link PuniPullRequestEnd} says. */
+  pullRequestEnd(directory: string, head: string): Promise<PuniPullRequestEnd>;
   /** The text of the file at `path`, or none when there is none. */
   readText(path: string): string | undefined;
   /** Writes `text` to `path`, making its directory: through a file beside it, renamed onto it, so a kill leaves the old text or the new. */
@@ -103,7 +103,7 @@ async function gh(directory: string, args: readonly string[]): Promise<string> {
 }
 
 /** How the pull request of `head` ended, asked of `gh` from `directory`. */
-async function pullRequestEnd(directory: string, head: string): Promise<PullRequestEnd> {
+async function pullRequestEnd(directory: string, head: string): Promise<PuniPullRequestEnd> {
   const viewed: unknown = JSON.parse(
     await gh(directory, ['pr', 'view', head, '--json', 'state,mergeCommit,url']),
   );
@@ -121,8 +121,8 @@ async function pullRequestEnd(directory: string, head: string): Promise<PullRequ
   return { merged: oid };
 }
 
-/** The {@link BuildGit} of this host, over git, `gh` and its file system. */
-export function createBuildGit(): BuildGit {
+/** The {@link PuniBuildGit} of this host, over git, `gh` and its file system. */
+export function createBuildGit(): PuniBuildGit {
   return {
     async baseBranch(root) {
       const listed = await git(root, ['ls-remote', '--symref', 'origin', 'HEAD']);

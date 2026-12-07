@@ -16,8 +16,8 @@ import {
 import {
   agentTask,
   catalogGraphWorkflow,
-  type GraphWorkflow,
-  type GraphWorkflowEngine,
+  type PuniGraphWorkflow,
+  type PuniGraphWorkflowEngine,
   puniChannels,
   runTask,
   workflowModule,
@@ -41,7 +41,7 @@ type Shape = typeof State.State;
 type Update = typeof State.Update;
 
 /** A greeting a run task makes, then a person's review of it, as a workflow on LangGraph. */
-const greet: GraphWorkflow<null> = {
+const greet: PuniGraphWorkflow<null> = {
   name: 'greet',
   description: 'Greet someone, then have a person review the greeting.',
   inputs: { name: { description: 'Whom to greet.' } },
@@ -114,7 +114,7 @@ function open() {
         workflowCatalog: ({
           graphWorkflowEngine,
         }: {
-          graphWorkflowEngine: GraphWorkflowEngine;
+          graphWorkflowEngine: PuniGraphWorkflowEngine;
         }) => ({
           list: () => Promise.resolve([catalogGraphWorkflow(graphWorkflowEngine, greet, null)]),
         }),

@@ -1,4 +1,8 @@
-import { parentOf, type PlanDraft, type PlanForm2Draft } from '@puni-monorepo/shared-records';
+import {
+  parentOf,
+  type PuniPlanDraft,
+  type PuniPlanForm2Draft,
+} from '@puni-monorepo/shared-records';
 import {
   neutralDirectory,
   neutralLists,
@@ -9,14 +13,14 @@ import {
 } from './wbs-plan-defaults';
 
 /** What an export reads of a plan of either form. */
-export type ExportedPlan = Pick<PlanDraft, 'record' | 'goal' | 'estimating' | 'steps'> & {
+export type PuniExportedPlan = Pick<PuniPlanDraft, 'record' | 'goal' | 'estimating' | 'steps'> & {
   readonly workItems: readonly PlannedItem[];
 };
 
-type PlannedItem = PlanDraft['workItems'][number] | PlanForm2Draft['workItems'][number];
+type PlannedItem = PuniPlanDraft['workItems'][number] | PuniPlanForm2Draft['workItems'][number];
 
 /** What an export takes from outside the plan: the project it goes to, and when it is made. */
-export interface WbsPlanTarget {
+export interface PuniWbsPlanTarget {
   readonly budgetFactor: number;
   /** An IANA time zone. */
   readonly timezone: string;
@@ -65,8 +69,8 @@ function figuresOf({ estimates }: PlannedItem) {
  * always gives the same ids.
  */
 export function wbsPlanOf(
-  plan: ExportedPlan,
-  { budgetFactor, timezone, exportedAt }: WbsPlanTarget,
+  plan: PuniExportedPlan,
+  { budgetFactor, timezone, exportedAt }: PuniWbsPlanTarget,
 ) {
   const { record, estimating, steps, workItems } = plan;
   const types = [...new Set(workItems.flatMap(typesOf))];
@@ -110,4 +114,4 @@ export function wbsPlanOf(
 }
 
 /** The platform's import file of a plan. */
-export type WbsPlan = ReturnType<typeof wbsPlanOf>;
+export type PuniWbsPlan = ReturnType<typeof wbsPlanOf>;

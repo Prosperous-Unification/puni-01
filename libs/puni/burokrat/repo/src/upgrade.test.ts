@@ -2,16 +2,16 @@ import { describe, expect, test } from 'bun:test';
 import {
   checkoutModule,
   formatRegistry,
-  type LatestRules,
-  type RepositoryType,
-  type UpgradeTexts,
+  type PuniLatestRules,
+  type PuniRepositoryType,
+  type PuniUpgradeTexts,
 } from '@puni-monorepo/shared-checkout';
-import type { Finding } from '@puni-monorepo/shared-failures';
+import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import {
   closeAfterEach,
   runTestLeaf,
   fixtureRemotes,
-  type MemoryTree,
+  type PuniMemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
@@ -28,14 +28,14 @@ const agents = (section: string, after = '') =>
 const registry = (rules: number) =>
   `${JSON.stringify(JSON.parse(formatRegistry('system-state', fixtureRemotes, rules)), null, 2)}\n`;
 
-const later = (rule: string): Finding => ({
+const later = (rule: string): PuniRuleFinding => ({
   rule,
   path: 'later.md',
   message: 'exists',
   remedy: 'remove later.md',
 });
 
-type Judged = Readonly<Record<RepositoryType, readonly Finding[]>>;
+type Judged = Readonly<Record<PuniRepositoryType, readonly PuniRuleFinding[]>>;
 
 /** The records checkout beside `/w/shop`, as its registry names it. */
 const records = '/w/demo-records';
@@ -58,10 +58,10 @@ function open({
   findings?: Judged;
   target?: string;
   shipped?: string;
-  tree?: MemoryTree;
+  tree?: PuniMemoryTree;
 } = {}) {
-  const judged: { cwd: string; texts: UpgradeTexts }[] = [];
-  const latestRules: LatestRules = {
+  const judged: { cwd: string; texts: PuniUpgradeTexts }[] = [];
+  const latestRules: PuniLatestRules = {
     epoch,
     judge(cwd, texts) {
       judged.push({ cwd, texts });

@@ -2,14 +2,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { rejects } from 'node:assert/strict';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
+import { PuniCallDefective, PuniCallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
 } from '@puni-monorepo/shared-testing';
 import {
   buildCandidateTemplate,
-  type CandidateHost,
+  type PuniCandidateHost,
   intended,
   openCandidates,
   plain,
@@ -19,14 +19,14 @@ import {
   planC,
   recordText,
 } from './candidate.test-host';
-import type { Candidate } from './contract';
+import type { PuniRecordCandidate } from './contract';
 
 const shared = removeScratchDirectoriesAfterAll();
 const scratch = removeScratchDirectoriesAfterEach();
 const filed = 'nav/plans/2031-04-05-new-thing.md';
 
 let template = '';
-let host: CandidateHost;
+let host: PuniCandidateHost;
 
 beforeAll(() => {
   template = buildCandidateTemplate(shared);
@@ -103,14 +103,14 @@ describe('a remote that moved', () => {
 
 describe('a push whose answer is lost', () => {
   /** Publishes `candidate` so that the push lands and its answer does not, then pushes another commit. */
-  async function lose(candidate: Candidate): Promise<string> {
+  async function lose(candidate: PuniRecordCandidate): Promise<string> {
     host.onGit((args, make) => {
       const made = make();
       return args[0] === 'push' ? { exitCode: 128, stdout: '', stderr: 'connection lost' } : made;
     });
     await rejects(
       host.publish(candidate),
-      (caught) => caught instanceof CallDefective && caught.message.includes('connection lost'),
+      (caught) => caught instanceof PuniCallDefective && caught.message.includes('connection lost'),
     );
     host.onGit((_args, make) => make());
     expect(host.tip()).toBe(candidate.commit);
@@ -170,7 +170,7 @@ describe('a push refused otherwise', () => {
     });
     await rejects(
       host.publish(candidate),
-      (caught) => caught instanceof CallDefective && caught.message.includes('policy says no'),
+      (caught) => caught instanceof PuniCallDefective && caught.message.includes('policy says no'),
     );
     expect(pushes.filter((push) => /--force(?!-with-lease=)|\+/u.test(push))).toEqual([]);
     expect(pushes).toHaveLength(1);
@@ -248,7 +248,7 @@ describe('a candidate that is not one file made', () => {
     for (const attempt of [host.check, host.publish]) {
       await rejects(
         attempt({ ...candidate, run }),
-        (caught) => caught instanceof CallRefused && caught.message.includes('run id'),
+        (caught) => caught instanceof PuniCallRefused && caught.message.includes('run id'),
       );
     }
     expect(plain(mine, 'rev-parse', 'HEAD')).toBe(candidate.base);
@@ -267,7 +267,7 @@ describe('a candidate that is not one file made', () => {
       const base = commit === candidate.commit ? make(candidate.base) : candidate.base;
       await rejects(
         host.publish({ ...candidate, base, commit }),
-        (caught) => caught instanceof CallRefused && caught.message.includes('one commit on'),
+        (caught) => caught instanceof PuniCallRefused && caught.message.includes('one commit on'),
       );
     }
     expect(host.tip()).toBe(candidate.base);
@@ -333,7 +333,7 @@ describe('a crash, then the step again', () => {
 describe('the current records', () => {
   test('are those of the remote, whatever the shared checkout holds, and leave no worktree', async () => {
     host.pushOther({ [planA]: 'x' });
-    await rejects(host.current('plan'), CallDefective);
+    await rejects(host.current('plan'), PuniCallDefective);
     host.pushOther({ [planA]: recordText(planA) });
     writeFileSync(join(host.root, planA), 'changed here');
     const listed = await host.current('plan');
@@ -344,7 +344,7 @@ describe('the current records', () => {
 
   test('are refused for another repository, and for a run that cannot name a directory', async () => {
     const elsewhere = { ...host.repository, root: host.other };
-    await rejects(host.current('plan', elsewhere), CallRefused);
-    await rejects(host.current('plan', host.repository, '../x'), CallRefused);
+    await rejects(host.current('plan', elsewhere), PuniCallRefused);
+    await rejects(host.current('plan', host.repository, '../x'), PuniCallRefused);
   });
 });

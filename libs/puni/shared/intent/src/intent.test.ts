@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import { startInspection } from '@puni-monorepo/shared-inspection';
 import { inspectSettings, intentSettings } from '@puni-monorepo/shared-planning';
-import type { InspectionDocument } from '@puni-monorepo/shared-records';
-import { basisOf, BasisIncomplete, readIntent, startIntent } from './index';
+import type { PuniInspectionDocument } from '@puni-monorepo/shared-records';
+import { basisOf, PuniBasisIncomplete, readIntent, startIntent } from './index';
 
 const at = '2031-04-05T06:07:08.000Z';
 const hash = 'a'.repeat(64);
@@ -22,7 +22,7 @@ const forecast = { options: [{ option: 'Q1.a', chance: 0.9 }], other: 0.1 };
 
 function question(
   number: number,
-  over: Partial<InspectionDocument['questions'][number]>,
+  over: Partial<PuniInspectionDocument['questions'][number]>,
   scored: { readonly impact?: number } = { impact: 9 },
 ) {
   const id = `Q${String(number)}`;
@@ -100,7 +100,7 @@ describe('the basis', () => {
     throws(
       () => basisOf({ questions, answers, assumptions: [] }),
       (thrown) =>
-        thrown instanceof BasisIncomplete &&
+        thrown instanceof PuniBasisIncomplete &&
         thrown.message.endsWith(`Q1 of the inspection cannot be copied: it has no ${missing}`),
     );
   });

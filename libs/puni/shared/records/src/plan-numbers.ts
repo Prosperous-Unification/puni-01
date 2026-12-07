@@ -1,9 +1,9 @@
-import type { PlanDocument } from './plan-document';
-import type { PlanForm2 } from './plan-form-2';
+import type { PuniPlanDocument } from './plan-document';
+import type { PuniPlanForm2 } from './plan-form-2';
 import { oneLine, planForm2Lines, planLines } from './plan-lines';
 
 /** A plan of either form, or its work. */
-type AnyPlan = PlanDocument | PlanForm2;
+type AnyPlan = PuniPlanDocument | PuniPlanForm2;
 type AnyDraft = NonNullable<AnyPlan['plan']>;
 
 /** The fields of a plan, its draft and its state whose texts are work items' numbers. */

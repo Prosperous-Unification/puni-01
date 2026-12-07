@@ -11,9 +11,14 @@ import {
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import { type } from 'arktype';
-import type { AgentAdapter, AgentAdapterEntry, AgentRound, ProfileName } from './agent-port';
-import type { RoundReport, TraceSender } from './contract';
-import type { GraphWorkflow } from './graph-description';
+import type {
+  PuniAgentAdapter,
+  PuniAgentAdapterEntry,
+  PuniAgentRound,
+  PuniProfileName,
+} from './agent-port';
+import type { PuniRoundReport, PuniTraceSender } from './contract';
+import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { agentTask, puniChannels } from './graph-tasks';
 import { runSpanIds, stepSpanIds } from './run-spans';
@@ -38,7 +43,7 @@ const textReply = type({ text: 'string' });
  * with a profile takes two steps: the first performs `draft` and hands `approve` out, the second
  * takes the person's reply.
  */
-const drafting: GraphWorkflow<object> = {
+const drafting: PuniGraphWorkflow<object> = {
   name: 'drafting',
   description: 'Draft a text and have a person approve it.',
   inputs: {},
@@ -73,8 +78,8 @@ const drafting: GraphWorkflow<object> = {
 
 /** An agent that replies `green tea` to every round, keeping each round it was given. */
 function replyingAgent() {
-  const rounds: AgentRound[] = [];
-  const adapter: AgentAdapter = {
+  const rounds: PuniAgentRound[] = [];
+  const adapter: PuniAgentAdapter = {
     strategy: 'cli',
     agent: 'fake',
     continuation: 'chosenId',
@@ -93,7 +98,7 @@ function replyingAgent() {
       });
     },
   };
-  const entry: AgentAdapterEntry = {
+  const entry: PuniAgentAdapterEntry = {
     strategy: 'cli',
     agent: 'fake',
     load: () => Promise.resolve(adapter),
@@ -104,7 +109,7 @@ function replyingAgent() {
 const profiles = {
   profiles: { writer: { agent: { strategy: 'cli', agent: 'fake' }, model: { model: 'm-1' } } },
 };
-const choice = { profileChoice: { profile: 'writer' as ProfileName, byHint: {} } };
+const choice = { profileChoice: { profile: 'writer' as PuniProfileName, byHint: {} } };
 const collector = 'http://127.0.0.1:4318';
 
 /**
@@ -112,7 +117,7 @@ const collector = 'http://127.0.0.1:4318';
  * `traceSender`, and has a `telemetry.json` naming {@link collector} unless `telemetry` is false.
  * Each call to `engine()` makes a new engine over the same store, as another process would.
  */
-function open(traceSender: TraceSender, telemetry = true) {
+function open(traceSender: PuniTraceSender, telemetry = true) {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-spans-'));
   directories.push(root);
   const agent = replyingAgent();
@@ -302,8 +307,8 @@ describe('the spans of a workflow run', () => {
   test('a collector that cannot be reached never fails the run: each step reports it to its observer', async () => {
     const sender = recordingTraceSender('connection refused');
     const { engine, env } = open(sender);
-    const reports: RoundReport[] = [];
-    const observe = (report: RoundReport) => void reports.push(report);
+    const reports: PuniRoundReport[] = [];
+    const observe = (report: PuniRoundReport) => void reports.push(report);
 
     const first = await engine().start(
       drafting,

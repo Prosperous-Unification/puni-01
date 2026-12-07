@@ -1,16 +1,20 @@
 import { dirname, join } from 'node:path';
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import type { AmbientEnvironment, FileSystem, ProcessRunner } from '@puni-monorepo/shared-ports';
+import type {
+  PuniAmbientEnvironment,
+  PuniFileSystem,
+  PuniProcessRunner,
+} from '@puni-monorepo/shared-ports';
 import { ensureImage, mustRun } from './container-images.resource';
-import type { TestVmsResource } from './contract';
-import { ConvergeRefused } from './failures';
+import type { PuniTestVmsResource } from './contract';
+import { PuniConvergeRefused } from './failures';
 import { nodeNamePattern, puniCacheDirectory, testInventoryFile, testInventoryText } from './nodes';
 
 /** What the test VMs need from their host. */
-export interface TestVmsRequirements {
-  readonly processRunner: ProcessRunner;
-  readonly fileSystem: FileSystem;
-  readonly ambientEnvironment: AmbientEnvironment;
+export interface PuniTestVmsRequirements {
+  readonly processRunner: PuniProcessRunner;
+  readonly fileSystem: PuniFileSystem;
+  readonly ambientEnvironment: PuniAmbientEnvironment;
 }
 
 /** The user each VM is made with; the shared key logs in as it, and it may use `sudo`. */
@@ -75,7 +79,7 @@ const waitScript =
   'i=0; until ssh -F "$1" -o ConnectTimeout=5 -o BatchMode=yes "$2" "cloud-init status --wait >/dev/null; true" >/dev/null 2>&1; do i=$((i+1)); [ "$i" -ge 100 ] && exit 1; sleep 3; done';
 
 /**
- * The {@link TestVmsResource}: each VM runs in a container of the `puni-test-vm` image, built
+ * The {@link PuniTestVmsResource}: each VM runs in a container of the `puni-test-vm` image, built
  * from `tests/vm` of `infra/ansible`, on the Ubuntu cloud image `versions.json` locks there,
  * which is downloaded once and checked against its locked checksum. Every `up` and `down`
  * writes the SSH configuration and the test inventory again from the VMs that are up.
@@ -84,7 +88,7 @@ export function createTestVms({
   processRunner,
   fileSystem,
   ambientEnvironment,
-}: TestVmsRequirements): TestVmsResource {
+}: PuniTestVmsRequirements): PuniTestVmsResource {
   const directory = () =>
     join(
       puniCacheDirectory(ambientEnvironment.variables(), fileSystem.homeDirectory()),
@@ -166,7 +170,7 @@ export function createTestVms({
   const down = (name: string): void => {
     if (!nodeNamePattern.test(name) || !ports().has(name)) {
       const known = [...ports().keys()];
-      throw new ConvergeRefused({
+      throw new PuniConvergeRefused({
         details: {
           reason: `${name} is not a test VM that puni dash ops vm up started; the VMs are ${known.length === 0 ? 'none' : known.join(', ')}`,
         },
@@ -174,7 +178,7 @@ export function createTestVms({
     }
     const path = join(vms(), name);
     if (dirname(path) !== vms()) {
-      throw new ConvergeRefused({ details: { reason: `${path} is not inside ${vms()}` } });
+      throw new PuniConvergeRefused({ details: { reason: `${path} is not inside ${vms()}` } });
     }
     tryRun(['docker', 'rm', '--force', containerOf(name)]);
     const port = ports().get(name);

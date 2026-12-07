@@ -1,17 +1,17 @@
-import type { CatalogedWorkflow, GraphWorkflowEngine } from './contract';
-import { describeGraphWorkflow, type GraphWorkflow } from './graph-description';
+import type { PuniCatalogedWorkflow, PuniGraphWorkflowEngine } from './contract';
+import { describeGraphWorkflow, type PuniGraphWorkflow } from './graph-description';
 import { refuseWorkflow } from './failures';
-import type { WorkflowHeading } from './workflow-heading';
+import type { PuniWorkflowHeading } from './workflow-heading';
 
 /**
  * The workflow on LangGraph `workflow` bound to `engine` and the SDK `puni` it runs over, as the
  * workflow commands take any workflow. Describing one puni cannot read is refused naming why.
  */
 export function catalogGraphWorkflow<Sdk>(
-  engine: GraphWorkflowEngine,
-  workflow: GraphWorkflow<Sdk>,
+  engine: PuniGraphWorkflowEngine,
+  workflow: PuniGraphWorkflow<Sdk>,
   puni: Sdk,
-): CatalogedWorkflow {
+): PuniCatalogedWorkflow {
   return {
     name: workflow.name,
     description: workflow.description,
@@ -36,11 +36,11 @@ export function catalogGraphWorkflow<Sdk>(
  * runs nothing `open` would run.
  */
 export function catalogOnUse(
-  heading: WorkflowHeading,
-  open: () => CatalogedWorkflow,
-): CatalogedWorkflow {
-  let opened: CatalogedWorkflow | undefined;
-  const use = (): CatalogedWorkflow => (opened ??= open());
+  heading: PuniWorkflowHeading,
+  open: () => PuniCatalogedWorkflow,
+): PuniCatalogedWorkflow {
+  let opened: PuniCatalogedWorkflow | undefined;
+  const use = (): PuniCatalogedWorkflow => (opened ??= open());
   return {
     name: heading.name,
     description: heading.description,

@@ -30,13 +30,13 @@ flags into an input and format what comes back as text and an exit code, and
 [`runLeaf`](../../libs/puni/shared/command/src/run-leaf.ts#runLeaf) runs every leaf between the
 two, so refusals and defects print one way. The **service** layer is the features: each group's
 services take one bag, `{ input, env }`, and answer `{ output }`, success data rather than text, as
-[`Service`](../../libs/puni/shared/service/src/service.ts#Service) says; calling one adds `meta`. The **repository** layer is the ports and the repositories behind them: every source
+[`PuniService`](../../libs/puni/shared/service/src/service.ts#PuniService) says; calling one adds `meta`. The **repository** layer is the ports and the repositories behind them: every source
 outside the process, chosen by the host.
 
 The direction is command → feature → rule → resource → port. A command sees its feature only as a
 `contract.ts` type; `module.ts` joins them. Only repositories and the app reach the runtime,
 ambient time and the console included: library code that needs the time declares `clock: Clock`
-in its requirements, as `records.resource.ts` does, and prints only through a command's [`Io`](../../libs/puni/shared/command/src/command.ts#Io).
+in its requirements, as `records.resource.ts` does, and prints only through a command's [`PuniCommandIo`](../../libs/puni/shared/command/src/command.ts#PuniCommandIo).
 
 Which libraries there are and what they may import of each other is
 [libraries](libraries.md); how `module.ts` joins the kinds is

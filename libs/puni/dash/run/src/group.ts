@@ -1,9 +1,9 @@
 import { command, map, message, optional } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { RunCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniRunCommands } from './contract';
 import { runLogCommand, runLogParser } from './run-log.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: ['run'] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: ['run'] };
 
 /**
  * The `run` group, parsed after its name. A bare `run` yields a request to print the group's
@@ -19,6 +19,6 @@ export const runParser = map(
 );
 
 /** The commands of the run group, by command path. */
-export const runCommands: RunCommands = {
+export const runCommands: PuniRunCommands = {
   'dash run log': runLogCommand,
 };

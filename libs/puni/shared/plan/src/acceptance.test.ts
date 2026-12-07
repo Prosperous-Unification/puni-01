@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 import { calibratePoints, planConfidence } from '@puni-monorepo/shared-points';
-import type { PlanForm2 } from '@puni-monorepo/shared-records';
+import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { acceptedForm2Digest, judgeForm2Acceptance } from './acceptance';
 import { judgeForm2 } from './form-2-checks';
 
-type Accepted = Extract<PlanForm2, { readonly outcome: 'accepted' }>;
+type Accepted = Extract<PuniPlanForm2, { readonly outcome: 'accepted' }>;
 const owner = { kind: 'person', id: 'owner' } as const;
 const at = '2031-04-07T00:00:00Z';
 const hash = 'a'.repeat(64);

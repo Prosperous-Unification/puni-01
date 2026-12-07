@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { planningModule, planSettings } from '@puni-monorepo/shared-planning';
-import { CallDefective, CallRefused } from '@puni-monorepo/shared-service';
+import { PuniCallDefective, PuniCallRefused } from '@puni-monorepo/shared-service';
 import {
   closeAfterEach,
   fixtureRemotes,
@@ -115,10 +115,10 @@ test('a run is pinned with the settings it is given', async () => {
 });
 
 test('pinning names what was asked wrongly apart from what is defective', async () => {
-  await rejects(open().pin('{"tea":1}'), CallRefused);
-  await rejects(open(parent).pin(), CallDefective);
+  await rejects(open().pin('{"tea":1}'), PuniCallRefused);
+  await rejects(open(parent).pin(), PuniCallDefective);
   runGit(state, ['remote', 'remove', 'origin']);
-  await rejects(open().pin(), CallDefective);
+  await rejects(open().pin(), PuniCallDefective);
 });
 
 describe('the records repository must be the registered one, by its configured URL:', () => {
@@ -161,7 +161,7 @@ describe('the records repository must be the registered one, by its configured U
     await rejects(
       open().pin(),
       (caught) =>
-        caught instanceof CallRefused &&
+        caught instanceof PuniCallRefused &&
         caught.message.includes('is not https://github.com/acme/demo-records,') &&
         caught.message.includes('url.<alias>.insteadOf') &&
         !caught.message.includes('hush'),
@@ -176,7 +176,7 @@ test('the state repository must be the registered one too, by its configured URL
   await rejects(
     open().pin(),
     (caught) =>
-      caught instanceof CallRefused &&
+      caught instanceof PuniCallRefused &&
       caught.message.includes(
         `is not ${fixtureRemotes['system-state']}, the system-state repository puni.json registers`,
       ),
@@ -191,7 +191,7 @@ test('a waiver counts only from a file the default branch of the state remote ho
   const { waivedBy } = open();
   const head = (await open().pin()).commit;
   const refused = (caught: unknown) =>
-    caught instanceof CallRefused &&
+    caught instanceof PuniCallRefused &&
     caught.message.startsWith(`${settings} would waive acceptance`) &&
     caught.message.includes(head);
   await rejects(waivedBy(settings), refused);
@@ -208,7 +208,7 @@ test('a waiver counts only from a file the default branch of the state remote ho
   writeRepositoryFile(state, settings, '{"acceptance":"waived","leaf":{"maxDays":3}}');
   runGit(state, ['add', settings]);
   runGit(state, [...commit, '-m', 'change', '-n']);
-  await rejects(waivedBy(settings), (caught) => caught instanceof CallRefused);
+  await rejects(waivedBy(settings), (caught) => caught instanceof PuniCallRefused);
 });
 
 test('a delegation counts only from a file the default branch of the state remote holds', async () => {
@@ -220,7 +220,7 @@ test('a delegation counts only from a file the default branch of the state remot
   await rejects(
     waivedBy(settings),
     (caught) =>
-      caught instanceof CallRefused &&
+      caught instanceof PuniCallRefused &&
       caught.message.startsWith(`${settings} would delegate the owner's decisions`),
   );
   runGit(state, ['push', '-q', 'origin', 'trunk']);
@@ -245,5 +245,5 @@ test('a record is cited as the remote has it, not as the checkout does', async (
     return look.run({ input: { repositories: given, commit: pinned, sources }, env });
   };
   expect((await run('trunk')).output.missing).toEqual([here, 'nav/plans']);
-  await rejects(run('main'), CallRefused);
+  await rejects(run('main'), PuniCallRefused);
 });

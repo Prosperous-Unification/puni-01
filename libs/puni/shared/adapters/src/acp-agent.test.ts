@@ -3,15 +3,15 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
-  AgentProfile,
-  AgentRound,
-  ConversationId,
-  ExecutionKey,
-  RoundProgress,
-  SessionHandle,
+  PuniAgentProfile,
+  PuniAgentRound,
+  PuniConversationId,
+  PuniExecutionKey,
+  PuniRoundProgress,
+  PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
 import { createAcpAgent } from './acp-agent.repository';
-import type { AcpSpec } from './acp-session.repository';
+import type { PuniAcpSpec } from './acp-session.repository';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -43,8 +43,8 @@ function fakeAgent(behaviour: string, kinds = '') {
 
 const profileOf = (
   agent: Record<string, unknown>,
-  credential: AgentProfile['credential'] = { source: 'hostLogin' },
-  model: AgentProfile['model'] = { model: 'haiku', effort: 'low' },
+  credential: PuniAgentProfile['credential'] = { source: 'hostLogin' },
+  model: PuniAgentProfile['model'] = { model: 'haiku', effort: 'low' },
 ) =>
   ({
     name: 'brewer',
@@ -59,20 +59,27 @@ const profileOf = (
       tools: { read: 'allowed', edit: 'allowed', execute: 'forbidden', fetch: 'forbidden' },
     },
     limits: { refusals: 3, roundTimeoutMs: 60_000 },
-  }) as unknown as AgentProfile<AcpSpec>;
+  }) as unknown as PuniAgentProfile<PuniAcpSpec>;
 
-function roundOf(profile: AgentProfile<AcpSpec>, overrides: Partial<AgentRound<AcpSpec>> = {}) {
-  const remembered: { sessions: SessionHandle[]; pids: number[]; progress: RoundProgress[] } = {
+function roundOf(
+  profile: PuniAgentProfile<PuniAcpSpec>,
+  overrides: Partial<PuniAgentRound<PuniAcpSpec>> = {},
+) {
+  const remembered: {
+    sessions: PuniSessionHandle[];
+    pids: number[];
+    progress: PuniRoundProgress[];
+  } = {
     sessions: [],
     pids: [],
     progress: [],
   };
-  const round: AgentRound<AcpSpec> = {
+  const round: PuniAgentRound<PuniAcpSpec> = {
     profile,
     session: {},
     telemetry: { kind: 'off' },
-    executionKey: 'k-1' as ExecutionKey,
-    conversation: { kind: 'opening', id: 'c-1' as ConversationId },
+    executionKey: 'k-1' as PuniExecutionKey,
+    conversation: { kind: 'opening', id: 'c-1' as PuniConversationId },
     ask: { kind: 'task' },
     task: 'brew',
     instructions: 'Name a green tea.',
@@ -366,8 +373,8 @@ describe('the ACP agent client', () => {
     const { round, remembered } = roundOf(profileOf(fake.spec), {
       conversation: {
         kind: 'continuing',
-        id: 'c-1' as ConversationId,
-        session: 's-9' as SessionHandle,
+        id: 'c-1' as PuniConversationId,
+        session: 's-9' as PuniSessionHandle,
       },
       ask: { kind: 'refusal', reason: 'coffee is not tea' },
     });
@@ -390,8 +397,8 @@ describe('the ACP agent client', () => {
     const { round, remembered } = roundOf(profileOf(fake.spec), {
       conversation: {
         kind: 'continuing',
-        id: 'c-1' as ConversationId,
-        session: 's-9' as SessionHandle,
+        id: 'c-1' as PuniConversationId,
+        session: 's-9' as PuniSessionHandle,
       },
       ask: { kind: 'refusal', reason: 'coffee is not tea' },
     });

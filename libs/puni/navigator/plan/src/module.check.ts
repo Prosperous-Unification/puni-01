@@ -1,9 +1,9 @@
 import { DiBag } from 'di-bag';
-import type { PlanRequirements } from './contract';
-import type { FiledPlansRequirements } from './filed-plans.resource';
+import type { PuniPlanRequirements } from './contract';
+import type { PuniFiledPlansRequirements } from './filed-plans.resource';
 import { navigatorPlanModule } from './module';
 
-declare const requirements: PlanRequirements & FiledPlansRequirements;
+declare const requirements: PuniPlanRequirements & PuniFiledPlansRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([navigatorPlanModule])

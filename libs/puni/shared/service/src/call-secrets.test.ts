@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { DiBag } from 'di-bag';
-import type { CallSecrets, SecretLease, SecretProvider } from './contract';
-import type { Env } from './env';
-import { SecretNotDeclared, SecretProviderUnknown } from './failures';
+import type { PuniCallSecrets, PuniSecretLease, PuniSecretProvider } from './contract';
+import type { PuniServiceCallEnv } from './env';
+import { PuniSecretNotDeclared, PuniSecretProviderUnknown } from './failures';
 import { createCallSecrets } from './call-secrets.resource';
 import { serviceModule } from './module';
-import { callService, envOutsideCall, type Service, type ServiceHost } from './service';
+import { callService, envOutsideCall, type PuniService, type PuniServiceHost } from './service';
 
-const env: Env = {
+const env: PuniServiceCallEnv = {
   host: { id: 'laptop', platform: 'linux', labels: {} },
   workspace: { root: '/work' },
   actor: { kind: 'person', id: 'owner' },
@@ -20,7 +20,7 @@ const env: Env = {
 };
 
 /** A host whose `read` service reads the secret named by its input through the call's secrets. */
-function buildHost(providers: readonly SecretProvider[]) {
+function buildHost(providers: readonly PuniSecretProvider[]) {
   const graph = DiBag.createBuilder()
     .withInstalledModules([serviceModule])
     .withServices({
@@ -34,13 +34,17 @@ function buildHost(providers: readonly SecretProvider[]) {
       }),
     })
     .withServices({
-      read: ({ serviceSecrets }: { serviceSecrets: CallSecrets }): Service<string, string> => ({
+      read: ({
+        serviceSecrets,
+      }: {
+        serviceSecrets: PuniCallSecrets;
+      }): PuniService<string, string> => ({
         name: 'test read',
         run: async ({ input }) => ({ output: await serviceSecrets.get(input) }),
       }),
     })
     .buildContainer();
-  const host: ServiceHost<{ read: Service<string, string> }> = {
+  const host: PuniServiceHost<{ read: PuniService<string, string> }> = {
     openCall: (callEnv) =>
       graph.createChildContainer(['serviceEnv'], { serviceEnv: () => callEnv }),
     clock: { now: () => new Date('2026-11-28T10:00:00.000Z') },
@@ -49,7 +53,7 @@ function buildHost(providers: readonly SecretProvider[]) {
   return (name: string) => callService(host, (call) => call.resolve('read'), { input: name, env });
 }
 
-const fromEnvironment: SecretProvider = {
+const fromEnvironment: PuniSecretProvider = {
   name: 'env',
   resolve: (ref) => Promise.resolve({ value: `value of ${ref.path}` }),
 };
@@ -74,7 +78,7 @@ describe('the secrets of a call', () => {
 
     await rejects(
       read('npm'),
-      (caught) => caught instanceof SecretNotDeclared && /secret npm/u.test(caught.message),
+      (caught) => caught instanceof PuniSecretNotDeclared && /secret npm/u.test(caught.message),
     );
   });
 
@@ -84,7 +88,7 @@ describe('the secrets of a call', () => {
     await rejects(
       read('elsewhere'),
       (caught) =>
-        caught instanceof SecretProviderUnknown &&
+        caught instanceof PuniSecretProviderUnknown &&
         /provider keychain/u.test(caught.message) &&
         /installed: env/u.test(caught.message),
     );
@@ -98,7 +102,7 @@ describe('the secrets of a call', () => {
   });
 
   test('release every lease when the call ends, through the provider that issued it', async () => {
-    const released: SecretLease[] = [];
+    const released: PuniSecretLease[] = [];
     const lease = { id: 'lease-1', expiresAt: '2026-11-28T11:00:00.000Z' };
     const read = buildHost([
       fromEnvironment,
@@ -123,7 +127,7 @@ describe('releasing the leases of a call', () => {
   test('tries every lease, keeps those that failed for the next release, and throws every failure', async () => {
     const released: string[] = [];
     let refuse = true;
-    const provider = (name: string): SecretProvider => ({
+    const provider = (name: string): PuniSecretProvider => ({
       name,
       resolve: (ref) =>
         Promise.resolve({ value: ref.path, lease: { id: `${name}:${ref.path}`, expiresAt: '' } }),

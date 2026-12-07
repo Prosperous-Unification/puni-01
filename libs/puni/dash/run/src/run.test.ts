@@ -6,12 +6,12 @@ import {
   closeAfterEach,
   runTestLeaf,
   fixtureRemotes,
-  type MemoryHostOptions,
-  type MemoryTree,
+  type PuniMemoryHostOptions,
+  type PuniMemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { RunLogRequest } from './contract';
+import type { PuniRunLogRequest } from './contract';
 import { runCommands, runParser } from './group';
 import { dashRunModule } from './module';
 
@@ -21,12 +21,12 @@ const state = '/w/demo';
 const records = '/w/demo-records';
 const filed = 'bur/assessments/2031-04-05-nightly-build.md';
 
-const pair: MemoryTree = {
+const pair: PuniMemoryTree = {
   [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
   [`${records}/AGENTS.md`]: '# records\n',
 };
 
-const request: RunLogRequest = {
+const request: PuniRunLogRequest = {
   kind: 'dash run log',
   title: 'Nightly build',
   topics: 'build,ci',
@@ -34,8 +34,8 @@ const request: RunLogRequest = {
 };
 
 function open(
-  tree: MemoryTree = pair,
-  options: MemoryHostOptions = { heads: { [state]: 'abc1234' } },
+  tree: PuniMemoryTree = pair,
+  options: PuniMemoryHostOptions = { heads: { [state]: 'abc1234' } },
 ) {
   const host = memoryHost(tree, options);
   const container = track(
@@ -44,7 +44,7 @@ function open(
       .withServices(host.services)
       .buildContainer(),
   );
-  const run = (changes: Partial<RunLogRequest> = {}) =>
+  const run = (changes: Partial<PuniRunLogRequest> = {}) =>
     runTestLeaf(
       { commands: runCommands, services: container.resolve('dashRunServices') },
       'dash run log',

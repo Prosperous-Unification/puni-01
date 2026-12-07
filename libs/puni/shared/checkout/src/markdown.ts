@@ -1,5 +1,5 @@
 /** One inline code span of Markdown, its line, and the link whose text holds it, if any. */
-export interface MarkdownSpan {
+export interface PuniMarkdownSpan {
   readonly code: string;
   /** The 1-based line the span opens on. */
   readonly line: number;
@@ -11,7 +11,7 @@ export interface MarkdownSpan {
  * One link of Markdown, inline or by reference: its destination as written, a `<…>` and a title
  * dropped; its line; and its text's one code span when the text is nothing else.
  */
-export interface MarkdownLink {
+export interface PuniMarkdownLink {
   readonly destination: string;
   /** The 1-based line the link opens on. */
   readonly line: number;
@@ -19,7 +19,7 @@ export interface MarkdownLink {
 }
 
 /** One line of Markdown, as code or as prose, with its 1-based line number. */
-export interface MarkdownLine {
+export interface PuniMarkdownLine {
   readonly text: string;
   readonly line: number;
 }
@@ -28,18 +28,18 @@ export interface MarkdownLine {
  * What a Markdown text holds: its inline code spans, its links, the lines of its code blocks,
  * and the lines of its prose with every code span and HTML comment blanked to spaces.
  */
-export interface MarkdownReading {
-  readonly spans: readonly MarkdownSpan[];
-  readonly links: readonly MarkdownLink[];
-  readonly codeLines: readonly MarkdownLine[];
-  readonly prose: readonly MarkdownLine[];
+export interface PuniMarkdownReading {
+  readonly spans: readonly PuniMarkdownSpan[];
+  readonly links: readonly PuniMarkdownLink[];
+  readonly codeLines: readonly PuniMarkdownLine[];
+  readonly prose: readonly PuniMarkdownLine[];
 }
 
 /**
  * How a Markdown text is read: its front matter, when it opens with `---`, and its HTML comments
  * either skipped, holding nothing, or read as `prose`, as the rules of epochs 1 and 2 read them.
  */
-export interface MarkdownOptions {
+export interface PuniMarkdownOptions {
   readonly frontMatter: 'skip' | 'prose';
   readonly comments: 'skip' | 'prose';
 }
@@ -77,7 +77,7 @@ function dropIndent(line: string, columns: number): string {
 }
 
 /** A paragraph: its lines of text in order, each with its line number. */
-type Paragraph = readonly MarkdownLine[];
+type Paragraph = readonly PuniMarkdownLine[];
 
 /**
  * The blocks of `lines`: the paragraphs of prose, the lines of fenced and indented code, and the
@@ -94,11 +94,11 @@ function readBlocks(
   lines: readonly string[],
   first: number,
   definitions: Map<string, string>,
-  comments: MarkdownOptions['comments'],
-): { readonly paragraphs: Paragraph[]; readonly codeLines: MarkdownLine[] } {
+  comments: PuniMarkdownOptions['comments'],
+): { readonly paragraphs: Paragraph[]; readonly codeLines: PuniMarkdownLine[] } {
   const paragraphs: Paragraph[] = [];
-  const codeLines: MarkdownLine[] = [];
-  let current: MarkdownLine[] = [];
+  const codeLines: PuniMarkdownLine[] = [];
+  let current: PuniMarkdownLine[] = [];
   let fence: { readonly char: string; readonly length: number } | undefined;
   let listIndent: number | undefined;
   let inComment = false;
@@ -239,8 +239,8 @@ function readDestination(
 
 /** What the inline scan of one paragraph gathers. */
 interface Found {
-  readonly spans: MarkdownSpan[];
-  readonly links: MarkdownLink[];
+  readonly spans: PuniMarkdownSpan[];
+  readonly links: PuniMarkdownLink[];
   /** The paragraph's text, each code span and HTML comment blanked. */
   readonly blanked: string[];
 }
@@ -256,7 +256,7 @@ function readInline(
   definitions: ReadonlyMap<string, string>,
   link: number | undefined,
   found: Found,
-  comments: MarkdownOptions['comments'],
+  comments: PuniMarkdownOptions['comments'],
 ): void {
   const blank = (start: number, end: number): void => {
     for (let at = start; at < end; at += 1) {
@@ -321,7 +321,7 @@ function readInline(
 }
 
 /**
- * What the Markdown `text` holds (see {@link MarkdownReading}), as CommonMark reads it closely
+ * What the Markdown `text` holds (see {@link PuniMarkdownReading}), as CommonMark reads it closely
  * enough to judge it: front matter and HTML comments hold nothing, unless `options` reads them
  * as prose; code blocks are read as `readBlocks` says; in a paragraph, a backslash escapes a
  * punctuation character, a code span runs between equal backtick runs, and a link is inline (`[text](destination "title")`), a full or collapsed reference
@@ -329,7 +329,7 @@ function readInline(
  * label matched case-folded; link text may run over the lines of a paragraph, and an image is
  * read as its link.
  */
-export function readMarkdown(text: string, options: MarkdownOptions): MarkdownReading {
+export function readMarkdown(text: string, options: PuniMarkdownOptions): PuniMarkdownReading {
   const lines = text.split('\n');
   let first = 0;
   if (options.frontMatter === 'skip' && lines[0] === '---') {
@@ -338,9 +338,9 @@ export function readMarkdown(text: string, options: MarkdownOptions): MarkdownRe
   }
   const definitions = new Map<string, string>();
   const { paragraphs, codeLines } = readBlocks(lines, first, definitions, options.comments);
-  const spans: MarkdownSpan[] = [];
-  const links: MarkdownLink[] = [];
-  const prose: MarkdownLine[] = [];
+  const spans: PuniMarkdownSpan[] = [];
+  const links: PuniMarkdownLink[] = [];
+  const prose: PuniMarkdownLine[] = [];
   for (const paragraph of paragraphs) {
     const joined = paragraph.map(({ text: line }) => line).join('\n');
     const starts: number[] = [];

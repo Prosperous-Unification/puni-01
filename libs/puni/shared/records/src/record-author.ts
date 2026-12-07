@@ -1,4 +1,4 @@
-import type { Env } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 
 /** What names the machine, its user and the agent in the labels of an env's host. */
 export const authorLabels = ['machine', 'user', 'harness', 'model', 'effort'] as const;
@@ -29,7 +29,7 @@ function partOf(text: string | undefined): string {
  * agent are the labels of the env's host, the first two the host and actor where it has none, and
  * the workflow is that of the run the call runs for. A part with no name is {@link unnamedPart}.
  */
-export function authorOf({ host, actor, run }: Env): string {
+export function authorOf({ host, actor, run }: PuniServiceCallEnv): string {
   const { labels } = host;
   return [
     `h_${partOf(labels['machine'] ?? host.id)}`,

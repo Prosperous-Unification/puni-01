@@ -1,5 +1,5 @@
 /** The time now. */
-export interface Clock {
+export interface PuniClock {
   /** The current instant. */
   now(): Date;
 }

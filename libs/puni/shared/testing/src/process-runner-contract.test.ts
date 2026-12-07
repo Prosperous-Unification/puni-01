@@ -3,14 +3,14 @@ import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBunProcessRunner } from '@puni-monorepo/shared-adapters';
-import type { ProcessRunner } from '@puni-monorepo/shared-ports';
+import type { PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import { createMemoryProcessRunner } from './memory-host';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 
 const scratchDirectories = removeScratchDirectoriesAfterAll();
 
 const exitSeven = ['sh', '-c', 'exit 7'];
-const subjects: readonly (readonly [string, () => ProcessRunner])[] = [
+const subjects: readonly (readonly [string, () => PuniProcessRunner])[] = [
   ['the bun adapter', createBunProcessRunner],
   ['the memory fake', () => createMemoryProcessRunner({}, { [exitSeven.join(' ')]: 7 })],
 ];

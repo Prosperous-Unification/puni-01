@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
-import { CallDefective, CallRefused, defectCall, refuseCall } from '@puni-monorepo/shared-service';
+import {
+  PuniCallDefective,
+  PuniCallRefused,
+  defectCall,
+  refuseCall,
+} from '@puni-monorepo/shared-service';
 import { fileOrAsk } from './record-task';
 
 describe('filing a record', () => {
@@ -14,11 +19,11 @@ describe('filing a record', () => {
   test('a refusal they cannot repair, and a defect, are thrown', async () => {
     await rejects(
       filing(() => refuseCall('finish the review first')),
-      CallRefused,
+      PuniCallRefused,
     );
     await rejects(
       filing(() => defectCall('no records checkout')),
-      CallDefective,
+      PuniCallDefective,
     );
   });
 });

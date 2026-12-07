@@ -1,43 +1,46 @@
-import { RegistryMissing, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import {
+  PuniRegistryMissing,
+  type PuniRepositoryRegistryResource,
+} from '@puni-monorepo/shared-checkout';
 import { resolve } from 'node:path';
 import {
-  type CallSecrets,
+  type PuniCallSecrets,
   defectCall,
-  type Env,
+  type PuniServiceCallEnv,
   refuseCall,
-  SecretNotDeclared,
-  type Services,
+  PuniSecretNotDeclared,
+  type PuniLeafServices,
 } from '@puni-monorepo/shared-service';
 import {
-  type CatalogedWorkflow,
+  type PuniCatalogedWorkflow,
   matchSteps,
   readStepManifest,
-  type RoundReport,
-  type WbsPlans,
-  WbsSyncFailed,
-  type WorkflowCatalog,
-  WorkflowRefused,
-  WorkflowStateFailed,
+  type PuniRoundReport,
+  type PuniWbsPlans,
+  PuniWbsSyncFailed,
+  type PuniWorkflowCatalog,
+  PuniWorkflowRefused,
+  PuniWorkflowStateFailed,
 } from '@puni-monorepo/shared-workflow';
 import type {
-  JsonFiles,
-  RepositoryWorkflowFiles,
-  RepositoryWorkflows,
-  RunLocator,
-  WorkflowRunLeaves,
+  PuniJsonFiles,
+  PuniRepositoryWorkflowFiles,
+  PuniRepositoryWorkflows,
+  PuniRunLocator,
+  PuniWorkflowRunLeaves,
 } from './contract';
-import { JsonFileUnreadable } from './failures';
+import { PuniJsonFileUnreadable } from './failures';
 
 /** The workflow of `catalog` named `name`, refused naming every one it has when there is none. */
 async function findWorkflow(
-  catalog: WorkflowCatalog,
-  env: Env,
+  catalog: PuniWorkflowCatalog,
+  env: PuniServiceCallEnv,
   name: string,
-): Promise<CatalogedWorkflow> {
+): Promise<PuniCatalogedWorkflow> {
   const workflows = await catalog.list(env);
   const named = workflows.filter((workflow) => workflow.name === name);
   if (named.length > 1) {
-    throw new WorkflowRefused({
+    throw new PuniWorkflowRefused({
       details: {
         reason: `the host lists the workflow ${name} ${String(named.length)} times; each name is one workflow`,
       },
@@ -46,7 +49,7 @@ async function findWorkflow(
   const [found] = named;
   if (found === undefined) {
     const known = workflows.map((workflow) => workflow.name).join(', ') || 'none';
-    throw new WorkflowRefused({
+    throw new PuniWorkflowRefused({
       details: { reason: `there is no workflow ${name}; the workflows: ${known}` },
     });
   }
@@ -55,17 +58,17 @@ async function findWorkflow(
 
 /** The workflow whose run the state at `state` holds. */
 async function workflowOfRun(
-  catalog: WorkflowCatalog,
-  engine: RunLocator,
-  env: Env,
+  catalog: PuniWorkflowCatalog,
+  engine: PuniRunLocator,
+  env: PuniServiceCallEnv,
   state: string,
-): Promise<CatalogedWorkflow> {
+): Promise<PuniCatalogedWorkflow> {
   return findWorkflow(catalog, env, await engine.workflowOf(env, state));
 }
 
 /**
- * What `work` answers; a refused workflow, input, state path or step is thrown as `CallRefused`,
- * a state or reply file that cannot be read as `CallDefective`. Anything else propagates.
+ * What `work` answers; a refused workflow, input, state path or step is thrown as `PuniCallRefused`,
+ * a state or reply file that cannot be read as `PuniCallDefective`. Anything else propagates.
  */
 async function answering<Output>(
   work: () => Promise<Output>,
@@ -73,11 +76,11 @@ async function answering<Output>(
   try {
     return { output: await work() };
   } catch (caught) {
-    if (caught instanceof WorkflowRefused) return refuseCall(caught.message, caught);
+    if (caught instanceof PuniWorkflowRefused) return refuseCall(caught.message, caught);
     if (
-      caught instanceof WorkflowStateFailed ||
-      caught instanceof JsonFileUnreadable ||
-      caught instanceof WbsSyncFailed
+      caught instanceof PuniWorkflowStateFailed ||
+      caught instanceof PuniJsonFileUnreadable ||
+      caught instanceof PuniWbsSyncFailed
     ) {
       return defectCall(caught.message, caught);
     }
@@ -90,9 +93,9 @@ async function answering<Output>(
  * run, and spans it could not send: a line of JSON each, appended to `<state>.progress.jsonl`
  * beside the state file, which a person follows as the run goes.
  */
-function progressOf(jsonFiles: JsonFiles, env: Env, state: string) {
+function progressOf(jsonFiles: PuniJsonFiles, env: PuniServiceCallEnv, state: string) {
   const path = resolve(env.workspace.root, `${state}.progress.jsonl`);
-  return (progress: RoundReport): void => {
+  return (progress: PuniRoundReport): void => {
     jsonFiles.appendLine(path, progress);
   };
 }
@@ -119,18 +122,18 @@ export function createWorkflowRunServices({
   wbsPlans,
   serviceSecrets,
 }: {
-  readonly workflowCatalog: WorkflowCatalog;
-  readonly workflowRunLocator: RunLocator;
-  readonly jsonFiles: JsonFiles;
-  readonly wbsPlans: WbsPlans;
-  readonly serviceSecrets: CallSecrets;
-}): Services<WorkflowRunLeaves> {
+  readonly workflowCatalog: PuniWorkflowCatalog;
+  readonly workflowRunLocator: PuniRunLocator;
+  readonly jsonFiles: PuniJsonFiles;
+  readonly wbsPlans: PuniWbsPlans;
+  readonly serviceSecrets: PuniCallSecrets;
+}): PuniLeafServices<PuniWorkflowRunLeaves> {
   /** The WBS API key the call's env declares as the secret `wbs`, refused naming how to declare it. */
   const wbsApiKey = async () => {
     try {
       return await serviceSecrets.get('wbs');
     } catch (caught) {
-      if (!(caught instanceof SecretNotDeclared)) throw caught;
+      if (!(caught instanceof PuniSecretNotDeclared)) throw caught;
       return refuseCall(
         'the call declares no WBS API key as the secret wbs; on the command line, set PUNI_WBS_API_KEY',
       );
@@ -258,7 +261,7 @@ export function createWorkflowRunServices({
           const path = resolve(env.workspace.root, input.stepManifest);
           const read = readStepManifest(jsonFiles.read(path, 'the step manifest'));
           if ('problem' in read) {
-            throw new WorkflowRefused({
+            throw new PuniWorkflowRefused({
               details: { reason: `the step manifest ${path} ${read.problem}` },
             });
           }
@@ -270,22 +273,22 @@ export function createWorkflowRunServices({
 
 /**
  * The workflows the governed repository of a call's workspace declares, as
- * {@link RepositoryWorkflowFiles} reads them; none outside a governed repository.
+ * {@link PuniRepositoryWorkflowFiles} reads them; none outside a governed repository.
  */
 export function createRepositoryWorkflows({
   checkoutRegistry,
   repositoryWorkflowFiles,
 }: {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly repositoryWorkflowFiles: RepositoryWorkflowFiles;
-}): RepositoryWorkflows {
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly repositoryWorkflowFiles: PuniRepositoryWorkflowFiles;
+}): PuniRepositoryWorkflows {
   return {
     load(env) {
       let found;
       try {
         found = checkoutRegistry.locate(env.workspace.root);
       } catch (caught) {
-        if (caught instanceof RegistryMissing) return [];
+        if (caught instanceof PuniRegistryMissing) return [];
         throw caught;
       }
       return repositoryWorkflowFiles.load(checkoutRegistry.resolve(found, 'system-state').root);

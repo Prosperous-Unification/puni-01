@@ -2,20 +2,20 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import { AIMessage, type BaseMessage, HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { Runnable } from '@langchain/core/runnables';
 import type {
-  AgentAdapter,
-  AgentProfile,
-  AgentRound,
-  AgentSpec,
-  Impediment,
-  RoundOutcome,
-  RoundReceipt,
+  PuniAgentAdapter,
+  PuniAgentProfile,
+  PuniAgentRound,
+  PuniAgentSpec,
+  PuniRoundImpediment,
+  PuniRoundOutcome,
+  PuniRoundReceipt,
 } from '@puni-monorepo/shared-ports';
 import { isRecord, sessionHeaders } from './agent-processes.repository';
 import {
   anthropicEfforts,
   apiAmbientNames,
-  type ApiAgentName,
-  type ApiTransport,
+  type PuniApiAgentName,
+  type PuniApiTransport,
   chatModelOf,
   credentialImpediment,
   isAnthropicEffort,
@@ -25,25 +25,29 @@ import { strictReplySchema, withoutStrictNulls } from './strict-schema';
 // This file is the library's entry `@puni-monorepo/shared-adapters/api-agents`, apart from its
 // index: the provider packages carry over a thousand declaration files, which only the composition
 // root that installs these adapters should load, not every program importing the library.
-export { type ApiAgentName, type ApiTransport, apiAgentNames } from './api-chat-models.repository';
+export {
+  type PuniApiAgentName,
+  type PuniApiTransport,
+  apiAgentNames,
+} from './api-chat-models.repository';
 
 /** A profile's agent on the API strategy: a provider's chat model, reached by `api` and its name. */
-export interface ApiChatSpec extends AgentSpec {
+export interface PuniApiChatSpec extends PuniAgentSpec {
   readonly strategy: 'api';
-  readonly agent: ApiAgentName;
+  readonly agent: PuniApiAgentName;
 }
 
 /** The providers whose structured output holds a reply to a strict schema derived from the task's. */
-const strictAgents: ReadonlySet<ApiAgentName> = new Set(['openai', 'openaiCompatible']);
+const strictAgents: ReadonlySet<PuniApiAgentName> = new Set(['openai', 'openaiCompatible']);
 
 /**
  * The providers whose replies are held by their native JSON-schema output rather than a forced
  * tool call: Anthropic, whose newer models refuse a forced `tool_choice`.
  */
-const nativeSchemaAgents: ReadonlySet<ApiAgentName> = new Set(['anthropic']);
+const nativeSchemaAgents: ReadonlySet<PuniApiAgentName> = new Set(['anthropic']);
 
 /** The providers a profile may name an effort for. */
-const effortAgents: ReadonlySet<ApiAgentName> = new Set([
+const effortAgents: ReadonlySet<PuniApiAgentName> = new Set([
   'anthropic',
   'openai',
   'openaiCompatible',
@@ -89,11 +93,11 @@ function messageOf(cause: unknown, secret: string | undefined): string {
  * it with the provider's message, which never carries the secret.
  */
 function erroredWith(
-  agent: ApiAgentName,
-  profile: AgentProfile,
+  agent: PuniApiAgentName,
+  profile: PuniAgentProfile,
   cause: unknown,
   secret: string | undefined,
-): RoundOutcome {
+): PuniRoundOutcome {
   const status = statusOf(cause);
   const name = cause instanceof Error ? cause.name : '';
   const message = messageOf(cause, secret);
@@ -128,7 +132,7 @@ function erroredWith(
  * between calls.
  */
 export function apiMessages(
-  round: Pick<AgentRound, 'ask' | 'instructions' | 'input' | 'replySchema'>,
+  round: Pick<PuniAgentRound, 'ask' | 'instructions' | 'input' | 'replySchema'>,
 ): BaseMessage[] {
   const task = `The input:\n${JSON.stringify(round.input, null, 2)}\n\nAnswer with one JSON value that meets this schema:\n${JSON.stringify(round.replySchema)}`;
   const system = new SystemMessage(round.instructions);
@@ -151,7 +155,7 @@ function textOf(message: AIMessage): string {
  * provider reported: the model as its response names it (`model_name` or `model` of LangChain's
  * response metadata), else the profile's.
  */
-function receiptOf(profile: AgentProfile, raw: unknown, method: string): RoundReceipt {
+function receiptOf(profile: PuniAgentProfile, raw: unknown, method: string): PuniRoundReceipt {
   const usage = isRecord(raw) && isRecord(raw['usage_metadata']) ? raw['usage_metadata'] : {};
   const { input_tokens: inputTokens, output_tokens: outputTokens } = usage;
   const metadata =
@@ -199,7 +203,7 @@ function structuredOf(
 }
 
 /**
- * The {@link AgentAdapter} of a provider's chat model reached through its API with LangChain:
+ * The {@link PuniAgentAdapter} of a provider's chat model reached through its API with LangChain:
  * `api/anthropic`, `api/openai`, `api/bedrock`, `api/vertex` or `api/openaiCompatible`. A round is
  * one call, its reply held to the task's schema with `withStructuredOutput`: for Anthropic, by its
  * native JSON-schema output; for OpenAI and an OpenAI-compatible gateway, to the strict form of it, the nulls of omitted properties removed
@@ -211,10 +215,10 @@ function structuredOf(
  * that could be told where to send its telemetry.
  */
 export function createApiChatAgent(
-  agent: ApiAgentName,
-  transport: ApiTransport = {},
-): AgentAdapter<ApiChatSpec> {
-  const method = (profile: AgentProfile) =>
+  agent: PuniApiAgentName,
+  transport: PuniApiTransport = {},
+): PuniAgentAdapter<PuniApiChatSpec> {
+  const method = (profile: PuniAgentProfile) =>
     profile.credential.source === 'secret' ? profile.credential.use : profile.credential.source;
   return {
     strategy: 'api',
@@ -251,7 +255,11 @@ export function createApiChatAgent(
     readPermissions: (tools) => ({ value: tools }),
     ambientNames: () => apiAmbientNames,
     observeLogin(profile, ambient) {
-      const impediment: Impediment | undefined = credentialImpediment(agent, profile, ambient);
+      const impediment: PuniRoundImpediment | undefined = credentialImpediment(
+        agent,
+        profile,
+        ambient,
+      );
       if (impediment !== undefined) return Promise.resolve({ kind: 'blocked', by: impediment });
       return Promise.resolve({
         kind: 'observed',

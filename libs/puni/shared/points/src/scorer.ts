@@ -1,7 +1,7 @@
-import type { ReplyOrigin } from '@puni-monorepo/shared-workflow';
+import type { PuniReplyOrigin } from '@puni-monorepo/shared-workflow';
 
 /** The model that gave a performed reply: that of its last try. */
-function modelOf(origin: ReplyOrigin): string | undefined {
+function modelOf(origin: PuniReplyOrigin): string | undefined {
   return origin.kind === 'performed' ? origin.tries.at(-1)?.model : undefined;
 }
 
@@ -48,8 +48,8 @@ function maybeSameModel(one: string, other: string): boolean {
  * the work of the model it stands for. A handed-out reply names none, so it cannot be told apart.
  */
 export function scorerProblem(
-  authors: readonly ReplyOrigin[],
-  scorer: ReplyOrigin,
+  authors: readonly PuniReplyOrigin[],
+  scorer: PuniReplyOrigin,
 ): string | undefined {
   const model = modelOf(scorer);
   if (model === undefined) return undefined;

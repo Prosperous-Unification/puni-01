@@ -4,11 +4,11 @@ import {
   closeAfterEach,
   runTestLeaf,
   fixtureRemotes,
-  type MemoryTree,
+  type PuniMemoryTree,
   memoryHost,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { SkillsInstallRequest } from './contract';
+import type { PuniSkillsInstallRequest } from './contract';
 import { skillsCommands } from './group';
 import { burokratSkillsModule } from './module';
 
@@ -21,7 +21,7 @@ const claudeAssessment = '.claude/skills/puni-build/SKILL.md';
 const plan = '.agents/skills/puni-plan/SKILL.md';
 const claudePlan = '.claude/skills/puni-plan/SKILL.md';
 
-function open(tree: MemoryTree = {}) {
+function open(tree: PuniMemoryTree = {}) {
   const host = memoryHost({
     [`${root}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
     ...tree,
@@ -33,7 +33,7 @@ function open(tree: MemoryTree = {}) {
       .buildContainer(),
   );
   return {
-    run(platform?: SkillsInstallRequest['platform'], cwd = `${root}/sub`) {
+    run(platform?: PuniSkillsInstallRequest['platform'], cwd = `${root}/sub`) {
       return runTestLeaf(
         { commands: skillsCommands, services: container.resolve('burokratSkillsServices') },
         'burokrat skills install',

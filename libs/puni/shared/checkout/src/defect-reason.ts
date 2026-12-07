@@ -1,11 +1,15 @@
-import { type DefectRemedy, findDefect, type Finding } from '@puni-monorepo/shared-failures';
-import { checkoutDefects, FileUnreadable } from './failures';
+import {
+  type PuniDefectRemedy,
+  findDefect,
+  type PuniRuleFinding,
+} from '@puni-monorepo/shared-failures';
+import { checkoutDefects, PuniFileUnreadable } from './failures';
 
 /** The finding `caught` stands for when it is a defect of the checkout or of `remedies`. */
 export function findCheckoutDefect(
   caught: unknown,
-  remedies: readonly DefectRemedy[] = [],
-): Finding | undefined {
+  remedies: readonly PuniDefectRemedy[] = [],
+): PuniRuleFinding | undefined {
   return findDefect(caught, [...checkoutDefects, ...remedies]);
 }
 
@@ -16,9 +20,9 @@ export function findCheckoutDefect(
  */
 export function explainDefect(
   caught: unknown,
-  remedies: readonly DefectRemedy[] = [],
+  remedies: readonly PuniDefectRemedy[] = [],
 ): string | undefined {
-  if (caught instanceof FileUnreadable) return caught.message;
+  if (caught instanceof PuniFileUnreadable) return caught.message;
   const defect = findCheckoutDefect(caught, remedies);
   return defect === undefined ? undefined : `${defect.message}; fix: ${defect.remedy}`;
 }

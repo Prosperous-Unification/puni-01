@@ -1,9 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { rejects, throws } from 'node:assert/strict';
 import { DiBag } from 'di-bag';
-import { type Env, parseEnv } from './env';
-import { EnvOutsideCall } from './failures';
-import { callService, envOutsideCall, type Service, type ServiceHost, serviceOf } from './service';
+import { type PuniServiceCallEnv, parseEnv } from './env';
+import { PuniEnvOutsideCall } from './failures';
+import {
+  callService,
+  envOutsideCall,
+  type PuniService,
+  type PuniServiceHost,
+  serviceOf,
+} from './service';
 
 /** A container as untyped code sees it. */
 interface LooseContainer {
@@ -12,7 +18,7 @@ interface LooseContainer {
 
 const instants = ['2026-11-28T10:00:00.000Z', '2026-11-28T10:00:01.000Z'];
 
-function envAt(root: string, run?: Env['run']): Env {
+function envAt(root: string, run?: PuniServiceCallEnv['run']): PuniServiceCallEnv {
   return {
     host: { id: 'laptop', platform: 'linux', labels: {} },
     workspace: { root },
@@ -40,7 +46,9 @@ function buildHost(behaviour: (root: string) => Promise<{ output: { root: string
     .withServices({
       workspaceRoot: DiBag.providerWithLifetime({
         provider: DiBag.providerWithDisposal({
-          provider: ({ serviceEnv }: { serviceEnv: Env }) => ({ root: serviceEnv.workspace.root }),
+          provider: ({ serviceEnv }: { serviceEnv: PuniServiceCallEnv }) => ({
+            root: serviceEnv.workspace.root,
+          }),
           disposeService: ({ root }) => {
             disposed.push(root);
           },
@@ -53,13 +61,13 @@ function buildHost(behaviour: (root: string) => Promise<{ output: { root: string
         workspaceRoot,
       }: {
         workspaceRoot: { root: string };
-      }): Service<null, { root: string }> => ({
+      }): PuniService<null, { root: string }> => ({
         name: 'test echo',
         run: () => behaviour(workspaceRoot.root),
       }),
     })
     .buildContainer();
-  const host: ServiceHost<{ echo: Service<null, { root: string }> }> = {
+  const host: PuniServiceHost<{ echo: PuniService<null, { root: string }> }> = {
     openCall: (env) => graph.createChildContainer(['serviceEnv'], { serviceEnv: () => env }),
     clock: graph.resolve('clock'),
     puniVersion: '0.1.0',
@@ -140,8 +148,11 @@ describe('callService', () => {
   test('throws both failures when the service fails and the call then does not close', async () => {
     const failure = new Error('refused');
     const closeFailure = new Error('stuck');
-    const service: Service<null, null> = { name: 'test fail', run: () => Promise.reject(failure) };
-    const host: ServiceHost<{ fail: Service<null, null> }> = {
+    const service: PuniService<null, null> = {
+      name: 'test fail',
+      run: () => Promise.reject(failure),
+    };
+    const host: PuniServiceHost<{ fail: PuniService<null, null> }> = {
       openCall: () => ({ resolve: () => service, close: () => Promise.reject(closeFailure) }),
       clock: { now: () => new Date(instants[0] ?? '') },
       puniVersion: '0.1.0',
@@ -159,7 +170,7 @@ describe('callService', () => {
   test('refuses the env outside a call', () => {
     const { graph } = buildHost((root) => Promise.resolve({ output: { root } }));
 
-    throws(() => graph.resolve('serviceEnv'), EnvOutsideCall);
+    throws(() => graph.resolve('serviceEnv'), PuniEnvOutsideCall);
   });
 });
 
@@ -174,7 +185,8 @@ describe('the env lifetime', () => {
       })
       .withServices({
         leaky: DiBag.providerWithLifetime({
-          provider: ({ serviceEnv }: { serviceEnv: Env }) => serviceEnv.workspace.root,
+          provider: ({ serviceEnv }: { serviceEnv: PuniServiceCallEnv }) =>
+            serviceEnv.workspace.root,
           lifetime: 'singleton:one-per-container-tree',
         }),
       });
@@ -202,7 +214,7 @@ describe('serviceOf', () => {
 
 describe('parseEnv', () => {
   test('reads back every field of a full env, and refuses one with a part of the wrong kind', () => {
-    const full: Env = {
+    const full: PuniServiceCallEnv = {
       host: { id: 'runner-3', platform: 'linux', labels: { pool: 'ci' } },
       workspace: { root: '/work' },
       actor: { kind: 'worker', id: 'w-1' },

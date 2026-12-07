@@ -10,7 +10,7 @@ export interface PuniRun {
 }
 
 /** The real composition, open, and a way to run command lines against it in this process. */
-export interface InProcessPuni {
+export interface PuniInProcessPuni {
   /**
    * Runs `args` from `cwd` as the entrypoint would, without spawning it: the real container, its
    * output collected. A child a command attaches to this terminal writes to the test's own
@@ -22,7 +22,7 @@ export interface InProcessPuni {
 }
 
 /** Opens the real composition for in-process runs; close it once the suite is done. */
-export function openInProcessPuni(): InProcessPuni {
+export function openInProcessPuni(): PuniInProcessPuni {
   const container = createPuniContainer();
   return {
     async run(args, cwd) {

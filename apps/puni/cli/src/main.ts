@@ -1,59 +1,59 @@
 import { hostname, userInfo } from 'node:os';
 import {
-  type CommandExitCode,
-  type Commands,
-  type Io,
+  type PuniCommandExitCode,
+  type PuniLeafCommands,
+  type PuniCommandIo,
   printHelp,
   readInvocation,
   runLeaf,
-  UsageRefused,
+  PuniUsageRefused,
 } from '@puni-monorepo/shared-command';
 import { explainDefect } from '@puni-monorepo/shared-checkout';
 import {
-  type Actor,
+  type PuniCallActor,
   callService,
-  type Env,
-  type ServiceHost,
-  type Services,
+  type PuniServiceCallEnv,
+  type PuniServiceHost,
+  type PuniLeafServices,
 } from '@puni-monorepo/shared-service';
-import { planCommands, type PlanLeaves } from '@puni-monorepo/navigator-plan';
-import { researchCommands, type ResearchLeaves } from '@puni-monorepo/navigator-research';
-import { opsCommands, type OpsLeaves } from '@puni-monorepo/dash-ops';
-import { runCommands, type RunLeaves } from '@puni-monorepo/dash-run';
-import { resourcesCommands, type ResourcesLeaves } from '@puni-monorepo/dash-resources';
-import { checkCommands, type CheckLeaves } from '@puni-monorepo/burokrat-check';
-import { wikiCommands, type WikiLeaves } from '@puni-monorepo/burokrat-wiki';
-import { repoCommands, type RepoLeaves } from '@puni-monorepo/burokrat-repo';
-import { recordCommands, type RecordLeaves } from '@puni-monorepo/burokrat-record';
-import { adrCommands, type AdrLeaves } from '@puni-monorepo/burokrat-adr';
-import { assessCommands, type AssessLeaves } from '@puni-monorepo/burokrat-assess';
-import { reviewCommands, type ReviewLeaves } from '@puni-monorepo/burokrat-review';
-import { skillsCommands, type SkillsLeaves } from '@puni-monorepo/burokrat-skills';
-import { workflowRunCommands, type WorkflowRunLeaves } from '@puni-monorepo/workflow-run';
+import { planCommands, type PuniPlanLeaves } from '@puni-monorepo/navigator-plan';
+import { researchCommands, type PuniResearchLeaves } from '@puni-monorepo/navigator-research';
+import { opsCommands, type PuniOpsLeaves } from '@puni-monorepo/dash-ops';
+import { runCommands, type PuniRunLeaves } from '@puni-monorepo/dash-run';
+import { resourcesCommands, type PuniResourcesLeaves } from '@puni-monorepo/dash-resources';
+import { checkCommands, type PuniCheckLeaves } from '@puni-monorepo/burokrat-check';
+import { wikiCommands, type PuniWikiLeaves } from '@puni-monorepo/burokrat-wiki';
+import { repoCommands, type PuniRepoLeaves } from '@puni-monorepo/burokrat-repo';
+import { recordCommands, type PuniRecordLeaves } from '@puni-monorepo/burokrat-record';
+import { adrCommands, type PuniAdrLeaves } from '@puni-monorepo/burokrat-adr';
+import { assessCommands, type PuniAssessLeaves } from '@puni-monorepo/burokrat-assess';
+import { reviewCommands, type PuniReviewLeaves } from '@puni-monorepo/burokrat-review';
+import { skillsCommands, type PuniSkillsLeaves } from '@puni-monorepo/burokrat-skills';
+import { workflowRunCommands, type PuniWorkflowRunLeaves } from '@puni-monorepo/workflow-run';
 import { createPuniContainer, puniHostOf } from './composition';
-import { type Leaf, puniProgram, selectLeaf } from './root-parser';
+import { type PuniParsedLeaf, puniProgram, selectLeaf } from './root-parser';
 
 /** Every leaf of `puni`, by command path: the leaves of each group, which meet only here. */
-export type PuniLeaves = PlanLeaves &
-  ResearchLeaves &
-  OpsLeaves &
-  RunLeaves &
-  ResourcesLeaves &
-  CheckLeaves &
-  WikiLeaves &
-  RepoLeaves &
-  AdrLeaves &
-  RecordLeaves &
-  AssessLeaves &
-  ReviewLeaves &
-  SkillsLeaves &
-  WorkflowRunLeaves;
+export type PuniLeaves = PuniPlanLeaves &
+  PuniResearchLeaves &
+  PuniOpsLeaves &
+  PuniRunLeaves &
+  PuniResourcesLeaves &
+  PuniCheckLeaves &
+  PuniWikiLeaves &
+  PuniRepoLeaves &
+  PuniAdrLeaves &
+  PuniRecordLeaves &
+  PuniAssessLeaves &
+  PuniReviewLeaves &
+  PuniSkillsLeaves &
+  PuniWorkflowRunLeaves;
 
 /** A leaf's command path. */
-export type LeafPath = keyof PuniLeaves;
+export type PuniLeafPath = keyof PuniLeaves;
 
 /** The commands of every leaf, by command path. */
-export const puniCommands: Commands<PuniLeaves> = {
+export const puniCommands: PuniLeafCommands<PuniLeaves> = {
   ...planCommands,
   ...researchCommands,
   ...opsCommands,
@@ -71,23 +71,23 @@ export const puniCommands: Commands<PuniLeaves> = {
 };
 
 /** What `runPuni` needs of a call's container: the services of every leaf, by command path. */
-export interface CommandContainer {
-  resolve(key: 'puniServices'): Services<PuniLeaves>;
+export interface PuniCommandContainer {
+  resolve(key: 'puniServices'): PuniLeafServices<PuniLeaves>;
 }
 
 /** One call's container, which its opener closes once the leaf it runs has run. */
-export interface CallContainer extends CommandContainer {
+export interface PuniCliCallContainer extends PuniCommandContainer {
   close(): Promise<void>;
 }
 
 /** Where `runPuni` runs a leaf: a way to open a call holding an env, and the host's clock. */
-export type PuniHost = ServiceHost<{ readonly puniServices: Services<PuniLeaves> }>;
+export type PuniHost = PuniServiceHost<{ readonly puniServices: PuniLeafServices<PuniLeaves> }>;
 
 /** The env of a command line run here, but for its workspace root: the working directory. */
-export type CliEnv = Omit<Env, 'workspace'>;
+export type PuniCliEnv = Omit<PuniServiceCallEnv, 'workspace'>;
 
 /** The kinds of actor `PUNI_ACTOR_KIND` may name. */
-const actorKinds: readonly Actor['kind'][] = ['person', 'agent', 'worker'];
+const actorKinds: readonly PuniCallActor['kind'][] = ['person', 'agent', 'worker'];
 
 /**
  * The kind of the actor calling the command line: as `PUNI_ACTOR_KIND` names it, else an agent.
@@ -95,7 +95,7 @@ const actorKinds: readonly Actor['kind'][] = ['person', 'agent', 'worker'];
  * `PUNI_HARNESS` is as true for an agent's shell. So where nothing says, the caller has the least
  * power, an agent's, and a person says `PUNI_ACTOR_KIND=person` to answer a person's task.
  */
-function actorKind(): Actor['kind'] {
+function actorKind(): PuniCallActor['kind'] {
   const named = process.env['PUNI_ACTOR_KIND'];
   if (named === undefined) return 'agent';
   const kind = actorKinds.find((known) => known === named);
@@ -117,7 +117,7 @@ function actorKind(): Actor['kind'] {
  *
  * @throws Error when `PUNI_ACTOR_KIND` names no kind of actor.
  */
-export function localCliEnv(): CliEnv {
+export function localCliEnv(): PuniCliEnv {
   const named = {
     machine: process.env['PUNI_HOST_ID'] ?? hostname(),
     user: process.env['PUNI_ACTOR'] ?? userInfo().username,
@@ -143,13 +143,13 @@ export function localCliEnv(): CliEnv {
  * input, {@link callService} runs the service in a call of its own, and the command prints what
  * it answers, as {@link runLeaf} says.
  */
-function runPuniLeaf<Path extends LeafPath>(
+function runPuniLeaf<Path extends PuniLeafPath>(
   host: PuniHost,
-  env: Env,
+  env: PuniServiceCallEnv,
   path: Path,
   request: PuniLeaves[Path]['request'],
-  io: Io,
-): Promise<CommandExitCode> {
+  io: PuniCommandIo,
+): Promise<PuniCommandExitCode> {
   return runLeaf(
     puniCommands[path],
     (input) => callService(host, (call) => call.resolve('puniServices')[path], { input, env }),
@@ -164,7 +164,7 @@ function runPuniLeaf<Path extends LeafPath>(
  * may hold anything: a leaf's kind, `help`, `printed` for help, version or completion Optique
  * printed, or `refused`.
  */
-export type CommandSelection = Leaf['kind'] | 'printed' | 'refused';
+export type PuniCommandSelection = PuniParsedLeaf['kind'] | 'printed' | 'refused';
 
 /**
  * Runs one `puni` command line and answers with its exit code. A leaf runs in its own call,
@@ -177,18 +177,18 @@ export type CommandSelection = Leaf['kind'] | 'printed' | 'refused';
  */
 export async function runPuni(
   args: readonly string[],
-  io: Io,
+  io: PuniCommandIo,
   host: PuniHost,
-  select: (selection: CommandSelection) => void = () => undefined,
-  cliEnv: CliEnv = localCliEnv(),
-): Promise<CommandExitCode> {
+  select: (selection: PuniCommandSelection) => void = () => undefined,
+  cliEnv: PuniCliEnv = localCliEnv(),
+): Promise<PuniCommandExitCode> {
   let invocation;
   try {
     invocation = readInvocation(puniProgram, args, (text) => {
       io.stdout(text);
     });
   } catch (caught) {
-    if (!(caught instanceof UsageRefused)) throw caught;
+    if (!(caught instanceof PuniUsageRefused)) throw caught;
     select('refused');
     io.stderr(`error: ${caught.message}\n`);
     return 2;
@@ -227,7 +227,7 @@ function writeLine(text: string): void {
  * failure; a close failure alone is thrown as it is.
  */
 export async function runProcess(
-  select: (selection: CommandSelection) => void,
+  select: (selection: PuniCommandSelection) => void,
   puni: { readonly host: PuniHost; close(): Promise<void> } = openPuniProcess(),
 ): Promise<void> {
   let failure: { readonly caught: unknown } | undefined;

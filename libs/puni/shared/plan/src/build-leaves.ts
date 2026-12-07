@@ -1,40 +1,50 @@
-import { type LeafJournal, type LeafOutcome, type LeafRunReport, runLeaves } from './leaf-runner';
-import { type LeafLimits, overlaps, type PlannedLeaf, type ScheduledPlan } from './leaf-schedule';
 import {
-  type LeafCandidate,
-  type LeafChecks,
-  type LeafVerdict,
-  type TakenLeaf,
+  type PuniLeafJournal,
+  type PuniLeafOutcome,
+  type PuniLeafRunReport,
+  runLeaves,
+} from './leaf-runner';
+import {
+  type PuniLeafLimits,
+  pathsOverlap,
+  type PuniPlannedLeaf,
+  type PuniScheduledPlan,
+} from './leaf-schedule';
+import {
+  type PuniLeafCandidate,
+  type PuniLeafChecks,
+  type PuniLeafVerdict,
+  type PuniTakenLeaf,
   takeCited,
   takeLeaf,
 } from './leaf-take';
 
 /** A failure of a leaf's work, which a fresh agent tries again. */
-export type LeafFailure = { readonly failed: string };
+export type PuniLeafFailure = { readonly failed: string };
 
 /** Where the agents of a build do its leaves. */
-export interface LeafWork {
+export interface PuniLeafWork {
   /**
    * Has a fresh agent do `attempt` at `leaf` in a worktree of its own, from the base as it is now,
    * with pushing and pull requests forbidden, told `earlier`, why the attempt before failed;
    * answers what it left, or why it failed.
    */
   perform(
-    leaf: PlannedLeaf,
+    leaf: PuniPlannedLeaf,
     attempt: number,
     earlier?: string,
-  ): Promise<LeafCandidate | LeafFailure>;
+  ): Promise<PuniLeafCandidate | PuniLeafFailure>;
   /**
    * Hands a `record` or `operation` leaf out: answers the result its doer cites, or where the
    * result is still awaited, `pending`, which is asked for again on the next run.
    */
   handOut(
-    leaf: PlannedLeaf,
-  ): Promise<{ readonly cited: string } | { readonly pending: string } | LeafFailure>;
+    leaf: PuniPlannedLeaf,
+  ): Promise<{ readonly cited: string } | { readonly pending: string } | PuniLeafFailure>;
 }
 
 /** Where taken leaves are delivered: the base branch of the remote. */
-export interface LeafDeliveries {
+export interface PuniLeafDeliveries {
   /**
    * Merges `candidate` onto the base as it is now. When the base moved since the candidate was
    * made, the merged change is checked again by `recheck`, and a failure is not merged. Answers the
@@ -43,46 +53,46 @@ export interface LeafDeliveries {
    * `owner`'s, such as a push the remote refuses whatever the change, which no try mends.
    */
   deliver(
-    leaf: PlannedLeaf,
-    candidate: LeafCandidate,
-    recheck: (moved: LeafCandidate) => Promise<string | undefined>,
+    leaf: PuniPlannedLeaf,
+    candidate: PuniLeafCandidate,
+    recheck: (moved: PuniLeafCandidate) => Promise<string | undefined>,
   ): Promise<
     | { readonly delivered: string }
     | { readonly pending: string }
     | { readonly owner: string }
-    | LeafFailure
+    | PuniLeafFailure
   >;
   /**
    * The commit on the base that delivered `leaf`, as after a crash or once the owner merged its
    * pull request; why it is the `owner`'s, as when its pull request was closed without being
    * merged; none when the base holds none.
    */
-  find(leaf: PlannedLeaf): Promise<string | { readonly owner: string } | undefined>;
+  find(leaf: PuniPlannedLeaf): Promise<string | { readonly owner: string } | undefined>;
 }
 
 /** Where a build keeps what it took of each leaf, so its report has it after a crash. */
-export interface TakenLeaves {
-  read(): Promise<ReadonlyMap<string, TakenLeaf>>;
-  write(leaf: TakenLeaf): Promise<void>;
+export interface PuniTakenLeaves {
+  read(): Promise<ReadonlyMap<string, PuniTakenLeaf>>;
+  write(leaf: PuniTakenLeaf): Promise<void>;
 }
 
 /** What the leaves of a build run through. */
-export interface BuildLeafPorts {
-  readonly work: LeafWork;
-  readonly checks: LeafChecks;
-  readonly deliveries: LeafDeliveries;
-  readonly journal: LeafJournal;
-  readonly taken: TakenLeaves;
+export interface PuniBuildLeafPorts {
+  readonly work: PuniLeafWork;
+  readonly checks: PuniLeafChecks;
+  readonly deliveries: PuniLeafDeliveries;
+  readonly journal: PuniLeafJournal;
+  readonly taken: PuniTakenLeaves;
 }
 
 /** What became of the leaves of a build, and what was taken of each one delivered. */
-export interface BuiltLeaves {
-  readonly report: LeafRunReport;
-  readonly taken: ReadonlyMap<string, TakenLeaf>;
+export interface PuniBuiltLeaves {
+  readonly report: PuniLeafRunReport;
+  readonly taken: ReadonlyMap<string, PuniTakenLeaf>;
 }
 
 /** Whether `leaf` changes the repository rather than leaving a record or an operation's result. */
-const changesCode = (leaf: PlannedLeaf): boolean =>
+const changesCode = (leaf: PuniPlannedLeaf): boolean =>
   leaf.delivery !== 'record' && leaf.delivery !== 'operation';
 
 /**
@@ -96,17 +106,17 @@ const changesCode = (leaf: PlannedLeaf): boolean =>
  * is stopped before it is delivered.
  */
 export async function buildLeaves(
-  plan: ScheduledPlan,
-  limits: LeafLimits,
-  { work, checks, deliveries, journal, taken }: BuildLeafPorts,
-): Promise<BuiltLeaves> {
+  plan: PuniScheduledPlan,
+  limits: PuniLeafLimits,
+  { work, checks, deliveries, journal, taken }: PuniBuildLeafPorts,
+): Promise<PuniBuiltLeaves> {
   let turn: Promise<unknown> = Promise.resolve();
   /** Paths a decision against the design bears on: leaves that touch them wait for a new plan. */
   const stopped = [...(await journal.read()).values()].flatMap((entry) =>
     entry.state === 'failed' ? (entry.stops ?? []) : [],
   );
-  const stoppedFor = (leaf: PlannedLeaf): LeafOutcome | undefined =>
-    leaf.touches.some((path) => stopped.some((other) => overlaps(path, other)))
+  const stoppedFor = (leaf: PuniPlannedLeaf): PuniLeafOutcome | undefined =>
+    leaf.touches.some((path) => stopped.some((other) => pathsOverlap(path, other)))
       ? { owner: 'it touches what a decision against the design bears on: a new plan is needed' }
       : undefined;
   const oneAtATime = <Value>(deliver: () => Promise<Value>): Promise<Value> => {
@@ -115,10 +125,10 @@ export async function buildLeaves(
     return next;
   };
   const outcomeOf = async (
-    leaf: PlannedLeaf,
-    verdict: LeafVerdict,
-    candidate?: LeafCandidate,
-  ): Promise<LeafOutcome> => {
+    leaf: PuniPlannedLeaf,
+    verdict: PuniLeafVerdict,
+    candidate?: PuniLeafCandidate,
+  ): Promise<PuniLeafOutcome> => {
     if ('refused' in verdict) return { failed: verdict.refused };
     if ('owner' in verdict) {
       const stops = (candidate?.points ?? []).flatMap((point) =>
@@ -142,10 +152,10 @@ export async function buildLeaves(
     return delivery;
   };
   const start = async (
-    leaf: PlannedLeaf,
+    leaf: PuniPlannedLeaf,
     attempt: number,
     earlier?: string,
-  ): Promise<LeafOutcome> => {
+  ): Promise<PuniLeafOutcome> => {
     const stop = stoppedFor(leaf);
     if (stop !== undefined) return stop;
     if (!changesCode(leaf)) {
@@ -157,7 +167,7 @@ export async function buildLeaves(
     return outcomeOf(leaf, await takeLeaf(leaf, candidate, checks), candidate);
   };
   const findDelivery = async (
-    leaf: PlannedLeaf,
+    leaf: PuniPlannedLeaf,
   ): Promise<string | { readonly owner: string } | undefined> => {
     if (changesCode(leaf)) return deliveries.find(leaf);
     const handed = await work.handOut(leaf);

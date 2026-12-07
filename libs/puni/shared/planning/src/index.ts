@@ -1,20 +1,24 @@
 export type {
-  PlanningExports,
-  PlanningRequirements,
-  PlanningSettings,
-  ResolvedSettings,
-  SettingsRequest,
+  PuniPlanningExports,
+  PuniPlanningRequirements,
+  PuniPlanningSettings,
+  PuniResolvedSettings,
+  PuniSettingsRequest,
 } from './contract';
-export { SettingsRefused, SettingsUnreadable } from './failures';
+export { PuniSettingsRefused, PuniSettingsUnreadable } from './failures';
 export {
-  type InspectSettings,
+  type PuniInspectSettings,
   inspectSettings,
   nobodyIsAsked,
-  type OutcomeSettings,
+  type PuniOutcomeSettings,
   outcomeSettings,
 } from './inspect-settings';
-export { type IntentSettings, intentSettings } from './intent-settings';
+export { type PuniIntentSettings, intentSettings } from './intent-settings';
 export { planningModule } from './module';
-export { type PlanSettings, planSettings, stressRunsByDefault } from './plan-settings';
-export type { SettingsDefinition, SettingsOverlay, WithAcceptance } from './settings-definition';
+export { type PuniPlanSettings, planSettings, stressRunsByDefault } from './plan-settings';
+export type {
+  PuniSettingsDefinition,
+  PuniSettingsOverlay,
+  PuniWithAcceptance,
+} from './settings-definition';
 export { handedAway } from './settings-definition';

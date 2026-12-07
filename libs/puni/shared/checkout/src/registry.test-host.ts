@@ -2,19 +2,19 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   fixtureRemotes,
-  type ScratchDirectoryOwner,
+  type PuniScratchDirectoryOwner,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { formatRegistry } from './registry';
 
 /** Two checkouts side by side: `demo` holding `puni.json`, and the directory `demo-records`. */
-export interface RegistryPair {
+export interface PuniRegistryPair {
   readonly state: string;
   readonly records: string;
 }
 
-/** A fresh {@link RegistryPair} in one directory `scratchDirectories` creates and removes. */
-export function makeRegistryPair(scratchDirectories: ScratchDirectoryOwner): RegistryPair {
+/** A fresh {@link PuniRegistryPair} in one directory `scratchDirectories` creates and removes. */
+export function makeRegistryPair(scratchDirectories: PuniScratchDirectoryOwner): PuniRegistryPair {
   const parent = scratchDirectories.createDirectory('puni-registry-');
   const pair = { state: join(parent, 'demo'), records: join(parent, 'demo-records') };
   writeRepositoryFile(pair.state, 'puni.json', formatRegistry('system-state', fixtureRemotes, 1));

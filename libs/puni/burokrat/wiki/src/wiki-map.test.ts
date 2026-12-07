@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkoutModule, formatRegistry, readWhenRemedy } from '@puni-monorepo/shared-checkout';
-import { type NxExports, nxModule, readFirstRemedy } from '@puni-monorepo/shared-nx';
+import { type PuniNxExports, nxModule, readFirstRemedy } from '@puni-monorepo/shared-nx';
 import {
   fixtureRemotes,
   nodeHostModule,
@@ -20,7 +20,7 @@ let root = '';
 
 const container = DiBag.createBuilder()
   .withInstalledModules([nodeHostModule, checkoutModule, nxModule, burokratWikiModule])
-  .withServices({ projectSources: ({ nxProjectSource }: NxExports) => [nxProjectSource] })
+  .withServices({ projectSources: ({ nxProjectSource }: PuniNxExports) => [nxProjectSource] })
   .buildContainer();
 
 afterAll(async () => {

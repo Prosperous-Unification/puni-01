@@ -35,7 +35,7 @@ that sets Ansible's own settings or holds a template
 ## Apply, to a test VM only
 
 `puni dash ops converge NODE --apply` starts the
-[`converge`](../../libs/puni/workflow/builtins/src/converge.ts#converge) workflow:
+[`convergeWorkflow`](../../libs/puni/workflow/builtins/src/converge.ts#convergeWorkflow) workflow:
 
 1. **prepare**: pins the commit, checks the playbook's syntax and lints it;
 2. **preview**: previews it and keeps the digest;

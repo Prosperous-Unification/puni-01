@@ -1,14 +1,14 @@
 import { countWords, readMarkdown, repositoryScope } from '@puni-monorepo/shared-checkout';
 import { pageWordBudget } from '../budgets';
 import {
-  type DocSelection,
+  type PuniDocSelection,
   isDocumentation,
   isSymbolName,
   listCode,
   readDeclaredType,
   selectsDocumentation,
 } from '../docs';
-import type { Breach, Rule, RuleReading } from '../finding';
+import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 import { readAsBefore } from '../links';
 import { readTypedLink } from '../typed-links';
 
@@ -37,7 +37,7 @@ export function listSymbolNames(text: string): string[] {
  * `readAsBefore`, from epoch 3: its spans, but those in the text of a typed reference, whose
  * symbol `docs.references` and `docs.spans` judge, and the lines of its code blocks.
  */
-function listReadSymbolNames(reading: RuleReading, path: string): string[] {
+function listReadSymbolNames(reading: PuniRuleReading, path: string): string[] {
   const markdown = readMarkdown(reading.files.readText(path), readAsBefore);
   const typed = markdown.links.map((link) => readTypedLink(reading, path, link) !== undefined);
   return symbolNamesOf([
@@ -53,10 +53,10 @@ function listReadSymbolNames(reading: RuleReading, path: string): string[] {
  * listed by `listNames`.
  */
 function judgeSymbols(
-  reading: RuleReading,
-  selection: DocSelection,
+  reading: PuniRuleReading,
+  selection: PuniDocSelection,
   listNames: (path: string) => readonly string[],
-): Breach[] {
+): PuniRuleBreach[] {
   const { files, references, sources } = reading;
   if (references.kind === 'within-project') return [];
   const visible = files.listVisible(repositoryScope);
@@ -69,13 +69,14 @@ function judgeSymbols(
     if (!isSource || isDoc(path)) continue;
     for (const match of files.readText(path).matchAll(/[A-Za-z_$][\w$]*/gu)) words.add(match[0]);
   }
-  return visible
-    .filter(isDoc)
-    .flatMap((path) =>
-      [...new Set(listNames(path))]
-        .filter((name) => !words.has(name))
-        .map((name): Breach => ({ path, message: `names ${name}, which no source file holds` })),
-    );
+  return visible.filter(isDoc).flatMap((path) =>
+    [...new Set(listNames(path))]
+      .filter((name) => !words.has(name))
+      .map((name): PuniRuleBreach => ({
+        path,
+        message: `names ${name}, which no source file holds`,
+      })),
+  );
 }
 
 const symbolsRemedy = 'name the symbol as the code now spells it, or remove it';
@@ -91,7 +92,7 @@ const symbolsRemedy = 'name the symbol as the code now spells it, or remove it';
  * read by {@link listSymbolNames}; {@link judgeReadDocSymbols} reads it as the other docs rules
  * do.
  */
-export const judgeDocSymbols: Rule = {
+export const judgeDocSymbols: PuniRepositoryRule = {
   id: 'docs.symbols',
   since: 1,
   until: 3,
@@ -105,7 +106,7 @@ export const judgeDocSymbols: Rule = {
  * of a typed reference left to the rules judging those. Epoch 3; {@link judgeTypedDocSymbols}
  * chooses the documentation by its declared type.
  */
-export const judgeReadDocSymbols: Rule = {
+export const judgeReadDocSymbols: PuniRepositoryRule = {
   id: 'docs.symbols',
   since: 3,
   until: 4,
@@ -114,7 +115,7 @@ export const judgeReadDocSymbols: Rule = {
 };
 
 /** {@link judgeReadDocSymbols} over the Markdown whose declared type the documentation rules judge. */
-export const judgeTypedDocSymbols: Rule = {
+export const judgeTypedDocSymbols: PuniRepositoryRule = {
   id: 'docs.symbols',
   since: 4,
   remedy: symbolsRemedy,
@@ -123,9 +124,9 @@ export const judgeTypedDocSymbols: Rule = {
 
 /** The breaches of the pages `isPage` chooses among the visible files the scope owns. */
 function judgePageWords(
-  { files, scope }: RuleReading,
+  { files, scope }: PuniRuleReading,
   isPage: (path: string) => boolean,
-): Breach[] {
+): PuniRuleBreach[] {
   return files
     .listVisible(scope)
     .filter(isPage)
@@ -145,7 +146,7 @@ const pageWordsRemedy = `split the page into pages that each answer one read-whe
  * into pages that each answer one "Read this when …". Epochs 1 to 3, a page chosen by its path;
  * {@link limitTypedPageWords} chooses it by its declared type.
  */
-export const limitPageWords: Rule = {
+export const limitPageWords: PuniRepositoryRule = {
   id: 'docs.words',
   since: 1,
   until: 4,
@@ -155,7 +156,7 @@ export const limitPageWords: Rule = {
 };
 
 /** {@link limitPageWords} over every Markdown file declaring the type `wiki-page`. */
-export const limitTypedPageWords: Rule = {
+export const limitTypedPageWords: PuniRepositoryRule = {
   id: 'docs.words',
   since: 4,
   remedy: pageWordsRemedy,

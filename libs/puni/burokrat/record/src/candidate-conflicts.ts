@@ -6,20 +6,20 @@ import {
   judgeIntentDocument,
   readRecordBody,
   recordDataSchemas,
-  type RecordRef,
+  type PuniRecordRef,
   referToRecord,
 } from '@puni-monorepo/shared-records';
-import { type DocumentLinks, readDocument, type ReadRecord } from './candidate-document';
+import { type PuniDocumentLinks, readDocument, type PuniReadRecord } from './candidate-document';
 import { judgeOutcome } from './listed-record';
 
 /** The records of a repository, and the paths of those another one supersedes. */
-export interface RecordsReading {
-  readonly records: readonly ReadRecord[];
+export interface PuniRecordsReading {
+  readonly records: readonly PuniReadRecord[];
   readonly superseded: ReadonlySet<string>;
 }
 
 /** Whether the data of `record` names `path` in its `replaces`. */
-function replaces(record: ReadRecord, path: string): boolean {
+function replaces(record: PuniReadRecord, path: string): boolean {
   const replaced = readDocument(record)?.['replaces'];
   return (
     Array.isArray(replaced) &&
@@ -28,17 +28,20 @@ function replaces(record: ReadRecord, path: string): boolean {
 }
 
 /** Whether the plan `record` is in force and made from the intent at `path`. */
-function isOf(record: ReadRecord, path: string): boolean {
+function isOf(record: PuniReadRecord, path: string): boolean {
   const held = readDocument(record);
   const from = held?.['derivedFrom'];
   return held?.['outcome'] === 'accepted' && isRecord(from) && from['path'] === path;
 }
 
 /** How the plans a plan supersedes differ from those `intent`, which it promotes, claims. */
-function judgeClaims(intent: ReadRecord, predecessors: readonly RecordRef[]): readonly string[] {
+function judgeClaims(
+  intent: PuniReadRecord,
+  predecessors: readonly PuniRecordRef[],
+): readonly string[] {
   const held = readDocument(intent)?.['replaces'];
   const claimed: readonly unknown[] = Array.isArray(held) ? held : [];
-  const same = (ref: RecordRef, other: unknown) =>
+  const same = (ref: PuniRecordRef, other: unknown) =>
     isRecord(other) && other['path'] === ref.path && other['digest'] === ref.digest;
   const { name: path } = intent.file;
   return [
@@ -55,7 +58,7 @@ function judgeClaims(intent: ReadRecord, predecessors: readonly RecordRef[]): re
 }
 
 /** Why the evidence an `inspection` holds does not allow an intent, whatever outcome it says it has. */
-function judgeEvidence(inspection: ReadRecord): string | undefined {
+function judgeEvidence(inspection: PuniReadRecord): string | undefined {
   const judged = judgeInspectionDocument(readDocument(inspection));
   if ('problem' in judged) return judged.problem;
   const settings = outcomeSettingsOf(judged.document);
@@ -65,15 +68,15 @@ function judgeEvidence(inspection: ReadRecord): string | undefined {
 }
 
 /** Why `intent` was not accepted by what it holds, whatever its outcome says. */
-function judgeAccepted(intent: ReadRecord): string | undefined {
+function judgeAccepted(intent: PuniReadRecord): string | undefined {
   const judged = judgeIntentDocument(readDocument(intent));
   return 'problem' in judged ? judged.problem : judgeIntentAcceptance(judged.document);
 }
 
 /** What has become of the record `ref` names, as a conflict says it; nothing when it is as it was. */
 function judgeNeeded(
-  { path, digest }: RecordRef,
-  record: ReadRecord | undefined,
+  { path, digest }: PuniRecordRef,
+  record: PuniReadRecord | undefined,
   superseded: ReadonlySet<string>,
 ): string | undefined {
   if (record === undefined) return 'is gone';
@@ -93,9 +96,9 @@ function judgeNeeded(
  * whose claims cannot be read, so that nobody can say.
  */
 export function listConflicts(
-  { records, superseded }: RecordsReading,
-  { inputs, promotes, claims }: DocumentLinks,
-  predecessors: readonly RecordRef[],
+  { records, superseded }: PuniRecordsReading,
+  { inputs, promotes, claims }: PuniDocumentLinks,
+  predecessors: readonly PuniRecordRef[],
 ): { readonly conflicts: readonly string[]; readonly unreadable: readonly string[] } {
   const conflicts = new Set<string>();
   const byPath = new Map(records.map((record) => [record.file.name, record]));

@@ -12,8 +12,8 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createNodeFileSystem } from '@puni-monorepo/shared-adapters';
-import type { FileSystem } from '@puni-monorepo/shared-ports';
-import { createMemoryFileSystem, type MemoryTree } from './memory-host';
+import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
+import { createMemoryFileSystem, type PuniMemoryTree } from './memory-host';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 
 const scratchDirectories = removeScratchDirectoriesAfterAll();
@@ -29,7 +29,7 @@ function lstatOrAbsent(path: string): 'present' | 'absent' {
 }
 
 /** The tree every implementation is judged over, by path below its root. */
-const tree: MemoryTree = {
+const tree: PuniMemoryTree = {
   'a.md': 'a',
   link: { symlink: 'a.md' },
   dangling: { symlink: 'gone.md' },
@@ -46,7 +46,7 @@ const modifiedAt = new Date('2026-11-22T10:00:00.000Z');
 
 /** A file system holding {@link tree} below `root`. */
 interface Subject {
-  readonly fileSystem: FileSystem;
+  readonly fileSystem: PuniFileSystem;
   readonly root: string;
 }
 
@@ -80,7 +80,7 @@ const subjects: readonly (readonly [string, () => Subject])[] = [
 ];
 
 describe.each(subjects)('the FileSystem contract: %s', (_name, open) => {
-  let fileSystem: FileSystem;
+  let fileSystem: PuniFileSystem;
   let root: string;
   beforeAll(() => {
     ({ fileSystem, root } = open());
@@ -281,7 +281,7 @@ describe.each(subjects)('the FileSystem contract: %s', (_name, open) => {
 });
 
 describe('the node adapter where the memory fake cannot follow', () => {
-  let fileSystem: FileSystem;
+  let fileSystem: PuniFileSystem;
   let root: string;
   beforeAll(() => {
     ({ fileSystem, root } = writeNodeTree());
@@ -300,7 +300,7 @@ describe('the node adapter where the memory fake cannot follow', () => {
 });
 
 describe('the node adapter on failures the memory fake cannot hold', () => {
-  let fileSystem: FileSystem;
+  let fileSystem: PuniFileSystem;
   let root: string;
   beforeAll(() => {
     ({ fileSystem, root } = writeNodeTree());

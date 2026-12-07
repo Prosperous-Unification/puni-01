@@ -1,4 +1,4 @@
-import type { AgentName } from '@puni-monorepo/shared-ports';
+import type { PuniAgentName } from '@puni-monorepo/shared-ports';
 import { isRecord } from './agent-processes.repository';
 
 /**
@@ -7,17 +7,17 @@ import { isRecord } from './agent-processes.repository';
  * `session/load` and `session/resume` with `models.availableModels` and `modes.availableModes`
  * instead of config options.
  */
-export type SessionChoices = ReadonlyMap<string, readonly string[]>;
+export type PuniSessionChoices = ReadonlyMap<string, readonly string[]>;
 
-/** The method and parameter that set a category of {@link SessionChoices}. */
+/** The method and parameter that set a category of {@link PuniSessionChoices}. */
 export const choiceSetters: ReadonlyMap<string, { readonly method: string; readonly key: string }> =
   new Map([
     ['model', { method: 'session/set_model', key: 'modelId' }],
     ['mode', { method: 'session/set_mode', key: 'modeId' }],
   ]);
 
-/** The {@link SessionChoices} in a session response, empty when it offers none. */
-export function sessionChoicesOf(response: unknown): SessionChoices {
+/** The {@link PuniSessionChoices} in a session response, empty when it offers none. */
+export function sessionChoicesOf(response: unknown): PuniSessionChoices {
   const choices = new Map<string, readonly string[]>();
   if (!isRecord(response)) return choices;
   const lists = [
@@ -41,4 +41,4 @@ export function sessionChoicesOf(response: unknown): SessionChoices {
  * The agents an ACP API key would replace the host's own login of: codex-acp's API key method logs
  * the host's Codex in with the key (`~/.codex/auth.json`), dropping its ChatGPT login.
  */
-export const hostLoginReplacingAgents: ReadonlySet<AgentName> = new Set(['codex']);
+export const hostLoginReplacingAgents: ReadonlySet<PuniAgentName> = new Set(['codex']);

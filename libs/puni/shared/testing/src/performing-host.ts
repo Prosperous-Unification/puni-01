@@ -1,19 +1,19 @@
 import type {
-  AmbientEnvironment,
-  HostConfiguration,
-  PerformanceLog,
-  ProcessStopper,
-  RoundSlots,
-  RunSandboxes,
-  SecretProvider,
-  TraceSender,
+  PuniAmbientEnvironment,
+  PuniHostConfiguration,
+  PuniPerformanceLog,
+  PuniProcessStopper,
+  PuniRoundSlots,
+  PuniRunSandboxes,
+  PuniSecretProvider,
+  PuniTraceSender,
 } from '@puni-monorepo/shared-ports';
 
 /**
  * Sandboxes that open every run in its workspace whatever kind is asked, see no remotes and no
  * pushes, and know no forge: for a test whose workspace is not a git repository.
  */
-export function workspaceSandboxes(): RunSandboxes {
+export function workspaceSandboxes(): PuniRunSandboxes {
   return {
     open: ({ root, kind }) => Promise.resolve({ kind, directory: root, environment: {} }),
     close: () => Promise.resolve(),
@@ -33,7 +33,7 @@ export function noCheckouts() {
 }
 
 /** Slots counted in memory, as the host's would count them across its processes. */
-export function memorySlots(): RoundSlots {
+export function memorySlots(): PuniRoundSlots {
   const held = new Map<string, Map<string, number>>();
   return {
     acquire(login, limit, holder, now, until) {
@@ -58,7 +58,7 @@ export function memorySlots(): RoundSlots {
 }
 
 /** A log of rounds that keeps its lines in `lines`. */
-export function memoryPerformanceLog(): PerformanceLog & {
+export function memoryPerformanceLog(): PuniPerformanceLog & {
   readonly lines: Readonly<Record<string, unknown>>[];
 } {
   const lines: Readonly<Record<string, unknown>>[] = [];
@@ -75,7 +75,7 @@ export function memoryPerformanceLog(): PerformanceLog & {
  * A trace sender that keeps what it was given in `sent`, each body with its collector, or, when
  * given `failure`, keeps nothing and throws it, as a collector that cannot be reached would.
  */
-export function recordingTraceSender(failure?: string): TraceSender & {
+export function recordingTraceSender(failure?: string): PuniTraceSender & {
   readonly sent: { readonly endpoint: string; readonly body: unknown }[];
 } {
   const sent: { readonly endpoint: string; readonly body: unknown }[] = [];
@@ -93,7 +93,7 @@ export function recordingTraceSender(failure?: string): TraceSender & {
  * A process stopper that stops nothing, identifies process `pid` as `started <pid>`, and keeps
  * each id it was asked to stop, with the identity it was given, in `stopped`.
  */
-export function recordingStopper(): ProcessStopper & {
+export function recordingStopper(): PuniProcessStopper & {
   readonly stopped: (readonly [number, string])[];
 } {
   const stopped: (readonly [number, string])[] = [];
@@ -108,16 +108,16 @@ export function recordingStopper(): ProcessStopper & {
 }
 
 /** What a test gives {@link performingHost} in place of its defaults, the trace sender included. */
-export interface PerformingHostGiven<Adapter> {
+export interface PuniPerformingHostGiven<Adapter> {
   readonly configuration?: Readonly<Record<string, unknown>>;
   readonly ambient?: Readonly<Record<string, string>>;
-  readonly secretProviders?: readonly SecretProvider[];
+  readonly secretProviders?: readonly PuniSecretProvider[];
   readonly agentAdapters?: readonly Adapter[];
-  readonly runSandboxes?: RunSandboxes;
-  readonly roundSlots?: RoundSlots;
-  readonly performanceLog?: PerformanceLog;
-  readonly processStopper?: ProcessStopper;
-  readonly traceSender?: TraceSender;
+  readonly runSandboxes?: PuniRunSandboxes;
+  readonly roundSlots?: PuniRoundSlots;
+  readonly performanceLog?: PuniPerformanceLog;
+  readonly processStopper?: PuniProcessStopper;
+  readonly traceSender?: PuniTraceSender;
 }
 
 /**
@@ -127,18 +127,18 @@ export interface PerformingHostGiven<Adapter> {
  * process stopper and trace sender; none or a memory one of each unless given, sandboxes in the workspace.
  */
 export function performingHost<Adapter = never>(
-  given: PerformingHostGiven<Adapter> = {},
+  given: PuniPerformingHostGiven<Adapter> = {},
 ): {
-  readonly hostConfiguration: HostConfiguration;
-  readonly ambientEnvironment: AmbientEnvironment;
-  readonly secretProviders: readonly SecretProvider[];
+  readonly hostConfiguration: PuniHostConfiguration;
+  readonly ambientEnvironment: PuniAmbientEnvironment;
+  readonly secretProviders: readonly PuniSecretProvider[];
   readonly agentAdapters: readonly Adapter[];
-  readonly runSandboxes: RunSandboxes;
+  readonly runSandboxes: PuniRunSandboxes;
   readonly checkoutRegistry: ReturnType<typeof noCheckouts>;
-  readonly roundSlots: RoundSlots;
-  readonly performanceLog: PerformanceLog;
-  readonly processStopper: ProcessStopper;
-  readonly traceSender: TraceSender;
+  readonly roundSlots: PuniRoundSlots;
+  readonly performanceLog: PuniPerformanceLog;
+  readonly processStopper: PuniProcessStopper;
+  readonly traceSender: PuniTraceSender;
 } {
   return {
     hostConfiguration: { read: (name) => Promise.resolve(given.configuration?.[name]) },
@@ -158,7 +158,7 @@ export function performingHost<Adapter = never>(
  * {@link performingHost} as the providers of a container's services, for a test that builds the
  * workflow module in a container.
  */
-export function performingProviders<Adapter = never>(given: PerformingHostGiven<Adapter> = {}) {
+export function performingProviders<Adapter = never>(given: PuniPerformingHostGiven<Adapter> = {}) {
   const host = performingHost(given);
   return {
     hostConfiguration: () => host.hostConfiguration,

@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { WikiRequirements } from './contract';
+import type { PuniWikiRequirements } from './contract';
 import { burokratWikiModule } from './module';
 
-declare const requirements: WikiRequirements;
+declare const requirements: PuniWikiRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([burokratWikiModule])

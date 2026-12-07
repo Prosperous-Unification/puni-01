@@ -1,14 +1,14 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import type { Actor } from '@puni-monorepo/shared-service';
-import type { Impediment } from './agent-port';
+import type { PuniCallActor } from '@puni-monorepo/shared-service';
+import type { PuniRoundImpediment } from './agent-port';
 import { impedimentReason } from './impediments';
-import type { GraphRunRecord, RoundPointer, TaskAttempt } from './contract';
-import { refuseWorkflow, RoundTimedOut, TaskBlocked } from './failures';
-import type { GraphBlockage } from './graph-tasks';
-import type { EndedAttempt } from './run-spans';
+import type { PuniGraphRunRecord, PuniRoundPointer, PuniTaskAttempt } from './contract';
+import { refuseWorkflow, PuniRoundTimedOut, PuniTaskBlocked } from './failures';
+import type { PuniGraphBlockage } from './graph-tasks';
+import type { PuniEndedAttempt } from './run-spans';
 
 /** Whether `value` is what a blocked `agentTask` pauses its run with. */
-export function isBlockage(value: unknown): value is GraphBlockage {
+export function isBlockage(value: unknown): value is PuniGraphBlockage {
   return (
     isRecord(value) &&
     typeof value['blocked'] === 'string' &&
@@ -18,7 +18,7 @@ export function isBlockage(value: unknown): value is GraphBlockage {
 }
 
 /** The task a step stopped at with an error: its attempt, why, and whether it was blocked. */
-export interface TaskFailureEvent {
+export interface PuniTaskFailureEvent {
   readonly task: string;
   readonly attempt: number;
   readonly reason: string;
@@ -31,9 +31,9 @@ export interface TaskFailureEvent {
  * ended by `actor` at `now()`. An attempt is recorded when its task's run ends, from the instant
  * its start event came: a task paused at a hand-out keeps its open attempt, and one LangGraph only
  * replays from its saved writes on resume starts and never ends, so records nothing. An end with
- * an error ends the attempt `blocked` for `TaskBlocked`, `timed_out` for `RoundTimedOut`, else
+ * an error ends the attempt `blocked` for `PuniTaskBlocked`, `timed_out` for `PuniRoundTimedOut`, else
  * `failed`; one with interrupts leaves
- * it open, unless one of them is a {@link GraphBlockage}, which ends it `blocked` naming its
+ * it open, unless one of them is a {@link PuniGraphBlockage}, which ends it `blocked` naming its
  * impediment; one with an update ends it by the reply its `agentTask` took: `failed` with the
  * reason it was refused, `continued` for a round, else `succeeded`. An attempt whose task
  * performed a round names that round's try, as the task reported it while running. Of a step
@@ -41,35 +41,39 @@ export interface TaskFailureEvent {
  * Each attempt ended is kept, in the order it ended, with the key LangGraph gave the node run it
  * was, so its span can be sent.
  */
-export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () => string) {
-  const attempts: Record<string, TaskAttempt[]> = Object.fromEntries(
+export function recordTaskEvents(
+  record: PuniGraphRunRecord,
+  actor: PuniCallActor,
+  now: () => string,
+) {
+  const attempts: Record<string, PuniTaskAttempt[]> = Object.fromEntries(
     Object.entries(record.attempts).map(([task, list]) => [task, [...list]]),
   );
   const paused = new Set(record.paused);
   const startedAt = new Map<string, string>();
-  const rounds = new Map<string, RoundPointer>();
-  const endedNow: EndedAttempt[] = [];
-  let failure: TaskFailureEvent | undefined;
+  const rounds = new Map<string, PuniRoundPointer>();
+  const endedNow: PuniEndedAttempt[] = [];
+  let failure: PuniTaskFailureEvent | undefined;
   const listOf = (task: string) => {
     const existing = Object.hasOwn(attempts, task) ? attempts[task] : undefined;
     if (existing !== undefined) return existing;
-    const created: TaskAttempt[] = [];
+    const created: PuniTaskAttempt[] = [];
     attempts[task] = created;
     return created;
   };
   const end = (
     task: string,
     executionKey: string | undefined,
-    outcome: TaskAttempt['outcome'],
+    outcome: PuniTaskAttempt['outcome'],
     reason?: string,
-    impediment?: Impediment,
+    impediment?: PuniRoundImpediment,
   ) => {
     const list = listOf(task);
     const open = list.at(-1);
     if (open === undefined || open.outcome !== undefined) return open;
     const round = rounds.get(task);
     rounds.delete(task);
-    const ended: TaskAttempt = {
+    const ended: PuniTaskAttempt = {
       ...open,
       endedAt: now(),
       endedBy: actor,
@@ -88,7 +92,7 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
   };
   return {
     /** Notes the round `task` performed, which its attempt names when it ends. */
-    noteRound(task: string, round: RoundPointer): void {
+    noteRound(task: string, round: PuniRoundPointer): void {
       rounds.set(task, round);
     },
     /** Records one task event of the stream. */
@@ -109,8 +113,8 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
       const update = event['result'];
       if (isRecord(error)) {
         paused.delete(task);
-        const blocked = error['name'] === TaskBlocked.tag;
-        const timedOut = error['name'] === RoundTimedOut.tag;
+        const blocked = error['name'] === PuniTaskBlocked.tag;
+        const timedOut = error['name'] === PuniRoundTimedOut.tag;
         const reason = typeof error['message'] === 'string' ? error['message'] : 'the task failed';
         const outcome = blocked ? 'blocked' : timedOut ? 'timed_out' : 'failed';
         const ended = end(task, key, outcome, reason);
@@ -141,9 +145,9 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
       else end(task, key, 'succeeded');
     },
     /** The attempts ended so far, in the order they ended. */
-    ended: (): readonly EndedAttempt[] => endedNow,
+    ended: (): readonly PuniEndedAttempt[] => endedNow,
     /** The task the step stopped at with an error, if it did. */
-    failure: (): TaskFailureEvent | undefined => failure,
+    failure: (): PuniTaskFailureEvent | undefined => failure,
     /** The attempts by task and the paused tasks, sorted, as the run's record keeps them. */
     standing: () => ({ attempts, paused: [...paused].sort() }),
   };
@@ -155,8 +159,8 @@ export function recordTaskEvents(record: GraphRunRecord, actor: Actor, now: () =
  */
 export function refuseAnotherPerson(
   task: string,
-  open: TaskAttempt | undefined,
-  actor: Actor,
+  open: PuniTaskAttempt | undefined,
+  actor: PuniCallActor,
 ): void {
   if (actor.kind !== 'person') {
     refuseWorkflow(`the task ${task} is a person's to answer, not the ${actor.kind} ${actor.id}'s`);

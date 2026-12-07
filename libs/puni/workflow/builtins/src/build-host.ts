@@ -1,10 +1,10 @@
 import { join, resolve } from 'node:path';
 import {
-  type CheckoutFilesResource,
+  type PuniCheckoutFilesResource,
   placeRecord,
-  type RepositoryRegistryResource,
+  type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import type { LeafChecks, LeafDeliveries, LeafWork, RunPoint } from '@puni-monorepo/shared-plan';
+import type { PuniLeafChecks, PuniLeafDeliveries, PuniLeafWork } from '@puni-monorepo/shared-plan';
 import {
   authorOf,
   buildReport,
@@ -12,75 +12,31 @@ import {
   readRecordBody,
   readRecordData,
   recordDataSchemas,
-  type PlanForm2,
-  type RecordsCatalog,
+  type PuniPlanForm2,
+  type PuniRecordsCatalog,
 } from '@puni-monorepo/shared-records';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import { isProfileHint } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
-import type { BuildSdk, ReadPlan } from './build';
+import type { PuniBuildSdk, PuniReadPlan } from './build';
 import { leafReply, reviewReply, scoreReply } from './build-replies';
-
-/**
- * What the git side of a build is made from, as the host's `createGitLeafBuilds` takes it, but its
- * sandboxes: with how to open a pull request and ask the forge whether one merged.
- */
-export interface LeafBuildOptions {
-  readonly root: string;
-  readonly remote: string;
-  readonly branch: string;
-  readonly runId: string;
-  readonly key: string;
-  readonly mayMerge: boolean;
-  readonly openPullRequest: (directory: string, branch: string, title: string) => Promise<string>;
-  readonly pullRequestEnd: (
-    directory: string,
-    branch: string,
-  ) => Promise<{ readonly merged: string } | { readonly closed: string } | undefined>;
-  readonly pullRequestChecks: (
-    directory: string,
-    branch: string,
-  ) => Promise<{ readonly passed: true } | { readonly failed: string } | undefined>;
-  readonly mergePullRequest: (
-    directory: string,
-    branch: string,
-    head: string,
-  ) => Promise<{ readonly merged: string } | { readonly refused: string }>;
-  /**
-   * Has a fresh agent do `attempt` at `leaf` in `workspace`, told `earlier`, why the attempt
-   * before failed, when one did; answers the decisions it made that the plan did not.
-   */
-  readonly agent: (
-    leaf: { readonly number: string },
-    attempt: number,
-    workspace: {
-      readonly directory: string;
-      readonly environment: Readonly<Record<string, string>>;
-    },
-    earlier?: string,
-  ) => Promise<{ readonly points: readonly RunPoint[] } | { readonly failed: string }>;
-  /** The command that runs a leaf's test, and writes its JUnit report to the path `report`. */
-  readonly testCommand: (
-    file: string,
-    title: string | undefined,
-    report: string,
-  ) => readonly string[];
-  readonly gateCommand: readonly string[];
-}
+import type { PuniLeafBuildOptions } from './leaf-build-options';
 
 /**
  * What the build host needs: the records services, and the host's git (which pushes each records
  * commit alone and runs the whole gate guarded), files and leaf builds.
  */
-export interface BuildHostRequirements {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
-  readonly recordsCatalog: RecordsCatalog;
+export interface PuniBuildHostRequirements {
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly checkoutFiles: PuniCheckoutFilesResource;
+  readonly recordsCatalog: PuniRecordsCatalog;
   readonly reviewTemplates: {
     load(root: string, id: string, version?: string): { readonly criteria: readonly unknown[] };
   };
   /** Why a build cannot start a plan, as the plan checks say. */
-  readonly judgeBuildable: (document: Extract<PlanForm2, { plan: unknown }>) => readonly string[];
+  readonly judgeBuildable: (
+    document: Extract<PuniPlanForm2, { plan: unknown }>,
+  ) => readonly string[];
   readonly git: {
     baseBranch(root: string): Promise<string>;
     fetchTip(root: string, branch: string): Promise<string>;
@@ -108,24 +64,24 @@ export interface BuildHostRequirements {
     readText(path: string): string | undefined;
     writeText(path: string, text: string): void;
   };
-  readonly leafBuilds: (options: LeafBuildOptions) => {
-    readonly work: Pick<LeafWork, 'perform'>;
-    readonly checks: Omit<LeafChecks, 'score'>;
-    readonly deliveries: LeafDeliveries;
+  readonly leafBuilds: (options: PuniLeafBuildOptions) => {
+    readonly work: Pick<PuniLeafWork, 'perform'>;
+    readonly checks: Omit<PuniLeafChecks, 'score'>;
+    readonly deliveries: PuniLeafDeliveries;
   };
 }
 
 /** The profile hint `name`, which every hint a task gives is. */
 const hintOf = (name: string) => (isProfileHint(name) ? name : undefined);
 
-/** What the journal keeps of each leaf, as `LeafEntry` says. */
+/** What the journal keeps of each leaf, as `PuniLeafEntry` says. */
 const leafEntries = type({
   '[string]': type({ state: "'started'", failures: 'number' })
     .or({ state: "'failed'", failures: 'number', reason: 'string', 'stops?': 'string[]' })
     .or({ state: "'done' | 'pending'", failures: 'number', delivery: 'string' }),
 });
 
-/** What was taken of each leaf, as `TakenLeaf` says. */
+/** What was taken of each leaf, as `PuniTakenLeaf` says. */
 const takenLeaves = type({
   '[string]': {
     number: 'string',
@@ -173,14 +129,14 @@ const affectedGate = (base: string) => [
  * stopping the run; leaves through git and the run's agent profiles; the
  * whole gate as `bun run gate` in a worktree of the remote's base branch.
  */
-export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build'] {
+export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildSdk['build'] {
   const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
   const readFile = <Schema extends type.Any>(
     path: string,
     schema: Schema,
     fallback: Schema['infer'],
   ): Schema['infer'] => readJson(git.readText(path), path, schema, fallback);
-  const recordsOf = (env: Env) => {
+  const recordsOf = (env: PuniServiceCallEnv) => {
     const found = checkoutRegistry.locate(env.workspace.root);
     const records = checkoutRegistry.resolve(found, 'system-records');
     const state = checkoutRegistry.resolve(found, 'system-state');
@@ -191,12 +147,13 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
       rules: found.registry.rules,
     };
   };
-  const dataOf = (env: Env, path: string, kind: 'plan' | 'assessment'): unknown => {
+  const dataOf = (env: PuniServiceCallEnv, path: string, kind: 'plan' | 'assessment'): unknown => {
     const body = readRecordBody(recordsOf(env).files.readText(path));
     const held = body === undefined ? undefined : readRecordData(kind, body, recordDataSchemas);
     return held?.kind === 'document' ? held.document : undefined;
   };
-  const journalOf = (env: Env, journal: string) => resolve(env.workspace.root, journal);
+  const journalOf = (env: PuniServiceCallEnv, journal: string) =>
+    resolve(env.workspace.root, journal);
 
   return {
     readPlan(path, env) {
@@ -212,7 +169,7 @@ export function createBuildHost(needs: BuildHostRequirements): BuildSdk['build']
       if (document.plan === undefined || document.outcome !== 'accepted') {
         throw new Error(`${file.path} holds no accepted plan`);
       }
-      const read: ReadPlan = {
+      const read: PuniReadPlan = {
         path: file.path,
         status,
         document,

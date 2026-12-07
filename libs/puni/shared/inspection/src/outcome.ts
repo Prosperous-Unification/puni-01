@@ -1,17 +1,17 @@
-import { nobodyIsAsked, type OutcomeSettings } from '@puni-monorepo/shared-planning';
-import type { InspectionDocument } from '@puni-monorepo/shared-records';
+import { nobodyIsAsked, type PuniOutcomeSettings } from '@puni-monorepo/shared-planning';
+import type { PuniInspectionDocument } from '@puni-monorepo/shared-records';
 import { confidenceOf, isBlocker } from './measures';
 import { standingAnswer, unassessedAnswers } from './questions';
 
 /** How an inspection ends, whether an intent may follow from it, and why it ends so. */
-export interface InspectionOutcome {
-  readonly outcome: InspectionDocument['outcome'];
+export interface PuniInspectionOutcome {
+  readonly outcome: PuniInspectionDocument['outcome'];
   readonly promotes: boolean;
   readonly reasons: readonly string[];
 }
 
 /** Whether the owner chose one of the options that group plans. */
-function isGrouped({ questions, answers }: InspectionDocument): boolean {
+function isGrouped({ questions, answers }: PuniInspectionDocument): boolean {
   return questions.some((question) => {
     if (question.status !== 'answered') return false;
     const choice = standingAnswer(question, answers)?.choice;
@@ -20,7 +20,10 @@ function isGrouped({ questions, answers }: InspectionDocument): boolean {
 }
 
 /** What keeps a `document` nobody rejected from being conclusive. */
-function doubtsOf(document: InspectionDocument, settings: OutcomeSettings): readonly string[] {
+function doubtsOf(
+  document: PuniInspectionDocument,
+  settings: PuniOutcomeSettings,
+): readonly string[] {
   const { questions, leftRounds, decision, tickets } = document;
   const confidence = confidenceOf(questions);
   const blockers = questions
@@ -60,11 +63,11 @@ function doubtsOf(document: InspectionDocument, settings: OutcomeSettings): read
  * decided.
  */
 export function outcomeOf(
-  document: InspectionDocument,
-  settings: OutcomeSettings,
-): InspectionOutcome {
+  document: PuniInspectionDocument,
+  settings: PuniOutcomeSettings,
+): PuniInspectionOutcome {
   const { decision, conflict, reason = 'it was filed as a conflict' } = document;
-  const ends = (outcome: InspectionDocument['outcome'], reasons: readonly string[]) => ({
+  const ends = (outcome: PuniInspectionDocument['outcome'], reasons: readonly string[]) => ({
     outcome,
     promotes: outcome === 'concluded',
     reasons,

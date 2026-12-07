@@ -3,7 +3,7 @@ import { rejects } from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Repository } from '@puni-monorepo/shared-checkout';
+import type { PuniRepository } from '@puni-monorepo/shared-checkout';
 import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { planSettings } from '@puni-monorepo/shared-planning';
 import { judgePlanForm2 } from '@puni-monorepo/shared-records';
@@ -17,13 +17,13 @@ import {
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import {
-  type GraphWorkflow,
-  type WorkflowAnswer,
+  type PuniGraphWorkflow,
+  type PuniWorkflowAnswer,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import type { RunFiling } from './closing';
-import { plan, type PlanSdk } from './plan';
+import type { PuniRunFiling } from './closing';
+import { planWorkflow, type PuniPlanSdk } from './plan';
 
 const track = closeAfterEach();
 const roots: string[] = [];
@@ -51,9 +51,9 @@ const repositories = {
  * file.
  */
 function fakeSdk() {
-  const filed: RunFiling[] = [];
-  const found = { root: '/srv/state', type: 'system-state' } as Repository;
-  const puni: PlanSdk = {
+  const filed: PuniRunFiling[] = [];
+  const found = { root: '/srv/state', type: 'system-state' } as PuniRepository;
+  const puni: PuniPlanSdk = {
     navigator: {
       planning: {
         pin: {
@@ -183,7 +183,7 @@ const drafted = {
 };
 
 /** The task `answer` hands out, which must be `task`, and its input. */
-function handedOut(answer: WorkflowAnswer, task: string): Record<string, unknown> {
+function handedOut(answer: PuniWorkflowAnswer, task: string): Record<string, unknown> {
   expect(answer).toMatchObject({ status: 'needs_agent', tasks: [{ task }] });
   const out = answer.status === 'needs_agent' ? answer.tasks[0] : undefined;
   return (out?.input ?? {}) as Record<string, unknown>;
@@ -194,7 +194,7 @@ function handedOut(answer: WorkflowAnswer, task: string): Record<string, unknown
  * `score` and `draft` to `review`: `reply` replies to its open task, and `filed` is what the host
  * was asked to file.
  */
-async function atReview(definition: GraphWorkflow<PlanSdk>) {
+async function atReview(definition: PuniGraphWorkflow<PuniPlanSdk>) {
   const root = mkdtempSync(join(tmpdir(), 'puni-plan-'));
   roots.push(root);
   const engine = track(
@@ -226,7 +226,7 @@ async function atReview(definition: GraphWorkflow<PlanSdk>) {
 }
 
 /** The one document the host was asked to file, under its title. */
-function fileOf(filed: readonly RunFiling[]) {
+function fileOf(filed: readonly PuniRunFiling[]) {
   expect(filed).toHaveLength(1);
   const [filing] = filed;
   const read = judgePlanForm2(filing?.document);
@@ -238,7 +238,7 @@ const notes = 'The office closes before the kettle arrives.';
 
 describe('plan', () => {
   test('abandoning a draft with an open point files the reason and the points, without the draft', async () => {
-    const run = await atReview(plan);
+    const run = await atReview(planWorkflow);
     expect(run.review).toMatchObject({ needsYou: [{ id: 'f-1' }], resolved: [{ id: 'f-2' }] });
     const digest = run.review['digest'];
     expect(await run.reply('review', { verdict: 'abandon', digest, notes })).toMatchObject({
@@ -259,7 +259,7 @@ describe('plan', () => {
   });
 
   test('accepting a draft once its open point is decided files the draft', async () => {
-    const run = await atReview(plan);
+    const run = await atReview(planWorkflow);
     const decided = {
       verdict: 'revise',
       digest: run.review['digest'],
@@ -283,10 +283,10 @@ describe('plan', () => {
 
 describe('a run of the plan at revision 4', () => {
   test('is refused by this plan, which names why, and finishes with the definition that started it', async () => {
-    const earlier: GraphWorkflow<PlanSdk> = { ...plan, revision: 4 };
+    const earlier: PuniGraphWorkflow<PuniPlanSdk> = { ...planWorkflow, revision: 4 };
     const run = await atReview(earlier);
     await rejects(
-      run.engine.next(plan, run.puni, run.env, run.state),
+      run.engine.next(planWorkflow, run.puni, run.env, run.state),
       /the workflow plan changed since the run kept in .*run\.sqlite started; finish it with the earlier definition or start a new run/u,
     );
     const abandoned = { verdict: 'abandon', digest: run.review['digest'], notes };

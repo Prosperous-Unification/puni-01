@@ -4,7 +4,7 @@ import {
   removeScratchDirectoriesAfterAll,
   removeScratchDirectoriesAfterEach,
 } from '@puni-monorepo/shared-testing';
-import { type Answered, publishedOf, seedAt, ticketOf } from './governed-pair.test-host';
+import { type PuniAnswered, publishedOf, seedAt, ticketOf } from './governed-pair.test-host';
 import {
   applied,
   buildPlanTemplate,
@@ -37,7 +37,7 @@ const facts = ['The shop sells no tea: README.md says so.'];
 /** A run of `plan` and a helper that submits a reply and expects the next ticket to be of `task`. */
 function opened() {
   const host = openPlan(scratch, template);
-  const reach = async (answered: Promise<Answered> | Answered, task: string) => {
+  const reach = async (answered: Promise<PuniAnswered> | PuniAnswered, task: string) => {
     const given = await answered;
     expect(ticketOf(given).task).toBe(task);
     return given;
@@ -271,7 +271,7 @@ describe('plan, performed', () => {
 describe('plan, resumed', () => {
   test('from each step that waits for a person, and after a process died at review', async () => {
     const { host, reach, go } = opened();
-    const resumed = async (answered: Answered) => {
+    const resumed = async (answered: PuniAnswered) => {
       expect(ticketOf(await host.next())).toEqual(ticketOf(answered));
       return answered;
     };

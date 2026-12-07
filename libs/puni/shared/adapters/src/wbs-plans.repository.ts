@@ -2,8 +2,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { WbsPlans, WbsServer, WbsStep } from '@puni-monorepo/shared-ports';
-import { WbsRequestFailed } from './failures';
+import type { PuniWbsPlans, PuniWbsServer, PuniWbsStep } from '@puni-monorepo/shared-ports';
+import { PuniWbsRequestFailed } from './failures';
 
 /** Whether `value` is an object that is not an array. */
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -16,11 +16,11 @@ function endpointOf(url: string, request: string): string {
   try {
     parsed = new URL(url);
   } catch (cause) {
-    throw new WbsRequestFailed({ details: { request, reason: `${url} is not a URL` }, cause });
+    throw new PuniWbsRequestFailed({ details: { request, reason: `${url} is not a URL` }, cause });
   }
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
   if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && loopback)) {
-    throw new WbsRequestFailed({
+    throw new PuniWbsRequestFailed({
       details: { request, reason: `${url} is not https, or http on loopback` },
     });
   }
@@ -35,7 +35,7 @@ function endpointOf(url: string, request: string): string {
 async function tokenFor(resource: string, apiKey: string, request: string): Promise<string> {
   const credentialId = /^wbs_mk_([^.]+)\./u.exec(apiKey)?.[1];
   if (credentialId === undefined) {
-    throw new WbsRequestFailed({
+    throw new PuniWbsRequestFailed({
       details: { request, reason: 'the API key is not a wbs_mk_ key' },
     });
   }
@@ -52,14 +52,14 @@ async function tokenFor(resource: string, apiKey: string, request: string): Prom
       body: new URLSearchParams({ resource, grant_type: 'client_credentials' }),
     });
   } catch (cause) {
-    throw new WbsRequestFailed({ details: { request, reason: describeCause(cause) }, cause });
+    throw new PuniWbsRequestFailed({ details: { request, reason: describeCause(cause) }, cause });
   }
   const body: unknown = await response.json().catch(() => undefined);
   const token = isObject(body) ? body['access_token'] : undefined;
   if (response.status !== 200 || typeof token !== 'string') {
     const error = isObject(body) ? body['error'] : undefined;
     const reason = `the token endpoint answered ${String(response.status)}${typeof error === 'string' ? ` ${error}` : ''}`;
-    throw new WbsRequestFailed({ details: { request, reason } });
+    throw new PuniWbsRequestFailed({ details: { request, reason } });
   }
   return token;
 }
@@ -67,7 +67,7 @@ async function tokenFor(resource: string, apiKey: string, request: string): Prom
 /**
  * The body WBS answered to tool `name`, as mcp-01 writes it: be-01's JSON, or `null` for
  * `<tool>: HTTP 2xx, no content.`. A refusal, `<tool> was refused: HTTP <status> …` then be-01's
- * body, and mcp-01's own failure are {@link WbsRequestFailed} naming the status and error.
+ * body, and mcp-01's own failure are {@link PuniWbsRequestFailed} naming the status and error.
  */
 function answerOf(name: string, request: string, outcome: unknown): unknown {
   const content = isObject(outcome) && Array.isArray(outcome['content']) ? outcome['content'] : [];
@@ -81,18 +81,18 @@ function answerOf(name: string, request: string, outcome: unknown): unknown {
     try {
       return JSON.parse(text) as unknown;
     } catch {
-      throw new WbsRequestFailed({ details: { request, reason: `${name} answered no JSON` } });
+      throw new PuniWbsRequestFailed({ details: { request, reason: `${name} answered no JSON` } });
     }
   }
   const refused = /^\S+ was refused: HTTP (\d{3})[^\n]*(?:\n([\s\S]*))?$/u.exec(text);
   if (refused !== null) {
     const rest = refused[2] ?? '';
     const error = /"error"\s*:\s*"([^"]+)"/u.exec(rest)?.[1];
-    throw new WbsRequestFailed({
+    throw new PuniWbsRequestFailed({
       details: { request, reason: `${refused[1] ?? ''} ${error ?? rest.slice(0, 200)}`.trim() },
     });
   }
-  throw new WbsRequestFailed({ details: { request, reason: text.slice(0, 200) } });
+  throw new PuniWbsRequestFailed({ details: { request, reason: text.slice(0, 200) } });
 }
 
 /**
@@ -125,7 +125,7 @@ function forwarding(transport: StreamableHTTPClientTransport): Transport {
  * one connection opened and closed for the call, with a fresh token.
  */
 async function callTool(
-  server: WbsServer,
+  server: PuniWbsServer,
   request: string,
   name: string,
   input: Readonly<Record<string, unknown>>,
@@ -141,7 +141,7 @@ async function callTool(
     await client.connect(forwarding(transport));
     outcome = await client.callTool({ name, arguments: { ...input } });
   } catch (cause) {
-    throw new WbsRequestFailed({ details: { request, reason: describeCause(cause) }, cause });
+    throw new PuniWbsRequestFailed({ details: { request, reason: describeCause(cause) }, cause });
   } finally {
     await client.close();
   }
@@ -149,12 +149,12 @@ async function callTool(
 }
 
 /**
- * The {@link WbsPlans} of WBS servers through their MCP endpoint (mcp-01), the only way the
+ * The {@link PuniWbsPlans} of WBS servers through their MCP endpoint (mcp-01), the only way the
  * platform admits a machine: steps from the tool `getApiWorkPackagesByIdWork-items`, batches
  * through `postApiWorkPackagesByIdCommands`, each tool's input its path parameters and body
  * fields together.
  */
-export function createWbsPlans(): WbsPlans {
+export function createWbsPlans(): PuniWbsPlans {
   return {
     async readSteps(server, workPackageId) {
       const request = `reading the steps of work package ${workPackageId}`;
@@ -163,11 +163,13 @@ export function createWbsPlans(): WbsPlans {
       });
       const steps = isObject(body) ? body['steps'] : undefined;
       if (!Array.isArray(steps)) {
-        throw new WbsRequestFailed({ details: { request, reason: 'the answer lists no steps' } });
+        throw new PuniWbsRequestFailed({
+          details: { request, reason: 'the answer lists no steps' },
+        });
       }
-      return steps.map((step: unknown): WbsStep => {
+      return steps.map((step: unknown): PuniWbsStep => {
         if (!isObject(step) || typeof step['id'] !== 'string') {
-          throw new WbsRequestFailed({ details: { request, reason: 'a step has no id' } });
+          throw new PuniWbsRequestFailed({ details: { request, reason: 'a step has no id' } });
         }
         const code = step['code'];
         return { id: step['id'], code: typeof code === 'string' ? code : null };

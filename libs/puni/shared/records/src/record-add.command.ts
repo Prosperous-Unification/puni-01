@@ -1,6 +1,11 @@
 import { choice, constant, object, option, optional, string, text } from '@optique/core';
-import type { Command } from '@puni-monorepo/shared-command';
-import type { RecordAddInput, RecordAddLeaf, RecordAddRequest, RecordFiled } from './contract';
+import type { PuniLeafCommand } from '@puni-monorepo/shared-command';
+import type {
+  PuniRecordAddInput,
+  PuniRecordAddLeaf,
+  PuniRecordAddRequest,
+  PuniRecordFiled,
+} from './contract';
 import { firstStatuses, recordStatuses, supersedesListEpoch } from './records-schema';
 
 /** What a body made without a body file holds, for the `--body-file` help. */
@@ -15,7 +20,7 @@ function describeDefaultBody(sections: readonly string[]): string {
  * `add --title TEXT --topics LIST --summary TEXT [--body-file PATH] [--status STATUS] [--supersedes PATH]`: one
  * record of `leaf` to file, yielding a request of kind `leaf.request`.
  */
-export function recordAddParser<Kind extends string>(leaf: RecordAddLeaf<Kind>) {
+export function recordAddParser<Kind extends string>(leaf: PuniRecordAddLeaf<Kind>) {
   return object({
     kind: constant(leaf.request),
     title: option('--title', string({ metavar: 'TEXT' }), {
@@ -59,7 +64,11 @@ export function recordAddParser<Kind extends string>(leaf: RecordAddLeaf<Kind>) 
  * The `add` command every leaf shares: its service files the record in the records repository and
  * commits nothing; this prints the new record's path relative to that repository and returns 0.
  */
-export const recordAddCommand: Command<RecordAddRequest<string>, RecordAddInput, RecordFiled> = {
+export const recordAddCommand: PuniLeafCommand<
+  PuniRecordAddRequest<string>,
+  PuniRecordAddInput,
+  PuniRecordFiled
+> = {
   input: ({ title, topics, summary, bodyFile, supersedes, status }) => ({
     title,
     topics,

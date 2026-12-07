@@ -1,20 +1,20 @@
 import { type } from 'arktype';
 import {
-  actor,
-  commit,
-  count,
-  digest,
-  impact,
-  instant,
-  ordinal,
-  questionId,
-  recordRef,
-  run,
-  share,
-  stamp,
-  stampId,
-  type Stored,
-  text,
+  actorSchema,
+  commitSchema,
+  countFromZeroSchema,
+  digestSchema,
+  impactSchema,
+  instantSchema,
+  ordinalSchema,
+  questionIdSchema,
+  recordRefSchema,
+  runSchema,
+  shareSchema,
+  storedReplySchema,
+  stampIdSchema,
+  type PuniStoredDocument,
+  textSchema,
 } from './document-parts';
 
 const factId = type(/^F[1-9]\d*$/u);
@@ -24,21 +24,21 @@ const optionId = type(/^Q[1-9]\d*\.[a-z]+$/u);
 const group = type({
   '+': 'reject',
   id: /^G[1-9]\d*$/u,
-  sources: recordRef.array(),
+  sources: recordRefSchema.array(),
   'keep?': 'true',
 });
 
 const fact = type({
   '+': 'reject',
   id: factId,
-  statement: text,
+  statement: textSchema,
   sources: type({
     '+': 'reject',
     kind: "'file' | 'record' | 'command' | 'url'",
-    at: text,
-    'digest?': digest,
-    'lines?': text,
-    'observed?': text,
+    at: textSchema,
+    'digest?': digestSchema,
+    'lines?': textSchema,
+    'observed?': textSchema,
   }).array(),
 });
 
@@ -46,8 +46,8 @@ const fact = type({
 const option = type({
   '+': 'reject',
   id: optionId,
-  text,
-  consequences: text,
+  text: textSchema,
+  consequences: textSchema,
   'effect?': "'change' | 'none'",
   'reversible?': 'boolean',
   'groups?': group.array(),
@@ -56,8 +56,8 @@ const option = type({
 /** The chance that a fully informed owner would choose each option, or another answer. */
 const forecast = type({
   '+': 'reject',
-  options: type({ '+': 'reject', option: optionId, chance: share }).array(),
-  other: share,
+  options: type({ '+': 'reject', option: optionId, chance: shareSchema }).array(),
+  other: shareSchema,
 });
 
 const status = "'open' | 'answered' | 'invalidated' | 'assumed' | 'deferred' | 'moot'";
@@ -65,31 +65,31 @@ const status = "'open' | 'answered' | 'invalidated' | 'assumed' | 'deferred' | '
 /** A question not scored yet has no impact and no forecast. */
 const question = type({
   '+': 'reject',
-  id: questionId,
-  text,
+  id: questionIdSchema,
+  text: textSchema,
   facts: factId.array(),
   assumes: optionId.array(),
   options: option.array(),
-  'impact?': impact,
-  version: ordinal,
+  'impact?': impactSchema,
+  version: ordinalSchema,
   'forecast?': forecast,
   'recommended?': optionId,
   /** Why its impact is what it is, in the scorer's words. */
-  'rationale?': text,
+  'rationale?': textSchema,
   status,
   /** The owner's answer that stands, kept while the question is invalidated; a deferral withdraws it. */
-  'answer?': text,
+  'answer?': textSchema,
   /** The answer that went against an option the question assumes. */
-  'invalidatedBy?': text,
+  'invalidatedBy?': textSchema,
   origin: "'round' | 'reassessment' | 'carried'",
-  history: type({ '+': 'reject', version: ordinal, forecast, stamp: stampId }).array(),
+  history: type({ '+': 'reject', version: ordinalSchema, forecast, stamp: stampIdSchema }).array(),
 });
 
 const revision = type({
   '+': 'reject',
-  question: questionId,
+  question: questionIdSchema,
   kind: "'clarify' | 'add-option' | 'moot'",
-  text,
+  text: textSchema,
   'option?': option,
 });
 
@@ -99,14 +99,14 @@ const revision = type({
  */
 const ticket = type({
   '+': 'reject',
-  number: ordinal,
-  at: instant,
+  number: ordinalSchema,
+  at: instantSchema,
   seed: 'number',
   shown: type({
     '+': 'reject',
-    question: questionId,
-    version: ordinal,
-    rank: ordinal,
+    question: questionIdSchema,
+    version: ordinalSchema,
+    rank: ordinalSchema,
     suggested: 'boolean',
     audited: 'boolean',
   }).array(),
@@ -115,20 +115,20 @@ const ticket = type({
 /** What the owner said, kept as it came: one that is not applied may name what there is not. */
 const answer = type({
   '+': 'reject',
-  id: text,
+  id: textSchema,
   ticket: 'number.integer',
-  question: text,
+  question: textSchema,
   version: 'number.integer',
-  choice: type(text).or('null'),
-  other: type(text).or('null'),
-  'note?': text,
+  choice: type(textSchema).or('null'),
+  other: type(textSchema).or('null'),
+  'note?': textSchema,
   /** What was forecast for the version the owner saw; absent where that was never shown. */
   'forecast?': forecast,
   applied: 'boolean',
-  'whyNot?': text,
-  by: actor,
-  at: instant,
-  stamp: stampId,
+  'whyNot?': textSchema,
+  by: actorSchema,
+  at: instantSchema,
+  stamp: stampIdSchema,
 });
 
 /**
@@ -138,31 +138,36 @@ const answer = type({
 const notice = type({
   '+': 'reject',
   kind: "'not-applied' | 'invalidated' | 'plan-changes' | 'stuck' | 'moved'",
-  text,
-  'question?': questionId,
-  'answer?': text,
-  'shown?': ordinal,
-  'closedBy?': ordinal,
+  text: textSchema,
+  'question?': questionIdSchema,
+  'answer?': textSchema,
+  'shown?': ordinalSchema,
+  'closedBy?': ordinalSchema,
 });
 
 const reassessment = type({
   '+': 'reject',
-  covers: type(text).array(),
+  covers: type(textSchema).array(),
   revisions: revision.array(),
   dropped: revision.array(),
-  changes: type({ '+': 'reject', answer: text, changesPlan: 'boolean', why: text }).array(),
-  stamp: stampId,
+  changes: type({
+    '+': 'reject',
+    answer: textSchema,
+    changesPlan: 'boolean',
+    why: textSchema,
+  }).array(),
+  stamp: stampIdSchema,
 });
 
 /** One round: every question as it then was, so that each measure can be computed again. */
 const round = type({
   '+': 'reject',
-  number: ordinal,
+  number: ordinalSchema,
   snapshot: type({
     '+': 'reject',
-    question: questionId,
-    version: ordinal,
-    'impact?': impact,
+    question: questionIdSchema,
+    version: ordinalSchema,
+    'impact?': impactSchema,
     'forecast?': forecast,
     'recommended?': optionId,
     status,
@@ -170,24 +175,24 @@ const round = type({
   measures: {
     '+': 'reject',
     method: "'loss/1'",
-    confidence: share,
-    blockers: count,
-    churn: share,
-    discovery: share,
+    confidence: shareSchema,
+    blockers: countFromZeroSchema,
+    churn: shareSchema,
+    discovery: shareSchema,
   },
   /** Absent in a round that ended before anything was scored. */
-  'direction?': { '+': 'reject', rationale: text, risks: type(text).array() },
+  'direction?': { '+': 'reject', rationale: textSchema, risks: type(textSchema).array() },
   /** What it changed in the questions of earlier rounds. */
   revisions: revision.array(),
-  stamps: stampId.array(),
+  stamps: stampIdSchema.array(),
 });
 
-const hits = type({ '+': 'reject', hits: count, of: count });
+const hits = type({ '+': 'reject', hits: countFromZeroSchema, of: countFromZeroSchema });
 
 /** How good the forecasts were: the mean Brier score of `of` answers, and how often the recommendation was chosen. */
 const calibration = type({
   '+': 'reject',
-  brier: { '+': 'reject', score: type('0 <= number <= 2').or('null'), of: count },
+  brier: { '+': 'reject', score: type('0 <= number <= 2').or('null'), of: countFromZeroSchema },
   audited: hits,
   unaudited: hits,
 });
@@ -200,17 +205,17 @@ const calibration = type({
 export const inspectionDocument = type({
   '+': 'reject',
   schema: "'puni.inspection/1'",
-  revision: count,
-  run,
-  goal: text,
-  commit,
+  revision: countFromZeroSchema,
+  run: runSchema,
+  goal: textSchema,
+  commit: commitSchema,
   /** The working tree's digest when the run started; a later one that differs is a notice. */
-  tree: digest,
+  tree: digestSchema,
   settings: 'object',
-  supersedes: recordRef.array(),
+  supersedes: recordRefSchema.array(),
   /** The plans a reconciling inspection groups, as they were when the run started. */
-  reconciles: recordRef.array(),
-  'carriedFrom?': recordRef,
+  reconciles: recordRefSchema.array(),
+  'carriedFrom?': recordRefSchema,
   facts: fact.array(),
   questions: question.array(),
   tickets: ticket.array(),
@@ -218,18 +223,18 @@ export const inspectionDocument = type({
   notices: notice.array(),
   reassessments: reassessment.array(),
   rounds: round.array(),
-  stamps: stamp.array(),
+  stamps: storedReplySchema.array(),
   leftRounds: type({
     '+': 'reject',
     reason: "'threshold' | 'saturated' | 'plateau' | 'round-limit' | 'stuck' | 'gate'",
-    afterRound: count,
+    afterRound: countFromZeroSchema,
   }).array(),
   assumptions: type({
     '+': 'reject',
-    question: questionId,
+    question: questionIdSchema,
     option: optionId,
-    ifWrong: text,
-    reopenedBy: text,
+    ifWrong: textSchema,
+    reopenedBy: textSchema,
   }).array(),
   groups: group.array(),
   calibration,
@@ -240,22 +245,22 @@ export const inspectionDocument = type({
     '+': 'reject',
     by: "'owner' | 'agent'",
     verdict: "'proceed' | 'reject' | 'abandon'",
-    reason: text,
-    'ticket?': ordinal,
+    reason: textSchema,
+    'ticket?': ordinalSchema,
   },
   /** What another record took while this one was filed. */
-  'conflict?': text,
+  'conflict?': textSchema,
   outcome: "'concluded' | 'inconclusive' | 'rejected' | 'abandoned' | 'conflict'",
-  'reason?': text,
+  'reason?': textSchema,
 });
 
 /** The data of an `inspection` record. */
-export type InspectionDocument = Stored<typeof inspectionDocument.infer>;
+export type PuniInspectionDocument = PuniStoredDocument<typeof inspectionDocument.infer>;
 
 /** `value` as an inspection document, or what is wrong with it. */
 export function judgeInspectionDocument(
   value: unknown,
-): { readonly document: InspectionDocument } | { readonly problem: string } {
+): { readonly document: PuniInspectionDocument } | { readonly problem: string } {
   const document = inspectionDocument(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }

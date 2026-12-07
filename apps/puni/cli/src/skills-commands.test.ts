@@ -4,13 +4,13 @@ import { join } from 'node:path';
 import { readDocType } from '@puni-monorepo/shared-checkout';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { listCommands } from '@puni-monorepo/shared-command';
-import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
+import { type PuniInProcessPuni, openInProcessPuni } from './in-process.test-host';
 import { puniProgram } from './root-parser';
 import { makeStateRepository } from './repository.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
-let puni: InProcessPuni;
+let puni: PuniInProcessPuni;
 let root: string;
 
 beforeAll(() => {

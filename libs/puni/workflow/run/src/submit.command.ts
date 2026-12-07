@@ -1,5 +1,5 @@
 import { constant, integer, message, object, option, optional, string } from '@optique/core';
-import type { WorkflowRunCommands } from './contract';
+import type { PuniWorkflowRunCommands } from './contract';
 import { printAnswer } from './output.command';
 
 /**
@@ -28,7 +28,7 @@ export const submitParser = object({
 });
 
 /** Submits the reply and prints where the run then stands as JSON, as {@link printAnswer} says. */
-export const workflowSubmitCommand: WorkflowRunCommands['workflow submit'] = {
+export const workflowSubmitCommand: PuniWorkflowRunCommands['workflow submit'] = {
   input: ({ state, task, attempt, pause, replyFile }) => ({
     state,
     task,

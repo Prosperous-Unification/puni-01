@@ -1,6 +1,6 @@
-import { refuseCall, type Service, serviceOf } from '@puni-monorepo/shared-service';
-import type { ExportInput, FiledPlans } from './contract';
-import { type WbsPlan, wbsPlanOf } from './wbs-plan';
+import { refuseCall, type PuniService, serviceOf } from '@puni-monorepo/shared-service';
+import type { PuniPlanExportInput, PuniFiledPlans } from './contract';
+import { type PuniWbsPlan, wbsPlanOf } from './wbs-plan';
 import { mostBudgetFactor, projectDefaults } from './wbs-plan-defaults';
 
 /** Whether the platform takes `zone` for a time zone, as its runtime lists them. */
@@ -12,7 +12,9 @@ function isTimezone(zone: string): boolean {
  * The service of `navigator plan export`: the import file of one of `filedPlans`. It writes
  * nothing; a factor or a zone the platform would not take is refused.
  */
-export function planExport(filedPlans: FiledPlans): Service<ExportInput, WbsPlan> {
+export function planExport(
+  filedPlans: PuniFiledPlans,
+): PuniService<PuniPlanExportInput, PuniWbsPlan> {
   return serviceOf('navigator plan export', (root, { path, ...target }) => {
     const { budgetFactor = projectDefaults.budgetFactor, timezone = projectDefaults.timezone } =
       target;

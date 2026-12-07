@@ -1,8 +1,8 @@
 import type { RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk';
-import type { ToolPermissions } from '@puni-monorepo/shared-ports';
+import type { PuniToolPermissions } from '@puni-monorepo/shared-ports';
 
 /** The tool permission each ACP tool kind is decided by; a kind not here is denied. */
-const permissionOfKind: ReadonlyMap<string, keyof ToolPermissions> = new Map([
+const permissionOfKind: ReadonlyMap<string, keyof PuniToolPermissions> = new Map([
   ['read', 'read'],
   ['search', 'read'],
   ['edit', 'edit'],
@@ -20,7 +20,7 @@ const permissionOfKind: ReadonlyMap<string, keyof ToolPermissions> = new Map([
  */
 export function permissionAnswer(
   request: Pick<RequestPermissionRequest, 'toolCall' | 'options'>,
-  tools: ToolPermissions,
+  tools: PuniToolPermissions,
 ): { readonly allowed: boolean; readonly response: RequestPermissionResponse } {
   const permission = permissionOfKind.get(request.toolCall.kind ?? '');
   const allowed = permission !== undefined && tools[permission] === 'allowed';
@@ -38,7 +38,7 @@ export function permissionAnswer(
 }
 
 /** What one tool call reported, in a `tool_call` or `tool_call_update` session update. */
-export interface ToolCallReport {
+export interface PuniToolCallReport {
   readonly toolCallId: string;
   readonly kind?: string | null | undefined;
   readonly title?: string | null | undefined;
@@ -47,20 +47,20 @@ export interface ToolCallReport {
 
 /**
  * Watches one turn's tool calls against `tools`. A permission request puni answers is recorded
- * with {@link ToolGuard.answered}; every tool call the agent reports goes to
- * {@link ToolGuard.reported}. A tool call of a kind the profile forbids that completes without
+ * with {@link PuniToolGuard.answered}; every tool call the agent reports goes to
+ * {@link PuniToolGuard.reported}. A tool call of a kind the profile forbids that completes without
  * puni allowing it is a breach: the agent's mode approved it itself, or the agent ignored the
  * denial. The breach is observed, not prevented, since the agent did it before saying so.
  */
-export class ToolGuard {
-  readonly #tools: ToolPermissions;
+export class PuniToolGuard {
+  readonly #tools: PuniToolPermissions;
   readonly #kinds = new Map<string, string>();
   readonly #titles = new Map<string, string>();
   readonly #allowed = new Set<string>();
   readonly #denied: string[] = [];
   #breach: string | undefined;
 
-  constructor(tools: ToolPermissions) {
+  constructor(tools: PuniToolPermissions) {
     this.#tools = tools;
   }
 
@@ -71,7 +71,7 @@ export class ToolGuard {
   }
 
   /** Takes a tool call's report; returns the breach it is, the first time one is found. */
-  reported(report: ToolCallReport): string | undefined {
+  reported(report: PuniToolCallReport): string | undefined {
     const { toolCallId } = report;
     if (typeof report.kind === 'string') this.#kinds.set(toolCallId, report.kind);
     if (typeof report.title === 'string') this.#titles.set(toolCallId, report.title);

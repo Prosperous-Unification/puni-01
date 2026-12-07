@@ -1,8 +1,8 @@
 import { DiBag } from 'di-bag';
-import type { RecordsRequirements } from './contract';
+import type { PuniRecordsRequirements } from './contract';
 import { recordsModule } from './module';
 
-declare const requirements: RecordsRequirements;
+declare const requirements: PuniRecordsRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([recordsModule])

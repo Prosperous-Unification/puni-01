@@ -1,18 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import { recordsModule } from '@puni-monorepo/shared-records';
-import type { GitMerge } from '@puni-monorepo/shared-ports';
+import type { PuniGitMerge } from '@puni-monorepo/shared-ports';
 import {
   closeAfterEach,
   fixtureRemotes,
   memoryHome,
   memoryHost,
-  type MemoryHostOptions,
-  type MemoryTree,
+  type PuniMemoryHostOptions,
+  type PuniMemoryTree,
   runTestLeaf,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { OutcomeBreakdown, OutcomesRequest } from './contract';
+import type { PuniOutcomeBreakdown, PuniAssessOutcomesRequest } from './contract';
 import { assessCommands } from './group';
 import { burokratAssessModule } from './module';
 
@@ -118,7 +118,7 @@ function codexCount(at: string, input: number, cached: number, output: number): 
   });
 }
 
-const merge = (hash: string, mergedAt: string, subject: string): GitMerge => ({
+const merge = (hash: string, mergedAt: string, subject: string): PuniGitMerge => ({
   hash,
   committedAt: new Date(mergedAt),
   subject,
@@ -126,7 +126,7 @@ const merge = (hash: string, mergedAt: string, subject: string): GitMerge => ({
 const [m0, m1, m2] = ['0'.repeat(40), '1'.repeat(40), '2'.repeat(40)];
 
 /** `main` merged #5 the day before, then #7 (feat-a) and #8 (feat-b, which merged #6, feat-c). */
-const merges: NonNullable<MemoryHostOptions['merges']> = {
+const merges: NonNullable<PuniMemoryHostOptions['merges']> = {
   [state]: {
     'first-parent main': [
       merge(m2, '2026-11-22T20:00:00Z', 'Merge pull request #8 from acme/feat-b'),
@@ -151,7 +151,7 @@ const lines = (...entries: readonly string[]) => `${entries.join('\n')}\n`;
  * 2,000,000; feat-c by Codex 3,550,000; the remainder 300,000 ambiguous, 210,000 with no branch,
  * 500,000 on main and 100,000 on a branch no outcome merged.
  */
-const tree: MemoryTree = {
+const tree: PuniMemoryTree = {
   [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
   [`${state}/card.json`]: JSON.stringify(card),
   [`${claudeProjects}/-w-demo/s1.jsonl`]: lines(
@@ -206,12 +206,12 @@ const tree: MemoryTree = {
   ),
 };
 
-const options: MemoryHostOptions = {
+const options: PuniMemoryHostOptions = {
   merges,
   modified: { [`${codexSessions}/2026/11/01/rollout-0.jsonl`]: new Date('2026-11-01T12:00:00Z') },
 };
 
-const request: OutcomesRequest = {
+const request: PuniAssessOutcomesRequest = {
   kind: 'burokrat assess outcomes',
   ...period,
   rateCard: 'card.json',
@@ -221,9 +221,9 @@ const request: OutcomesRequest = {
 };
 
 async function assess(
-  changes: Partial<OutcomesRequest> = {},
-  fixture: MemoryTree = tree,
-  hostOptions: MemoryHostOptions = options,
+  changes: Partial<PuniAssessOutcomesRequest> = {},
+  fixture: PuniMemoryTree = tree,
+  hostOptions: PuniMemoryHostOptions = options,
 ) {
   const container = track(
     DiBag.createBuilder()
@@ -240,17 +240,17 @@ async function assess(
 }
 
 async function readBreakdown(
-  changes: Partial<OutcomesRequest> = {},
-  fixture: MemoryTree = tree,
-  hostOptions: MemoryHostOptions = options,
-): Promise<OutcomeBreakdown> {
+  changes: Partial<PuniAssessOutcomesRequest> = {},
+  fixture: PuniMemoryTree = tree,
+  hostOptions: PuniMemoryHostOptions = options,
+): Promise<PuniOutcomeBreakdown> {
   const run = await assess({ ...changes, json: true }, fixture, hostOptions);
   expect([run.code, run.stderr]).toEqual([0, '']);
-  return JSON.parse(run.stdout) as OutcomeBreakdown;
+  return JSON.parse(run.stdout) as PuniOutcomeBreakdown;
 }
 
 /** The tokens and cost the breakdown gives `model`. */
-function modelUsage(breakdown: OutcomeBreakdown, model: string) {
+function modelUsage(breakdown: PuniOutcomeBreakdown, model: string) {
   return breakdown.models.find((usage) => usage.model === model);
 }
 

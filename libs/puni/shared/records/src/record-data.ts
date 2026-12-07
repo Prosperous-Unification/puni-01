@@ -1,4 +1,4 @@
-import { isRecord, type RecordKind } from '@puni-monorepo/shared-checkout';
+import { isRecord, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
 import { buildReport } from './build-report';
@@ -8,7 +8,7 @@ import { planDocument } from './plan-document';
 import { planForm2, planForm3, planForm4 } from './plan-form-2';
 
 /** The data schemas of one record kind. */
-export interface RecordKindData {
+export interface PuniRecordKindData {
   /** Whether a record of the kind must hold a data block, or may. */
   readonly presence: 'required' | 'optional';
   /** The schema of each version ever filed, by its number from 1. */
@@ -16,13 +16,13 @@ export interface RecordKindData {
 }
 
 /** The data schemas of each record kind that has any. */
-export type RecordDataSchemas = Readonly<Partial<Record<RecordKind, RecordKindData>>>;
+export type PuniRecordDataSchemas = Readonly<Partial<Record<PuniRecordKind, PuniRecordKindData>>>;
 
 /**
  * The data schemas of the records this `puni` knows. A plan may go without a block: those filed
  * before plans had one hold none. An assessment holds one only when it is a build report.
  */
-export const recordDataSchemas: RecordDataSchemas = {
+export const recordDataSchemas: PuniRecordDataSchemas = {
   assessment: { presence: 'optional', versions: { 1: buildReport } },
   inspection: { presence: 'required', versions: { 1: inspectionDocument } },
   intent: { presence: 'required', versions: { 1: intentDocument } },
@@ -36,13 +36,13 @@ export const recordDataSchemas: RecordDataSchemas = {
  * What a record's data block holds: its valid `document`; `none`, where its kind has no schema or may
  * go without a block; or every problem with it.
  */
-export type RecordDataReading =
+export type PuniRecordDataReading =
   | { readonly kind: 'document'; readonly document: unknown }
   | { readonly kind: 'none' }
   | { readonly kind: 'invalid'; readonly problems: readonly string[] };
 
 /** The name a data block of `kind` at `version` gives in its `schema` field. */
-function nameSchema(kind: RecordKind, version: string): string {
+function nameSchema(kind: PuniRecordKind, version: string): string {
   return `puni.${kind}/${version}`;
 }
 
@@ -109,10 +109,10 @@ function readBlock(
  * opened in any other form is invalid, not absent.
  */
 export function readRecordData(
-  kind: RecordKind,
+  kind: PuniRecordKind,
   body: string,
-  schemas: RecordDataSchemas,
-): RecordDataReading {
+  schemas: PuniRecordDataSchemas,
+): PuniRecordDataReading {
   const known = schemas[kind];
   if (known === undefined) return { kind: 'none' };
   const { blocks, misopened } = findDataBlocks(body);

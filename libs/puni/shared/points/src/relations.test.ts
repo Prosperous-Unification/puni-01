@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 import {
   affectedBy,
-  type PointRelation,
-  type Reached,
+  type PuniPointRelation,
+  type PuniReached,
   relationProblems,
   relationsOf,
 } from './relations';
-import type { Point } from './point';
+import type { PuniWorkflowPoint } from './point';
 
 const option = (id: string) => ({
   id,
@@ -15,7 +15,7 @@ const option = (id: string) => ({
   effect: 'none' as const,
   reversible: true,
 });
-const point = (id: string, over: Partial<Point> = {}): Point => ({
+const point = (id: string, over: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
   id,
   kind: 'decision',
   title: id,
@@ -68,13 +68,17 @@ const chosen = (option: string) => ({
     by: 'owner' as const,
   },
 });
-const relate = (kind: PointRelation['kind'], to: string, over: Partial<PointRelation> = {}) => ({
+const relate = (
+  kind: PuniPointRelation['kind'],
+  to: string,
+  over: Partial<PuniPointRelation> = {},
+) => ({
   kind,
   to,
   why: 'So.',
   ...over,
 });
-const ids = (reached: readonly Reached[]) => reached.map(({ id, effect }) => `${id}:${effect}`);
+const ids = (reached: readonly PuniReached[]) => reached.map(({ id, effect }) => `${id}:${effect}`);
 
 test('a change that keeps the chosen option reaches nothing', () => {
   const points = [

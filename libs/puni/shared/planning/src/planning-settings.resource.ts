@@ -1,35 +1,42 @@
 import { isRecord, parseJson } from '@puni-monorepo/shared-checkout';
-import type { Git } from '@puni-monorepo/shared-ports';
+import type { PuniGit } from '@puni-monorepo/shared-ports';
 import { canonicalJson, sha256 } from '@puni-monorepo/shared-workflow';
 import { type as arktype } from 'arktype';
-import type { PlanningSettings, ResolvedSettings, SettingsRequest } from './contract';
-import { SettingsRefused, SettingsUnreadable } from './failures';
+import type { PuniPlanningSettings, PuniResolvedSettings, PuniSettingsRequest } from './contract';
+import { PuniSettingsRefused, PuniSettingsUnreadable } from './failures';
 import { mergeSettings } from './merge-settings';
-import { handedAway, type SettingsOverlay, type WithAcceptance } from './settings-definition';
+import {
+  handedAway,
+  type PuniSettingsOverlay,
+  type PuniWithAcceptance,
+} from './settings-definition';
 
 const fullHash = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const fileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
 
 /** What lies between a run's defaults and its `set`, and where it came from. */
-interface Layer extends Pick<ResolvedSettings<WithAcceptance>, 'source' | 'commit' | 'digest'> {
-  readonly overlay: SettingsOverlay;
+interface Layer extends Pick<
+  PuniResolvedSettings<PuniWithAcceptance>,
+  'source' | 'commit' | 'digest'
+> {
+  readonly overlay: PuniSettingsOverlay;
 }
 
-/** Resolves settings, reading a settings file through {@link Git}. */
-export function createPlanningSettings({ git }: { git: Git }): PlanningSettings {
+/** Resolves settings, reading a settings file through {@link PuniGit}. */
+export function createPlanningSettings({ git }: { git: PuniGit }): PuniPlanningSettings {
   return {
-    resolve<Values extends WithAcceptance>({
+    resolve<Values extends PuniWithAcceptance>({
       definition,
       root,
       commit,
       settings = 'default',
       set = '{}',
-    }: SettingsRequest<Values>): ResolvedSettings<Values> {
+    }: PuniSettingsRequest<Values>): PuniResolvedSettings<Values> {
       const { workflow, schema, defaults, quick, judgeSettings } = definition;
       const refuse = (problem: string): never => {
-        throw new SettingsRefused({ details: { workflow, problem } });
+        throw new PuniSettingsRefused({ details: { workflow, problem } });
       };
-      const readObject = (name: string, text: string): SettingsOverlay => {
+      const readObject = (name: string, text: string): PuniSettingsOverlay => {
         const parsed = parseJson(text);
         if ('problem' in parsed) return refuse(`${name} ${parsed.problem}`);
         return isRecord(parsed.value) ? parsed.value : refuse(`${name} is not a JSON object`);
@@ -47,7 +54,7 @@ export function createPlanningSettings({ git }: { git: Git }): PlanningSettings 
         if (!fullHash.test(commit)) return refuse(`${commit} is not the full hash of a commit`);
         const file = git.readCommittedText(root, commit, settings);
         if ('failure' in file) {
-          throw new SettingsUnreadable({ details: { path: settings, reason: file.failure } });
+          throw new PuniSettingsUnreadable({ details: { path: settings, reason: file.failure } });
         }
         if ('absent' in file) return refuse(`the commit ${commit} has no file ${settings}`);
         if ('irregular' in file) return refuse(`${settings} is not a regular file at ${commit}`);

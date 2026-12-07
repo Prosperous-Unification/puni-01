@@ -1,23 +1,23 @@
 import { describe, expect, test } from 'bun:test';
-import type { Point } from '@puni-monorepo/shared-points';
-import type { RoundStamp } from '@puni-monorepo/shared-workflow';
-import type { StoredStamp } from './document-parts';
-import type { InspectionDocument } from './inspection-document';
-import type { IntentDocument } from './intent-document';
-import type { PlanDocument } from './plan-document';
+import type { PuniWorkflowPoint } from '@puni-monorepo/shared-points';
+import type { PuniRoundStamp } from '@puni-monorepo/shared-workflow';
+import type { PuniStoredStamp } from './document-parts';
+import type { PuniInspectionDocument } from './inspection-document';
+import type { PuniIntentDocument } from './intent-document';
+import type { PuniPlanDocument } from './plan-document';
 import { readRecordData, recordDataSchemas } from './record-data';
-import type { RecordRef } from './record-ref';
+import type { PuniRecordRef } from './record-ref';
 
 type Kind = 'inspection' | 'intent' | 'plan';
 
 const at = '2031-04-05T06:07:08.000Z';
 const hash = 'a'.repeat(64);
 const run = { id: 'run-1', startedAt: at, endedAt: at };
-const ref = (path: string): RecordRef => ({ path, digest: hash });
+const ref = (path: string): PuniRecordRef => ({ path, digest: hash });
 const owner = { kind: 'person', id: 'owner' } as const;
 const values = { title: 'A title', topics: 'planning', summary: 'What it says.' };
 // These assignments compile only while a stamp of the engine is one a document can keep.
-const made: RoundStamp['made'] = {
+const made: PuniRoundStamp['made'] = {
   kind: 'performed',
   tries: [
     {
@@ -29,14 +29,14 @@ const made: RoundStamp['made'] = {
     },
   ],
 };
-const rounds: RoundStamp = {
+const rounds: PuniRoundStamp = {
   made,
   refusals: [
     { code: 'schema', made },
     { code: 'judge', judged: 'duplicates', made: { kind: 'handedOut' } },
   ],
 };
-const stamp: StoredStamp = {
+const stamp: PuniStoredStamp = {
   id: 'S1',
   node: 'ask',
   startedAt: at,
@@ -58,7 +58,7 @@ const option = {
   groups: [group],
 };
 
-const inspection: InspectionDocument = {
+const inspection: PuniInspectionDocument = {
   schema: 'puni.inspection/1',
   revision: 1,
   run,
@@ -176,7 +176,7 @@ const waived = {
 } as const;
 const traces = [{ kind: 'goal' }, { kind: 'question', id: 'Q1' }] as const;
 
-const intent: IntentDocument = {
+const intent: PuniIntentDocument = {
   ...drafted,
   schema: 'puni.intent/1',
   goal: 'Do it.',
@@ -219,7 +219,7 @@ const intent: IntentDocument = {
 
 // Compiles only while a point of the points library is one a plan can keep, and the other way round.
 /** A point a plan of form 1 can keep: resolved by its owner or a rule, never by a delegate. */
-const point: Point & { readonly resolution: { readonly by: 'owner' | 'rule' } } = {
+const point: PuniWorkflowPoint & { readonly resolution: { readonly by: 'owner' | 'rule' } } = {
   id: 'f-1',
   kind: 'decision',
   title: 'Undecided',
@@ -245,13 +245,16 @@ const point: Point & { readonly resolution: { readonly by: 'owner' | 'rule' } } 
   inDraft: ['Do a.'],
   verification: { holds: true, evidence: 'b', draft: hash },
 };
-const stress = { points: [point] } satisfies PlanDocument['stress'];
-export type KeptPoint = Exclude<PlanDocument['stress'], 'off'>['points'][number] extends Point
+const stress = { points: [point] } satisfies PuniPlanDocument['stress'];
+export type PuniKeptPoint = Exclude<
+  PuniPlanDocument['stress'],
+  'off'
+>['points'][number] extends PuniWorkflowPoint
   ? true
   : never;
-const kept: KeptPoint = true;
+const kept: PuniKeptPoint = true;
 
-const plan: PlanDocument = {
+const plan: PuniPlanDocument = {
   ...drafted,
   schema: 'puni.plan/1',
   unchecked: [ref('nav/plans/2031-04-01-a.md')],

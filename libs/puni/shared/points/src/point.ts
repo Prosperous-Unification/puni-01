@@ -1,10 +1,10 @@
-import type { PointRelation } from './relations';
+import type { PuniPointRelation } from './relations';
 
 /** What a point is about: something wrong, something better, a choice not made, or something unknown. */
-export type PointKind = 'bug' | 'improvement' | 'decision' | 'question';
+export type PuniWorkflowPointKind = 'bug' | 'improvement' | 'decision' | 'question';
 
 /** Whether a point of each kind must cite evidence. */
-export const needsEvidence: Readonly<Record<PointKind, boolean>> = {
+export const needsEvidence: Readonly<Record<PuniWorkflowPointKind, boolean>> = {
   bug: true,
   improvement: true,
   decision: false,
@@ -12,7 +12,7 @@ export const needsEvidence: Readonly<Record<PointKind, boolean>> = {
 };
 
 /** One way to resolve a point: what it does, what follows, whether it changes the thing judged, and whether it can be undone. */
-export interface PointOption {
+export interface PuniWorkflowPointOption {
   readonly id: string;
   readonly text: string;
   readonly consequences: string;
@@ -21,12 +21,12 @@ export interface PointOption {
 }
 
 /** A point as it was found, before it has an id. */
-export interface PointCandidate {
-  readonly kind: PointKind;
+export interface PuniWorkflowPointCandidate {
+  readonly kind: PuniWorkflowPointKind;
   readonly title: string;
   readonly criteria: readonly string[];
   readonly evidence: readonly string[];
-  readonly options: readonly PointOption[];
+  readonly options: readonly PuniWorkflowPointOption[];
 }
 
 /**
@@ -35,7 +35,7 @@ export interface PointCandidate {
  * to act on. `rule` is puni's own settling rule; `delegate` is the run's agents, deciding for an owner
  * who delegated their decisions, until the owner's acceptance ratifies it.
  */
-export interface PointResolution {
+export interface PuniWorkflowPointResolution {
   readonly outcome: 'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted';
   readonly option?: string | undefined;
   readonly text?: string | undefined;
@@ -51,7 +51,7 @@ export interface PointResolution {
 }
 
 /** Whether a decided change was found in the draft whose digest is `draft`. */
-export interface PointVerification {
+export interface PuniWorkflowPointVerification {
   readonly holds: boolean;
   readonly evidence: string;
   readonly draft: string;
@@ -64,35 +64,35 @@ export interface PointVerification {
  * why an earlier resolution no longer stands. `inDraft` is what was changed for the point, or
  * claimed to be, and not seen gone since, each by what it does; it outlives the resolution that asked for it.
  */
-export interface Point extends PointCandidate {
+export interface PuniWorkflowPoint extends PuniWorkflowPointCandidate {
   readonly id: string;
   /** The options of other points that this one takes to be chosen. */
   readonly assumes?: readonly { readonly point: string; readonly option: string }[] | undefined;
   /** The relations this point holds to others: see `relationKinds`. */
-  readonly relations?: readonly PointRelation[] | undefined;
+  readonly relations?: readonly PuniPointRelation[] | undefined;
   readonly impact?: number | undefined;
   readonly rationale?: string | undefined;
   readonly forecast?: readonly { readonly option: string; readonly chance: number }[] | undefined;
   readonly recommended?: string | undefined;
   readonly confidence?: number | undefined;
-  readonly resolution?: PointResolution | undefined;
+  readonly resolution?: PuniWorkflowPointResolution | undefined;
   readonly reopened?: string | undefined;
   readonly inDraft?: readonly string[] | undefined;
-  readonly verification?: PointVerification | undefined;
+  readonly verification?: PuniWorkflowPointVerification | undefined;
 }
 
 /** A rule's answer: the new value, or what is wrong with a reply, for its agent to repair. */
-export type Judged<Value> =
+export type PuniRuleVerdict<Value> =
   | { readonly value: Value; readonly problem?: undefined }
   | { readonly problem: string; readonly value?: undefined };
 
 /** Whether `point` waits for its owner. */
-export function needsOwner(point: Point): boolean {
+export function needsOwner(point: PuniWorkflowPoint): boolean {
   return point.resolution === undefined;
 }
 
 /** Whether `point` was resolved by a change that the draft with the digest `draft` was not seen to hold. */
-export function isUndone(point: Point, draft: string): boolean {
+export function isUndone(point: PuniWorkflowPoint, draft: string): boolean {
   return (
     point.resolution?.effect === 'change' &&
     !(point.verification?.holds === true && point.verification.draft === draft)
@@ -101,8 +101,8 @@ export function isUndone(point: Point, draft: string): boolean {
 
 /** Puts the most important first: by impact, then the least confident; unscored ones lead. */
 export function compareImportance(
-  left: Pick<Point, 'impact' | 'confidence'>,
-  right: Pick<Point, 'impact' | 'confidence'>,
+  left: Pick<PuniWorkflowPoint, 'impact' | 'confidence'>,
+  right: Pick<PuniWorkflowPoint, 'impact' | 'confidence'>,
 ): number {
   return (
     (right.impact ?? 11) - (left.impact ?? 11) || (left.confidence ?? 0) - (right.confidence ?? 0)
@@ -110,7 +110,7 @@ export function compareImportance(
 }
 
 /** `points` by {@link compareImportance}, then by id. */
-export function rankPoints(points: readonly Point[]): readonly Point[] {
+export function rankPoints(points: readonly PuniWorkflowPoint[]): readonly PuniWorkflowPoint[] {
   return points.toSorted(
     (left, right) =>
       compareImportance(left, right) || Number(left.id.slice(2)) - Number(right.id.slice(2)),

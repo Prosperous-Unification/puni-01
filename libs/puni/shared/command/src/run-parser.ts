@@ -1,9 +1,9 @@
 import { run } from '@optique/run';
-import { HelpNotPrinted, UsageRefused } from './failures';
-import type { CliProgram } from './program';
+import { PuniHelpNotPrinted, PuniUsageRefused } from './failures';
+import type { PuniCliProgram } from './program';
 
 /** What one invocation did: a parsed command to run, or help, version or a completion printed. */
-export type Invocation<Value> =
+export type PuniInvocation<Value> =
   { readonly kind: 'command'; readonly command: Value } | { readonly kind: 'printed' };
 
 /**
@@ -34,10 +34,10 @@ class Printed extends Error {
  * @throws UsageRefused with a one-line reason; nothing is written to `stdout`.
  */
 export function readInvocation<Value>(
-  program: CliProgram<Value>,
+  program: PuniCliProgram<Value>,
   args: readonly string[],
   stdout: (text: string) => void,
-): Invocation<Value> {
+): PuniInvocation<Value> {
   let errorText = '';
   try {
     const parsed = run(program.parser, {
@@ -50,7 +50,7 @@ export function readInvocation<Value>(
       onExit: (code) => {
         throw code === 0
           ? new Printed()
-          : new UsageRefused({ details: { reason: readReason(errorText) } });
+          : new PuniUsageRefused({ details: { reason: readReason(errorText) } });
       },
       colors: false,
       maxWidth: 100,
@@ -73,12 +73,12 @@ export function readInvocation<Value>(
  * @throws HelpNotPrinted if Optique parses `<path...> --help` as a command instead of printing help.
  */
 export function printHelp<Value>(
-  program: CliProgram<Value>,
+  program: PuniCliProgram<Value>,
   path: readonly string[],
   stdout: (text: string) => void,
 ): void {
   const invocation = readInvocation(program, [...path, '--help'], stdout);
   if (invocation.kind !== 'printed') {
-    throw new HelpNotPrinted({ details: { path: path.join(' ') } });
+    throw new PuniHelpNotPrinted({ details: { path: path.join(' ') } });
   }
 }

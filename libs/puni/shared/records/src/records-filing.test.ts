@@ -1,27 +1,27 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import {
-  CheckoutPathRefused,
+  PuniCheckoutPathRefused,
   checkoutModule,
-  FileUnreadable,
+  PuniFileUnreadable,
   parseFrontMatter,
 } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
-  type MemoryTree,
+  type PuniMemoryTree,
   memoryHost,
   testEnv,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { RecordStatusChange, RecordDraft } from './contract';
+import type { PuniRecordStatusChange, PuniRecordDraft } from './contract';
 import { authorOf, isAuthor } from './record-author';
 import {
-  BodyFileMissing,
-  RecordStatusRefused,
-  RecordExists,
-  RecordTitleUnsluggable,
-  RecordValueRefused,
-  SupersededRecordRefused,
+  PuniBodyFileMissing,
+  PuniRecordStatusRefused,
+  PuniRecordExists,
+  PuniRecordTitleUnsluggable,
+  PuniRecordValueRefused,
+  PuniSupersededRecordRefused,
 } from './failures';
 import { judgeRecordValue } from './record-values';
 import { recordKeyForms } from './record-values';
@@ -32,7 +32,7 @@ import { recordsModule } from './module';
 
 const track = closeAfterEach();
 
-const draft: RecordDraft = {
+const draft: PuniRecordDraft = {
   kind: 'plan',
   title: 'Run k3s: first steps!',
   topics: 'ops, k3s',
@@ -42,7 +42,7 @@ const draft: RecordDraft = {
 };
 
 function open(
-  tree: MemoryTree = {},
+  tree: PuniMemoryTree = {},
   options: {
     readonly now?: Date;
     readonly beforeBodyRead?: (host: ReturnType<typeof memoryHost>) => void;
@@ -95,9 +95,9 @@ function open(
   const files = container.resolve('checkoutFiles').open('/r', 'system-records');
   return {
     host,
-    file: (changes: Partial<RecordDraft> = {}) =>
+    file: (changes: Partial<PuniRecordDraft> = {}) =>
       container.resolve('recordsCatalog').file(files, { ...draft, ...changes }),
-    changeStatus: (change: RecordStatusChange) =>
+    changeStatus: (change: PuniRecordStatusChange) =>
       container.resolve('recordsCatalog').changeStatus(files, change),
     /** Sets the clock. */
     at: (next: Date) => {
@@ -128,8 +128,8 @@ describe('recordsCatalog.file', () => {
     expect(file(given)).toBe('nav/plans/2031-03-04-run-k3s-first-steps-a1.md');
     expect(host.nodes.get(`/r/${path}`)).toBe(first);
     for (const [changes, kind] of [
-      [given, RecordExists],
-      [{ date: '2031-02-30' }, RecordValueRefused],
+      [given, PuniRecordExists],
+      [{ date: '2031-02-30' }, PuniRecordValueRefused],
     ] as const) {
       throws(
         () => file(changes),
@@ -236,7 +236,7 @@ describe('recordsCatalog.file', () => {
     const { host, file } = open();
     throws(
       () => file(changes),
-      (caught) => caught instanceof RecordValueRefused && caught.message === message,
+      (caught) => caught instanceof PuniRecordValueRefused && caught.message === message,
     );
     expect([...host.nodes.keys()]).toEqual([]);
   });
@@ -245,7 +245,7 @@ describe('recordsCatalog.file', () => {
     throws(
       () => open().file({ title: '!!!' }),
       (caught) =>
-        caught instanceof RecordTitleUnsluggable &&
+        caught instanceof PuniRecordTitleUnsluggable &&
         caught.message ===
           'title "!!!" gives an empty file name; it needs at least one letter or digit',
     );
@@ -257,7 +257,7 @@ describe('recordsCatalog.file', () => {
     throws(
       () => file(),
       (caught) =>
-        caught instanceof RecordExists &&
+        caught instanceof PuniRecordExists &&
         caught.message ===
           'nav/plans/2031-04-05-run-k3s-first-steps.md already exists in the records repository; a record is never overwritten, so give another title or wait a day',
     );
@@ -274,7 +274,7 @@ describe('recordsCatalog.file', () => {
         },
       },
     );
-    throws(() => file({ bodyFile: '/notes/body.md' }), RecordExists);
+    throws(() => file({ bodyFile: '/notes/body.md' }), PuniRecordExists);
     expect(host.nodes.get(path)).toBe('Concurrent record.');
   });
 
@@ -283,7 +283,7 @@ describe('recordsCatalog.file', () => {
       [`/r/${path}`]: { symlink: '/outside' },
       '/outside': { directory: true },
     });
-    throws(() => file(), CheckoutPathRefused);
+    throws(() => file(), PuniCheckoutPathRefused);
     expect([...host.nodes.keys()]).toEqual([`/r/${path}`, '/outside']);
   });
 
@@ -296,7 +296,7 @@ describe('recordsCatalog.file', () => {
         },
       },
     );
-    throws(() => file(), CheckoutPathRefused);
+    throws(() => file(), PuniCheckoutPathRefused);
     expect(host.nodes.has('/r/nav/plans')).toBe(false);
   });
 
@@ -304,13 +304,13 @@ describe('recordsCatalog.file', () => {
     throws(
       () => open().file({ bodyFile: '/notes/missing.md' }),
       (caught) =>
-        caught instanceof BodyFileMissing &&
+        caught instanceof PuniBodyFileMissing &&
         caught.message === 'the body file /notes/missing.md does not exist',
     );
     throws(
       () => open({ '/notes/dir': { directory: true } }).file({ bodyFile: '/notes/dir' }),
       (caught) =>
-        caught instanceof FileUnreadable &&
+        caught instanceof PuniFileUnreadable &&
         caught.message === 'cannot read /notes/dir: EISDIR: /notes/dir',
     );
   });
@@ -346,7 +346,7 @@ describe('recordsCatalog.file', () => {
       'supersedes nav/plans/2031-04-04-done.md is already superseded by nav/plans/2031-04-04-next.md',
     ],
   ] as const)('superseding %s is refused and writes nothing', (supersedes, message) => {
-    const tree: MemoryTree = {
+    const tree: PuniMemoryTree = {
       [old]: oldText,
       '/r/nav/notes.md': oldText,
       '/r/nav/plans/2031-04-03-bad.md': 'no front matter\n',
@@ -359,7 +359,8 @@ describe('recordsCatalog.file', () => {
     throws(
       () => file({ supersedes }),
       (caught) =>
-        (caught instanceof SupersededRecordRefused || caught instanceof RecordValueRefused) &&
+        (caught instanceof PuniSupersededRecordRefused ||
+          caught instanceof PuniRecordValueRefused) &&
         caught.message === message,
     );
     expect(Object.fromEntries(host.nodes)).toEqual(tree);
@@ -413,7 +414,7 @@ describe('recordsCatalog.file', () => {
   ] as const)(
     'superseding %s is refused and writes nothing',
     (_what, rules, supersedes, message) => {
-      const tree: MemoryTree = {
+      const tree: PuniMemoryTree = {
         [old]: oldText,
         [other]: oldText,
         [notes]: oldText.replace('kind: plan', 'kind: research'),
@@ -426,7 +427,8 @@ describe('recordsCatalog.file', () => {
       throws(
         () => file({ supersedes, rules }),
         (caught) =>
-          (caught instanceof SupersededRecordRefused || caught instanceof RecordValueRefused) &&
+          (caught instanceof PuniSupersededRecordRefused ||
+            caught instanceof PuniRecordValueRefused) &&
           caught.message === message,
       );
       expect(Object.fromEntries(host.nodes)).toEqual(tree);
@@ -437,7 +439,7 @@ describe('recordsCatalog.file', () => {
   const backlinked = (by: string) =>
     oldText.replace('\n---\n\n', `\nsuperseded-by: ${by}\n---\n\n`);
   const refused = (problem: string) => (caught: unknown) =>
-    caught instanceof SupersededRecordRefused && caught.message.includes(problem);
+    caught instanceof PuniSupersededRecordRefused && caught.message.includes(problem);
 
   test.each(['before', 'after', 'at the backlink of'] as const)(
     'of two filings that supersede one record, the other made %s the first, one succeeds',
@@ -460,7 +462,7 @@ describe('recordsCatalog.file', () => {
         try {
           ended.push(opened.file({ title, supersedes: oldPath }));
         } catch (caught) {
-          if (!(caught instanceof SupersededRecordRefused)) throw caught;
+          if (!(caught instanceof PuniSupersededRecordRefused)) throw caught;
         }
       };
       const rival = () => {
@@ -517,12 +519,12 @@ describe('recordsCatalog.file', () => {
         refused(`is also superseded by ${half}`),
       );
       expect(host.nodes).toEqual(left);
-      throws(() => file({ ...whole, summary: 'Another one.' }), RecordExists);
+      throws(() => file({ ...whole, summary: 'Another one.' }), PuniRecordExists);
       expect(file({ ...whole, commit: 'def5678' })).toBe(half);
       const links = [backlinked(half), backlinked(half)];
       expect([host.nodes.get(old), host.nodes.get(other)]).toEqual(links);
       expect(host.nodes.get(`/r/${half}`)).toContain('\ncommit: abc1234\n');
-      throws(() => file(whole), RecordExists);
+      throws(() => file(whole), PuniRecordExists);
     },
   );
 
@@ -615,12 +617,12 @@ describe('records from rules epoch 7', () => {
     const { file } = open({}, { now });
     throws(
       () => file({ rules: 7 }),
-      (caught) => caught instanceof RecordValueRefused,
+      (caught) => caught instanceof PuniRecordValueRefused,
     );
     file(stamped);
     throws(
       () => file({ ...stamped, status: '040-completed' }),
-      (caught) => caught instanceof RecordExists,
+      (caught) => caught instanceof PuniRecordExists,
     );
   });
 
@@ -644,7 +646,7 @@ describe('records from rules epoch 7', () => {
     expect(older).toContain(`\ncreated-by: ${author}\n`);
     throws(
       () => file({ ...stamped, title: 'Third', supersedes: name }),
-      (caught) => caught instanceof SupersededRecordRefused,
+      (caught) => caught instanceof PuniSupersededRecordRefused,
     );
   });
 
@@ -699,7 +701,7 @@ describe('records from rules epoch 7', () => {
     throws(
       () => changeStatus({ record: draftPath, status: '020-confirmed', author: other }),
       (caught) =>
-        caught instanceof RecordStatusRefused &&
+        caught instanceof PuniRecordStatusRefused &&
         caught.message.includes(`lies in more than one place: ${draftPath}, ${elsewhere}`),
     );
   });
@@ -724,7 +726,8 @@ describe('records from rules epoch 7', () => {
     isRacing = true;
     throws(
       () => changeStatus({ record: draftPath, status: '020-confirmed', author: other }),
-      (caught) => caught instanceof RecordStatusRefused && caught.message.includes('another move'),
+      (caught) =>
+        caught instanceof PuniRecordStatusRefused && caught.message.includes('another move'),
     );
     expect(host.nodes.get(`/r/${confirmed}`)).toBeUndefined();
     expect(host.nodes.get(`/r/${draftPath}`)).toBeString();
@@ -756,7 +759,7 @@ describe('records from rules epoch 7', () => {
     file(stamped);
     throws(
       () => changeStatus({ record: plan, status, author }),
-      (caught) => caught instanceof RecordStatusRefused && caught.message.includes(problem),
+      (caught) => caught instanceof PuniRecordStatusRefused && caught.message.includes(problem),
     );
   });
 });

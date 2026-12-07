@@ -1,17 +1,17 @@
 import {
-  type CheckoutFilesResource,
+  type PuniCheckoutFilesResource,
   explainDefect,
-  type RepositoryRegistryResource,
+  type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
-import { authorOf, type RecordsCatalog, refusesRecord } from '@puni-monorepo/shared-records';
-import { defectCall, refuseCall, type Services } from '@puni-monorepo/shared-service';
-import type { RecordLeaves } from './contract';
+import { authorOf, type PuniRecordsCatalog, refusesRecord } from '@puni-monorepo/shared-records';
+import { defectCall, refuseCall, type PuniLeafServices } from '@puni-monorepo/shared-service';
+import type { PuniRecordLeaves } from './contract';
 
 /** What giving a record a status needs from its host. */
-export interface RecordStatusRequirements {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
-  readonly recordsCatalog: RecordsCatalog;
+export interface PuniRecordStatusRequirements {
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly checkoutFiles: PuniCheckoutFilesResource;
+  readonly recordsCatalog: PuniRecordsCatalog;
 }
 
 /**
@@ -23,7 +23,7 @@ export function recordStatus({
   checkoutRegistry,
   checkoutFiles,
   recordsCatalog,
-}: RecordStatusRequirements): Services<RecordLeaves>['burokrat record status'] {
+}: PuniRecordStatusRequirements): PuniLeafServices<PuniRecordLeaves>['burokrat record status'] {
   return {
     name: 'burokrat record status',
     run: ({ input, env }) =>

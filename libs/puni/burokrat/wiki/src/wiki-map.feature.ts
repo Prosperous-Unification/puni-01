@@ -10,11 +10,21 @@ import {
   renderRootMap,
   renderSectionMap,
 } from '@puni-monorepo/shared-checkout';
-import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
-import type { WikiLeaves, WikiMapOutcome, WikiMapPrinter, WikiRequirements } from './contract';
+import {
+  defectCall,
+  refuseCall,
+  type PuniLeafServices,
+  serviceOf,
+} from '@puni-monorepo/shared-service';
+import type {
+  PuniWikiLeaves,
+  PuniWikiMapOutcome,
+  PuniWikiMapPrinter,
+  PuniWikiRequirements,
+} from './contract';
 
 /**
- * The {@link WikiMapPrinter}: against the system-state repository found from `cwd` it reads the
+ * The {@link PuniWikiMapPrinter}: against the system-state repository found from `cwd` it reads the
  * map's sources (its wiki pages, and its projects through every one of `projectSources`) and the
  * purposes the `map` of its `puni.json` gives, and renders the root, or the wiki section whose
  * directory `argument` names, or else the partition it names. An argument naming neither is
@@ -27,8 +37,8 @@ export function createWikiMapPrinter({
   checkoutRegistry,
   checkoutFiles,
   projectSources,
-}: WikiRequirements): WikiMapPrinter {
-  const print = (cwd: string, argument: string | undefined): WikiMapOutcome => {
+}: PuniWikiRequirements): PuniWikiMapPrinter {
+  const print = (cwd: string, argument: string | undefined): PuniWikiMapOutcome => {
     const repository = checkoutRegistry.locate(cwd);
     if (repository.type !== 'system-state') {
       const file = join(repository.root, 'puni.json');
@@ -90,13 +100,13 @@ function listNames(names: readonly string[]): string {
 /**
  * The services of the wiki group: `burokrat wiki map` prints the map of the call's workspace and
  * answers its text. An argument naming no section or partition the map shows is thrown as
- * `CallRefused` naming every one it does; a map that cannot be printed as `CallDefective`.
+ * `PuniCallRefused` naming every one it does; a map that cannot be printed as `PuniCallDefective`.
  */
 export function createWikiServices({
   wikiMapPrinter,
 }: {
-  readonly wikiMapPrinter: WikiMapPrinter;
-}): Services<WikiLeaves> {
+  readonly wikiMapPrinter: PuniWikiMapPrinter;
+}): PuniLeafServices<PuniWikiLeaves> {
   return {
     'burokrat wiki map': serviceOf('burokrat wiki map', (root, input) => {
       const outcome = wikiMapPrinter.print(root, input.partition);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { ExecutionKey } from './agent-port';
+import type { PuniExecutionKey } from './agent-port';
 import { readTelemetryFile, roundTelemetry } from './round-telemetry';
 import { attemptSpanIds } from './run-spans';
 
@@ -32,7 +32,7 @@ describe("a host's telemetry.json", () => {
 describe("a round's telemetry", () => {
   test("points at its task attempt's span, so the agent's spans nest under the attempt", () => {
     expect(
-      roundTelemetry({ kind: 'on', endpoint: 'http://c:4318' }, 'run-1', 'k-1' as ExecutionKey),
+      roundTelemetry({ kind: 'on', endpoint: 'http://c:4318' }, 'run-1', 'k-1' as PuniExecutionKey),
     ).toEqual({
       kind: 'on',
       endpoint: 'http://c:4318',
@@ -41,7 +41,7 @@ describe("a round's telemetry", () => {
   });
 
   test('a round on a host with telemetry off gets none', () => {
-    expect(roundTelemetry({ kind: 'off' }, 'run-1', 'k-1' as ExecutionKey)).toEqual({
+    expect(roundTelemetry({ kind: 'off' }, 'run-1', 'k-1' as PuniExecutionKey)).toEqual({
       kind: 'off',
     });
   });

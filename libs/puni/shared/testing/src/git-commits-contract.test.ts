@@ -2,13 +2,18 @@ import { describe, expect, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBunGit, createBunProcessRunner } from '@puni-monorepo/shared-adapters';
-import type { Git, GitCommit, ProcessOutcome, ProcessRunner } from '@puni-monorepo/shared-ports';
+import type {
+  PuniGit,
+  PuniGitCommit,
+  PuniProcessOutcome,
+  PuniProcessRunner,
+} from '@puni-monorepo/shared-ports';
 import { memoryHost } from './memory-host';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 
 /** A git and a repository whose `main` holds the commits {@link expected} lists after `base`. */
 interface Subject {
-  readonly git: Git;
+  readonly git: PuniGit;
   readonly root: string;
 }
 
@@ -18,7 +23,7 @@ const scratchDirectories = removeScratchDirectoriesAfterAll();
 const quotedPath = 'dir/naïve "file".txt';
 
 /** A commit as the contract compares it: everything but its hashes. */
-type Listed = Omit<GitCommit, 'fullHash' | 'shortHash'>;
+type Listed = Omit<PuniGitCommit, 'fullHash' | 'shortHash'>;
 
 /** The commits of `base..main`, oldest first. */
 const expected: readonly Listed[] = [
@@ -75,7 +80,7 @@ function makeRepository(prefix: string) {
   return { root, git, commit, write };
 }
 
-const bunGit = (): Git => createBunGit({ processRunner: createBunProcessRunner() });
+const bunGit = (): PuniGit => createBunGit({ processRunner: createBunProcessRunner() });
 
 function openBunGit(): Subject {
   const { root, git, commit, write } = makeRepository('puni-git-commits-');
@@ -119,7 +124,7 @@ function openMemoryGit(): Subject {
 }
 
 /** What `listCommits` gives for `base..head`, its hashes judged by their form. */
-function listCommits(git: Git, root: string, base: string, head: string) {
+function listCommits(git: PuniGit, root: string, base: string, head: string) {
   const listed = git.listCommits(root, base, head);
   if (!('commits' in listed)) throw new Error(JSON.stringify(listed));
   for (const { fullHash, shortHash } of listed.commits) {
@@ -221,8 +226,8 @@ describe('the bun adapter reads what a commit adds, whatever the repository says
 /** A process runner answering each git subcommand from `answers`, recording every argv. */
 function scriptRunner(answers: Readonly<Record<string, string>>) {
   const runs: (readonly string[])[] = [];
-  const runner: ProcessRunner = {
-    run(argv): ProcessOutcome {
+  const runner: PuniProcessRunner = {
+    run(argv): PuniProcessOutcome {
       runs.push(argv);
       const subcommand = argv.find(
         (word, index) => index > 0 && !word.startsWith('-') && argv[index - 1] !== '-c',

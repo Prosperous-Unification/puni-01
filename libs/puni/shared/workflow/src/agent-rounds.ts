@@ -1,42 +1,42 @@
 import type { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import type { Actor, SecretRef } from '@puni-monorepo/shared-service';
+import type { PuniCallActor, PuniSecretRef } from '@puni-monorepo/shared-service';
 import {
   conversationOpenedBy,
   isExecutionKey,
-  type AgentAdapter,
-  type AgentAdapterEntry,
-  type AgentProfile,
-  type Conversation,
-  type ConversationId,
-  type ExecutionKey,
-  type Impediment,
-  type JsonSchema,
-  type ObservedLogin,
-  type ProfileChoice,
-  type ProfileHint,
-  type RoundAsk,
-  type RoundOutcome,
-  type RoundProgress,
-  type SessionAttributes,
-  type TaskPin,
+  type PuniAgentAdapter,
+  type PuniAgentAdapterEntry,
+  type PuniAgentProfile,
+  type PuniAgentConversation,
+  type PuniConversationId,
+  type PuniExecutionKey,
+  type PuniRoundImpediment,
+  type PuniJsonSchema,
+  type PuniObservedLogin,
+  type PuniProfileChoice,
+  type PuniProfileHint,
+  type PuniRoundAsk,
+  type PuniRoundOutcome,
+  type PuniRoundProgress,
+  type PuniSessionAttributes,
+  type PuniTaskPin,
 } from './agent-port';
-import { type ProfilesFile, profileNameFor, resolveProfile } from './agent-profiles';
+import { type PuniProfilesFile, profileNameFor, resolveProfile } from './agent-profiles';
 import type {
-  JournalledRound,
-  PerformanceLog,
-  ProcessStopper,
-  RoundJournal,
-  RoundSlots,
-  RunSandboxes,
-  SandboxKind,
+  PuniJournalledRound,
+  PuniPerformanceLog,
+  PuniProcessStopper,
+  PuniRoundJournal,
+  PuniRoundSlots,
+  PuniRunSandboxes,
+  PuniSandboxKind,
 } from './contract';
-import { roundTelemetry, type TelemetrySettings } from './round-telemetry';
+import { roundTelemetry, type PuniTelemetrySettings } from './round-telemetry';
 import { ambientFor, breachOf, logLine, runAdapter, takeSlot, withLogin } from './round-guards';
-import { entryOf, type RoundEntry } from './round-entry';
+import { entryOf, type PuniRoundEntry } from './round-entry';
 import { stopKept } from './run-cancel';
 
-/** The key of a step's {@link RoundContext} in LangGraph's `configurable`, set by the engine. */
+/** The key of a step's {@link PuniRoundContext} in LangGraph's `configurable`, set by the engine. */
 export const roundsKey = 'puni_rounds';
 
 /**
@@ -46,44 +46,44 @@ export const roundsKey = 'puni_rounds';
  * slots, log of rounds and process stopper, its clock, where progress goes, how a profile's secret
  * is resolved for one round, and the lock that has rounds of one sandbox take turns.
  */
-export interface RoundContext {
+export interface PuniRoundContext {
   readonly runId: string;
   /** What every round of the run belongs to, which each round adds its own to: see `sessionOf`. */
-  readonly session: SessionAttributes;
+  readonly session: PuniSessionAttributes;
   /** Where the host's collector is, which each round's agent sends its telemetry to, if anywhere. */
-  readonly telemetry: TelemetrySettings;
+  readonly telemetry: PuniTelemetrySettings;
   readonly holder: string;
-  readonly journal: RoundJournal;
-  readonly choice: ProfileChoice | undefined;
-  readonly profiles: ProfilesFile;
-  readonly adapters: readonly AgentAdapterEntry[];
+  readonly journal: PuniRoundJournal;
+  readonly choice: PuniProfileChoice | undefined;
+  readonly profiles: PuniProfilesFile;
+  readonly adapters: readonly PuniAgentAdapterEntry[];
   readonly workspace: {
-    readonly kind: SandboxKind;
+    readonly kind: PuniSandboxKind;
     readonly directory: string;
     readonly environment: Readonly<Record<string, string>>;
   };
   readonly ambient: Readonly<Record<string, string>>;
   readonly host: string;
-  readonly actor: Actor;
-  readonly sandboxes: RunSandboxes;
-  readonly slots: RoundSlots;
-  readonly log: PerformanceLog;
-  readonly stopper: ProcessStopper;
+  readonly actor: PuniCallActor;
+  readonly sandboxes: PuniRunSandboxes;
+  readonly slots: PuniRoundSlots;
+  readonly log: PuniPerformanceLog;
+  readonly stopper: PuniProcessStopper;
   now(): string;
-  observe(event: { readonly task: string } & RoundProgress): void;
-  resolveSecret(ref: SecretRef): Promise<{ readonly value: string; release(): Promise<void> }>;
+  observe(event: { readonly task: string } & PuniRoundProgress): void;
+  resolveSecret(ref: PuniSecretRef): Promise<{ readonly value: string; release(): Promise<void> }>;
   /** Runs `work` once no other round of the step works in the run's sandbox. */
   inSandbox<Value>(work: () => Promise<Value>): Promise<Value>;
 }
 
-/** The {@link RoundContext} of the step running a node, or `undefined` outside puni's engine. */
-export function roundContextOf(config: LangGraphRunnableConfig): RoundContext | undefined {
+/** The {@link PuniRoundContext} of the step running a node, or `undefined` outside puni's engine. */
+export function roundContextOf(config: LangGraphRunnableConfig): PuniRoundContext | undefined {
   const context: unknown = config.configurable?.[roundsKey];
   return isRoundContext(context) ? context : undefined;
 }
 
-/** Whether `value` is a {@link RoundContext}, as the engine sets it in `configurable`. */
-function isRoundContext(value: unknown): value is RoundContext {
+/** Whether `value` is a {@link PuniRoundContext}, as the engine sets it in `configurable`. */
+function isRoundContext(value: unknown): value is PuniRoundContext {
   return (
     isRecord(value) &&
     typeof value['runId'] === 'string' &&
@@ -93,7 +93,7 @@ function isRoundContext(value: unknown): value is RoundContext {
 }
 
 /** The execution key of the node `config` runs, refused when LangGraph gives none. */
-export function executionKeyOf(config: LangGraphRunnableConfig): ExecutionKey {
+export function executionKeyOf(config: LangGraphRunnableConfig): PuniExecutionKey {
   const info: unknown = 'executionInfo' in config ? config.executionInfo : undefined;
   const key: unknown = isRecord(info) ? info['taskId'] : undefined;
   if (!isExecutionKey(key)) {
@@ -108,7 +108,7 @@ export function executionKeyOf(config: LangGraphRunnableConfig): ExecutionKey {
  * `<node>:<key>`. A node of the run's own graph is its own attempt; a node of a subgraph belongs
  * to the attempt of the node that runs the subgraph. Refused when LangGraph gives no namespace.
  */
-export function attemptKeyOf(config: LangGraphRunnableConfig): ExecutionKey {
+export function attemptKeyOf(config: LangGraphRunnableConfig): PuniExecutionKey {
   const info: unknown = 'executionInfo' in config ? config.executionInfo : undefined;
   const namespace: unknown = isRecord(info) ? info['checkpointNs'] : undefined;
   const outer = typeof namespace === 'string' ? (namespace.split('|')[0] ?? '') : '';
@@ -122,15 +122,15 @@ export function attemptKeyOf(config: LangGraphRunnableConfig): ExecutionKey {
 }
 
 /** How a round is decided: handed out, performed with a profile and its adapter, or blocked. */
-export type RoundDecision =
+export type PuniRoundDecision =
   | { readonly kind: 'handOut' }
   | {
       readonly kind: 'perform';
-      readonly profile: AgentProfile;
-      readonly adapter: AgentAdapter;
+      readonly profile: PuniAgentProfile;
+      readonly adapter: PuniAgentAdapter;
       readonly digest: string;
     }
-  | { readonly kind: 'blocked'; readonly by: Impediment };
+  | { readonly kind: 'blocked'; readonly by: PuniRoundImpediment };
 
 /** The step lost its lease while a round ran: nothing more of it is written. */
 function leaseLost(): never {
@@ -148,15 +148,15 @@ function leaseLost(): never {
  * blocks it naming why. The decision is journalled before anything is done.
  */
 export async function decideRound(
-  context: RoundContext,
+  context: PuniRoundContext,
   round: {
     readonly task: string;
-    readonly executionKey: ExecutionKey;
-    readonly pin: TaskPin | undefined;
-    readonly hint: ProfileHint | undefined;
+    readonly executionKey: PuniExecutionKey;
+    readonly pin: PuniTaskPin | undefined;
+    readonly hint: PuniProfileHint | undefined;
     readonly handOutNow: boolean;
   },
-): Promise<RoundDecision> {
+): Promise<PuniRoundDecision> {
   const { runId, journal, holder } = context;
   const tries = await journal.tries(runId, round.executionKey);
   const last = tries.at(-1);
@@ -175,7 +175,7 @@ export async function decideRound(
       digest: decided.digest ?? '',
     };
   }
-  const handOut = async (): Promise<RoundDecision> => {
+  const handOut = async (): Promise<PuniRoundDecision> => {
     const began = await journal.begin(
       runId,
       round.executionKey,
@@ -207,9 +207,9 @@ export async function decideRound(
 
 /** The adapter `profile` names among the host's, or what stops it loading. */
 async function adapterOf(
-  context: RoundContext,
-  profile: AgentProfile,
-): Promise<{ readonly adapter: AgentAdapter } | { readonly blocked: Impediment }> {
+  context: PuniRoundContext,
+  profile: PuniAgentProfile,
+): Promise<{ readonly adapter: PuniAgentAdapter } | { readonly blocked: PuniRoundImpediment }> {
   const { strategy, agent } = profile.agent;
   const entry = context.adapters.find(
     (candidate) => candidate.strategy === strategy && candidate.agent === agent,
@@ -223,12 +223,16 @@ async function adapterOf(
 }
 
 /** A new entry of `task` decided `decision`, begun now by the step's actor on its host. */
-function entry(context: RoundContext, task: string, decision: RoundEntry['decision']): RoundEntry {
+function entry(
+  context: PuniRoundContext,
+  task: string,
+  decision: PuniRoundEntry['decision'],
+): PuniRoundEntry {
   return { decision, task, host: context.host, actor: context.actor, startedAt: context.now() };
 }
 
 /** The outcome a finished try ended with, or `undefined` for one still open. */
-function outcomeOf(round: JournalledRound): RoundOutcome | undefined {
+function outcomeOf(round: PuniJournalledRound): PuniRoundOutcome | undefined {
   return round.finished ? entryOf(round)?.outcome : undefined;
 }
 
@@ -237,11 +241,11 @@ function outcomeOf(round: JournalledRound): RoundOutcome | undefined {
  * conversation `id`, under the same agent, or a new one opened by this round.
  */
 async function conversationOf(
-  context: RoundContext,
-  profile: AgentProfile,
-  id: ConversationId | undefined,
-  executionKey: ExecutionKey,
-): Promise<Conversation> {
+  context: PuniRoundContext,
+  profile: PuniAgentProfile,
+  id: PuniConversationId | undefined,
+  executionKey: PuniExecutionKey,
+): Promise<PuniAgentConversation> {
   if (id !== undefined) {
     const rounds = await context.journal.list(context.runId);
     const session = rounds
@@ -270,22 +274,22 @@ async function conversationOf(
  * under the span of the task attempt `attemptKey` names (see {@link roundTelemetry}).
  */
 export async function performRound(
-  context: RoundContext,
-  decision: Extract<RoundDecision, { kind: 'perform' }>,
+  context: PuniRoundContext,
+  decision: Extract<PuniRoundDecision, { kind: 'perform' }>,
   round: {
     readonly task: string;
-    readonly executionKey: ExecutionKey;
-    readonly attemptKey: ExecutionKey;
-    readonly conversation: ConversationId | undefined;
-    readonly ask: RoundAsk;
+    readonly executionKey: PuniExecutionKey;
+    readonly attemptKey: PuniExecutionKey;
+    readonly conversation: PuniConversationId | undefined;
+    readonly ask: PuniRoundAsk;
     readonly instructions: string;
     readonly input: unknown;
-    readonly replySchema: JsonSchema;
+    readonly replySchema: PuniJsonSchema;
   },
   signal: AbortSignal,
 ): Promise<{
-  readonly outcome: RoundOutcome;
-  readonly conversation: ConversationId;
+  readonly outcome: PuniRoundOutcome;
+  readonly conversation: PuniConversationId;
   readonly tryNumber: number;
 }> {
   const { runId, journal, holder } = context;
@@ -295,7 +299,7 @@ export async function performRound(
   const lastEntry = entryOf(last);
   let tryNumber = (last?.tryNumber ?? 0) + 1;
   let ask = round.ask;
-  let opened: RoundEntry | undefined;
+  let opened: PuniRoundEntry | undefined;
   if (last !== undefined && lastEntry?.decision === 'perform') {
     const ended = outcomeOf(last);
     if (
@@ -326,7 +330,7 @@ export async function performRound(
     opened?.conversation !== undefined && opened.session !== undefined
       ? ({ kind: 'continuing', id: opened.conversation, session: opened.session } as const)
       : await conversationOf(context, profile, round.conversation, round.executionKey);
-  let current: RoundEntry = opened ?? {
+  let current: PuniRoundEntry = opened ?? {
     ...entry(context, round.task, 'perform'),
     profile,
     digest,
@@ -337,7 +341,7 @@ export async function performRound(
     const began = await journal.begin(runId, round.executionKey, tryNumber, current, holder);
     if (!began) leaseLost();
   }
-  const write = async (next: RoundEntry, finished: boolean) => {
+  const write = async (next: PuniRoundEntry, finished: boolean) => {
     current = next;
     const written = await journal.write(
       runId,
@@ -349,8 +353,8 @@ export async function performRound(
     );
     if (!written) leaseLost();
   };
-  let observedLogin: ObservedLogin | undefined;
-  const finish = async (outcome: RoundOutcome) => {
+  let observedLogin: PuniObservedLogin | undefined;
+  const finish = async (outcome: PuniRoundOutcome) => {
     await write({ ...current, endedAt: context.now(), outcome }, outcome.kind !== 'cancelled');
     await context.log.append(
       logLine(context, current, round.executionKey, tryNumber, 'ended', observedLogin),
@@ -420,7 +424,7 @@ export async function performRound(
  * One try at a performed round: the strategy, agent, model and effort (the agent's default when
  * absent) it ran with, and the tokens its agent reported, each `missing` where it reported none.
  */
-export interface RoundTry {
+export interface PuniRoundTry {
   readonly strategy: string;
   readonly agent: string;
   readonly model: string;
@@ -432,20 +436,20 @@ export interface RoundTry {
 }
 
 /** How a reply was made: handed out, its model unknown, or performed in these tries, oldest first. */
-export type ReplyOrigin =
+export type PuniReplyOrigin =
   | { readonly kind: 'handedOut' }
-  | { readonly kind: 'performed'; readonly tries: readonly RoundTry[] };
+  | { readonly kind: 'performed'; readonly tries: readonly PuniRoundTry[] };
 
 /**
  * The tries at performed round `executionKey`, as the journal keeps them. The model is the one the
  * agent reported, else the profile's.
  */
 export async function triesOf(
-  context: RoundContext,
-  executionKey: ExecutionKey,
-): Promise<readonly RoundTry[]> {
+  context: PuniRoundContext,
+  executionKey: PuniExecutionKey,
+): Promise<readonly PuniRoundTry[]> {
   const rounds = await context.journal.tries(context.runId, executionKey);
-  return rounds.flatMap((round): readonly RoundTry[] => {
+  return rounds.flatMap((round): readonly PuniRoundTry[] => {
     const tried = entryOf(round);
     if (tried?.profile === undefined) return [];
     const { agent, model } = tried.profile;

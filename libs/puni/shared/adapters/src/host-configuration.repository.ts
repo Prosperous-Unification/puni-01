@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { AmbientEnvironment, HostConfiguration } from '@puni-monorepo/shared-ports';
+import type { PuniAmbientEnvironment, PuniHostConfiguration } from '@puni-monorepo/shared-ports';
 
 /**
  * The directory this host's puni configuration lives in: `PUNI_CONFIG_HOME`, else `puni` under
@@ -16,8 +16,8 @@ export function hostConfigurationDirectory(
   return join(xdg !== undefined && xdg !== '' ? xdg : join(homedir(), '.config'), 'puni');
 }
 
-/** The {@link HostConfiguration} of this machine: `<name>.json` in its configuration directory. */
-export function createHostConfiguration(): HostConfiguration {
+/** The {@link PuniHostConfiguration} of this machine: `<name>.json` in its configuration directory. */
+export function createHostConfiguration(): PuniHostConfiguration {
   return {
     read(name) {
       const path = join(hostConfigurationDirectory(process.env), `${name}.json`);
@@ -31,8 +31,8 @@ export function createHostConfiguration(): HostConfiguration {
   };
 }
 
-/** The {@link AmbientEnvironment} of this process: its environment variables, those set. */
-export function createAmbientEnvironment(): AmbientEnvironment {
+/** The {@link PuniAmbientEnvironment} of this process: its environment variables, those set. */
+export function createAmbientEnvironment(): PuniAmbientEnvironment {
   return {
     variables: () =>
       Object.fromEntries(

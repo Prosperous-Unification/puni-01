@@ -1,15 +1,19 @@
-import { explainDefect, type RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
-import type { ResourceWorktreesResource, Resources, ResourcesOutcome } from './contract';
+import { explainDefect, type PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import type {
+  PuniResourceWorktreesResource,
+  PuniResources,
+  PuniResourcesOutcome,
+} from './contract';
 import {
-  ResourceExists,
-  ResourceGitFailed,
-  ResourceNameRefused,
-  ResourceNotDisposable,
-  ResourceUnknown,
+  PuniResourceExists,
+  PuniResourceGitFailed,
+  PuniResourceNameRefused,
+  PuniResourceNotDisposable,
+  PuniResourceUnknown,
 } from './failures';
 
 /**
- * The {@link Resources}. The system-state repository is the one the nearest `puni.json` at or
+ * The {@link PuniResources}. The system-state repository is the one the nearest `puni.json` at or
  * above `cwd` names, and its resources live under its main worktree, so a command run inside a
  * resource sees the same resources. A refused name, a taken name or branch, an unknown resource,
  * a removal that would lose work and an empty command are `refused`; a registry or checkout that
@@ -20,23 +24,24 @@ export function createResources({
   checkoutRegistry,
   resourceWorktrees,
 }: {
-  checkoutRegistry: RepositoryRegistryResource;
-  resourceWorktrees: ResourceWorktreesResource;
-}): Resources {
-  const inMain = <Done>(cwd: string, work: (main: string) => Done): ResourcesOutcome<Done> => {
+  checkoutRegistry: PuniRepositoryRegistryResource;
+  resourceWorktrees: PuniResourceWorktreesResource;
+}): PuniResources {
+  const inMain = <Done>(cwd: string, work: (main: string) => Done): PuniResourcesOutcome<Done> => {
     try {
       const state = checkoutRegistry.resolve(checkoutRegistry.locate(cwd), 'system-state');
       return { kind: 'done', done: work(resourceWorktrees.findMain(state.root)) };
     } catch (caught) {
       if (
-        caught instanceof ResourceNameRefused ||
-        caught instanceof ResourceExists ||
-        caught instanceof ResourceUnknown ||
-        caught instanceof ResourceNotDisposable
+        caught instanceof PuniResourceNameRefused ||
+        caught instanceof PuniResourceExists ||
+        caught instanceof PuniResourceUnknown ||
+        caught instanceof PuniResourceNotDisposable
       ) {
         return { kind: 'refused', reason: caught.message };
       }
-      if (caught instanceof ResourceGitFailed) return { kind: 'failed', reason: caught.message };
+      if (caught instanceof PuniResourceGitFailed)
+        return { kind: 'failed', reason: caught.message };
       const reason = explainDefect(caught);
       if (reason === undefined) throw caught;
       return { kind: 'failed', reason };

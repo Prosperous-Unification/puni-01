@@ -1,26 +1,26 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { Git, WorkingTreeDigest } from '@puni-monorepo/shared-ports';
-import type { CheckoutState } from './contract';
-import { CheckoutStateUnreadable } from './failures';
+import type { PuniGit, PuniWorkingTreeDigest } from '@puni-monorepo/shared-ports';
+import type { PuniCheckoutState } from './contract';
+import { PuniCheckoutStateUnreadable } from './failures';
 
 /** What {@link createCheckoutState} needs from its host. */
-export interface CheckoutStateRequirements {
-  readonly git: Git;
-  readonly workingTreeDigest: WorkingTreeDigest;
+export interface PuniCheckoutStateRequirements {
+  readonly git: PuniGit;
+  readonly workingTreeDigest: PuniWorkingTreeDigest;
 }
 
 function fail(doing: string, reason: string, cause?: unknown): never {
-  throw new CheckoutStateUnreadable({ details: { doing, reason }, cause });
+  throw new PuniCheckoutStateUnreadable({ details: { doing, reason }, cause });
 }
 
 /**
- * The {@link CheckoutState} over the host's git, so every run of git acts on the repository it is
+ * The {@link PuniCheckoutState} over the host's git, so every run of git acts on the repository it is
  * asked about, whatever a hook's variables point at.
  */
 export function createCheckoutState({
   git,
   workingTreeDigest,
-}: CheckoutStateRequirements): CheckoutState {
+}: PuniCheckoutStateRequirements): PuniCheckoutState {
   const headOf = (root: string): string => {
     const head = git.readFullHead(root);
     return 'failure' in head ? fail(`read HEAD in ${root}`, head.failure) : head.text;

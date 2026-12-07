@@ -1,17 +1,17 @@
 import { addPoints, judgeCandidates } from './finding';
 import {
   isUndone,
-  type Judged,
-  type Point,
-  type PointCandidate,
-  type PointOption,
-  type PointResolution,
+  type PuniRuleVerdict,
+  type PuniWorkflowPoint,
+  type PuniWorkflowPointCandidate,
+  type PuniWorkflowPointOption,
+  type PuniWorkflowPointResolution,
 } from './point';
-import { judgeScores, mismatch } from './scoring';
+import { judgeScores, idMismatch } from './scoring';
 import type { ownerDecision, scoreReply, verifyReply } from './replies';
 
 /** Who settles what: see {@link settlePoints}. */
-export interface SettleSettings {
+export interface PuniSettleSettings {
   readonly resolve: 'mixed' | 'owner';
   /** The impact from which a point is always its owner's. */
   readonly ownerAt: number;
@@ -28,7 +28,7 @@ export interface SettleSettings {
 }
 
 /** The settings a workflow settles points with unless told otherwise. */
-export const defaultSettleSettings: SettleSettings = {
+export const defaultSettleSettings: PuniSettleSettings = {
   resolve: 'mixed',
   ownerAt: 7,
   agentFrom: 0.7,
@@ -37,9 +37,9 @@ export const defaultSettleSettings: SettleSettings = {
 
 /** `points` with the scorer's impacts and weights, and what follows from them. */
 export function scorePoints(
-  points: readonly Point[],
+  points: readonly PuniWorkflowPoint[],
   scores: (typeof scoreReply.infer)['scores'],
-): Judged<readonly Point[]> {
+): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
   const judged = judgeScores(points, scores);
   if (judged.problem !== undefined) return judged;
   return {
@@ -52,14 +52,19 @@ export function scorePoints(
   };
 }
 
-const optionOf = (point: Point, id: string | undefined): PointOption | undefined =>
-  point.options.find((option) => option.id === id);
+const optionOf = (
+  point: PuniWorkflowPoint,
+  id: string | undefined,
+): PuniWorkflowPointOption | undefined => point.options.find((option) => option.id === id);
 
 /** How the rules settle the scored, unresolved `point`, or `undefined` when it is its owner's. */
-function settlement(point: Point, settings: SettleSettings): PointResolution | undefined {
+function settlement(
+  point: PuniWorkflowPoint,
+  settings: PuniSettleSettings,
+): PuniWorkflowPointResolution | undefined {
   const { impact = 0, confidence = 0 } = point;
   const noted = minorReason(point, settings);
-  const minor: PointResolution | undefined =
+  const minor: PuniWorkflowPointResolution | undefined =
     noted === undefined
       ? undefined
       : { outcome: 'noted', effect: 'none', reason: noted, by: 'rule' };
@@ -78,7 +83,7 @@ function settlement(point: Point, settings: SettleSettings): PointResolution | u
 }
 
 /** Why the scored `point` is only noted: its impact is under `minImpact`, or it is under `ownerAt` and its confidence is under `minConfidence`. */
-function minorReason(point: Point, settings: SettleSettings): string | undefined {
+function minorReason(point: PuniWorkflowPoint, settings: PuniSettleSettings): string | undefined {
   const { impact = 0, confidence } = point;
   const { minImpact, ownerAt, minConfidence = 0 } = settings;
   if (impact < minImpact) return `its impact ${String(impact)} is below ${String(minImpact)}`;
@@ -91,11 +96,14 @@ function minorReason(point: Point, settings: SettleSettings): string | undefined
 /**
  * `points` with the rules' resolutions. Under `mixed`, a point without a recommendation, one
  * whose recommendation cannot be undone stay their owner's; of the rest, minor ones (see
- * {@link SettleSettings}) are noted, one of high impact and one of low confidence stay their
+ * {@link PuniSettleSettings}) are noted, one of high impact and one of low confidence stay their
  * owner's, and the others take the recommendation. Under `owner`, all but the minor ones stay
  * their owner's.
  */
-export function settlePoints(points: readonly Point[], settings: SettleSettings): readonly Point[] {
+export function settlePoints(
+  points: readonly PuniWorkflowPoint[],
+  settings: PuniSettleSettings,
+): readonly PuniWorkflowPoint[] {
   return points.map((point) => {
     if (point.resolution !== undefined || point.impact === undefined) return point;
     const resolution = settlement(point, settings);
@@ -108,13 +116,15 @@ export function settlePoints(points: readonly Point[], settings: SettleSettings)
  * undone: nobody is asked. A point without a recommendation stays open, as does a reopened one, whose
  * change could not be made.
  */
-export function takeRecommendations(points: readonly Point[]): readonly Point[] {
+export function takeRecommendations(
+  points: readonly PuniWorkflowPoint[],
+): readonly PuniWorkflowPoint[] {
   return points.map((point) => {
     const option = optionOf(point, point.recommended);
     if (point.resolution !== undefined || point.reopened !== undefined || option === undefined) {
       return point;
     }
-    const resolution: PointResolution = {
+    const resolution: PuniWorkflowPointResolution = {
       outcome: 'chosen',
       option: option.id,
       effect: option.effect,
@@ -126,7 +136,10 @@ export function takeRecommendations(points: readonly Point[]): readonly Point[] 
 }
 
 /** What the change `resolution` asks of `point` does, or `undefined` when it adds none. */
-function changeOf(point: Point, resolution: PointResolution | undefined): string | undefined {
+function changeOf(
+  point: PuniWorkflowPoint,
+  resolution: PuniWorkflowPointResolution | undefined,
+): string | undefined {
   if (resolution?.effect !== 'change' || resolution.undo === true) return undefined;
   return resolution.text ?? optionOf(point, resolution.option)?.text;
 }
@@ -135,7 +148,7 @@ function changeOf(point: Point, resolution: PointResolution | undefined): string
  * What the draft may hold for `point`: the changes not seen gone, and the one asked to replace some
  * of them, since a check that failed does not say which of the two is there.
  */
-function changesIn(point: Point): readonly string[] {
+function changesIn(point: PuniWorkflowPoint): readonly string[] {
   const { inDraft = [], resolution } = point;
   const asked = changeOf(point, resolution);
   return resolution?.replaces === undefined || asked === undefined || inDraft.includes(asked)
@@ -144,7 +157,7 @@ function changesIn(point: Point): readonly string[] {
 }
 
 /** What the draft holds for `point` once its resolution was seen to hold. */
-function changesOnceHeld(point: Point): readonly string[] | undefined {
+function changesOnceHeld(point: PuniWorkflowPoint): readonly string[] | undefined {
   const made = changeOf(point, point.resolution);
   return made === undefined ? undefined : [made];
 }
@@ -157,10 +170,10 @@ function changesOnceHeld(point: Point): readonly string[] | undefined {
  * reason as its evidence.
  */
 export function decidePoints(
-  points: readonly Point[],
+  points: readonly PuniWorkflowPoint[],
   decisions: readonly (typeof ownerDecision.infer)[],
-): Judged<readonly Point[]> {
-  const decided = new Map<string, Point>();
+): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+  const decided = new Map<string, PuniWorkflowPoint>();
   for (const { point: id, outcome, option, text, reason } of decisions) {
     const point = points.find((candidate) => candidate.id === id);
     if (point === undefined) return { problem: `there is no point ${id}` };
@@ -195,7 +208,7 @@ export function decidePoints(
     const undo = effect === 'none' && inDraft.length > 0;
     const asked = outcome === 'other' ? text : chosen?.text;
     const replaces = effect === 'change' ? inDraft.filter((change) => change !== asked) : [];
-    const resolution: PointResolution = {
+    const resolution: PuniWorkflowPointResolution = {
       outcome,
       ...(outcome === 'chosen' ? { option } : {}),
       ...(outcome === 'other' ? { text } : {}),
@@ -221,14 +234,14 @@ export function decidePoints(
  * cannot make is reopened for its owner, and one it claims may be in the draft until it is seen gone.
  */
 export function claimApplied(
-  points: readonly Point[],
+  points: readonly PuniWorkflowPoint[],
   before: string,
   claims: {
     readonly applied: readonly { readonly point: string; readonly at: string }[];
     readonly cannot: readonly { readonly point: string; readonly why: string }[];
   },
-): Judged<readonly Point[]> {
-  const problem = mismatch(
+): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+  const problem = idMismatch(
     [...claims.applied, ...claims.cannot].map(({ point }) => point),
     points.filter((point) => isUndone(point, before)).map(({ id }) => id),
     'the reply',
@@ -252,21 +265,24 @@ export function claimApplied(
 }
 
 /** The points whose decided change a verifier must look for in the draft `digest`. */
-export function pointsToVerify(points: readonly Point[], digest: string): readonly Point[] {
+export function pointsToVerify(
+  points: readonly PuniWorkflowPoint[],
+  digest: string,
+): readonly PuniWorkflowPoint[] {
   return points.filter((point) => isUndone(point, digest));
 }
 
 /** `points` after a verifier's checks of the draft `digest`, with what it noticed added unscored for the owner. */
 export function verifyPoints(
-  points: readonly Point[],
+  points: readonly PuniWorkflowPoint[],
   digest: string,
   reply: {
     readonly checks: (typeof verifyReply.infer)['checks'];
-    readonly noticed: readonly PointCandidate[];
+    readonly noticed: readonly PuniWorkflowPointCandidate[];
   },
   criteria: readonly string[],
-): Judged<readonly Point[]> {
-  const problem = mismatch(
+): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+  const problem = idMismatch(
     reply.checks.map(({ point }) => point),
     pointsToVerify(points, digest).map(({ id }) => id),
     'the checks',

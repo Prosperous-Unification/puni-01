@@ -21,7 +21,7 @@ The first leaf of a group with none also adds what step 3 of
    the leaf's command path, and the leaf's entry in the group's `…Leaves`: its request, its
    service's input and its output, which is success data only.
 2. `<leaf>.command.ts`: export `<leaf>Parser`, an Optique parser yielding the request, and the
-   leaf's [`Command`](../../libs/puni/shared/command/src/command.ts#Command): `input` turns the
+   leaf's [`PuniLeafCommand`](../../libs/puni/shared/command/src/command.ts#PuniLeafCommand): `input` turns the
    request into the service's input, `print` writes the output and answers the exit code. JSDoc
    says every outcome.
 3. The work goes in a `.feature.ts`, failures in `failures.ts`; the leaf's service joins the

@@ -1,27 +1,27 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import type { SandboxKind } from './contract';
-import type { SecretRef } from '@puni-monorepo/shared-service';
+import type { PuniSandboxKind } from './contract';
+import type { PuniSecretRef } from '@puni-monorepo/shared-service';
 import {
-  type AgentAdapter,
-  type AgentAdapterEntry,
-  type AgentPermissions,
-  type AgentProfile,
-  type CredentialSource,
+  type PuniAgentAdapter,
+  type PuniAgentAdapterEntry,
+  type PuniAgentPermissions,
+  type PuniAgentProfile,
+  type PuniCredentialSource,
   defaultLimits,
   defaultPermissions,
-  type Endpoint,
-  type Impediment,
+  type PuniAgentEndpoint,
+  type PuniRoundImpediment,
   isCloudName,
   isLoginName,
   isProfileHint,
   isProfileName,
-  type Permission,
-  type ProfileChoice,
-  type ProfileHint,
-  type ProfileName,
-  type Readable,
-  type RoundLimits,
-  type ToolPermissions,
+  type PuniToolPermission,
+  type PuniProfileChoice,
+  type PuniProfileHint,
+  type PuniProfileName,
+  type PuniConfigReading,
+  type PuniRoundLimits,
+  type PuniToolPermissions,
 } from './agent-port';
 import { canonicalJson } from './graph-description';
 import { sha256 } from './sha256';
@@ -32,15 +32,15 @@ import { sha256 } from './sha256';
  * many rounds each named login runs at once. Its
  * adapter reads a profile's agent and model only when a round chooses that profile.
  */
-export interface ProfilesFile {
-  readonly sandbox: SandboxKind;
+export interface PuniProfilesFile {
+  readonly sandbox: PuniSandboxKind;
   readonly profiles: Readonly<Record<string, unknown>>;
-  readonly hints: Readonly<Record<string, ProfileName>>;
+  readonly hints: Readonly<Record<string, PuniProfileName>>;
   readonly logins: Readonly<Record<string, { readonly roundsAtOnce: number }>>;
 }
 
 /** A host that names no profiles: every agent task of its runs is handed out. */
-export const noProfiles: ProfilesFile = {
+export const noProfiles: PuniProfilesFile = {
   sandbox: 'worktree',
   profiles: {},
   hints: {},
@@ -48,9 +48,9 @@ export const noProfiles: ProfilesFile = {
 };
 
 /** The profile names of `value` by key, or `undefined` when it is not an object of them. */
-export function namesOf(value: unknown): Record<string, ProfileName> | undefined {
+export function namesOf(value: unknown): Record<string, PuniProfileName> | undefined {
   if (!isRecord(value)) return undefined;
-  const names: Record<string, ProfileName> = {};
+  const names: Record<string, PuniProfileName> = {};
   for (const [key, entry] of Object.entries(value)) {
     if (!isProfileName(entry)) return undefined;
     names[key] = entry;
@@ -59,7 +59,7 @@ export function namesOf(value: unknown): Record<string, ProfileName> | undefined
 }
 
 /** The profiles file `value` holds, or why it is not one; an absent file names no profiles. */
-export function readProfilesFile(value: unknown): Readable<ProfilesFile> {
+export function readProfilesFile(value: unknown): PuniConfigReading<PuniProfilesFile> {
   if (value === undefined) return { value: noProfiles };
   if (!isRecord(value)) return { problem: 'the profiles file is not a JSON object' };
   const profiles = value['profiles'] ?? {};
@@ -108,10 +108,10 @@ export function readProfilesFile(value: unknown): Readable<ProfilesFile> {
  * task out.
  */
 export function profileNameFor(
-  choice: ProfileChoice | undefined,
-  hint: ProfileHint | undefined,
-  hints: Readonly<Record<string, ProfileName>>,
-): ProfileName | undefined {
+  choice: PuniProfileChoice | undefined,
+  hint: PuniProfileHint | undefined,
+  hints: Readonly<Record<string, PuniProfileName>>,
+): PuniProfileName | undefined {
   if (choice === undefined) return undefined;
   if (hint !== undefined) {
     if (Object.hasOwn(choice.byHint, hint)) return choice.byHint[hint];
@@ -121,25 +121,29 @@ export function profileNameFor(
 }
 
 /** The permission `value` holds, `fallback` when absent, or `undefined` when it is not one. */
-function permissionOf(value: unknown, fallback: Permission): Permission | undefined {
+function permissionOf(
+  value: unknown,
+  fallback: PuniToolPermission,
+): PuniToolPermission | undefined {
   if (value === undefined) return fallback;
   return value === 'allowed' || value === 'forbidden' ? value : undefined;
 }
 
 /** The permissions `value` holds over the defaults, or why it does not. */
-function readPermissions(value: unknown): Readable<AgentPermissions> {
+function readPermissions(value: unknown): PuniConfigReading<PuniAgentPermissions> {
   if (value === undefined) return { value: defaultPermissions };
   if (!isRecord(value)) return { problem: 'its permissions are not an object' };
   const tools = value['tools'] ?? {};
   if (!isRecord(tools)) return { problem: 'its tool permissions are not an object' };
-  const readTools: Partial<Record<keyof ToolPermissions, Permission>> = {};
+  const readTools: Partial<Record<keyof PuniToolPermissions, PuniToolPermission>> = {};
   for (const kind of ['read', 'edit', 'execute', 'fetch'] as const) {
     const permission = permissionOf(tools[kind], defaultPermissions.tools[kind]);
     if (permission === undefined)
       return { problem: `its tool permission ${kind} is not allowed or forbidden` };
     readTools[kind] = permission;
   }
-  const actions: Partial<Record<'subscriptionLogin' | 'push' | 'pullRequest', Permission>> = {};
+  const actions: Partial<Record<'subscriptionLogin' | 'push' | 'pullRequest', PuniToolPermission>> =
+    {};
   for (const action of ['subscriptionLogin', 'push', 'pullRequest'] as const) {
     const permission = permissionOf(value[action], defaultPermissions[action]);
     if (permission === undefined)
@@ -162,7 +166,7 @@ function readPermissions(value: unknown): Readable<AgentPermissions> {
 }
 
 /** The secret reference `value` holds, or `undefined`. */
-function secretRefOf(value: unknown): SecretRef | undefined {
+function secretRefOf(value: unknown): PuniSecretRef | undefined {
   if (!isRecord(value)) return undefined;
   const { provider, path, field } = value;
   if (typeof provider !== 'string' || typeof path !== 'string') return undefined;
@@ -171,7 +175,7 @@ function secretRefOf(value: unknown): SecretRef | undefined {
 }
 
 /** The credential source `value` holds, the host's login when absent, or why it is not one. */
-function readCredential(value: unknown): Readable<CredentialSource> {
+function readCredential(value: unknown): PuniConfigReading<PuniCredentialSource> {
   if (value === undefined) return { value: { source: 'hostLogin' } };
   if (!isRecord(value)) return { problem: 'its credential is not an object' };
   const { source } = value;
@@ -204,7 +208,7 @@ function readCredential(value: unknown): Readable<CredentialSource> {
 }
 
 /** The endpoint `value` holds, the vendor's when absent, or why it is not one. */
-function readEndpoint(value: unknown): Readable<Endpoint> {
+function readEndpoint(value: unknown): PuniConfigReading<PuniAgentEndpoint> {
   if (value === undefined) return { value: { kind: 'vendor' } };
   if (!isRecord(value)) return { problem: 'its endpoint is not an object' };
   if (value['kind'] === 'vendor') return { value: { kind: 'vendor' } };
@@ -216,7 +220,7 @@ function readEndpoint(value: unknown): Readable<Endpoint> {
 }
 
 /** The round limits `value` holds over the defaults, or why it does not. */
-function readLimits(value: unknown): Readable<RoundLimits> {
+function readLimits(value: unknown): PuniConfigReading<PuniRoundLimits> {
   if (value === undefined) return { value: defaultLimits };
   if (!isRecord(value)) return { problem: 'its limits are not an object' };
   const refusals = value['refusals'] ?? defaultLimits.refusals;
@@ -235,9 +239,9 @@ function readLimits(value: unknown): Readable<RoundLimits> {
 }
 
 /** A profile a round may perform with, its adapter, and the digest of the profile as resolved. */
-export interface ResolvedProfile {
-  readonly profile: AgentProfile;
-  readonly adapter: AgentAdapter;
+export interface PuniResolvedProfile {
+  readonly profile: PuniAgentProfile;
+  readonly adapter: PuniAgentAdapter;
   readonly digest: string;
 }
 
@@ -248,11 +252,11 @@ export interface ResolvedProfile {
  * permissions the adapter cannot enforce.
  */
 export async function resolveProfile(
-  name: ProfileName,
-  file: ProfilesFile,
-  adapters: readonly AgentAdapterEntry[],
+  name: PuniProfileName,
+  file: PuniProfilesFile,
+  adapters: readonly PuniAgentAdapterEntry[],
   task: string,
-): Promise<{ readonly resolved: ResolvedProfile } | { readonly blocked: Impediment }> {
+): Promise<{ readonly resolved: PuniResolvedProfile } | { readonly blocked: PuniRoundImpediment }> {
   const refuse = (problem: string) => ({
     blocked: { kind: 'profile', task, problem: `the profile ${name} ${problem}` } as const,
   });
@@ -267,7 +271,7 @@ export async function resolveProfile(
     (candidate) => candidate.strategy === strategy && candidate.agent === agent,
   );
   if (entry === undefined) return { blocked: { kind: 'adapter', strategy, agent } };
-  let adapter: AgentAdapter;
+  let adapter: PuniAgentAdapter;
   try {
     adapter = await entry.load();
   } catch {
@@ -287,7 +291,7 @@ export async function resolveProfile(
   if ('problem' in tools) return refuse(tools.problem);
   const limits = readLimits(raw['limits']);
   if ('problem' in limits) return refuse(limits.problem);
-  const profile: AgentProfile = {
+  const profile: PuniAgentProfile = {
     name,
     agent: spec.value,
     model: model.value,
@@ -305,8 +309,8 @@ export async function resolveProfile(
  * out, or a profile that does not say; whoever steps the run names the agent then.
  */
 export function labelsOfAgent(
-  choice: ProfileChoice | undefined,
-  { profiles, hints }: ProfilesFile,
+  choice: PuniProfileChoice | undefined,
+  { profiles, hints }: PuniProfilesFile,
 ): Readonly<Record<string, string>> {
   const hint: unknown = 'propose';
   const name = profileNameFor(choice, isProfileHint(hint) ? hint : undefined, hints);

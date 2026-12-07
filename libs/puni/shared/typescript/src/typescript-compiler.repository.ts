@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative } from 'node:path';
-import { type MissingTypes, SourceReaderBroken } from '@puni-monorepo/shared-checkout';
+import { type PuniMissingTypes, PuniSourceReaderBroken } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
-import type { RepositoryDeclarations, TypescriptCompiler } from './contract';
+import type { PuniRepositoryDeclarations, PuniTypescriptCompiler } from './contract';
 
 /** The `/// <reference …/>` directives of a declaration file: each kind and what it names. */
 function listReferences(text: string): { readonly kind: string; readonly name: string }[] {
@@ -55,7 +55,7 @@ function listTypesPackages(root: string): string[] {
 }
 
 /**
- * The {@link TypescriptCompiler} of this machine: the `typescript` package this puni depends on,
+ * The {@link PuniTypescriptCompiler} of this machine: the `typescript` package this puni depends on,
  * required on the first `load` and never before, so a command that reads no source file never
  * pays for it; the global declarations puni installs, read once: the compiler's default library
  * for the latest target and every library it references, then each of `packages` and every
@@ -64,13 +64,13 @@ function listTypesPackages(root: string): string[] {
  * @throws SourceReaderBroken from `load` when the compiler is not installed or is no compiler,
  *   and from `globalDeclarationTexts` when one of `packages` is not installed beside puni.
  */
-export function openTypescriptCompiler(packages: readonly string[]): TypescriptCompiler {
+export function openTypescriptCompiler(packages: readonly string[]): PuniTypescriptCompiler {
   const requireHere = createRequire(import.meta.url);
   const broken = (problem: string, cause?: unknown) =>
-    new SourceReaderBroken({ details: { reader: 'TypeScript', problem }, cause });
+    new PuniSourceReaderBroken({ details: { reader: 'TypeScript', problem }, cause });
   let compiler: typeof ts | undefined;
   let globals: readonly string[] | undefined;
-  const repositories = new Map<string, RepositoryDeclarations>();
+  const repositories = new Map<string, PuniRepositoryDeclarations>();
   const load = (): typeof ts => {
     if (compiler !== undefined) return compiler;
     let loaded: unknown;
@@ -168,7 +168,7 @@ export function openTypescriptCompiler(packages: readonly string[]): TypescriptC
       const entries = listTypesPackages(root).flatMap(
         (directory) => findTypesEntry(directory) ?? [],
       );
-      const missing: MissingTypes[] = [];
+      const missing: PuniMissingTypes[] = [];
       for (const config of rootConfigs) {
         const file = join(root, config);
         for (const name of readListedTypes(file, new Set()) ?? []) {
@@ -191,6 +191,6 @@ export function openTypescriptCompiler(packages: readonly string[]): TypescriptC
 }
 
 /** The {@link openTypescriptCompiler} of the {@link globalTypePackages} puni depends on. */
-export function createTypescriptCompiler(): TypescriptCompiler {
+export function createTypescriptCompiler(): PuniTypescriptCompiler {
   return openTypescriptCompiler(globalTypePackages);
 }

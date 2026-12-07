@@ -3,9 +3,9 @@ import { checkoutModule, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   closeAfterEach,
   fixtureRemotes,
-  type MemoryHost,
+  type PuniMemoryHost,
   memoryHost,
-  type MemoryTree,
+  type PuniMemoryTree,
   recordingTraceSender,
   runTestLeaf,
 } from '@puni-monorepo/shared-testing';
@@ -26,7 +26,7 @@ const nodes = {
   ],
 };
 
-function pair(inventoryText?: string): MemoryTree {
+function pair(inventoryText?: string): PuniMemoryTree {
   return {
     [`${state}/puni.json`]: formatRegistry('system-state', fixtureRemotes, 1),
     '/w/demo-records/AGENTS.md': '# records\n',
@@ -40,8 +40,8 @@ interface Run {
   readonly attached: readonly (readonly string[])[];
 }
 
-function open(tree: MemoryTree, attached: Readonly<Record<string, number>> = {}) {
-  const host: MemoryHost = memoryHost(tree, { attached });
+function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> = {}) {
+  const host: PuniMemoryHost = memoryHost(tree, { attached });
   const container = track(
     DiBag.createBuilder()
       .withInstalledModules([checkoutModule, dashOpsModule])

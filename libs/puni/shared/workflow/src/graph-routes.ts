@@ -1,4 +1,4 @@
-import type { DescribedJoin, DescribedRoute } from './contract';
+import type { PuniDescribedJoin, PuniDescribedRoute } from './contract';
 
 /** Each entry of `keyed` once, sorted by its key. */
 function sortByKey<Value>(keyed: readonly (readonly [string, Value])[]): Value[] {
@@ -8,7 +8,7 @@ function sortByKey<Value>(keyed: readonly (readonly [string, Value])[]): Value[]
 }
 
 /** `routes` with each `from`, `to` and `conditional` once, sorted. */
-export function sortRoutes(routes: readonly DescribedRoute[]): DescribedRoute[] {
+export function sortRoutes(routes: readonly PuniDescribedRoute[]): PuniDescribedRoute[] {
   return sortByKey(
     routes.map((route) => [
       `${route.from}\u0000${route.to}\u0000${String(route.conditional)}`,
@@ -20,7 +20,7 @@ export function sortRoutes(routes: readonly DescribedRoute[]): DescribedRoute[] 
 /** The joins of LangGraph's `waitingEdges`, each once, whatever order they and their tasks were declared in. */
 export function sortJoins(
   waitingEdges: Iterable<readonly [readonly string[], string]>,
-): DescribedJoin[] {
+): PuniDescribedJoin[] {
   return sortByKey(
     [...waitingEdges].map(([sources, to]) => {
       const from = [...new Set(sources)].sort();

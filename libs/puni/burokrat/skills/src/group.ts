@@ -1,9 +1,9 @@
 import { command, map, message, optional } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { SkillsCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniSkillsCommands } from './contract';
 import { skillsInstallCommand, skillsInstallParser } from './install-skills.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: ['skills'] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: ['skills'] };
 
 /** The `skills` subgroup. A bare `skills` yields its help request. */
 export const skillsParser = map(
@@ -16,6 +16,6 @@ export const skillsParser = map(
 );
 
 /** The commands of the skills group, by command path. */
-export const skillsCommands: SkillsCommands = {
+export const skillsCommands: PuniSkillsCommands = {
   'burokrat skills install': skillsInstallCommand,
 };

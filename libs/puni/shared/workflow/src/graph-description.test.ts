@@ -1,9 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
-import type { DescribedRoute } from './contract';
-import { describeGraphWorkflow, type GraphWorkflow, readGraphWorkflow } from './graph-description';
-import { agentTask, puniChannels, type ReplyVerdict, runTask, subgraphTask } from './graph-tasks';
+import type { PuniDescribedRoute } from './contract';
+import {
+  describeGraphWorkflow,
+  type PuniGraphWorkflow,
+  readGraphWorkflow,
+} from './graph-description';
+import {
+  agentTask,
+  puniChannels,
+  type PuniReplyVerdict,
+  runTask,
+  subgraphTask,
+} from './graph-tasks';
 import { matchSteps } from './step-manifest';
 
 const State = Annotation.Root({
@@ -12,7 +22,7 @@ const State = Annotation.Root({
 });
 type Shape = typeof State.State;
 type Update = typeof State.Update;
-const accept = (): Promise<ReplyVerdict<Update>> =>
+const accept = (): Promise<PuniReplyVerdict<Update>> =>
   Promise.resolve({ kind: 'accepted', update: {} });
 const run = (id: string, code?: string) =>
   runTask<Shape, Update>(id, {
@@ -29,7 +39,7 @@ const ask = (id: string, then: string, code?: string, instructions = 'Test it.')
   });
 
 /** dev → build (plumbing) → qa (handed out, routes itself to ship) → ship. */
-function change(instructions = 'Test it.'): GraphWorkflow<null> {
+function change(instructions = 'Test it.'): PuniGraphWorkflow<null> {
   return {
     name: 'change',
     description: 'Develop, build, test and ship a change.',
@@ -47,7 +57,7 @@ function change(instructions = 'Test it.'): GraphWorkflow<null> {
   };
 }
 
-const described = (workflow: GraphWorkflow<null>) => {
+const described = (workflow: PuniGraphWorkflow<null>) => {
   const read = describeGraphWorkflow(workflow, null);
   if ('problem' in read) throw new Error(read.problem);
   return read.description;
@@ -73,7 +83,7 @@ describe('a workflow on LangGraph described as data', () => {
         { from: 'build', to: 'qa', conditional: false },
         { from: 'qa', to: 'qa', conditional: true },
         { from: 'qa', to: 'ship', conditional: true },
-      ]) as DescribedRoute[],
+      ]) as PuniDescribedRoute[],
     );
   });
 
@@ -84,7 +94,7 @@ describe('a workflow on LangGraph described as data', () => {
   });
 
   test('has a digest that changes with a revision, a pin and a profile hint', () => {
-    const pinned = (spec: { pin?: 'perform'; profileHint?: string }): GraphWorkflow<null> => ({
+    const pinned = (spec: { pin?: 'perform'; profileHint?: string }): PuniGraphWorkflow<null> => ({
       ...change(),
       build: () =>
         new StateGraph(State)
@@ -125,7 +135,7 @@ describe('a workflow on LangGraph described as data', () => {
       }
       return graph;
     };
-    const holding = (joins: readonly (readonly string[])[]): GraphWorkflow<null> => ({
+    const holding = (joins: readonly (readonly string[])[]): PuniGraphWorkflow<null> => ({
       ...change(),
       build: () =>
         new StateGraph(State)
@@ -161,7 +171,7 @@ describe('a workflow on LangGraph described as data', () => {
   });
 
   test('describes what is inside a subgraph, and its digest changes with it', () => {
-    const holding = (instructions: string, then = 'done'): GraphWorkflow<null> => ({
+    const holding = (instructions: string, then = 'done'): PuniGraphWorkflow<null> => ({
       ...change(),
       build: () => {
         const inner = new StateGraph(State)
@@ -217,7 +227,7 @@ describe('a workflow on LangGraph described as data', () => {
   });
 
   test('a step reached both directly and through another step comes after the nearest only', () => {
-    const workflow: GraphWorkflow<null> = {
+    const workflow: PuniGraphWorkflow<null> = {
       name: 'shortcut',
       description: 'Ship needs dev and qa.',
       inputs: {},

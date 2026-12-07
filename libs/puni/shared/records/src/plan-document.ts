@@ -1,19 +1,19 @@
 import { type } from 'arktype';
 import {
-  acceptance,
-  count,
-  drafted,
-  impact,
-  ordinal,
-  recordRef,
-  recordValues,
-  share,
-  type Stored,
-  text,
-  trace,
+  acceptanceSchema,
+  countFromZeroSchema,
+  draftedFields,
+  impactSchema,
+  ordinalSchema,
+  recordRefSchema,
+  recordValuesSchema,
+  shareSchema,
+  type PuniStoredDocument,
+  textSchema,
+  traceSchema,
 } from './document-parts';
 
-const texts = type(text).array();
+const texts = type(textSchema).array();
 const number = type(/^\d+(?:\.\d+)*$/u);
 const numbers = number.array();
 const amount = 'number >= 0';
@@ -22,21 +22,21 @@ const amount = 'number >= 0';
 export const workItemFields = {
   '+': 'reject',
   number,
-  name: text,
-  type: type(text).or('null'),
+  name: textSchema,
+  type: type(textSchema).or('null'),
   notes: 'string',
   evidence: texts,
   delivery: "'pr' | 'record' | 'operation'",
   dependsOn: numbers,
-  priority: type(ordinal).or('null'),
+  priority: type(ordinalSchema).or('null'),
 } as const;
 
 /** What every form of draft holds, beside its work items. */
 export const draftFields = {
   '+': 'reject',
-  record: recordValues,
-  goal: text,
-  steps: type({ '+': 'reject', code: text, title: text }).array(),
+  record: recordValuesSchema,
+  goal: textSchema,
+  steps: type({ '+': 'reject', code: textSchema, title: textSchema }).array(),
   estimating: {
     '+': 'reject',
     method: "'pert' | 'optimistic' | 'realistic' | 'pessimistic'",
@@ -46,10 +46,10 @@ export const draftFields = {
   },
   dispositions: type({
     '+': 'reject',
-    from: { '+': 'reject', ref: recordRef, 'workItem?': number },
+    from: { '+': 'reject', ref: recordRefSchema, 'workItem?': number },
     outcome: "'became' | 'dropped' | 'done'",
     items: numbers,
-    reason: text,
+    reason: textSchema,
   }).array(),
 } as const;
 
@@ -58,17 +58,22 @@ const draft = type({
   ...draftFields,
   workItems: type({
     ...workItemFields,
-    traces: trace.array(),
+    traces: traceSchema.array(),
     estimates: type({
       '+': 'reject',
-      step: text,
+      step: textSchema,
       optimistic: amount,
       realistic: amount,
       pessimistic: amount,
-      'tokens?': count,
+      'tokens?': countFromZeroSchema,
     }).array(),
   }).array(),
-  openQuestions: type({ '+': 'reject', question: text, decider: text, blocks: numbers }).array(),
+  openQuestions: type({
+    '+': 'reject',
+    question: textSchema,
+    decider: textSchema,
+    blocks: numbers,
+  }).array(),
 });
 
 /** What a resolution of a point holds, but for who made it, which each data version names. */
@@ -81,36 +86,41 @@ export const resolutionFields = {
   'undo?': 'true | undefined',
   'removed?': texts.or('undefined'),
   'replaces?': texts.or('undefined'),
-  reason: text,
+  reason: textSchema,
 } as const;
 
-/** A `Point` of the points library, as a plan keeps it. */
+/** A `PuniWorkflowPoint` of the points library, as a plan keeps it. */
 export const pointFields = {
   '+': 'reject',
   id: /^f-[1-9]\d*$/u,
   kind: "'bug' | 'improvement' | 'decision' | 'question'",
-  title: text,
+  title: textSchema,
   criteria: texts,
   evidence: texts,
   options: type({
     '+': 'reject',
-    id: text,
-    text,
-    consequences: text,
+    id: textSchema,
+    text: textSchema,
+    consequences: textSchema,
     effect: "'change' | 'none'",
     reversible: 'boolean',
   }).array(),
-  'impact?': type(impact).or('undefined'),
+  'impact?': type(impactSchema).or('undefined'),
   'rationale?': 'string | undefined',
-  'forecast?': type({ '+': 'reject', option: text, chance: share }).array().or('undefined'),
+  'forecast?': type({ '+': 'reject', option: textSchema, chance: shareSchema })
+    .array()
+    .or('undefined'),
   'recommended?': 'string | undefined',
-  'confidence?': type(share).or('undefined'),
+  'confidence?': type(shareSchema).or('undefined'),
   'resolution?': type({ ...resolutionFields, by: "'owner' | 'rule'" }).or('undefined'),
   'reopened?': 'string | undefined',
   'inDraft?': texts.or('undefined'),
-  'verification?': type({ '+': 'reject', holds: 'boolean', evidence: text, draft: text }).or(
-    'undefined',
-  ),
+  'verification?': type({
+    '+': 'reject',
+    holds: 'boolean',
+    evidence: textSchema,
+    draft: textSchema,
+  }).or('undefined'),
 } as const;
 
 const point = type(pointFields);
@@ -120,9 +130,9 @@ const point = type(pointFields);
  * it replaces that hold no data, so whether its dispositions cover all their items was not checked.
  */
 const common = {
-  ...drafted,
+  ...draftedFields,
   schema: "'puni.plan/1'",
-  unchecked: recordRef.array(),
+  unchecked: recordRefSchema.array(),
   stress: type("'off'").or({ '+': 'reject', points: point.array() }),
 } as const;
 
@@ -130,20 +140,25 @@ const common = {
  * The data of a `plan` record, version 1: the work that delivers an intent. It checks shape alone,
  * as `inspectionDocument` does.
  */
-export const planDocument = type({ ...common, outcome: "'accepted'", plan: draft, acceptance })
+export const planDocument = type({
+  ...common,
+  outcome: "'accepted'",
+  plan: draft,
+  acceptance: acceptanceSchema,
+})
   .or({ ...common, outcome: "'rejected'", plan: draft })
-  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: text, 'plan?': draft });
+  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: textSchema, 'plan?': draft });
 
 /** The data of a `plan` record. */
-export type PlanDocument = Stored<typeof planDocument.infer>;
+export type PuniPlanDocument = PuniStoredDocument<typeof planDocument.infer>;
 
 /** The work to do. */
-export type PlanDraft = Stored<typeof draft.infer>;
+export type PuniPlanDraft = PuniStoredDocument<typeof draft.infer>;
 
 /** `value` as a plan document, or what is wrong with it. */
 export function judgePlanDocument(
   value: unknown,
-): { readonly document: PlanDocument } | { readonly problem: string } {
+): { readonly document: PuniPlanDocument } | { readonly problem: string } {
   const document = planDocument(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
@@ -151,7 +166,7 @@ export function judgePlanDocument(
 /** `value` as the draft a plan document can hold, or what is wrong with it. */
 export function judgePlanDraft(
   value: unknown,
-): { readonly draft: PlanDraft } | { readonly problem: string } {
+): { readonly draft: PuniPlanDraft } | { readonly problem: string } {
   const judged = draft(value);
   return judged instanceof type.errors ? { problem: judged.summary } : { draft: judged };
 }

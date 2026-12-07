@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBunGit, createBunProcessRunner } from '@puni-monorepo/shared-adapters';
-import type { Git, GitMerge } from '@puni-monorepo/shared-ports';
+import type { PuniGit, PuniGitMerge } from '@puni-monorepo/shared-ports';
 import { memoryHost } from './memory-host';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 
@@ -13,7 +13,7 @@ const scratchDirectories = removeScratchDirectoriesAfterAll();
  * `other`; `outer` is the hash of the merge of `feature`.
  */
 interface Subject {
-  readonly git: Git;
+  readonly git: PuniGit;
   readonly root: string;
   readonly outer: string;
 }
@@ -66,7 +66,7 @@ function openBunGit(): Subject {
 
 function openMemoryGit(): Subject {
   const outer = 'b'.repeat(40);
-  const merge = (hash: string, number: number, branch: keyof typeof times): GitMerge => ({
+  const merge = (hash: string, number: number, branch: keyof typeof times): PuniGitMerge => ({
     hash,
     committedAt: new Date(times[branch]),
     subject: `Merge pull request #${String(number)} from acme/${branch}`,
@@ -92,7 +92,7 @@ describe.each([
   ['the bun adapter', openBunGit],
   ['the memory fake', openMemoryGit],
 ] as const)('the Git merges contract: %s', (_name, open) => {
-  let git: Git;
+  let git: PuniGit;
   let root: string;
   let outer: string;
   beforeAll(() => {

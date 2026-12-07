@@ -1,14 +1,18 @@
-import type { StoredAcceptance, StoredReview, StoredStamp } from '@puni-monorepo/shared-records';
+import type {
+  PuniStoredAcceptance,
+  PuniStoredReview,
+  PuniStoredStamp,
+} from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
-import { readFiledSettings, waive } from './drafted-settings';
+import { readFiledSettings, waiverReason } from './drafted-settings';
 
 const withAcceptance = type({ acceptance: "'owner' | 'waived'" });
 
 /** What an accepted document keeps of how it was accepted. */
 interface KeptAcceptance {
-  readonly acceptance: StoredAcceptance;
-  readonly reviews: readonly StoredReview[];
-  readonly rounds: readonly StoredStamp[];
+  readonly acceptance: PuniStoredAcceptance;
+  readonly reviews: readonly PuniStoredReview[];
+  readonly rounds: readonly PuniStoredStamp[];
   readonly settings: unknown;
 }
 
@@ -47,7 +51,7 @@ export function judgeAcceptance(
   }
   const read = readFiledSettings(workflow, withAcceptance, settings);
   if ('problem' in read) return `its settings: ${read.problem}`;
-  const waived = waive(read.settings, acceptance.irreversible);
+  const waived = waiverReason(read.settings, acceptance.irreversible);
   if (waived?.kind !== 'waived') return 'its settings do not waive acceptance';
   const { path, commit, digest: file } = acceptance.settings;
   return path === waived.settings.path &&

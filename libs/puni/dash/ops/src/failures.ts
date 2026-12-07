@@ -12,27 +12,27 @@ interface InventoryDefect {
 }
 
 /** No node inventory in the records checkout; `file` is its absolute path. */
-export const NodeInventoryMissing = defineException({
+export const PuniNodeInventoryMissing = defineException({
   tag: 'puni/dash-ops/NodeInventoryMissing',
   message: ({ file }: InventoryDefect & { file: string }) => `${file} is missing`,
 });
 
 /** No test VMs' inventory, as no VM was ever started; `file` is where it would be. */
-export const TestInventoryMissing = defineException({
+export const PuniTestInventoryMissing = defineException({
   tag: 'puni/dash-ops/TestInventoryMissing',
   message: ({ file }: InventoryDefect & { file: string }) =>
     `${file} is missing, so no test VM is up`,
 });
 
 /** A node inventory that is not valid; `file` is its absolute path. */
-export const NodeInventoryInvalid = defineException({
+export const PuniNodeInventoryInvalid = defineException({
   tag: 'puni/dash-ops/NodeInventoryInvalid',
   message: ({ file, problem }: InventoryDefect & { file: string; problem: string }) =>
     `${file} ${problem}`,
 });
 
 /** A role a command needs on exactly one node that no node, or more than one, holds. */
-export const NodeRoleNotSingle = defineException({
+export const PuniNodeRoleNotSingle = defineException({
   tag: 'puni/dash-ops/NodeRoleNotSingle',
   message: ({
     file,
@@ -45,20 +45,20 @@ export const NodeRoleNotSingle = defineException({
 /** The inventory defects and their remedies; a feature reports each as one `error:` line. */
 export const opsDefects = [
   remedyDefect(
-    NodeInventoryMissing,
+    PuniNodeInventoryMissing,
     () =>
       `add ${nodeInventoryPath} to the records repository: {"nodes": [{"name": "<node>", "ssh": "<alias from your SSH configuration>", "roles": ["k3s-server"]}]}`,
   ),
-  remedyDefect(TestInventoryMissing, () => 'start one with puni dash ops vm up NAME PORT'),
-  remedyDefect(NodeInventoryInvalid, ({ path }) => `correct ${path} as the message says`),
+  remedyDefect(PuniTestInventoryMissing, () => 'start one with puni dash ops vm up NAME PORT'),
+  remedyDefect(PuniNodeInventoryInvalid, ({ path }) => `correct ${path} as the message says`),
   remedyDefect(
-    NodeRoleNotSingle,
+    PuniNodeRoleNotSingle,
     ({ role }) => `give the role ${role} to exactly one node in ${nodeInventoryPath}`,
   ),
 ] as const;
 
 /** A node name the inventory does not hold: a refused command line. */
-export const NodeUnknown = defineException({
+export const PuniNodeUnknown = defineException({
   tag: 'puni/dash-ops/NodeUnknown',
   message: ({ name, known }: { name: string; known: readonly string[] }) =>
     known.length === 0
@@ -67,7 +67,7 @@ export const NodeUnknown = defineException({
 });
 
 /** A node converge was asked for whose inventory entry has no `type`, which chooses its playbook. */
-export const NodeTypeMissing = defineException({
+export const PuniNodeTypeMissing = defineException({
   tag: 'puni/dash-ops/NodeTypeMissing',
   message: ({ name }: { name: string }) =>
     `the node ${name} has no type in its inventory, and the type chooses its playbook; add "type" to it`,
@@ -77,13 +77,13 @@ export const NodeTypeMissing = defineException({
  * A host that names no collector for converge's spans, or names one in a `telemetry.json` that
  * cannot be used: converge never runs untraced.
  */
-export const CollectorMissing = defineException({
+export const PuniCollectorMissing = defineException({
   tag: 'puni/dash-ops/CollectorMissing',
   message: ({ problem }: { problem: string }) => problem,
 });
 
 /** No `infra/ansible` in the repository a converge or a test VM was asked from; `path` is where. */
-export const AnsibleMissing = defineException({
+export const PuniAnsibleMissing = defineException({
   tag: 'puni/dash-ops/AnsibleMissing',
   message: ({ path }: { path: string }) =>
     `${path} is not a directory; converge and the test VMs run from the puni repository, which holds infra/ansible`,
@@ -93,7 +93,7 @@ export const AnsibleMissing = defineException({
  * A converge step puni refuses before anything runs on the node: the playbooks or the vars file
  * could run something outside it, `infra/ansible` is not committed, or the node may not be changed.
  */
-export const ConvergeRefused = defineException({
+export const PuniConvergeRefused = defineException({
   tag: 'puni/dash-ops/ConvergeRefused',
   message: ({ reason }: { reason: string }) => reason,
 });

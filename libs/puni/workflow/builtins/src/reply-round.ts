@@ -1,7 +1,7 @@
-import { type Leak, leakIn } from '@puni-monorepo/shared-points';
-import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
-import type { ReplyVerdict, RoundStamp } from '@puni-monorepo/shared-workflow';
-import type { RunFiling, RunLook, RunRepositories } from './closing';
+import { type PuniRecordLeak, leakIn } from '@puni-monorepo/shared-points';
+import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
+import type { PuniReplyVerdict, PuniRoundStamp } from '@puni-monorepo/shared-workflow';
+import type { PuniRunFiling, PuniRunLook, PuniClosingRunRepositories } from './closing';
 
 /** When, and by which puni, an SDK call was made. */
 interface CallMeta {
@@ -10,27 +10,30 @@ interface CallMeta {
 }
 
 /** One SDK call as a workflow sees it: its bag in, its output out, and its {@link CallMeta}. */
-export type StampedCall<Input, Output> = (call: ServiceCall<Input>) => Promise<{
+export type PuniStampedCall<Input, Output> = (call: PuniServiceCall<Input>) => Promise<{
   readonly output: Output;
   readonly meta: CallMeta;
 }>;
 
 /** The paths of this host a run's documents may not name. */
-export function hostRoots(repositories: RunRepositories, env: Env): readonly string[] {
+export function hostRoots(
+  repositories: PuniClosingRunRepositories,
+  env: PuniServiceCallEnv,
+): readonly string[] {
   return [env.workspace.root, repositories.state.root, repositories.records.root];
 }
 
 /** A refusal of a reply, under `code`. */
-export function refused(
+export function refuseReply(
   code: string,
   reason: string,
-): Extract<ReplyVerdict<never>, { kind: 'refused' }> {
+): Extract<PuniReplyVerdict<never>, { kind: 'refused' }> {
   return { kind: 'refused', code, reason };
 }
 
 /** The refusal of a reply that holds `leak`. */
-export function refuseLeak({ code, problem }: Leak) {
-  return refused(code, `the reply cannot be kept: ${problem}`);
+export function refuseLeak({ code, problem }: PuniRecordLeak) {
+  return refuseReply(code, `the reply cannot be kept: ${problem}`);
 }
 
 /**
@@ -39,14 +42,14 @@ export function refuseLeak({ code, problem }: Leak) {
  */
 export function judgeFiling<Update extends object>(
   update: Update,
-  filing: RunFiling,
+  filing: PuniRunFiling,
   checked: object,
   roots: readonly string[],
 ) {
   const leak = leakIn(checked, roots);
   return leak === undefined
     ? ({ kind: 'accepted', update: { ...update, filing } } as const)
-    : refused(leak.code, `what the run would file cannot be kept: ${leak.problem}`);
+    : refuseReply(leak.code, `what the run would file cannot be kept: ${leak.problem}`);
 }
 
 /** `value` with `withheld` in place of each text that `isWithheld` picks. */
@@ -74,9 +77,9 @@ export function withholdPaths<Value>(value: Value, roots: readonly string[]): Va
 export function stampOf(
   node: string,
   reachedAt: string | undefined,
-  { output: look, meta }: { readonly output: RunLook; readonly meta: CallMeta },
-  env: Env,
-  { made, refusals }: RoundStamp,
+  { output: look, meta }: { readonly output: PuniRunLook; readonly meta: CallMeta },
+  env: PuniServiceCallEnv,
+  { made, refusals }: PuniRoundStamp,
   roots: readonly string[],
 ) {
   const endedAt = meta.finishedAt;

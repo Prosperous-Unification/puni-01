@@ -1,35 +1,35 @@
 import { join, posix } from 'node:path';
 import { compareBytes } from './byte-order';
 import type {
-  CheckoutFiles,
-  CheckoutFilesResource,
-  ChangedFile,
-  CommitCheckout,
-  FileSystem,
-  Git,
-  GitIndexEntry,
-  GitListing,
-  NewCheckout,
-  NewCheckoutPlace,
+  PuniCheckoutFiles,
+  PuniCheckoutFilesResource,
+  PuniChangedFile,
+  PuniCommitCheckout,
+  PuniFileSystem,
+  PuniGit,
+  PuniGitIndexEntry,
+  PuniGitListing,
+  PuniNewCheckout,
+  PuniNewCheckoutPlace,
 } from './contract';
 import {
-  CheckoutPathRefused,
-  CheckoutRootRefused,
-  CheckoutUnlistable,
-  CommitsUnlistable,
-  HeadCommitUnreadable,
-  RevisionUnknown,
-  StagedTextUnreadable,
+  PuniCheckoutPathRefused,
+  PuniCheckoutRootRefused,
+  PuniCheckoutUnlistable,
+  PuniCommitsUnlistable,
+  PuniHeadCommitUnreadable,
+  PuniRevisionUnknown,
+  PuniStagedTextUnreadable,
 } from './failures';
-import { type CheckScope, findOwner, ownsPath, type Project } from './ownership';
+import { type PuniCheckScope, findOwner, ownsPath, type PuniProject } from './ownership';
 import { commitMessagePath, leavesRoot } from './paths';
 import { recordDirectories, recordPlaces } from './record-directories';
-import type { RepositoryType } from './registry';
+import type { PuniRepositoryType } from './registry';
 import { seedFiles } from './seed-files';
 import { readOrRefuse } from './unreadable';
 
 function refuse(path: string, reason: string): never {
-  throw new CheckoutPathRefused({ details: { path, reason } });
+  throw new PuniCheckoutPathRefused({ details: { path, reason } });
 }
 
 /** `path` normalised, refused when it is absolute or leaves the root. */
@@ -52,7 +52,7 @@ const recordsEntry = 'AGENTS.md';
 
 /** Where a checkout of each type writes, and how to say so. */
 const writeAreas: Readonly<
-  Record<RepositoryType, { readonly description: string; holdsFile(normal: string): boolean }>
+  Record<PuniRepositoryType, { readonly description: string; holdsFile(normal: string): boolean }>
 > = {
   'system-state': {
     description: `${pinnedFiles.slice(0, -1).join(', ')} or ${pinnedFiles.at(-1) ?? ''}`,
@@ -69,7 +69,7 @@ const writeAreas: Readonly<
  * only the {@link pinnedFiles}; a records checkout writes only its {@link recordsEntry} and
  * record files, directly inside a directory of records.
  */
-function normaliseWritten(path: string, type: RepositoryType): string {
+function normaliseWritten(path: string, type: PuniRepositoryType): string {
   const normal = normalise(path);
   const area = writeAreas[type];
   if (!area.holdsFile(normal)) {
@@ -79,7 +79,7 @@ function normaliseWritten(path: string, type: RepositoryType): string {
 }
 
 /** Makes each missing parent of a new file, checking directory types without following links. */
-function ensureCreateParents(fileSystem: FileSystem, root: string, path: string): void {
+function ensureCreateParents(fileSystem: PuniFileSystem, root: string, path: string): void {
   const parents = ['.'];
   const directory = posix.dirname(path);
   if (directory !== '.') {
@@ -104,9 +104,9 @@ function ensureCreateParents(fileSystem: FileSystem, root: string, path: string)
 }
 
 /** The files of `listing`, sorted by their bytes; a failure is the one defect of every listing. */
-function requireListed(listing: GitListing): string[] {
+function requireListed(listing: PuniGitListing): string[] {
   if ('failure' in listing) {
-    throw new CheckoutUnlistable({
+    throw new PuniCheckoutUnlistable({
       details: { rule: 'repository.git', path: '.', reason: listing.failure },
     });
   }
@@ -117,13 +117,13 @@ function requireListed(listing: GitListing): string[] {
  * Asks git for the index entries of `root` once, on the first call, and answers every later call
  * the same; a failure is the one defect of every listing.
  */
-function listIndexOnce(git: Git, root: string): () => readonly GitIndexEntry[] {
-  let listed: readonly GitIndexEntry[] | undefined;
+function listIndexOnce(git: PuniGit, root: string): () => readonly PuniGitIndexEntry[] {
+  let listed: readonly PuniGitIndexEntry[] | undefined;
   return () => {
     if (listed !== undefined) return listed;
     const entries = git.listIndexEntries(root);
     if ('failure' in entries) {
-      throw new CheckoutUnlistable({
+      throw new PuniCheckoutUnlistable({
         details: { rule: 'repository.git', path: '.', reason: entries.failure },
       });
     }
@@ -133,22 +133,22 @@ function listIndexOnce(git: Git, root: string): () => readonly GitIndexEntry[] {
 }
 
 /** Asks `list` once, on the first call, and answers every later call the same. */
-function listOnce(list: () => GitListing): () => string[] {
+function listOnce(list: () => PuniGitListing): () => string[] {
   let listed: string[] | undefined;
   return () => (listed ??= requireListed(list()));
 }
 
 function openCheckout(
   root: string,
-  type: RepositoryType,
-  fileSystem: FileSystem,
-  git: Git,
-): CheckoutFiles {
+  type: PuniRepositoryType,
+  fileSystem: PuniFileSystem,
+  git: PuniGit,
+): PuniCheckoutFiles {
   const listGit = listOnce(() => git.listVisibleFiles(root));
   const listIndex = listIndexOnce(git, root);
   // The owner of each path, found once for each list of projects a scope names.
-  const owners = new WeakMap<readonly Project[], Map<string, string | undefined>>();
-  const owns = (scope: CheckScope, path: string): boolean => {
+  const owners = new WeakMap<readonly PuniProject[], Map<string, string | undefined>>();
+  const owns = (scope: PuniCheckScope, path: string): boolean => {
     if (scope.kind === 'repository') return true;
     let known = owners.get(scope.projects);
     if (known === undefined) {
@@ -159,7 +159,7 @@ function openCheckout(
     return known.get(path) === scope.project.directory;
   };
   const absolute = (path: string): string => join(root, normalise(path));
-  const describe: CheckoutFiles['describe'] = (path) =>
+  const describe: PuniCheckoutFiles['describe'] = (path) =>
     fileSystem.stat(absolute(path), 'no-follow');
   return {
     root,
@@ -182,7 +182,7 @@ function openCheckout(
     readHeadCommit() {
       const head = git.readHeadCommit(root);
       if ('failure' in head) {
-        throw new HeadCommitUnreadable({
+        throw new PuniHeadCommitUnreadable({
           details: { rule: 'repository.git', path: '.', root, reason: head.failure },
         });
       }
@@ -208,7 +208,7 @@ function openCheckout(
 }
 
 /** The staged view of the checkout at `root`: what the git index holds, read-only. */
-function openStaged(root: string, fileSystem: FileSystem, git: Git): CheckoutFiles {
+function openStaged(root: string, fileSystem: PuniFileSystem, git: PuniGit): PuniCheckoutFiles {
   const working = openCheckout(root, 'system-state', fileSystem, git);
   const listStaged = listOnce(() => git.listStagedFiles(root));
   const readOnly = (path: string): never => refuse(path, 'a staged view writes nothing');
@@ -217,7 +217,7 @@ function openStaged(root: string, fileSystem: FileSystem, git: Git): CheckoutFil
     readText(path) {
       const staged = git.readStagedText(root, normalise(path));
       if ('failure' in staged) {
-        throw new StagedTextUnreadable({ details: { path, reason: staged.failure } });
+        throw new PuniStagedTextUnreadable({ details: { path, reason: staged.failure } });
       }
       return staged.text;
     },
@@ -231,13 +231,17 @@ function openStaged(root: string, fileSystem: FileSystem, git: Git): CheckoutFil
 }
 
 /**
- * The files the commit `fullHash` of the checkout at `root` changes, as `CommitChange` says.
+ * The files the commit `fullHash` of the checkout at `root` changes, as `PuniCommitChange` says.
  *
  * @throws CommitsUnlistable when git cannot list the commit's paths or read one of its texts.
  */
-function readChangedFiles(root: string, fullHash: string, git: Git): readonly ChangedFile[] {
+function readChangedFiles(
+  root: string,
+  fullHash: string,
+  git: PuniGit,
+): readonly PuniChangedFile[] {
   const refuseCommit = (reason: string): never => {
-    throw new CommitsUnlistable({
+    throw new PuniCommitsUnlistable({
       details: { rule: 'repository.git', path: '.', range: fullHash, reason },
     });
   };
@@ -259,19 +263,19 @@ function readChangedFiles(root: string, fullHash: string, git: Git): readonly Ch
 
 /**
  * The commits of `base..head` in the checkout at `root`, each as its view, as
- * {@link CheckoutFilesResource.openCommits} says.
+ * {@link PuniCheckoutFilesResource.openCommits} says.
  */
 function openCommits(
   root: string,
   base: string,
   head: string,
-  fileSystem: FileSystem,
-  git: Git,
-): readonly CommitCheckout[] {
+  fileSystem: PuniFileSystem,
+  git: PuniGit,
+): readonly PuniCommitCheckout[] {
   const listed = git.listCommits(root, base, head);
-  if ('unknown' in listed) throw new RevisionUnknown({ details: { revision: listed.unknown } });
+  if ('unknown' in listed) throw new PuniRevisionUnknown({ details: { revision: listed.unknown } });
   if ('failure' in listed) {
-    throw new CommitsUnlistable({
+    throw new PuniCommitsUnlistable({
       details: {
         rule: 'repository.git',
         path: '.',
@@ -285,7 +289,7 @@ function openCommits(
   /** A read-only view whose visible files are the keys of `linesByPath`, read as their lines. */
   const view = (shortHash: string, linesByPath: ReadonlyMap<string, readonly string[]>) => {
     const paths = [...linesByPath.keys()].sort(compareBytes);
-    const files: CheckoutFiles = {
+    const files: PuniCheckoutFiles = {
       ...workingTree,
       readText(path) {
         const lines = linesByPath.get(normalise(path));
@@ -335,11 +339,11 @@ function isShownIn(
   );
 }
 
-/** Refuses `root` unless it is `place`, as {@link CheckoutFilesResource.create} says. */
-function requirePlace(root: string, place: NewCheckoutPlace, fileSystem: FileSystem): void {
+/** Refuses `root` unless it is `place`, as {@link PuniCheckoutFilesResource.create} says. */
+function requirePlace(root: string, place: PuniNewCheckoutPlace, fileSystem: PuniFileSystem): void {
   const kind = fileSystem.stat(root, 'no-follow');
   const refuseRoot = (reason: string): never => {
-    throw new CheckoutRootRefused({ details: { root, reason } });
+    throw new PuniCheckoutRootRefused({ details: { root, reason } });
   };
   if (place === 'absent') {
     if (kind !== 'absent') refuseRoot('already exists; a new repository goes where nothing is');
@@ -359,15 +363,15 @@ function requirePlace(root: string, place: NewCheckoutPlace, fileSystem: FileSys
 }
 
 /**
- * The {@link NewCheckout} at `root`: it adds the {@link seedFiles} of `type`, each only where
+ * The {@link PuniNewCheckout} at `root`: it adds the {@link seedFiles} of `type`, each only where
  * nothing exists.
  */
 function createCheckout(
   root: string,
-  type: RepositoryType,
-  place: NewCheckoutPlace,
-  fileSystem: FileSystem,
-): NewCheckout {
+  type: PuniRepositoryType,
+  place: PuniNewCheckoutPlace,
+  fileSystem: PuniFileSystem,
+): PuniNewCheckout {
   requirePlace(root, place, fileSystem);
   const seeds = seedFiles[type];
   const normaliseNew = (path: string, kind: 'file' | 'symlink'): string => {
@@ -396,14 +400,14 @@ function createCheckout(
   };
 }
 
-/** The {@link CheckoutFilesResource} over `fileSystem` and `git`. */
+/** The {@link PuniCheckoutFilesResource} over `fileSystem` and `git`. */
 export function createCheckoutFiles({
   fileSystem,
   git,
 }: {
-  fileSystem: FileSystem;
-  git: Git;
-}): CheckoutFilesResource {
+  fileSystem: PuniFileSystem;
+  git: PuniGit;
+}): PuniCheckoutFilesResource {
   return {
     open: (root, type) => openCheckout(root, type, fileSystem, git),
     openStaged: (root) => openStaged(root, fileSystem, git),

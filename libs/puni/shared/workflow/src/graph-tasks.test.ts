@@ -6,9 +6,9 @@ import { testEnv } from '@puni-monorepo/shared-testing';
 import {
   agentTask,
   envKey,
-  type GraphTicket,
+  type PuniGraphTicket,
   puniChannels,
-  type ReplyVerdict,
+  type PuniReplyVerdict,
   runTask,
   subgraphTask,
 } from './graph-tasks';
@@ -25,7 +25,7 @@ type Update = typeof State.Update;
  * init (run, logs its env's actor) → review (handed to a person, judged by `judge`) → report.
  * Counts how often the judge runs.
  */
-function open(judge: (reply: unknown, state: Shape) => ReplyVerdict<Update>) {
+function open(judge: (reply: unknown, state: Shape) => PuniReplyVerdict<Update>) {
   const judged: unknown[] = [];
   const graph = new StateGraph(State)
     .addNode(
@@ -66,14 +66,14 @@ function open(judge: (reply: unknown, state: Shape) => ReplyVerdict<Update>) {
   const ticket = async () => {
     const state = await graph.getState(config);
     return state.tasks.flatMap((task) =>
-      task.interrupts.map((pause) => pause.value as GraphTicket),
+      task.interrupts.map((pause) => pause.value as PuniGraphTicket),
     )[0];
   };
   const resume = (reply: unknown) => graph.invoke(new Command({ resume: reply }), config);
   return { graph, config, ticket, resume, judged };
 }
 
-const passOrFail = (reply: unknown): ReplyVerdict<Update> =>
+const passOrFail = (reply: unknown): PuniReplyVerdict<Update> =>
   typeof reply === 'object' && reply !== null && 'passed' in reply && reply.passed === true
     ? { kind: 'accepted', update: { verdict: 'passed' } }
     : { kind: 'refused', reason: 'it must pass' };

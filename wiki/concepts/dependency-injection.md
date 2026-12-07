@@ -29,7 +29,7 @@ which it replaces with that call's env and closes when the call ends, disposing 
 acquired. The CLI runs every leaf in a call of its own the same way: [`runPuni`](../../apps/puni/cli/src/main.ts#runPuni)
 resolves the leaf's command from a call container whose env is rooted at the working directory.
 Anywhere else the env throws
-[`EnvOutsideCall`](../../libs/puni/shared/service/src/failures.ts#EnvOutsideCall). A singleton never depends on the env
+[`PuniEnvOutsideCall`](../../libs/puni/shared/service/src/failures.ts#PuniEnvOutsideCall). A singleton never depends on the env
 or on anything bound to it: `di-bag` refuses that graph when it is compiled, and refuses the
 singleton when untyped code resolves it. A test that puts memory
 host services in place of the machine's uses `memoryHost(…).providers`, which are singletons too.

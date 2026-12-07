@@ -1,25 +1,30 @@
-import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
-import { ReviewTemplateFailed, type ReviewTemplates } from '@puni-monorepo/shared-records';
-import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
-import type { AssessLeaves, OutcomeAssessment } from './contract';
+import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import { PuniReviewTemplateFailed, type PuniReviewTemplates } from '@puni-monorepo/shared-records';
+import {
+  defectCall,
+  refuseCall,
+  type PuniLeafServices,
+  serviceOf,
+} from '@puni-monorepo/shared-service';
+import type { PuniAssessLeaves, PuniOutcomeAssessment } from './contract';
 
 /**
  * The services of the assess group. `burokrat assess templates` answers the template versions of
  * the system-state repository found from the call's workspace root; an unreadable catalog is
- * thrown as `CallDefective`, an unreadable repository as the checkout's defect.
+ * thrown as `PuniCallDefective`, an unreadable repository as the checkout's defect.
  * `burokrat assess outcomes` answers the period's cost per accepted outcome for that workspace; a
- * period that is none is thrown as `CallRefused`, an input that cannot be read or is malformed
- * as `CallDefective`.
+ * period that is none is thrown as `PuniCallRefused`, an input that cannot be read or is malformed
+ * as `PuniCallDefective`.
  */
 export function createAssessServices({
   checkoutRegistry,
   reviewTemplates,
   outcomeAssessment,
 }: {
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly reviewTemplates: ReviewTemplates;
-  readonly outcomeAssessment: OutcomeAssessment;
-}): Services<AssessLeaves> {
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly reviewTemplates: PuniReviewTemplates;
+  readonly outcomeAssessment: PuniOutcomeAssessment;
+}): PuniLeafServices<PuniAssessLeaves> {
   return {
     'burokrat assess templates': serviceOf('burokrat assess templates', (root) => {
       try {
@@ -27,7 +32,7 @@ export function createAssessServices({
           checkoutRegistry.resolve(checkoutRegistry.locate(root), 'system-state').root,
         );
       } catch (cause) {
-        if (cause instanceof ReviewTemplateFailed) return defectCall(cause.message, cause);
+        if (cause instanceof PuniReviewTemplateFailed) return defectCall(cause.message, cause);
         throw cause;
       }
     }),

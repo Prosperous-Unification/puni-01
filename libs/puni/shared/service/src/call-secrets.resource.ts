@@ -1,10 +1,15 @@
-import type { CallSecrets, SecretLease, SecretProvider, ServiceRequirements } from './contract';
-import { SecretNotDeclared, SecretProviderUnknown } from './failures';
+import type {
+  PuniCallSecrets,
+  PuniSecretLease,
+  PuniSecretProvider,
+  PuniServiceRequirements,
+} from './contract';
+import { PuniSecretNotDeclared, PuniSecretProviderUnknown } from './failures';
 
 /**
- * The {@link CallSecrets} of the call whose env is `serviceEnv`, resolved through
+ * The {@link PuniCallSecrets} of the call whose env is `serviceEnv`, resolved through
  * `secretProviders` by the provider each reference names. A name the env does not declare is
- * {@link SecretNotDeclared}; a provider the host does not install is {@link SecretProviderUnknown};
+ * {@link PuniSecretNotDeclared}; a provider the host does not install is {@link PuniSecretProviderUnknown};
  * a provider's own failure propagates. A value is never kept: each `get` asks the provider again.
  * Every lease issued is held until `release` revokes it, each through the provider that issued it;
  * `release` tries every lease, keeps those whose revoking failed, and throws every failure.
@@ -12,15 +17,15 @@ import { SecretNotDeclared, SecretProviderUnknown } from './failures';
 export function createCallSecrets({
   serviceEnv,
   secretProviders,
-}: ServiceRequirements): CallSecrets {
-  const leases: { readonly provider: SecretProvider; readonly lease: SecretLease }[] = [];
+}: PuniServiceRequirements): PuniCallSecrets {
+  const leases: { readonly provider: PuniSecretProvider; readonly lease: PuniSecretLease }[] = [];
   return {
     async get(name) {
       const ref = serviceEnv.secrets[name];
-      if (ref === undefined) throw new SecretNotDeclared({ details: { name } });
+      if (ref === undefined) throw new PuniSecretNotDeclared({ details: { name } });
       const provider = secretProviders.find((candidate) => candidate.name === ref.provider);
       if (provider === undefined) {
-        throw new SecretProviderUnknown({
+        throw new PuniSecretProviderUnknown({
           details: {
             name,
             provider: ref.provider,

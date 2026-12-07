@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   acceptProblem,
-  type Point,
+  type PuniWorkflowPoint,
   takeChecks,
   takeDecisions,
   takeClaims,
@@ -12,7 +12,7 @@ import {
 
 const option = (id: string, reversible = true) =>
   ({ id, text: `Do ${id}.`, consequences: 'So.', effect: 'change', reversible }) as const;
-const point = (over: Partial<Point> = {}): Point => ({
+const point = (over: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
   id: 'f-1',
   kind: 'decision',
   title: 'Undecided',
@@ -32,7 +32,7 @@ describe('taking every recommendation', () => {
     ]);
   });
 
-  test.each<[string, Point]>([
+  test.each<[string, PuniWorkflowPoint]>([
     ['has none', point({ recommended: undefined })],
     ['was reopened', point({ reopened: 'It clashes.' })],
     [
@@ -56,7 +56,7 @@ test('only a reply that had changes to make is a pass', () => {
 test('checks count only for the draft and the changes they were asked of', () => {
   const settled = takeRecommendations([point()]);
   const criteria = [{ id: 'one', goal: 'One.' }];
-  const digestOf = (points: readonly Point[], draft: string) =>
+  const digestOf = (points: readonly PuniWorkflowPoint[], draft: string) =>
     verifyInput({}, criteria, points, draft).digest;
   const take = (digest: string) => {
     const checks = [{ point: 'f-1', holds: true, evidence: 'here' }];

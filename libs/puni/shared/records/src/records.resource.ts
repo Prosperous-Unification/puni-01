@@ -1,7 +1,7 @@
 import { join, posix } from 'node:path';
 import {
-  type CheckoutFiles,
-  FileUnreadable,
+  type PuniCheckoutFiles,
+  PuniFileUnreadable,
   leavesRoot,
   nameRecord,
   parseFrontMatter,
@@ -14,15 +14,20 @@ import {
   repositoryScope,
 } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { RecordDraft, RecordFile, RecordsCatalog, RecordsRequirements } from './contract';
+import type {
+  PuniRecordDraft,
+  PuniRecordFile,
+  PuniRecordsCatalog,
+  PuniRecordsRequirements,
+} from './contract';
 import {
-  BodyFileMissing,
-  RecordStatusRefused,
-  RecordBodyRefused,
-  RecordExists,
-  RecordTitleUnsluggable,
-  RecordValueRefused,
-  SupersededRecordRefused,
+  PuniBodyFileMissing,
+  PuniRecordStatusRefused,
+  PuniRecordBodyRefused,
+  PuniRecordExists,
+  PuniRecordTitleUnsluggable,
+  PuniRecordValueRefused,
+  PuniSupersededRecordRefused,
 } from './failures';
 import {
   addSupersededBy,
@@ -30,10 +35,10 @@ import {
   fieldOrder,
   formatRecord,
   listSuperseded,
-  type StatusFields,
+  type PuniStatusFields,
   statusFieldOrder,
   readRecordFields,
-  type RecordFields,
+  type PuniRecordFields,
   slugifyTitle,
 } from './record-text';
 import {
@@ -55,14 +60,14 @@ import { judgeReviewBody } from './review-markdown';
  * @throws FileUnreadable when it exists but cannot be read.
  */
 function readBody(
-  draft: RecordDraft,
+  draft: PuniRecordDraft,
   title: string,
-  fileSystem: RecordsRequirements['fileSystem'],
+  fileSystem: PuniRecordsRequirements['fileSystem'],
 ): string {
   const { body, bodyFile, sections = [] } = draft;
   if (body !== undefined) {
     if (bodyFile !== undefined) {
-      throw new RecordBodyRefused({ details: { problem: 'must have only one source' } });
+      throw new PuniRecordBodyRefused({ details: { problem: 'must have only one source' } });
     }
     return body;
   }
@@ -70,22 +75,25 @@ function readBody(
     return [`# ${title}`, ...sections.map((heading) => `## ${heading}`)].join('\n\n');
   }
   if (fileSystem.stat(bodyFile, 'follow') === 'absent') {
-    throw new BodyFileMissing({ details: { path: bodyFile } });
+    throw new PuniBodyFileMissing({ details: { path: bodyFile } });
   }
   try {
     return fileSystem.readText(bodyFile);
   } catch (cause) {
-    throw new FileUnreadable({ details: { path: bodyFile, reason: describeCause(cause) }, cause });
+    throw new PuniFileUnreadable({
+      details: { path: bodyFile, reason: describeCause(cause) },
+      cause,
+    });
   }
 }
 
-/** The record files of `files`, by path or by name, as {@link RecordsCatalog.locate} says. */
-function locate(files: CheckoutFiles, path: string): RecordFile | undefined {
+/** The record files of `files`, by path or by name, as {@link PuniRecordsCatalog.locate} says. */
+function locate(files: PuniCheckoutFiles, path: string): PuniRecordFile | undefined {
   return locateAll(files, path)[0];
 }
 
 /** Every file of `files` that holds the record `path` names: the path itself first, if it is one. */
-function locateAll(files: CheckoutFiles, path: string): readonly RecordFile[] {
+function locateAll(files: PuniCheckoutFiles, path: string): readonly PuniRecordFile[] {
   const normal = posix.normalize(path);
   if (leavesRoot(normal) || posix.isAbsolute(normal)) return [];
   const name = placeRecord(normal)?.name;
@@ -125,21 +133,21 @@ interface Superseding {
  * @throws SupersededRecordRefused naming the first problem otherwise.
  */
 function supersede(
-  files: CheckoutFiles,
+  files: PuniCheckoutFiles,
   path: string,
   by: string,
-  draft: RecordDraft,
+  draft: PuniRecordDraft,
   isHalfFiled: boolean,
   now: Date,
 ): Superseding | undefined {
   const problem = judgeRecordValue({ path, kind: 'plan' }, 'supersedes', path);
   if (problem !== undefined) {
-    throw new RecordValueRefused({
+    throw new PuniRecordValueRefused({
       details: { key: 'supersedes', problem, form: recordKeyForms.supersedes },
     });
   }
   const refuse = (reason: string) =>
-    new SupersededRecordRefused({ details: { path, problem: reason } });
+    new PuniSupersededRecordRefused({ details: { path, problem: reason } });
   const record = locate(files, path);
   if (record === undefined) throw refuse('is not a record in a kind directory');
   const { kind } = record;
@@ -168,8 +176,8 @@ function supersede(
  *   {@link supersedesListEpoch}, or when one is named twice.
  */
 function supersedeAll(
-  files: CheckoutFiles,
-  draft: RecordDraft,
+  files: PuniCheckoutFiles,
+  draft: PuniRecordDraft,
   by: string,
   isHalfFiled: boolean,
   now: Date,
@@ -179,11 +187,11 @@ function supersedeAll(
   const paths = listSuperseded(draft.supersedes).map(nameRecord);
   if (paths.length > 1 && draft.rules < supersedesListEpoch) {
     const problem = `names several records, which rules epoch ${String(supersedesListEpoch)} allows; puni.json pins ${String(draft.rules)}`;
-    throw new SupersededRecordRefused({ details: { path: draft.supersedes, problem } });
+    throw new PuniSupersededRecordRefused({ details: { path: draft.supersedes, problem } });
   }
   for (const path of paths) {
     if (superseded.has(path)) {
-      throw new SupersededRecordRefused({ details: { path, problem: 'is repeated' } });
+      throw new PuniSupersededRecordRefused({ details: { path, problem: 'is repeated' } });
     }
     superseded.set(path, supersede(files, path, by, draft, isHalfFiled, now));
   }
@@ -194,7 +202,7 @@ function supersedeAll(
  * Whether `held` is the record of `fields` and `body`. The system-state commit and its stamps may be
  * others: a filing that stopped half-way is repeated at whatever commit and time it is by then.
  */
-function isSameFiling(held: string, fields: RecordFields, body: string): boolean {
+function isSameFiling(held: string, fields: PuniRecordFields, body: string): boolean {
   const frontMatter = parseFrontMatter(held);
   if (!('fields' in frontMatter)) return false;
   const valueOf = (wanted: string) => frontMatter.fields.find(({ key }) => key === wanted)?.value;
@@ -213,7 +221,7 @@ function isSameFiling(held: string, fields: RecordFields, body: string): boolean
 }
 
 /** The status and stamps of a record made at `at` when it is filed. */
-function statusFieldsOf(draft: RecordDraft, at: Date): StatusFields {
+function statusFieldsOf(draft: PuniRecordDraft, at: Date): PuniStatusFields {
   const { author } = draft;
   if (author === undefined) {
     const details = {
@@ -221,7 +229,7 @@ function statusFieldsOf(draft: RecordDraft, at: Date): StatusFields {
       problem: 'is missing',
       form: recordKeyForms['created-by'],
     };
-    throw new RecordValueRefused({ details });
+    throw new PuniRecordValueRefused({ details });
   }
   const made = formatInstant(at);
   return {
@@ -236,13 +244,13 @@ function statusFieldsOf(draft: RecordDraft, at: Date): StatusFields {
   };
 }
 
-/** The {@link RecordsCatalog}; a record it files without a date is dated today in UTC by `clock`. */
+/** The {@link PuniRecordsCatalog}; a record it files without a date is dated today in UTC by `clock`. */
 export function createRecordsCatalog({
   clock,
   fileSystem,
-}: Pick<RecordsRequirements, 'clock' | 'fileSystem'>): RecordsCatalog {
+}: Pick<PuniRecordsRequirements, 'clock' | 'fileSystem'>): PuniRecordsCatalog {
   /** The record other than `by` whose front matter, as it is now, says it supersedes one of `paths`. */
-  const findRival = (files: CheckoutFiles, paths: readonly string[], by: string) => {
+  const findRival = (files: PuniCheckoutFiles, paths: readonly string[], by: string) => {
     for (const directory of recordPlaces) {
       if (files.describe(directory) !== 'directory') continue;
       for (const { name, kind } of fileSystem.list(join(files.root, directory))) {
@@ -267,7 +275,7 @@ export function createRecordsCatalog({
    * both get past here with one predecessor.
    */
   const addBacklinks = (
-    files: CheckoutFiles,
+    files: PuniCheckoutFiles,
     by: string,
     place: string,
     superseded: ReadonlyMap<string, Superseding | undefined>,
@@ -276,7 +284,7 @@ export function createRecordsCatalog({
     let isBegun = !isNew;
     const refuse = (path: string, problem: string): never => {
       if (!isBegun) fileSystem.remove(join(files.root, place));
-      throw new SupersededRecordRefused({ details: { path, problem } });
+      throw new PuniSupersededRecordRefused({ details: { path, problem } });
     };
     const found = findRival(files, [...superseded.keys()], by);
     if (found !== undefined) {
@@ -301,12 +309,12 @@ export function createRecordsCatalog({
       }),
     locate,
     readFrontMatter: (files, path) => parseFrontMatter(files.readText(path)),
-    file(files: CheckoutFiles, draft) {
+    file(files: PuniCheckoutFiles, draft) {
       const kinds = recordKindsAt(draft.rules);
       if (!kinds.includes(draft.kind)) {
         const problem = `is ${draft.kind}, which rules epoch ${String(planningKindsEpoch)} allows; puni.json pins ${String(draft.rules)}`;
         const form = `one of ${kinds.join(', ')}`;
-        throw new RecordValueRefused({ details: { key: 'kind', problem, form } });
+        throw new PuniRecordValueRefused({ details: { key: 'kind', problem, form } });
       }
       const title = draft.title.trim();
       const isStamped = hasStatus(draft.rules);
@@ -337,7 +345,7 @@ export function createRecordsCatalog({
       });
       if (!isCalendarDate(date)) {
         const details = { key: 'date', problem: `is ${date}`, form: recordKeyForms.date };
-        throw new RecordValueRefused({ details });
+        throw new PuniRecordValueRefused({ details });
       }
       const judged = [
         ...fieldOrder.map((key) => [key, fields[key]] as const),
@@ -346,10 +354,12 @@ export function createRecordsCatalog({
       for (const [key, value] of judged) {
         const problem = judgeRecordValue({ path, kind: draft.kind }, key, value);
         if (problem !== undefined) {
-          throw new RecordValueRefused({ details: { key, problem, form: recordKeyForms[key] } });
+          throw new PuniRecordValueRefused({
+            details: { key, problem, form: recordKeyForms[key] },
+          });
         }
       }
-      if (slug === '') throw new RecordTitleUnsluggable({ details: { title } });
+      if (slug === '') throw new PuniRecordTitleUnsluggable({ details: { title } });
       const held = files.describe(path);
       const isHalfFiled =
         held === 'file' &&
@@ -357,26 +367,26 @@ export function createRecordsCatalog({
         isSameFiling(files.readText(path), fields, readBody(draft, title, fileSystem));
       const elsewhere = locate(files, name);
       if (elsewhere !== undefined && elsewhere.path !== path) {
-        throw new RecordExists({ details: { path: elsewhere.path } });
+        throw new PuniRecordExists({ details: { path: elsewhere.path } });
       }
-      if (held !== 'absent' && !isHalfFiled) throw new RecordExists({ details: { path } });
+      if (held !== 'absent' && !isHalfFiled) throw new PuniRecordExists({ details: { path } });
       const by = stamps === undefined ? path : name;
       const superseded = supersedeAll(files, draft, by, isHalfFiled, now);
       if (isHalfFiled && [...superseded.values()].every((backlink) => backlink === undefined)) {
-        throw new RecordExists({ details: { path } });
+        throw new PuniRecordExists({ details: { path } });
       }
       const body = readBody(draft, title, fileSystem);
       const problem = judgeReviewBody(draft.kind, body);
-      if (problem !== undefined) throw new RecordBodyRefused({ details: { problem } });
+      if (problem !== undefined) throw new PuniRecordBodyRefused({ details: { problem } });
       if (!isHalfFiled && files.createFile(path, formatRecord(fields, body)) === 'exists') {
-        throw new RecordExists({ details: { path } });
+        throw new PuniRecordExists({ details: { path } });
       }
       addBacklinks(files, by, path, superseded, !isHalfFiled);
       return path;
     },
     changeStatus(files, { record: named, status, author }) {
       const refuse = (problem: string): never => {
-        throw new RecordStatusRefused({ details: { path: named, problem } });
+        throw new PuniRecordStatusRefused({ details: { path: named, problem } });
       };
       const copies = locateAll(files, named);
       const [first] = copies;

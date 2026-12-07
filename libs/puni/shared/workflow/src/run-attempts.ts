@@ -1,8 +1,8 @@
-import type { RunSubject } from './contract';
+import type { PuniRunSubject } from './contract';
 import { refuseWorkflow } from './failures';
 
 /** Refuses `subject` unless its ids are nonempty and its revision a whole number from 0. */
-export function judgeSubject(subject: RunSubject | undefined): void {
+export function judgeSubject(subject: PuniRunSubject | undefined): void {
   if (subject === undefined) return;
   const ids = [subject.projectId, subject.workPackageId, subject.workItemId];
   if (ids.some((id) => id.trim() === '')) {

@@ -1,6 +1,6 @@
 import { describeValue, isRecord, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
-import type { ModelPrices, RateCard, RateCardEntry } from './contract';
-import { RateCardMalformed } from './failures';
+import type { PuniModelPrices, PuniRateCard, PuniRateCardEntry } from './contract';
+import { PuniRateCardMalformed } from './failures';
 
 type Refuse = (problem: string) => never;
 
@@ -18,7 +18,7 @@ function readPrice(value: unknown, where: string, refuse: Refuse): number {
   return refuse(`${where} is ${describeValue(value)}; expected a price of at least 0`);
 }
 
-function readPrices(value: unknown, where: string, refuse: Refuse): ModelPrices {
+function readPrices(value: unknown, where: string, refuse: Refuse): PuniModelPrices {
   if (!isRecord(value)) return refuse(`${where} is ${describeValue(value)}; expected an object`);
   requireOnlyKeys(value, priceKeys, where, refuse);
   const extended = value['cacheWriteExtended'];
@@ -33,7 +33,7 @@ function readPrices(value: unknown, where: string, refuse: Refuse): ModelPrices 
   };
 }
 
-function readEntry(value: unknown, where: string, refuse: Refuse): RateCardEntry {
+function readEntry(value: unknown, where: string, refuse: Refuse): PuniRateCardEntry {
   if (!isRecord(value)) return refuse(`${where} is ${describeValue(value)}; expected an object`);
   requireOnlyKeys(value, entryKeys, where, refuse);
   const accessedAt = readText(value['accessedAt'], `${where}.accessedAt`, refuse);
@@ -56,9 +56,9 @@ function readEntry(value: unknown, where: string, refuse: Refuse): RateCardEntry
  *
  * @throws RateCardMalformed naming the first problem.
  */
-export function readRateCard(value: unknown, source: string): RateCard {
+export function readRateCard(value: unknown, source: string): PuniRateCard {
   const refuse: Refuse = (problem) => {
-    throw new RateCardMalformed({ details: { source, problem } });
+    throw new PuniRateCardMalformed({ details: { source, problem } });
   };
   if (!isRecord(value)) return refuse(`is ${describeValue(value)}; expected an object`);
   requireOnlyKeys(value, cardKeys, '', refuse);

@@ -1,15 +1,15 @@
 import { createHash } from 'node:crypto';
 import type {
-  AgentAdapter,
-  AgentProfile,
-  AgentRound,
-  AgentSpec,
-  ObservedLogin,
-  RoundOutcome,
-  SecretUse,
-  SessionAttributes,
-  SessionHandle,
-  ToolPermissions,
+  PuniAgentAdapter,
+  PuniAgentProfile,
+  PuniAgentRound,
+  PuniAgentSpec,
+  PuniObservedLogin,
+  PuniRoundOutcome,
+  PuniSecretUse,
+  PuniSessionAttributes,
+  PuniSessionHandle,
+  PuniToolPermissions,
 } from '@puni-monorepo/shared-ports';
 import {
   agentEnvironment,
@@ -36,7 +36,7 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  * an id that is not one becomes the same UUID every time: one made from its SHA-256, as a name-based
  * UUID (version 5 layout) is.
  */
-export function claudeSessionOf(id: string): SessionHandle {
+export function claudeSessionOf(id: string): PuniSessionHandle {
   if (uuidPattern.test(id)) return sessionNamed(id);
   const hex = createHash('sha256').update(id).digest('hex');
   const variant = ((Number.parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
@@ -46,12 +46,12 @@ export function claudeSessionOf(id: string): SessionHandle {
 }
 
 /** A profile's agent on the Claude Code CLI: `command`, `claude` on the `PATH` unless named. */
-export interface ClaudeCliSpec extends AgentSpec {
+export interface PuniClaudeCliSpec extends PuniAgentSpec {
   readonly command?: string | undefined;
 }
 
 /** Claude Code's tools for each kind of tool a profile permits. */
-const toolsByKind: Readonly<Record<keyof ToolPermissions, readonly string[]>> = {
+const toolsByKind: Readonly<Record<keyof PuniToolPermissions, readonly string[]>> = {
   read: ['Read', 'Glob', 'Grep'],
   edit: ['Edit', 'Write', 'NotebookEdit'],
   execute: ['Bash'],
@@ -59,7 +59,7 @@ const toolsByKind: Readonly<Record<keyof ToolPermissions, readonly string[]>> = 
 };
 
 /** The variable Claude Code reads a secret from, by how the secret is used. */
-const variableOfUse: ReadonlyMap<SecretUse, string> = new Map([
+const variableOfUse: ReadonlyMap<PuniSecretUse, string> = new Map([
   ['apiKey', 'ANTHROPIC_API_KEY'],
   ['subscriptionToken', 'CLAUDE_CODE_OAUTH_TOKEN'],
   ['bearerToken', 'ANTHROPIC_AUTH_TOKEN'],
@@ -67,7 +67,7 @@ const variableOfUse: ReadonlyMap<SecretUse, string> = new Map([
 
 /** The variables a round's credential and endpoint add, `secret` its resolved value. */
 function credentialEnvironment(
-  profile: AgentProfile,
+  profile: PuniAgentProfile,
   secret: string | undefined,
 ): Record<string, string> {
   const added: Record<string, string> = {};
@@ -89,8 +89,8 @@ function credentialEnvironment(
  * `name: value` per line on every request, so the gateway logs the run each call was for.
  */
 function sessionEnvironment(
-  session: SessionAttributes,
-  endpoint: AgentProfile['endpoint'],
+  session: PuniSessionAttributes,
+  endpoint: PuniAgentProfile['endpoint'],
 ): Record<string, string> {
   const headers = Object.entries(sessionHeaders(session, endpoint)).map(
     ([name, value]) => `${name}: ${value}`,
@@ -105,7 +105,7 @@ function sessionEnvironment(
 const statusTimeoutMs = 30_000;
 
 /** How Claude Code bills `authMethod`, as `claude auth status --json` names it. */
-function billingOf(authMethod: unknown): ObservedLogin['billing'] | undefined {
+function billingOf(authMethod: unknown): PuniObservedLogin['billing'] | undefined {
   if (authMethod === 'claude.ai' || authMethod === 'oauth_token') return 'subscription';
   if (authMethod === 'api_key' || authMethod === 'third_party') return 'metered';
   return undefined;
@@ -126,7 +126,7 @@ function answeringModel(ending: Readonly<Record<string, unknown>>): string | und
 }
 
 /** The impediment or failure a Claude Code error `text` is. */
-function erroredWith(text: string, profile: AgentProfile): RoundOutcome {
+function erroredWith(text: string, profile: PuniAgentProfile): PuniRoundOutcome {
   if (/not logged in|please run \/login|invalid api key|oauth token has expired/iu.test(text)) {
     return {
       kind: 'blocked',
@@ -157,21 +157,22 @@ interface ClaudeRun {
 }
 
 /**
- * The {@link AgentAdapter} of Claude Code driven headless through the host's `claude` CLI
+ * The {@link PuniAgentAdapter} of Claude Code driven headless through the host's `claude` CLI
  * (`claude -p`, stream JSON out): a session id puni chooses, resumed on later rounds; the reply
  * held to the task's schema with `--json-schema`; tools by kind through `--allowedTools` with
  * `--permission-mode dontAsk`; the user's own settings left out with `--setting-sources ""`; and
  * an environment from an allow-list, so the profile's credential is the one used.
  */
-export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
-  const commandOf = (profile: AgentProfile<ClaudeCliSpec>) => profile.agent.command ?? 'claude';
+export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliSpec> {
+  const commandOf = (profile: PuniAgentProfile<PuniClaudeCliSpec>) =>
+    profile.agent.command ?? 'claude';
 
   /**
    * Runs `claude` with `args`, streaming its events to `round` until it ends or `signal` aborts. The
    * prompt goes in on standard input, as Linux refuses an argument over 128 KiB.
    */
   async function run(
-    round: AgentRound<ClaudeCliSpec>,
+    round: PuniAgentRound<PuniClaudeCliSpec>,
     args: readonly string[],
     prompt: string,
     environment: Readonly<Record<string, string>>,
@@ -357,7 +358,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
         '--setting-sources',
         '',
       ];
-      const opening = async (ask: AgentRound['ask']) => {
+      const opening = async (ask: PuniAgentRound['ask']) => {
         const session = claudeSessionOf(round.conversation.id);
         await round.rememberSession(session);
         return run(
@@ -415,7 +416,7 @@ export function createClaudeCliAgent(): AgentAdapter<ClaudeCliSpec> {
       const usage = isRecord(ending['usage']) ? ending['usage'] : {};
       const receipt = {
         model: answeringModel(ending) ?? profile.model.model,
-        login: { billing: 'unknown', method: 'claude' } satisfies ObservedLogin,
+        login: { billing: 'unknown', method: 'claude' } satisfies PuniObservedLogin,
         usage: {
           ...(typeof usage['input_tokens'] === 'number'
             ? { inputTokens: usage['input_tokens'] }

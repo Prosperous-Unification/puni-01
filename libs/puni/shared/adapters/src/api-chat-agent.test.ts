@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { tmpdir } from 'node:os';
 import type {
-  AgentProfile,
-  AgentRound,
-  ConversationId,
-  ExecutionKey,
+  PuniAgentProfile,
+  PuniAgentRound,
+  PuniConversationId,
+  PuniExecutionKey,
 } from '@puni-monorepo/shared-ports';
-import { type ApiChatSpec, createApiChatAgent } from './api-chat-agent.repository';
-import { type ApiAgentName, chatModelOf } from './api-chat-models.repository';
+import { type PuniApiChatSpec, createApiChatAgent } from './api-chat-agent.repository';
+import { type PuniApiAgentName, chatModelOf } from './api-chat-models.repository';
 
 /** The secret the tests give a profile, which no outcome may carry. */
 const secretValue = ['sk', 'test', 'not', 'real', '1234'].join('-');
@@ -77,13 +77,13 @@ const textMessage = (reply: unknown) => ({
 });
 
 const profileOf = (
-  agent: ApiAgentName,
-  credential: AgentProfile['credential'] = {
+  agent: PuniApiAgentName,
+  credential: PuniAgentProfile['credential'] = {
     source: 'secret',
     ref: { provider: 'env', path: 'API_KEY' },
     use: 'apiKey',
   },
-  endpoint: AgentProfile['endpoint'] = { kind: 'vendor' },
+  endpoint: PuniAgentProfile['endpoint'] = { kind: 'vendor' },
 ) =>
   ({
     name: 'api',
@@ -98,7 +98,7 @@ const profileOf = (
       tools: { read: 'allowed', edit: 'allowed', execute: 'allowed', fetch: 'forbidden' },
     },
     limits: { refusals: 3, roundTimeoutMs: 60_000 },
-  }) as unknown as AgentProfile<ApiChatSpec>;
+  }) as unknown as PuniAgentProfile<PuniApiChatSpec>;
 
 const teaSchema = {
   type: 'object',
@@ -108,16 +108,16 @@ const teaSchema = {
 };
 
 function roundOf(
-  profile: AgentProfile<ApiChatSpec>,
-  overrides: Partial<AgentRound<ApiChatSpec>> = {},
+  profile: PuniAgentProfile<PuniApiChatSpec>,
+  overrides: Partial<PuniAgentRound<PuniApiChatSpec>> = {},
 ) {
   const progress: unknown[] = [];
-  const round: AgentRound<ApiChatSpec> = {
+  const round: PuniAgentRound<PuniApiChatSpec> = {
     profile,
     session: {},
     telemetry: { kind: 'off' },
-    executionKey: 'k-1' as ExecutionKey,
-    conversation: { kind: 'opening', id: 'c-1' as ConversationId },
+    executionKey: 'k-1' as PuniExecutionKey,
+    conversation: { kind: 'opening', id: 'c-1' as PuniConversationId },
     ask: { kind: 'task' },
     task: 'choose',
     instructions: 'Choose a tea.',
@@ -194,7 +194,7 @@ describe('the API chat-model agents', () => {
   test("sends the round's run as x-puni headers to a gateway, and none to a vendor", async () => {
     const session = { 'puni.run.id': 'run-1', 'gen_ai.request.model': 'm 1' };
     const gateway = { kind: 'gateway', baseUrl: 'https://gateway.example.test' } as const;
-    const sent = async (agent: 'openai' | 'anthropic', endpoint: AgentProfile['endpoint']) => {
+    const sent = async (agent: 'openai' | 'anthropic', endpoint: PuniAgentProfile['endpoint']) => {
       const transport =
         agent === 'openai'
           ? fakeFetch(200, completion({ tea: 'sencha', note: null }))
@@ -371,7 +371,7 @@ describe('the API chat-model agents', () => {
 
   test('observes a metered login without performing, and refuses a host login', async () => {
     const ambient = { AWS_REGION: 'eu-west-1' };
-    const observe = (agent: ApiAgentName, credential: AgentProfile['credential']) =>
+    const observe = (agent: PuniApiAgentName, credential: PuniAgentProfile['credential']) =>
       createApiChatAgent(agent).observeLogin(profileOf(agent, credential), ambient);
 
     expect(

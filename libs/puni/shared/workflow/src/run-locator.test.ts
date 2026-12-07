@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hostFileSystem, testEnv } from '@puni-monorepo/shared-testing';
-import type { GraphWorkflowEngine } from './contract';
-import { WorkflowRefused } from './failures';
+import type { PuniGraphWorkflowEngine } from './contract';
+import { PuniWorkflowRefused } from './failures';
 import { createWorkflowRunLocator } from './run-locator.feature';
 
 const roots: string[] = [];
@@ -18,7 +18,7 @@ function open() {
   const root = mkdtempSync(join(tmpdir(), 'puni-run-locator-'));
   roots.push(root);
   const asked: string[] = [];
-  const engine: Pick<GraphWorkflowEngine, 'workflowOf'> = {
+  const engine: Pick<PuniGraphWorkflowEngine, 'workflowOf'> = {
     workflowOf: (_env, state) => {
       asked.push(state);
       return Promise.resolve('graph-run');
@@ -32,7 +32,7 @@ function open() {
 }
 
 const refusal = (pattern: RegExp) => (caught: unknown) =>
-  caught instanceof WorkflowRefused && pattern.test(caught.message);
+  caught instanceof PuniWorkflowRefused && pattern.test(caught.message);
 
 describe('finding the workflow of a run from its state file', () => {
   test('a run store goes to the LangGraph engine', async () => {

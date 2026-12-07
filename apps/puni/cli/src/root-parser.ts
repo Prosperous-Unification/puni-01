@@ -29,11 +29,11 @@ import { runParser } from '@puni-monorepo/dash-run';
 import { planParser } from '@puni-monorepo/navigator-plan';
 import { progressParser as navigatorProgressParser } from '@puni-monorepo/navigator-progress';
 import { researchParser } from '@puni-monorepo/navigator-research';
-import type { CliProgram, HelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniCliProgram, PuniHelpRequest } from '@puni-monorepo/shared-command';
 import { workflowParser } from '@puni-monorepo/workflow-run';
 import cliPackage from '../package.json' with { type: 'json' };
 
-const groupHelp: HelpRequest = { kind: 'help', path: [] };
+const groupHelp: PuniHelpRequest = { kind: 'help', path: [] };
 
 /**
  * The Navigator leaf commands, parsed after the group name. Navigator plans: it decides what to
@@ -156,28 +156,29 @@ export const puniParser = or(
 export type PuniCommand = InferValue<typeof puniParser>;
 
 /** A canonical group name. */
-export type Group = PuniCommand['group'];
+export type PuniGroupName = PuniCommand['group'];
 
 /** The `puni` program: its parser, name and version. */
-export const puniProgram: CliProgram<PuniCommand> = {
+export const puniProgram: PuniCliProgram<PuniCommand> = {
   parser: puniParser,
   name: 'puni',
   version: cliPackage.version,
 };
 
-type GroupRequest<Name extends Group> = Extract<PuniCommand, { group: Name }>['request'];
+type GroupRequest<Name extends PuniGroupName> = Extract<PuniCommand, { group: Name }>['request'];
 
 /**
  * A parsed command reduced to the one thing to do: print a help page, or run one leaf, whose
  * request's `kind` is its command path.
  */
-export type Leaf = HelpRequest | Exclude<GroupRequest<Group>, HelpRequest>;
+export type PuniParsedLeaf =
+  PuniHelpRequest | Exclude<GroupRequest<PuniGroupName>, PuniHelpRequest>;
 
 /**
  * The leaf a command line names, or the help of the bare group or sub-group it names, by its
  * full path.
  */
-export function selectLeaf(command: PuniCommand): Leaf {
+export function selectLeaf(command: PuniCommand): PuniParsedLeaf {
   const { request } = command;
   return request.kind === 'help'
     ? { kind: 'help', path: [command.group, ...request.path] }

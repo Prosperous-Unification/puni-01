@@ -1,23 +1,23 @@
 import type {
-  Git,
-  GitAddedLine,
-  GitBranches,
-  GitChange,
-  GitCommit,
-  GitCommitPaths,
-  GitCommits,
-  GitIndexEntries,
-  GitIndexEntry,
-  GitListing,
-  GitMerge,
-  GitMerges,
-  GitText,
-  GitWorktree,
-  GitWorktrees,
-  ProcessRunner,
+  PuniGit,
+  PuniGitAddedLine,
+  PuniGitBranches,
+  PuniGitChange,
+  PuniGitCommit,
+  PuniGitCommitPaths,
+  PuniGitCommits,
+  PuniGitIndexEntries,
+  PuniGitIndexEntry,
+  PuniGitListing,
+  PuniGitMerge,
+  PuniGitMerges,
+  PuniGitText,
+  PuniGitWorktree,
+  PuniGitWorktrees,
+  PuniProcessRunner,
 } from '@puni-monorepo/shared-ports';
 import { createGitPublishing } from './bun-git-publishing.repository';
-import { type GitRun, readRun, startGit } from './bun-git-run.repository';
+import { type PuniGitRun, readRun, startGit } from './bun-git-run.repository';
 
 /** The escapes git writes inside a quoted path, by the letter after the backslash. */
 const pathEscapes: Readonly<Record<string, number>> = {
@@ -66,8 +66,10 @@ function unquotePath(printed: string): string | undefined {
  * The lines a zero-context patch adds, each with its path and its line number in the new file;
  * a patch git would not print is the line it cannot read.
  */
-function readAddedLines(patch: string): readonly GitAddedLine[] | { readonly unreadable: string } {
-  const addedLines: GitAddedLine[] = [];
+function readAddedLines(
+  patch: string,
+): readonly PuniGitAddedLine[] | { readonly unreadable: string } {
+  const addedLines: PuniGitAddedLine[] = [];
   let path: string | undefined;
   let removedLinesLeft = 0;
   let addedLinesLeft = 0;
@@ -109,7 +111,7 @@ function readAddedLines(patch: string): readonly GitAddedLine[] | { readonly unr
 }
 
 /** The kind of index entry each mode git writes names. */
-const indexModes: Readonly<Record<string, GitIndexEntry['kind']>> = {
+const indexModes: Readonly<Record<string, PuniGitIndexEntry['kind']>> = {
   '100644': 'file',
   '100755': 'file',
   '120000': 'symlink',
@@ -117,7 +119,7 @@ const indexModes: Readonly<Record<string, GitIndexEntry['kind']>> = {
 };
 
 /**
- * The {@link Git} of this machine, run in the root through `processRunner`. A git that cannot
+ * The {@link PuniGit} of this machine, run in the root through `processRunner`. A git that cannot
  * start is `git could not run: <reason>`; a non-zero exit is
  * `git <command> exited <code>: <first stderr line>`. Visible files are
  * `git ls-files -z --cached --others --exclude-standard`, refused while
@@ -142,18 +144,18 @@ const indexModes: Readonly<Record<string, GitIndexEntry['kind']>> = {
  * an option. A run is {@link startGit}'s; the two that read what is staged keep `GIT_INDEX_FILE`, which
  * names the index a hook must judge. Reading, making and pushing commits is {@link createGitPublishing}'s.
  */
-export function createBunGit({ processRunner }: { processRunner: ProcessRunner }): Git {
-  const runWith = (root: string, globals: readonly string[], args: readonly string[]): GitRun =>
+export function createBunGit({ processRunner }: { processRunner: PuniProcessRunner }): PuniGit {
+  const runWith = (root: string, globals: readonly string[], args: readonly string[]): PuniGitRun =>
     readRun(args, startGit(processRunner, root, [...globals, ...args]));
-  const run = (root: string, args: readonly string[]): GitRun => runWith(root, [], args);
+  const run = (root: string, args: readonly string[]): PuniGitRun => runWith(root, [], args);
   /** `run` over the index of the commit being made, which git names to its hooks, if one is. */
-  const runStaged = (root: string, args: readonly string[]): GitRun => {
+  const runStaged = (root: string, args: readonly string[]): PuniGitRun => {
     const index = process.env['GIT_INDEX_FILE'];
     const env = index === undefined ? {} : { GIT_INDEX_FILE: index };
     return readRun(args, startGit(processRunner, root, args, env));
   };
   const split = (stdout: string): string[] => stdout.split('\0').filter((path) => path !== '');
-  const change = (root: string, args: readonly string[]): GitChange => {
+  const change = (root: string, args: readonly string[]): PuniGitChange => {
     const outcome = run(root, args);
     return 'failure' in outcome ? outcome : { changed: true };
   };
@@ -168,18 +170,18 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
   };
   return {
     ...createGitPublishing({ processRunner }),
-    listVisibleFiles(root): GitListing {
+    listVisibleFiles(root): PuniGitListing {
       const refused = refuseUnmerged(root);
       if (refused !== undefined) return refused;
       const visible = run(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
       return 'failure' in visible ? visible : { files: split(visible.stdout) };
     },
-    listIndexEntries(root): GitIndexEntries {
+    listIndexEntries(root): PuniGitIndexEntries {
       const refused = refuseUnmerged(root);
       if (refused !== undefined) return refused;
       const listed = run(root, ['ls-files', '-z', '--stage']);
       if ('failure' in listed) return listed;
-      const entries: GitIndexEntry[] = [];
+      const entries: PuniGitIndexEntry[] = [];
       for (const line of split(listed.stdout)) {
         const [header = '', path = ''] = line.split('\t');
         const [mode = '', object = ''] = header.split(' ');
@@ -195,7 +197,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       }
       return { entries };
     },
-    listStagedFiles(root): GitListing {
+    listStagedFiles(root): PuniGitListing {
       const staged = runStaged(root, ['diff', '--cached', '--raw', '-z', '--diff-filter=ACMR']);
       if ('failure' in staged) return staged;
       const fields = split(staged.stdout);
@@ -209,11 +211,11 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       }
       return { files };
     },
-    readStagedText(root, path): GitText {
+    readStagedText(root, path): PuniGitText {
       const blob = runStaged(root, ['cat-file', 'blob', `:${path}`]);
       return 'failure' in blob ? blob : { text: blob.stdout };
     },
-    readFullHead(root): GitText {
+    readFullHead(root): PuniGitText {
       const head = run(root, ['rev-parse', '--verify', 'HEAD']);
       if ('failure' in head) return head;
       const text = head.stdout.trim();
@@ -238,14 +240,14 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       if ('failure' in read) return read;
       return { urls: split(read.stdout) };
     },
-    readHeadCommit(root): GitText {
+    readHeadCommit(root): PuniGitText {
       const head = run(root, ['rev-parse', '--short', '--verify', 'HEAD']);
       return 'failure' in head ? head : { text: head.stdout.trim() };
     },
-    listWorktrees(root): GitWorktrees {
+    listWorktrees(root): PuniGitWorktrees {
       const listed = run(root, ['worktree', 'list', '--porcelain', '-z']);
       if ('failure' in listed) return listed;
-      const worktrees: GitWorktree[] = [];
+      const worktrees: PuniGitWorktree[] = [];
       for (const field of split(listed.stdout)) {
         if (field.startsWith('worktree '))
           worktrees.push({ path: field.slice('worktree '.length) });
@@ -259,7 +261,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       }
       return { worktrees };
     },
-    listBranches(root, prefix, filter): GitBranches {
+    listBranches(root, prefix, filter): PuniGitBranches {
       const listed = run(root, [
         'for-each-ref',
         '--format=%(refname:lstrip=2)',
@@ -274,7 +276,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
           .sort(),
       };
     },
-    listChangedFiles(root): GitListing {
+    listChangedFiles(root): PuniGitListing {
       const status = run(root, ['status', '--porcelain', '-z', '--untracked-files=all']);
       if ('failure' in status) return status;
       const files: string[] = [];
@@ -287,7 +289,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       }
       return { files };
     },
-    listMerges(root, revisions, ancestry): GitMerges {
+    listMerges(root, revisions, ancestry): PuniGitMerges {
       const logged = run(root, [
         'log',
         '--merges',
@@ -298,7 +300,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
         '--',
       ]);
       if ('failure' in logged) return logged;
-      const merges: GitMerge[] = [];
+      const merges: PuniGitMerge[] = [];
       for (const line of logged.stdout.split('\n')) {
         if (line === '') continue;
         const [hash, seconds, subject, ...rest] = line.split('\x1f');
@@ -315,7 +317,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       }
       return { merges };
     },
-    listCommits(root, base, head): GitCommits {
+    listCommits(root, base, head): PuniGitCommits {
       for (const revision of [base, head]) {
         const verify = [
           'rev-parse',
@@ -341,7 +343,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
         '--',
       ]);
       if ('failure' in listed) return listed;
-      const commits: GitCommit[] = [];
+      const commits: PuniGitCommit[] = [];
       for (const line of listed.stdout.split('\n').filter((listedLine) => listedLine !== '')) {
         const [fullHash, shortHash, ...rest] = line.split(' ');
         if (fullHash === undefined || shortHash === undefined || rest.length > 0) {
@@ -385,7 +387,7 @@ export function createBunGit({ processRunner }: { processRunner: ProcessRunner }
       }
       return { commits };
     },
-    listCommitPaths(root, fullHash): GitCommitPaths {
+    listCommitPaths(root, fullHash): PuniGitCommitPaths {
       const listed = run(root, [
         'rev-list',
         '--parents',

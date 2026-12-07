@@ -21,17 +21,17 @@ import {
   performingProviders,
   runTestLeaf,
 } from '@puni-monorepo/shared-testing';
-import { SecretNotDeclared } from '@puni-monorepo/shared-service';
+import { PuniSecretNotDeclared } from '@puni-monorepo/shared-service';
 import {
   agentTask,
   catalogGraphWorkflow,
-  type GraphWorkflow,
-  type GraphWorkflowEngine,
+  type PuniGraphWorkflow,
+  type PuniGraphWorkflowEngine,
   puniChannels,
   runTask,
-  type WbsCommand,
-  type WbsServer,
-  type WbsStep,
+  type PuniWbsCommand,
+  type PuniWbsServer,
+  type PuniWbsStep,
   workflowModule,
 } from '@puni-monorepo/shared-workflow';
 import { checkoutModule } from '@puni-monorepo/shared-checkout';
@@ -57,7 +57,7 @@ interface Greeter {
 }
 
 /** A greeting, then an agent's review of it, as a workflow on LangGraph. */
-const greet: GraphWorkflow<Greeter> = {
+const greet: PuniGraphWorkflow<Greeter> = {
   name: 'greet',
   description: 'Greet someone, then have an agent review the greeting.',
   inputs: { name: { description: 'Whom to greet.' } },
@@ -95,9 +95,12 @@ const greet: GraphWorkflow<Greeter> = {
 };
 
 /** A stand-in WBS: the steps it lists, every batch it was sent, and a refusal to answer with. */
-function fakeWbs(steps: readonly WbsStep[] = [{ id: 'step-7', code: 'review' }]) {
-  const batches: { server: WbsServer; workPackageId: string; commands: readonly WbsCommand[] }[] =
-    [];
+function fakeWbs(steps: readonly PuniWbsStep[] = [{ id: 'step-7', code: 'review' }]) {
+  const batches: {
+    server: PuniWbsServer;
+    workPackageId: string;
+    commands: readonly PuniWbsCommand[];
+  }[] = [];
   let refusal: string | undefined;
   return {
     batches,
@@ -107,9 +110,9 @@ function fakeWbs(steps: readonly WbsStep[] = [{ id: 'step-7', code: 'review' }])
     plans: {
       readSteps: () => Promise.resolve(steps),
       applyCommands: (
-        server: WbsServer,
+        server: PuniWbsServer,
         workPackageId: string,
-        commands: readonly WbsCommand[],
+        commands: readonly PuniWbsCommand[],
       ) => {
         if (refusal !== undefined) return Promise.reject(new Error(refusal));
         batches.push({ server, workPackageId, commands });
@@ -148,7 +151,7 @@ function open(
         serviceSecrets: () => ({
           get: (name: string) =>
             token === null
-              ? Promise.reject(new SecretNotDeclared({ details: { name } }))
+              ? Promise.reject(new PuniSecretNotDeclared({ details: { name } }))
               : Promise.resolve(token),
           release: () => Promise.resolve(),
         }),
@@ -157,7 +160,7 @@ function open(
         workflowCatalog: ({
           graphWorkflowEngine,
         }: {
-          graphWorkflowEngine: GraphWorkflowEngine;
+          graphWorkflowEngine: PuniGraphWorkflowEngine;
         }) => ({
           list: () =>
             Promise.resolve(

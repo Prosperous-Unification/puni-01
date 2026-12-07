@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
 import { memorySlots } from '@puni-monorepo/shared-testing';
-import type { AgentAdapter, AgentProfile } from './agent-port';
+import type { PuniAgentAdapter, PuniAgentProfile } from './agent-port';
 import { noProfiles } from './agent-profiles';
-import type { RoundContext } from './agent-rounds';
+import type { PuniRoundContext } from './agent-rounds';
 import { runAdapter, slotMs, takeSlot } from './round-guards';
 
 const profile = {
@@ -18,7 +18,7 @@ const profile = {
     tools: { read: 'allowed', edit: 'allowed', execute: 'allowed', fetch: 'allowed' },
   },
   limits: { refusals: 3, roundTimeoutMs: 30 * 60 * 1000 },
-} as unknown as AgentProfile;
+} as unknown as PuniAgentProfile;
 
 afterEach(() => {
   jest.useRealTimers();
@@ -51,7 +51,7 @@ describe('a round through its adapter', () => {
     ambient: {},
     observe: () => undefined,
     resolveSecret: () => Promise.reject(new Error('no secret is asked')),
-  } as unknown as RoundContext;
+  } as unknown as PuniRoundContext;
   const round = {
     executionKey: 'k',
     conversation: { kind: 'opening', id: 'c' },
@@ -66,10 +66,10 @@ describe('a round through its adapter', () => {
   const stuck = {
     ambientNames: () => [],
     performRound: () => new Promise<never>(() => undefined),
-  } as unknown as AgentAdapter;
+  } as unknown as PuniAgentAdapter;
 
   test('ends timed out when its adapter does not stop within the grace after its limit', async () => {
-    const limited = { ...profile, limits: { refusals: 3, roundTimeoutMs: 50 } } as AgentProfile;
+    const limited = { ...profile, limits: { refusals: 3, roundTimeoutMs: 50 } } as PuniAgentProfile;
 
     const outcome = await runAdapter(
       context,

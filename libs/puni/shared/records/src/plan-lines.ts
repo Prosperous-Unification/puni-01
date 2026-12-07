@@ -1,5 +1,5 @@
-import type { PlanDraft } from './plan-document';
-import type { PlanForm2Draft } from './plan-form-2';
+import type { PuniPlanDraft } from './plan-document';
+import type { PuniPlanForm2Draft } from './plan-form-2';
 
 /** `text` on one line, so that nothing in it can open a heading or a code block. */
 export function oneLine(text: string): string {
@@ -19,7 +19,7 @@ export function tracedIds(
 }
 
 type Days = Pick<
-  PlanDraft['estimating']['pertWeights'],
+  PuniPlanDraft['estimating']['pertWeights'],
   'optimistic' | 'realistic' | 'pessimistic'
 >;
 
@@ -30,7 +30,7 @@ export function threeDays({ optimistic, realistic, pessimistic }: Days): string 
 
 /** One work item, all of it. */
 function itemLine(
-  entry: PlanDraft['workItems'][number] | PlanForm2Draft['workItems'][number],
+  entry: PuniPlanDraft['workItems'][number] | PuniPlanForm2Draft['workItems'][number],
 ): string {
   const { number, name, type, notes, traces, evidence, delivery, dependsOn, priority } = entry;
   const kinds = [...(type === null ? [] : [type]), delivery];
@@ -48,7 +48,7 @@ function itemLine(
 }
 
 /** What became of one thing the plan replaces. */
-function dispositionLine(entry: PlanDraft['dispositions'][number]): string {
+function dispositionLine(entry: PuniPlanDraft['dispositions'][number]): string {
   const { ref, workItem } = entry.from;
   const what = workItem === undefined ? ref.path : `${workItem} of ${ref.path}`;
   const became = [entry.outcome, entry.items.join(', ')].join(' ').trim();
@@ -56,12 +56,12 @@ function dispositionLine(entry: PlanDraft['dispositions'][number]): string {
 }
 
 /** One open question. */
-function questionLine(entry: PlanDraft['openQuestions'][number]): string {
+function questionLine(entry: PuniPlanDraft['openQuestions'][number]): string {
   return `${entry.question} Decided by: ${entry.decider}.${namedTexts('Blocks', entry.blocks)}`;
 }
 
 /** What the body of a plan lists of `draft` with numbers of work items in it, by section. */
-export function planLines({ workItems, dispositions, openQuestions }: PlanDraft) {
+export function planLines({ workItems, dispositions, openQuestions }: PuniPlanDraft) {
   return {
     work: workItems.map(itemLine),
     dispositions: dispositions.map(dispositionLine),
@@ -79,7 +79,7 @@ function saidOf(
 }
 
 /** One work item of a plan of form 2, all of it. */
-function form2ItemLine(entry: PlanForm2Draft['workItems'][number]): string {
+function form2ItemLine(entry: PuniPlanForm2Draft['workItems'][number]): string {
   const { tests, docs, touches, estimates } = entry;
   const sure = estimates.flatMap(({ step, confidence }) =>
     confidence === undefined ? [] : [`${step} ${confidence.toFixed(2)}`],
@@ -100,6 +100,6 @@ function form2ItemLine(entry: PlanForm2Draft['workItems'][number]): string {
 }
 
 /** What the body of a plan of form 2 lists with numbers of work items in it, by section. */
-export function planForm2Lines({ workItems, dispositions }: PlanForm2Draft) {
+export function planForm2Lines({ workItems, dispositions }: PuniPlanForm2Draft) {
   return { work: workItems.map(form2ItemLine), dispositions: dispositions.map(dispositionLine) };
 }

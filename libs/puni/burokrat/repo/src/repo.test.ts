@@ -6,12 +6,12 @@ import {
   runGit,
   runTestLeaf,
   testEnv,
-  type MemoryTree,
+  type PuniMemoryTree,
   memoryHost,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
-import type { RepoInitRequest } from './contract';
+import type { PuniRepoInitRequest } from './contract';
 import { repoCommands } from './group';
 import { burokratRepoModule } from './module';
 
@@ -25,7 +25,7 @@ const here = '/w/shop';
 const records = '/w/shop-records';
 
 function open(
-  tree: MemoryTree = { [here]: { directory: true } },
+  tree: PuniMemoryTree = { [here]: { directory: true } },
   agents = shippedAgents,
   epoch = 3,
 ) {
@@ -48,7 +48,7 @@ function open(
     commands: repoCommands,
     services: container.resolve('burokratRepoServices'),
   });
-  const run = (changes: Partial<RepoInitRequest> = {}) =>
+  const run = (changes: Partial<PuniRepoInitRequest> = {}) =>
     runTestLeaf(
       tables(),
       'burokrat repo init',

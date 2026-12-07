@@ -1,18 +1,23 @@
 import {
-  FileUnreadable,
-  ProjectUnknown,
-  RevisionUnknown,
-  RulesPinAhead,
-  SourceReaderBroken,
-  SourceReadingFailed,
+  PuniFileUnreadable,
+  PuniProjectUnknown,
+  PuniRevisionUnknown,
+  PuniRulesPinAhead,
+  PuniSourceReaderBroken,
+  PuniSourceReadingFailed,
 } from '@puni-monorepo/shared-checkout';
-import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
-import type { CheckLeaves, RepositoryCheck } from './contract';
 import {
-  CommitRangeRefused,
-  MergedNeedsCommits,
-  ProjectScopeRefused,
-  ScopeOptionsConflict,
+  defectCall,
+  refuseCall,
+  type PuniLeafServices,
+  serviceOf,
+} from '@puni-monorepo/shared-service';
+import type { PuniCheckLeaves, PuniRepositoryCheck } from './contract';
+import {
+  PuniCommitRangeRefused,
+  PuniMergedNeedsCommits,
+  PuniProjectScopeRefused,
+  PuniScopeOptionsConflict,
 } from './failures';
 
 /**
@@ -20,34 +25,34 @@ import {
  * root stands in and answers the verdict. A `project` that names no project, a scoping option for
  * a repository other than `system-state`, two scoping options, a `--commits` that is no range or
  * names no commit, `--merged` without it, or a pin later than every rule this puni knows is
- * thrown as `CallRefused`: nothing was judged. A file the check needs that cannot be read, a
- * source reader that cannot read at all, or one failing on a file, as `CallDefective`.
+ * thrown as `PuniCallRefused`: nothing was judged. A file the check needs that cannot be read, a
+ * source reader that cannot read at all, or one failing on a file, as `PuniCallDefective`.
  */
 export function createCheckServices({
   repositoryCheck,
 }: {
-  readonly repositoryCheck: RepositoryCheck;
-}): Services<CheckLeaves> {
+  readonly repositoryCheck: PuniRepositoryCheck;
+}): PuniLeafServices<PuniCheckLeaves> {
   return {
     'burokrat check': serviceOf('burokrat check', (root, input) => {
       try {
         return repositoryCheck.check(input, root);
       } catch (caught) {
         if (
-          caught instanceof FileUnreadable ||
-          caught instanceof SourceReaderBroken ||
-          caught instanceof SourceReadingFailed
+          caught instanceof PuniFileUnreadable ||
+          caught instanceof PuniSourceReaderBroken ||
+          caught instanceof PuniSourceReadingFailed
         ) {
           return defectCall(caught.message, caught);
         }
         if (
-          caught instanceof RulesPinAhead ||
-          caught instanceof ProjectUnknown ||
-          caught instanceof ProjectScopeRefused ||
-          caught instanceof ScopeOptionsConflict ||
-          caught instanceof CommitRangeRefused ||
-          caught instanceof MergedNeedsCommits ||
-          caught instanceof RevisionUnknown
+          caught instanceof PuniRulesPinAhead ||
+          caught instanceof PuniProjectUnknown ||
+          caught instanceof PuniProjectScopeRefused ||
+          caught instanceof PuniScopeOptionsConflict ||
+          caught instanceof PuniCommitRangeRefused ||
+          caught instanceof PuniMergedNeedsCommits ||
+          caught instanceof PuniRevisionUnknown
         ) {
           return refuseCall(caught.message, caught);
         }

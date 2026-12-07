@@ -1,14 +1,14 @@
 export {
-  type Command,
-  type CommandExitCode,
-  type Commands,
-  type Io,
+  type PuniLeafCommand,
+  type PuniCommandExitCode,
+  type PuniLeafCommands,
+  type PuniCommandIo,
   unexpectedFailureExitCode,
 } from './command';
-export { type CommandBrief, type CommandCatalog, listCommands } from './command-catalog';
-export { UsageRefused } from './failures';
-export type { HelpRequest } from './help-request';
-export type { CliProgram } from './program';
-export type { ProgramSource } from './program-source';
+export { type PuniCommandBrief, type PuniCommandCatalog, listCommands } from './command-catalog';
+export { PuniUsageRefused } from './failures';
+export type { PuniHelpRequest } from './help-request';
+export type { PuniCliProgram } from './program';
+export type { PuniProgramSource } from './program-source';
 export { runLeaf, runLeafDirectly } from './run-leaf';
 export { printHelp, readInvocation } from './run-parser';

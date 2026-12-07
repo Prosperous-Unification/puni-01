@@ -10,20 +10,20 @@ export {
   createHostConfiguration,
   hostConfigurationDirectory,
 } from './host-configuration.repository';
-export { type BuildGit, createBuildGit } from './build-git.repository';
+export { type PuniBuildGit, createBuildGit } from './build-git.repository';
 export { createRunSandboxes } from './run-sandboxes.repository';
 export {
   createGitLeafBuilds,
-  type GitCandidate,
-  type GitLeaf,
-  type GitLeafBuildOptions,
-  type GitPoint,
-  type LeafWorkspace,
+  type PuniGitCandidate,
+  type PuniGitLeaf,
+  type PuniGitLeafBuildOptions,
+  type PuniGitPoint,
+  type PuniLeafWorkspace,
 } from './git-leaf-builds.repository';
-export { type ClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
+export { type PuniClaudeCliSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
 export { createAcpAgent } from './acp-agent.repository';
-export type { AcpSpec } from './acp-session.repository';
-export { type CodexCliSpec, createCodexCliAgent } from './codex-cli-agent.repository';
+export type { PuniAcpSpec } from './acp-session.repository';
+export { type PuniCodexCliSpec, createCodexCliAgent } from './codex-cli-agent.repository';
 export {
   createPerformanceLog,
   createProcessStopper,
@@ -31,6 +31,6 @@ export {
   hostStateDirectory,
 } from './round-slots.repository';
 export { createWbsPlans } from './wbs-plans.repository';
-export { BunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
+export { PuniBunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
 export { createRunStores } from './run-stores.repository';
 export { strictReplySchema } from './strict-schema';

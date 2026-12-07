@@ -6,11 +6,11 @@ import {
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 import { makeStateRepository } from './repository.test-host';
-import { type InProcessPuni, openInProcessPuni } from './in-process.test-host';
+import { type PuniInProcessPuni, openInProcessPuni } from './in-process.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
-let puni: InProcessPuni;
+let puni: PuniInProcessPuni;
 
 beforeAll(() => {
   puni = openInProcessPuni();

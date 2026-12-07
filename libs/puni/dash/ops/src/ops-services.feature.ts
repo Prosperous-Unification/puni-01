@@ -1,50 +1,50 @@
 import { isAbsolute, resolve } from 'node:path';
 import {
-  type CheckoutFilesResource,
+  type PuniCheckoutFilesResource,
   explainDefect,
-  type RepositoryRegistryResource,
+  type PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 import {
   defectCall,
-  type Env,
+  type PuniServiceCallEnv,
   refuseCall,
-  type Services,
+  type PuniLeafServices,
   serviceOf,
 } from '@puni-monorepo/shared-service';
 import {
-  type WorkflowAnswer,
-  type WorkflowCatalog,
-  WorkflowRefused,
+  type PuniWorkflowAnswer,
+  type PuniWorkflowCatalog,
+  PuniWorkflowRefused,
 } from '@puni-monorepo/shared-workflow';
 import { ansibleDirectoryOf } from './ansible-directory';
-import type { CertificatesResource } from './certificates';
+import type { PuniCertificatesResource } from './certificates';
 import type {
-  ConvergeControllerResource,
-  ConvergeHost,
-  ConvergeInput,
-  ConvergeOutcome,
-  ConvergeRunStatus,
-  NodeShell,
-  NodeShellOutcome,
-  OpsLeaves,
-  RemoteShellExited,
-  TestVmsResource,
+  PuniConvergeControllerResource,
+  PuniConvergeHost,
+  PuniOpsConvergeInput,
+  PuniConvergeOutcome,
+  PuniConvergeRunStatus,
+  PuniNodeShell,
+  PuniNodeShellOutcome,
+  PuniOpsLeaves,
+  PuniRemoteShellExited,
+  PuniTestVmsResource,
 } from './contract';
 import {
-  AnsibleMissing,
-  CollectorMissing,
-  ConvergeRefused,
-  NodeTypeMissing,
-  NodeUnknown,
+  PuniAnsibleMissing,
+  PuniCollectorMissing,
+  PuniConvergeRefused,
+  PuniNodeTypeMissing,
+  PuniNodeUnknown,
   opsDefects,
 } from './failures';
 import { nodeTypes, typeInName } from './nodes';
 
 /**
- * The remote exit of `outcome`. A refused command line is thrown as `CallRefused`; a defective
- * records repository, or an `ssh` that could not start, as `CallDefective`.
+ * The remote exit of `outcome`. A refused command line is thrown as `PuniCallRefused`; a defective
+ * records repository, or an `ssh` that could not start, as `PuniCallDefective`.
  */
-function answerShell(outcome: NodeShellOutcome): RemoteShellExited {
+function answerShell(outcome: PuniNodeShellOutcome): PuniRemoteShellExited {
   switch (outcome.kind) {
     case 'exited':
       return outcome;
@@ -61,7 +61,7 @@ function answerShell(outcome: NodeShellOutcome): RemoteShellExited {
  * Where the run `answer` stands, for `ops converge`: a run paused at `approve` is `waiting` for
  * the digest its ticket names.
  */
-function runStatusOf(answer: WorkflowAnswer): ConvergeRunStatus {
+function runStatusOf(answer: PuniWorkflowAnswer): PuniConvergeRunStatus {
   switch (answer.status) {
     case 'done':
       return { status: 'done' };
@@ -85,23 +85,23 @@ function runStatusOf(answer: WorkflowAnswer): ConvergeRunStatus {
 
 /**
  * What `work` answers. A node the inventory does not name, a node with no type, a host with no
- * collector, a step converge refuses and a refused workflow are thrown as `CallRefused`; a defective inventory or
- * repository as `CallDefective`. Anything else propagates.
+ * collector, a step converge refuses and a refused workflow are thrown as `PuniCallRefused`; a defective inventory or
+ * repository as `PuniCallDefective`. Anything else propagates.
  */
 async function converging<Output>(work: () => Promise<Output>): Promise<Output> {
   try {
     return await work();
   } catch (caught) {
     if (
-      caught instanceof NodeUnknown ||
-      caught instanceof NodeTypeMissing ||
-      caught instanceof CollectorMissing ||
-      caught instanceof ConvergeRefused ||
-      caught instanceof WorkflowRefused
+      caught instanceof PuniNodeUnknown ||
+      caught instanceof PuniNodeTypeMissing ||
+      caught instanceof PuniCollectorMissing ||
+      caught instanceof PuniConvergeRefused ||
+      caught instanceof PuniWorkflowRefused
     ) {
       return refuseCall(caught.message, caught);
     }
-    if (caught instanceof AnsibleMissing) return defectCall(caught.message, caught);
+    if (caught instanceof PuniAnsibleMissing) return defectCall(caught.message, caught);
     const reason = explainDefect(caught, opsDefects);
     if (reason === undefined) throw caught;
     return defectCall(reason, caught);
@@ -128,16 +128,19 @@ export function createOpsServices({
   checkoutRegistry,
   checkoutFiles,
 }: {
-  readonly nodeShell: NodeShell;
-  readonly dashOpsConvergeHost: ConvergeHost;
-  readonly convergeController: ConvergeControllerResource;
-  readonly testVms: TestVmsResource;
-  readonly certificates: CertificatesResource;
-  readonly workflowCatalog: WorkflowCatalog;
-  readonly checkoutRegistry: RepositoryRegistryResource;
-  readonly checkoutFiles: CheckoutFilesResource;
-}): Services<OpsLeaves> {
-  const converge = async (input: ConvergeInput, env: Env): Promise<ConvergeOutcome> => {
+  readonly nodeShell: PuniNodeShell;
+  readonly dashOpsConvergeHost: PuniConvergeHost;
+  readonly convergeController: PuniConvergeControllerResource;
+  readonly testVms: PuniTestVmsResource;
+  readonly certificates: PuniCertificatesResource;
+  readonly workflowCatalog: PuniWorkflowCatalog;
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
+  readonly checkoutFiles: PuniCheckoutFilesResource;
+}): PuniLeafServices<PuniOpsLeaves> {
+  const converge = async (
+    input: PuniOpsConvergeInput,
+    env: PuniServiceCallEnv,
+  ): Promise<PuniConvergeOutcome> => {
     const root = env.workspace.root;
     const vars =
       input.vars === undefined || isAbsolute(input.vars) ? input.vars : resolve(root, input.vars);

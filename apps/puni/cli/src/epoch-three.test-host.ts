@@ -2,7 +2,7 @@ import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   runGit,
-  type ScratchDirectoryOwner,
+  type PuniScratchDirectoryOwner,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 
@@ -56,7 +56,7 @@ export const epochThreeAdded: {
  * `demo` root.
  */
 export function makeEpochThreePair(
-  scratchDirectories: ScratchDirectoryOwner,
+  scratchDirectories: PuniScratchDirectoryOwner,
   rules: string,
 ): { readonly state: string; readonly records: string } {
   const parent = scratchDirectories.createDirectory('puni-epoch-three-');

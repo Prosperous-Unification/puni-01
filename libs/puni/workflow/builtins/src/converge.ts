@@ -1,14 +1,14 @@
 import { isAbsolute, resolve } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   agentTask,
   attemptSpanIds,
-  type GraphWorkflow,
+  type PuniGraphWorkflow,
   otlpTraceBody,
   puniChannels,
   runTask,
-  type Span,
+  type PuniRunSpan,
   spanIdsOf,
 } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
@@ -18,7 +18,7 @@ import { type } from 'arktype';
  * repository's, or the test VMs' that `puni dash ops vm up` writes), the file of extra Ansible
  * variables as an absolute path, when one is given, and the directory the run works in.
  */
-export interface ConvergeTarget {
+export interface PuniConvergeTarget {
   readonly node: string;
   readonly inventory: 'records' | 'test-vms';
   readonly vars?: string | undefined;
@@ -31,7 +31,7 @@ export interface ConvergeTarget {
  * the address that alias points at, and why changes may not be applied through that alias, when
  * the host says they may not.
  */
-export interface ConvergeNode {
+export interface PuniConvergeNode {
   readonly name: string;
   readonly type: string;
   readonly test: boolean;
@@ -41,7 +41,7 @@ export interface ConvergeNode {
 }
 
 /** The machine an apply changed: its address, port and SSH user, and a hash of its host keys. */
-export interface AppliedTarget {
+export interface PuniAppliedTarget {
   readonly address: string;
   readonly port: number;
   readonly user: string;
@@ -54,13 +54,13 @@ export interface AppliedTarget {
  * failed when it did, the file holding Ansible's whole output, and for an apply, the machine it
  * changed.
  */
-export interface ConvergePlay {
+export interface PuniConvergePlay {
   readonly changed: readonly string[];
   readonly recapChanged: number;
   readonly digest: string;
   readonly failed?: string | undefined;
   readonly log: string;
-  readonly applied?: AppliedTarget | undefined;
+  readonly applied?: PuniAppliedTarget | undefined;
 }
 
 /**
@@ -68,11 +68,11 @@ export interface ConvergePlay {
  * Ansible's spans as children of `telemetry.traceparent`; for the second apply, the machine the
  * first changed, which it must find again; and the step's signal, which stops it.
  */
-export interface ConvergeRun {
+export interface PuniConvergeRun {
   readonly mode: 'preview' | 'apply';
   readonly commit: string;
   readonly telemetry: { readonly endpoint: string; readonly traceparent?: string | undefined };
-  readonly expected?: AppliedTarget | undefined;
+  readonly expected?: PuniAppliedTarget | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -81,38 +81,47 @@ export interface ConvergeRun {
  * so a node that stopped being a test machine is seen at once; and the host's `play` guards an
  * apply itself, so these checks are not the only ones.
  */
-export interface ConvergeSdk {
+export interface PuniConvergeSdk {
   readonly converge: {
     /**
      * The collector's OTLP/HTTP base address from the host's `telemetry.json`.
      *
      * @throws naming `telemetry.json` when the host has none, or it cannot be used.
      */
-    collector(env: Env): Promise<string>;
+    collector(env: PuniServiceCallEnv): Promise<string>;
     /**
      * The node `target` names.
      *
      * @throws when the inventory does not name it, or names it with no type.
      */
-    node(target: ConvergeTarget, env: Env): Promise<ConvergeNode>;
+    node(target: PuniConvergeTarget, env: PuniServiceCallEnv): Promise<PuniConvergeNode>;
     /**
      * The commit of the puni repository the playbooks are taken from.
      *
      * @throws when `infra/ansible` has changes not committed.
      */
-    pin(target: ConvergeTarget, env: Env): Promise<string>;
+    pin(target: PuniConvergeTarget, env: PuniServiceCallEnv): Promise<string>;
     /**
      * Checks the playbook of `commit`: its syntax, then `ansible-lint`.
      *
      * @throws with what failed.
      */
-    prepare(target: ConvergeTarget, commit: string, env: Env, signal?: AbortSignal): Promise<void>;
+    prepare(
+      target: PuniConvergeTarget,
+      commit: string,
+      env: PuniServiceCallEnv,
+      signal?: AbortSignal,
+    ): Promise<void>;
     /**
      * Runs the playbook as `run` says.
      *
      * @throws when the host refuses it before anything runs.
      */
-    play(target: ConvergeTarget, run: ConvergeRun, env: Env): Promise<ConvergePlay>;
+    play(
+      target: PuniConvergeTarget,
+      run: PuniConvergeRun,
+      env: PuniServiceCallEnv,
+    ): Promise<PuniConvergePlay>;
     /** Sends an OTLP/HTTP JSON body of spans to the collector at `endpoint`. */
     send(endpoint: string, body: unknown): Promise<void>;
     /** The time now, which each span's start and end are read from. */
@@ -134,7 +143,7 @@ const ConvergeState = Annotation.Root({
   previewed: latest<{ readonly changed: readonly string[]; readonly digest: string }>(),
   previewedAt: latest<string>(),
   approved: latest<string>(),
-  applied: latest<{ readonly changed: readonly string[]; readonly target: AppliedTarget }>(),
+  applied: latest<{ readonly changed: readonly string[]; readonly target: PuniAppliedTarget }>(),
   verified: latest<{
     readonly changed: readonly string[];
     readonly recapChanged: number;
@@ -155,8 +164,8 @@ type Update = typeof ConvergeState.Update;
  */
 export function convergeTargetOf(
   inputs: Readonly<Record<string, string>>,
-  env: Env,
-): ConvergeTarget {
+  env: PuniServiceCallEnv,
+): PuniConvergeTarget {
   const node = (inputs['node'] ?? '').trim();
   if (node === '') throw new Error('the input node is missing');
   const inventory = inputs['inventory'] ?? 'records';
@@ -180,7 +189,7 @@ export function convergeTargetOf(
  * points straight at a loopback address, as the host checks it; so a real server marked `test` by
  * mistake is refused too. Real servers are only ever previewed.
  */
-export function applyRefusal(node: ConvergeNode): string | undefined {
+export function applyRefusal(node: PuniConvergeNode): string | undefined {
   if (!node.test) {
     return `${node.name} is not a test machine (its inventory does not say test: true); changes are applied only to test machines, and a real server is only previewed`;
   }
@@ -192,7 +201,7 @@ export function applyRefusal(node: ConvergeNode): string | undefined {
  *
  * @throws when `env` is not a task's in a workflow run, which has both.
  */
-function runOf(env: Env): { readonly runId: string; readonly executionKey: string } {
+function runOf(env: PuniServiceCallEnv): { readonly runId: string; readonly executionKey: string } {
   const runId = env.run?.runId;
   const executionKey = env.run?.executionKey;
   if (runId === undefined || executionKey === undefined) {
@@ -212,14 +221,14 @@ const convergeService = 'puni-converge';
  * is named in `untraced` instead.
  */
 async function traced(
-  puni: ConvergeSdk,
+  puni: PuniConvergeSdk,
   state: Shape,
-  env: Env,
+  env: PuniServiceCallEnv,
   step: string,
   work: (
-    telemetry: ConvergeRun['telemetry'],
-    node: ConvergeNode,
-    target: ConvergeTarget,
+    telemetry: PuniConvergeRun['telemetry'],
+    node: PuniConvergeNode,
+    target: PuniConvergeTarget,
   ) => Promise<Update>,
   options: { readonly start?: Date } = {},
 ): Promise<Update> {
@@ -235,7 +244,7 @@ async function traced(
     'puni.node.type': node.type,
   };
   const body = (error: string | undefined): unknown => {
-    const span: Span = {
+    const span: PuniRunSpan = {
       name: `converge ${step}`,
       traceId: ids.traceId,
       spanId: ids.spanId,
@@ -268,7 +277,7 @@ async function traced(
  *
  * @throws naming why not: see {@link applyRefusal}.
  */
-function applicable(node: ConvergeNode): ConvergeNode {
+function applicable(node: PuniConvergeNode): PuniConvergeNode {
   const refusal = applyRefusal(node);
   if (refusal !== undefined) throw new Error(refusal);
   return node;
@@ -279,7 +288,12 @@ function applicable(node: ConvergeNode): ConvergeNode {
  *
  * @throws when the run pinned none, or the repository moved since.
  */
-async function pinned(puni: ConvergeSdk, state: Shape, target: ConvergeTarget, env: Env) {
+async function pinned(
+  puni: PuniConvergeSdk,
+  state: Shape,
+  target: PuniConvergeTarget,
+  env: PuniServiceCallEnv,
+) {
   if (state.commit === undefined) throw new Error('the run pinned no commit in prepare');
   const now = await puni.converge.pin(target, env);
   if (now !== state.commit) {
@@ -310,7 +324,7 @@ const approveReply = type({ '+': 'reject', digest: 'string' });
  * `telemetry.json` and refuses without one, sends its span as a child of its task attempt's span,
  * and gives Ansible its span as `TRACEPARENT`, so each Ansible task is under its step.
  */
-export const converge: GraphWorkflow<ConvergeSdk> = {
+export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
   name: 'converge',
   description:
     "Bring a node to what its type's playbook says: check, preview, a person's approval, apply to a test machine only, then apply again to see nothing changes.",

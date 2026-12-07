@@ -1,5 +1,5 @@
-import type { ChangedFile, SourceSignature } from '@puni-monorepo/shared-checkout';
-import type { Breach, Rule, RuleReading } from '../finding';
+import type { PuniChangedFile, PuniSourceSignature } from '@puni-monorepo/shared-checkout';
+import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
 /** The line of a commit message that says a change needs no documentation, and why. */
 const exemption = /^Docs: none - \S.*$/mu;
@@ -23,7 +23,7 @@ function passagesOf(text = ''): readonly string[] {
 }
 
 /** The passages of the pages of `files` that are new, changed or gone. */
-function changedPassages(files: readonly ChangedFile[]): readonly string[] {
+function changedPassages(files: readonly PuniChangedFile[]): readonly string[] {
   return files
     .filter(({ path }) => path.endsWith('.md'))
     .flatMap(({ before, after }) => {
@@ -43,15 +43,15 @@ function names(passage: string, name: string): boolean {
 
 /** What `text` of the file at `path` offers; nothing where no reader reads it. */
 function offers(
-  { sources, registry }: RuleReading,
+  { sources, registry }: PuniRuleReading,
   path: string,
   text: string,
-): readonly SourceSignature[] {
+): readonly PuniSourceSignature[] {
   return sources.readerOf(path, registry.rules)?.read(text).signatures ?? [];
 }
 
 /** Which time, from 0, `signatures` holds the name of its entry at `at`. */
-const occurrence = (signatures: readonly SourceSignature[], at: number): number =>
+const occurrence = (signatures: readonly PuniSourceSignature[], at: number): number =>
   signatures.slice(0, at).filter(({ name }) => name === signatures[at]?.name).length;
 
 /** A name of something offered, and the other names it is known by. */
@@ -61,7 +61,10 @@ interface Named {
 }
 
 /** `signature` by its names, with `more` aliases. */
-const namedOf = ({ name, aliases = [] }: SourceSignature, more: readonly string[] = []): Named => ({
+const namedOf = (
+  { name, aliases = [] }: PuniSourceSignature,
+  more: readonly string[] = [],
+): Named => ({
   name,
   aliases: [...new Set([...aliases, ...more])],
 });
@@ -72,8 +75,8 @@ const namedOf = ({ name, aliases = [] }: SourceSignature, more: readonly string[
  * before it.
  */
 function undocumented(
-  old: readonly SourceSignature[],
-  now: readonly SourceSignature[],
+  old: readonly PuniSourceSignature[],
+  now: readonly PuniSourceSignature[],
 ): readonly Named[] {
   const changed = old.flatMap((was, at) => {
     const nth = occurrence(old, at);
@@ -100,11 +103,11 @@ function undocumented(
  * where it went and a gone command file loses its options.
  */
 function undocumentedIn(
-  reading: RuleReading,
-  files: readonly ChangedFile[],
+  reading: PuniRuleReading,
+  files: readonly PuniChangedFile[],
 ): readonly (Named & { readonly path: string })[] {
   const judged = files.filter(({ path }) => isTypeScript(path) && !isTestFile(path));
-  const versionsOf = ({ before, others = [] }: ChangedFile) =>
+  const versionsOf = ({ before, others = [] }: PuniChangedFile) =>
     [before, ...others].filter((text) => text !== undefined);
   const stays = judged.filter((file) => file.after !== undefined && versionsOf(file).length > 0);
   const kept = stays.flatMap((file) => {
@@ -139,12 +142,12 @@ function undocumentedIn(
  * judged by itself, what a merge brings by the commits it brings, and a merge by what it changes
  * against every parent. It cannot tell a true line from a touched one.
  */
-export const requireChangedDocs: Rule = {
+export const requireChangedDocs: PuniRepositoryRule = {
   id: 'changes.docs',
   since: 8,
   remedy:
     'change its JSDoc or description, or the passage of a page that names it, in the same commit; or say `Docs: none - <reason>` on a line of the commit message',
-  judge(reading): readonly Breach[] {
+  judge(reading): readonly PuniRuleBreach[] {
     const { change } = reading;
     if (change === undefined || exemption.test(change.message)) return [];
     const passages = changedPassages(change.files);

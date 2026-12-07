@@ -11,27 +11,27 @@ import {
   memoryPerformanceLog,
   memorySlots,
   performingHost,
-  type PerformingHostGiven,
+  type PuniPerformingHostGiven,
   recordingStopper,
   testEnv,
   workspaceSandboxes,
 } from '@puni-monorepo/shared-testing';
 import type {
-  AgentAdapter,
-  AgentAdapterEntry,
-  AgentRound,
-  ObservedLogin,
-  ProfileName,
-  RoundOutcome,
-  SessionHandle,
+  PuniAgentAdapter,
+  PuniAgentAdapterEntry,
+  PuniAgentRound,
+  PuniObservedLogin,
+  PuniProfileName,
+  PuniRoundOutcome,
+  PuniSessionHandle,
 } from './agent-port';
-import type { RunSandboxes } from './contract';
-import type { AgentTaskPerforming, ReplyVerdict } from './graph-tasks';
-import type { GraphWorkflow } from './graph-description';
+import type { PuniRunSandboxes } from './contract';
+import type { PuniAgentTaskPerforming, PuniReplyVerdict } from './graph-tasks';
+import type { PuniGraphWorkflow } from './graph-description';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { agentTask, puniChannels, runTask } from './graph-tasks';
 import { attemptSpanIds } from './run-spans';
-import { WorkflowRefused } from './failures';
+import { PuniWorkflowRefused } from './failures';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -52,8 +52,8 @@ interface Reply {
 
 /** A round the fake agent saw, as it saw it. */
 interface SeenRound {
-  readonly ask: AgentRound['ask'];
-  readonly conversation: AgentRound['conversation'];
+  readonly ask: PuniAgentRound['ask'];
+  readonly conversation: PuniAgentRound['conversation'];
   readonly model: string;
 }
 
@@ -63,14 +63,14 @@ interface SeenRound {
  */
 function fakeAdapter(
   answer: (
-    round: AgentRound,
+    round: PuniAgentRound,
     seen: readonly SeenRound[],
     signal: AbortSignal,
-  ) => Promise<RoundOutcome>,
-  login: ObservedLogin = { billing: 'subscription', method: 'claude.ai' },
+  ) => Promise<PuniRoundOutcome>,
+  login: PuniObservedLogin = { billing: 'subscription', method: 'claude.ai' },
 ) {
   const seen: SeenRound[] = [];
-  const adapter: AgentAdapter = {
+  const adapter: PuniAgentAdapter = {
     strategy: 'cli',
     agent: 'fake',
     continuation: 'chosenId',
@@ -84,7 +84,7 @@ function fakeAdapter(
     observeLogin: () => Promise.resolve({ kind: 'observed', login }),
     async performRound(round, signal) {
       if (round.conversation.kind === 'opening') {
-        await round.rememberSession(`s-${round.conversation.id.slice(0, 4)}` as SessionHandle);
+        await round.rememberSession(`s-${round.conversation.id.slice(0, 4)}` as PuniSessionHandle);
       }
       const outcome = await answer(round, seen, signal);
       seen.push({
@@ -95,7 +95,7 @@ function fakeAdapter(
       return outcome;
     },
   };
-  const entry: AgentAdapterEntry = {
+  const entry: PuniAgentAdapterEntry = {
     strategy: adapter.strategy,
     agent: adapter.agent,
     load: () => Promise.resolve(adapter),
@@ -103,7 +103,7 @@ function fakeAdapter(
   return { entry, seen };
 }
 
-const replied = (text: string): RoundOutcome => ({
+const replied = (text: string): PuniRoundOutcome => ({
   kind: 'replied',
   reply: { text },
   receipt: { model: 'm-1', login: { billing: 'subscription', method: 'claude.ai' } },
@@ -113,9 +113,9 @@ const replySchema = type({ text: 'string' });
 
 /** A workflow of one agent task, `write`, beside a run task, `side`, judged by `judge`. */
 function writing(
-  performing: AgentTaskPerforming,
-  judge: (reply: Reply) => ReplyVerdict<Update>,
-): GraphWorkflow<object> {
+  performing: PuniAgentTaskPerforming,
+  judge: (reply: Reply) => PuniReplyVerdict<Update>,
+): PuniGraphWorkflow<object> {
   return {
     name: 'writing',
     description: 'Write a text.',
@@ -156,9 +156,12 @@ const profiles = {
 };
 
 function open(
-  adapter: AgentAdapterEntry,
+  adapter: PuniAgentAdapterEntry,
   configuration: Readonly<Record<string, unknown>> = { profiles },
-  given: Omit<PerformingHostGiven<AgentAdapterEntry>, 'configuration' | 'agentAdapters'> = {},
+  given: Omit<
+    PuniPerformingHostGiven<PuniAgentAdapterEntry>,
+    'configuration' | 'agentAdapters'
+  > = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-perform-'));
   directories.push(root);
@@ -181,7 +184,7 @@ function open(
 }
 
 const choose = (profile: string) => ({
-  profileChoice: { profile: profile as ProfileName, byHint: {} },
+  profileChoice: { profile: profile as PuniProfileName, byHint: {} },
 });
 
 describe('a run that performs its agent tasks', () => {
@@ -255,7 +258,7 @@ describe('a run that performs its agent tasks', () => {
   });
 
   test("a host's telemetry.json sends each round's telemetry to its collector, in the run's trace", async () => {
-    let seen: AgentRound | undefined;
+    let seen: PuniAgentRound | undefined;
     const fake = fakeAdapter((round) => {
       seen = round;
       return Promise.resolve(replied('green tea'));
@@ -279,7 +282,7 @@ describe('a run that performs its agent tasks', () => {
   });
 
   test('a host without telemetry.json gives its rounds no telemetry', async () => {
-    let seen: AgentRound | undefined;
+    let seen: PuniAgentRound | undefined;
     const fake = fakeAdapter((round) => {
       seen = round;
       return Promise.resolve(replied('green tea'));
@@ -308,7 +311,7 @@ describe('a run that performs its agent tasks', () => {
     await rejects(
       starting,
       (caught: unknown) =>
-        caught instanceof WorkflowRefused &&
+        caught instanceof PuniWorkflowRefused &&
         caught.message === "the host's telemetry.json cannot be used: its endpoint is not a string",
     );
   });
@@ -343,7 +346,7 @@ describe('a run that performs its agent tasks', () => {
       return Promise.resolve(replied('green tea'));
     });
     const loaded = await fake.entry.load();
-    const naming: AgentAdapter = {
+    const naming: PuniAgentAdapter = {
       ...loaded,
       ambientNames: () => ['FAKE_HOME', 'FAKE_UNSET'],
       observeLogin: (profile, ambient) => {
@@ -421,7 +424,7 @@ describe('a run that performs its agent tasks', () => {
 
   test('after its refusals run out, a task is handed out with the last reason; pinned to perform, it fails', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('coffee')));
-    const refuse = (): ReplyVerdict<Update> => ({ kind: 'refused', reason: 'not tea' });
+    const refuse = (): PuniReplyVerdict<Update> => ({ kind: 'refused', reason: 'not tea' });
     const handed = open(fake.entry);
     const pinned = open(fakeAdapter(() => Promise.resolve(replied('coffee'))).entry);
 
@@ -508,7 +511,7 @@ describe('a run that performs its agent tasks', () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const pinned = open(fake.entry);
     const unchosen = open(fake.entry);
-    const accept = (reply: Reply): ReplyVerdict<Update> => ({
+    const accept = (reply: Reply): PuniReplyVerdict<Update> => ({
       kind: 'accepted',
       update: { text: reply.text },
     });
@@ -543,7 +546,7 @@ describe('a run that performs its agent tasks', () => {
 
   test('a task that cannot be performed is blocked naming why, and the tasks beside it go on', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
-    const accept = (reply: Reply): ReplyVerdict<Update> => ({
+    const accept = (reply: Reply): PuniReplyVerdict<Update> => ({
       kind: 'accepted',
       update: { text: reply.text },
     });
@@ -894,7 +897,7 @@ describe('a run that performs its agent tasks', () => {
 
   test('a run that works in a worktree and ends done removes its worktree, keeping work only its branch holds', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
-    const closed: Parameters<RunSandboxes['close']>[0][] = [];
+    const closed: Parameters<PuniRunSandboxes['close']>[0][] = [];
     const { engine, env, journal } = open(
       fake.entry,
       { profiles },
@@ -988,7 +991,7 @@ describe('a run that performs its agent tasks', () => {
 
   test('a round blocked by its profile is decided again: another profile performs it, no profile hands it out', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
-    const accept = (reply: Reply): ReplyVerdict<Update> => ({
+    const accept = (reply: Reply): PuniReplyVerdict<Update> => ({
       kind: 'accepted',
       update: { text: reply.text },
     });
@@ -1038,7 +1041,7 @@ describe('a run that performs its agent tasks', () => {
   test('a round stopped before its agent named a session is asked the task again, not told to finish', async () => {
     let calls = 0;
     const asks: unknown[] = [];
-    const quiet: AgentAdapterEntry = {
+    const quiet: PuniAgentAdapterEntry = {
       strategy: 'cli',
       agent: 'fake',
       load: () =>

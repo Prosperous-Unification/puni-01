@@ -1,7 +1,7 @@
-import type { UsageCategory, UsageTokens } from './contract';
+import type { PuniUsageCategory, PuniUsageTokens } from './contract';
 
 /** Every token category, in the order a breakdown lists them. */
-export const usageCategories: readonly UsageCategory[] = [
+export const usageCategories: readonly PuniUsageCategory[] = [
   'input',
   'cacheWrite',
   'cacheWriteExtended',
@@ -10,7 +10,7 @@ export const usageCategories: readonly UsageCategory[] = [
 ];
 
 /** No tokens in any category. */
-export const noTokens: UsageTokens = {
+export const noTokens: PuniUsageTokens = {
   input: 0,
   cacheWrite: 0,
   cacheWriteExtended: 0,
@@ -19,7 +19,7 @@ export const noTokens: UsageTokens = {
 };
 
 /** The sum of `left` and `right`, category by category. */
-export function addTokens(left: UsageTokens, right: UsageTokens): UsageTokens {
+export function addTokens(left: PuniUsageTokens, right: PuniUsageTokens): PuniUsageTokens {
   return {
     input: left.input + right.input,
     cacheWrite: left.cacheWrite + right.cacheWrite,
@@ -30,6 +30,6 @@ export function addTokens(left: UsageTokens, right: UsageTokens): UsageTokens {
 }
 
 /** Whether `tokens` counts nothing in every category. */
-export function isNoUsage(tokens: UsageTokens): boolean {
+export function isNoUsage(tokens: PuniUsageTokens): boolean {
   return usageCategories.every((category) => tokens[category] === 0);
 }

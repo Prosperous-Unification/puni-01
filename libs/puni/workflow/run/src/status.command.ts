@@ -1,5 +1,5 @@
 import { constant, message, object, option, string } from '@optique/core';
-import type { WorkflowRunCommands } from './contract';
+import type { PuniWorkflowRunCommands } from './contract';
 
 /** `status --state FILE`: report a run as a WBS reads it, changing nothing. */
 export const statusParser = object({
@@ -10,7 +10,7 @@ export const statusParser = object({
 });
 
 /** Prints the run's report as JSON. */
-export const workflowStatusCommand: WorkflowRunCommands['workflow status'] = {
+export const workflowStatusCommand: PuniWorkflowRunCommands['workflow status'] = {
   input: ({ state }) => ({ state }),
   print(report, io) {
     io.stdout(`${JSON.stringify(report)}\n`);

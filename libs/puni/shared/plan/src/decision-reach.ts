@@ -1,18 +1,18 @@
-import { affectedBy, type Reached } from '@puni-monorepo/shared-points';
+import { affectedBy, type PuniReached } from '@puni-monorepo/shared-points';
 import {
   itemDays,
   leavesOf,
-  type PlanForm2,
-  type PlanForm2Draft,
+  type PuniPlanForm2,
+  type PuniPlanForm2Draft,
 } from '@puni-monorepo/shared-records';
 
 /** What changing one decision of a plan reaches: see {@link reachOf}. */
-export interface DecisionReach {
+export interface PuniDecisionReach {
   /** The point changed, and the option it would take; none when its resolution is withdrawn. */
   readonly point: string;
   readonly option?: string | undefined;
   /** The other points reached, each with how. */
-  readonly points: readonly Reached[];
+  readonly points: readonly PuniReached[];
   /** The requirements and components that rest on the point changed or one it reopens. */
   readonly design: readonly string[];
   /** The leaves that trace any of those, by number. */
@@ -31,11 +31,11 @@ export interface DecisionReach {
  * @throws Error naming `point` when the plan holds no such point.
  */
 export function reachOf(
-  plan: PlanForm2Draft,
-  points: PlanForm2['points'],
+  plan: PuniPlanForm2Draft,
+  points: PuniPlanForm2['points'],
   point: string,
   option?: string,
-): DecisionReach {
+): PuniDecisionReach {
   if (!points.some(({ id }) => id === point)) {
     throw new Error(`the plan holds no point ${point}`);
   }

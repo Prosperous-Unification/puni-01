@@ -1,14 +1,14 @@
-import type { AcceptedOutcome, RemainderReason, UsageRow } from './contract';
+import type { PuniAcceptedOutcome, PuniRemainderReason, PuniUsageRow } from './contract';
 import { readInstant } from './period';
 
 /** Where a row's cost goes: to one outcome by a rule, or to the remainder with the reason. */
-export type Attribution =
+export type PuniCostAttribution =
   | {
       readonly kind: 'outcome';
       readonly mergeHash: string;
       readonly rule: 'pull-request-reference' | 'branch';
     }
-  | { readonly kind: 'remainder'; readonly reason: RemainderReason };
+  | { readonly kind: 'remainder'; readonly reason: PuniRemainderReason };
 
 /** The branch outcomes merge into; work on it belongs to no one outcome. */
 const defaultBranch = 'main';
@@ -21,10 +21,10 @@ const defaultBranch = 'main';
  * merged goes to the first merged at or after the row, else the last.
  */
 export function createAttribution(
-  outcomes: readonly AcceptedOutcome[],
-): (row: UsageRow, pullRequests: readonly number[]) => Attribution {
-  const byPullRequest = new Map<number, AcceptedOutcome>();
-  const byBranch = new Map<string, AcceptedOutcome[]>();
+  outcomes: readonly PuniAcceptedOutcome[],
+): (row: PuniUsageRow, pullRequests: readonly number[]) => PuniCostAttribution {
+  const byPullRequest = new Map<number, PuniAcceptedOutcome>();
+  const byBranch = new Map<string, PuniAcceptedOutcome[]>();
   for (const outcome of outcomes) {
     for (const pull of [outcome.pullRequest, ...outcome.nestedPullRequests]) {
       if (pull !== null) byPullRequest.set(pull, outcome);

@@ -1,5 +1,5 @@
-import { parseJson, type RecordKind } from '@puni-monorepo/shared-checkout';
-import { parseReviewRecord, type ReviewRecord } from './review-record';
+import { parseJson, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
+import { parseReviewRecord, type PuniReviewRecord } from './review-record';
 
 /** A labeled bullet holding text on one line, with control characters escaped. */
 function bullet(label: string, value: string): string {
@@ -11,7 +11,7 @@ function optionalBullet(label: string, value: string | undefined): string[] {
 }
 
 /** Renders review fields after they have been validated. */
-function renderBody(review: ReviewRecord): string {
+function renderBody(review: PuniReviewRecord): string {
   const {
     subject,
     instruction,
@@ -72,7 +72,7 @@ function renderBody(review: ReviewRecord): string {
  *
  * @throws Error when the review fails validation.
  */
-export function formatReviewBody(review: ReviewRecord): string {
+export function formatReviewBody(review: PuniReviewRecord): string {
   return renderBody(parseReviewRecord(review));
 }
 
@@ -182,7 +182,7 @@ function readRuns(block: string) {
 }
 
 /** Reads the canonical Markdown, then applies the same invariants as an in-memory review. */
-function parseBody(body: string): ReviewRecord {
+function parseBody(body: string): PuniReviewRecord {
   const [header = '', criteriaHeader, ...blocks] = body.split('\n\n');
   const fields = readHeader(header);
   if (criteriaHeader !== '## Criteria') throw new Error('must have a ## Criteria section');
@@ -208,12 +208,12 @@ function parseBody(body: string): ReviewRecord {
 }
 
 /** Whether a record kind takes a structured review body. */
-export function isReviewRecordKind(kind: RecordKind): kind is 'finding' | 'assessment-review' {
+export function isReviewRecordKind(kind: PuniRecordKind): kind is 'finding' | 'assessment-review' {
   return kind === 'finding' || kind === 'assessment-review';
 }
 
 /** The first problem with a structured review body, if any. Other kinds allow free-form bodies. */
-export function judgeReviewBody(kind: RecordKind, body: string): string | undefined {
+export function judgeReviewBody(kind: PuniRecordKind, body: string): string | undefined {
   if (!isReviewRecordKind(kind)) return undefined;
   try {
     const review = parseBody(body.replaceAll('\r\n', '\n').replace(/\n+$/u, ''));

@@ -1,10 +1,10 @@
 import { command, map, message, optional, or } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { RepoCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniRepoCommands } from './contract';
 import { initParser, repoInitCommand } from './repo-init.command';
 import { repoUpgradeCommand, upgradeParser } from './repo-upgrade.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: ['repo'] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: ['repo'] };
 
 /**
  * The `repo` group, parsed after its name. A bare `repo` yields a request to print the group's
@@ -25,7 +25,7 @@ export const repoParser = map(
 );
 
 /** The commands of the repo group, by command path. */
-export const repoCommands: RepoCommands = {
+export const repoCommands: PuniRepoCommands = {
   'burokrat repo init': repoInitCommand,
   'burokrat repo upgrade': repoUpgradeCommand,
 };

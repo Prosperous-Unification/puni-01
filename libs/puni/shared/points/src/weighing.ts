@@ -1,8 +1,8 @@
-import { compareImportance, needsOwner, type Point } from './point';
+import { compareImportance, needsOwner, type PuniWorkflowPoint } from './point';
 import { leadingOption } from './scoring';
 
 /** A thing its owner may still decide: what it weighs, and how likely its recommendation is. */
-export interface Weighed {
+export interface PuniWeighedPoint {
   readonly impact: number;
   readonly chance: number;
   /** `live` while undecided; a `moot` one counts for nothing. */
@@ -10,12 +10,12 @@ export interface Weighed {
 }
 
 /** The impact `weighed` puts at risk: none unless it is live. */
-export function riskOf({ impact, chance, state }: Weighed): number {
+export function riskOf({ impact, chance, state }: PuniWeighedPoint): number {
   return state === 'live' ? impact * (1 - chance) : 0;
 }
 
 /** The share of the impact of `all` that is not at risk; 1 when there is none. */
-export function shareNotAtRisk(all: readonly Weighed[]): number {
+export function shareNotAtRisk(all: readonly PuniWeighedPoint[]): number {
   const impact = all.reduce((sum, one) => sum + (one.state === 'moot' ? 0 : one.impact), 0);
   if (impact === 0) return 1;
   const risk = all.reduce((sum, one) => sum + riskOf(one), 0);
@@ -42,14 +42,14 @@ export function orderAfterAssumed<Member>(
 }
 
 /** A forecast held against what the owner chose, `null` being another answer. */
-export interface JudgedForecast {
+export interface PuniJudgedForecast {
   readonly options: readonly { readonly option: string; readonly chance: number }[];
   readonly other: number;
   readonly choice: string | null;
 }
 
 /** The squared distance of a forecast from what was chosen, over every option and another answer. */
-function brierOf({ options, other, choice }: JudgedForecast): number {
+function brierOf({ options, other, choice }: PuniJudgedForecast): number {
   const distance = (chance: number, happened: boolean) => (chance - Number(happened)) ** 2;
   return options.reduce(
     (sum, { option, chance }) => sum + distance(chance, option === choice),
@@ -58,7 +58,7 @@ function brierOf({ options, other, choice }: JudgedForecast): number {
 }
 
 /** The mean squared distance of the forecasts `judged`, `null` where there is none. */
-export function meanBrier(judged: readonly JudgedForecast[]): {
+export function meanBrier(judged: readonly PuniJudgedForecast[]): {
   readonly score: number | null;
   readonly of: number;
 } {
@@ -67,7 +67,7 @@ export function meanBrier(judged: readonly JudgedForecast[]): {
 }
 
 /** How often the option a forecast recommends was the one chosen. */
-export function countHits(judged: readonly JudgedForecast[]): {
+export function countHits(judged: readonly PuniJudgedForecast[]): {
   readonly hits: number;
   readonly of: number;
 } {
@@ -79,7 +79,7 @@ export function countHits(judged: readonly JudgedForecast[]): {
 }
 
 /** When a point is its owner's first: from this impact, under this confidence. */
-export interface BlockerSettings {
+export interface PuniBlockerSettings {
   readonly impact: number;
   readonly p: number;
 }
@@ -88,14 +88,20 @@ export interface BlockerSettings {
  * Whether `point` is for its owner first: undecided, and scored without a recommendation or of high
  * impact with an unlikely one.
  */
-export function isBlockingPoint(point: Point, { impact, p }: BlockerSettings): boolean {
+export function isBlockingPoint(
+  point: PuniWorkflowPoint,
+  { impact, p }: PuniBlockerSettings,
+): boolean {
   if (!needsOwner(point)) return false;
   const isUnclear = point.forecast !== undefined && point.recommended === undefined;
   return isUnclear || ((point.impact ?? 0) >= impact && (point.confidence ?? 0) < p);
 }
 
 /** The points of `points` that `point` assumes an option of. */
-function assumedPoints(points: readonly Point[], { assumes = [] }: Point): readonly Point[] {
+function assumedPoints(
+  points: readonly PuniWorkflowPoint[],
+  { assumes = [] }: PuniWorkflowPoint,
+): readonly PuniWorkflowPoint[] {
   return points.filter(({ id }) => assumes.some(({ point }) => point === id));
 }
 
@@ -103,7 +109,10 @@ function assumedPoints(points: readonly Point[], { assumes = [] }: Point): reado
  * The undecided points in the order their owner is asked: blockers, then by importance, then the
  * lower id; but none before one it assumes.
  */
-export function rankForOwner(points: readonly Point[], blocker: BlockerSettings): readonly Point[] {
+export function rankForOwner(
+  points: readonly PuniWorkflowPoint[],
+  blocker: PuniBlockerSettings,
+): readonly PuniWorkflowPoint[] {
   const waiting = points.filter(needsOwner);
   return orderAfterAssumed(
     waiting,
@@ -119,7 +128,7 @@ export function rankForOwner(points: readonly Point[], blocker: BlockerSettings)
  * Whether `point` no longer applies among `points`: it was dismissed, or it assumes an option of a
  * point that was resolved without choosing that option.
  */
-function isMoot(point: Point, points: readonly Point[]): boolean {
+function isMoot(point: PuniWorkflowPoint, points: readonly PuniWorkflowPoint[]): boolean {
   if (point.resolution?.outcome === 'dismissed') return true;
   return (point.assumes ?? []).some(({ point: id, option }) => {
     const resolution = points.find((other) => other.id === id)?.resolution;
@@ -134,7 +143,7 @@ function isMoot(point: Point, points: readonly Point[]): boolean {
  * that no longer applies counts for nothing; one the run's agents decided for its owner counts as
  * undecided, for the owner has not.
  */
-export function planConfidence(points: readonly Point[]): number {
+export function planConfidence(points: readonly PuniWorkflowPoint[]): number {
   return shareNotAtRisk(
     points.map((point) => ({
       impact: point.impact ?? 0,
@@ -153,14 +162,14 @@ export function planConfidence(points: readonly Point[]): number {
  * another answer. A hit is a point whose stored `recommended` option was chosen; one with none
  * recommended is never a hit.
  */
-export function calibratePoints(points: readonly Point[]) {
+export function calibratePoints(points: readonly PuniWorkflowPoint[]) {
   const answered = points.filter(
     ({ forecast, resolution }) =>
       forecast !== undefined &&
       resolution?.by === 'owner' &&
       (resolution.outcome === 'chosen' || resolution.outcome === 'other'),
   );
-  const judged = answered.map(({ forecast = [], resolution }): JudgedForecast => {
+  const judged = answered.map(({ forecast = [], resolution }): PuniJudgedForecast => {
     const other = Math.max(0, 1 - forecast.reduce((sum, { chance }) => sum + chance, 0));
     return { options: forecast, other, choice: resolution?.option ?? null };
   });

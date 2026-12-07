@@ -2,7 +2,7 @@
  * The rounds a login of this host runs at once, counted across every process of the host: a slot
  * is held by a holder until an instant, and freed when released or when that instant passes.
  */
-export interface RoundSlots {
+export interface PuniRoundSlots {
   /**
    * Takes a slot of `login` for `holder` until `until` (epoch milliseconds), when fewer than
    * `limit` unexpired slots are held at `now`; answers whether it did.
@@ -24,7 +24,7 @@ export interface RoundSlots {
 }
 
 /** What a performed round did, appended to this host's log of rounds so it outlives any run's store. */
-export interface PerformanceLog {
+export interface PuniPerformanceLog {
   append(entry: Readonly<Record<string, unknown>>): Promise<void>;
 }
 
@@ -32,7 +32,7 @@ export interface PerformanceLog {
  * Stops a process this host runs. An id alone is not enough: once a process ends, the system can
  * give its id to another, so a process is named by its id and the identity it had then.
  */
-export interface ProcessStopper {
+export interface PuniProcessStopper {
   /**
    * What tells the process `pid` apart from any later process given the same id, such as when it
    * started; `undefined` when no process has that id.

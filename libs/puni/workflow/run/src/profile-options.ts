@@ -3,8 +3,8 @@ import { refuseCall } from '@puni-monorepo/shared-service';
 import {
   isProfileHint,
   isProfileName,
-  type ProfileChoice,
-  type ProfileName,
+  type PuniProfileChoice,
+  type PuniProfileName,
 } from '@puni-monorepo/shared-workflow';
 
 /** `--profile NAME` and `--profile-for HINT=NAME`, as `workflow run` and `workflow next` take them. */
@@ -23,19 +23,19 @@ export const profileOptions = {
 
 /**
  * The profile choice `--profile` and `--profile-for` give, or `undefined` when neither is given;
- * a hint without a profile, a malformed or repeated one is thrown as `CallRefused`.
+ * a hint without a profile, a malformed or repeated one is thrown as `PuniCallRefused`.
  */
 export function readProfileChoice(given: {
   readonly profile?: string | undefined;
   readonly profileFor?: readonly string[] | undefined;
-}): ProfileChoice | undefined {
+}): PuniProfileChoice | undefined {
   const { profile, profileFor = [] } = given;
   if (profile === undefined) {
     if (profileFor.length > 0) return refuseCall('--profile-for is given with --profile only');
     return undefined;
   }
   if (!isProfileName(profile)) return refuseCall('--profile names no profile');
-  const byHint: Record<string, ProfileName> = {};
+  const byHint: Record<string, PuniProfileName> = {};
   for (const pair of profileFor) {
     const at = pair.indexOf('=');
     const hint = pair.slice(0, at);

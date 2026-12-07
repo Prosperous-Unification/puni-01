@@ -9,7 +9,7 @@ import {
   or,
   string,
 } from '@optique/core';
-import type { OpsCommands } from './contract';
+import type { PuniOpsCommands } from './contract';
 
 /** `vm up NAME PORT`: start a test VM with its SSH on `127.0.0.1:PORT`. */
 export const vmUpParser = object({
@@ -41,7 +41,7 @@ export const vmDownParser = object({
  * The `ops vm up` command: once the VM answers SSH, prints the directory that holds the VMs' SSH
  * configuration and inventory, and returns 0.
  */
-export const vmUpCommand: OpsCommands['dash ops vm up'] = {
+export const vmUpCommand: PuniOpsCommands['dash ops vm up'] = {
   input: ({ name, port }) => ({ name, port }),
   print({ directory }, io) {
     io.stdout(`${directory}\n`);
@@ -50,7 +50,7 @@ export const vmUpCommand: OpsCommands['dash ops vm up'] = {
 };
 
 /** The `ops vm down` command: prints each VM it removed, one per line, and returns 0. */
-export const vmDownCommand: OpsCommands['dash ops vm down'] = {
+export const vmDownCommand: PuniOpsCommands['dash ops vm down'] = {
   input: ({ target }) => ({ target }),
   print({ removed }, io) {
     for (const name of removed) io.stdout(`removed ${name}\n`);

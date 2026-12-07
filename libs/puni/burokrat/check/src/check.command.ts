@@ -1,6 +1,6 @@
 import { choice, constant, message, object, option, optional, string } from '@optique/core';
 import { repositoryTypes, rulesUpgradeCommand } from '@puni-monorepo/shared-checkout';
-import type { CheckCommands, NewerRules } from './contract';
+import type { PuniCheckCommands, PuniNewerRules } from './contract';
 import { formatFinding } from './finding';
 
 /**
@@ -40,7 +40,7 @@ export const checkParser = object({
  * The line naming the rules that epochs after the repository's pin add or change, an older
  * variant of an id perhaps applying meanwhile, and how to take them.
  */
-function formatNewer({ pin, ids }: NewerRules): string {
+function formatNewer({ pin, ids }: PuniNewerRules): string {
   return `newer: puni.json pins rules epoch ${String(pin)}; later epochs add or change: ${ids.join(', ')}; run ${rulesUpgradeCommand}\n`;
 }
 
@@ -52,7 +52,7 @@ function formatNewer({ pin, ids }: NewerRules): string {
  * repository's pin, one `newer: ` line after the summary names them and
  * `puni burokrat repo upgrade`.
  */
-export const checkCommand: CheckCommands['burokrat check'] = {
+export const checkCommand: PuniCheckCommands['burokrat check'] = {
   input: ({ repo, project, crossProjectLinks, staged, commits, merged }) => ({
     repo,
     project,

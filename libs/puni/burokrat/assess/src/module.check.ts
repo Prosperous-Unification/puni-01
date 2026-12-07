@@ -1,14 +1,14 @@
 import { DiBag } from 'di-bag';
-import type { AcceptedOutcomesRequirements } from './accepted-outcomes.resource';
-import type { AssessRequirements } from './contract';
-import type { HarnessLogsRequirements } from './harness-logs.resource';
+import type { PuniAcceptedOutcomesRequirements } from './accepted-outcomes.resource';
+import type { PuniAssessRequirements } from './contract';
+import type { PuniHarnessLogsRequirements } from './harness-logs.resource';
 import { burokratAssessModule } from './module';
-import type { RateCardRequirements } from './rate-card.resource';
+import type { PuniRateCardRequirements } from './rate-card.resource';
 
-declare const requirements: AssessRequirements &
-  AcceptedOutcomesRequirements &
-  HarnessLogsRequirements &
-  RateCardRequirements;
+declare const requirements: PuniAssessRequirements &
+  PuniAcceptedOutcomesRequirements &
+  PuniHarnessLogsRequirements &
+  PuniRateCardRequirements;
 
 DiBag.createBuilder()
   .withInstalledModules([burokratAssessModule])

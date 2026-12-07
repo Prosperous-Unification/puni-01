@@ -2,16 +2,21 @@ import { posix } from 'node:path';
 import {
   findOwner,
   isMarkdown,
-  type MarkdownOptions,
+  type PuniMarkdownOptions,
   readMarkdown,
   repositoryScope,
-  type SourceReader,
+  type PuniSourceReader,
 } from '@puni-monorepo/shared-checkout';
 
 /** How the typed-reference rules read Markdown: front matter and HTML comments hold nothing. */
-const skipHidden: MarkdownOptions = { frontMatter: 'skip', comments: 'skip' };
-import { type DocSelection, isTypedDocumentation, selectsDocumentation } from '../docs';
-import { type Breach, reachesReference, type Rule, type RuleReading } from '../finding';
+const skipHidden: PuniMarkdownOptions = { frontMatter: 'skip', comments: 'skip' };
+import { type PuniDocSelection, isTypedDocumentation, selectsDocumentation } from '../docs';
+import {
+  type PuniRuleBreach,
+  reachesReference,
+  type PuniRepositoryRule,
+  type PuniRuleReading,
+} from '../finding';
 import { isGeneratedFile, readAttributes } from '../generated-files';
 import { resolveTarget } from '../links';
 import { readSourceFile } from '../source-files';
@@ -38,7 +43,11 @@ const typescriptFor: Readonly<Record<string, readonly string[]>> = {
  * the path itself, then followed by each of `moduleExtensions`, then its `index` file by each.
  * A bare package name names none here.
  */
-function resolveModule(reading: RuleReading, from: string, specifier: string): string | undefined {
+function resolveModule(
+  reading: PuniRuleReading,
+  from: string,
+  specifier: string,
+): string | undefined {
   if (!specifier.startsWith('./') && !specifier.startsWith('../')) return undefined;
   const base = posix.normalize(posix.join(posix.dirname(from), specifier));
   const written = posix.extname(base);
@@ -77,7 +86,7 @@ interface Declared {
  * reads no module another project owns, since its cache holds only its own files: the
  * cross-project run follows it.
  */
-function readDeclared(reading: RuleReading, path: string): Declared {
+function readDeclared(reading: PuniRuleReading, path: string): Declared {
   const { references } = reading;
   const projects = references.kind === 'all' ? [] : references.projects;
   const owner = findOwner(projects, path);
@@ -116,13 +125,16 @@ function readDeclared(reading: RuleReading, path: string): Declared {
  * {@link judgeDocReferences}): a missing path in any of them, a typed reference only in those
  * `judgesTyped` chooses.
  */
-function judgeReferences(reading: RuleReading, judgesTyped: (path: string) => boolean): Breach[] {
+function judgeReferences(
+  reading: PuniRuleReading,
+  judgesTyped: (path: string) => boolean,
+): PuniRuleBreach[] {
   const { files, scope, references } = reading;
   return files
     .listVisible(scope)
     .filter(isMarkdown)
     .flatMap((path) =>
-      readMarkdown(files.readText(path), skipHidden).links.flatMap((link): Breach[] => {
+      readMarkdown(files.readText(path), skipHidden).links.flatMap((link): PuniRuleBreach[] => {
         const { target } = splitDestination(link.destination);
         const resolved = target === '' ? undefined : resolveTarget(path, target);
         if (resolved === undefined) return [];
@@ -174,7 +186,7 @@ const referencesRemedy =
  * whose re-exports leave the linking file's project. Epoch 3, over every Markdown file; {@link judgeTypedDocReferences}
  * judges the documentation by its declared type.
  */
-export const judgeDocReferences: Rule = {
+export const judgeDocReferences: PuniRepositoryRule = {
   id: 'docs.references',
   since: 3,
   until: 4,
@@ -188,7 +200,7 @@ export const judgeDocReferences: Rule = {
  * true; a missing path is refused in every Markdown file `links.resolve` does not read, typed or
  * not, as at epoch 3.
  */
-export const judgeTypedDocReferences: Rule = {
+export const judgeTypedDocReferences: PuniRepositoryRule = {
   id: 'docs.references',
   since: 4,
   remedy: referencesRemedy,
@@ -200,7 +212,7 @@ export const judgeTypedDocReferences: Rule = {
  * pin but those `.gitattributes` marks generated or vendored: a name a file passes on from
  * another module is the other's, so a barrel is never named.
  */
-function indexExports(reading: RuleReading): ReadonlyMap<string, string> {
+function indexExports(reading: PuniRuleReading): ReadonlyMap<string, string> {
   const attributes = readAttributes(reading.files);
   const declaring = new Map<string, string>();
   for (const path of reading.files.listVisible(repositoryScope)) {
@@ -226,7 +238,7 @@ const symbolPath = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u;
 const plainWord = /^[a-z][a-z0-9]*$/u;
 
 /** The breaches of the documentation `selection` chooses (see {@link judgeDocSpans}). */
-function judgeSpans(reading: RuleReading, selection: DocSelection): Breach[] {
+function judgeSpans(reading: PuniRuleReading, selection: PuniDocSelection): PuniRuleBreach[] {
   const { files, scope, references } = reading;
   if (references.kind === 'within-project') return [];
   const declaring = indexExports(reading);
@@ -243,7 +255,7 @@ function judgeSpans(reading: RuleReading, selection: DocSelection): Breach[] {
             : [],
         ),
       );
-      const breaches: Breach[] = [];
+      const breaches: PuniRuleBreach[] = [];
       const given = new Set<string>();
       for (const { code, line, link } of markdown.spans) {
         const symbol = symbolOf(code);
@@ -291,7 +303,7 @@ const spansRemedy =
  * cross-project run and the whole check judge them all. Epoch 3; {@link judgeTypedDocSpans}
  * chooses the documentation by its declared type.
  */
-export const judgeDocSpans: Rule = {
+export const judgeDocSpans: PuniRepositoryRule = {
   id: 'docs.spans',
   since: 3,
   until: 4,
@@ -300,7 +312,7 @@ export const judgeDocSpans: Rule = {
 };
 
 /** {@link judgeDocSpans} over the Markdown whose declared type the documentation rules judge. */
-export const judgeTypedDocSpans: Rule = {
+export const judgeTypedDocSpans: PuniRepositoryRule = {
   id: 'docs.spans',
   since: 4,
   remedy: spansRemedy,
@@ -308,7 +320,7 @@ export const judgeTypedDocSpans: Rule = {
 };
 
 /** The names the source files of the repository read at the pin declare for every file, and augment in another module. */
-function collectRepositoryNames(reading: RuleReading): {
+function collectRepositoryNames(reading: PuniRuleReading): {
   readonly ambient: ReadonlySet<string>;
   /** Each name a module augments, as `<the augmented file>#<name>`. */
   readonly augmented: ReadonlySet<string>;
@@ -337,7 +349,7 @@ function collectRepositoryNames(reading: RuleReading): {
  * named, as no file's fault. Any project may declare a global, so a project check judges none;
  * the cross-project run and the whole check judge them all.
  */
-export const judgeDocLinks: Rule = {
+export const judgeDocLinks: PuniRepositoryRule = {
   id: 'docs.comment-links',
   since: 3,
   remedy:
@@ -345,8 +357,8 @@ export const judgeDocLinks: Rule = {
   judge(reading) {
     if (reading.references.kind === 'within-project') return [];
     let repository: ReturnType<typeof collectRepositoryNames> | undefined;
-    const breaches: Breach[] = [];
-    const reported = new Set<SourceReader>();
+    const breaches: PuniRuleBreach[] = [];
+    const reported = new Set<PuniSourceReader>();
     for (const path of listCommentedFiles(reading)) {
       const reader = reading.sources.readerOf(path, reading.registry.rules);
       const read = readSourceFile(reading, path);

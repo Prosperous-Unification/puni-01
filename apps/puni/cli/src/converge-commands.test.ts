@@ -6,7 +6,7 @@ import {
   runGit,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { callerIsAPerson, type InProcessPuni, openInProcessPuni } from './in-process.test-host';
+import { callerIsAPerson, type PuniInProcessPuni, openInProcessPuni } from './in-process.test-host';
 import { makeStateRepository } from './repository.test-host';
 
 callerIsAPerson();
@@ -132,7 +132,7 @@ function report(node: string, changed: boolean, after = 'new'): string {
   });
 }
 
-let puni: InProcessPuni;
+let puni: PuniInProcessPuni;
 let root: string;
 let fake: string;
 let collector: ReturnType<typeof serveCollector>;

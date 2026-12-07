@@ -1,79 +1,81 @@
 import { type as arktype } from 'arktype';
 import {
-  acceptance,
-  count,
-  impact,
+  withAcceptanceSchemaText,
+  countFromOneSchemaText,
+  impactSchemaText,
   judgeOrder,
-  type SettingsDefinition,
-  share,
+  type PuniSettingsDefinition,
+  shareSchemaText,
 } from './settings-definition';
 
 const schema = arktype({
   '+': 'reject',
-  acceptance,
+  acceptance: withAcceptanceSchemaText,
   /** The inspection decides which current plans belong together. */
   reconcile: 'boolean',
   /** What the two ends of the impact scale mean, in words. */
   impact: { '+': 'reject', lowest: 'string > 0', highest: 'string > 0' },
   /** How many questions a round asks. */
-  questions: { '+': 'reject', min: count, max: count },
+  questions: { '+': 'reject', min: countFromOneSchemaText, max: countFromOneSchemaText },
   /** How many options a question has. */
-  options: { '+': 'reject', min: 'number.integer >= 2', max: count },
-  minRounds: count,
-  maxRounds: count,
+  options: { '+': 'reject', min: 'number.integer >= 2', max: countFromOneSchemaText },
+  minRounds: countFromOneSchemaText,
+  maxRounds: countFromOneSchemaText,
   /** The confidence in the direction at which the rounds end. */
-  threshold: share,
+  threshold: shareSchemaText,
   stop: {
     '+': 'reject',
     /** A question of at least this impact whose recommendation is less likely than `p` blocks. */
-    blocker: { '+': 'reject', impact, p: share },
+    blocker: { '+': 'reject', impact: impactSchemaText, p: shareSchemaText },
     /** A saturated round ends the rounds when its share of new impact is below this. */
-    saturation: share,
+    saturation: shareSchemaText,
     /** Ends the rounds when confidence is `below` after the round `afterRound`; `null` is off. */
-    gate: arktype({ '+': 'reject', below: share, afterRound: count }).or('null'),
+    gate: arktype({ '+': 'reject', below: shareSchemaText, afterRound: countFromOneSchemaText }).or(
+      'null',
+    ),
   },
   /** Confidence that moves less than `delta` for this many rounds ends them. */
-  plateau: { '+': 'reject', delta: share, rounds: count },
+  plateau: { '+': 'reject', delta: shareSchemaText, rounds: countFromOneSchemaText },
   interview: {
     '+': 'reject',
     mode: "'all' | 'top' | 'none'",
     /** How many questions the mode `top` suggests to answer next. */
-    top: count,
+    top: countFromOneSchemaText,
     order: "'impact-then-confidence' | 'loss'",
     /** How many questions that are not suggested are asked all the same. */
     audit: 'number.integer >= 0',
     /** The share of invalidated impact above which the rounds start again. */
-    reopenAt: share,
+    reopenAt: shareSchemaText,
   },
   /** How often publishing tries again when the remote has moved. */
   publish: { '+': 'reject', retries: 'number.integer >= 0' },
 });
 
 /**
- * The part of {@link InspectSettings} that says how an inspection ends, which must be read from every
+ * The part of {@link PuniInspectSettings} that says how an inspection ends, which must be read from every
  * inspection that was filed: any other key may be there, or not.
  */
 export const outcomeSettings = arktype({
-  acceptance,
+  acceptance: withAcceptanceSchemaText,
   reconcile: 'boolean',
-  threshold: share,
-  stop: { blocker: { impact, p: share } },
+  threshold: shareSchemaText,
+  stop: { blocker: { impact: impactSchemaText, p: shareSchemaText } },
   interview: { mode: "'all' | 'top' | 'none'" },
 });
 
 /** The settings {@link outcomeSettings} reads. */
-export type OutcomeSettings = typeof outcomeSettings.infer;
+export type PuniOutcomeSettings = typeof outcomeSettings.infer;
 
 /** Whether nobody is asked anything, not even to finish: an agent then decides. */
-export function nobodyIsAsked({ interview, acceptance }: OutcomeSettings): boolean {
+export function nobodyIsAsked({ interview, acceptance }: PuniOutcomeSettings): boolean {
   return interview.mode === 'none' && acceptance === 'waived';
 }
 
 /** What an inspection can be told: how it asks, when it stops and whom it interviews. */
-export type InspectSettings = typeof schema.infer;
+export type PuniInspectSettings = typeof schema.infer;
 
 /** The settings of `inspect`. */
-export const inspectSettings: SettingsDefinition<InspectSettings> = {
+export const inspectSettings: PuniSettingsDefinition<PuniInspectSettings> = {
   workflow: 'inspect',
   schema,
   defaults: {

@@ -1,9 +1,9 @@
 import { command, map, message, optional } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { WikiCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniWikiCommands } from './contract';
 import { wikiMapCommand, wikiMapParser } from './wiki-map.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: ['wiki'] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: ['wiki'] };
 
 /**
  * The `wiki` sub-group, parsed after its name. A bare `wiki` yields a request to print the
@@ -19,6 +19,6 @@ export const wikiParser = map(
 );
 
 /** The commands of the wiki group, by command path. */
-export const wikiCommands: WikiCommands = {
+export const wikiCommands: PuniWikiCommands = {
   'burokrat wiki map': wikiMapCommand,
 };

@@ -1,6 +1,6 @@
-import type { LeafTypes } from '@puni-monorepo/shared-service';
+import type { PuniLeafTypes } from '@puni-monorepo/shared-service';
 /** What a command may touch outside its request. */
-export interface Io {
+export interface PuniCommandIo {
   /**
    * The directory the command line was run from. A leaf's work reads its call's env instead,
    * whose workspace root `runPuni` makes this directory.
@@ -17,7 +17,7 @@ export interface Io {
  * that has started the command it passes through returns that command's own exit code, 0 to
  * 255, unchanged; so the type is every exit code a process can have.
  */
-export type CommandExitCode = number;
+export type PuniCommandExitCode = number;
 
 /** The exit code of an unexpected failure, which is reported and never a command's own. */
 export const unexpectedFailureExitCode = 3;
@@ -28,14 +28,14 @@ export const unexpectedFailureExitCode = 3;
  * output is a failed judgement (1) or a pass-through command's own code. The service itself runs
  * between the two, in a call `runPuni` opens; its refusals and defects are printed there.
  */
-export interface Command<Request, Input, Output> {
+export interface PuniLeafCommand<Request, Input, Output> {
   input(request: Request): Input;
-  print(output: Output, io: Io, request: Request): CommandExitCode;
+  print(output: Output, io: PuniCommandIo, request: Request): PuniCommandExitCode;
 }
 
-/** The commands of a group's leaves, by command path, each typed from its {@link LeafTypes}. */
-export type Commands<Leaves extends { readonly [Path in keyof Leaves]: LeafTypes }> = {
-  readonly [Path in keyof Leaves]: Command<
+/** The commands of a group's leaves, by command path, each typed from its {@link PuniLeafTypes}. */
+export type PuniLeafCommands<Leaves extends { readonly [Path in keyof Leaves]: PuniLeafTypes }> = {
+  readonly [Path in keyof Leaves]: PuniLeafCommand<
     Leaves[Path]['request'],
     Leaves[Path]['input'],
     Leaves[Path]['output']

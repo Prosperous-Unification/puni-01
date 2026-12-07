@@ -1,10 +1,15 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import type { Actor } from '@puni-monorepo/shared-service';
-import type { GraphRunRecord, ProcessStopper, RoundJournal, TaskAttempt } from './contract';
+import type { PuniCallActor } from '@puni-monorepo/shared-service';
+import type {
+  PuniGraphRunRecord,
+  PuniProcessStopper,
+  PuniRoundJournal,
+  PuniTaskAttempt,
+} from './contract';
 import { refuseWorkflow } from './failures';
 
 /** Refuses a step, reply, sync or cancel of `record`'s run, kept at `path`, once it was cancelled. */
-export function refuseEnded(record: GraphRunRecord, path: string): void {
+export function refuseEnded(record: PuniGraphRunRecord, path: string): void {
   if (record.ended === undefined) return;
   refuseWorkflow(
     `the run kept in ${path} was cancelled at ${record.ended.at}: ${record.ended.reason}`,
@@ -16,12 +21,12 @@ export function refuseEnded(record: GraphRunRecord, path: string): void {
  * reason, no task stays paused, and the record keeps how the run ended.
  */
 export function cancelledRecord(
-  record: GraphRunRecord,
-  by: Actor,
+  record: PuniGraphRunRecord,
+  by: PuniCallActor,
   at: string,
   reason: string,
-): GraphRunRecord {
-  const end = (attempt: TaskAttempt): TaskAttempt =>
+): PuniGraphRunRecord {
+  const end = (attempt: PuniTaskAttempt): PuniTaskAttempt =>
     attempt.outcome === undefined
       ? { ...attempt, endedAt: at, endedBy: by, outcome: 'cancelled', reason }
       : attempt;
@@ -37,9 +42,9 @@ export function cancelledRecord(
 
 /**
  * Stops the process a round's journal `entry` kept, when it is still the process the entry names
- * (see {@link ProcessStopper.stop}); an entry that kept no process, or none it can name, stops none.
+ * (see {@link PuniProcessStopper.stop}); an entry that kept no process, or none it can name, stops none.
  */
-export async function stopKept(stopper: ProcessStopper, entry: unknown): Promise<void> {
+export async function stopKept(stopper: PuniProcessStopper, entry: unknown): Promise<void> {
   const { pid, pidIdentity } = isRecord(entry) ? entry : {};
   if (typeof pid === 'number' && typeof pidIdentity === 'string') {
     await stopper.stop(pid, pidIdentity);
@@ -48,11 +53,11 @@ export async function stopKept(stopper: ProcessStopper, entry: unknown): Promise
 
 /**
  * Stops the process of every round of run `runId` the journal holds as unfinished, when it is
- * still the process the round kept (see {@link ProcessStopper.stop}).
+ * still the process the round kept (see {@link PuniProcessStopper.stop}).
  */
 export async function stopRounds(
-  journal: RoundJournal,
-  stopper: ProcessStopper,
+  journal: PuniRoundJournal,
+  stopper: PuniProcessStopper,
   runId: string,
 ): Promise<void> {
   for (const round of await journal.list(runId)) {

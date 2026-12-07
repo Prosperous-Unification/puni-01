@@ -1,10 +1,10 @@
-import type { AgentAdapter, AgentName } from '@puni-monorepo/shared-ports';
+import type { PuniAgentAdapter, PuniAgentName } from '@puni-monorepo/shared-ports';
 import { hostLoginReplacingAgents } from './acp-choices.repository';
 import { isRecord, processAmbientNames, shellProblem } from './agent-processes.repository';
-import { type AcpSpec, afterDenialMs, performAcpRound } from './acp-session.repository';
+import { type PuniAcpSpec, afterDenialMs, performAcpRound } from './acp-session.repository';
 
 /**
- * The {@link AgentAdapter} of the ACP agent named `agent`, one client for every agent that speaks
+ * The {@link PuniAgentAdapter} of the ACP agent named `agent`, one client for every agent that speaks
  * the Agent Client Protocol over stdio: a profile names the agent's command, the agent is no
  * dependency of puni. The host registers it once per agent name it accepts, under `acp` and that
  * name. The agent names its session (`reportedId`); model, effort and mode are set through the
@@ -28,9 +28,9 @@ import { type AcpSpec, afterDenialMs, performAcpRound } from './acp-session.repo
  *   user's Gemini settings.
  */
 export function createAcpAgent(
-  agent: AgentName,
+  agent: PuniAgentName,
   { denialGraceMs = afterDenialMs }: { readonly denialGraceMs?: number } = {},
-): AgentAdapter<AcpSpec> {
+): PuniAgentAdapter<PuniAcpSpec> {
   return {
     strategy: 'acp',
     agent,

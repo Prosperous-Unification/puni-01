@@ -1,18 +1,18 @@
 import { findCycles } from '@puni-monorepo/shared-graph';
-import { leavesOf, parentOf, type PlanDraft } from '@puni-monorepo/shared-records';
-import { type Problem, problemsOf, repeatedIn } from './draft-problem';
+import { leavesOf, parentOf, type PuniPlanDraft } from '@puni-monorepo/shared-records';
+import { type PuniPlanDraftProblem, problemsOf, repeatedIn } from './draft-problem';
 
-type StoredItem = PlanDraft['workItems'][number];
+type StoredItem = PuniPlanDraft['workItems'][number];
 
 /** A work item of a draft, one with no type or priority saying nothing of it, as a reply gives it. */
-export type WorkItem = Omit<StoredItem, 'type' | 'priority'> & {
+export type PuniWorkItem = Omit<StoredItem, 'type' | 'priority'> & {
   readonly type?: string;
   readonly priority?: number;
 };
 
 /** The steps and work items of a draft, and how they are estimated. */
-export interface Work extends Pick<PlanDraft, 'steps' | 'estimating'> {
-  readonly workItems: readonly WorkItem[];
+export interface PuniPlanDraftWork extends Pick<PuniPlanDraft, 'steps' | 'estimating'> {
+  readonly workItems: readonly PuniWorkItem[];
 }
 
 /** The segments of `number` without leading zeros. */
@@ -33,7 +33,7 @@ function compareNumbers(left: string, right: string): number {
 }
 
 /** What is wrong with the numbers of `items`. Two that differ in leading zeros alone are one number. */
-export function judgeNumbers(items: readonly WorkItem[]): readonly Problem[] {
+export function judgeNumbers(items: readonly PuniWorkItem[]): readonly PuniPlanDraftProblem[] {
   const numbers = items.map(({ number }) => number);
   const malformed = numbers.filter((number) => !/^\d+(?:\.\d+)*$/u.test(number));
   const formed = numbers.filter((number) => !malformed.includes(number));
@@ -66,8 +66,8 @@ const isWithin = (one: string, other: string) => one === other || other.startsWi
  * waits for its own start, and that of a parent for the ends of its children.
  */
 function leafCycles(
-  items: readonly WorkItem[],
-  dependenciesOf: (of: WorkItem) => readonly string[],
+  items: readonly PuniWorkItem[],
+  dependenciesOf: (of: PuniWorkItem) => readonly string[],
 ): readonly (readonly string[])[] {
   const numbers = new Set(items.map(({ number }) => number));
   const leaves = new Set(leavesOf(items).map(({ number }) => number));
@@ -93,7 +93,7 @@ function leafCycles(
 }
 
 /** What is wrong with the dependencies of `items`. */
-export function judgeDependencies(items: readonly WorkItem[]): readonly Problem[] {
+export function judgeDependencies(items: readonly PuniWorkItem[]): readonly PuniPlanDraftProblem[] {
   const numbers = new Set(items.map(({ number }) => number));
   const pairs = items.flatMap(({ number, dependsOn }) =>
     [...new Set(dependsOn)].map((other) => ({ number, other })),

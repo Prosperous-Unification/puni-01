@@ -3,10 +3,10 @@ import cliPackage from '../package.json' with { type: 'json' };
 import {
   listCommands,
   readInvocation as readProgramInvocation,
-  UsageRefused,
+  PuniUsageRefused,
 } from '@puni-monorepo/shared-command';
 import { rulesUpgradeCommand } from '@puni-monorepo/shared-checkout';
-import { type Group, puniProgram } from './root-parser';
+import { type PuniGroupName, puniProgram } from './root-parser';
 
 function readInvocation(args: readonly string[], stdout: (text: string) => void) {
   return readProgramInvocation(puniProgram, args, stdout);
@@ -28,8 +28,8 @@ function readRefusal(args: readonly string[]): { message: string; printed: strin
       printed += text;
     });
   } catch (refusal) {
-    expect(refusal).toBeInstanceOf(UsageRefused);
-    if (!(refusal instanceof UsageRefused)) throw refusal;
+    expect(refusal).toBeInstanceOf(PuniUsageRefused);
+    if (!(refusal instanceof PuniUsageRefused)) throw refusal;
     return { message: refusal.message, printed };
   }
   throw new Error(`${args.join(' ')} was not refused`);
@@ -40,7 +40,7 @@ function readListedNames(help: string): string[] {
   return [...help.matchAll(/^ {2}(\S+)/gmu)].map((match) => match[1] ?? '');
 }
 
-const spellings: readonly (readonly [string, Group])[] = [
+const spellings: readonly (readonly [string, PuniGroupName])[] = [
   ['navigator', 'navigator'],
   ['nav', 'navigator'],
   ['n', 'navigator'],

@@ -1,7 +1,7 @@
-import type { ScratchDirectoryOwner } from '@puni-monorepo/shared-testing';
+import type { PuniScratchDirectoryOwner } from '@puni-monorepo/shared-testing';
 import {
-  type AgentAnswers,
-  type Answered,
+  type PuniAgentAnswers,
+  type PuniAnswered,
   buildPairTemplate,
   openPair,
   ticketOf,
@@ -14,7 +14,7 @@ export const waived = 'puni-planning/plan/waived.json';
 export const planPin = 10;
 
 /** The pair `plan` runs in, pinned at {@link planPin}, with {@link waived}. */
-export function buildPlanTemplate(scratch: ScratchDirectoryOwner): string {
+export function buildPlanTemplate(scratch: PuniScratchDirectoryOwner): string {
   return buildPairTemplate(scratch, planPin, {
     state: { [waived]: JSON.stringify({ acceptance: 'waived' }) },
   });
@@ -25,9 +25,9 @@ export function buildPlanTemplate(scratch: ScratchDirectoryOwner): string {
  * with `oneModel`, the model that writes points scores them too.
  */
 export function openPlan(
-  scratch: ScratchDirectoryOwner,
+  scratch: PuniScratchDirectoryOwner,
   template: string,
-  answers: AgentAnswers = {},
+  answers: PuniAgentAnswers = {},
   oneModel?: true,
 ) {
   return openPair(scratch, template, answers, {
@@ -128,13 +128,13 @@ export const decide = (point: string, outcome: string, over: object = {}) => ({
 export const applied = (point = 'f-1') => ({ applied: [{ point, at: 'its goal' }] });
 
 /** A check of the change of `point`, for the ticket of `answered`. */
-export const check = (answered: Answered, holds: boolean, point = 'f-1') => ({
+export const check = (answered: PuniAnswered, holds: boolean, point = 'f-1') => ({
   digest: ticketOf(answered).input['digest'],
   checks: [{ point, holds, evidence: 'its goal' }],
   noticed: [],
 });
 
 /** A reply of a person's ticket of `answered`, naming the digest it shows. */
-export function verdictOn(answered: Answered, verdict: string, over: object = {}) {
+export function verdictOn(answered: PuniAnswered, verdict: string, over: object = {}) {
   return { digest: ticketOf(answered).input['digest'], verdict, ...over };
 }

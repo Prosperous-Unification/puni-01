@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { FileSystem, ProcessRunner } from '@puni-monorepo/shared-ports';
+import type { PuniFileSystem, PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import { createCertificates } from './certificates.resource';
 
 const roots: string[] = [];
@@ -22,7 +22,7 @@ const processRunner = {
       stderr: done.stderr.toString(),
     } as const;
   },
-} as unknown as ProcessRunner;
+} as unknown as PuniProcessRunner;
 
 /** Certificates kept under a fresh data directory, and where that is. */
 function fresh() {
@@ -34,7 +34,7 @@ function fresh() {
     write: (path: string, text: string) => {
       writeFileSync(path, text);
     },
-  } as unknown as FileSystem;
+  } as unknown as PuniFileSystem;
   const certificates = createCertificates({
     processRunner,
     fileSystem,

@@ -1,17 +1,17 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type {
-  AgentAdapter,
-  AgentProfile,
-  AgentRound,
-  ExecutionKey,
-  Impediment,
-  ObservedLogin,
-  RoundOutcome,
-  SessionAttributes,
+  PuniAgentAdapter,
+  PuniAgentProfile,
+  PuniAgentRound,
+  PuniExecutionKey,
+  PuniRoundImpediment,
+  PuniObservedLogin,
+  PuniRoundOutcome,
+  PuniSessionAttributes,
 } from './agent-port';
-import type { RoundContext } from './agent-rounds';
-import type { RoundEntry } from './round-entry';
-import type { OpenedPullRequest, PushedRef } from './contract';
+import type { PuniRoundContext } from './agent-rounds';
+import type { PuniRoundEntry } from './round-entry';
+import type { PuniOpenedPullRequest, PuniPushedRef } from './contract';
 
 /**
  * The failure a round that pushed or opened a pull request its profile forbids ends with, naming
@@ -19,10 +19,10 @@ import type { OpenedPullRequest, PushedRef } from './contract';
  * than preventing them, so a breach is found after the round and fails it.
  */
 export function breachOf(
-  profile: AgentProfile,
-  pushes: readonly PushedRef[],
-  pullRequests: readonly OpenedPullRequest[] | undefined,
-): RoundOutcome | undefined {
+  profile: PuniAgentProfile,
+  pushes: readonly PuniPushedRef[],
+  pullRequests: readonly PuniOpenedPullRequest[] | undefined,
+): PuniRoundOutcome | undefined {
   if (profile.permissions.push === 'forbidden' && pushes.length > 0) {
     return {
       kind: 'failed',
@@ -64,8 +64,8 @@ export const slotMs = 60 * 1000;
  * profile on a secret or a cloud identity is bounded by its provider, not by slots.
  */
 export async function takeSlot(
-  context: Pick<RoundContext, 'profiles' | 'slots' | 'now'>,
-  profile: AgentProfile,
+  context: Pick<PuniRoundContext, 'profiles' | 'slots' | 'now'>,
+  profile: PuniAgentProfile,
   signal: AbortSignal,
 ): Promise<(() => Promise<void>) | undefined> {
   if (profile.credential.source !== 'hostLogin') return () => Promise.resolve();
@@ -98,12 +98,12 @@ export async function takeSlot(
  * names, else the one puni observed before it ran, so every use of a login is logged.
  */
 export function logLine(
-  context: RoundContext,
-  entry: RoundEntry,
-  executionKey: ExecutionKey,
+  context: PuniRoundContext,
+  entry: PuniRoundEntry,
+  executionKey: PuniExecutionKey,
   tryNumber: number,
   event: 'began' | 'ended',
-  observed: ObservedLogin | undefined,
+  observed: PuniObservedLogin | undefined,
 ): Readonly<Record<string, unknown>> {
   const outcome = entry.outcome;
   const receipt = outcome !== undefined && 'receipt' in outcome ? outcome.receipt : undefined;
@@ -133,11 +133,11 @@ export const stopWaitMs = 10_000;
 
 /**
  * The variables of `ambient` that `adapter` names for `profile` (see
- * {@link AgentAdapter.ambientNames}), those set: all an adapter is given of the host's.
+ * {@link PuniAgentAdapter.ambientNames}), those set: all an adapter is given of the host's.
  */
 export function ambientFor(
-  adapter: AgentAdapter,
-  profile: AgentProfile,
+  adapter: PuniAgentAdapter,
+  profile: PuniAgentProfile,
   ambient: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> {
   const named: Record<string, string> = {};
@@ -149,14 +149,14 @@ export function ambientFor(
 }
 
 /**
- * What one round's session belongs to (see `SessionAttributes`): the run's attributes, then the
+ * What one round's session belongs to (see `PuniSessionAttributes`): the run's attributes, then the
  * task, its execution key, and the profile, its agent, how it is run, its model and its effort.
  */
 export function sessionOf(
-  context: Pick<RoundContext, 'session'>,
-  profile: AgentProfile,
-  round: Pick<AgentRound, 'task' | 'executionKey'>,
-): SessionAttributes {
+  context: Pick<PuniRoundContext, 'session'>,
+  profile: PuniAgentProfile,
+  round: Pick<PuniAgentRound, 'task' | 'executionKey'>,
+): PuniSessionAttributes {
   const { effort } = profile.model;
   return {
     ...context.session,
@@ -178,12 +178,12 @@ export function sessionOf(
  * the round ends cancelled or timed out.
  */
 export async function runAdapter(
-  context: RoundContext,
-  adapter: AgentAdapter,
-  profile: AgentProfile,
+  context: PuniRoundContext,
+  adapter: PuniAgentAdapter,
+  profile: PuniAgentProfile,
   signal: AbortSignal,
   round: Pick<
-    AgentRound,
+    PuniAgentRound,
     | 'executionKey'
     | 'conversation'
     | 'ask'
@@ -196,7 +196,7 @@ export async function runAdapter(
     | 'rememberProcess'
   >,
   graceMs: number = stopWaitMs,
-): Promise<RoundOutcome> {
+): Promise<PuniRoundOutcome> {
   let secret: { readonly value: string; release(): Promise<void> } | undefined;
   const timeout = new AbortController();
   const timer = setTimeout(() => {
@@ -204,7 +204,7 @@ export async function runAdapter(
   }, profile.limits.roundTimeoutMs);
   const stopping = AbortSignal.any([signal, timeout.signal]);
   let abandon: ReturnType<typeof setTimeout> | undefined;
-  const abandoned = new Promise<RoundOutcome>((resolve) => {
+  const abandoned = new Promise<PuniRoundOutcome>((resolve) => {
     stopping.addEventListener(
       'abort',
       () => {
@@ -265,9 +265,9 @@ export async function runAdapter(
 
 /** A round's credential could not be had: what blocks it. */
 class RoundBlocked extends Error {
-  readonly by: Impediment;
+  readonly by: PuniRoundImpediment;
 
-  constructor(by: Impediment) {
+  constructor(by: PuniRoundImpediment) {
     super(`the round is blocked by ${by.kind}`);
     this.by = by;
   }
@@ -277,7 +277,7 @@ class RoundBlocked extends Error {
  * `outcome` with the login puni observed before the round as its receipt's login: an adapter
  * reports what it spent, and puni what it was billed to.
  */
-export function withLogin(outcome: RoundOutcome, login: ObservedLogin): RoundOutcome {
+export function withLogin(outcome: PuniRoundOutcome, login: PuniObservedLogin): PuniRoundOutcome {
   if (outcome.kind === 'replied' || outcome.kind === 'unreadable') {
     return { ...outcome, receipt: { ...outcome.receipt, login } };
   }

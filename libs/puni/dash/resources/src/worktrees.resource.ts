@@ -1,18 +1,18 @@
 import { posix } from 'node:path';
-import type { Git, GitWorktree, ProcessRunner } from '@puni-monorepo/shared-ports';
-import type { ResourceWorktree, ResourceWorktreesResource } from './contract';
+import type { PuniGit, PuniGitWorktree, PuniProcessRunner } from '@puni-monorepo/shared-ports';
+import type { PuniResourceWorktree, PuniResourceWorktreesResource } from './contract';
 import {
-  ResourceExists,
-  ResourceGitFailed,
-  ResourceNameRefused,
-  ResourceNotDisposable,
-  ResourceUnknown,
+  PuniResourceExists,
+  PuniResourceGitFailed,
+  PuniResourceNameRefused,
+  PuniResourceNotDisposable,
+  PuniResourceUnknown,
 } from './failures';
 
 /** What the worktrees resource needs from its host. */
-export interface ResourceWorktreesRequirements {
-  readonly git: Git;
-  readonly processRunner: ProcessRunner;
+export interface PuniResourceWorktreesRequirements {
+  readonly git: PuniGit;
+  readonly processRunner: PuniProcessRunner;
 }
 
 /** The directory of the main worktree that holds every resource. */
@@ -23,28 +23,28 @@ export const resourceBranchPrefix = 'resources';
 
 const namePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
-/** The value of a git outcome, or {@link ResourceGitFailed} saying what it was `doing`. */
+/** The value of a git outcome, or {@link PuniResourceGitFailed} saying what it was `doing`. */
 function orThrow<Value>(outcome: Value | { readonly failure: string }, doing: string): Value {
   if (typeof outcome === 'object' && outcome !== null && 'failure' in outcome) {
-    throw new ResourceGitFailed({ details: { doing, reason: outcome.failure } });
+    throw new PuniResourceGitFailed({ details: { doing, reason: outcome.failure } });
   }
   return outcome;
 }
 
 /**
- * The {@link ResourceWorktreesResource}: git through `git`, run in the main worktree, so `HEAD`
+ * The {@link PuniResourceWorktreesResource}: git through `git`, run in the main worktree, so `HEAD`
  * is always the main worktree's; the command run in a resource through `processRunner`, never
  * through a shell.
  */
 export function createResourceWorktrees({
   git,
   processRunner,
-}: ResourceWorktreesRequirements): ResourceWorktreesResource {
-  const listWorktrees = (root: string): readonly GitWorktree[] =>
+}: PuniResourceWorktreesRequirements): PuniResourceWorktreesResource {
+  const listWorktrees = (root: string): readonly PuniGitWorktree[] =>
     orThrow(git.listWorktrees(root), `list the worktrees of ${root}`).worktrees;
   const pathOf = (main: string, name: string): string => posix.join(main, resourcesDirectory, name);
   const branchOf = (name: string): string => `${resourceBranchPrefix}/${name}`;
-  const list = (main: string): readonly ResourceWorktree[] =>
+  const list = (main: string): readonly PuniResourceWorktree[] =>
     listWorktrees(main)
       .flatMap(({ path, branch }) => {
         const name = posix.basename(path);
@@ -53,11 +53,11 @@ export function createResourceWorktrees({
         return [{ name, branch, path, clean: changed.length === 0 }];
       })
       .sort((left, right) => left.name.localeCompare(right.name));
-  const find = (main: string, name: string): ResourceWorktree => {
+  const find = (main: string, name: string): PuniResourceWorktree => {
     const resources = list(main);
     const found = resources.find((resource) => resource.name === name);
     if (found !== undefined) return found;
-    throw new ResourceUnknown({
+    throw new PuniResourceUnknown({
       details: { name, known: resources.map((resource) => resource.name) },
     });
   };
@@ -65,7 +65,7 @@ export function createResourceWorktrees({
     findMain(root) {
       const [main] = listWorktrees(root);
       if (main === undefined) {
-        throw new ResourceGitFailed({
+        throw new PuniResourceGitFailed({
           details: { doing: `find the main worktree of ${root}`, reason: 'git listed none' },
         });
       }
@@ -74,18 +74,18 @@ export function createResourceWorktrees({
     list,
     find,
     create(main, name, from) {
-      if (!namePattern.test(name)) throw new ResourceNameRefused({ details: { name } });
+      if (!namePattern.test(name)) throw new PuniResourceNameRefused({ details: { name } });
       const path = pathOf(main, name);
       const branch = branchOf(name);
       if (listWorktrees(main).some((worktree) => worktree.path === path)) {
-        throw new ResourceExists({ details: { name, taken: `a worktree stands at ${path}` } });
+        throw new PuniResourceExists({ details: { name, taken: `a worktree stands at ${path}` } });
       }
       const branches = orThrow(
         git.listBranches(main, resourceBranchPrefix, 'all'),
         `list the branches of ${main}`,
       ).branches;
       if (branches.includes(branch)) {
-        throw new ResourceExists({ details: { name, taken: `the branch ${branch} exists` } });
+        throw new PuniResourceExists({ details: { name, taken: `the branch ${branch} exists` } });
       }
       orThrow(git.addWorktree(main, path, branch, from), `add ${path} from ${from}`);
       return { name, branch, path, clean: true };
@@ -103,7 +103,7 @@ export function createResourceWorktrees({
             ? [`the branch ${resource.branch} holds commits HEAD of ${main} lacks`]
             : []),
         ];
-        if (reasons.length > 0) throw new ResourceNotDisposable({ details: { name, reasons } });
+        if (reasons.length > 0) throw new PuniResourceNotDisposable({ details: { name, reasons } });
       }
       orThrow(git.removeWorktree(main, resource.path, force), `remove ${resource.path}`);
       orThrow(git.deleteBranch(main, resource.branch, force), `delete ${resource.branch}`);

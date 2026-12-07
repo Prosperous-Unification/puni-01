@@ -1,9 +1,9 @@
-import { type LatestRules, readRulesSection } from '@puni-monorepo/shared-checkout';
-import type { ProgramSource } from '@puni-monorepo/shared-command';
-import { SourceRulesMissing, SourceRulesStale } from './failures';
+import { type PuniLatestRules, readRulesSection } from '@puni-monorepo/shared-checkout';
+import type { PuniProgramSource } from '@puni-monorepo/shared-command';
+import { PuniSourceRulesMissing, PuniSourceRulesStale } from './failures';
 
 /** What a new or upgraded repository takes from the program that sets it up. */
-export interface SourceCheckout {
+export interface PuniSourceCheckout {
   /** The rules section of the `AGENTS.md` puni ships, byte for byte: that of the latest epoch. */
   readonly rules: string;
   /** The owner of the GitHub repository puni was built from. */
@@ -11,7 +11,7 @@ export interface SourceCheckout {
 }
 
 /**
- * The {@link SourceCheckout} that `programSource` carries, read from nothing on disk, so an
+ * The {@link PuniSourceCheckout} that `programSource` carries, read from nothing on disk, so an
  * installed `puni` sets up a repository as one run from its own checkout does.
  *
  * @throws SourceRulesMissing when the shipped `AGENTS.md` has no rules section.
@@ -21,14 +21,14 @@ export function readSourceCheckout({
   programSource,
   latestRules,
 }: {
-  readonly programSource: ProgramSource;
-  readonly latestRules: LatestRules;
-}): SourceCheckout {
+  readonly programSource: PuniProgramSource;
+  readonly latestRules: PuniLatestRules;
+}): PuniSourceCheckout {
   const file = `the AGENTS.md puni ${programSource.version} ships`;
   const rules = readRulesSection(programSource.agents);
-  if (rules === undefined) throw new SourceRulesMissing({ details: { file } });
+  if (rules === undefined) throw new PuniSourceRulesMissing({ details: { file } });
   if (!latestRules.holdsRulesOf(rules, latestRules.epoch)) {
-    throw new SourceRulesStale({ details: { file, epoch: latestRules.epoch } });
+    throw new PuniSourceRulesStale({ details: { file, epoch: latestRules.epoch } });
   }
   return { rules, owner: programSource.owner };
 }

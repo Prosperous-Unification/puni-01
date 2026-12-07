@@ -1,14 +1,15 @@
-import type { DraftProblem } from '@puni-monorepo/shared-drafting';
+import type { PuniDraftProblem } from '@puni-monorepo/shared-drafting';
 
 /** What can be wrong with the work of a plan. */
-export type DraftCode = NumberCode | LeafCode | DependencyCode | StepCode | LimitCode | FormCode;
+export type PuniDraftCode =
+  PuniNumberCode | PuniLeafCode | PuniDependencyCode | PuniStepCode | PuniLimitCode | PuniFormCode;
 
 /** What can be wrong with the numbers: each is well formed and unique, after its parent, in order. */
-export type NumberCode =
+export type PuniNumberCode =
   'malformed-number' | 'repeated-number' | 'missing-parent' | 'out-of-tree-order';
 
 /** What can be wrong with a leaf or with a parent that has the estimates of one. */
-export type LeafCode =
+export type PuniLeafCode =
   | 'leaf-without-evidence'
   | 'missing-estimate'
   | 'repeated-estimate'
@@ -20,24 +21,24 @@ export type LeafCode =
   | 'parent-estimate';
 
 /** What can be wrong with a dependency. `related-dependency` is one on itself, an ancestor or a descendant. */
-export type DependencyCode =
+export type PuniDependencyCode =
   'unknown-dependency' | 'repeated-dependency' | 'related-dependency' | 'dependency-cycle';
 
 /** What can be wrong with the steps. */
-export type StepCode = 'step-code' | 'repeated-step-code' | 'repeated-step-title';
+export type PuniStepCode = 'step-code' | 'repeated-step-code' | 'repeated-step-title';
 
 /** What the platform would refuse. */
-export type LimitCode = 'blank-name' | 'token-count' | 'priority' | 'pert-weights';
+export type PuniLimitCode = 'blank-name' | 'token-count' | 'priority' | 'pert-weights';
 
 /** One thing a draft must change. */
-export type Problem = DraftProblem<DraftCode>;
+export type PuniPlanDraftProblem = PuniDraftProblem<PuniDraftCode>;
 
 /** The problem `code` of every one of `found`, its reason as `reason` words it. */
-export function problemsOf<Found, Code extends DraftCode>(
+export function problemsOf<Found, Code extends PuniDraftCode>(
   code: Code,
   found: readonly Found[],
   reason: (one: Found) => string,
-): readonly DraftProblem<Code>[] {
+): readonly PuniDraftProblem<Code>[] {
   return found.map((one) => ({ code, reason: reason(one) }));
 }
 
@@ -57,7 +58,7 @@ export function repeatedIn(values: readonly string[]): readonly string[] {
  * `point-relation` is a relation a point holds that names what is not there, or an option its kind
  * does not take.
  */
-export type FormCode =
+export type PuniFormCode =
   | 'point-without-options'
   | 'point-without-score'
   | 'point-forecast'

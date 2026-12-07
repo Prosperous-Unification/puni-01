@@ -1,28 +1,28 @@
-import type { Commands } from '@puni-monorepo/shared-command';
+import type { PuniLeafCommands } from '@puni-monorepo/shared-command';
 import type {
-  RecordAddLeafTypes,
-  RecordAddRequest,
-  RecordFiling,
+  PuniRecordAddLeafTypes,
+  PuniRecordAddRequest,
+  PuniRecordFiling,
 } from '@puni-monorepo/shared-records';
-import type { Services } from '@puni-monorepo/shared-service';
+import type { PuniLeafServices } from '@puni-monorepo/shared-service';
 
 /** A parsed `run log` request: the run's title, topics and summary, and its body file. */
-export type RunLogRequest = RecordAddRequest<'dash run log'>;
+export type PuniRunLogRequest = PuniRecordAddRequest<'dash run log'>;
 
 /** What the run module needs from its host. */
-export interface RunRequirements {
-  readonly recordFiling: RecordFiling;
+export interface PuniRunRequirements {
+  readonly recordFiling: PuniRecordFiling;
 }
 
 /** The leaves of the run group, by command path. */
-export interface RunLeaves {
-  readonly 'dash run log': RecordAddLeafTypes<'dash run log'>;
+export interface PuniRunLeaves {
+  readonly 'dash run log': PuniRecordAddLeafTypes<'dash run log'>;
 }
 
 /** The commands of the run group, as the command line runs them. */
-export type RunCommands = Commands<RunLeaves>;
+export type PuniRunCommands = PuniLeafCommands<PuniRunLeaves>;
 
 /** What the run module exports: the services of its leaves, by command path. */
-export interface RunExports {
-  readonly dashRunServices: Services<RunLeaves>;
+export interface PuniRunExports {
+  readonly dashRunServices: PuniLeafServices<PuniRunLeaves>;
 }

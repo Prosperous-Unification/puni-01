@@ -1,5 +1,5 @@
 import { describeCause } from '@puni-monorepo/shared-failures';
-import { FileUnreadable } from './failures';
+import { PuniFileUnreadable } from './failures';
 
 /**
  * The text `read` gives for the file at `path`.
@@ -10,6 +10,6 @@ export function readOrRefuse(path: string, read: () => string): string {
   try {
     return read();
   } catch (cause) {
-    throw new FileUnreadable({ details: { path, reason: describeCause(cause) }, cause });
+    throw new PuniFileUnreadable({ details: { path, reason: describeCause(cause) }, cause });
   }
 }

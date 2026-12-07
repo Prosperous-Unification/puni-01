@@ -1,5 +1,5 @@
 import { argument, constant, message, object, option, optional, string } from '@optique/core';
-import type { OpsCommands } from './contract';
+import type { PuniOpsCommands } from './contract';
 
 /**
  * `converge NODE [--test-vms] [--vars FILE] [--apply] [--yes] [--state FILE]`: preview the
@@ -39,7 +39,7 @@ export const convergeParser = object({
  * unknown node, a node with no type, a host with no `telemetry.json`, and anything converge
  * refuses before it runs, such as uncommitted playbooks or a vars file that sets `ansible_` keys.
  */
-export const convergeCommand: OpsCommands['dash ops converge'] = {
+export const convergeCommand: PuniOpsCommands['dash ops converge'] = {
   input: ({ node, testVms, vars, apply, yes, state }) => ({
     node,
     testVms,

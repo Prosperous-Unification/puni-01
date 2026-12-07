@@ -1,9 +1,9 @@
 import { DiBag } from 'di-bag';
-import type { FileSystem, Git } from './contract';
+import type { PuniFileSystem, PuniGit } from './contract';
 import { checkoutModule } from './module';
 
-declare const fileSystem: FileSystem;
-declare const git: Git;
+declare const fileSystem: PuniFileSystem;
+declare const git: PuniGit;
 
 DiBag.createBuilder()
   .withInstalledModules([checkoutModule])

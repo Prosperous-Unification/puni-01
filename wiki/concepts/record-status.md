@@ -7,7 +7,7 @@ read-when: filing or moving a record, reading where one lies, or changing what i
 # The status of a record
 
 A record lies in the directory of its status and keeps its name when it moves.
-[`RecordPlace`](../../libs/puni/shared/checkout/src/record-directories.ts#RecordPlace) says what that
+[`PuniRecordPlace`](../../libs/puni/shared/checkout/src/record-directories.ts#PuniRecordPlace) says what that
 name is. Records name each other by it, so a move breaks no link and no digest.
 
 - [`recordStatuses`](../../libs/puni/shared/checkout/src/record-directories.ts#recordStatuses) lists the

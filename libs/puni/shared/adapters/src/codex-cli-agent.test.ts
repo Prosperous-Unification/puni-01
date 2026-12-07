@@ -3,13 +3,13 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
-  AgentProfile,
-  AgentRound,
-  ConversationId,
-  ExecutionKey,
-  SessionHandle,
+  PuniAgentProfile,
+  PuniAgentRound,
+  PuniConversationId,
+  PuniExecutionKey,
+  PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
-import { type CodexCliSpec, createCodexCliAgent } from './codex-cli-agent.repository';
+import { type PuniCodexCliSpec, createCodexCliAgent } from './codex-cli-agent.repository';
 
 const directories: string[] = [];
 
@@ -111,7 +111,7 @@ const profileOf = (
       tools: { read: 'allowed', ...tools, fetch: 'forbidden' },
     },
     limits: { refusals: 3, roundTimeoutMs: 60_000 },
-  }) as unknown as AgentProfile<CodexCliSpec>;
+  }) as unknown as PuniAgentProfile<PuniCodexCliSpec>;
 
 const schema = {
   type: 'object',
@@ -121,16 +121,16 @@ const schema = {
 };
 
 function roundOf(
-  profile: AgentProfile<CodexCliSpec>,
-  overrides: Partial<AgentRound<CodexCliSpec>> = {},
+  profile: PuniAgentProfile<PuniCodexCliSpec>,
+  overrides: Partial<PuniAgentRound<PuniCodexCliSpec>> = {},
 ) {
-  const sessions: SessionHandle[] = [];
-  const round: AgentRound<CodexCliSpec> = {
+  const sessions: PuniSessionHandle[] = [];
+  const round: PuniAgentRound<PuniCodexCliSpec> = {
     profile,
     session: {},
     telemetry: { kind: 'off' },
-    executionKey: 'k' as ExecutionKey,
-    conversation: { kind: 'opening', id: 'c' as ConversationId },
+    executionKey: 'k' as PuniExecutionKey,
+    conversation: { kind: 'opening', id: 'c' as PuniConversationId },
     ask: { kind: 'task' },
     task: 'brew',
     instructions: 'Name a tea.',
@@ -438,8 +438,8 @@ describe('the Codex CLI agent', () => {
     const { round } = roundOf(profileOf(codex.command), {
       conversation: {
         kind: 'continuing',
-        id: 'c' as ConversationId,
-        session: 't-1' as SessionHandle,
+        id: 'c' as PuniConversationId,
+        session: 't-1' as PuniSessionHandle,
       },
       ask: { kind: 'refusal', reason: 'not green' },
     });

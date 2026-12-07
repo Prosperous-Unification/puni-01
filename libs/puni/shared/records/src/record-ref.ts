@@ -1,9 +1,9 @@
 import { sha256 } from '@puni-monorepo/shared-workflow';
-import { RecordFrontMatterUnreadable } from './failures';
+import { PuniRecordFrontMatterUnreadable } from './failures';
 import { readRecordBody } from './record-text';
 
 /** A filed record as another record names it. */
-export interface RecordRef {
+export interface PuniRecordRef {
   /** The record's repository-relative path. */
   readonly path: string;
   /**
@@ -14,12 +14,12 @@ export interface RecordRef {
 }
 
 /**
- * The {@link RecordRef} of the record at `path` holding `text`.
+ * The {@link PuniRecordRef} of the record at `path` holding `text`.
  *
  * @throws RecordFrontMatterUnreadable when its front matter does not parse.
  */
-export function referToRecord(path: string, text: string): RecordRef {
+export function referToRecord(path: string, text: string): PuniRecordRef {
   const body = readRecordBody(text);
-  if (body === undefined) throw new RecordFrontMatterUnreadable({ details: { path } });
+  if (body === undefined) throw new PuniRecordFrontMatterUnreadable({ details: { path } });
   return { path, digest: sha256(body) };
 }

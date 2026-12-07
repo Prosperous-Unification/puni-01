@@ -1,7 +1,7 @@
-import type { Impediment } from './agent-port';
+import type { PuniRoundImpediment } from './agent-port';
 
 /** What `impediment` stops, in a sentence a person reads to clear it. */
-export function impedimentReason(impediment: Impediment): string {
+export function impedimentReason(impediment: PuniRoundImpediment): string {
   switch (impediment.kind) {
     case 'adapter':
       return `the host installs no ${impediment.strategy} adapter for ${impediment.agent}`;

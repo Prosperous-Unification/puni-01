@@ -2,7 +2,7 @@ import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   runGit,
-  type ScratchDirectoryOwner,
+  type PuniScratchDirectoryOwner,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
 
@@ -44,7 +44,10 @@ export const epochOneRecordsFiles: Readonly<Record<string, string>> = {
  * `demo`, its `AGENTS.md` ending in `rules`, and `demo-records` beside it, in a directory
  * `scratchDirectories` creates and removes. Returns the `demo` root.
  */
-export function makeEpochOnePair(scratchDirectories: ScratchDirectoryOwner, rules: string): string {
+export function makeEpochOnePair(
+  scratchDirectories: PuniScratchDirectoryOwner,
+  rules: string,
+): string {
   const parent = scratchDirectories.createDirectory('puni-epoch-one-');
   const state = join(parent, 'demo');
   const records = join(parent, 'demo-records');

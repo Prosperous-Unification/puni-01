@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path';
 import {
-  CheckoutRootRefused,
+  PuniCheckoutRootRefused,
   explainDefect,
   formatRegistry,
   githubUrlPattern,
@@ -9,8 +9,12 @@ import {
   recordDirectories,
   recordKindsAt,
 } from '@puni-monorepo/shared-checkout';
-import type { RepoInitRequest, RepositoryPairSetup, RepoRequirements } from './contract';
-import { RemoteNameRefused, SourceRulesMissing, SourceRulesStale } from './failures';
+import type {
+  PuniRepoInitRequest,
+  PuniRepositoryPairSetup,
+  PuniRepoRequirements,
+} from './contract';
+import { PuniRemoteNameRefused, PuniSourceRulesMissing, PuniSourceRulesStale } from './failures';
 import { readSourceCheckout } from './source-checkout';
 import { fillTemplate, newGitignore, newRecordsGitignore, templates } from './templates';
 
@@ -27,14 +31,14 @@ const ownerPattern = /^[A-Za-z0-9-]+$/u;
  */
 function nameRemotes(name: string, owner: string) {
   if (!ownerPattern.test(owner)) {
-    throw new RemoteNameRefused({
+    throw new PuniRemoteNameRefused({
       details: { option: '--owner', value: owner, form: 'letters, digits and hyphens' },
     });
   }
   const state = `https://github.com/${owner}/${name}`;
   const records = `${state}-records`;
   if (!namePattern.test(name) || !githubUrlPattern.test(state) || !githubUrlPattern.test(records)) {
-    throw new RemoteNameRefused({
+    throw new PuniRemoteNameRefused({
       details: {
         option: '--name',
         value: name,
@@ -58,7 +62,7 @@ function listNavDirectories(rules: number): string {
 }
 
 /**
- * The {@link RepositoryPairSetup}. The program itself gives the rules section, copied byte for
+ * The {@link PuniRepositoryPairSetup}. The program itself gives the rules section, copied byte for
  * byte from the `AGENTS.md` it ships, and the default owner, that of the repository it was built
  * from, so an installed `puni` needs no checkout of its own.
  * `cwd` must be an empty directory but for `.git`, and `../<name>-records` must not exist; both
@@ -73,8 +77,8 @@ export function createRepositoryPairSetup({
   checkoutFiles,
   programSource,
   latestRules,
-}: RepoRequirements): RepositoryPairSetup {
-  const create = (cwd: string, request: RepoInitRequest) => {
+}: PuniRepoRequirements): PuniRepositoryPairSetup {
+  const create = (cwd: string, request: PuniRepoInitRequest) => {
     const source = readSourceCheckout({ programSource, latestRules });
     const remotes = nameRemotes(request.name, request.owner ?? source.owner);
     const recordsRoot = join(dirname(cwd), `${request.name}-records`);
@@ -110,12 +114,12 @@ export function createRepositoryPairSetup({
       try {
         return create(cwd, request);
       } catch (caught) {
-        if (caught instanceof RemoteNameRefused || caught instanceof CheckoutRootRefused) {
+        if (caught instanceof PuniRemoteNameRefused || caught instanceof PuniCheckoutRootRefused) {
           return { kind: 'refused', reason: caught.message };
         }
-        if (caught instanceof SourceRulesStale)
+        if (caught instanceof PuniSourceRulesStale)
           return { kind: 'defective', reason: caught.message };
-        if (caught instanceof SourceRulesMissing) {
+        if (caught instanceof PuniSourceRulesMissing) {
           return {
             kind: 'defective',
             reason: `${caught.message}; fix: build puni from a checkout whose AGENTS.md holds its rules`,

@@ -1,7 +1,7 @@
 import { Annotation } from '@langchain/langgraph';
-import type { RepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
+import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-checkout';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
-import type { PlanSettings, ResolvedSettings } from '@puni-monorepo/shared-planning';
+import type { PuniPlanSettings, PuniResolvedSettings } from '@puni-monorepo/shared-planning';
 import {
   calibratePoints,
   leakIn,
@@ -9,52 +9,52 @@ import {
   openPoints,
   planConfidence,
   planCriteria,
-  type Point,
-  type PointCriterion,
+  type PuniWorkflowPoint,
+  type PuniWorkflowPointCriterion,
   settlePoints,
 } from '@puni-monorepo/shared-points';
 import {
   maskPlanNumbers,
-  type PlanForm2,
-  type PlanForm2Draft,
-  type RecordRef,
-  type StoredAcceptance,
-  type StoredReview,
+  type PuniPlanForm2,
+  type PuniPlanForm2Draft,
+  type PuniRecordRef,
+  type PuniStoredAcceptance,
+  type PuniStoredReview,
   withoutPlanNumbers,
 } from '@puni-monorepo/shared-records';
-import type { Env, ServiceCall } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallEnv, PuniServiceCall } from '@puni-monorepo/shared-service';
 import {
-  type GraphTask,
+  type PuniGraphTask,
   puniChannels,
   type PuniState,
-  type ReplyOrigin,
-  type ReplyVerdict,
-  type RoundStamp,
+  type PuniReplyOrigin,
+  type PuniReplyVerdict,
+  type PuniRoundStamp,
 } from '@puni-monorepo/shared-workflow';
 import {
   closingChannels,
-  type ClosingSdk,
-  type FiledIn,
+  type PuniClosingSdk,
+  type PuniFiledIn,
   filedIn,
-  kept,
-  latest,
-  type RunFiling,
-  type RunRepositories,
+  requireKept,
+  lastValueChannel,
+  type PuniRunFiling,
+  type PuniClosingRunRepositories,
 } from './closing';
 import { renderPlanForm2 } from './plan-form-2-body';
-import { asksAgain, type PlanSize, sizeOf, sizes } from './plan-size';
+import { asksAgain, type PuniPlanSize, sizeOf, planSizes } from './plan-size';
 import { pointChannels } from './point-tasks';
 import {
   hostRoots,
   judgeFiling,
-  refused,
+  refuseReply,
   refuseLeak,
-  type StampedCall,
+  type PuniStampedCall,
   stampOf,
 } from './reply-round';
 
 /** A problem `navigator plan judge` finds. */
-export interface Problem {
+export interface PuniPlanJudgeProblem {
   readonly code: string;
   readonly reason: string;
 }
@@ -66,35 +66,35 @@ export interface Problem {
  * before its owner accepts it. The app binds the workflow to the real SDK, so the compiler checks
  * that SDK has this shape.
  */
-export interface PlanSdk {
-  readonly burokrat: ClosingSdk['burokrat'] & {
+export interface PuniPlanSdk {
+  readonly burokrat: PuniClosingSdk['burokrat'] & {
     readonly record: {
       readonly current: (
-        call: ServiceCall<{
-          readonly repository: FiledIn;
+        call: PuniServiceCall<{
+          readonly repository: PuniFiledIn;
           readonly run: string;
           readonly kind: 'plan';
         }>,
       ) => Promise<{
-        readonly output: readonly { readonly ref: RecordRef; readonly path: string }[];
+        readonly output: readonly { readonly ref: PuniRecordRef; readonly path: string }[];
       }>;
     };
   };
   readonly navigator: {
     readonly planning: {
       readonly pin: {
-        readonly plan: StampedCall<
+        readonly plan: PuniStampedCall<
           { readonly settings?: string | undefined; readonly set?: string | undefined },
           {
             readonly commit: string;
-            readonly repositories: RunRepositories;
-            readonly settings: ResolvedSettings<PlanSettings>;
+            readonly repositories: PuniClosingRunRepositories;
+            readonly settings: PuniResolvedSettings<PuniPlanSettings>;
           }
         >;
       };
-      readonly look: StampedCall<
+      readonly look: PuniStampedCall<
         {
-          readonly repositories: RunRepositories;
+          readonly repositories: PuniClosingRunRepositories;
           readonly commit: string;
           readonly branches?: boolean;
         },
@@ -102,20 +102,20 @@ export interface PlanSdk {
       >;
     };
     readonly plan: {
-      readonly judge: StampedCall<
+      readonly judge: PuniStampedCall<
         {
-          readonly plan: PlanForm2Draft;
-          readonly points: PlanForm2['points'];
+          readonly plan: PuniPlanForm2Draft;
+          readonly points: PuniPlanForm2['points'];
           readonly maxDays: number;
-          readonly replaces: PlanForm2['replaces'];
+          readonly replaces: PuniPlanForm2['replaces'];
         },
-        { readonly problems: readonly Problem[] }
+        { readonly problems: readonly PuniPlanJudgeProblem[] }
       >;
     };
   };
-  readonly checkoutRegistry: RepositoryRegistryResource;
+  readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly reviewTemplates: {
-    load(root: string, id: string): { readonly criteria: readonly PointCriterion[] };
+    load(root: string, id: string): { readonly criteria: readonly PuniWorkflowPointCriterion[] };
   };
 }
 
@@ -127,7 +127,7 @@ const appended = <Value>() =>
   });
 
 /** A reply's stamp, before the record gives it an id. */
-type Stamp = Omit<PlanForm2['rounds'][number], 'id'>;
+type Stamp = Omit<PuniPlanForm2['rounds'][number], 'id'>;
 
 /**
  * `plan`'s state: puni's channels, the points, those of `closing`, and what the run pinned, found,
@@ -136,72 +136,83 @@ type Stamp = Omit<PlanForm2['rounds'][number], 'id'>;
  * approved, whether the stress review ran, the feedback, the reviews, the stamps, and when its
  * current node was reached.
  */
-export const PlanState = Annotation.Root({
+export const PuniPlanState = Annotation.Root({
   ...puniChannels,
   ...pointChannels,
   ...closingChannels,
-  commit: latest<string>(),
-  run: latest<{ readonly id: string; readonly startedAt: string }>(),
-  settings: latest<ResolvedSettings<PlanSettings>>(),
-  stressCriteria: latest<readonly PointCriterion[]>(),
-  replaces: latest<readonly RecordRef[]>(),
-  facts: latest<readonly string[]>(),
-  asked: latest<number>(),
-  chosenSize: latest<PlanSize>(),
-  proposal: latest<PlanForm2Draft>(),
-  approvedDesign: latest<string>(),
-  stressed: latest<boolean>(),
-  feedback: latest<string>(),
-  reviews: appended<StoredReview>(),
+  commit: lastValueChannel<string>(),
+  run: lastValueChannel<{ readonly id: string; readonly startedAt: string }>(),
+  settings: lastValueChannel<PuniResolvedSettings<PuniPlanSettings>>(),
+  stressCriteria: lastValueChannel<readonly PuniWorkflowPointCriterion[]>(),
+  replaces: lastValueChannel<readonly PuniRecordRef[]>(),
+  facts: lastValueChannel<readonly string[]>(),
+  asked: lastValueChannel<number>(),
+  chosenSize: lastValueChannel<PuniPlanSize>(),
+  proposal: lastValueChannel<PuniPlanForm2Draft>(),
+  approvedDesign: lastValueChannel<string>(),
+  stressed: lastValueChannel<boolean>(),
+  feedback: lastValueChannel<string>(),
+  reviews: appended<PuniStoredReview>(),
   rounds: appended<Stamp>(),
-  reachedAt: latest<string>(),
+  reachedAt: lastValueChannel<string>(),
 });
 /** The state of a run of `plan`. */
-export type Shape = typeof PlanState.State;
+export type PuniPlanRunState = typeof PuniPlanState.State;
 /** What a step of `plan` writes. */
-export type Update = Partial<Shape>;
+export type PuniPlanRunUpdate = Partial<PuniPlanRunState>;
 /** A node of `plan`. */
-export type Task = GraphTask<Shape, Update | Partial<PuniState>>;
+export type PuniPlanRunNode = PuniGraphTask<
+  PuniPlanRunState,
+  PuniPlanRunUpdate | Partial<PuniState>
+>;
 
 /**
  * Raised when a route or a judge changes what a run in flight would do. 5: an abandoned plan is
  * filed without its draft, so the review judge files something else than it did at 4.
  */
-export const revision = 5;
+export const planRunRevision = 5;
 
 /** The ids of `criteria`. */
-export const idsOf = (criteria: readonly PointCriterion[]) => criteria.map(({ id }) => id);
+export const idsOf = (criteria: readonly PuniWorkflowPointCriterion[]) =>
+  criteria.map(({ id }) => id);
 
 /** The values of the run's settings. */
-export const valuesOf = ({ settings }: Shape) => kept(settings, 'settings').values;
+export const valuesOf = ({ settings }: PuniPlanRunState) =>
+  requireKept(settings, 'settings').values;
 
 /** The size of the plan as it stands. */
-export const sizeNow = (state: Shape): PlanSize =>
+export const sizeNow = (state: PuniPlanRunState): PuniPlanSize =>
   sizeOf(state.points, valuesOf(state).stress.ownerAt, state.chosenSize);
 
 /** The digest of the draft, which a change seen in it names. */
-export const draftDigest = ({ proposal }: Pick<Shape, 'proposal'>): string =>
+export const draftDigest = ({ proposal }: Pick<PuniPlanRunState, 'proposal'>): string =>
   digestOfDraft(proposal ?? {});
 
 /** The digest of the design of `proposal`, which a risky plan's owner approves. */
-export const designDigest = (proposal: PlanForm2Draft): string => digestOfDraft(proposal.design);
+export const designDigest = (proposal: PuniPlanForm2Draft): string =>
+  digestOfDraft(proposal.design);
 
 /** Whether the next draft of a risky plan is its design alone: its owner has approved none yet. */
-export function isDesignOnly(state: Shape): boolean {
+export function isDesignOnly(state: PuniPlanRunState): boolean {
   const { proposal } = state;
-  if (!sizes[sizeNow(state)].approveDesign) return false;
+  if (!planSizes[sizeNow(state)].approveDesign) return false;
   if (proposal === undefined) return true;
   return proposal.workItems.length === 0 && state.approvedDesign !== designDigest(proposal);
 }
 
 /** The criteria any point of the plan may name: the plan's own, then the stress template's. */
-export const criteriaOf = ({ stressCriteria = [] }: Shape): readonly PointCriterion[] => [
+export const criteriaOf = ({
+  stressCriteria = [],
+}: PuniPlanRunState): readonly PuniWorkflowPointCriterion[] => [
   ...planCriteria,
   ...stressCriteria.filter(({ id }) => !idsOf(planCriteria).includes(id)),
 ];
 
 /** `points` with what the rules settle, under the run's settings. */
-export function settled(points: readonly Point[], state: Shape): readonly Point[] {
+export function settlePlanPoints(
+  points: readonly PuniWorkflowPoint[],
+  state: PuniPlanRunState,
+): readonly PuniWorkflowPoint[] {
   const { resolve, ownerAt, agentFrom, minImpact, minConfidence } = valuesOf(state).stress;
   return settlePoints(points, {
     resolve,
@@ -218,25 +229,25 @@ export function settled(points: readonly Point[], state: Shape): readonly Point[
  * drafted, chosen changes are made, the draft is stress-tested, and then it is filed under a waiver
  * or reviewed by its owner.
  */
-export function onward(state: Shape): string {
+export function nextNodeAfterStep(state: PuniPlanRunState): string {
   const { points, proposal, passes } = state;
   const size = sizeNow(state);
   if (points.some(({ impact }) => impact === undefined)) return 'score';
   if (asksAgain(points, state.asked ?? 0, size)) return 'ask';
   if (proposal === undefined) return 'draft';
-  if (sizes[size].approveDesign && state.approvedDesign !== designDigest(proposal)) {
+  if (planSizes[size].approveDesign && state.approvedDesign !== designDigest(proposal)) {
     return 'design';
   }
   if (proposal.workItems.length === 0) return 'draft';
   if (mayRedo({ points, passes }, draftDigest(state), valuesOf(state).stress.rounds)) {
     return 'draft';
   }
-  if (sizes[size].stress && state.stressed !== true) return 'stress';
+  if (planSizes[size].stress && state.stressed !== true) return 'stress';
   const isWaived = valuesOf(state).acceptance === 'waived' && size !== 'risky';
   return isWaived && openPoints(points, draftDigest(state)).length === 0 ? 'waive' : 'review';
 }
 
-/** Every node {@link onward} may lead to. */
+/** Every node {@link nextNodeAfterStep} may lead to. */
 export const onwardTargets = ['score', 'ask', 'draft', 'design', 'stress', 'waive', 'review'];
 
 /**
@@ -245,13 +256,13 @@ export const onwardTargets = ['score', 'ask', 'draft', 'design', 'stress', 'waiv
  * rounds. What files it takes the title, topics and summary from the draft in the run's state.
  */
 export function documentOf(
-  state: Shape,
+  state: PuniPlanRunState,
   at: string,
   end:
-    | { readonly outcome: 'accepted'; readonly acceptance: StoredAcceptance }
+    | { readonly outcome: 'accepted'; readonly acceptance: PuniStoredAcceptance }
     | { readonly outcome: 'abandoned'; readonly reason: string },
   last: readonly Stamp[],
-): PlanForm2 {
+): PuniPlanForm2 {
   const { points } = state;
   const rounds = [...state.rounds, ...last].map((stamp, index) => ({
     id: `S${String(index + 1)}`,
@@ -259,12 +270,12 @@ export function documentOf(
   }));
   const ended = {
     schema: 'puni.plan/3',
-    revision,
-    run: { ...kept(state.run, 'run'), endedAt: at },
+    revision: planRunRevision,
+    run: { ...requireKept(state.run, 'run'), endedAt: at },
     replaces: state.replaces ?? [],
     reshaped: false,
     size: sizeNow(state),
-    settings: kept(state.settings, 'settings'),
+    settings: requireKept(state.settings, 'settings'),
     rounds,
     reviews: state.reviews,
     points,
@@ -272,16 +283,20 @@ export function documentOf(
     calibration: calibratePoints(points),
   } as const;
   return end.outcome === 'accepted'
-    ? { ...ended, ...end, plan: kept(state.proposal, 'draft') }
+    ? { ...ended, ...end, plan: requireKept(state.proposal, 'draft') }
     : { ...ended, ...end };
 }
 
 /** What the run files: `document`, frozen at `at`. */
-export function filingOf(state: Shape, document: PlanForm2, at: string): RunFiling {
-  const { title, topics, summary } = kept(state.proposal, 'draft').record;
+export function filingOf(
+  state: PuniPlanRunState,
+  document: PuniPlanForm2,
+  at: string,
+): PuniRunFiling {
+  const { title, topics, summary } = requireKept(state.proposal, 'draft').record;
   return {
     ...{ title, topics, summary, date: at.slice(0, 10), at },
-    commit: kept(state.commit, 'commit').slice(0, 40),
+    commit: requireKept(state.commit, 'commit').slice(0, 40),
     body: renderPlanForm2(document),
     document,
     predecessors: state.replaces ?? [],
@@ -290,12 +305,12 @@ export function filingOf(state: Shape, document: PlanForm2, at: string): RunFili
 
 /** The verdict of a reply after which the run files `document`: refused when it holds what no record may. */
 export function judgeFiled(
-  state: Shape,
-  document: PlanForm2,
+  state: PuniPlanRunState,
+  document: PuniPlanForm2,
   at: string,
-  update: Update,
+  update: PuniPlanRunUpdate,
   roots: readonly string[],
-): ReplyVerdict<Update> {
+): PuniReplyVerdict<PuniPlanRunUpdate> {
   const filing = filingOf(state, document, at);
   const checked = {
     ...filing,
@@ -307,10 +322,10 @@ export function judgeFiled(
 
 /** What a step's own judge is given beside the reply and the state. */
 interface Turn {
-  readonly env: Env;
+  readonly env: PuniServiceCallEnv;
   readonly at: string;
   readonly stamp: Stamp;
-  readonly made: ReplyOrigin;
+  readonly made: PuniReplyOrigin;
   readonly roots: readonly string[];
 }
 
@@ -318,24 +333,24 @@ interface Turn {
  * A reply judged where the run is pinned: the checkout must still be the run's, and the reply may
  * hold nothing a record may not; then `judge` decides. What it takes keeps the reply's stamp.
  */
-export function stamped<Reply>(
-  puni: PlanSdk,
+export function judgeAtRunPin<Reply>(
+  puni: PuniPlanSdk,
   node: string,
   judge: (
     reply: Reply,
-    state: Shape,
+    state: PuniPlanRunState,
     turn: Turn,
-  ) => Promise<ReplyVerdict<Update>> | ReplyVerdict<Update>,
+  ) => Promise<PuniReplyVerdict<PuniPlanRunUpdate>> | PuniReplyVerdict<PuniPlanRunUpdate>,
 ) {
   return async (
     reply: Reply,
-    state: Shape,
-    env: Env,
-    made: RoundStamp,
-  ): Promise<ReplyVerdict<Update>> => {
-    const repositories = kept(state.repositories, 'repositories');
+    state: PuniPlanRunState,
+    env: PuniServiceCallEnv,
+    made: PuniRoundStamp,
+  ): Promise<PuniReplyVerdict<PuniPlanRunUpdate>> => {
+    const repositories = requireKept(state.repositories, 'repositories');
     const looked = await puni.navigator.planning.look({
-      input: { repositories, commit: kept(state.commit, 'commit') },
+      input: { repositories, commit: requireKept(state.commit, 'commit') },
       env,
     });
     const roots = hostRoots(repositories, env);
@@ -351,9 +366,9 @@ export function stamped<Reply>(
 }
 
 /** A refusal of the problems `navigator plan judge` found, under their codes. */
-export function refuseProblems(problems: readonly Problem[]) {
+export function refuseProblems(problems: readonly PuniPlanJudgeProblem[]) {
   const codes = [...new Set(problems.map(({ code }) => code))].join(' ');
-  return refused(codes, problems.map(({ code, reason }) => `${code}: ${reason}`).join('; '));
+  return refuseReply(codes, problems.map(({ code, reason }) => `${code}: ${reason}`).join('; '));
 }
 
 /** The codes of what a draft may still lack: its points are scored and settled after it. */
@@ -364,17 +379,20 @@ export const pointCodes = new Set([
 ]);
 
 /** A reply taken, with what it writes. */
-export const accept = (update: Update): ReplyVerdict<Update> => ({ kind: 'accepted', update });
+export const acceptReply = (update: PuniPlanRunUpdate): PuniReplyVerdict<PuniPlanRunUpdate> => ({
+  kind: 'accepted',
+  update,
+});
 
 /** What the agents that judge the plan are shown of it. */
-export const subjectOf = (state: Shape) => ({
+export const subjectOf = (state: PuniPlanRunState) => ({
   goal: state.puniInputs['goal'],
   facts: state.facts ?? [],
   ...(state.proposal === undefined ? {} : { draft: state.proposal }),
 });
 
 /** Why `values` cannot be the settings of `plan`: it names a setting only a plan of form 1 uses. */
-export function unusedSettingProblem({ stress }: PlanSettings): string | undefined {
+export function unusedSettingProblem({ stress }: PuniPlanSettings): string | undefined {
   const named = (['enabled', 'runs'] as const).find((key) => stress[key] !== undefined);
   return named === undefined
     ? undefined
@@ -388,12 +406,12 @@ export function unusedSettingProblem({ stress }: PlanSettings): string | undefin
  * @throws Error naming a path that is no current plan.
  */
 export async function replacedPlans(
-  puni: PlanSdk,
+  puni: PuniPlanSdk,
   given: string,
-  repositories: RunRepositories,
+  repositories: PuniClosingRunRepositories,
   run: string,
-  env: Env,
-): Promise<readonly RecordRef[]> {
+  env: PuniServiceCallEnv,
+): Promise<readonly PuniRecordRef[]> {
   const paths = given
     .split(',')
     .map((path) => path.trim())

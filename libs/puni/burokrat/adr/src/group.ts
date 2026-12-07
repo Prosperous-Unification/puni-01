@@ -1,9 +1,9 @@
 import { command, map, message, optional } from '@optique/core';
-import type { HelpRequest } from '@puni-monorepo/shared-command';
-import type { AdrCommands } from './contract';
+import type { PuniHelpRequest } from '@puni-monorepo/shared-command';
+import type { PuniAdrCommands } from './contract';
 import { adrAddCommand, adrAddParser } from './adr-add.command';
 
-const helpRequest: HelpRequest = { kind: 'help', path: ['adr'] };
+const helpRequest: PuniHelpRequest = { kind: 'help', path: ['adr'] };
 
 /**
  * The `adr` group, parsed after its name. A bare `adr` yields a request to print the group's
@@ -19,6 +19,6 @@ export const adrParser = map(
 );
 
 /** The commands of the adr group, by command path. */
-export const adrCommands: AdrCommands = {
+export const adrCommands: PuniAdrCommands = {
   'burokrat adr add': adrAddCommand,
 };

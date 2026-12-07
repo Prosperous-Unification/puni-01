@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { isMarkdown, type MarkdownOptions, readMarkdown } from './markdown';
+import { isMarkdown, type PuniMarkdownOptions, readMarkdown } from './markdown';
 
 /** Front matter and HTML comments skipped, as the typed-reference rules read Markdown. */
-const skipBoth: MarkdownOptions = { frontMatter: 'skip', comments: 'skip' };
+const skipBoth: PuniMarkdownOptions = { frontMatter: 'skip', comments: 'skip' };
 
 /** The code spans of `text`, each as `<line> <code>` and its link's index, if any. */
 function spans(text: string): string[] {

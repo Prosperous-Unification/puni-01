@@ -1,11 +1,16 @@
-import { defectCall, refuseCall, type Services, serviceOf } from '@puni-monorepo/shared-service';
-import type { Resources, ResourcesLeaves, ResourcesOutcome } from './contract';
+import {
+  defectCall,
+  refuseCall,
+  type PuniLeafServices,
+  serviceOf,
+} from '@puni-monorepo/shared-service';
+import type { PuniResources, PuniResourcesLeaves, PuniResourcesOutcome } from './contract';
 
 /**
- * The result of `outcome`. A refused command line is thrown as `CallRefused`; a failed
- * repository or git as `CallDefective`.
+ * The result of `outcome`. A refused command line is thrown as `PuniCallRefused`; a failed
+ * repository or git as `PuniCallDefective`.
  */
-function answer<Done>(outcome: ResourcesOutcome<Done>): Done {
+function answer<Done>(outcome: PuniResourcesOutcome<Done>): Done {
   switch (outcome.kind) {
     case 'done':
       return outcome.done;
@@ -20,13 +25,13 @@ function answer<Done>(outcome: ResourcesOutcome<Done>): Done {
  * The services of the resources group, each named by its command path and finding the
  * system-state repository from the call's workspace root. `dash resources exec` runs attached
  * to this terminal and answers the command's exit code; a command that could not start is
- * thrown as `CallDefective`.
+ * thrown as `PuniCallDefective`.
  */
 export function createResourcesServices({
   resources,
 }: {
-  readonly resources: Resources;
-}): Services<ResourcesLeaves> {
+  readonly resources: PuniResources;
+}): PuniLeafServices<PuniResourcesLeaves> {
   return {
     'dash resources create': serviceOf('dash resources create', (root, input) =>
       answer(resources.create(root, input.name, input.from)),

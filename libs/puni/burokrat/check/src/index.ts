@@ -1,5 +1,5 @@
 export { checkParser } from './check.command';
-export type { CheckExports, CheckLeaves } from './contract';
+export type { PuniCheckExports, PuniCheckLeaves } from './contract';
 export { checkCommands } from './group';
 export { burokratCheckModule } from './module';
 export {

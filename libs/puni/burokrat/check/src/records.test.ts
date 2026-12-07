@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { throws } from 'node:assert/strict';
 import { appendFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { CheckoutUnlistable, formatRegistry } from '@puni-monorepo/shared-checkout';
+import { PuniCheckoutUnlistable, formatRegistry } from '@puni-monorepo/shared-checkout';
 import {
   formatReviewBody,
   isReviewRecordKind,
@@ -25,9 +25,14 @@ import {
   runGit,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { type CheckHost, dropRemedies, type Judged, openCheckHost } from './check.test-host';
-import type { CheckInput } from './contract';
-import { appliesAt, type Rule } from './finding';
+import {
+  type PuniCheckHost,
+  dropRemedies,
+  type PuniJudged,
+  openCheckHost,
+} from './check.test-host';
+import type { PuniCheckInput } from './contract';
+import { appliesAt, type PuniRepositoryRule } from './finding';
 import { acceptedPlan, completedPlanBody } from './build-reports.test-host';
 import { recordsRules } from './rule-set.rule';
 import { requireBuildReports } from './rules/builds.rule';
@@ -83,7 +88,7 @@ const newerRecords =
   'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n';
 
 let root = '';
-let host: CheckHost;
+let host: PuniCheckHost;
 
 beforeAll(() => {
   host = openCheckHost(undefined, []);
@@ -102,7 +107,7 @@ function stateRoot(): string {
   return join(dirname(root), 'demo');
 }
 
-function judge(rule: Rule): Judged[] {
+function judge(rule: PuniRepositoryRule): PuniJudged[] {
   return dropRemedies(host.judge(rule, root, stateRoot()));
 }
 
@@ -119,7 +124,7 @@ function writeAdr(extra: Readonly<Record<string, string>> = {}, drop?: string): 
   writeRecord(root, record, fields);
 }
 
-function frontMatterFinding(message: string): Judged[] {
+function frontMatterFinding(message: string): PuniJudged[] {
   return [{ rule: 'records.front-matter', path: record, message }];
 }
 
@@ -160,7 +165,7 @@ describe('the fixture records repository passes every records rule of records wi
 });
 
 describe('document types in a records repository', () => {
-  const docType = (path: string, text: string): Judged[] => {
+  const docType = (path: string, text: string): PuniJudged[] => {
     writeRepositoryFile(root, path, text);
     return judge(judgeRecordsDocTypes);
   };
@@ -261,7 +266,7 @@ describe('files git ignores', () => {
     (_rule, judgeRule) => {
       rmSync(join(root, '.git'), { recursive: true });
       mkdirSync(join(root, '.git'));
-      throws(() => host.judge(judgeRule, root, stateRoot()), CheckoutUnlistable);
+      throws(() => host.judge(judgeRule, root, stateRoot()), PuniCheckoutUnlistable);
     },
   );
 });
@@ -575,7 +580,7 @@ describe('supersession cycles', () => {
 describe('the check command on a records repository', () => {
   async function runIn(
     cwd: string,
-    request: CheckInput = { repo: 'system-records' },
+    request: PuniCheckInput = { repo: 'system-records' },
   ): Promise<{ code: number; printed: string }> {
     const run = await host.runCheck(request, cwd);
     if (run.stderr !== '') throw new Error(`unexpected stderr: ${run.stderr}`);
@@ -641,7 +646,7 @@ describe('the check command on a records repository', () => {
 });
 
 /** One breach for every records rule, each making its rule find something. */
-const breaches: readonly (readonly [Rule, () => void])[] = [
+const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
   [
     agentsExists,
     () => {
@@ -774,7 +779,7 @@ const breaches: readonly (readonly [Rule, () => void])[] = [
 ];
 
 describe('secrets.addresses in a records repository', () => {
-  const finding = (path: string): Judged[] => [
+  const finding = (path: string): PuniJudged[] => [
     { rule: 'secrets.addresses', path, message: 'line 1 holds an IPv4 address' },
   ];
 

@@ -1,42 +1,42 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
-  type BuildLeafPorts,
+  type PuniBuildLeafPorts,
   buildDigest,
   buildLeaves,
   claimOf,
   judgeBuildReport,
-  type TakenLeaf,
+  type PuniTakenLeaf,
 } from '@puni-monorepo/shared-plan';
 import {
-  type BuildReport,
+  type PuniBuildReport,
   leavesOf,
-  type PlanForm2,
-  type RecordStatus,
+  type PuniPlanForm2,
+  type PuniRecordStatus,
 } from '@puni-monorepo/shared-records';
-import type { Env } from '@puni-monorepo/shared-service';
+import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import {
   blockTask,
-  type GraphWorkflow,
-  type AgentRounds,
+  type PuniGraphWorkflow,
+  type PuniAgentRounds,
   puniChannels,
   roundsTask,
   runTask,
 } from '@puni-monorepo/shared-workflow';
 
 /** An accepted plan of form 2, which holds its work. */
-type BuiltPlan = Extract<PlanForm2, { plan: unknown }>;
+type BuiltPlan = Extract<PuniPlanForm2, { plan: unknown }>;
 
 /** A plan record as the build reads it: where it lies, its status, its data, and why a build cannot start it. */
-export interface ReadPlan {
+export interface PuniReadPlan {
   readonly path: string;
-  readonly status: RecordStatus;
+  readonly status: PuniRecordStatus;
   readonly document: BuiltPlan;
   /** What a build needs that the plan lacks, as the plan checks say; none when it can be built. */
   readonly unbuildable: readonly string[];
 }
 
 /** What the final review left: its record, and each thing it required with the commit it is seen at, if it is. */
-export interface FinalReview {
+export interface PuniFinalReview {
   readonly record: string;
   readonly required: readonly { readonly what: string; readonly seen?: string | undefined }[];
 }
@@ -46,30 +46,36 @@ export interface FinalReview {
  * the agents, as `createBuildHost` does; a test binds fakes. The leaves and the final review get
  * the step's agent rounds, so they run through the run's profiles.
  */
-export interface BuildSdk {
+export interface PuniBuildSdk {
   readonly build: {
     /** The plan record at `path`, a path or a name in the records repository. */
-    readPlan(path: string, env: Env): Promise<ReadPlan>;
+    readPlan(path: string, env: PuniServiceCallEnv): Promise<PuniReadPlan>;
     /** Claims `digest` for the run whose leaf journal is `journal`; why not, when another holds it. */
-    claim(digest: string, journal: string, env: Env): Promise<string | undefined>;
+    claim(digest: string, journal: string, env: PuniServiceCallEnv): Promise<string | undefined>;
     /** Gives the record at `path` the status `status` in a commit of its own, and answers where it lies now. */
-    moveTo(path: string, status: RecordStatus, env: Env): Promise<string>;
+    moveTo(path: string, status: PuniRecordStatus, env: PuniServiceCallEnv): Promise<string>;
     /** The build report filed for `digest`; none when there is none. */
-    findReport(digest: string, env: Env): Promise<string | undefined>;
+    findReport(digest: string, env: PuniServiceCallEnv): Promise<string | undefined>;
     /** What the leaves of `plan` run through, keeping their journal in `journal`. */
     leaves(
       plan: BuiltPlan,
       digest: string,
       journal: string,
-      env: Env,
-      rounds: AgentRounds,
-    ): Promise<BuildLeafPorts>;
+      env: PuniServiceCallEnv,
+      rounds: PuniAgentRounds,
+    ): Promise<PuniBuildLeafPorts>;
     /** Runs the plan's final review over what the build delivered. */
-    review(plan: BuiltPlan, env: Env, rounds: AgentRounds): Promise<FinalReview>;
+    review(
+      plan: BuiltPlan,
+      env: PuniServiceCallEnv,
+      rounds: PuniAgentRounds,
+    ): Promise<PuniFinalReview>;
     /** Runs the whole gate on the final revision of the base: its commit, or why it fails. */
-    gate(env: Env): Promise<{ readonly revision: string } | { readonly failed: string }>;
+    gate(
+      env: PuniServiceCallEnv,
+    ): Promise<{ readonly revision: string } | { readonly failed: string }>;
     /** Files `report` and moves the plan at `path` to `040-completed`, in one commit; answers the report's path. */
-    complete(path: string, report: BuildReport, env: Env): Promise<string>;
+    complete(path: string, report: PuniBuildReport, env: PuniServiceCallEnv): Promise<string>;
   };
 }
 
@@ -80,8 +86,8 @@ const latest = <Value>() =>
 const BuildState = Annotation.Root({
   ...puniChannels,
   plan: latest<{ readonly path: string; readonly digest: string }>(),
-  taken: latest<readonly TakenLeaf[]>(),
-  reviewed: latest<FinalReview>(),
+  taken: latest<readonly PuniTakenLeaf[]>(),
+  reviewed: latest<PuniFinalReview>(),
   revision: latest<string>(),
   filed: latest<string>(),
 });
@@ -109,7 +115,11 @@ function inputOf(inputs: Readonly<Record<string, string>>, name: string): string
 }
 
 /** The plan the run builds, read again, or an error when it changed since it was claimed. */
-async function planOf(puni: BuildSdk, state: Shape, env: Env): Promise<ReadPlan> {
+async function planOf(
+  puni: PuniBuildSdk,
+  state: Shape,
+  env: PuniServiceCallEnv,
+): Promise<PuniReadPlan> {
   if (state.plan === undefined) throw new Error('the plan was never claimed');
   const read = await puni.build.readPlan(state.plan.path, env);
   if (buildDigest(read.document) !== state.plan.digest) {
@@ -129,7 +139,7 @@ async function planOf(puni: BuildSdk, state: Shape, env: Env): Promise<ReadPlan>
  * `040-completed`, in one commit. A leaf that waits for the owner, or a review or gate that does
  * not pass, blocks its step; `next` runs it again.
  */
-export const build: GraphWorkflow<BuildSdk> = {
+export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
   name: 'build',
   description:
     'Build an accepted plan: its leaves by agents in worktrees, the final review, the whole gate, then the build report.',
@@ -236,7 +246,7 @@ export const build: GraphWorkflow<BuildSdk> = {
         ...runTask<Shape, Update>('report', {
           run: async (state, env) => {
             const { path, document } = await planOf(puni, state, env);
-            const report: BuildReport = {
+            const report: PuniBuildReport = {
               schema: 'puni.assessment/1',
               plan: { path, digest: state.plan?.digest ?? '' },
               gate: { revision: state.revision ?? '', passed: true },

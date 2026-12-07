@@ -1,25 +1,25 @@
 import { join } from 'node:path';
 import {
-  type CheckoutFiles,
+  type PuniCheckoutFiles,
   describeValue,
   isRecord,
   parseJson,
   requireOnlyKeys,
 } from '@puni-monorepo/shared-checkout';
-import type { FileSystem } from '@puni-monorepo/shared-ports';
-import type { NodeInventoryResource, OpsNode } from './contract';
+import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
+import type { PuniNodeInventoryResource, PuniOpsNode } from './contract';
 import {
-  NodeInventoryInvalid,
-  NodeInventoryMissing,
-  NodeRoleNotSingle,
-  NodeUnknown,
-  TestInventoryMissing,
+  PuniNodeInventoryInvalid,
+  PuniNodeInventoryMissing,
+  PuniNodeRoleNotSingle,
+  PuniNodeUnknown,
+  PuniTestInventoryMissing,
 } from './failures';
 import {
   nodeInventoryPath,
   testInventoryFile,
   nodeNamePattern,
-  type NodeType,
+  type PuniNodeType,
   nodeTypes,
   rolePattern,
   sshDestinationPattern,
@@ -69,7 +69,7 @@ function readType(
   name: string,
   where: string,
   refuse: Refuse,
-): NodeType | undefined {
+): PuniNodeType | undefined {
   if (value === undefined) return undefined;
   const type = nodeTypes.find((known) => known === value);
   if (type === undefined) {
@@ -85,13 +85,13 @@ function readType(
 }
 
 /** Whether the node is a throwaway test machine, which changes may be applied to. */
-function readTest(value: unknown, where: string, refuse: Refuse): Pick<OpsNode, 'test'> {
+function readTest(value: unknown, where: string, refuse: Refuse): Pick<PuniOpsNode, 'test'> {
   if (value === undefined) return {};
   if (value !== true) refuse(`${where} is ${describeValue(value)}; expected true, or no test key`);
   return { test: true };
 }
 
-function readNode(value: unknown, where: string, refuse: Refuse): OpsNode {
+function readNode(value: unknown, where: string, refuse: Refuse): PuniOpsNode {
   if (!isRecord(value)) return refuse(`${where} is ${describeValue(value)}; expected an object`);
   requireOnlyKeys(value, nodeKeys, where, refuse);
   const name = readString(
@@ -124,7 +124,7 @@ function readNode(value: unknown, where: string, refuse: Refuse): OpsNode {
  *
  * @throws NodeInventoryInvalid naming the file and the first problem, with the node's index.
  */
-function parseInventory(text: string, file: string, path: string): readonly OpsNode[] {
+function parseInventory(text: string, file: string, path: string): readonly PuniOpsNode[] {
   const refuse = refuserOf(file, path);
   const read = parseJson(text);
   if ('problem' in read) return refuse(read.problem, read.cause);
@@ -152,34 +152,34 @@ function refuserOf(file: string, path: string): Refuse {
   return (problem, cause) => {
     const details = { rule: 'ops.inventory', path, file, problem } as const;
     throw cause === undefined
-      ? new NodeInventoryInvalid({ details })
-      : new NodeInventoryInvalid({ details, cause });
+      ? new PuniNodeInventoryInvalid({ details })
+      : new PuniNodeInventoryInvalid({ details, cause });
   };
 }
 
-/** The node of `nodes` named `name`, or {@link NodeUnknown} listing the names there are. */
-function named(nodes: readonly OpsNode[], name: string): OpsNode {
+/** The node of `nodes` named `name`, or {@link PuniNodeUnknown} listing the names there are. */
+function named(nodes: readonly PuniOpsNode[], name: string): PuniOpsNode {
   const node = nodes.find((candidate) => candidate.name === name);
   if (node === undefined) {
-    throw new NodeUnknown({ details: { name, known: nodes.map((known) => known.name) } });
+    throw new PuniNodeUnknown({ details: { name, known: nodes.map((known) => known.name) } });
   }
   return node;
 }
 
 /**
- * The {@link NodeInventoryResource}: an inventory is read and checked on every request. The test
+ * The {@link PuniNodeInventoryResource}: an inventory is read and checked on every request. The test
  * VMs' inventory is read through `fileSystem`. Every node in it must be a test machine whose SSH
  * alias is its own name, so it can never name a real server.
  */
 export function createNodeInventory({
   fileSystem,
 }: {
-  readonly fileSystem: FileSystem;
-}): NodeInventoryResource {
-  const read = (files: CheckoutFiles): { file: string; nodes: readonly OpsNode[] } => {
+  readonly fileSystem: PuniFileSystem;
+}): PuniNodeInventoryResource {
+  const read = (files: PuniCheckoutFiles): { file: string; nodes: readonly PuniOpsNode[] } => {
     const file = join(files.root, nodeInventoryPath);
     if (files.describe(nodeInventoryPath) === 'absent') {
-      throw new NodeInventoryMissing({
+      throw new PuniNodeInventoryMissing({
         details: { rule: 'ops.inventory', path: nodeInventoryPath, file },
       });
     }
@@ -193,7 +193,9 @@ export function createNodeInventory({
     findTestVm(directory, name) {
       const file = join(directory, testInventoryFile);
       if (!fileSystem.exists(file)) {
-        throw new TestInventoryMissing({ details: { rule: 'ops.inventory', path: file, file } });
+        throw new PuniTestInventoryMissing({
+          details: { rule: 'ops.inventory', path: file, file },
+        });
       }
       const nodes = parseInventory(fileSystem.readText(file), file, file);
       const refuse = refuserOf(file, file);
@@ -213,7 +215,7 @@ export function createNodeInventory({
       const holders = nodes.filter((node) => node.roles.includes(role));
       const [holder] = holders;
       if (holder === undefined || holders.length > 1) {
-        throw new NodeRoleNotSingle({
+        throw new PuniNodeRoleNotSingle({
           details: {
             rule: 'ops.inventory',
             path: nodeInventoryPath,

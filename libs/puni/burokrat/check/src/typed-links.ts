@@ -1,5 +1,5 @@
-import type { MarkdownLink } from '@puni-monorepo/shared-checkout';
-import type { RuleReading } from './finding';
+import type { PuniMarkdownLink } from '@puni-monorepo/shared-checkout';
+import type { PuniRuleReading } from './finding';
 import { resolveTarget } from './links';
 
 /**
@@ -12,7 +12,7 @@ const placeFragment = /^(?:L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?|:~:.*)$/u;
  * A link that is a typed reference: to the file `resolved`, which a source reader reads at the
  * repository's pin, with a fragment naming a symbol.
  */
-export interface TypedLink {
+export interface PuniTypedLink {
   readonly resolved: string;
   readonly fragment: string;
   readonly written: string;
@@ -32,16 +32,16 @@ export function splitDestination(destination: string): {
 }
 
 /**
- * The {@link TypedLink} `link` in the file at `path` is, or `undefined`: a link with no
+ * The {@link PuniTypedLink} `link` in the file at `path` is, or `undefined`: a link with no
  * fragment, an empty one or one naming a place (see `placeFragment`), a URL, one leaving the
  * root, or one to a missing file or a file no reader reads at the pin: a Markdown page, whose
  * fragment is a heading, or an HTML page, whose fragment is a web anchor.
  */
 export function readTypedLink(
-  { files, sources, registry }: RuleReading,
+  { files, sources, registry }: PuniRuleReading,
   path: string,
-  link: MarkdownLink,
-): TypedLink | undefined {
+  link: PuniMarkdownLink,
+): PuniTypedLink | undefined {
   const { target, fragment } = splitDestination(link.destination);
   if (target === '' || fragment === undefined || fragment === '') return undefined;
   if (placeFragment.test(fragment)) return undefined;

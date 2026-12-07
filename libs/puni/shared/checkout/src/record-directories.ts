@@ -18,10 +18,10 @@ export const recordDirectories = {
 } as const;
 
 /** A record kind, the `kind` front-matter value. */
-export type RecordKind = keyof typeof recordDirectories;
+export type PuniRecordKind = keyof typeof recordDirectories;
 
 /** The record kinds, in schema order. */
-export const recordKinds: readonly RecordKind[] = [
+export const recordKinds: readonly PuniRecordKind[] = [
   'plan',
   'research',
   'inspection',
@@ -36,10 +36,10 @@ export const recordKinds: readonly RecordKind[] = [
 /** The rules epoch from which inspections and intents are records. */
 export const planningKindsEpoch = 6;
 
-const planningKinds: readonly RecordKind[] = ['inspection', 'intent'];
+const planningKinds: readonly PuniRecordKind[] = ['inspection', 'intent'];
 
 /** The record kinds a repository pinned at the rules epoch `rules` may hold, in schema order. */
-export function recordKindsAt(rules: number): readonly RecordKind[] {
+export function recordKindsAt(rules: number): readonly PuniRecordKind[] {
   return rules >= planningKindsEpoch
     ? recordKinds
     : recordKinds.filter((kind) => !planningKinds.includes(kind));
@@ -61,13 +61,13 @@ export const recordStatuses = [
 ] as const;
 
 /** The status of a record. */
-export type RecordStatus = (typeof recordStatuses)[number];
+export type PuniRecordStatus = (typeof recordStatuses)[number];
 
 /**
  * The status a record of each kind has when it is filed and its filing says no other. Research, a
  * decision and a scored review hold once they are filed; a measurement and what is retired ask for nothing.
  */
-export const firstStatuses: Readonly<Record<RecordKind, RecordStatus>> = {
+export const firstStatuses: Readonly<Record<PuniRecordKind, PuniRecordStatus>> = {
   plan: '010-draft',
   research: '020-confirmed',
   inspection: '010-draft',
@@ -80,17 +80,17 @@ export const firstStatuses: Readonly<Record<RecordKind, RecordStatus>> = {
 };
 
 /** The status a run files a record in: confirmed where its `outcome` put it in force, else a draft. */
-export function statusOfOutcome(outcome: string): RecordStatus {
+export function statusOfOutcome(outcome: string): PuniRecordStatus {
   return outcome === 'accepted' || outcome === 'concluded' ? '020-confirmed' : '010-draft';
 }
 
-/** Whether `text` is a {@link RecordStatus}. */
-export function isRecordStatus(text: string): text is RecordStatus {
+/** Whether `text` is a {@link PuniRecordStatus}. */
+export function isRecordStatus(text: string): text is PuniRecordStatus {
   return (recordStatuses as readonly string[]).includes(text);
 }
 
 /** The directory of the records of `kind` that have `status`. */
-export function statusDirectory(kind: RecordKind, status: RecordStatus): string {
+export function statusDirectory(kind: PuniRecordKind, status: PuniRecordStatus): string {
   return `${recordDirectories[kind]}/${status}`;
 }
 
@@ -101,18 +101,18 @@ export const recordPlaces: readonly string[] = [
 ];
 
 /** Where a record lies: its kind, the name other records know it by, and its status's directory. */
-export interface RecordPlace {
-  readonly kind: RecordKind;
+export interface PuniRecordPlace {
+  readonly kind: PuniRecordKind;
   /**
    * The path of the record directly inside its kind directory. A record keeps it whatever its
    * status, so one that moves keeps every link to it.
    */
   readonly name: string;
-  readonly status?: RecordStatus;
+  readonly status?: PuniRecordStatus;
 }
 
-/** The {@link RecordPlace} of the normal `path`, or `undefined` where no record lies there. */
-export function placeRecord(path: string): RecordPlace | undefined {
+/** The {@link PuniRecordPlace} of the normal `path`, or `undefined` where no record lies there. */
+export function placeRecord(path: string): PuniRecordPlace | undefined {
   const directory = posix.dirname(path);
   for (const kind of recordKinds) {
     if (directory === recordDirectories[kind]) return { kind, name: path };

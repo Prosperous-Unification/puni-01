@@ -1,6 +1,6 @@
 import { constant, flag, message, object, option, string, withDefault } from '@optique/core';
 import { refuseCall } from '@puni-monorepo/shared-service';
-import type { WorkflowRunCommands } from './contract';
+import type { PuniWorkflowRunCommands } from './contract';
 import { printAnswer } from './output.command';
 import { profileOptions, readProfileChoice } from './profile-options';
 
@@ -24,7 +24,7 @@ export const nextParser = object({
 });
 
 /** Continues the run and prints where it stands as JSON, as {@link printAnswer} says. */
-export const workflowNextCommand: WorkflowRunCommands['workflow next'] = {
+export const workflowNextCommand: PuniWorkflowRunCommands['workflow next'] = {
   input: ({ state, noProfile, ...chosen }) => {
     const profileChoice = readProfileChoice(chosen);
     if (noProfile === true && profileChoice !== undefined) {

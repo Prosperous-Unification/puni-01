@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { emptyCheckpoint, type Checkpoint } from '@langchain/langgraph-checkpoint';
-import { BunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
+import { PuniBunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
 
-const open: BunSqliteCheckpointer[] = [];
+const open: PuniBunSqliteCheckpointer[] = [];
 const directories: string[] = [];
 afterEach(() => {
   for (const saver of open.splice(0)) saver.close();
@@ -20,7 +20,7 @@ function fresh() {
   const directory = mkdtempSync(join(tmpdir(), 'puni-checkpointer-'));
   directories.push(directory);
   const path = join(directory, 'runs.sqlite');
-  const saver = new BunSqliteCheckpointer(path);
+  const saver = new PuniBunSqliteCheckpointer(path);
   open.push(saver);
   return { saver, path };
 }
@@ -84,7 +84,7 @@ describe('the bun:sqlite checkpointer', () => {
         metadata(index, index === 0 ? 'input' : 'loop'),
       );
     }
-    const ids = async (options?: Parameters<BunSqliteCheckpointer['list']>[1]) => {
+    const ids = async (options?: Parameters<PuniBunSqliteCheckpointer['list']>[1]) => {
       const seen: string[] = [];
       for await (const tuple of saver.list(thread('t'), options)) seen.push(tuple.checkpoint.id);
       return seen;
