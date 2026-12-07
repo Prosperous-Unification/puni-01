@@ -4,6 +4,7 @@ import {
   commitSchema,
   digestSchema,
   type PuniDeepReadonly,
+  runLinkSchema,
   textSchemaText,
 } from './document-parts';
 
@@ -30,11 +31,11 @@ const builtLeaf = type({
 });
 
 /**
- * The data of a build report, an `assessment` record: the plan it built by path and accepted
- * digest, the whole gate passing on the final revision, the final review and what it required,
- * each seen at a commit, and what each leaf left. It checks shape alone.
+ * The data of a build report, an `assessment` record, version 1: the plan it built by path and
+ * accepted digest, the whole gate passing on the final revision, the final review and what it
+ * required, each seen at a commit, and what each leaf left. It checks shape alone.
  */
-export const buildReportSchema = type({
+export const buildReportV1Schema = type({
   '+': 'reject',
   schema: "'puni.assessment/1'",
   plan: { '+': 'reject', path: textSchemaText, digest: digestSchema },
@@ -47,7 +48,22 @@ export const buildReportSchema = type({
   leaves: builtLeaf.array(),
 });
 
-/** A build report. */
+/**
+ * The data of a build report, version 2: one of version 1 that names the `build` run that filed it,
+ * as {@link runLinkSchema} does.
+ */
+export const buildReportV2Schema = buildReportV1Schema.merge({
+  schema: "'puni.assessment/2'",
+  run: runLinkSchema,
+});
+
+/** A build report of either data version. */
+export const buildReportSchema = buildReportV1Schema.or(buildReportV2Schema);
+
+/** The names a build report gives in its `schema` field: one per data version it is filed under. */
+export const buildReportSchemaNames = ['puni.assessment/1', 'puni.assessment/2'] as const;
+
+/** A build report of either data version; only version 2 names its run. */
 export type PuniBuildReport = PuniDeepReadonly<typeof buildReportSchema.infer>;
 
 /** What a build report keeps of one leaf. */

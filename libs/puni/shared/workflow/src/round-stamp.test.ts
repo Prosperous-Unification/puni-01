@@ -18,6 +18,7 @@ import type {
   PuniRoundReceipt,
 } from './agent-port';
 import type { PuniGraphWorkflow } from './graph-description';
+import type { PuniRunSubject } from './contract';
 import { createGraphWorkflowEngine } from './graph-engine.feature';
 import { agentTask, puniChannels, type PuniReplyStamp, runTask } from './graph-tasks';
 
@@ -124,7 +125,12 @@ function open(outcomes: readonly PuniAdapterRoundOutcome[] = []) {
     stateFile: join(root, state),
     stamps,
     runs,
-    start: () => engine.start(workflow, {}, { inputs: {}, env, state }),
+    start: (subject?: PuniRunSubject) =>
+      engine.start(
+        workflow,
+        {},
+        { inputs: {}, env, state, ...(subject === undefined ? {} : { subject }) },
+      ),
     perform: () => engine.start(workflow, {}, { inputs: {}, env, state, profileChoice }),
     next: () => engine.next(workflow, {}, env, state),
     submit: (reply: unknown) => engine.submit(workflow, {}, env, { state, task: 'write', reply }),
@@ -244,14 +250,16 @@ describe('the stamp a judge is given with a reply', () => {
   });
 });
 
-test('the env of a run task and of a judge names the run, when it started, the task and its key', async () => {
+test('the env of a run task and of a judge names the run, what it started from and is about, the task and its key', async () => {
   const run = open();
+  const subject = { projectId: 'p', projectRevision: 2, workPackageId: 'wp', workItemId: 'wi' };
 
-  const { runId } = await run.start();
+  const { runId } = await run.start(subject);
   await run.submit({ text: 'tea' });
 
   const state = run.stateFile;
-  const expected = { runId, workflow: 'writing', startedAt, state };
+  const definitionDigest = expect.stringMatching(/^[0-9a-f]{64}$/u) as string;
+  const expected = { runId, workflow: 'writing', startedAt, definitionDigest, subject, state };
   const key = expect.any(String) as string;
   expect(run.runs).toMatchObject([
     { ...expected, task: 'note', executionKey: key },

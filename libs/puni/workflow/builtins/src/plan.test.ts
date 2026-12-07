@@ -256,8 +256,12 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      schema: 'puni.plan/5',
-      revision: 8,
+      schema: 'puni.plan/6',
+      revision: 9,
+      run: {
+        workflow: 'plan',
+        definitionDigest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
+      },
       outcome: 'abandoned',
       reason: notes,
       points: [
@@ -312,7 +316,7 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      revision: 8,
+      revision: 9,
       outcome: 'accepted',
       acceptance: { kind: 'owner', digest: again['digest'] },
       points: [
@@ -344,7 +348,7 @@ describe("a plan whose settings delegate the owner's decisions", () => {
     expect(await run.reply('review', accepted)).toMatchObject({ status: 'done' });
     const { document } = fileOf(run.filed);
     expect(document).toMatchObject({
-      schema: 'puni.plan/5',
+      schema: 'puni.plan/6',
       acceptance: { kind: 'owner' },
       points: [
         {

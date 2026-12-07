@@ -226,6 +226,14 @@ describe('parseEnv', () => {
         runId: 'run-1',
         workflow: 'init-repo',
         startedAt: '2031-01-01T00:00:00.000Z',
+        definitionDigest: 'a'.repeat(64),
+        startCommit: 'b'.repeat(40),
+        subject: {
+          projectId: 'p-1',
+          projectRevision: 3,
+          workPackageId: 'wp-1',
+          workItemId: 'wi-1',
+        },
         state: '/work/run.sqlite',
         task: 'init',
         attempt: 2,
@@ -250,6 +258,12 @@ describe('parseEnv', () => {
       { task: 1 },
       { attempt: '2' },
       { executionKey: 1 },
+      { definitionDigest: 1 },
+      { startCommit: 1 },
+      { subject: 'wi-1' },
+      {
+        subject: { projectId: 'p-1', projectRevision: '3', workPackageId: 'wp', workItemId: 'wi' },
+      },
     ])
       expect(parseEnv(env(wrong))).toBeUndefined();
   });

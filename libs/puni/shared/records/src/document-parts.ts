@@ -58,6 +58,37 @@ export const runSchema = type({
   endedAt: instantSchemaText,
 });
 
+/** The WBS work item a run is about: its project at a revision, its work package and the work item. */
+export const runSubjectSchema = type({
+  '+': 'reject',
+  projectId: textSchemaText,
+  projectRevision: countFromZeroSchemaText,
+  workPackageId: textSchemaText,
+  workItemId: textSchemaText,
+});
+
+/**
+ * The run that made a filed record, named so the record reads without the run's state file, which
+ * is never filed: its id, its workflow, the digest of the workflow's description it started with,
+ * the commit its workspace started at where it had one, when it started, and the WBS work item it
+ * was about, when it was about one.
+ */
+export const runLinkSchema = type({
+  '+': 'reject',
+  id: textSchemaText,
+  workflow: textSchemaText,
+  definitionDigest: digestSchema,
+  'startCommit?': commitSchema.or('undefined'),
+  startedAt: instantSchemaText,
+  'subject?': runSubjectSchema.or('undefined'),
+});
+
+/** A filed record's {@link runLinkSchema}, with when the run ended. */
+export const endedRunLinkSchema = runLinkSchema.merge({ endedAt: instantSchemaText });
+
+/** The run a filed record names, as {@link runLinkSchema} reads it. */
+export type PuniRunLink = PuniDeepReadonly<typeof runLinkSchema.infer>;
+
 const tokens = type(countFromZeroSchemaText).or("'missing'");
 
 /** How a reply was made, as the engine's `PuniReplyOrigin`. */

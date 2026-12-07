@@ -12,6 +12,7 @@ export {
   type PuniServiceCallEnv,
   parseEnv,
   type PuniRunContext,
+  type PuniRunContextSubject,
 } from './env';
 export {
   PuniServiceCallDefective,

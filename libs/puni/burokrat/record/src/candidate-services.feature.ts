@@ -109,7 +109,8 @@ function judgeRequest({
     (document.schema === 'puni.plan/2' ||
       document.schema === 'puni.plan/3' ||
       document.schema === 'puni.plan/4' ||
-      document.schema === 'puni.plan/5') &&
+      document.schema === 'puni.plan/5' ||
+      document.schema === 'puni.plan/6') &&
     document.outcome === 'accepted'
   ) {
     const problem = judgeForm2Acceptance(document);

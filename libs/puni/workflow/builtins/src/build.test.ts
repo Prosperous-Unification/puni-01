@@ -265,6 +265,13 @@ describe('build', () => {
       'complete nav/plans/p.md',
     ]);
     expect(completed()).toMatchObject({
+      schema: 'puni.assessment/2',
+      run: {
+        id: answer.runId,
+        workflow: 'build',
+        definitionDigest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
+        startedAt: '2031-01-01T00:00:00.000Z',
+      },
       plan: { digest },
       gate: { revision: 'abcdef1', passed: true },
       leaves: [

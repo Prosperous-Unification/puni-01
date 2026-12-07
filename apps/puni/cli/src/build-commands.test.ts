@@ -199,7 +199,10 @@ describe('puni workflow run build', () => {
     expect(held).toContain('"tests": [\n        "apps/one/src/a.test.ts"');
     expect(plain(host.records, 'status', '--porcelain')).toBe('');
     expect(host.held(completed)).toContain('status: 040-completed');
-    expect(host.held(report)).toContain('"schema": "puni.assessment/1"');
+    expect(host.held(report)).toContain('"schema": "puni.assessment/2"');
+    expect(host.held(report)).toMatch(
+      /"run": \{\n {4}"id": "[^"]+",\n {4}"workflow": "build",\n {4}"definitionDigest": "[0-9a-f]{64}",\n {4}"startCommit": "[0-9a-f]{40}"/u,
+    );
     const forged = plain(host.state, 'log', '--format=%s', '-1', 'origin/trunk');
     const leafMerge = plain(host.state, 'log', '--format=%s', '-1', 'origin/trunk^2');
     expect(forged).toMatch(/^Merge pull request of puni\/leaves\/\w+\/010$/u);
