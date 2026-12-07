@@ -19,7 +19,6 @@ import {
 const fullHash = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const fileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
 
-/** What lies between a run's defaults and its `settings-override`, and where it came from. */
 interface Layer extends Pick<
   PuniResolvedPlanningSettings<PuniAcceptanceSettings>,
   'source' | 'commit' | 'digest'
@@ -27,7 +26,6 @@ interface Layer extends Pick<
   readonly overlay: PuniPlanningSettingsOverlay;
 }
 
-/** Resolves settings, reading a settings file through {@link PuniGit}. */
 export function createPlanningSettings({ git }: { git: PuniGit }): PuniPlanningSettingsResolver {
   return {
     resolve<Values extends PuniAcceptanceSettings>({

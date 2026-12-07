@@ -8,10 +8,7 @@ const change = "'add' | 'modify' | 'remove'";
 
 const statements = type({ '+': 'reject', id: text, statement: text, traces }).array();
 
-/**
- * What `draft` replies: the whole intent. Ids and figures are plain here, since some agents can be
- * held to no pattern and no range; they are judged as the document keeps them.
- */
+/** Ids and figures are plain: some agents can be held to no pattern and no range. */
 export const intentDraftReplySchema = type({
   '+': 'reject',
   record: recordValuesSchema,
@@ -60,8 +57,6 @@ export const intentDraftReplySchema = type({
   assumptions: type({ '+': 'reject', statement: text, ifWrong: text, reopenedBy: text }).array(),
 });
 
-/** The parsed reply of `draft`. */
 export type PuniIntentDraftReply = typeof intentDraftReplySchema.infer;
 
-/** The reply schema of each node. Every object is closed and none is a union, so any agent can be held to it. */
 export const intentReplies = { draft: intentDraftReplySchema, review: reviewReplySchema } as const;

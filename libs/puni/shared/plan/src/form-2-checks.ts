@@ -18,10 +18,8 @@ type Judged = Pick<PuniPlanForm2, 'points' | 'reshaped'> &
   };
 type Judgeable = Judged['points'][number];
 
-/** Whether `text` says something. */
 const isText = (text: string): boolean => text.trim() !== '';
 
-/** Whether `list` names anything, each entry of it saying something, or says why it names nothing. */
 function isSaid(
   list:
     | readonly (string | { readonly name: string; readonly proves: string })[]
@@ -38,14 +36,9 @@ function isSaid(
   );
 }
 
-/** Whether `a` and `b` are the same number, but for rounding. */
 const isSame = (a: number | undefined, b: number | undefined): boolean =>
   a === b || (a !== undefined && b !== undefined && Math.abs(a - b) < 1e-9);
 
-/**
- * Whether the forecast of `point` adds to 1 at most, and its recommendation and confidence are what
- * it makes. A point with no forecast has neither, but in a reshaped plan, whose source may lack it.
- */
 function isForecastTrue(
   { forecast, recommended, confidence }: Judgeable,
   reshaped: boolean,
@@ -62,24 +55,18 @@ function isForecastTrue(
   return leader?.option === recommended && isSame(leader?.chance, confidence);
 }
 
-/**
- * Whether the resolution of `point`, where it chose an option, chose one it offers, with that
- * option's effect. A point of a reshaped plan whose source offered no options is not judged.
- */
 function isChoiceTrue({ options, resolution }: Judgeable, reshaped: boolean): boolean {
   if (resolution?.outcome !== 'chosen' || (reshaped && options.length === 0)) return true;
   const chosen = options.find(({ id }) => id === resolution.option);
   return chosen !== undefined && (resolution.undo === true || resolution.effect === chosen.effect);
 }
 
-/** Whether `point` has an impact, and a chance for each of its options and nothing else. */
 function isScored({ impact, forecast, options }: Judged['points'][number]): boolean {
   if (impact === undefined || forecast === undefined) return false;
   const weighed = forecast.map(({ option }) => option);
   return weighed.length === options.length && options.every(({ id }) => weighed.includes(id));
 }
 
-/** Whether a reshaped plan says of `part` that its source lacks it. */
 function isMissingInSource(
   part: readonly unknown[] | { readonly none: string } | undefined,
   reshaped: boolean,
@@ -87,7 +74,6 @@ function isMissingInSource(
   return reshaped && part !== undefined && 'none' in part && part.none === notInSource;
 }
 
-/** What is wrong with how `leaf` says what it changes, proves and documents. */
 function judgeLeaf(leaf: Item, reshaped: boolean): readonly PuniPlanDraftProblem[] {
   const { number, delivery, touches, tests, docs } = leaf;
   const isPr = delivery === 'pr';
@@ -114,17 +100,7 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly PuniPlanDraftProblem
   return problems;
 }
 
-/**
- * What is wrong with a plan of form 2, of which a leaf may be at most `maxDays`: the work as in form 1, every point scored and
- * settled, its forecast, recommendation, confidence and choice true to its options, the plan's
- * confidence and calibration, where given, what its points make, every requirement with a scenario
- * and a leaf, every component with a leaf, and for each leaf what it touches, tests and documents,
- * in words that are not blank. A disposition says what became of each plan it replaces. A reshaped
- * plan replaces a plan, and says of a part its source lacks that it does. Where its `rounds` are
- * given, as a filed plan gives them, each status a point keeps is what its other fields make it,
- * and each round a point names is one of them; a draft in a run is judged before the run restamps
- * its points under it, so is given none.
- */
+/** A draft in a run is judged before the run restamps its points, so it is given no `rounds`. */
 export function judgeForm2(
   { points, plan, reshaped, confidence, calibration, replaces, rounds }: Judged,
   maxDays: number,
@@ -299,7 +275,6 @@ export function judgeForm2(
   ];
 }
 
-/** The codes of what is wrong with the options and scores of points, which a reshaped plan's source may lack. */
 const pointScoreCodes = new Set<PuniPlanDraftProblem['code']>([
   'point-without-options',
   'point-without-score',
@@ -307,7 +282,6 @@ const pointScoreCodes = new Set<PuniPlanDraftProblem['code']>([
   'point-choice',
 ]);
 
-/** Why a build cannot start `document`, beyond what makes a plan invalid: what a reshaped plan may lack, a build needs, but for the options and scores of its points. */
 export function judgeBuildable(document: Judged): readonly PuniPlanDraftProblem[] {
   const { workItems } = document.plan;
   const lacking = workItems.filter(

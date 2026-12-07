@@ -1,14 +1,9 @@
-/** A UUID of the shape a WBS API key carries. */
 const wbsKeyId = '1234abcd-12ab-34cd-56ef-1234567890ab';
 
-/** The prefixes of an age secret key and a WBS API key, built so that no file holds them. */
 const agePrefix = `${['AGE', 'SECRET', 'KEY'].join('-')}-1`;
 const wbsPrefix = `${['wbs', 'mk'].join('_')}_`;
 
-/**
- * One sample of each credential shape, built when the tests run so that no file of this
- * repository holds one and its own `secrets.plaintext` scan stays clean.
- */
+/** Built at test time so no file holds one and this repository's own `secrets.plaintext` scan stays clean. */
 export const credentialSamples: readonly (readonly [string, string])[] = [
   ['a private key block', ['-----BEGIN', 'RSA PRIVATE', 'KEY-----'].join(' ')],
   ['an AWS access key id', `key ${['AK', 'IA'].join('')}${'Q7'.repeat(8)}`],
@@ -29,10 +24,6 @@ export const credentialSamples: readonly (readonly [string, string])[] = [
   ['a credential assigned a literal', `"api${['Ke', 'y'].join('')}": "${'v4lue'.repeat(4)}"`],
 ];
 
-/**
- * Configuration lines assigning a credential a bare value, each in a file of its name, which only
- * configuration files are judged for.
- */
 export const configuredSamples: readonly (readonly [string, string])[] = [
   ['config.yml', `${['tok', 'en'].join('')}: ${'Ab3'.repeat(10)}`],
   ['settings.yaml', `  db_${['pass', 'word'].join('')}: ${'S3cr'.repeat(5)}`],
@@ -42,7 +33,6 @@ export const configuredSamples: readonly (readonly [string, string])[] = [
   ['.env.local', `SESSION_${['SEC', 'RET'].join('')}: ${'zZ9'.repeat(6)}`],
 ];
 
-/** Text near the credential shapes that is no credential. */
 export const credentialLookalikes: readonly string[] = [
   `const ${['tok', 'en'].join('')} = readTokenFromEnvironment();`,
   `${['tok', 'en'].join('')}: 'short-value',`,
@@ -60,7 +50,6 @@ export const credentialLookalikes: readonly string[] = [
   `${wbsPrefix}${wbsKeyId}.${'aB3_-'.repeat(8)}ab`,
 ];
 
-/** Configuration lines near {@link configuredSamples} that hold no credential. */
 export const configuredLookalikes: readonly string[] = [
   `${['tok', 'en'].join('')}: \${{ secrets.GITHUB_TOKEN }}`,
   `${['pass', 'word'].join('')}_file: /run/secrets/database-password`,
@@ -69,8 +58,4 @@ export const configuredLookalikes: readonly string[] = [
   'tokenizer: whitespace-and-punctuation',
 ];
 
-/**
- * A private-range IPv4 address, built when the tests run: no system-state file may hold it, and a
- * records repository only in a file under `dash/`.
- */
 export const forbiddenAddress = [10, 20, 30, 40].join('.');

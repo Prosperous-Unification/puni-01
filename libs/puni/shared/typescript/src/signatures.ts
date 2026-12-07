@@ -3,7 +3,6 @@ import type ts from 'typescript';
 import { nameOf } from './declaration-syntax';
 import type { PuniTypescriptModule } from './declarations';
 
-/** The doc comments that lead `node`, as one text. */
 function docOf(compiler: PuniTypescriptModule, file: ts.SourceFile, node: ts.Node): string {
   return (compiler.getLeadingCommentRanges(file.text, node.pos) ?? [])
     .map(({ pos, end }) => file.text.slice(pos, end))
@@ -11,10 +10,6 @@ function docOf(compiler: PuniTypescriptModule, file: ts.SourceFile, node: ts.Nod
     .join('\n');
 }
 
-/**
- * The tokens of `node` without its comments and without the parts `skip` picks, so that two texts
- * that differ only in layout are the same.
- */
 function tokensOf(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
@@ -43,7 +38,6 @@ function tokensOf(
     .join(' ');
 }
 
-/** Whether `member` is one no other file can use. */
 function isPrivate(compiler: PuniTypescriptModule, member: ts.Node): boolean {
   if (compiler.canHaveModifiers(member)) {
     const kinds = (compiler.getModifiers(member) ?? []).map(({ kind }) => kind);
@@ -55,7 +49,6 @@ function isPrivate(compiler: PuniTypescriptModule, member: ts.Node): boolean {
   return named.name !== undefined && compiler.isPrivateIdentifier(named.name);
 }
 
-/** Whether `part` of a declaration says what it does rather than what its type is. */
 function isBehaviour(
   compiler: PuniTypescriptModule,
   part: ts.Node,
@@ -74,7 +67,6 @@ function isBehaviour(
   return isInitializer;
 }
 
-/** What the type of the variable `declaration` is declared as; empty where nothing declares it. */
 function variableSignature(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
@@ -96,10 +88,6 @@ function variableSignature(
   );
 }
 
-/**
- * The names `file` exports in a list, each by its own name with the names it is exported as:
- * `export { a, b as c }` gives `a` as `a` and `b` as `c`.
- */
 function listedExports(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
@@ -119,7 +107,6 @@ function listedExports(
   return listed;
 }
 
-/** The exported declarations of `file`, overloads of one name together. */
 function exportedSignatures(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
@@ -175,12 +162,9 @@ function exportedSignatures(
   });
 }
 
-/** The calls that declare an option, a flag or an argument of a command. */
 const declaring = new Set(['option', 'flag', 'argument']);
-/** The calls that wrap such a declaration, as its first argument, and change how it is given. */
 const wrapping = new Set(['optional', 'withDefault', 'multiple']);
 
-/** The names of what `call` declares: each name that starts with `-`, else its `metavar`. */
 function declaredNames(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
@@ -194,12 +178,6 @@ function declaredNames(
   return metavar === undefined ? [] : [metavar];
 }
 
-/**
- * The options, flags and arguments `nodes` declare with an `option('--name', …)`, `flag(…)` or
- * `argument(…)` call, each with the wrappers around it, such as `optional(…)` or
- * `withDefault(…)`, and each with its descriptions as its documentation. An option or flag is
- * named by its first name, its other names its aliases; an argument by its `metavar`.
- */
 function optionSignatures(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
@@ -242,10 +220,6 @@ function optionSignatures(
   });
 }
 
-/**
- * What `file`, whose nodes are `nodes`, offers to others: each exported declaration with its
- * declared type, without what it does, and each option, flag and argument of a command.
- */
 export function listSignatures(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,

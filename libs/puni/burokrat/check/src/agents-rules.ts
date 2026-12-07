@@ -1,15 +1,11 @@
 export { readRulesSection } from '@puni-monorepo/shared-checkout';
 
 /**
- * The digest, by {@link digestRulesSection}, of the `AGENTS.md` rules section in force from each
- * rules epoch at which it changed; the one in force at a pin is that of the largest epoch at or
- * below it. Only the owner, the person agents work for, adds one, and only when the owner has
- * changed the rules: under the next epoch, with the digest `agents.rules` prints. This
- * repository's own section is the one in force at its pin.
+ * Only the owner adds a digest, after changing the rules: under the next epoch, with the digest
+ * `agents.rules` prints.
  */
 export const agentsRulesDigests: Readonly<Record<number, string>> = { 1: '3770cefd54ff429b' };
 
-/** The digest of `digests` in force at the rules epoch `pin`, or `undefined` before the first. */
 export function rulesDigestAt(
   digests: Readonly<Record<number, string>>,
   pin: number,
@@ -25,9 +21,8 @@ const fnvPrime = 0x100000001b3n;
 const sixtyFourBits = (1n << 64n) - 1n;
 
 /**
- * The FNV-1a 64-bit digest, as 16 lowercase hex digits, of `section`'s UTF-8 bytes once every run
- * of whitespace is one space and the ends are trimmed, so rewrapping does not change it. It
- * detects edits, not attackers: anyone can craft a different text with the same digest.
+ * FNV-1a 64-bit as 16 hex digits, whitespace runs collapsed so rewrapping keeps it. It detects
+ * edits, not attackers: a colliding text is easy to craft.
  */
 export function digestRulesSection(section: string): string {
   const normalised = section.replace(/\s+/gu, ' ').trim();

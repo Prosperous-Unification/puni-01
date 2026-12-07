@@ -10,24 +10,15 @@ import {
 import { judgeScores, idMismatch } from './scoring';
 import type { ownerDecisionSchema, scoreReplySchema, verifyReplySchema } from './replies';
 
-/** Who settles what: see {@link settlePoints}. */
 export interface PuniPointSettlingSettings {
   readonly resolve: 'mixed' | 'owner';
-  /** The impact from which a point is always its owner's. */
   readonly ownerAt: number;
-  /** The confidence below which a point is its owner's. */
   readonly agentFrom: number;
-  /** The impact below which a point is only noted. */
   readonly minImpact: number;
-  /**
-   * The confidence below which a point under `ownerAt` is only noted, as too unsure to act on; 0,
-   * the meaning when left out, notes none for its confidence. A point with no confidence is never
-   * noted for it.
-   */
+  /** 0, when left out, notes none for its confidence; a point with no confidence is never noted for it. */
   readonly minConfidence?: number;
 }
 
-/** The settings a workflow settles points with unless told otherwise. */
 export const defaultSettleSettings: PuniPointSettlingSettings = {
   resolve: 'mixed',
   ownerAt: 7,
@@ -35,7 +26,6 @@ export const defaultSettleSettings: PuniPointSettlingSettings = {
   minImpact: 3,
 };
 
-/** `points` with the scorer's impacts and weights, and what follows from them. */
 export function scorePoints(
   points: readonly PuniWorkflowPoint[],
   scores: (typeof scoreReplySchema.infer)['scores'],
@@ -57,7 +47,6 @@ const optionOf = (
   id: string | undefined,
 ): PuniWorkflowPointOption | undefined => point.options.find((option) => option.id === id);
 
-/** How the rules settle the scored, unresolved `point`, or `undefined` when it is its owner's. */
 function settlement(
   point: PuniWorkflowPoint,
   settings: PuniPointSettlingSettings,
@@ -82,7 +71,6 @@ function settlement(
   };
 }
 
-/** Why the scored `point` is only noted: its impact is under `minImpact`, or it is under `ownerAt` and its confidence is under `minConfidence`. */
 function minorReason(
   point: PuniWorkflowPoint,
   settings: PuniPointSettlingSettings,
@@ -96,13 +84,6 @@ function minorReason(
   return undefined;
 }
 
-/**
- * `points` with the rules' resolutions. Under `mixed`, a point without a recommendation, one
- * whose recommendation cannot be undone stay their owner's; of the rest, minor ones (see
- * {@link PuniPointSettlingSettings}) are noted, one of high impact and one of low confidence stay their
- * owner's, and the others take the recommendation. Under `owner`, all but the minor ones stay
- * their owner's.
- */
 export function settlePoints(
   points: readonly PuniWorkflowPoint[],
   settings: PuniPointSettlingSettings,
@@ -114,11 +95,6 @@ export function settlePoints(
   });
 }
 
-/**
- * `points` with every recommendation taken, however great its impact and whether or not it can be
- * undone: nobody is asked. A point without a recommendation stays open, as does a reopened one, whose
- * change could not be made.
- */
 export function takeRecommendations(
   points: readonly PuniWorkflowPoint[],
 ): readonly PuniWorkflowPoint[] {
@@ -138,13 +114,7 @@ export function takeRecommendations(
   });
 }
 
-/**
- * `points` with what the run's agents decide for an owner who delegated their decisions: each point
- * waiting for its owner takes its recommendation where that can be undone, and is otherwise
- * deferred, the thing it judges left as it is, so that nothing irreversible and nothing without a
- * recommendation is decided for the owner. A reopened point, whose change could not be made or
- * whose ground was decided anew, is deferred too. Each resolution is `by: 'delegate'`, for the owner's review to ratify.
- */
+/** Nothing irreversible and nothing without a recommendation is decided for the owner. */
 export function delegatePoints(points: readonly PuniWorkflowPoint[]): readonly PuniWorkflowPoint[] {
   return points.map((point): PuniWorkflowPoint => {
     if (point.resolution !== undefined) return point;
@@ -174,7 +144,6 @@ export function delegatePoints(points: readonly PuniWorkflowPoint[]): readonly P
   });
 }
 
-/** What the change `resolution` asks of `point` does, or `undefined` when it adds none. */
 function changeOf(
   point: PuniWorkflowPoint,
   resolution: PuniWorkflowPointResolution | undefined,
@@ -183,10 +152,7 @@ function changeOf(
   return resolution.text ?? optionOf(point, resolution.option)?.text;
 }
 
-/**
- * What the draft may hold for `point`: the changes not seen gone, and the one asked to replace some
- * of them, since a check that failed does not say which of the two is there.
- */
+/** The changes not seen gone and the one asked to replace them: a failed check does not say which is there. */
 function changesIn(point: PuniWorkflowPoint): readonly string[] {
   const { draftChanges = [], resolution } = point;
   const asked = changeOf(point, resolution);
@@ -195,19 +161,12 @@ function changesIn(point: PuniWorkflowPoint): readonly string[] {
     : [...draftChanges, asked];
 }
 
-/** What the draft holds for `point` once its resolution was seen to hold. */
 function changesOnceHeld(point: PuniWorkflowPoint): readonly string[] | undefined {
   const made = changeOf(point, point.resolution);
   return made === undefined ? undefined : [made];
 }
 
-/**
- * `points` with the owner's decisions, which replace any resolution. Where a change for the point is
- * in the draft, a decision that changes nothing asks for it to be taken out, and one that changes
- * something else replaces it. A point `held` keeps its resolution, and its verification of the
- * draft the verifier denied becomes the owner's: it holds, for that draft alone, with the owner's
- * reason as its evidence.
- */
+/** A point `held` keeps its resolution, and the verification the verifier denied becomes the owner's, for that draft alone. */
 export function decidePoints(
   points: readonly PuniWorkflowPoint[],
   decisions: readonly (typeof ownerDecisionSchema.infer)[],
@@ -268,10 +227,6 @@ export function decidePoints(
   return { value: points.map((point) => decided.get(point.id) ?? point) };
 }
 
-/**
- * `points` after an applier's claims about every decided change not yet in the draft `before`: one it
- * cannot make is reopened for its owner, and one it claims may be in the draft until it is seen gone.
- */
 export function claimApplied(
   points: readonly PuniWorkflowPoint[],
   before: string,
@@ -303,7 +258,6 @@ export function claimApplied(
   };
 }
 
-/** The points whose decided change a verifier must look for in the draft `digest`. */
 export function pointsToVerify(
   points: readonly PuniWorkflowPoint[],
   digest: string,
@@ -311,7 +265,6 @@ export function pointsToVerify(
   return points.filter((point) => isUndone(point, digest));
 }
 
-/** `points` after a verifier's checks of the draft `digest`, with what it noticed added unscored for the owner. */
 export function verifyPoints(
   points: readonly PuniWorkflowPoint[],
   digest: string,

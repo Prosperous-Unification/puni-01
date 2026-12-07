@@ -4,62 +4,43 @@ import { describeValue, isRecord, parseJson, requireOnlyKeys } from './json';
 import { formatJson } from './json-format';
 import { isPartitionPath } from './partition-path';
 
-/** The `puni.json` key naming the type of the repository that holds the file. */
 export const thisRepoTypeKey = 'this-repo-type';
 
-/** The `puni.json` key listing every repository of the project. */
 export const allReposKey = 'all-repos';
 
-/** The `puni.json` key holding the rules epoch the project is judged at. */
 export const rulesKey = 'rules';
 
-/** The prefix of a top-level `puni.json` key that the registry tolerates and ignores. */
 export const extensionKeyPrefix = 'x-';
-/** The `puni.json` key giving the purpose of each partition of the map. */
 export const mapKey = 'map';
 
-/**
- * The repository types of a project, each listed once in `all-repos` and all required: its
- * system as it is, and that system's records.
- */
+/** Each listed once in `all-repos`, and all required. */
 export const repositoryTypes = ['system-state', 'system-records'] as const;
 
-/** A repository type. */
 export type PuniRepositoryType = (typeof repositoryTypes)[number];
 
-/** The remote types a repository may name. */
 export const remoteTypes = ['github'] as const;
 
-/** The URL form of a `github` remote: `https://github.com/<owner>/<name>`, nothing after. */
 export const githubUrlPattern =
   /^https:\/\/github\.com\/[A-Za-z0-9-]+\/(?![^/]*\.git$)[A-Za-z0-9._-]+$/u;
 
-/** Where a repository lives. */
 export interface PuniRepositoryRemote {
   readonly type: (typeof remoteTypes)[number];
   readonly url: string;
 }
 
-/** One listed repository. */
 export interface PuniRepositoryEntry {
   readonly type: PuniRepositoryType;
   readonly remote: PuniRepositoryRemote;
 }
 
-/**
- * What `puni.json` declares: the type of the repository holding it, the rules epoch its
- * repositories are judged at, every repository, and the purpose of each partition of the map by
- * partition path (empty when `map` is absent).
- */
 export interface PuniRepositoryRegistry {
   readonly thisType: PuniRepositoryType;
-  /** The rules epoch: `puni burokrat check` applies only the rules introduced at or before it. */
+  /** `puni burokrat check` applies only the rules introduced at or before it. */
   readonly rules: number;
   readonly repos: Readonly<Record<PuniRepositoryType, PuniRepositoryEntry>>;
   readonly map: ReadonlyMap<string, string>;
 }
 
-/** A located repository: its root, its type, and the registry it was found through. */
 export interface PuniRegisteredRepository {
   readonly root: string;
   readonly type: PuniRepositoryType;
@@ -70,7 +51,6 @@ function isRepositoryType(value: unknown): value is PuniRepositoryType {
   return repositoryTypes.some((type) => type === value);
 }
 
-/** The last path segment of a repository's remote URL: its name, and its directory beside its peers. */
 export function nameRepository(entry: PuniRepositoryEntry): string {
   return posix.basename(entry.remote.url);
 }
@@ -107,7 +87,6 @@ function readEntry(value: unknown, where: string, refuse: Refuse): PuniRepositor
   return { type, remote: readRemote(value['remote'], `${where}.remote`, refuse) };
 }
 
-/** The `map` object of `puni.json`: each key a partition path, each value a non-empty string. */
 function readMap(value: unknown, refuse: Refuse): ReadonlyMap<string, string> {
   if (value === undefined) return new Map();
   if (!isRecord(value)) return refuse(`${mapKey} is ${describeValue(value)}; expected an object`);
@@ -126,24 +105,10 @@ function readMap(value: unknown, refuse: Refuse): ReadonlyMap<string, string> {
   );
 }
 
-/**
- * Parses the text of `puni.json` at `file`, the one typed reader of the project's repository
- * registry: exactly `this-repo-type` (a type listed in `all-repos`), `rules` (a positive integer)
- * and `all-repos` (a non-empty list of `{ type, remote: { type, url } }`, each of
- * {@link repositoryTypes} exactly once); optionally `map` (an object from partition path to
- * purpose); and any top-level keys starting `x-`, which are ignored.
- *
- * @throws PuniRegistryInvalid naming the file and the problem, with the index of the offending entry.
- */
 export function parseRegistry(text: string, file: string): PuniRepositoryRegistry {
   return readRegistryDocument(text, file).registry;
 }
 
-/**
- * The registry `text` declares, and the JSON object it was read from.
- *
- * @throws PuniRegistryInvalid as {@link parseRegistry} does.
- */
 function readRegistryDocument(
   text: string,
   file: string,
@@ -220,11 +185,6 @@ function readRegistryDocument(
   };
 }
 
-/**
- * The text of a `puni.json` declaring `thisType`, the rules epoch `rules`, every repository type
- * at its remote in `remotes`, and the partition purposes of `map`, left out when it is empty: what
- * {@link parseRegistry} reads back as the same registry.
- */
 export function formatRegistry(
   thisType: PuniRepositoryType,
   remotes: Readonly<Record<PuniRepositoryType, string>>,
@@ -242,12 +202,6 @@ export function formatRegistry(
   });
 }
 
-/**
- * The `puni.json` text `text`, which {@link parseRegistry} accepts, with its rules epoch set to
- * `rules`: every other key and value kept in its order, printed by {@link formatJson}.
- *
- * @throws PuniRegistryInvalid naming `file` when `text` is not a valid registry.
- */
 export function repinRegistry(text: string, file: string, rules: number): string {
   const { document } = readRegistryDocument(text, file);
   return formatJson({ ...document, [rulesKey]: rules });

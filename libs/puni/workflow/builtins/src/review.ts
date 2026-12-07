@@ -32,10 +32,7 @@ import {
 import { checkTask, fileOrAsk, recordChannels, recordTask, recordValuesOf } from './record-task';
 import { lastValueChannel } from './closing';
 
-/**
- * `task` with `check` run first, each time its node runs: before each round an agent is paid for,
- * before a reply handed back is judged, and before the rules settle the points scored.
- */
+/** `check` runs each time the node runs: before each paid agent round, each judged reply and each settling. */
 function checkedFirst<State, Update>(
   task: PuniGraphTask<State, Update>,
   check: (state: State, env: PuniServiceCallEnv) => Promise<unknown>,
@@ -51,16 +48,8 @@ function checkedFirst<State, Update>(
   ];
 }
 
-/** The template that stress-tests a goal or a plan rather than reviewing code. */
-
-/** How many discovery runs a stress test takes at most, unless the input `runs` says. */
 const stressRuns = 3;
 
-/**
- * The input `runs`, or `undefined` when it is not given.
- *
- * @throws Error when it is not a whole number of at least 1.
- */
 function readRuns(inputs: Readonly<Record<string, string>>): number | undefined {
   const text = inputs['runs'];
   if (text === undefined) return undefined;
@@ -71,11 +60,6 @@ function readRuns(inputs: Readonly<Record<string, string>>): number | undefined 
   return runs;
 }
 
-/**
- * The part of the `puni.*` SDK `review` calls, and the review templates it loads the stress
- * template from, as `puni burokrat assess templates` lists them. `review.next` reopens a code
- * review's journal, which refuses a working tree that changed since the review started.
- */
 export type PuniReviewSdk = PuniFindingsSdk &
   PuniStressSdk & {
     readonly burokrat: {
@@ -94,14 +78,11 @@ export type PuniReviewSdk = PuniFindingsSdk &
     };
   };
 
-/** `review`'s state: puni's channels, the points, what is reviewed and by which criteria, the report, the filed record and the check's summary. */
 const ReviewState = Annotation.Root({
   ...puniChannels,
   ...pointChannels,
   ...recordChannels,
-  /** The subject of a stress test, as its record may hold it. */
   subject: lastValueChannel<string>(),
-  /** What a code review started, or the stress template's criteria and run limit. */
   review: lastValueChannel<{
     readonly criteria?: readonly PuniWorkflowPointCriterion[];
     readonly maxRuns?: number;
@@ -113,20 +94,16 @@ const ReviewState = Annotation.Root({
 type Shape = typeof ReviewState.State;
 type Update = Partial<Shape>;
 
-/** The template input as its id and, when given, its version. */
 function templateOf(inputs: Readonly<Record<string, string>>) {
   const [id = '', version] = (inputs['template'] ?? '').split('@');
   return { id, version };
 }
 
-/** Whether a run stress-tests its subject rather than reviewing code. */
 const isStress = (inputs: Readonly<Record<string, string>>): boolean =>
   templateOf(inputs).id === stressTemplateId;
 
-/** Whether a run files its record: `save` is `on`, the default, or `off`. */
 const saves = (inputs: Readonly<Record<string, string>>): boolean => inputs['save'] !== 'off';
 
-/** Why `inputs` cannot be used, or `undefined`. */
 export function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | undefined {
   readResolve(inputs);
   readCuts(inputs);
@@ -161,15 +138,9 @@ export function reviewInputProblem(inputs: Readonly<Record<string, string>>): st
     : undefined;
 }
 
-/** A word that names a commit id, or a range of commits such as `main..HEAD`. */
 const revisionWord = /^(?:[^\s.]\S*\.{2,3}\S+|[0-9a-f]{7,40})$/u;
 
-/**
- * What `subject` names in a code repository of `places`, or `undefined` when it is not code alone.
- * It is code when the whole of it is a path there, as {@link recordedSubject} reads one, or when
- * each of its words is such a path, a path from the code checkout that `exists`, a commit id or a
- * range of commits. A goal that mentions a file is not code.
- */
+/** A goal that merely mentions a file is not code: every word must be a path, a commit id or a range. */
 export function codeIn(
   subject: string,
   places: readonly PuniRepositoryPlace[],
@@ -202,12 +173,6 @@ export function codeIn(
     : undefined;
 }
 
-/**
- * `subject` as a stress test's record holds it when `save` is on, else as it is given. Code, as
- * {@link codeIn} reads it, is refused either way: the stress template is not for code.
- *
- * @throws Error naming why the subject cannot be stress-tested.
- */
 function stressSubject(
   puni: PuniReviewSdk,
   subject: string,
@@ -228,16 +193,6 @@ function stressSubject(
   return recorded.text;
 }
 
-/**
- * `review`: one review of a subject against a template, by `id` or `id@version`, or against the
- * criteria of a request file. Fresh agents find points, another scores them, the rules settle the
- * small ones and, when `resolve` asks, the owner decides the rest. With `save` on, the default, it
- * files a review record (a `finding`, or an `assessment-review` naming its template) whose findings
- * keep their points' confidence; with `save=off` it files nothing and ends with the ranked points. A code
- * review of the working tree fails when that tree changed since it started, saved or not.
- * The `stress` template, which a team replaces by filing a higher version, stress-tests a goal or
- * a plan instead: its subject is text or a record, never code, and it files a research record.
- */
 export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
   name: 'review',
   description:
@@ -284,10 +239,7 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
       none: 'conclude',
       settings: ({ puniInputs }) => settleSettingsOf(puniInputs),
     });
-    /**
-     * Refuses a code review whose commit or working tree changed since it started, as
-     * `burokrat review next` does, so no round is paid for on a tree that changed.
-     */
+    /** So no round is paid for on a tree that changed since the review started. */
     const unchanged = async ({ puniInputs }: Shape, env: PuniServiceCallEnv) => {
       if (isStress(puniInputs)) return;
       await puni.burokrat.review.next({ input: { state: puniInputs['journal'] ?? '' }, env });

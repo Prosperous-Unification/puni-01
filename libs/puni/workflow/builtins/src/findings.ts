@@ -6,13 +6,11 @@ import {
 import type { PuniWorkflowSdkCall } from './closing';
 import type { PuniRecordsCheckSdk } from './record-task';
 
-/** What a started review answers: what is reviewed and how, its criteria and its run limit. */
 interface ReviewTask {
   readonly criteria?: readonly PuniWorkflowPointCriterion[];
   readonly maxRuns?: number;
 }
 
-/** A finding as a review record holds it. */
 export interface PuniReviewFinding {
   readonly id: string;
   readonly title: string;
@@ -21,14 +19,10 @@ export interface PuniReviewFinding {
   readonly improvement: string;
   readonly impact: number;
   readonly rationale: string;
-  /** The point's confidence, to two places, when an option leads. */
+  /** To two decimal places; present when an option leads. */
   readonly confidence?: number;
 }
 
-/**
- * The part of the `puni.*` SDK a findings review calls, by the shape it relies on. The app binds
- * `review` to the real SDK, so the compiler checks that SDK has this shape.
- */
 export interface PuniFindingsSdk extends PuniRecordsCheckSdk {
   readonly burokrat: PuniRecordsCheckSdk['burokrat'] & {
     readonly review: {
@@ -54,7 +48,6 @@ export interface PuniFindingsSdk extends PuniRecordsCheckSdk {
   };
 }
 
-/** What a finding's record says should be done: the resolution, else the recommended option, then the options. */
 function improvementOf(point: PuniWorkflowPoint): string {
   const { options, recommended, resolution } = point;
   const textOf = (id: string | undefined) => options.find((option) => option.id === id)?.text;
@@ -72,7 +65,6 @@ function improvementOf(point: PuniWorkflowPoint): string {
   ].join(' ');
 }
 
-/** The scored `points` as a record's findings, in the order `rankPoints` gives, each with its point's confidence. */
 export function findingsOf(points: readonly PuniWorkflowPoint[]): readonly PuniReviewFinding[] {
   return rankPoints(points).map((point) => ({
     id: point.id,

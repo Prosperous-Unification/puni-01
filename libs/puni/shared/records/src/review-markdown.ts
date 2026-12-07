@@ -2,7 +2,6 @@ import { parseFrontMatter, parseJson, type PuniRecordKind } from '@puni-monorepo
 import type { PuniRunLink } from './document-parts';
 import { parseReviewRecord, type PuniReviewRecord } from './review-record';
 
-/** A labeled bullet holding text on one line, with control characters escaped. */
 function bullet(label: string, value: string): string {
   return `- ${label}: ${JSON.stringify(value).slice(1, -1)}`;
 }
@@ -11,7 +10,6 @@ function optionalBullet(label: string, value: string | undefined): string[] {
   return value === undefined ? [] : [bullet(label, value)];
 }
 
-/** The bullets naming the run that filed a review, none when no run did. */
 function runBullets(run: PuniRunLink | undefined): string[] {
   if (run === undefined) return [];
   const { subject } = run;
@@ -32,7 +30,6 @@ function runBullets(run: PuniRunLink | undefined): string[] {
   ];
 }
 
-/** Renders review fields after they have been validated. */
 function renderBody(review: PuniReviewRecord): string {
   const {
     subject,
@@ -91,11 +88,6 @@ function renderBody(review: PuniReviewRecord): string {
   ].join('\n\n');
 }
 
-/**
- * Renders a review as its Markdown body, preserving every review field.
- *
- * @throws Error when the review fails validation.
- */
 export function formatReviewBody(review: PuniReviewRecord): string {
   return renderBody(parseReviewRecord(review));
 }
@@ -110,10 +102,6 @@ function value(line: string, label: string): string {
   return decoded.value;
 }
 
-/**
- * A cursor over a block of Markdown bullets. Required fields advance the cursor, optional and
- * repeated fields do so only while they match.
- */
 function readBlock(lines: readonly string[]) {
   let next = 0;
   const take = (label: string): string => value(lines[next++] ?? '', label);
@@ -196,7 +184,6 @@ function readHeader(block: string) {
   };
 }
 
-/** The run {@link runBullets} names, read from `fields`; none when it names none. */
 function readRunBullets(fields: ReturnType<typeof readBlock>): object | undefined {
   const id = fields.optional('Run');
   if (id === undefined) return undefined;
@@ -235,7 +222,6 @@ function readRuns(block: string) {
   return { runs, maxRuns, stop };
 }
 
-/** Reads the canonical Markdown, then applies the same invariants as an in-memory review. */
 function parseBody(body: string): PuniReviewRecord {
   const [header = '', criteriaHeader, ...blocks] = body.split('\n\n');
   const fields = readHeader(header);
@@ -261,31 +247,19 @@ function parseBody(body: string): PuniReviewRecord {
   return review;
 }
 
-/** Whether a record kind takes a structured review body. */
 export function isReviewRecordKind(kind: PuniRecordKind): kind is 'finding' | 'assessment-review' {
   return kind === 'finding' || kind === 'assessment-review';
 }
 
-/**
- * The review a structured review body holds.
- *
- * @throws Error naming the first problem when it is no review body in the generated format.
- */
 export function readReviewBody(body: string): PuniReviewRecord {
   return parseBody(body.replaceAll('\r\n', '\n').replace(/\n+$/u, ''));
 }
 
-/** A filed review record: the commit its front matter names, and the review its body holds. */
 export interface PuniFiledReviewRecord {
   readonly commit: string | undefined;
   readonly review: PuniReviewRecord;
 }
 
-/**
- * The commit and review of `text`, a whole review record as filed.
- *
- * @throws Error naming the first problem when its front matter or its body does not read.
- */
 export function readFiledReview(text: string): PuniFiledReviewRecord {
   const front = parseFrontMatter(text);
   if ('problem' in front) throw new Error(`its front matter is ${front.problem}`);
@@ -299,7 +273,7 @@ export function readFiledReview(text: string): PuniFiledReviewRecord {
   };
 }
 
-/** The first problem with a structured review body, if any. Other kinds allow free-form bodies. */
+/** Other kinds allow free-form bodies. */
 export function judgeReviewBody(kind: PuniRecordKind, body: string): string | undefined {
   if (!isReviewRecordKind(kind)) return undefined;
   try {

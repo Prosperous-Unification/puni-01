@@ -15,50 +15,34 @@ import {
 import { type } from 'arktype';
 import { basisOf } from './basis';
 
-/** Where each reply may lead. `file` ends the run's replies; none comes from there. */
 export const intentTargets = {
   draft: ['review', 'file'],
   review: ['draft', 'file'],
 } as const;
 
-/** A node that takes a reply. */
 export type PuniIntentNode = keyof typeof intentTargets;
 
-/** Where a reply can lead. */
 export type PuniIntentTarget = PuniIntentNode | 'file';
 
 const work = type({ '+': 'reject', next: "'draft' | 'review' | 'file'" });
 
-/**
- * An intent while it runs: at every step the whole document its record would hold, and the node the
- * next reply comes from. Until it is settled its outcome is `abandoned`: that is how it would end now.
- */
 export interface PuniIntent {
   readonly document: PuniIntentDocument;
   readonly work: { readonly next: PuniIntentTarget };
 }
 
-/** The ending of a run that is not settled, over the draft it has so far. */
 export function unsettled(draft?: PuniIntentDraft) {
   return { ...unsettledEnding, ...(draft === undefined ? {} : { intent: draft }) };
 }
 
-/** What a run starts from. */
 export interface PuniIntentStart extends Pick<PuniIntentDocument, 'revision' | 'replaces'> {
   readonly run: { readonly id: string; readonly startedAt: string };
-  /** The inspection, and its record. */
   readonly inspection: { readonly ref: PuniRecordRef; readonly document: PuniInspectionDocument };
   readonly settings: PuniResolvedPlanningSettings<PuniIntentSettings>;
-  /** The id of the group the plans it replaces are in. */
   readonly group?: string | undefined;
 }
 
-/**
- * The intent of a run that has had no reply. Whether the inspection is one to build on is the
- * caller's to judge.
- *
- * @throws PuniBasisIncomplete when the inspection lacks an answer or an option it names.
- */
+/** Whether the inspection is one to build on is the caller's to judge. */
 export function startIntent({
   revision,
   run,
@@ -85,7 +69,6 @@ export function startIntent({
   return { document, work: { next: 'draft' } };
 }
 
-/** The intent `value` is, with its settings, or why it is none. */
 export function readIntent(value: unknown):
   | {
       readonly intent: PuniIntent;

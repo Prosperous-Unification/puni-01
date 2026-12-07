@@ -11,7 +11,6 @@ import type {
 import { ownProperty } from './definition';
 import { refuseWorkflow, PuniWbsSyncFailed } from './failures';
 
-/** An attempt outcome as the platform's attempt outcome reads it. */
 const platformOutcomes = {
   succeeded: 'succeeded',
   continued: 'succeeded',
@@ -21,12 +20,10 @@ const platformOutcomes = {
   cancelled: 'cancelled',
 } as const;
 
-/** `instant`, an ISO 8601 string the run recorded, as epoch milliseconds. */
 function epochOf(instant: string): number {
   return Date.parse(instant);
 }
 
-/** The commands one attempt of task `task` adds after `mark`, and the mark after them. */
 function planAttempt(
   node: { readonly workItemId: string; readonly stepId: string },
   label: string,
@@ -66,15 +63,7 @@ function planAttempt(
   return { commands, mark: next };
 }
 
-/**
- * The plan commands that bring the step nodes of the run `state` holds up to date in the WBS,
- * and what the run will then have posted, by task. Only tasks that do a step take part, each on
- * the node of its subject's work item and the step id `stepIdOf` gives its code. For each attempt
- * not yet posted: its start, clearing a blockage posted before it; its end, if it ended, its
- * outcome read as the platform's (`continued` as `succeeded`, `blocked` as `cancelled`,
- * `timed_out` as `failed`), with
- * the node then stated blocked; and, once the task is done, the node marked done.
- */
+/** Only tasks that do a step take part; an attempt's start clears a blockage posted before it. */
 export function planWbsSync(
   state: Omit<PuniSyncSource, 'subject'>,
   workItemId: string,
@@ -112,7 +101,6 @@ export function planWbsSync(
   return { commands, marks: Object.fromEntries(marks) };
 }
 
-/** What `work` answers, a failure of the WBS thrown as {@link PuniWbsSyncFailed} naming `what`. */
 async function fromWbs<Value>(what: string, work: () => Promise<Value>): Promise<Value> {
   try {
     return await work();
@@ -121,7 +109,6 @@ async function fromWbs<Value>(what: string, work: () => Promise<Value>): Promise
   }
 }
 
-/** What a sync reads of a run: its id and subject, its attempts and finished tasks, and its marks. */
 export interface PuniSyncSource {
   readonly runId: string;
   readonly subject?: PuniRunSubject | undefined;
@@ -130,12 +117,6 @@ export interface PuniSyncSource {
   readonly wbsSync?: Readonly<Record<string, PuniWbsSyncMark>> | undefined;
 }
 
-/**
- * Posts to `target` what the run `source` describes has done since its last sync, its step tasks
- * `steps` by task id, as {@link planWbsSync} plans it, and answers what it posted with the marks
- * to record, `undefined` when nothing was posted. A run without a subject, or a step code its
- * work package lacks, is refused naming the run at `path`; a WBS failure is {@link PuniWbsSyncFailed}.
- */
 export async function syncRun(
   steps: Readonly<Record<string, PuniTaskWbsStep>>,
   source: PuniSyncSource,

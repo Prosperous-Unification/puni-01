@@ -8,14 +8,12 @@ import {
 } from '@puni-monorepo/shared-checkout';
 import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 
-/** The JSON object at `path`, or `undefined` when it is absent or not a JSON object. */
 function readObject(files: PuniCheckoutFiles, path: string): Record<string, unknown> | undefined {
   if (!files.exists(path)) return undefined;
   const read = parseJson(files.readText(path));
   return 'value' in read && isRecord(read.value) ? read.value : undefined;
 }
 
-/** Every command string a target's options run: `command`, and each of `commands`. */
 function listTargetCommands(target: unknown): string[] {
   if (!isRecord(target) || !isRecord(target['options'])) return [];
   const { command, commands } = target['options'];
@@ -26,13 +24,11 @@ function listTargetCommands(target: unknown): string[] {
   });
 }
 
-/** Whether a tsconfig `include` list takes in `src`. */
 function includesSource(include: unknown): boolean {
   if (!Array.isArray(include)) return false;
   return include.some((entry) => typeof entry === 'string' && /^(\.\/)?src(\/|$)/u.test(entry));
 }
 
-/** The breaches of the project whose `project.json` is at `path`. */
 function judgeProject(
   files: PuniCheckoutFiles,
   path: string,
@@ -62,10 +58,6 @@ function judgeProject(
   return [...breaches, ...judgeTimeouts(path, targets, defaults)];
 }
 
-/**
- * The breaches of every target of `targets` whose `bun test` lacks `--timeout`; a target that
- * declares no command runs the one `defaults` (the `targetDefaults` of `nx.json`) gives it.
- */
 function judgeTimeouts(
   path: string,
   targets: Readonly<Record<string, unknown>>,
@@ -84,13 +76,6 @@ function judgeTimeouts(
   });
 }
 
-/**
- * Every project the scope owns but the root (which holds only the workspace checks) declares
- * `test`, `lint` and `typecheck` targets, and `build` when it is an application, and its
- * `tsconfig.json` includes `src`; every `bun test` any project runs, the root's included, its
- * own or the `nx.json` target default, carries `--timeout`. A `project.json` that names no
- * project is not a project.
- */
 export const requireProjectTargets: PuniRepositoryRule = {
   id: 'project.targets',
   since: 1,

@@ -15,15 +15,11 @@ const schema = arktype({
   acceptance: acceptanceModeSchemaText,
   /** The inspection decides which current plans belong together. */
   reconcile: 'boolean',
-  /** What the two ends of the impact scale mean, in words. */
   impact: { '+': 'reject', lowest: 'string > 0', highest: 'string > 0' },
-  /** How many questions a round asks. */
   questions: { '+': 'reject', min: countFromOneSchemaText, max: countFromOneSchemaText },
-  /** How many options a question has. */
   options: { '+': 'reject', min: 'number.integer >= 2', max: countFromOneSchemaText },
   minRounds: countFromOneSchemaText,
   maxRounds: countFromOneSchemaText,
-  /** The confidence in the direction at which the rounds end. */
   threshold: shareSchemaText,
   stop: {
     '+': 'reject',
@@ -41,22 +37,16 @@ const schema = arktype({
   interview: {
     '+': 'reject',
     mode: "'all' | 'top' | 'none'",
-    /** How many questions the mode `top` suggests to answer next. */
     top: countFromOneSchemaText,
     order: "'impact-then-confidence' | 'loss'",
-    /** How many questions that are not suggested are asked all the same. */
     audit: 'number.integer >= 0',
     /** The share of invalidated impact above which the rounds start again. */
     reopenAt: shareSchemaText,
   },
-  /** How often publishing tries again when the remote has moved. */
   publish: { '+': 'reject', retries: 'number.integer >= 0' },
 });
 
-/**
- * The part of {@link PuniInspectSettings} that says how an inspection ends, which must be read from every
- * inspection that was filed: any other key may be there, or not.
- */
+/** Read from every filed inspection: any other key may be there, or not. */
 export const outcomeSettingsSchema = arktype({
   acceptance: acceptanceModeSchemaText,
   reconcile: 'boolean',
@@ -65,15 +55,12 @@ export const outcomeSettingsSchema = arktype({
   interview: { mode: "'all' | 'top' | 'none'" },
 });
 
-/** The settings {@link outcomeSettingsSchema} reads. */
 export type PuniOutcomeSettings = typeof outcomeSettingsSchema.infer;
 
-/** Whether nobody is asked anything, not even to finish: an agent then decides. */
 export function nobodyIsAsked({ interview, acceptance }: PuniOutcomeSettings): boolean {
   return interview.mode === 'none' && acceptance === 'waived';
 }
 
-/** What an inspection can be told: how it asks, when it stops and whom it interviews. */
 export type PuniInspectSettings = typeof schema.infer;
 
 export const inspectSettings: PuniPlanningSettingsDefinition<PuniInspectSettings> = {

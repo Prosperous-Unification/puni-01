@@ -8,7 +8,6 @@ import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import type { PuniWorkflowSdkCall } from './closing';
 import type { PuniRecordsCheckSdk } from './record-task';
 
-/** The part of the `puni.*` SDK a stress test calls, the registry its repositories are found by, and what is on the disk. */
 export interface PuniStressSdk extends PuniRecordsCheckSdk {
   readonly fileSystem: { exists(path: string): boolean };
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
@@ -27,16 +26,11 @@ export interface PuniStressSdk extends PuniRecordsCheckSdk {
   };
 }
 
-/** A directory of one of a run's repositories, and how a record names that repository. */
 export interface PuniRepositoryPlace {
   readonly name: 'code' | 'records';
   readonly root: string;
 }
 
-/**
- * The directories of the repositories a run in `env` works for: the code checkout it works in, the
- * records repository, and the code checkout beside that, which a run's own worktree is made from.
- */
 export function repositoryPlaces(
   registry: PuniRepositoryRegistryResource,
   { workspace }: PuniServiceCallEnv,
@@ -52,13 +46,7 @@ export function repositoryPlaces(
   ];
 }
 
-/**
- * `subject` as a record may hold it, a path in one of the repositories at `places` as that
- * repository's name and its path there; or why it may not be held: it names a path of this host that
- * is in none of them. One line that starts with `/`, `./` or `../`, the last two read from the first
- * of `places`, is a path where it or its directory, but for `/`, `exists`: "/login is slow" is none.
- * One that starts with `~/` is always a path.
- */
+/** `/`, `./` and `../` start a path only where it or its directory exists ("/login is slow" is none); `~/` always does. */
 export function recordedSubject(
   subject: string,
   places: readonly PuniRepositoryPlace[],
@@ -83,7 +71,6 @@ export function recordedSubject(
     : { text: subject };
 }
 
-/** The body of a stress test's research record: its `title`, the quoted `subject` and the `report` of its points. */
 export function stressBody(title: string, subject: string, report: string): string {
   const quoted = subject.replaceAll(/^/gmu, '> ');
   return `# ${title}\n\n## Subject\n\n${quoted}\n\n## Points\n\n${report}\n`;

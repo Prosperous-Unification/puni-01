@@ -1,6 +1,5 @@
 import type { PuniRoundImpediment } from './agent-port';
 
-/** What `impediment` stops, in a sentence a person reads to clear it. */
 export function impedimentReason(impediment: PuniRoundImpediment): string {
   switch (impediment.kind) {
     case 'adapter':

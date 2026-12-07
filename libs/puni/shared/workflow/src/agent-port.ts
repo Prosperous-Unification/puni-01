@@ -51,7 +51,6 @@ export type {
   PuniToolPermissions,
 } from './contract';
 
-/** The permissions a profile has where it names none. */
 export const defaultPermissions: PuniAgentPermissions = {
   subscriptionLogin: 'allowed',
   push: 'allowed',
@@ -59,52 +58,42 @@ export const defaultPermissions: PuniAgentPermissions = {
   tools: { read: 'allowed', edit: 'allowed', execute: 'allowed', fetch: 'allowed' },
 };
 
-/** The limits a profile has where it names none. */
 export const defaultLimits: PuniRoundLimits = { refusals: 3, roundTimeoutMs: 30 * 60 * 1000 };
 
-/** Whether `value` is a name: a string that is not empty. */
 function isNonEmpty(value: unknown): value is string {
   return typeof value === 'string' && value !== '';
 }
 
-/** Whether `value` names a profile. */
 export function isProfileName(value: unknown): value is PuniProfileName {
   return isNonEmpty(value);
 }
 
-/** Whether `value` is a task's profile hint. */
 export function isProfileHint(value: unknown): value is PuniProfileHint {
   return isNonEmpty(value);
 }
 
-/** Whether `value` names a login of the host. */
 export function isLoginName(value: unknown): value is PuniLoginName {
   return isNonEmpty(value);
 }
 
-/** Whether `value` names a cloud. */
 export function isCloudName(value: unknown): value is PuniCloudName {
   return isNonEmpty(value);
 }
 
-/** Whether `value` is an execution key LangGraph gave a node. */
 export function isExecutionKey(value: unknown): value is PuniExecutionKey {
   return isNonEmpty(value);
 }
 
-/** Whether `value` is the id of a conversation. */
 function isConversationId(value: unknown): value is PuniConversationId {
   return isNonEmpty(value);
 }
 
-/** The conversation a round whose execution key is `key` opens: named after that key. */
 export function conversationOpenedBy(key: PuniExecutionKey): PuniConversationId {
   const id: string = key;
   if (!isConversationId(id)) throw new Error('an execution key is never empty');
   return id;
 }
 
-/** The kinds of {@link PuniRoundImpediment}. */
 const impedimentKinds: ReadonlySet<string> = new Set([
   'adapter',
   'agentCommand',
@@ -116,7 +105,6 @@ const impedimentKinds: ReadonlySet<string> = new Set([
   'host',
 ]);
 
-/** Whether `value` is an {@link PuniRoundImpediment}, by its kind, as a record or a ticket keeps it. */
 export function isImpediment(value: unknown): value is PuniRoundImpediment {
   return (
     typeof value === 'object' &&

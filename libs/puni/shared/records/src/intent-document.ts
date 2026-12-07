@@ -13,7 +13,6 @@ import {
 const change = "'add' | 'modify' | 'remove'";
 const texts = type(textSchemaText).array();
 
-/** What is to change and how, as its owner reviewed it. */
 const draft = type({
   '+': 'reject',
   record: recordValuesSchema,
@@ -82,15 +81,9 @@ const draft = type({
   }).array(),
 });
 
-/** What is to change and how. */
 export type PuniIntentDraft = PuniDeepReadonly<typeof draft.infer>;
 
-/**
- * `goal`, `direction` and `basis` copy what the inspection was about, where it led, and its questions
- * with their answers, so an intent reads without it. A question nobody answered has no answer, and
- * one never scored has no impact. `group` is the id of the group of plans it replaces, where the
- * inspection groups plans.
- */
+/** Copied from the inspection so an intent reads without it. */
 const common = {
   ...draftedFields,
   schema: "'puni.intent/1'",
@@ -116,10 +109,6 @@ const common = {
     .array(),
 } as const;
 
-/**
- * The data of an `intent` record, version 1: the change an inspection led to. It checks shape alone,
- * as `inspectionDocument` does.
- */
 export const intentDocumentSchema = type({
   ...common,
   outcome: "'accepted'",
@@ -129,10 +118,8 @@ export const intentDocumentSchema = type({
   .or({ ...common, outcome: "'rejected'", intent: draft })
   .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: textSchemaText, 'intent?': draft });
 
-/** The data of an `intent` record. */
 export type PuniIntentDocument = PuniDeepReadonly<typeof intentDocumentSchema.infer>;
 
-/** `value` as an intent document, or what is wrong with it. */
 export function judgeIntentDocument(
   value: unknown,
 ): { readonly document: PuniIntentDocument } | { readonly problem: string } {
@@ -140,7 +127,6 @@ export function judgeIntentDocument(
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 
-/** `value` as the draft an intent document can hold, or what is wrong with it. */
 export function judgeIntentDraft(
   value: unknown,
 ): { readonly draft: PuniIntentDraft } | { readonly problem: string } {

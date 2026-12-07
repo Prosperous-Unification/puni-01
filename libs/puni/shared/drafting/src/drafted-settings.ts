@@ -17,14 +17,9 @@ const filed = type({
 });
 const resolved = filed.onUndeclaredKey('reject');
 
-/** Why settings that hand away what is the owner's do not count. */
 const wrongWaiver = (handed: readonly string[]) =>
   `they ${handed.join(' and ')}, which only a committed settings file alone can do`;
 
-/**
- * Why `values` of `workflow` do not count: they hand away what is the owner's (see `handedAway`)
- * and do not come from a committed file with nothing set on top. `undefined` where they count.
- */
 function waiverProblem(
   workflow: string,
   { source, commit, overrides }: typeof filed.infer,
@@ -37,10 +32,6 @@ function waiverProblem(
     : wrongWaiver(handed);
 }
 
-/**
- * The settings a document keeps, checked against `definition`, or what is wrong with them. Settings
- * that waive acceptance count only as they are resolved: from a committed file, with nothing set on top.
- */
 export function readDraftedSettings<Values extends PuniAcceptanceSettings>(
   definition: PuniPlanningSettingsDefinition<Values>,
   stored: unknown,
@@ -58,11 +49,7 @@ export function readDraftedSettings<Values extends PuniAcceptanceSettings>(
   return problem === undefined ? { settings: { ...read, values } } : { problem };
 }
 
-/**
- * The settings the filed document of `workflow` keeps, so far as `schema` reads their values, or what
- * is wrong with them. Any other key may be there, or not: the settings of a workflow change, and what
- * was filed under earlier ones stays. A waiver counts as it does for {@link readDraftedSettings}.
- */
+/** Other keys may be there: a workflow's settings change, and what was filed under earlier ones stays. */
 export function readFiledSettings<Values extends PuniAcceptanceSettings>(
   workflow: string,
   schema: (values: unknown) => Values | type.errors,
@@ -78,11 +65,6 @@ export function readFiledSettings<Values extends PuniAcceptanceSettings>(
   return problem === undefined ? { settings: { ...read, values } } : { problem };
 }
 
-/**
- * Why a draft is in force without a review, where `settings`, as {@link readDraftedSettings} answers
- * them, waive it; `undefined` where its owner must review it. `irreversible` is the ids of its
- * choices that cannot be undone.
- */
 export function waivedAcceptanceOf(
   { values, source, commit, digest }: PuniResolvedPlanningSettings<PuniAcceptanceSettings>,
   irreversible: readonly string[],

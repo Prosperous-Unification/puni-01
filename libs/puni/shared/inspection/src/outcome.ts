@@ -3,14 +3,12 @@ import type { PuniInspectionDocument } from '@puni-monorepo/shared-records';
 import { confidenceOf, isBlocker } from './measures';
 import { standingAnswer, unassessedAnswers } from './questions';
 
-/** How an inspection ends, whether an intent may follow from it, and why it ends so. */
 export interface PuniInspectionOutcome {
   readonly outcome: PuniInspectionDocument['outcome'];
   readonly promotes: boolean;
   readonly reasons: readonly string[];
 }
 
-/** Whether the owner chose one of the options that group plans. */
 function isGrouped({ questions, answers }: PuniInspectionDocument): boolean {
   return questions.some((question) => {
     if (question.status !== 'answered') return false;
@@ -19,7 +17,6 @@ function isGrouped({ questions, answers }: PuniInspectionDocument): boolean {
   });
 }
 
-/** What keeps a `document` nobody rejected from being conclusive. */
 function doubtsOf(
   document: PuniInspectionDocument,
   settings: PuniOutcomeSettings,
@@ -57,11 +54,7 @@ function doubtsOf(
   return doubts.flatMap(([holds, why]) => (holds ? [why] : []));
 }
 
-/**
- * The outcome of an inspection, for its closing summary and for whatever builds on its record. Only
- * `concluded` promotes it. A conflict comes first: the record then changes nothing, whatever was
- * decided.
- */
+/** Only `concluded` promotes it. A conflict comes first: the record then changes nothing. */
 export function outcomeOf(
   document: PuniInspectionDocument,
   settings: PuniOutcomeSettings,

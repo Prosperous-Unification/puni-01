@@ -5,13 +5,10 @@ import { chanceOf, type PuniInspectionQuestion, isLive } from './questions';
 
 type Round = PuniInspectionDocument['rounds'][number];
 
-/** The figures of a round, all of which can be computed again from the snapshots. */
 export type PuniInspectionRoundMeasures = Round['measures'];
 
-/** Why the rounds ended. */
 export type PuniInspectionLeaveReason = PuniInspectionDocument['leftRounds'][number]['reason'];
 
-/** The impact of all `questions` together. */
 export function totalImpact(questions: readonly Pick<PuniInspectionQuestion, 'impact'>[]): number {
   return questions.reduce((total, { impact = 0 }) => total + impact, 0);
 }
@@ -25,20 +22,14 @@ function weigh(question: PuniInspectionQuestion): PuniWeighedPoint {
   };
 }
 
-/** The impact `question` puts at risk: none once it is answered or moot. */
 export function lossOf(question: PuniInspectionQuestion): number {
   return riskOf(weigh(question));
 }
 
-/** The share of impact that is not at risk; 1 when there is none. */
 export function confidenceOf(questions: readonly PuniInspectionQuestion[]): number {
   return shareNotAtRisk(questions.map(weigh));
 }
 
-/**
- * Whether `question` is for its owner first: of high impact with an unlikely recommendation, or one
- * that was scored and has no recommendation, or where another answer is the likeliest.
- */
 export function isBlocker(
   question: PuniInspectionQuestion,
   { stop }: Pick<PuniOutcomeSettings, 'stop'>,
@@ -51,10 +42,7 @@ export function isBlocker(
   return isUnclear || (impact >= stop.blocker.impact && chanceOf(question) < stop.blocker.p);
 }
 
-/**
- * The measures of the round that ends with `questions`, after the round that ended with `previous`.
- * Churn looks at the questions both rounds had; discovery counts the questions a round itself asked.
- */
+/** Churn compares the questions both rounds had; discovery counts those this round asked. */
 export function measureRound(
   questions: readonly PuniInspectionQuestion[],
   previous: Round['snapshot'] | undefined,
@@ -74,7 +62,6 @@ export function measureRound(
   };
 }
 
-/** Whether the last `plateau.rounds` of `rounds` changed no recommendation and hardly any confidence. */
 function isPlateau(rounds: readonly Round[], { plateau }: PuniInspectSettings): boolean {
   if (rounds.length <= plateau.rounds) return false;
   return rounds.slice(-plateau.rounds).every(({ measures }, index) => {
@@ -83,10 +70,7 @@ function isPlateau(rounds: readonly Round[], { plateau }: PuniInspectSettings): 
   });
 }
 
-/**
- * Why the rounds end after the last of `rounds`, or `undefined` when they go on. Of several reasons
- * the gate wins: it alone keeps an inspection from concluding.
- */
+/** Of several reasons the gate wins: it alone keeps an inspection from concluding. */
 export function leaveReason(
   rounds: readonly Round[],
   saturated: boolean,

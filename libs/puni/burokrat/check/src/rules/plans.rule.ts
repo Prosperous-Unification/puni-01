@@ -9,10 +9,8 @@ import {
 } from '@puni-monorepo/shared-records';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
-/** The rules epoch from which every filed plan of form 2 that holds a plan must pass the form-2 checks. */
 export const planChecksEpoch = 10;
 
-/** The document a record's data block holds, or nothing when it holds none or an invalid one. */
 function documentOf({ path, kind }: PuniRecordFile, { files }: PuniRuleReading): unknown {
   const body = readRecordBody(files.readText(path));
   if (body === undefined) return undefined;
@@ -20,31 +18,22 @@ function documentOf({ path, kind }: PuniRecordFile, { files }: PuniRuleReading):
   return held.kind === 'document' ? held.document : undefined;
 }
 
-/** A plan of form 2 that holds a plan, whatever its outcome. */
 type HeldPlan = Extract<PuniPlanForm2, { readonly plan: unknown }> & {
   readonly plan: NonNullable<PuniPlanForm2['plan']>;
 };
 
-/** Whether `document` is a plan of form 2 that holds a plan. */
 const holdsPlan = (document: unknown): document is HeldPlan =>
   typeof document === 'object' &&
   document !== null &&
   isPlanForm2Schema(Reflect.get(document, 'schema')) &&
   Reflect.get(document, 'plan') !== undefined;
 
-/** Whether the record at `path` names its successor in `superseded-by`. */
 function isSuperseded(path: string, { files, records }: PuniRuleReading): boolean {
   const frontMatter = records.readFrontMatter(files, path);
   return 'fields' in frontMatter && frontMatter.fields.some(({ key }) => key === 'superseded-by');
 }
 
-/**
- * Every plan record whose data is a plan of form 2 holding a plan passes `judgeForm2`, with no
- * limit on a leaf's size, which is the run's: each problem is a breach of its own. It holds
- * whatever the plan's outcome and whichever status directory the record is in, for a status move
- * changes no data; a superseded plan is not judged, for its successor is. Data that does not read
- * is the `records.data` rule's.
- */
+/** Whatever the status directory, for a status move changes no data; a superseded plan is left to its successor. */
 export const judgeFiledPlans: PuniRepositoryRule = {
   id: 'records.plan',
   since: planChecksEpoch,

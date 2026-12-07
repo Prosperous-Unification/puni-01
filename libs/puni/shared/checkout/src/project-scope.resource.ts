@@ -26,7 +26,6 @@ function listProjects(files: PuniCheckoutFiles): PuniRepositoryProject[] {
   return projects.sort((left, right) => compareBytes(left.directory, right.directory));
 }
 
-/** The {@link PuniProjectScopeResource}. */
 export function createProjectScope(): PuniProjectScopeResource {
   return {
     list: listProjects,

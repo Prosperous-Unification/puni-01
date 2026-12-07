@@ -14,23 +14,16 @@ import {
   resolveTarget,
 } from '../links';
 
-/** How a links rule reads a Markdown file: its links, and the anchors of its headings. */
 interface LinkReading {
   readonly links: (text: string) => PuniLinkTarget[];
   readonly anchors: (text: string) => ReadonlySet<string>;
 }
 
-/** The links rules of epochs 1 and 2, and those of epoch 3 on, by the shared Markdown reader. */
 const readEarlier: LinkReading = { links: listLinkTargets, anchors: listAnchors };
 const readShared: LinkReading = { links: listReadLinkTargets, anchors: listReadAnchors };
 
 const remedy = 'point the link at a path that exists, or remove it';
 
-/**
- * Why `fragment` names no heading of the existing file at `path`, or `undefined` when it does or
- * is not judged: only a non-empty fragment of a regular Markdown file is matched against the
- * anchors GitHub gives its headings.
- */
 export function findMissingAnchor(
   files: PuniCheckoutFiles,
   path: string,
@@ -43,7 +36,6 @@ export function findMissingAnchor(
   return anchors.has(fragment) ? undefined : `${path} has no heading with the anchor #${fragment}`;
 }
 
-/** Breaches for every checked link in `path` whose target `keep` accepts and is missing. */
 function judgeLinks(
   files: PuniCheckoutFiles,
   path: string,
@@ -68,7 +60,6 @@ function judgeLinks(
   });
 }
 
-/** The breaches of the links of the `.md` files the scope owns, read by `read`. */
 function judgeScopeLinks(
   { files, scope, references }: PuniRuleReading,
   read: LinkReading,
@@ -81,13 +72,6 @@ function judgeScopeLinks(
     );
 }
 
-/**
- * Every relative Markdown link in a visible Markdown file the scope owns resolves to an existing
- * path, and its `#fragment`, if the target is Markdown, to one of its headings, among the links
- * the run's reach judges; a bare `#fragment` names a heading of its own file. URLs with a scheme
- * and links leaving the repository root are not checked. Epochs 1 and 2, an inline link outside
- * a fenced block; {@link resolveReadLinks} reads links as the other docs rules do.
- */
 export const resolveLinks: PuniRepositoryRule = {
   id: 'links.resolve',
   since: 1,
@@ -96,11 +80,6 @@ export const resolveLinks: PuniRepositoryRule = {
   judge: (reading) => judgeScopeLinks(reading, readEarlier),
 };
 
-/**
- * {@link resolveLinks} over the links `readMarkdown` reads, inline and by reference, outside
- * fenced and indented code, front matter and HTML comments read as prose, a heading's anchor
- * none of a code block.
- */
 export const resolveReadLinks: PuniRepositoryRule = {
   id: 'links.resolve',
   since: 3,
@@ -108,10 +87,6 @@ export const resolveReadLinks: PuniRepositoryRule = {
   judge: (reading) => judgeScopeLinks(reading, readShared),
 };
 
-/**
- * Every relative Markdown link in `AGENTS.md` resolves, for a records repository, its links read
- * as epochs 1 and 2 read them at every pin.
- */
 export const resolveAgentsLinks: PuniRepositoryRule = {
   id: 'links.resolve',
   since: 1,

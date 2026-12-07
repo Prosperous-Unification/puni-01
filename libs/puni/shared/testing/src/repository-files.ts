@@ -2,33 +2,22 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PuniFixtureGitFailed } from './failures';
 
-/**
- * The remote URL of each fixture repository: `demo` (system-state) and `demo-records`
- * (system-records); their last segments name the checkouts side by side.
- */
 export const fixtureRemotes = {
   'system-state': 'https://github.com/acme/demo',
   'system-records': 'https://github.com/acme/demo-records',
 } as const;
 
-/** Writes `content` at `path` under `root`, creating parent directories. */
 export function writeRepositoryFile(root: string, path: string, content: string): void {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), content);
 }
 
-/** Project metadata as a fixture writes it; an undefined field is left out of the JSON. */
 export interface PuniFixtureProjectMetadata {
   readonly readWhen?: string | undefined;
   readonly readFirst?: string | undefined;
   readonly index?: readonly string[] | undefined;
 }
 
-/**
- * Writes a library `project.json` named `name` with `metadata`, the tag `scope:<scope>` and the
- * targets every project carries, a `tsconfig.json` including `src`, and a `src/index.ts` for
- * `readFirst` to name.
- */
 export function writeProject(
   root: string,
   directory: string,
@@ -51,11 +40,6 @@ export function writeProject(
   writeRepositoryFile(root, `${directory}/src/index.ts`, 'export {};\n');
 }
 
-/**
- * Runs git in `root`.
- *
- * @throws PuniFixtureGitFailed when git exits non-zero.
- */
 export function runGit(root: string, args: readonly string[]): void {
   const child = Bun.spawnSync(['git', ...args], { cwd: root, stdout: 'pipe', stderr: 'pipe' });
   if (child.exitCode !== 0) {
