@@ -69,7 +69,6 @@ const reviewReply = type({
   }).array(),
 });
 
-/** The moves the owner of `state`'s draft may make now: accepting waits until no point is open. */
 export function reviewChoices(
   state: PuniPlanRunState,
 ): readonly ('accept' | 'revise' | 'abandon')[] {
@@ -77,7 +76,6 @@ export function reviewChoices(
   return open.length === 0 ? ['accept', 'revise', 'abandon'] : ['revise', 'abandon'];
 }
 
-/** The steps `ask` and `design`, which the owner performs. */
 export function ownerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   return [
     agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof askReply>('ask', {
@@ -142,11 +140,6 @@ export function ownerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   ];
 }
 
-/**
- * The owner's `decisions` taken on the points of `state`, with what they reach: points that assume
- * a decision now changed are open again, and points that relate to one otherwise are flagged, with
- * those flagged before and not decided now. See `followChanges`.
- */
 function takeFollowed(state: PuniPlanRunState, decisions: Parameters<typeof takeDecisions>[1]) {
   const decided = takeDecisions(state.points, decisions);
   if ('code' in decided) return decided;
@@ -158,7 +151,6 @@ function takeFollowed(state: PuniPlanRunState, decisions: Parameters<typeof take
   return { ...decided, update: { ...decided.update, points, flagged: all } };
 }
 
-/** The step `review`: the owner accepts, revises or abandons the draft with its points. */
 export function reviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
   const digestOf = (state: PuniPlanRunState) =>
     acceptedForm2Digest({

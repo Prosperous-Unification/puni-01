@@ -29,16 +29,10 @@ import type { PuniBuildHost, PuniBuildPlanRecord } from './build';
 import { buildLeafReplySchema, buildLeafScoreReplySchema } from './build-replies';
 import type { PuniLeafBuildOptions } from './leaf-build-options';
 
-/**
- * What the build host needs: the records services, the plan checks, and the host's git (which
- * pushes each records commit alone and runs the whole gate guarded), files and leaf builds. It
- * loads no review template: a review run of its own does the final review.
- */
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly checkoutFiles: PuniCheckoutFilesResource;
   readonly recordsCatalog: PuniRecordsCatalog;
-  /** Why a build cannot start a plan, as the plan checks say. */
   readonly judgeBuildable: (
     document: Extract<PuniPlanForm2, { plan: unknown }>,
   ) => readonly string[];
@@ -76,17 +70,14 @@ export interface PuniBuildHostRequirements {
   };
 }
 
-/** The profile hint `name`, which every hint a task gives is. */
 const hintOf = (name: string) => (isProfileHint(name) ? name : undefined);
 
-/** What the journal keeps of each leaf, as `PuniLeafJournalEntry` says. */
 const leafEntries = type({
   '[string]': type({ state: "'started'", failures: 'number' })
     .or({ state: "'failed'", failures: 'number', reason: 'string', 'stops?': 'string[]' })
     .or({ state: "'done' | 'pending'", failures: 'number', delivery: 'string' }),
 });
 
-/** What was taken of each leaf, as `PuniTakenLeaf` says. */
 const takenLeaves = type({
   '[string]': {
     number: 'string',
@@ -100,14 +91,9 @@ const takenLeaves = type({
   },
 });
 
-/** Who claimed a journal: the digest of the plan its build builds. */
 const claimFile = type({ digest: 'string' });
 
-/**
- * The JSON file at `path` read by `schema`, or `fallback` when there is none.
- *
- * @throws Error naming the file when it does not meet `schema`.
- */
+/** `fallback` when the file is absent; throws naming the file when it does not meet `schema`. */
 function readJson<Schema extends type.Any>(
   text: string | undefined,
   path: string,
@@ -121,19 +107,13 @@ function readJson<Schema extends type.Any>(
   return read;
 }
 
-/** The gate of what a change affects when the repository has one, else the whole gate. */
 const affectedGate = (base: string) => [
   'sh',
   '-c',
   `bun install --frozen-lockfile >/dev/null && if grep -q '"gate:affected"' package.json; then NX_BASE=${base} bun run gate:affected; else bun run gate; fi`,
 ];
 
-/**
- * The host `build` runs on: plans and reports in the records repository of the call's workspace,
- * each move and filing in a commit of its own, pushed to the checkout's upstream, a failed push
- * stopping the run; leaves through git and the run's agent profiles; the
- * whole gate as `bun run gate` in a worktree of the remote's base branch.
- */
+/** Each records move and filing is a commit of its own, pushed at once; a failed push stops the run. */
 export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost {
   const { checkoutRegistry, checkoutFiles, recordsCatalog, git } = needs;
   const readFile = <Schema extends type.Any>(

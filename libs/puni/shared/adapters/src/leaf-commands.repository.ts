@@ -1,11 +1,6 @@
-/** How long a leaf's test or gate may run by default, in milliseconds: half an hour. */
+/** In milliseconds. */
 export const commandTimeLimit = 1_800_000;
 
-/**
- * Runs `command` in `directory` without blocking, with `environment` alone, in a process group of
- * its own, which is killed when it outlasts `timeLimit` milliseconds; answers whether it exited 0,
- * and what it printed last.
- */
 export async function runCommand(
   directory: string,
   command: readonly string[],
@@ -47,7 +42,6 @@ export async function runCommand(
   }
 }
 
-/** This process's environment, without the variables it does not set. */
 export const ambientEnvironment = (): Record<string, string> =>
   Object.fromEntries(
     Object.entries(process.env).filter(

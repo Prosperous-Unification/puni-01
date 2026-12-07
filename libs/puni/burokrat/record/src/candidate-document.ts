@@ -13,35 +13,27 @@ import {
 import { canonicalJson } from '@puni-monorepo/shared-workflow';
 import { isDeadOutcome } from './listed-record';
 
-/** The kind of record a planning run files. */
 export type PuniPlanningRecordKind = 'plan';
 
-/** A record file with its text. */
 export interface PuniRecordFileText {
   readonly file: PuniRecordFile;
   readonly text: string;
 }
 
-/** What a document says of a record's links; a record that never came into force has none. */
 export interface PuniDocumentLinks {
-  /** Records it was made from, each of which must still be what it was. */
   readonly inputs: readonly PuniRecordRef[];
-  /** The records it supersedes. */
   readonly supersedes?: readonly PuniRecordRef[] | undefined;
 }
 
-/** The kind of record `document` is the data of, or none. */
 export function kindOf(document: PuniPlanningDocument): PuniPlanningRecordKind | undefined {
   return /^puni\.plan\//u.test(document.schema) ? 'plan' : undefined;
 }
 
-/** The {@link PuniDocumentLinks} of `document`. */
 export function linksOf(document: PuniPlanningDocument): PuniDocumentLinks {
   if (isDeadOutcome(document.outcome)) return { inputs: [] };
   return { inputs: [], supersedes: document.replaces };
 }
 
-/** The data of `record`, if it holds valid data. */
 export function readDocument({
   file,
   text,
@@ -50,16 +42,11 @@ export function readDocument({
   return held.kind === 'document' && isRecord(held.document) ? held.document : undefined;
 }
 
-/** `body` with `document` after it, as the record's one data block. */
 export function renderBody(body: string, document: object): string {
   const json = JSON.stringify(document, null, 2);
   return `${body.trimEnd()}\n\n\`\`\`json puni-data\n${json}\n\`\`\`\n`;
 }
 
-/**
- * `body` with what comes between its heading and its first section, which says how its run ended,
- * replaced by `opening`.
- */
 function reopenBody(body: string, opening: string): string {
   const [heading = ''] = /^# .*/u.exec(body) ?? [];
   const section = /^## /mu.exec(body);
@@ -67,10 +54,6 @@ function reopenBody(body: string, opening: string): string {
   return [heading, opening, sections].filter((part) => part !== '').join('\n\n');
 }
 
-/**
- * The body of `request` filed as a conflict, which opens with that and why, as its data says too. Its
- * sections, and so its draft and reviews, are kept.
- */
 export function renderConflict(
   { body, document }: Pick<PuniRecordFileInput, 'body' | 'document'>,
   conflicts: readonly string[],
@@ -86,13 +69,11 @@ export function renderConflict(
   });
 }
 
-/** The paths of the records `document` pins and was made from; none when it never came into force. */
 export function listInputs(document: PuniPlanningDocument): readonly string[] {
   if (isDeadOutcome(document.outcome)) return [];
   return [...new Set(linksOf(document).inputs.map(({ path }) => path))];
 }
 
-/** The front-matter keys that change once a record is filed, or with who files it and when. */
 const changingKeys: readonly string[] = [
   'superseded-by',
   'status',
@@ -104,10 +85,6 @@ const changingKeys: readonly string[] = [
   'updated-by',
 ];
 
-/**
- * What `text` of a record says without its data and the {@link changingKeys}. A plan is dated by the
- * day it was made.
- */
 function wordsOf(text: string): string {
   const frontMatter = parseFrontMatter(text);
   const fields = 'fields' in frontMatter ? frontMatter.fields : [];
@@ -118,10 +95,6 @@ function wordsOf(text: string): string {
   return JSON.stringify([said, body]);
 }
 
-/**
- * Whether `text`, a record holding the data `held`, is what `request` files: its front matter, its
- * Markdown and its data, or those of the conflict `held` says it became.
- */
 function isFilingOf(text: string, held: Record<string, unknown>, request: PuniRecordFileInput) {
   const { document, body, predecessors } = request;
   const isConflict = held['outcome'] === 'conflict' && document.outcome !== 'conflict';
@@ -150,13 +123,11 @@ function isFilingOf(text: string, held: Record<string, unknown>, request: PuniRe
   );
 }
 
-/** Whether the front matter of `text` holds a `status`, as a record filed since statuses does. */
 function hasStatusField(text: string): boolean {
   const frontMatter = parseFrontMatter(text);
   return 'fields' in frontMatter && frontMatter.fields.some(({ key }) => key === 'status');
 }
 
-/** The record of `kind` that the run of `request` filed, its data, and whether it is this filing. */
 export function findOwn(
   records: readonly PuniRecordFileText[],
   kind: PuniPlanningRecordKind,

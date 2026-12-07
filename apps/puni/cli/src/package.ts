@@ -1,13 +1,10 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
-/** The repository root this file lies in. */
 const checkout = join(import.meta.dir, '../../../..');
 
-/** Where the package is laid out, its declarations below it in `types/`. */
 const out = join(checkout, 'dist/package');
 
-/** A JSON object read from the file at `path`, relative to the checkout. */
 function readJson(path: string): Record<string, unknown> {
   const value: unknown = JSON.parse(readFileSync(join(checkout, path), 'utf8'));
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -16,7 +13,6 @@ function readJson(path: string): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value));
 }
 
-/** The monorepo's import aliases and the `index.ts` each names, from `tsconfig.base.json`. */
 function readAliases(): ReadonlyMap<string, string> {
   const { compilerOptions } = readJson('tsconfig.base.json');
   const paths =
@@ -33,17 +29,13 @@ function readAliases(): ReadonlyMap<string, string> {
   );
 }
 
-/** Every `.d.ts` file below `directory`. */
 function listDeclarations(directory: string): string[] {
   return readdirSync(directory, { recursive: true, encoding: 'utf8' })
     .filter((path) => path.endsWith('.d.ts'))
     .map((path) => join(directory, path));
 }
 
-/**
- * Rewrites every import of a monorepo alias in the emitted declarations to the relative path of
- * that library's emitted `index.d.ts`, so the declarations resolve inside the package alone.
- */
+/** So the declarations resolve inside the package alone, without the monorepo's aliases. */
 function rewriteAliases(types: string): void {
   const aliases = readAliases();
   for (const file of listDeclarations(types)) {
@@ -61,13 +53,6 @@ function rewriteAliases(types: string): void {
   }
 }
 
-/**
- * Lays out the package `@puni-01/puni` in `dist/package`, after its declarations were emitted to
- * `dist/package/types` by `tsconfig.package.json`: the `puni` bin and the `./sdk` and `./workflow`
- * entries bundled with their packages external, the declarations made to resolve without the
- * monorepo's aliases, and a manifest whose version is the CLI's and whose dependencies are the
- * workspace's runtime ones.
- */
 async function layOutPackage(): Promise<void> {
   const types = join(out, 'types');
   rewriteAliases(types);

@@ -9,20 +9,14 @@ import type {
   PuniExecutionKey,
 } from '@puni-monorepo/shared-workflow';
 
-/** The API agents of a cloud, whose requests are built and never sent. */
 export const cloudAgents = ['bedrock', 'vertex'] as const;
-/** The API agents whose requests a test can read. */
 export const httpAgents = apiAgentNames.filter(
   (agent) => agent !== 'bedrock' && agent !== 'vertex',
 );
 
-/** The secret the fake rounds are given, in a form no check takes for a real one. */
 const credential = { source: 'secret', ref: { provider: 'env', path: 'KEY' }, use: 'apiKey' };
 
-/**
- * Performs one round of `agent` with `replySchema`, and answers its outcome and every body it sent.
- * A cloud's round is stopped once its request is built, so none is sent.
- */
+/** A cloud's round is stopped once its request is built, so none is sent. */
 export async function performApiRound(
   agent: PuniApiAgentName,
   replySchema: Readonly<Record<string, unknown>>,

@@ -13,7 +13,6 @@ import {
   writesSortKey,
 } from '@langchain/langgraph-checkpoint';
 
-/** One checkpoint row, with its pending writes as a JSON array of {@link WriteColumn}. */
 interface CheckpointRow {
   readonly thread_id: string;
   readonly checkpoint_ns: string;
@@ -25,10 +24,7 @@ interface CheckpointRow {
   readonly pending_writes: string;
 }
 
-/**
- * One pending write as the row's JSON array holds it, its value's bytes in hex: JSON holds no
- * bytes, and text would change those that are not UTF-8.
- */
+/** Bytes in hex: JSON holds no bytes, and text would change those that are not UTF-8. */
 interface WriteColumn {
   readonly task_id: string;
   readonly channel: string;
@@ -38,7 +34,6 @@ interface WriteColumn {
   readonly idx: number | null;
 }
 
-/** The columns of a checkpoint with its pending writes, read in one statement. */
 const selectCheckpoints = `
   SELECT thread_id, checkpoint_ns, checkpoint_id, parent_checkpoint_id, type, checkpoint, metadata,
     (
@@ -53,12 +48,10 @@ const selectCheckpoints = `
     ) AS pending_writes
   FROM checkpoints`;
 
-/** Whether `value` is an object that is not an array. */
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Whether `value`, as the serializer read it, has a checkpoint's shape. */
 function isCheckpoint(value: unknown): value is Checkpoint {
   return (
     isObject(value) &&
@@ -69,7 +62,6 @@ function isCheckpoint(value: unknown): value is Checkpoint {
   );
 }
 
-/** Whether `value`, as the serializer read it, has checkpoint metadata's shape. */
 function isMetadata(value: unknown): value is CheckpointMetadata {
   return (
     isObject(value) &&
@@ -79,10 +71,7 @@ function isMetadata(value: unknown): value is CheckpointMetadata {
   );
 }
 
-/**
- * The pending writes of `json` in `writesSortKey` order, sorted here rather than in SQL so the
- * order never depends on a collation and matches live execution.
- */
+/** Sorted here, not in SQL, so the order never depends on a collation. */
 function sortedWrites(json: string): WriteColumn[] {
   const parsed: unknown = JSON.parse(json);
   if (!Array.isArray(parsed)) throw new Error('the pending writes of a checkpoint are not a list');
@@ -114,12 +103,8 @@ function sortedWrites(json: string): WriteColumn[] {
 }
 
 /**
- * A LangGraph checkpointer over one SQLite file through `bun:sqlite`, for runs kept on this
- * host. LangGraph's own SQLite checkpointer loads `better-sqlite3`, which Bun refuses; this is a
- * port of it (MIT, LangChain, `@langchain/langgraph-checkpoint-sqlite` 1.1.1) to `bun:sqlite`,
- * for databases it creates itself: it carries none of the original's upgrades of older
- * databases, and refuses a checkpoint older than version 4 by name. The file is in WAL mode. One
- * {@link fencedBy} a step's lease holder writes only while that holder holds the run's lease.
+ * A port of `@langchain/langgraph-checkpoint-sqlite` 1.1.1 (MIT, LangChain) to `bun:sqlite`,
+ * as Bun refuses `better-sqlite3`; without its upgrades of older databases.
  */
 export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
   readonly #db: Database;
@@ -131,10 +116,6 @@ export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
     [string, string, string, string | null, string, Uint8Array, Uint8Array]
   >;
 
-  /**
-   * The checkpointer over the SQLite file at `path`, created with its tables when absent; given an
-   * open database instead, the one over it fenced by `holder`.
-   */
   constructor(path: string | Database, holder?: string) {
     super();
     this.#holder = holder;
@@ -167,16 +148,11 @@ export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
     );
   }
 
-  /**
-   * This checkpointer over the same file, its writes to a thread refused unless `holder` holds
-   * the lease of the run of that id in the file's `puni_runs`, checked in the write's transaction.
-   * Closing it closes the file.
-   */
+  /** Writes are refused unless `holder` holds the run's lease, checked in the write's transaction. */
   fencedBy(holder: string): PuniBunSqliteCheckpointer {
     return new PuniBunSqliteCheckpointer(this.#db, holder);
   }
 
-  /** Runs `write` in one transaction, refused first when this checkpointer's holder lost `threadId`. */
   #fenced(threadId: string, write: () => void): void {
     this.#db
       .transaction(() => {
@@ -197,7 +173,6 @@ export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
       .immediate();
   }
 
-  /** `row` as LangGraph's tuple, its writes and checkpoint deserialized. */
   async #tupleOf(row: CheckpointRow, config: RunnableConfig): Promise<CheckpointTuple> {
     const pendingWrites = await Promise.all(
       sortedWrites(row.pending_writes).map(async (write): Promise<[string, string, unknown]> => [
@@ -403,7 +378,6 @@ export class PuniBunSqliteCheckpointer extends BaseCheckpointSaver {
     return Promise.resolve();
   }
 
-  /** Closes the file. */
   close(): void {
     this.#db.close();
   }

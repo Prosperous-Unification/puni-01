@@ -5,12 +5,11 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniWbsPlans, PuniWbsServer, PuniWbsStep } from '@puni-monorepo/shared-ports';
 import { PuniWbsRequestFailed } from './failures';
 
-/** Whether `value` is an object that is not an array. */
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** `url` with no trailing slash, refused unless https, or http on loopback, as WBS refuses it. */
+/** Refused unless https, or http on loopback, as WBS refuses it. */
 function endpointOf(url: string, request: string): string {
   let parsed: URL;
   try {
@@ -27,11 +26,7 @@ function endpointOf(url: string, request: string): string {
   return `${parsed.origin}${parsed.pathname.replace(/\/$/u, '')}`;
 }
 
-/**
- * A bearer for the MCP endpoint `resource` from the API key `apiKey`: a `client_credentials`
- * request to `<resource>/oauth/token`, the key as HTTP Basic (its credential id as the user, the
- * whole key as the password). A redirect is never followed, so the key goes nowhere else.
- */
+/** A redirect is never followed, so the key goes nowhere else. */
 async function tokenFor(resource: string, apiKey: string, request: string): Promise<string> {
   const credentialId = /^wbs_mk_([^.]+)\./u.exec(apiKey)?.[1];
   if (credentialId === undefined) {
@@ -64,11 +59,7 @@ async function tokenFor(resource: string, apiKey: string, request: string): Prom
   return token;
 }
 
-/**
- * The body WBS answered to tool `name`, as mcp-01 writes it: be-01's JSON, or `null` for
- * `<tool>: HTTP 2xx, no content.`. A refusal, `<tool> was refused: HTTP <status> …` then be-01's
- * body, and mcp-01's own failure are {@link PuniWbsRequestFailed} naming the status and error.
- */
+/** mcp-01 writes `<tool>: HTTP 2xx, no content.` for `null`, `<tool> was refused: …` on refusal. */
 function answerOf(name: string, request: string, outcome: unknown): unknown {
   const content = isObject(outcome) && Array.isArray(outcome['content']) ? outcome['content'] : [];
   const text = content
@@ -95,11 +86,7 @@ function answerOf(name: string, request: string, outcome: unknown): unknown {
   throw new PuniWbsRequestFailed({ details: { request, reason: text.slice(0, 200) } });
 }
 
-/**
- * `transport` as the SDK's {@link Transport}, forwarding every call and handler. The SDK declares
- * its own transport's `sessionId` as `string | undefined` where `Transport` has an optional
- * `string`, which this repository's exact optional types refuse; forwarding needs no cast.
- */
+/** The SDK's `sessionId: string | undefined` fails exact optional types; forwarding needs no cast. */
 function forwarding(transport: StreamableHTTPClientTransport): Transport {
   return {
     start: () => transport.start(),
@@ -120,10 +107,6 @@ function forwarding(transport: StreamableHTTPClientTransport): Transport {
   };
 }
 
-/**
- * Calls tool `name` of the WBS MCP endpoint of `server` with `input` and answers its body, over
- * one connection opened and closed for the call, with a fresh token.
- */
 async function callTool(
   server: PuniWbsServer,
   request: string,
@@ -148,12 +131,7 @@ async function callTool(
   return answerOf(name, request, outcome);
 }
 
-/**
- * The {@link PuniWbsPlans} of WBS servers through their MCP endpoint (mcp-01), the only way the
- * platform admits a machine: steps from the tool `getApiWorkPackagesByIdWork-items`, batches
- * through `postApiWorkPackagesByIdCommands`, each tool's input its path parameters and body
- * fields together.
- */
+/** Through mcp-01, the only way the platform admits a machine. */
 export function createWbsPlans(): PuniWbsPlans {
   return {
     async readSteps(server, workPackageId) {

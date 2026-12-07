@@ -8,7 +8,6 @@ import type {
 } from './contract';
 import { firstStatuses, recordStatuses, supersedesListEpoch } from './records-schema';
 
-/** What a body made without a body file holds, for the `--body-file` help. */
 function describeDefaultBody(sections: readonly string[]): string {
   if (sections.length === 0) return 'a heading of the title';
   const named =
@@ -16,10 +15,6 @@ function describeDefaultBody(sections: readonly string[]): string {
   return `a heading of the title, then empty ${named.join(' and ')} sections`;
 }
 
-/**
- * `add --title TEXT --topics LIST --summary TEXT [--body-file PATH] [--status STATUS] [--supersedes PATH]`: one
- * record of `addCommand` to file, yielding a request of kind `addCommand.request`.
- */
 export function recordAddParser<Kind extends string>(
   addCommand: PuniRecordAddCommandDefinition<Kind>,
 ) {
@@ -66,10 +61,6 @@ export function recordAddParser<Kind extends string>(
   });
 }
 
-/**
- * The `add` command every records group shares: its service files the record in the records repository and
- * commits nothing; this prints the new record's path relative to that repository and returns 0.
- */
 export const recordAddCommandBinding: PuniCommandBinding<
   PuniRecordAddRequest<string>,
   PuniRecordAddInput,

@@ -24,12 +24,10 @@ import {
   scopeRemedy,
 } from './remedies';
 
-/** The rules epoch from which `metadata.index` places a project; below it, the scope tag alone does. */
 export const metadataIndexEpoch = 2;
 
 type Reading = { readonly project: PuniMapProject } | { readonly defect: PuniMapSourceDefect };
 
-/** The usual remedy of each defect topic a project can have. */
 const remedies = {
   'read-when': readWhenRemedy,
   'read-first': readFirstRemedy,
@@ -45,11 +43,6 @@ function defectOf(
   return { defect: { topic, path, message, remedy } };
 }
 
-/**
- * Why `readFirst` cannot name the file to read first in the project at `directory`, or
- * `undefined` when it can: a relative path that stays inside the project and names an existing
- * regular file (not a symlink).
- */
 function judgeReadFirst(
   files: PuniCheckoutFiles,
   directory: string,
@@ -67,12 +60,6 @@ function judgeReadFirst(
   return kind === 'file' ? undefined : 'must name a regular file';
 }
 
-/**
- * The index path of the project `name`, or why it has none. `metadata.index`, when present, is
- * the path: a non-empty array of {@link partitionSegmentPattern} segments. Else it is the one
- * segment `<name>` of the project's one `scope:<name>` tag; no tag, several, or a name the
- * pattern refuses is a problem.
- */
 function readIndex(
   name: string,
   index: unknown,
@@ -106,11 +93,6 @@ function readIndex(
   return { index: [scope] };
 }
 
-/**
- * Reads one `project.json` at the rules epoch `epoch`: its `name`, `metadata.readWhen`,
- * `metadata.readFirst` and index path (see `readIndex`; `metadata.index` only from
- * {@link metadataIndexEpoch}). Returns the project, or one defect per invalid field.
- */
 function readProject(files: PuniCheckoutFiles, file: PuniProjectFile, epoch: number): Reading[] {
   const { path, directory } = file;
   if ('problem' in file) return [defectOf('read-when', path, file.problem, invalidJsonRemedy)];
@@ -158,13 +140,7 @@ function readProject(files: PuniCheckoutFiles, file: PuniProjectFile, epoch: num
   return [{ project }];
 }
 
-/**
- * The {@link PuniProjectSource} of an Nx workspace: every visible `project.json` under `apps/` and
- * `libs/`, not below `node_modules`, is a project, its place in the map its `metadata.index` (from
- * rules epoch {@link metadataIndexEpoch}) or else its scope tag (see `readIndex`). A workspace (a repository with `nx.json`) keeps its
- * projects there, so each of `apps/` and `libs/` it lacks is a defect; a repository without
- * `nx.json` holds no code and needs neither.
- */
+/** A repository without `nx.json` holds no code, so it needs neither `apps/` nor `libs/`. */
 export function createNxProjectSource(): PuniProjectSource {
   return {
     placementHint: nxPlacementHint,

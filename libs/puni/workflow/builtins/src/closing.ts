@@ -16,15 +16,12 @@ import {
   runTask,
 } from '@puni-monorepo/shared-workflow';
 
-/** One SDK call as a workflow sees it: its bag in, its output out. */
 export type PuniWorkflowSdkCall<Input, Output> = (
   call: PuniServiceCall<Input>,
 ) => Promise<{ readonly output: Output }>;
 
-/** What the records check found, as much of each finding as the closing reports. */
 export type PuniCandidateCheckFinding = Pick<PuniRuleFinding, 'path' | 'message'>;
 
-/** The part of the `puni.*` SDK {@link closingTasks} calls. */
 export interface PuniClosingSdk {
   readonly navigator: {
     readonly planning: {
@@ -53,7 +50,6 @@ export interface PuniClosingSdk {
   };
 }
 
-/** The record a run published: what its answer says. */
 export interface PuniPublishedRecord {
   readonly path: string;
   readonly outcome: 'filed' | 'conflict';
@@ -65,11 +61,9 @@ export interface PuniPublishedRecord {
   readonly notes: readonly string[];
 }
 
-/** A channel whose last value wins. */
 export const lastValueChannel = <Value>() =>
   Annotation<Value | undefined>({ reducer: (_, next) => next, default: () => undefined });
 
-/** The channels of a workflow that files a record: its repositories, what it files, the candidate commit, what the check found beside it and the published record. */
 export const closingChannels = {
   repositories: lastValueChannel<PuniPlanningRunRepositories>(),
   filing: lastValueChannel<PuniRunFiling>(),
@@ -78,7 +72,6 @@ export const closingChannels = {
   published: lastValueChannel<PuniPublishedRecord>(),
 };
 
-/** The part of a state {@link closingChannels} gives. */
 export interface PuniClosingState extends PuniGraphChannelsState {
   readonly repositories?: PuniPlanningRunRepositories | undefined;
   readonly filing?: PuniRunFiling | undefined;
@@ -86,36 +79,26 @@ export interface PuniClosingState extends PuniGraphChannelsState {
   readonly published?: PuniPublishedRecord | undefined;
 }
 
-/** What the nodes of {@link closingTasks} write. */
 interface ClosingUpdate {
   readonly candidate?: PuniRecordCandidate;
   readonly alsoFound?: readonly PuniCandidateCheckFinding[];
   readonly published?: PuniPublishedRecord;
 }
 
-/** The records repository of `repositories` as the services that file records know it. */
 export function filedIn({ records }: PuniPlanningRunRepositories): PuniRecordsRepository {
   const { root, remote, branch, destination } = records;
   return { root, remote, branch, destination };
 }
 
-/** `value`, which a node before this one must have kept. */
 export function requireKept<Value>(value: Value | undefined, name: string): Value {
   if (value === undefined) throw new Error(`the run kept no ${name}`);
   return value;
 }
 
 /**
- * The nodes `file`, `check` and `publish`, and where `publish` goes: they file what `filing` holds as
- * a commit, check that commit and push exactly it. Every one refuses a checkout of other repositories
- * than the run is pinned to.
- *
- * A remote that moved goes back to `file`, at most `retries` times in one step of the run; then
- * `publish` is blocked, and the next step files again and tries as often. A step that begins at
- * `check` files again first too, since what blocked it may have been mended on the remote.
- *
- * Call it inside `build`, which the engine calls anew for each step: what it counts is that step's.
- * The workflow enters at `file` and draws the edges `file` to `check` and `check` to `publish`.
+ * A remote that moved goes back to `file`, at most `retries` times in one step; then `publish` is
+ * blocked. A step that begins at `check` files again first, since the remote may have been mended.
+ * Call it inside `build`, which the engine calls anew for each step, so the count is per step.
  */
 export function closingTasks<State extends PuniClosingState>(
   puni: PuniClosingSdk,

@@ -9,26 +9,22 @@ import {
 } from '@puni-monorepo/shared-workflow';
 import { lastValueChannel, type PuniWorkflowSdkCall } from './closing';
 
-/** The title, topics and summary a record is filed under. */
 export interface PuniRecordTaskValues {
   readonly title: string;
   readonly topics: string;
   readonly summary: string;
 }
 
-/** The channels of a workflow that files a record: the values given after a refusal, and why filing was refused. */
 export const recordChannels = {
   recordValues: lastValueChannel<PuniRecordTaskValues>(),
   unfiled: lastValueChannel<string>(),
 };
 
-/** The part of a state {@link recordChannels} gives. */
 export interface PuniRecordTaskState extends PuniGraphChannelsState {
   readonly recordValues?: PuniRecordTaskValues | undefined;
   readonly unfiled?: string | undefined;
 }
 
-/** The values to file under: those given after a refusal, else the run's inputs. */
 export function recordValuesOf({
   recordValues,
   puniInputs,
@@ -37,7 +33,6 @@ export function recordValuesOf({
   return recordValues ?? { title, topics, summary };
 }
 
-/** Files through `file`; a refusal other values can repair is kept as `unfiled`, for {@link recordTask}. Any other failure is thrown. */
 export async function fileOrAsk<Filed>(
   file: () => Promise<{ readonly output: Filed }>,
 ): Promise<{ readonly filed?: Filed; readonly unfiled: string | undefined }> {
@@ -59,7 +54,6 @@ const recordReply = type({
   summary: 'string > 0',
 });
 
-/** The node `record`: a person gives other values for a record that was refused, and it goes back to `file`. */
 export function recordTask<State extends PuniRecordTaskState>(): PuniGraphTask<
   State,
   { readonly recordValues?: PuniRecordTaskValues } | Partial<PuniGraphChannelsState>
@@ -81,7 +75,6 @@ export function recordTask<State extends PuniRecordTaskState>(): PuniGraphTask<
   );
 }
 
-/** The part of the `puni.*` SDK {@link checkTask} calls. */
 export interface PuniRecordsCheckSdk {
   readonly burokrat: {
     readonly check: PuniWorkflowSdkCall<
@@ -91,7 +84,6 @@ export interface PuniRecordsCheckSdk {
   };
 }
 
-/** The node `check`: the records repository is checked once a record is filed, and findings block the run until they are fixed. */
 export function checkTask<State extends PuniGraphChannelsState>(
   puni: PuniRecordsCheckSdk,
 ): PuniGraphTask<State, { readonly checkSummary?: string }> {

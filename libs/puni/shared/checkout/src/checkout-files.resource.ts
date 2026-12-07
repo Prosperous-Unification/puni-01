@@ -32,7 +32,6 @@ function refuse(path: string, reason: string): never {
   throw new PuniCheckoutPathRefused({ details: { path, reason } });
 }
 
-/** `path` normalised, refused when it is absolute or leaves the root. */
 function normalise(path: string): string {
   const normal = posix.normalize(path);
   if (posix.isAbsolute(normal) || leavesRoot(normal)) {
@@ -41,16 +40,10 @@ function normalise(path: string): string {
   return normal;
 }
 
-/**
- * The files a system-state checkout writes: the registry and the entry files raising its `rules`
- * pin rewrites, `AGENTS.md` for its rules section and both for their document type.
- */
 const pinnedFiles: readonly string[] = ['puni.json', 'AGENTS.md', 'README.md'];
 
-/** The file a records checkout writes outside its kind directories: its `AGENTS.md`, for its type. */
 const recordsEntry = 'AGENTS.md';
 
-/** Where a checkout of each type writes, and how to say so. */
 const writeAreas: Readonly<
   Record<PuniRepositoryType, { readonly description: string; holdsFile(normal: string): boolean }>
 > = {
@@ -64,11 +57,6 @@ const writeAreas: Readonly<
   },
 };
 
-/**
- * `path` normalised, refused unless a `type` checkout writes it: a system-state checkout writes
- * only the {@link pinnedFiles}; a records checkout writes only its {@link recordsEntry} and
- * record files, directly inside a directory of records.
- */
 function normaliseWritten(path: string, type: PuniRepositoryType): string {
   const normal = normalise(path);
   const area = writeAreas[type];
@@ -78,7 +66,6 @@ function normaliseWritten(path: string, type: PuniRepositoryType): string {
   return normal;
 }
 
-/** Makes each missing parent of a new file, checking directory types without following links. */
 function ensureCreateParents(fileSystem: PuniFileSystem, root: string, path: string): void {
   const parents = ['.'];
   const directory = posix.dirname(path);
@@ -103,7 +90,6 @@ function ensureCreateParents(fileSystem: PuniFileSystem, root: string, path: str
   }
 }
 
-/** The files of `listing`, sorted by their bytes; a failure is the one defect of every listing. */
 function requireListed(listing: PuniGitListing): string[] {
   if ('failure' in listing) {
     throw new PuniCheckoutUnlistable({
@@ -113,10 +99,6 @@ function requireListed(listing: PuniGitListing): string[] {
   return [...listing.files].sort(compareBytes);
 }
 
-/**
- * Asks git for the index entries of `root` once, on the first call, and answers every later call
- * the same; a failure is the one defect of every listing.
- */
 function listIndexOnce(git: PuniGit, root: string): () => readonly PuniGitIndexEntry[] {
   let listed: readonly PuniGitIndexEntry[] | undefined;
   return () => {
@@ -132,7 +114,6 @@ function listIndexOnce(git: PuniGit, root: string): () => readonly PuniGitIndexE
   };
 }
 
-/** Asks `list` once, on the first call, and answers every later call the same. */
 function listOnce(list: () => PuniGitListing): () => string[] {
   let listed: string[] | undefined;
   return () => (listed ??= requireListed(list()));
@@ -207,7 +188,6 @@ function openCheckout(
   };
 }
 
-/** The staged view of the checkout at `root`: what the git index holds, read-only. */
 function openStaged(root: string, fileSystem: PuniFileSystem, git: PuniGit): PuniCheckoutFiles {
   const working = openCheckout(root, 'system-state', fileSystem, git);
   const listStaged = listOnce(() => git.listStagedFiles(root));
@@ -230,11 +210,6 @@ function openStaged(root: string, fileSystem: PuniFileSystem, git: PuniGit): Pun
   };
 }
 
-/**
- * The files the commit `fullHash` of the checkout at `root` changes, as `PuniCommitChange` says.
- *
- * @throws PuniCommitsUnlistable when git cannot list the commit's paths or read one of its texts.
- */
 function readChangedFiles(
   root: string,
   fullHash: string,
@@ -261,10 +236,6 @@ function readChangedFiles(
   });
 }
 
-/**
- * The commits of `base..head` in the checkout at `root`, each as its view, as
- * {@link PuniCheckoutFilesResource.openCommits} says.
- */
 function openCommits(
   root: string,
   base: string,
@@ -286,7 +257,6 @@ function openCommits(
   }
   const workingTree = openCheckout(root, 'system-state', fileSystem, git);
   const readOnly = (path: string): never => refuse(path, 'a commit view writes nothing');
-  /** A read-only view whose visible files are the keys of `linesByPath`, read as their lines. */
   const view = (shortHash: string, linesByPath: ReadonlyMap<string, readonly string[]>) => {
     const paths = [...linesByPath.keys()].sort(compareBytes);
     const files: PuniCheckoutFiles = {
@@ -323,10 +293,6 @@ function openCommits(
   });
 }
 
-/**
- * Whether `path`, repository-relative with no trailing slash, is one of `listed` or a directory
- * above one, counting only listed paths `present` accepts.
- */
 function isShownIn(
   listed: readonly string[],
   path: string,
@@ -339,7 +305,6 @@ function isShownIn(
   );
 }
 
-/** Refuses `root` unless it is `place`, as {@link PuniCheckoutFilesResource.create} says. */
 function requirePlace(root: string, place: PuniNewCheckoutPlace, fileSystem: PuniFileSystem): void {
   const kind = fileSystem.stat(root, 'no-follow');
   const refuseRoot = (reason: string): never => {
@@ -362,10 +327,6 @@ function requirePlace(root: string, place: PuniNewCheckoutPlace, fileSystem: Pun
   }
 }
 
-/**
- * The {@link PuniNewCheckout} at `root`: it adds the {@link seedFiles} of `type`, each only where
- * nothing exists.
- */
 function createCheckout(
   root: string,
   type: PuniRepositoryType,
@@ -400,7 +361,6 @@ function createCheckout(
   };
 }
 
-/** The {@link PuniCheckoutFilesResource} over `fileSystem` and `git`. */
 export function createCheckoutFiles({
   fileSystem,
   git,

@@ -27,7 +27,6 @@ import { defectCall, refuseCall } from '@puni-monorepo/shared-service';
 import type { PuniFiledForm2, PuniFiledPlansResource } from './contract';
 import type { PuniExportedPlan } from './wbs-plan';
 
-/** What reading filed plans needs from its host. */
 export interface PuniFiledPlansRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
   readonly recordsCatalog: PuniRecordsCatalog;
@@ -35,7 +34,6 @@ export interface PuniFiledPlansRequirements {
   readonly clock: PuniClock;
 }
 
-/** The work of the plan of form 2 at `path` whose data is `value`. */
 function readAcceptedForm2(path: string, value: unknown): PuniExportedPlan {
   const judged = judgePlanForm2(value);
   if ('problem' in judged) return defectCall(`${path} is invalid: ${judged.problem}`);
@@ -51,7 +49,6 @@ function readAcceptedForm2(path: string, value: unknown): PuniExportedPlan {
     : defectCall(`${path} was not accepted as it is: ${problem}`);
 }
 
-/** The work in the data of the plan at `path` holding `text`. */
 function readAccepted(path: string, text: string): PuniExportedPlan {
   const blame = (problem: string) =>
     defectCall(`${path} ${problem}; fix: correct the record, in the records repository`);
@@ -75,7 +72,6 @@ function readAccepted(path: string, text: string): PuniExportedPlan {
   return problem === undefined ? document.plan : blame(`was not accepted as it is: ${problem}`);
 }
 
-/** The plan of form 2 at `path` holding `text`, with its work, whatever its outcome. */
 function readForm2(path: string, text: string): PuniFiledForm2 {
   const blame = (problem: string) =>
     defectCall(`${path} ${problem}; fix: correct the record, in the records repository`);
@@ -98,13 +94,11 @@ function readForm2(path: string, text: string): PuniFiledForm2 {
     : { plan, points };
 }
 
-/** The fields of the front matter of `text`; none where it cannot be read. */
 function fieldsOf(text: string) {
   const frontMatter = parseFrontMatter(text);
   return 'fields' in frontMatter ? frontMatter.fields : [];
 }
 
-/** The record that supersedes the one at `path`, as the front matter of either of `records` says. */
 function supersederOf(
   path: string,
   records: readonly { readonly path: string; readonly text: string }[],
@@ -122,14 +116,12 @@ function supersederOf(
   return undefined;
 }
 
-/** The {@link PuniFiledPlansResource} of the records remote of the pair found from a directory. */
 export function createFiledPlans({
   checkoutRegistry,
   recordsCatalog,
   remoteRecords,
   clock,
 }: PuniFiledPlansRequirements): PuniFiledPlansResource {
-  /** What `use` makes of the text of the current plan at `path` on the records remote found from `root`. */
   const readCurrent = <Value>(
     root: string,
     path: string,

@@ -49,14 +49,6 @@ import {
 import { formatInstant, isCalendarDate, judgeRecordValue, recordKeyForms } from './record-values';
 import { judgeReviewBody } from './review-markdown';
 
-/**
- * The body of `draft`: inline Markdown, its body file's text, or `# <title>` and an empty
- * `## <heading>` section for each of its `sections`.
- *
- * @throws PuniRecordBodyRefused when both body sources are supplied.
- * @throws PuniBodyFileMissing when the body file names nothing.
- * @throws PuniFileUnreadable when it exists but cannot be read.
- */
 function readBody(
   draft: PuniRecordDraft,
   title: string,
@@ -85,12 +77,10 @@ function readBody(
   }
 }
 
-/** The record files of `files`, by path or by name, as {@link PuniRecordsCatalog.locate} says. */
 function locate(files: PuniCheckoutFiles, path: string): PuniRecordFile | undefined {
   return locateAll(files, path)[0];
 }
 
-/** Every file of `files` that holds the record `path` names: the path itself first, if it is one. */
 function locateAll(files: PuniCheckoutFiles, path: string): readonly PuniRecordFile[] {
   const normal = posix.normalize(path);
   if (leavesRoot(normal) || posix.isAbsolute(normal)) return [];
@@ -107,29 +97,18 @@ function locateAll(files: PuniCheckoutFiles, path: string): readonly PuniRecordF
     }));
 }
 
-/** The status the front matter of `text` says, or `''` when it says none. */
 function statusIn(text: string, key: 'status' | 'prev-status' = 'status'): string {
   const frontMatter = parseFrontMatter(text);
   const fields = 'fields' in frontMatter ? frontMatter.fields : [];
   return fields.find((field) => field.key === key)?.value ?? '';
 }
 
-/** A record to be superseded: its path, its text as it was read, and that text with its backlink. */
 interface Superseding {
   readonly path: string;
   readonly read: string;
   readonly text: string;
 }
 
-/**
- * The record `path` names with `superseded-by: <by>` added, after judging that it is
- * a record file directly inside a directory of records, of the kind of `draft` from
- * {@link supersedesListEpoch}, that its front matter parses and that it is not already superseded,
- * but by `by` itself when `isHalfFiled`: then there is nothing to add.
- *
- * @throws PuniRecordValueRefused when `path` is empty, absolute or leaves the repository.
- * @throws PuniSupersededRecordRefused naming the first problem otherwise.
- */
 function supersede(
   files: PuniCheckoutFiles,
   path: string,
@@ -166,13 +145,6 @@ function supersede(
   return { path: record.path, read, text: addSupersededBy(changeFields(read, stamp), by) };
 }
 
-/**
- * Each record `draft` supersedes, by path, with what {@link supersede} gives it, if anything.
- *
- * @throws PuniRecordValueRefused as {@link supersede} does.
- * @throws PuniSupersededRecordRefused as {@link supersede} does, when several are named before
- *   {@link supersedesListEpoch}, or when one is named twice.
- */
 function supersedeAll(
   files: PuniCheckoutFiles,
   draft: PuniRecordDraft,
@@ -196,10 +168,7 @@ function supersedeAll(
   return superseded;
 }
 
-/**
- * Whether `held` is the record of `fields` and `body`. The system-state commit and its stamps may be
- * others: a filing that stopped half-way is repeated at whatever commit and time it is by then.
- */
+/** The commit and stamps may differ: a filing that stopped half-way is repeated at whatever commit and time it is by then. */
 function isSameFiling(held: string, fields: PuniRecordFields, body: string): boolean {
   const frontMatter = parseFrontMatter(held);
   if (!('fields' in frontMatter)) return false;
@@ -218,7 +187,6 @@ function isSameFiling(held: string, fields: PuniRecordFields, body: string): boo
   return held === formatRecord({ ...fields, commit: valueOf('commit') ?? '', stamps }, body);
 }
 
-/** The status and stamps of a record made at `at` when it is filed. */
 function statusFieldsOf(draft: PuniRecordDraft, at: Date): PuniRecordStatusFields {
   const { author } = draft;
   if (author === undefined) {
@@ -242,12 +210,10 @@ function statusFieldsOf(draft: PuniRecordDraft, at: Date): PuniRecordStatusField
   };
 }
 
-/** The {@link PuniRecordsCatalog}; a record it files without a date is dated today in UTC by `clock`. */
 export function createRecordsCatalog({
   clock,
   fileSystem,
 }: Pick<PuniRecordsRequirements, 'clock' | 'fileSystem'>): PuniRecordsCatalog {
-  /** The record other than `by` whose front matter, as it is now, says it supersedes one of `paths`. */
   const findRival = (files: PuniCheckoutFiles, paths: readonly string[], by: string) => {
     for (const directory of recordPlaces) {
       if (files.describe(directory) !== 'directory') continue;
@@ -265,13 +231,7 @@ export function createRecordsCatalog({
     }
     return undefined;
   };
-  /**
-   * Adds the backlinks `superseded` to the record at `by`, which already names them. It is removed
-   * again when it `isNew` and one of them cannot be added before any was.
-   *
-   * Of two filings that both exist and look for a rival, at least one sees the other, so two never
-   * both get past here with one predecessor.
-   */
+  /** Of two filings that both exist and look for a rival, at least one sees the other. */
   const addBacklinks = (
     files: PuniCheckoutFiles,
     by: string,

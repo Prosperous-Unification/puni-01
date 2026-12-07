@@ -2,27 +2,21 @@ import { Database } from 'bun:sqlite';
 import type { PuniRunRecords, PuniStoredRunRecord } from '@puni-monorepo/shared-ports';
 import type { Pool } from 'pg';
 
-/** A row of `puni_runs`; PostgreSQL's driver answers a BIGINT as a string. */
+/** PostgreSQL's driver answers a BIGINT as a string. */
 interface RunRow {
   readonly record: string;
   readonly revision: number | string;
 }
 
-/** A lease row: who holds it and until when, a BIGINT a string from PostgreSQL. */
 interface LeaseRow {
   readonly lease_holder: string | null;
   readonly lease_until: number | string | null;
 }
 
-/** The record text of `row` read back as JSON. */
 function storedOf(row: RunRow): PuniStoredRunRecord {
   return { record: JSON.parse(row.record) as unknown, revision: Number(row.revision) };
 }
 
-/**
- * Why replacing run `runId` at `revision` for `holder` changed nothing, the run's row being `now`:
- * the store holds no such run, another step took its lease, or another step changed it.
- */
 function refusedReplace(
   runId: string,
   revision: number,
@@ -38,19 +32,14 @@ function refusedReplace(
   );
 }
 
-/** The database's instant in epoch milliseconds, in PostgreSQL. */
+/** Epoch milliseconds. */
 const databaseNow = '(floor(extract(epoch from clock_timestamp()) * 1000))::bigint';
 
-/** The table both stores keep runs in, in each one's SQL. */
 const createTable = `CREATE TABLE IF NOT EXISTS puni_runs (
   run_id TEXT PRIMARY KEY, record TEXT NOT NULL, revision INTEGER NOT NULL,
   lease_holder TEXT, lease_until BIGINT)`;
 
-/**
- * The {@link PuniRunRecords} of a SQLite file through `bun:sqlite`, beside the checkpoints a
- * `PuniBunSqliteCheckpointer` keeps in the same file. Each change is one statement, so two processes
- * on the file never see half a change, and a replace for a lease holder checks the lease in it.
- */
+/** Each change is one statement, so two processes never see half a change. */
 export class PuniBunSqliteRunRecords implements PuniRunRecords {
   readonly #db: Database;
 
@@ -138,16 +127,11 @@ export class PuniBunSqliteRunRecords implements PuniRunRecords {
     return Promise.resolve();
   }
 
-  /** Closes the file. */
   close(): void {
     this.#db.close();
   }
 }
 
-/**
- * The {@link PuniRunRecords} of a PostgreSQL database, over the pool its checkpointer shares; a
- * replace for a lease holder checks the lease in the same statement.
- */
 export class PuniPostgresRunRecords implements PuniRunRecords {
   readonly #pool: Pool;
   #ready: Promise<unknown> | undefined;
@@ -156,7 +140,6 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
     this.#pool = pool;
   }
 
-  /** The table, created on first use. */
   #table(): Promise<unknown> {
     this.#ready ??= this.#pool.query(createTable);
     return this.#ready;
@@ -170,10 +153,7 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
     return answer.rows.map((row) => row.run_id);
   }
 
-  /**
-   * Creates the run as {@link PuniRunRecords.create} says, the table locked against other writers
-   * while it checks that no run is there, so two creates at once never both see it empty.
-   */
+  /** The table is locked while it checks no run is there, so two creates never both see it empty. */
   async create(runId: string, record: unknown): Promise<void> {
     await this.#table();
     const client = await this.#pool.connect();
@@ -232,11 +212,7 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
     );
   }
 
-  /**
-   * Takes the lease as {@link PuniRunRecords.lease} says, by the database's clock rather than the
-   * caller's: the lease runs for `until - now` from the database's instant, so hosts whose clocks
-   * differ never take a lease another still holds.
-   */
+  /** By the database's clock, so hosts whose clocks differ never take a held lease. */
   async lease(runId: string, holder: string, now: number, until: number) {
     await this.#table();
     const taken = await this.#pool.query(
@@ -255,10 +231,6 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
     return { heldBy: row.lease_holder, until: Number(row.lease_until) };
   }
 
-  /**
-   * Extends the lease as {@link PuniRunRecords.renew} says, by the database's clock: to `until - now`
-   * from the database's instant.
-   */
   async renew(runId: string, holder: string, now: number, until: number): Promise<boolean> {
     await this.#table();
     const renewed = await this.#pool.query(

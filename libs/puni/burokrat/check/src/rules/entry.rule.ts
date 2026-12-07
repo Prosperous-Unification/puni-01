@@ -40,23 +40,16 @@ function limitWords(id: string, path: string, budget: number): PuniRepositoryRul
   };
 }
 
-/** `AGENTS.md` exists at the root. */
 export const agentsExists = requireFile(
   'agents.exists',
   'AGENTS.md',
   'create AGENTS.md at the root: the rules every session here follows',
 );
 
-/** `AGENTS.md` stays within {@link agentsWordBudget}; a missing file is `agents.exists`'s. */
 export const agentsWords = limitWords('agents.words', 'AGENTS.md', agentsWordBudget);
 
-/** The generated index file AGENTS.md named before the map was printed. */
 const indexFile = 'wiki/index/index.md';
 
-/**
- * `AGENTS.md` names the generated entry point, `index.md` of `wiki/index`: the judgement up to
- * epoch 2, which {@link agentsNamesMap} replaces.
- */
 export const agentsNamesIndex: PuniRepositoryRule = {
   id: 'agents.index',
   since: 1,
@@ -69,10 +62,8 @@ export const agentsNamesIndex: PuniRepositoryRule = {
   },
 };
 
-/** The command printing the map, as `AGENTS.md` names it, run through `bun run` or not. */
 const mapCommand = formatMapCommand('puni');
 
-/** `AGENTS.md` names the command that prints the map, `puni burokrat wiki map`. */
 export const agentsNamesMap: PuniRepositoryRule = {
   id: 'agents.index',
   since: 2,
@@ -84,12 +75,7 @@ export const agentsNamesMap: PuniRepositoryRule = {
   },
 };
 
-/**
- * The `agents.rules` rules of `digests`, one per epoch it keys: `AGENTS.md` holds a `## Rules`
- * section whose {@link digestRulesSection} is that epoch's digest, from that epoch until the next
- * one keyed, so a changed rules text is a later rule like any other. Any edit to the rules but
- * rewrapping is a finding; a missing file is `agents.exists`'s.
- */
+/** One rule per keyed epoch, so a changed rules text is a later rule like any other. */
 export function pinAgentsRules(digests: Readonly<Record<number, string>>): PuniRepositoryRule[] {
   const epochs = Object.keys(digests)
     .map(Number)
@@ -127,15 +113,8 @@ export function pinAgentsRules(digests: Readonly<Record<number, string>>): PuniR
   });
 }
 
-/** {@link pinAgentsRules} of {@link agentsRulesDigests}, the owner's rules. */
 export const agentsKeepRules: readonly PuniRepositoryRule[] = pinAgentsRules(agentsRulesDigests);
 
-/**
- * `AGENTS.md` of a `type` repository holds only the headings puni seeds it with: one `# ` title,
- * and `## ` sections only of `agentsSections` of `@puni-monorepo/shared-checkout`, each once. Any other
- * heading of level 1 or 2, setext included, is a breach naming it; a missing file is
- * `agents.exists`'s. Text inside an allowed section is not judged.
- */
 export function limitAgentsHeadings(type: PuniRepositoryType): PuniRepositoryRule {
   const allowed = agentsSections[type];
   const listed = allowed.map((title) => `## ${title}`).join(', ');
@@ -176,13 +155,10 @@ export function limitAgentsHeadings(type: PuniRepositoryType): PuniRepositoryRul
   };
 }
 
-/** {@link limitAgentsHeadings} of a system-state repository. */
 export const stateAgentsHeadings = limitAgentsHeadings('system-state');
 
-/** {@link limitAgentsHeadings} of a system-records repository. */
 export const recordsAgentsHeadings = limitAgentsHeadings('system-records');
 
-/** `CLAUDE.md` is a symlink whose target is exactly `AGENTS.md`. */
 export const claudeLinksAgents: PuniRepositoryRule = {
   id: 'claude.symlink',
   since: 1,
@@ -206,12 +182,10 @@ export const claudeLinksAgents: PuniRepositoryRule = {
   },
 };
 
-/** `README.md` exists at the root. */
 export const readmeExists = requireFile(
   'readme.exists',
   'README.md',
   'create README.md at the root: what the repository is, for a person arriving',
 );
 
-/** `README.md` stays within {@link readmeWordBudget}; a missing file is `readme.exists`'s. */
 export const readmeWords = limitWords('readme.words', 'README.md', readmeWordBudget);

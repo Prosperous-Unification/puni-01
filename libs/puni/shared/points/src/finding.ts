@@ -2,7 +2,6 @@ import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import { needsEvidence, type PuniWorkflowPoint, type PuniWorkflowPointCandidate } from './point';
 import type { mergeReplySchema } from './replies';
 
-/** What is wrong with `candidate`, judged by `criteria`, or `undefined`. */
 function candidateProblem(
   candidate: PuniWorkflowPointCandidate,
   criteria: readonly string[],
@@ -28,7 +27,6 @@ function candidateProblem(
   return undefined;
 }
 
-/** `candidates` judged against `criteria`, every one whole, or the first problem. */
 export function judgeCandidates(
   candidates: readonly PuniWorkflowPointCandidate[],
   criteria: readonly string[],
@@ -39,7 +37,6 @@ export function judgeCandidates(
   return problem === undefined ? { value: candidates } : { problem };
 }
 
-/** `points` and `candidates` after them, each with the next id. */
 export function addPoints(
   points: readonly PuniWorkflowPoint[],
   candidates: readonly PuniWorkflowPointCandidate[],
@@ -57,10 +54,6 @@ const union = (left: readonly string[], right: readonly string[]) => [
   ...new Set([...left, ...right]),
 ];
 
-/**
- * `pool` with `candidates` merged in: a duplicate adds its criteria and evidence to the point it
- * repeats, and every other candidate becomes a new point.
- */
 export function mergeCandidates(
   pool: readonly PuniWorkflowPoint[],
   candidates: readonly PuniWorkflowPointCandidate[],
@@ -109,7 +102,6 @@ export function mergeCandidates(
   return { value: points };
 }
 
-/** Whether discovery is over: a run after the first found nothing new, or the limit is reached. */
 export function discoveryIsOver(added: readonly number[], maxRuns: number): boolean {
   return (added.length > 1 && added.at(-1) === 0) || added.length >= maxRuns;
 }

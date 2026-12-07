@@ -1,7 +1,6 @@
-/** The subject GitHub gives the merge of a pull request: `Merge pull request #N from owner/branch`. */
+/** `Merge pull request #N from owner/branch`, as GitHub writes it. */
 const pullRequestMerge = /^Merge pull request #(\d+) from [^/\s]+\/(\S+)/u;
 
-/** The pull request a merge's `subject` names and its head branch; none for any other subject. */
 export function readMergeSubject(
   subject: string,
 ): { readonly pullRequest: number; readonly branch: string } | null {

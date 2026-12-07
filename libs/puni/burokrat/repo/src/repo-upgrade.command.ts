@@ -3,17 +3,8 @@ import { repositoryTypes } from '@puni-monorepo/shared-checkout';
 import { formatFinding } from '@puni-monorepo/shared-failures';
 import type { PuniRepoCommandBindings } from './contract';
 
-/** `upgrade`: takes no options. */
 export const repoUpgradeParser = object({ kind: constant('burokrat repo upgrade') });
 
-/**
- * The `repo upgrade` command: the service raises the `rules` pin of the system-state repository
- * it stands in to the latest epoch this puni knows. Upgraded, this prints
- * `upgraded: rules epoch <old> -> <new>` and returns 0; already at the latest, one `ok: ` line
- * saying so and 0. When a repository of the project fails the latest rules it prints, for each
- * such repository, its findings as `check` does and a `fail: ` line naming it, then the line
- * saying the pin stays, and returns 1: nothing changed.
- */
 export const repoUpgradeCommandBinding: PuniRepoCommandBindings['burokrat repo upgrade'] = {
   input: () => ({}),
   print(outcome, io) {

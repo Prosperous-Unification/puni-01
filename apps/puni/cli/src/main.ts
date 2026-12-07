@@ -57,7 +57,6 @@ import {
 import { createPuniContainer, puniHostOf } from './composition';
 import { type PuniCommandAction, puniProgram, selectCommandAction } from './root-parser';
 
-/** The signature of every `puni` command, by command path: each group's, which meet only here. */
 export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniResearchCommandSignatures &
   PuniOpsCommandSignatures &
@@ -73,10 +72,8 @@ export type PuniAllCommandSignatures = PuniPlanCommandSignatures &
   PuniSkillsCommandSignatures &
   PuniWorkflowGroupCommandSignatures;
 
-/** A command's path. */
 export type PuniCommandPath = keyof PuniAllCommandSignatures;
 
-/** The command bindings of every command, by command path. */
 export const puniCommandBindings: PuniCommandBindingTable<PuniAllCommandSignatures> = {
   ...planCommandBindings,
   ...researchCommandBindings,
@@ -94,23 +91,15 @@ export const puniCommandBindings: PuniCommandBindingTable<PuniAllCommandSignatur
   ...workflowGroupCommandBindings,
 };
 
-/** Where `runPuni` runs a command: a way to open a call holding an env, and the host's clock. */
 export type PuniCliServiceHost = PuniServiceHost<{
   readonly puniServices: PuniServiceTable<PuniAllCommandSignatures>;
 }>;
 
-/** The env of a command line run here, but for its workspace root: the working directory. */
 export type PuniCliEnv = Omit<PuniServiceCallEnv, 'workspace'>;
 
-/** The kinds of actor `PUNI_ACTOR_KIND` may name. */
 const actorKinds: readonly PuniServiceCallActor['kind'][] = ['person', 'agent', 'worker'];
 
-/**
- * The kind of the actor calling the command line: as `PUNI_ACTOR_KIND` names it, else an agent.
- * The command line cannot tell that a person is at it: a terminal, a user name or the absence of
- * `PUNI_HARNESS` is as true for an agent's shell. So where nothing says, the caller has the least
- * power, an agent's, and a person says `PUNI_ACTOR_KIND=person` to answer a person's task.
- */
+/** A shell cannot tell a person from an agent, so the default is the least power: an agent. */
 function actorKind(): PuniServiceCallActor['kind'] {
   const named = process.env['PUNI_ACTOR_KIND'];
   if (named === undefined) return 'agent';
@@ -123,16 +112,7 @@ function actorKind(): PuniServiceCallActor['kind'] {
   return kind;
 }
 
-/**
- * The env of a command line on this machine. The host is named `local` unless `PUNI_HOST_ID` names
- * it, and the actor by `PUNI_ACTOR` or else by the user's own name. The actor is of the kind
- * `PUNI_ACTOR_KIND` names (person, agent or worker), and an agent without it. The labels of the host say who a plan is filed by: the
- * machine and its user, by those variables or else by their own names, and the agent, as
- * `PUNI_HARNESS`, `PUNI_MODEL` and `PUNI_EFFORT` name it. It declares one secret, by reference only: the WBS API key `wbs`, as
- * the variable `PUNI_WBS_API_KEY`, when that variable is set.
- *
- * @throws Error when `PUNI_ACTOR_KIND` names no kind of actor.
- */
+/** @throws Error when `PUNI_ACTOR_KIND` names no kind of actor. */
 export function localCliEnv(): PuniCliEnv {
   const named = {
     machine: process.env['PUNI_HOST_ID'] ?? hostname(),
@@ -154,11 +134,6 @@ export function localCliEnv(): PuniCliEnv {
   };
 }
 
-/**
- * Runs the command at `path` with `request`: its command turns the request into its service's
- * input, {@link callService} runs the service in a call of its own, and the command prints what
- * it answers, as {@link runCliCommand} says.
- */
 function runPuniCommand<Path extends PuniCommandPath>(
   host: PuniCliServiceHost,
   env: PuniServiceCallEnv,
@@ -175,22 +150,10 @@ function runPuniCommand<Path extends PuniCommandPath>(
   );
 }
 
-/**
- * What a command line selected, as a failure report records it in place of the arguments, which
- * may hold anything: a command's kind, `help`, `printed` for help, version or completion Optique
- * printed, or `refused`.
- */
+/** Recorded in place of the arguments, which may hold anything. */
 export type PuniCommandSelection = PuniCommandAction['kind'] | 'printed' | 'refused';
 
-/**
- * Runs one `puni` command line and answers with its exit code. A command runs in its own call,
- * which `host` opens with the env of `cliEnv` rooted at `io.cwd` and closes once it has run. The exit code is 0 on success, 1
- * when a judgement failed or the repository's inputs are defective, 2 when the command line is
- * refused or names something the repository does not have; a pass-through command returns its
- * remote command's own exit code once it started it. A bare group or sub-group prints its own
- * help. `select` hears what the line selected before anything runs. Anything unexpected
- * propagates.
- */
+/** Exits 0 on success, 1 on a failed judgement or a defect, 2 on a refused line. */
 export async function runPuni(
   args: readonly string[],
   io: PuniCommandIo,
@@ -224,7 +187,6 @@ export async function runPuni(
   return runPuniCommand(host, { ...cliEnv, workspace: { root: io.cwd } }, action.kind, action, io);
 }
 
-/** The real graph of this process, as the host its commands run in, and a way to close it. */
 function openPuniProcess() {
   const container = createPuniContainer();
   return { host: puniHostOf(container), close: () => container.close() };
@@ -235,13 +197,7 @@ function writeLine(text: string): void {
   process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
 }
 
-/**
- * Runs `puni` for this process: its arguments, working directory and streams, in calls `puni`
- * opens, telling `select` what the line selected. Sets `process.exitCode`, never exits, and
- * closes `puni` before it returns or rethrows. When the command throws and closing
- * then fails too, it throws an `AggregateError` of the command's failure, then the close
- * failure; a close failure alone is thrown as it is.
- */
+/** If the command and the close both throw, throws an `AggregateError`, the command's first. */
 export async function runProcess(
   select: (selection: PuniCommandSelection) => void,
   puni: { readonly host: PuniCliServiceHost; close(): Promise<void> } = openPuniProcess(),

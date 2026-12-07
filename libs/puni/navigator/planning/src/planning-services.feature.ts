@@ -24,10 +24,8 @@ import type {
 } from './contract';
 import { PuniCheckoutStateUnreadable } from './failures';
 
-/** The remote a run fetches from and pushes to. */
 const remote = 'origin';
 
-/** What `work` answers; a failure it names is thrown as the call's. */
 function inCall<Answer>(work: () => Answer): Answer {
   try {
     return work();
@@ -45,7 +43,6 @@ function inCall<Answer>(work: () => Answer): Answer {
   }
 }
 
-/** Refuses a run that stands in another repository than the one it was pinned to. */
 function judgePlace(
   name: string,
   found: Readonly<Record<string, string>>,
@@ -60,18 +57,13 @@ function judgePlace(
   }
 }
 
-/** The default port of each scheme a repository's URL may have. */
 const defaultPorts: Readonly<Record<string, string>> = {
   https: '443',
   ssh: '22',
   'git+ssh': '22',
 };
 
-/**
- * The host, owner and name `url` gives a repository, in one case, or nothing where it is of another
- * form than https and ssh URLs at their own ports, and the short ssh one. The other names of
- * `github.com` are that host: `www.github.com`, and `ssh.github.com` for ssh at port 443.
- */
+/** Only https and ssh URLs at default ports, or short ssh; `www.` and `ssh.github.com` fold in. */
 function identityOf(url: string): string | undefined {
   const [, scheme = '', named = '', port, whole = ''] =
     /^(https|ssh|git\+ssh):\/\/(?:[^/@]*@)?([^/:@]+)(?::(\d+))?\/(.+)$/iu.exec(url) ?? [];
@@ -89,14 +81,7 @@ function identityOf(url: string): string | undefined {
   return `${known}/${owner}/${bare}`.toLowerCase();
 }
 
-/**
- * The services of planning runs. Each `pin` answers what a run of its workflow that starts here is pinned to, and
- * refuses a pair whose rules do not know the records it would file, and a records checkout of another
- * repository than `puni.json` registers. It reads a settings file as the default branch of the records
- * remote, fetched, holds it, so what is only in a checkout is never used. `look` answers the checkout as
- * it is, and refuses one of other repositories than the run was pinned to. Both fail as
- * `PuniServiceCallDefective` where git, a remote or a file cannot be read.
- */
+/** Settings are read from the fetched remote branch, never from what is only in a checkout. */
 export function createPlanningServices({
   checkoutRegistry,
   planningSettings,
@@ -127,10 +112,6 @@ export function createPlanningServices({
       },
     };
   };
-  /**
-   * Refuses a checkout of the `type` repository whose remote is not the repository `puni.json`
-   * registers for it.
-   */
   const judgeRegistered = (
     type: 'system-state' | 'system-records',
     { root, url }: { readonly root: string; readonly url: string },

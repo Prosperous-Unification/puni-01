@@ -1,11 +1,7 @@
 import { Annotation, Command, END, interrupt, Send, START, StateGraph } from '@langchain/langgraph';
 import { PuniBunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
 
-/**
- * One phase of a LangGraph run over the checkpointer at the path in `argv[2]`, in a process of
- * its own: `start` runs a fan-out then pauses at `ask`; `resume` resumes it with a reply. Prints
- * where the run stands as one JSON line.
- */
+/** `argv`: the checkpointer's path and a phase, `start` or `resume`. */
 const [path = '', phase = ''] = process.argv.slice(2);
 
 const State = Annotation.Root({

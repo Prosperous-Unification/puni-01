@@ -3,7 +3,6 @@ import { createCheckoutFiles } from './checkout-files.resource';
 import { createProjectScope } from './project-scope.resource';
 import { createRepositoryRegistry } from './repository-registry.resource';
 
-/** The checkout resources; the host supplies `fileSystem` and `git`. */
 export const checkoutModule = DiBag.createBuilder()
   .withServices({
     checkoutRegistry: createRepositoryRegistry,

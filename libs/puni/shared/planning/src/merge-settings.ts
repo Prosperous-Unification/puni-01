@@ -1,7 +1,7 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import type { PuniPlanningSettingsOverlay } from './settings-definition';
 
-/** `base` with `overlay` on top: objects merge, and arrays and single values replace. */
+/** Objects merge; arrays and single values replace. */
 export function mergeSettings(
   base: object,
   overlay: PuniPlanningSettingsOverlay,

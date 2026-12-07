@@ -1,23 +1,12 @@
-/** A look of a credential: the name a finding gives it, and the pattern its text has on one line. */
 export interface PuniCredentialShape {
   readonly name: string;
   readonly pattern: RegExp;
 }
 
-/** A key naming a password, secret, token or API key, optionally closing a quote. */
 const credentialKey = String.raw`\b[A-Za-z0-9_]*(?:password|passwd|secret|token|api[_-]?key)["']?`;
 
-/** A literal long enough to be a credential, not a word or a placeholder. */
 const longValue = '16,';
 
-/**
- * Text shaped like a credential wherever it appears: a private key block, an AWS access key id,
- * a GitHub token, an `sk-` or Slack token, a bearer token, a URL whose user-info holds a
- * password, a JSON web token, a Google API key, an age secret key, a WBS API key (`wbs_mk_`, a
- * UUID, `.`, then 43 base64url characters), or a password, secret, token or API key assigned
- * a literal of 16 or more characters (quoted after `=` or `:`, or bare after `=` up to the end of
- * the word). Placeholders (`$NAME`, `<name>`, `${{ … }}`) are no credential.
- */
 export const credentialShapes: readonly PuniCredentialShape[] = [
   {
     name: 'a private key block',
@@ -55,10 +44,6 @@ export const credentialShapes: readonly PuniCredentialShape[] = [
   },
 ];
 
-/**
- * A credential a configuration file assigns: a key naming a password, secret, token or API key,
- * `=` or `:`, then a value of 16 or more characters, quoted or bare, that is no placeholder.
- */
 export const configuredCredential: PuniCredentialShape = {
   name: 'a credential assigned in configuration',
   pattern: new RegExp(`${credentialKey}\\s*[=:]\\s*["']?[^\\s"'$<{#,][^\\s"'#,]{15,}`, 'iu'),

@@ -18,17 +18,10 @@ import { PuniRemoteNameRefused, PuniSourceRulesMissing, PuniSourceRulesStale } f
 import { readSourceCheckout } from './source-checkout';
 import { fillTemplate, newGitignore, newRecordsGitignore, templates } from './templates';
 
-/** A GitHub repository name as `repo init` takes it: GitHub's characters, not starting with `.`. */
 const namePattern = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/u;
 
-/** A GitHub owner: letters, digits and hyphens. */
 const ownerPattern = /^[A-Za-z0-9-]+$/u;
 
-/**
- * The two remote URLs of the pair `name` under `owner`.
- *
- * @throws PuniRemoteNameRefused when either is not a name GitHub and the registry accept.
- */
 function nameRemotes(name: string, owner: string) {
   if (!ownerPattern.test(owner)) {
     throw new PuniRemoteNameRefused({
@@ -49,7 +42,6 @@ function nameRemotes(name: string, owner: string) {
   return { state, records };
 }
 
-/** The kind directories of `nav/`, and, at the rules epoch `rules`, what records lie in, as Markdown. */
 function listNavDirectories(rules: number): string {
   const directories = recordKinds
     .map((kind) => recordDirectories[kind])
@@ -61,18 +53,7 @@ function listNavDirectories(rules: number): string {
   return `${directories}. A record\n  lies in the directory of its status inside its kind's: ${statuses}`;
 }
 
-/**
- * The {@link PuniRepositoryPairCreator}. The program itself gives the rules section, copied byte for
- * byte from the `AGENTS.md` it ships, and the default owner, that of the repository it was built
- * from, so an installed `puni` needs no checkout of its own.
- * `cwd` must be an empty directory but for `.git`, and `../<name>-records` must not exist; both
- * are judged before anything is written. The state side gets `puni.json` registering both
- * repositories and pinning the latest rules epoch, `AGENTS.md`, the `CLAUDE.md` link, `README.md`
- * and `.gitignore`; the records side `AGENTS.md`, the
- * `CLAUDE.md` link and `.gitignore`. Nothing runs git or reaches the network. A refused name or
- * owner, or a directory that is not where a new repository may go, is `refused`; a shipped
- * `AGENTS.md` without the latest epoch's rules is `defective`. Anything else propagates.
- */
+/** Runs no git and reaches no network; judges both directories before writing anything. */
 export function createRepositoryPairSetup({
   checkoutFiles,
   programSource,

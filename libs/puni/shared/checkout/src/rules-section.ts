@@ -1,23 +1,12 @@
-/** The heading text of the rules section of an `AGENTS.md`. */
 export const rulesSectionTitle = 'Rules';
 
-/** The `## Rules` heading line, trailing blanks allowed. */
 const rulesHeading = new RegExp(`^## ${rulesSectionTitle}[ \\t]*$`, 'mu');
 
-/**
- * The `## Rules` section of the Markdown `text`: from its `## Rules` heading line to the next
- * `## ` heading or the end, or `undefined` when no line is that heading.
- */
 export function readRulesSection(text: string): string | undefined {
   const span = findRulesSection(text);
   return span === undefined ? undefined : text.slice(span.start, span.end);
 }
 
-/**
- * The Markdown `text` with its `## Rules` section, as {@link readRulesSection} finds it, replaced
- * by `section`, or `undefined` when no line is that heading. The section ends in exactly one
- * blank line when a heading follows it, and in exactly one newline when it ends the file.
- */
 export function replaceRulesSection(text: string, section: string): string | undefined {
   const span = findRulesSection(text);
   if (span === undefined) return undefined;

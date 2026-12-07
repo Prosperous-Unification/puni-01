@@ -2,7 +2,6 @@ import { argument, choice, constant, message, object, string } from '@optique/co
 import { recordStatuses } from '@puni-monorepo/shared-records';
 import type { PuniRecordCommandBindings } from './contract';
 
-/** `status PATH STATUS`: a record to give another status. */
 export const recordStatusParser = object({
   kind: constant('burokrat record status'),
   record: argument(string({ metavar: 'PATH' }), {
@@ -13,7 +12,6 @@ export const recordStatusParser = object({
   }),
 });
 
-/** The `record status` command: its service moves the record and commits nothing; this prints both paths. */
 export const recordStatusCommandBinding: PuniRecordCommandBindings['burokrat record status'] = {
   input: ({ record, status }) => ({ record, status }),
   print({ from, path }, io) {

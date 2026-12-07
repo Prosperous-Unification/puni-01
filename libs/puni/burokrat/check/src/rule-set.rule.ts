@@ -91,11 +91,6 @@ const at =
   (level: PuniRuleLevel) =>
   (rule: PuniRepositoryRule): PuniLeveledRule => ({ level, rule });
 
-/**
- * The rules for a `system-state` repository. Entry files, the map (its sources, which the root
- * project's check reads across every project, its purposes, its budget and a leftover generated
- * index) and the CI workflow are repository-level; the per-file and per-project rules are project-level.
- */
 export const codeRules: readonly PuniLeveledRule[] = [
   ...[
     agentsExists,
@@ -151,7 +146,6 @@ export const codeRules: readonly PuniLeveledRule[] = [
   ].map(at('project')),
 ];
 
-/** The rules for the `system-records` repository, which is judged whole. */
 export const recordsRules: readonly PuniLeveledRule[] = [
   agentsExists,
   claudeLinksAgents,
@@ -176,18 +170,11 @@ export const recordsRules: readonly PuniLeveledRule[] = [
   forbidRecordsAddresses,
 ].map(at('repository'));
 
-/** The rule set `puni burokrat check` applies to each repository type. */
 export const ruleSets: Readonly<Record<PuniRepositoryType, readonly PuniLeveledRule[]>> = {
   'system-state': codeRules,
   'system-records': recordsRules,
 };
 
-/**
- * The rules `check --cross-project-links` applies over every file of a `system-state`
- * repository, judging only the references that leave the linking file's project (a symlink's
- * target among them), and the symbols documentation names, which a project check leaves to
- * this run.
- */
 export const crossProjectRules: readonly PuniRepositoryRule[] = [
   resolveLinks,
   resolveReadLinks,
@@ -205,26 +192,16 @@ export const crossProjectRules: readonly PuniRepositoryRule[] = [
   judgeEntryKinds,
 ];
 
-/**
- * The rules judging what a commit makes public, by the type of the repository judged: its
- * credentials and its addresses. `check --staged` applies them to the staged files as the git
- * index holds them, and `check --commits` to what each commit of a range adds and to its message;
- * either reads a symlink as its target text, as git holds it. Neither judges entry kinds: a
- * staged gitlink has no text and is not listed, and what a symlink points at is a state of the
- * tree, which `entries.kind` judges in every other run.
- */
 export const secretRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
   'system-state': [forbidPlaintextSecrets, forbidStateAddresses],
   'system-records': [forbidPlaintextSecrets, forbidRecordsAddresses],
 };
 
-/** The rules judging what each commit of `check --commits` changes, by the type of the repository judged. */
 export const changeRules: Readonly<Record<PuniRepositoryType, readonly PuniRepositoryRule[]>> = {
   'system-state': [requireChangedDocs],
   'system-records': [],
 };
 
-/** Every rule `puni burokrat check` judges by, as the module supplies it. */
 export const checkRules: PuniCheckRules = {
   sets: ruleSets,
   crossProject: crossProjectRules,
@@ -233,12 +210,7 @@ export const checkRules: PuniCheckRules = {
   agentsRulesDigests,
 };
 
-/**
- * The rule objects ended by an `until` with no successor, by id, at that epoch: the only ids a
- * repository's verdict may lose when it raises its pin. A deleted rule is a loosening and is not
- * listed.
- */
+/** The only ids a verdict may lose when its pin rises. */
 export const retiredRules: Readonly<Record<string, number>> = { 'index.section': 4 };
 
-/** The latest rules epoch of {@link checkRules}. */
 export const latestRulesEpoch = latestEpoch(listEveryRule(checkRules));

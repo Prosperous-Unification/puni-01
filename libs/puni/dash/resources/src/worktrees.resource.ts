@@ -10,21 +10,17 @@ import {
   PuniResourceUnknown,
 } from './failures';
 
-/** What the worktrees resource needs from its host. */
 export interface PuniWorktreesResourceRequirements {
   readonly git: PuniGit;
   readonly processRunner: PuniProcessRunner;
 }
 
-/** The directory of the main worktree that holds every resource. */
 export const resourcesDirectory = '.worktrees';
 
-/** The ref path every resource branch is under. */
 export const resourceBranchPrefix = 'resources';
 
 const namePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
-/** The value of a git outcome, or {@link PuniResourceGitFailed} saying what it was `doing`. */
 function orThrow<Value>(outcome: PuniOrFailure<Value>, doing: string): Value {
   if (typeof outcome === 'object' && outcome !== null && 'failure' in outcome) {
     throw new PuniResourceGitFailed({ details: { doing, reason: outcome.failure } });
@@ -32,11 +28,7 @@ function orThrow<Value>(outcome: PuniOrFailure<Value>, doing: string): Value {
   return outcome;
 }
 
-/**
- * The {@link PuniWorktreesResource}: git through `git`, run in the main worktree, so `HEAD`
- * is always the main worktree's; the command run in a resource through `processRunner`, never
- * through a shell.
- */
+/** Git runs in the main worktree, so `HEAD` is its; commands run without a shell. */
 export function createResourceWorktrees({
   git,
   processRunner,

@@ -14,7 +14,6 @@ import { createAttribution } from './attribution';
 import { priceTokens } from './pricing';
 import { addTokens, noTokens } from './usage-tokens';
 
-/** Every remainder reason, in the order a breakdown lists them. */
 export const remainderReasons: readonly PuniRemainderReason[] = [
   'ambiguous-references',
   'no-branch',
@@ -30,11 +29,6 @@ interface Charge {
   readonly rules: Record<'pull-request-reference' | 'branch', number>;
 }
 
-/**
- * Prices every row of `usage` at the rate card and charges it to an outcome or the remainder, as
- * {@link createAttribution} says. An unpriced row is charged nowhere and listed by its harness,
- * model and reason. Pure.
- */
 export function buildBreakdown(input: {
   readonly usage: PuniHarnessUsage;
   readonly outcomes: readonly PuniAcceptedOutcome[];

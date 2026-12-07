@@ -21,16 +21,10 @@ import {
 import { type } from 'arktype';
 import { lastValueChannel } from './closing';
 
-/** The part of the host `converge` calls. */
 export interface PuniConvergeSdk {
   readonly converge: PuniConvergeHost;
 }
 
-/**
- * `converge`'s state: puni's channels; the pinned commit; the preview, when it ended, and the
- * digest a person approved; what the apply changed and on which machine; what the second apply
- * did, kept before it is judged; and the steps whose spans could not be sent.
- */
 const ConvergeState = Annotation.Root({
   ...puniChannels,
   commit: lastValueChannel<string>(),
@@ -54,11 +48,6 @@ const ConvergeState = Annotation.Root({
 type Shape = typeof ConvergeState.State;
 type Update = typeof ConvergeState.Update;
 
-/**
- * The target the run's inputs name, its vars file read from the run's workspace when relative.
- *
- * @throws naming the input that is missing or not one of its values.
- */
 export function convergeTargetOf(
   inputs: Readonly<Record<string, string>>,
   env: PuniServiceCallEnv,
@@ -80,12 +69,7 @@ export function convergeTargetOf(
   return { node, inventory, cwd, ...(vars === undefined ? {} : { vars }) };
 }
 
-/**
- * Why changes may not be applied to `node`, or `undefined` when they may. In this build they may
- * be applied only to a throwaway test machine (`test: true` in its inventory) whose SSH alias
- * points straight at a loopback address, as the host checks it; so a real server marked `test` by
- * mistake is refused too. Real servers are only ever previewed.
- */
+/** A real server marked `test` by mistake is refused too: its alias must point straight at a loopback address. */
 export function applyRefusal(node: PuniConvergeNode): string | undefined {
   if (!node.test) {
     return `${node.name} is not a test machine (its inventory does not say test: true); changes are applied only to test machines, and a real server is only previewed`;
@@ -93,11 +77,6 @@ export function applyRefusal(node: PuniConvergeNode): string | undefined {
   return node.addressRefusal;
 }
 
-/**
- * The run id of `env` and the key of the task attempt it runs, which every span's ids come from.
- *
- * @throws when `env` is not a task's in a workflow run, which has both.
- */
 function runOf(env: PuniServiceCallEnv): { readonly runId: string; readonly executionKey: string } {
   const runId = env.run?.runId;
   const executionKey = env.run?.executionKey;
@@ -107,16 +86,9 @@ function runOf(env: PuniServiceCallEnv): { readonly runId: string; readonly exec
   return { runId, executionKey };
 }
 
-/** The service converge sends its spans as. */
 const convergeService = 'puni-converge';
 
-/**
- * Runs `work` as the step `step` of the run, then sends the step's span to the collector, as a
- * child of the span of the task attempt that runs it, which the engine sends; `work` is given the
- * step's `traceparent`, which Ansible's spans are children of. A step that fails sends its span
- * ended in error. Once `work` has succeeded, a span that cannot be sent never undoes it: the step
- * is named in `untraced` instead.
- */
+/** Once `work` has succeeded, a span that cannot be sent never undoes it: the step is named in `untraced` instead. */
 async function traced(
   puni: PuniConvergeSdk,
   state: Shape,
@@ -169,22 +141,12 @@ async function traced(
   }
 }
 
-/**
- * The node `node` once changes may be applied to it.
- *
- * @throws naming why not: see {@link applyRefusal}.
- */
 function applicable(node: PuniConvergeNode): PuniConvergeNode {
   const refusal = applyRefusal(node);
   if (refusal !== undefined) throw new Error(refusal);
   return node;
 }
 
-/**
- * The commit the run pinned, once the puni repository is still at it.
- *
- * @throws when the run pinned none, or the repository moved since.
- */
 async function pinned(
   puni: PuniConvergeSdk,
   state: Shape,
@@ -203,24 +165,6 @@ async function pinned(
 
 const approveReply = type({ '+': 'reject', digest: 'string' });
 
-/**
- * `converge`: brings a node to what its type's playbook says, in six steps.
- *
- * 1. `prepare` pins the puni repository's commit, refusing uncommitted playbooks, then checks
- *    the playbook's syntax and lints it. Every later step uses that commit's playbooks.
- * 2. `preview` runs it in check mode with a diff, and keeps the digest of what would change.
- * 3. `approve` is a person's: they read the preview and answer with its digest.
- * 4. `apply` refuses a node that is not a test machine, or whose alias does not point straight at
- *    a loopback address; refuses a repository that moved; previews again and refuses a digest
- *    that is not the approved one; then applies, and keeps what it changed and on which machine.
- * 5. `verify` applies again, on the same machine, and keeps what that did.
- * 6. `check` fails unless the second apply succeeded and changed nothing.
- *
- * A step already done is not done again when a run is continued: `apply` and `verify` keep their
- * outcome before anything judges it. Every step reads the collector's address from the host's
- * `telemetry.json` and refuses without one, sends its span as a child of its task attempt's span,
- * and gives Ansible its span as `TRACEPARENT`, so each Ansible task is under its step.
- */
 export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
   name: 'converge',
   description:

@@ -32,16 +32,19 @@ const codeQuality: PuniReviewTemplate = {
       id: 'verification',
       goal: 'Exercise the behavior that could regress through an ordinary entry point.',
     },
+    {
+      id: 'comments',
+      goal: 'Say in comments only what the names, types and tests cannot.',
+      guidance:
+        'A doc comment holds why, a unit or format no name or type carries, an invariant, failure or absence behavior, or a needed link; flag one that paraphrases its name.',
+    },
   ],
 };
 
-/**
- * The criteria a stress test of a goal or a plan judges it by. It is not for code. A team replaces
- * it by filing `puni-assessments/stress/2.json`, whose criteria then win as the higher version.
- */
+/** A team replaces it by filing `puni-assessments/stress/2.json`, whose criteria win as the higher version. */
 const stress: PuniReviewTemplate = { id: stressTemplateId, version: '1', criteria: planCriteria };
 
-/** The templates PUNI ships. A team's file of the same id and version replaces one. */
+/** A team's file of the same id and version replaces one. */
 const bundled: readonly PuniReviewTemplate[] = [codeQuality, stress];
 
 const bundledAs = (id: string, version: string): PuniReviewTemplate | undefined =>
@@ -58,7 +61,6 @@ function byVersion(left: PuniReviewTemplateReference, right: PuniReviewTemplateR
   return left.version.length - right.version.length || compareBytes(left.version, right.version);
 }
 
-/** Reads maps in `puni-assessments/<id>/<version>.json` alongside the built-in maps. */
 export function createReviewTemplates({
   fileSystem,
 }: {

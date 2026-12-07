@@ -5,10 +5,6 @@ import { adrAddCommandBinding, adrAddParser } from './adr-add.command';
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['adr'] };
 
-/**
- * The `adr` group, parsed after its name. A bare `adr` yields a request to print the group's
- * help.
- */
 export const adrParser = map(
   optional(
     command('add', adrAddParser, {
@@ -18,7 +14,6 @@ export const adrParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the adr group, by command path. */
 export const adrCommandBindings: PuniAdrCommandBindings = {
   'burokrat adr add': adrAddCommandBinding,
 };

@@ -6,10 +6,6 @@ import { recordStatusCommandBinding, recordStatusParser } from './record-status.
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['record'] };
 
-/**
- * The `record` group, parsed after its name. A bare `record` yields a request to print the
- * group's help.
- */
 export const recordParser = map(
   optional(
     or(
@@ -24,7 +20,6 @@ export const recordParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the record group, by command path. */
 export const recordCommandBindings: PuniRecordCommandBindings = {
   'burokrat record list': recordListCommandBinding,
   'burokrat record status': recordStatusCommandBinding,

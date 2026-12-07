@@ -51,15 +51,12 @@ import { PuniCandidateGitFailed } from './failures';
 import { listRecords } from './record-listing';
 import { readSupersessions } from './supersessions';
 
-/** What the candidate services need: the module's requirements, and git's work. */
 type CandidateRequirements = PuniRecordRequirements & {
   readonly candidateGit: PuniCandidateGitResource;
 };
 
-/** A run id that can name a directory. */
 const runIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 
-/** What `work` answers; a failure it names is thrown as the call's. */
 function inCall<Answer>(work: () => Answer): Answer {
   try {
     return work();
@@ -76,22 +73,17 @@ function inCall<Answer>(work: () => Answer): Answer {
   }
 }
 
-/** What each of `refs` says, in one order. */
 function sorted(refs: readonly PuniRecordRef[]): string {
   return JSON.stringify(refs.map(({ path, digest }) => [path, digest]).toSorted());
 }
 
-/** Refuses a `run` that is no {@link runIdPattern}: it could name a worktree that is not its own. */
+/** A run id that is no {@link runIdPattern} could name a worktree that is not its own. */
 function judgeRunId(run: string): void {
   if (!runIdPattern.test(run)) {
     refuseCall(`the run id ${JSON.stringify(run)} cannot name a directory`);
   }
 }
 
-/**
- * The kind of record `request` files. A request that is not whole is refused, and so is a plan of
- * form 2 that says it is accepted when what it holds does not accept it.
- */
 function judgeRequest({
   document,
   body,
@@ -121,7 +113,6 @@ function judgeRequest({
   return kind;
 }
 
-/** Whether `finding` is about the whole repository, or about one of `paths` or a directory of it. */
 function concerns({ path, about = [path] }: PuniRuleFinding, paths: readonly string[]): boolean {
   return about.some(
     (named) =>
@@ -130,30 +121,7 @@ function concerns({ path, about = [path] }: PuniRuleFinding, paths: readonly str
   );
 }
 
-/**
- * The services that file a run's record, each safe to repeat. They work for the records repository of the
- * pair found from the call's workspace root, and refuse a run that started with another one, or a
- * remote that is not fetched from and pushed to the one place the run started with.
- *
- * `current` lists the current records of a kind on the remote's branch, whatever the shared
- * checkout holds.
- *
- * `file` makes a commit on the remote's tip, in a private worktree made anew each time. A run's
- * record that the remote already has is answered as it is there. A record that can no longer come
- * into force is filed as a conflict, which supersedes nothing.
- *
- * `check` judges the tree of that commit, in a private worktree made anew: what is wrong with the
- * record, or with one it supersedes or was made from, blocks it. It and `publish` refuse a
- * run id that can name another directory.
- *
- * `publish` refuses what is not exactly one commit on the base. It reads the remote's tip once, and
- * pushes the commit in place of the base if that tip does not hold it. Once it is there, the
- * private worktree goes and the shared checkout is fast-forwarded if that touches nobody's work;
- * failing to do either is a note, since the record is published.
- *
- * A request that cannot be filed is thrown as `PuniServiceCallRefused`; git, a remote or a hook that fails, and
- * a repository that cannot be read, as `PuniServiceCallDefective` naming why.
- */
+/** Each is safe to repeat; after a push, failing to clean up is a note: the record is published. */
 export function createCandidateServices({
   checkoutRegistry,
   checkoutFiles,
@@ -161,7 +129,6 @@ export function createCandidateServices({
   recordsCheck,
   candidateGit,
 }: CandidateRequirements): PuniServiceTable<PuniRecordWorkflowOperations> {
-  /** The rules epoch of the pair found from `root`, whose records must be `repository`. */
   const locate = (root: string, repository: PuniRecordsRepository): number => {
     const found = checkoutRegistry.locate(root);
     const records = checkoutRegistry.resolve(found, 'system-records');
@@ -184,7 +151,6 @@ export function createCandidateServices({
     );
     return { records, superseded };
   };
-  /** What `work` answers of the remote's branch, in a private worktree that is gone afterwards. */
   const atTip = <Answer>(
     root: string,
     { repository, run }: { readonly repository: PuniRecordsRepository; readonly run: string },

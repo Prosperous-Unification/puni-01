@@ -1,9 +1,5 @@
 import type { PuniRepositoryType } from './registry';
 
-/**
- * The entry files a new repository of each type starts with, by repository path, each a regular
- * file or a symlink: the only paths a {@link PuniRepositoryType} checkout being created adds.
- */
 export const seedFiles: Readonly<
   Record<PuniRepositoryType, Readonly<Record<string, 'file' | 'symlink'>>>
 > = {

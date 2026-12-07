@@ -1,23 +1,14 @@
 import type { PuniUsagePeriod } from './contract';
 import { PuniUsagePeriodRefused } from './failures';
 
-/**
- * The spelling of an instant on the command line: a UTC date and time to the second, with up to
- * nine digits of fraction, such as `2026-11-22T00:00:00Z`.
- */
 export const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/u;
 
-/** The instant `spelled` names, as milliseconds since the epoch; `NaN` when it names none. */
+/** Milliseconds since the epoch; `NaN` when `spelled` names no instant. */
 export function readInstant(spelled: string): number {
   return Date.parse(spelled);
 }
 
-/**
- * The period from `since` to `until`, both normalised to ISO instants.
- *
- * @throws PuniUsagePeriodRefused when either is no instant of {@link instantPattern}, a date the calendar
- *   lacks included, or `until` is not after `since`.
- */
+/** @throws PuniUsagePeriodRefused for a non-instant, an impossible date or an empty period. */
 export function readPeriod(since: string, until: string): PuniUsagePeriod {
   const bounds = [since, until].map((spelled) => {
     const instant = readInstant(spelled);
@@ -37,7 +28,6 @@ export function readPeriod(since: string, until: string): PuniUsagePeriod {
   return { since: start.toISOString(), until: end.toISOString() };
 }
 
-/** Whether the instant `instant`, in milliseconds, falls in `period`. */
 export function isInPeriod(instant: number, period: PuniUsagePeriod): boolean {
   return instant >= readInstant(period.since) && instant < readInstant(period.until);
 }

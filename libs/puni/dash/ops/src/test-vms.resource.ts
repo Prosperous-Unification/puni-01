@@ -10,26 +10,18 @@ import type { PuniTestVmsResource } from './contract';
 import { PuniConvergeRefused } from './failures';
 import { nodeNamePattern, puniCacheDirectory, testInventoryFile, testInventoryText } from './nodes';
 
-/** What the test VMs need from their host. */
 export interface PuniTestVmsRequirements {
   readonly processRunner: PuniProcessRunner;
   readonly fileSystem: PuniFileSystem;
   readonly ambientEnvironment: PuniAmbientEnvironment;
 }
 
-/** The user each VM is made with; the shared key logs in as it, and it may use `sudo`. */
 const vmUser = 'ops';
 
-/** The Docker network the VMs' containers share, so they reach each other at private addresses. */
 const vmNetwork = 'puni-test-vms';
 
-/** The name of the container that runs the VM `name`. */
 const containerOf = (name: string) => `puni-vm-${name}`;
 
-/**
- * The SSH configuration naming each VM of `ports` by its name: `127.0.0.1` at its port, as the
- * VMs' user, with the VMs' own key and known hosts, all in `directory`.
- */
 export function sshConfigText(directory: string, ports: ReadonlyMap<string, string>): string {
   return [...ports]
     .map(
@@ -39,12 +31,7 @@ export function sshConfigText(directory: string, ports: ReadonlyMap<string, stri
     .join('\n');
 }
 
-/**
- * The ports a test VM's container forwards into the VM, so other VMs on the test network reach
- * them at the container's address: SSH, web (80, 443), the proxy server's two collectors (4328,
- * 4338), Clawpatrol's WireGuard (51820/udp), and Clawpatrol's dashboard (8080), which a test
- * device joins through. A real proxy server keeps its dashboard on loopback.
- */
+/** A real proxy server keeps its dashboard on loopback; a test device joins through it here. */
 export const forwardedPorts: readonly {
   readonly protocol: 'tcp' | 'udp';
   readonly port: number;
@@ -58,11 +45,6 @@ export const forwardedPorts: readonly {
   { protocol: 'udp', port: 51820 },
 ];
 
-/**
- * The shell script the VM's container runs: make its disk on top of the base image once, make the
- * cloud-init seed, then run QEMU with KVM, forwarding the {@link forwardedPorts} to the
- * container's.
- */
 export const bootScript = [
   'test -f /vm/disk.qcow2 || qemu-img create -q -f qcow2 -F qcow2 -b /base.img /vm/disk.qcow2 20G',
   'cloud-localds /vm/seed.img /vm/user-data /vm/meta-data',
@@ -71,19 +53,9 @@ export const bootScript = [
     ` -netdev user,id=n0,${forwardedPorts.map(({ protocol, port }) => `hostfwd=${protocol}::${String(port)}-:${String(port)}`).join(',')} -device virtio-net-pci,netdev=n0`,
 ].join(' && ');
 
-/**
- * A script that tries SSH to the VM `$2` through the configuration `$1` every 3 seconds, for at
- * most 5 minutes, until it logs in and cloud-init has finished.
- */
 const waitScript =
   'i=0; until ssh -F "$1" -o ConnectTimeout=5 -o BatchMode=yes "$2" "cloud-init status --wait >/dev/null; true" >/dev/null 2>&1; do i=$((i+1)); [ "$i" -ge 100 ] && exit 1; sleep 3; done';
 
-/**
- * The {@link PuniTestVmsResource}: each VM runs in a container of the `puni-test-vm` image, built
- * from `tests/vm` of `infra/ansible`, on the Ubuntu cloud image `versions.json` locks there,
- * which is downloaded once and checked against its locked checksum. Every `up` and `down`
- * writes the SSH configuration and the test inventory again from the VMs that are up.
- */
 export function createTestVms({
   processRunner,
   fileSystem,
@@ -98,7 +70,6 @@ export function createTestVms({
   const run = (argv: readonly string[]) => mustRun(processRunner, argv);
   const tryRun = (argv: readonly string[]) => processRunner.run(argv, { cwd: '/' });
 
-  /** The VMs `up` started: each directory with a node's name and a port file, with that port. */
   const ports = (): Map<string, string> => {
     if (!fileSystem.exists(vms())) return new Map();
     return new Map(
@@ -114,7 +85,6 @@ export function createTestVms({
     );
   };
 
-  /** Writes the SSH configuration and the test inventory from the VMs that are up. */
   const writeNames = () => {
     if (!fileSystem.exists(directory())) return;
     const up = ports();
@@ -122,7 +92,6 @@ export function createTestVms({
     fileSystem.write(join(directory(), testInventoryFile), testInventoryText([...up.keys()]));
   };
 
-  /** The base disk image, downloaded once and checked against the checksum `versions.json` locks. */
   const baseImage = (ansible: string): string => {
     const versions: unknown = JSON.parse(fileSystem.readText(join(ansible, 'versions.json')));
     const image = isRecord(versions) ? versions['testImage'] : undefined;
@@ -155,18 +124,11 @@ export function createTestVms({
     return path;
   };
 
-  /**
-   * Forgets the host key SSH learned for `127.0.0.1:port`, so a new VM on that port is not
-   * refused as a stranger posing as the old one.
-   */
+  /** So a new VM on that port is not refused as a stranger posing as the old one. */
   const forgetHostKey = (port: string) => {
     tryRun(['ssh-keygen', '-f', join(directory(), 'known_hosts'), '-R', `[127.0.0.1]:${port}`]);
   };
 
-  /**
-   * Removes the VM `name`, which must be one `up` started: its container, the host key SSH
-   * learned for it, then its directory.
-   */
   const down = (name: string): void => {
     if (!nodeNamePattern.test(name) || !ports().has(name)) {
       const known = [...ports().keys()];

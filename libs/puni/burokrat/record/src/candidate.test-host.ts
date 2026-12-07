@@ -25,10 +25,8 @@ import { burokratRecordModule } from './module';
 const at = '2031-04-05T06:07:08.000Z';
 const hash = 'a'.repeat(64);
 
-/** Puts the host's git configuration and language out of reach. */
 const isolated = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', LC_ALL: 'C' };
 
-/** What git printed for `args` in `directory`; a failure of it fails the test. */
 export function plain(directory: string, ...args: string[]): string {
   const child = Bun.spawnSync(['git', ...args], {
     cwd: directory,
@@ -43,7 +41,6 @@ export const planA = 'nav/plans/2031-04-01-a.md';
 export const planB = 'nav/plans/2031-04-01-b.md';
 export const planC = 'nav/plans/2031-04-01-c.md';
 
-/** A record at `path` holding `document`, or a legacy body. */
 export function recordText(path: string, document?: object, extra = ''): string {
   const [, directory = '', name = ''] = path.split('/');
   const body =
@@ -59,7 +56,6 @@ const values = { title: 'A title', topics: 'fixtures', summary: 'What it says.' 
 const by = { kind: 'person', id: 'owner' } as const;
 const acceptance = { kind: 'owner', digest: hash, by } as const;
 
-/** The stamp of a review handed out to the owner. */
 export const reviewStamp = {
   id: 'S1',
   node: 'review',
@@ -112,7 +108,6 @@ export function plan(id: string, replaces: readonly PuniRecordRef[]): PuniPlanDo
   };
 }
 
-/** What git answers in place of a run of it, given a way to make that run. */
 export type PuniFakeGitInterceptor = (args: readonly string[], make: () => GitAnswer) => GitAnswer;
 
 interface GitAnswer {
@@ -128,11 +123,6 @@ const texts: Record<string, string> = {
 };
 const refTo = (path: string) => referToRecord(path, texts[path] ?? '');
 
-/**
- * A pair pinned at rules epoch 6 whose records repository is a clone of a bare remote, `trunk` its
- * default branch, with three plans on it; and another clone of the
- * remote: the directory that holds them, for {@link openCandidates} to copy.
- */
 export function buildCandidateTemplate(scratch: PuniScratchDirectoryOwner): string {
   const parent = scratch.createDirectory('puni-candidates-');
   const remote = join(parent, 'remote.git');
@@ -154,10 +144,6 @@ export function buildCandidateTemplate(scratch: PuniScratchDirectoryOwner): stri
   return parent;
 }
 
-/**
- * A copy of `template`, and the candidate services, whose every run of git passes a hook. The
- * records check finds what `findings` holds.
- */
 export function openCandidates(scratch: PuniScratchDirectoryOwner, template: string) {
   const parent = scratch.createDirectory('puni-candidates-');
   cpSync(template, parent, { recursive: true, verbatimSymlinks: true });
@@ -169,7 +155,6 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
     const text = readFileSync(join(path, '.git', 'config'), 'utf8');
     writeRepositoryFile(path, '.git/config', text.replace(template, parent));
   }
-  /** Commits `changes` in the other clone and pushes it, answering the commit. */
   const pushOther = (changes: Readonly<Record<string, string>>): string => {
     plain(other, 'pull', '-q', '--ff-only', 'origin', 'trunk');
     for (const [path, text] of Object.entries(changes)) writeRepositoryFile(other, path, text);
@@ -224,12 +209,10 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
     other,
     remote,
     repository,
-    /** The records of the remote, read with the same git. */
     remoteRecords: tested.resolve('remoteRecords'),
     findings,
     refTo,
     pushOther,
-    /** Sets what every later run of git passes. */
     onGit: (next: PuniFakeGitInterceptor) => {
       hook = next;
     },
@@ -259,14 +242,10 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
       (await services['burokrat record check'].run({ input: candidate, env })).output,
     publish: async (candidate: PuniRecordCandidate) =>
       (await services['burokrat record publish'].run({ input: candidate, env })).output,
-    /** The tip of the remote. */
     tip: () => plain(remote, 'rev-parse', 'refs/heads/trunk'),
-    /** The text the remote holds at `path`. */
     held: (path: string) => `${plain(remote, 'show', `refs/heads/trunk:${path}`)}\n`,
-    /** The paths the remote holds in the directory of `kind`. */
     listed: (directory: string) =>
       plain(remote, 'ls-tree', '--name-only', 'refs/heads/trunk', `nav/${directory}/`).split('\n'),
-    /** The worktrees of the shared checkout, but itself. */
     worktrees: () =>
       plain(root, 'worktree', 'list', '--porcelain')
         .split('\n')
@@ -278,5 +257,4 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
   };
 }
 
-/** What {@link openCandidates} gives. */
 export type PuniTestCandidateHost = ReturnType<typeof openCandidates>;

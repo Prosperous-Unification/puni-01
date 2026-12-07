@@ -1,10 +1,6 @@
 import { constant, message, multiple, object, option, optional, string } from '@optique/core';
 import type { PuniAssessCommandBindings, PuniOutcomeBreakdown } from './contract';
 
-/**
- * `outcomes --since INSTANT --until INSTANT [--rate-card PATH] [--claude-projects DIR]...
- * [--codex-sessions DIR]... [--json]`: the period to assess and where its inputs are.
- */
 export const assessOutcomesParser = object({
   kind: constant('burokrat assess outcomes'),
   since: option('--since', string({ metavar: 'INSTANT' }), {
@@ -33,12 +29,10 @@ export const assessOutcomesParser = object({
   }),
 });
 
-/** `micros` millionths of `currency` as money to the cent; `n/a` for none. */
 function formatMoney(micros: number | null, currency: string): string {
   return micros === null ? 'n/a' : `${(micros / 1_000_000).toFixed(2)} ${currency}`;
 }
 
-/** The summary of `breakdown`, one fact per line. */
 function formatSummary(breakdown: PuniOutcomeBreakdown): string {
   const { currency } = breakdown;
   const money = (micros: number | null) => formatMoney(micros, currency);
@@ -64,12 +58,6 @@ function formatSummary(breakdown: PuniOutcomeBreakdown): string {
   return `${lines.join('\n')}\n`;
 }
 
-/**
- * The `assess outcomes` command: prints the summary of what the agent work of the period cost per
- * accepted outcome (the outcomes, the priced cost, the cost per outcome, the attributed cost and
- * its share, the remainder by reason, the unpriced rows and the unreadable lines skipped), or
- * with `json` the whole breakdown as JSON, and returns 0.
- */
 export const assessOutcomesCommandBinding: PuniAssessCommandBindings['burokrat assess outcomes'] = {
   input: ({ since, until, rateCard, claudeProjects, codexSessions }) => ({
     since,

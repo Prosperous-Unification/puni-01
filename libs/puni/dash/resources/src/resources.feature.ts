@@ -12,14 +12,7 @@ import {
   PuniResourceUnknown,
 } from './failures';
 
-/**
- * The {@link PuniResourceWorktreeManager}. The system-state repository is the one the nearest `puni.json` at or
- * above `cwd` names, and its resources live under its main worktree, so a command run inside a
- * resource sees the same resources. A refused name, a taken name or branch, an unknown resource,
- * a removal that would lose work and an empty command are `refused`; a registry or checkout that
- * cannot be found, and git failing, are `failed`, a defect's reason ending in `; fix: <remedy>`.
- * Anything else propagates.
- */
+/** Under the main worktree, so a command inside a resource sees the same resources. */
 export function createResources({
   checkoutRegistry,
   resourceWorktrees,

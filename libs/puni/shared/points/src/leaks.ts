@@ -1,6 +1,5 @@
 import { credentialShapes, holdsAddress } from '@puni-monorepo/shared-failures';
 
-/** Every text of `value`, its keys among them; one of several lines on one line too, as a record's body may have it. */
 function textsOf(value: object): readonly string[] {
   const texts: string[] = [];
   JSON.stringify(value, (key, held: unknown) => {
@@ -11,10 +10,6 @@ function textsOf(value: object): readonly string[] {
   return texts;
 }
 
-/**
- * The first path of this host that `value` holds: one under `root`, where a run works, or under the
- * home directory `root` is in. `undefined` when there is none.
- */
 export function hostPathIn(value: object, root: string): string | undefined {
   const home = /^(?:\/home\/[^/]+|\/Users\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)/u.exec(root)?.[0];
   const texts = textsOf(value);
@@ -26,17 +21,12 @@ export function hostPathIn(value: object, root: string): string | undefined {
   });
 }
 
-/** Something a record may not hold: what it is, as a code, and what to do about it. */
 export interface PuniRecordLeak {
   readonly code: 'host-path' | 'credential' | 'address';
   readonly problem: string;
 }
 
-/**
- * The first thing `value` holds that no record may: a path of the host, under any of `roots` as
- * {@link hostPathIn} says, a credential or an IPv4 address. A credential and an address are never
- * quoted.
- */
+/** A credential and an address are never quoted. */
 export function leakIn(value: object, roots: readonly string[]): PuniRecordLeak | undefined {
   for (const root of roots) {
     const path = hostPathIn(value, root);

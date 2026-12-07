@@ -80,14 +80,9 @@ import type { PuniWorkflowGroupExports } from '@puni-monorepo/workflow-run';
 import { puniProgram } from './root-parser';
 import { createPuniSdk, type PuniSdk, type PuniServices } from './sdk';
 
-/**
- * The agent names the ACP client is registered under, one entry each under `acp`: the client is
- * the same for every agent, and the name only says which agent a profile's command starts. An
- * agent not named here is added by naming it.
- */
+/** One ACP client serves every agent; the name says which agent a profile's command starts. */
 const acpAgents = ['claude', 'codex', 'gemini'];
 
-/** The services tables of every group, as `puniServices` merges them. */
 type PuniServiceTables = PuniPlanExports &
   PuniPlanningRunExports &
   PuniResearchExports &
@@ -104,16 +99,7 @@ type PuniServiceTables = PuniPlanExports &
   PuniSkillsExports &
   PuniWorkflowGroupExports;
 
-/**
- * The one `puni` graph: every module, and the host services they require over this machine.
- * Resolution is lazy, so a run builds only the services of its command. The map reads a
- * repository's projects through `projectSources`, one project source per build tool puni knows:
- * Nx; the check reads source files through `sourceReaders`, the source readers puni knows: those
- * of TypeScript and JavaScript. The program source is the program's version and the `AGENTS.md`
- * and owner of the repository it was built from, bundled with it so an installed `puni` reads no
- * checkout of its own. The env is a call's own: only
- * the child container a service call opens holds one.
- */
+/** Lazy: a run builds only its command's services. */
 export const puniGraph = DiBag.createBuilder()
   .withInstalledModules([nodeHostModule])
   .withInstalledModules([
@@ -220,14 +206,9 @@ export const puniGraph = DiBag.createBuilder()
     }),
   });
 
-/** Whether this process serves `@puni-01/puni/workflow` to the modules it loads. */
 let served = false;
 
-/**
- * Serves `@puni-01/puni/workflow` ({@link workflowAuthoringSpecifier}) to every module this process
- * loads from then on, as puni's own authoring API: a repository's workflow module, wherever it
- * lives and whatever it installs, builds its graph on the LangGraph this puni runs. Idempotent.
- */
+/** Idempotent; every module loaded afterwards builds on the LangGraph this puni runs. */
 export function serveWorkflowAuthoring(): void {
   if (served) return;
   served = true;
@@ -242,26 +223,15 @@ export function serveWorkflowAuthoring(): void {
   });
 }
 
-/**
- * A fresh container of {@link puniGraph}; its owner closes it. From then on the modules this
- * process loads get `@puni-01/puni/workflow` from this puni, as a repository's workflows and
- * `burokrat check` load them.
- */
+/** Its owner closes it. */
 export function createPuniContainer() {
   serveWorkflowAuthoring();
   return puniGraph.buildContainer();
 }
 
-/** A container of {@link puniGraph}. */
 export type PuniContainer = ReturnType<typeof createPuniContainer>;
 
-/**
- * The GitHub owner of the system-state repository `puni` was built from, as the `puni.json` it
- * bundles names it: the default owner of a repository pair it sets up.
- *
- * @throws Error when that `puni.json` names no system-state remote with an owner, a defect of the
- * build.
- */
+/** @throws Error when the bundled `puni.json` names no state remote with an owner. */
 function shippedOwner(): string {
   const remote = shippedRegistry['all-repos'].find((repo) => repo.type === 'system-state')?.remote;
   const owner = remote?.url.split('/').at(-2);
@@ -271,14 +241,8 @@ function shippedOwner(): string {
   return owner;
 }
 
-/** The workflows each container runs, bound once to its engine and its own `puni.*` SDK. */
 const catalogs = new WeakMap<PuniContainer, PuniWorkflowCatalog>();
 
-/**
- * The workflows `container` runs for a call: every workflow puni ships, then every workflow the
- * governed repository of the call's workspace declares, each bound to the engine and to the
- * `puni.*` SDK over `container`. Binding a shipped workflow checks the SDK has the shape it calls.
- */
 function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
   let catalog = catalogs.get(container);
   if (catalog === undefined) {
@@ -330,10 +294,7 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
   return catalog;
 }
 
-/**
- * The container of one call in `container`: a child holding `env` and the workflows the
- * container runs, which its opener closes.
- */
+/** Its opener closes it. */
 export function openPuniCall(container: PuniContainer, env: PuniServiceCallEnv) {
   return container.createChildContainer(['serviceEnv', 'workflowCatalog'], {
     serviceEnv: () => env,
@@ -341,13 +302,11 @@ export function openPuniCall(container: PuniContainer, env: PuniServiceCallEnv) 
   });
 }
 
-/** The `puni.*` SDK over a graph of its own, and a way to close that graph once done. */
 export function openPuniSdk(): { readonly puni: PuniSdk; close(): Promise<void> } {
   const container = createPuniContainer();
   return { puni: createPuniSdk(puniHostOf(container)), close: () => container.close() };
 }
 
-/** The host commands of `container` run in: a call per command, the host's clock and puni's version. */
 export function puniHostOf(container: PuniContainer) {
   return {
     openCall: (env: PuniServiceCallEnv) => openPuniCall(container, env),

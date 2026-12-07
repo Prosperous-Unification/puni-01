@@ -3,7 +3,6 @@ import type { PuniGit, PuniWorkingTreeDigest } from '@puni-monorepo/shared-ports
 import type { PuniCheckoutStateResource } from './contract';
 import { PuniCheckoutStateUnreadable } from './failures';
 
-/** What {@link createCheckoutState} needs from its host. */
 export interface PuniCheckoutStateRequirements {
   readonly git: PuniGit;
   readonly workingTreeDigest: PuniWorkingTreeDigest;
@@ -13,10 +12,7 @@ function fail(doing: string, reason: string, cause?: unknown): never {
   throw new PuniCheckoutStateUnreadable({ details: { doing, reason }, cause });
 }
 
-/**
- * The {@link PuniCheckoutStateResource} over the host's git, so every run of git acts on the repository it is
- * asked about, whatever a hook's variables point at.
- */
+/** So git acts on the repository asked about, whatever a hook's variables point at. */
 export function createCheckoutState({
   git,
   workingTreeDigest,

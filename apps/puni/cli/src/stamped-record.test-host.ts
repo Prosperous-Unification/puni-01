@@ -2,7 +2,6 @@ import { placeRecord } from '@puni-monorepo/shared-records';
 
 const by = 'h_host/u_user/w_none/h_none/m_none/e_none';
 
-/** The text of a record at `path`, in the directory of its status, that the records rules pass; `extra` is further front matter lines. */
 export function stampedRecord(path: string, extra = ''): string {
   const place = placeRecord(path);
   if (place?.status === undefined) throw new Error(`${path} is in no status's directory`);

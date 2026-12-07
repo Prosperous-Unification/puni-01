@@ -4,28 +4,8 @@ import { isRecord, processAmbientNames, shellProblem } from './agent-processes.r
 import { type PuniAcpAgentSpec, afterDenialMs, performAcpRound } from './acp-session.repository';
 
 /**
- * The {@link PuniAgentAdapter} of the ACP agent named `agent`, one client for every agent that speaks
- * the Agent Client Protocol over stdio: a profile names the agent's command, the agent is no
- * dependency of puni. The host registers it once per agent name it accepts, under `acp` and that
- * name. The agent names its session (`reportedId`); model, effort and mode are set through the
- * session's config options; its tools are allowed by the profile's tool permissions, kind by
- * kind, a turn still working `denialGraceMs` after a denial cancelled; its reply is the last
- * fenced JSON block of its final text.
- *
- * A host login is observed as `unknown` billing, since no ACP call tells it without starting
- * the agent, and a secret is taken only as an API key, passed to the agent's API key method, except
- * by an agent that would keep the key as the host's own login (see
- * {@link hostLoginReplacingAgents}).
- *
- * What the agents puni has run need of a profile:
- * - Claude (`@agentclientprotocol/claude-agent-acp`): its `default` mode asks before edits and
- *   commands; it has no API key method.
- * - Codex (`@agentclientprotocol/codex-acp`): its default mode edits without asking, so a profile
- *   forbidding `edit` names `"mode": "read-only"`; it takes no secret, since it would keep an API
- *   key as the host's Codex login, so give `cli/codex` the key instead.
- * - Gemini (`@google/gemini-cli --acp`): its models and modes are set through `session/set_model`
- *   and `session/set_mode`; it keeps the login method it is given, such as an API key, in the host
- *   user's Gemini settings.
+ * Codex's default mode edits without asking, so a profile forbidding `edit` names
+ * `"mode": "read-only"`; it takes no secret (see {@link hostLoginReplacingAgents}).
  */
 export function createAcpAgent(
   agent: PuniAgentName,

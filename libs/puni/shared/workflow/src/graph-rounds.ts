@@ -19,35 +19,27 @@ import {
 import type { PuniProcessWorkspace } from './contract';
 import { impedimentReason } from './impediments';
 
-/** One round a task asks an agent for, beside its node's own, whose reply meets `Schema`. */
 export interface PuniTaskRoundRequest<Schema extends PuniReplySchema = PuniReplySchema> {
   readonly task: string;
-  /** Tells this round apart from the node's others, the same on every replay of it. */
+  /** The same on every replay of the round. */
   readonly key: string;
   readonly hint?: PuniProfileHint | undefined;
   readonly instructions: string;
   readonly input: unknown;
   readonly replySchema: Schema;
-  /** A worktree of its own, where the round may not push or open a pull request; the run's sandbox when none. */
+  /** Where the round may not push or open a pull request; the run's sandbox when none. */
   readonly workspace?: PuniProcessWorkspace | undefined;
 }
 
-/** What a round left: its reply, as its schema read it, or why there is none. */
 export type PuniTaskRoundResult<Reply = unknown> = PuniOrFailure<{ readonly reply: Reply }>;
 
-/** Rounds a node performs itself, each through the run's profile for its hint. */
 export interface PuniTaskRounds {
   perform<Schema extends PuniReplySchema>(
     request: PuniTaskRoundRequest<Schema>,
   ): Promise<PuniTaskRoundResult<Schema['infer']>>;
 }
 
-/**
- * The rounds of the node `config` runs. Each is pinned to be performed: a run that chose no
- * profile for its hint fails it naming that. A round in a workspace of its own runs beside the
- * others, with pushing and pull requests forbidden whatever its profile allows; one in the run's
- * sandbox takes its turn there. A replayed round reuses a kept reply.
- */
+/** Each round is pinned to be performed: a run with no profile for its hint fails it. A replayed round reuses its kept reply. */
 function roundsOf(config: LangGraphRunnableConfig): PuniTaskRounds {
   return {
     async perform<Schema extends PuniReplySchema>(
@@ -129,10 +121,6 @@ function roundsOf(config: LangGraphRunnableConfig): PuniTaskRounds {
   };
 }
 
-/**
- * A task the workflow runs itself, as `runTask`, that also performs agent rounds of its own
- * through `rounds`, such as several at once, each in a worktree of its own.
- */
 export function roundsTask<State extends PuniGraphChannelsState, Update>(
   id: string,
   spec: {

@@ -83,7 +83,6 @@ const draftReply = type({
   'applied?': type({ '+': 'reject', point: 'string > 0', at: 'string > 0' }).array(),
   'cannot?': type({ '+': 'reject', point: 'string > 0', why: 'string > 0' }).array(),
 });
-/** The steps `explore` and `score`. */
 function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   const unscored = ({ points }: PuniPlanRunState) =>
     points.filter(({ impact }) => impact === undefined);
@@ -134,7 +133,6 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   ];
 }
 
-/** Why the draft `draft` of a plan of `size` is refused before it is checked, or `undefined`. */
 function shapeProblem(state: PuniPlanRunState, { design, workItems }: PuniPlanForm2Draft) {
   const size = sizeNow(state);
   if (isDesignOnly(state) && workItems.length > 0) {
@@ -149,7 +147,6 @@ function shapeProblem(state: PuniPlanRunState, { design, workItems }: PuniPlanFo
     : undefined;
 }
 
-/** The step `draft`. */
 function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
   return agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof draftReply>('draft', {
     profileHint: 'propose',
@@ -212,7 +209,6 @@ function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
   });
 }
 
-/** The steps `stress` and `verify`. */
 function checkSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   return [
     agentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof findReplySchema>('stress', {
@@ -252,7 +248,6 @@ function checkSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   ];
 }
 
-/** The node `context`: pins the repositories, the commit and the settings, and loads the stress template. */
 function contextTask(puni: PuniPlanSdk) {
   return runTask<PuniPlanRunState, PuniPlanRunUpdate>('context', {
     run: async ({ puniInputs }, env) => {
@@ -294,19 +289,10 @@ function contextTask(puni: PuniPlanSdk) {
   });
 }
 
-/** The node `waive`: a plan that is not risky is accepted under the committed file that waives its review. */
-/**
- * The node `route`: a choice with no work of its own. Each step that has nothing more of its own
- * comes here, and the run goes on as {@link nextStage} says, under the reason it names.
- */
 const routeTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('route', {
   run: () => Promise.resolve({}),
 });
 
-/**
- * The node `delegate`: where the settings delegate the owner's decisions, the run's agents decide
- * every point waiting for the owner, as `delegatePoints` says, for the owner's review to ratify.
- */
 const delegateTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('delegate', {
   run: (state) =>
     Promise.resolve({
@@ -327,19 +313,6 @@ const waiveTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('waive', {
   },
 });
 
-/**
- * `plan`: one run from a goal to a filed plan of form 2. An agent explores the goal, finding facts
- * and points with options; another agent scores them, and the rules settle what they may. The
- * owner is asked the rest, the most important first, until the plan is confident enough or its
- * size's rounds are used. An agent drafts the design and tasks; a new choice in them is a point,
- * scored and settlePlanPoints the same way. A risky plan's owner approves its design before its tasks are
- * drafted, and again whenever it changes. Unless the plan is small, one stress review through the
- * stress template adds its points. Every chosen change is made and seen in the draft. The owner
- * accepts the digest of the draft, its points, what it replaces and its size once the form-2 checks
- * pass; notes send the draft back. A committed file that waives acceptance skips the owner, but
- * never for a risky plan.
- * `closing` files, checks and publishes the record.
- */
 export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
   name: 'plan',
   description:

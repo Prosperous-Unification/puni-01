@@ -8,26 +8,20 @@ import { mustRun } from './container-images.resource';
 import type { PuniAuthorityName, PuniCertificatesResource } from './certificates';
 import { nodeNamePattern } from './nodes';
 
-/** What the certificates need from the host. */
 export interface PuniCertificatesRequirements {
   readonly processRunner: PuniProcessRunner;
   readonly fileSystem: PuniFileSystem;
   readonly ambientEnvironment: PuniAmbientEnvironment;
 }
 
-/** How long an authority lasts, in days, and how long a certificate it issues lasts. */
 const authorityDays = 3650;
 const certificateDays = 397;
 
-/** Whether `address` is an IP address (`IP:` in a certificate) rather than a name (`DNS:`). */
 function isIpAddress(address: string): boolean {
   return /^[0-9.]+$/u.test(address) || address.includes(':');
 }
 
-/**
- * puni's data directory on this machine: `puni` under `XDG_DATA_HOME`, else under `.local/share`
- * in the home directory `home`. Unlike the cache, nothing here is thrown away.
- */
+/** Unlike the cache, nothing here is thrown away. */
 export function puniDataDirectory(
   variables: Readonly<Record<string, string>>,
   home: string,
@@ -36,11 +30,6 @@ export function puniDataDirectory(
   return join(xdg !== undefined && xdg !== '' ? xdg : join(home, '.local', 'share'), 'puni');
 }
 
-/**
- * The {@link PuniCertificatesResource}: certificates under `certs` in {@link puniDataDirectory}, one
- * directory per authority, made with `openssl` on P-256 keys. Directories are `0700` and keys
- * `0600`, so only their owner reads them.
- */
 export function createCertificates({
   processRunner,
   fileSystem,

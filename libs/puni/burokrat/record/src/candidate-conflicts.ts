@@ -7,13 +7,11 @@ import {
 import type { PuniDocumentLinks, PuniRecordFileText } from './candidate-document';
 import { judgeOutcome } from './listed-record';
 
-/** The records of a repository, and the paths of those another one supersedes. */
 export interface PuniRecordsReading {
   readonly records: readonly PuniRecordFileText[];
   readonly superseded: ReadonlySet<string>;
 }
 
-/** What has become of the record `ref` names, as a conflict says it; nothing when it is as it was. */
 function judgeNeeded(
   { path, digest }: PuniRecordRef,
   record: PuniRecordFileText | undefined,
@@ -27,10 +25,6 @@ function judgeNeeded(
   return outcome === 'in-force' ? undefined : 'is not in force';
 }
 
-/**
- * Why a record with `links` that supersedes `predecessors` cannot come into force in a repository: a
- * record it needs is gone, changed or no longer current. Empty when it can.
- */
 export function listConflicts(
   { records, superseded }: PuniRecordsReading,
   { inputs }: PuniDocumentLinks,

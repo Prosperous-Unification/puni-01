@@ -8,14 +8,8 @@ import { posix } from 'node:path';
 import { form2Digest, judgeForm2Acceptance } from './acceptance';
 import { leastTakenScore } from './leaf-take';
 
-/** What a build does with a plan, by the plan's status: start it, resume it, or answer its report. */
 export type PuniBuildClaim = 'start' | 'resume' | 'answer';
 
-/**
- * What a build does with the plan `document` whose status is `status`, or why it cannot build
- * it: a confirmed plan starts, one in progress resumes, a completed one answers its report. A plan
- * that is not accepted, or a draft, cannot be built.
- */
 export function claimOf(
   document: PuniPlanForm2,
   status: PuniRecordStatus,
@@ -28,18 +22,10 @@ export function claimOf(
   return { problem: `the plan is a ${status} record, not a confirmed one` };
 }
 
-/** The digest a build claims a plan of form 2 by: that of its work and points, which its owner accepted. */
 export function buildDigest({ plan, points }: Extract<PuniPlanForm2, { plan: unknown }>): string {
   return form2Digest(plan, points);
 }
 
-/**
- * Why `report` is no build report of the plan `document`, filed at `path`; nothing when it is. It
- * must name the plan's digest and its file, whatever status directory either path is in, and cite
- * each leaf once: its commits or, for a `record` or `operation`, its result, with its tests and
- * documentation as the plan names them and, for one that changes the repository, its scores, the
- * last of them at least {@link leastTakenScore}, as a leaf is taken.
- */
 export function judgeBuildReport(
   document: Extract<PuniPlanForm2, { plan: unknown }>,
   path: string,

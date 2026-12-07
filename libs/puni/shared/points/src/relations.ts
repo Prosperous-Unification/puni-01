@@ -1,13 +1,11 @@
 import type { PuniWorkflowPoint } from './point';
 
 /**
- * What a change to the point a relation names does to the point that holds it: `reopen` withdraws
- * its resolution and scores it again, `review` flags it for its owner with its resolution kept, and
- * `order` only puts it after the other when its owner is asked.
+ * `reopen` withdraws the resolution and scores it again, `review` flags it for its owner, `order` only
+ * puts it after the other when its owner is asked.
  */
 export type PuniPointRelationEffect = 'reopen' | 'review' | 'order';
 
-/** The kinds of relation a point may hold to another, in the order they are listed: see {@link relationKinds}. */
 export const relationKindNames = [
   'assumes',
   'refines',
@@ -16,17 +14,12 @@ export const relationKindNames = [
   'precedes',
 ] as const;
 
-/** A kind of relation: see {@link relationKinds}. */
 export type PuniPointRelationKind = (typeof relationKindNames)[number];
 
 /**
- * The kinds of relation a point may hold to another, each with its effect and whether it names
- * an option on each end:
- * - `assumes`: it holds only while the other's `option` is the one chosen;
- * - `refines`: it narrows what the other decided;
- * - `conflicts`: its `option` and the other's `toOption` cannot both be chosen;
- * - `informs`: the other is evidence for it;
- * - `precedes`: the other is asked first.
+ * `assumes`: holds only while the other's `option` is chosen; `refines`: narrows what the other decided;
+ * `conflicts`: its `option` and the other's `toOption` exclude each other; `informs`: the other is
+ * evidence for it; `precedes`: the other is asked first.
  */
 export const relationKinds = {
   assumes: { effect: 'reopen', option: 'required', toOption: 'none' },
@@ -43,11 +36,7 @@ export const relationKinds = {
   }
 >;
 
-/**
- * A relation a point holds to the point `to`. `option` is the option of `to` it names (for
- * `assumes` and `refines`), `toOption` the option of `to` a `conflicts` names while `option` is
- * the holder's own; `why` says what the relation rests on.
- */
+/** `option` is of `to` for `assumes` and `refines`; for `conflicts` it is the holder's own and `toOption` is of `to`. */
 export interface PuniPointRelation {
   readonly kind: PuniPointRelationKind;
   readonly to: string;
@@ -56,7 +45,6 @@ export interface PuniPointRelation {
   readonly why: string;
 }
 
-/** The relations of `point`: those it holds, then each of its older `assumes` as an `assumes` relation. */
 export function relationsOf(
   point: Pick<PuniWorkflowPoint, 'relations' | 'assumes'>,
 ): readonly PuniPointRelation[] {
@@ -70,11 +58,6 @@ export function relationsOf(
   return [...relations, ...legacy];
 }
 
-/**
- * Why the relations `points` hold do not hold together, one line each: a relation names a point or
- * an option that is not there, or misses or adds an option its kind does not take. The older
- * `assumes` of a point are judged where they are kept, not here.
- */
 export function relationProblems(points: readonly PuniWorkflowPoint[]): readonly string[] {
   const byId = new Map(points.map((point) => [point.id, point]));
   return points.flatMap((point) =>
@@ -111,21 +94,14 @@ export function relationProblems(points: readonly PuniWorkflowPoint[]): readonly
   );
 }
 
-/** A point a change reaches: how, and through which relation of which point. */
 export interface PuniReachedPoint {
   readonly id: string;
   readonly effect: 'reopen' | 'review';
-  /** The point whose change reached it, and the relation it holds to that point. */
   readonly from: string;
   readonly kind: PuniPointRelationKind;
 }
 
-/**
- * Whether a relation that names `option` of a point is touched when that point's chosen option goes
- * from `before` to `after` (see `standingOf`): a relation naming no option is touched by any change, one naming an
- * option only when that option stops or starts being the one chosen. `after` undefined means the
- * point's resolution is withdrawn.
- */
+/** A relation naming no option is touched by any change; one naming an option, when it stops or starts being chosen. */
 function isTouched(
   option: string | undefined,
   before: string | undefined,
@@ -135,10 +111,7 @@ function isTouched(
   return option === undefined || (before === option) !== (after === option);
 }
 
-/**
- * Where `point` stands: the option it chose, `#` and the outcome of a resolution that chose none,
- * or `undefined` while it has none. No option id starts with `#`.
- */
+/** The chosen option, or `#` and the outcome of a resolution that chose none: no option id starts with `#`. */
 function standingOf(point: PuniWorkflowPoint | undefined): string | undefined {
   const resolution = point?.resolution;
   if (resolution === undefined) return undefined;
@@ -147,14 +120,7 @@ function standingOf(point: PuniWorkflowPoint | undefined): string | undefined {
     : `#${resolution.outcome}`;
 }
 
-/**
- * The points that a change to the point `id` reaches among `points`, each once, in the order they
- * are reached. The change makes `option` the chosen one, or, with no `option`, withdraws the
- * point's resolution. A point holding a `reopen` relation the change touches is reopened, and its
- * own withdrawn resolution reaches further, so reopening is followed to its end; a point holding a
- * `review` relation is flagged, which reaches no further; an `order` relation reaches nothing. A
- * point reopened by one path is not also listed as flagged.
- */
+/** Reopening is followed to its end; a `review` flag reaches no further; `order` reaches nothing. */
 export function affectedBy(
   points: readonly PuniWorkflowPoint[],
   id: string,
@@ -189,13 +155,7 @@ export function affectedBy(
   return [...reached.values()];
 }
 
-/**
- * `after`, the points once some of `before` were decided anew, with what those decisions reach (see
- * {@link affectedBy}): each point reached through a `reopen` relation loses its resolution and says
- * why it is open again; each reached through a `review` relation is returned in `flagged`, its
- * resolution kept, for its owner to look at again. A point decided in the same change keeps that
- * decision and is neither reopened nor flagged.
- */
+/** A point decided in the same change keeps that decision and is neither reopened nor flagged. */
 export function followChanges(
   before: readonly PuniWorkflowPoint[],
   after: readonly PuniWorkflowPoint[],
@@ -231,11 +191,8 @@ export function followChanges(
   return { points, flagged };
 }
 
-/** A change the owner makes to the relations of `points`: see {@link editRelations}. */
 export interface PuniPointRelationEdits {
-  /** Relations to add, each to the point `point`. */
   readonly relate?: readonly (PuniPointRelation & { readonly point: string })[] | undefined;
-  /** Relations to take away: the one of `kind` that the point `point` holds to `to`. */
   readonly unrelate?:
     | readonly {
         readonly point: string;
@@ -245,11 +202,6 @@ export interface PuniPointRelationEdits {
     | undefined;
 }
 
-/**
- * `points` with `edits` made to their relations, or what is wrong with them: a relation added that
- * the point already holds, one taken away that it does not, or one that names a point or an option
- * not there (see {@link relationProblems}). An older `assumes` is taken away as its relation is.
- */
 export function editRelations(
   points: readonly PuniWorkflowPoint[],
   { relate = [], unrelate = [] }: PuniPointRelationEdits,

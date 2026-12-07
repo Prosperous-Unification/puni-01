@@ -3,7 +3,6 @@ import type { PuniServiceTable } from '@puni-monorepo/shared-service';
 import type { PuniAdrCommandSignatures } from './contract';
 import { adrAdd } from './adr-add';
 
-/** The services of the adr group: `burokrat adr add` files the record its input describes. */
 export function createAdrServices({
   recordFiling,
 }: {

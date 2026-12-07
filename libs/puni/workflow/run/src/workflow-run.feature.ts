@@ -31,7 +31,6 @@ import type {
 } from './contract';
 import { PuniJsonFileUnreadable } from './failures';
 
-/** The workflow of `catalog` named `name`, refused naming every one it has when there is none. */
 async function findWorkflow(
   catalog: PuniWorkflowCatalog,
   env: PuniServiceCallEnv,
@@ -56,7 +55,6 @@ async function findWorkflow(
   return found;
 }
 
-/** The workflow whose run the state at `state` holds. */
 async function workflowOfRun(
   catalog: PuniWorkflowCatalog,
   engine: PuniRunLocator,
@@ -66,10 +64,6 @@ async function workflowOfRun(
   return findWorkflow(catalog, env, await engine.workflowOf(env, state));
 }
 
-/**
- * What `work` answers; a refused workflow, input, state path or step is thrown as `PuniServiceCallRefused`,
- * a state or reply file that cannot be read as `PuniServiceCallDefective`. Anything else propagates.
- */
 async function answering<Output>(
   work: () => Promise<Output>,
 ): Promise<{ readonly output: Output }> {
@@ -88,11 +82,6 @@ async function answering<Output>(
   }
 }
 
-/**
- * Where a step or cancel of the run at `state` reports what its performed rounds do while they
- * run, and spans it could not send: a line of JSON each, appended to `<state>.progress.jsonl`
- * beside the state file, which a person follows as the run goes.
- */
 function progressOf(jsonFiles: PuniJsonFilesResource, env: PuniServiceCallEnv, state: string) {
   const path = resolve(env.workspace.root, `${state}.progress.jsonl`);
   return (progress: PuniRunStepProgress): void => {
@@ -100,21 +89,6 @@ function progressOf(jsonFiles: PuniJsonFilesResource, env: PuniServiceCallEnv, s
   };
 }
 
-/**
- * The services of the workflow group. `workflow list` answers every workflow of the host, its
- * description and inputs. `workflow run` starts a run of the workflow its input names, its state
- * file relative to the call's workspace root, and answers where the run stands; an unknown
- * workflow is refused naming every one there is. `workflow next` continues the run its state file
- * holds. `workflow submit` reads the reply file, relative to the call's workspace root, and
- * submits it for the task of the run its state file holds. `workflow cancel` cancels the run its
- * state file holds and reports it. `workflow status` reports the run its
- * state file holds without changing it, `workflow describe` answers a workflow as data, and
- * `workflow match` matches its steps to those a step manifest file resolves, and `workflow sync`
- * posts what a run has done to its subject's work package through a WBS server's MCP endpoint,
- * its API key the call's secret `wbs`. Each
- * answer, a failed or blocked task or a refused reply included, is output; the failures
- * {@link answering} names are thrown.
- */
 export function createWorkflowRunServices({
   workflowCatalog,
   workflowRunLocator,
@@ -128,7 +102,6 @@ export function createWorkflowRunServices({
   readonly wbsPlans: PuniWbsPlans;
   readonly serviceSecrets: PuniServiceCallSecrets;
 }): PuniServiceTable<PuniWorkflowGroupCommandSignatures> {
-  /** The WBS API key the call's env declares as the secret `wbs`, refused naming how to declare it. */
   const wbsApiKey = async () => {
     try {
       return await serviceSecrets.get('wbs');
@@ -271,10 +244,6 @@ export function createWorkflowRunServices({
   };
 }
 
-/**
- * The workflows the governed repository of a call's workspace declares, as
- * {@link PuniRepositoryWorkflowFilesResource} reads them; none outside a governed repository.
- */
 export function createRepositoryWorkflows({
   checkoutRegistry,
   repositoryWorkflowFiles,

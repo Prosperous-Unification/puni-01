@@ -621,6 +621,7 @@ test('the shipped templates and a team template load unchanged, and a team stres
     { id: 'correctness' },
     { id: 'maintainability' },
     { id: 'verification' },
+    { id: 'comments' },
   ]);
   expect(stressed.started.tasks).toMatchObject([
     { task: 'find', input: { subject: 'Sell tea', criteria: teamStress } },

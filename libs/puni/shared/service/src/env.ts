@@ -1,12 +1,10 @@
 import type { PuniSecretRef } from './contract';
 
-/** Who asked for a call: a person at a terminal, an agent, or a worker running a task. */
 export interface PuniServiceCallActor {
   readonly kind: 'person' | 'agent' | 'worker';
   readonly id: string;
 }
 
-/** The WBS work item a run is about: its project at a revision, its work package and the work item. */
 export interface PuniRunContextSubject {
   readonly projectId: string;
   readonly projectRevision: number;
@@ -14,14 +12,7 @@ export interface PuniRunContextSubject {
   readonly workItemId: string;
 }
 
-/**
- * The workflow run a call runs for and when that run started, and, where the caller knows them, the
- * digest of the workflow's description the run started with, the commit its workspace started at,
- * the WBS work item it is about, the absolute path of the run's state file, the task and which
- * attempt at it this is, counted from 1, and the task's execution key: the same each time the
- * task's run is resumed or replayed, so a call with an effect outside the run can carry it as an
- * idempotency key. A record a run files names the run by these, so it reads without the state file.
- */
+/** `executionKey` is the same each time the task is resumed or replayed: an idempotency key. */
 export interface PuniRunContext {
   readonly runId: string;
   readonly workflow: string;
@@ -35,14 +26,7 @@ export interface PuniRunContext {
   readonly executionKey?: string | undefined;
 }
 
-/**
- * What one service call runs in, as plain JSON so a call can be written down and run elsewhere:
- * the host it runs on (`id`, `platform` as Node names it, and free-form `labels`), the root of
- * the workspace it works in, who asked, the secrets it may use by name, and the workflow run it
- * runs for, when it runs for one. Live capabilities are never in it: they come from the host's
- * container. Secrets are references the call's secrets resolve when they are used, so no value is
- * ever written down with an env.
- */
+/** Plain JSON so a call can be written down and run elsewhere: secrets are references, never values. */
 export interface PuniServiceCallEnv {
   readonly host: {
     readonly id: string;
@@ -55,12 +39,10 @@ export interface PuniServiceCallEnv {
   readonly run?: PuniRunContext | undefined;
 }
 
-/** Whether `value` is a plain JSON object. */
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The strings of `value` by key, or `undefined` when it is not an object of strings. */
 function readStrings(value: unknown): Record<string, string> | undefined {
   if (!isRecord(value)) return undefined;
   const strings: Record<string, string> = {};
@@ -71,7 +53,6 @@ function readStrings(value: unknown): Record<string, string> | undefined {
   return strings;
 }
 
-/** The secret reference `value` holds, or `undefined`. */
 function readSecretRef(value: unknown): PuniSecretRef | undefined {
   if (!isRecord(value)) return undefined;
   const { provider, path, field, version } = value;
@@ -81,7 +62,6 @@ function readSecretRef(value: unknown): PuniSecretRef | undefined {
   return { provider, path, field, version };
 }
 
-/** The run subject `value` holds, or `undefined`. */
 function readRunSubject(value: unknown): PuniRunContextSubject | undefined {
   if (!isRecord(value)) return undefined;
   const { projectId, projectRevision, workPackageId, workItemId } = value;
@@ -90,11 +70,7 @@ function readRunSubject(value: unknown): PuniRunContextSubject | undefined {
   return { projectId, projectRevision, workPackageId, workItemId };
 }
 
-/**
- * The {@link PuniServiceCallEnv} `value` holds, as a state file or a task sent to another host carries one, or
- * `undefined` when any part of it is not an env's. Every field of {@link PuniServiceCallEnv} is read here, so a
- * field added to it is added here too; the round-trip test of a full env fails until it is.
- */
+/** Reads every field of the env; the round-trip test of a full env fails until a new one is read. */
 export function parseEnv(value: unknown): PuniServiceCallEnv | undefined {
   if (!isRecord(value)) return undefined;
   const { host, workspace, actor, secrets, run } = value;

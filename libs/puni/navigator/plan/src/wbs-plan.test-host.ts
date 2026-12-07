@@ -9,7 +9,6 @@ import {
   type PuniFixtureForm1WorkItem,
 } from './plan.test-host';
 
-/** The days of both steps of {@link treePlan}, and the tokens of the first. */
 const figures = (days: number, tokens?: number) => [
   {
     step: 'build',
@@ -21,7 +20,6 @@ const figures = (days: number, tokens?: number) => [
   { step: 'review', optimistic: 0, realistic: 0.25, pessimistic: 0.5 },
 ];
 
-/** A plan with parents, gaps between its numbers, and at least one of everything an export carries. */
 export const treePlan = draft({
   record: { title: 'A tree', topics: 'planning', summary: 'What it says.' },
   steps: [
@@ -39,7 +37,6 @@ export const treePlan = draft({
   ],
 });
 
-/** A plan of one item, estimated in every other way. */
 export const singlePlan = draft({
   record: { title: 'A single item', topics: 'planning', summary: 'What it says.' },
   estimating: {
@@ -50,7 +47,6 @@ export const singlePlan = draft({
   },
 });
 
-/** Work items with a cycle that shows only between the leaves of two parents. */
 export const cyclicItems: readonly PuniFixtureForm1WorkItem[] = [
   parent('010'),
   leaf('010.1', { dependsOn: ['020'] }),
@@ -59,7 +55,6 @@ export const cyclicItems: readonly PuniFixtureForm1WorkItem[] = [
   leaf('020.1', { dependsOn: ['010'] }),
 ];
 
-/** The data of the record of `plan`, which its owner accepted. */
 export function accepted(
   plan: PuniFixtureForm1Draft,
 ): Extract<PuniPlanDocument, { outcome: 'accepted' }> {
@@ -68,7 +63,6 @@ export function accepted(
   return document;
 }
 
-/** The data of the record of `plan` with `workItems` instead of its own, which no run would file. */
 export function unchecked(
   plan: PuniFixtureForm1Draft,
   workItems: readonly PuniFixtureForm1WorkItem[],
@@ -86,7 +80,6 @@ export function unchecked(
   };
 }
 
-/** The text of a plan record holding `document`, or no data. */
 export function planRecord(document?: unknown): string {
   const block =
     document === undefined ? '' : `\n\`\`\`json puni-data\n${JSON.stringify(document)}\n\`\`\`\n`;

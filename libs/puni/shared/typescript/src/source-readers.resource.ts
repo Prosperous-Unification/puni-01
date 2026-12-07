@@ -28,10 +28,8 @@ import {
   usesCommonJs,
 } from './link-names';
 
-/** The rules epoch from which the TypeScript and JavaScript readers are read. */
 export const typescriptReadersSince = 3;
 
-/** The extensions the compiler parses alike, the script kind it parses them as, and whether it is JavaScript. */
 const languages = [
   { extensions: ['.ts', '.mts', '.cts'], kind: 'TS', javascript: false },
   { extensions: ['.tsx'], kind: 'TSX', javascript: false },
@@ -39,7 +37,6 @@ const languages = [
   { extensions: ['.jsx'], kind: 'JSX', javascript: true },
 ] as const;
 
-/** Everything a reader reads in the parsed `file`, in one walk of its nodes. */
 function readFile(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,
@@ -98,7 +95,6 @@ function readFile(
   };
 }
 
-/** The names `texts`, declaration files, declare for every file, each parsed as a script would be. */
 function collectGlobals(
   compiler: PuniTypescriptModule,
   texts: readonly string[],
@@ -112,18 +108,7 @@ function collectGlobals(
   }
 }
 
-/**
- * The {@link PuniSourceReader}s of TypeScript and JavaScript, read from rules epoch
- * {@link typescriptReadersSince}, one per way the compiler parses a file (TypeScript, TSX,
- * JavaScript, JSX), each reading a text in one pass of the compiler's parser alone: no program,
- * no type checking and no other file, the syntax tree dropped once read. A text the parser
- * cannot follow, as one nested past the stack, is `PuniSourceUnreadable`; any other failure of a
- * reading is the reader's own, `PuniSourceReaderFailed`. The compiler is loaded on the first
- * reading, a compiler that cannot be loaded being `PuniSourceReaderUnusable`. The globals of a repository are the names the global declarations puni installs
- * declare for every file (see `PuniTypescriptCompilerLoader.globalDeclarationTexts`), with `globalThis`,
- * which the compiler knows without declaring it, and those the repository installs (see
- * `PuniTypescriptCompilerLoader.repositoryDeclarations`), read once for all the readers.
- */
+/** Parser alone: no program, no type checking and no other file, the syntax tree dropped once read. */
 export function createTypescriptSourceReaders({
   typescriptCompiler,
 }: {

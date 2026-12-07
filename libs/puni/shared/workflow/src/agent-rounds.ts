@@ -36,21 +36,11 @@ import { ambientFor, breachOf, logLine, runAdapter, takeSlot, withLogin } from '
 import { entryOf, type PuniRoundJournalEntry } from './round-entry';
 import { stopKept } from './run-cancel';
 
-/** The key of a step's {@link PuniRoundContext} in LangGraph's `configurable`, set by the engine. */
 export const roundsKey = 'puni_rounds';
 
-/**
- * What a step gives the rounds of its agent tasks: the run, the lease holder its journal writes
- * are made under, the run's profile choice, the host's profiles and adapters, the run's workspace,
- * the host's ambient variables, who performs the step on which host, the host's sandboxes, login
- * slots, log of rounds and process stopper, its clock, where progress goes, how a profile's secret
- * is resolved for one round, and the lock that has rounds of one sandbox take turns.
- */
 export interface PuniRoundContext {
   readonly runId: string;
-  /** What every round of the run belongs to, which each round adds its own to: see `sessionOf`. */
   readonly session: PuniSessionAttributes;
-  /** Where the host's collector is, which each round's agent sends its telemetry to, if anywhere. */
   readonly telemetry: PuniTelemetrySettings;
   readonly holder: string;
   readonly journal: PuniRoundJournal;
@@ -72,17 +62,14 @@ export interface PuniRoundContext {
   now(): string;
   observe(event: { readonly task: string } & PuniRoundProgress): void;
   resolveSecret(ref: PuniSecretRef): Promise<{ readonly value: string; release(): Promise<void> }>;
-  /** Runs `work` once no other round of the step works in the run's sandbox. */
   inSandbox<Value>(work: () => Promise<Value>): Promise<Value>;
 }
 
-/** The {@link PuniRoundContext} of the step running a node, or `undefined` outside puni's engine. */
 export function roundContextOf(config: LangGraphRunnableConfig): PuniRoundContext | undefined {
   const context: unknown = config.configurable?.[roundsKey];
   return isRoundContext(context) ? context : undefined;
 }
 
-/** Whether `value` is a {@link PuniRoundContext}, as the engine sets it in `configurable`. */
 function isRoundContext(value: unknown): value is PuniRoundContext {
   return (
     isRecord(value) &&
@@ -92,7 +79,6 @@ function isRoundContext(value: unknown): value is PuniRoundContext {
   );
 }
 
-/** The execution key of the node `config` runs, refused when LangGraph gives none. */
 export function executionKeyOf(config: LangGraphRunnableConfig): PuniExecutionKey {
   const info: unknown = 'executionInfo' in config ? config.executionInfo : undefined;
   const key: unknown = isRecord(info) ? info['taskId'] : undefined;
@@ -102,12 +88,7 @@ export function executionKeyOf(config: LangGraphRunnableConfig): PuniExecutionKe
   return key;
 }
 
-/**
- * The key of the task attempt the node `config` runs belongs to: the key LangGraph gave the
- * run's own node that the node runs under, the first part of its checkpoint namespace,
- * `<node>:<key>`. A node of the run's own graph is its own attempt; a node of a subgraph belongs
- * to the attempt of the node that runs the subgraph. Refused when LangGraph gives no namespace.
- */
+/** The first part of the checkpoint namespace `<node>:<key>`: a subgraph's node belongs to the attempt of the node running the subgraph. */
 export function attemptKeyOf(config: LangGraphRunnableConfig): PuniExecutionKey {
   const info: unknown = 'executionInfo' in config ? config.executionInfo : undefined;
   const namespace: unknown = isRecord(info) ? info['checkpointNs'] : undefined;
@@ -121,7 +102,6 @@ export function attemptKeyOf(config: LangGraphRunnableConfig): PuniExecutionKey 
   return key;
 }
 
-/** How a round is decided: handed out, performed with a profile and its adapter, or blocked. */
 export type PuniRoundDecision =
   | { readonly kind: 'handOut' }
   | {
@@ -132,21 +112,11 @@ export type PuniRoundDecision =
     }
   | { readonly kind: 'blocked'; readonly by: PuniRoundImpediment };
 
-/** The step lost its lease while a round ran: nothing more of it is written. */
 function leaseLost(): never {
   throw new Error('the step no longer holds its run, so it stopped the round');
 }
 
-/**
- * Decides round `executionKey` of `task`. A round handed out keeps that decision on every replay,
- * so a reply resumes it; one performed keeps its profile while its last try is unfinished or ended
- * with an answer, so a replay adopts or reuses it. After a try ended `blocked`, `failed` or
- * `timedOut` the round is decided again, from the run's profiles as they are now, so a changed
- * profile or a run's `--no-profile` takes effect on the next step. A task pinned `handOut`, or one whose refusals ran out, is handed out; otherwise the
- * run's profile for the task's `hint` performs it, or with none it is handed out, unless it is
- * pinned `perform`, which blocks it naming the missing profile. A profile that cannot be used
- * blocks it naming why. The decision is journalled before anything is done.
- */
+/** A handed-out round keeps that decision on every replay; a performed one keeps its profile until a try ends `blocked`, `failed` or `timedOut`. Journalled before anything is done. */
 export async function decideRound(
   context: PuniRoundContext,
   round: {
@@ -205,7 +175,6 @@ export async function decideRound(
   return { kind: 'perform', ...resolved.resolved };
 }
 
-/** The adapter `profile` names among the host's, or what stops it loading. */
 async function adapterOf(
   context: PuniRoundContext,
   profile: PuniAgentProfile,
@@ -222,7 +191,6 @@ async function adapterOf(
   }
 }
 
-/** A new entry of `task` decided `decision`, begun now by the step's actor on its host. */
 function entry(
   context: PuniRoundContext,
   task: string,
@@ -231,15 +199,10 @@ function entry(
   return { decision, task, host: context.host, actor: context.actor, startedAt: context.now() };
 }
 
-/** The outcome a finished try ended with, or `undefined` for one still open. */
 function outcomeOf(round: PuniJournalledRoundTry): PuniAdapterRoundOutcome | undefined {
   return round.finished ? entryOf(round)?.outcome : undefined;
 }
 
-/**
- * The conversation round `executionKey` continues: the latest session on this host of the
- * conversation `id`, under the same agent, or a new one opened by this round.
- */
 async function conversationOf(
   context: PuniRoundContext,
   profile: PuniAgentProfile,
@@ -264,15 +227,7 @@ async function conversationOf(
   return { kind: 'opening', id: conversationOpenedBy(executionKey) };
 }
 
-/**
- * Performs round `executionKey` of a task decided to be performed: a try the journal finished
- * with a reply is answered again without performing; an unfinished one is adopted on this host,
- * asking for its final reply, and blocks naming its host on another; otherwise a new try begins.
- * The login is observed first and refused when the profile forbids a subscription; the round's
- * secret is resolved for it and released after; the round runs under the step's signal and its
- * own timeout, told apart. Every write is made under the step's lease. Its agent's telemetry is
- * under the span of the task attempt `attemptKey` names (see {@link roundTelemetry}).
- */
+/** A try the journal finished is answered again without performing; an unfinished one is adopted on this host, and blocks naming its host on another. */
 export async function performRound(
   context: PuniRoundContext,
   decision: Extract<PuniRoundDecision, { kind: 'perform' }>,
@@ -420,10 +375,6 @@ export async function performRound(
   }
 }
 
-/**
- * One try at a performed round: the strategy, agent, model and effort (the agent's default when
- * absent) it ran with, and the tokens its agent reported, each `missing` where it reported none.
- */
 export interface PuniRoundTrySummary {
   readonly strategy: string;
   readonly agent: string;
@@ -435,15 +386,10 @@ export interface PuniRoundTrySummary {
   };
 }
 
-/** How a reply was made: handed out, its model unknown, or performed in these tries, oldest first. */
 export type PuniReplyOrigin =
   | { readonly kind: 'handedOut' }
   | { readonly kind: 'performed'; readonly tries: readonly PuniRoundTrySummary[] };
 
-/**
- * The tries at performed round `executionKey`, as the journal keeps them. The model is the one the
- * agent reported, else the profile's.
- */
 export async function triesOf(
   context: PuniRoundContext,
   executionKey: PuniExecutionKey,

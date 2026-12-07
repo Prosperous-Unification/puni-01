@@ -6,17 +6,11 @@ import { PuniRateCardInvalid, PuniRateCardUnreadable } from './failures';
 import { readRateCard } from './rate-card';
 import shippedCard from './rate-card.json' with { type: 'json' };
 
-/** What the rate card resource needs from its host. */
 export interface PuniRateCardRequirements {
   readonly fileSystem: PuniFileSystem;
 }
 
-/**
- * The {@link PuniRateCardResource} of `fileSystem`. The shipped card, `rate-card.json` beside this
- * file, is a list-price card: each provider's published per-token prices on the day each entry
- * names, so a cost priced at it is API-equivalent, not what a subscription paid. It is read with
- * the same rules as a card given by path.
- */
+/** The shipped card holds list prices, so its costs are API-equivalent, not subscription. */
 export function createRateCards({ fileSystem }: PuniRateCardRequirements): PuniRateCardResource {
   return {
     load(path) {

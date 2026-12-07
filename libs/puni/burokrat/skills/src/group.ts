@@ -5,7 +5,6 @@ import { skillsInstallCommandBinding, skillsInstallParser } from './install-skil
 
 const helpRequest: PuniHelpRequest = { kind: 'help', path: ['skills'] };
 
-/** The `skills` subgroup. A bare `skills` yields its help request. */
 export const skillsParser = map(
   optional(
     command('install', skillsInstallParser, {
@@ -15,7 +14,6 @@ export const skillsParser = map(
   (parsed) => parsed ?? helpRequest,
 );
 
-/** The commands of the skills group, by command path. */
 export const skillsCommandBindings: PuniSkillsCommandBindings = {
   'burokrat skills install': skillsInstallCommandBinding,
 };

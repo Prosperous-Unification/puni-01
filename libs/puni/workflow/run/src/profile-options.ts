@@ -7,7 +7,6 @@ import {
   type PuniProfileName,
 } from '@puni-monorepo/shared-workflow';
 
-/** `--profile NAME` and `--profile-for HINT=NAME`, as `workflow run` and `workflow next` take them. */
 export const profileOptions = {
   profile: optional(
     option('--profile', string({ metavar: 'NAME' }), {
@@ -21,10 +20,6 @@ export const profileOptions = {
   ),
 };
 
-/**
- * The profile choice `--profile` and `--profile-for` give, or `undefined` when neither is given;
- * a hint without a profile, a malformed or repeated one is thrown as `PuniServiceCallRefused`.
- */
 export function readProfileChoice(given: {
   readonly profile?: string | undefined;
   readonly profileFor?: readonly string[] | undefined;

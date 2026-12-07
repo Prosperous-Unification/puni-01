@@ -4,16 +4,11 @@ import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
 import type { PuniJsonFilesResource } from './contract';
 import { PuniJsonFileUnreadable } from './failures';
 
-/** What the JSON files a call reads need of the host. */
 export interface PuniJsonFilesRequirements {
   readonly fileSystem: PuniFileSystem;
 }
 
-/**
- * The JSON files a call reads, such as a reply or a step manifest, on the host's file system; one
- * that cannot be read or parsed is {@link PuniJsonFileUnreadable}, naming the file by its role. A line
- * is appended by writing the file again with it at the end.
- */
+/** A line is appended by writing the whole file again with it at the end. */
 export function createJsonFiles({ fileSystem }: PuniJsonFilesRequirements): PuniJsonFilesResource {
   return {
     read(path, role) {

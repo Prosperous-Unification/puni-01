@@ -1,7 +1,6 @@
 import type ts from 'typescript';
 import type { PuniTypescriptModule } from './declarations';
 
-/** The text of a declaration's name, or `undefined` for a computed or private one. */
 export function nameOf(
   compiler: PuniTypescriptModule,
   name: ts.Node | undefined,
@@ -17,7 +16,6 @@ export function nameOf(
   return undefined;
 }
 
-/** Whether `node` carries the `export` modifier, and whether it carries `default`. */
 export function modifiersOf(
   compiler: PuniTypescriptModule,
   node: ts.Node,
@@ -29,7 +27,6 @@ export function modifiersOf(
   };
 }
 
-/** Every identifier a binding name binds, through destructuring. */
 export function bindingNames(compiler: PuniTypescriptModule, name: ts.BindingName): string[] {
   if (compiler.isIdentifier(name)) return [name.text];
   return name.elements.flatMap((element) =>
@@ -37,11 +34,6 @@ export function bindingNames(compiler: PuniTypescriptModule, name: ts.BindingNam
   );
 }
 
-/**
- * What gives `expression` its members: the expression without the parentheses, `as const` and
- * `satisfies` around it, and the argument of an `Object.freeze(…)` call; or the type `T` of an
- * `as T`, whose members the value then has.
- */
 export function unwrap(
   compiler: PuniTypescriptModule,
   file: ts.SourceFile,

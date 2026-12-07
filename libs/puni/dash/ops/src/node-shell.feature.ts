@@ -14,14 +14,6 @@ import type {
 import { PuniNodeUnknown, opsDefects } from './failures';
 import { k3sServerRole } from './nodes';
 
-/**
- * The {@link PuniNodeShell}. The records checkout is the `system-records` repository beside the one
- * holding the nearest `puni.json`; its inventory names the node and the SSH alias that reaches
- * it. Once `ssh` is asked to start, its outcome is returned as it is. Before that, a node the
- * inventory does not hold is `refused`; a registry or records checkout that cannot be found, an
- * inventory that is missing, unreadable or invalid, or a role not held by exactly one node is
- * `defective`, its reason ending in `; fix: <remedy>`. Anything else propagates.
- */
 export function createNodeShell({
   checkoutRegistry,
   checkoutFiles,

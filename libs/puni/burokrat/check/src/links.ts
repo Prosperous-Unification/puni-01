@@ -2,19 +2,14 @@ import { posix } from 'node:path';
 import { leavesRoot, type PuniMarkdownOptions, readMarkdown } from '@puni-monorepo/shared-checkout';
 import { splitFences } from './docs';
 
-/**
- * How the rules epochs 1 and 2 hold read Markdown from epoch 3: front matter and HTML comments
- * as prose, as those epochs read them, so a later pin reads no less.
- */
+/** Epochs 1 and 2 read front matter and HTML comments as prose; later pins keep that so they read no less. */
 export const readAsBefore: PuniMarkdownOptions = { frontMatter: 'prose', comments: 'prose' };
 
-/** One inline link: its target path without `?query` (empty for a bare `#fragment`) and fragment. */
 export interface PuniLinkTarget {
   readonly target: string;
   readonly fragment: string | undefined;
 }
 
-/** A link destination as the {@link PuniLinkTarget} it names. */
 function readLinkTarget(raw: string): PuniLinkTarget {
   const hash = raw.indexOf('#');
   const beforeHash = hash === -1 ? raw : raw.slice(0, hash);
@@ -24,7 +19,6 @@ function readLinkTarget(raw: string): PuniLinkTarget {
   };
 }
 
-/** The inline links of `text` outside fenced code blocks, as epochs 1 and 2 read them. */
 export function listLinkTargets(text: string): PuniLinkTarget[] {
   return splitFences(text).prose.flatMap((line) =>
     [...line.matchAll(/\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/gu)].map((link) =>
@@ -33,31 +27,18 @@ export function listLinkTargets(text: string): PuniLinkTarget[] {
   );
 }
 
-/**
- * The links of `text` as `readMarkdown` reads them with {@link readAsBefore}, from epoch 3:
- * inline and by reference, outside fenced and indented code.
- */
 export function listReadLinkTargets(text: string): PuniLinkTarget[] {
   return readMarkdown(text, readAsBefore).links.map(({ destination }) =>
     readLinkTarget(destination),
   );
 }
 
-/**
- * A link target in the file at `path` as a repository path, or `undefined` when it is not
- * checked: empty, a URL with a scheme, or leaving the repository root.
- */
 export function resolveTarget(path: string, target: string): string | undefined {
   if (target === '' || /^[A-Za-z][\w+.-]*:/u.test(target)) return undefined;
   const resolved = posix.normalize(posix.join(posix.dirname(path), target));
   return leavesRoot(resolved) ? undefined : resolved;
 }
 
-/**
- * The anchor GitHub gives the heading text `heading`: links reduced to their text, lower-cased,
- * every character but a letter, mark, digit, connector, hyphen or space dropped, each space a
- * hyphen.
- */
 export function slugHeading(heading: string): string {
   return heading
     .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, '$1')
@@ -66,7 +47,6 @@ export function slugHeading(heading: string): string {
     .replaceAll(' ', '-');
 }
 
-/** The anchors GitHub gives the ATX headings among `lines`, a repeated one suffixed `-1`, `-2`… */
 function anchorHeadings(lines: readonly string[]): ReadonlySet<string> {
   const anchors = new Set<string>();
   const seen = new Map<string, number>();
@@ -81,18 +61,10 @@ function anchorHeadings(lines: readonly string[]): ReadonlySet<string> {
   return anchors;
 }
 
-/**
- * The anchors of the ATX headings of the Markdown `text` outside fenced code blocks, as GitHub
- * makes them (see {@link slugHeading}), as epochs 1 and 2 read them.
- */
 export function listAnchors(text: string): ReadonlySet<string> {
   return anchorHeadings(splitFences(text).prose);
 }
 
-/**
- * The anchors of the ATX headings of `text` outside the code blocks `readMarkdown` reads with
- * {@link readAsBefore}, fenced and indented, from epoch 3.
- */
 export function listReadAnchors(text: string): ReadonlySet<string> {
   const code = new Set(readMarkdown(text, readAsBefore).codeLines.map(({ line }) => line));
   return anchorHeadings(text.split('\n').filter((_, at) => !code.has(at + 1)));

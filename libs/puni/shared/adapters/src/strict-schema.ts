@@ -1,7 +1,5 @@
-/** A JSON schema, as a task's reply is checked against. */
 type Schema = Readonly<Record<string, unknown>>;
 
-/** Keywords a strict schema cannot hold, so a schema using one has no strict form. */
 const unstrictKeywords = [
   'allOf',
   'not',
@@ -17,7 +15,6 @@ const unstrictKeywords = [
   'prefixItems',
 ];
 
-/** Keywords {@link strictNode} rebuilds rather than copies. */
 const rebuilt = new Set([
   'required',
   'properties',
@@ -29,23 +26,19 @@ const rebuilt = new Set([
   'definitions',
 ]);
 
-/** Whether `value` is a plain JSON object. */
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Whether `value` is a JSON array. */
 function isList(value: unknown): value is readonly unknown[] {
   return Array.isArray(value);
 }
 
-/** The names `schema` requires, none when it names none. */
 function requiredOf(schema: Schema): readonly unknown[] {
   const { required } = schema;
   return isList(required) ? required : [];
 }
 
-/** Whether `schema` describes an object. */
 function describesObject(schema: Schema): boolean {
   const { type } = schema;
   return (
@@ -53,7 +46,6 @@ function describesObject(schema: Schema): boolean {
   );
 }
 
-/** `schema` that also admits `null`. */
 function nullable(schema: Schema): Schema {
   if ('const' in schema) {
     const { const: literal, ...rest } = schema;
@@ -74,11 +66,7 @@ function nullable(schema: Schema): Schema {
   return { anyOf: [schema, { type: 'null' }] };
 }
 
-/**
- * `branches` as one schema when they are a value of one plain type and `null`, as
- * `{ type: [type, 'null'] }` with that value's keywords, which hold for that type alone; else
- * `undefined`. The two mean the same, and providers that take no union take this.
- */
+/** Providers that take no union take `{ type: [type, 'null'] }`, which means the same. */
 function plainOrNull(branches: readonly Schema[]): Schema | undefined {
   if (branches.length !== 2) return undefined;
   const value = branches.find((branch) => branch['type'] !== 'null');
@@ -92,7 +80,6 @@ function plainOrNull(branches: readonly Schema[]): Schema | undefined {
   return plain && plainKeywords ? { ...value, type: [type, 'null'] } : undefined;
 }
 
-/** Each schema of the record `value` at `path`, derived strict, or the first problem. */
 function strictMap(value: unknown, path: string): Record<string, Schema> | string {
   if (!isObject(value)) return `${path} is not a map of schemas`;
   const derived: Record<string, Schema> = {};
@@ -104,7 +91,6 @@ function strictMap(value: unknown, path: string): Record<string, Schema> | strin
   return derived;
 }
 
-/** The strict form of the schema `node` at `path`, or why it has none. */
 function strictNode(node: unknown, path: string): Schema | string {
   if (!isObject(node)) return `${path} is not a schema object`;
   const unstrict = unstrictKeywords.find((keyword) => keyword in node);
@@ -158,15 +144,7 @@ function strictNode(node: unknown, path: string): Schema | string {
   return derived;
 }
 
-/**
- * The strict form of a reply schema, as OpenAI's strict structured output holds a reply to: every
- * object closed (`additionalProperties: false`) and requiring every property, a property the
- * schema leaves optional admitting `null` instead (a literal as an `enum` of it and `null`), and
- * `oneOf` as `anyOf`. A schema whose root is not an object, or that uses what a strict schema cannot
- * hold (an object open to other properties, which an object is unless it says
- * `additionalProperties: false`; `allOf`, `not`, conditionals, tuples), has no strict form, and
- * the answer says why: closing it would forbid what the task's own schema allows.
- */
+/** No strict form where closing the schema would forbid what the task's own schema allows. */
 export function strictReplySchema(
   schema: Schema,
 ): { readonly schema: Schema } | { readonly problem: string } {
@@ -175,7 +153,6 @@ export function strictReplySchema(
   return typeof strict === 'string' ? { problem: strict } : { schema: strict };
 }
 
-/** The schema `schema` points to with `$ref`, resolved within `root`, or `schema` itself. */
 function resolved(schema: Schema, root: Schema): Schema {
   const reference = schema['$ref'];
   if (typeof reference !== 'string' || !reference.startsWith('#/')) return schema;
@@ -186,12 +163,6 @@ function resolved(schema: Schema, root: Schema): Schema {
   return isObject(target) ? target : schema;
 }
 
-/**
- * Whether the object `value` belongs to the object branch `branch`: it names only the branch's
- * properties, every one the branch requires, and the value each literal property (`const`, `enum`)
- * allows, or a strict `null` for an optional one, so a reply is read by the branch its
- * discriminator names.
- */
 function belongsTo(
   value: Readonly<Record<string, unknown>>,
   branch: Schema,
@@ -211,7 +182,6 @@ function belongsTo(
   });
 }
 
-/** `value` with the nulls a strict reply gave for properties `schema` leaves optional removed. */
 function strippedBy(value: unknown, schema: Schema, root: Schema): unknown {
   const at = resolved(schema, root);
   if (isList(value)) {
@@ -237,11 +207,7 @@ function strippedBy(value: unknown, schema: Schema, root: Schema): unknown {
   return kept;
 }
 
-/**
- * A reply given under {@link strictReplySchema}'s form of `schema` as `schema` itself has it: each
- * `null` given for a property `schema` leaves optional is removed, so the reply passes the task's
- * own check. A `null` for a property `schema` requires stays.
- */
+/** A `null` for a property `schema` requires stays. */
 export function withoutStrictNulls(reply: unknown, schema: Schema): unknown {
   return strippedBy(reply, schema, schema);
 }

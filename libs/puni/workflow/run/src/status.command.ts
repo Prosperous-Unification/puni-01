@@ -1,7 +1,6 @@
 import { constant, message, object, option, string } from '@optique/core';
 import type { PuniWorkflowGroupCommandBindings } from './contract';
 
-/** `status --state FILE`: report a run as a WBS reads it, changing nothing. */
 export const workflowStatusParser = object({
   kind: constant('workflow status'),
   state: option('--state', string({ metavar: 'FILE' }), {
@@ -9,7 +8,6 @@ export const workflowStatusParser = object({
   }),
 });
 
-/** Prints the run's report as JSON. */
 export const workflowStatusCommandBinding: PuniWorkflowGroupCommandBindings['workflow status'] = {
   input: ({ state }) => ({ state }),
   print(report, io) {
