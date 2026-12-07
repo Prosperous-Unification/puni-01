@@ -1,10 +1,6 @@
 import type { PuniInspectionDocument, PuniRecordRef } from '@puni-monorepo/shared-records';
 
-/**
- * The plans an intent of the inspection with `groups` replaces: those of the group with the id
- * `group`. One must be named when there is a group whose plans do not stay as they are, and only
- * such a group can be.
- */
+/** One must be named when a group's plans do not stay as they are, and only such a group can be. */
 export function replacedBy(
   { groups }: Pick<PuniInspectionDocument, 'groups'>,
   group: string | undefined,

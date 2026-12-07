@@ -22,7 +22,7 @@ import {
 const factId = type(/^F[1-9]\d*$/u);
 const optionId = type(/^Q[1-9]\d*\.[a-z]+$/u);
 
-/** Plans that belong together; a plan that stays as it is is alone in a group to `keep`. */
+/** A plan that stays as it is is alone in a group to `keep`. */
 const group = type({
   '+': 'reject',
   id: /^G[1-9]\d*$/u,
@@ -44,7 +44,6 @@ const fact = type({
   }).array(),
 });
 
-/** An answer a question offers: a point's option, with `groups` where it says which plans belong together. */
 const option = type({
   '+': 'reject',
   id: optionId,
@@ -64,7 +63,6 @@ const forecast = type({
 
 const status = "'open' | 'answered' | 'invalidated' | 'assumed' | 'deferred' | 'moot'";
 
-/** A question not scored yet has no impact and no forecast. */
 const question = type({
   '+': 'reject',
   id: questionIdSchema,
@@ -76,12 +74,10 @@ const question = type({
   version: countFromOneSchemaText,
   'forecast?': forecast,
   'recommended?': optionId,
-  /** Why its impact is what it is, in the scorer's words. */
   'rationale?': textSchemaText,
   status,
-  /** The owner's answer that stands, kept while the question is invalidated; a deferral withdraws it. */
+  /** Kept while the question is invalidated; a deferral withdraws it. */
   'answer?': textSchemaText,
-  /** The answer that went against an option the question assumes. */
   'invalidatedBy?': textSchemaText,
   origin: "'round' | 'reassessment' | 'carried'",
   history: type({
@@ -100,10 +96,6 @@ const revision = type({
   'option?': option,
 });
 
-/**
- * What the interview showed, in this order: the questions it `suggested` to answer next, those it
- * added to be `audited`, and the others, which can be answered too.
- */
 const ticket = type({
   '+': 'reject',
   number: countFromOneSchemaText,
@@ -119,7 +111,7 @@ const ticket = type({
   }).array(),
 });
 
-/** What the owner said, kept as it came: one that is not applied may name what there is not. */
+/** Kept as it came: one that is not applied may name what there is not. */
 const answer = type({
   '+': 'reject',
   id: textSchemaText,
@@ -129,7 +121,6 @@ const answer = type({
   choice: type(textSchemaText).or('null'),
   other: type(textSchemaText).or('null'),
   'note?': textSchemaText,
-  /** What was forecast for the version the owner saw; absent where that was never shown. */
   'forecast?': forecast,
   applied: 'boolean',
   'whyNot?': textSchemaText,
@@ -138,10 +129,7 @@ const answer = type({
   stamp: replyStampIdSchema,
 });
 
-/**
- * Something the owner must see. `shown` is the first ticket that showed it and `closedBy` the ticket
- * an answer or a `finish` closed it from. A `moved` checkout is only recorded and is never closed.
- */
+/** A `moved` checkout is only recorded and is never closed. */
 const notice = type({
   '+': 'reject',
   kind: "'not-applied' | 'invalidated' | 'plan-changes' | 'stuck' | 'moved'",
@@ -166,7 +154,7 @@ const reassessment = type({
   stamp: replyStampIdSchema,
 });
 
-/** One round: every question as it then was, so that each measure can be computed again. */
+/** Every question as it then was, so that each measure can be computed again. */
 const round = type({
   '+': 'reject',
   number: countFromOneSchemaText,
@@ -187,16 +175,13 @@ const round = type({
     churn: shareSchemaText,
     discovery: shareSchemaText,
   },
-  /** Absent in a round that ended before anything was scored. */
   'direction?': { '+': 'reject', rationale: textSchemaText, risks: type(textSchemaText).array() },
-  /** What it changed in the questions of earlier rounds. */
   revisions: revision.array(),
   stamps: replyStampIdSchema.array(),
 });
 
 const hits = type({ '+': 'reject', hits: countFromZeroSchemaText, of: countFromZeroSchemaText });
 
-/** How good the forecasts were: the mean Brier score of `of` answers, and how often the recommendation was chosen. */
 const calibration = type({
   '+': 'reject',
   brier: { '+': 'reject', score: type('0 <= number <= 2').or('null'), of: countFromZeroSchemaText },
@@ -204,11 +189,7 @@ const calibration = type({
   unaudited: hits,
 });
 
-/**
- * The data of an `inspection` record, version 1: what was asked about a goal, what the owner
- * answered, and the direction it ended in. It checks shape alone: whether ids exist and figures
- * follow from the answers is judged by the code that makes it.
- */
+/** It checks shape alone: whether ids exist and figures follow from the answers is judged by the code that makes it. */
 export const inspectionDocumentSchema = type({
   '+': 'reject',
   schema: "'puni.inspection/1'",
@@ -220,7 +201,6 @@ export const inspectionDocumentSchema = type({
   tree: digestSchema,
   settings: 'object',
   supersedes: recordRefSchema.array(),
-  /** The plans a reconciling inspection groups, as they were when the run started. */
   reconciles: recordRefSchema.array(),
   'carriedFrom?': recordRefSchema,
   facts: fact.array(),
@@ -245,9 +225,8 @@ export const inspectionDocumentSchema = type({
   }).array(),
   groups: group.array(),
   calibration,
-  /** Empty where the run ended before it had one. */
   direction: 'string',
-  /** What was decided: by the owner's `finish` of a ticket, or by an agent when nobody is asked. */
+  /** By the owner's `finish` of a ticket, or by an agent when nobody is asked. */
   'decision?': {
     '+': 'reject',
     by: "'owner' | 'agent'",
@@ -255,16 +234,13 @@ export const inspectionDocumentSchema = type({
     reason: textSchemaText,
     'ticket?': countFromOneSchemaText,
   },
-  /** What another record took while this one was filed. */
   'conflict?': textSchemaText,
   outcome: "'concluded' | 'inconclusive' | 'rejected' | 'abandoned' | 'conflict'",
   'reason?': textSchemaText,
 });
 
-/** The data of an `inspection` record. */
 export type PuniInspectionDocument = PuniDeepReadonly<typeof inspectionDocumentSchema.infer>;
 
-/** `value` as an inspection document, or what is wrong with it. */
 export function judgeInspectionDocument(
   value: unknown,
 ): { readonly document: PuniInspectionDocument } | { readonly problem: string } {

@@ -4,22 +4,18 @@ import { type PuniPlanDraftProblem, problemsOf, repeatedIn } from './draft-probl
 
 type StoredItem = PuniPlanDraft['workItems'][number];
 
-/** A work item of a draft, one with no type or priority saying nothing of it, as a reply gives it. */
 export type PuniPlanDraftWorkItem = Omit<StoredItem, 'type' | 'priority'> & {
   readonly type?: string;
   readonly priority?: number;
 };
 
-/** The steps and work items of a draft, and how they are estimated. */
 export interface PuniPlanDraftWork extends Pick<PuniPlanDraft, 'steps' | 'estimating'> {
   readonly workItems: readonly PuniPlanDraftWorkItem[];
 }
 
-/** The segments of `number` without leading zeros. */
 const segmentsOf = (number: string): readonly string[] =>
   number.split('.').map((segment) => segment.replace(/^0+(?=.)/u, ''));
 
-/** Which of two numbers comes first in the tree: by each segment as a whole number, a parent before its children. */
 function compareNumbers(left: string, right: string): number {
   const [ours, theirs] = [segmentsOf(left), segmentsOf(right)];
   for (const [index, segment] of ours.entries()) {
@@ -32,7 +28,6 @@ function compareNumbers(left: string, right: string): number {
   return ours.length - theirs.length;
 }
 
-/** What is wrong with the numbers of `items`. Two that differ in leading zeros alone are one number. */
 export function judgeNumbers(
   items: readonly PuniPlanDraftWorkItem[],
 ): readonly PuniPlanDraftProblem[] {
@@ -58,15 +53,9 @@ export function judgeNumbers(
   ];
 }
 
-/** Whether `one` is `other` or above it. */
 const isWithin = (one: string, other: string) => one === other || other.startsWith(`${one}.`);
 
-/**
- * The leaves that wait for one another, as sets. An item waits for every leaf of what it depends on,
- * so a cycle may show only between leaves. Each number is two vertices, so the graph is as big as the
- * plan: its `start` waits for its parent's start and the end of what it depends on; the `end` of a leaf
- * waits for its own start, and that of a parent for the ends of its children.
- */
+/** An item waits for every leaf of what it depends on, so a cycle may show only between leaves. */
 function leafCycles(
   items: readonly PuniPlanDraftWorkItem[],
   dependenciesOf: (of: PuniPlanDraftWorkItem) => readonly string[],
@@ -94,7 +83,6 @@ function leafCycles(
   );
 }
 
-/** What is wrong with the dependencies of `items`. */
 export function judgeDependencies(
   items: readonly PuniPlanDraftWorkItem[],
 ): readonly PuniPlanDraftProblem[] {

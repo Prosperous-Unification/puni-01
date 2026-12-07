@@ -12,7 +12,6 @@ const option = type({
   consequences: text,
   effect: "'change' | 'none'",
   reversible: 'boolean',
-  /** Only where the question asks which plans belong together. */
   'groups?': type({
     '+': 'reject',
     id: text,
@@ -26,7 +25,6 @@ const question = type({
   id: text,
   text,
   facts: texts,
-  /** The options of other questions this one takes to be chosen. */
   assumes: texts,
   options: option.array(),
 });
@@ -39,7 +37,6 @@ const revision = type({
   'option?': option,
 });
 
-/** What `ask` replies: the facts it found, the questions they raise and what changes in earlier ones. */
 export const askReplySchema = type({
   '+': 'reject',
   facts: type({
@@ -61,14 +58,12 @@ export const askReplySchema = type({
   'stuck?': text,
 });
 
-/** What `assess` replies: the score of each question, in the form of the points library, and the direction. */
 export const assessReplySchema = type({
   '+': 'reject',
   scores: scoreReplySchema.get('scores'),
   direction: type({ '+': 'reject', rationale: text, risks: texts }),
 });
 
-/** What the owner's interview replies: answers, deferrals and, once they are done, a verdict. */
 export const interviewReplySchema = type({
   '+': 'reject',
   answers: type({
@@ -88,7 +83,6 @@ export const interviewReplySchema = type({
     question: text,
     version: 'number.integer',
   }).array(),
-  /** The ids of answers and deferrals in the order they were said; those it does not name come after. */
   'order?': texts,
   'finish?': type({
     '+': 'reject',
@@ -96,7 +90,7 @@ export const interviewReplySchema = type({
     verdict: "'proceed' | 'reject' | 'abandon'",
     reason: text,
   }),
-  /** What the answers file holds and no record may: its line, not what it says. */
+  /** The answers file holds the line, never what it says: no record may. */
   'withheld?': type({
     '+': 'reject',
     line: 'number.integer',
@@ -105,7 +99,6 @@ export const interviewReplySchema = type({
   }).array(),
 });
 
-/** What `reassess` replies: what the owner's new answers change. */
 export const reassessReplySchema = type({
   '+': 'reject',
   covers: texts,
@@ -114,7 +107,6 @@ export const reassessReplySchema = type({
   changes: type({ '+': 'reject', answer: text, changesPlan: 'boolean', why: text }).array(),
 });
 
-/** What `conclude` replies: the closing text and what the record is filed under. */
 export const concludeReplySchema = type({
   '+': 'reject',
   verdict: "'proceed' | 'reject'",
@@ -122,7 +114,7 @@ export const concludeReplySchema = type({
   record: recordValuesSchema,
 });
 
-/** The reply schema of each node. Every object is closed and none is a union, so any agent can be held to it. */
+/** Every object is closed and none is a union, so any agent can be held to it. */
 export const inspectionReplies = {
   ask: askReplySchema,
   assess: assessReplySchema,
@@ -131,7 +123,6 @@ export const inspectionReplies = {
   conclude: concludeReplySchema,
 } as const;
 
-/** The parsed reply of each node. */
 export type PuniInspectionRepliesByNode = {
   readonly [Node in keyof typeof inspectionReplies]: (typeof inspectionReplies)[Node]['infer'];
 };

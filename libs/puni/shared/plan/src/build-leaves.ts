@@ -20,36 +20,20 @@ import {
   takeLeaf,
 } from './leaf-take';
 
-/** Where the agents of a build do its leaves. */
 export interface PuniLeafWorkers {
-  /**
-   * Has a fresh agent do `attempt` at `leaf` in a worktree of its own, from the base as it is now,
-   * with pushing and pull requests forbidden, told `earlier`, why the attempt before failed;
-   * answers what it left, or why it failed.
-   */
+  /** A fresh agent in its own worktree from the base as it is now; pushing and pull requests forbidden. */
   perform(
     leaf: PuniPlannedLeaf,
     attempt: number,
     earlier?: string,
   ): Promise<PuniLeafCandidate | PuniFailure>;
-  /**
-   * Hands a `record` or `operation` leaf out: answers the result its doer cites, or where the
-   * result is still awaited, `pending`, which is asked for again on the next run.
-   */
   handOut(
     leaf: PuniPlannedLeaf,
   ): Promise<{ readonly cited: string } | { readonly pending: string } | PuniFailure>;
 }
 
-/** Where taken leaves are delivered: the base branch of the remote. */
 export interface PuniLeafDeliveries {
-  /**
-   * Merges `candidate` onto the base as it is now. When the base moved since the candidate was
-   * made, the merged change is checked again by `recheck`, and a failure is not merged. Answers the
-   * delivered commit; or, where the plan may not merge, the pull request left `pending` for the
-   * owner; or why it was not delivered: as a failure, which a fresh agent tries again, or as the
-   * `owner`'s, such as a push the remote refuses whatever the change, which no try mends.
-   */
+  /** A merge on a base that moved is checked again by `recheck`; an `owner` failure no retry mends. */
   deliver(
     leaf: PuniPlannedLeaf,
     candidate: PuniLeafCandidate,
@@ -60,21 +44,14 @@ export interface PuniLeafDeliveries {
     | { readonly owner: string }
     | PuniFailure
   >;
-  /**
-   * The commit on the base that delivered `leaf`, as after a crash or once the owner merged its
-   * pull request; why it is the `owner`'s, as when its pull request was closed without being
-   * merged; none when the base holds none.
-   */
   find(leaf: PuniPlannedLeaf): Promise<string | { readonly owner: string } | undefined>;
 }
 
-/** Where a build keeps what it took of each leaf, so its report has it after a crash. */
 export interface PuniTakenLeaves {
   read(): Promise<ReadonlyMap<string, PuniTakenLeaf>>;
   write(leaf: PuniTakenLeaf): Promise<void>;
 }
 
-/** What the leaves of a build run through. */
 export interface PuniLeafBuildPorts {
   readonly work: PuniLeafWorkers;
   readonly checks: PuniLeafChecks;
@@ -83,33 +60,21 @@ export interface PuniLeafBuildPorts {
   readonly taken: PuniTakenLeaves;
 }
 
-/** What became of the leaves of a build, and what was taken of each one delivered. */
 export interface PuniBuiltLeaves {
   readonly report: PuniLeafRunReport;
   readonly taken: ReadonlyMap<string, PuniTakenLeaf>;
 }
 
-/** Whether `leaf` changes the repository rather than leaving a record or an operation's result. */
 const changesCode = (leaf: PuniPlannedLeaf): boolean =>
   leaf.delivery !== 'record' && leaf.delivery !== 'operation';
 
-/**
- * Runs the leaves of `plan` by {@link runLeaves}. A leaf that changes the repository is done by an
- * agent in its own worktree and judged by {@link takeLeaf}; a `record` or `operation` is handed
- * out and judged by the result it cites. Taken leaves are delivered one at a time, each on the
- * base as the one before left it; what was taken of a leaf is kept before it is merged, so a merge
- * found again after a crash still has it. A decision against the design stops the leaves that
- * touch what it bears on, which wait for the owner and a new plan: the paths it stops are kept in
- * the journal and read when the build starts again, and a leaf already running that touches them
- * is stopped before it is delivered.
- */
+/** What was taken of a leaf is kept before it is merged, so a merge found after a crash still has it. */
 export async function buildLeaves(
   plan: PuniSchedulablePlan,
   limits: PuniLeafLimits,
   { work, checks, deliveries, journal, taken }: PuniLeafBuildPorts,
 ): Promise<PuniBuiltLeaves> {
   let turn: Promise<unknown> = Promise.resolve();
-  /** Paths a decision against the design bears on: leaves that touch them wait for a new plan. */
   const stopped = [...(await journal.read()).values()].flatMap((entry) =>
     entry.state === 'failed' ? (entry.stops ?? []) : [],
   );

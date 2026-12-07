@@ -1,14 +1,8 @@
 import type { PuniFiledReviewRecord, PuniPlanForm2 } from '@puni-monorepo/shared-records';
 
-/** The impact from which a finding of the final review blocks the build until it is fixed and the new revision reviewed. */
+/** The impact from which a final-review finding blocks the build until fixed and reviewed again. */
 export const finalReviewBar = 7;
 
-/**
- * Why `filed` is not the final review the plan `document` needs of `revision`; nothing when it
- * is. The final review is a review record filed by a `review` run of its own, by the template the
- * plan names, of `revision` as a commit rather than a working tree, holding no finding at
- * {@link finalReviewBar} or more.
- */
 export function judgeFinalReview(
   document: Extract<PuniPlanForm2, { plan: unknown }>,
   revision: string,

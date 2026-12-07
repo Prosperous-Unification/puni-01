@@ -2,16 +2,12 @@ import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import type { PuniWorkflowPointOption } from './point';
 import type { scoreReplySchema } from './replies';
 
-/** One thing a scorer can be asked about: its id and the options it offers. */
 export interface PuniScorablePoint {
   readonly id: string;
   readonly options: readonly Pick<PuniWorkflowPointOption, 'id'>[];
 }
 
-/**
- * What a scorer's weights say of one thing. `recommended` and `confidence` are absent where the
- * options tie or another answer is at least as likely.
- */
+/** `recommended` and `confidence` are absent where the options tie or another answer is at least as likely. */
 export interface PuniPointScore {
   readonly impact: number;
   readonly rationale: string;
@@ -21,7 +17,6 @@ export interface PuniPointScore {
   readonly confidence?: number;
 }
 
-/** Why the ids `named` are not exactly `expected`, each once, or `undefined`. */
 export function idMismatch(
   named: readonly string[],
   expected: readonly string[],
@@ -35,7 +30,6 @@ export function idMismatch(
   return missing === undefined ? undefined : `${what} leaves out ${missing}`;
 }
 
-/** The option of a forecast that is likelier than every other one and than another answer. */
 export function leadingOption<Chance extends { readonly chance: number }>(
   forecast: readonly Chance[],
   other: number,
@@ -45,7 +39,6 @@ export function leadingOption<Chance extends { readonly chance: number }>(
   return second === undefined && best > other ? leader : undefined;
 }
 
-/** The score of each of `asked`, in its order, or the first thing wrong with `scores`. */
 export function judgeScores(
   asked: readonly PuniScorablePoint[],
   scores: (typeof scoreReplySchema.infer)['scores'],
