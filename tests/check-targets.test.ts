@@ -264,6 +264,7 @@ describe('the CI workflow', () => {
     expect(field(workflow, 'jobs', 'part', 'env', 'GATE_BUDGET')).toBe('${{ matrix.budget }}');
     for (const [part, budget] of [
       ['checks', 72],
+      ['build', 72],
       ['lint', 90],
       ['lint-shared', 90],
       ['test', 72],
@@ -536,6 +537,20 @@ describe('the parts of the command line tests', () => {
       );
     }
   });
+});
+
+/** Typecheck and build are a gate part of their own, apart from the checks, in both gate scripts and in CI. */
+test('typecheck and build run as the build part, whole and affected', () => {
+  const scripts = field(readJson('package.json'), 'scripts');
+  expect(field(scripts, 'gate:build')).toBe('nx run-many -t typecheck build');
+  expect(field(scripts, 'gate:build:affected')).toBe('nx affected -t typecheck build');
+  expect(field(scripts, 'gate')).toContain('bun run gate:checks && bun run gate:build && ');
+  expect(field(scripts, 'gate:affected')).toContain(
+    'bun run gate:checks:affected && bun run gate:build:affected && ',
+  );
+  expect(workflowText).toContain(
+    '- part: build\n            budget: 72\n            whole: bun run gate:build\n            affected: bun run gate:build:affected\n',
+  );
 });
 
 describe('the gate format step', () => {
