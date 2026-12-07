@@ -31,11 +31,7 @@ import { accountOf } from './login-account.repository';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-/**
- * The Claude session that holds the conversation `id`. Claude takes only a UUID as a session id, so
- * an id that is not one becomes the same UUID every time: one made from its SHA-256, as a name-based
- * UUID (version 5 layout) is.
- */
+/** Claude takes only a UUID, so any other id becomes one made from its SHA-256. */
 export function claudeSessionOf(id: string): PuniSessionHandle {
   if (uuidPattern.test(id)) return sessionNamed(id);
   const hex = createHash('sha256').update(id).digest('hex');
@@ -45,12 +41,10 @@ export function claudeSessionOf(id: string): PuniSessionHandle {
   );
 }
 
-/** A profile's agent on the Claude Code CLI: `command`, `claude` on the `PATH` unless named. */
 export interface PuniClaudeCliAgentSpec extends PuniAgentSpec {
   readonly command?: string | undefined;
 }
 
-/** Claude Code's tools for each kind of tool a profile permits. */
 const toolsByKind: Readonly<Record<keyof PuniToolPermissions, readonly string[]>> = {
   read: ['Read', 'Glob', 'Grep'],
   edit: ['Edit', 'Write', 'NotebookEdit'],
@@ -58,14 +52,12 @@ const toolsByKind: Readonly<Record<keyof PuniToolPermissions, readonly string[]>
   fetch: ['WebFetch', 'WebSearch'],
 };
 
-/** The variable Claude Code reads a secret from, by how the secret is used. */
 const variableOfUse: ReadonlyMap<PuniSecretUse, string> = new Map([
   ['apiKey', 'ANTHROPIC_API_KEY'],
   ['subscriptionToken', 'CLAUDE_CODE_OAUTH_TOKEN'],
   ['bearerToken', 'ANTHROPIC_AUTH_TOKEN'],
 ]);
 
-/** The variables a round's credential and endpoint add, `secret` its resolved value. */
 function credentialEnvironment(
   profile: PuniAgentProfile,
   secret: string | undefined,
@@ -83,11 +75,6 @@ function credentialEnvironment(
   return added;
 }
 
-/**
- * The variables that tell Claude Code what a round's `session` belongs to: its telemetry's
- * resource attributes, and, to a gateway only, the same as `ANTHROPIC_CUSTOM_HEADERS`, one
- * `name: value` per line on every request, so the gateway logs the run each call was for.
- */
 function sessionEnvironment(
   session: PuniSessionAttributes,
   endpoint: PuniAgentProfile['endpoint'],
@@ -101,20 +88,15 @@ function sessionEnvironment(
   };
 }
 
-/** How long `claude auth status` may take before it is killed. */
 const statusTimeoutMs = 30_000;
 
-/** How Claude Code bills `authMethod`, as `claude auth status --json` names it. */
 function billingOf(authMethod: unknown): PuniObservedLogin['billing'] | undefined {
   if (authMethod === 'claude.ai' || authMethod === 'oauth_token') return 'subscription';
   if (authMethod === 'api_key' || authMethod === 'third_party') return 'metered';
   return undefined;
 }
 
-/**
- * The model Claude Code says answered, by the `modelUsage` of its final message: the one that wrote
- * the most output tokens, its full id. `undefined` where it names none.
- */
+/** The `modelUsage` entry that wrote the most output tokens. */
 function answeringModel(ending: Readonly<Record<string, unknown>>): string | undefined {
   const used = ending['modelUsage'];
   if (!isRecord(used)) return undefined;
@@ -125,7 +107,6 @@ function answeringModel(ending: Readonly<Record<string, unknown>>): string | und
   return Object.keys(used).toSorted((left, right) => written(right) - written(left))[0];
 }
 
-/** The impediment or failure a Claude Code error `text` is. */
 function erroredWith(text: string, profile: PuniAgentProfile): PuniAdapterRoundOutcome {
   if (/not logged in|please run \/login|invalid api key|oauth token has expired/iu.test(text)) {
     return {
@@ -144,33 +125,22 @@ function erroredWith(text: string, profile: PuniAgentProfile): PuniAdapterRoundO
   return { kind: 'failed', reason: `claude: ${text.slice(0, 500)} (model ${profile.model.model})` };
 }
 
-/** Whether `signal` has stopped the round, read when asked, not when the round began. */
 function stopped(signal: AbortSignal): boolean {
   return signal.aborted;
 }
 
-/** What one `claude -p` run answered: its stream's ending event, and its stderr and exit code. */
 interface ClaudeRun {
   readonly ending: Readonly<Record<string, unknown>> | undefined;
   readonly stderr: string;
   readonly code: number;
 }
 
-/**
- * The {@link PuniAgentAdapter} of Claude Code driven headless through the host's `claude` CLI
- * (`claude -p`, stream JSON out): a session id puni chooses, resumed on later rounds; the reply
- * held to the task's schema with `--json-schema`; tools by kind through `--allowedTools` with
- * `--permission-mode dontAsk`; the user's own settings left out with `--setting-sources ""`; and
- * an environment from an allow-list, so the profile's credential is the one used.
- */
+/** User settings are left out and the environment allow-listed: the profile's credential rules. */
 export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec> {
   const commandOf = (profile: PuniAgentProfile<PuniClaudeCliAgentSpec>) =>
     profile.agent.command ?? 'claude';
 
-  /**
-   * Runs `claude` with `args`, streaming its events to `round` until it ends or `signal` aborts. The
-   * prompt goes in on standard input, as Linux refuses an argument over 128 KiB.
-   */
+  /** The prompt goes on standard input: Linux refuses an argument over 128 KiB. */
   async function run(
     round: PuniAdapterRoundRequest<PuniClaudeCliAgentSpec>,
     args: readonly string[],

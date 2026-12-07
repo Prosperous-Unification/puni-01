@@ -3,10 +3,6 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PuniAmbientEnvironment, PuniHostConfiguration } from '@puni-monorepo/shared-ports';
 
-/**
- * The directory this host's puni configuration lives in: `PUNI_CONFIG_HOME`, else `puni` under
- * `XDG_CONFIG_HOME`, else `~/.config/puni`.
- */
 export function hostConfigurationDirectory(
   variables: Readonly<Record<string, string | undefined>>,
 ): string {
@@ -16,7 +12,6 @@ export function hostConfigurationDirectory(
   return join(xdg !== undefined && xdg !== '' ? xdg : join(homedir(), '.config'), 'puni');
 }
 
-/** The {@link PuniHostConfiguration} of this machine: `<name>.json` in its configuration directory. */
 export function createHostConfiguration(): PuniHostConfiguration {
   return {
     read(name) {
@@ -31,7 +26,6 @@ export function createHostConfiguration(): PuniHostConfiguration {
   };
 }
 
-/** The {@link PuniAmbientEnvironment} of this process: its environment variables, those set. */
 export function createAmbientEnvironment(): PuniAmbientEnvironment {
   return {
     variables: () =>

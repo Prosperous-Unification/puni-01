@@ -3,12 +3,6 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniProcessRunner } from '@puni-monorepo/shared-ports';
 import { PuniSignalUnknown } from './failures';
 
-/**
- * The exit code of a child the signal `signalCode` ended: 128 plus the signal's number, as a POSIX
- * shell reports it.
- *
- * @throws PuniSignalUnknown when the runtime names a signal this platform has no number for.
- */
 function exitCodeOfSignal(signalCode: string | number): number {
   if (typeof signalCode === 'number') return 128 + signalCode;
   const number = Object.entries(constants.signals).find(([name]) => name === signalCode)?.[1];
@@ -16,19 +10,13 @@ function exitCodeOfSignal(signalCode: string | number): number {
   return 128 + number;
 }
 
-/** How long a run waits for its child, in milliseconds, before it kills it: ten minutes. */
+/** In milliseconds. */
 export const processTimeLimit = 600_000;
 
-/** The {@link PuniProcessRunner} of this machine, which kills a piped child after {@link processTimeLimit}. */
 export const createBunProcessRunner = (): PuniProcessRunner =>
   createBunProcessRunnerWithin(processTimeLimit);
 
-/**
- * The {@link PuniProcessRunner} of this machine, through `Bun.spawnSync`; output is read as UTF-8. A
- * piped child that outlasts `timeLimit` milliseconds is killed, and exits 124 with a first line of
- * stderr naming it. An attached child inherits this process's standard streams, so it reads and
- * writes the terminal, and is waited for as long as the person at it takes.
- */
+/** An attached child inherits the terminal and is waited for as long as the person takes. */
 export function createBunProcessRunnerWithin(timeLimit: number): PuniProcessRunner {
   return {
     run(argv, { cwd, env }) {
@@ -96,18 +84,14 @@ export function createBunProcessRunnerWithin(timeLimit: number): PuniProcessRunn
   };
 }
 
-/** How a child process ended: its exit code (128 plus the signal's number when one killed it) and what it printed. */
+/** A signal's exit code is 128 plus its number. */
 export interface PuniProcessExit {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
 }
 
-/**
- * Runs `argv` to its end without holding this process's event loop, so its timers, such as a
- * lease's heartbeat, keep firing; kills it with SIGKILL after `timeoutMs`. Answers `unstarted`
- * when it could not start, its command missing, say.
- */
+/** Holds no event loop, so timers such as a lease's heartbeat keep firing. */
 export async function runAwaited(
   argv: readonly string[],
   options: {

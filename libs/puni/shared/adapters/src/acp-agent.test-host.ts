@@ -10,18 +10,8 @@ import {
 } from '@agentclientprotocol/sdk';
 
 /**
- * A stand-in ACP agent over stdio for the ACP client's tests. `argv[2]` is the file it logs each
- * call to as a JSON line, `argv[3]` how it behaves: `reply` (a fenced JSON reply), `text` (no
- * JSON), `permission` (asks for `argv[4]`'s comma-separated tool kinds first), `slow` (streams
- * until cancelled), `authNew` and `authPrompt` (no login at session/new or at prompt), `load`
- * (advertises session/load), `unasked` (completes a tool call of each of `argv[4]`'s kinds without
- * asking, as codex-acp's default mode edits), `stopOnDenial` (asks for an edit offering no
- * decline, and ends its turn cancelled when refused, as codex-acp does), `wanderOnDenial` (asks
- * for an edit and, refused, streams until cancelled, as Gemini CLI searches for a way around a
- * denial), `resolves` (answers a model it is set to with the full id it stands for, as an agent
- * resolving an alias does), `legacy` (offers its
- * models and modes outside config options, set by session/set_model and session/set_mode, as
- * Gemini CLI does). Like codex-acp, it does not exit when its input closes.
+ * `argv`: the log file, a behaviour (`reply` unless named) and comma-separated tool kinds.
+ * Like codex-acp, it does not exit when its input closes.
  */
 const [logPath = '', behaviour = 'reply', kinds = ''] = process.argv.slice(2);
 const log = (entry: unknown) => {

@@ -32,34 +32,20 @@ import {
 } from './acp-choices.repository';
 import { permissionAnswer, PuniAcpToolGuard } from './acp-tool-guard.repository';
 
-/**
- * A profile's agent reached over ACP: `agent` names it, and `command` with `args` starts it as an
- * ACP agent over stdio, such as `bunx @agentclientprotocol/claude-agent-acp`; `mode`, when given,
- * is the value of the session's `mode` option it works in.
- */
 export interface PuniAcpAgentSpec extends PuniAgentSpec {
   readonly command: string;
   readonly args?: readonly string[] | undefined;
   readonly mode?: string | undefined;
 }
 
-/** The JSON-RPC code an ACP agent answers with when it has no login: `Authentication required`. */
 const authenticationRequired = -32000;
 
-/** How long an agent is given to end its turn after `session/cancel` before it is killed. */
 const cancelGraceMs = 3000;
 
-/**
- * How long an agent's turn goes on after puni first denies it a tool before puni cancels it: long
- * enough to reply without the tool, short enough that an agent searching for a way around the
- * denial stops long before its round's timeout.
- */
+/** Long enough to reply without the tool, short enough to stop an agent seeking a way round. */
 export const afterDenialMs = 2 * 60 * 1000;
 
-/**
- * The reply in an agent's final `text`: the last fenced `json` block, or else the whole of
- * `last`, the text after its last tool call, when it parses as JSON.
- */
+/** The last fenced `json` block, else `last` (the text after its last tool call) as JSON. */
 export function replyIn(text: string, last: string): { readonly reply: unknown } | undefined {
   const blocks = [...text.matchAll(/```json[^\S\n]*\n([\s\S]*?)```/gu)];
   for (const candidate of [blocks.at(-1)?.[1], last]) {
@@ -73,19 +59,16 @@ export function replyIn(text: string, last: string): { readonly reply: unknown }
   return undefined;
 }
 
-/** Whether `value` names a session: a string that is not empty. */
 function isSessionHandle(value: unknown): value is PuniSessionHandle {
   return typeof value === 'string' && value !== '';
 }
 
-/** Whether an auth method is one puni may pass an API key to: not a terminal, and keyed. */
 function takesApiKey(method: AuthMethod): boolean {
   const wire: unknown = method;
   if (isRecord(wire) && wire['type'] === 'terminal') return false;
   return /api[-_]?key/iu.test(method.id) || (isRecord(method._meta) && 'api-key' in method._meta);
 }
 
-/** Every value a select option offers, its groups flattened. */
 function valuesOf(option: SessionConfigOption): string[] {
   if (option.type !== 'select') return [];
   return option.options.flatMap((entry) =>
@@ -93,12 +76,10 @@ function valuesOf(option: SessionConfigOption): string[] {
   );
 }
 
-/** Whether `signal` has stopped the round, read when asked, not when the round began. */
 function stopped(signal: AbortSignal): boolean {
   return signal.aborted;
 }
 
-/** A round ends here with `outcome`: the conversation stops at once. */
 class RoundEnded extends Error {
   readonly outcome: PuniAdapterRoundOutcome;
 
@@ -108,21 +89,7 @@ class RoundEnded extends Error {
   }
 }
 
-/**
- * Performs `round` with the ACP agent its profile names: starts the agent in its own process
- * group in the run's workspace with an allow-listed environment; initializes offering no
- * terminal, file system or terminal login, so the agent works with its own tools; authenticates
- * with an API key only when the profile's credential is a secret; resumes or loads the round's
- * session when the agent can, and opens a new one carrying the whole task when it cannot; sets
- * model, effort and mode through the session's config options found by category, or else through
- * `session/set_model` and `session/set_mode` (see {@link PuniAcpSessionChoices}); prompts once,
- * streaming the agent's text as progress and answering its permission requests by the profile's
- * tool permissions; fails the round, cancelling its turn, when the agent completes a forbidden
- * tool puni did not allow (see {@link PuniAcpToolGuard}), and names the denial when the agent ends its
- * turn on one, or is still working `denialGraceMs` after the first, when puni cancels the turn;
- * cancels the turn when `signal` aborts; and stops the agent's process group
- * at the end, since some agents do not exit when their input closes.
- */
+/** Stops the agent's process group at the end: some agents do not exit when input closes. */
 export async function performAcpRound(
   round: PuniAdapterRoundRequest<PuniAcpAgentSpec>,
   signal: AbortSignal,
@@ -242,11 +209,7 @@ export async function performAcpRound(
       }
     });
 
-  /**
-   * The receipt of a turn that answered `response`: the model the agent's own model option says it
-   * set, when it says, as an agent may answer an alias with the model it stands for; else the
-   * profile's.
-   */
+  /** An agent may answer an alias with the model it stands for. */
   const receiptOf = (response: unknown, options: readonly SessionConfigOption[]) => {
     const usage = isRecord(response) && isRecord(response['usage']) ? response['usage'] : {};
     const set = options.find((option) => option.category === 'model');
@@ -268,10 +231,6 @@ export async function performAcpRound(
 
   let choices: PuniAcpSessionChoices = new Map();
 
-  /**
-   * The session's option of `category` is set to `value`, from `options` as they stand, or else
-   * through the session's {@link PuniAcpSessionChoices} of that category.
-   */
   const choose = async (
     ctx: ClientContext,
     options: readonly SessionConfigOption[],
@@ -313,7 +272,6 @@ export async function performAcpRound(
     return set.configOptions;
   };
 
-  /** Opens the round's session: the one it continues where the agent can, else a new one. */
   const open = async (ctx: ClientContext, init: InitializeResponse) => {
     const cwd = round.workspace.directory;
     if (round.conversation.kind === 'continuing') {

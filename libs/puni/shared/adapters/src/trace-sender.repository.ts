@@ -2,13 +2,8 @@ import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniTraceSender } from '@puni-monorepo/shared-ports';
 import { PuniTraceUnsent } from './failures';
 
-/** How long a send waits for the collector before it gives up. */
 const sendTimeoutMs = 5000;
 
-/**
- * The {@link PuniTraceSender} of this machine: an HTTP POST of the JSON body, which gives up after
- * {@link sendTimeoutMs}.
- */
 export function createTraceSender(): PuniTraceSender {
   return {
     async send(endpoint, body) {

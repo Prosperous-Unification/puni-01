@@ -19,15 +19,9 @@ import { createWorkflowModules } from './workflow-modules.repository';
 import { createWorkingTreeDigest } from './working-tree-digest.repository';
 import { createTraceSender } from './trace-sender.repository';
 
-/** One instance for the whole container tree, shared by every call's child container. */
 const shared = 'singleton:one-per-container-tree';
 
-/**
- * The host services of this machine, `fileSystem`, `processRunner`, `git`, `clock`, `timers`, the
- * `secretProviders` it resolves secrets from, the `wbsPlans` of WBS servers, the `runStores`
- * workflow runs are kept in and the `traceSender` their spans go out through, as one module. Each is a singleton: a call's child container shares them, since none depends on a
- * call's env.
- */
+/** Each is a singleton: none depends on a call's env. */
 export const nodeHostModule = DiBag.createBuilder()
   .withServices({
     fileSystem: DiBag.providerWithLifetime({ provider: createNodeFileSystem, lifetime: shared }),

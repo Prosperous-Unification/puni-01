@@ -8,10 +8,6 @@ import {
   startGit,
 } from './bun-git-run.repository';
 
-/**
- * What keeps git, ssh and Git Credential Manager from asking anyone anything: a run that needs an
- * answer fails instead.
- */
 const unattended = {
   GIT_TERMINAL_PROMPT: '0',
   GIT_ASKPASS: 'false',
@@ -20,17 +16,11 @@ const unattended = {
   GCM_INTERACTIVE: 'never',
 };
 
-/** Whether `path` is relative, not empty, and without empty, `.` and `..` segments. */
 const isNormalised = (path: string): boolean =>
   path.split('/').every((segment) => !['', '.', '..'].includes(segment));
 
-/** How many paths one run of git is given: far fewer than a command line can hold. */
 const pathsPerRun = 500;
 
-/**
- * The digest that stands for `url` in `PuniGitRemoteDestinations`: of `url` without its user and
- * password, or for SSH its password alone.
- */
 function digestDestination(url: string): string {
   const [, scheme = '', user = '', place = ''] =
     /^([a-z][a-z0-9+.-]*):\/\/(?:([^/?#]*)@)?(.*)$/isu.exec(url) ?? [];
@@ -40,7 +30,6 @@ function digestDestination(url: string): string {
   return createHash('sha256').update(bare).digest('hex');
 }
 
-/** The methods of {@link PuniGit} that {@link createGitPublishing} gives. */
 type GitPublishing = Pick<
   PuniGit,
   | 'addDetachedWorktree'
@@ -54,30 +43,9 @@ type GitPublishing = Pick<
 >;
 
 /**
- * The part of this machine's {@link PuniGit} that reads, makes and pushes commits. Every run of git is
- * {@link unattended}; failures are worded as `createBunGit` words them, but a refused commit, fetch
- * or push gives all git printed, since a hook's reason may be on any line. No failure holds the user
- * or password of a URL.
- *
- * A path in a commit is found with `git ls-tree`, which reads it literally. A remote's default
- * branch is the one `git ls-remote --symref` gives for its `HEAD`. A branch is fetched to a ref of
- * the fetch's own, which is then deleted, and nothing with it: not a tag, and not the remote-tracking
- * ref, whose lock two fetches at once would contend for. Commits are `git add -A` then `git commit` over the same
- * literal paths, so a hook sees those paths alone as staged. Before the first, `git ls-files` must
- * list no path but those, which a directory breaks; before the second, its dry run must not, which
- * a file replaced by a directory breaks.
- *
- * The commit made must change no other path, and hold each file by the blob its bytes had once it was
- * staged and before the hooks ran, as `git hash-object` names them.
- *
- * A commit runs the hooks git finds in the main checkout, since a relative `core.hooksPath` finds
- * others, or none, in a linked worktree.
- *
- * A push is `git push --porcelain` of one full hash to `refs/heads/<branch>`, without the tags or
- * submodules a configuration may add, after the hash is seen to reach the base. Its lease on the
- * base has git, and then the remote as it updates the branch, refuse another tip than the base: a
- * remote that moved. So is a push the remote refused whose branch, fetched again, is not at the
- * base: that push lost a race after git had compared the tips.
+ * A refused commit, fetch or push gives all git printed: a hook's reason may be on any line.
+ * A fetch goes to a ref of its own, then deleted: two fetches contend for a tracking ref's lock.
+ * Hooks are the main checkout's: a relative `core.hooksPath` misses them in a linked worktree.
  */
 export function createGitPublishing({
   processRunner,
@@ -88,7 +56,6 @@ export function createGitPublishing({
     startGit(processRunner, root, args, unattended);
   const run = (root: string, args: readonly string[]): PuniGitRunResult =>
     readRun(args, start(root, args));
-  /** Like `run`, but a failure gives all git printed. */
   const runExplained = (root: string, args: readonly string[]): PuniGitRunResult => {
     const outcome = start(root, args);
     if (outcome.kind === 'unstarted' || outcome.exitCode === 0) return readRun(args, outcome);
@@ -98,7 +65,6 @@ export function createGitPublishing({
       failure: `git ${named ?? ''} exited ${String(outcome.exitCode)}: ${hideCredentials(printed.join('\n'))}`,
     };
   };
-  /** The full hash of the commit `revision` names. */
   const resolve = (root: string, revision: string): PuniGitRunResult => {
     const args = ['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`];
     const resolved = run(root, args);
@@ -123,7 +89,6 @@ export function createGitPublishing({
     if ('failure' in deleted) return deleted;
     return 'failure' in tip ? tip : { branch, commit: tip.stdout };
   };
-  /** Whether `descendant` is `ancestor` or reaches it. */
   const reaches = (root: string, descendant: string, ancestor: string) => {
     const args = ['merge-base', '--is-ancestor', '--end-of-options', ancestor, descendant];
     const outcome = start(root, args);
@@ -131,7 +96,6 @@ export function createGitPublishing({
     const answered = readRun(args, outcome);
     return 'failure' in answered ? answered : { holds: true };
   };
-  /** The blob of each file staged at `literal`, by its path: of its bytes, or of a link as staged. */
   const readStaged = (root: string, literal: readonly string[]) => {
     const listed = run(root, ['ls-files', '-z', '--full-name', '--stage', '--', ...literal]);
     const top = run(root, ['rev-parse', '--show-toplevel']);
@@ -150,7 +114,6 @@ export function createGitPublishing({
     files.forEach((path, index) => blobs.set(path, hashes[index] ?? ''));
     return { blobs };
   };
-  /** Why `commit` is not `base` with the files at `paths` as `blobs` names them, or nothing. */
   const judgeCommit = (
     root: string,
     [base, commit]: readonly [string, string],

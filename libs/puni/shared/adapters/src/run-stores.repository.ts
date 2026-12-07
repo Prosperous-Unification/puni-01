@@ -7,7 +7,6 @@ import { PuniRunStoreUnopened } from './failures';
 import { PuniBunSqliteRoundJournal, PuniPostgresRoundJournal } from './round-journal.repository';
 import { PuniBunSqliteRunRecords, PuniPostgresRunRecords } from './run-records.repository';
 
-/** `location` as a refusal may name it: a SQLite path whole, a PostgreSQL URL without its password. */
 function nameOf(location: PuniRunStoreLocation): string {
   if (location.kind === 'sqlite') return location.path;
   try {
@@ -20,13 +19,6 @@ function nameOf(location: PuniRunStoreLocation): string {
   }
 }
 
-/**
- * The {@link PuniRunStores} of this host: a SQLite file through {@link PuniBunSqliteCheckpointer},
- * {@link PuniBunSqliteRunRecords} and {@link PuniBunSqliteRoundJournal}, which must be an absolute path,
- * and a PostgreSQL database through LangGraph's own checkpointer, {@link PuniPostgresRunRecords} and
- * {@link PuniPostgresRoundJournal} over one pool, the checkpointer's
- * tables set up on opening. Either that cannot be opened is {@link PuniRunStoreUnopened}.
- */
 export function createRunStores(): PuniRunStores {
   return {
     async open(location) {

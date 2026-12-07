@@ -36,7 +36,6 @@ function kindOf(entry: Described): Exclude<PuniPathKind, 'absent'> {
   return entry.isDirectory() ? 'directory' : 'other';
 }
 
-/** Whether `cause` says nothing is at the path: it is missing, or a path segment is a file. */
 function isAbsence(cause: unknown): boolean {
   return (
     cause instanceof Error &&
@@ -45,15 +44,9 @@ function isAbsence(cause: unknown): boolean {
   );
 }
 
-/** How many bytes {@link readLines} reads at a time. */
 const lineChunkBytes = 1 << 20;
 
-/**
- * The lines of the file at `path`, read {@link lineChunkBytes} at a time and decoded as a stream,
- * so a character split between two reads is whole and a line longer than a read is one line. Only
- * the new text of a read is searched for a newline, so a long line costs one pass. The file is
- * closed when the lines are exhausted or abandoned.
- */
+/** Decoded as a stream, so a character split between reads stays whole. */
 function* readLines(path: string): Generator<string> {
   const descriptor = openSync(path, 'r');
   try {
@@ -80,17 +73,11 @@ function* readLines(path: string): Generator<string> {
   }
 }
 
-/**
- * `path`, which a method changing the file system is given.
- *
- * @throws PuniPathNotAbsolute when it is relative.
- */
 function requireAbsolute(path: string): string {
   if (!isAbsolute(path)) throw new PuniPathNotAbsolute({ details: { path } });
   return path;
 }
 
-/** Publishes a complete file from a private temporary directory without replacing the target. */
 function writeNew(path: string, text: string): void {
   const staging = mkdtempSync(join(dirname(requireAbsolute(path)), '.puni-write-'));
   const temporary = join(staging, 'text');
@@ -102,7 +89,7 @@ function writeNew(path: string, text: string): void {
   }
 }
 
-/** Runs `work` holding SQLite's lock of the file at `path`, which the system frees with the process. */
+/** The system frees SQLite's lock with the process. */
 function withLock<Value>(path: string, work: () => Value): Value {
   const lock = new Database(requireAbsolute(path), { create: true, strict: true });
   try {
@@ -118,10 +105,6 @@ function withLock<Value>(path: string, work: () => Value): Value {
   }
 }
 
-/**
- * The {@link PuniFileSystem} of this machine, through `node:fs` and `node:os`. A relative path to a
- * method that changes the file system throws `PuniPathNotAbsolute`.
- */
 export function createNodeFileSystem(): PuniFileSystem {
   return {
     readText: (path) => readFileSync(path, 'utf8'),

@@ -20,7 +20,6 @@ import type {
 import { createGitPublishing } from './bun-git-publishing.repository';
 import { type PuniGitRunResult, readRun, startGit } from './bun-git-run.repository';
 
-/** The escapes git writes inside a quoted path, by the letter after the backslash. */
 const pathEscapes: Readonly<Record<string, number>> = {
   a: 7,
   b: 8,
@@ -33,10 +32,6 @@ const pathEscapes: Readonly<Record<string, number>> = {
   '\\': 92,
 };
 
-/**
- * A path as a diff header prints it: bare, or quoted with C escapes and octal bytes when it holds
- * a character git quotes; `undefined` for a quoted path git would not write.
- */
 function unquotePath(printed: string): string | undefined {
   if (!printed.startsWith('"')) return printed;
   if (printed.length < 2 || !printed.endsWith('"')) return undefined;
@@ -63,10 +58,6 @@ function unquotePath(printed: string): string | undefined {
   return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
-/**
- * The lines a zero-context patch adds, each with its path and its line number in the new file;
- * a patch git would not print is the line it cannot read.
- */
 function readAddedLines(
   patch: string,
 ): readonly PuniGitAddedLine[] | { readonly unreadable: string } {
@@ -111,7 +102,6 @@ function readAddedLines(
   return addedLines;
 }
 
-/** The kind of index entry each mode git writes names. */
 const indexModes: Readonly<Record<string, PuniGitIndexEntry['kind']>> = {
   '100644': 'file',
   '100755': 'file',
@@ -120,30 +110,8 @@ const indexModes: Readonly<Record<string, PuniGitIndexEntry['kind']>> = {
 };
 
 /**
- * The {@link PuniGit} of this machine, run in the root through `processRunner`. A git that cannot
- * start is `git could not run: <reason>`; a non-zero exit is
- * `git <command> exited <code>: <first stderr line>`. Visible files are
- * `git ls-files -z --cached --others --exclude-standard`, refused while
- * `git ls-files --unmerged` lists anything; index entries are `git ls-files -z --stage`, refused
- * the same way, a symlink's target read with `git cat-file blob <object>`; staged files are
- * `git diff --cached --raw -z --diff-filter=ACMR` but for gitlinks, read with
- * `git cat-file blob :<path>`; the
- * `HEAD` commit is `git rev-parse --short --verify HEAD`. Worktrees are
- * `git worktree list --porcelain -z`; branches `git for-each-ref` over `refs/heads/<prefix>`,
- * `--no-merged=HEAD` for unmerged ones; changed files `git status --porcelain -z
- * --untracked-files=all`; merges `git log --merges [--first-parent] --format=%H%x1f%ct%x1f%s`
- * with the revisions after `--end-of-options`, the time the committer time; the changes are `git worktree add -b`, `git worktree remove [--force]`
- * and `git branch -d` or `-D`. A commit range is checked end by end with
- * `git rev-parse --verify --quiet <rev>^{commit}`, whose exit 1 is an unknown revision, then listed
- * by full and short hash with `git rev-list --reverse --format='%H %h'`; git is asked only by full
- * hash after that, so no ref named like a short hash can stand in for a commit. A commit's message
- * is what `git cat-file commit` holds after its header; its added lines are
- * `git diff-tree -p -U0 --root --text --diff-merges=first-parent --no-renames`, with fixed `a/` and
- * `b/` prefixes, no external diff or text conversion, no global attributes file and the empty tree
- * as the attribute source, so no `.gitattributes`, in any commit, can mark a path binary or
- * otherwise change what is printed. Every revision follows `--end-of-options`, so none is read as
- * an option. A run is {@link startGit}'s; the two that read what is staged keep `GIT_INDEX_FILE`, which
- * names the index a hook must judge. Reading, making and pushing commits is {@link createGitPublishing}'s.
+ * After a range is checked, git is asked only by full hash, so no ref named like a short hash
+ * stands in for a commit; no `.gitattributes` can change what a diff prints.
  */
 export function createBunGit({ processRunner }: { processRunner: PuniProcessRunner }): PuniGit {
   const runWith = (
@@ -152,7 +120,6 @@ export function createBunGit({ processRunner }: { processRunner: PuniProcessRunn
     args: readonly string[],
   ): PuniGitRunResult => readRun(args, startGit(processRunner, root, [...globals, ...args]));
   const run = (root: string, args: readonly string[]): PuniGitRunResult => runWith(root, [], args);
-  /** `run` over the index of the commit being made, which git names to its hooks, if one is. */
   const runStaged = (root: string, args: readonly string[]): PuniGitRunResult => {
     const index = process.env['GIT_INDEX_FILE'];
     const env = index === undefined ? {} : { GIT_INDEX_FILE: index };
@@ -163,7 +130,6 @@ export function createBunGit({ processRunner }: { processRunner: PuniProcessRunn
     const outcome = run(root, args);
     return 'failure' in outcome ? outcome : { changed: true };
   };
-  /** Why the index at `root` cannot be listed: it holds unmerged entries, or git failed. */
   const refuseUnmerged = (root: string): PuniFailure | undefined => {
     const unmerged = run(root, ['ls-files', '-z', '--unmerged']);
     if ('failure' in unmerged) return unmerged;
