@@ -72,6 +72,7 @@ export function linksOf(document: PuniPlanningDocument): PuniDocumentLinks {
     case 'puni.plan/2':
     case 'puni.plan/3':
     case 'puni.plan/4':
+    case 'puni.plan/5':
       return { inputs: [], claims: [], supersedes: document.replaces };
     case 'puni.plan/1':
       return {

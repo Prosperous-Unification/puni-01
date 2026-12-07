@@ -32,3 +32,9 @@ names a missing point or option is refused. When the owner decides a point anew 
 `review`, [`followChanges`](../../libs/puni/shared/points/src/relations.ts#followChanges) reopens
 the points that assume it, which the owner is then shown under `needsYou`, and lists the points it
 reaches otherwise under `toLookAtAgain` at `review`. At `review` the owner may add relations (`relate`) or take them away (`unrelate`) when sending the draft back; [`editRelations`](../../libs/puni/shared/points/src/relations.ts#editRelations) checks them.
+
+Each point of a run keeps its [`statusOf`](../../libs/puni/shared/points/src/point.ts#statusOf), the
+round of the run that added it (`addedIn`) and the round whose reply resolved it
+(`resolution.round`). A filed plan names its run, so plan, run, rounds and points link up. From data
+version 5 [`judgeForm2`](../../libs/puni/shared/plan/src/form-2-checks.ts#judgeForm2) refuses a
+status the point's other fields do not make, and a round the plan does not hold.

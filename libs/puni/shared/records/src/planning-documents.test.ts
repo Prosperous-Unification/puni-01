@@ -217,9 +217,9 @@ const intent: PuniIntentDocument = {
   },
 };
 
-// Compiles only while a point of the points library is one a plan can keep, and the other way round.
+// Compiles only while a point a plan of form 1 keeps reads as one of the points library.
 /** A point a plan of form 1 can keep: resolved by its owner or a rule, never by a delegate. */
-const point: PuniWorkflowPoint & { readonly resolution: { readonly by: 'owner' | 'rule' } } = {
+const point: Exclude<PuniPlanDocument['stress'], 'off'>['points'][number] = {
   id: 'f-1',
   kind: 'decision',
   title: 'Undecided',

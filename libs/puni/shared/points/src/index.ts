@@ -4,13 +4,17 @@ export {
   compareImportance,
   isUndone,
   needsOwner,
+  pointStatusNames,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
   type PuniWorkflowPointKind,
   type PuniWorkflowPointOption,
   type PuniWorkflowPointResolution,
+  type PuniWorkflowPointStatus,
   type PuniWorkflowPointVerification,
   rankPoints,
+  statusOf,
+  withStatuses,
 } from './point';
 export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
 export { addPoints, discoveryIsOver, judgeCandidates, mergeCandidates } from './finding';

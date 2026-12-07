@@ -6,6 +6,7 @@ import {
   addPoints,
   changesToMake,
   delegatePoints,
+  withStatuses,
   findInput,
   findReplySchema,
   judgeCandidates,
@@ -305,7 +306,10 @@ const routeTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('route', {
  * every point waiting for the owner, as `delegatePoints` says, for the owner's review to ratify.
  */
 const delegateTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('delegate', {
-  run: (state) => Promise.resolve({ points: delegatePoints(state.points) }),
+  run: (state) =>
+    Promise.resolve({
+      points: withStatuses(delegatePoints(state.points), planRunDraftDigest(state)),
+    }),
 });
 
 const waiveTask = runTask<PuniPlanRunState, PuniPlanRunUpdate>('waive', {

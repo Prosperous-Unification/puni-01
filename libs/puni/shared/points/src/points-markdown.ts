@@ -16,10 +16,14 @@ function resolutionOf(point: PuniWorkflowPoint): string {
     deferred: 'deferred',
     noted: 'noted',
   }[resolution.outcome];
-  return `${what} (${resolution.by}: ${line(resolution.reason)})`;
+  const round = resolution.round === undefined ? '' : ` in ${resolution.round}`;
+  return `${what} (${resolution.by}${round}: ${line(resolution.reason)})`;
 }
 
-/** `points` as Markdown, the most important first: each with its evidence, options, recommendation, resolution and verification. */
+/**
+ * `points` as Markdown, the most important first: each with the status and the round it was added
+ * in where it keeps them, its evidence, options, recommendation, resolution and verification.
+ */
 export function formatPoints(points: readonly PuniWorkflowPoint[]): string {
   if (points.length === 0) return 'No points.';
   return rankPoints(points)
@@ -27,6 +31,8 @@ export function formatPoints(points: readonly PuniWorkflowPoint[]): string {
       [
         `### ${point.id} ${line(point.title)}`,
         `- Kind: ${point.kind}${point.impact === undefined ? '' : `; impact ${String(point.impact)}`}`,
+        ...(point.status === undefined ? [] : [`- Status: ${point.status}`]),
+        ...(point.addedIn === undefined ? [] : [`- Added in: ${point.addedIn}`]),
         ...point.evidence.map((evidence) => `- Evidence: ${line(evidence)}`),
         ...(point.rationale === undefined ? [] : [`- Why it matters: ${line(point.rationale)}`]),
         ...point.options.map(

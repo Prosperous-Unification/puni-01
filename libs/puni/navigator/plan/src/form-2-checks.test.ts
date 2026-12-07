@@ -442,3 +442,34 @@ test('a plan keeps points its run decided for its owner only from data version 4
   throws(() => read({ ...delegated, schema: 'puni.plan/3' }), /resolution.by must be/);
   expect(read({ ...delegated, schema: 'puni.plan/4' }).schema).toBe('puni.plan/4');
 });
+
+describe('a plan from data version 5', () => {
+  const linked = (over: object) => ({
+    ...withPoints([{ ...point, status: 'decided', addedIn: 'S1', ...over }]),
+    schema: 'puni.plan/5',
+  });
+
+  test('keeps each point with the status its fields make, and the rounds it names', () => {
+    const held = linked({ resolution: { ...point.resolution, round: 'S1' } });
+    expect(codes(reaccepted(held))).toEqual([]);
+  });
+
+  test('is refused a status its point does not have', () => {
+    expect(codes(reaccepted(linked({ status: 'verified' })))).toEqual(['point-status']);
+  });
+
+  test('is refused a round its rounds do not hold', () => {
+    const named = linked({ addedIn: 'S9', resolution: { ...point.resolution, round: 'S8' } });
+    expect(judgeForm2(read(reaccepted(named)), Infinity).map(({ reason }) => reason)).toEqual([
+      'the point f-1 was added in the round S9, which the plan does not hold',
+      'the point f-1 was resolved in the round S8, which the plan does not hold',
+    ]);
+  });
+
+  test('must keep a status on each point', () => {
+    throws(
+      () => read(reaccepted({ ...withPoints([point]), schema: 'puni.plan/5' })),
+      /status must be/u,
+    );
+  });
+});

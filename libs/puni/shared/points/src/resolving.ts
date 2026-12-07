@@ -188,11 +188,11 @@ function changeOf(
  * of them, since a check that failed does not say which of the two is there.
  */
 function changesIn(point: PuniWorkflowPoint): readonly string[] {
-  const { inDraft = [], resolution } = point;
+  const { draftChanges = [], resolution } = point;
   const asked = changeOf(point, resolution);
-  return resolution?.replaces === undefined || asked === undefined || inDraft.includes(asked)
-    ? inDraft
-    : [...inDraft, asked];
+  return resolution?.replaces === undefined || asked === undefined || draftChanges.includes(asked)
+    ? draftChanges
+    : [...draftChanges, asked];
 }
 
 /** What the draft holds for `point` once its resolution was seen to hold. */
@@ -243,16 +243,16 @@ export function decidePoints(
     }
     const effect =
       outcome === 'other' ? 'change' : outcome === 'chosen' ? (chosen?.effect ?? 'none') : 'none';
-    const inDraft = changesIn(point);
-    const undo = effect === 'none' && inDraft.length > 0;
+    const draftChanges = changesIn(point);
+    const undo = effect === 'none' && draftChanges.length > 0;
     const asked = outcome === 'other' ? text : chosen?.text;
-    const replaces = effect === 'change' ? inDraft.filter((change) => change !== asked) : [];
+    const replaces = effect === 'change' ? draftChanges.filter((change) => change !== asked) : [];
     const resolution: PuniWorkflowPointResolution = {
       outcome,
       ...(outcome === 'chosen' ? { option } : {}),
       ...(outcome === 'other' ? { text } : {}),
       effect: undo ? 'change' : effect,
-      ...(undo ? { undo, removed: inDraft } : {}),
+      ...(undo ? { undo, removed: draftChanges } : {}),
       ...(replaces.length > 0 ? { replaces } : {}),
       reason,
       by: 'owner',
@@ -262,7 +262,7 @@ export function decidePoints(
       resolution,
       reopened: undefined,
       verification: undefined,
-      ...(inDraft.length > 0 ? { inDraft } : {}),
+      ...(draftChanges.length > 0 ? { draftChanges } : {}),
     });
   }
   return { value: points.map((point) => decided.get(point.id) ?? point) };
@@ -295,10 +295,10 @@ export function claimApplied(
       const made = claims.applied.some((entry) => entry.point === point.id)
         ? changeOf(point, point.resolution)
         : undefined;
-      const { inDraft = [] } = point;
-      return made === undefined || inDraft.includes(made)
+      const { draftChanges = [] } = point;
+      return made === undefined || draftChanges.includes(made)
         ? point
-        : { ...point, inDraft: [...inDraft, made] };
+        : { ...point, draftChanges: [...draftChanges, made] };
     }),
   };
 }
@@ -335,7 +335,7 @@ export function verifyPoints(
       ? point
       : {
           ...point,
-          ...(check.holds ? { inDraft: changesOnceHeld(point) } : {}),
+          ...(check.holds ? { draftChanges: changesOnceHeld(point) } : {}),
           verification: { holds: check.holds, evidence: check.evidence, draft: digest },
         };
   });

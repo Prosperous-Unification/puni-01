@@ -22,9 +22,11 @@ import {
   scorePoints,
   scoreReplySchema,
   settlePoints,
+  statusOf,
   verifyPoints,
   verifyReplySchema,
   hostPathIn,
+  withStatuses,
 } from './index';
 
 const option = (id: string, over: Partial<PuniWorkflowPointCandidate['options'][number]> = {}) => ({
@@ -270,7 +272,7 @@ describe('resolving points', () => {
       const undoing = decide(check(settled, true));
       expect(undoing[0]?.resolution).toMatchObject({ effect: 'change', undo: true });
       expect(decide(check(undoing, false))[0]?.resolution?.undo).toBe(true);
-      expect(undoing[0]?.resolution?.removed).toEqual(check(settled, true)[0]?.inDraft);
+      expect(undoing[0]?.resolution?.removed).toEqual(check(settled, true)[0]?.draftChanges);
       const gone = check(undoing, true);
       expect(gone[0]?.resolution?.removed).toEqual(undoing[0]?.resolution?.removed);
       expect(gone[0]?.resolution?.removed).not.toBeUndefined();
@@ -305,7 +307,7 @@ describe('resolving points', () => {
     const asked = decideOne(reopened, { outcome: 'chosen', option: 'b' });
     expect(asked[0]?.resolution?.undo).toBe(true);
     const gone = checkOne(asked, true);
-    expect(gone[0]?.inDraft).toBeUndefined();
+    expect(gone[0]?.draftChanges).toBeUndefined();
     expect(decideOne(gone, { outcome: 'dismissed' })[0]?.resolution?.undo).toBeUndefined();
     expect(decideOne(cannotOne(settled), { outcome: 'dismissed' })[0]?.resolution?.undo).toBe(
       undefined,
@@ -322,7 +324,7 @@ describe('resolving points', () => {
     const back = decideOne(milk, { outcome: 'chosen', option: 'a' });
     expect(back[0]?.resolution?.replaces).toEqual(['Sell milk.']);
     const replaced = checkOne(milk, true);
-    expect(replaced[0]?.inDraft).toEqual(['Sell milk.']);
+    expect(replaced[0]?.draftChanges).toEqual(['Sell milk.']);
     const again = decideOne(replaced, { outcome: 'chosen', option: 'a' });
     expect(again[0]?.resolution?.replaces).toEqual(['Sell milk.']);
     const same = decideOne(held, { outcome: 'chosen', option: 'a' });
@@ -338,10 +340,10 @@ describe('resolving points', () => {
     const failed = checkOne(claimOne(settled), false);
     const undoing = decideOne(failed, { outcome: 'dismissed' });
     expect(undoing[0]?.resolution?.undo).toBe(true);
-    expect(checkOne(claimOne(undoing), true)[0]?.inDraft).toBeUndefined();
+    expect(checkOne(claimOne(undoing), true)[0]?.draftChanges).toBeUndefined();
     const milk = decideOne(failed, { outcome: 'other', text: 'Sell milk.' });
     expect(milk[0]?.resolution?.replaces).toEqual(['Do a.']);
-    expect(checkOne(claimOne(milk), true)[0]?.inDraft).toEqual(['Sell milk.']);
+    expect(checkOne(claimOne(milk), true)[0]?.draftChanges).toEqual(['Sell milk.']);
   });
 
   test('what a later verifier notices again is not added twice', () => {
@@ -462,4 +464,59 @@ test('every reply is one closed object with no union of shapes', () => {
     expect(text).not.toContain('anyOf');
     expect(text).toContain('"additionalProperties":false');
   }
+});
+
+describe('the status of a point', () => {
+  const chosen = { outcome: 'chosen', option: 'a', effect: 'change', reason: 'So.', by: 'owner' };
+  const resolution = chosen as PuniWorkflowPoint['resolution'];
+  const verified = (holds: boolean, draft: string) => ({ holds, evidence: 'Seen.', draft });
+
+  test('derives from its other fields, a verification counting only for the draft it names', () => {
+    expect(
+      [
+        point(),
+        point({ reopened: 'Its assumption changed.' }),
+        point({ resolution }),
+        point({ resolution: { ...chosen, effect: 'none' } as PuniWorkflowPoint['resolution'] }),
+        point({ resolution, draftChanges: ['Do a.'] }),
+        point({ resolution, draftChanges: ['Do a.'], verification: verified(true, 'd1') }),
+        point({ resolution, draftChanges: ['Do a.'], verification: verified(false, 'd1') }),
+        point({ resolution, draftChanges: ['Do a.'], verification: verified(true, 'd0') }),
+      ].map((one) => statusOf(one, 'd1')),
+    ).toEqual([
+      'open',
+      'reopened',
+      'decided',
+      'decided',
+      'applied',
+      'verified',
+      'broken',
+      'applied',
+    ]);
+  });
+
+  test('takes the last verification where no draft is known', () => {
+    const checked = point({ resolution, verification: verified(true, 'd0') });
+    expect(statusOf(checked, undefined)).toBe('verified');
+  });
+
+  test('is kept on each point, and a point already right is the same one', () => {
+    const open = point({ status: 'open' });
+    const [same, restated] = withStatuses([open, point({ resolution, status: 'open' })], 'd1');
+    expect(same).toBe(open);
+    expect(restated?.status).toBe('decided');
+  });
+
+  test('shows in Markdown with the rounds a point was added and resolved in', () => {
+    const text = formatPoints([
+      point({
+        status: 'decided',
+        addedIn: 'S1',
+        resolution: { ...chosen, round: 'S3' } as PuniWorkflowPoint['resolution'],
+      }),
+    ]);
+    expect(text).toContain('- Status: decided\n- Added in: S1\n');
+    expect(text).toContain('(owner in S3: So.)');
+    expect(formatPoints([point()])).not.toContain('Status');
+  });
 });

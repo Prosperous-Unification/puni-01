@@ -1,5 +1,5 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import { relationKindNames } from '@puni-monorepo/shared-points';
+import { pointStatusNames, relationKindNames } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 import { impactSchemaText, shareSchemaText } from '@puni-monorepo/shared-points';
 import {
@@ -8,6 +8,7 @@ import {
   recordRefSchema,
   draftReviewSchema,
   runSchema,
+  replyStampIdSchema,
   replyStampSchema,
   type PuniDeepReadonly,
   textSchemaText,
@@ -224,8 +225,54 @@ export const planForm2DataV4Schema = type({
     'plan?': planForm3Draft,
   });
 
+/** A round of the run, as `S<n>` names it among the run's `rounds`. */
+const roundId = replyStampIdSchema;
+
+/**
+ * A point of a plan of form 2 from data version 5: one of version 4, whose `status` is kept, whose
+ * changes in the draft are `draftChanges`, and that names the round it was added in and the round
+ * that made its resolution, where a reply made it.
+ */
+const linkedPoint = delegatedPoint.omit('inDraft', 'resolution').merge({
+  status: type.enumerated(...pointStatusNames),
+  'addedIn?': type(roundId).or('undefined'),
+  'draftChanges?': texts.or('undefined'),
+  'resolution?': type({
+    ...resolutionFields,
+    by: "'owner' | 'rule' | 'delegate'",
+    'round?': type(roundId).or('undefined'),
+  }).or('undefined'),
+});
+
+/** What a plan of form 2 keeps from data version 5: version 4's, its points those of {@link linkedPoint}. */
+const common5 = { ...common4, schema: "'puni.plan/5'", points: linkedPoint.array() } as const;
+
+/**
+ * The data of a `plan` record, version 5: a plan of form 2 whose points keep their status and name
+ * the rounds of its run that added and resolved them. `judgeForm2` of `@puni-monorepo/shared-plan`
+ * checks each status against the point's other fields, and each round against the plan's rounds.
+ */
+export const planForm2DataV5Schema = type({
+  ...common5,
+  outcome: "'accepted'",
+  plan: planForm3Draft,
+  acceptance: acceptanceSchema,
+})
+  .or({ ...common5, outcome: "'rejected'", plan: planForm3Draft })
+  .or({
+    ...common5,
+    outcome: "'abandoned' | 'conflict'",
+    reason: textSchemaText,
+    'plan?': planForm3Draft,
+  });
+
 /** The names a plan of form 2 gives in its `schema` field: one per data version it is filed under. */
-export const planForm2SchemaNames = ['puni.plan/2', 'puni.plan/3', 'puni.plan/4'] as const;
+export const planForm2SchemaNames = [
+  'puni.plan/2',
+  'puni.plan/3',
+  'puni.plan/4',
+  'puni.plan/5',
+] as const;
 
 /** Whether `schema` names a data version of a plan of form 2. */
 export const isPlanForm2Schema = (
@@ -238,8 +285,26 @@ type EitherVersion<Document> = Document extends unknown
   ? Omit<Document, 'schema'> & { readonly schema: (typeof planForm2SchemaNames)[number] }
   : never;
 
-/** A plan of form 2, of any of its data versions: version 2's points hold no relations, and only version 4's are resolved by `delegate`. */
-export type PuniPlanForm2 = EitherVersion<PuniDeepReadonly<typeof planForm2DataV4Schema.infer>>;
+/**
+ * A plan of form 2, of any of its data versions: version 2's points hold no relations, only from
+ * version 4 are they resolved by `delegate`, and only version 5's keep a status and their rounds.
+ * Before version 5 a point's changes in the draft are `inDraft`, kept as filed, since its acceptance
+ * names the digest of the points as they were filed.
+ */
+export type PuniPlanForm2 = EitherVersion<
+  PuniDeepReadonly<
+    typeof planForm2DataV5Schema.infer extends infer Document
+      ? Document extends { readonly points: readonly (infer Point)[] }
+        ? Omit<Document, 'points'> & {
+            readonly points: readonly (Omit<Point, 'status'> & {
+              readonly status?: (typeof pointStatusNames)[number] | undefined;
+              readonly inDraft?: readonly string[] | undefined;
+            })[];
+          }
+        : never
+      : never
+  >
+>;
 
 /**
  * A leaf as an agent drafts it: its `tests` and `docs` are each a `list`, or an empty one and `none`
@@ -296,11 +361,13 @@ export function judgePlanForm2(
 ): { readonly document: PuniPlanForm2 } | { readonly problem: string } {
   const schema = isRecord(value) ? value['schema'] : undefined;
   const document =
-    schema === 'puni.plan/4'
-      ? planForm2DataV4Schema(value)
-      : schema === 'puni.plan/3'
-        ? planForm2DataV3Schema(value)
-        : planForm2DataV2Schema(value);
+    schema === 'puni.plan/5'
+      ? planForm2DataV5Schema(value)
+      : schema === 'puni.plan/4'
+        ? planForm2DataV4Schema(value)
+        : schema === 'puni.plan/3'
+          ? planForm2DataV3Schema(value)
+          : planForm2DataV2Schema(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
 }
 
