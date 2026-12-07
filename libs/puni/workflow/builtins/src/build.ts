@@ -38,16 +38,23 @@ export interface PuniBuildPlanRecord {
   readonly unbuildable: readonly string[];
 }
 
-/** What the final review left: its record, and each thing it required with the commit it is seen at, if it is. */
-export interface PuniFinalReview {
-  readonly record: string;
-  readonly required: readonly { readonly what: string; readonly seen?: string | undefined }[];
-}
+/**
+ * The final review of the base's revision, as the host finds it: the review record a `review`
+ * run of its own filed, with why it does not pass, as `judgeFinalReview` says; or, when none is
+ * filed, what to run.
+ */
+export type PuniFinalReview =
+  | {
+      readonly revision: string;
+      readonly record: string;
+      readonly problem?: string | undefined;
+    }
+  | { readonly revision: string; readonly missing: string };
 
 /**
  * What `build` needs from its host. The app binds each part to the records repository, git and
- * the agents, as `createBuildHost` does; a test binds fakes. The leaves and the final review get
- * the step's agent rounds, so they run through the run's profiles.
+ * the agents, as `createBuildHost` does; a test binds fakes. The leaves get the step's agent
+ * rounds, so they run through the run's profiles.
  */
 export interface PuniBuildSdk {
   readonly build: PuniBuildHost;
@@ -71,15 +78,11 @@ export interface PuniBuildHost {
     env: PuniServiceCallEnv,
     rounds: PuniTaskRounds,
   ): Promise<PuniLeafBuildPorts>;
-  /** Runs the plan's final review over what the build delivered. */
-  review(
-    plan: BuiltPlan,
-    env: PuniServiceCallEnv,
-    rounds: PuniTaskRounds,
-  ): Promise<PuniFinalReview>;
+  /** The final review of `plan` of the base's revision, filed by a `review` run of its own. */
+  review(plan: BuiltPlan, env: PuniServiceCallEnv): Promise<PuniFinalReview>;
   /** Runs the whole gate on the final revision of the base: its commit, or why it fails. */
   gate(env: PuniServiceCallEnv): Promise<PuniOrFailure<{ readonly revision: string }>>;
-  /** Files `report` and moves the plan at `path` to `040-completed`, in one commit; answers the report's path. */
+  /** Files `report` and moves the plan at `path` to `040-completed`, with the final review it names when that is not committed yet, in one commit; answers the report's path. */
   complete(path: string, report: PuniBuildReport, env: PuniServiceCallEnv): Promise<string>;
 }
 
@@ -88,7 +91,7 @@ const BuildState = Annotation.Root({
   ...puniChannels,
   plan: lastValueChannel<{ readonly path: string; readonly digest: string }>(),
   taken: lastValueChannel<readonly PuniTakenLeaf[]>(),
-  reviewed: lastValueChannel<PuniFinalReview>(),
+  reviewed: lastValueChannel<{ readonly record: string; readonly revision: string }>(),
   revision: lastValueChannel<string>(),
   filed: lastValueChannel<string>(),
 });
@@ -135,10 +138,12 @@ async function planOf(
  * answers its build report. Its leaves run by their dependencies, `atOnce` at a time (4 by
  * default), each by a fresh agent in a worktree of its own with pushing forbidden; puni takes a
  * leaf only as `takeLeaf` allows and delivers taken leaves one at a time. Then the plan's final
- * review runs and what it requires must be seen, the whole gate runs on the final revision, and
- * the build report, an `assessment` naming the plan's digest and the run, is filed as the plan moves to
- * `040-completed`, in one commit. A leaf that waits for the owner, or a review or gate that does
- * not pass, blocks its step; `next` runs it again.
+ * review must be filed by a `review` run of its own, of the base's revision, and pass, as
+ * `judgeFinalReview` says; the build does not run it, but blocks naming what to run. The whole
+ * gate runs on the final revision; when the base moved since the review, the review step runs
+ * again. Last, the build report, an `assessment` naming the plan's digest, the run and the final
+ * review's record, is filed as the plan moves to `040-completed`, in one commit. A leaf that waits
+ * for the owner, or a review or gate that does not pass, blocks its step; `next` runs it again.
  */
 export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
   name: 'build',
@@ -219,17 +224,15 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
         }),
       )
       .addNode(
-        ...roundsTask<Shape, Update>('review', {
-          run: async (state, env, rounds) => {
+        ...runTask<Shape, Update>('review', {
+          run: async (state, env) => {
             const { document } = await planOf(puni, state, env);
-            const review = await puni.build.review(document, env, rounds);
-            const unseen = review.required.filter(({ seen }) => seen === undefined);
-            if (unseen.length > 0) {
-              blockTask(
-                `the final review ${review.record} requires what is not seen yet: ${unseen.map(({ what }) => what).join('; ')}`,
-              );
+            const review = await puni.build.review(document, env);
+            if ('missing' in review) blockTask(review.missing);
+            if (review.problem !== undefined) {
+              blockTask(`the final review ${review.record} does not pass: ${review.problem}`);
             }
-            return { reviewed: review };
+            return { reviewed: { record: review.record, revision: review.revision } };
           },
         }),
       )
@@ -248,16 +251,12 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
           run: async (state, env) => {
             const { path, document } = await planOf(puni, state, env);
             const report: PuniBuildReport = {
-              schema: 'puni.assessment/2',
+              schema: 'puni.assessment/3',
               run: runLinkOf(env),
               plan: { path, digest: state.plan?.digest ?? '' },
               gate: { revision: state.revision ?? '', passed: true },
               review: {
                 record: state.reviewed?.record ?? '',
-                required: (state.reviewed?.required ?? []).map(({ what, seen }) => ({
-                  what,
-                  seen: seen ?? '',
-                })),
               },
               leaves: (state.taken ?? []).map((leaf) => ({
                 number: leaf.number,
@@ -284,6 +283,10 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
       ])
       .addEdge('leaves', 'review')
       .addEdge('review', 'gate')
-      .addEdge('gate', 'report')
+      .addConditionalEdges(
+        'gate',
+        ({ revision, reviewed }) => (revision === reviewed?.revision ? 'report' : 'review'),
+        ['report', 'review'],
+      )
       .addEdge('report', END),
 };

@@ -1,0 +1,32 @@
+{
+  "schema": "puni.assessment/3",
+  "run": {
+    "id": "run-3",
+    "workflow": "build",
+    "definitionDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "startCommit": "cccccccccccccccccccccccccccccccccccccccc",
+    "startedAt": "2031-04-06T06:07:08.000Z"
+  },
+  "plan": {
+    "path": "nav/plans/040-completed/2031-04-05-a-plan.md",
+    "digest": "9252546bfe5803fd24b8d0e9790bf4713c6e68e5f57cee23e81fc5bcf7dd7255"
+  },
+  "gate": {
+    "revision": "abcdef1",
+    "passed": true
+  },
+  "review": {
+    "record": "bur/assessment-reviews/020-confirmed/2031-04-08-final-review-of-a-plan.md"
+  },
+  "leaves": [
+    {
+      "number": "010",
+      "commits": ["abcdef0"],
+      "tests": ["libs/a/src/a.test.ts"],
+      "docs": ["wiki/a.md"],
+      "scores": [0.9],
+      "points": [],
+      "docsNone": []
+    }
+  ]
+}

@@ -295,7 +295,6 @@ function catalogOf(container: PuniContainer): PuniWorkflowCatalog {
           checkoutRegistry: container.resolve('checkoutRegistry'),
           checkoutFiles: container.resolve('checkoutFiles'),
           recordsCatalog: container.resolve('recordsCatalog'),
-          reviewTemplates: container.resolve('reviewTemplates'),
           judgeBuildable: (document) => judgeBuildable(document).map(({ reason }) => reason),
           git: createBuildGit(),
           leafBuilds: (options) =>

@@ -57,13 +57,29 @@ export const buildReportV2Schema = buildReportV1Schema.merge({
   run: runLinkSchema,
 });
 
-/** A build report of either data version. */
-export const buildReportSchema = buildReportV1Schema.or(buildReportV2Schema);
+/**
+ * The data of a build report, version 3: one of version 2 whose final review is a review record
+ * filed by a `review` run of its own, of the gate's revision, as `judgeFinalReview` says. The report
+ * names that record alone; what it found is the record's.
+ */
+export const buildReportV3Schema = buildReportV2Schema.merge({
+  schema: "'puni.assessment/3'",
+  review: { '+': 'reject', record: textSchemaText },
+});
+
+/** A build report of any data version. */
+export const buildReportSchema = buildReportV1Schema
+  .or(buildReportV2Schema)
+  .or(buildReportV3Schema);
 
 /** The names a build report gives in its `schema` field: one per data version it is filed under. */
-export const buildReportSchemaNames = ['puni.assessment/1', 'puni.assessment/2'] as const;
+export const buildReportSchemaNames = [
+  'puni.assessment/1',
+  'puni.assessment/2',
+  'puni.assessment/3',
+] as const;
 
-/** A build report of either data version; only version 2 names its run. */
+/** A build report of any data version; versions 2 and 3 name their run, version 3 names a final review filed by its own run. */
 export type PuniBuildReport = PuniDeepReadonly<typeof buildReportSchema.infer>;
 
 /** What a build report keeps of one leaf. */

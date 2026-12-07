@@ -130,7 +130,13 @@ export {
   slugPattern,
   supersedesListEpoch,
 } from './records-schema';
-export { formatReviewBody, isReviewRecordKind, judgeReviewBody } from './review-markdown';
+export {
+  formatReviewBody,
+  isReviewRecordKind,
+  judgeReviewBody,
+  type PuniFiledReviewRecord,
+  readFiledReview,
+} from './review-markdown';
 export { stressTemplateId } from './contract';
 export {
   parseReviewCandidate,
