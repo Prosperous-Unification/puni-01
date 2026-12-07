@@ -45,6 +45,15 @@ export function recordKindsAt(rules: number): readonly RecordKind[] {
     : recordKinds.filter((kind) => !planningKinds.includes(kind));
 }
 
+/** The rules epoch from which `nav/` also holds {@link planningSettingsDirectory}. */
+export const planningSettingsEpoch = 11;
+
+/**
+ * The directory of the records repository that holds the settings files of the planning
+ * workflows: in it one directory per workflow, each holding only `<name>.json` files.
+ */
+export const planningSettingsDirectory = 'nav/settings';
+
 /** The rules epoch from which a record has a status, lies in its status's directory, and says who filed it and when. */
 export const recordStatusEpoch = 7;
 

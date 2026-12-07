@@ -5,7 +5,12 @@ import { type as arktype } from 'arktype';
 import type { PlanningSettings, ResolvedSettings, SettingsRequest } from './contract';
 import { SettingsRefused, SettingsUnreadable } from './failures';
 import { mergeSettings } from './merge-settings';
-import { handedAway, type SettingsOverlay, type WithAcceptance } from './settings-definition';
+import {
+  handedAway,
+  settingsDirectory,
+  type SettingsOverlay,
+  type WithAcceptance,
+} from './settings-definition';
 
 const fullHash = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const fileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
@@ -40,7 +45,7 @@ export function createPlanningSettings({ git }: { git: Git }): PlanningSettings 
           const digest = sha256(canonicalJson(overlay));
           return { source: settings, commit: null, digest, overlay };
         }
-        const directory = `puni-planning/${workflow}/`;
+        const directory = settingsDirectory(workflow);
         if (!settings.startsWith(directory) || !fileName.test(settings.slice(directory.length))) {
           return refuse(`${settings} is not default, quick or ${directory}<name>.json`);
         }

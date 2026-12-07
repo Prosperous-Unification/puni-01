@@ -171,7 +171,7 @@ const drafted = {
 const acceptance = { kind: 'owner', digest: hash, by: owner } as const;
 const waived = {
   kind: 'waived',
-  settings: { path: 'puni-planning/intent/ours.json', commit: 'abc1234', digest: hash },
+  settings: { path: 'nav/settings/intent/ours.json', commit: 'abc1234', digest: hash },
   irreversible: ['D1'],
 } as const;
 const traces = [{ kind: 'goal' }, { kind: 'question', id: 'Q1' }] as const;

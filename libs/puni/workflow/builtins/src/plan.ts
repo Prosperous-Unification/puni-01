@@ -318,7 +318,7 @@ export const plan: GraphWorkflow<PlanSdk> = {
     },
     settings: {
       description:
-        'default (when left out), quick, or a committed settings file, puni-planning/plan/<name>.json.',
+        'default (when left out), quick, or a settings file of the records repository, nav/settings/plan/<name>.json.',
       optional: true,
     },
     set: {
