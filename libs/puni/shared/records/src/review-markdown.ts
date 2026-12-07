@@ -1,4 +1,5 @@
 import { parseJson, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
+import type { PuniRunLink } from './document-parts';
 import { parseReviewRecord, type PuniReviewRecord } from './review-record';
 
 /** A labeled bullet holding text on one line, with control characters escaped. */
@@ -8,6 +9,27 @@ function bullet(label: string, value: string): string {
 
 function optionalBullet(label: string, value: string | undefined): string[] {
   return value === undefined ? [] : [bullet(label, value)];
+}
+
+/** The bullets naming the run that filed a review, none when no run did. */
+function runBullets(run: PuniRunLink | undefined): string[] {
+  if (run === undefined) return [];
+  const { subject } = run;
+  return [
+    bullet('Run', run.id),
+    bullet('Workflow', run.workflow),
+    bullet('Definition digest', run.definitionDigest),
+    ...optionalBullet('Start commit', run.startCommit),
+    bullet('Started at', run.startedAt),
+    ...(subject === undefined
+      ? []
+      : [
+          bullet('Project', subject.projectId),
+          bullet('Project revision', String(subject.projectRevision)),
+          bullet('Work package', subject.workPackageId),
+          bullet('Work item', subject.workItemId),
+        ]),
+  ];
 }
 
 /** Renders review fields after they have been validated. */
@@ -20,6 +42,7 @@ function renderBody(review: PuniReviewRecord): string {
     snapshot,
     model,
     effort,
+    run,
     runs,
     maxRuns,
     stop,
@@ -35,6 +58,7 @@ function renderBody(review: PuniReviewRecord): string {
       ...optionalBullet('Effort', effort),
       ...optionalBullet('Template', template?.id),
       ...optionalBullet('Template version', template?.version),
+      ...runBullets(run),
     ].join('\n'),
     '## Criteria',
     ...criteria.map(({ id, goal, guidance }) =>
@@ -159,6 +183,7 @@ function readHeader(block: string) {
   const effort = fields.optional('Effort');
   const template = fields.optional('Template');
   const version = template === undefined ? undefined : fields.take('Template version');
+  const run = readRunBullets(fields);
   fields.finish('the Review section');
   return {
     subject,
@@ -167,6 +192,35 @@ function readHeader(block: string) {
     model,
     effort,
     template: template === undefined ? undefined : { id: template, version },
+    run,
+  };
+}
+
+/** The run {@link runBullets} names, read from `fields`; none when it names none. */
+function readRunBullets(fields: ReturnType<typeof readBlock>): object | undefined {
+  const id = fields.optional('Run');
+  if (id === undefined) return undefined;
+  const workflow = fields.take('Workflow');
+  const definitionDigest = fields.take('Definition digest');
+  const startCommit = fields.optional('Start commit');
+  const startedAt = fields.take('Started at');
+  const projectId = fields.optional('Project');
+  const subject =
+    projectId === undefined
+      ? undefined
+      : {
+          projectId,
+          projectRevision: Number(fields.take('Project revision')),
+          workPackageId: fields.take('Work package'),
+          workItemId: fields.take('Work item'),
+        };
+  return {
+    id,
+    workflow,
+    definitionDigest,
+    ...(startCommit === undefined ? {} : { startCommit }),
+    startedAt,
+    ...(subject === undefined ? {} : { subject }),
   };
 }
 

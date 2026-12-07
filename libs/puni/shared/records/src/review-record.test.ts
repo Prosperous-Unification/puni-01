@@ -71,6 +71,46 @@ describe('review record', () => {
     expect(judgeReviewBody('finding', body)).toContain('template');
   });
 
+  test('names the workflow run that filed it through its Markdown', () => {
+    const run = {
+      id: 'run-1',
+      workflow: 'build',
+      definitionDigest: 'd'.repeat(64),
+      startCommit: 'c'.repeat(40),
+      startedAt: '2031-01-01T00:00:00.000Z',
+      subject: { projectId: 'p-1', projectRevision: 2, workPackageId: 'wp-1', workItemId: 'wi-1' },
+    };
+    const body = formatReviewBody({ ...review, run });
+    expect(body).toContain(
+      [
+        '- Instruction: Use the supplied criteria.',
+        '- Run: run-1',
+        '- Workflow: build',
+        `- Definition digest: ${'d'.repeat(64)}`,
+        `- Start commit: ${'c'.repeat(40)}`,
+        '- Started at: 2031-01-01T00:00:00.000Z',
+        '- Project: p-1',
+        '- Project revision: 2',
+        '- Work package: wp-1',
+        '- Work item: wi-1',
+      ].join('\n'),
+    );
+    expect(judgeReviewBody('finding', body)).toBeUndefined();
+    const unscoped = formatReviewBody({ ...review, run: { ...run, subject: undefined } });
+    expect(unscoped).not.toContain('- Project: ');
+    expect(judgeReviewBody('finding', unscoped)).toBeUndefined();
+    expect(judgeReviewBody('finding', body.replace('- Workflow: build\n', ''))).toContain(
+      'Workflow',
+    );
+    expect(judgeReviewBody('finding', body.replace('d'.repeat(64), 'not-a-digest'))).toContain(
+      'run',
+    );
+    throws(
+      () => parseReviewRecord({ ...review, run: { id: 'run-1' } }),
+      /run must name a workflow run/u,
+    );
+  });
+
   test('keeps the confidence of a finding through its Markdown', () => {
     const body = formatReviewBody({ ...review, findings: [{ ...finding, confidence: 0.83 }] });
     expect(body).toContain('- Impact: 8\n- Confidence: 0.83\n- Rationale: ');

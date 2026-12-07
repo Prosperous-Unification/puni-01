@@ -30,6 +30,7 @@ import {
   draftOfReply,
   planForm2DraftReplySchema,
   stressTemplateId,
+  runLinkOf,
 } from '@puni-monorepo/shared-records';
 import { agentTask, type PuniGraphWorkflow, runTask } from '@puni-monorepo/shared-workflow';
 import { type } from 'arktype';
@@ -66,7 +67,6 @@ import {
 import { planSizes } from './plan-size';
 import { performPoints } from './point-tasks';
 import { hostRoots, refuseReply } from './reply-round';
-import { runLinkOf } from './run-link';
 import { stepText } from './step-text';
 
 export type { PuniPlanSdk } from './plan-run';

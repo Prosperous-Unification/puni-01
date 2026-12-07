@@ -1,4 +1,6 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
+import { type } from 'arktype';
+import { type PuniRunLink, runLinkSchema } from './document-parts';
 import { slugPattern } from './records-schema';
 
 /** A criterion describing what the review should achieve. */
@@ -26,6 +28,8 @@ export interface PuniReviewRecord {
   readonly snapshot?: string;
   readonly model?: string;
   readonly effort?: string;
+  /** The workflow run that filed the review; absent for one filed outside a run, and in records filed before reviews named theirs. */
+  readonly run?: PuniRunLink;
   /** New findings added by each run, in order. */
   readonly runs: readonly number[];
   readonly maxRuns: number;
@@ -96,6 +100,11 @@ function slug(value: unknown, field: string): string {
     slugPattern,
     'be a lowercase ID of letters and digits joined by hyphens',
   );
+}
+
+function readRun(value: unknown): PuniRunLink {
+  const run = runLinkSchema(value);
+  return run instanceof type.errors ? refuse('run', `name a workflow run: ${run.summary}`) : run;
 }
 
 function readCriterion(value: unknown, index: number): PuniReviewCriterion {
@@ -269,6 +278,7 @@ export function parseReviewRecord(value: unknown): PuniReviewRecord {
         }),
     ...(review['model'] === undefined ? {} : { model: string(review['model'], 'model') }),
     ...(review['effort'] === undefined ? {} : { effort: string(review['effort'], 'effort') }),
+    ...(review['run'] === undefined ? {} : { run: readRun(review['run']) }),
     runs,
     maxRuns,
     stop: readStop(review['stop'], runs, maxRuns, findings.length),

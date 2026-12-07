@@ -55,6 +55,7 @@ export {
   type PuniPlanDocument,
   type PuniPlanDraft,
 } from './plan-document';
+export { runLinkOf } from './run-link';
 export {
   type PuniBuildReport,
   buildReportSchema,
