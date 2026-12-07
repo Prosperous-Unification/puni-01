@@ -1,68 +1,67 @@
 import { type } from 'arktype';
+import { impactSchemaText, shareSchemaText } from '@puni-monorepo/shared-points';
 import {
   acceptanceSchema,
   draftedFields,
-  impactSchema,
   questionIdSchema,
   recordValuesSchema,
-  shareSchema,
   type PuniDeepReadonly,
-  textSchema,
+  textSchemaText,
   traceSchema,
 } from './document-parts';
 
 const change = "'add' | 'modify' | 'remove'";
-const texts = type(textSchema).array();
+const texts = type(textSchemaText).array();
 
 /** What is to change and how, as its owner reviewed it. */
 const draft = type({
   '+': 'reject',
   record: recordValuesSchema,
-  problem: textSchema,
-  outcome: textSchema,
+  problem: textSchemaText,
+  outcome: textSchemaText,
   requirements: type({
     '+': 'reject',
     id: /^R[1-9]\d*$/u,
-    statement: textSchema,
+    statement: textSchemaText,
     priority: "'must' | 'should' | 'could'",
     change,
     affects: texts,
     scenarios: type({
       '+': 'reject',
-      given: textSchema,
-      when: textSchema,
-      then: textSchema,
+      given: textSchemaText,
+      when: textSchemaText,
+      then: textSchemaText,
     }).array(),
     traces: traceSchema.array(),
   }).array(),
   nonGoals: type({
     '+': 'reject',
     id: /^N[1-9]\d*$/u,
-    statement: textSchema,
+    statement: textSchemaText,
     traces: traceSchema.array(),
   }).array(),
   constraints: type({
     '+': 'reject',
     id: /^C[1-9]\d*$/u,
-    statement: textSchema,
+    statement: textSchemaText,
     traces: traceSchema.array(),
   }).array(),
   design: {
     '+': 'reject',
-    overview: textSchema,
+    overview: textSchemaText,
     components: type({
       '+': 'reject',
-      name: textSchema,
-      responsibility: textSchema,
+      name: textSchemaText,
+      responsibility: textSchemaText,
       change,
       paths: texts,
     }).array(),
-    interfaces: type({ '+': 'reject', name: textSchema, shape: textSchema }).array(),
+    interfaces: type({ '+': 'reject', name: textSchemaText, shape: textSchemaText }).array(),
     decisions: type({
       '+': 'reject',
       id: /^D[1-9]\d*$/u,
-      choice: textSchema,
-      because: textSchema,
+      choice: textSchemaText,
+      because: textSchemaText,
       rejected: texts,
       reversible: 'boolean',
       traces: traceSchema.array(),
@@ -70,16 +69,16 @@ const draft = type({
   },
   risks: type({
     '+': 'reject',
-    risk: textSchema,
-    likelihood: shareSchema,
-    impact: impactSchema,
-    mitigation: textSchema,
+    risk: textSchemaText,
+    likelihood: shareSchemaText,
+    impact: impactSchemaText,
+    mitigation: textSchemaText,
   }).array(),
   assumptions: type({
     '+': 'reject',
-    statement: textSchema,
-    ifWrong: textSchema,
-    reopenedBy: textSchema,
+    statement: textSchemaText,
+    ifWrong: textSchemaText,
+    reopenedBy: textSchemaText,
   }).array(),
 });
 
@@ -95,23 +94,23 @@ export type PuniIntentDraft = PuniDeepReadonly<typeof draft.infer>;
 const common = {
   ...draftedFields,
   schema: "'puni.intent/1'",
-  'group?': textSchema,
-  goal: textSchema,
+  'group?': textSchemaText,
+  goal: textSchemaText,
   direction: 'string',
   basis: type({
     '+': 'reject',
     question: questionIdSchema,
-    text: textSchema,
-    'impact?': impactSchema,
+    text: textSchemaText,
+    'impact?': impactSchemaText,
     by: "'owner' | 'assumption'",
-    answer: textSchema,
-    'note?': textSchema,
+    answer: textSchemaText,
+    'note?': textSchemaText,
   })
     .or({
       '+': 'reject',
       question: questionIdSchema,
-      text: textSchema,
-      'impact?': impactSchema,
+      text: textSchemaText,
+      'impact?': impactSchemaText,
       by: "'nobody'",
     })
     .array(),
@@ -128,7 +127,7 @@ export const intentDocumentSchema = type({
   acceptance: acceptanceSchema,
 })
   .or({ ...common, outcome: "'rejected'", intent: draft })
-  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: textSchema, 'intent?': draft });
+  .or({ ...common, outcome: "'abandoned' | 'conflict'", reason: textSchemaText, 'intent?': draft });
 
 /** The data of an `intent` record. */
 export type PuniIntentDocument = PuniDeepReadonly<typeof intentDocumentSchema.infer>;

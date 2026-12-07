@@ -8,14 +8,14 @@ import type {
   PuniFileSystem,
   PuniGit,
   PuniGitBranches,
-  PuniGitChange,
+  PuniGitChangeResult,
   PuniGitCommit,
-  PuniGitCommits,
-  PuniGitIndexEntries,
+  PuniGitCommitsResult,
+  PuniGitIndexEntriesResult,
   PuniGitIndexEntry,
   PuniGitListing,
   PuniGitMerge,
-  PuniGitMerges,
+  PuniGitMergesResult,
   PuniGitText,
   PuniGitWorktree,
   PuniPathKind,
@@ -288,7 +288,7 @@ export function createMemoryGit(
       return { branches };
     },
     listChangedFiles: (root) => ({ files: [...changedIn(root)] }),
-    addWorktree(root, path, branch): PuniGitChange {
+    addWorktree(root, path, branch): PuniGitChangeResult {
       const repository = open(root);
       if (repository.branches.has(branch)) return { failure: `a branch named ${branch} exists` };
       if (fileSystem.exists(path)) return { failure: `${path} already exists` };
@@ -297,7 +297,7 @@ export function createMemoryGit(
       fileSystem.makeDirectory(path);
       return { changed: true };
     },
-    removeWorktree(root, path, force): PuniGitChange {
+    removeWorktree(root, path, force): PuniGitChangeResult {
       const repository = open(root);
       const index = repository.worktrees.findIndex((worktree) => worktree.path === path);
       if (index <= 0) return { failure: `${path} is not a linked worktree` };
@@ -306,7 +306,7 @@ export function createMemoryGit(
       fileSystem.removeTree(path);
       return { changed: true };
     },
-    deleteBranch(root, branch, force): PuniGitChange {
+    deleteBranch(root, branch, force): PuniGitChangeResult {
       const repository = open(root);
       if (!repository.branches.has(branch)) return { failure: `no branch named ${branch}` };
       if (repository.worktrees.some((worktree) => worktree.branch === branch)) {
@@ -316,13 +316,13 @@ export function createMemoryGit(
       repository.branches.delete(branch);
       return { changed: true };
     },
-    listMerges(root, revisions, ancestry): PuniGitMerges {
+    listMerges(root, revisions, ancestry): PuniGitMergesResult {
       const merges = history.merges?.[root]?.[`${ancestry} ${revisions}`];
       return merges === undefined
         ? { failure: `unknown revision ${revisions} in ${root}` }
         : { merges: [...merges] };
     },
-    listCommits(root, base, head): PuniGitCommits {
+    listCommits(root, base, head): PuniGitCommitsResult {
       if (failure !== undefined) return { failure };
       const commits = history.commits?.[root]?.[`${base}..${head}`];
       return commits === undefined ? { unknown: head } : { commits: [...commits] };
@@ -344,7 +344,7 @@ export function createMemoryGit(
       const text = staged[posix.join(root, path)];
       return text === undefined ? { failure: `${path} is not staged` } : { text };
     },
-    listIndexEntries(root): PuniGitIndexEntries {
+    listIndexEntries(root): PuniGitIndexEntriesResult {
       if (failure !== undefined) return { failure };
       const entries: PuniGitIndexEntry[] = [];
       for (const [path, node] of fileSystem.nodes) {

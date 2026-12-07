@@ -1,9 +1,9 @@
+import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import { canonicalJson, sha256 } from '@puni-monorepo/shared-workflow';
 import type { PuniWorkflowPointCriterion } from './criteria';
 import { discoveryIsOver, judgeCandidates, mergeCandidates } from './finding';
 import {
   isUndone,
-  type PuniRuleVerdict,
   needsOwner,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
@@ -38,7 +38,7 @@ export type PuniWorkflowPointStepResult<Code extends string> =
 
 /** `judged` as what it changes, or as a problem under `code`. */
 function taken<Value, Code extends string>(
-  judged: PuniRuleVerdict<Value>,
+  judged: PuniValueOrProblem<Value>,
   code: Code,
   update: (value: Value) => Partial<PuniWorkflowPointProgress>,
 ): PuniWorkflowPointStepResult<Code> {

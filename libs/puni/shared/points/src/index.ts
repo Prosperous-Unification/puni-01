@@ -1,8 +1,8 @@
 export { hostPathIn, type PuniRecordLeak, leakIn } from './leaks';
+export { countFromOneSchemaText, impactSchemaText, shareSchemaText } from './schema-texts';
 export {
   compareImportance,
   isUndone,
-  type PuniRuleVerdict,
   needsOwner,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,

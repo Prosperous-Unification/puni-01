@@ -1,7 +1,7 @@
+import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import { addPoints, judgeCandidates } from './finding';
 import {
   isUndone,
-  type PuniRuleVerdict,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
   type PuniWorkflowPointOption,
@@ -39,7 +39,7 @@ export const defaultSettleSettings: PuniPointSettlingSettings = {
 export function scorePoints(
   points: readonly PuniWorkflowPoint[],
   scores: (typeof scoreReplySchema.infer)['scores'],
-): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const judged = judgeScores(points, scores);
   if (judged.problem !== undefined) return judged;
   return {
@@ -211,7 +211,7 @@ function changesOnceHeld(point: PuniWorkflowPoint): readonly string[] | undefine
 export function decidePoints(
   points: readonly PuniWorkflowPoint[],
   decisions: readonly (typeof ownerDecisionSchema.infer)[],
-): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const decided = new Map<string, PuniWorkflowPoint>();
   for (const { point: id, outcome, option, text, reason } of decisions) {
     const point = points.find((candidate) => candidate.id === id);
@@ -279,7 +279,7 @@ export function claimApplied(
     readonly applied: readonly { readonly point: string; readonly at: string }[];
     readonly cannot: readonly { readonly point: string; readonly why: string }[];
   },
-): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const problem = idMismatch(
     [...claims.applied, ...claims.cannot].map(({ point }) => point),
     points.filter((point) => isUndone(point, before)).map(({ id }) => id),
@@ -320,7 +320,7 @@ export function verifyPoints(
     readonly noticed: readonly PuniWorkflowPointCandidate[];
   },
   criteria: readonly string[],
-): PuniRuleVerdict<readonly PuniWorkflowPoint[]> {
+): PuniValueOrProblem<readonly PuniWorkflowPoint[]> {
   const problem = idMismatch(
     reply.checks.map(({ point }) => point),
     pointsToVerify(points, digest).map(({ id }) => id),

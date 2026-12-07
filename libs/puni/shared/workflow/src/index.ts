@@ -25,7 +25,6 @@ export type {
   PuniProfileChoice,
   PuniProfileHint,
   PuniProfileName,
-  PuniConfigReading,
   PuniRoundAsk,
   PuniRoundLimits,
   PuniAdapterRoundOutcome,
@@ -101,7 +100,6 @@ export {
   type PuniTaskRoundRequest,
   type PuniTaskRoundResult,
   roundsTask,
-  type PuniRoundWorkspace,
 } from './graph-rounds';
 export { planWbsSync } from './wbs-sync';
 export { workflowModule } from './module';

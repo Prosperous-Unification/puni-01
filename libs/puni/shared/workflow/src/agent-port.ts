@@ -37,7 +37,6 @@ export type {
   PuniProfileChoice,
   PuniProfileHint,
   PuniProfileName,
-  PuniConfigReading,
   PuniRoundAsk,
   PuniRoundLimits,
   PuniAdapterRoundOutcome,

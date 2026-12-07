@@ -1,4 +1,5 @@
 import { scoreReplySchema } from '@puni-monorepo/shared-points';
+import { recordValuesSchema } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
 
 const text = 'string > 0';
@@ -37,8 +38,6 @@ const revision = type({
   text,
   'option?': option,
 });
-
-const record = type({ '+': 'reject', title: text, topics: text, summary: text });
 
 /** What `ask` replies: the facts it found, the questions they raise and what changes in earlier ones. */
 export const askReplySchema = type({
@@ -120,7 +119,7 @@ export const concludeReplySchema = type({
   '+': 'reject',
   verdict: "'proceed' | 'reject'",
   direction: text,
-  record,
+  record: recordValuesSchema,
 });
 
 /** The reply schema of each node. Every object is closed and none is a union, so any agent can be held to it. */
@@ -136,6 +135,3 @@ export const inspectionReplies = {
 export type PuniInspectionRepliesByNode = {
   readonly [Node in keyof typeof inspectionReplies]: (typeof inspectionReplies)[Node]['infer'];
 };
-
-/** The title, topics and summary a record is filed under. */
-export type PuniInspectionRecordValues = typeof record.infer;

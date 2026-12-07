@@ -1,13 +1,12 @@
 import type ts from 'typescript';
 import type { PuniAugmentation } from '@puni-monorepo/shared-checkout';
 import type { PuniExpandos } from './expandos';
+import { bindingNames, nameOf } from './declaration-syntax';
 import {
-  bindingNames,
   type PuniTypescriptModule,
   isGlobalBlock,
   type PuniShapeMembers,
   membersOfMember,
-  nameOf,
   type PuniTopLevelName,
 } from './declarations';
 

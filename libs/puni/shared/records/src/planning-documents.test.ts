@@ -246,13 +246,13 @@ const point: PuniWorkflowPoint & { readonly resolution: { readonly by: 'owner' |
   verification: { holds: true, evidence: 'b', draft: hash },
 };
 const stress = { points: [point] } satisfies PuniPlanDocument['stress'];
-export type PuniKeptPoint = Exclude<
+type KeptPoint = Exclude<
   PuniPlanDocument['stress'],
   'off'
 >['points'][number] extends PuniWorkflowPoint
   ? true
   : never;
-const kept: PuniKeptPoint = true;
+const kept: KeptPoint = true;
 
 const plan: PuniPlanDocument = {
   ...drafted,

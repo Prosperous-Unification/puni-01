@@ -81,11 +81,6 @@ export interface PuniWorkflowPoint extends PuniWorkflowPointCandidate {
   readonly verification?: PuniWorkflowPointVerification | undefined;
 }
 
-/** A rule's answer: the new value, or what is wrong with a reply, for its agent to repair. */
-export type PuniRuleVerdict<Value> =
-  | { readonly value: Value; readonly problem?: undefined }
-  | { readonly problem: string; readonly value?: undefined };
-
 /** Whether `point` waits for its owner. */
 export function needsOwner(point: PuniWorkflowPoint): boolean {
   return point.resolution === undefined;

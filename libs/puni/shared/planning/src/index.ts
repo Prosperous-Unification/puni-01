@@ -21,4 +21,4 @@ export type {
   PuniPlanningSettingsOverlay,
   PuniAcceptanceSettings,
 } from './settings-definition';
-export { handedAway, settingsDirectory } from './settings-definition';
+export { acceptanceModeSchemaText, handedAway, settingsDirectory } from './settings-definition';

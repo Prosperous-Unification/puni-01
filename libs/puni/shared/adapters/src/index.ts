@@ -14,11 +14,8 @@ export { type PuniBuildHostOperations, createBuildGit } from './build-git.reposi
 export { createRunSandboxes } from './run-sandboxes.repository';
 export {
   createGitLeafBuilds,
-  type PuniGitCandidate,
   type PuniGitLeaf,
   type PuniGitLeafBuildOptions,
-  type PuniGitPoint,
-  type PuniLeafWorkspace,
 } from './git-leaf-builds.repository';
 export { type PuniClaudeCliAgentSpec, createClaudeCliAgent } from './claude-cli-agent.repository';
 export { createAcpAgent } from './acp-agent.repository';

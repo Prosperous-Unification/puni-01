@@ -1,4 +1,5 @@
 import type {
+  PuniRoundProgress,
   PuniAgentAdapterEntry,
   PuniRoundImpediment,
   PuniProfileChoice,
@@ -24,6 +25,7 @@ import type { PuniRepositoryRegistryResource } from '@puni-monorepo/shared-check
 import type { PuniGraphWorkflow } from './graph-description';
 
 export type {
+  PuniProcessWorkspace,
   PuniAgentAdapter,
   PuniAgentAdapterEntry,
   PuniAgentName,
@@ -50,7 +52,6 @@ export type {
   PuniProfileChoice,
   PuniProfileHint,
   PuniProfileName,
-  PuniConfigReading,
   PuniRoundAsk,
   PuniRoundLimits,
   PuniAdapterRoundOutcome,
@@ -518,11 +519,7 @@ export interface PuniRunStepOptions {
  * What a step reported while it ran: what a performed round did, for the task it performs; or,
  * with no task, something about the whole step, such as spans it could not send.
  */
-export interface PuniRunStepProgress {
-  readonly task?: string | undefined;
-  readonly kind: string;
-  readonly text?: string | undefined;
-}
+export type PuniRunStepProgress = PuniRoundProgress & { readonly task?: string | undefined };
 
 /**
  * Runs workflows on LangGraph over the SDK they call: each call names the run by its store, `state`, a SQLite file relative to the env's

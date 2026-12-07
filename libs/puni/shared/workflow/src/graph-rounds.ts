@@ -15,13 +15,8 @@ import {
   type PuniGraphChannelsState,
   type PuniReplySchema,
 } from './graph-tasks';
+import type { PuniProcessWorkspace } from './contract';
 import { impedimentReason } from './impediments';
-
-/** Where a round works: a directory, and what every process the round starts runs with beside its own. */
-export interface PuniRoundWorkspace {
-  readonly directory: string;
-  readonly environment: Readonly<Record<string, string>>;
-}
 
 /** One round a task asks an agent for, beside its node's own, whose reply meets `Schema`. */
 export interface PuniTaskRoundRequest<Schema extends PuniReplySchema = PuniReplySchema> {
@@ -33,7 +28,7 @@ export interface PuniTaskRoundRequest<Schema extends PuniReplySchema = PuniReply
   readonly input: unknown;
   readonly replySchema: Schema;
   /** A worktree of its own, where the round may not push or open a pull request; the run's sandbox when none. */
-  readonly workspace?: PuniRoundWorkspace | undefined;
+  readonly workspace?: PuniProcessWorkspace | undefined;
 }
 
 /** What a round left: its reply, as its schema read it, or why there is none. */

@@ -38,6 +38,8 @@ export {
   type PuniStoredAcceptance,
   type PuniStoredDraftReview,
   type PuniStoredReplyStamp,
+  type PuniRecordValues,
+  recordValuesSchema,
 } from './document-parts';
 export { type PuniInspectionDocument, judgeInspectionDocument } from './inspection-document';
 export {

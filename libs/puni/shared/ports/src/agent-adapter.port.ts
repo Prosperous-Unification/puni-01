@@ -1,5 +1,6 @@
+import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import type { PuniSecretRef } from './secret-store.port';
-import type { PuniSandboxKind } from './run-sandboxes.port';
+import type { PuniProcessWorkspace, PuniSandboxKind } from './run-sandboxes.port';
 
 /** A string that only means one thing: `Brand` keeps one kind of name from standing for another. */
 type Branded<Brand extends string> = string & { readonly [brand in `puni${Brand}`]: true };
@@ -79,8 +80,8 @@ export interface PuniAgentPermissions {
   readonly tools: PuniToolPermissions;
 }
 
-/** A permission an impediment can name. */
-export type PuniAgentPermissionName = 'subscriptionLogin' | 'push' | 'pullRequest';
+/** A permission an impediment can name: any of {@link PuniAgentPermissions} but its tools. */
+export type PuniAgentPermissionName = Exclude<keyof PuniAgentPermissions, 'tools'>;
 
 /** How many refused rounds in a row a task is performed for, and how long one round may take. */
 export interface PuniRoundLimits {
@@ -98,9 +99,6 @@ export interface PuniAgentProfile<Spec extends PuniAgentSpec = PuniAgentSpec> {
   readonly permissions: PuniAgentPermissions;
   readonly limits: PuniRoundLimits;
 }
-
-/** A value read from configuration, or why it is not one. */
-export type PuniConfigReading<Value> = { readonly value: Value } | { readonly problem: string };
 
 /**
  * The login a round would run on, found without performing and without reading a secret: how it
@@ -213,11 +211,7 @@ export interface PuniAdapterRoundRequest<Spec extends PuniAgentSpec = PuniAgentS
    * The run's workspace: the directory every task of the run works in, its variables, and whether
    * it is a worktree of puni's own or the person's workspace.
    */
-  readonly workspace: {
-    readonly kind: PuniSandboxKind;
-    readonly directory: string;
-    readonly environment: Readonly<Record<string, string>>;
-  };
+  readonly workspace: PuniProcessWorkspace & { readonly kind: PuniSandboxKind };
   /** The variables of the host's process that {@link PuniAgentAdapter.ambientNames} names, those set. */
   readonly ambient: Readonly<Record<string, string>>;
   /** The profile's secret credential, resolved for this round, or `undefined` for one it has none of. */
@@ -268,9 +262,9 @@ export interface PuniAgentAdapter<Spec extends PuniAgentSpec = PuniAgentSpec> {
   readonly strategy: PuniStrategyName;
   readonly agent: PuniAgentName;
   readonly continuation: PuniAgentContinuation;
-  readSpec(value: unknown): PuniConfigReading<Spec>;
-  readModel(value: unknown): PuniConfigReading<PuniModelChoice>;
-  readPermissions(tools: PuniToolPermissions): PuniConfigReading<PuniToolPermissions>;
+  readSpec(value: unknown): PuniValueOrProblem<Spec>;
+  readModel(value: unknown): PuniValueOrProblem<PuniModelChoice>;
+  readPermissions(tools: PuniToolPermissions): PuniValueOrProblem<PuniToolPermissions>;
   /**
    * The host variables this adapter reads for a round or a login of `profile`. The engine hands it
    * those alone, so no other host variable, such as an unrelated credential, reaches it.

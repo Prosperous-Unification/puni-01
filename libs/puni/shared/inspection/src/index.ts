@@ -40,7 +40,6 @@ export {
   inspectionReplies,
   interviewReplySchema,
   reassessReplySchema,
-  type PuniInspectionRecordValues,
 } from './replies';
 export {
   replyOfSaid,

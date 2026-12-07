@@ -247,7 +247,7 @@ export function createConvergeController({
   return {
     async collector() {
       const read = readTelemetryFile(await hostConfiguration.read('telemetry'));
-      if ('problem' in read) {
+      if (read.problem !== undefined) {
         throw new PuniTelemetryCollectorMissing({
           details: { problem: `the host's telemetry.json cannot be used: ${read.problem}` },
         });

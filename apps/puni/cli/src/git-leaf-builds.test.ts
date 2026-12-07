@@ -13,8 +13,8 @@ import {
   createGitLeafBuilds,
   createRunSandboxes,
   type PuniGitLeaf,
-  type PuniLeafWorkspace,
 } from '@puni-monorepo/shared-adapters';
+import type { PuniProcessWorkspace } from '@puni-monorepo/shared-ports';
 
 const identity = {
   GIT_AUTHOR_NAME: 'fixture',
@@ -91,7 +91,7 @@ const planOf = (workItems: PuniPlannedLeaf[]): PuniSchedulablePlan => ({
 
 /** Writes `files` in `workspace` and commits them with `message`. */
 function commitFiles(
-  { directory, environment }: PuniLeafWorkspace,
+  { directory, environment }: PuniProcessWorkspace,
   files: Readonly<Record<string, string>>,
   message: string,
 ) {
@@ -156,7 +156,7 @@ function fakeForge() {
 
 /** An agent that takes `ms`, then writes a leaf's code, test and page and commits them. */
 const honest =
-  (ms: number) => async (one: PuniGitLeaf, attempt: number, workspace: PuniLeafWorkspace) => {
+  (ms: number) => async (one: PuniGitLeaf, attempt: number, workspace: PuniProcessWorkspace) => {
     await Bun.sleep(ms);
     commitFiles(
       workspace,
@@ -245,7 +245,7 @@ describe('a build over git, on a test remote', () => {
     const work = repository();
     let running = 0;
     let most = 0;
-    const counted = async (one: PuniGitLeaf, attempt: number, workspace: PuniLeafWorkspace) => {
+    const counted = async (one: PuniGitLeaf, attempt: number, workspace: PuniProcessWorkspace) => {
       running += 1;
       most = Math.max(most, running);
       try {

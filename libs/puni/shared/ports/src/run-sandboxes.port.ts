@@ -1,6 +1,12 @@
 /** How a run's tasks are kept apart from the workspace it started in. */
 export type PuniSandboxKind = 'worktree' | 'workspace';
 
+/** Where processes run: a directory, and what every process started there runs with beside its own. */
+export interface PuniProcessWorkspace {
+  readonly directory: string;
+  readonly environment: Readonly<Record<string, string>>;
+}
+
 /**
  * The directory a run's tasks work in, once opened: `worktree`, a git worktree of the workspace
  * on a branch of the run's own, from the commit the workspace was at; or `workspace`, the
@@ -9,14 +15,12 @@ export type PuniSandboxKind = 'worktree' | 'workspace';
  * `askedFrom` is the checkout that asked for the sandbox, where it is neither that one nor the
  * sandbox itself.
  */
-export interface PuniRunSandbox {
+export interface PuniRunSandbox extends PuniProcessWorkspace {
   readonly kind: PuniSandboxKind;
-  readonly directory: string;
   readonly baseCommit?: string | undefined;
   readonly branch?: string | undefined;
   readonly openedFrom?: string | undefined;
   readonly askedFrom?: string | undefined;
-  readonly environment: Readonly<Record<string, string>>;
 }
 
 /**

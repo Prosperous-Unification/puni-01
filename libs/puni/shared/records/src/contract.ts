@@ -1,4 +1,4 @@
-import type { PuniService } from '@puni-monorepo/shared-service';
+import type { PuniCommandSignature, PuniService } from '@puni-monorepo/shared-service';
 import type { PuniReviewCriterion } from './review-record';
 import type {
   PuniCheckoutFiles,
@@ -210,7 +210,7 @@ export interface PuniRecordFiled {
 export type PuniRecordAddService = PuniService<PuniRecordAddInput, PuniRecordFiled>;
 
 /** The three types of a `<group> add` command whose request is of kind `Kind`, its command path. */
-export interface PuniRecordAddCommandSignature<Kind extends string> {
+export interface PuniRecordAddCommandSignature<Kind extends string> extends PuniCommandSignature {
   readonly request: PuniRecordAddRequest<Kind>;
   readonly input: PuniRecordAddInput;
   readonly output: PuniRecordFiled;

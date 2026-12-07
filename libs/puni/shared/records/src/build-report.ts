@@ -1,28 +1,28 @@
 import { type } from 'arktype';
+import { shareSchemaText } from '@puni-monorepo/shared-points';
 import {
   commitSchema,
   digestSchema,
-  shareSchema,
   type PuniDeepReadonly,
-  textSchema,
+  textSchemaText,
 } from './document-parts';
 
-const texts = type(textSchema).array();
+const texts = type(textSchemaText).array();
 
 /** What one leaf of a build left: its commits or its cited result, and how it was taken. */
 const builtLeaf = type({
   '+': 'reject',
-  number: textSchema,
+  number: textSchemaText,
   /** The commits that delivered a leaf that changes the repository. */
   'commits?': type(commitSchema).array().atLeastLength(1),
   /** The result a `record` or `operation` leaf cites. */
-  'cited?': textSchema,
+  'cited?': textSchemaText,
   /** The tests it named, each seen failing without the change and passing with it. */
   tests: texts,
   /** The documentation homes it named, each seen changed. */
   docs: texts,
   /** The scores another agent gave it, the fresh review's last. */
-  scores: type(shareSchema).array(),
+  scores: type(shareSchemaText).array(),
   /** The points the run raised on it. */
   points: texts,
   /** The `Docs: none` lines of its commits. */
@@ -37,12 +37,12 @@ const builtLeaf = type({
 export const buildReportSchema = type({
   '+': 'reject',
   schema: "'puni.assessment/1'",
-  plan: { '+': 'reject', path: textSchema, digest: digestSchema },
+  plan: { '+': 'reject', path: textSchemaText, digest: digestSchema },
   gate: { '+': 'reject', revision: commitSchema, passed: 'true' },
   review: {
     '+': 'reject',
-    record: textSchema,
-    required: type({ '+': 'reject', what: textSchema, seen: commitSchema }).array(),
+    record: textSchemaText,
+    required: type({ '+': 'reject', what: textSchemaText, seen: commitSchema }).array(),
   },
   leaves: builtLeaf.array(),
 });

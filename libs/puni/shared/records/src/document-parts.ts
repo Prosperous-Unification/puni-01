@@ -9,22 +9,13 @@ export type PuniDeepReadonly<Value> = Value extends readonly (infer Item)[]
     : Value;
 
 /** Text that is not empty. */
-export const textSchema = 'string > 0';
+export const textSchemaText = 'string > 0';
 
 /** An instant, as ISO 8601 text. */
-export const instantSchema = 'string.date.iso';
-
-/** A chance, or a part of a whole. */
-export const shareSchema = '0 <= number <= 1';
-
-/** How much a wrong answer costs, from 1 to 10. */
-export const impactSchema = '1 <= number.integer <= 10';
-
-/** A whole number from 1. */
-export const ordinalSchema = 'number.integer >= 1';
+export const instantSchemaText = 'string.date.iso';
 
 /** A whole number from 0. */
-export const countFromZeroSchema = 'number.integer >= 0';
+export const countFromZeroSchemaText = 'number.integer >= 0';
 
 /** A git commit's hash, whole or shortened. */
 export const commitSchema = type(/^[0-9a-f]{7,64}$/u);
@@ -39,32 +30,35 @@ export const questionIdSchema = type(/^Q[1-9]\d*$/u);
 export const replyStampIdSchema = type(/^S[1-9]\d*$/u);
 
 /** A `PuniRecordRef`. */
-export const recordRefSchema = type({ '+': 'reject', path: textSchema, digest: digestSchema });
+export const recordRefSchema = type({ '+': 'reject', path: textSchemaText, digest: digestSchema });
 
 /** Who did something: an `PuniServiceCallActor` of the service library. */
 export const actorSchema = type({
   '+': 'reject',
   kind: "'person' | 'agent' | 'worker'",
-  id: textSchema,
+  id: textSchemaText,
 });
 
 /** The title, topics and summary a record is filed under. */
 export const recordValuesSchema = type({
   '+': 'reject',
-  title: textSchema,
-  topics: textSchema,
-  summary: textSchema,
+  title: textSchemaText,
+  topics: textSchemaText,
+  summary: textSchemaText,
 });
+
+/** The values {@link recordValuesSchema} reads. */
+export type PuniRecordValues = PuniDeepReadonly<typeof recordValuesSchema.infer>;
 
 /** The run that made a document. */
 export const runSchema = type({
   '+': 'reject',
-  id: textSchema,
-  startedAt: instantSchema,
-  endedAt: instantSchema,
+  id: textSchemaText,
+  startedAt: instantSchemaText,
+  endedAt: instantSchemaText,
 });
 
-const tokens = type(countFromZeroSchema).or("'missing'");
+const tokens = type(countFromZeroSchemaText).or("'missing'");
 
 /** How a reply was made, as the engine's `PuniReplyOrigin`. */
 const origin = type({ '+': 'reject', kind: "'handedOut'" }).or({
@@ -72,9 +66,9 @@ const origin = type({ '+': 'reject', kind: "'handedOut'" }).or({
   kind: "'performed'",
   tries: type({
     '+': 'reject',
-    strategy: textSchema,
-    agent: textSchema,
-    model: textSchema,
+    strategy: textSchemaText,
+    agent: textSchemaText,
+    model: textSchemaText,
     'effort?': 'string | undefined',
     tokens: { '+': 'reject', input: tokens, output: tokens },
   }).array(),
@@ -88,12 +82,12 @@ const origin = type({ '+': 'reject', kind: "'handedOut'" }).or({
 export const replyStampSchema = type({
   '+': 'reject',
   id: replyStampIdSchema,
-  node: textSchema,
-  startedAt: instantSchema,
-  endedAt: instantSchema,
+  node: textSchemaText,
+  startedAt: instantSchemaText,
+  endedAt: instantSchemaText,
   actor: actorSchema,
-  host: textSchema,
-  puni: textSchema,
+  host: textSchemaText,
+  puni: textSchemaText,
   head: commitSchema,
   tree: digestSchema,
   made: origin,
@@ -119,7 +113,7 @@ export interface PuniStampedReplyTurn {
   readonly at: string;
 }
 
-const time = type(instantSchema);
+const time = type(instantSchemaText);
 
 /**
  * The turn of a reply of `node` to a document that has kept `kept` stamps: `given.stamp` under the
@@ -146,7 +140,7 @@ export function judgeTurn(
 export const traceSchema = type({
   '+': 'reject',
   kind: "'goal' | 'question' | 'constraint' | 'requirement' | 'decision'",
-  'id?': textSchema,
+  'id?': textSchemaText,
 });
 
 /** One look at a draft, whose `digest` names exactly what was seen. */
@@ -154,9 +148,9 @@ export const draftReviewSchema = type({
   '+': 'reject',
   digest: digestSchema,
   verdict: "'accept' | 'revise' | 'reject' | 'abandon'",
-  'notes?': textSchema,
+  'notes?': textSchemaText,
   by: actorSchema,
-  at: instantSchema,
+  at: instantSchemaText,
 });
 
 /** One look at a draft, as a document keeps it. */
@@ -174,8 +168,8 @@ export const acceptanceSchema = type({
 }).or({
   '+': 'reject',
   kind: "'waived'",
-  settings: { '+': 'reject', path: textSchema, commit: commitSchema, digest: digestSchema },
-  irreversible: type(textSchema).array(),
+  settings: { '+': 'reject', path: textSchemaText, commit: commitSchema, digest: digestSchema },
+  irreversible: type(textSchemaText).array(),
 });
 
 /** Why a draft is in force, as a document keeps it. */
@@ -187,7 +181,7 @@ export type PuniStoredAcceptance = PuniDeepReadonly<typeof acceptanceSchema.infe
  */
 export const draftedFields = {
   '+': 'reject',
-  revision: countFromZeroSchema,
+  revision: countFromZeroSchemaText,
   run: runSchema,
   derivedFrom: recordRefSchema,
   replaces: recordRefSchema.array(),

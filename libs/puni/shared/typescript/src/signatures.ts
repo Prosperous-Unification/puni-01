@@ -1,6 +1,7 @@
 import type { PuniSourceOffering } from '@puni-monorepo/shared-checkout';
 import type ts from 'typescript';
-import { type PuniTypescriptModule, nameOf } from './declarations';
+import { nameOf } from './declaration-syntax';
+import type { PuniTypescriptModule } from './declarations';
 
 /** The doc comments that lead `node`, as one text. */
 function docOf(compiler: PuniTypescriptModule, file: ts.SourceFile, node: ts.Node): string {

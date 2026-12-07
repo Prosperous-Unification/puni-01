@@ -3,10 +3,11 @@ import type {
   PuniStoredDraftReview,
   PuniStoredReplyStamp,
 } from '@puni-monorepo/shared-records';
+import { acceptanceModeSchemaText } from '@puni-monorepo/shared-planning';
 import { type } from 'arktype';
 import { readFiledSettings, waivedAcceptanceOf } from './drafted-settings';
 
-const withAcceptance = type({ acceptance: "'owner' | 'waived'" });
+const withAcceptance = type({ acceptance: acceptanceModeSchemaText });
 
 /** What an accepted document keeps of how it was accepted. */
 interface KeptAcceptance {

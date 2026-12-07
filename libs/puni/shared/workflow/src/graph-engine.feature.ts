@@ -151,7 +151,7 @@ export function createGraphWorkflowEngine(
       return refuseWorkflow(`the host's profiles cannot be read: ${describeCause(cause)}`);
     }
     const read = readProfilesFile(raw);
-    if ('value' in read) return read.value;
+    if (read.problem === undefined) return read.value;
     if (record.profileChoice === undefined) return noProfiles;
     return refuseWorkflow(`the host's profiles file cannot be used: ${read.problem}`);
   }

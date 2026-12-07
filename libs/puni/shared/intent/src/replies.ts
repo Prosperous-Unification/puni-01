@@ -1,8 +1,5 @@
-import {
-  recordReplySchema,
-  reviewReplySchema,
-  tracesReplySchema as traces,
-} from '@puni-monorepo/shared-drafting';
+import { reviewReplySchema, tracesReplySchema as traces } from '@puni-monorepo/shared-drafting';
+import { recordValuesSchema } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
 
 const text = 'string > 0';
@@ -17,7 +14,7 @@ const statements = type({ '+': 'reject', id: text, statement: text, traces }).ar
  */
 export const intentDraftReplySchema = type({
   '+': 'reject',
-  record: recordReplySchema,
+  record: recordValuesSchema,
   problem: text,
   outcome: text,
   requirements: type({

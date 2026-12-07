@@ -38,14 +38,12 @@ export {
   type PuniSchedulablePlan,
   triesPerLeaf,
 } from './leaf-schedule';
+export type { PuniLeafCandidate, PuniTestRun, PuniUnplannedDecision } from './contract';
 export {
-  type PuniLeafCandidate,
   type PuniLeafChecks,
-  type PuniTestRun,
   type PuniLeafScore,
   type PuniLeafVerdict,
   leastTakenScore,
-  type PuniUnplannedDecision,
   type PuniTakenLeaf,
   takeCited,
   takeLeaf,

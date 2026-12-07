@@ -1,16 +1,18 @@
 import { type as arktype } from 'arktype';
 import {
-  withAcceptanceSchemaText,
   countFromOneSchemaText,
   impactSchemaText,
+  shareSchemaText,
+} from '@puni-monorepo/shared-points';
+import {
+  acceptanceModeSchemaText,
   judgeOrder,
   type PuniPlanningSettingsDefinition,
-  shareSchemaText,
 } from './settings-definition';
 
 const schema = arktype({
   '+': 'reject',
-  acceptance: withAcceptanceSchemaText,
+  acceptance: acceptanceModeSchemaText,
   /** The inspection decides which current plans belong together. */
   reconcile: 'boolean',
   /** What the two ends of the impact scale mean, in words. */
@@ -56,7 +58,7 @@ const schema = arktype({
  * inspection that was filed: any other key may be there, or not.
  */
 export const outcomeSettingsSchema = arktype({
-  acceptance: withAcceptanceSchemaText,
+  acceptance: acceptanceModeSchemaText,
   reconcile: 'boolean',
   threshold: shareSchemaText,
   stop: { blocker: { impact: impactSchemaText, p: shareSchemaText } },

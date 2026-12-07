@@ -10,8 +10,8 @@ import {
   type PuniPlannedLeaf,
   type PuniSchedulablePlan,
 } from './leaf-schedule';
+import type { PuniLeafCandidate } from './contract';
 import {
-  type PuniLeafCandidate,
   type PuniLeafChecks,
   type PuniLeafVerdict,
   type PuniTakenLeaf,

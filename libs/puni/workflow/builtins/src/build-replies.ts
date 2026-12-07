@@ -1,3 +1,4 @@
+import { shareSchemaText } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 
 /** The reply of a leaf's agent: the decisions it made that the plan did not. */
@@ -15,7 +16,7 @@ export const buildLeafReplySchema = type({
 /** The reply of the agent that scores a finished leaf. */
 export const buildLeafScoreReplySchema = type({
   '+': 'reject',
-  confidence: '0 <= number <= 1',
+  confidence: shareSchemaText,
   reason: 'string > 0',
 });
 

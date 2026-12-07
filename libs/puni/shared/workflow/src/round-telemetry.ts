@@ -1,6 +1,7 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import type { PuniExecutionKey, PuniConfigReading, PuniRoundTelemetry } from './agent-port';
+import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
+import type { PuniExecutionKey, PuniRoundTelemetry } from './agent-port';
 import type { PuniGraphEngineRequirements } from './contract';
 import { refuseWorkflow } from './failures';
 import { attemptSpanIds } from './run-spans';
@@ -23,7 +24,7 @@ export const telemetryOff: PuniTelemetrySettings = { kind: 'off' };
  * query or fragment. Any other key or value is a problem naming it. A trailing `/` is dropped, as
  * agents add their own `/v1/...` paths.
  */
-export function readTelemetryFile(value: unknown): PuniConfigReading<PuniTelemetrySettings> {
+export function readTelemetryFile(value: unknown): PuniValueOrProblem<PuniTelemetrySettings> {
   if (value === undefined) return { value: telemetryOff };
   if (!isRecord(value)) return { problem: 'it is not a JSON object' };
   const unknown = Object.keys(value).filter((key) => key !== 'endpoint');
@@ -67,7 +68,7 @@ export async function hostTelemetry(
     return refuseWorkflow(`the host's telemetry.json cannot be read: ${describeCause(cause)}`);
   }
   const read = readTelemetryFile(raw);
-  if ('value' in read) return read.value;
+  if (read.problem === undefined) return read.value;
   return refuseWorkflow(`the host's telemetry.json cannot be used: ${read.problem}`);
 }
 

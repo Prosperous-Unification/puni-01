@@ -10,9 +10,10 @@ import {
 import {
   type PuniInspectionDocument,
   judgeInspectionDocument,
+  type PuniRecordValues,
 } from '@puni-monorepo/shared-records';
 import { type } from 'arktype';
-import { askReplySchema, type PuniInspectionRecordValues } from './replies';
+import { askReplySchema } from './replies';
 
 /** Where each reply may lead. `file` ends the run's questions; no reply comes from there. */
 export const inspectionTargets = {
@@ -60,7 +61,7 @@ export interface PuniInspectionRunProgress {
   /** The ids of the owner's deferrals judged so far, each of which counts as it did when it first came. */
   readonly deferrals?: readonly string[];
   /** What the record is filed under, once known. */
-  readonly record?: PuniInspectionRecordValues;
+  readonly record?: PuniRecordValues;
 }
 
 /**

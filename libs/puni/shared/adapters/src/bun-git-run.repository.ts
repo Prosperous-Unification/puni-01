@@ -1,7 +1,12 @@
-import type { PuniProcessOutcome, PuniProcessRunner } from '@puni-monorepo/shared-ports';
+import type {
+  PuniGitResult,
+  PuniProcessOutcome,
+  PuniProcessRunner,
+} from '@puni-monorepo/shared-ports';
+import type { PuniProcessExit } from './bun-process-runner.repository';
 
 /** What a git run printed, or why it failed. */
-export type PuniGitRun = { readonly stdout: string } | { readonly failure: string };
+export type PuniGitRunResult = PuniGitResult<{ readonly stdout: string }>;
 
 /**
  * The variables of `git rev-parse --local-env-vars` that point git at a repository, unset: git sets
@@ -49,23 +54,17 @@ export function startGit(
 /** How long one run of git may take, in milliseconds, before it is killed: ten minutes. */
 export const gitTimeLimit = 600_000;
 
-/** What a run of {@link runGit} answered: its exit code and its output, trimmed. */
-export interface PuniGitAnswer {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
 /**
  * Runs git with `args` in `directory`, as {@link gitDefaults} says, with `env` added. A run that
  * outlasts `timeLimit` milliseconds is killed, and answers exit code 124 with a reason naming it.
+ * Its output is trimmed.
  */
 export function runGit(
   directory: string,
   args: readonly string[],
   env: Readonly<Record<string, string>> = {},
   timeLimit: number = gitTimeLimit,
-): PuniGitAnswer {
+): PuniProcessExit {
   const run = Bun.spawnSync(['git', '-C', directory, ...args], {
     env: { ...process.env, ...gitDefaults, ...env },
     stdout: 'pipe',
@@ -97,7 +96,7 @@ export async function runGitAwaited(
   args: readonly string[],
   env: Readonly<Record<string, string>> = {},
   timeLimit: number = gitTimeLimit,
-): Promise<PuniGitAnswer> {
+): Promise<PuniProcessExit> {
   let child;
   try {
     child = Bun.spawn(['git', '-C', directory, ...args], {
@@ -145,7 +144,7 @@ export const hideCredentials = (text: string): string =>
   text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/?#\s'"]*@/giu, '$1');
 
 /** What a git run of `args` that ended as `outcome` printed, or why it failed. */
-export function readRun(args: readonly string[], outcome: PuniProcessOutcome): PuniGitRun {
+export function readRun(args: readonly string[], outcome: PuniProcessOutcome): PuniGitRunResult {
   if (outcome.kind === 'unstarted') return { failure: `git could not run: ${outcome.reason}` };
   if (outcome.exitCode !== 0) {
     const reason = hideCredentials(outcome.stderr.trim().split('\n')[0] ?? '');

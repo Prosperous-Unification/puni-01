@@ -33,6 +33,7 @@ export {
   type PuniServiceCall,
   type PuniServiceHost,
   type PuniServiceCallResult,
+  type PuniServiceSignature,
   type PuniServiceTable,
   serviceOf,
 } from './service';

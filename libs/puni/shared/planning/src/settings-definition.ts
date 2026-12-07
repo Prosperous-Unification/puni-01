@@ -36,17 +36,8 @@ export interface PuniPlanningSettingsDefinition<Values extends PuniAcceptanceSet
   readonly judgeSettings: (values: Values) => readonly string[];
 }
 
-/** Schema text for an impact: the scale is 1 to 10 everywhere. */
-export const impactSchemaText = '1 <= number.integer <= 10';
-
-/** Schema text for a share or a probability. */
-export const shareSchemaText = '0 <= number <= 1';
-
-/** Schema text for a count that cannot be 0. */
-export const countFromOneSchemaText = 'number.integer >= 1';
-
-/** Schema text of {@link PuniAcceptanceSettings}. */
-export const withAcceptanceSchemaText = "'owner' | 'waived'";
+/** Schema text of the `acceptance` field of {@link PuniAcceptanceSettings}: who accepts. */
+export const acceptanceModeSchemaText = "'owner' | 'waived'";
 
 /** The problem, if any, that the setting `low` is above the setting `high`. */
 export function judgeOrder(

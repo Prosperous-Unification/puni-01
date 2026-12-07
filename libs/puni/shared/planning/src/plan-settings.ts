@@ -1,17 +1,19 @@
 import { defaultSettleSettings } from '@puni-monorepo/shared-points';
 import { type as arktype } from 'arktype';
 import {
-  withAcceptanceSchemaText,
   countFromOneSchemaText,
   impactSchemaText,
+  shareSchemaText,
+} from '@puni-monorepo/shared-points';
+import {
+  acceptanceModeSchemaText,
   judgeOrder,
   type PuniPlanningSettingsDefinition,
-  shareSchemaText,
 } from './settings-definition';
 
 const schema = arktype({
   '+': 'reject',
-  acceptance: withAcceptanceSchemaText,
+  acceptance: acceptanceModeSchemaText,
   /** The most days a leaf may be estimated at. */
   leaf: { '+': 'reject', maxDays: '0 < number <= 365' },
   /**

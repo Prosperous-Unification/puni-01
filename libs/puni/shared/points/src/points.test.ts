@@ -1,3 +1,4 @@
+import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
 import { describe, expect, test } from 'bun:test';
 import { type } from 'arktype';
 import {
@@ -9,7 +10,6 @@ import {
   findReplySchema,
   formatPoints,
   isUndone,
-  type PuniRuleVerdict,
   judgeCandidates,
   mergeCandidates,
   mergeReplySchema,
@@ -61,7 +61,7 @@ const score = (impact: number, weights: readonly [number, number], other = 0, id
   ],
   other,
 });
-const valueOf = <Value>(judged: PuniRuleVerdict<Value>): Value => {
+const valueOf = <Value>(judged: PuniValueOrProblem<Value>): Value => {
   if (judged.problem !== undefined) throw new Error(judged.problem);
   return judged.value;
 };

@@ -7,8 +7,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { type PuniGitAnswer, runGitAwaited } from './bun-git-run.repository';
-import { runAwaited } from './bun-process-runner.repository';
+import { runGitAwaited } from './bun-git-run.repository';
+import { type PuniProcessExit, runAwaited } from './bun-process-runner.repository';
 import { hostStateDirectory } from './round-slots.repository';
 import { prepareDependencies } from './worktree-dependencies.repository';
 import type {
@@ -42,7 +42,7 @@ const callTimeoutMs = 5 * 60 * 1000;
  * Runs git with `args` in `directory` by `runGitAwaited`, never prompting for a credential, nor
  * holding the event loop.
  */
-const git = (directory: string, args: readonly string[]): Promise<PuniGitAnswer> =>
+const git = (directory: string, args: readonly string[]): Promise<PuniProcessExit> =>
   runGitAwaited(directory, args, { GIT_ASKPASS: 'true' }, callTimeoutMs);
 
 /** The output of git with `args` in `directory`, or an error naming why it failed. */
