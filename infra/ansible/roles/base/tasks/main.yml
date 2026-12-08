@@ -4,13 +4,23 @@
     that: (puni_node_type | default('')) in ['bast', 'plat', 'agent', 'agentproxy']
     fail_msg: '{{ inventory_hostname }} has no node type; the inventory puni writes sets puni_node_type'
 
+# vim and lnav are for the people who log in: an editor, and a viewer for the journal and logs.
 - name: Install the packages every node needs
   ansible.builtin.apt:
-    name: [nftables, unattended-upgrades, ca-certificates, curl]
+    name: [nftables, unattended-upgrades, ca-certificates, curl, vim, lnav]
     state: present
     # apt refreshes its package lists even in check mode, so a preview would change the node.
     update_cache: '{{ not ansible_check_mode }}'
     cache_valid_time: 3600
+  register: base_packages
+  # So a preview, which reads lists it may not refresh, shows a package they lack yet as one to
+  # install instead of failing; the apply refreshes them first.
+  failed_when: >-
+    base_packages.failed | default(false)
+    and not (ansible_check_mode and 'No package matching' in (base_packages.msg | default('')))
+  changed_when: >-
+    base_packages.changed | default(false)
+    or (ansible_check_mode and 'No package matching' in (base_packages.msg | default('')))
 
 - name: Make the directories base writes into
   ansible.builtin.file:
