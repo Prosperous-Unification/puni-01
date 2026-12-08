@@ -111,9 +111,68 @@ describe('where code may live', () => {
     expect(wrong).toEqual([]);
   });
 
+  test("a failure's tag names its library's alias", () => {
+    const { compilerOptions } = JSON.parse(
+      readFileSync(join(root, 'tsconfig.base.json'), 'utf8'),
+    ) as {
+      compilerOptions: { paths: Record<string, string[]> };
+    };
+    const aliases = new Map(
+      Object.entries(compilerOptions.paths).map(([alias, [index = '']]) => [
+        index.replace(/^\.\//u, '').replace(/\/index\.ts$/u, ''),
+        alias.replace('@puni-monorepo/', ''),
+      ]),
+    );
+    const failures = listVisible('libs').filter((path) => path.endsWith('/src/failures.ts'));
+    expect(failures.length).toBeGreaterThan(0);
+    const wrong = failures.flatMap((path) => {
+      const prefix = `puni/${String(aliases.get(path.replace(/\/failures\.ts$/u, '')))}/`;
+      return [...readFileSync(join(root, path), 'utf8').matchAll(/tag: '([^']+)'/gu)]
+        .map(([, tag = '']) => tag)
+        .filter((tag) => !tag.startsWith(prefix))
+        .map((tag) => `${path}: ${tag} does not start ${prefix}`);
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  test("a module's graph is checked at compile time", () => {
+    const modules = listVisible('libs').filter((path) => path.endsWith('/src/module.ts'));
+    expect(
+      modules.filter((path) => {
+        const check = join(root, path.replace(/module\.ts$/u, 'module.check.ts'));
+        return !(
+          existsSync(check) &&
+          readFileSync(check, 'utf8').includes('verifyGraphAtCompileTime() satisfies void')
+        );
+      }),
+    ).toEqual([]);
+  });
+
   test('every code file of a library lives in its src directory', () => {
     const code = listVisible('libs').filter((path) => /\.[cm]?[jt]s$/u.test(path));
     expect(code.length).toBeGreaterThan(0);
     expect(code.filter((path) => !/^libs\/[^/]+\/[^/]+\/[^/]+\/src\//u.test(path))).toEqual([]);
+  });
+});
+
+describe('what the repository says', () => {
+  test('no page, prompt or comment marks something as old instead of deleting it', () => {
+    const history =
+      /\b(?:formerly|previously|deprecated|renamed from|was renamed|legacy|obsolete)\b/iu;
+    const prose = [...listVisible('wiki'), 'AGENTS.md', ...listVisible('libs')].filter((path) =>
+      path.endsWith('.md'),
+    );
+    const code = [...listVisible('apps'), ...listVisible('libs')].filter(
+      (path) => /\.[cm]?ts$/u.test(path) && !isTest(path),
+    );
+    const marked = [
+      ...prose.filter((path) => history.test(readFileSync(join(root, path), 'utf8'))),
+      ...code.filter((path) =>
+        readFileSync(join(root, path), 'utf8')
+          .split('\n')
+          .some((line) => /^\s*(?:\/?\*|\/\/)/u.test(line) && history.test(line)),
+      ),
+    ];
+    expect(marked).toEqual([]);
   });
 });
