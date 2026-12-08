@@ -1,10 +1,12 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
   affectedBy,
   editedRelations,
   followChanges,
   type PuniPointRelation,
   type PuniReachedPoint,
+  relationKinds,
   relationProblems,
   relationsOf,
 } from './relations';
@@ -264,5 +266,25 @@ test('the owner adds and takes away relations, each checked', () => {
     editedRelations(points, { relate: [{ point: 'f-1', kind: 'informs', to: 'f-9', why: 'No.' }] }),
   ).toEqual({
     problem: 'the informs relation of f-1 to f-9 names a point that is not in the plan',
+  });
+});
+
+describe('the decision-graphs page', () => {
+  test('its table has one row per relation kind, in order, with what the kind does when the other changes', () => {
+    const page = readFileSync(
+      new URL('../../../../../wiki/concepts/decision-graphs.md', import.meta.url),
+      'utf8',
+    );
+    const rows = [...page.matchAll(/^\| `([a-z]+)` +\|[^|]+\| ([^|]+?) +\|$/gmu)].map(
+      ([, kind = '', changes = '']) => [kind, changes],
+    );
+    const changes = {
+      reopen: 'reopened, scored again',
+      review: 'flagged for review',
+      order: 'nothing',
+    };
+    expect(rows).toEqual(
+      Object.entries(relationKinds).map(([kind, { effect }]) => [kind, changes[effect]]),
+    );
   });
 });

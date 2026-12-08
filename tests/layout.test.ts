@@ -44,6 +44,21 @@ describe('what the gate runs', () => {
   });
 });
 
+describe('how tests run the CLI', () => {
+  test('a test that spawns the entrypoint sets CLAUDECODE and AGENT to 0, since Bun changes its output under agents', () => {
+    const spawning = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
+      .filter((path) => isTest(path))
+      .map((path) => ({ path, text: readFileSync(join(root, path), 'utf8') }))
+      .filter(({ text }) => text.includes("new URL('./entrypoint.ts'") && /Bun\.spawn/u.test(text));
+    expect(spawning.length).toBeGreaterThan(0);
+    expect(
+      spawning
+        .filter(({ text }) => !(text.includes("CLAUDECODE: '0'") && text.includes("AGENT: '0'")))
+        .map(({ path }) => path),
+    ).toEqual([]);
+  });
+});
+
 describe('where code may live', () => {
   test('the app holds only its wiring files besides tests', () => {
     const source = listVisible('apps/puni/cli/src').filter((path) => !isTest(path));
