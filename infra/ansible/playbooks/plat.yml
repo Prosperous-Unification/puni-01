@@ -9,7 +9,14 @@
     # The Kubernetes API (6443), the kubelet (10250) and the cluster's collector (4317, 4318).
     base_pod_tcp_ports: [6443, 10250, 4317, 4318]
   roles:
+    - guard
     - base
     - otel_collector
     - k3s_server
     - caddy
+  # Last, so every role has staged its SSH and firewall files: one change, confirmed after the play.
+  post_tasks:
+    - name: Change SSH and the firewall under a revert
+      ansible.builtin.import_role:
+        name: guard
+        tasks_from: change

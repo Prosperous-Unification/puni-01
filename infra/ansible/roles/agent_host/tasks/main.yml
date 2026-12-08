@@ -125,7 +125,7 @@
 
 - name: Keep OpenClaw's account away from private, link-local and metadata addresses
   ansible.builtin.copy:
-    dest: /etc/puni/nftables.d/agent-host.nft
+    dest: '{{ guard_next }}/etc/puni/nftables.d/agent-host.nft'
     mode: '0644'
     content: |
       # Written by puni's agent_host role. Do not edit.
@@ -139,7 +139,7 @@
         }
       }
     validate: /usr/sbin/nft -c -f %s
-  notify: Reload the firewall
+  when: not (ansible_check_mode and guard_directories is changed)
 
 - name: Make the download directory
   ansible.builtin.file:
@@ -334,10 +334,10 @@
 - name: Mark connections from outside the tunnel, and with the tunnel on, let nothing else out
   ansible.builtin.template:
     src: agent-tunnel.nft.j2
-    dest: /etc/puni/nftables.d/agent-tunnel.nft
+    dest: '{{ guard_next }}/etc/puni/nftables.d/agent-tunnel.nft'
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
-  notify: Reload the firewall
+  when: not (ansible_check_mode and guard_directories is changed)
 
 - name: Write the tunnel to the proxy server
   ansible.builtin.template:
@@ -350,6 +350,11 @@
 # The firewall must mark connections before the tunnel takes the host's traffic, or SSH replies
 # would go into the tunnel and the host would be cut off.
 - name: Load the firewall's marking before the tunnel starts
+  ansible.builtin.include_role:
+    name: guard
+    tasks_from: change
+
+- name: Restart the tunnel now if its settings changed
   ansible.builtin.meta: flush_handlers
 
 - name: Run the tunnel from boot once the proxy takes the host's traffic

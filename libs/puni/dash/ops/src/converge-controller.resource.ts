@@ -14,10 +14,12 @@ import type {
 import { readTelemetryFile, sha256 } from '@puni-monorepo/shared-workflow';
 import { ansibleDirectoryOf } from './ansible-directory';
 import {
+  changeIdOf,
   controllerArguments,
   controllerContainerOf,
   describeTarget,
   sameTarget,
+  keptOrWhy,
   testVmSshArguments,
 } from './controller-run';
 import { ensureImage, mustRun } from './container-images.resource';
@@ -332,7 +334,13 @@ export function createConvergeController({
             host: String(connection['ansible_host']),
           }),
         );
-        fileSystem.write(join(files, 'connection.json'), JSON.stringify(connection));
+        // A preview changes nothing, so only an apply has a change to confirm.
+        const changeId =
+          applied && changeIdOf(read.name, `${stamp()}-${request.commit.slice(0, 8)}`);
+        fileSystem.write(
+          join(files, 'connection.json'),
+          JSON.stringify({ ...connection, ...(changeId && { guard_change_id: changeId }) }),
+        );
         if (vars.vars !== undefined)
           fileSystem.write(join(files, 'vars.json'), JSON.stringify(vars.vars));
         const image = ensureImage(
@@ -366,11 +374,23 @@ export function createConvergeController({
           commit: request.commit,
           varsSha256: vars.sha256,
         });
+        const jumpKey = join(vms, 'jump_ed25519');
+        const unkept =
+          report.failed !== undefined || applied === undefined || changeId === undefined
+            ? undefined
+            : await keptOrWhy({
+                ...{ container: { image, node: read.name, ansible, files, mounts }, changeId },
+                ...{ target: applied, play: sshArgs },
+                jumpKey: fileSystem.exists(jumpKey) ? jumpKey : '',
+                run: (confirm) => runContainer(read.name, confirm, directory, request.signal),
+                log: (done) => writeLog(read.name, 'confirm', done),
+              });
         return {
           ...report,
           ...(report.failed === undefined
             ? {}
             : { failed: `${report.failed}; Ansible's whole output is in ${log}` }),
+          ...(unkept === undefined ? {} : { failed: unkept }),
           log,
           ...(applied === undefined ? {} : { applied }),
         };

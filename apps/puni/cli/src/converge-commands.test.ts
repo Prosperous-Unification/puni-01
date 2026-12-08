@@ -21,7 +21,9 @@ const scratchDirectories = removeScratchDirectoriesAfterEach();
  * prints the report in `$FAKE/preview.json` for a preview and `$FAKE/apply-<n>.json` for the
  * n-th apply. For each playbook run it appends to `$FAKE/runs.log` the SSH arguments, the
  * inventory and the connection settings it was given; after the first apply it swaps the host
- * key when `$FAKE/swap-key` exists.
+ * key when `$FAKE/swap-key` exists. In place of `confirm` it appends its arguments to
+ * `$FAKE/confirms.log` and confirms the change, or fails as confirm does when `$FAKE/unconfirmed`
+ * exists.
  */
 const fakeDocker = `#!/bin/sh
 echo "$*" >> "$FAKE/docker.log"
@@ -38,6 +40,12 @@ for arg in "$@"; do
 done
 case "$*" in
   *--syntax-check*|*ansible-lint*) exit 0 ;;
+esac
+case "$*" in
+  *controller/confirm*)
+    echo "$*" >> "$FAKE/confirms.log"
+    if [ -f "$FAKE/unconfirmed" ]; then echo 'not confirmed: a fresh login as ops failed'; exit 1; fi
+    echo 'confirmed'; exit 0 ;;
 esac
 case "$*" in
   *--check*) mode=preview ;;
@@ -383,7 +391,7 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     const vms = join(fake, 'cache', 'puni', 'test-vms');
     const checked = {
       mode: 'apply',
-      sshArgs: `-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o Port=2204 -o UserKnownHostsFile=${vms}/known_hosts -o IdentitiesOnly=yes -i ${vms}/id_ed25519`,
+      sshArgs: `-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o Port=2204 -o UserKnownHostsFile=${vms}/known_hosts -o IdentitiesOnly=yes -i ${vms}/id_ed25519 -o ControlMaster=auto -o ControlPersist=60s`,
       inventory: {
         all: {
           children: {
@@ -393,12 +401,32 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       },
       connection: { ansible_host: '127.0.0.1', ansible_user: 'ops' },
     };
+    const ids = runs().map(({ connection }) => {
+      const id = (connection as Record<string, unknown>)['guard_change_id'];
+      return typeof id === 'string' ? id : '';
+    });
+    expect(ids.map((id) => /^t1bast1-[0-9A-Za-z-]+$/u.test(id))).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
+    const withId = (id: string | undefined) => ({
+      ...checked,
+      connection: { ...checked.connection, guard_change_id: id },
+    });
     expect(runs()).toEqual([
       { ...checked, mode: 'preview' },
       { ...checked, mode: 'preview' },
-      checked,
-      checked,
+      withId(ids[2]),
+      withId(ids[3]),
     ]);
+    const confirms = readFileSync(join(fake, 'confirms.log'), 'utf8').trim().split('\n');
+    expect(confirms).toHaveLength(2);
+    for (const confirm of confirms) {
+      expect(confirm).toContain(`--env PUNI_SSH_ARGS=${checked.sshArgs}`);
+      expect(confirm).toMatch(/ controller\/confirm 127\.0\.0\.1 ops t1bast1-\S+$/u);
+    }
     const log = readFileSync(join(fake, 'docker.log'), 'utf8');
     expect(log).not.toContain('/home/controller/.ssh');
     expect(log.match(/--env TRACEPARENT=00-[0-9a-f]{32}-[0-9a-f]{16}-01/gu)).toHaveLength(4);
@@ -432,6 +460,17 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       'the SSH alias t1bast1 points at 192.0.2.7, which is not a loopback address; in this build changes are applied only to test VMs',
     );
     expect(existsSync(join(fake, 'applies'))).toBe(false);
+  });
+
+  test('fails the apply when its change to SSH or the firewall is not confirmed, saying why', async () => {
+    plays('t1bast1', [true, false]);
+    writeFileSync(join(fake, 'unconfirmed'), '');
+    const run = await applyVm();
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain(
+      'the change to SSH or the firewall was not kept: not confirmed: a fresh login as ops failed',
+    );
+    expect(readFileSync(join(fake, 'applies'), 'utf8').trim()).toBe('1');
   });
 
   test('refuses the second apply when the machine changed after the first', async () => {

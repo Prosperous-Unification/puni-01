@@ -1,0 +1,90 @@
+#!/bin/bash
+# Confirms a change to SSH or the firewall that a play made through the guard role, from the
+# controller, with fresh logins: new SSH connections that share nothing with the play's (no
+# ControlMaster, no ControlPersist). It logs in as the play's user by key along the play's own way,
+# and holds that session while it makes each other login the node asks for; only when all of them
+# work does it tell the node to keep the change. When one fails it tells the node to revert at once.
+# If this program dies first, the node's timer reverts the change.
+#
+# Usage: confirm HOST USER CHANGE_ID
+#   PUNI_SSH_ARGS  the SSH options of the play, as ANSIBLE_SSH_ARGS holds them
+# Exit 0: confirmed, or the play changed nothing. Exit 1: not confirmed; the last line says why.
+set -euo pipefail
+[ $# -eq 3 ] || {
+  echo 'usage: confirm HOST USER CHANGE_ID' >&2
+  exit 2
+}
+host=$1 user=$2 id=$3
+read -r -a play_args <<<"${PUNI_SSH_ARGS:-}"
+fresh=(-o ControlMaster=no -o ControlPath=none -o BatchMode=yes -o ConnectTimeout=15
+  -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "${play_args[@]}")
+guard=(/usr/local/sbin/puni-guard confirm "$id")
+[ "$user" = root ] || guard=(sudo -n "${guard[@]}")
+
+fail() {
+  echo "not confirmed: $*"
+  exit 1
+}
+
+# A forward is confirmed when the target's SSH banner comes back through it, or when the bastion
+# admits the forward but cannot reach the target: the change is the bastion's, not the target's.
+jump_works() {
+  local target=$1 banner errors
+  errors=$(mktemp)
+  banner=$( (sleep 10 | timeout 20 ssh "${fresh[@]}" -l jump -W "$target" "$host" 2>"$errors") | head -c 7 || true)
+  if [ "$banner" = SSH-2.0 ] || grep -q 'open failed: connect failed' "$errors"; then
+    rm -f "$errors"
+    return 0
+  fi
+  sed 's/^/  /' "$errors" >&2
+  rm -f "$errors"
+  return 1
+}
+
+node_errors=$(mktemp)
+trap 'rm -f "$node_errors"' EXIT
+coproc NODE { ssh "${fresh[@]}" -l "$user" "$host" "${guard[*]}" 2>"$node_errors"; }
+exec {to_node}>&"${NODE[1]}"
+read_line() { IFS= read -r -t 150 "$1" <&"${NODE[0]}"; }
+
+line=''
+if ! read_line line; then
+  sed 's/^/  /' "$node_errors" >&2
+  fail "a fresh login as $user to $host failed, or puni-guard did not answer"
+fi
+case $line in
+  unchanged)
+    echo 'nothing to confirm: the play changed neither SSH nor the firewall'
+    exit 0
+    ;;
+  "reverted $id") fail "the change $id was reverted before it was confirmed" ;;
+  "pending $id") ;;
+  *) fail "puni-guard answered: $line" ;;
+esac
+paths=()
+while read_line line && [ "$line" != ready ]; do
+  case $line in
+    'path '*) paths+=("${line#path }") ;;
+    *) fail "puni-guard answered: $line" ;;
+  esac
+done
+[ "$line" = ready ] || fail 'puni-guard stopped before it listed the logins to make'
+
+broken=''
+for path in "${paths[@]}"; do
+  case $path in
+    'jump '*) jump_works "${path#jump }" || broken="the jump user's forward to ${path#jump }" ;;
+    *) broken="a login of a kind this program does not know: $path" ;;
+  esac
+  [ -z "$broken" ] || break
+done
+
+if [ -n "$broken" ]; then
+  echo "revert $id" >&"$to_node"
+  read_line line || true
+  fail "$broken failed after the change, so the node reverted it ($line)"
+fi
+echo "confirm $id" >&"$to_node"
+read_line line || fail "the node did not say it kept the change $id; its timer reverts it"
+[ "$line" = "confirmed $id" ] || fail "puni-guard answered: $line"
+echo "confirmed $id: a fresh login as $user${paths:+ and ${#paths[@]} forward(s)} worked"

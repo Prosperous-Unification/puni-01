@@ -5,7 +5,13 @@ import { explainDefect } from '@puni-monorepo/shared-checkout';
 import { createMemoryHost, runTestCliCommand } from '@puni-monorepo/shared-testing';
 import { opsCommandBindings } from './group';
 import { createOpsServices } from './ops-services.feature';
-import { controllerArguments, testVmSshArguments } from './controller-run';
+import {
+  changeIdOf,
+  confirmRun,
+  controllerArguments,
+  testVmSshArguments,
+  unconfirmedReason,
+} from './controller-run';
 import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
 import { createNodeInventory } from './node-inventory.resource';
@@ -194,7 +200,41 @@ describe("[p20] the controller's inventory and container", () => {
 
   test("a test VM's SSH reads no configuration, goes through no proxy, and uses the VMs' key", () => {
     expect(testVmSshArguments('/cache/vms', 2204)).toBe(
-      '-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o Port=2204 -o UserKnownHostsFile=/cache/vms/known_hosts -o IdentitiesOnly=yes -i /cache/vms/id_ed25519',
+      '-F /dev/null -o ProxyJump=none -o ProxyCommand=none -o StrictHostKeyChecking=yes -o Port=2204 -o UserKnownHostsFile=/cache/vms/known_hosts -o IdentitiesOnly=yes -i /cache/vms/id_ed25519 -o ControlMaster=auto -o ControlPersist=60s',
+    );
+  });
+});
+
+describe('[p10] the confirmation of a change to SSH or the firewall', () => {
+  test("runs the tree's confirm with the address and user the apply reached, the play's SSH options and the jump key", () => {
+    const target = { address: '127.0.0.1', user: 'ops' };
+    expect(
+      confirmRun(target, 't1bast1-x', { ANSIBLE_SSH_ARGS: '-o Port=2204' }, '/v/jump'),
+    ).toEqual({
+      env: { PUNI_SSH_ARGS: '-o Port=2204 -i /v/jump' },
+      command: ['controller/confirm', '127.0.0.1', 'ops', 't1bast1-x'],
+    });
+    expect(confirmRun(target, 'c', {}, '').env).toEqual({ PUNI_SSH_ARGS: '' });
+  });
+
+  test("a change id holds only what the node's puni-guard accepts", () => {
+    expect(changeIdOf('t1bast1', '2026-12-09T101500123Z-abc')).toBe(
+      't1bast1-2026-12-09T101500123Z-abc',
+    );
+    expect(changeIdOf('t1bast1', '2026:12.09')).toBe('t1bast1-2026-12-09');
+    expect(changeIdOf('n', 'x'.repeat(100))).toHaveLength(64);
+  });
+
+  test('is kept on exit 0, and otherwise fails with the last line confirm printed', () => {
+    const exited = (exitCode: number, stdout: string) =>
+      unconfirmedReason({ kind: 'exited', exitCode, stdout });
+    expect(exited(0, 'confirmed c1: a fresh login as ops worked\n')).toBeUndefined();
+    expect(exited(1, "not confirmed: the jump user's forward to 127.0.0.1:22 failed\n")).toBe(
+      "not confirmed: the jump user's forward to 127.0.0.1:22 failed",
+    );
+    expect(exited(255, '')).toContain("the node's timer reverts the change");
+    expect(unconfirmedReason({ kind: 'unstarted', reason: 'no docker' })).toBe(
+      'the confirmation could not start: no docker',
     );
   });
 });

@@ -1,0 +1,262 @@
+#!/bin/bash
+# Written by puni's guard role. Do not edit.
+#
+# Changes SSH and the firewall so that a change that locks people out is undone. Roles write what
+# they want into the staging tree; `change` installs it in one bounded operation that holds the
+# lock from before it arms the revert until the change is made:
+#
+#   lock, arm a revert timer and enable a revert unit that runs at boot, save the files it may
+#   change, write the marker, install the staged files, reload SSH and the firewall, unlock.
+#
+# A revert, by the timer or at boot, takes the same lock and acts only while the marker names the
+# change it was armed for (at boot: any change): it restores the saved files, reloads, removes the
+# marker and disarms. `confirm` takes the lock, says which logins the controller must make afresh,
+# and removes the marker and disarms only when the controller says they all worked; `confirm`
+# answered with `revert` reverts at once. A new change is refused while a marker exists.
+#
+# Usage:
+#   puni-guard change ID TIMEOUT_SECONDS [PATH...]   PATH: "jump HOST:PORT", a forward the
+#                                                     bastion's jump user must still make
+#   puni-guard confirm ID
+#   puni-guard revert ID|--boot
+#   puni-guard status
+set -euo pipefail
+umask 022
+
+state=/var/lib/puni/guard
+next=$state/next
+saved=$state/saved
+marker=$state/marker
+log=$state/log
+lock=/run/puni-guard.lock
+boot_unit=puni-guard-boot.service
+timer_prefix=puni-guard-revert
+# What a change may touch, and so what is saved before it and restored by a revert.
+managed=(/etc/ssh/sshd_config /etc/ssh/sshd_config.d /etc/nftables.conf /etc/puni/nftables.d)
+
+die() {
+  echo "puni-guard: $*" >&2
+  exit 1
+}
+
+note() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*" >>"$log"; }
+
+take_lock() {
+  exec 9>"$lock"
+  flock --wait "$1" 9 || die "another guarded operation held $lock for $1 seconds"
+}
+
+# A seam for the tests on a disposable host: stop at a named point, so a test can kill the
+# operation there or let its timer run out.
+pause_at() {
+  if [ "${PUNI_GUARD_PAUSE_AT:-}" = "$1" ]; then sleep "${PUNI_GUARD_PAUSE_SECONDS:-30}"; fi
+}
+
+# The staged files whose content or mode differs from the live file, as absolute paths.
+pending_files() {
+  [ -d "$next" ] || return 0
+  local relative
+  while IFS= read -r relative; do
+    if ! cmp -s "$next/$relative" "/$relative" ||
+      [ "$(stat -c %a "$next/$relative")" != "$(stat -c %a "/$relative")" ]; then
+      echo "/$relative"
+    fi
+  done < <(cd "$next" && find . -type f -printf '%P\n' | sort)
+}
+
+valid_id() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,63}$ ]] || die "the change id '$1' is not letters, digits and -"; }
+
+disarm() {
+  systemctl stop "$timer_prefix-*.timer" 2>/dev/null || true
+  systemctl disable --quiet --no-reload "$boot_unit"
+}
+
+# Replaces every loaded table of puni's with what the files say, in one transaction, so a table a
+# file no longer holds is gone too and no moment passes without the rest.
+load_firewall() {
+  if ! systemctl is-active --quiet nftables.service; then
+    [ "$1" = start ] && systemctl start nftables.service
+    return 0
+  fi
+  local script
+  script=$(mktemp)
+  nft list tables | awk '$3 ~ /^puni/ { print "destroy table", $2, $3 }' >"$script"
+  echo 'include "/etc/nftables.conf"' >>"$script"
+  nft -f "$script"
+  rm -f "$script"
+}
+
+reload_all() {
+  # SSH's socket unit is generated from sshd_config, so systemd reads it again first.
+  systemctl daemon-reload
+  systemctl try-reload-or-restart ssh.service
+  load_firewall "$1"
+}
+
+restore() {
+  local path
+  for path in "${managed[@]}"; do
+    rm -rf "$path"
+    if [ -e "$saved$path" ]; then cp -a "$saved$path" "$path"; fi
+  done
+  sync
+}
+
+marked_id() { head -n 1 "$marker"; }
+
+cmd_change() {
+  [ $# -ge 2 ] || die 'change needs an id and a timeout in seconds'
+  local id=$1 timeout=$2
+  shift 2
+  valid_id "$id"
+  [[ $timeout =~ ^[0-9]+$ ]] && [ "$timeout" -ge 5 ] || die "the timeout '$timeout' is not a whole number of seconds, 5 or more"
+  # The operation runs to its end even if the controller that started it is gone; the timer
+  # undoes it then.
+  trap '' HUP PIPE
+  take_lock 60
+  local files
+  files=$(pending_files)
+  if [ -z "$files" ]; then
+    echo unchanged
+    return 0
+  fi
+  if [ -e "$marker" ]; then
+    die "the change $(marked_id) is waiting to be confirmed or reverted; no other change is made until it is"
+  fi
+  # Arm first, so whatever happens after this point is undone.
+  systemctl stop "$timer_prefix-*.timer" 2>/dev/null || true
+  systemd-run --quiet --collect --unit="$timer_prefix-$id" --on-active="${timeout}s" \
+    --timer-property=AccuracySec=1s /usr/local/sbin/puni-guard revert "$id"
+  systemctl enable --quiet --no-reload "$boot_unit"
+  note "armed $id"
+  pause_at armed
+  rm -rf "$saved.new"
+  mkdir -p "$saved.new"
+  local path
+  for path in "${managed[@]}"; do
+    if [ -e "$path" ]; then
+      mkdir -p "$saved.new$(dirname "$path")"
+      cp -a "$path" "$saved.new$path"
+    fi
+  done
+  rm -rf "$saved"
+  mv "$saved.new" "$saved"
+  {
+    echo "$id"
+    local wanted
+    for wanted in "$@"; do echo "path $wanted"; done
+  } >"$marker.new"
+  mv "$marker.new" "$marker"
+  sync
+  note "marked $id"
+  pause_at marked
+  local file
+  while IFS= read -r file; do
+    mkdir -p "$(dirname "$file")"
+    cp -p "$next$file" "$file"
+  done <<<"$files"
+  sync
+  if ! /usr/sbin/sshd -t || ! nft -c -f /etc/nftables.conf; then
+    restore
+    rm -f "$marker"
+    disarm
+    note "refused $id"
+    die "the staged SSH or firewall settings do not load; the old ones are back"
+  fi
+  reload_all start
+  note "changed $id"
+  echo "changed $id"
+}
+
+cmd_revert() {
+  [ $# -eq 1 ] || die 'revert needs the id of the change it undoes, or --boot'
+  local id=$1
+  take_lock 600
+  if [ ! -e "$marker" ]; then
+    # Nothing waits to be confirmed, so nothing has to run at boot either.
+    [ "$id" = --boot ] && systemctl disable --quiet --no-reload "$boot_unit"
+    echo 'nothing to revert'
+    return 0
+  fi
+  local marked
+  marked=$(marked_id)
+  if [ "$id" != --boot ] && [ "$id" != "$marked" ]; then
+    echo "the change waiting is $marked, not $id"
+    return 0
+  fi
+  restore
+  # At boot, SSH and the firewall have not started yet, and read the restored files when they do.
+  if [ "$id" != --boot ]; then reload_all keep; fi
+  rm -f "$marker"
+  sync
+  disarm
+  note "reverted $marked"
+  echo "reverted $marked"
+}
+
+cmd_confirm() {
+  [ $# -eq 1 ] || die 'confirm needs the id of the change'
+  local id=$1
+  valid_id "$id"
+  take_lock 120
+  if [ ! -e "$marker" ]; then
+    disarm
+    if grep -qs " reverted $id\$" "$log"; then
+      echo "reverted $id"
+      return 3
+    fi
+    echo unchanged
+    return 0
+  fi
+  local marked
+  marked=$(marked_id)
+  if [ "$marked" != "$id" ]; then
+    echo "waiting $marked"
+    return 4
+  fi
+  echo "pending $id"
+  sed -n '2,$p' "$marker"
+  echo ready
+  local reply=''
+  read -r -t 300 reply || true
+  case $reply in
+    "confirm $id")
+      rm -f "$marker"
+      sync
+      disarm
+      note "confirmed $id"
+      echo "confirmed $id"
+      ;;
+    "revert $id")
+      restore
+      reload_all keep
+      rm -f "$marker"
+      sync
+      disarm
+      note "reverted $id"
+      echo "reverted $id"
+      return 3
+      ;;
+    *)
+      note "left $id to its timer"
+      echo "left $id to its timer"
+      return 5
+      ;;
+  esac
+}
+
+cmd_status() {
+  if [ -e "$marker" ]; then echo "waiting $(marked_id)"; else echo idle; fi
+}
+
+[ "$(id -u)" -eq 0 ] || die 'runs as root only'
+mkdir -p "$state"
+command=${1:-}
+shift || true
+case $command in
+  change) cmd_change "$@" ;;
+  confirm) cmd_confirm "$@" ;;
+  revert) cmd_revert "$@" ;;
+  status) cmd_status ;;
+  *) die "unknown command '$command'; use change, confirm, revert or status" ;;
+esac

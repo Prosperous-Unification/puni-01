@@ -67,7 +67,7 @@
 
 - name: Limit the jump user in the SSH server too
   ansible.builtin.copy:
-    dest: /etc/ssh/sshd_config.d/20-puni-jump.conf
+    dest: '{{ guard_next }}/etc/ssh/sshd_config.d/20-puni-jump.conf'
     mode: '0644'
     content: |
       # Written by puni's bastion role. The jump user forwards to the listed servers' SSH, and does
@@ -82,4 +82,4 @@
           PermitTunnel no
           ForceCommand /usr/sbin/nologin
     validate: /usr/sbin/sshd -t -f %s
-  notify: Reload sshd
+  when: not (ansible_check_mode and guard_directories is changed)

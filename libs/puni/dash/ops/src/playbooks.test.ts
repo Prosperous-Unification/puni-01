@@ -27,6 +27,33 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  test('every playbook installs guard first and changes SSH and the firewall through it last', () => {
+    for (const type of nodeTypes) {
+      const text = readFileSync(join(playbooks, `${type}.yml`), 'utf8');
+      expect(text).toContain('  roles:\n    - guard\n');
+      expect(text).toMatch(
+        / {2}post_tasks:\n(?: {4}.*\n)*? {8}name: guard\n {8}tasks_from: change\n$/u,
+      );
+    }
+  });
+
+  test('no role writes SSH or firewall settings, or reloads them, except through guard', () => {
+    const roles = join(playbooks, '..', 'roles');
+    const found = readdirSync(roles, { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.yml') && !path.startsWith('guard/'))
+      .flatMap((path) =>
+        readFileSync(join(roles, path), 'utf8')
+          .split('\n')
+          .map((line, index) => ({ where: `${path}:${String(index + 1)}`, line })),
+      )
+      .filter(({ line }) =>
+        /^\s*dest:\s*['"]?\/etc\/(?:ssh\/|nftables\.conf|puni\/nftables\.d\/)|^\s*name:\s*(?:ssh|sshd|nftables)\s*$/u.test(
+          line,
+        ),
+      );
+    expect(found.map(({ where, line }) => `${where}: ${line.trim()}`)).toEqual([]);
+  });
+
   test('no apt task refreshes its package lists in a preview, which would change the node', () => {
     const roles = join(playbooks, '..', 'roles');
     const lines = readdirSync(roles, { recursive: true, encoding: 'utf8' })

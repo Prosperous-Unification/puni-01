@@ -1,0 +1,15 @@
+# Written by puni's guard role. Do not edit.
+# Enabled only while a change to SSH or the firewall waits to be confirmed: a reboot before the
+# confirmation undoes the change before SSH or the firewall start.
+[Unit]
+Description=Revert an SSH or firewall change that was not confirmed
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target nftables.service ssh.socket ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/puni-guard revert --boot
+
+[Install]
+WantedBy=sysinit.target

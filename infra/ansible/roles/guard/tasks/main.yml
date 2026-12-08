@@ -1,0 +1,37 @@
+---
+# Installs what guards SSH and firewall changes. The roles after it write the files they want into
+# guard_next; the play ends with tasks_from: change, which installs them under a revert that only
+# fresh logins from the controller stop.
+- name: Make the directories the roles write SSH and firewall files into
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    mode: '0755'
+  loop:
+    - /var/lib/puni
+    - /var/lib/puni/guard
+    - '{{ guard_next }}'
+    - '{{ guard_next }}/etc'
+    - '{{ guard_next }}/etc/ssh'
+    - '{{ guard_next }}/etc/ssh/sshd_config.d'
+    - '{{ guard_next }}/etc/puni'
+    - '{{ guard_next }}/etc/puni/nftables.d'
+  register: guard_directories
+
+- name: Install the program that changes SSH and the firewall and reverts what is not confirmed
+  ansible.builtin.copy:
+    src: puni-guard
+    dest: /usr/local/sbin/puni-guard
+    mode: '0755'
+
+- name: Install the unit that reverts an unconfirmed change at boot, enabled only while one waits
+  ansible.builtin.copy:
+    src: puni-guard-boot.service
+    dest: /etc/systemd/system/puni-guard-boot.service
+    mode: '0644'
+  register: guard_boot_unit
+
+- name: Let systemd read the boot unit
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: guard_boot_unit is changed and not ansible_check_mode
