@@ -11,7 +11,7 @@ import {
 import { adrParser } from '@puni-monorepo/burokrat-adr';
 import { assessParser } from '@puni-monorepo/burokrat-assess';
 import { changeParser } from '@puni-monorepo/burokrat-change';
-import { checkParser } from '@puni-monorepo/burokrat-check';
+import { checkParser, principlesParser } from '@puni-monorepo/burokrat-check';
 import { recordParser } from '@puni-monorepo/burokrat-record';
 import { repoParser } from '@puni-monorepo/burokrat-repo';
 import { reviewParser } from '@puni-monorepo/burokrat-review';
@@ -85,6 +85,9 @@ export const burokratParser = map(
     or(
       command('check', checkParser, {
         brief: message`Judge the repository against its rules.`,
+      }),
+      command('principles', principlesParser, {
+        brief: message`List each rule of AGENTS.md with the repository rules that back it.`,
       }),
       command('wiki', wikiParser, { brief: message`Print the wiki map.` }),
       command('repo', repoParser, {

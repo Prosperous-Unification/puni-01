@@ -162,3 +162,8 @@ export const checkRules: PuniCheckRules = {
 export const retiredRules: Readonly<Record<string, number>> = {};
 
 export const latestRulesEpoch = latestEpoch(listEveryRule(checkRules));
+
+/** Every rule id of every rule set, once each, sorted. */
+export const ruleIds: readonly string[] = [
+  ...new Set(listEveryRule(checkRules).map((rule) => rule.id)),
+].sort();

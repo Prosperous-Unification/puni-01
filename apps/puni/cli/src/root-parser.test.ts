@@ -172,6 +172,7 @@ describe('readInvocation', () => {
     expect(help).toContain('| upgrade)]');
     expect(readListedNames(help)).toEqual([
       'check',
+      'principles',
       'wiki',
       'repo',
       'adr',
@@ -332,6 +333,10 @@ describe('listCommands', () => {
       { path: 'puni dash pool', brief: 'Store the keys of agent pools.' },
       { path: 'puni burokrat', brief: 'Judge: decide whether it was done right.' },
       { path: 'puni burokrat check', brief: 'Judge the repository against its rules.' },
+      {
+        path: 'puni burokrat principles',
+        brief: 'List each rule of AGENTS.md with the repository rules that back it.',
+      },
       { path: 'puni burokrat wiki', brief: 'Print the wiki map.' },
       {
         path: 'puni burokrat wiki map',

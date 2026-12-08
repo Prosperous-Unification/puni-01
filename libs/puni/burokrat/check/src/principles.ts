@@ -1,0 +1,86 @@
+import type { PuniBackedPrinciple } from './contract';
+
+/**
+ * The principles AGENTS.md states under its rules section, by id and in its order. The text tells
+ * an agent before it writes; the checks that back each principle catch what it wrote anyway.
+ */
+export const principles = {
+  state: 'State, not history',
+  'one-home': 'One home for every fact',
+  'fail-loudly': 'Fail loudly',
+} as const;
+
+export type PuniPrincipleId = keyof typeof principles;
+
+/**
+ * What a check backs: a principle; `public`, the line of AGENTS.md that every commit here is
+ * public; or `shape`, the layout and entry files puni requires, which no instruction states.
+ */
+export type PuniCheckBacking = PuniPrincipleId | 'public' | 'shape';
+
+/** What each repository rule backs, by rule id. A test holds it to the rule set both ways. */
+export const ruleBacking: Readonly<Record<string, PuniCheckBacking>> = {
+  'agents.exists': 'shape',
+  'agents.headings': 'shape',
+  'agents.index': 'shape',
+  'agents.records': 'shape',
+  'agents.rules': 'shape',
+  'agents.words': 'shape',
+  'changes.docs': 'one-home',
+  'ci.gate': 'shape',
+  'claude.symlink': 'one-home',
+  'code.header': 'one-home',
+  'docs.commands': 'one-home',
+  'docs.comment-links': 'one-home',
+  'docs.paths': 'one-home',
+  'docs.references': 'one-home',
+  'docs.spans': 'one-home',
+  'docs.symbols': 'one-home',
+  'docs.type': 'state',
+  'docs.words': 'one-home',
+  'entries.kind': 'one-home',
+  'history.date': 'state',
+  'history.records': 'one-home',
+  'index.leftover': 'state',
+  'index.purpose': 'shape',
+  'index.read-first': 'shape',
+  'index.read-when': 'shape',
+  'index.scope': 'shape',
+  'index.words': 'shape',
+  'links.resolve': 'one-home',
+  'project.targets': 'shape',
+  'readme.exists': 'shape',
+  'readme.words': 'shape',
+  'records.build-report': 'shape',
+  'records.data': 'fail-loudly',
+  'records.front-matter': 'shape',
+  'records.layout': 'state',
+  'records.name': 'shape',
+  'records.plan': 'fail-loudly',
+  'records.review': 'shape',
+  'records.supersession': 'state',
+  'secrets.addresses': 'public',
+  'secrets.plaintext': 'public',
+  'sources.read': 'fail-loudly',
+  'workflows.valid': 'fail-loudly',
+};
+
+const backingTitles: Readonly<Record<Exclude<PuniCheckBacking, PuniPrincipleId>, string>> = {
+  public: 'Every commit, commit message and pull request here is public',
+  shape: 'The layout and entry files puni requires',
+};
+
+/** Each principle in AGENTS.md's order, then `public` and `shape`, with the rules backing each. */
+export function listBackedPrinciples(): readonly PuniBackedPrinciple[] {
+  const titles: Readonly<Record<PuniCheckBacking, string>> = { ...principles, ...backingTitles };
+  const isBacking = (id: string): id is PuniCheckBacking => id in titles;
+  return Object.keys(titles)
+    .filter(isBacking)
+    .map((id) => ({
+      id,
+      title: titles[id],
+      rules: Object.keys(ruleBacking)
+        .filter((rule) => ruleBacking[rule] === id)
+        .sort(),
+    }));
+}

@@ -61,6 +61,7 @@ describe('burokratParser', () => {
       { kind: 'burokrat record status', record: 'nav/plans/x.md', status: '040-completed' },
     ],
     ['record versions', { kind: 'burokrat record versions' }],
+    ['principles', { kind: 'burokrat principles' }],
     ['assess templates --json', { kind: 'burokrat assess templates', json: true }],
 
     [
