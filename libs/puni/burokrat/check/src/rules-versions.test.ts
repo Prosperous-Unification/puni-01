@@ -415,6 +415,6 @@ describe('the production rules', () => {
   });
 
   test('the shorter rules section of rules version 12 is the latest rules version', () => {
-    expect(latestRulesVersion).toBe(12);
+    expect(latestRulesVersion).toBe(13);
   });
 });

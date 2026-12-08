@@ -7,6 +7,7 @@ export { readRulesSection } from '@puni-monorepo/shared-checkout';
 export const agentsRulesDigests: Readonly<Record<number, string>> = {
   1: '3770cefd54ff429b',
   12: 'c70c1cd8991a5682',
+  13: '48aa91bce3b78981',
 };
 
 export function rulesDigestAt(
