@@ -19,21 +19,32 @@
     quiet: true
 
 # A jump key that another account also accepts would let a forward-only key open a shell.
-- name: Read the SSH keys every other account on the bastion accepts
-  ansible.builtin.shell: |
-    set -o pipefail
-    getent passwd | awk -F: '$1 != "jump" { print $6 }' | sort -u | while read -r home; do
-      cat "$home/.ssh/authorized_keys" "$home/.ssh/authorized_keys2" 2>/dev/null || true
-    done
-  args:
-    executable: /bin/bash
+- name: List the bastion's accounts
+  ansible.builtin.getent:
+    database: passwd
+
+- name: Find the SSH key files of every account but the jump user
+  ansible.builtin.stat:
+    path: '{{ item }}'
+  loop: >-
+    {{ getent_passwd | dict2items | rejectattr('key', 'equalto', 'jump')
+       | map(attribute='value') | map(attribute=4) | unique
+       | product(['/.ssh/authorized_keys', '/.ssh/authorized_keys2']) | map('join') | list }}
+  register: bastion_key_files
+
+- name: Read those key files
+  ansible.builtin.slurp:
+    src: '{{ item.stat.path }}'
+  loop: "{{ bastion_key_files.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: '{{ item.stat.path }}'
   register: bastion_other_keys
-  changed_when: false
-  check_mode: false
 
 - name: Refuse a jump key that another account on the bastion also accepts
   ansible.builtin.assert:
-    that: (item.split() | select('match', '^AAAA') | first) not in bastion_other_keys.stdout
+    that: >-
+      (item.split() | select('match', '^AAAA') | first)
+      not in (bastion_other_keys.results | map(attribute='content') | map('b64decode') | join('\n'))
     fail_msg: 'a jump key ({{ item.split() | last }}) also opens another account on the bastion; give the jump user a key of its own'
     quiet: true
   loop: '{{ bastion_jump_keys }}'
