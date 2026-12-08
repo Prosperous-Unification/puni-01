@@ -1,5 +1,23 @@
 const documentationRanges: readonly string[] = ['192.0.2', '198.51.100', '203.0.113'];
 
+/**
+ * Special-purpose IPv4 blocks (IANA's registry, RFC 6890) written as whole networks, as a
+ * firewall names what it refuses. They name no server, so they are not server facts.
+ */
+const specialPurposeBlocks: ReadonlySet<string> = new Set([
+  '0.0.0.0/8',
+  '10.0.0.0/8',
+  '100.64.0.0/10',
+  '169.254.0.0/16',
+  '172.16.0.0/12',
+  '192.0.0.0/24',
+  '192.168.0.0/16',
+  '198.18.0.0/15',
+  '224.0.0.0/3',
+  '224.0.0.0/4',
+  '240.0.0.0/4',
+]);
+
 function isAllowedAddress(octets: readonly number[]): boolean {
   const address = octets.join('.');
   return (
@@ -10,7 +28,8 @@ function isAllowedAddress(octets: readonly number[]): boolean {
   );
 }
 
-const dottedQuad = /(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?!\w|\.\d)/gu;
+const dottedQuad =
+  /(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?(?!\w|\.\d)/gu;
 
 /** `100.64/10` is the shared range a tailnet gives its devices. */
 export function isPrivateAddress(octets: readonly number[]): boolean {
@@ -29,6 +48,9 @@ export function holdsAddress(
 ): boolean {
   return [...line.matchAll(dottedQuad)].some((match) => {
     const octets = match.slice(1, 5).map(Number);
+    if (match[5] !== undefined && specialPurposeBlocks.has(`${octets.join('.')}/${match[5]}`)) {
+      return false;
+    }
     return octets.every((octet) => octet <= 255) && !isAllowedAddress(octets) && !admitted(octets);
   });
 }
