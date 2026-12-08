@@ -93,14 +93,29 @@ function inputOf(inputs: Readonly<Record<string, string>>, name: string): string
   return value;
 }
 
+function claimedPlan(state: Shape): NonNullable<Shape['plan']> {
+  if (state.plan === undefined) throw new Error('the plan was never claimed');
+  return state.plan;
+}
+
+function reachedRevision(state: Shape): string {
+  if (state.revision === undefined) throw new Error('the final gate left no revision to report');
+  return state.revision;
+}
+
+function reviewedRecord(state: Shape): string {
+  if (state.reviewed === undefined) throw new Error('the final review left no record to report');
+  return state.reviewed.record;
+}
+
 async function planOf(
   puni: PuniBuildSdk,
   state: Shape,
   env: PuniServiceCallEnv,
 ): Promise<PuniBuildPlanRecord> {
-  if (state.plan === undefined) throw new Error('the plan was never claimed');
-  const read = await puni.build.readPlan(state.plan.path, env);
-  if (buildDigest(read.document) !== state.plan.digest) {
+  const plan = claimedPlan(state);
+  const read = await puni.build.readPlan(plan.path, env);
+  if (buildDigest(read.document) !== plan.digest) {
     throw new Error(`the plan at ${read.path} changed since the build claimed it`);
   }
   return read;
@@ -157,7 +172,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
             const journal = inputOf(state.puniInputs, 'journal');
             const ports = await puni.build.leaves(
               document,
-              state.plan?.digest ?? '',
+              claimedPlan(state).digest,
               journal,
               env,
               rounds,
@@ -214,10 +229,10 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
             const report: PuniBuildReport = {
               schema: 'puni.assessment/3',
               run: runLinkOf(env),
-              plan: { path, digest: state.plan?.digest ?? '' },
-              gate: { revision: state.revision ?? '', passed: true },
+              plan: { path, digest: claimedPlan(state).digest },
+              gate: { revision: reachedRevision(state), passed: true },
               review: {
-                record: state.reviewed?.record ?? '',
+                record: reviewedRecord(state),
               },
               leaves: (state.taken ?? []).map((leaf) => ({
                 number: leaf.number,
