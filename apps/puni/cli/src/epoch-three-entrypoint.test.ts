@@ -5,6 +5,7 @@ import { readRulesSection } from '@puni-monorepo/shared-checkout';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { epochThreeAdded, makeEpochThreePair } from './epoch-three.test-host';
 import { stampedRecord } from './stamped-record.test-host';
+import { latestRulesEpoch } from '@puni-monorepo/burokrat-check';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
@@ -91,7 +92,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
     writeFileSync(join(records, stamped), stampedRecord(stamped));
     expect(runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
-      stdout: 'upgraded: rules epoch 3 -> 11\n',
+      stdout: `upgraded: rules epoch 3 -> ${String(latestRulesEpoch)}\n`,
       stderr: '',
     });
     expect(

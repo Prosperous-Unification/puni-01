@@ -29,7 +29,6 @@ function judgeWorkflows({ files, workflowDeclarations }: PuniRuleReading): PuniR
 export const requireValidWorkflows: PuniRepositoryRule = {
   id: 'workflows.valid',
   since: 5,
-  remedy:
-    'make each file of puni-workflows a .ts module exporting a workflow by default, as wiki/how-to/add-a-workflow.md says',
+  remedy: 'make each file of puni-workflows a .ts module exporting a workflow by default',
   judge: judgeWorkflows,
 };
