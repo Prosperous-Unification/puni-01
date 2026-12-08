@@ -221,4 +221,41 @@ describe('what the repository says', () => {
     ];
     expect(marked).toEqual([]);
   });
+
+  test('no sentence of eight words or more is typed in two pages of agent text', () => {
+    const pages = [
+      'AGENTS.md',
+      'README.md',
+      ...listVisible('wiki'),
+      ...listVisible('libs').filter((path) => path.endsWith('/SKILL.md')),
+    ].filter((path) => path.endsWith('.md'));
+    const homes = new Map<string, string[]>();
+    for (const path of pages) {
+      const text = readFileSync(join(root, path), 'utf8')
+        .replace(/^---\n[\s\S]*?\n---\n/u, '')
+        .replace(/```[\s\S]*?```/gu, '')
+        .replace(/\s+/gu, ' ');
+      for (const piece of text.split(/(?<=[.!?])\s+/u)) {
+        const sentence = piece
+          .replace(/^[-*\d.#>\s]+/u, '')
+          .trim()
+          .toLowerCase();
+        if (sentence.split(' ').length < 8) continue;
+        const found = homes.get(sentence) ?? [];
+        if (!found.includes(path)) homes.set(sentence, [...found, path]);
+      }
+    }
+    expect([...homes].filter(([, paths]) => paths.length > 1)).toEqual([]);
+  });
+});
+
+describe('how code fails', () => {
+  test('no catch block is empty: it handles the failure or says in a comment why none is due', () => {
+    const empty = [...listVisible('apps'), ...listVisible('libs')]
+      .filter((path) => /\.[cm]?ts$/u.test(path))
+      .filter((path) =>
+        /\bcatch\s*(?:\([^)]*\)\s*)?\{\s*\}/u.test(readFileSync(join(root, path), 'utf8')),
+      );
+    expect(empty).toEqual([]);
+  });
 });
