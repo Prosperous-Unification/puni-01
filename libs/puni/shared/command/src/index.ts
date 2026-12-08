@@ -2,6 +2,7 @@ export {
   type PuniCommandBinding,
   type PuniCommandExitCode,
   type PuniCommandBindingTable,
+  type PuniPathKindSignatures,
   type PuniCommandIo,
   unexpectedFailureExitCode,
 } from './command';

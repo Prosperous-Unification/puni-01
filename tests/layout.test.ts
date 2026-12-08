@@ -148,6 +148,37 @@ describe('where code may live', () => {
     ).toEqual([]);
   });
 
+  test("a library's name, tags and alias follow from its path", () => {
+    const { compilerOptions } = JSON.parse(
+      readFileSync(join(root, 'tsconfig.base.json'), 'utf8'),
+    ) as {
+      compilerOptions: { paths: Record<string, string[]> };
+    };
+    const projects = listVisible('libs').filter((path) => path.endsWith('/project.json'));
+    expect(projects.length).toBeGreaterThan(0);
+    const wrong = projects.flatMap((path) => {
+      const [, role = '', library = ''] =
+        /^libs\/puni\/([^/]+)\/([^/]+)\/project\.json$/u.exec(path) ?? [];
+      const { name, tags = [] } = JSON.parse(readFileSync(join(root, path), 'utf8')) as {
+        name: string;
+        tags?: string[];
+      };
+      const alias = compilerOptions.paths[`@puni-monorepo/${role}-${library}`]?.[0];
+      const kind = tags.find((tag) => tag.startsWith('type:'));
+      return [
+        ...(name === `puni-${role}-${library}` ? [] : [`${path}: name ${name}`]),
+        ...(tags.length === 2 && tags.includes(`scope:${role}`)
+          ? []
+          : [`${path}: tags ${tags.join(',')}`]),
+        ...((role === 'shared') === (kind !== 'type:group') ? [] : [`${path}: ${String(kind)}`]),
+        ...(alias === `./libs/puni/${role}/${library}/src/index.ts`
+          ? []
+          : [`${path}: alias ${String(alias)}`]),
+      ];
+    });
+    expect(wrong).toEqual([]);
+  });
+
   test('every code file of a library lives in its src directory', () => {
     const code = listVisible('libs').filter((path) => /\.[cm]?[jt]s$/u.test(path));
     expect(code.length).toBeGreaterThan(0);

@@ -15,9 +15,14 @@ export interface PuniCommandBinding<Request, Input, Output> {
   print(output: Output, io: PuniCommandIo, request: Request): PuniCommandExitCode;
 }
 
-export type PuniCommandBindingTable<
-  Signatures extends { readonly [Path in keyof Signatures]: PuniCommandSignature },
-> = {
+/** Command signatures whose requests each name their own path as their kind; any other kind does not compile. */
+export type PuniPathKindSignatures<Signatures> = {
+  readonly [Path in keyof Signatures]: PuniCommandSignature & {
+    readonly request: { readonly kind: Path };
+  };
+};
+
+export type PuniCommandBindingTable<Signatures extends PuniPathKindSignatures<Signatures>> = {
   readonly [Path in keyof Signatures]: PuniCommandBinding<
     Signatures[Path]['request'],
     Signatures[Path]['input'],
