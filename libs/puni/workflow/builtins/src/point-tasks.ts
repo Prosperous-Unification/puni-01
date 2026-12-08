@@ -6,6 +6,7 @@ import {
   findInput,
   findReplySchema,
   hostPathIn,
+  isPercent,
   mayRedo,
   mergeInput,
   mergeReplySchema,
@@ -234,11 +235,11 @@ export function readResolve(inputs: Readonly<Record<string, string>>): 'off' | '
 
 export const cutInputs = {
   'min-impact': {
-    description: `An impact from 1 to 10 (default ${String(defaultSettleSettings.minImpact)}): a point below it is only noted.`,
+    description: `An impact, a percentage from 0 to 100 (default ${String(defaultSettleSettings.minImpact)}): a point below it is only noted.`,
     optional: true,
   },
   'min-confidence': {
-    description: `A confidence from 0 to 1 (default 0): a point below it, and below impact ${String(defaultSettleSettings.ownerAt)}, is only noted.`,
+    description: `A confidence, a percentage from 0 to 100 (default 0): a point below it, and below impact ${String(defaultSettleSettings.ownerAt)}, is only noted.`,
     optional: true,
   },
 } as const;
@@ -256,16 +257,9 @@ export function readCuts(
     }
     return value;
   };
-  const minImpact = read(
-    'min-impact',
-    (value) => Number.isInteger(value) && value >= 1 && value <= 10,
-    'a whole number from 1 to 10',
-  );
-  const minConfidence = read(
-    'min-confidence',
-    (value) => value >= 0 && value <= 1,
-    'a number from 0 to 1',
-  );
+  const percentage = 'a percentage, a whole number from 0 to 100';
+  const minImpact = read('min-impact', isPercent, percentage);
+  const minConfidence = read('min-confidence', isPercent, percentage);
   return {
     ...(minImpact === undefined ? {} : { minImpact }),
     ...(minConfidence === undefined ? {} : { minConfidence }),

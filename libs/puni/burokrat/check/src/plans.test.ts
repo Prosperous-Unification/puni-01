@@ -93,13 +93,13 @@ const open = {
     { id: 'a', text: 'Yes', consequences: 'So.', effect: 'none', reversible: true },
     { id: 'b', text: 'No', consequences: 'So.', effect: 'none', reversible: true },
   ],
-  impact: 5,
+  impact: 50,
   forecast: [
-    { option: 'a', chance: 0.7 },
-    { option: 'b', chance: 0.2 },
+    { option: 'a', chance: 70 },
+    { option: 'b', chance: 20 },
   ],
   recommended: 'a',
-  confidence: 0.7,
+  confidence: 70,
   status: 'open',
 };
 const points = [open as unknown as PuniWorkflowPoint];

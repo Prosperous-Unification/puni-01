@@ -11,13 +11,13 @@ const point = (id: string, over: Partial<PuniWorkflowPoint> = {}): PuniWorkflowP
   criteria: [],
   evidence: [],
   options: [],
-  impact: 5,
+  impact: 50,
   forecast: [
-    { option: 'a', chance: 0.8 },
-    { option: 'b', chance: 0.1 },
+    { option: 'a', chance: 80 },
+    { option: 'b', chance: 10 },
   ],
   recommended: 'a',
-  confidence: 0.8,
+  confidence: 80,
   ...over,
 });
 const answered = (
@@ -32,25 +32,29 @@ const answered = (
     ...over,
   },
 });
-const blocker = { impact: 7, p: 0.7 };
+const blocker = { impact: 70, p: 70 };
 const tied = { recommended: undefined, confidence: undefined };
 const ids = (points: readonly PuniWorkflowPoint[]) => points.map(({ id }) => id);
 
 describe('[p20] the confidence of a plan', () => {
   test('is the share of impact not at risk', () => {
-    expect(planConfidence([point('f-1'), point('f-2', answered())])).toBeCloseTo(0.9);
+    expect(planConfidence([point('f-1'), point('f-2', answered())])).toBe(90);
   });
-  test('counts a point without a recommendation as 0, and is 1 without points', () => {
+  test('counts a point without a recommendation as 0, and is 100 without points', () => {
     expect(planConfidence([point('f-1', tied)])).toBe(0);
-    expect(planConfidence([])).toBe(1);
+    expect(planConfidence([])).toBe(100);
+  });
+  test('is the nearest whole percentage', () => {
+    const third = point('f-2', { ...answered(), impact: 20 });
+    expect(planConfidence([point('f-1', { impact: 10, confidence: 0 }), third])).toBe(67);
   });
   test('leaves out a point that no longer applies: dismissed, or assuming an option not chosen', () => {
     const live = point('f-1');
     const dismissed = point('f-2', answered({ outcome: 'dismissed', option: undefined }));
     const chosenB = point('f-3', answered({ option: 'b' }));
     const assumesA = point('f-4', { assumes: [{ point: 'f-3', option: 'a' }] });
-    expect(planConfidence([live, dismissed])).toBeCloseTo(0.8);
-    expect(planConfidence([live, chosenB, assumesA])).toBeCloseTo(0.9);
+    expect(planConfidence([live, dismissed])).toBe(80);
+    expect(planConfidence([live, chosenB, assumesA])).toBe(90);
   });
 });
 
@@ -59,17 +63,17 @@ describe('[p20] the order the owner is asked in', () => {
     const points = [
       point('f-10'),
       point('f-9'),
-      point('f-3', { impact: 6 }),
-      point('f-4', { ...tied, impact: 1 }),
+      point('f-3', { impact: 60 }),
+      point('f-4', { ...tied, impact: 10 }),
       point('f-5', answered()),
     ];
     expect(ids(rankedForOwner(points, blocker))).toEqual(['f-4', 'f-3', 'f-9', 'f-10']);
   });
   test('puts nothing before what it assumes', () => {
     const points = [
-      point('f-1', { impact: 9, assumes: [{ point: 'f-2', option: 'a' }] }),
-      point('f-2', { impact: 1, assumes: [{ point: 'f-3', option: 'a' }] }),
-      point('f-3', { impact: 2 }),
+      point('f-1', { impact: 90, assumes: [{ point: 'f-2', option: 'a' }] }),
+      point('f-2', { impact: 10, assumes: [{ point: 'f-3', option: 'a' }] }),
+      point('f-3', { impact: 20 }),
     ];
     expect(ids(rankedForOwner(points, blocker))).toEqual(['f-3', 'f-2', 'f-1']);
   });
@@ -81,9 +85,9 @@ describe('[p20] the order the owner is asked in', () => {
     expect(ids(rankedForOwner(points, blocker))).toEqual(['f-2', 'f-1']);
   });
   test('takes a high impact with a low confidence for a blocker, at the limits given', () => {
-    expect(isBlockingPoint(point('f-1', { impact: 7, confidence: 0.69 }), blocker)).toBe(true);
-    expect(isBlockingPoint(point('f-1', { impact: 7, confidence: 0.7 }), blocker)).toBe(false);
-    expect(isBlockingPoint(point('f-1', { impact: 6, confidence: 0.1 }), blocker)).toBe(false);
+    expect(isBlockingPoint(point('f-1', { impact: 70, confidence: 69 }), blocker)).toBe(true);
+    expect(isBlockingPoint(point('f-1', { impact: 70, confidence: 70 }), blocker)).toBe(false);
+    expect(isBlockingPoint(point('f-1', { impact: 60, confidence: 10 }), blocker)).toBe(false);
   });
 });
 
@@ -103,8 +107,8 @@ describe('[p30] forecasts held against the owner', () => {
   });
   test('count no hit where nothing was recommended, though the chosen option leads by a rounding', () => {
     const forecast = [
-      { option: 'a', chance: 0.4 },
-      { option: 'b', chance: 0.2 },
+      { option: 'a', chance: 40 },
+      { option: 'b', chance: 20 },
     ];
     const tie = point('f-1', { ...answered(), ...tied, forecast });
     expect(calibratePoints([tie]).recommended).toEqual({ hits: 0, of: 1 });

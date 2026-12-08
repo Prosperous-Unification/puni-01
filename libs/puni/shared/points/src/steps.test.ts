@@ -20,9 +20,9 @@ const point = (over: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
   criteria: ['one'],
   evidence: [],
   options: [option('a', false), option('b')],
-  impact: 10,
+  impact: 100,
   recommended: 'a',
-  confidence: 0.4,
+  confidence: 40,
   ...over,
 });
 

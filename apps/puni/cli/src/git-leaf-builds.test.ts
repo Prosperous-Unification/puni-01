@@ -198,7 +198,7 @@ function builds(
   return {
     ...git,
     work: { ...git.work, handOut: () => Promise.resolve({ failure: 'no hand-outs here' }) },
-    checks: { ...git.checks, score: () => Promise.resolve({ confidence: 0.9, reason: 'fine' }) },
+    checks: { ...git.checks, score: () => Promise.resolve({ confidence: 90, reason: 'fine' }) },
     journal: {
       read: () => Promise.resolve(entries),
       write: (number: string, entry: PuniLeafJournalEntry) => {

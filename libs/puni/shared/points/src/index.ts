@@ -1,5 +1,15 @@
 export { hostPathIn, type PuniRecordLeak, leakIn } from './leaks';
-export { countFromOneSchemaText, impactSchemaText, shareSchemaText } from './schema-texts';
+export { countFromOneSchemaText } from './schema-texts';
+export {
+  isPercent,
+  percentOfShare,
+  percentOfTenths,
+  percentSchema,
+  percentSchemaText,
+  percentText,
+  type PuniPercent,
+  roundedPercent,
+} from './percent';
 export {
   compareImportance,
   isUndone,

@@ -79,7 +79,7 @@ const work = {
     {
       ...{ number: '010', name: 'Ship a', type: null, notes: '', evidence: ['shown'] },
       ...{ delivery: 'pr', dependsOn: [], priority: null, traces: [] },
-      estimates: [{ step: 'build', optimistic: 1, realistic: 1, pessimistic: 2, confidence: 0.9 }],
+      estimates: [{ step: 'build', optimistic: 1, realistic: 1, pessimistic: 2, confidence: 90 }],
       touches: ['apps/one/src', 'apps/one/README.md'],
       tests: [{ name: 'apps/one/src/a.test.ts', proves: 'a is 1' }],
       docs: ['apps/one/README.md'],
@@ -108,7 +108,7 @@ function planDocument() {
     size: 'normal',
   });
   const document = {
-    ...{ schema: 'puni.plan/6', revision: 1, replaces: [], reshaped: false, size: 'normal' },
+    ...{ schema: 'puni.plan/7', revision: 1, replaces: [], reshaped: false, size: 'normal' },
     run: {
       id: 'r',
       workflow: 'plan',
@@ -126,7 +126,7 @@ function planDocument() {
     ],
     reviews: [{ digest, verdict: 'accept', by: owner, at }],
     points: [],
-    confidence: 1,
+    confidence: 100,
     calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
     outcome: 'accepted',
     acceptance: { kind: 'owner', digest, by: owner },
@@ -189,7 +189,7 @@ describe('[p10] puni workflow run build', () => {
       template,
       {
         leaf: [doLeaf],
-        'score-leaf': [{ confidence: 0.9, reason: 'It does what was asked.' }],
+        'score-leaf': [{ confidence: 90, reason: 'It does what was asked.' }],
         find: [
           {
             run: 1,
@@ -215,10 +215,10 @@ describe('[p10] puni workflow run build', () => {
           {
             scores: [
               {
-                ...{ point: 'f-1', impact: 3, rationale: 'Readers guess it.', other: 0 },
+                ...{ point: 'f-1', impact: 30, rationale: 'Readers guess it.', other: 0 },
                 weights: [
-                  { option: 'a', weight: 4 },
-                  { option: 'b', weight: 1 },
+                  { option: 'a', weight: 80 },
+                  { option: 'b', weight: 20 },
                 ],
               },
             ],
@@ -262,7 +262,7 @@ describe('[p10] puni workflow run build', () => {
     expect(plain(host.records, 'status', '--porcelain')).toBe('');
     expect(host.held(completed)).toContain('status: 040-completed');
     expect(host.recorded(report)).toMatchObject({
-      schema: 'puni.assessment/3',
+      schema: 'puni.assessment/4',
       gate: { revision },
       review: { record: review },
     });

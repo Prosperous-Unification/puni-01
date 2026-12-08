@@ -69,7 +69,7 @@ beforeEach(() => {
 
 /** The build report of {@link accepted}, its leaf citing `tests`, its final review {@link review}. */
 const reportOf = (tests: readonly string[]) => ({
-  schema: 'puni.assessment/3',
+  schema: 'puni.assessment/4',
   plan: {
     path: plan,
     digest: buildDigest(accepted as unknown as Extract<PuniPlanForm2, { plan: unknown }>),
@@ -80,7 +80,7 @@ const reportOf = (tests: readonly string[]) => ({
   leaves: [
     {
       ...{ number: '010', commits: ['abcdef0'], tests, docs: ['wiki/a.md'] },
-      ...{ scores: [0.9], points: [], docsNone: [] },
+      ...{ scores: [90], points: [], docsNone: [] },
     },
   ],
 });
@@ -124,19 +124,34 @@ describe('[p20] records.build-report', () => {
     expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);
   });
 
-  test('a build report naming another plan, citing a leaf twice, or a score under 0.8 is a finding', () => {
+  test('a build report naming another plan, citing a leaf twice, or a score under 80% is a finding', () => {
     write(plan, accepted);
     const good = reportOf(['libs/a/a.test.ts']);
     const [leaf] = good.leaves;
     const wrong = [
       { ...good, plan: { ...good.plan, path: 'nav/plans/040-completed/2031-04-07-another.md' } },
       { ...good, leaves: [...good.leaves, ...good.leaves] },
-      { ...good, leaves: [{ ...leaf, scores: [0.1] }] },
+      { ...good, leaves: [{ ...leaf, scores: [79] }] },
     ];
     for (const held of wrong) {
       write(report, held);
       expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);
     }
+  });
+
+  test('a build report of puni.assessment/3 reads its scores from 0 to 1 as percentages', () => {
+    write(plan, accepted);
+    const good = reportOf(['libs/a/a.test.ts']);
+    const [leaf] = good.leaves;
+    const asFiled = (score: number) => ({
+      ...good,
+      schema: 'puni.assessment/3',
+      leaves: [{ ...leaf, scores: [score] }],
+    });
+    write(report, asFiled(0.8));
+    expect(judge()).toEqual([]);
+    write(report, asFiled(0.795));
+    expect(judge()).toEqual([{ rule: 'records.build-report', path: plan }]);
   });
 
   test('a report needs a final review that a review run filed of its revision and that passes', () => {

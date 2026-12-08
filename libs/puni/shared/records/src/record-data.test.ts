@@ -173,7 +173,9 @@ describe('[p20] referToRecord', () => {
  */
 const frozenSchemas = {
   'assessment/3': '5568834f6e02037b64062194e7c46af4d19c9716186d9cfd2fb3890fc6f4120a',
+  'assessment/4': 'a8c1873dd8e75471eb575d35f086ba14efdfe7888b0a3d824784349c32d9f6ac',
   'plan/6': 'aede6e833b37ec5fc82fd3522d1bcbc235f3a00156cb5f8bec975573006cb88d',
+  'plan/7': '3de4b0062551b1941830d2f54dc626487efcfb204b431ea5b4e978c8cbe1b781',
 };
 
 test('[p10] the schema of a data version never changes under its number', () => {

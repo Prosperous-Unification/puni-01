@@ -43,9 +43,17 @@ export {
   recordValuesSchema,
 } from './document-parts';
 export { runLinkOf } from './run-link';
-export { type PuniBuildReport, buildReportSchema, type PuniBuiltLeaf } from './build-report';
+export {
+  buildReportInPercent,
+  type PuniBuildReport,
+  buildReportSchema,
+  buildReportV3Schema,
+  type PuniBuiltLeaf,
+  isBuildReport,
+} from './build-report';
 export {
   draftOfReply,
+  inPercent,
   isPlanForm2Schema,
   judgePlanForm2,
   notInSource,
@@ -54,7 +62,14 @@ export {
   planForm2DraftSchema,
   planForm2DraftReplySchema,
 } from './plan-form-2';
-export { namedTexts, oneLine, planForm2Lines, threeDays, tracedIds } from './plan-lines';
+export {
+  namedTexts,
+  oneLine,
+  planForm2Lines,
+  type PuniConfidenceText,
+  threeDays,
+  tracedIds,
+} from './plan-lines';
 export { maskPlanNumbers, withoutPlanNumbers } from './plan-numbers';
 export { areWeights, estimateDrift, itemDays, leavesOf, parentOf } from './plan-tree';
 export { recordsModule } from './module';

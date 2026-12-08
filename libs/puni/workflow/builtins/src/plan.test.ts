@@ -130,21 +130,21 @@ const explored = {
 const scored = {
   scores: [
     {
-      ...{ point: 'f-1', impact: 5, rationale: 'Tea tastes of it.' },
+      ...{ point: 'f-1', impact: 50, rationale: 'Tea tastes of it.' },
       ...{
         weights: [
-          { option: 'k1', weight: 6 },
-          { option: 'k2', weight: 4 },
+          { option: 'k1', weight: 60 },
+          { option: 'k2', weight: 40 },
         ],
         other: 0,
       },
     },
     {
-      ...{ point: 'f-2', impact: 6, rationale: 'Tea is drunk from it.' },
+      ...{ point: 'f-2', impact: 60, rationale: 'Tea is drunk from it.' },
       ...{
         weights: [
-          { option: 'c1', weight: 9 },
-          { option: 'c2', weight: 1 },
+          { option: 'c1', weight: 90 },
+          { option: 'c2', weight: 10 },
         ],
         other: 0,
       },
@@ -266,8 +266,8 @@ describe('[p20] plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      schema: 'puni.plan/6',
-      revision: 11,
+      schema: 'puni.plan/7',
+      revision: 12,
       run: {
         workflow: 'plan',
         definitionDigest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
@@ -326,7 +326,7 @@ describe('[p20] plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      revision: 11,
+      revision: 12,
       outcome: 'accepted',
       acceptance: { kind: 'owner', digest: again['digest'] },
       points: [
@@ -367,7 +367,7 @@ describe("[p20] a plan whose settings delegate the owner's decisions", () => {
     expect(await run.reply('review', accepted)).toMatchObject({ status: 'done' });
     const { document } = fileOf(run.filed);
     expect(document).toMatchObject({
-      schema: 'puni.plan/6',
+      schema: 'puni.plan/7',
       acceptance: { kind: 'owner' },
       points: [
         {
@@ -526,8 +526,8 @@ describe('[p20] the review limits of a plan', () => {
     const choices = [decision('Which spoon', ['s1', 's2'])];
     handedOut(await run.reply('draft', { ...drafted, choices }), 'score');
     const weights = [
-      { option: 's1', weight: 9 },
-      { option: 's2', weight: 1 },
+      { option: 's1', weight: 90 },
+      { option: 's2', weight: 10 },
     ];
     const spoon = { point: 'f-3', impact, rationale: 'Tea is stirred.', weights, other: 0 };
     const answer = await run.reply('score', { scores: [spoon] });
@@ -538,11 +538,11 @@ describe('[p20] the review limits of a plan', () => {
 
   test('drops a low-impact point found after the limit, which then blocks nothing', async () => {
     const values = limited({ lowImpactPointsAfter: 1 });
-    const { run, next, input } = await spoonAfterReview(values, 7);
+    const { run, next, input } = await spoonAfterReview(values, 70);
     expect(next).toBe('review');
     expect(input).toMatchObject({
       choices: ['accept', 'revise', 'abandon'],
-      limits: { droppedLowImpact: 1, lowImpactPointsAfter: 1, lowImpactBelow: 8 },
+      limits: { droppedLowImpact: 1, lowImpactPointsAfter: 1, lowImpactBelow: 80 },
       needsYou: [],
     });
     expect(JSON.stringify(input)).not.toContain('Which spoon');
@@ -555,9 +555,13 @@ describe('[p20] the review limits of a plan', () => {
   });
 
   test.each([
-    ['a high-impact point after the limit', limited({ lowImpactPointsAfter: 1 }), 8],
-    ['a point under a lower threshold', limited({ lowImpactPointsAfter: 1, lowImpactBelow: 7 }), 7],
-    ['a low-impact point before the default limit', planSettings.defaults, 7],
+    ['a high-impact point after the limit', limited({ lowImpactPointsAfter: 1 }), 80],
+    [
+      'a point under a lower threshold',
+      limited({ lowImpactPointsAfter: 1, lowImpactBelow: 70 }),
+      70,
+    ],
+    ['a low-impact point before the default limit', planSettings.defaults, 70],
   ] as const)('keeps %s open for the owner', async (_, values, impact) => {
     const { run, next } = await spoonAfterReview(values, impact);
     expect(next).toBe('stress');

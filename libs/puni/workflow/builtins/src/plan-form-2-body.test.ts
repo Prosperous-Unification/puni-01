@@ -20,28 +20,28 @@ const options = [
 /** A point its owner resolved as it recommended. */
 const pot: Point = {
   ...{ id: 'f-1', kind: 'decision', title: 'Which pot?', criteria: [], evidence: [], options },
-  impact: 6,
+  impact: 60,
   forecast: [
-    { option: 'a', chance: 0.8 },
-    { option: 'b', chance: 0.2 },
+    { option: 'a', chance: 80 },
+    { option: 'b', chance: 20 },
   ],
-  ...{ recommended: 'a', confidence: 0.8 },
+  ...{ recommended: 'a', confidence: 80 },
   resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
   status: 'decided',
 };
 /** A point its owner resolved against what it recommended. */
 const cup: Point = {
-  ...{ ...pot, id: 'f-2', title: 'Which cup?', impact: 3 },
+  ...{ ...pot, id: 'f-2', title: 'Which cup?', impact: 30 },
   forecast: [
-    { option: 'a', chance: 0.6 },
-    { option: 'b', chance: 0.4 },
+    { option: 'a', chance: 60 },
+    { option: 'b', chance: 40 },
   ],
-  ...{ recommended: 'a', confidence: 0.6 },
+  ...{ recommended: 'a', confidence: 60 },
   resolution: { outcome: 'chosen', option: 'b', effect: 'none', reason: 'So.', by: 'owner' },
 };
 const points = [pot, cup];
 const ended = {
-  schema: 'puni.plan/6',
+  schema: 'puni.plan/7',
   revision: 0,
   run: { id: 'run-1', workflow: 'plan', definitionDigest: hash, startedAt: at, endedAt: at },
   replaces: [old],
@@ -51,7 +51,7 @@ const ended = {
   rounds: [],
   reviews: [],
   points,
-  confidence: 1,
+  confidence: 100,
   calibration: calibratePoints(points),
 } as const;
 const document: PuniPlanForm2 = {
@@ -85,9 +85,7 @@ const document: PuniPlanForm2 = {
           { kind: 'requirement', id: 'R1' },
           { kind: 'component', id: 'C1' },
         ],
-        estimates: [
-          { step: 'build', optimistic: 1, realistic: 2, pessimistic: 3, confidence: 0.8 },
-        ],
+        estimates: [{ step: 'build', optimistic: 1, realistic: 2, pessimistic: 3, confidence: 80 }],
         touches: ['src/tea.ts'],
         tests: [{ name: 'tea.test.ts', proves: 'it is hot' }],
         docs: { none: 'no home changes' },
@@ -113,13 +111,13 @@ test('[p20] the body says everything, under its sections in their order', () => 
   ]);
   for (const said of [
     '- Tea. ## Not a heading\n',
-    'Confidence of the plan: 1.00. Recommendations the owner took: 1 of 2. Mean error of the forecasts: 0.40.',
+    'Confidence of the plan: 100%. Recommendations the owner took: 1 of 2. Mean error of the forecasts: 0.40.',
     '- R1: Hot. Scenarios: It steams.\n',
     '- C1: Brews. Paths: src/tea.ts.\n',
     '- brew()\n',
     '- Spills.\n',
     '- Cups.\n',
-    'Confidence: build 0.80. Touches: src/tea.ts. Tests: tea.test.ts proves it is hot. Docs: none, no home changes.',
+    'Confidence: build 80%. Touches: src/tea.ts. Tests: tea.test.ts proves it is hot. Docs: none, no home changes.',
     '- Final review: general at version 1.\n- Its owner merges.\n',
     `- ${old.path}: became 1. So.\n`,
   ]) {
@@ -139,17 +137,17 @@ test('[p30] the body shows how each point was scored over time, and what would r
     ...pot,
     history: [
       {
-        impact: 4,
+        impact: 40,
         forecast: [
-          { option: 'a', chance: 0.3 },
-          { option: 'b', chance: 0.7 },
+          { option: 'a', chance: 30 },
+          { option: 'b', chance: 70 },
         ],
       },
     ],
     reopenedBy: 'The shop sells no clay pots.',
   };
   const text = renderPlanForm2(valid({ ...document, points: [rescored, cup] }));
-  expect(text).toContain('- Scored before: impact 4; a 0.30, b 0.70\n');
+  expect(text).toContain('- Scored before: impact 40%; a 30%, b 70%\n');
   expect(text).toContain('- Reopened by: The shop sells no clay pots.');
 });
 

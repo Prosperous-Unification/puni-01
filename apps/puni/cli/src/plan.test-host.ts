@@ -99,7 +99,7 @@ export const candidate = (title: string, reversible = true) => ({
   ],
 });
 
-export const score = (point: string, impact: number, [a, b] = [9, 1] as [number, number]) => ({
+export const score = (point: string, impact: number, [a, b] = [90, 10] as [number, number]) => ({
   ...{ point, impact, rationale: 'It matters.', other: 0 },
   weights: [
     { option: 'a', weight: a },

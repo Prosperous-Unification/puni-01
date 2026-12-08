@@ -1,4 +1,4 @@
-import { formatPoints, rankedPoints, relationsOf } from '@puni-monorepo/shared-points';
+import { formatPoints, percentText, rankedPoints, relationsOf } from '@puni-monorepo/shared-points';
 import {
   namedTexts,
   oneLine,
@@ -57,8 +57,8 @@ function pointsText(points: PuniPlanForm2['points']): string {
     .map((point) => {
       const before = (point.history ?? []).map(
         ({ impact, forecast }) =>
-          `- Scored before: impact ${String(impact)}; ${forecast
-            .map(({ option, chance }) => `${option} ${chance.toFixed(2)}`)
+          `- Scored before: impact ${percentText(impact)}; ${forecast
+            .map(({ option, chance }) => `${option} ${percentText(chance)}`)
             .join(', ')}`,
       );
       const reopen =
@@ -132,7 +132,7 @@ export function renderPlanForm2(document: PuniPlanForm2): string {
     opening,
     listSection('Goal', [plan.goal]),
     `${listSection('Scope', plan.scope.includes)}\n\n${listSection('Leaves out', plan.scope.leavesOut).replace(/^## /u, '### ')}`,
-    `## Points\n\nConfidence of the plan: ${document.confidence.toFixed(2)}. Recommendations the owner took: ${String(recommended.hits)} of ${String(recommended.of)}. Mean error of the forecasts: ${brier.score === null ? 'none' : brier.score.toFixed(2)}.\n\n${pointsText(points)}`,
+    `## Points\n\nConfidence of the plan: ${percentText(document.confidence)}. Recommendations the owner took: ${String(recommended.hits)} of ${String(recommended.of)}. Mean error of the forecasts: ${brier.score === null ? 'none' : brier.score.toFixed(2)}.\n\n${pointsText(points)}`,
     designSection(plan),
     ...graphSection(plan, points),
     tasksSection(plan),

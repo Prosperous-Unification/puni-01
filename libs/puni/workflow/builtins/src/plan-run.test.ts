@@ -67,7 +67,7 @@ const kettle = (point: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
     { id: 'k1', text: 'k1', consequences: 'k1 it is.', effect: 'none', reversible: true },
     { id: 'k2', text: 'k2', consequences: 'k2 it is.', effect: 'none', reversible: true },
   ],
-  impact: 2,
+  impact: 20,
   resolution: { outcome: 'chosen', option: 'k1', effect: 'none', reason: 'Cheaper.', by: 'owner' },
   ...point,
 });

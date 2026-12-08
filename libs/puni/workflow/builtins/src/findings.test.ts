@@ -9,11 +9,11 @@ const point = (id: string, confidence: number): PuniWorkflowPoint => ({
   criteria: [],
   evidence: [],
   options: [],
-  impact: 5,
+  impact: 50,
   confidence,
 });
 
 test('[p30] findings of equal impact keep the order the points rank in: the less sure first', () => {
-  const ids = findingsOf([point('f-1', 2 / 3), point('f-2', 5 / 9)]).map(({ id }) => id);
+  const ids = findingsOf([point('f-1', 67), point('f-2', 56)]).map(({ id }) => id);
   expect(ids).toEqual(['f-2', 'f-1']);
 });

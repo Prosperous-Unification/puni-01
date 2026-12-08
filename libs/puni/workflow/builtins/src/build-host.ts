@@ -13,7 +13,7 @@ import {
 } from '@puni-monorepo/shared-plan';
 import {
   authorOf,
-  buildReportSchema,
+  isBuildReport,
   readFiledReview,
   judgePlanForm2,
   readRecordBody,
@@ -191,8 +191,8 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         .list(files)
         .filter(({ kind }) => kind === 'assessment')
         .find(({ path }) => {
-          const held = buildReportSchema(dataOf(env, path, 'assessment'));
-          return !(held instanceof type.errors) && held.plan.digest === digest;
+          const held = dataOf(env, path, 'assessment');
+          return isBuildReport(held) && held.plan.digest === digest;
         });
       return Promise.resolve(found?.path);
     },
@@ -251,7 +251,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           key: `${leaf.number}@${candidate.commit}${review === 'fresh' ? '/fresh' : ''}`,
           hint: hintOf('score'),
           instructions:
-            'Read the change from base to commit against the leaf: its tests, documentation and what it traces. Reply with the chance that it does what was asked, and why.',
+            'Read the change from base to commit against the leaf: its tests, documentation and what it traces. Reply with the chance that it does what was asked, as a percentage from 0 to 100, and why.',
           input: { leaf, base: candidate.base, commit: candidate.commit },
           replySchema: buildLeafScoreReplySchema,
         });

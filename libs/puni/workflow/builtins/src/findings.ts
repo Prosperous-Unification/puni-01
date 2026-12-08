@@ -1,4 +1,5 @@
 import {
+  type PuniPercent,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCriterion,
   rankedPoints,
@@ -17,10 +18,10 @@ export interface PuniReviewFinding {
   readonly criteria: readonly string[];
   readonly evidence: readonly string[];
   readonly improvement: string;
-  readonly impact: number;
+  readonly impact: PuniPercent;
   readonly rationale: string;
-  /** To two decimal places; present when an option leads. */
-  readonly confidence?: number;
+  /** Present when an option leads. */
+  readonly confidence?: PuniPercent;
 }
 
 export interface PuniFindingsSdk extends PuniRecordsCheckSdk {
@@ -74,8 +75,6 @@ export function findingsOf(points: readonly PuniWorkflowPoint[]): readonly PuniR
     improvement: improvementOf(point),
     impact: point.impact ?? 0,
     rationale: point.rationale ?? '',
-    ...(point.confidence === undefined
-      ? {}
-      : { confidence: Math.round(point.confidence * 100) / 100 }),
+    ...(point.confidence === undefined ? {} : { confidence: point.confidence }),
   }));
 }
