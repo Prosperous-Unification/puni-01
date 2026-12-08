@@ -267,7 +267,7 @@ describe('plan', () => {
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
       schema: 'puni.plan/6',
-      revision: 10,
+      revision: 11,
       run: {
         workflow: 'plan',
         definitionDigest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
@@ -326,7 +326,7 @@ describe('plan', () => {
     const { title, document } = fileOf(run.filed);
     expect(title).toBe('Tea at the office');
     expect(document).toMatchObject({
-      revision: 10,
+      revision: 11,
       outcome: 'accepted',
       acceptance: { kind: 'owner', digest: again['digest'] },
       points: [
@@ -453,6 +453,119 @@ describe('a plan whose points rest on one another', () => {
       points: [{ ...kettle, relations: [{ kind: 'informs', to: 'f-9', why: 'Seen.' }] }, cup],
     };
     await rejects(atReview(planWorkflow, undefined, dangling), /explore was refused: .*f-9/u);
+  });
+});
+
+describe('the review limits of a plan', () => {
+  const limited = (review: NonNullable<PuniPlanSettings['review']>): PuniPlanSettings => ({
+    ...planSettings.defaults,
+    review,
+  });
+  const refusalOf = (answer: PuniWorkflowAnswer) =>
+    answer.status === 'needs_agent' ? answer.tasks[0]?.refusal : undefined;
+
+  test('at the last review offers accept, not revise, and files what is open as deferred to the owner', async () => {
+    const run = await atReview(planWorkflow, limited({ maxReviews: 1 }));
+    expect(run.review).toMatchObject({
+      choices: ['accept', 'abandon'],
+      limits: { review: 1, maxReviews: 1, lastReview: true },
+      needsYou: [],
+    });
+    const digest = run.review['digest'];
+    const revise = { verdict: 'revise', digest, notes };
+    expect(refusalOf(await run.reply('review', revise))).toMatch(/review\.maxReviews/u);
+    expect(await run.reply('review', { verdict: 'accept', digest })).toMatchObject({
+      status: 'done',
+    });
+    const { document } = fileOf(run.filed);
+    expect(document).toMatchObject({
+      outcome: 'accepted',
+      points: [
+        {
+          id: 'f-1',
+          status: 'decided',
+          resolution: {
+            outcome: 'deferred',
+            by: 'rule',
+            round: 'S4',
+            reason: expect.stringMatching(/hard limit of 1 reviews was reached/u) as string,
+          },
+        },
+        { id: 'f-2', resolution: { outcome: 'chosen' } },
+      ],
+      reviews: [{ verdict: 'accept' }],
+    });
+    if (document?.outcome !== 'accepted') throw new Error('the filed plan is not accepted');
+    expect(judgeForm2(document, Infinity)).toEqual([]);
+  });
+
+  test('reaches its last review as the settings say, and never another', async () => {
+    const run = await atReview(planWorkflow, limited({ maxReviews: 2 }));
+    expect(run.review).toMatchObject({ choices: ['revise', 'abandon'], limits: { review: 1 } });
+    const decided = [{ point: 'f-1', outcome: 'chosen', option: 'k1', reason: 'Quiet.' }];
+    const revise = { verdict: 'revise', digest: run.review['digest'], decisions: decided };
+    const last = handedOut(await run.reply('review', revise), 'review');
+    expect(last).toMatchObject({
+      choices: ['accept', 'abandon'],
+      limits: { review: 2, lastReview: true },
+    });
+    const again = { verdict: 'revise', digest: last['digest'], notes };
+    const refused = await run.reply('review', again);
+    expect(refused).toMatchObject({ status: 'needs_agent', tasks: [{ task: 'review' }] });
+    expect(refusalOf(refused)).toMatch(/review 2, the last/u);
+    const atDefault = await atReview(planWorkflow);
+    expect(atDefault.review).toMatchObject({ limits: { maxReviews: 8, lastReview: false } });
+  });
+
+  /** A point the drafter found after the first review, scored at `impact`, confidently. */
+  async function spoonAfterReview(values: PuniPlanSettings, impact: number) {
+    const run = await atReview(planWorkflow, values);
+    const decisions = [{ point: 'f-1', outcome: 'chosen', option: 'k1', reason: 'Quiet.' }];
+    const revise = { verdict: 'revise', digest: run.review['digest'], decisions, notes };
+    handedOut(await run.reply('review', revise), 'draft');
+    const choices = [decision('Which spoon', ['s1', 's2'])];
+    handedOut(await run.reply('draft', { ...drafted, choices }), 'score');
+    const weights = [
+      { option: 's1', weight: 9 },
+      { option: 's2', weight: 1 },
+    ];
+    const spoon = { point: 'f-3', impact, rationale: 'Tea is stirred.', weights, other: 0 };
+    const answer = await run.reply('score', { scores: [spoon] });
+    expect(answer.status).toBe('needs_agent');
+    const next = answer.status === 'needs_agent' ? answer.tasks[0] : undefined;
+    return { run, next: next?.task, input: (next?.input ?? {}) as Record<string, unknown> };
+  }
+
+  test('drops a low-impact point found after the limit, which then blocks nothing', async () => {
+    const values = limited({ lowImpactPointsAfter: 1 });
+    const { run, next, input } = await spoonAfterReview(values, 7);
+    expect(next).toBe('review');
+    expect(input).toMatchObject({
+      choices: ['accept', 'revise', 'abandon'],
+      limits: { droppedLowImpact: 1, lowImpactPointsAfter: 1, lowImpactBelow: 8 },
+      needsYou: [],
+    });
+    expect(JSON.stringify(input)).not.toContain('Which spoon');
+    expect(await run.reply('review', { verdict: 'accept', digest: input['digest'] })).toMatchObject(
+      { status: 'done' },
+    );
+    const { document } = fileOf(run.filed);
+    expect(document?.points.map(({ id }) => id)).toEqual(['f-1', 'f-2']);
+    expect(JSON.stringify(document)).not.toContain('Which spoon');
+  });
+
+  test.each([
+    ['a high-impact point after the limit', limited({ lowImpactPointsAfter: 1 }), 8],
+    ['a point under a lower threshold', limited({ lowImpactPointsAfter: 1, lowImpactBelow: 7 }), 7],
+    ['a low-impact point before the default limit', planSettings.defaults, 7],
+  ] as const)('keeps %s open for the owner', async (_, values, impact) => {
+    const { run, next } = await spoonAfterReview(values, impact);
+    expect(next).toBe('stress');
+    const input = handedOut(await run.reply('stress', { run: 1, candidates: [] }), 'review');
+    expect(input['needsYou']).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'f-3' })]),
+    );
+    expect(input['choices']).not.toContain('accept');
   });
 });
 

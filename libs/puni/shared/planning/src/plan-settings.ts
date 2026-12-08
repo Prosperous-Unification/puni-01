@@ -46,6 +46,15 @@ const schema = arktype({
     },
   },
   publish: { '+': 'reject', retries: 'number.integer >= 0' },
+  /** How long the owner's reviews may go on; what is left out keeps `planReviewLimits` of the plan workflow. */
+  'review?': {
+    '+': 'reject',
+    /** After this many reviews, a point found later with an impact below `lowImpactBelow` is dropped. */
+    'lowImpactPointsAfter?': countFromOneSchemaText,
+    'lowImpactBelow?': impactSchemaText,
+    /** The last review: it offers accept and not revise, and defers to the owner what is still open. */
+    'maxReviews?': countFromOneSchemaText,
+  },
   /** `delegate`: the run settles what only the owner would, goal to review with nobody there. Left out, the owner does. */
   'autonomy?': {
     '+': 'reject',

@@ -17,7 +17,13 @@ export {
   withStatuses,
 } from './point';
 export { planCriteria, type PuniWorkflowPointCriterion } from './criteria';
-export { pointsWith, discoveryIsOver, judgeCandidates, mergedCandidates } from './finding';
+export {
+  pointsWith,
+  discoveryIsOver,
+  judgeCandidates,
+  mergedCandidates,
+  nextPointId,
+} from './finding';
 export {
   applyClaims,
   findReplySchema,

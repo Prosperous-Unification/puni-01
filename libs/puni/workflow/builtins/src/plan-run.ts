@@ -134,6 +134,8 @@ export const PuniPlanRunStateAnnotation = Annotation.Root({
   stressed: lastValueChannel<boolean>(),
   feedback: lastValueChannel<string>(),
   reviews: appended<PuniStoredDraftReview>(),
+  /** The titles of the points dropped under the low-impact points limit. */
+  dropped: appended<string>(),
   rounds: appended<Stamp>(),
   reachedAt: lastValueChannel<string>(),
 });
@@ -145,7 +147,7 @@ export type PuniPlanRunTask = PuniGraphTask<
 >;
 
 /** Raised when a route or a judge changes what a run in flight would do. */
-export const planRunRevision = 10;
+export const planRunRevision = 11;
 
 export const isDelegated = (state: PuniPlanRunState): boolean =>
   valuesOf(state).autonomy?.mode === 'delegate';
