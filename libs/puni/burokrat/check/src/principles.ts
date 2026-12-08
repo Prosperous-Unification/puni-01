@@ -84,3 +84,22 @@ export function listBackedPrinciples(): readonly PuniBackedPrinciple[] {
         .sort(),
     }));
 }
+
+/**
+ * The principles and other backings that `broken` rule ids break, each with only those rules, in
+ * the order of {@link listBackedPrinciples}. An id no rule set holds, such as a finding about the
+ * checkout itself, backs nothing and is left out.
+ */
+export function listBrokenPrinciples(broken: Iterable<string>): readonly PuniBackedPrinciple[] {
+  const ids = new Set(broken);
+  return listBackedPrinciples()
+    .map((backed) => ({ ...backed, rules: backed.rules.filter((rule) => ids.has(rule)) }))
+    .filter(({ rules }) => rules.length > 0);
+}
+
+/** One line for each principle the findings break: what an agent fixing them should keep to. */
+export function formatBrokenPrinciples(broken: Iterable<string>): string {
+  return listBrokenPrinciples(broken)
+    .map(({ id, title, rules }) => `breaks ${id} (${title}): ${rules.join(', ')}\n`)
+    .join('');
+}

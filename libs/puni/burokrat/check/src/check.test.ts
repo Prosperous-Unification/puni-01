@@ -1695,6 +1695,7 @@ describe('the check command', () => {
         'agents.records AGENTS.md: does not give the records repository URL https://github.com/acme/demo-records; fix: write the records repository as https://github.com/acme/demo-records, checked out as `../demo-records`',
         'readme.exists README.md: is missing; fix: create README.md at the root: what the repository is, for a person arriving',
         `fail: system-state, ${String(pinnedCodeRules.length)} rules, 4 findings.`,
+        'breaks shape (The layout and entry files puni requires): agents.index, agents.records, readme.exists',
         '',
       ].join('\n'),
     });
