@@ -10,7 +10,12 @@ import type {
   PuniAdapterRoundOutcome,
   PuniRoundReceipt,
 } from '@puni-monorepo/shared-ports';
-import { isRecord, sessionHeaders } from './agent-processes.repository';
+import {
+  afterRepositoryInstructions,
+  isRecord,
+  readRepositoryInstructions,
+  sessionHeaders,
+} from './agent-processes.repository';
 import {
   anthropicEfforts,
   apiAmbientNames,
@@ -110,9 +115,10 @@ function erroredWith(
 /** Bedrock refuses two user turns in a row, so a handed-in refusal joins the first one. */
 export function apiMessages(
   round: Pick<PuniAdapterRoundRequest, 'ask' | 'instructions' | 'input' | 'replySchema'>,
+  agents?: string,
 ): BaseMessage[] {
   const task = `The input:\n${JSON.stringify(round.input, null, 2)}\n\nAnswer with one JSON value that meets this schema:\n${JSON.stringify(round.replySchema)}`;
-  const system = new SystemMessage(round.instructions);
+  const system = new SystemMessage(afterRepositoryInstructions(round.instructions, agents));
   const user = (...texts: string[]) =>
     new HumanMessage({ content: texts.map((text) => ({ type: 'text' as const, text })) });
   if (round.ask.kind !== 'refusal') return [system, user(task)];
@@ -265,7 +271,12 @@ export function createApiChatAgent(
       }
       let answered;
       try {
-        answered = await structured.invoke(apiMessages(round), { signal });
+        answered = await structured.invoke(
+          apiMessages(round, readRepositoryInstructions(round.workspace.directory)),
+          {
+            signal,
+          },
+        );
       } catch (cause) {
         if (isAborted(signal)) return { kind: 'cancelled' };
         return erroredWith(agent, profile, cause, secret);

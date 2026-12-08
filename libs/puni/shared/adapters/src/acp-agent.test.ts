@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
@@ -390,6 +390,31 @@ describe('the ACP agent client', () => {
       'Your reply was refused: coffee is not tea',
     );
     expect(remembered.sessions).toEqual([]);
+  });
+
+  test("a new session opens with the workspace's AGENTS.md; a loaded one has it already", async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'puni-acp-agents-'));
+    directories.push(directory);
+    writeFileSync(join(directory, 'AGENTS.md'), '# demo\n\nFail loudly.\n');
+    const workspace = { kind: 'workspace', directory, environment: {} } as const;
+    const fresh = fakeAgent('reply');
+    await agent.performRound(roundOf(profileOf(fresh.spec), { workspace }).round, go());
+    expect(String(fresh.calls().find((call) => 'prompt' in call)?.['prompt'])).toStartWith(
+      'The AGENTS.md of the repository you work in, which binds this task:\n\n# demo\n\nFail loudly.\n\nName a green tea.',
+    );
+    const loaded = fakeAgent('load');
+    const conversation = {
+      kind: 'continuing',
+      id: 'c-1' as PuniConversationId,
+      session: 's-9' as PuniSessionHandle,
+    } as const;
+    await agent.performRound(
+      roundOf(profileOf(loaded.spec), { workspace, conversation }).round,
+      go(),
+    );
+    expect(String(loaded.calls().find((call) => 'prompt' in call)?.['prompt'])).not.toContain(
+      'AGENTS.md',
+    );
   });
 
   test('an agent that cannot load opens a new session carrying the whole task', async () => {
