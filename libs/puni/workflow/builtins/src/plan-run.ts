@@ -147,7 +147,7 @@ export type PuniPlanRunTask = PuniGraphTask<
 >;
 
 /** Raised when a route or a judge changes what a run in flight would do. */
-export const planRunRevision = 10;
+export const planRunRevision = 11;
 
 export const isDelegated = (state: PuniPlanRunState): boolean =>
   valuesOf(state).autonomy?.mode === 'delegate';
