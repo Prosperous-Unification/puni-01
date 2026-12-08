@@ -1,0 +1,38 @@
+#!/usr/sbin/nft -f
+# Written by puni's bastion role for {{ inventory_hostname }}. Do not edit.
+# The bastion's whole inbound rule set. base's table runs beside it, and a packet is let in only if
+# both accept it: an accept here does not overrule a drop there, nor the other way round.
+table inet puni_bastion
+delete table inet puni_bastion
+
+table inet puni_bastion {
+  # Each source address that opens SSH connections, so each is limited on its own.
+  set ssh_sources_v4 {
+    type ipv4_addr
+    size 65536
+    flags dynamic,timeout
+    timeout 10m
+  }
+  set ssh_sources_v6 {
+    type ipv6_addr
+    size 65536
+    flags dynamic,timeout
+    timeout 10m
+  }
+
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iif "lo" accept
+    iifname "{{ bastion_private_interface }}" meta nfproto ipv6 drop
+    ct state established,related accept
+    icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept
+    ct state invalid drop
+    # A DHCPv4 server's replies, on both interfaces: each may get its address by DHCP.
+    udp sport 67 udp dport 68 accept
+    iifname "{{ bastion_private_interface }}" drop
+    # New SSH connections from one address: a burst of 20, then 60 a minute.
+    iifname "{{ bastion_public_interface }}" tcp dport {{ bastion_ssh_port }} ct state new meta nfproto ipv4 update @ssh_sources_v4 { ip saddr limit rate over 60/minute burst 20 packets } drop
+    iifname "{{ bastion_public_interface }}" tcp dport {{ bastion_ssh_port }} ct state new meta nfproto ipv6 update @ssh_sources_v6 { ip6 saddr limit rate over 60/minute burst 20 packets } drop
+    iifname "{{ bastion_public_interface }}" tcp dport {{ bastion_ssh_port }} ct state new accept
+  }
+}

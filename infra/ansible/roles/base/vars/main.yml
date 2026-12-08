@@ -1,0 +1,25 @@
+---
+# The packages every node has. vim and lnav are for the people who log in: an editor, and a
+# viewer for the journal and logs.
+base_packages: [nftables, unattended-upgrades, ca-certificates, curl, vim, lnav]
+# The SSH server settings base owns on every node: written to its drop-in, then read back from
+# `sshd -T` and refused if the server would run with any other value. Each key is sshd's own
+# name and each value is written as `sshd -T` prints it, so the read-back compares them as is.
+# AllowUsers and a global AllowTcpForwarding are not set here: root keeps its forwarding, and no
+# script limits who may log in.
+base_sshd_settings:
+  PasswordAuthentication: 'no'
+  KbdInteractiveAuthentication: 'no'
+  PermitRootLogin: prohibit-password
+  MaxAuthTries: '3'
+  LoginGraceTime: '30'
+  ClientAliveInterval: '300'
+  ClientAliveCountMax: '2'
+  X11Forwarding: 'no'
+  PermitTunnel: 'no'
+  AllowAgentForwarding: 'no'
+# Drop-ins written by hand before base owned SSH, whose settings base's drop-in now holds. sshd
+# takes the first value it reads, and these sort before base's, so they are removed.
+base_replaced_sshd_drop_ins:
+  - /etc/ssh/sshd_config.d/00-puni-key-only.conf
+  - /etc/ssh/sshd_config.d/05-puni-hardening.conf

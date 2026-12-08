@@ -1,4 +1,32 @@
 ---
+- name: Refuse a bastion without its public and private interface, which its firewall needs
+  ansible.builtin.assert:
+    that:
+      - bastion_public_interface | length > 0
+      - bastion_private_interface | length > 0
+      - bastion_public_interface != bastion_private_interface
+    fail_msg: >-
+      bastion_public_interface ({{ bastion_public_interface or 'unset' }}) and
+      bastion_private_interface ({{ bastion_private_interface or 'unset' }}) must name the
+      bastion's two different interfaces
+    quiet: true
+
+- name: Refuse an interface the bastion does not have, whose rules would match nothing
+  ansible.builtin.assert:
+    that: item in ansible_facts.interfaces
+    fail_msg: '{{ inventory_hostname }} has no interface {{ item }}; it has {{ ansible_facts.interfaces | sort | join(", ") }}'
+    quiet: true
+  loop:
+    - '{{ bastion_public_interface }}'
+    - '{{ bastion_private_interface }}'
+
+# base's table opens its SSH port and this one opens 22; on any other port both would close it.
+- name: Refuse a bastion whose SSH is not on the port its firewall opens
+  ansible.builtin.assert:
+    that: base_ssh_port | int == bastion_ssh_port
+    fail_msg: 'base opens SSH on {{ base_ssh_port }}, but the bastion admits SSH on {{ bastion_ssh_port }} alone'
+    quiet: true
+
 - name: Refuse a bastion with nowhere to forward to
   ansible.builtin.assert:
     that: bastion_forward_to | length > 0
@@ -61,9 +89,17 @@
   ansible.posix.authorized_key:
     user: jump
     key: "{{ bastion_jump_keys | join('\n') }}"
-    key_options: "restrict,port-forwarding,{{ bastion_forward_to | map('regex_replace', '^(.*)$', 'permitopen=\"\\1\"') | join(',') }}"
+    key_options: '{{ bastion_jump_key_options }}'
     exclusive: true
   when: not (ansible_check_mode and bastion_jump_user is changed)
+
+# A preview cannot give keys to a user it has not made, so it shows them instead: ping changes
+# nothing and echoes its data, so the preview's digest holds the keys the apply writes.
+- name: Show the keys a jump user yet to be made gets, each limited to forwarding
+  ansible.builtin.ping:
+    data: "{{ bastion_jump_keys | map('regex_replace', '^', bastion_jump_key_options ~ ' ') | join('\n') }}"
+  changed_when: true
+  when: ansible_check_mode and bastion_jump_user is changed
 
 - name: Limit the jump user in the SSH server too
   ansible.builtin.copy:
@@ -73,13 +109,46 @@
       # Written by puni's bastion role. The jump user forwards to the listed servers' SSH, and does
       # nothing else.
       Match User jump
-          AllowTcpForwarding local
-          PermitOpen {{ bastion_forward_to | join(' ') }}
-          PermitTTY no
-          X11Forwarding no
-          AllowAgentForwarding no
-          AllowStreamLocalForwarding no
-          PermitTunnel no
-          ForceCommand /usr/sbin/nologin
+      {% for setting, value in bastion_jump_sshd_settings.items() %}
+          {{ setting }} {{ value }}
+      {% endfor %}
     validate: /usr/sbin/sshd -t -f %s
   notify: Reload sshd
+
+- name: Remove the hand-written jump drop-in that bastion's own replaces
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: absent
+  loop: '{{ bastion_replaced_sshd_drop_ins }}'
+  notify: Reload sshd
+
+# sshd keeps the first value it reads, so a Match block in a drop-in sorting before bastion's wins
+# over it. A preview has not written bastion's drop-in yet, so only an apply reads back.
+- name: Read back the SSH server's effective settings for the jump user
+  ansible.builtin.command: /usr/sbin/sshd -T -C user=jump,host=puni-read-back,addr=192.0.2.1
+  register: bastion_jump_sshd_effective
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Refuse an SSH server that would let the jump user do more or other than the render says
+  ansible.builtin.assert:
+    that: effective.get(item.key | lower) == item.value
+    fail_msg: >-
+      sshd gives the jump user {{ item.key | lower }} {{ effective.get(item.key | lower, '(unset)') }},
+      not {{ item.value }}; a file under /etc/ssh/sshd_config.d read before 20-puni-jump.conf sets it
+    quiet: true
+  vars:
+    effective: "{{ dict(bastion_jump_sshd_effective.stdout_lines | map('split', ' ', 1)) }}"
+  loop: '{{ bastion_jump_sshd_settings | dict2items }}'
+  loop_control:
+    label: '{{ item.key }}'
+  when: not ansible_check_mode
+
+# base's firewall file includes every file in /etc/puni/nftables.d, and its handler reloads them.
+- name: Write the bastion's firewall, which admits new SSH from the public side alone, limited per address
+  ansible.builtin.template:
+    src: bastion.nft.j2
+    dest: /etc/puni/nftables.d/bastion.nft
+    mode: '0644'
+    validate: /usr/sbin/nft -c -f %s
+  notify: Reload the firewall

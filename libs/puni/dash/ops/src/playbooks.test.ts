@@ -27,6 +27,29 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  test('no role limits who may log in with AllowUsers, which only the owner sets', () => {
+    const roles = join(playbooks, '..', 'roles');
+    const hits = readdirSync(roles, { recursive: true, encoding: 'utf8' })
+      .filter((path) => /\.(?:yml|j2)$/u.test(path))
+      .filter((path) => /^\s*AllowUsers\b/imu.test(readFileSync(join(roles, path), 'utf8')));
+    expect(hits).toEqual([]);
+  });
+
+  test('the bastion limits new SSH per source address alike for IPv4 and IPv6', () => {
+    const table = readFileSync(
+      join(playbooks, '..', 'roles', 'bastion', 'templates', 'bastion.nft.j2'),
+      'utf8',
+    );
+    for (const [set, address] of [
+      ['ssh_sources_v4', 'ip saddr'],
+      ['ssh_sources_v6', 'ip6 saddr'],
+    ] as const) {
+      expect(table).toContain(
+        `update @${set} { ${address} limit rate over 60/minute burst 20 packets } drop`,
+      );
+    }
+  });
+
   test('no apt task refreshes its package lists in a preview, which would change the node', () => {
     const roles = join(playbooks, '..', 'roles');
     const lines = readdirSync(roles, { recursive: true, encoding: 'utf8' })

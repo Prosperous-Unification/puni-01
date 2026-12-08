@@ -4,23 +4,33 @@
     that: (puni_node_type | default('')) in ['bast', 'plat', 'agent', 'agentproxy']
     fail_msg: '{{ inventory_hostname }} has no node type; the inventory puni writes sets puni_node_type'
 
-# vim and lnav are for the people who log in: an editor, and a viewer for the journal and logs.
+# A preview never runs the apt module, nor anything that reads apt's package lists: even without a
+# refresh, the module runs `apt-get update` to repair lists it finds corrupt. A preview reads dpkg's
+# file list of each installed package instead, and reports the packages that have none.
 - name: Install the packages every node needs
   ansible.builtin.apt:
-    name: [nftables, unattended-upgrades, ca-certificates, curl, vim, lnav]
+    name: '{{ base_packages }}'
     state: present
-    # apt refreshes its package lists even in check mode, so a preview would change the node.
     update_cache: '{{ not ansible_check_mode }}'
     cache_valid_time: 3600
-  register: base_packages
-  # So a preview, which reads lists it may not refresh, shows a package they lack yet as one to
-  # install instead of failing; the apply refreshes them first.
-  failed_when: >-
-    base_packages.failed | default(false)
-    and not (ansible_check_mode and 'No package matching' in (base_packages.msg | default('')))
-  changed_when: >-
-    base_packages.changed | default(false)
-    or (ansible_check_mode and 'No package matching' in (base_packages.msg | default('')))
+  when: not ansible_check_mode
+
+- name: Find the installed packages' file lists, for a preview
+  ansible.builtin.find:
+    paths: /var/lib/dpkg/info
+    patterns: "{{ base_packages | map('regex_replace', '$', '.list') + base_packages | map('regex_replace', '$', ':*.list') }}"
+  register: base_installed
+  when: ansible_check_mode
+
+# ping changes nothing and echoes its data, so the preview's digest holds the packages to install.
+- name: Show the packages every node needs that the node lacks, which the apply installs
+  ansible.builtin.ping:
+    data: "install {{ missing | join(' ') }}"
+  vars:
+    installed: "{{ base_installed.files | map(attribute='path') | map('basename') | map('regex_replace', '(:[^:]*)?\\.list$', '') }}"
+    missing: "{{ base_packages | reject('in', installed) | list }}"
+  changed_when: missing | length > 0
+  when: ansible_check_mode
 
 - name: Make the directories base writes into
   ansible.builtin.file:
@@ -31,7 +41,6 @@
     - /etc/systemd/journald.conf.d
     - /etc/puni
     - /etc/puni/nftables.d
-  register: base_directories
 
 - name: Keep the system journal on disk across reboots
   ansible.builtin.copy:
@@ -41,7 +50,6 @@
       [Journal]
       Storage=persistent
       SystemMaxUse=1G
-  when: not (ansible_check_mode and base_directories is changed)
   notify: Restart journald
 
 - name: Say what node this is, for the collector and for people
@@ -49,18 +57,55 @@
     dest: /etc/puni/node.json
     mode: '0644'
     content: "{{ {'name': inventory_hostname, 'type': puni_node_type} | to_nice_json }}\n"
-  when: not (ansible_check_mode and base_directories is changed)
 
-- name: Allow SSH by key only, and root by key only
+- name: Allow SSH by key only, root by key only, with few tries, idle limits and no X11, tunnel or agent
   ansible.builtin.copy:
     dest: /etc/ssh/sshd_config.d/10-puni.conf
     mode: '0644'
     content: |
-      PasswordAuthentication no
-      KbdInteractiveAuthentication no
-      PermitRootLogin prohibit-password
+      # Written by puni's base role. Do not edit; a drop-in read before this one would override it.
+      {% for setting, value in base_sshd_settings.items() %}
+      {{ setting }} {{ value }}
+      {% endfor %}
     validate: /usr/sbin/sshd -t -f %s
   notify: Reload sshd
+
+- name: Remove the hand-written SSH drop-ins that base's own replaces
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: absent
+  loop: '{{ base_replaced_sshd_drop_ins }}'
+  notify: Reload sshd
+
+# sshd keeps the first value it reads, so any drop-in sorting before base's wins over it. A preview
+# has not written base's drop-in yet, so only an apply reads back.
+- name: Read back the SSH server's effective settings for a login that is not the jump user
+  ansible.builtin.command: /usr/sbin/sshd -T -C user=root,host=puni-read-back,addr=192.0.2.1
+  register: base_sshd_effective
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Refuse an SSH server whose effective settings differ from base's
+  ansible.builtin.assert:
+    that: effective.get(item.key | lower) == item.value
+    fail_msg: >-
+      sshd runs with {{ item.key | lower }} {{ effective.get(item.key | lower, '(unset)') }}, not
+      {{ item.value }}; a file under /etc/ssh/sshd_config.d read before 10-puni.conf sets it
+    quiet: true
+  vars:
+    effective: "{{ dict(base_sshd_effective.stdout_lines | map('split', ' ', 1)) }}"
+  loop: '{{ base_sshd_settings | dict2items }}'
+  loop_control:
+    label: '{{ item.key }}'
+  when: not ansible_check_mode
+
+- name: Reboot after unattended upgrades that need it, at 03:30
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52puni-auto-reboot
+    mode: '0644'
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "03:30";
 
 - name: Write the firewall, which refuses all inbound traffic except SSH and the type's ports
   ansible.builtin.template:

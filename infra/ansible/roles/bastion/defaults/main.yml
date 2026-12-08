@@ -3,3 +3,7 @@
 bastion_jump_keys: []
 # The servers' SSH addresses the jump user may forward to, as host:port. Nothing else is reachable.
 bastion_forward_to: []
+# The interface that faces the internet, where SSH is admitted, and the one on the servers' private
+# network, which admits nothing new. Both must be set and present on the bastion.
+bastion_public_interface: ''
+bastion_private_interface: ''

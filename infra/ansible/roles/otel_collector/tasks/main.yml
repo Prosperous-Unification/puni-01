@@ -23,10 +23,21 @@
     path: '/var/cache/puni/otelcol-contrib_{{ otel_collector_package.version }}.deb'
   register: otel_collector_deb
 
+# A preview never runs the apt module: even for a local package it runs `apt-get update` to repair
+# package lists it finds missing or corrupt. A preview compares the installed version instead.
 - name: Install the collector
   ansible.builtin.apt:
     deb: '/var/cache/puni/otelcol-contrib_{{ otel_collector_package.version }}.deb'
-  when: otel_collector_deb.stat.exists
+  when: otel_collector_deb.stat.exists and not ansible_check_mode
+
+# ping changes nothing and echoes its data, so the preview's digest holds the version to install.
+- name: Show the collector version the apply installs, when the node has another or none
+  ansible.builtin.ping:
+    data: 'install otelcol-contrib {{ otel_collector_package.version }}'
+  changed_when: >-
+    otel_collector_package.version
+    not in (ansible_facts.packages['otelcol-contrib'] | default([]) | map(attribute='version'))
+  when: ansible_check_mode
 
 # In a preview of a node without the collector, its user does not exist yet, so the tasks that
 # name it are left out: the preview still shows the package and the configuration would change.

@@ -3,6 +3,10 @@
 # Only puni's own table is replaced, so rules that k3s and its network add are kept.
 table inet puni
 delete table inet puni
+# The table Ubuntu's own /etc/nftables.conf loads, which an earlier hand setup used too. It is not
+# k3s's: k3s and its network add ip, ip6 and their own inet tables, which stay.
+table inet filter
+delete table inet filter
 
 table inet puni {
   chain input {
@@ -12,6 +16,8 @@ table inet puni {
     ct state invalid drop
     meta l4proto { icmp, ipv6-icmp } accept
     tcp dport {{ base_ssh_port }} accept
+    # A DHCPv4 server's replies, which conntrack does not match to the broadcast that asked.
+    udp sport 67 udp dport 68 accept
 {% for interface in base_pod_interfaces %}
 {% if base_pod_tcp_ports %}
     iifname "{{ interface }}" tcp dport { {{ base_pod_tcp_ports | join(', ') }} } accept
