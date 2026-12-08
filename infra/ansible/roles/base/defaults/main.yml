@@ -1,4 +1,8 @@
 ---
+# Whether base's firewall guards inbound traffic. A type whose own role owns the inbound firewall,
+# as platform_host does on a plat node, turns it off; /etc/nftables.conf then only loads the
+# other roles' tables.
+base_inbound_firewall: true
 # TCP ports the firewall opens beside SSH, set by the roles a node's type adds.
 base_open_tcp_ports: []
 # UDP ports the firewall opens.

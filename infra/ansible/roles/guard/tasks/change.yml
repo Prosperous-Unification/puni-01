@@ -32,11 +32,19 @@
     not item.stat.exists or item.stat.checksum != item.item.checksum
     or item.stat.mode != item.item.mode
 
+# Files that are right on disk do not make a firewall that is right in the kernel.
+- name: Read whether puni's loaded firewall tables are what the firewall's files load
+  puni_firewall_loaded:
+  register: guard_firewall
+
 - name: Say what the change would install
   ansible.builtin.debug:
-    msg: 'SSH and the firewall would change, under a revert: {{ guard_pending | join(", ") }}'
+    msg: >-
+      SSH and the firewall would change, under a revert:
+      {{ (guard_pending + (guard_firewall.differs | map('regex_replace', '^', 'reload the table ')))
+         | join(', ') }}
   changed_when: true
-  when: ansible_check_mode and guard_pending | length > 0
+  when: ansible_check_mode and (guard_pending | length > 0 or not guard_firewall.loaded)
 
 - name: Refuse to change SSH or the firewall without the id the controller confirms the change by
   ansible.builtin.assert:
@@ -45,14 +53,16 @@
       SSH or the firewall would change, which needs guard_change_id: the controller passes it and
       confirms the change by it after the play, or the change is reverted
     quiet: true
-  when: not ansible_check_mode and guard_pending | length > 0
+  when: not ansible_check_mode and (guard_pending | length > 0 or not guard_firewall.loaded)
 
 - name: Change SSH and the firewall, reverted unless the controller confirms it
   ansible.builtin.command:
-    argv: "{{ ['/usr/local/sbin/puni-guard', 'change', guard_change_id, guard_timeout | string] + guard_paths }}"
+    argv: >-
+      {{ ['/usr/local/sbin/puni-guard', 'change', guard_change_id, guard_timeout | string]
+         + ([] if guard_firewall.loaded else ['--reload']) + guard_paths }}
   register: guard_change
   changed_when: guard_change.stdout.startswith('changed')
-  when: not ansible_check_mode and guard_pending | length > 0
+  when: not ansible_check_mode and (guard_pending | length > 0 or not guard_firewall.loaded)
 
 - name: Run the firewall from boot
   ansible.builtin.systemd_service:

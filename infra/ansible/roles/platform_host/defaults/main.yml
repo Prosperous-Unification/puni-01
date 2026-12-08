@@ -1,0 +1,25 @@
+---
+# The platform server's one inbound firewall. These four have no default: the role refuses to run
+# without them. They come with the node's facts in the records repository.
+#
+# On a disposable test VM, the controller's connections arrive on the VM's one interface (ens3,
+# under QEMU's user networking) from the gateway of the test VMs' docker network: the first field
+# of $SSH_CONNECTION in a login, which the refusal below names too. Naming that interface as the
+# private one, the VM's address on it as the node's and the controller's source as the bastion's,
+# the play reaches the VM as it reaches a real platform server: from the bastion, privately.
+#
+# The interface on the private network, and this node's own address on it.
+platform_host_private_interface: ''
+platform_host_private_address: ''
+# The bastion's address on the private network: the only one SSH is admitted from.
+platform_host_bastion_address: ''
+# The interfaces facing the internet. Every new connection on them is dropped but those below.
+platform_host_public_interfaces: []
+# TCP ports admitted on the public interfaces: 80 and 443 on a node with ingress, none elsewhere.
+platform_host_public_tcp_ports: []
+# The tailnet's interface, and the UDP port its peers reach this node on, admitted publicly.
+platform_host_tailnet_interface: tailscale0
+platform_host_tailnet_port: 41641
+# The pod network's interfaces, and container bridges, by name; a name ending in * is a prefix.
+platform_host_pod_interfaces: [cni0, flannel.1, veth*]
+platform_host_container_bridges: [docker0, br-*]

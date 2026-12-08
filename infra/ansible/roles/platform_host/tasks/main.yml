@@ -1,0 +1,70 @@
+---
+- name: Refuse a platform server without its private network, its bastion and its public interfaces
+  ansible.builtin.assert:
+    that:
+      - platform_host_private_interface | length > 0
+      - platform_host_private_address is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
+      - platform_host_bastion_address is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
+      - platform_host_bastion_address != platform_host_private_address
+      - platform_host_public_interfaces | length > 0
+      - platform_host_private_interface not in platform_host_public_interfaces
+    fail_msg: >-
+      the platform server's firewall needs platform_host_private_interface,
+      platform_host_private_address and platform_host_bastion_address (IPv4 addresses, not the
+      same), and platform_host_public_interfaces, which do not hold the private one; they come
+      with the node's facts in the records repository
+    quiet: true
+
+- name: Refuse an interface that no class names
+  ansible.builtin.assert:
+    that: platform_host_unclassed | length == 0
+    fail_msg: >-
+      {{ platform_host_unclassed | join(', ') }} is not loopback, private, tailnet, pod network,
+      public or a container bridge; name it in one of platform_host's classes, or the firewall
+      would treat it as nothing
+    quiet: true
+  vars:
+    platform_host_classes: >-
+      {{ ['lo', platform_host_private_interface, platform_host_tailnet_interface]
+         + platform_host_public_interfaces + platform_host_pod_interfaces
+         + platform_host_container_bridges }}
+    platform_host_pattern: >-
+      ^(?:{{ platform_host_classes | map('regex_escape') | map('replace', '\*', '.*') | join('|') }})$
+    platform_host_unclassed: '{{ ansible_facts.interfaces | reject("match", platform_host_pattern) | list }}'
+
+- name: Read how the play reached this node, as the user it logged in as
+  ansible.builtin.setup:
+    gather_subset: ['!all', '!min', env]
+  become: false
+
+# Limiting SSH to the bastion from any other way in would cut the play off.
+- name: Refuse to limit SSH unless the private interface carries this node's address and the play comes from the bastion
+  ansible.builtin.assert:
+    that:
+      - platform_host_private_interface in ansible_facts.interfaces
+      - platform_host_private_address in platform_host_addresses
+      - platform_host_connection[0] | default('') == platform_host_bastion_address
+      - platform_host_connection[2] | default('') == platform_host_private_address
+    fail_msg: >-
+      SSH is not limited to the bastion: the play connects from
+      {{ platform_host_connection[0] | default('nowhere SSH says') }} to
+      {{ platform_host_connection[2] | default('an address SSH does not say') }}, and
+      {{ platform_host_private_interface }} carries {{ platform_host_addresses | join(', ') or 'no address' }};
+      it must come from the bastion {{ platform_host_bastion_address }} to this node's
+      {{ platform_host_private_address }} on {{ platform_host_private_interface }}
+    quiet: true
+  vars:
+    platform_host_connection: "{{ (ansible_facts.env.SSH_CONNECTION | default('')).split() }}"
+    platform_host_facts: >-
+      {{ ansible_facts[platform_host_private_interface | replace('-', '_') | replace('.', '_')] | default({}) }}
+    platform_host_addresses: >-
+      {{ ([platform_host_facts.ipv4.address | default('')] + (platform_host_facts.ipv4_secondaries
+          | default([]) | map(attribute='address') | list)) | select | list }}
+
+- name: Write the platform server's inbound firewall
+  ansible.builtin.template:
+    src: platform-host.nft.j2
+    dest: '{{ guard_next }}/etc/puni/nftables.d/platform-host.nft'
+    mode: '0644'
+    validate: /usr/sbin/nft -c -f %s
+  when: not (ansible_check_mode and guard_directories is changed)
