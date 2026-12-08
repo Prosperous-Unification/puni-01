@@ -192,6 +192,26 @@ describe('where a run of plan goes next', () => {
     expect([isBudgetSpent(owned), nextStage(owned)]).toEqual([false, 'changes-to-make']);
   });
 
+  test('drafts and verifies what its owner decided at review once a delegated run has spent its budget', () => {
+    const autonomy = { mode: 'delegate', budget: { hours: 8 } } as const;
+    const settings = settingsOf({ ...planSettings.defaults, autonomy });
+    const changed = kettle({
+      resolution: { outcome: 'chosen', option: 'k1', effect: 'change', reason: 'So.', by: 'owner' },
+    });
+    const by = { kind: 'person', id: 'owner' } as const;
+    const at = '2031-01-01T09:00:00.000Z';
+    const sentBack = { digest: 'e'.repeat(64), verdict: 'revise', by, at } as const;
+    const late = {
+      ...{ ...begun, points: [changed], proposal: tasked, settings },
+      ...{ reachedAt: at, reviews: [sentBack] },
+    };
+    expect([isBudgetSpent(late), nextStage(late)]).toEqual([true, 'changes-to-make']);
+    const passes = planSettings.defaults.stress.rounds;
+    expect(nextStage({ ...late, passes })).toBe('owner-accepts');
+    const accepted = { ...sentBack, verdict: 'accept' } as const;
+    expect(nextStage({ ...late, reviews: [sentBack, accepted] })).toBe('owner-accepts');
+  });
+
   test('is a risky plan reviewed with its design where its owner delegated', () => {
     const settings = settingsOf({ ...planSettings.defaults, autonomy: { mode: 'delegate' } });
     const state = { points: [kettle()], chosenSize: 'risky' as const, settings };
