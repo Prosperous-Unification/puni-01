@@ -31,7 +31,8 @@ Reply with the whole `draft`:
 - `finalReview`: the template of the final review, such as `code-quality` at version `2`, and
   `mayMerge`: whether its build may merge.
 
-When `designOnly` is true, give the design with no `workItems`: the owner approves it first. When
+When `designOnly` is true, give the design with no `workItems`: the owner approves it first. Otherwise
+`workItems` holds the plan's work items, and a draft without them is refused. When
 your input holds a `draft`, change that one and keep each item's number. `feedback` says what the
 owner wants changed. Make every change in `changes`, and reply `applied` (each point's id with where
 you made its change) and `cannot` (the id of each whose change cannot be made, and why).

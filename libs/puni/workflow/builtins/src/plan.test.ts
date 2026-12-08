@@ -191,11 +191,11 @@ function handedOut(answer: PuniWorkflowAnswer, task: string): Record<string, unk
 }
 
 /**
- * The engine and a workspace, and a run of `definition` over a fake host driven through `explore`,
- * `score` and `draft` to `review`: `reply` replies to its open task, and `filed` is what the host
- * was asked to file.
+ * The engine and a workspace, and a run of `definition` over a fake host driven through `explore`
+ * and `score` to `draft`: `reply` replies to its open task, and `filed` is what the host was asked
+ * to file.
  */
-async function atReview(
+async function atDraft(
   definition: PuniGraphWorkflow<PuniPlanSdk>,
   values?: PuniPlanSettings,
   exploration: unknown = explored,
@@ -230,8 +230,18 @@ async function atReview(
   }
   handedOut(explore, 'score');
   handedOut(await reply('score', scored), 'draft');
-  const review = handedOut(await reply('draft', drafted), 'review');
-  return { engine, env, puni, state, reply, review, filed };
+  return { engine, env, puni, state, reply, filed };
+}
+
+/** A run as `atDraft` gives it, driven on through `draft` to `review`. */
+async function atReview(
+  definition: PuniGraphWorkflow<PuniPlanSdk>,
+  values?: PuniPlanSettings,
+  exploration: unknown = explored,
+) {
+  const run = await atDraft(definition, values, exploration);
+  const review = handedOut(await run.reply('draft', drafted), 'review');
+  return { ...run, review };
 }
 
 /** The one document the host was asked to file, under its title. */
@@ -334,6 +344,15 @@ describe('plan', () => {
     });
     if (document?.outcome !== 'accepted') throw new Error('the filed plan is not accepted');
     expect(judgeForm2(document, Infinity)).toEqual([]);
+  });
+
+  test('refuses a draft with no work items once its tasks are due, naming them', async () => {
+    const run = await atDraft(planWorkflow);
+    const empty = { ...drafted, draft: { ...drafted.draft, workItems: [] } };
+    const refused = await run.reply('draft', empty);
+    expect(refused).toMatchObject({ status: 'needs_agent', tasks: [{ task: 'draft' }] });
+    const refusal = refused.status === 'needs_agent' ? refused.tasks[0]?.refusal : undefined;
+    expect(refusal).toMatch(/workItems/u);
   });
 });
 
