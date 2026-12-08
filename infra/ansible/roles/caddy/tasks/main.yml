@@ -98,3 +98,18 @@
     state: started
     daemon_reload: true
   when: not (ansible_check_mode and caddy_directories is changed)
+
+# systemd calls Caddy started even when it exits at once and restarts in a loop, as it does when
+# it can't bind its address. So the run waits for each site's HTTPS port and fails if none answers.
+- name: Apply a changed Caddy before checking it
+  ansible.builtin.meta: flush_handlers
+
+- name: Fail unless Caddy listens for each site
+  ansible.builtin.wait_for:
+    host: "{{ item.bind | default('127.0.0.1') if item.tls | default('') == 'internal' else '127.0.0.1' }}"
+    port: 443
+    timeout: 30
+  loop: '{{ caddy_sites }}'
+  loop_control:
+    label: '{{ item.host }}'
+  when: not ansible_check_mode
