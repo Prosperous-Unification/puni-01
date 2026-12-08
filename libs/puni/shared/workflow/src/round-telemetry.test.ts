@@ -3,7 +3,7 @@ import type { PuniExecutionKey } from './agent-port';
 import { readTelemetryFile, roundTelemetry } from './round-telemetry';
 import { attemptSpanIds } from './run-spans';
 
-describe("a host's telemetry.json", () => {
+describe("[p20] a host's telemetry.json", () => {
   test('a host without the file has telemetry off', () => {
     expect(readTelemetryFile(undefined)).toEqual({ value: { kind: 'off' } });
   });
@@ -29,7 +29,7 @@ describe("a host's telemetry.json", () => {
   });
 });
 
-describe("a round's telemetry", () => {
+describe("[p20] a round's telemetry", () => {
   test("points at its task attempt's span, so the agent's spans nest under the attempt", () => {
     expect(
       roundTelemetry({ kind: 'on', endpoint: 'http://c:4318' }, 'run-1', 'k-1' as PuniExecutionKey),

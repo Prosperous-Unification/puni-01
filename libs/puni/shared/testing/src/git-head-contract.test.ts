@@ -34,7 +34,7 @@ function openMemoryGit(): Subject {
 describe.each([
   ['the bun adapter', openBunGit],
   ['the memory fake', openMemoryGit],
-] as const)('the Git HEAD contract: %s', (_name, open) => {
+] as const)('[p10] the Git HEAD contract: %s', (_name, open) => {
   let git: PuniGit;
   let committed: string;
   let empty: string;

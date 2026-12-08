@@ -4,7 +4,7 @@ import { findCycles } from './index';
 const graph = (edges: Readonly<Record<string, string>>) =>
   new Map(Object.entries(edges).map(([vertex, to]) => [vertex, new Set(to)]));
 
-describe('findCycles', () => {
+describe('[p20] findCycles', () => {
   test.each<[string, Readonly<Record<string, string>>, readonly (readonly string[])[]]>([
     ['nothing', {}, []],
     ['a diamond', { a: 'bc', b: 'd', c: 'd', d: '' }, []],

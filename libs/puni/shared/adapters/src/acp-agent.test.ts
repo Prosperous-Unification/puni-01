@@ -116,7 +116,7 @@ const agent = createAcpAgent('fake');
 const go = () => new AbortController().signal;
 
 describe('the ACP agent client', () => {
-  test('replies from the last fenced JSON block, sets model, effort and mode, and stops its agent', async () => {
+  test('[p10] replies from the last fenced JSON block, sets model, effort and mode, and stops its agent', async () => {
     const fake = fakeAgent('reply');
     const { round, remembered } = roundOf(profileOf(fake.spec));
 
@@ -155,7 +155,7 @@ describe('the ACP agent client', () => {
     expect(alive(remembered.pids[0] ?? 0)).toBe(false);
   });
 
-  test("tells the agent its round's run in its telemetry's resource attributes", async () => {
+  test("[p30] tells the agent its round's run in its telemetry's resource attributes", async () => {
     const fake = fakeAgent('reply');
     const { round } = roundOf(profileOf(fake.spec), { session: { 'puni.run.id': 'run-1' } });
 
@@ -164,7 +164,7 @@ describe('the ACP agent client', () => {
     expect(fake.calls()).toContainEqual({ env: ['PUNI_PUSH', 'OTEL_RESOURCE_ATTRIBUTES'] });
   });
 
-  test("sends the agent's telemetry to the round's collector, and none when it is off", async () => {
+  test("[p20] sends the agent's telemetry to the round's collector, and none when it is off", async () => {
     const on = fakeAgent('reply');
     const { round } = roundOf(profileOf(on.spec), {
       telemetry: { kind: 'on', endpoint: 'http://127.0.0.1:4318', traceparent: 'tp-1' },
@@ -188,7 +188,7 @@ describe('the ACP agent client', () => {
     expect(off.calls()).toContainEqual({ env: ['PUNI_PUSH'] });
   });
 
-  test('answers permission requests by the profile tool kinds, never by asking', async () => {
+  test('[p10] answers permission requests by the profile tool kinds, never by asking', async () => {
     const fake = fakeAgent('permission', 'read,search,edit,delete,execute,fetch,think,none');
     const { round, remembered } = roundOf(profileOf(fake.spec));
 
@@ -212,7 +212,7 @@ describe('the ACP agent client', () => {
     expect(remembered.progress).toContainEqual({ kind: 'tool', text: 'use edit' });
   });
 
-  test('a forbidden tool the agent completes without asking fails the round, its turn cancelled', async () => {
+  test('[p10] a forbidden tool the agent completes without asking fails the round, its turn cancelled', async () => {
     const fake = fakeAgent('unasked', 'edit,execute');
     const { round, remembered } = roundOf(profileOf(fake.spec));
 
@@ -227,7 +227,7 @@ describe('the ACP agent client', () => {
     );
   });
 
-  test('allowed tools completed without asking leave the round to reply', async () => {
+  test('[p20] allowed tools completed without asking leave the round to reply', async () => {
     const fake = fakeAgent('unasked', 'read,edit');
     const { round } = roundOf(profileOf(fake.spec));
 
@@ -235,7 +235,7 @@ describe('the ACP agent client', () => {
     expect(fake.calls()).not.toContainEqual({ cancel: true });
   });
 
-  test('an agent that ends its turn on a denial fails the round naming the denial', async () => {
+  test('[p20] an agent that ends its turn on a denial fails the round naming the denial', async () => {
     const fake = fakeAgent('stopOnDenial');
     const profile = profileOf(fake.spec);
     const tools = { ...profile.permissions.tools, edit: 'forbidden' } as const;
@@ -247,7 +247,7 @@ describe('the ACP agent client', () => {
     });
   });
 
-  test('an agent still working after a denial has its turn cancelled, failing the round', async () => {
+  test('[p20] an agent still working after a denial has its turn cancelled, failing the round', async () => {
     const fake = fakeAgent('wanderOnDenial');
     const profile = profileOf(fake.spec);
     const tools = { ...profile.permissions.tools, edit: 'forbidden' } as const;
@@ -263,7 +263,7 @@ describe('the ACP agent client', () => {
     expect(fake.calls()).toContainEqual({ cancel: true });
   });
 
-  test('text with no JSON is unreadable, the text kept', async () => {
+  test('[p20] text with no JSON is unreadable, the text kept', async () => {
     const fake = fakeAgent('text');
     const { round } = roundOf(profileOf(fake.spec));
 
@@ -273,7 +273,7 @@ describe('the ACP agent client', () => {
     });
   });
 
-  test('a round its step stops cancels the turn and stops the agent', async () => {
+  test('[p20] a round its step stops cancels the turn and stops the agent', async () => {
     const fake = fakeAgent('slow');
     const { round, remembered } = roundOf(profileOf(fake.spec));
     const controller = new AbortController();
@@ -287,7 +287,7 @@ describe('the ACP agent client', () => {
     expect(alive(remembered.pids[0] ?? 0)).toBe(false);
   });
 
-  test('no login, at session/new or at the prompt, blocks the round', async () => {
+  test('[p20] no login, at session/new or at the prompt, blocks the round', async () => {
     for (const behaviour of ['authNew', 'authPrompt']) {
       const fake = fakeAgent(behaviour);
       const { round } = roundOf(profileOf(fake.spec));
@@ -298,7 +298,7 @@ describe('the ACP agent client', () => {
     }
   });
 
-  test('a missing command blocks the round naming it', async () => {
+  test('[p20] a missing command blocks the round naming it', async () => {
     const command = join(tmpdir(), 'no-such-acp-agent');
     const { round } = roundOf(profileOf({ strategy: 'acp', agent: 'fake', command }));
 
@@ -308,7 +308,7 @@ describe('the ACP agent client', () => {
     });
   });
 
-  test('an API key secret goes to the agent key method, never a terminal login', async () => {
+  test('[p20] an API key secret goes to the agent key method, never a terminal login', async () => {
     const fake = fakeAgent('reply');
     const credential = {
       source: 'secret',
@@ -328,7 +328,7 @@ describe('the ACP agent client', () => {
     });
   });
 
-  test("its receipt names the model the agent says it set, not the profile's alias for it", async () => {
+  test("[p30] its receipt names the model the agent says it set, not the profile's alias for it", async () => {
     const fake = fakeAgent('resolves');
     const { round } = roundOf(profileOf(fake.spec));
 
@@ -336,7 +336,7 @@ describe('the ACP agent client', () => {
 
     expect(outcome).toMatchObject({ kind: 'replied', receipt: { model: 'claude-haiku-4-5' } });
   });
-  test('sets model and mode through set_model and set_mode on an agent with no config options', async () => {
+  test('[p20] sets model and mode through set_model and set_mode on an agent with no config options', async () => {
     const fake = fakeAgent('legacy');
     const { round } = roundOf(profileOf(fake.spec, { source: 'hostLogin' }, { model: 'haiku' }));
 
@@ -352,7 +352,7 @@ describe('the ACP agent client', () => {
     });
   });
 
-  test("codex refuses an API key, which codex-acp would keep as the host's Codex login", async () => {
+  test("[p30] codex refuses an API key, which codex-acp would keep as the host's Codex login", async () => {
     const credential = {
       source: 'secret',
       ref: { provider: 'env', path: 'KEY' },
@@ -368,7 +368,7 @@ describe('the ACP agent client', () => {
     });
   });
 
-  test('continues a session the agent can load, its replayed history not taken as the reply', async () => {
+  test('[p20] continues a session the agent can load, its replayed history not taken as the reply', async () => {
     const fake = fakeAgent('load');
     const { round, remembered } = roundOf(profileOf(fake.spec), {
       conversation: {
@@ -392,7 +392,7 @@ describe('the ACP agent client', () => {
     expect(remembered.sessions).toEqual([]);
   });
 
-  test("a new session opens with the workspace's AGENTS.md; a loaded one has it already", async () => {
+  test("[p20] a new session opens with the workspace's AGENTS.md; a loaded one has it already", async () => {
     const directory = mkdtempSync(join(tmpdir(), 'puni-acp-agents-'));
     directories.push(directory);
     writeFileSync(join(directory, 'AGENTS.md'), '# demo\n\nFail loudly.\n');
@@ -417,7 +417,7 @@ describe('the ACP agent client', () => {
     );
   });
 
-  test('an agent that cannot load opens a new session carrying the whole task', async () => {
+  test('[p20] an agent that cannot load opens a new session carrying the whole task', async () => {
     const fake = fakeAgent('reply');
     const { round, remembered } = roundOf(profileOf(fake.spec), {
       conversation: {
@@ -435,7 +435,7 @@ describe('the ACP agent client', () => {
     expect(remembered.sessions.map(String)).toEqual(['fake-session-1']);
   });
 
-  test('a model the agent does not offer fails the round naming what it offers', async () => {
+  test('[p20] a model the agent does not offer fails the round naming what it offers', async () => {
     const fake = fakeAgent('reply');
     const { round } = roundOf(profileOf(fake.spec, { source: 'hostLogin' }, { model: 'opus' }));
 
@@ -445,7 +445,7 @@ describe('the ACP agent client', () => {
     });
   });
 
-  test('reads only its own spec, and observes a host login as unknown billing', async () => {
+  test('[p30] reads only its own spec, and observes a host login as unknown billing', async () => {
     expect(
       agent.readSpec({ strategy: 'acp', agent: 'fake', command: 'x', args: ['--acp'] }),
     ).toEqual({

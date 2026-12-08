@@ -6,7 +6,7 @@ import { PuniServiceCallDefective, PuniServiceCallRefused } from './failures';
 /** What a capability answers: its result, or why it stopped. */
 type Outcome = { readonly kind: 'done'; readonly value: number } | PuniCallStop;
 
-describe('unlessStopped', () => {
+describe('[p20] unlessStopped', () => {
   test('answers an outcome that is no stop as it is', () => {
     const outcome: Outcome = { kind: 'done', value: 7 };
     expect(unlessStopped(outcome)).toEqual({ kind: 'done', value: 7 });

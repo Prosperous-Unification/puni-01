@@ -62,7 +62,7 @@ function openMemoryGit(): Subject {
 describe.each([
   ['the bun adapter', openBunGit],
   ['the memory fake', openMemoryGit],
-] as const)('the Git worktree contract: %s', (_name, open) => {
+] as const)('[p10] the Git worktree contract: %s', (_name, open) => {
   test('a repository lists its main worktree, on its branch, and its branches by prefix', () => {
     const { git, root } = open();
     expect(git.listWorktrees(root)).toEqual({ worktrees: [{ path: root, branch: 'main' }] });

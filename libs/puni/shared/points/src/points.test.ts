@@ -73,7 +73,7 @@ const scored = (
   over: Partial<PuniWorkflowPoint> = {},
 ) => valueOf(scoredPoints([point(over)], [score(impact, weights)]));
 
-describe('finding points', () => {
+describe('[p20] finding points', () => {
   test.each<[string, Partial<PuniWorkflowPointCandidate>, string]>([
     ['an unknown criterion', { criteria: ['taste'] }, 'names the unknown criterion taste'],
     ['no criterion', { criteria: [] }, 'names no criterion'],
@@ -131,7 +131,7 @@ describe('finding points', () => {
   });
 });
 
-describe('scoring and settling points', () => {
+describe('[p20] scoring and settling points', () => {
   test('the leading option is recommended, with its share as the confidence', () => {
     expect(scored(5, [3, 1])).toMatchObject([{ recommended: 'a', confidence: 0.75, impact: 5 }]);
   });
@@ -221,7 +221,7 @@ describe('scoring and settling points', () => {
   });
 });
 
-describe('resolving points', () => {
+describe('[p20] resolving points', () => {
   const settled = settledPoints(scored(5, [9, 1]), defaultSettleSettings);
 
   test('the owner overrules a rule, and an earlier verification no longer counts', () => {
@@ -429,7 +429,7 @@ test.each([
   ['https://example.invalid/home/ada/shop', false],
   ['file:///home/ada/shop/a.ts', true],
   ['at\n/home/ada/shop/a.ts', true],
-])('a path of this host in %p: %p', (text, holds) => {
+])('[p20] a path of this host in %p: %p', (text, holds) => {
   expect(hostPathIn({ evidence: [text] }, '/home/ada/shop') !== undefined).toBe(holds);
 });
 
@@ -439,18 +439,18 @@ test.each([
   ['https://example.invalid/app/main', false],
   ['/app/main.ts:4', true],
   ['src/app/x.ts and /app/x.ts', true],
-])('a run at /app takes %p as one of its paths: %p', (text, holds) => {
+])('[p30] a run at /app takes %p as one of its paths: %p', (text, holds) => {
   expect(hostPathIn([text], '/app') !== undefined).toBe(holds);
 });
 
-test('a run outside a home directory refuses only paths under its root', () => {
+test('[p30] a run outside a home directory refuses only paths under its root', () => {
   expect(hostPathIn(['/tmp/run/a.ts'], '/tmp/run')).toBe('/tmp/run');
   expect(hostPathIn(['See /tmp/run.'], '/tmp/run')).toBe('/tmp/run');
   expect(hostPathIn(['/tmp/run.old'], '/tmp/run')).toBeUndefined();
   expect(hostPathIn(['/tmp/other/a.ts', '/home/ada/x'], '/tmp/run')).toBeUndefined();
 });
 
-test('every reply is one closed object with no union of shapes', () => {
+test('[p20] every reply is one closed object with no union of shapes', () => {
   const schemas = {
     findReply: findReplySchema,
     mergeReply: mergeReplySchema,
@@ -466,7 +466,7 @@ test('every reply is one closed object with no union of shapes', () => {
   }
 });
 
-describe('the status of a point', () => {
+describe('[p20] the status of a point', () => {
   const chosen = { outcome: 'chosen', option: 'a', effect: 'change', reason: 'So.', by: 'owner' };
   const resolution = chosen as PuniWorkflowPoint['resolution'];
   const verified = (holds: boolean, draft: string) => ({ holds, evidence: 'Seen.', draft });

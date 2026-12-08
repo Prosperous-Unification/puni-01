@@ -23,7 +23,7 @@ function countJsdocLines(text: string): number {
   return count;
 }
 
-test(`JSDoc is at most ${String(jsdocShareLimit * 100)}% of production lines`, () => {
+test(`[p30] JSDoc is at most ${String(jsdocShareLimit * 100)}% of production lines`, () => {
   const listed = Bun.spawnSync(['git', 'ls-files', 'libs/*.ts', 'apps/*.ts'], { cwd: root });
   const files = listed.stdout
     .toString()

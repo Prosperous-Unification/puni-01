@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 
 describe('the wiki map command', () => {
-  test('from a nested directory it prints the root of the map and writes nothing', async () => {
+  test('[p20] from a nested directory it prints the root of the map and writes nothing', async () => {
     const before = listTree(root);
     expect(await runMap(undefined, join(root, 'apps/one/src'))).toEqual({
       code: 0,
@@ -71,7 +71,7 @@ describe('the wiki map command', () => {
     expect(listTree(root)).toEqual(before);
   });
 
-  test('a partition prints its projects, linking each file to read first from the root', async () => {
+  test('[p20] a partition prints its projects, linking each file to read first from the root', async () => {
     expect(await runMap('app')).toEqual({
       code: 0,
       stdout: [
@@ -88,14 +88,14 @@ describe('the wiki map command', () => {
     });
   });
 
-  test('a repository whose package.json has a puni script prints its commands through bun run', async () => {
+  test('[p30] a repository whose package.json has a puni script prints its commands through bun run', async () => {
     writeRepositoryFile(root, 'package.json', JSON.stringify({ scripts: { puni: 'bun x.ts' } }));
     expect((await runMap()).stdout).toContain(
       '- changing the app: `bun run puni burokrat wiki map app`\n',
     );
   });
 
-  test('a partition the map does not show is refused with exit 2, naming those it does', async () => {
+  test('[p20] a partition the map does not show is refused with exit 2, naming those it does', async () => {
     writeProject(
       root,
       'libs/ops',
@@ -122,7 +122,7 @@ describe('the wiki map command', () => {
     });
   });
 
-  test('a section directory prints that section; sections and partitions share the argument', async () => {
+  test('[p20] a section directory prints that section; sections and partitions share the argument', async () => {
     writeRepositoryFile(
       root,
       'wiki/how-to/deploy.md',
@@ -139,7 +139,7 @@ describe('the wiki map command', () => {
     );
   });
 
-  test('a map with no partitions names none', async () => {
+  test('[p30] a map with no partitions names none', async () => {
     rmSync(join(root, 'apps'), { recursive: true });
     mkdirSync(join(root, 'apps'));
     writeRepositoryFile(root, 'puni.json', formatFixtureRegistry({}));
@@ -151,7 +151,7 @@ describe('the wiki map command', () => {
     });
   });
 
-  test('purposes index.purpose refuses are one error line naming each, exit 1', async () => {
+  test('[p30] purposes index.purpose refuses are one error line naming each, exit 1', async () => {
     writeRepositoryFile(root, 'puni.json', formatRegistry('system-state', fixtureRemotes, 1));
     expect(await runMap()).toEqual({
       code: 1,
@@ -172,7 +172,7 @@ describe('the wiki map command', () => {
     });
   });
 
-  test('defective sources print one error line naming each defect and its remedy, exit 1', async () => {
+  test('[p20] defective sources print one error line naming each defect and its remedy, exit 1', async () => {
     writeProject(root, 'libs/two', 'two', {});
     writeRepositoryFile(root, 'wiki/deploy.md', '# Deploy\n');
     expect(await runMap()).toEqual({
@@ -182,14 +182,14 @@ describe('the wiki map command', () => {
     });
   });
 
-  test('no puni.json prints one error line and exits 1', async () => {
+  test('[p20] no puni.json prints one error line and exits 1', async () => {
     rmSync(join(root, 'puni.json'));
     const run = await runMap();
     expect(run.code).toBe(1);
     expect(run.stderr).toMatch(/^error: no puni\.json in [^\n]+\n$/u);
   });
 
-  test('a puni.json declaring another repository type is refused with one error line and exit 1', async () => {
+  test('[p30] a puni.json declaring another repository type is refused with one error line and exit 1', async () => {
     writeRepositoryFile(root, 'puni.json', formatRegistry('system-records', fixtureRemotes, 1));
     expect(await runMap()).toEqual({
       code: 1,
@@ -213,7 +213,7 @@ describe('the wiki map command', () => {
       },
     ],
   ])(
-    'a git that cannot list the checkout (%s) is one error line, exit 1',
+    '[p30] a git that cannot list the checkout (%s) is one error line, exit 1',
     async (_name, breakGit) => {
       breakGit();
       const run = await runMap();
@@ -222,7 +222,7 @@ describe('the wiki map command', () => {
     },
   );
 
-  test('a page that cannot be read is one error line naming it, exit 1', async () => {
+  test('[p30] a page that cannot be read is one error line naming it, exit 1', async () => {
     const page = join(root, 'wiki/gate.md');
     chmodSync(page, 0o000);
     try {

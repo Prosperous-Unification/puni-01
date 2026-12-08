@@ -121,7 +121,7 @@ function writeAdr(extra: Readonly<Record<string, string>> = {}, drop?: string): 
   writeRecord(root, record, fields);
 }
 
-describe('the fixture records repository passes every records rule of records without a status', () => {
+describe('[p10] the fixture records repository passes every records rule of records without a status', () => {
   test.each(earlierRules.map((rule) => [rule.id, rule] as const))('%s', (_name, rule) => {
     expect(judge(rule)).toEqual([]);
   });
@@ -158,7 +158,7 @@ describe('the fixture records repository passes every records rule of records wi
   });
 });
 
-describe('document types in a records repository', () => {
+describe('[p20] document types in a records repository', () => {
   const docType = (path: string, text: string): PuniTestFindingWithoutRemedy[] => {
     writeRepositoryFile(root, path, text);
     return judge(judgeRecordsDocTypes);
@@ -209,7 +209,7 @@ describe('document types in a records repository', () => {
   });
 });
 
-describe('structured review records', () => {
+describe('[p20] structured review records', () => {
   test('a malformed review body has a records.review finding', () => {
     writeMalformedReview();
     const findings = recordsRules.flatMap(({ rule }) => judge(rule));
@@ -221,7 +221,7 @@ describe('structured review records', () => {
   });
 });
 
-describe('files git ignores', () => {
+describe('[p20] files git ignores', () => {
   test('an ignored .idea/workspace.xml produces no finding', () => {
     writeRepositoryFile(root, '.gitignore', '.idea/\n');
     writeRepositoryFile(root, '.idea/workspace.xml', '<project/>');
@@ -262,7 +262,7 @@ describe('files git ignores', () => {
   );
 });
 
-describe('records.layout', () => {
+describe('[p20] records.layout', () => {
   beforeEach(removeFlatRecords);
 
   test('every allowed top-level name passes', () => {
@@ -333,7 +333,7 @@ describe('records.layout', () => {
   });
 });
 
-describe('records.name', () => {
+describe('[p20] records.name', () => {
   test.each([
     'notes.md',
     '2031-02-30-not-a-day.md',
@@ -355,7 +355,7 @@ describe('records.name', () => {
   });
 });
 
-describe('records.supersession', () => {
+describe('[p20] records.supersession', () => {
   test.each([
     [{ supersedes: record }, `supersedes names the record itself`],
     [
@@ -386,7 +386,7 @@ describe('records.supersession', () => {
   });
 });
 
-describe('supersession cycles', () => {
+describe('[p30] supersession cycles', () => {
   const third = 'nav/research/2031-04-07-third-plan.md';
 
   test('two records that each supersede the other are a cycle naming both', () => {
@@ -475,7 +475,7 @@ describe('supersession cycles', () => {
   });
 });
 
-describe('the check command on a records repository', () => {
+describe('[p10] the check command on a records repository', () => {
   async function runIn(
     cwd: string,
     request: PuniCheckInput = { repo: 'system-records' },
@@ -657,7 +657,7 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
   ],
 ];
 
-describe('secrets.addresses in a records repository', () => {
+describe('[p10] secrets.addresses in a records repository', () => {
   const finding = (path: string): PuniTestFindingWithoutRemedy[] => [
     { rule: 'secrets.addresses', path, message: 'line 1 holds an IPv4 address' },
   ];
@@ -699,7 +699,7 @@ describe('secrets.addresses in a records repository', () => {
   });
 });
 
-describe('every records rule has a breach it finds, and a remedy', () => {
+describe('[p10] every records rule has a breach it finds, and a remedy', () => {
   test('the breaches cover the records rule set exactly', () => {
     expect(new Set(breaches.map(([rule]) => rule))).toEqual(
       new Set(recordsRules.map(({ rule }) => rule)),
@@ -722,7 +722,7 @@ function writePlan(path: string, changes: Readonly<Record<string, string>> = {})
   writeRecord(root, path, { ...describeRecord(path), ...changes });
 }
 
-describe('records from rules version 7', () => {
+describe('[p20] records from rules version 7', () => {
   const at = '2031-04-07T10:00:00Z';
   const problems = () =>
     [...judge(judgeStatusFrontMatter), ...judge(judgeSettingsLayout)].map(
@@ -907,7 +907,7 @@ describe('records from rules version 7', () => {
   });
 });
 
-describe('records from rules version 11', () => {
+describe('[p20] records from rules version 11', () => {
   const layout = () => judge(judgeSettingsLayout).map(({ path, message }) => [path, message]);
   const refused =
     'is not a settings file; nav/settings/ holds only <workflow>/<name>.json files, each name lower-case letters and digits joined by single hyphens';

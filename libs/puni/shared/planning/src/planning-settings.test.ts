@@ -83,7 +83,7 @@ function refuses<Values extends PuniAcceptanceSettings>(
   );
 }
 
-describe('precedence', () => {
+describe('[p20] precedence', () => {
   test('the defaults stand alone, and pass their own rules', () => {
     const { source, commit: at, overrides, values } = resolve({ definition: planSettings });
     expect(values).toEqual(planSettings.defaults);
@@ -124,7 +124,7 @@ describe('precedence', () => {
   });
 });
 
-describe('refused settings', () => {
+describe('[p30] refused settings', () => {
   test.each(['{"extra":1}', '{"stress":{"extra":1}}', '{"__proto__":{"extra":1}}'])(
     'an unknown key in set: %s',
     (set) => {
@@ -179,7 +179,7 @@ describe('refused settings', () => {
   });
 });
 
-describe('a waiver', () => {
+describe('[p20] a waiver', () => {
   const waived = { definition: planSettings, settings: 'nav/settings/plan/waived.json' };
 
   test('counts from a committed file, and its stress with it', () => {
@@ -213,7 +213,7 @@ describe('a waiver', () => {
   });
 });
 
-describe("delegating the owner's decisions", () => {
+describe("[p20] delegating the owner's decisions", () => {
   const delegated = { definition: planSettings, settings: 'nav/settings/plan/delegated.json' };
 
   test('counts from a committed file, with its budget', () => {

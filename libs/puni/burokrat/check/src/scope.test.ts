@@ -202,7 +202,7 @@ const seeds: readonly (readonly [string, () => void])[] = [
   ],
 ];
 
-describe('every project check and the cross-project check are the whole check', () => {
+describe('[p10] every project check and the cross-project check are the whole check', () => {
   test.each(seeds)('%s', async (_name, seed) => {
     seed();
     const whole = await runIn();
@@ -279,7 +279,7 @@ describe('every project check and the cross-project check are the whole check', 
   });
 });
 
-describe('project ownership', () => {
+describe('[p20] project ownership', () => {
   test('a file belongs to the deepest enclosing project', () => {
     writeProject(root, 'libs/two/inner', 'inner', {});
     const projects = listProjects();
@@ -320,7 +320,7 @@ describe('project ownership', () => {
   });
 });
 
-describe('check --project', () => {
+describe('[p20] check --project', () => {
   test('names the project and runs only project-level rules outside the root', async () => {
     const pinned = codeRules.filter(({ rule }) => appliesAt(rule, latestRulesVersion));
     const projectRules = pinned.filter(({ level }) => level === 'project').length;
@@ -418,7 +418,7 @@ describe('check --project', () => {
   });
 });
 
-describe('check --staged', () => {
+describe('[p10] check --staged', () => {
   test('judges the staged text for secrets, not the working tree', async () => {
     const sample = credentialSamples[2]?.[1] ?? '';
     writeRepositoryFile(root, 'libs/two/src/env.ts', `${sample}\n`);
@@ -447,7 +447,7 @@ describe('check --staged', () => {
   });
 });
 
-describe('an index with unmerged entries', () => {
+describe('[p30] an index with unmerged entries', () => {
   test('is the one repository.git finding, never a pass', async () => {
     const git = (...args: string[]): void => {
       runGit(root, ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args]);

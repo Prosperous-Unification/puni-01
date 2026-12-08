@@ -170,7 +170,7 @@ const gitOut = (directory: string, ...args: string[]) =>
     .stdout.toString()
     .trim();
 
-describe('the Codex CLI agent', () => {
+describe('[p20] the Codex CLI agent', () => {
   test('in a worktree of puni, has what it changed committed by puni, and is told so', async () => {
     const codex = fakeCodex();
     codex.say('{"tea":"Sencha"}');

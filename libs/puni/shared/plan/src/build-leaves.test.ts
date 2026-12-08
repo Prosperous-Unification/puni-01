@@ -88,7 +88,7 @@ function checksOf(
   };
 }
 
-describe('takeLeaf compares paths as the scheduler does', () => {
+describe('[p30] takeLeaf compares paths as the scheduler does', () => {
   test('a touch of the whole repository, or written oddly, holds the paths under it', async () => {
     const candidate = candidateOf('010', { paths: ['src/lib/a.ts', 'wiki/010.md'] });
     for (const touch of ['.', 'src//lib', 'src/x/../lib', './src/lib/']) {
@@ -102,7 +102,7 @@ describe('takeLeaf compares paths as the scheduler does', () => {
   });
 });
 
-describe('takeLeaf refuses', () => {
+describe('[p20] takeLeaf refuses', () => {
   test('a round that pushed', async () => {
     const verdict = await takeLeaf(
       leaf('010'),
@@ -157,7 +157,7 @@ describe('takeLeaf refuses', () => {
   });
 });
 
-describe('takeLeaf scores', () => {
+describe('[p20] takeLeaf scores', () => {
   test('takes a leaf scored 0.8 or more, citing its evidence', async () => {
     const checks = checksOf({ scores: [0.85] });
     expect(await takeLeaf(leaf('010'), candidateOf('010'), checks)).toEqual({
@@ -253,7 +253,7 @@ function portsOf(
   return { ports, base, entries, rechecked };
 }
 
-describe('buildLeaves', () => {
+describe('[p20] buildLeaves', () => {
   test('delivers taken leaves one at a time and keeps what it took of each', async () => {
     const { ports, base } = portsOf();
     const built = await buildLeaves(

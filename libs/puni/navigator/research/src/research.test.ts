@@ -56,7 +56,7 @@ function open(
   return { host, run };
 }
 
-describe('navigator research add', () => {
+describe('[p20] navigator research add', () => {
   test('files a research record against the state HEAD, prints its path and exits 0', async () => {
     const { host, run } = open();
     expect(await run()).toEqual({ code: 0, stdout: `${filed}\n`, stderr: '' });

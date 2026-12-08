@@ -42,7 +42,7 @@ describe.each([
     'adr',
     '# First note\n\n## Decision\n\n## Why\n\n## Options rejected\n',
   ],
-] as const)('%s in process, demo beside demo-records', (line, directory, kind, body) => {
+] as const)('[p10] %s in process, demo beside demo-records', (line, directory, kind, body) => {
   let state = '';
   let records = '';
 
@@ -97,7 +97,7 @@ describe.each([
   });
 });
 
-describe('navigator plan add --supersedes in process, demo beside demo-records', () => {
+describe('[p20] navigator plan add --supersedes in process, demo beside demo-records', () => {
   test('a second plan supersedes the first, check --repo system-records passes, a third is refused, and two merge', async () => {
     const state = makeStateRepository(scratchDirectories);
     runGit(state, ['add', '-A']);
@@ -172,7 +172,7 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
   });
 });
 
-describe('burokrat record check in process, demo beside demo-records', () => {
+describe('[p20] burokrat record check in process, demo beside demo-records', () => {
   test('blocks a candidate whose plan of form 2 the form-2 checks reject, with the records.plan finding about it', async () => {
     const state = makeStateRepository(scratchDirectories);
     const records = join(dirname(state), 'demo-records');

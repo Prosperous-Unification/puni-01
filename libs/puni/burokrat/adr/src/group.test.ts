@@ -2,7 +2,7 @@ import { parse } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
 import { adrParser } from './group';
 
-describe('adrParser', () => {
+describe('[p20] adrParser', () => {
   test('a bare adr asks for its help', () => {
     expect(parse(adrParser, [])).toEqual({
       success: true,

@@ -136,7 +136,7 @@ function open() {
 }
 
 describe('puni workflow over the LangGraph engine', () => {
-  test('a run keeps the profiles it was given; next drops them, and a hint needs a profile', async () => {
+  test('[p20] a run keeps the profiles it was given; next drops them, and a hint needs a profile', async () => {
     const { leaf, root } = open();
     const recorded = async () => {
       const store = await createHostRunStores().open({
@@ -187,7 +187,7 @@ describe('puni workflow over the LangGraph engine', () => {
     ]);
   });
 
-  test('a reply names the pause its ticket gave, and one naming another pause is refused', async () => {
+  test('[p20] a reply names the pause its ticket gave, and one naming another pause is refused', async () => {
     const { leaf, reply } = open();
     reply('kind.json', { kind: true });
     const started = await leaf('workflow run', {
@@ -215,7 +215,7 @@ describe('puni workflow over the LangGraph engine', () => {
     expect([done.code, JSON.parse(done.stdout)]).toMatchObject([0, { status: 'done' }]);
   });
 
-  test('a cancelled run reports why it ended, and refuses its next step', async () => {
+  test('[p20] a cancelled run reports why it ended, and refuses its next step', async () => {
     const { leaf } = open();
     await leaf('workflow run', {
       kind: 'workflow run',
@@ -238,7 +238,7 @@ describe('puni workflow over the LangGraph engine', () => {
     expect([next.code, next.stderr]).toMatchObject([2, expect.stringContaining('was cancelled')]);
   });
 
-  test('runs, refuses, accepts, reports, describes and syncs a workflow on LangGraph', async () => {
+  test('[p10] runs, refuses, accepts, reports, describes and syncs a workflow on LangGraph', async () => {
     const { leaf, reply } = open();
     reply('unkind.json', { kind: false });
     reply('kind.json', { kind: true });

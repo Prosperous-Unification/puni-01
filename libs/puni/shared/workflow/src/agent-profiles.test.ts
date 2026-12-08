@@ -7,7 +7,7 @@ function named(name: string): PuniProfileName {
   return name;
 }
 
-describe('labelsOfAgent', () => {
+describe('[p20] labelsOfAgent', () => {
   const file: PuniProfilesFile = {
     ...noProfiles,
     profiles: {

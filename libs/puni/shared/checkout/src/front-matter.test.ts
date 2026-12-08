@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { formatScalar, parseFrontMatter } from './front-matter';
 
-describe('parseFrontMatter', () => {
+describe('[p20] parseFrontMatter', () => {
   test('reads each key: value line between the opening --- lines, values trimmed, in order', () => {
     expect(parseFrontMatter('---\ntitle:  Deploy \r\nread-when: deploying\n---\nbody\n')).toEqual({
       fields: [
@@ -26,7 +26,7 @@ describe('parseFrontMatter', () => {
   });
 });
 
-describe('a value in quotes', () => {
+describe('[p30] a value in quotes', () => {
   test.each([
     ['"One: two"', 'One: two'],
     ['"a \\"b\\""', 'a "b"'],

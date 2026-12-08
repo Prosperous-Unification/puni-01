@@ -140,7 +140,7 @@ function roundOf(
 
 const go = new AbortController().signal;
 
-describe('the API chat-model agents', () => {
+describe('[p20] the API chat-model agents', () => {
   test('its receipt names the model the provider says answered', async () => {
     const answered = { ...completion({ tea: 'sencha' }), model: 'gpt-test-2099-01-01' };
     const agent = createApiChatAgent('openai', { fetch: fakeFetch(200, answered).fetcher });
@@ -468,7 +468,7 @@ describe('the API chat-model agents', () => {
   });
 });
 
-describe('apiMessages', () => {
+describe('[p20] apiMessages', () => {
   const round = {
     ask: { kind: 'task' },
     instructions: 'Name a green tea.',

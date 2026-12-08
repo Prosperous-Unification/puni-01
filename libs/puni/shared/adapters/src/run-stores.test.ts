@@ -21,7 +21,7 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-describe('the run stores of this host', () => {
+describe('[p20] the run stores of this host', () => {
   test('a SQLite file keeps a checkpoint across openings', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'puni-run-stores-'));
     directories.push(directory);

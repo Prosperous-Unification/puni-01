@@ -2,7 +2,7 @@ import { parse } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
 import { burokratParser, dashParser, navigatorParser } from './root-parser';
 
-describe('burokratParser', () => {
+describe('[p10] burokratParser', () => {
   test('a bare group asks for the group help', () => {
     expect(parse(burokratParser, [])).toEqual({ success: true, value: { kind: 'help', path: [] } });
   });
@@ -191,7 +191,7 @@ describe('burokratParser', () => {
   });
 });
 
-describe('navigatorParser', () => {
+describe('[p20] navigatorParser', () => {
   test.each([
     ['', { kind: 'help', path: [] }],
     ['plan', { kind: 'help', path: ['plan'] }],
@@ -311,7 +311,7 @@ describe('navigatorParser', () => {
   });
 });
 
-describe('dashParser', () => {
+describe('[p20] dashParser', () => {
   test.each([
     ['', { kind: 'help', path: [] }],
     ['ops', { kind: 'help', path: ['ops'] }],

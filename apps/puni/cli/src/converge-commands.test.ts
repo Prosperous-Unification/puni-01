@@ -266,7 +266,7 @@ const approve = (state: string, said: string) => {
 const converge = (...args: string[]) => puni.run(['dash', 'ops', 'converge', ...args], root);
 const applyVm = () => converge('t1bast1', '--test-vms', '--apply', '--yes');
 
-describe('puni dash ops converge, over the real composition with a fake docker', () => {
+describe('[p20] puni dash ops converge, over the real composition with a fake docker', () => {
   test('previews a test VM: the tasks that would change, their digest, and where the output is', async () => {
     plays('t1bast1', []);
     const run = await converge('t1bast1', '--test-vms');

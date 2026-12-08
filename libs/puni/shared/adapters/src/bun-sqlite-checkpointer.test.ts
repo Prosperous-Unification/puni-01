@@ -48,7 +48,7 @@ const thread = (id: string, checkpointId?: string) => ({
   },
 });
 
-describe('the bun:sqlite checkpointer', () => {
+describe('[p20] the bun:sqlite checkpointer', () => {
   test('reads the latest checkpoint of a thread, or one by id, with its parent', async () => {
     const { saver } = fresh();
     const first = await saver.put(thread('t'), checkpoint('1', 'one'), metadata(0, 'input'));

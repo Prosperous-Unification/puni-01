@@ -71,7 +71,7 @@ function matchesInput(inputs: readonly string[], path: string): boolean {
 }
 
 describe('puni-bur-check targets', () => {
-  test('the target default runs the scoped check for the project, cached', () => {
+  test('[p10] the target default runs the scoped check for the project, cached', () => {
     const target = field(nx, 'targetDefaults', 'puni-bur-check');
     expect(field(target, 'cache')).toBe(true);
     expect(field(target, 'options', 'command')).toBe(
@@ -85,7 +85,7 @@ describe('puni-bur-check targets', () => {
     ]);
   });
 
-  test('a project check is cached on what it reads outside its project, .gitattributes among them', () => {
+  test('[p20] a project check is cached on what it reads outside its project, .gitattributes among them', () => {
     expect(field(nx, 'namedInputs', 'puniBurCheck')).toEqual([
       '{workspaceRoot}/puni.json',
       '{workspaceRoot}/**/.gitignore',
@@ -94,11 +94,11 @@ describe('puni-bur-check targets', () => {
     ]);
   });
 
-  test.each(listProjectFiles())('%s declares the target', (path) => {
+  test.each(listProjectFiles())('[p20] %s declares the target', (path) => {
     expect(field(readJson(path), 'targets', 'puni-bur-check')).toBeDefined();
   });
 
-  test('the root package.json adds no script targets, which would make workspace run nx recursively', () => {
+  test('[p20] the root package.json adds no script targets, which would make workspace run nx recursively', () => {
     expect(field(readJson('package.json'), 'nx', 'includedScripts')).toEqual([]);
     expect(Object.keys(field(readJson('project.json'), 'targets') ?? {})).toEqual([
       'test',
@@ -111,7 +111,7 @@ describe('puni-bur-check targets', () => {
     ]);
   });
 
-  test('Nx infers project edges from imports, so no project declares implicit dependencies', () => {
+  test('[p20] Nx infers project edges from imports, so no project declares implicit dependencies', () => {
     expect(field(nx, 'pluginsConfig', '@nx/js', 'analyzeSourceFiles')).toBe(true);
     const declaring = listProjectFiles().filter(
       (path) => field(readJson(path), 'implicitDependencies') !== undefined,
@@ -119,7 +119,7 @@ describe('puni-bur-check targets', () => {
     expect(declaring).toEqual([]);
   });
 
-  test('test helpers are not production inputs', () => {
+  test('[p20] test helpers are not production inputs', () => {
     expect(readStrings(field(nx, 'namedInputs', 'production'))).toEqual([
       'default',
       '!{projectRoot}/**/*.test.ts',
@@ -127,7 +127,7 @@ describe('puni-bur-check targets', () => {
     ]);
   });
 
-  test('the cross-project links check runs uncached over the whole workspace', () => {
+  test('[p20] the cross-project links check runs uncached over the whole workspace', () => {
     const links = field(readJson('project.json'), 'targets', 'puni-bur-links');
     expect(field(links, 'cache')).toBe(false);
     expect(field(links, 'options', 'command')).toBe(
@@ -135,14 +135,14 @@ describe('puni-bur-check targets', () => {
     );
   });
 
-  test('only the root project overrides the target inputs', () => {
+  test('[p20] only the root project overrides the target inputs', () => {
     const overriding = listProjectFiles().filter(
       (path) => field(readJson(path), 'targets', 'puni-bur-check', 'inputs') !== undefined,
     );
     expect(overriding).toEqual(['project.json']);
   });
 
-  test('every project check reads its own files and the shared globals', () => {
+  test('[p20] every project check reads its own files and the shared globals', () => {
     expect(defaultInputs).toContain('{projectRoot}/**/*');
     expect(defaultInputs).toContain('sharedGlobals');
     for (const path of ['package.json', 'bun.lock', 'tsconfig.base.json']) {
@@ -156,7 +156,7 @@ describe('puni-bur-check targets', () => {
    * the projects whose results it can change, while any change to checker source still re-runs
    * every check.
    */
-  test('every project check reads the checker source, puni.json, every .gitignore and the Bun version', () => {
+  test('[p20] every project check reads the checker source, puni.json, every .gitignore and the Bun version', () => {
     const checkerSource = readStrings(field(nx, 'namedInputs', 'checkerSource'));
     const cli = readJson('apps/puni/cli/package.json');
     expect(field(cli, 'bin', 'puni')).toBe('src/entrypoint.ts');
@@ -181,7 +181,7 @@ describe('puni-bur-check targets', () => {
    * existence of the file each names to read first, so a change to any file of a project can
    * change its verdict: renaming a `readFirst` file breaks `index.read-first`.
    */
-  test('the root project check reads its own files, every project under apps/ and libs/, and nx.json', () => {
+  test('[p20] the root project check reads its own files, every project under apps/ and libs/, and nx.json', () => {
     const inputs = readStrings(
       field(readJson('project.json'), 'targets', 'puni-bur-check', 'inputs'),
     );
@@ -249,7 +249,7 @@ function runTimeBudget(part: string, elapsed: number) {
   };
 }
 
-describe('the CI workflow', () => {
+describe('[p10] the CI workflow', () => {
   test('runs for pushes to main, pull requests and the merge queue', () => {
     const triggers = /^on:\n((?: {2}.*\n)+)/mu.exec(workflowText)?.[1] ?? '';
     expect(triggers.match(/^ {2}[a-z_]+:/gmu)).toEqual([
@@ -307,7 +307,7 @@ describe('the CI workflow', () => {
   });
 });
 
-describe('versions', () => {
+describe('[p30] versions', () => {
   test('bun-types, a dependency for the globals doc comments link, is the Bun of .bun-version', () => {
     const pinned = readFileSync(join(root, '.bun-version'), 'utf8').trim();
     expect(field(readJson('package.json'), 'dependencies', 'bun-types')).toBe(pinned);
@@ -341,7 +341,7 @@ function runFormatStep(step: string, exitCode: number) {
 }
 
 /** Formatting is Bun's own `bun fmt`; Prettier is not a dependency. */
-test('prettier is not a dependency', () => {
+test('[p30] prettier is not a dependency', () => {
   const manifest = readJson('package.json');
   expect(field(manifest, 'devDependencies', 'prettier')).toBeUndefined();
   expect(field(manifest, 'dependencies', 'prettier')).toBeUndefined();
@@ -351,7 +351,7 @@ test('prettier is not a dependency', () => {
  * The pre-commit hook runs only the one check whose breach cannot be undone once pushed: the
  * staged secrets check. CI judges everything else, the commits of a pull request included.
  */
-test('the pre-commit hook runs only the staged secrets check', () => {
+test('[p10] the pre-commit hook runs only the staged secrets check', () => {
   const hooks = Bun.YAML.parse(readFileSync(join(root, 'lefthook.yml'), 'utf8'));
   expect(hooks).toEqual({
     'pre-commit': {
@@ -372,7 +372,7 @@ function readCommitsStep(): string {
   return step;
 }
 
-describe('gate:affected judges every commit of the pull request for secrets', () => {
+describe('[p10] gate:affected judges every commit of the pull request for secrets', () => {
   test('over NX_BASE..HEAD', () => {
     expect(readCommitsStep()).toBe(
       'bun run puni burokrat check --commits "${NX_BASE:?set NX_BASE to the base of the range, as NX_BASE=origin/main}..HEAD"',
@@ -393,7 +393,7 @@ describe('gate:affected judges every commit of the pull request for secrets', ()
   });
 });
 
-describe('the CI workflow judges every push for secrets', () => {
+describe('[p10] the CI workflow judges every push for secrets', () => {
   const workflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
 
   test('on pushes to every branch and tag', () => {
@@ -454,7 +454,7 @@ function runFastLint(hasLint: boolean, exitCode: number) {
  * graph: one process builds the shared type information once, where a run per project builds it
  * per project. Each project's own `lint` target stays, to re-run one project alone.
  */
-describe('the fast lint step', () => {
+describe('[p20] the fast lint step', () => {
   test('the lint part runs it, then ESLint over the shared libraries and over all the rest, on any change', () => {
     const scripts = field(readJson('package.json'), 'scripts');
     expect(field(scripts, 'gate')).toContain('bun run gate:lint:rest && bun run gate:lint:shared');
@@ -502,7 +502,7 @@ describe('the fast lint step', () => {
  * The tests of the command line run in parts, so that each CI job stays within its budget. Bun gives
  * each file to exactly one of the shards `1/n` to `n/n`.
  */
-describe('the parts of the command line tests', () => {
+describe('[p20] the parts of the command line tests', () => {
   const parts = [1, 2] as const;
   const cli = field(readJson('apps/puni/cli/project.json'), 'targets');
 
@@ -540,7 +540,7 @@ describe('the parts of the command line tests', () => {
 });
 
 /** Typecheck and build are a gate part of their own, apart from the checks, in both gate scripts and in CI. */
-test('typecheck and build run as the build part, whole and affected', () => {
+test('[p20] typecheck and build run as the build part, whole and affected', () => {
   const scripts = field(readJson('package.json'), 'scripts');
   expect(field(scripts, 'gate:build')).toBe('nx run-many -t typecheck build');
   expect(field(scripts, 'gate:build:affected')).toBe('nx affected -t typecheck build');
@@ -553,7 +553,7 @@ test('typecheck and build run as the build part, whole and affected', () => {
   );
 });
 
-describe('the gate format step', () => {
+describe('[p30] the gate format step', () => {
   test.each(gateScripts)('%s prints the remedy when bun fmt --check fails', (name) => {
     expect(runFormatStep(readFormatStep(name), 1)).toEqual({
       exitCode: 1,
@@ -573,7 +573,7 @@ describe('the gate format step', () => {
  * does not ship. Were the `tsc` binary to come from the `typescript` package again, every
  * typecheck would silently run TypeScript 6.
  */
-describe('typecheck targets', () => {
+describe('[p20] typecheck targets', () => {
   test('the target default runs bunx tsc on the project', () => {
     expect(field(nx, 'targetDefaults', 'typecheck', 'options', 'command')).toBe(
       'bunx tsc --noEmit -p {projectRoot}/tsconfig.json',

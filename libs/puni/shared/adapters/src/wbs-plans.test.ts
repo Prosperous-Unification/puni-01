@@ -54,7 +54,7 @@ function serveMcp(answer: (name: string, input: unknown) => { text: string; isEr
   return { forms, calls, mcpUrl: `http://127.0.0.1:${String(server.port)}/mcp/` };
 }
 
-describe('the WBS plans through its MCP endpoint', () => {
+describe('[p20] the WBS plans through its MCP endpoint', () => {
   test('trades the key for a token, then reads steps and posts a batch as tools', async () => {
     const { forms, calls, mcpUrl } = serveMcp((name) =>
       name === 'getApiWorkPackagesByIdWork-items'

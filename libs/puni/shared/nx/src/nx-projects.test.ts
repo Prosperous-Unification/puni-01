@@ -67,7 +67,7 @@ function defectsOf(metadata: Record<string, unknown>, tags?: unknown) {
     .defects;
 }
 
-describe('the Nx project source', () => {
+describe('[p20] the Nx project source', () => {
   test('reads each project with its scope tag as its partition, its readFirst from the root', () => {
     expect(readMemory(workspace)).toEqual({ projects: [one], defects: [] });
   });

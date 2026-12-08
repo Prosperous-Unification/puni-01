@@ -39,7 +39,7 @@ function wordReader(
   };
 }
 
-describe('openSourceRegistry', () => {
+describe('[p20] openSourceRegistry', () => {
   test('picks a reader by the extension of the last segment in any case, none for any other', () => {
     const script = wordReader(['.ts', '.js']);
     const shell = wordReader(['.sh']);

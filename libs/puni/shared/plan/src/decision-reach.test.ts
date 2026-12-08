@@ -80,7 +80,7 @@ const points = [
   point('f-3', { relations: [{ kind: 'informs', to: 'f-1', why: 'So.' }] }),
 ];
 
-test('a changed decision reaches what rests on it through points and design, each leaf once', () => {
+test('[p20] a changed decision reaches what rests on it through points and design, each leaf once', () => {
   const reach = reachOf(plan, points, 'f-1', 'b');
   expect(reach).toEqual({
     point: 'f-1',
@@ -95,7 +95,7 @@ test('a changed decision reaches what rests on it through points and design, eac
   });
 });
 
-test('keeping a decision reaches only the leaves that trace it', () => {
+test('[p20] keeping a decision reaches only the leaves that trace it', () => {
   expect(reachOf(plan, points, 'f-1', 'a')).toMatchObject({
     points: [],
     design: [],
@@ -104,6 +104,6 @@ test('keeping a decision reaches only the leaves that trace it', () => {
   });
 });
 
-test('a point the plan does not hold is named', () => {
+test('[p30] a point the plan does not hold is named', () => {
   throws(() => reachOf(plan, points, 'f-9'), /the plan holds no point f-9/);
 });

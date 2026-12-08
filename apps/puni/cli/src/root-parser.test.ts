@@ -52,7 +52,7 @@ const spellings: readonly (readonly [string, PuniRoleName])[] = [
 ];
 
 describe('readInvocation', () => {
-  test.each(spellings)('%s selects %s', (spelling, group) => {
+  test.each(spellings)('[p10] %s selects %s', (spelling, group) => {
     const invocation: unknown = readInvocation([spelling], () => undefined);
     expect(invocation).toEqual({
       kind: 'command',
@@ -99,7 +99,7 @@ describe('readInvocation', () => {
         merged: false,
       },
     ],
-  ] as const)('%s selects %j', (line, request) => {
+  ] as const)('[p20] %s selects %j', (line, request) => {
     expect(readInvocation(line.split(' '), () => undefined)).toEqual({
       kind: 'command',
       command: { group: 'burokrat', request },
@@ -125,7 +125,7 @@ describe('readInvocation', () => {
         supersedes: undefined,
       },
     ],
-  ] as const)('%s selects %s %j', (line, group, request) => {
+  ] as const)('[p20] %s selects %s %j', (line, group, request) => {
     const invocation: unknown = readInvocation(line.split(' '), () => undefined);
     expect(invocation).toEqual({
       kind: 'command',
@@ -148,23 +148,23 @@ describe('readInvocation', () => {
       ['ops', 'run', 'progress', 'resources', 'release', 'admission', 'authority', 'mcp', 'pool'],
     ],
     ['n', ['plan', 'research', 'progress']],
-  ])('%s --help lists %j', (line, names) => {
+  ])('[p30] %s --help lists %j', (line, names) => {
     expect(readListedNames(readPrinted([...line.split(' '), '--help']))).toEqual(names);
   });
 
-  test('b wiki --help prints the wiki help listing map', () => {
+  test('[p30] b wiki --help prints the wiki help listing map', () => {
     const help = readPrinted(['b', 'wiki', '--help']);
     expect(help).toContain('Print the wiki map.\nUsage: puni burokrat');
     expect(readListedNames(help)).toEqual(['map']);
   });
 
-  test.each(spellings)('%s --help prints the %s help', (spelling, group) => {
+  test.each(spellings)('[p20] %s --help prints the %s help', (spelling, group) => {
     expect(readPrinted([spelling, '--help'])).toMatch(
       new RegExp(`^Usage: puni ${group}[ \n]`, 'mu'),
     );
   });
 
-  test('b --help shows that a bare burokrat is valid and lists every burokrat group', () => {
+  test('[p30] b --help shows that a bare burokrat is valid and lists every burokrat group', () => {
     const help = readPrinted(['b', '--help']);
     expect(help).toMatch(/^Usage: puni burokrat \[\(check /mu);
     expect(help).toContain('--commits BASE..HEAD');
@@ -185,7 +185,7 @@ describe('readInvocation', () => {
   });
 
   test.each(['--help', 'help', ''])(
-    'root help `puni %s` lists exactly the three role groups and workflow',
+    '[p10] root help `puni %s` lists exactly the three role groups and workflow',
     (line) => {
       const groups = readListedNames(readPrinted(line.split(' ').filter(Boolean))).filter(
         (name) => !['help', 'completion', '--help', '--version'].includes(name),
@@ -194,7 +194,7 @@ describe('readInvocation', () => {
     },
   );
 
-  test('root help gives each group a brief', () => {
+  test('[p30] root help gives each group a brief', () => {
     const help = readPrinted(['--help']);
     expect(help).toMatch(/^ {2}navigator +Plan: decide what to do\.$/mu);
     expect(help).toMatch(/^ {2}dash +Execute and operate: do it\.$/mu);
@@ -204,11 +204,11 @@ describe('readInvocation', () => {
     );
   });
 
-  test('--version prints the package version', () => {
+  test('[p10] --version prints the package version', () => {
     expect(readPrinted(['--version']).trim()).toBe(cliPackage.version);
   });
 
-  test.each(['bash', 'zsh', 'fish'])('completion %s prints a script', (shell) => {
+  test.each(['bash', 'zsh', 'fish'])('[p30] completion %s prints a script', (shell) => {
     expect(readPrinted(['completion', shell])).toContain('puni');
   });
 
@@ -229,23 +229,23 @@ describe('readInvocation', () => {
       'completion',
       'Missing shell name for completion. Generate shell completion script or provide completions.',
     ],
-  ])('%s refuses in one line and prints nothing', (line, reason) => {
+  ])('[p30] %s refuses in one line and prints nothing', (line, reason) => {
     expect(readRefusal(line.split(' '))).toEqual({ message: reason, printed: '' });
   });
 
-  test('a wrapped refusal is joined into one line', () => {
+  test('[p30] a wrapped refusal is joined into one line', () => {
     const token = `x${'y'.repeat(120)}`;
     expect(readRefusal([token]).message).toBe(`Unexpected option or subcommand: \`${token}\`.`);
   });
 });
 
-describe('the rules upgrade command', () => {
+describe('[p20] the rules upgrade command', () => {
   test('the command check and the agents.rules remedy name is in the command tree', () => {
     expect(listCommands(puniProgram).map(({ path }) => path)).toContain(rulesUpgradeCommand);
   });
 });
 
-describe('listCommands', () => {
+describe('[p20] listCommands', () => {
   test('walks the parser tree: every group and command by canonical path, with its brief', () => {
     expect(listCommands(puniProgram)).toEqual([
       { path: 'puni navigator', brief: 'Plan: decide what to do.' },

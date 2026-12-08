@@ -3,7 +3,7 @@ import { stepRules, stepText } from './step-text';
 
 const prompt = '---\npuni-doc-type: product\n---\n\n# Step\n\nDo the step.\n';
 
-describe('stepText', () => {
+describe('[p30] stepText', () => {
   test('drops the front matter and appends no sentence when the step names none', () => {
     expect(stepText(prompt)).toBe('# Step\n\nDo the step.\n');
   });

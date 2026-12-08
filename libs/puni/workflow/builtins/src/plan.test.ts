@@ -255,7 +255,7 @@ function fileOf(filed: readonly PuniRunFiling[]) {
 
 const notes = 'The office closes before the kettle arrives.';
 
-describe('plan', () => {
+describe('[p20] plan', () => {
   test('abandoning a draft with an open point files the reason and the points, without the draft', async () => {
     const run = await atReview(planWorkflow);
     expect(run.review).toMatchObject({ needsYou: [{ id: 'f-1' }], resolved: [{ id: 'f-2' }] });
@@ -356,7 +356,7 @@ describe('plan', () => {
   });
 });
 
-describe("a plan whose settings delegate the owner's decisions", () => {
+describe("[p20] a plan whose settings delegate the owner's decisions", () => {
   const delegating = { ...planSettings.defaults, autonomy: { mode: 'delegate' as const } };
 
   test('reaches review with nobody asked, shows what it decided, and files once the owner accepts', async () => {
@@ -382,7 +382,7 @@ describe("a plan whose settings delegate the owner's decisions", () => {
   });
 });
 
-describe('a plan whose points rest on one another', () => {
+describe('[p20] a plan whose points rest on one another', () => {
   test('reopens a point when the decision it assumes is taken anew at review', async () => {
     const [kettle, cup] = explored.points;
     const related = {
@@ -456,7 +456,7 @@ describe('a plan whose points rest on one another', () => {
   });
 });
 
-describe('a run of the plan at revision 4', () => {
+describe('[p30] a run of the plan at revision 4', () => {
   test('is refused by this plan, which names why, and finishes with the definition that started it', async () => {
     const earlier: PuniGraphWorkflow<PuniPlanSdk> = { ...planWorkflow, revision: 4 };
     const run = await atReview(earlier);

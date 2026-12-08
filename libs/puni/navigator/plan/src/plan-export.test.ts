@@ -72,7 +72,7 @@ async function exported(plan: typeof treePlan, over: Partial<PuniPlanExportReque
   return JSON.parse(stdout) as PuniWbsPlan;
 }
 
-describe('the committed files, each of which the platform was seen to import, are still made', () => {
+describe('[p20] the committed files, each of which the platform was seen to import, are still made', () => {
   test.each([
     ['tree.factor-1', treePlan, {}],
     ['tree.factor-2', treePlan, { budgetFactor: 2 }],
@@ -83,7 +83,7 @@ describe('the committed files, each of which the platform was seen to import, ar
   });
 });
 
-describe('a file holds', () => {
+describe('[p20] a file holds', () => {
   const rowsOf = async () =>
     new Map((await exported(treePlan)).workItems.map((row) => [row.frozenNumber, row]));
 
@@ -158,29 +158,29 @@ describe('a file holds', () => {
   });
 });
 
-test('a plan of form 2 its owner accepted is exported too', async () => {
+test('[p20] a plan of form 2 its owner accepted is exported too', async () => {
   const { code, stdout, stderr } = await run(planRecord(form2));
   expect([code, stderr]).toEqual([0, 'step codes: build\n']);
   expect((JSON.parse(stdout) as PuniWbsPlan).document).toMatchObject({ format: 'wbs-plan' });
 });
 
-test('the step codes are listed beside the file', async () => {
+test('[p30] the step codes are listed beside the file', async () => {
   const { stderr } = await run(planRecord(accepted(treePlan)));
   expect(stderr).toBe('step codes: build, review\n');
 });
 
-test('a call that gives no factor and no zone means 1 and UTC', async () => {
+test('[p30] a call that gives no factor and no zone means 1 and UTC', async () => {
   const services = open(planRecord(accepted(singlePlan)));
   const input = { path, format: 'wbs-plan' } as const;
   const { output } = await services[kind].run({ input, env: testEnv('/w/demo') });
   expect(output.settings).toMatchObject({ budgetFactor: 1, timezone: 'UTC' });
 });
 
-test.each([0.001, 1000])('a factor of %d is taken', async (budgetFactor) => {
+test.each([0.001, 1000])('[p30] a factor of %d is taken', async (budgetFactor) => {
   expect((await exported(singlePlan, { budgetFactor })).settings.budgetFactor).toBe(budgetFactor);
 });
 
-describe('refused, exit 2:', () => {
+describe('[p20] refused, exit 2:', () => {
   const good = planRecord(accepted(singlePlan));
   const rejected = filed(draft(), { verdict: 'reject' });
 
@@ -202,7 +202,7 @@ describe('refused, exit 2:', () => {
   });
 });
 
-describe('a record that is not what a run files is a defect, exit 1:', () => {
+describe('[p20] a record that is not what a run files is a defect, exit 1:', () => {
   const days = (step: string, each: number) => [
     { step, optimistic: each, realistic: each, pessimistic: each },
   ];

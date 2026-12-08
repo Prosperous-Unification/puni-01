@@ -56,7 +56,7 @@ function dataOf(path: string) {
   return readDocument({ file: { path, kind: 'plan', name: path }, text: host.held(path) });
 }
 
-describe('filing', () => {
+describe('[p10] filing', () => {
   test('a merge of two plans is one commit with every backlink, pushed as it was checked', async () => {
     const start = host.tip();
     const candidate = await host.file(planRequest('run-one'));
@@ -135,7 +135,7 @@ describe('filing', () => {
   });
 });
 
-describe('a conflict', () => {
+describe('[p20] a conflict', () => {
   test('two runs claim one predecessor: the second supersedes nothing', async () => {
     const first = await host.file(planRequest('run-one'));
     const request = planRequest('run-two', [planB, planC]);
@@ -184,7 +184,7 @@ describe('a conflict', () => {
   });
 });
 
-describe('a request is refused', () => {
+describe('[p20] a request is refused', () => {
   test.each([
     ['whose predecessors are not those its data names', { predecessors: [] }, 'predecessors'],
     ['whose body hides the data', { body: '```\nopen' }, 'hides the data block'],
@@ -242,7 +242,7 @@ describe('a request is refused', () => {
   });
 });
 
-describe('the check', () => {
+describe('[p20] the check', () => {
   test('blocks on what is about the candidate, a directory of it, the whole repository or a cycle', async () => {
     const candidate = await host.file(planRequest('run-one'));
     const finding = (path: string, about?: readonly string[]) => ({
@@ -284,7 +284,7 @@ describe('the check', () => {
   });
 });
 
-describe('filing at rules version 7', () => {
+describe('[p30] filing at rules version 7', () => {
   const place = (status: string) => filed.replace('plans/', `plans/${status}/`);
   const pinned = () => {
     const pin = join(host.state, 'puni.json');

@@ -234,7 +234,7 @@ const modes: readonly (readonly [string, PuniCheckInput, string, string])[] = [
   ],
 ];
 
-describe('check at a rules pin', () => {
+describe('[p10] check at a rules pin', () => {
   test.each(modes)(
     '%s at pin 1 applies no later rule and names them',
     async (_mode, request, out) => {
@@ -302,7 +302,7 @@ describe('check at a rules pin', () => {
   );
 });
 
-describe('the latest rules', () => {
+describe('[p20] the latest rules', () => {
   test('their rules version is the latest since or until of every injected list', () => {
     expect(host.container.resolve('latestRules').rulesVersion).toBe(2);
     expect(latestRulesVersionOf([finds('a.b', 'x', 1, 4)])).toBe(4);
@@ -346,7 +346,7 @@ describe('the latest rules', () => {
   });
 });
 
-describe('agents.rules by rules version', () => {
+describe('[p20] agents.rules by rules version', () => {
   const digests = { 1: digestRulesSection(fixtureAgentsRules), 3: digestRulesSection(secondRules) };
   const [first, third] = pinAgentsRules(digests);
 
@@ -369,7 +369,7 @@ describe('agents.rules by rules version', () => {
   });
 });
 
-describe('the production rules', () => {
+describe('[p10] the production rules', () => {
   test('each id applied at a pin is applied at the next, unless retiredRules retires it there', () => {
     const lists: readonly (readonly PuniRepositoryRule[])[] = [
       ...Object.values(checkRules.sets).map((set) => set.map(({ rule }) => rule)),

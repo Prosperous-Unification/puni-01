@@ -11,7 +11,7 @@ test.each([
   ['an address', `at ${address}`, 'address'],
   ['a loopback address', 'at 127.0.0.1', undefined],
   ['anything else', 'in src/x.ts', undefined],
-])('finds %s in a value, and quotes no secret', (_name, text, code) => {
+])('[p10] finds %s in a value, and quotes no secret', (_name, text, code) => {
   for (const value of [{ a: [{ b: text }] }, { [text]: 1 }]) {
     const leak = leakIn(value, ['/srv/a', '/srv/b']);
     expect(leak?.code).toBe(code as 'address');

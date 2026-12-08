@@ -116,7 +116,7 @@ function writePage(name: string, body: string): void {
   );
 }
 
-describe('docs.references', () => {
+describe('[p20] docs.references', () => {
   test('accepts members, inherited ones from an in-file base, modules re-exported at any remove, CommonJS and typedef names', () => {
     writePage(
       'ok',
@@ -177,7 +177,7 @@ describe('docs.references', () => {
   });
 });
 
-describe('docs.references across projects and extensions', () => {
+describe('[p30] docs.references across projects and extensions', () => {
   const projects = [
     { name: 'workspace', directory: '.' },
     { name: 'lib', directory: 'lib' },
@@ -229,7 +229,7 @@ describe('docs.references across projects and extensions', () => {
   });
 });
 
-describe('docs.spans', () => {
+describe('[p20] docs.spans', () => {
   test('refuses no name no source file exports, no plain lower-case word and no generated export', () => {
     writeRepositoryFile(root, 'src/words.ts', 'export const main = 1, build = 2;\n');
     writeRepositoryFile(root, 'src/gen.ts', 'export const generatedName = 1;\n');
@@ -348,7 +348,7 @@ describe('docs.spans', () => {
   });
 });
 
-describe('the doc comments the docs rules read', () => {
+describe('[p20] the doc comments the docs rules read', () => {
   test('docs.paths judges a comment path not found from the file only from the root, naming its line, in every comment', () => {
     writeRepositoryFile(root, 'libs/x/src/sub/b.ts', 'export const b = 1;\n');
     writeRepositoryFile(root, 'sub/other.ts', 'export const other = 1;\n');
@@ -393,7 +393,7 @@ describe('the doc comments the docs rules read', () => {
   });
 });
 
-describe('docs.paths', () => {
+describe('[p30] docs.paths', () => {
   test('takes no heading in a code block for an anchor, a fence closing only on its own character', () => {
     writePage('target', '# Real\n\n```\n~~~\n# Fake\n```');
     writePage('naming', 'See `wiki/target.md#real` and `wiki/target.md#fake`.');
@@ -403,7 +403,7 @@ describe('docs.paths', () => {
   });
 });
 
-describe('docs.symbols', () => {
+describe('[p30] docs.symbols', () => {
   test('finds a word in a file any reader reads, at any rules version', () => {
     writeRepositoryFile(root, 'src/later.foo', 'mySymbolName\n');
     writePage('later', 'Call `mySymbolName`.');
@@ -415,7 +415,7 @@ describe('docs.symbols', () => {
   });
 });
 
-describe('docs.comment-links', () => {
+describe('[p20] docs.comment-links', () => {
   test('accepts a global a source file of the repository declares, and refuses what nothing declares', () => {
     writeRepositoryFile(root, 'types/env.d.ts', 'interface RepoGlobal {}\n');
     writeRepositoryFile(root, 'types/mod.d.ts', 'export interface NotGlobal {}\n');
@@ -505,7 +505,7 @@ describe('docs.comment-links', () => {
   });
 });
 
-describe('docs.comment-links and augmentation', () => {
+describe('[p30] docs.comment-links and augmentation', () => {
   test('accepts a member a module adds by a declare module resolving to the file, and none other', () => {
     writeRepositoryFile(
       root,
@@ -537,7 +537,7 @@ describe('docs.comment-links and augmentation', () => {
   });
 });
 
-describe('sources.read', () => {
+describe('[p30] sources.read', () => {
   /** A reader of `.ts` that cannot read a text starting `unreadable`, and throws `other` on one starting `defect`. */
   const failingReader = (other: Error): PuniSourceReader => ({
     ...emptyReader,
@@ -629,7 +629,7 @@ describe('sources.read', () => {
   });
 });
 
-describe('isGeneratedFile', () => {
+describe('[p30] isGeneratedFile', () => {
   /** Each case: its `.gitattributes` files by path, and the paths judged. */
   const cases: readonly (readonly [Readonly<Record<string, string>>, readonly string[]])[] = [
     [

@@ -53,7 +53,7 @@ function checkout(): string {
 }
 
 describe('createBuildGit', () => {
-  test('a push sends the last commit alone, and refuses when other commits wait beneath it', async () => {
+  test('[p10] a push sends the last commit alone, and refuses when other commits wait beneath it', async () => {
     const work = checkout();
     const buildGit = createBuildGit();
     writeFileSync(join(work, 'b.md'), 'b\n');
@@ -73,7 +73,7 @@ describe('createBuildGit', () => {
     );
   });
 
-  test('the gate runs without the host variables, with PUNI_PUSH forbidden', async () => {
+  test('[p10] the gate runs without the host variables, with PUNI_PUSH forbidden', async () => {
     const work = checkout();
     process.env['PUNI_HOST_SECRET'] = 'leaked';
     try {
@@ -88,7 +88,7 @@ describe('createBuildGit', () => {
     }
   });
 
-  test("a fetch lets this process's timers fire while it runs, as a lease's heartbeat must", async () => {
+  test("[p20] a fetch lets this process's timers fire while it runs, as a lease's heartbeat must", async () => {
     const work = checkout();
     git(work, ['config', 'remote.origin.uploadpack', 'sleep 1; git-upload-pack']);
     let beats = 0;
@@ -104,7 +104,7 @@ describe('createBuildGit', () => {
     expect(beats).toBeGreaterThan(5);
   });
 
-  test("a pull request's checks are read from gh: still running, failed with what CI said, or passed; a merge gh refuses says why", async () => {
+  test("[p20] a pull request's checks are read from gh: still running, failed with what CI said, or passed; a merge gh refuses says why", async () => {
     const bin = join(scratch, 'bin');
     mkdirSync(bin);
     const gh = join(bin, 'gh');
@@ -140,7 +140,7 @@ describe('createBuildGit', () => {
     }
   });
 
-  test('a file is written whole beside the old one and renamed onto it, never into it', () => {
+  test('[p20] a file is written whole beside the old one and renamed onto it, never into it', () => {
     const path = join(scratch, 'journal', 'leaves.json');
     const buildGit = createBuildGit();
     buildGit.writeText(path, 'old');

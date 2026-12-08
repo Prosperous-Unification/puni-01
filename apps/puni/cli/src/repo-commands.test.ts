@@ -51,7 +51,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     mkdirSync(state);
   });
 
-  test('creates a pair that both checks pass once each is a git repository', async () => {
+  test('[p10] creates a pair that both checks pass once each is a git repository', async () => {
     const init = await runPuni(
       ['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'],
       state,
@@ -84,7 +84,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     });
   });
 
-  test('a new pair is pinned at the latest rules: upgrade has nothing to do; a later pin is refused', async () => {
+  test('[p20] a new pair is pinned at the latest rules: upgrade has nothing to do; a later pin is refused', async () => {
     expect(
       (await runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state))
         .code,
@@ -112,7 +112,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     }
   });
 
-  test('a pair at 5 upgrades to the latest rules version once a supersession across kinds, which 5 accepts, is undone and its records have statuses', async () => {
+  test('[p30] a pair at 5 upgrades to the latest rules version once a supersession across kinds, which 5 accepts, is undone and its records have statuses', async () => {
     await runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state);
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
@@ -171,7 +171,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     });
   });
 
-  test('the owner defaults to the owner of the checkout puni runs from', async () => {
+  test('[p20] the owner defaults to the owner of the checkout puni runs from', async () => {
     const owner = JSON.parse(readFileSync(join(checkout, 'puni.json'), 'utf8')) as {
       'all-repos': { remote: { url: string } }[];
     };
@@ -181,7 +181,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(init.stdout).toContain(`next: create ${url.replace(/[^/]+$/u, 'shop')} and `);
   });
 
-  test('a directory holding anything but .git is refused, exit 2, and nothing is created', async () => {
+  test('[p20] a directory holding anything but .git is refused, exit 2, and nothing is created', async () => {
     writeFileSync(join(state, 'notes.md'), 'mine\n');
     expect(await runPuni(['burokrat', 'repo', 'init', '--name', 'shop'], state)).toEqual({
       code: 2,
@@ -192,7 +192,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(readdirSync(state)).toEqual(['notes.md']);
   });
 
-  test('an existing records directory is refused, exit 2, and the empty directory stays empty', async () => {
+  test('[p20] an existing records directory is refused, exit 2, and the empty directory stays empty', async () => {
     mkdirSync(records);
     runGit(state, ['init', '-q']);
     expect(await runPuni(['burokrat', 'repo', 'init', '--name', 'shop'], state)).toEqual({

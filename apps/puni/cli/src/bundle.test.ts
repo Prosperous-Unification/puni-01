@@ -26,7 +26,7 @@ function runPuni(args: readonly string[], cwd: string, program = bundle) {
   return { code: child.exitCode, stdout: child.stdout.toString(), stderr: child.stderr.toString() };
 }
 
-describe('the built puni.js', () => {
+describe('[p10] the built puni.js', () => {
   let parent = '';
 
   beforeEach(() => {

@@ -26,7 +26,7 @@ beforeEach(() => {
   root = makeStateRepository(scratchDirectories);
 });
 
-test('installs the bundled skills for both project discovery directories', async () => {
+test('[p20] installs the bundled skills for both project discovery directories', async () => {
   const installed = await puni.run(['burokrat', 'skills', 'install'], root);
   expect([installed.code, installed.stderr]).toEqual([0, '']);
   for (const skill of [
@@ -52,7 +52,7 @@ test('installs the bundled skills for both project discovery directories', async
   });
 });
 
-test('selects a harness and refuses to replace an edited skill', async () => {
+test('[p20] selects a harness and refuses to replace an edited skill', async () => {
   const onlyClaude = await puni.run(
     ['burokrat', 'skills', 'install', '--platform', 'claude'],
     root,
@@ -68,7 +68,7 @@ test('selects a harness and refuses to replace an edited skill', async () => {
   expect(existsSync(join(root, '.agents'))).toBe(false);
 });
 
-test('every puni command line an installed skill names is a command of the command tree, or below one', async () => {
+test('[p20] every puni command line an installed skill names is a command of the command tree, or below one', async () => {
   expect(
     (await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root)).code,
   ).toBe(0);
@@ -87,7 +87,7 @@ test('every puni command line an installed skill names is a command of the comma
   ).toEqual([]);
 });
 
-test('every puni command and flag a skill or a workflow step prompt names exists', async () => {
+test('[p20] every puni command and flag a skill or a workflow step prompt names exists', async () => {
   await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
   const checkout = new URL('../../../../', import.meta.url).pathname;
   const builtins = join(checkout, 'libs/puni/workflow/builtins/src');
@@ -129,7 +129,7 @@ test('every puni command and flag a skill or a workflow step prompt names exists
   expect(unknown).toEqual([]);
 });
 
-test('every workflow puni ships is started by a skill of at most 300 words that leaves driving it to puni-workflow', async () => {
+test('[p30] every workflow puni ships is started by a skill of at most 300 words that leaves driving it to puni-workflow', async () => {
   await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
   const listed = await puni.run(['workflow', 'list', '--json'], root);
   const workflows = [...listed.stdout.matchAll(/"name":\s*"([a-z-]+)","description"/gu)].map(
@@ -159,7 +159,7 @@ test('every workflow puni ships is started by a skill of at most 300 words that 
   ).toEqual([]);
 });
 
-test('no installed skill holds a step prompt a workflow carries: each paragraph has one home', async () => {
+test('[p30] no installed skill holds a step prompt a workflow carries: each paragraph has one home', async () => {
   await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
   const checkout = new URL('../../../../', import.meta.url).pathname;
   const paragraphs = [

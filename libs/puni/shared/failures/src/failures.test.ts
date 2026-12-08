@@ -22,7 +22,7 @@ const sample = {
   wbsKey: `${['wbs', 'mk'].join('_')}_1234abcd-12ab-34cd-56ef-1234567890ab.${'aB3_-'.repeat(8)}abc`,
 };
 
-describe('findDefect', () => {
+describe('[p20] findDefect', () => {
   const remedies = [remedyDefect(Broken, ({ path }) => `mend ${path}`)];
 
   test('an occurrence of a listed kind is its finding, with the remedy of its kind', () => {
@@ -42,7 +42,7 @@ describe('findDefect', () => {
   });
 });
 
-describe('reportFailure', () => {
+describe('[p10] reportFailure', () => {
   test('correlates both reports under the occurrence id, disclosing nothing in public', () => {
     const failure = new Broken({ details: { rule: 'test.rule', path: 'a.md' } });
     const reporting = reportFailure(failure, { argv: 'burokrat check' });

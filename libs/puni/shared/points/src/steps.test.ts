@@ -26,7 +26,7 @@ const point = (over: Partial<PuniWorkflowPoint> = {}): PuniWorkflowPoint => ({
   ...over,
 });
 
-describe('taking every recommendation', () => {
+describe('[p20] taking every recommendation', () => {
   test('takes one that is the owner’s to settle otherwise', () => {
     expect(recommendationsTaken([point()])).toMatchObject([
       { resolution: { outcome: 'chosen', option: 'a', effect: 'change', by: 'rule' } },
@@ -45,7 +45,7 @@ describe('taking every recommendation', () => {
   });
 });
 
-describe('deciding for an owner who delegated', () => {
+describe('[p20] deciding for an owner who delegated', () => {
   test('takes a recommendation that can be undone, by delegate', () => {
     expect(delegatedPoints([point({ recommended: 'b' })])).toMatchObject([
       { resolution: { outcome: 'chosen', option: 'b', effect: 'change', by: 'delegate' } },
@@ -74,7 +74,7 @@ describe('deciding for an owner who delegated', () => {
   });
 });
 
-test('only a reply that had changes to make is a pass', () => {
+test('[p20] only a reply that had changes to make is a pass', () => {
   const settled = recommendationsTaken([point()]);
   const applied = [{ point: 'f-1', at: 'here' }];
   expect(takeClaims({ applied }, { points: settled, passes: 1 }, 'd')).toMatchObject({
@@ -83,7 +83,7 @@ test('only a reply that had changes to make is a pass', () => {
   expect(takeClaims({}, { points: [], passes: 1 }, 'd')).toMatchObject({ update: { passes: 1 } });
 });
 
-test('checks count only for the draft and the changes they were asked of', () => {
+test('[p20] checks count only for the draft and the changes they were asked of', () => {
   const settled = recommendationsTaken([point()]);
   const criteria = [{ id: 'one', goal: 'One.' }];
   const digestOf = (points: readonly PuniWorkflowPoint[], draft: string) =>
@@ -101,7 +101,7 @@ test('checks count only for the draft and the changes they were asked of', () =>
   }
 });
 
-test('evidence can be asked of every kind', () => {
+test('[p30] evidence can be asked of every kind', () => {
   const { kind, title, criteria, evidence, options } = point();
   const candidates = [
     { kind, title, criteria: [...criteria], evidence: [...evidence], options: [...options] },
@@ -114,7 +114,7 @@ test('evidence can be asked of every kind', () => {
   });
 });
 
-test('a reply counts for the run it answers alone', () => {
+test('[p20] a reply counts for the run it answers alone', () => {
   const reply = { run: 1, candidates: [] };
   expect(takeFound(reply, [], [])).toEqual({ update: { added: [0] } });
   expect(takeFound(reply, [0], [])).toEqual({
@@ -123,7 +123,7 @@ test('a reply counts for the run it answers alone', () => {
   });
 });
 
-test('the owner can hold a draft as it is for a point whose change a verifier denies, and accept it', () => {
+test('[p30] the owner can hold a draft as it is for a point whose change a verifier denies, and accept it', () => {
   const criteria = [{ id: 'one', goal: 'One.' }];
   const settled = recommendationsTaken([point()]);
   const claimed = takeClaims(

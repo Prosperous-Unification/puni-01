@@ -54,7 +54,7 @@ function filings(): string[] {
 
 const published = { kind: 'published', branch: 'trunk' } as const;
 
-describe('a remote that moved', () => {
+describe('[p20] a remote that moved', () => {
   test('is answered, and the record is filed again on what it has', async () => {
     const first = await host.file(request());
     const theirs = host.pushOther({ 'dash/a.txt': 'a' });
@@ -100,7 +100,7 @@ describe('a remote that moved', () => {
   });
 });
 
-describe('a push whose answer is lost', () => {
+describe('[p30] a push whose answer is lost', () => {
   /** Publishes `candidate` so that the push lands and its answer does not, then pushes another commit. */
   async function lose(candidate: PuniRecordCandidate): Promise<string> {
     host.onGit((args, make) => {
@@ -156,7 +156,7 @@ describe('a push whose answer is lost', () => {
   });
 });
 
-describe('a push refused otherwise', () => {
+describe('[p20] a push refused otherwise', () => {
   test('by a hook of the remote is blocked, naming why, and can be tried again', async () => {
     const start = host.tip();
     const candidate = await host.file(request());
@@ -182,7 +182,7 @@ describe('a push refused otherwise', () => {
   });
 });
 
-describe('the shared checkout', () => {
+describe('[p20] the shared checkout', () => {
   test('with changes is kept as it is, and the answer says to pull', async () => {
     const start = host.tip();
     const path = join(host.root, planA);
@@ -241,7 +241,7 @@ describe('the shared checkout', () => {
   });
 });
 
-describe('a candidate that is not one file made', () => {
+describe('[p30] a candidate that is not one file made', () => {
   test.each(['../../../../mine', '..', ''])('with the run %p is refused', async (run) => {
     const candidate = await host.file(request());
     const mine = join(dirname(host.root), 'mine');
@@ -289,7 +289,7 @@ const changes = [
   ['publish', 'merge'],
 ] as const;
 
-describe('a crash, then the step again', () => {
+describe('[p30] a crash, then the step again', () => {
   test.each(changes)(
     'in %s, once git %s ran: the record is published once, and nothing is left',
     async (step, at) => {
@@ -332,7 +332,7 @@ describe('a crash, then the step again', () => {
   );
 });
 
-describe('the current records', () => {
+describe('[p20] the current records', () => {
   test('are those of the remote, whatever the shared checkout holds, and leave no worktree', async () => {
     host.pushOther({ [planA]: 'x' });
     await rejects(host.current('plan'), PuniServiceCallDefective);

@@ -8,7 +8,7 @@ const env = {
   host: { id: 'h-1', platform: 'linux', labels: {} },
 } as const;
 
-describe("a round's session", () => {
+describe("[p20] a round's session", () => {
   test('names the WBS project, package and item of a run with a subject', () => {
     const session = sessionAttributesOf(
       {

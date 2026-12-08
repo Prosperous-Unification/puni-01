@@ -47,7 +47,7 @@ function request(): PuniRecordFileInput {
   return host.requestOf(plan('run-one', refs), refs);
 }
 
-describe('a plan that says it is accepted', () => {
+describe('[p20] a plan that says it is accepted', () => {
   test('is filed when what it holds accepts it', async () => {
     const document = plan('run-one', []);
     expect(judgeForm2(document, Infinity)).toEqual([]);
@@ -82,7 +82,7 @@ async function expectDefect(work: () => Promise<unknown>, reason: string, secret
   );
 }
 
-describe('a remote that goes elsewhere than the run started with', () => {
+describe('[p30] a remote that goes elsewhere than the run started with', () => {
   test.each([
     [
       'a push URL of its own',
@@ -112,7 +112,7 @@ describe('a remote that goes elsewhere than the run started with', () => {
   });
 });
 
-describe('a file git changes between a commit and the worktree', () => {
+describe('[p30] a file git changes between a commit and the worktree', () => {
   test('is refused by name, and so is the check of its commit', async () => {
     const candidate = await host.file(request());
     host.pushOther({ '.gitattributes': 'nav/plans/*-c.md text eol=crlf\n' });
@@ -137,7 +137,7 @@ describe('a file git changes between a commit and the worktree', () => {
   });
 });
 
-test('a hook that rewrites and stages the record, or another file, is refused by name', async () => {
+test('[p30] a hook that rewrites and stages the record, or another file, is refused by name', async () => {
   const path = 'nav/plans/2031-04-05-new-thing.md';
   const hook = join(host.root, '.git', 'hooks', 'pre-commit');
   mkdirSync(join(host.root, '.git', 'hooks'), { recursive: true });
@@ -151,7 +151,7 @@ test('a hook that rewrites and stages the record, or another file, is refused by
   }
 });
 
-test('a relative hooks path runs the hooks of the main checkout', async () => {
+test('[p30] a relative hooks path runs the hooks of the main checkout', async () => {
   plain(host.root, 'config', 'core.hooksPath', '.git/own-hooks');
   mkdirSync(join(host.root, '.git', 'own-hooks'));
   const hook = join(host.root, '.git', 'own-hooks', 'pre-commit');
@@ -160,7 +160,7 @@ test('a relative hooks path runs the hooks of the main checkout', async () => {
   await expectDefect(() => host.file(request()), 'not this');
 });
 
-describe('a run that filed already', () => {
+describe('[p20] a run that filed already', () => {
   const changes: readonly (readonly [string, () => Partial<PuniRecordFileInput>])[] = [
     ['title', () => ({ title: 'Other' })],
     ['topics', () => ({ topics: 'others' })],
@@ -209,7 +209,7 @@ describe('a run that filed already', () => {
   });
 });
 
-test('the text of a conflict opens with that and keeps its draft and reviews', async () => {
+test('[p30] the text of a conflict opens with that and keeps its draft and reviews', async () => {
   host.pushOther({ [planA]: `${recordText(planA)}changed\n` });
   const sections = '## Goal\n\nDo it.\n\n## Reviews\n\n- t: accept\n';
   for (const ended of ['The plan ended `accepted`.\n\nIts owner accepted it.\n\n', '']) {
@@ -221,7 +221,7 @@ test('the text of a conflict opens with that and keeps its draft and reviews', a
   }
 });
 
-test('the check blocks on the records it was made from', async () => {
+test('[p20] the check blocks on the records it was made from', async () => {
   const on = (...paths: string[]) =>
     paths.map((path) => ({
       rule: 'records.fixture',

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { agentsSections, readHeadings } from './agents-headings';
 
-describe('readHeadings', () => {
+describe('[p20] readHeadings', () => {
   test('reads ATX headings of level 1 and 2, closing hashes and indent included', () => {
     expect(readHeadings('# Title\n\n  ## Two ##\n### Three\n####\n#NoSpace\n##\n')).toEqual([
       { level: 1, text: 'Title', line: 1 },
@@ -25,7 +25,7 @@ describe('readHeadings', () => {
   });
 });
 
-describe('readHeadings and front matter', () => {
+describe('[p30] readHeadings and front matter', () => {
   test('the front matter opening the text holds no heading: its closing --- underlines none', () => {
     expect(readHeadings('---\npuni-doc-type: agents\n---\n\n# Title\n\nText\n---\n')).toEqual([
       { level: 1, text: 'Title', line: 5 },
@@ -41,7 +41,7 @@ describe('readHeadings and front matter', () => {
   });
 });
 
-describe('agentsSections', () => {
+describe('[p20] agentsSections', () => {
   test("are each type's template sections, and the rules section repo init appends to state", () => {
     expect(agentsSections).toEqual({
       'system-state': ['Working here', 'Rules'],

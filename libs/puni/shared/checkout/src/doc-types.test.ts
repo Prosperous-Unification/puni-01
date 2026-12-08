@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { declareDocType, docTypeNames, listPlacedTypes, readDocType } from './doc-types';
 
-describe('readDocType', () => {
+describe('[p20] readDocType', () => {
   test.each([
     ['---\npuni-doc-type: wiki-page\ntitle: A\n---\n', { kind: 'declared', type: 'wiki-page' }],
     ['---\ntags:\n  - a\npuni-doc-type:  product \n---\n', { kind: 'declared', type: 'product' }],
@@ -15,7 +15,7 @@ describe('readDocType', () => {
   });
 });
 
-describe('declareDocType', () => {
+describe('[p20] declareDocType', () => {
   test('opens a text without front matter with the type alone', () => {
     expect(declareDocType('# A\n', 'readme')).toBe('---\npuni-doc-type: readme\n---\n\n# A\n');
   });
@@ -33,7 +33,7 @@ describe('declareDocType', () => {
   });
 });
 
-describe('where each type lives', () => {
+describe('[p20] where each type lives', () => {
   test.each([
     ['AGENTS.md', 'system-state', ['agents']],
     ['AGENTS.md', 'system-records', ['agents']],

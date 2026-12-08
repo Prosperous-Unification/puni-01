@@ -61,7 +61,7 @@ const workOf = ({ workItems, ...rest }: PuniFixtureDraft): PuniPlanDraftWork => 
 /** The codes of what is wrong with the work of `reply`, whose leaves may be two days. */
 const codesOf = (reply: PuniFixtureDraft) => judgeWork(workOf(reply), 2).map(({ code }) => code);
 
-describe('the work of a plan is refused as', () => {
+describe('[p20] the work of a plan is refused as', () => {
   test.each<[PuniPlanDraftProblemCode, PuniFixtureDraft]>([
     ['malformed-number', of(leaf('010'), leaf('a'))],
     ['malformed-number', of(leaf('010'), leaf('020.'))],
@@ -172,7 +172,7 @@ describe('the work of a plan is refused as', () => {
   });
 });
 
-test('a cycle is told by the leaves that are in it', () => {
+test('[p30] a cycle is told by the leaves that are in it', () => {
   const work = of(
     parent('010'),
     leaf('010.1', { dependsOn: ['020'] }),
@@ -186,7 +186,7 @@ test('a cycle is told by the leaves that are in it', () => {
   ]);
 });
 
-describe('the work of a plan is taken when', () => {
+describe('[p20] the work of a plan is taken when', () => {
   test.each<[string, PuniFixtureDraft]>([
     [
       'its numbers are in order as numbers are',

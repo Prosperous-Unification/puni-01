@@ -26,6 +26,7 @@
     "gate:test:rest:affected": "nx affected -t test --exclude=puni-cli",
     "gate:test:cli:1": "nx run puni-cli:test-1",
     "gate:test:cli:2": "nx run puni-cli:test-2",
+    "gate:smoke": "CLAUDECODE=0 AGENT=0 bun test --timeout=20000 -t '\\[p10\\] ' apps/puni/cli/src/root-parser.test.ts libs/puni/burokrat/check/src/memory.test.ts libs/puni/shared/service/src/call-secrets.test.ts libs/puni/shared/records/src/records.resource.test.ts libs/puni/workflow/run/src/workflow-run.test.ts",
     "fix": "bun fmt",
     "records:versions": "bun run puni burokrat record versions > libs/puni/shared/records/src/filed-versions.json && bun fmt libs/puni/shared/records/src/filed-versions.json"
   },

@@ -106,7 +106,7 @@ function open(
   };
 }
 
-describe('slugifyTitle', () => {
+describe('[p20] slugifyTitle', () => {
   test.each([
     ['Run k3s: first steps!', 'run-k3s-first-steps'],
     ['  --Ünïcode__and  spaces--  ', 'n-code-and-spaces'],
@@ -118,7 +118,7 @@ describe('slugifyTitle', () => {
 });
 
 describe('recordsCatalog.file', () => {
-  test('a date and a suffix may be given, the suffix used when the name is taken', () => {
+  test('[p20] a date and a suffix may be given, the suffix used when the name is taken', () => {
     const { host, file } = open();
     const given = { date: '2031-03-04', suffix: 'a1' };
     const path = 'nav/plans/2031-03-04-run-k3s-first-steps.md';
@@ -138,7 +138,7 @@ describe('recordsCatalog.file', () => {
     }
   });
 
-  test('files the record dated today in UTC with the front matter the rules require, its document type first', () => {
+  test('[p10] files the record dated today in UTC with the front matter the rules require, its document type first', () => {
     const { host, file } = open();
     expect(file()).toBe('nav/plans/2031-04-05-run-k3s-first-steps.md');
     const text = host.nodes.get('/r/nav/plans/2031-04-05-run-k3s-first-steps.md');
@@ -171,14 +171,14 @@ describe('recordsCatalog.file', () => {
     }
   });
 
-  test('files a rules version 6 plan in nav/plans', () => {
+  test('[p20] files a rules version 6 plan in nav/plans', () => {
     const path = 'nav/plans/2031-04-05-run-k3s-first-steps.md';
     const { host, file } = open();
     expect(file({ kind: 'plan', rules: 6 })).toBe(path);
     expect(host.nodes.get(`/r/${path}`)).toContain('\nkind: plan\n');
   });
 
-  test('the date is the UTC day, whatever the local time zone', () => {
+  test('[p30] the date is the UTC day, whatever the local time zone', () => {
     const zone = process.env['TZ'];
     process.env['TZ'] = 'Pacific/Kiritimati';
     try {
@@ -191,7 +191,7 @@ describe('recordsCatalog.file', () => {
     }
   });
 
-  test('without a body file the body is the title heading, then each section empty', () => {
+  test('[p20] without a body file the body is the title heading, then each section empty', () => {
     const { host, file } = open();
     const path = file({ sections: ['Decision', 'Why'] });
     expect(host.nodes.get(`/r/${path}`)).toEndWith(
@@ -202,7 +202,7 @@ describe('recordsCatalog.file', () => {
     expect(withBody.host.nodes.get(`/r/${bodyPath}`)).toEndWith('---\n\nMine.\n');
   });
 
-  test('the body is the body file, given a final newline', () => {
+  test('[p20] the body is the body file, given a final newline', () => {
     const { host, file } = open({ '/notes/body.md': '# Plan\n\nSteps.' });
     const path = file({ bodyFile: '/notes/body.md' });
     expect(host.nodes.get(`/r/${path}`)).toEndWith('---\n\n# Plan\n\nSteps.\n');
@@ -220,7 +220,7 @@ describe('recordsCatalog.file', () => {
     [{ summary: ' ' }, `summary is empty; expected ${recordKeyForms.summary}`],
     [{ summary: 'w '.repeat(31) }, `summary has 31 words; expected ${recordKeyForms.summary}`],
     [{ commit: 'HEAD' }, `commit is HEAD; expected ${recordKeyForms.commit}`],
-  ] as const)('%j is refused: %s', (changes, message) => {
+  ] as const)('[p20] %j is refused: %s', (changes, message) => {
     const { host, file } = open();
     throws(
       () => file(changes),
@@ -229,7 +229,7 @@ describe('recordsCatalog.file', () => {
     expect([...host.nodes.keys()]).toEqual([]);
   });
 
-  test('a title with no letter or digit is refused', () => {
+  test('[p30] a title with no letter or digit is refused', () => {
     throws(
       () => open().file({ title: '!!!' }),
       (caught) =>
@@ -239,7 +239,7 @@ describe('recordsCatalog.file', () => {
     );
   });
 
-  test('an existing record is refused and kept', () => {
+  test('[p20] an existing record is refused and kept', () => {
     const existing = '/r/nav/plans/2031-04-05-run-k3s-first-steps.md';
     const { host, file } = open({ [existing]: 'kept' });
     throws(
@@ -252,7 +252,7 @@ describe('recordsCatalog.file', () => {
     expect(host.nodes.get(existing)).toBe('kept');
   });
 
-  test('a record filed while the draft is read is kept', () => {
+  test('[p30] a record filed while the draft is read is kept', () => {
     const path = '/r/nav/plans/2031-04-05-run-k3s-first-steps.md';
     const { host, file } = open(
       { '/notes/body.md': 'New draft.' },
@@ -266,16 +266,19 @@ describe('recordsCatalog.file', () => {
     expect(host.nodes.get(path)).toBe('Concurrent record.');
   });
 
-  test.each(['nav', 'nav/plans'])('refuses a symlink at %s before publishing a record', (path) => {
-    const { host, file } = open({
-      [`/r/${path}`]: { symlink: '/outside' },
-      '/outside': { directory: true },
-    });
-    throws(() => file(), PuniCheckoutPathRefused);
-    expect([...host.nodes.keys()]).toEqual([`/r/${path}`, '/outside']);
-  });
+  test.each(['nav', 'nav/plans'])(
+    '[p30] refuses a symlink at %s before publishing a record',
+    (path) => {
+      const { host, file } = open({
+        [`/r/${path}`]: { symlink: '/outside' },
+        '/outside': { directory: true },
+      });
+      throws(() => file(), PuniCheckoutPathRefused);
+      expect([...host.nodes.keys()]).toEqual([`/r/${path}`, '/outside']);
+    },
+  );
 
-  test('checks a newly made parent again before creating its child', () => {
+  test('[p30] checks a newly made parent again before creating its child', () => {
     const { host, file } = open(
       { '/r/existing': 'Keep.', '/outside': { directory: true } },
       {
@@ -288,7 +291,7 @@ describe('recordsCatalog.file', () => {
     expect(host.nodes.has('/r/nav/plans')).toBe(false);
   });
 
-  test('a missing body file is refused; one that cannot be read is FileUnreadable', () => {
+  test('[p20] a missing body file is refused; one that cannot be read is FileUnreadable', () => {
     throws(
       () => open().file({ bodyFile: '/notes/missing.md' }),
       (caught) =>
@@ -307,7 +310,7 @@ describe('recordsCatalog.file', () => {
   const oldText =
     '---\nkind: plan\ntitle: Old plan\ndate: 2031-04-01\ncommit: abc1234\ntopics: ops\nsummary: The old plan.\n---\n\n# Old plan\n';
 
-  test('superseding a record links both: the new one names the old, the old names the new', () => {
+  test('[p20] superseding a record links both: the new one names the old, the old names the new', () => {
     const { host, file } = open({ [old]: oldText });
     const path = file({ supersedes: 'nav/plans/2031-04-01-old-plan.md' });
     expect(host.nodes.get(`/r/${path}`)).toContain(
@@ -333,7 +336,7 @@ describe('recordsCatalog.file', () => {
       'nav/plans/2031-04-04-done.md',
       'supersedes nav/plans/2031-04-04-done.md is already superseded by nav/plans/2031-04-04-next.md',
     ],
-  ] as const)('superseding %s is refused and writes nothing', (supersedes, message) => {
+  ] as const)('[p20] superseding %s is refused and writes nothing', (supersedes, message) => {
     const tree: PuniMemoryTree = {
       [old]: oldText,
       '/r/nav/notes.md': oldText,
@@ -358,7 +361,7 @@ describe('recordsCatalog.file', () => {
   const notes = '/r/nav/research/2031-04-02-notes.md';
   const both = 'nav/plans/2031-04-01-old-plan.md,nav/plans/2031-04-02-other-plan.md';
 
-  test('from rules version 6 a record supersedes several, each naming it', () => {
+  test('[p20] from rules version 6 a record supersedes several, each naming it', () => {
     const { host, file } = open({ [old]: oldText, [other]: oldText });
     const path = file({ supersedes: both, rules: 6 });
     expect(host.nodes.get(`/r/${path}`)).toContain(
@@ -400,7 +403,7 @@ describe('recordsCatalog.file', () => {
       `supersedes is ""; expected ${recordKeyForms.supersedes}`,
     ],
   ] as const)(
-    'superseding %s is refused and writes nothing',
+    '[p30] superseding %s is refused and writes nothing',
     (_what, rules, supersedes, message) => {
       const tree: PuniMemoryTree = {
         [old]: oldText,
@@ -430,7 +433,7 @@ describe('recordsCatalog.file', () => {
     caught instanceof PuniSupersededRecordRefused && caught.message.includes(problem);
 
   test.each(['before', 'after', 'at the backlink of'] as const)(
-    'of two filings that supersede one record, the other made %s the first, one succeeds',
+    '[p30] of two filings that supersede one record, the other made %s the first, one succeeds',
     (when) => {
       let isNested = false;
       const opened = open(
@@ -465,7 +468,7 @@ describe('recordsCatalog.file', () => {
     },
   );
 
-  test('a record changed since it was read is kept as it is, and nothing is filed', () => {
+  test('[p30] a record changed since it was read is kept as it is, and nothing is filed', () => {
     const changed = oldText.replace('# Old plan', '# Changed');
     const { host, file } = open(
       { [old]: oldText },
@@ -485,7 +488,7 @@ describe('recordsCatalog.file', () => {
     ['first', old],
     ['second', other],
   ] as const)(
-    'a filing that stopped at its %s backlink is refused to others and finished by the same one',
+    '[p20] a filing that stopped at its %s backlink is refused to others and finished by the same one',
     (_which, at) => {
       let isStopped = true;
       const { host, file } = open(
@@ -516,7 +519,7 @@ describe('recordsCatalog.file', () => {
     },
   );
 
-  test('at rules version 5 a record supersedes one of another kind', () => {
+  test('[p30] at rules version 5 a record supersedes one of another kind', () => {
     const { host, file } = open({ [notes]: oldText.replace('kind: plan', 'kind: research') });
     const path = file({ supersedes: 'nav/research/2031-04-02-notes.md' });
     expect(host.nodes.get(notes)).toContain(`\nsuperseded-by: ${path}\n---\n`);
@@ -538,7 +541,7 @@ describe('records from rules version 7', () => {
   const draftPath = name.replace('plans/', 'plans/010-draft/');
   const now = new Date('2031-04-05T10:11:12.345Z');
 
-  test('a plan is filed in the directory of its status, with who filed it and when in place of its date', () => {
+  test('[p10] a plan is filed in the directory of its status, with who filed it and when in place of its date', () => {
     const { host, file } = open({}, { now });
     expect(file(stamped)).toBe(draftPath);
     const text = textAt(host, `/r/${draftPath}`);
@@ -567,7 +570,7 @@ describe('records from rules version 7', () => {
   });
 
   test.each(['plan', 'research', 'adr'] as const)(
-    'a commit of digits alone and a title with a colon are quoted in a record of kind %s',
+    '[p20] a commit of digits alone and a title with a colon are quoted in a record of kind %s',
     (kind) => {
       const { host, file } = open({}, { now });
       const text = textAt(host, `/r/${file({ ...stamped, kind, commit: '2391908' })}`);
@@ -577,7 +580,7 @@ describe('records from rules version 7', () => {
   );
 
   test.each(recordKinds.filter((kind) => !isReviewRecordKind(kind)))(
-    'a record of kind %s is filed in its first status, and in another one its kind has',
+    '[p20] a record of kind %s is filed in its first status, and in another one its kind has',
     (kind) => {
       const { host, file } = open({}, { now });
       const first = file({ ...stamped, kind });
@@ -594,14 +597,14 @@ describe('records from rules version 7', () => {
     },
   );
 
-  test('a plan made earlier is named and stamped by that time', () => {
+  test('[p20] a plan made earlier is named and stamped by that time', () => {
     const { host, file } = open({}, { now });
     const path = file({ ...stamped, createdAt: new Date('2031-04-03T23:59:59Z') });
     expect(path).toBe('nav/plans/010-draft/2031-04-03-run-k3s-first-steps.md');
     expect(host.nodes.get(`/r/${path}`)).toContain('\ncreated-at: 2031-04-03T23:59:59Z\n');
   });
 
-  test('a plan without an author is refused, and so is the name of one with another status', () => {
+  test('[p20] a plan without an author is refused, and so is the name of one with another status', () => {
     const { file } = open({}, { now });
     throws(
       () => file({ rules: 7 }),
@@ -614,7 +617,7 @@ describe('records from rules version 7', () => {
     );
   });
 
-  test('before rules version 7 a status and an author are left out', () => {
+  test('[p30] before rules version 7 a status and an author are left out', () => {
     const { host, file } = open({}, { now });
     expect(file({ rules: 6, author, status: '020-confirmed' })).toBe(name);
     expect(host.nodes.get(`/r/${name}`)).toContain(
@@ -622,7 +625,7 @@ describe('records from rules version 7', () => {
     );
   });
 
-  test('a superseded plan is stamped where it lies, and both name each other without a status', () => {
+  test('[p20] a superseded plan is stamped where it lies, and both name each other without a status', () => {
     const { host, file, changeStatus } = open({}, { now });
     file(stamped);
     const moved = changeStatus({ record: name, status: '030-in-progress', author: other });
@@ -638,7 +641,7 @@ describe('records from rules version 7', () => {
     );
   });
 
-  test('a status moves the plan, keeps its body, and says the one before, when and by whom', () => {
+  test('[p20] a status moves the plan, keeps its body, and says the one before, when and by whom', () => {
     const { host, file, changeStatus, at } = open({}, { now });
     file(stamped);
     const before = textAt(host, `/r/${draftPath}`);
@@ -666,7 +669,7 @@ describe('records from rules version 7', () => {
     );
   });
 
-  test('a move that stopped after its new copy is finished by the same move', () => {
+  test('[p30] a move that stopped after its new copy is finished by the same move', () => {
     const { host, file, changeStatus } = open({}, { now });
     file(stamped);
     const before = textAt(host, `/r/${draftPath}`);
@@ -681,7 +684,7 @@ describe('records from rules version 7', () => {
     expect(host.nodes.get(`/r/${draftPath}`)).toBeUndefined();
   });
 
-  test('a record that lies in two places is not moved', () => {
+  test('[p30] a record that lies in two places is not moved', () => {
     const { host, file, changeStatus } = open({}, { now });
     file(stamped);
     const elsewhere = name.replace('plans/', 'plans/030-in-progress/');
@@ -694,7 +697,7 @@ describe('records from rules version 7', () => {
     );
   });
 
-  test('of two moves at once to other statuses, one that sees the other undoes its own', () => {
+  test('[p30] of two moves at once to other statuses, one that sees the other undoes its own', () => {
     const confirmed = name.replace('plans/', 'plans/020-confirmed/');
     const elsewhere = name.replace('plans/', 'plans/030-in-progress/');
     let isRacing = false;
@@ -736,7 +739,7 @@ describe('records from rules version 7', () => {
       '010-draft',
       'holds no status',
     ],
-  ] as const)('a status is refused: %s', (_name, plan, status, problem) => {
+  ] as const)('[p30] a status is refused: %s', (_name, plan, status, problem) => {
     const { file, changeStatus } = open(
       {
         '/r/nav/plans/2031-04-01-old.md': '---\nkind: plan\n---\n',
@@ -752,7 +755,7 @@ describe('records from rules version 7', () => {
   });
 });
 
-describe('authorOf', () => {
+describe('[p20] authorOf', () => {
   const labels = {
     machine: 'box',
     user: 'ann',

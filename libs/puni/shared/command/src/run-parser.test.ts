@@ -23,7 +23,7 @@ function collect(run: (stdout: (text: string) => void) => unknown): string {
   return printed;
 }
 
-describe('readInvocation', () => {
+describe('[p10] readInvocation', () => {
   test('an action is a command', () => {
     expect(readInvocation(program, ['two'], () => undefined)).toEqual({
       kind: 'command',
@@ -57,7 +57,7 @@ describe('readInvocation', () => {
   });
 });
 
-describe('printHelp', () => {
+describe('[p20] printHelp', () => {
   test('prints what --help prints for the path', () => {
     expect(
       collect((stdout) => {
@@ -67,7 +67,7 @@ describe('printHelp', () => {
   });
 });
 
-describe('listCommands', () => {
+describe('[p20] listCommands', () => {
   test('a command without a brief is CommandTreeInvalid naming it', () => {
     const briefless: PuniCliProgram<{ readonly action: 'one' } | { readonly action: 'two' }> = {
       ...program,

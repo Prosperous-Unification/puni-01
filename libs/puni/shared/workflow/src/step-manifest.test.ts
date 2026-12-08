@@ -66,7 +66,7 @@ const manifest: PuniWbsStepManifest = {
   ],
 };
 
-describe('matching a workflow to the steps a WBS leaf resolves', () => {
+describe('[p20] matching a workflow to the steps a WBS leaf resolves', () => {
   test('a type whose leaf resolves the same codes, chained in step order, matches', () => {
     expect(matchSteps(change, manifest, 'feature')).toEqual({
       matches: true,

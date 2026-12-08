@@ -100,7 +100,7 @@ function judge() {
     .map(({ path, rule }) => ({ rule, path }));
 }
 
-describe('records.build-report', () => {
+describe('[p20] records.build-report', () => {
   test('its accepted plan is a valid plan of form 2', () => {
     expect(judgeForm2(accepted as unknown as Parameters<typeof judgeForm2>[0], Infinity)).toEqual(
       [],

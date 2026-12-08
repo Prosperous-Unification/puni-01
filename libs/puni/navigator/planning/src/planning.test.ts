@@ -68,7 +68,7 @@ function open(root = state) {
   };
 }
 
-test('a run is pinned to its commit, its tree and both repositories, and found there again', async () => {
+test('[p10] a run is pinned to its commit, its tree and both repositories, and found there again', async () => {
   const { pin, look, env } = open();
   const pinned = await pin();
   expect(pinned.repositories).toEqual({
@@ -93,7 +93,7 @@ test('a run is pinned to its commit, its tree and both repositories, and found t
   expect(output).toEqual({ head: pinned.commit, tree: pinned.tree, missing: [] });
 });
 
-test('a run is pinned to the repository it is asked about, though a hook set GIT_DIR to another', async () => {
+test('[p30] a run is pinned to the repository it is asked about, though a hook set GIT_DIR to another', async () => {
   const expected = (await open().pin()).commit;
   const other = join(parent, 'other');
   writeRepositoryFile(other, 'other.txt', 'other\n');
@@ -108,20 +108,20 @@ test('a run is pinned to the repository it is asked about, though a hook set GIT
   }
 });
 
-test('a run is pinned with the settings it is given', async () => {
+test('[p20] a run is pinned with the settings it is given', async () => {
   const { commit: pinned, settings } = await open().pin('{"leaf":{"maxDays":3}}');
   expect(pinned).toBe((await open().pin()).commit);
   expect(settings.values).toEqual({ ...planSettings.defaults, leaf: { maxDays: 3 } });
 });
 
-test('pinning names what was asked wrongly apart from what is defective', async () => {
+test('[p30] pinning names what was asked wrongly apart from what is defective', async () => {
   await rejects(open().pin('{"tea":1}'), PuniServiceCallRefused);
   await rejects(open(parent).pin(), PuniServiceCallDefective);
   runGit(state, ['remote', 'remove', 'origin']);
   await rejects(open().pin(), PuniServiceCallDefective);
 });
 
-describe('the records repository must be the registered one, by its configured URL:', () => {
+describe('[p20] the records repository must be the registered one, by its configured URL:', () => {
   const configure = (url: string) => {
     const records = join(parent, 'demo-records');
     runGit(records, ['remote', 'set-url', 'origin', url]);
@@ -169,7 +169,7 @@ describe('the records repository must be the registered one, by its configured U
   });
 });
 
-test('the state repository must be the registered one too, by its configured URL', async () => {
+test('[p20] the state repository must be the registered one too, by its configured URL', async () => {
   const foreign = 'https://example.invalid/acme/demo';
   runGit(state, ['remote', 'set-url', 'origin', foreign]);
   runGit(state, ['config', `url.${join(parent, 'demo.git')}.insteadOf`, foreign]);
@@ -183,7 +183,7 @@ test('the state repository must be the registered one too, by its configured URL
   );
 });
 
-test('a settings file is read as the default branch of the records remote holds it', async () => {
+test('[p20] a settings file is read as the default branch of the records remote holds it', async () => {
   const records = join(parent, 'demo-records');
   const settings = 'nav/settings/plan/ours.json';
   const { waivedBy } = open();
@@ -212,7 +212,7 @@ test('a settings file is read as the default branch of the records remote holds 
   expect((await waivedBy(settings)).settings.values.autonomy).toEqual({ mode: 'delegate' });
 });
 
-test('a record is cited as the remote has it, not as the checkout does', async () => {
+test('[p20] a record is cited as the remote has it, not as the checkout does', async () => {
   const records = join(parent, 'demo-records');
   const there = 'nav/plans/2031-04-01-there.md';
   const here = 'nav/plans/2031-04-01-here.md';

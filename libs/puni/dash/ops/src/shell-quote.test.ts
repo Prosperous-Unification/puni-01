@@ -17,7 +17,7 @@ const awkward = [
   '*',
 ];
 
-describe('quoteForPosixShell', () => {
+describe('[p20] quoteForPosixShell', () => {
   test.each([
     ['plain', "'plain'"],
     ["it's", "'it'\\''s'"],
@@ -34,7 +34,7 @@ describe('quoteForPosixShell', () => {
   });
 });
 
-describe('buildSshArguments', () => {
+describe('[p20] buildSshArguments', () => {
   test('a shell is ssh to the destination; a command follows --, each word quoted', () => {
     expect(buildSshArguments('n1', [])).toEqual(['ssh', 'n1']);
     expect(buildSshArguments('n1', ['-v', "it's"])).toEqual([

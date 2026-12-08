@@ -10,7 +10,7 @@ const read = (text: string) => {
 const signatureOf = (text: string, name = 'a') =>
   read(text).find((found) => found.name === name)?.signature;
 
-describe('what a text offers', () => {
+describe('[p20] what a text offers', () => {
   test('is what it exports, in place or in a list, and nothing else', () => {
     const text =
       'export function a() {}\nfunction b() {}\nconst c = 1;\nclass D {}\nexport { b, c as e };';

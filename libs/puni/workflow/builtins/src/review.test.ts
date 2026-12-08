@@ -10,7 +10,7 @@ const env = {
   secrets: {},
 };
 
-test('a code review checks its working tree before it settles the points it scored', async () => {
+test('[p20] a code review checks its working tree before it settles the points it scored', async () => {
   const checked: string[] = [];
   const puni = {
     burokrat: {

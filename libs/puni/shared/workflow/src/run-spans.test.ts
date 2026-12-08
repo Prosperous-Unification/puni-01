@@ -4,7 +4,7 @@ import type { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { attemptKeyOf } from './agent-rounds';
 import { otlpTraceBody, runSpanIdsOf, spanIdsOf, stepSpanIds, traceparentOf } from './run-spans';
 
-describe("a span's ids", () => {
+describe("[p20] a span's ids", () => {
   test('make a W3C traceparent, sampled', () => {
     expect(traceparentOf('run-1', 'k-1')).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/u);
   });
@@ -24,7 +24,7 @@ describe("a span's ids", () => {
   });
 });
 
-describe('the attempt a node belongs to', () => {
+describe('[p30] the attempt a node belongs to', () => {
   const configOf = (checkpointNs?: string) =>
     ({ executionInfo: { taskId: 'inner', checkpointNs } }) as unknown as LangGraphRunnableConfig;
 
@@ -38,7 +38,7 @@ describe('the attempt a node belongs to', () => {
   });
 });
 
-describe('an OTLP/HTTP JSON body', () => {
+describe('[p30] an OTLP/HTTP JSON body', () => {
   test('holds hex ids, times in nanoseconds, a parent, and a status', () => {
     const ids = stepSpanIds('run-1', 1);
     const parent = runSpanIdsOf('run-1').spanId;

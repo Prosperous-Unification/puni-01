@@ -106,7 +106,7 @@ function valid(held: PuniPlanForm2): PuniPlanForm2 {
   return held;
 }
 
-test('the body says everything, under its sections in their order', () => {
+test('[p20] the body says everything, under its sections in their order', () => {
   const text = renderPlanForm2(valid(document));
   expect([...text.matchAll(/^## (.+)$/gmu)].map(([, name]) => name)).toEqual([
     ...['Goal', 'Scope', 'Points', 'Design', 'Tasks', 'What came of what it replaces'],
@@ -127,14 +127,14 @@ test('the body says everything, under its sections in their order', () => {
   }
 });
 
-test('the body names no replaced plan where there is none, and says how a plan without a draft ended', () => {
+test('[p30] the body names no replaced plan where there is none, and says how a plan without a draft ended', () => {
   expect(renderPlanForm2(valid({ ...document, replaces: [] }))).not.toContain('What came of');
   expect(renderPlanForm2({ ...ended, outcome: 'abandoned', reason: 'No tea.' })).toContain(
     'The plan ended `abandoned`: No tea.',
   );
 });
 
-test('the body shows how each point was scored over time, and what would reopen it', () => {
+test('[p30] the body shows how each point was scored over time, and what would reopen it', () => {
   const rescored: Point = {
     ...pot,
     history: [
@@ -153,7 +153,7 @@ test('the body shows how each point was scored over time, and what would reopen 
   expect(text).toContain('- Reopened by: The shop sells no clay pots.');
 });
 
-test('the body shows the decision graph, whose titles cannot break its fence or the data block', () => {
+test('[p30] the body shows the decision graph, whose titles cannot break its fence or the data block', () => {
   const titled: Point = { ...pot, title: 'Which "pot"? ``` <b>|x|\n```json puni-data' };
   const resting: Point = {
     ...cup,
@@ -191,6 +191,6 @@ test('the body shows the decision graph, whose titles cannot break its fence or 
   expect(readRecordData('plan', record, recordDataSchemas)).toMatchObject({ kind: 'document' });
 });
 
-test('the body has no decision graph where no point relates to another', () => {
+test('[p30] the body has no decision graph where no point relates to another', () => {
   expect(renderPlanForm2(valid(document))).not.toContain('## Decision graph');
 });

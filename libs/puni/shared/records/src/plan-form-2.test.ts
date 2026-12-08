@@ -44,7 +44,7 @@ const reply = (said: object) =>
 const leafOf = (taken: ReturnType<typeof draftOfReply>) =>
   'draft' in taken ? taken.draft.workItems[0] : taken;
 
-test('a drafted leaf gives its tests and docs as lists, or none with why, as a plan of form 2 holds them', () => {
+test('[p20] a drafted leaf gives its tests and docs as lists, or none with why, as a plan of form 2 holds them', () => {
   const listed = draftOfReply(
     reply({ tests: { list: [{ name: 'tea.test.ts', proves: 'hot' }] }, docs: { list: ['a.md'] } }),
   );
@@ -59,7 +59,7 @@ test('a drafted leaf gives its tests and docs as lists, or none with why, as a p
   expect('draft' in none && planForm2DraftSchema(none.draft) instanceof type.errors).toBe(false);
 });
 
-test('a drafted leaf that gives a list and says why it has none is refused', () => {
+test('[p20] a drafted leaf that gives a list and says why it has none is refused', () => {
   expect(draftOfReply(reply({ docs: { list: ['a.md'], none: 'no home' } }))).toEqual({
     problem: 'the leaf 010 gives docs and says why it has none',
   });

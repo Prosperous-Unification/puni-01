@@ -70,7 +70,7 @@ const source = [
   'export default parse;',
 ].join('\n');
 
-describe('the TypeScript source readers', () => {
+describe('[p20] the TypeScript source readers', () => {
   test('read TypeScript, TSX, JavaScript and JSX, each extension once, from rules version 3', () => {
     const all = readers();
     expect(all.flatMap((reader) => reader.extensions).sort()).toEqual(
@@ -356,7 +356,7 @@ const linking = [
   '// {@link NotDocEither}',
 ].join('\n');
 
-describe('the links of the TypeScript readers', () => {
+describe('[p20] the links of the TypeScript readers', () => {
   test('resolve as the compiler does: scopes, members, imports, the file, the globals', () => {
     const read = links(linking);
     const resolving = read
@@ -645,7 +645,7 @@ describe('the links of the TypeScript readers', () => {
   });
 });
 
-describe('the members TypeScript resolves', () => {
+describe('[p30] the members TypeScript resolves', () => {
   test('are open for what an expression, annotation or later assignment gives, and every object has', () => {
     const text = [
       'export const nest = { inner: { deep: 1 }, typed: {} as { a: 1; b: 2 } };',
@@ -830,7 +830,7 @@ describe('the members TypeScript resolves', () => {
   });
 });
 
-describe('each scope and member form, one by one', () => {
+describe('[p30] each scope and member form, one by one', () => {
   /** The links of `lines` as a file of `extension`. */
   const linked = (lines: readonly string[], extension = '.ts') =>
     links(lines.join('\n'), extension);
@@ -984,7 +984,7 @@ describe('each scope and member form, one by one', () => {
   });
 });
 
-describe('the JSDoc tags of JavaScript', () => {
+describe('[p30] the JSDoc tags of JavaScript', () => {
   test('declare the names of @import tags, and of typedefs and templates whose types nest braces', () => {
     const text = [
       '/** @import Default from "./a" */',
@@ -1013,7 +1013,7 @@ describe('the JSDoc tags of JavaScript', () => {
   });
 });
 
-describe('the failures of the TypeScript readers', () => {
+describe('[p20] the failures of the TypeScript readers', () => {
   test('a text nested past what the parser can follow is unreadable, naming why', () => {
     throws(
       () => readerOf('.ts').read(`export const x = ${'['.repeat(20000)};`),
@@ -1065,7 +1065,7 @@ describe('the failures of the TypeScript readers', () => {
   });
 });
 
-describe('the globals a repository installs', () => {
+describe('[p20] the globals a repository installs', () => {
   test('are those of its @types packages and the types its root tsconfig lists, a missing one named', () => {
     const root = scratchDirectories.createDirectory('puni-types-');
     writeRepositoryFile(
@@ -1125,7 +1125,7 @@ describe('the globals a repository installs', () => {
   });
 });
 
-describe('the UMD globals a repository installs', () => {
+describe('[p30] the UMD globals a repository installs', () => {
   test('take the name export as namespace gives, linked from TSX', () => {
     const root = scratchDirectories.createDirectory('puni-umd-');
     writeRepositoryFile(
@@ -1160,7 +1160,7 @@ describe('the UMD globals a repository installs', () => {
   });
 });
 
-describe('the TypeScript compiler', () => {
+describe('[p20] the TypeScript compiler', () => {
   test('is the version package.json pins exactly', () => {
     const root = new URL('../../../../../package.json', import.meta.url);
     const { dependencies } = JSON.parse(readFileSync(root, 'utf8')) as {

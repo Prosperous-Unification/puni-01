@@ -49,7 +49,7 @@ function claudeLine(output: number): string {
   });
 }
 
-describe('burokrat assess outcomes in process, over a repository with a merge', () => {
+describe('[p20] burokrat assess outcomes in process, over a repository with a merge', () => {
   let state = '';
   let logs = '';
 

@@ -88,7 +88,7 @@ function file(title: string) {
   );
 }
 
-test('files the scored union of fresh passes and prints highest impact first', async () => {
+test('[p20] files the scored union of fresh passes and prints highest impact first', async () => {
   const first = await start(adHoc);
   expect(first.stderr).toBe('');
   const recovered = await puni.run(['burokrat', 'review', 'next', '--state', state], root);
@@ -168,7 +168,7 @@ test('files the scored union of fresh passes and prints highest impact first', a
   expect((await file('Diagnostic review')).code).toBe(2);
 });
 
-test('an empty first pass gets a fresh confirmation', async () => {
+test('[p30] an empty first pass gets a fresh confirmation', async () => {
   await start(adHoc);
   expect(
     JSON.parse((await submit({ kind: 'discover', run: 1, candidates: [] })).stdout),
@@ -184,7 +184,7 @@ test('an empty first pass gets a fresh confirmation', async () => {
   expect((await file('Empty review')).stdout).toContain('No findings.');
 });
 
-test('lists local criteria maps and copies the chosen template into a record at the run limit', async () => {
+test('[p20] lists local criteria maps and copies the chosen template into a record at the run limit', async () => {
   writeRepositoryFile(
     root,
     'puni-assessments/diagnostics/1.json',
@@ -229,7 +229,7 @@ test('lists local criteria maps and copies the chosen template into a record at 
   expect((await puni.run(['burokrat', 'check', '--repo', 'system-records'], root)).code).toBe(0);
 });
 
-test('default allows five discovery runs, then scores even when the last adds a finding', async () => {
+test('[p30] default allows five discovery runs, then scores even when the last adds a finding', async () => {
   await start(adHoc);
   for (let run = 1; run <= 5; run++) {
     await submit({
@@ -244,7 +244,7 @@ test('default allows five discovery runs, then scores even when the last adds a 
   }
 });
 
-test('a working tree review refuses a changed snapshot rather than mixing evidence', async () => {
+test('[p20] a working tree review refuses a changed snapshot rather than mixing evidence', async () => {
   writeRepositoryFile(root, 'local.txt', 'First');
   const first = await start({ ...adHoc, workingTree: true });
   const task = JSON.parse(first.stdout) as { readonly snapshot: string };
@@ -255,7 +255,7 @@ test('a working tree review refuses a changed snapshot rather than mixing eviden
   expect(next.stderr).toContain('working tree changed');
 });
 
-test('a working tree review reads HEAD of its own repository, though a hook set GIT_DIR to another', async () => {
+test('[p30] a working tree review reads HEAD of its own repository, though a hook set GIT_DIR to another', async () => {
   writeRepositoryFile(root, 'local.txt', 'First');
   const head = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: root }).stdout.toString().trim();
   const hooked = process.env['GIT_DIR'];
@@ -270,7 +270,7 @@ test('a working tree review reads HEAD of its own repository, though a hook set 
   }
 });
 
-test('working tree verification detects tracked edits hidden by assume-unchanged', async () => {
+test('[p30] working tree verification detects tracked edits hidden by assume-unchanged', async () => {
   writeRepositoryFile(root, 'tracked.txt', 'First');
   runGit(root, ['add', 'tracked.txt']);
   runGit(root, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'tracked']);
@@ -284,7 +284,7 @@ test('working tree verification detects tracked edits hidden by assume-unchanged
   ]);
 });
 
-test('a supplied run cap or working tree setting must have its declared type', async () => {
+test('[p30] a supplied run cap or working tree setting must have its declared type', async () => {
   expect((await start({ ...adHoc, maxRuns: null })).stderr).toBe(
     'error: maxRuns must be a positive integer\n',
   );
@@ -293,7 +293,7 @@ test('a supplied run cap or working tree setting must have its declared type', a
   );
 });
 
-test('a code review refuses the stress template, which judges a goal or a plan', async () => {
+test('[p20] a code review refuses the stress template, which judges a goal or a plan', async () => {
   const { subject, instruction } = adHoc;
   expect((await start({ subject, instruction, template: { id: 'stress' } })).stderr).toBe(
     'error: template stress judges a goal or a plan, not code; run the review workflow with it\n',
@@ -365,7 +365,7 @@ const scoreOf = (point: string, impact: number) => ({
   other: 0,
 });
 
-test('a review finds, merges, ranks and files findings with options and a recommendation', async () => {
+test('[p20] a review finds, merges, ranks and files findings with options and a recommendation', async () => {
   const { started, reply, recordOf } = await reviewing(
     'review',
     `request=${input('request.json', adHoc)}`,
@@ -409,7 +409,7 @@ test('a review finds, merges, ranks and files findings with options and a recomm
   expect(text).not.toContain('Resolution:');
 });
 
-test('a review asked to resolve ends with every point resolved, and files how', async () => {
+test('[p20] a review asked to resolve ends with every point resolved, and files how', async () => {
   const { reply, recordOf } = await reviewing(
     'review',
     `request=${input('request.json', adHoc)}`,
@@ -431,7 +431,7 @@ test('a review asked to resolve ends with every point resolved, and files how', 
   expect(recordOf(done)).toContain('Resolution: chosen a by rule: ');
 });
 
-test('a review record that cannot be filed asks for other values, and loses nothing', async () => {
+test('[p20] a review record that cannot be filed asks for other values, and loses nothing', async () => {
   const { reply, recordOf } = await reviewing(
     'review',
     `request=${input('request.json', adHoc)}`,
@@ -449,7 +449,7 @@ test('a review record that cannot be filed asks for other values, and loses noth
   expect(recordOf(done)).toContain('- Title: Small');
 });
 
-test('a review with min-impact and min-confidence notes small and unsure points instead of asking', async () => {
+test('[p20] a review with min-impact and min-confidence notes small and unsure points instead of asking', async () => {
   const unsure = {
     ...scoreOf('f-2', 6),
     weights: [
@@ -485,7 +485,7 @@ test('a review with min-impact and min-confidence notes small and unsure points 
   expect(lean.recordOf(done)).toContain('its confidence 0.44 is below 0.5');
 });
 
-test('a stress review with runs=1 scores after one discovery run', async () => {
+test('[p30] a stress review with runs=1 scores after one discovery run', async () => {
   const { started, reply } = await reviewing(
     'review',
     'template=stress',
@@ -505,12 +505,12 @@ test.each([
   ['min-impact=11', 'the input min-impact is 11'],
   ['min-confidence=2', 'the input min-confidence is 2'],
   ['runs=0', 'the input runs is 0'],
-])('a review refuses %s', async (given, problem) => {
+])('[p30] a review refuses %s', async (given, problem) => {
   const { started } = await reviewing('review', 'template=stress', 'subject=Sell tea', given);
   expect(JSON.stringify(started)).toContain(problem);
 });
 
-test('a review refuses runs beside a request file, which holds maxRuns', async () => {
+test('[p30] a review refuses runs beside a request file, which holds maxRuns', async () => {
   const { started } = await reviewing(
     'review',
     `request=${input('request.json', adHoc)}`,
@@ -519,7 +519,7 @@ test('a review refuses runs beside a request file, which holds maxRuns', async (
   expect(JSON.stringify(started)).toContain('the input runs is in the request file');
 });
 
-test('a review refuses an unknown resolve setting', async () => {
+test('[p30] a review refuses an unknown resolve setting', async () => {
   const { started } = await reviewing(
     'review',
     `request=${input('request.json', adHoc)}`,
@@ -528,7 +528,7 @@ test('a review refuses an unknown resolve setting', async () => {
   expect(JSON.stringify(started)).toContain('the input resolve is all');
 });
 
-test('a review whose working tree changed files nothing', async () => {
+test('[p20] a review whose working tree changed files nothing', async () => {
   const { reply } = await reviewing(
     'review',
     `request=${input('request.json', { ...adHoc, workingTree: true })}`,
@@ -541,7 +541,7 @@ test('a review whose working tree changed files nothing', async () => {
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
 });
 
-test('a review whose working tree changed is refused before the next round is handed out', async () => {
+test('[p30] a review whose working tree changed is refused before the next round is handed out', async () => {
   const { reply } = await reviewing(
     'review',
     `request=${input('request.json', { ...adHoc, workingTree: true })}`,
@@ -553,7 +553,7 @@ test('a review whose working tree changed is refused before the next round is ha
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
 });
 
-test('a review with save=off whose working tree changed ends with no points', async () => {
+test('[p30] a review with save=off whose working tree changed ends with no points', async () => {
   const { reply } = await reviewing(
     'review',
     `request=${input('request.json', { ...adHoc, workingTree: true })}`,
@@ -568,7 +568,7 @@ test('a review with save=off whose working tree changed ends with no points', as
   expect(JSON.stringify(answered)).toContain('the working tree changed since the review started');
 });
 
-test('a review assesses against the bundled code-quality@1 and files a record naming it', async () => {
+test('[p20] a review assesses against the bundled code-quality@1 and files a record naming it', async () => {
   const { started, reply, recordOf } = await reviewing(
     'review',
     'template=code-quality@1',
@@ -586,7 +586,7 @@ test('a review assesses against the bundled code-quality@1 and files a record na
   expect(recordOf(done)).toContain('- Template version: 1');
 });
 
-test('the shipped templates and a team template load unchanged, and a team stress template replaces the shipped one', async () => {
+test('[p20] the shipped templates and a team template load unchanged, and a team stress template replaces the shipped one', async () => {
   const diagnostics = [{ id: 'actionable', goal: 'Name the next step.' }];
   const teamStress = [{ id: 'is-funded', goal: 'Someone pays for it.' }];
   writeRepositoryFile(
@@ -633,7 +633,7 @@ test('the shipped templates and a team template load unchanged, and a team stres
   });
 });
 
-test('a team stress@1 from before stress was shipped replaces the shipped one, and every template still loads', async () => {
+test('[p30] a team stress@1 from before stress was shipped replaces the shipped one, and every template still loads', async () => {
   const teamStress = [{ id: 'is-funded', goal: 'Someone pays for it.' }];
   writeRepositoryFile(
     root,
@@ -654,7 +654,7 @@ test('a team stress@1 from before stress was shipped replaces the shipped one, a
   expect(stressed.started.tasks).toMatchObject([{ task: 'find', input: { criteria: teamStress } }]);
 });
 
-test('a review files its findings with their criteria, fields and confidence, and the record reads back', async () => {
+test('[p20] a review files its findings with their criteria, fields and confidence, and the record reads back', async () => {
   const { started, reply, recordOf } = await reviewing(
     'review',
     `request=${input('request.json', adHoc)}`,
@@ -689,7 +689,7 @@ test('a review files its findings with their criteria, fields and confidence, an
   expect(checked.stdout).toStartWith('ok: system-records, ');
 });
 
-test('a review with save=off files nothing and ends with the ranked points', async () => {
+test('[p20] a review with save=off files nothing and ends with the ranked points', async () => {
   const { reply } = await reviewing(
     'review',
     `request=${input('request.json', adHoc)}`,
@@ -707,7 +707,7 @@ test('a review with save=off files nothing and ends with the ranked points', asy
   expect(readdirSync(records).toSorted()).toEqual(['.git', 'AGENTS.md', 'CLAUDE.md']);
 });
 
-test('a stress review files a research record whose points carry their confidence', async () => {
+test('[p20] a stress review files a research record whose points carry their confidence', async () => {
   const { reply, recordOf } = await reviewing('review', 'template=stress', 'subject=Sell tea');
   await reply('find', {
     run: 1,
@@ -723,7 +723,7 @@ test('a stress review files a research record whose points carry their confidenc
   expect(recordOf(done)).toContain('- Option a: Say it. Clear. (recommended, confidence 0.80)');
 });
 
-test('a stress review refuses a subject that is code, and a review refuses unclear inputs', async () => {
+test('[p20] a stress review refuses a subject that is code, and a review refuses unclear inputs', async () => {
   const code = await reviewing('review', 'template=stress', `subject=${join(root, 'tea.md')}`);
   expect(code.started.status).toBe('failed');
   expect(JSON.stringify(code.started)).toContain(

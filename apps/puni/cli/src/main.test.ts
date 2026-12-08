@@ -72,7 +72,7 @@ async function runIn(
   return { code, printed, errors };
 }
 
-describe('runPuni', () => {
+describe('[p10] runPuni', () => {
   test.each(['navigator', 'dash'] as const)(
     'a bare %s prints its group help and exits 0',
     async (group) => {
@@ -155,7 +155,7 @@ describe('runPuni', () => {
   });
 });
 
-describe('runPuni tells what the line selected', () => {
+describe('[p20] runPuni tells what the line selected', () => {
   test.each([
     [['burokrat', 'check'], 'burokrat check'],
     [['burokrat'], 'help'],
@@ -175,7 +175,7 @@ describe('runPuni tells what the line selected', () => {
   });
 });
 
-describe('runProcess', () => {
+describe('[p20] runProcess', () => {
   test('a command failure and a rejected disposer are reported together, the command first', async () => {
     const commandFailure = new Error('the command failed');
     const closeFailure = new Error('the disposer failed');
@@ -222,7 +222,7 @@ describe('runProcess', () => {
   });
 });
 
-describe('runPuni runs each command in its own call', () => {
+describe('[p20] runPuni runs each command in its own call', () => {
   function spyCalls() {
     const opened: PuniServiceCallEnv[] = [];
     let closed = 0;

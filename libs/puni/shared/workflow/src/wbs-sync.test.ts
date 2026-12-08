@@ -25,7 +25,7 @@ const plan = (state: PuniSyncSource) =>
   planWbsSync(state, 'wi', { check: { code: 'check', title: 'Check' } }, (code) => `id-${code}`);
 const node = { workItemId: 'wi', stepId: 'id-check' };
 
-describe('planning a sync to the WBS', () => {
+describe('[p20] planning a sync to the WBS', () => {
   test('a blocked attempt ends cancelled with the node blocked; the next attempt clears it', () => {
     const attempts: PuniTaskAttempt[] = [
       { number: 1, startedAt: at(1), endedAt: at(2), outcome: 'blocked', actor, reason: 'sign it' },

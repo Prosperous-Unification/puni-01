@@ -450,7 +450,7 @@ const allowed: readonly (readonly [string, string, string])[] = [
   ],
 ];
 
-describe('file kinds', () => {
+describe('[p20] file kinds', () => {
   test.each(refused)('%s is refused', async (_name, path, source, rule) => {
     expect(await lintRestrictions(path, source)).toContain(rule);
   });

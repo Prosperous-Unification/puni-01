@@ -90,7 +90,7 @@ async function runIn(host: PuniCliServiceHost, cwd: string, args: readonly strin
   return { code, stdout, stderr };
 }
 
-describe('the services of the commands', () => {
+describe('[p10] the services of the commands', () => {
   test('every command has one, named by its path, and so does what only workflows call', async () => {
     const container = track(createPuniContainer());
     const call = container.createChildContainer(['serviceEnv'], {
@@ -118,7 +118,7 @@ describe('the services of the commands', () => {
   });
 });
 
-describe('the puni container', () => {
+describe('[p10] the puni container', () => {
   test('resolves every exported key in a call, which are exactly these', async () => {
     const container = track(createPuniContainer());
     const listed = container
