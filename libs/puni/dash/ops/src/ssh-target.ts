@@ -50,7 +50,12 @@ export function readKnownHost(
   alias: string,
   sshG: string,
 ):
-  | { readonly target: PuniSshTarget; readonly host: string; readonly files: readonly string[] }
+  | {
+      readonly target: PuniSshTarget;
+      readonly jump?: string | undefined;
+      readonly host: string;
+      readonly files: readonly string[];
+    }
   | { readonly refused: string } {
   const address = settingOf(sshG, 'hostname');
   const port = Number(settingOf(sshG, 'port'));
@@ -58,10 +63,17 @@ export function readKnownHost(
   if (address === undefined || !Number.isInteger(port) || user === undefined) {
     return { refused: `ssh -G ${alias} printed no hostname, port or user` };
   }
+  const proxy = settingOf(sshG, 'proxycommand');
+  if (proxy !== undefined && proxy !== 'none') {
+    return {
+      refused: `the SSH alias ${alias} connects through a proxy command, which converge does not carry into its controller; use ProxyJump`,
+    };
+  }
   const files = (settingOf(sshG, 'userknownhostsfile') ?? '').split(' ').filter(Boolean);
   if (files.length === 0) {
     return { refused: `ssh -G ${alias} names no known hosts file of the user's` };
   }
+  const jump = settingOf(sshG, 'proxyjump');
   const keyAlias = settingOf(sshG, 'hostkeyalias');
   const host =
     keyAlias !== undefined && keyAlias !== 'none'
@@ -69,5 +81,36 @@ export function readKnownHost(
       : port === 22
         ? address
         : `[${address}]:${String(port)}`;
-  return { target: { address, port, user }, host, files };
+  return {
+    target: { address, port, user },
+    ...(jump === undefined || jump === 'none' ? {} : { jump }),
+    host,
+    files,
+  };
+}
+
+/**
+ * The entries of `ssh-keygen -F` output SSH would accept: each "[@cert-authority ]type key",
+ * without the host pattern; a revoked key is left out, and a line it cannot read is an error.
+ */
+export function readKnownHostLines(
+  stdout: string,
+): { readonly entries: readonly string[] } | { readonly refused: string } {
+  const entries: string[] = [];
+  for (const line of stdout.split('\n')) {
+    const fields = line.trim().split(/\s+/u);
+    if (fields[0] === undefined || fields[0] === '' || fields[0].startsWith('#')) continue;
+    const marker = fields[0].startsWith('@') ? fields.shift() : undefined;
+    if (marker === '@revoked') continue;
+    const [, type, key] = fields;
+    if (
+      (marker !== undefined && marker !== '@cert-authority') ||
+      type === undefined ||
+      key === undefined
+    ) {
+      return { refused: `a known hosts line cannot be read: ${line.trim().slice(0, 80)}` };
+    }
+    entries.push(`${marker === undefined ? '' : `${marker} `}${type} ${key}`);
+  }
+  return { entries };
 }

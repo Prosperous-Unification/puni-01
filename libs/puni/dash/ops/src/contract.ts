@@ -1,7 +1,7 @@
 import type { PuniAuthorityName, PuniCertificateSpec, PuniIssuedCertificate } from './certificates';
 import type {
   PuniCallStop,
-  PuniServiceCallActor,
+  PuniServiceCallEnv,
   PuniServiceTable,
 } from '@puni-monorepo/shared-service';
 import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared-workflow';
@@ -43,6 +43,7 @@ export interface PuniOpsNode {
   readonly type?: PuniNodeType | undefined;
   readonly test?: true | undefined;
   readonly released?: true | undefined;
+  // No playbook reads it yet: base is to admit the proxy's root keys only where it is set.
   readonly proxyRootReleased?: true | undefined;
 }
 
@@ -101,11 +102,10 @@ export interface PuniConvergeControllerResource {
   pin(cwd: string): string;
   node(target: PuniConvergeTarget): PuniConvergeNode;
   check(target: PuniConvergeTarget, commit: string, signal?: AbortSignal): Promise<void>;
-  /** An apply re-reads the node and asks `refusalToApply` before Ansible starts. */
   play(
     target: PuniConvergeTarget,
     run: PuniConvergePlayOptions,
-    actor: PuniServiceCallActor['kind'],
+    env: PuniServiceCallEnv,
   ): Promise<PuniConvergePlayReport>;
   newRunState(node: string): string;
 }

@@ -13,23 +13,10 @@ import type {
 } from '@puni-monorepo/shared-ports';
 import { readTelemetryFile, sha256 } from '@puni-monorepo/shared-workflow';
 import { ansibleDirectoryOf } from './ansible-directory';
-import {
-  agentSocketInContainer,
-  controllerArguments,
-  controllerContainerOf,
-  describeTarget,
-  realNodeSshArguments,
-  sameTarget,
-  testVmSshArguments,
-} from './controller-run';
+import { controllerArguments, controllerContainerOf } from './controller-run';
+import { createConvergePlay } from './converge-play.resource';
 import { ensureImage, mustRun } from './container-images.resource';
-import {
-  type PuniAppliedMachine,
-  type PuniConvergeNode,
-  type PuniConvergeTarget,
-  ownerOnlyNodeType,
-  refusalToApply,
-} from '@puni-monorepo/shared-converge';
+import type { PuniConvergeNode, PuniConvergeTarget } from '@puni-monorepo/shared-converge';
 import type {
   PuniConvergeControllerResource,
   PuniNodeInventoryResource,
@@ -40,9 +27,9 @@ import {
   PuniConvergeRefused,
   PuniNodeTypeMissing,
 } from './failures';
-import { puniCacheDirectory } from './nodes';
+import { nodeInventoryPath, puniCacheDirectory } from './nodes';
 import { readVars, scanPlaybooks } from './play-guards';
-import { inventoryText, readPlayReport } from './play-report';
+import { inventoryText } from './play-report';
 import { createMachinePins } from './machine-pins.resource';
 import { hostnameOf, readSshTarget } from './ssh-target';
 
@@ -164,7 +151,35 @@ export function createConvergeController({
     }
   };
 
-  const { testTargetOf, machineOf } = createMachinePins({ processRunner, testVms, sshSettings });
+  const { machineOf } = createMachinePins({ processRunner, fileSystem, testVms, sshSettings });
+
+  // A release is read only from what the records' branch holds, committed and pushed.
+  const releaseCommitted = (target: PuniConvergeTarget) => {
+    const { root } = checkoutRegistry.resolve(
+      checkoutRegistry.locate(target.cwd),
+      'system-records',
+    );
+    const where = `${nodeInventoryPath} in ${root}`;
+    if (run(['git', '-C', root, 'status', '--porcelain', '--', nodeInventoryPath]).trim() !== '') {
+      refuse(
+        `${where} has changes that are not committed; a release counts once committed and pushed`,
+      );
+    }
+    const ahead = processRunner.run(
+      ['git', '-C', root, 'rev-list', '--count', '@{upstream}..HEAD', '--', nodeInventoryPath],
+      { cwd: '/' },
+    );
+    if (ahead.kind !== 'exited' || ahead.exitCode !== 0) {
+      refuse(
+        `${root} has no upstream branch, so whether ${nodeInventoryPath} is pushed is unknown`,
+      );
+    }
+    if (ahead.kind === 'exited' && ahead.stdout.trim() !== '0') {
+      refuse(
+        `${where} has commits that are not pushed; a release counts once committed and pushed`,
+      );
+    }
+  };
 
   const node = (target: PuniConvergeTarget): PuniConvergeNode => {
     let found;
@@ -262,130 +277,11 @@ export function createConvergeController({
         }
       });
     },
-    async play(target, request, actor) {
-      const guarded = () => {
-        const read = node(target);
-        if (request.mode === 'apply') {
-          const refusal = refusalToApply(read, { actor, given: false });
-          if (refusal !== undefined) refuse(refusal);
-        }
-        return read;
-      };
-      guarded();
-      const vars = varsOf(target);
-      return withTree(target.cwd, request.commit, async (directory, ansible) => {
-        const read = guarded();
-        const vms = testVms.directory();
-        const pinned = machineOf(read, target.inventory);
-        let applied: PuniAppliedMachine | undefined;
-        if (request.mode === 'apply') {
-          if ('refused' in pinned) return refuse(pinned.refused);
-          applied = pinned.machine;
-          const { expected } = request;
-          if (expected !== undefined && !sameTarget(expected, applied)) {
-            refuse(
-              `${read.name} is not the machine this run reached before: that was ${describeTarget(expected)}, and its alias now leads to ${describeTarget(applied)}`,
-            );
-          }
-        }
-        let way: {
-          readonly connection: Readonly<Record<string, string>>;
-          readonly mounts: readonly (readonly [string, string])[];
-          readonly env: Readonly<Record<string, string>>;
-        };
-        if (read.isTestMachine) {
-          // A preview of a test VM reaches it as its apply will, so the digest a person approves
-          // is what the apply does.
-          const checked = testTargetOf(read, target.inventory);
-          if ('refused' in checked) return refuse(checked.refused);
-          way = {
-            connection: { ansible_host: checked.target.address, ansible_user: checked.target.user },
-            mounts: [[vms, vms]],
-            env: { ANSIBLE_SSH_ARGS: testVmSshArguments(vms, checked.target.port) },
-          };
-        } else {
-          // A real node is reached by its alias, through the user's SSH configuration and jump
-          // host. Only the owner's own run of an agentproxy node gets the SSH agent socket, and
-          // keeps no connection open after it.
-          const ownerOnly = read.type === ownerOnlyNodeType;
-          const socket =
-            ownerOnly && actor === 'person'
-              ? (ambientEnvironment.variables()['SSH_AUTH_SOCK'] ?? '')
-              : '';
-          if (ownerOnly && request.mode === 'apply' && socket === '') {
-            refuse(
-              `${read.name} is applied with the owner's own SSH key, through the SSH agent socket, and SSH_AUTH_SOCK is not set; start ssh-agent and add the key`,
-            );
-          }
-          way = {
-            connection: { ansible_host: read.ssh },
-            mounts: [
-              [join(home(), '.ssh'), '/home/controller/.ssh'],
-              ...(socket === '' ? [] : [[socket, agentSocketInContainer] as const]),
-            ],
-            env: {
-              ...(request.mode === 'apply' || ownerOnly
-                ? { ANSIBLE_SSH_ARGS: realNodeSshArguments(!ownerOnly) }
-                : {}),
-              ...(socket === '' ? {} : { SSH_AUTH_SOCK: agentSocketInContainer }),
-            },
-          };
-        }
-        const { connection, mounts } = way;
-        const files = join(directory, 'puni');
-        fileSystem.write(
-          join(files, 'inventory.yml'),
-          inventoryText({
-            name: read.name,
-            type: read.type,
-            host: String(connection['ansible_host']),
-          }),
-        );
-        fileSystem.write(join(files, 'connection.json'), JSON.stringify(connection));
-        if (vars.vars !== undefined)
-          fileSystem.write(join(files, 'vars.json'), JSON.stringify(vars.vars));
-        const image = ensureImage(
-          { processRunner, fileSystem },
-          'puni-ansible-controller',
-          join(ansible, 'controller'),
-        );
-        const { telemetry } = request;
-        const argv = controllerArguments({
-          ...{ image, node: read.name, ansible, files, mounts },
-          env: {
-            ...way.env,
-            ANSIBLE_STDOUT_CALLBACK: 'ansible.posix.json',
-            PUNI_ANSIBLE_TRACING: 'true',
-            OTEL_EXPORTER_OTLP_ENDPOINT: telemetry.endpoint,
-            OTEL_SERVICE_NAME: 'puni-converge',
-            ...(telemetry.traceparent === undefined ? {} : { TRACEPARENT: telemetry.traceparent }),
-          },
-          command: [
-            ...['ansible-playbook', '--inventory', '/puni/inventory.yml'],
-            ...(request.mode === 'preview' ? ['--check', '--diff'] : []),
-            `playbooks/${read.type}.yml`,
-            ...(vars.vars === undefined ? [] : ['--extra-vars', '@/puni/vars.json']),
-            ...['--extra-vars', '@/puni/connection.json'],
-          ],
-        });
-        const done = await runContainer(read.name, argv, directory, request.signal);
-        const log = writeLog(read.name, request.mode, done);
-        if (done.kind === 'unstarted') return refuse(`docker could not start; see ${log}`);
-        const report = readPlayReport(read.name, done, {
-          commit: request.commit,
-          varsSha256: vars.sha256,
-        });
-        return {
-          ...report,
-          ...(report.failed === undefined
-            ? {}
-            : { failed: `${report.failed}; Ansible's whole output is in ${log}` }),
-          log,
-          ...(applied === undefined ? {} : { applied }),
-          ...('refused' in pinned ? { unpinned: pinned.refused } : { machine: pinned.machine }),
-        };
-      });
-    },
+    play: createConvergePlay({
+      ...{ processRunner, fileSystem, ambientEnvironment, home, refuse, node, machineOf },
+      ...{ releaseCommitted, varsOf, withTree, runContainer, writeLog },
+      testVmsDirectory: () => testVms.directory(),
+    }),
     newRunState(name) {
       const directory = join(cache(), 'converge-runs');
       fileSystem.makeDirectory(directory);

@@ -14,7 +14,11 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { runSpanIdsOf, workflowModule } from '@puni-monorepo/shared-workflow';
 import { DiBag } from 'di-bag';
-import type { PuniAppliedMachine, PuniConvergeNode } from '@puni-monorepo/shared-converge';
+import type {
+  PuniAppliedMachine,
+  PuniConvergeApproval,
+  PuniConvergeNode,
+} from '@puni-monorepo/shared-converge';
 import { convergeWorkflow, type PuniConvergeSdk } from './converge';
 
 const track = closeAfterEach();
@@ -33,10 +37,8 @@ const testNode: PuniConvergeNode = {
 };
 
 const machine: PuniAppliedMachine = {
-  address: '127.0.0.1',
-  port: 2204,
-  user: 'ops',
-  hostKey: 'k1',
+  ...{ address: '127.0.0.1', port: 2204, user: 'ops' },
+  ...{ knownHosts: ['ssh-ed25519 AAAA'], hostKey: 'k1' },
 };
 
 /** A real node the inventory releases, or not. */
@@ -58,10 +60,11 @@ interface SentSpan {
   readonly status: { readonly code: number; readonly message?: string };
 }
 
-/** What one apply of the fake host does: the tasks it changes, or why it fails. */
+/** What one apply or verify of the fake host does: the tasks it changes, or why it fails or throws. */
 interface FakeApply {
   readonly changed: readonly string[];
   readonly failed?: string;
+  readonly throws?: string;
 }
 
 /**
@@ -77,14 +80,14 @@ function fakeHost(
     applies?: FakeApply[];
     collector?: string;
     failSends?: string[];
-    unpinned?: string;
+    noMachine?: boolean;
   } = {},
 ) {
   const host = {
     node: testNode,
     commit: 'c1',
     plays: [] as string[],
-    expected: [] as (PuniAppliedMachine | undefined)[],
+    approvals: [] as (PuniConvergeApproval | undefined)[],
     spans: [] as SentSpan[],
   };
   const previews = [...(shape.previews ?? ['d1'])];
@@ -111,16 +114,22 @@ function fakeHost(
             recapChanged: 1,
             digest: next(previews),
             log: '/logs/preview.log',
-            ...(shape.unpinned === undefined ? { machine } : { unpinned: shape.unpinned }),
+            varsSha256: 'v1',
+            isTestMachine: host.node.isTestMachine,
+            machine: shape.noMachine === true ? (undefined as never) : machine,
           });
         }
-        host.expected.push(run.expected);
+        host.approvals.push(run.approval);
         const apply = next(applies);
+        if (apply.throws !== undefined) return Promise.reject(new Error(apply.throws));
         return Promise.resolve({
           changed: apply.changed,
           recapChanged: apply.changed.length,
           digest: 'applied',
           log: '/logs/apply.log',
+          varsSha256: 'v1',
+          isTestMachine: host.node.isTestMachine,
+          machine,
           applied: machine,
           ...(apply.failed === undefined ? {} : { failed: apply.failed }),
         });
@@ -182,19 +191,25 @@ function openEngine(node = 't1bast1') {
         env: envOf(actor),
         state: 'run.sqlite',
       }),
-    approve: (puni: PuniConvergeSdk, digest: string) =>
+    approve: (puni: PuniConvergeSdk, digest: string, given = false) =>
       engine.submit(convergeWorkflow, puni, env, {
         state: 'run.sqlite',
         task: 'approve',
-        reply: { digest },
+        reply: given ? { digest, given } : { digest },
       }),
     next: (puni: PuniConvergeSdk, actor: 'person' | 'agent' = 'person') =>
       engine.next(convergeWorkflow, puni, envOf(actor), 'run.sqlite'),
   };
 }
 
-/** How many plays of `host` were applies. */
-const appliesOf = (plays: readonly string[]) => plays.filter((play) => play.startsWith('apply'));
+/** The plays of `host` that were applies or verifies. */
+const appliesOf = (plays: readonly string[]) =>
+  plays.filter((play) => play.startsWith('apply') || play.startsWith('verify'));
+
+/** The approval a run `runId` gives its apply and verify plays of `node`, approved as `given`. */
+const approvalOf = (runId: string, node: string, given = false): PuniConvergeApproval => ({
+  ...{ runId, node, digest: 'd1', commit: 'c1', varsSha256: 'v1', machine, given },
+});
 
 describe('[p20] converge', () => {
   test('a test node is previewed, approved by its digest, applied, applied again, and checked', async () => {
@@ -216,6 +231,7 @@ describe('[p20] converge', () => {
       outputs: {
         commit: 'c1',
         approved: 'd1',
+        approvedInAdvance: false,
         applied: { changed: ['write the config'], target: machine },
         verified: { changed: [], recapChanged: 0 },
         untraced: [],
@@ -227,11 +243,11 @@ describe('[p20] converge', () => {
     expect(host.plays).toEqual([
       'prepare',
       `preview c1 ${traceparentOf('preview')}`,
-      `preview c1 ${traceparentOf('apply')}`,
       `apply c1 ${traceparentOf('apply')}`,
-      `apply c1 ${traceparentOf('verify')}`,
+      `verify c1 ${traceparentOf('verify')}`,
     ]);
-    expect(host.expected).toEqual([machine, machine]);
+    const approval = approvalOf(paused.runId, 't1bast1');
+    expect(host.approvals).toEqual([approval, approval]);
     const attemptOf = (step: string) =>
       run.engineSpans().find(({ name }) => name === `${step} #1`)?.spanId;
     const steps = ['prepare', 'preview', 'approve', 'apply', 'verify', 'check'];
@@ -322,9 +338,10 @@ describe('[p20] converge', () => {
       const { puni, host } = fakeHost();
       host.node = realNode(type, true);
       const run = openEngine(host.node.name);
-      await run.start(puni);
+      const paused = await run.start(puni);
       expect(await run.approve(puni, 'd1')).toMatchObject({ status: 'done' });
-      expect(host.expected).toEqual([machine, machine]);
+      const approval = approvalOf(paused.runId, host.node.name);
+      expect(host.approvals).toEqual([approval, approval]);
     },
   );
 
@@ -348,28 +365,113 @@ describe('[p20] converge', () => {
   });
 
   test('a preview that pinned no machine is never applied', async () => {
-    const { puni, host } = fakeHost({ unpinned: 'your known hosts hold no host key for m1bast1' });
+    const { puni, host } = fakeHost({ noMachine: true });
     host.node = realNode('bast', true);
     const run = openEngine(host.node.name);
     await run.start(puni);
     const refused = await run.approve(puni, 'd1');
     expect(refused).toMatchObject({ status: 'failed', task: 'apply' });
     expect(JSON.stringify(refused)).toContain(
-      'the preview pinned no machine, so nothing it showed can be applied: your known hosts hold no host key for m1bast1',
+      'the run holds no approved preview of a pinned machine to apply',
     );
     expect(appliesOf(host.plays)).toEqual([]);
   });
 
-  test('a preview whose digest changed since it was approved is refused, and nothing is applied', async () => {
-    const { puni, host } = fakeHost({ previews: ['d1', 'd2'] });
+  test('an apply the host refuses fails apply, and verifies nothing', async () => {
+    const { puni, host } = fakeHost({
+      applies: [{ changed: [], throws: 'the preview changed since it was approved' }],
+    });
     const run = openEngine();
     await run.start(puni);
     const answer = await run.approve(puni, 'd1');
     expect(answer).toMatchObject({ status: 'failed', task: 'apply' });
-    expect(JSON.stringify(answer)).toContain(
-      'the preview changed since it was approved: approved d1, now d2',
-    );
+    expect(JSON.stringify(answer)).toContain('the preview changed since it was approved');
+    expect(appliesOf(host.plays)).toHaveLength(1);
+  });
+
+  test('an approval given in advance is taken for a test VM, and carried to its plays', async () => {
+    const { puni, host } = fakeHost();
+    const run = openEngine();
+    const paused = await run.start(puni);
+    expect(await run.approve(puni, 'd1', true)).toMatchObject({
+      status: 'done',
+      outputs: { approvedInAdvance: true },
+    });
+    const approval = approvalOf(paused.runId, 't1bast1', true);
+    expect(host.approvals).toEqual([approval, approval]);
+  });
+
+  test.each<[string, PuniConvergeNode, PuniConvergeNode, string]>([
+    [
+      'a real node',
+      realNode('bast', true),
+      realNode('bast', true),
+      'm1bast1 is not a test machine in the preview and now, so a person approves it',
+    ],
+    [
+      'a test VM that is a released real node by now',
+      testNode,
+      { ...realNode('bast', true), name: 't1bast1' },
+      't1bast1 is not a test machine in the preview and now, so a person approves it',
+    ],
+    [
+      'a test VM whose alias leads elsewhere by now',
+      testNode,
+      { ...testNode, address: '127.0.0.2' },
+      't1bast1 now leads to 127.0.0.2, not the previewed machine',
+    ],
+    [
+      'a test agentproxy VM',
+      { ...testNode, name: 't1agentproxy1', type: 'agentproxy' },
+      { ...testNode, name: 't1agentproxy1', type: 'agentproxy' },
+      'an approval given in advance (--yes) is refused',
+    ],
+  ])('an approval given in advance is refused for %s', async (_, previewed, now, reason) => {
+    const { puni, host } = fakeHost();
+    host.node = previewed;
+    const run = openEngine(previewed.name);
+    await run.start(puni);
+    host.node = now;
+    const refused = await run.approve(puni, 'd1', true);
+    expect(refused).toMatchObject({ status: 'needs_agent', refused: { task: 'approve' } });
+    expect(JSON.stringify(refused)).toContain(reason);
     expect(appliesOf(host.plays)).toEqual([]);
+  });
+
+  test.each<
+    [string, (host: ReturnType<typeof fakeHost>['host']) => void, 'person' | 'agent', string]
+  >([
+    [
+      'by an agent',
+      () => undefined,
+      'agent',
+      'm1agentproxy1 is an agentproxy node, which only the owner applies, and the caller is not a person (agent)',
+    ],
+    [
+      'after its release is withdrawn',
+      (host) => {
+        host.node = realNode('agentproxy', false);
+      },
+      'person',
+      'm1agentproxy1 is a real node whose live apply is not released',
+    ],
+  ])('a verify resumed %s is refused, and verifies nothing', async (_, change, actor, reason) => {
+    const { puni, host } = fakeHost({
+      applies: [
+        { changed: ['write'] },
+        { changed: [], throws: 'the collector broke' },
+        { changed: [] },
+      ],
+    });
+    host.node = realNode('agentproxy', true);
+    const run = openEngine(host.node.name);
+    await run.start(puni);
+    expect(await run.approve(puni, 'd1')).toMatchObject({ status: 'failed', task: 'verify' });
+    change(host);
+    const resumed = await run.next(puni, actor);
+    expect(resumed).toMatchObject({ status: 'failed', task: 'verify' });
+    expect(JSON.stringify(resumed)).toContain(reason);
+    expect(appliesOf(host.plays)).toHaveLength(2);
   });
 
   test('a repository that moved between the approval and the apply is refused, and nothing is applied', async () => {

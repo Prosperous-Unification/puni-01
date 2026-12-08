@@ -17,16 +17,30 @@ export interface PuniConvergeNode {
   readonly addressRefusal?: string | undefined;
 }
 
-/** What `ssh -G` resolves an alias to; an apply connects to exactly this, never the alias. */
+/** Where `ssh -G` resolved an alias when a run pinned it; later plays connect here, not anew. */
 export interface PuniSshTarget {
   readonly address: string;
   readonly port: number;
   readonly user: string;
 }
 
-/** A later apply that finds another address or other host keys is refused. */
 export interface PuniAppliedMachine extends PuniSshTarget {
+  // The jump host ssh -G named, if any: SSH still checks the node's own key, pinned below.
+  readonly jump?: string | undefined;
+  // Each "[@cert-authority ]type key" SSH may accept; the only ones a run's plays trust.
+  readonly knownHosts: readonly string[];
   readonly hostKey: string;
+}
+
+/** A person's approval of one preview, which apply and verify plays require and check. */
+export interface PuniConvergeApproval {
+  readonly runId: string;
+  readonly node: string;
+  readonly digest: string;
+  readonly commit: string;
+  readonly varsSha256: string;
+  readonly machine: PuniAppliedMachine;
+  readonly given: boolean;
 }
 
 export interface PuniConvergePlayReport {
@@ -36,16 +50,19 @@ export interface PuniConvergePlayReport {
   readonly failed?: string | undefined;
   readonly log: string;
   readonly applied?: PuniAppliedMachine | undefined;
-  readonly machine?: PuniAppliedMachine | undefined;
-  readonly unpinned?: string | undefined;
+  readonly varsSha256: string;
+  readonly isTestMachine: boolean;
+  readonly machine: PuniAppliedMachine;
 }
 
+export const convergePlayModes = ['preview', 'apply', 'verify'] as const;
+
 export interface PuniConvergePlayOptions {
-  readonly mode: 'preview' | 'apply';
+  // verify applies a test machine again, and previews a real node, expecting no change.
+  readonly mode: (typeof convergePlayModes)[number];
   readonly commit: string;
   readonly telemetry: { readonly endpoint: string; readonly traceparent?: string | undefined };
-  /** The machine an apply must reach: the preview's, then the first apply's; another is refused. */
-  readonly expected?: PuniAppliedMachine | undefined;
+  readonly approval?: PuniConvergeApproval | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 

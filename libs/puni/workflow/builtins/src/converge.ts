@@ -2,6 +2,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
   type PuniAppliedMachine,
+  type PuniConvergeApproval,
   type PuniConvergeHost,
   type PuniConvergeNode,
   type PuniConvergePlayOptions,
@@ -32,11 +33,13 @@ const ConvergeState = Annotation.Root({
   previewed: lastValueChannel<{
     readonly changed: readonly string[];
     readonly digest: string;
+    readonly varsSha256?: string | undefined;
+    readonly isTestMachine?: boolean | undefined;
     readonly machine?: PuniAppliedMachine | undefined;
-    readonly unpinned?: string | undefined;
   }>(),
   previewedAt: lastValueChannel<string>(),
   approved: lastValueChannel<string>(),
+  approvedInAdvance: lastValueChannel<boolean>(),
   applied: lastValueChannel<{
     readonly changed: readonly string[];
     readonly target: PuniAppliedMachine;
@@ -139,10 +142,33 @@ async function traced(
   }
 }
 
-function applicable(node: PuniConvergeNode, env: PuniServiceCallEnv): PuniConvergeNode {
-  const refusal = refusalToApply(node, { actor: env.actor.kind, given: false });
+function applicable(
+  node: PuniConvergeNode,
+  env: PuniServiceCallEnv,
+  given = false,
+): PuniConvergeNode {
+  const refusal = refusalToApply(node, { actor: env.actor.kind, given });
   if (refusal !== undefined) throw new Error(refusal);
   return node;
+}
+
+/** The approval apply and verify plays carry: the run, the preview, its vars and its machine. */
+function approvalOf(state: Shape, env: PuniServiceCallEnv, node: string): PuniConvergeApproval {
+  const { previewed, approved, commit } = state;
+  const runId = env.run?.runId;
+  if (
+    previewed?.machine === undefined ||
+    previewed.varsSha256 === undefined ||
+    approved === undefined ||
+    commit === undefined ||
+    runId === undefined
+  ) {
+    throw new Error('the run holds no approved preview of a pinned machine to apply');
+  }
+  return {
+    ...{ runId, node, digest: approved, commit, varsSha256: previewed.varsSha256 },
+    ...{ machine: previewed.machine, given: state.approvedInAdvance === true },
+  };
 }
 
 async function pinned(
@@ -161,12 +187,12 @@ async function pinned(
   return state.commit;
 }
 
-const approveReply = type({ '+': 'reject', digest: 'string' });
+const approveReply = type({ '+': 'reject', digest: 'string', 'given?': 'boolean' });
 
 export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
   name: 'converge',
   description:
-    "Bring a node to what its type's playbook says: check, preview, a person's approval, apply, then apply again to see nothing changes. A real node is applied only once the owner has released its live apply, and an agentproxy node only by the owner.",
+    "Bring a node to what its type's playbook says: check, preview, a person's approval, apply, then apply a test machine again, or preview a real node, to see nothing changes. A real node is applied only once the owner has released its live apply, and an agentproxy node only by the owner.",
   inputs: {
     node: { description: 'The node, by its name in its inventory.' },
     inventory: {
@@ -205,10 +231,8 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
               if (play.failed !== undefined) throw new Error(`the preview failed: ${play.failed}`);
               return {
                 previewed: {
-                  changed: play.changed,
-                  digest: play.digest,
-                  ...(play.machine === undefined ? {} : { machine: play.machine }),
-                  ...(play.unpinned === undefined ? {} : { unpinned: play.unpinned }),
+                  ...{ changed: play.changed, digest: play.digest, varsSha256: play.varsSha256 },
+                  ...{ isTestMachine: play.isTestMachine, machine: play.machine },
                 },
                 previewedAt: puni.converge.now().toISOString(),
               };
@@ -227,19 +251,34 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
           }),
           reply: {
             schema: approveReply,
-            judge: async ({ digest }, state, env) => {
-              if (digest !== state.previewed?.digest) {
+            judge: async ({ digest, given }, state, env) => {
+              const { previewed } = state;
+              if (digest !== previewed?.digest) {
                 return {
                   kind: 'refused',
-                  reason: `the reply names the digest ${digest}, not the preview's ${state.previewed?.digest ?? '(none)'}`,
+                  reason: `the reply names the digest ${digest}, not the preview's ${previewed?.digest ?? '(none)'}`,
                 };
+              }
+              if (given === true) {
+                // Given in advance (--yes): only for the test VM the preview reached, still one.
+                const now = await puni.converge.node(convergeTargetOf(state.puniInputs, env), env);
+                const refusal =
+                  previewed.isTestMachine !== true || !now.isTestMachine
+                    ? `${now.name} is not a test machine in the preview and now, so a person approves it`
+                    : now.address !== previewed.machine?.address
+                      ? `${now.name} now leads to ${now.address}, not the previewed machine`
+                      : refusalToApply(now, { actor: env.actor.kind, given: true });
+                if (refusal !== undefined) return { kind: 'refused', reason: refusal };
               }
               const start =
                 state.previewedAt === undefined ? undefined : new Date(state.previewedAt);
               await traced(puni, state, env, 'approve', () => Promise.resolve({}), {
                 ...(start === undefined ? {} : { start }),
               });
-              return { kind: 'accepted', update: { approved: digest } };
+              return {
+                kind: 'accepted',
+                update: { approved: digest, approvedInAdvance: given === true },
+              };
             },
           },
           then: 'apply',
@@ -250,30 +289,12 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
           run: async (state, env, signal) => {
             if (state.applied !== undefined) return {};
             return traced(puni, state, env, 'apply', async (telemetry, read, target) => {
-              applicable(read, env);
-              const machine = state.previewed?.machine;
-              if (machine === undefined) {
-                throw new Error(
-                  `the preview pinned no machine, so nothing it showed can be applied: ${state.previewed?.unpinned ?? 'it reported none'}`,
-                );
-              }
+              applicable(read, env, state.approvedInAdvance === true);
+              const approval = approvalOf(state, env, read.name);
               const commit = await pinned(puni, state, target, env);
-              const again = await puni.converge.play(
-                target,
-                { mode: 'preview', commit, telemetry, signal },
-                env,
-              );
-              if (again.failed !== undefined) {
-                throw new Error(`the preview before applying failed: ${again.failed}`);
-              }
-              if (again.digest !== state.approved) {
-                throw new Error(
-                  `the preview changed since it was approved: approved ${state.approved ?? '(none)'}, now ${again.digest}; start a new run to approve the new one`,
-                );
-              }
               const play = await puni.converge.play(
                 target,
-                { mode: 'apply', commit, telemetry, expected: machine, signal },
+                { mode: 'apply', commit, telemetry, approval, signal },
                 env,
               );
               if (play.failed !== undefined) throw new Error(`the apply failed: ${play.failed}`);
@@ -290,12 +311,13 @@ export const convergeWorkflow: PuniGraphWorkflow<PuniConvergeSdk> = {
           run: async (state, env, signal) => {
             if (state.verified !== undefined) return {};
             return traced(puni, state, env, 'verify', async (telemetry, read, target) => {
-              applicable(read, env);
+              applicable(read, env, state.approvedInAdvance === true);
               if (state.applied === undefined) throw new Error('nothing was applied to verify');
+              const approval = approvalOf(state, env, read.name);
               const commit = await pinned(puni, state, target, env);
               const play = await puni.converge.play(
                 target,
-                { mode: 'apply', commit, telemetry, expected: state.applied.target, signal },
+                { mode: 'verify', commit, telemetry, approval, signal },
                 env,
               );
               return {

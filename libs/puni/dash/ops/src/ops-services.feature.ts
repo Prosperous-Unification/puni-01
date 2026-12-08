@@ -164,7 +164,7 @@ export function createOpsServices({
         answer = await workflow.submit(env, {
           state,
           task: 'approve',
-          reply: { digest: run.digest },
+          reply: { digest: run.digest, given: true },
         });
         run = runStatusOf(answer);
       } else {
