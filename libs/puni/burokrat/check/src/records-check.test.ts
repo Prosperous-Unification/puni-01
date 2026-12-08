@@ -11,6 +11,7 @@ import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { recordDirectories } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
+import { latestRulesEpoch } from './rule-set.rule';
 import {
   describeRecord,
   makeRepositoryPair,
@@ -230,13 +231,13 @@ describe('the check of a records worktree', () => {
     expect(judge()).toEqual([{ rule: supersession, path: first, about: [first, second] }]);
   });
 
-  test('a pin later than every rule is refused, naming epoch 11 as the latest', () => {
-    writeEpochFiles(state, 12);
+  test('a pin later than every rule is refused, naming the latest epoch', () => {
+    writeEpochFiles(state, latestRulesEpoch + 1);
     throws(
       judge,
       (caught) =>
         caught instanceof PuniRulesPinAhead &&
-        caught.message.includes('rules only up to epoch 11;'),
+        caught.message.includes(`rules only up to epoch ${String(latestRulesEpoch)};`),
     );
   });
 });

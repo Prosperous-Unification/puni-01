@@ -7,6 +7,8 @@ import {
 } from './repository-check.feature';
 import { checkRules } from './rule-set.rule';
 
+export { latestRulesEpoch } from './rule-set.rule';
+
 export const burokratCheckModule = DiBag.createBuilder()
   .withServices({ checkRules: () => checkRules })
   .withServices({

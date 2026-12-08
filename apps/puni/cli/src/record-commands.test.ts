@@ -8,6 +8,7 @@ import { sha256 } from '@puni-monorepo/shared-workflow';
 import { openPuniSdk } from './composition';
 import { makeStateRepository } from './repository.test-host';
 import { type PuniTestInProcessCli, openInProcessPuni } from './in-process.test-host';
+import { latestRulesEpoch } from '@puni-monorepo/burokrat-check';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
@@ -155,7 +156,7 @@ describe('navigator plan add --supersedes in process, demo beside demo-records',
     expect((await runPuni(fourth, state)).code).toBe(0);
     const pin = join(state, 'puni.json');
     const pinned = readFileSync(pin, 'utf8');
-    writeFileSync(pin, pinned.replace('"rules":11', '"rules":5'));
+    writeFileSync(pin, pinned.replace(`"rules":${String(latestRulesEpoch)}`, '"rules":5'));
     const refused = await runPuni(merge, state);
     expect(refused.code).toBe(2);
     expect(refused.stderr).toEndWith('puni.json pins 5\n');
@@ -190,7 +191,9 @@ describe('burokrat record check in process, demo beside demo-records', () => {
     runGit(dirname(state), ['init', '-q', '--bare', '-b', 'trunk', remote]);
     runGit(records, ['remote', 'add', 'origin', remote]);
     runGit(records, ['push', '-q', 'origin', 'trunk']);
-    expect(JSON.parse(readFileSync(join(state, 'puni.json'), 'utf8'))).toMatchObject({ rules: 11 });
+    expect(JSON.parse(readFileSync(join(state, 'puni.json'), 'utf8'))).toMatchObject({
+      rules: latestRulesEpoch,
+    });
     const at = '2031-04-05T06:07:08.000Z';
     const document: PuniPlanForm2 = {
       schema: 'puni.plan/6',

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { latestRulesEpoch } from '@puni-monorepo/burokrat-check';
 
 const root = new URL('../', import.meta.url).pathname;
 
@@ -29,6 +30,17 @@ describe('what the gate runs', () => {
         ),
       );
     expect(marked).toEqual([]);
+  });
+
+  test('no test writes the latest rules epoch as a number, so a new epoch changes no fixture', () => {
+    const pin = new RegExp(
+      String.raw`(?:"rules"\s*:\s*|\brules:\s*|->\s*)${String(latestRulesEpoch)}\b`,
+      'u',
+    );
+    const pinned = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
+      .filter((path) => isTest(path))
+      .filter((path) => pin.test(readFileSync(join(root, path), 'utf8')));
+    expect(pinned).toEqual([]);
   });
 });
 
