@@ -1,7 +1,7 @@
 import { buildDigest, judgeBuildReport, judgeFinalReview } from '@puni-monorepo/shared-plan';
 import {
   type PuniBuildReport,
-  buildReportSchema,
+  isBuildReport,
   type PuniPlanForm2,
   readRecordBody,
   readRecordData,
@@ -28,9 +28,6 @@ const isBuiltPlan = (document: unknown): document is Extract<PuniPlanForm2, { pl
   document !== null &&
   isPlanForm2Schema(Reflect.get(document, 'schema')) &&
   Reflect.get(document, 'outcome') === 'accepted';
-
-const isBuildReport = (document: unknown): document is PuniBuildReport =>
-  buildReportSchema.allows(document);
 
 function finalReviewProblem(
   plan: Extract<PuniPlanForm2, { plan: unknown }>,

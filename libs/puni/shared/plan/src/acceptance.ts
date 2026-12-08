@@ -1,6 +1,10 @@
 import { digestOfDraft, judgeAcceptance } from '@puni-monorepo/shared-drafting';
 import { openPoints, type PuniWorkflowPoint } from '@puni-monorepo/shared-points';
-import type { PuniPlanForm2, PuniPlanForm2Draft } from '@puni-monorepo/shared-records';
+import {
+  inPercent,
+  type PuniPlanForm2,
+  type PuniPlanForm2Draft,
+} from '@puni-monorepo/shared-records';
 import { riskReasonOf } from './plan-risk';
 
 export function form2Digest(
@@ -29,7 +33,7 @@ export function judgeForm2Acceptance(document: PuniPlanForm2): string | undefine
   const { plan, points, acceptance } = document;
   const open = openPoints(points, digestOfDraft(plan)).map(({ id }) => id);
   if (open.length > 0) return `these points are not resolved and done: ${open.join(', ')}`;
-  const risky = points.flatMap((point) => riskReasonOf(point) ?? []);
+  const risky = inPercent(document).points.flatMap((point) => riskReasonOf(point) ?? []);
   if (acceptance.kind === 'waived' && risky.length > 0) {
     return `a risky plan is accepted by its owner, never under a waiver: ${risky.join('; ')}`;
   }

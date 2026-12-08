@@ -1,4 +1,6 @@
+import { percentText } from '@puni-monorepo/shared-points';
 import {
+  buildReportInPercent,
   type PuniBuildReport,
   leavesOf,
   type PuniPlanForm2,
@@ -26,11 +28,13 @@ export function buildDigest({ plan, points }: Extract<PuniPlanForm2, { plan: unk
   return form2Digest(plan, points);
 }
 
+/** A `puni.assessment/3` report's scores are read as percentages. */
 export function judgeBuildReport(
   document: Extract<PuniPlanForm2, { plan: unknown }>,
   path: string,
-  report: PuniBuildReport,
+  filed: PuniBuildReport,
 ): string | undefined {
+  const report = buildReportInPercent(filed);
   if (report.plan.digest !== buildDigest(document)) {
     return `it names the digest ${report.plan.digest}, not the plan's`;
   }
@@ -55,7 +59,7 @@ export function judgeBuildReport(
     const last = built.scores.at(-1);
     if (last === undefined) return `it cites no score of leaf ${leaf.number}`;
     if (last < leastTakenScore) {
-      return `it cites the score ${String(last)} of leaf ${leaf.number}, under ${String(leastTakenScore)}`;
+      return `it cites the score ${percentText(last)} of leaf ${leaf.number}, under ${percentText(leastTakenScore)}`;
     }
     const tests = leaf.tests === undefined || 'none' in leaf.tests ? [] : leaf.tests;
     const missing = tests.map(({ name }) => name).find((name) => !built.tests.includes(name));

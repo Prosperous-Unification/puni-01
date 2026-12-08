@@ -1,16 +1,16 @@
-import { defaultSettleSettings } from '@puni-monorepo/shared-points';
-import { type as arktype } from 'arktype';
 import {
   countFromOneSchemaText,
-  impactSchemaText,
-  shareSchemaText,
+  defaultSettleSettings,
+  percentSchemaText,
 } from '@puni-monorepo/shared-points';
+import { type as arktype } from 'arktype';
 import {
   acceptanceModeSchemaText,
   judgeOrder,
   type PuniPlanningSettingsDefinition,
 } from './settings-definition';
 
+/** Every impact and confidence is a percentage, a whole number from 0 to 100. */
 const schema = arktype({
   '+': 'reject',
   acceptance: acceptanceModeSchemaText,
@@ -22,11 +22,11 @@ const schema = arktype({
     'runs?': countFromOneSchemaText,
     rounds: countFromOneSchemaText,
     resolve: "'mixed' | 'owner'",
-    minImpact: impactSchemaText,
-    ownerAt: impactSchemaText,
-    agentFrom: shareSchemaText,
+    minImpact: percentSchemaText,
+    ownerAt: percentSchemaText,
+    agentFrom: percentSchemaText,
     /** The confidence below which a point under `ownerAt` is only noted; left out, none is. */
-    'minConfidence?': shareSchemaText,
+    'minConfidence?': percentSchemaText,
     'bySize?': {
       '+': 'reject',
       'small?': 'boolean',
@@ -37,7 +37,7 @@ const schema = arktype({
   /** The owner is asked no more once plan confidence reaches `confidence`; what is left out keeps the workflow's own. */
   'ask?': {
     '+': 'reject',
-    'confidence?': shareSchemaText,
+    'confidence?': percentSchemaText,
     'rounds?': {
       '+': 'reject',
       'small?': countFromOneSchemaText,
@@ -51,7 +51,7 @@ const schema = arktype({
     '+': 'reject',
     /** After this many reviews, a point found later with an impact below `lowImpactBelow` is dropped. */
     'lowImpactPointsAfter?': countFromOneSchemaText,
-    'lowImpactBelow?': impactSchemaText,
+    'lowImpactBelow?': percentSchemaText,
     /** The last review: it offers accept and not revise, and defers to the owner what is still open. */
     'maxReviews?': countFromOneSchemaText,
   },

@@ -6,7 +6,7 @@ import {
   relationProblems,
   statusOf,
 } from '@puni-monorepo/shared-points';
-import { notInSource, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
+import { inPercent, notInSource, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { type PuniPlanDraftProblem, problemsOf, repeatedIn } from './draft-problem';
 import { judgeWork } from './draft-checks';
 import { digestOfDraft } from '@puni-monorepo/shared-drafting';
@@ -14,7 +14,7 @@ import { digestOfDraft } from '@puni-monorepo/shared-drafting';
 type Accepted = Extract<PuniPlanForm2, { readonly outcome: 'accepted' }>;
 type Item = Accepted['plan']['workItems'][number];
 type Judged = Pick<PuniPlanForm2, 'reshaped'> &
-  Partial<Pick<PuniPlanForm2, 'confidence' | 'calibration' | 'replaces' | 'rounds'>> & {
+  Partial<Pick<PuniPlanForm2, 'schema' | 'confidence' | 'calibration' | 'replaces' | 'rounds'>> & {
     readonly plan: Accepted['plan'];
     readonly points: readonly PuniWorkflowPoint[];
   };
@@ -38,8 +38,18 @@ function isSaid(
   );
 }
 
+/** A `puni.plan/6` share read as a percentage may be off by a rounding. */
 const isSame = (a: number | undefined, b: number | undefined): boolean =>
-  a === b || (a !== undefined && b !== undefined && Math.abs(a - b) < 1e-9);
+  a === b || (a !== undefined && b !== undefined && Math.abs(a - b) < 1e-7);
+
+type Calibration = NonNullable<Judged['calibration']>;
+
+const isSameCalibration = (kept: Calibration, made: Calibration): boolean =>
+  kept.brier.of === made.brier.of &&
+  (kept.brier.score === null
+    ? made.brier.score === null
+    : made.brier.score !== null && isSame(kept.brier.score, made.brier.score)) &&
+  JSON.stringify(kept.recommended) === JSON.stringify(made.recommended);
 
 function isForecastTrue(
   { forecast, recommended, confidence }: Judgeable,
@@ -49,11 +59,11 @@ function isForecastTrue(
     return reshaped || (recommended === undefined && confidence === undefined);
   }
   const total = forecast.reduce((sum, { chance }) => sum + chance, 0);
-  if (total > 1 + 1e-9) return false;
+  if (total > 100 + 1e-7) return false;
   const best = Math.max(...forecast.map(({ chance }) => chance));
   const leaders = forecast.filter(({ chance }) => isSame(chance, best));
   // Another answer's chance is rebuilt from the rest, so a tie with it may be off by a rounding.
-  const leader = leaders.length === 1 && best > 1 - total + 1e-9 ? leaders[0] : undefined;
+  const leader = leaders.length === 1 && best > 100 - total + 1e-7 ? leaders[0] : undefined;
   return leader?.option === recommended && isSame(leader?.chance, confidence);
 }
 
@@ -101,11 +111,13 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly PuniPlanDraftProblem
   return problems;
 }
 
-/** A draft in a run is judged before the run restamps its points, so it is given no `rounds`. */
-export function judgeForm2(
-  { points, plan, reshaped, confidence, calibration, replaces, rounds }: Judged,
-  maxDays: number,
-): readonly PuniPlanDraftProblem[] {
+/**
+ * A draft in a run is judged before the run restamps its points, so it is given no `rounds`. A
+ * `puni.plan/6` document is judged with its scores as percentages.
+ */
+export function judgeForm2(document: Judged, maxDays: number): readonly PuniPlanDraftProblem[] {
+  const { points, confidence } = inPercent(document);
+  const { plan, reshaped, calibration, replaces, rounds } = document;
   const { workItems, design, finalReview } = plan;
   const given = workItems.map(({ type, priority, ...entry }) => ({
     ...entry,
@@ -190,7 +202,7 @@ export function judgeForm2(
       'point-forecast',
       points.filter((point) => !isForecastTrue(point, reshaped)),
       ({ id }) =>
-        `the forecast of the point ${id} adds to more than 1, or its recommendation or confidence is not what its chances make`,
+        `the forecast of the point ${id} adds to more than 100%, or its recommendation or confidence is not what its chances make`,
     ),
     ...problemsOf(
       'point-choice',
@@ -203,8 +215,7 @@ export function judgeForm2(
         ...(confidence === undefined || isSame(confidence, planConfidence(points))
           ? []
           : ['confidence']),
-        ...(calibration === undefined ||
-        JSON.stringify(calibration) === JSON.stringify(calibratePoints(points))
+        ...(calibration === undefined || isSameCalibration(calibration, calibratePoints(points))
           ? []
           : ['calibration']),
       ],

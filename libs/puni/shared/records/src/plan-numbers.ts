@@ -1,5 +1,5 @@
 import type { PuniPlanForm2, PuniPlanForm2Draft } from './plan-form-2';
-import { oneLine, planForm2Lines } from './plan-lines';
+import { oneLine, planForm2Lines, type PuniConfidenceText } from './plan-lines';
 
 const numberFields: ReadonlySet<string> = new Set([
   ...['number', 'numbers', 'workItem'],
@@ -34,8 +34,8 @@ function planNumbersOf({ plan }: PuniPlanForm2): ReadonlySet<string> {
   return new Set([...[...given].filter(isPlaced), ...disposed]);
 }
 
-function listedLines(draft: PuniPlanForm2Draft): readonly string[] {
-  return Object.values(planForm2Lines(draft))
+function listedLines(draft: PuniPlanForm2Draft, shown: PuniConfidenceText): readonly string[] {
+  return Object.values(planForm2Lines(draft, shown))
     .flat()
     .map((text) => `- ${oneLine(text)}`);
 }
@@ -47,8 +47,14 @@ export function maskPlanNumbers(
   const { plan } = document;
   if (plan === undefined) return lines;
   const numbers = planNumbersOf(document);
-  const bare = listedLines(blankNumbers(plan, (text) => numbers.has(text)));
-  const masked = new Map(listedLines(plan).map((line, index) => [line, bare[index] ?? line]));
+  const shown = document.schema === 'puni.plan/6' ? 'share' : 'percent';
+  const bare = listedLines(
+    blankNumbers(plan, (text) => numbers.has(text)),
+    shown,
+  );
+  const masked = new Map(
+    listedLines(plan, shown).map((line, index) => [line, bare[index] ?? line]),
+  );
   let isData = false;
   return lines.map((line) => {
     if (line.startsWith('```')) isData = line === '```json puni-data';

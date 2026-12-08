@@ -146,56 +146,58 @@ describe('[p20] finding points', () => {
 
 describe('[p20] scoring and settling points', () => {
   test('the leading option is recommended, with its share as the confidence', () => {
-    expect(scored(5, [3, 1])).toMatchObject([{ recommended: 'a', confidence: 0.75, impact: 5 }]);
+    expect(scored(50, [75, 25])).toMatchObject([{ recommended: 'a', confidence: 75, impact: 50 }]);
   });
 
   test('a tie, and another answer leading, recommend nothing', () => {
-    expect(scored(5, [1, 1])[0]?.recommended).toBeUndefined();
-    const other = valueOf(scoredPoints([point()], [score(5, [1, 0], 3)]));
+    expect(scored(50, [50, 50])[0]?.recommended).toBeUndefined();
+    const other = valueOf(scoredPoints([point()], [score(50, [25, 0], 75)]));
     expect(other[0]?.recommended).toBeUndefined();
   });
 
   test('a new score that ties clears the recommendation of the old one', () => {
-    const [tied] = valueOf(scoredPoints(scored(5, [3, 1]), [score(5, [1, 1])]));
+    const [tied] = valueOf(scoredPoints(scored(50, [75, 25]), [score(50, [50, 50])]));
     expect(tied?.recommended).toBeUndefined();
     expect(tied?.confidence).toBeUndefined();
   });
 
   test.each([
     [[], 'leaves out f-1'],
-    [[score(5, [1, 0]), score(5, [1, 0])], 'more than once'],
-    [[score(5, [1, 0], 0, 'f-2')], 'was not asked about'],
-    [[{ ...score(5, [1, 0]), rationale: ' ' }], 'is blank'],
-    [[score(11, [1, 0])], 'must be from 1 to 10'],
-    [[score(5, [-1, 2])], 'is below 0'],
-    [[score(5, [0, 0])], 'are all 0'],
-    [[{ ...score(5, [1, 0]), weights: [{ option: 'a', weight: 1 }] }], 'leaves out b'],
+    [[score(50, [100, 0]), score(50, [100, 0])], 'more than once'],
+    [[score(50, [100, 0], 0, 'f-2')], 'was not asked about'],
+    [[{ ...score(50, [100, 0]), rationale: ' ' }], 'is blank'],
+    [[score(101, [100, 0])], 'the impact of f-1 is 101, not a percentage'],
+    [[score(50, [101, 0])], 'a weight of f-1 is 101, not a percentage'],
+    [[score(50, [-1, 2])], 'a weight of f-1 is -1, not a percentage'],
+    [[score(50, [0, 0])], 'the weights of f-1 add to 0, not 100'],
+    [[score(50, [60, 30])], 'the weights of f-1 add to 90, not 100'],
+    [[{ ...score(50, [100, 0]), weights: [{ option: 'a', weight: 1 }] }], 'leaves out b'],
   ])('the scores %# are refused', (scores, problem) => {
     expect(scoredPoints([point()], scores).problem).toContain(problem);
   });
 
   test.each<[string, readonly PuniWorkflowPoint[], PuniWorkflowPoint['resolution'] | 'owner']>([
-    ['high impact', scored(7, [9, 1]), 'owner'],
-    ['low confidence', scored(5, [6, 4]), 'owner'],
-    ['no recommendation', scored(2, [1, 1]), 'owner'],
+    ['high impact', scored(70, [90, 10]), 'owner'],
+    ['low confidence', scored(50, [60, 40]), 'owner'],
+    ['no recommendation', scored(20, [50, 50]), 'owner'],
     [
       'a small one that cannot be undone',
-      scored(2, [9, 1], { options: [option('a', { reversible: false }), option('b')] }),
+      scored(20, [90, 10], { options: [option('a', { reversible: false }), option('b')] }),
       'owner',
     ],
     [
       'a small one of low confidence',
-      scored(2, [6, 4]),
+      scored(20, [60, 40]),
       expect.objectContaining({ outcome: 'noted' }) as PuniWorkflowPoint['resolution'],
     ],
     [
       'a small one',
-      scored(2, [9, 1]),
+      scored(20, [90, 10]),
       expect.objectContaining({ outcome: 'noted', by: 'rule' }) as PuniWorkflowPoint['resolution'],
     ],
     [
       'the rest',
-      scored(5, [9, 1]),
+      scored(50, [90, 10]),
       expect.objectContaining({
         outcome: 'chosen',
         option: 'a',
@@ -211,31 +213,31 @@ describe('[p20] scoring and settling points', () => {
   });
 
   test('minConfidence notes an unsure point under ownerAt, and nothing else', () => {
-    const lean = { ...defaultSettleSettings, minImpact: 5, minConfidence: 0.5 };
-    const unsure = valueOf(scoredPoints([point()], [score(5, [4, 3], 3)]));
-    expect(unsure[0]?.confidence).toBe(0.4);
+    const lean = { ...defaultSettleSettings, minImpact: 50, minConfidence: 50 };
+    const unsure = valueOf(scoredPoints([point()], [score(50, [40, 30], 30)]));
+    expect(unsure[0]?.confidence).toBe(40);
     expect(settledPoints(unsure, lean)[0]?.resolution).toMatchObject({
       outcome: 'noted',
-      reason: expect.stringContaining('confidence 0.40 is below 0.5') as string,
+      reason: expect.stringContaining('confidence 40% is below 50%') as string,
     });
     expect(settledPoints(unsure, defaultSettleSettings)[0]?.resolution).toBeUndefined();
-    const unsureAndBig = valueOf(scoredPoints([point()], [score(8, [4, 3], 3)]));
+    const unsureAndBig = valueOf(scoredPoints([point()], [score(80, [40, 30], 30)]));
     expect(settledPoints(unsureAndBig, lean).map(needsOwner)).toEqual([true]);
-    expect(settledPoints(scored(4, [9, 1]), lean)[0]?.resolution?.outcome).toBe('noted');
-    expect(settledPoints(scored(2, [1, 1]), lean).map(needsOwner)).toEqual([true]);
+    expect(settledPoints(scored(40, [90, 10]), lean)[0]?.resolution?.outcome).toBe('noted');
+    expect(settledPoints(scored(20, [50, 50]), lean).map(needsOwner)).toEqual([true]);
     const owner = { ...lean, resolve: 'owner' as const };
     expect(settledPoints(unsure, owner)[0]?.resolution?.outcome).toBe('noted');
   });
 
   test('under owner, every point but a small one is the owner’s', () => {
     const settings = { ...defaultSettleSettings, resolve: 'owner' as const };
-    expect(settledPoints(scored(5, [9, 1]), settings).map(needsOwner)).toEqual([true]);
-    expect(settledPoints(scored(2, [9, 1]), settings).map(needsOwner)).toEqual([false]);
+    expect(settledPoints(scored(50, [90, 10]), settings).map(needsOwner)).toEqual([true]);
+    expect(settledPoints(scored(20, [90, 10]), settings).map(needsOwner)).toEqual([false]);
   });
 });
 
 describe('[p20] resolving points', () => {
-  const settled = settledPoints(scored(5, [9, 1]), defaultSettleSettings);
+  const settled = settledPoints(scored(50, [90, 10]), defaultSettleSettings);
 
   test('the owner overrules a rule, and an earlier verification no longer counts', () => {
     const verified = settled.map((entry) => ({
@@ -423,7 +425,7 @@ describe('[p20] resolving points', () => {
       valueOf(verifiedPoints(settled, 'd2', { checks, noticed: [] }, ['facts'])),
     );
     expect(text).toContain('### f-1 Tea');
-    expect(text).toContain('- Option a: Do a. Then a. (recommended, confidence 0.90)');
+    expect(text).toContain('- Option a: Do a. Then a. (recommended, confidence 90%)');
     expect(text).toContain('- Resolution: chosen: Do a. (rule: ');
     expect(text).toContain('- Verified: no; not there');
     expect(formatPoints([])).toBe('No points.');

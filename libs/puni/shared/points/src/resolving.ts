@@ -7,23 +7,24 @@ import {
   type PuniWorkflowPointOption,
   type PuniWorkflowPointResolution,
 } from './point';
+import { percentText, type PuniPercent } from './percent';
 import { judgeScores, idMismatch } from './scoring';
 import type { ownerDecisionSchema, scoreReplySchema, verifyReplySchema } from './replies';
 
 export interface PuniPointSettlingSettings {
   readonly resolve: 'mixed' | 'owner';
-  readonly ownerAt: number;
-  readonly agentFrom: number;
-  readonly minImpact: number;
+  readonly ownerAt: PuniPercent;
+  readonly agentFrom: PuniPercent;
+  readonly minImpact: PuniPercent;
   /** 0, when left out, notes none for its confidence; a point with no confidence is never noted for it. */
-  readonly minConfidence?: number;
+  readonly minConfidence?: PuniPercent;
 }
 
 export const defaultSettleSettings: PuniPointSettlingSettings = {
   resolve: 'mixed',
-  ownerAt: 7,
-  agentFrom: 0.7,
-  minImpact: 3,
+  ownerAt: 70,
+  agentFrom: 70,
+  minImpact: 30,
 };
 
 export function scoredPoints(
@@ -66,7 +67,7 @@ function settlement(
     outcome: 'chosen',
     option: option.id,
     effect: option.effect,
-    reason: `recommended with confidence ${confidence.toFixed(2)}, reversible, impact ${String(impact)}`,
+    reason: `recommended with confidence ${percentText(confidence)}, reversible, impact ${percentText(impact)}`,
     by: 'rule',
   };
 }
@@ -77,9 +78,10 @@ function minorReason(
 ): string | undefined {
   const { impact = 0, confidence } = point;
   const { minImpact, ownerAt, minConfidence = 0 } = settings;
-  if (impact < minImpact) return `its impact ${String(impact)} is below ${String(minImpact)}`;
+  if (impact < minImpact)
+    return `its impact ${percentText(impact)} is below ${percentText(minImpact)}`;
   if (confidence !== undefined && confidence < minConfidence && impact < ownerAt) {
-    return `its confidence ${confidence.toFixed(2)} is below ${String(minConfidence)}, and its impact ${String(impact)} is below ${String(ownerAt)}`;
+    return `its confidence ${percentText(confidence)} is below ${percentText(minConfidence)}, and its impact ${percentText(impact)} is below ${percentText(ownerAt)}`;
   }
   return undefined;
 }
@@ -107,7 +109,7 @@ export function recommendationsTaken(
       outcome: 'chosen',
       option: option.id,
       effect: option.effect,
-      reason: `recommended with confidence ${(point.confidence ?? 0).toFixed(2)}, and no owner is asked`,
+      reason: `recommended with confidence ${percentText(point.confidence ?? 0)}, and no owner is asked`,
       by: 'rule',
     };
     return { ...point, resolution };
@@ -121,7 +123,7 @@ export function delegatedPoints(
   return points.map((point): PuniWorkflowPoint => {
     if (point.resolution !== undefined) return point;
     const option = optionOf(point, point.recommended);
-    const confidence = (point.confidence ?? 0).toFixed(2);
+    const confidence = percentText(point.confidence ?? 0);
     const resolution: PuniWorkflowPointResolution =
       point.reopened === undefined && option?.reversible === true
         ? {

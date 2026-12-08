@@ -1,5 +1,10 @@
 import { riskReasonOf } from '@puni-monorepo/shared-plan';
-import { needsOwner, type PuniWorkflowPoint, planConfidence } from '@puni-monorepo/shared-points';
+import {
+  needsOwner,
+  type PuniPercent,
+  type PuniWorkflowPoint,
+  planConfidence,
+} from '@puni-monorepo/shared-points';
 
 export type PuniPlanSize = 'small' | 'normal' | 'risky';
 
@@ -19,7 +24,7 @@ export const planSizes: Readonly<
   risky: { askRounds: 3, draftsFullDesign: true, isStressTested: true, approvesDesign: true },
 };
 
-export const wantedConfidence = 0.8;
+export const wantedConfidence: PuniPercent = 80;
 
 export interface PuniPlanSizeSettings {
   readonly ask?:

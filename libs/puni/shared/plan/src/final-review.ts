@@ -1,7 +1,8 @@
+import { percentText, type PuniPercent } from '@puni-monorepo/shared-points';
 import type { PuniFiledReviewRecord, PuniPlanForm2 } from '@puni-monorepo/shared-records';
 
 /** The impact from which a final-review finding blocks the build until fixed and reviewed again. */
-export const finalReviewBar = 7;
+export const finalReviewBar: PuniPercent = 70;
 
 export function judgeFinalReview(
   document: Extract<PuniPlanForm2, { plan: unknown }>,
@@ -20,8 +21,10 @@ export function judgeFinalReview(
   if (commit !== revision) return `it reviews ${commit ?? 'no commit'}, not ${revision}`;
   const blocking = review.findings.filter(({ impact }) => impact >= finalReviewBar);
   if (blocking.length > 0) {
-    const named = blocking.map(({ id, title, impact }) => `${id} ${title} (${String(impact)})`);
-    return `it holds findings at impact ${String(finalReviewBar)} or more: ${named.join('; ')}`;
+    const named = blocking.map(
+      ({ id, title, impact }) => `${id} ${title} (${percentText(impact)})`,
+    );
+    return `it holds findings at impact ${percentText(finalReviewBar)} or more: ${named.join('; ')}`;
   }
   return undefined;
 }

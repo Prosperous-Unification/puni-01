@@ -87,7 +87,7 @@ function acceptedPlan(): Built {
     size: 'normal',
   });
   return {
-    schema: 'puni.plan/6',
+    schema: 'puni.plan/7',
     revision: 1,
     run: {
       id: 'r',
@@ -110,7 +110,7 @@ function acceptedPlan(): Built {
     ],
     reviews: [{ digest, verdict: 'accept', by: owner, at }],
     points: [],
-    confidence: 1,
+    confidence: 100,
     calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
     outcome: 'accepted',
     acceptance: { kind: 'owner', digest, by: owner },
@@ -181,7 +181,7 @@ function fakeSdk(
               Promise.resolve(side === 'with' ? { kind: 'passed' } : { kind: 'failed' }),
             gate: () => Promise.resolve(undefined),
             score: (leaf) =>
-              Promise.resolve({ confidence: leaf.number === shape.owner ? 0.5 : 0.9, reason: 'r' }),
+              Promise.resolve({ confidence: leaf.number === shape.owner ? 50 : 90, reason: 'r' }),
           },
           deliveries: {
             deliver: (leaf) =>
@@ -279,7 +279,7 @@ describe('[p20] build', () => {
       'complete nav/plans/p.md',
     ]);
     expect(completed()).toMatchObject({
-      schema: 'puni.assessment/3',
+      schema: 'puni.assessment/4',
       run: {
         id: answer.runId,
         workflow: 'build',
@@ -290,7 +290,7 @@ describe('[p20] build', () => {
       gate: { revision: 'abcdef1', passed: true },
       review: { record: 'bur/r.md' },
       leaves: [
-        { number: '010', commits: ['m0100000'], tests: ['libs/010/a.test.ts'], scores: [0.9] },
+        { number: '010', commits: ['m0100000'], tests: ['libs/010/a.test.ts'], scores: [90] },
         { number: '020', commits: ['m0200000'] },
       ],
     });
@@ -373,7 +373,7 @@ describe('[p20] build', () => {
   });
 
   test('a final review that does not pass blocks before the gate', async () => {
-    const problem = 'it holds findings at impact 7 or more: f-1 Name the timeout (8)';
+    const problem = 'it holds findings at impact 70% or more: f-1 Name the timeout (80%)';
     const { puni, calls } = fakeSdk({
       reviews: [{ revision: 'abcdef1', record: 'bur/r.md', problem }],
     });

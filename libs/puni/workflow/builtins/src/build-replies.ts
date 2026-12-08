@@ -1,4 +1,4 @@
-import { shareSchemaText } from '@puni-monorepo/shared-points';
+import { percentSchemaText } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 
 export const buildLeafReplySchema = type({
@@ -14,7 +14,7 @@ export const buildLeafReplySchema = type({
 
 export const buildLeafScoreReplySchema = type({
   '+': 'reject',
-  confidence: shareSchemaText,
+  confidence: percentSchemaText,
   reason: 'string > 0',
 });
 

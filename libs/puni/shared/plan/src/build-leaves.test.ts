@@ -59,7 +59,7 @@ function candidateOf(number: string, shape: Partial<PuniLeafCandidate> = {}): Pu
 
 /**
  * Checks under which a test fails on an assertion without the change and passes with it, the gate
- * passes, and each score is the next of `scores`, or 0.9 when none are given.
+ * passes, and each score is the next of `scores`, or 90 when none are given.
  */
 function checksOf(
   shape: {
@@ -69,7 +69,7 @@ function checksOf(
     scores?: number[];
   } = {},
 ): PuniLeafChecks & { readonly reviews: ('first' | 'fresh')[] } {
-  const scores = [...(shape.scores ?? [0.9])];
+  const scores = [...(shape.scores ?? [90])];
   const reviews: ('first' | 'fresh')[] = [];
   return {
     reviews,
@@ -82,7 +82,7 @@ function checksOf(
     gate: () => Promise.resolve(shape.gate),
     score: (_, __, review) => {
       reviews.push(review);
-      const confidence = scores.shift() ?? (shape.scores === undefined ? 0.9 : 0);
+      const confidence = scores.shift() ?? (shape.scores === undefined ? 90 : 0);
       return Promise.resolve({ confidence, reason: 'read it' });
     },
   };
@@ -158,15 +158,15 @@ describe('[p20] takeLeaf refuses', () => {
 });
 
 describe('[p20] takeLeaf scores', () => {
-  test('takes a leaf scored 0.8 or more, citing its evidence', async () => {
-    const checks = checksOf({ scores: [0.85] });
+  test('takes a leaf scored 80% or more, citing its evidence', async () => {
+    const checks = checksOf({ scores: [85] });
     expect(await takeLeaf(leaf('010'), candidateOf('010'), checks)).toEqual({
       taken: {
         number: '010',
         commits: ['c010'],
         tests: ['libs/010/a.test.ts'],
         docs: ['wiki/010.md#Building'],
-        scores: [0.85],
+        scores: [85],
         docsNone: [],
         points: [],
       },
@@ -174,21 +174,17 @@ describe('[p20] takeLeaf scores', () => {
     expect(checks.reviews).toEqual(['first']);
   });
 
-  test('one under 0.8 gets one fresh review, and under it again waits for the owner', async () => {
-    const checks = checksOf({ scores: [0.6, 0.7] });
+  test('one under 80% gets one fresh review, and under it again waits for the owner', async () => {
+    const checks = checksOf({ scores: [60, 70] });
     expect(await takeLeaf(leaf('010'), candidateOf('010'), checks)).toEqual({
-      owner: 'scored 0.7 after a fresh review, under 0.8: read it',
+      owner: 'scored 70% after a fresh review, under 80%: read it',
     });
     expect(checks.reviews).toEqual(['first', 'fresh']);
   });
 
-  test('a fresh review of 0.8 or more takes it', async () => {
-    const verdict = await takeLeaf(
-      leaf('010'),
-      candidateOf('010'),
-      checksOf({ scores: [0.6, 0.9] }),
-    );
-    expect(verdict).toMatchObject({ taken: { scores: [0.6, 0.9] } });
+  test('a fresh review of 80% or more takes it', async () => {
+    const verdict = await takeLeaf(leaf('010'), candidateOf('010'), checksOf({ scores: [60, 90] }));
+    expect(verdict).toMatchObject({ taken: { scores: [60, 90] } });
   });
 });
 
@@ -266,7 +262,7 @@ describe('[p20] buildLeaves', () => {
     );
     expect(built.report.done.toSorted()).toEqual(['010', '020', '030']);
     expect(base.toSorted()).toEqual(['m010', 'm020', 'm030']);
-    expect(built.taken.get('020')).toMatchObject({ commits: ['m020'], scores: [0.9] });
+    expect(built.taken.get('020')).toMatchObject({ commits: ['m020'], scores: [90] });
   });
 
   test('a refused leaf is tried by a fresh agent twice more, then waits for the owner', async () => {
@@ -290,7 +286,7 @@ describe('[p20] buildLeaves', () => {
         attempts.push(attempt);
         return candidateOf(one.number);
       },
-      checks: checksOf({ scores: [0.5, 0.5] }),
+      checks: checksOf({ scores: [50, 50] }),
     });
     const built = await buildLeaves(planOf(leaf('010')), { atOnce: 4, login: 4 }, ports);
     expect(attempts).toEqual([1]);
@@ -468,7 +464,7 @@ describe('[p20] buildLeaves', () => {
     });
     const built = await buildLeaves(planOf(leaf('010')), { atOnce: 1, login: 1 }, crashing);
     expect(built.report.done).toEqual(['010']);
-    expect(built.taken.get('010')).toMatchObject({ commits: ['m010'], scores: [0.9] });
+    expect(built.taken.get('010')).toMatchObject({ commits: ['m010'], scores: [90] });
   });
 
   test('a record whose result is still awaited is pending, and taken once it is cited', async () => {

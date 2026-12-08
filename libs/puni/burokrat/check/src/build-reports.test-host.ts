@@ -4,8 +4,8 @@ const run = {
 };
 
 export const acceptedPlan = {
-  ...{ schema: 'puni.plan/6', revision: 1, run, replaces: [], reshaped: false },
-  ...{ size: 'normal', settings: {}, rounds: [], reviews: [], points: [], confidence: 1 },
+  ...{ schema: 'puni.plan/7', revision: 1, run, replaces: [], reshaped: false },
+  ...{ size: 'normal', settings: {}, rounds: [], reviews: [], points: [], confidence: 100 },
   calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
   outcome: 'accepted',
   acceptance: { kind: 'owner', digest: 'a'.repeat(64), by: { kind: 'person', id: 'owner' } },

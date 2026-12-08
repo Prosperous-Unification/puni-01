@@ -36,11 +36,11 @@ const answers = {
       scores: [
         {
           point: 'f-1',
-          impact: 5,
+          impact: 50,
           rationale: 'People read it.',
           weights: [
-            { option: 'a', weight: 4 },
-            { option: 'b', weight: 1 },
+            { option: 'a', weight: 80 },
+            { option: 'b', weight: 20 },
           ],
           other: 0,
         },

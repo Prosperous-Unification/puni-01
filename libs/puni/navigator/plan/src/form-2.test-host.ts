@@ -14,13 +14,13 @@ export const point = {
     { id: 'a', text: 'Yes', consequences: 'So.', effect: 'none', reversible: true },
     { id: 'b', text: 'No', consequences: 'So.', effect: 'none', reversible: true },
   ],
-  impact: 5,
+  impact: 50,
   forecast: [
-    { option: 'a', chance: 0.7 },
-    { option: 'b', chance: 0.2 },
+    { option: 'a', chance: 70 },
+    { option: 'b', chance: 20 },
   ],
   recommended: 'a',
-  confidence: 0.7,
+  confidence: 70,
   resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
   status: 'decided',
 };
@@ -38,7 +38,7 @@ export const leaf = {
     { kind: 'component', id: 'C1' },
     { kind: 'point', id: 'f-1' },
   ],
-  estimates: [{ step: 'build', ...days, confidence: 0.8 }],
+  estimates: [{ step: 'build', ...days, confidence: 80 }],
   touches: ['src/tea.ts'],
   tests: [{ name: 'tea.test.ts', proves: 'it is hot' }],
   docs: ['src/tea.ts#brew'],
@@ -82,7 +82,7 @@ export const acceptedDigestOf = (work: {
   );
 export const accepted = acceptedDigestOf({ plan, points: [point], ...bound });
 export const document = {
-  schema: 'puni.plan/6',
+  schema: 'puni.plan/7',
   revision: 0,
   run: {
     ...{ id: 'run-1', workflow: 'plan', definitionDigest: 'd'.repeat(64) },
@@ -100,7 +100,7 @@ export const document = {
   ],
   reviews: [{ digest: accepted, verdict: 'accept', by: owner, at }],
   points: [point],
-  confidence: 1,
+  confidence: 100,
   calibration: calibratePoints([point as PuniWorkflowPoint]),
   outcome: 'accepted',
   acceptance: { kind: 'owner', digest: accepted, by: owner },

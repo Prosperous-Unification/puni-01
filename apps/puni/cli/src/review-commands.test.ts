@@ -137,7 +137,7 @@ test('[p20] files the scored union of fresh passes and prints highest impact fir
     (
       await submit({
         kind: 'score',
-        scores: [{ id: 'f-1', impact: 2, rationale: 'Improves infrequent timeouts.' }],
+        scores: [{ id: 'f-1', impact: 20, rationale: 'Improves infrequent timeouts.' }],
       })
     ).code,
   ).toBe(2);
@@ -147,8 +147,8 @@ test('[p20] files the scored union of fresh passes and prints highest impact fir
         await submit({
           kind: 'score',
           scores: [
-            { id: 'f-1', impact: 2, rationale: 'Improves infrequent timeouts.' },
-            { id: 'f-2', impact: 9, rationale: 'Makes common failures actionable.' },
+            { id: 'f-1', impact: 20, rationale: 'Improves infrequent timeouts.' },
+            { id: 'f-2', impact: 90, rationale: 'Makes common failures actionable.' },
           ],
         })
       ).stdout,
@@ -159,7 +159,7 @@ test('[p20] files the scored union of fresh passes and prints highest impact fir
   expect(filed.code).toBe(0);
   const [path = '', high, low] = filed.stdout.trimEnd().split('\n');
   expect(path).toMatch(/^bur\/findings\//u);
-  expect([high, low]).toEqual(['9/10 f-2 Name the failed command', '2/10 f-1 Explain timeouts']);
+  expect([high, low]).toEqual(['90% f-2 Name the failed command', '20% f-1 Explain timeouts']);
   const text = readFileSync(join(records, path), 'utf8');
   expect(text).toContain('no-new-findings');
   expect(text).not.toContain('- Run: ');
@@ -215,7 +215,7 @@ test('[p20] lists local criteria maps and copies the chosen template into a reco
     (
       await submit({
         kind: 'score',
-        scores: [{ id: 'f-1', impact: 4, rationale: 'More precise timeout messages.' }],
+        scores: [{ id: 'f-1', impact: 40, rationale: 'More precise timeout messages.' }],
       })
     ).code,
   ).toBe(0);
@@ -359,8 +359,8 @@ const scoreOf = (point: string, impact: number) => ({
   impact,
   rationale: 'People read it.',
   weights: [
-    { option: 'a', weight: 4 },
-    { option: 'b', weight: 1 },
+    { option: 'a', weight: 80 },
+    { option: 'b', weight: 20 },
   ],
   other: 0,
 });
@@ -394,9 +394,9 @@ test('[p20] a review finds, merges, ranks and files findings with options and a 
   });
   await reply('merge', { duplicates: [{ candidate: 1, point: 'f-1' }] });
   await reply('find', { run: 3, candidates: [] });
-  const short = await reply('score', { scores: [scoreOf('f-1', 2)] });
+  const short = await reply('score', { scores: [scoreOf('f-1', 20)] });
   expect(short.refused?.reason).toContain('leaves out f-2');
-  const done = await reply('score', { scores: [scoreOf('f-1', 2), scoreOf('f-2', 9)] });
+  const done = await reply('score', { scores: [scoreOf('f-1', 20), scoreOf('f-2', 90)] });
 
   expect(done.status).toBe('done');
   expect(done.outputs?.filed?.path).toMatch(/^bur\/findings\//u);
@@ -418,7 +418,7 @@ test('[p20] a review asked to resolve ends with every point resolved, and files 
   await reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Big')] });
   await reply('merge', { duplicates: [] });
   await reply('find', { run: 2, candidates: [] });
-  const asked = await reply('score', { scores: [scoreOf('f-1', 5), scoreOf('f-2', 9)] });
+  const asked = await reply('score', { scores: [scoreOf('f-1', 50), scoreOf('f-2', 90)] });
   const done = await reply('resolve', {
     decisions: [{ point: 'f-2', outcome: 'deferred', reason: 'Next year.' }],
   });
@@ -440,7 +440,7 @@ test('[p20] a review record that cannot be filed asks for other values, and lose
   await reply('find', { run: 1, candidates: [pointOf('Small')] });
   await reply('merge', { duplicates: [] });
   await reply('find', { run: 2, candidates: [] });
-  const asked = await reply('score', { scores: [scoreOf('f-1', 5)] });
+  const asked = await reply('score', { scores: [scoreOf('f-1', 50)] });
   const done = await reply('record', { title: 'Review', topics: 'review', summary: 'Check it.' });
 
   expect(asked.tasks).toMatchObject([{ task: 'record', performer: 'person' }]);
@@ -451,12 +451,12 @@ test('[p20] a review record that cannot be filed asks for other values, and lose
 
 test('[p20] a review with min-impact and min-confidence notes small and unsure points instead of asking', async () => {
   const unsure = {
-    ...scoreOf('f-2', 6),
+    ...scoreOf('f-2', 60),
     weights: [
-      { option: 'a', weight: 4 },
-      { option: 'b', weight: 2 },
+      { option: 'a', weight: 44 },
+      { option: 'b', weight: 22 },
     ],
-    other: 3,
+    other: 34,
   };
   const asked = await reviewing(
     'review',
@@ -466,23 +466,23 @@ test('[p20] a review with min-impact and min-confidence notes small and unsure p
   await asked.reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Unsure')] });
   await asked.reply('merge', { duplicates: [] });
   await asked.reply('find', { run: 2, candidates: [] });
-  const owner = await asked.reply('score', { scores: [scoreOf('f-1', 4), unsure] });
+  const owner = await asked.reply('score', { scores: [scoreOf('f-1', 40), unsure] });
   expect(owner.tasks).toMatchObject([{ task: 'resolve', input: { needsYou: [{ id: 'f-2' }] } }]);
 
   const lean = await reviewing(
     'review',
     `request=${input('request.json', adHoc)}`,
     'resolve=mixed',
-    'min-impact=5',
-    'min-confidence=0.5',
+    'min-impact=50',
+    'min-confidence=50',
   );
   await lean.reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Unsure')] });
   await lean.reply('merge', { duplicates: [] });
   await lean.reply('find', { run: 2, candidates: [] });
-  const done = await lean.reply('score', { scores: [scoreOf('f-1', 4), unsure] });
+  const done = await lean.reply('score', { scores: [scoreOf('f-1', 40), unsure] });
   expect(done.status).toBe('done');
-  expect(lean.recordOf(done)).toContain('its impact 4 is below 5');
-  expect(lean.recordOf(done)).toContain('its confidence 0.44 is below 0.5');
+  expect(lean.recordOf(done)).toContain('its impact 40% is below 50%');
+  expect(lean.recordOf(done)).toContain('its confidence 44% is below 50%');
 });
 
 test('[p30] a stress review with runs=1 scores after one discovery run', async () => {
@@ -502,8 +502,8 @@ test('[p30] a stress review with runs=1 scores after one discovery run', async (
 });
 
 test.each([
-  ['min-impact=11', 'the input min-impact is 11'],
-  ['min-confidence=2', 'the input min-confidence is 2'],
+  ['min-impact=101', 'the input min-impact is 101'],
+  ['min-confidence=0.5', 'the input min-confidence is 0.5'],
   ['runs=0', 'the input runs is 0'],
 ])('[p30] a review refuses %s', async (given, problem) => {
   const { started } = await reviewing('review', 'template=stress', 'subject=Sell tea', given);
@@ -662,7 +662,7 @@ test('[p20] a review files its findings with their criteria, fields and confiden
   await reply('find', { run: 1, candidates: [pointOf('Explain timeouts', 'b.ts:2')] });
   await reply('merge', { duplicates: [] });
   await reply('find', { run: 2, candidates: [] });
-  const done = await reply('score', { scores: [scoreOf('f-1', 6)] });
+  const done = await reply('score', { scores: [scoreOf('f-1', 60)] });
 
   expect(started.tasks).toMatchObject([{ task: 'find', input: { criteria: adHoc.criteria } }]);
   expect(done.status).toBe('done');
@@ -679,8 +679,8 @@ test('[p20] a review files its findings with their criteria, fields and confiden
       '- Criteria: clarity',
       '- Evidence: b.ts:2',
       '- Improvement: Recommended: Say it. Option a: Say it. Clear. Option b: Leave it. Unclear.',
-      '- Impact: 6',
-      '- Confidence: 0.8',
+      '- Impact: 60%',
+      '- Confidence: 80%',
       '- Rationale: People read it.',
     ].join('\n'),
   );
@@ -698,12 +698,12 @@ test('[p20] a review with save=off files nothing and ends with the ranked points
   await reply('find', { run: 1, candidates: [pointOf('Small'), pointOf('Big')] });
   await reply('merge', { duplicates: [] });
   await reply('find', { run: 2, candidates: [] });
-  const done = await reply('score', { scores: [scoreOf('f-1', 3), scoreOf('f-2', 9)] });
+  const done = await reply('score', { scores: [scoreOf('f-1', 30), scoreOf('f-2', 90)] });
 
   expect(done.status).toBe('done');
   expect(done.outputs?.filed).toBeUndefined();
   expect(done.outputs?.report?.indexOf('### f-2 Big')).toBe(0);
-  expect(done.outputs?.report).toContain('(recommended, confidence 0.80)');
+  expect(done.outputs?.report).toContain('(recommended, confidence 80%)');
   expect(readdirSync(records).toSorted()).toEqual(['.git', 'AGENTS.md', 'CLAUDE.md']);
 });
 
@@ -715,12 +715,12 @@ test('[p20] a stress review files a research record whose points carry their con
   });
   await reply('merge', { duplicates: [] });
   await reply('find', { run: 2, candidates: [] });
-  const done = await reply('score', { scores: [scoreOf('f-1', 7)] });
+  const done = await reply('score', { scores: [scoreOf('f-1', 70)] });
 
   expect(done.status).toBe('done');
   expect(done.outputs?.filed?.path).toMatch(/^nav\/research\//u);
   expect(recordOf(done)).toContain('## Subject\n\n> Sell tea');
-  expect(recordOf(done)).toContain('- Option a: Say it. Clear. (recommended, confidence 0.80)');
+  expect(recordOf(done)).toContain('- Option a: Say it. Clear. (recommended, confidence 80%)');
 });
 
 test('[p20] a stress review refuses a subject that is code, and a review refuses unclear inputs', async () => {

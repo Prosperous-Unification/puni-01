@@ -65,7 +65,7 @@ describe('[p10] plan, by size', () => {
     await reach(host.start(goal), 'explore');
     const points = [candidate('Which cup?'), candidate('Which pot?')];
     await go('explore', { facts, points }, 'score');
-    const tied = [score('f-1', 5, [5, 5]), score('f-2', 4, [5, 5])];
+    const tied = [score('f-1', 50, [50, 50]), score('f-2', 40, [50, 50])];
     const asked = await go('score', { scores: tied }, 'ask');
     expect(ticketOf(asked).input).toMatchObject({
       size: 'small',
@@ -91,7 +91,7 @@ describe('[p10] plan, by size', () => {
     const { path } = publishedOf(done);
     const stored = host.recorded(path);
     expect(stored).toMatchObject({
-      schema: 'puni.plan/6',
+      schema: 'puni.plan/7',
       run: {
         workflow: 'plan',
         definitionDigest: expect.stringMatching(/^[0-9a-f]{64}$/u) as string,
@@ -109,7 +109,7 @@ describe('[p10] plan, by size', () => {
     const { host, reach, go } = opened();
     await reach(host.start(goal), 'explore');
     await go('explore', { facts, points: [candidate('Which cup?')] }, 'score');
-    const asked = await go('score', { scores: [score('f-1', 7, [6, 4])] }, 'ask');
+    const asked = await go('score', { scores: [score('f-1', 70, [60, 40])] }, 'ask');
     expect(ticketOf(asked).input).toMatchObject({ size: 'normal', rounds: 3 });
     const chosen = [decide('f-1', 'chosen', { option: 'a' })];
     const drafting = await go('ask', { decisions: chosen }, 'draft');
@@ -126,7 +126,7 @@ describe('[p10] plan, by size', () => {
       candidates: [{ ...candidate('No saucer'), kind: 'bug', evidence: ['README.md'] }],
     };
     await go('stress', found, 'score');
-    const shown = await go('score', { scores: [score('f-2', 2)] }, 'review');
+    const shown = await go('score', { scores: [score('f-2', 20)] }, 'review');
     expect(ticketOf(shown).input).toMatchObject({
       size: 'normal',
       needsYou: [],
@@ -150,7 +150,7 @@ describe('[p10] plan, by size', () => {
     const { host, reach, go } = opened();
     await reach(host.start({ ...goal, size: 'small' }), 'explore');
     await go('explore', { facts, points: [candidate('Which kettle?')] }, 'score');
-    const asked = await go('score', { scores: [score('f-1', 9, [5, 5])] }, 'ask');
+    const asked = await go('score', { scores: [score('f-1', 90, [50, 50])] }, 'ask');
     expect(ticketOf(asked).input).toMatchObject({ size: 'risky' });
     const small = { decisions: [decide('f-1', 'chosen', { option: 'b' })], size: 'small' };
     const drafting = await go('ask', small, 'draft');
@@ -164,7 +164,7 @@ describe('[p10] plan, by size', () => {
     });
     const designing = await go('draft', { draft: draft({ workItems: [] }) }, 'design');
     expect(ticketOf(designing).input).toMatchObject({
-      risky: ['f-1: impact 9 and no recommendation'],
+      risky: ['f-1: impact 90% and no recommendation'],
       design: fullDesign,
     });
     const tasks = await go('design', verdictOn(designing, 'approve'), 'draft');
@@ -195,7 +195,7 @@ describe('[p10] plan, by size', () => {
     await risky.reach(risky.host.start({ ...goal, 'settings-preset': waived }), 'explore');
     const lasting = [candidate('Drop the old menu?', false)];
     await risky.go('explore', { facts, points: lasting }, 'score');
-    const scored = await risky.go('score', { scores: [score('f-1', 5)] }, 'draft');
+    const scored = await risky.go('score', { scores: [score('f-1', 50)] }, 'draft');
     expect(ticketOf(scored).input).toMatchObject({ size: 'risky', designOnly: true });
   });
 });
@@ -210,7 +210,7 @@ describe('[p20] plan, left to itself', () => {
     };
     const points = [cup, candidate('Which pot?')];
     await go('explore', { facts, points }, 'score');
-    const scores = [score('f-1', 5, [5, 5]), score('f-2', 5, [4, 6])];
+    const scores = [score('f-1', 50, [50, 50]), score('f-2', 50, [40, 60])];
     await go('score', { scores }, 'draft');
     const shown = await go('draft', { draft: smallDraft() }, 'review');
     expect(ticketOf(shown).input).toMatchObject({
@@ -222,7 +222,7 @@ describe('[p20] plan, left to itself', () => {
     const { path } = publishedOf(await host.submit('review', verdictOn(shown, 'accept')));
     const stored = host.recorded(path);
     expect(stored).toMatchObject({
-      schema: 'puni.plan/6',
+      schema: 'puni.plan/7',
       acceptance: { kind: 'owner' },
       points: [
         {
@@ -245,7 +245,7 @@ describe('[p20] plan, as its draft goes', () => {
     await go('explore', { facts, points: [] }, 'draft');
     const choices = [candidate('Serve it at the door?')];
     await go('draft', { draft: draft(), choices }, 'score');
-    const asked = await go('score', { scores: [score('f-1', 8, [5, 5])] }, 'ask');
+    const asked = await go('score', { scores: [score('f-1', 80, [50, 50])] }, 'ask');
     expect(ticketOf(asked).input).toMatchObject({ size: 'risky', needsYou: [{ id: 'f-1' }] });
     const decisions = [decide('f-1', 'chosen', { option: 'b' })];
     const designing = await go('ask', { decisions }, 'design');
@@ -259,7 +259,7 @@ describe('[p20] plan, as its draft goes', () => {
     const { host, reach, go } = opened();
     await reach(host.start({ ...goal, size: 'normal' }), 'explore');
     await go('explore', { facts, points: [candidate('Which cup?')] }, 'score');
-    await go('score', { scores: [score('f-1', 5)] }, 'draft');
+    await go('score', { scores: [score('f-1', 50)] }, 'draft');
     const first = await go('draft', { draft: draft(), ...applied() }, 'verify');
     const redo = await go('verify', check(first, false), 'draft');
     expect(ticketOf(redo).input).toMatchObject({ changes: [{ id: 'f-1' }] });
@@ -282,7 +282,7 @@ describe('[p20] plan, abandoned', () => {
     await reach(host.start(goal), 'explore');
     const points = [candidate('Which cup?'), candidate('Which pot?')];
     await go('explore', { facts, points }, 'score');
-    const tied = [score('f-1', 5, [5, 5]), score('f-2', 4, [5, 5])];
+    const tied = [score('f-1', 50, [50, 50]), score('f-2', 40, [50, 50])];
     await go('score', { scores: tied }, 'ask');
     const decisions = [decide('f-1', 'chosen', { option: 'b' })];
     await go('ask', { decisions }, 'draft');
@@ -305,7 +305,7 @@ describe('[p20] plan, performed', () => {
   test('another model scores the points: one that wrote them is refused, and the round is handed out', async () => {
     const answers = {
       explore: [{ facts, points: [candidate('Which cup?')] }],
-      score: [{ scores: [score('f-1', 5, [5, 5])] }],
+      score: [{ scores: [score('f-1', 50, [50, 50])] }],
     };
     const two = openPlan(scratch, template, answers);
     const asked = await two.start(goal, '--profile', 'asking');
@@ -328,7 +328,7 @@ describe('[p20] plan, resumed', () => {
     };
     await reach(host.start(goal), 'explore');
     await go('explore', { facts, points: [candidate('Which kettle?')] }, 'score');
-    const asked = await resumed(await go('score', { scores: [score('f-1', 9, [5, 5])] }, 'ask'));
+    const asked = await resumed(await go('score', { scores: [score('f-1', 90, [50, 50])] }, 'ask'));
     const decisions = [decide('f-1', 'chosen', { option: 'b' })];
     await go('ask', { decisions }, 'draft');
     const designing = await resumed(

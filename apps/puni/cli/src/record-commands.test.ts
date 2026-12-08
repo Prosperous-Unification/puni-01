@@ -199,7 +199,7 @@ describe('[p20] burokrat record check in process, demo beside demo-records', () 
     });
     const at = '2031-04-05T06:07:08.000Z';
     const document: PuniPlanForm2 = {
-      schema: 'puni.plan/6',
+      schema: 'puni.plan/7',
       revision: 1,
       run: {
         ...{ id: 'run-one', workflow: 'plan', definitionDigest: 'd'.repeat(64) },
@@ -212,7 +212,7 @@ describe('[p20] burokrat record check in process, demo beside demo-records', () 
       rounds: [],
       reviews: [],
       points: [],
-      confidence: 1,
+      confidence: 100,
       outcome: 'rejected',
       calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
       plan: {

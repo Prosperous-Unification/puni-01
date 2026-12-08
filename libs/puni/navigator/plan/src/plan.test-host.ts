@@ -143,7 +143,7 @@ export function filed(
   const waived = resolved.values.acceptance === 'waived';
   const nodes = ['draft', ...(waived ? [] : ['review'])];
   const common = {
-    schema: 'puni.plan/6',
+    schema: 'puni.plan/7',
     revision: 1,
     run: {
       ...{ id: 'run-2', workflow: 'plan', definitionDigest: hash },
@@ -153,7 +153,7 @@ export function filed(
     settings: resolved,
     rounds: nodes.map((node, index) => ({ ...stampOf(node), id: `S${String(index + 1)}` })),
     reviews: waived ? [] : [{ digest, verdict, by: actor, at }],
-    ...{ points: [], confidence: 1 },
+    ...{ points: [], confidence: 100 },
     calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
     plan: held,
   };

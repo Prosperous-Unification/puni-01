@@ -1,4 +1,5 @@
 import { isRecord, requireOnlyKeys } from '@puni-monorepo/shared-checkout';
+import { isPercent } from '@puni-monorepo/shared-points';
 import {
   parseReviewCandidate,
   parseReviewRecord,
@@ -173,8 +174,8 @@ function score(
     const id = reviewText(entry['id'], 'score.id');
     const impact = entry['impact'];
     if (!ids.has(id) || scoreById.has(id)) refuseReview(`unexpected or duplicate score for ${id}`);
-    if (typeof impact !== 'number' || !Number.isInteger(impact) || impact < 1 || impact > 10) {
-      refuseReview(`impact for ${id} must be an integer from 1 to 10`);
+    if (!isPercent(impact)) {
+      refuseReview(`impact for ${id} must be a percentage, a whole number from 0 to 100`);
     }
     scoreById.set(id, { impact, rationale: reviewText(entry['rationale'], `rationale for ${id}`) });
   }

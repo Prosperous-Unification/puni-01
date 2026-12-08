@@ -1,11 +1,15 @@
 import {
   countFromOneSchemaText,
-  impactSchemaText,
+  percentOfShare,
+  percentOfTenths,
+  percentSchema,
   pointStatusNames,
+  type PuniWorkflowPoint,
   relationKindNames,
-  shareSchemaText,
+  roundedPercent,
 } from '@puni-monorepo/shared-points';
-import { type } from 'arktype';
+import { isRecord } from '@puni-monorepo/shared-checkout';
+import { type, type Type } from 'arktype';
 import {
   acceptanceSchema,
   countFromZeroSchemaText,
@@ -27,6 +31,21 @@ const amount = 'number >= 0';
 
 const roundId = replyStampIdSchema;
 
+/** How a version writes its scores. */
+interface Scale {
+  readonly impact: Type<number>;
+  readonly share: Type<number>;
+}
+
+/** `puni.plan/6`: an impact from 1 to 10, and chances and confidences from 0 to 1. */
+const tenthsAndShares: Scale = {
+  impact: type('1 <= number.integer <= 10'),
+  share: type('0 <= number <= 1'),
+};
+
+/** `puni.plan/7`: every score a percentage. */
+const percentages: Scale = { impact: percentSchema, share: percentSchema };
+
 /** A relation a point holds to another: see `relationKinds` of `@puni-monorepo/shared-points`. */
 const relation = type({
   '+': 'reject',
@@ -38,63 +57,64 @@ const relation = type({
 });
 
 /** Unlike the plan's other parts, it ignores a key it does not declare, as it did when plans of this version were filed. */
-const point = type({
-  id: /^f-[1-9]\d*$/u,
-  kind: "'bug' | 'improvement' | 'decision' | 'question'",
-  title: textSchemaText,
-  criteria: texts,
-  evidence: texts,
-  options: type({
-    '+': 'reject',
-    id: textSchemaText,
-    text: textSchemaText,
-    consequences: textSchemaText,
-    effect: "'change' | 'none'",
-    reversible: 'boolean',
-  }).array(),
-  'impact?': type(impactSchemaText).or('undefined'),
-  'rationale?': 'string | undefined',
-  'forecast?': type({ '+': 'reject', option: textSchemaText, chance: shareSchemaText })
-    .array()
-    .or('undefined'),
-  'recommended?': 'string | undefined',
-  'confidence?': type(shareSchemaText).or('undefined'),
-  'reopened?': 'string | undefined',
-  'verification?': type({
-    '+': 'reject',
-    holds: 'boolean',
-    evidence: textSchemaText,
-    draft: textSchemaText,
-  }).or('undefined'),
-  'assumes?': type({ '+': 'reject', point: textSchemaText, option: textSchemaText })
-    .array()
-    .or('undefined'),
-  'history?': type({
-    '+': 'reject',
-    impact: impactSchemaText,
-    forecast: type({ '+': 'reject', option: textSchemaText, chance: shareSchemaText }).array(),
-  })
-    .array()
-    .or('undefined'),
-  'reopenedBy?': 'string | undefined',
-  'relations?': relation.array().or('undefined'),
-  status: type.enumerated(...pointStatusNames),
-  'addedIn?': type(roundId).or('undefined'),
-  'draftChanges?': texts.or('undefined'),
-  'resolution?': type({
-    '+': 'reject',
-    outcome: "'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted'",
-    'option?': 'string | undefined',
-    'text?': 'string | undefined',
-    effect: "'change' | 'none'",
-    'undo?': 'true | undefined',
-    'removed?': texts.or('undefined'),
-    'replaces?': texts.or('undefined'),
-    reason: textSchemaText,
-    by: "'owner' | 'rule' | 'delegate'",
-    'round?': type(roundId).or('undefined'),
-  }).or('undefined'),
-});
+const pointOf = ({ impact, share }: Scale) =>
+  type({
+    id: /^f-[1-9]\d*$/u,
+    kind: "'bug' | 'improvement' | 'decision' | 'question'",
+    title: textSchemaText,
+    criteria: texts,
+    evidence: texts,
+    options: type({
+      '+': 'reject',
+      id: textSchemaText,
+      text: textSchemaText,
+      consequences: textSchemaText,
+      effect: "'change' | 'none'",
+      reversible: 'boolean',
+    }).array(),
+    'impact?': impact.or('undefined'),
+    'rationale?': 'string | undefined',
+    'forecast?': type({ '+': 'reject', option: textSchemaText, chance: share })
+      .array()
+      .or('undefined'),
+    'recommended?': 'string | undefined',
+    'confidence?': share.or('undefined'),
+    'reopened?': 'string | undefined',
+    'verification?': type({
+      '+': 'reject',
+      holds: 'boolean',
+      evidence: textSchemaText,
+      draft: textSchemaText,
+    }).or('undefined'),
+    'assumes?': type({ '+': 'reject', point: textSchemaText, option: textSchemaText })
+      .array()
+      .or('undefined'),
+    'history?': type({
+      '+': 'reject',
+      impact,
+      forecast: type({ '+': 'reject', option: textSchemaText, chance: share }).array(),
+    })
+      .array()
+      .or('undefined'),
+    'reopenedBy?': 'string | undefined',
+    'relations?': relation.array().or('undefined'),
+    status: type.enumerated(...pointStatusNames),
+    'addedIn?': type(roundId).or('undefined'),
+    'draftChanges?': texts.or('undefined'),
+    'resolution?': type({
+      '+': 'reject',
+      outcome: "'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted'",
+      'option?': 'string | undefined',
+      'text?': 'string | undefined',
+      effect: "'change' | 'none'",
+      'undo?': 'true | undefined',
+      'removed?': texts.or('undefined'),
+      'replaces?': texts.or('undefined'),
+      reason: textSchemaText,
+      by: "'owner' | 'rule' | 'delegate'",
+      'round?': type(roundId).or('undefined'),
+    }).or('undefined'),
+  });
 
 /** A test a leaf adds, and what it proves. */
 const test = type({ '+': 'reject', name: textSchemaText, proves: textSchemaText });
@@ -105,38 +125,41 @@ const tests = test.array().or(none);
 /** The homes a leaf changes, each as `path` or `path#symbol`, or why it changes none. */
 const docs = texts.or(none);
 
-const workItem = type({
-  '+': 'reject',
-  number,
-  name: textSchemaText,
-  type: type(textSchemaText).or('null'),
-  notes: 'string',
-  evidence: texts,
-  delivery: "'pr' | 'record' | 'operation'",
-  dependsOn: numbers,
-  priority: type(countFromOneSchemaText).or('null'),
-  traces: type({
+const workItemOf = ({ share }: Scale) =>
+  type({
     '+': 'reject',
-    kind: "'goal' | 'point' | 'requirement' | 'component'",
-    'id?': textSchemaText,
-  }).array(),
-  estimates: type({
-    '+': 'reject',
-    step: textSchemaText,
-    optimistic: amount,
-    realistic: amount,
-    pessimistic: amount,
-    'tokens?': countFromZeroSchemaText,
-    /** The chance that its time lies between its least and greatest estimate. */
-    'confidence?': shareSchemaText,
-  }).array(),
-  /** The paths it changes. */
-  touches: texts,
-  'tests?': tests,
-  'docs?': docs,
-  /** What a `record` or an `operation` leaves that can be looked at. */
-  'result?': textSchemaText,
-});
+    number,
+    name: textSchemaText,
+    type: type(textSchemaText).or('null'),
+    notes: 'string',
+    evidence: texts,
+    delivery: "'pr' | 'record' | 'operation'",
+    dependsOn: numbers,
+    priority: type(countFromOneSchemaText).or('null'),
+    traces: type({
+      '+': 'reject',
+      kind: "'goal' | 'point' | 'requirement' | 'component'",
+      'id?': textSchemaText,
+    }).array(),
+    estimates: type({
+      '+': 'reject',
+      step: textSchemaText,
+      optimistic: amount,
+      realistic: amount,
+      pessimistic: amount,
+      'tokens?': countFromZeroSchemaText,
+      /** The chance that its time lies between its least and greatest estimate. */
+      'confidence?': share,
+    }).array(),
+    /** The paths it changes. */
+    touches: texts,
+    'tests?': tests,
+    'docs?': docs,
+    /** What a `record` or an `operation` leaves that can be looked at. */
+    'result?': textSchemaText,
+  });
+
+const workItem = workItemOf(percentages);
 
 const draftedDesign = type({
   '+': 'reject',
@@ -158,100 +181,138 @@ const draftedDesign = type({
   leftOut: texts,
 });
 
-const draftFields = {
-  '+': 'reject',
-  record: recordValuesSchema,
-  goal: textSchemaText,
-  steps: type({ '+': 'reject', code: textSchemaText, title: textSchemaText }).array(),
-  estimating: {
+const draftFieldsOf = (scale: Scale) =>
+  ({
     '+': 'reject',
-    method: "'pert' | 'optimistic' | 'realistic' | 'pessimistic'",
-    pertWeights: { '+': 'reject', optimistic: amount, realistic: amount, pessimistic: amount },
-    rounding: "'exact' | 'floor' | 'round' | 'ceil'",
-    depReach: "'whole-item' | 'anchor-slice'",
-  },
-  dispositions: type({
-    '+': 'reject',
-    from: { '+': 'reject', ref: recordRefSchema, 'workItem?': number },
-    outcome: "'became' | 'dropped' | 'done'",
-    items: numbers,
-    reason: textSchemaText,
-  }).array(),
-  scope: { '+': 'reject', includes: texts, leavesOut: texts },
-  workItems: workItem.array(),
-  /** The template the final review of its build uses; a reshaped plan may name none. */
-  'finalReview?': type({ '+': 'reject', id: textSchemaText, version: textSchemaText }),
-  mayMerge: 'boolean',
-} as const;
+    record: recordValuesSchema,
+    goal: textSchemaText,
+    steps: type({ '+': 'reject', code: textSchemaText, title: textSchemaText }).array(),
+    estimating: {
+      '+': 'reject',
+      method: "'pert' | 'optimistic' | 'realistic' | 'pessimistic'",
+      pertWeights: { '+': 'reject', optimistic: amount, realistic: amount, pessimistic: amount },
+      rounding: "'exact' | 'floor' | 'round' | 'ceil'",
+      depReach: "'whole-item' | 'anchor-slice'",
+    },
+    dispositions: type({
+      '+': 'reject',
+      from: { '+': 'reject', ref: recordRefSchema, 'workItem?': number },
+      outcome: "'became' | 'dropped' | 'done'",
+      items: numbers,
+      reason: textSchemaText,
+    }).array(),
+    scope: { '+': 'reject', includes: texts, leavesOut: texts },
+    workItems: workItemOf(scale).array(),
+    /** The template the final review of its build uses; a reshaped plan may name none. */
+    'finalReview?': type({ '+': 'reject', id: textSchemaText, version: textSchemaText }),
+    mayMerge: 'boolean',
+  }) as const;
 
 /** The work of a plan of form 2, as an agent drafts it: scope, design, tasks and how they are reviewed. */
-export const planForm2DraftSchema = type({ ...draftFields, design: draftedDesign });
+export const planForm2DraftSchema = type({ ...draftFieldsOf(percentages), design: draftedDesign });
 
 const restsOn = { 'points?': texts.or('undefined') } as const;
 
-const filedDraft = planForm2DraftSchema.merge({
-  design: draftedDesign.merge({
-    requirements: type({
-      '+': 'reject',
-      id: textSchemaText,
-      text: textSchemaText,
-      scenarios: texts,
-      ...restsOn,
-    }).array(),
-    components: type({
-      '+': 'reject',
-      id: textSchemaText,
-      purpose: textSchemaText,
-      paths: texts,
-      ...restsOn,
-    }).array(),
-  }),
-});
+const filedDraftOf = (scale: Scale) =>
+  type({ ...draftFieldsOf(scale), design: draftedDesign }).merge({
+    design: draftedDesign.merge({
+      requirements: type({
+        '+': 'reject',
+        id: textSchemaText,
+        text: textSchemaText,
+        scenarios: texts,
+        ...restsOn,
+      }).array(),
+      components: type({
+        '+': 'reject',
+        id: textSchemaText,
+        purpose: textSchemaText,
+        paths: texts,
+        ...restsOn,
+      }).array(),
+    }),
+  });
 
-const common = {
-  '+': 'reject',
-  schema: "'puni.plan/6'",
-  revision: countFromZeroSchemaText,
-  run: endedRunLinkSchema,
-  replaces: recordRefSchema.array(),
-  /** Whether it is an older plan in this form, whose missing parts say so. */
-  reshaped: 'boolean',
-  size: "'small' | 'normal' | 'risky'",
-  settings: 'object',
-  rounds: replyStampSchema.array(),
-  reviews: draftReviewSchema.array(),
-  points: point.array(),
-  confidence: shareSchemaText,
-  calibration: {
+const filedDraft = filedDraftOf(percentages);
+
+const commonOf = (scale: Scale) =>
+  ({
     '+': 'reject',
-    brier: { '+': 'reject', score: 'number | null', of: countFromZeroSchemaText },
-    recommended: { '+': 'reject', hits: countFromZeroSchemaText, of: countFromZeroSchemaText },
-  },
-} as const;
+    revision: countFromZeroSchemaText,
+    run: endedRunLinkSchema,
+    replaces: recordRefSchema.array(),
+    /** Whether it is an older plan in this form, whose missing parts say so. */
+    reshaped: 'boolean',
+    size: "'small' | 'normal' | 'risky'",
+    settings: 'object',
+    rounds: replyStampSchema.array(),
+    reviews: draftReviewSchema.array(),
+    points: pointOf(scale).array(),
+    confidence: scale.share,
+    calibration: {
+      '+': 'reject',
+      brier: { '+': 'reject', score: 'number | null', of: countFromZeroSchemaText },
+      recommended: { '+': 'reject', hits: countFromZeroSchemaText, of: countFromZeroSchemaText },
+    },
+  }) as const;
 
 /**
- * The data of a `plan` record: points, design and tasks in one. It checks shape alone;
- * `judgeForm2` of `@puni-monorepo/shared-plan` judges the rest, and the records rule `records.plan`
- * runs it on every filed one that holds a plan, whatever its outcome.
+ * The data of a `plan` record: points, design and tasks in one, every score a percentage. It checks
+ * shape alone; `judgeForm2` of `@puni-monorepo/shared-plan` judges the rest, and the records rule
+ * `records.plan` runs it on every filed one that holds a plan, whatever its outcome.
  */
 export const planForm2DataSchema = type({
-  ...common,
+  ...commonOf(percentages),
+  schema: "'puni.plan/7'",
   outcome: "'accepted'",
   plan: filedDraft,
   acceptance: acceptanceSchema,
 })
-  .or({ ...common, outcome: "'rejected'", plan: filedDraft })
   .or({
-    ...common,
+    ...commonOf(percentages),
+    schema: "'puni.plan/7'",
+    outcome: "'rejected'",
+    plan: filedDraft,
+  })
+  .or({
+    ...commonOf(percentages),
+    schema: "'puni.plan/7'",
     outcome: "'abandoned' | 'conflict'",
     reason: textSchemaText,
     'plan?': filedDraft,
   });
 
-export const isPlanForm2Schema = (schema: unknown): schema is 'puni.plan/6' =>
-  schema === 'puni.plan/6';
+const filedDraftV6 = filedDraftOf(tenthsAndShares);
 
-export type PuniPlanForm2 = PuniDeepReadonly<typeof planForm2DataSchema.infer>;
+/** `puni.plan/6`, as plans were filed before every score was a percentage. */
+export const planForm2V6DataSchema = type({
+  ...commonOf(tenthsAndShares),
+  schema: "'puni.plan/6'",
+  outcome: "'accepted'",
+  plan: filedDraftV6,
+  acceptance: acceptanceSchema,
+})
+  .or({
+    ...commonOf(tenthsAndShares),
+    schema: "'puni.plan/6'",
+    outcome: "'rejected'",
+    plan: filedDraftV6,
+  })
+  .or({
+    ...commonOf(tenthsAndShares),
+    schema: "'puni.plan/6'",
+    outcome: "'abandoned' | 'conflict'",
+    reason: textSchemaText,
+    'plan?': filedDraftV6,
+  });
+
+export const isPlanForm2Schema = (schema: unknown): schema is 'puni.plan/6' | 'puni.plan/7' =>
+  schema === 'puni.plan/6' || schema === 'puni.plan/7';
+
+/** A plan of form 2 as filed, of either version; {@link inPercent} gives its scores as percentages. */
+export type PuniPlanForm2 = PuniDeepReadonly<
+  typeof planForm2DataSchema.infer | typeof planForm2V6DataSchema.infer
+>;
 
 /**
  * A leaf as an agent drafts it: its `tests` and `docs` are each a `list`, or an empty one and `none`
@@ -301,12 +362,58 @@ export function draftOfReply(
 
 export type PuniPlanForm2Draft = PuniDeepReadonly<typeof filedDraft.infer>;
 
-/** `value` as a plan of form 2, or what is wrong with it. */
+/** `value` as a plan of form 2 of either version, or what is wrong with it. */
 export function judgePlanForm2(
   value: unknown,
 ): { readonly document: PuniPlanForm2 } | { readonly problem: string } {
-  const document = planForm2DataSchema(value);
+  const schema = isRecord(value) ? value['schema'] : undefined;
+  const document = (schema === 'puni.plan/6' ? planForm2V6DataSchema : planForm2DataSchema)(value);
   return document instanceof type.errors ? { problem: document.summary } : { document };
+}
+
+function pointInPercent({
+  impact,
+  forecast,
+  confidence,
+  ...rest
+}: PuniWorkflowPoint): PuniWorkflowPoint {
+  return {
+    ...rest,
+    ...(impact === undefined ? {} : { impact: percentOfTenths(impact) }),
+    ...(forecast === undefined
+      ? {}
+      : {
+          forecast: forecast.map(({ option, chance }) => ({
+            option,
+            chance: percentOfShare(chance),
+          })),
+        }),
+    ...(confidence === undefined ? {} : { confidence: percentOfShare(confidence) }),
+  };
+}
+
+/**
+ * The points and confidence of `document` with every score a percentage, for a judge to compare with
+ * one scale. A `puni.plan/6` impact `n` becomes `n × 10`; its chances and confidences keep their
+ * precision, so a threshold decides as it did; the plan's confidence, which its points derive, is
+ * rounded as a new one is. A point's `history`, which no judge reads, stays as filed. A digest is
+ * taken of the document as filed, never of this.
+ */
+export function inPercent({
+  schema,
+  points,
+  confidence,
+}: {
+  readonly schema?: string | undefined;
+  readonly points: readonly PuniWorkflowPoint[];
+  readonly confidence?: number | undefined;
+}): { readonly points: readonly PuniWorkflowPoint[]; readonly confidence?: number } {
+  if (schema !== 'puni.plan/6')
+    return { points, ...(confidence === undefined ? {} : { confidence }) };
+  return {
+    points: points.map(pointInPercent),
+    ...(confidence === undefined ? {} : { confidence: roundedPercent(confidence) }),
+  };
 }
 
 /** The text a part says in a reshaped plan that its source lacks. */

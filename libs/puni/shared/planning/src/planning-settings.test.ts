@@ -26,14 +26,15 @@ let root = '';
 let commit = '';
 
 const committed = {
-  'plan/team.json': '{"leaf":{"maxDays":4},"stress":{"rounds":3,"minImpact":4}}',
+  'plan/team.json': '{"leaf":{"maxDays":4},"stress":{"rounds":3,"minImpact":40}}',
   'plan/typo.json': '{"stress":{"rouds":1}}',
   'plan/waived.json': '{"acceptance":"waived","stress":{"enabled":false}}',
   'plan/edited.json': '{}',
-  'plan/lean.json': '{"stress":{"rounds":1,"minImpact":5,"minConfidence":0.5}}',
+  'plan/lean.json': '{"stress":{"rounds":1,"minImpact":50,"minConfidence":50}}',
+  'plan/shares.json': '{"stress":{"rounds":1,"minImpact":5,"minConfidence":0.5}}',
   'plan/delegated.json': '{"autonomy":{"mode":"delegate","budget":{"hours":8}}}',
   'plan/both.json': '{"acceptance":"waived","autonomy":{"mode":"delegate"}}',
-  'plan/limits.json': '{"review":{"lowImpactPointsAfter":1,"lowImpactBelow":5,"maxReviews":2}}',
+  'plan/limits.json': '{"review":{"lowImpactPointsAfter":1,"lowImpactBelow":50,"maxReviews":2}}',
   'plan/text.json': 'not json',
   'plan/list.json': '[]',
 };
@@ -104,7 +105,7 @@ describe('[p20] precedence', () => {
       values: {
         ...defaults,
         leaf: { maxDays: 4 },
-        stress: { ...defaults.stress, rounds: 2, minImpact: 4 },
+        stress: { ...defaults.stress, rounds: 2, minImpact: 40 },
       },
     });
   });
@@ -112,24 +113,31 @@ describe('[p20] precedence', () => {
   test('a lean file makes changes once and notes small or unsure points', () => {
     const settings = 'nav/settings/plan/lean.json';
     const { stress } = resolve({ definition: planSettings, settings }).values;
-    expect(stress).toMatchObject({ rounds: 1, minImpact: 5, minConfidence: 0.5, ownerAt: 7 });
+    expect(stress).toMatchObject({ rounds: 1, minImpact: 50, minConfidence: 50, ownerAt: 70 });
     expect(resolve({ definition: planSettings }).values.stress.minConfidence).toBeUndefined();
-    refuses({ definition: planSettings, set: '{"stress":{"minConfidence":1.5}}' }, /minConfidence/);
+    refuses({ definition: planSettings, set: '{"stress":{"minConfidence":150}}' }, /minConfidence/);
+    refuses({ definition: planSettings, set: '{"stress":{"minConfidence":0.5}}' }, /minConfidence/);
+  });
+
+  test('a file that gives a confidence as a share from 0 to 1 is refused, naming the key', () => {
+    const settings = 'nav/settings/plan/shares.json';
+    refuses({ definition: planSettings, settings }, /stress\.minConfidence must be an integer/u);
   });
 
   test('a file sets the review limits, each checked and named when it is out of range', () => {
     const settings = 'nav/settings/plan/limits.json';
     expect(resolve({ definition: planSettings, settings }).values.review).toEqual({
       lowImpactPointsAfter: 1,
-      lowImpactBelow: 5,
+      lowImpactBelow: 50,
       maxReviews: 2,
     });
     expect(resolve({ definition: planSettings }).values.review).toBeUndefined();
     const bad = [
       ['lowImpactPointsAfter', 0],
       ['lowImpactPointsAfter', 1.5],
-      ['lowImpactBelow', 0],
-      ['lowImpactBelow', 11],
+      ['lowImpactBelow', -1],
+      ['lowImpactBelow', 101],
+      ['lowImpactBelow', 0.8],
       ['maxReviews', 0],
     ] as const;
     for (const [key, value] of bad) {
@@ -160,16 +168,19 @@ describe('[p30] refused settings', () => {
   });
 
   test('fields of plan that contradict', () => {
-    const set = '{"stress":{"minImpact":8}}';
-    refuses({ definition: planSettings, set }, /minImpact is 8, above stress\.ownerAt/u);
+    const set = '{"stress":{"minImpact":80}}';
+    refuses({ definition: planSettings, set }, /minImpact is 80, above stress\.ownerAt/u);
   });
 
-  test.each(['{"stress":{"ownerAt":11}}', '{"stress":{"minImpact":0}}', '{"stress":null}'])(
-    'a value outside its type: %s',
-    (set) => {
-      refuses({ definition: planSettings, set }, /stress.* must be/u);
-    },
-  );
+  test.each([
+    '{"stress":{"ownerAt":101}}',
+    '{"stress":{"minImpact":-1}}',
+    '{"stress":{"agentFrom":0.7}}',
+    '{"ask":{"confidence":0.8}}',
+    '{"stress":null}',
+  ])('a value outside its type: %s', (set) => {
+    refuses({ definition: planSettings, set }, /(?:stress|ask).* must be/u);
+  });
 
   test.each(['{', '[]', 'null'])('a set that is no JSON object: %s', (set) => {
     refuses({ definition: planSettings, set }, /the input settings-override is not/u);

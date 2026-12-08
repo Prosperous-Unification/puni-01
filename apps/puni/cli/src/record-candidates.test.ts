@@ -49,7 +49,7 @@ test('[p20] the SDK files a record, checks it by the rules of this puni, and pub
         commit: 'abc1234',
         body: '# New thing\n',
         document: {
-          schema: 'puni.plan/6',
+          schema: 'puni.plan/7',
           revision: 1,
           run: {
             ...{ id: 'run-one', workflow: 'plan', definitionDigest: 'a'.repeat(64) },
@@ -62,7 +62,7 @@ test('[p20] the SDK files a record, checks it by the rules of this puni, and pub
           rounds: [],
           reviews: [],
           points: [],
-          confidence: 1,
+          confidence: 100,
           calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
           outcome: 'abandoned',
           reason: 'No longer wanted.',
