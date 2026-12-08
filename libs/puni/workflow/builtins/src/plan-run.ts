@@ -145,7 +145,7 @@ export type PuniPlanRunTask = PuniGraphTask<
 >;
 
 /** Raised when a route or a judge changes what a run in flight would do. */
-export const planRunRevision = 9;
+export const planRunRevision = 10;
 
 export const isDelegated = (state: PuniPlanRunState): boolean =>
   valuesOf(state).autonomy?.mode === 'delegate';
@@ -226,6 +226,9 @@ export const stageRoutes: Readonly<Record<PuniPlanStageReason, string>> = {
   'owner-accepts': 'review',
 };
 
+/** The owner's last word at review sent the draft back: a spent budget still drafts what they decided. */
+const isSentBack = ({ reviews }: PuniPlanRunState): boolean => reviews.at(-1)?.verdict === 'revise';
+
 export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
   const { points, proposal, passes } = state;
   const size = sizeNow(state);
@@ -240,10 +243,9 @@ export function nextStage(state: PuniPlanRunState): PuniPlanStageReason {
     return 'design-not-approved';
   }
   if (proposal.workItems.length === 0) return 'tasks-not-drafted';
-  if (isBudgetSpent(state)) return 'owner-accepts';
-  if (mayRedo({ points, passes }, planRunDraftDigest(state), valuesOf(state).stress.rounds)) {
-    return 'changes-to-make';
-  }
+  const redo = mayRedo({ points, passes }, planRunDraftDigest(state), values.stress.rounds);
+  if (isBudgetSpent(state) && !(redo && isSentBack(state))) return 'owner-accepts';
+  if (redo) return 'changes-to-make';
   if (isStressTested(size, values) && state.stressed !== true) return 'not-stress-tested';
   const isWaived = valuesOf(state).acceptance === 'waived' && size !== 'risky';
   return isWaived && openPoints(points, planRunDraftDigest(state)).length === 0
