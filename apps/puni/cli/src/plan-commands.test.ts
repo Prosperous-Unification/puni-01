@@ -50,7 +50,7 @@ test('[p20] navigator plan export writes the file of a plan a real records remot
     refusals: [],
   };
   const document = {
-    ...{ schema: 'puni.plan/6', revision: 1, ...bound, settings: {}, rounds: [stamp] },
+    ...{ schema: 'puni.plan/7', revision: 1, ...bound, settings: {}, rounds: [stamp] },
     run: {
       id: 'r',
       workflow: 'plan',
@@ -59,7 +59,7 @@ test('[p20] navigator plan export writes the file of a plan a real records remot
       endedAt: at,
     },
     reviews: [{ digest, verdict: 'accept', by, at }],
-    ...{ points: [], confidence: 1, outcome: 'accepted' },
+    ...{ points: [], confidence: 100, outcome: 'accepted' },
     calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
     acceptance: { kind: 'owner', digest, by },
     plan,

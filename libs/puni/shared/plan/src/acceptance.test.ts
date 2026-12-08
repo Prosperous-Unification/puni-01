@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 import { calibratePoints, planConfidence } from '@puni-monorepo/shared-points';
-import type { PuniPlanForm2 } from '@puni-monorepo/shared-records';
+import { inPercent, type PuniPlanForm2 } from '@puni-monorepo/shared-records';
 import { acceptedForm2Digest, judgeForm2Acceptance } from './acceptance';
 import { judgeForm2 } from './form-2-checks';
+import { riskReasonOf } from './plan-risk';
 
 type Accepted = Extract<PuniPlanForm2, { readonly outcome: 'accepted' }>;
 const owner = { kind: 'person', id: 'owner' } as const;
@@ -54,7 +55,7 @@ const unbound: Bound = { replaces: [], reshaped: false, size: 'normal' };
 function accepted(plan = work, bound = unbound): Accepted {
   const digest = acceptedForm2Digest({ plan, points: [], ...bound });
   return {
-    schema: 'puni.plan/6',
+    schema: 'puni.plan/7',
     revision: 1,
     run: { id: 'r', workflow: 'plan', definitionDigest: hash, startedAt: at, endedAt: at },
     ...bound,
@@ -69,7 +70,7 @@ function accepted(plan = work, bound = unbound): Accepted {
     ],
     reviews: [{ digest, verdict: 'accept', by: owner, at }],
     points: [],
-    confidence: 1,
+    confidence: 100,
     calibration: { brier: { score: null, of: 0 }, recommended: { hits: 0, of: 0 } },
     outcome: 'accepted',
     acceptance: { kind: 'owner', digest, by: owner },
@@ -135,13 +136,13 @@ test('[p20] a risky plan is not accepted under a waiver, whatever its waiver say
       { id: 'a', text: 'Drop it.', consequences: 'Gone.', effect: 'none', reversible: false },
       { id: 'b', text: 'Keep it.', consequences: 'Kept.', effect: 'none', reversible: true },
     ],
-    impact: 5,
+    impact: 50,
     forecast: [
-      { option: 'a', chance: 0.7 },
-      { option: 'b', chance: 0.3 },
+      { option: 'a', chance: 70 },
+      { option: 'b', chance: 30 },
     ],
     recommended: 'a',
-    confidence: 0.7,
+    confidence: 70,
     resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
     status: 'decided',
   } as const;
@@ -182,13 +183,13 @@ test('[p20] a plan whose points the run decided for its owner is not accepted un
       { id: 'a', text: 'Green.', consequences: 'Light.', effect: 'none', reversible: true },
       { id: 'b', text: 'Black.', consequences: 'Strong.', effect: 'none', reversible: true },
     ],
-    impact: 5,
+    impact: 50,
     forecast: [
-      { option: 'a', chance: 0.7 },
-      { option: 'b', chance: 0.3 },
+      { option: 'a', chance: 70 },
+      { option: 'b', chance: 30 },
     ],
     recommended: 'a',
-    confidence: 0.7,
+    confidence: 70,
     resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'delegate' },
     status: 'decided',
   } as const;
@@ -218,12 +219,58 @@ test('[p30] a point the run decided for its owner counts as undecided in the pla
     criteria: [],
     evidence: [],
     options: [],
-    impact: 5,
-    confidence: 0.7,
+    impact: 50,
+    confidence: 70,
   } as const;
   const resolution = { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.' } as const;
   const byOwner = planConfidence([{ ...owned, resolution: { ...resolution, by: 'owner' } }]);
   const byDelegate = planConfidence([{ ...owned, resolution: { ...resolution, by: 'delegate' } }]);
-  expect(byOwner).toBe(1);
+  expect(byOwner).toBe(100);
   expect(byDelegate).toBe(planConfidence([owned]));
+});
+
+test('[p20] a plan of puni.plan/6 is judged with its scores as percentages, deciding as it did', () => {
+  const asFiled = (confidence: number) =>
+    ({
+      id: 'f-1',
+      kind: 'decision',
+      title: 'Green tea?',
+      criteria: [],
+      evidence: [],
+      options: [
+        { id: 'a', text: 'Green.', consequences: 'Light.', effect: 'none', reversible: true },
+        { id: 'b', text: 'Black.', consequences: 'Strong.', effect: 'none', reversible: true },
+      ],
+      impact: 8,
+      forecast: [
+        { option: 'a', chance: confidence },
+        { option: 'b', chance: 1 - confidence },
+      ],
+      recommended: 'a',
+      confidence,
+      resolution: { outcome: 'chosen', option: 'a', effect: 'none', reason: 'So.', by: 'owner' },
+      status: 'decided',
+    }) as const;
+  const filed = (confidence: number): Accepted => {
+    const point = asFiled(confidence);
+    const plan = accepted();
+    const points = [point];
+    const digest = acceptedForm2Digest({ ...plan, points });
+    return {
+      ...plan,
+      schema: 'puni.plan/6',
+      points,
+      confidence: 1,
+      calibration: { brier: { score: 0.18, of: 1 }, recommended: { hits: 1, of: 1 } },
+      reviews: plan.reviews.map((review) => ({ ...review, digest })),
+      acceptance: { kind: 'owner', digest, by: { kind: 'person', id: 'owner' } },
+    };
+  };
+  expect(judgeForm2(filed(0.7), Infinity)).toEqual([]);
+  expect(inPercent(filed(0.7)).points[0]).toMatchObject({ impact: 80, confidence: 70 });
+  expect(inPercent(filed(0.7)).confidence).toBe(100);
+  expect(riskReasonOf(inPercent(filed(0.7)).points[0] ?? asFiled(0.7))).toBeUndefined();
+  expect(riskReasonOf(inPercent(filed(0.695)).points[0] ?? asFiled(0.695))).toBe(
+    'f-1: impact 80% and a recommendation of 70%',
+  );
 });

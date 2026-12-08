@@ -121,7 +121,7 @@ test('[p20] a plan of form 2 that is not accepted is refused', () => {
 });
 
 test('[p20] a plan of form 2 its owner accepted that fails its checks is not exported', () => {
-  const points = [{ ...settled, confidence: 0.9 }];
+  const points = [{ ...settled, confidence: 90 }];
   const scored = points as readonly PuniWorkflowPoint[];
   const failing = reaccepted({
     ...form2,
@@ -132,7 +132,7 @@ test('[p20] a plan of form 2 its owner accepted that fails its checks is not exp
   const held = readForm2(failing);
   expect(judgeForm2Acceptance(held)).toBeUndefined();
   const reason =
-    'the forecast of the point f-1 adds to more than 1, or its recommendation or confidence is not what its chances make';
+    'the forecast of the point f-1 adds to more than 100%, or its recommendation or confidence is not what its chances make';
   expect(judgeForm2(held, Infinity)).toEqual([{ code: 'point-forecast', reason }]);
   throws(
     () => read(failing),

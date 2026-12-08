@@ -6,6 +6,7 @@ import {
   parseReviewCandidate,
   parseReviewCriteria,
   parseReviewRecord,
+  readFiledReview,
 } from './index';
 
 const finding = {
@@ -14,7 +15,7 @@ const finding = {
   criteria: ['reliability'],
   evidence: ['The first line\nThe second line'],
   improvement: 'Start with a named state.',
-  impact: 8,
+  impact: 80,
   rationale: 'The reader cannot reproduce the outcome.',
 };
 
@@ -65,7 +66,7 @@ describe('[p20] review record', () => {
     expect(body).toContain('- Template: design-review\n- Template version: 1');
     expect(body).toContain('## Runs\n- New findings per run: 1, 0');
     expect(body).toContain('## Findings\n\n### f-1');
-    expect(body).toContain('- Impact: 8\n- Rationale: The reader cannot reproduce the outcome.');
+    expect(body).toContain('- Impact: 80%\n- Rationale: The reader cannot reproduce the outcome.');
     expect(body).toContain('- Evidence: The first line\\nThe second line');
     expect(judgeReviewBody('assessment-review', body)).toBeUndefined();
     expect(judgeReviewBody('finding', body)).toContain('template');
@@ -112,12 +113,13 @@ describe('[p20] review record', () => {
   });
 
   test('keeps the confidence of a finding through its Markdown', () => {
-    const body = formatReviewBody({ ...review, findings: [{ ...finding, confidence: 0.83 }] });
-    expect(body).toContain('- Impact: 8\n- Confidence: 0.83\n- Rationale: ');
+    const body = formatReviewBody({ ...review, findings: [{ ...finding, confidence: 83 }] });
+    expect(body).toContain('- Impact: 80%\n- Confidence: 83%\n- Rationale: ');
     expect(judgeReviewBody('finding', body)).toBeUndefined();
-    expect(judgeReviewBody('finding', body.replace('0.83', '0.84'))).toBeUndefined();
-    expect(judgeReviewBody('finding', body.replace('0.83', '1.5'))).toContain('confidence');
-    expect(judgeReviewBody('finding', body.replace('0.83', 'high'))).toContain('confidence');
+    expect(judgeReviewBody('finding', body.replace('83%', '84%'))).toBeUndefined();
+    expect(judgeReviewBody('finding', body.replace('83%', '150%'))).toContain('confidence');
+    expect(judgeReviewBody('finding', body.replace('83%', '83.5%'))).toContain('confidence');
+    expect(judgeReviewBody('finding', body.replace('83%', 'high'))).toContain('confidence');
   });
 
   test('reads a review filed before findings carried a confidence', () => {
@@ -141,6 +143,21 @@ describe('[p20] review record', () => {
     expect(parseReviewRecord(review).findings[0]).not.toHaveProperty('confidence');
   });
 
+  test('reads a review filed with an impact from 1 to 10 and a confidence from 0 to 1 as percentages', () => {
+    const old = formatReviewBody({ ...review, findings: [{ ...finding, confidence: 55 }] })
+      .replace('- Impact: 80%', '- Impact: 8')
+      .replace('- Confidence: 55%', '- Confidence: 0.55');
+    expect(judgeReviewBody('finding', old)).toBeUndefined();
+    expect(readFiledReview(`---\ncommit: abc\n---\n\n${old}`).review.findings[0]).toMatchObject({
+      impact: 80,
+      confidence: 55,
+    });
+    expect(judgeReviewBody('finding', old.replace('- Impact: 8', '- Impact: 17'))).toContain(
+      'impact',
+    );
+    expect(judgeReviewBody('finding', old.replace('0.55', '55'))).toContain('confidence');
+  });
+
   test('accepts an empty review only when a run produced zero new findings', () => {
     const empty = formatReviewBody({ ...review, runs: [0, 0], findings: [] });
     expect(empty).toContain('## Findings\n\nNo findings.');
@@ -152,11 +169,12 @@ describe('[p20] review record', () => {
   });
 
   test.each([
-    [{ findings: [{ ...finding, impact: 0 }] }, /impact/u],
-    [{ findings: [{ ...finding, impact: 11 }] }, /impact/u],
-    [{ findings: [{ ...finding, impact: 8.5 }] }, /impact/u],
+    [{ findings: [{ ...finding, impact: -1 }] }, /impact/u],
+    [{ findings: [{ ...finding, impact: 101 }] }, /impact/u],
+    [{ findings: [{ ...finding, impact: 80.5 }] }, /impact/u],
     [{ findings: [{ ...finding, rationale: '' }] }, /rationale/u],
-    [{ findings: [{ ...finding, confidence: -0.1 }] }, /confidence/u],
+    [{ findings: [{ ...finding, confidence: -1 }] }, /confidence/u],
+    [{ findings: [{ ...finding, confidence: 0.5 }] }, /confidence/u],
     [{ findings: [{ ...finding, evidence: [] }] }, /evidence/u],
     [{ findings: [{ ...finding, improvement: '' }] }, /improvement/u],
     [{ findings: [{ ...finding, criteria: ['unknown'] }] }, /criteria/u],
@@ -165,7 +183,7 @@ describe('[p20] review record', () => {
     [
       {
         findings: [
-          { ...finding, impact: 7 },
+          { ...finding, impact: 70 },
           { ...finding, id: 'f-2' },
         ],
         runs: [2, 0],
@@ -193,8 +211,8 @@ describe('[p20] review record', () => {
   test('checks the Markdown structure independently of the review values', () => {
     const body = formatReviewBody(review);
     expect(judgeReviewBody('finding', body.replace('## Runs', '## Iterations'))).toContain('Runs');
-    expect(judgeReviewBody('finding', body.replace('- Impact: 8\n', ''))).toContain('Impact');
-    expect(judgeReviewBody('finding', body.replace('- Impact: 8', '- Impact: 17'))).toContain(
+    expect(judgeReviewBody('finding', body.replace('- Impact: 80%\n', ''))).toContain('Impact');
+    expect(judgeReviewBody('finding', body.replace('- Impact: 80%', '- Impact: 170%'))).toContain(
       'impact',
     );
     expect(judgeReviewBody('assessment', 'Free-form run output.')).toBeUndefined();

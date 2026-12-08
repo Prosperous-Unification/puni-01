@@ -1,6 +1,7 @@
 import { parseFrontMatter, parseJson, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import type { PuniRunLink } from './document-parts';
-import { parseReviewRecord, type PuniReviewRecord } from './review-record';
+import { percentOfTenths, percentText, roundedPercent } from '@puni-monorepo/shared-points';
+import { parseReviewRecord, type PuniReviewRecord, type PuniReviewScale } from './review-record';
 
 function bullet(label: string, value: string): string {
   return `- ${label}: ${JSON.stringify(value).slice(1, -1)}`;
@@ -30,7 +31,12 @@ function runBullets(run: PuniRunLink | undefined): string[] {
   ];
 }
 
-function renderBody(review: PuniReviewRecord): string {
+/** A score as a review on `scale` writes it: a percentage with `%`, or a `tenths` one bare. */
+function scoreText(value: number, scale: PuniReviewScale): string {
+  return scale === 'percent' ? percentText(value) : String(value);
+}
+
+function renderBody(review: PuniReviewRecord, scale: PuniReviewScale = 'percent'): string {
   const {
     subject,
     instruction,
@@ -77,10 +83,10 @@ function renderBody(review: PuniReviewRecord): string {
             bullet('Criteria', finding.criteria.join(', ')),
             ...finding.evidence.map((value) => bullet('Evidence', value)),
             bullet('Improvement', finding.improvement),
-            bullet('Impact', String(finding.impact)),
+            bullet('Impact', scoreText(finding.impact, scale)),
             ...optionalBullet(
               'Confidence',
-              finding.confidence === undefined ? undefined : String(finding.confidence),
+              finding.confidence === undefined ? undefined : scoreText(finding.confidence, scale),
             ),
             bullet('Rationale', finding.rationale),
           ].join('\n'),
@@ -130,7 +136,7 @@ function readFinding(block: string) {
   const criteria = fields.take('Criteria').split(', ');
   const evidence = fields.repeated('Evidence');
   const improvement = fields.take('Improvement');
-  const impact = Number(fields.take('Impact'));
+  const impact = fields.take('Impact');
   const confidence = fields.optional('Confidence');
   const finding = {
     id,
@@ -138,12 +144,26 @@ function readFinding(block: string) {
     criteria,
     evidence,
     improvement,
-    impact,
-    ...(confidence === undefined ? {} : { confidence: Number(confidence) }),
+    impact: scoreOf(impact),
+    ...(confidence === undefined ? {} : { confidence: scoreOf(confidence) }),
     rationale: fields.take('Rationale'),
   };
   fields.finish('the finding');
-  return finding;
+  return { finding, scale: impact.endsWith('%') ? 'percent' : 'tenths' } as const;
+}
+
+const scoreOf = (text: string): number => Number(text.replace(/%$/u, ''));
+
+/** A review filed on the `tenths` scale, with its scores as percentages. */
+function reviewInPercent(review: PuniReviewRecord): PuniReviewRecord {
+  return {
+    ...review,
+    findings: review.findings.map(({ impact, confidence, ...finding }) => ({
+      ...finding,
+      impact: percentOfTenths(impact),
+      ...(confidence === undefined ? {} : { confidence: roundedPercent(confidence) }),
+    })),
+  };
 }
 
 function readCriterion(block: string) {
@@ -234,23 +254,34 @@ function parseBody(body: string): PuniReviewRecord {
   if (findingBlocks.length === 0 || findingBlocks[0] === '') {
     throw new Error('the Findings section must have finding entries or say No findings.');
   }
-  const review = parseReviewRecord({
-    ...fields,
-    criteria: blocks.slice(0, runs).map(readCriterion),
-    ...readRuns(runsBlock),
-    findings:
-      findingBlocks.length === 1 && findingBlocks[0] === 'No findings.'
-        ? []
-        : findingBlocks.map(readFinding),
-  });
-  if (renderBody(review) !== body) throw new Error('must use the generated review Markdown format');
-  return review;
+  const read =
+    findingBlocks.length === 1 && findingBlocks[0] === 'No findings.'
+      ? []
+      : findingBlocks.map(readFinding);
+  const scale = read[0]?.scale ?? 'percent';
+  const review = parseReviewRecord(
+    {
+      ...fields,
+      criteria: blocks.slice(0, runs).map(readCriterion),
+      ...readRuns(runsBlock),
+      findings: read.map(({ finding }) => finding),
+    },
+    scale,
+  );
+  if (renderBody(review, scale) !== body) {
+    throw new Error('must use the generated review Markdown format');
+  }
+  return scale === 'percent' ? review : reviewInPercent(review);
 }
 
 export function isReviewRecordKind(kind: PuniRecordKind): kind is 'finding' | 'assessment-review' {
   return kind === 'finding' || kind === 'assessment-review';
 }
 
+/**
+ * A review filed before its scores were percentages, `Impact: 7` and `Confidence: 0.55` with no `%`,
+ * reads with them as percentages: an impact `n` as `n × 10`, a confidence as the nearest percentage.
+ */
 export function readReviewBody(body: string): PuniReviewRecord {
   return parseBody(body.replaceAll('\r\n', '\n').replace(/\n+$/u, ''));
 }

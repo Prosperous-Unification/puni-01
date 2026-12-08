@@ -1,3 +1,4 @@
+import { percentText } from './percent';
 import { type PuniWorkflowPoint, rankedPoints } from './point';
 
 const line = (text: string): string => text.replaceAll(/\s+/gu, ' ').trim();
@@ -25,7 +26,7 @@ export function formatPoints(points: readonly PuniWorkflowPoint[]): string {
     .map((point) =>
       [
         `### ${point.id} ${line(point.title)}`,
-        `- Kind: ${point.kind}${point.impact === undefined ? '' : `; impact ${String(point.impact)}`}`,
+        `- Kind: ${point.kind}${point.impact === undefined ? '' : `; impact ${percentText(point.impact)}`}`,
         ...(point.status === undefined ? [] : [`- Status: ${point.status}`]),
         ...(point.addedIn === undefined ? [] : [`- Added in: ${point.addedIn}`]),
         ...point.evidence.map((evidence) => `- Evidence: ${line(evidence)}`),
@@ -34,7 +35,7 @@ export function formatPoints(points: readonly PuniWorkflowPoint[]): string {
           (option) =>
             `- Option ${option.id}: ${line(option.text)} ${line(option.consequences)}${
               option.id === point.recommended
-                ? ` (recommended, confidence ${(point.confidence ?? 0).toFixed(2)})`
+                ? ` (recommended, confidence ${percentText(point.confidence ?? 0)})`
                 : ''
             }`,
         ),

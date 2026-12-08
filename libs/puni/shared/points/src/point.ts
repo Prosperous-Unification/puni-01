@@ -1,3 +1,4 @@
+import type { PuniPercent } from './percent';
 import type { PuniPointRelation } from './relations';
 
 export type PuniWorkflowPointKind = 'bug' | 'improvement' | 'decision' | 'question';
@@ -66,11 +67,12 @@ export interface PuniWorkflowPoint extends PuniWorkflowPointCandidate {
   readonly addedIn?: string | undefined;
   readonly assumes?: readonly { readonly point: string; readonly option: string }[] | undefined;
   readonly relations?: readonly PuniPointRelation[] | undefined;
-  readonly impact?: number | undefined;
+  readonly impact?: PuniPercent | undefined;
   readonly rationale?: string | undefined;
-  readonly forecast?: readonly { readonly option: string; readonly chance: number }[] | undefined;
+  readonly forecast?:
+    readonly { readonly option: string; readonly chance: PuniPercent }[] | undefined;
   readonly recommended?: string | undefined;
-  readonly confidence?: number | undefined;
+  readonly confidence?: PuniPercent | undefined;
   readonly resolution?: PuniWorkflowPointResolution | undefined;
   readonly reopened?: string | undefined;
   readonly draftChanges?: readonly string[] | undefined;
@@ -117,12 +119,13 @@ export function isUndone(point: PuniWorkflowPoint, draft: string): boolean {
   );
 }
 
+/** An unscored point ranks above every scored one. */
 export function compareImportance(
   left: Pick<PuniWorkflowPoint, 'impact' | 'confidence'>,
   right: Pick<PuniWorkflowPoint, 'impact' | 'confidence'>,
 ): number {
   return (
-    (right.impact ?? 11) - (left.impact ?? 11) || (left.confidence ?? 0) - (right.confidence ?? 0)
+    (right.impact ?? 101) - (left.impact ?? 101) || (left.confidence ?? 0) - (right.confidence ?? 0)
   );
 }
 

@@ -1,16 +1,18 @@
+import { roundedPercent, type PuniPercent } from './percent';
 import { compareImportance, needsOwner, type PuniWorkflowPoint } from './point';
 import { leadingOption } from './scoring';
 
 export interface PuniWeighedPoint {
-  readonly impact: number;
-  readonly chance: number;
+  readonly impact: PuniPercent;
+  readonly chance: PuniPercent;
   readonly state: 'live' | 'settled' | 'moot';
 }
 
 export function riskOf({ impact, chance, state }: PuniWeighedPoint): number {
-  return state === 'live' ? impact * (1 - chance) : 0;
+  return state === 'live' ? impact * (1 - chance / 100) : 0;
 }
 
+/** As a share from 0 to 1, which {@link planConfidence} gives as a percentage. */
 export function shareNotAtRisk(all: readonly PuniWeighedPoint[]): number {
   const impact = all.reduce((sum, one) => sum + (one.state === 'moot' ? 0 : one.impact), 0);
   if (impact === 0) return 1;
@@ -38,13 +40,14 @@ export function orderAfterAssumed<Member>(
 
 /** `null` is another answer. */
 export interface PuniJudgedForecast {
-  readonly options: readonly { readonly option: string; readonly chance: number }[];
-  readonly other: number;
+  readonly options: readonly { readonly option: string; readonly chance: PuniPercent }[];
+  readonly other: PuniPercent;
   readonly choice: string | null;
 }
 
+/** The Brier score is an error from 0 to 2 over chances taken as shares, not a percentage. */
 function brierOf({ options, other, choice }: PuniJudgedForecast): number {
-  const distance = (chance: number, happened: boolean) => (chance - Number(happened)) ** 2;
+  const distance = (chance: number, happened: boolean) => (chance / 100 - Number(happened)) ** 2;
   return options.reduce(
     (sum, { option, chance }) => sum + distance(chance, option === choice),
     distance(other, choice === null),
@@ -71,8 +74,8 @@ export function countHits(judged: readonly PuniJudgedForecast[]): {
 }
 
 export interface PuniPointBlockerSettings {
-  readonly impact: number;
-  readonly p: number;
+  readonly impact: PuniPercent;
+  readonly p: PuniPercent;
 }
 
 export function isBlockingPoint(
@@ -118,8 +121,8 @@ function isMoot(point: PuniWorkflowPoint, points: readonly PuniWorkflowPoint[]):
 }
 
 /** One the run's agents decided for its owner counts as undecided, for the owner has not. */
-export function planConfidence(points: readonly PuniWorkflowPoint[]): number {
-  return shareNotAtRisk(
+export function planConfidence(points: readonly PuniWorkflowPoint[]): PuniPercent {
+  const share = shareNotAtRisk(
     points.map((point) => ({
       impact: point.impact ?? 0,
       chance: point.confidence ?? 0,
@@ -130,6 +133,7 @@ export function planConfidence(points: readonly PuniWorkflowPoint[]): number {
           : 'settled',
     })),
   );
+  return roundedPercent(share);
 }
 
 /** One with none recommended is never a hit. */
@@ -141,7 +145,7 @@ export function calibratePoints(points: readonly PuniWorkflowPoint[]) {
       (resolution.outcome === 'chosen' || resolution.outcome === 'other'),
   );
   const judged = answered.map(({ forecast = [], resolution }): PuniJudgedForecast => {
-    const other = Math.max(0, 1 - forecast.reduce((sum, { chance }) => sum + chance, 0));
+    const other = Math.max(0, 100 - forecast.reduce((sum, { chance }) => sum + chance, 0));
     return { options: forecast, other, choice: resolution?.option ?? null };
   });
   const hits = answered.filter(

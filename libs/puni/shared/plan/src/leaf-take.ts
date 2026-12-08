@@ -1,8 +1,9 @@
+import { percentText, type PuniPercent } from '@puni-monorepo/shared-points';
 import type { PuniLeafCandidate, PuniTestRun } from './contract';
 import { homePath, isWithin, normalPath, type PuniPlannedLeaf } from './leaf-schedule';
 
 export interface PuniLeafScore {
-  readonly confidence: number;
+  readonly confidence: PuniPercent;
   readonly reason: string;
 }
 
@@ -27,7 +28,7 @@ export interface PuniTakenLeaf {
   readonly cited?: string | undefined;
   readonly tests: readonly string[];
   readonly docs: readonly string[];
-  readonly scores: readonly number[];
+  readonly scores: readonly PuniPercent[];
   readonly docsNone: readonly string[];
   /** Each as `question: decision`. */
   readonly points: readonly string[];
@@ -36,7 +37,7 @@ export interface PuniTakenLeaf {
 export type PuniLeafVerdict =
   { readonly taken: PuniTakenLeaf } | { readonly refused: string } | { readonly owner: string };
 
-export const leastTakenScore = 0.8;
+export const leastTakenScore: PuniPercent = 80;
 
 /** A score never clears a failed check; under {@link leastTakenScore} one fresh review, then the owner. */
 export async function takeLeaf(
@@ -90,7 +91,7 @@ export async function takeLeaf(
   const last = scores.at(-1) ?? { confidence: 0, reason: 'no score' };
   if (last.confidence < leastTakenScore) {
     return {
-      owner: `scored ${String(last.confidence)} after a fresh review, under ${String(leastTakenScore)}: ${last.reason}`,
+      owner: `scored ${percentText(last.confidence)} after a fresh review, under ${percentText(leastTakenScore)}: ${last.reason}`,
     };
   }
   return {

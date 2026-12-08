@@ -227,7 +227,7 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
           run: async (state, env) => {
             const { path, document } = await planOf(puni, state, env);
             const report: PuniBuildReport = {
-              schema: 'puni.assessment/3',
+              schema: 'puni.assessment/4',
               run: runLinkOf(env),
               plan: { path, digest: claimedPlan(state).digest },
               gate: { revision: reachedRevision(state), passed: true },

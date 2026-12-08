@@ -1,4 +1,5 @@
 import type { PuniValueOrProblem } from '@puni-monorepo/shared-failures';
+import { isPercent, type PuniPercent } from './percent';
 import type { PuniWorkflowPointOption } from './point';
 import type { scoreReplySchema } from './replies';
 
@@ -7,14 +8,17 @@ export interface PuniScorablePoint {
   readonly options: readonly Pick<PuniWorkflowPointOption, 'id'>[];
 }
 
-/** `recommended` and `confidence` are absent where the options tie or another answer is at least as likely. */
+/**
+ * Its chances are the weights the scorer gave, which with `other` add to 100. `recommended` and
+ * `confidence` are absent where the options tie or another answer is at least as likely.
+ */
 export interface PuniPointScore {
-  readonly impact: number;
+  readonly impact: PuniPercent;
   readonly rationale: string;
-  readonly forecast: readonly { readonly option: string; readonly chance: number }[];
-  readonly other: number;
+  readonly forecast: readonly { readonly option: string; readonly chance: PuniPercent }[];
+  readonly other: PuniPercent;
   readonly recommended?: string;
-  readonly confidence?: number;
+  readonly confidence?: PuniPercent;
 }
 
 export function idMismatch(
@@ -55,8 +59,8 @@ export function judgeScores(
     const score = scores.find((entry) => entry.point === id);
     if (score === undefined) return { problem: `the scores leave out ${id}` };
     if (score.rationale.trim() === '') return { problem: `the rationale of ${id} is blank` };
-    if (score.impact < 1 || score.impact > 10) {
-      return { problem: `the impact of ${id} must be from 1 to 10` };
+    if (!isPercent(score.impact)) {
+      return { problem: `the impact of ${id} is ${String(score.impact)}, not a percentage` };
     }
     const wrong = idMismatch(
       score.weights.map(({ option }) => option),
@@ -65,14 +69,16 @@ export function judgeScores(
     );
     if (wrong !== undefined) return { problem: wrong };
     const weights = [...score.weights.map(({ weight }) => weight), score.other];
-    if (weights.some((weight) => weight < 0)) return { problem: `a weight of ${id} is below 0` };
+    const wrongWeight = weights.find((weight): boolean => !isPercent(weight));
+    if (wrongWeight !== undefined) {
+      return { problem: `a weight of ${id} is ${String(wrongWeight)}, not a percentage` };
+    }
     const total = weights.reduce((sum, weight) => sum + weight, 0);
-    if (total === 0) return { problem: `the weights of ${id} are all 0` };
-    const forecast = score.weights.map(({ option, weight }) => ({
-      option,
-      chance: weight / total,
-    }));
-    const other = score.other / total;
+    if (total !== 100) {
+      return { problem: `the weights of ${id} add to ${String(total)}, not 100` };
+    }
+    const forecast = score.weights.map(({ option, weight }) => ({ option, chance: weight }));
+    const other = score.other;
     const leader = leadingOption(forecast, other);
     judged.push({
       impact: score.impact,

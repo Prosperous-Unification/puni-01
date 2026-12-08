@@ -1,4 +1,5 @@
 import { isRecord } from '@puni-monorepo/shared-checkout';
+import { isPercent, type PuniPercent } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 import { type PuniRunLink, runLinkSchema } from './document-parts';
 import { slugPattern } from './records-schema';
@@ -31,12 +32,18 @@ export interface PuniReviewRecord {
   readonly stop: 'no-new-findings' | 'run-limit';
   readonly findings: readonly (PuniReviewCandidate & {
     readonly id: string;
-    readonly impact: number;
+    readonly impact: PuniPercent;
     readonly rationale: string;
-    /** From 0 to 1; absent where no option leads, and in records filed before findings carried it. */
-    readonly confidence?: number;
+    /** Absent where no option leads, and in records filed before findings carried it. */
+    readonly confidence?: PuniPercent;
   })[];
 }
+
+/**
+ * How a review writes its scores: `percent` as every review now does; `tenths` as reviews were filed
+ * before, an impact from 1 to 10 and a confidence from 0 to 1.
+ */
+export type PuniReviewScale = 'percent' | 'tenths';
 
 function refuse(field: string, expected: string): never {
   throw new Error(`${field} must ${expected}`);
@@ -73,6 +80,15 @@ function fraction(value: unknown, field: string): number {
   return typeof value === 'number' && value >= 0 && value <= 1
     ? value
     : refuse(field, 'be a number from 0 to 1');
+}
+
+function score(value: unknown, field: string, scale: PuniReviewScale, what: 'impact' | 'share') {
+  if (scale === 'percent') {
+    return isPercent(value)
+      ? value
+      : refuse(field, 'be a percentage, a whole number from 0 to 100');
+  }
+  return what === 'impact' ? integer(value, field, 1, 10) : fraction(value, field);
 }
 
 function string(value: unknown, field: string): string {
@@ -163,17 +179,18 @@ function readFinding(
   value: unknown,
   index: number,
   criterionIds: ReadonlySet<string>,
+  scale: PuniReviewScale,
 ): PuniReviewRecord['findings'][number] {
   const field = `findings[${String(index)}]`;
   const finding = object(value, field);
   return {
     id: slug(finding['id'], `${field}.id`),
     ...readCandidate(finding, field, criterionIds),
-    impact: integer(finding['impact'], `${field}.impact`, 1, 10),
+    impact: score(finding['impact'], `${field}.impact`, scale, 'impact'),
     rationale: string(finding['rationale'], `${field}.rationale`),
     ...(finding['confidence'] === undefined
       ? {}
-      : { confidence: fraction(finding['confidence'], `${field}.confidence`) }),
+      : { confidence: score(finding['confidence'], `${field}.confidence`, scale, 'share') }),
   };
 }
 
@@ -220,12 +237,16 @@ function readStop(
   );
 }
 
-export function parseReviewRecord(value: unknown): PuniReviewRecord {
+/** `value` as a review whose scores are on `scale`, held as they are written. */
+export function parseReviewRecord(
+  value: unknown,
+  scale: PuniReviewScale = 'percent',
+): PuniReviewRecord {
   const review = object(value, 'review');
   const criteria = parseReviewCriteria(review['criteria']);
   const criterionIds = new Set(criteria.map(({ id }) => id));
   const findings = list(review['findings'], 'findings').map((finding, index) =>
-    readFinding(finding, index, criterionIds),
+    readFinding(finding, index, criterionIds, scale),
   );
   unique(
     findings.map(({ id }) => id),

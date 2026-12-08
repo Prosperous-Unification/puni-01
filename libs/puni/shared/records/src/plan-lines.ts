@@ -1,3 +1,4 @@
+import { percentText } from '@puni-monorepo/shared-points';
 import type { PuniPlanForm2Draft } from './plan-form-2';
 
 /** So that nothing in it can open a heading or a code block. */
@@ -55,10 +56,18 @@ function saidOf(
   return 'none' in said ? ` ${name}: none, ${oneLine(said.none)}.` : namedTexts(name, said);
 }
 
-function form2ItemLine(entry: PuniPlanForm2Draft['workItems'][number]): string {
+/** How a plan's body shows a confidence: `share` as `puni.plan/6` showed one, from 0 to 1. */
+export type PuniConfidenceText = 'percent' | 'share';
+
+function form2ItemLine(
+  entry: PuniPlanForm2Draft['workItems'][number],
+  shown: PuniConfidenceText,
+): string {
   const { tests, docs, touches, estimates } = entry;
   const sure = estimates.flatMap(({ step, confidence }) =>
-    confidence === undefined ? [] : [`${step} ${confidence.toFixed(2)}`],
+    confidence === undefined
+      ? []
+      : [`${step} ${shown === 'share' ? confidence.toFixed(2) : percentText(confidence)}`],
   );
   return [
     itemLine(entry),
@@ -75,6 +84,12 @@ function form2ItemLine(entry: PuniPlanForm2Draft['workItems'][number]): string {
   ].join('');
 }
 
-export function planForm2Lines({ workItems, dispositions }: PuniPlanForm2Draft) {
-  return { work: workItems.map(form2ItemLine), dispositions: dispositions.map(dispositionLine) };
+export function planForm2Lines(
+  { workItems, dispositions }: PuniPlanForm2Draft,
+  shown: PuniConfidenceText = 'percent',
+) {
+  return {
+    work: workItems.map((entry) => form2ItemLine(entry, shown)),
+    dispositions: dispositions.map(dispositionLine),
+  };
 }

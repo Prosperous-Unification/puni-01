@@ -83,16 +83,16 @@ describe('[p20] a plan of form 2', () => {
       acceptance: 'kept',
     },
     {
-      what: 'a confidence above 1',
-      value: { ...document, confidence: 1.1 },
-      problem: 'confidence must be at most 1',
+      what: 'a confidence above 100',
+      value: { ...document, confidence: 101 },
+      problem: 'confidence must be at most 100',
       codes: ['plan-derived'],
       acceptance: 'kept',
     },
     {
-      what: 'an estimate with a confidence above 1',
-      value: withLeaf({ estimates: [{ step: 'build', ...days, confidence: 2 }] }),
-      problem: 'plan.workItems[0].estimates[0].confidence must be at most 1',
+      what: 'an estimate with a confidence above 100',
+      value: withLeaf({ estimates: [{ step: 'build', ...days, confidence: 200 }] }),
+      problem: 'plan.workItems[0].estimates[0].confidence must be at most 100',
       codes: [],
       acceptance: 'kept',
     },
@@ -138,7 +138,7 @@ describe('[p20] a plan of form 2', () => {
     ],
     [
       'a point has a chance for what is no option',
-      withPoints([{ ...point, forecast: [...point.forecast, { option: 'c', chance: 0.1 }] }]),
+      withPoints([{ ...point, forecast: [...point.forecast, { option: 'c', chance: 10 }] }]),
       ['point-without-score'],
     ],
     [
@@ -146,7 +146,7 @@ describe('[p20] a plan of form 2', () => {
       withPoints([
         {
           ...point,
-          forecast: [point.forecast[0], { option: 'a', chance: 0.2 }],
+          forecast: [point.forecast[0], { option: 'a', chance: 20 }],
         },
       ]),
       ['point-without-score'],
@@ -231,8 +231,8 @@ describe('[p20] a plan of form 2', () => {
       ['plan-without-review-template'],
     ],
     [
-      'the chances of a point add to more than 1',
-      withPoints([{ ...point, forecast: [point.forecast[0], { option: 'b', chance: 0.9 }] }]),
+      'the chances of a point add to more than 100',
+      withPoints([{ ...point, forecast: [point.forecast[0], { option: 'b', chance: 90 }] }]),
       ['point-forecast'],
     ],
     [
@@ -242,7 +242,7 @@ describe('[p20] a plan of form 2', () => {
     ],
     [
       'a point has a confidence its chances do not make',
-      withPoints([{ ...point, confidence: 0.9 }]),
+      withPoints([{ ...point, confidence: 90 }]),
       ['point-forecast'],
     ],
     [
@@ -250,7 +250,7 @@ describe('[p20] a plan of form 2', () => {
       withPoints([{ ...point, resolution: { ...point.resolution, option: 'z' } }]),
       ['point-choice'],
     ],
-    ['the plan has a made-up confidence', { ...document, confidence: 0.5 }, ['plan-derived']],
+    ['the plan has a made-up confidence', { ...document, confidence: 50 }, ['plan-derived']],
     [
       'the plan has a made-up calibration',
       {
@@ -294,8 +294,8 @@ describe('[p20] a plan of form 2', () => {
 
   test('takes a point that recommends nothing where an option ties with another answer', () => {
     const forecast = [
-      { option: 'a', chance: 2 / 5 },
-      { option: 'b', chance: 1 / 5 },
+      { option: 'a', chance: 40 },
+      { option: 'b', chance: 20 },
     ];
     const tied = { ...point, forecast, recommended: undefined, confidence: undefined };
     const value = reaccepted({

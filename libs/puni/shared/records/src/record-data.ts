@@ -1,8 +1,8 @@
 import { isRecord, type PuniRecordKind } from '@puni-monorepo/shared-checkout';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import { type as arktype } from 'arktype';
-import { buildReportSchema } from './build-report';
-import { planForm2DataSchema } from './plan-form-2';
+import { buildReportSchema, buildReportV3Schema } from './build-report';
+import { planForm2DataSchema, planForm2V6DataSchema } from './plan-form-2';
 
 /** The data schemas of one record kind. */
 export interface PuniRecordKindDataSchemas {
@@ -24,11 +24,11 @@ export type PuniRecordDataSchemas = Readonly<
 export const recordDataSchemas: PuniRecordDataSchemas = {
   assessment: {
     presence: 'optional',
-    versions: { 3: buildReportSchema },
+    versions: { 3: buildReportV3Schema, 4: buildReportSchema },
   },
   plan: {
     presence: 'optional',
-    versions: { 6: planForm2DataSchema },
+    versions: { 6: planForm2V6DataSchema, 7: planForm2DataSchema },
   },
 };
 
