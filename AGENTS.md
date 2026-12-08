@@ -31,17 +31,7 @@ changes these rules; a task overrides one only by naming it.
    A new one goes in the first of these that can hold it: a check or test, a
    type or name, JSDoc on the symbol, a wiki page. Copies are generated,
    never typed.
-3. **The task sets the scope.** Deliver all of it and nothing it does not
-   need. Where it is unclear, take the smallest reading that does the whole
-   job. Propose anything more; do not build it.
-4. **Ask only before what cannot be undone:** destroying work outside your
-   task, rewriting pushed history, releasing, weakening or bypassing the
-   gate. Otherwise assume, act and say what you assumed.
-5. **Fail loudly.** What code requires and does not find (a file, a value, a
+3. **Fail loudly.** What code requires and does not find (a file, a value, a
    tool) is an error that names it. An absence the design expects is a named
    case with a test. You are blocked only when no permitted route is left;
    then report what you tried.
-6. **Evidence, not opinion.** Work is done when the gate passes and output
-   from a run after your last change shows what was asked for working.
-   Behaviour you add or change has a test that fails without it. Another
-   agent's report is a claim. Say what you did not verify.

@@ -412,7 +412,7 @@ describe('the production rules', () => {
     expect(latestRulesEpoch).toBe(latestEpoch(listEveryRule(checkRules)));
   });
 
-  test('deleting the versions that ended before it keeps the latest epoch at 11', () => {
-    expect(latestRulesEpoch).toBe(11);
+  test('the shorter rules section of epoch 12 is the latest epoch', () => {
+    expect(latestRulesEpoch).toBe(12);
   });
 });

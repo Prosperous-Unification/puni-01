@@ -31,6 +31,7 @@ import {
   type PuniTestCheckHost,
   dropRemedies,
   fixtureAgentsKeepRules,
+  fixtureAgentsRulesVersions,
   fixtureRuleSets,
   type PuniTestFindingWithoutRemedy,
   openCheckHost,
@@ -1054,20 +1055,22 @@ const negatives: readonly (readonly [
       ],
       ['a word changed in a rule body', 'names its cause', 'hides its cause'],
     ] as const
-  ).map(
-    ([change, from, to]) =>
-      [
-        `AGENTS.md with ${change}`,
-        fixtureAgentsKeepRules,
-        () => {
-          editAgents(from, to);
-        },
-        {
-          rule: 'agents.rules',
-          path: 'AGENTS.md',
-          message: `rules section digests to ${digestRulesSection(fixtureAgentsRules.replace(from, to))}, not ${digestRulesSection(fixtureAgentsRules)}, the rules in force at epoch ${String(latestRulesEpoch)}`,
-        },
-      ] as const,
+  ).flatMap(([change, from, to]) =>
+    fixtureAgentsRulesVersions.map(
+      (version) =>
+        [
+          `AGENTS.md with ${change}, under agents.rules since ${String(version.since)}`,
+          version,
+          () => {
+            editAgents(from, to);
+          },
+          {
+            rule: 'agents.rules',
+            path: 'AGENTS.md',
+            message: `rules section digests to ${digestRulesSection(fixtureAgentsRules.replace(from, to))}, not ${digestRulesSection(fixtureAgentsRules)}, the rules in force at epoch ${String(latestRulesEpoch)}`,
+          },
+        ] as const,
+    ),
   ),
   [
     'AGENTS.md without its ## Rules heading',

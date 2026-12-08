@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readRulesSection } from '@puni-monorepo/shared-checkout';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
+import { epochOneRules } from './epoch-one.test-host';
 import { epochThreeAdded, makeEpochThreePair } from './epoch-three.test-host';
 import { stampedRecord } from './stamped-record.test-host';
 import { latestRulesEpoch } from '@puni-monorepo/burokrat-check';
@@ -10,7 +10,6 @@ import { latestRulesEpoch } from '@puni-monorepo/burokrat-check';
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
 const entrypoint = new URL('./entrypoint.ts', import.meta.url).pathname;
-const checkout = new URL('../../../../', import.meta.url).pathname;
 
 function runPuni(args: readonly string[], cwd: string) {
   const child = Bun.spawnSync([process.execPath, entrypoint, ...args], {
@@ -18,13 +17,6 @@ function runPuni(args: readonly string[], cwd: string) {
     env: { ...process.env, CLAUDECODE: '0', AGENT: '0' },
   });
   return { code: child.exitCode, stdout: child.stdout.toString(), stderr: child.stderr.toString() };
-}
-
-/** The rules section of this checkout's `AGENTS.md`, which `repo init` copies. */
-function readRules(): string {
-  const rules = readRulesSection(readFileSync(join(checkout, 'AGENTS.md'), 'utf8'));
-  if (rules === undefined) throw new Error('AGENTS.md has no rules section');
-  return rules;
 }
 
 /** The finding lines of `stdout`, each as `<rule> <path>` and its `fix:`. */
@@ -44,7 +36,7 @@ const mapLine = '- starting work on demo: [Start](wiki/start.md)';
  */
 describe('a repository as repo init made it at rules epoch 3', () => {
   test('passes both checks and prints its map unchanged', () => {
-    const { state } = makeEpochThreePair(scratchDirectories, readRules());
+    const { state } = makeEpochThreePair(scratchDirectories, epochOneRules);
     const check = runPuni(['burokrat', 'check'], state);
     expect([check.code, check.stderr]).toEqual([0, '']);
     expect(check.stdout).toMatch(
@@ -60,7 +52,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
   });
 
   test('upgrades to 7: repo upgrade declares the entry files, the remedies name the rest', () => {
-    const { state, records } = makeEpochThreePair(scratchDirectories, readRules());
+    const { state, records } = makeEpochThreePair(scratchDirectories, epochOneRules);
     const refused = runPuni(['burokrat', 'repo', 'upgrade'], state);
     expect(refused.code).toBe(1);
     const record = 'nav/research/2031-04-05-first-note.md';

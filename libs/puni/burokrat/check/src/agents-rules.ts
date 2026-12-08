@@ -4,7 +4,10 @@ export { readRulesSection } from '@puni-monorepo/shared-checkout';
  * Only the owner adds a digest, after changing the rules: under the next epoch, with the digest
  * `agents.rules` prints.
  */
-export const agentsRulesDigests: Readonly<Record<number, string>> = { 1: '3770cefd54ff429b' };
+export const agentsRulesDigests: Readonly<Record<number, string>> = {
+  1: '3770cefd54ff429b',
+  12: 'c70c1cd8991a5682',
+};
 
 export function rulesDigestAt(
   digests: Readonly<Record<number, string>>,

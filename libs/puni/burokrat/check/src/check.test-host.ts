@@ -31,12 +31,18 @@ import {
   createRecordsCheck,
   createRepositoryCheck,
 } from './repository-check.feature';
+import { agentsRulesDigests } from './agents-rules';
 import { fixtureAgentsRulesDigest, fixtureCommands } from './repository-pair.test-host';
 import { checkRules } from './rule-set.rule';
 import { pinAgentsRules } from './rules/entry.rule';
 
+/** The fixture's own rules section, pinned at every epoch the real rules are. */
+const fixtureDigests: Readonly<Record<number, string>> = Object.fromEntries(
+  Object.keys(agentsRulesDigests).map((epoch) => [epoch, fixtureAgentsRulesDigest]),
+);
+
 export function fixtureCheckRules(
-  digests: Readonly<Record<number, string>> = { 1: fixtureAgentsRulesDigest },
+  digests: Readonly<Record<number, string>> = fixtureDigests,
 ): PuniCheckRules {
   const state = checkRules.sets['system-state'].filter(({ rule }) => rule.id !== 'agents.rules');
   return {
@@ -56,13 +62,20 @@ const fixtureRules = fixtureCheckRules();
 
 export const fixtureRuleSets = fixtureRules.sets;
 
-function findAgentsRule(): PuniRepositoryRule {
-  const found = fixtureRuleSets['system-state'].find(({ rule }) => rule.id === 'agents.rules');
-  if (found === undefined) throw new Error('the fixture rule set has no agents.rules');
-  return found.rule;
+/** Every version of agents.rules in the fixture rule set, one per pinned epoch. */
+export const fixtureAgentsRulesVersions: readonly PuniRepositoryRule[] = fixtureRuleSets[
+  'system-state'
+]
+  .map(({ rule }) => rule)
+  .filter((rule) => rule.id === 'agents.rules');
+
+function findLatestAgentsRule(): PuniRepositoryRule {
+  const found = fixtureAgentsRulesVersions.find((rule) => rule.until === undefined);
+  if (found === undefined) throw new Error('the fixture rule set has no current agents.rules');
+  return found;
 }
 
-export const fixtureAgentsKeepRules: PuniRepositoryRule = findAgentsRule();
+export const fixtureAgentsKeepRules: PuniRepositoryRule = findLatestAgentsRule();
 
 export type PuniTestCheckRun = PuniTestCliCommandRun;
 

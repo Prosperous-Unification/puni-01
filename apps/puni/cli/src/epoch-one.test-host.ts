@@ -31,6 +31,10 @@ export const epochOneRecordsFiles: Readonly<Record<string, string>> = {
   '.gitignore': '.DS_Store\n.idea/\n',
 };
 
+/** The rules section `repo init` copied at epoch 1, before later epochs shortened it. */
+export const epochOneRules =
+  "## Rules\n\nNavigator decides, Dash does, Burokrat judges: you do the work, the task sets\nits scope and the gate judges it. Only the owner, the person you work for,\nchanges these rules; a task overrides one only by naming it.\n\n1. **State, not history.** This repository says what the system is now, and\n   why wherever the reason still binds. Its past and its future (plans,\n   research, rejected options, evidence) are records. What stops being true\n   is deleted, not marked old.\n2. **One home for every fact.** Find where a fact lives and change it there.\n   A new one goes in the first of these that can hold it: a check or test, a\n   type or name, JSDoc on the symbol, a wiki page. Copies are generated,\n   never typed.\n3. **The task sets the scope.** Deliver all of it and nothing it does not\n   need. Where it is unclear, take the smallest reading that does the whole\n   job. Propose anything more; do not build it.\n4. **Ask only before what cannot be undone:** destroying work outside your\n   task, rewriting pushed history, releasing, weakening or bypassing the\n   gate. Otherwise assume, act and say what you assumed.\n5. **Fail loudly.** What code requires and does not find (a file, a value, a\n   tool) is an error that names it. An absence the design expects is a named\n   case with a test. You are blocked only when no permitted route is left;\n   then report what you tried.\n6. **Evidence, not opinion.** Work is done when the gate passes and output\n   from a run after your last change shows what was asked for working.\n   Behaviour you add or change has a test that fails without it. Another\n   agent's report is a claim. Say what you did not verify.\n";
+
 export function makeEpochOnePair(
   scratchDirectories: PuniScratchDirectoryOwner,
   rules: string,
