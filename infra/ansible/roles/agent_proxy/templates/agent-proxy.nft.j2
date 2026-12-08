@@ -1,0 +1,42 @@
+# Written by puni's agent_proxy role for {{ inventory_hostname }}. Do not edit.
+# Clawpatrol's user dials only what proxy plan decision 9 lists, since its own
+# relay_destinations does not cover the requests it inspects; and port 443 on the proxy's own
+# private address, where Caddy serves agentgateway, is Clawpatrol's alone (the agentgateway ADR).
+table inet puni-agent-proxy
+delete table inet puni-agent-proxy
+table inet puni-agent-proxy {
+  # Private, shared, loopback, link-local (the metadata service among them), multicast and
+  # reserved addresses, and IPv6 forms that carry an IPv4 address.
+  set refused4 {
+    type ipv4_addr; flags interval;
+    elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16,
+                 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/3 }
+  }
+  set refused6 {
+    type ipv6_addr; flags interval;
+    elements = { ::/127, ::ffff:0.0.0.0/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/64,
+                 2001::/32, 2002::/16, fc00::/7, fe80::/10, fec0::/10, ff00::/8 }
+  }
+
+  chain output {
+    type filter hook output priority filter; policy accept;
+    meta skuid "clawpatrol" jump clawpatrol
+    # Root keeps it: root can change these rules anyway, and the apply checks Caddy listens there.
+    ip{{ '6' if ':' in agent_proxy_private_address else '' }} daddr {{ agent_proxy_private_address }} tcp dport 443 meta skuid != 0 reject with tcp reset
+  }
+
+  chain clawpatrol {
+    # Replies to what reached Clawpatrol: the agent host's tunnel, and the dashboard on loopback.
+    ct state established,related accept
+    ip daddr 127.0.0.53 meta l4proto { tcp, udp } th dport 53 accept
+    ip daddr 127.0.0.1 tcp dport {{ agent_proxy_collector_port }} accept
+    ip{{ '6' if ':' in agent_proxy_private_address else '' }} daddr {{ agent_proxy_private_address }} tcp dport 443 accept
+{% for server in agent_proxy_servers if server.via is not defined %}
+    ip{{ '6' if ':' in server.address else '' }} daddr {{ server.address }} tcp dport {{ server.port }} accept
+{% endfor %}
+    ip daddr @refused4 reject
+    ip6 daddr @refused6 reject
+    tcp dport 443 accept
+    reject
+  }
+}

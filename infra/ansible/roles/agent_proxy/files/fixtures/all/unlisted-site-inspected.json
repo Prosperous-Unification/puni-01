@@ -1,0 +1,4 @@
+{
+  "action": { "host": "example.org", "http": { "method": "GET", "path": "/" } },
+  "match": { "verdict": "allow", "rule": "web-inspected", "endpoint": "https.unknown" }
+}

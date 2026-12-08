@@ -1,24 +1,38 @@
 ---
 # The proxy server: what every node has, the two collectors other nodes send to, agentgateway
-# behind Caddy on loopback, and Clawpatrol, kept off until the owner approves its build.
+# behind Caddy at the proxy's own private address, and Clawpatrol, kept off until the owner
+# approves its build. Around Clawpatrol, the agent_proxy role adds the firewall that limits what
+# its user dials, the time service for the agent host, the proxy's own keys and the servers'
+# pinned host keys, and the mode command `puni-agent-proxy`, the only writer of the chosen modes
+# and the live policy; this playbook never writes either. Only the agent host reaches the
+# WireGuard port and the time service.
 - name: Converge an agentproxy node
   hosts: agentproxy
   become: true
   vars:
     base_open_tcp_ports: [4328, 4338]
-    base_open_udp_ports: [51820]
+    base_open_ports_from:
+      - protocol: udp
+        port: '{{ agent_proxy_wireguard_port | default(51820) }}'
+        from: ['{{ agent_proxy_agent_host_address }}']
+      - protocol: udp
+        port: 123
+        from: ['{{ agent_proxy_agent_host_address }}']
     caddy_sites:
       - host: "{{ agentgateway_name | default('llm.puni.internal') }}"
         tls: internal
         bind: '{{ agentgateway_address | default(ansible_facts.default_ipv4.address) }}'
         upstream: '127.0.0.1:{{ agentgateway_port | default(4000) }}'
+  # Clawpatrol's user is made before any firewall rule that names it is written: nft refuses a
+  # rule naming a user that does not exist, so a reload in between would fail.
   roles:
     - base
     - otel_collector
+    - clawpatrol
     - gateway_collectors
     - agentgateway
     - caddy
-    - clawpatrol
+    - agent_proxy
   post_tasks:
     - name: Check that Caddy serves every site
       ansible.builtin.include_role:

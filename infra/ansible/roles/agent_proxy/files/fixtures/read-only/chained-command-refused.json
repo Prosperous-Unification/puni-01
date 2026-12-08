@@ -1,0 +1,7 @@
+{
+  "action": {
+    "host": "@HOST@",
+    "ssh": { "verb": "exec", "command": "/usr/bin/uptime; rm -rf /var/lib", "user": "root" }
+  },
+  "match": { "verdict": "deny", "rule": "@NAME@-rest", "endpoint": "ssh.@NAME@" }
+}

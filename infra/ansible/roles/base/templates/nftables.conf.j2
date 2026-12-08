@@ -23,6 +23,16 @@ table inet puni {
 {% if base_open_udp_ports %}
     udp dport { {{ base_open_udp_ports | join(', ') }} } accept
 {% endif %}
+{% for port in base_open_ports_from %}
+{% set v4 = port['from'] | reject('search', ':') | list %}
+{% set v6 = port['from'] | select('search', ':') | list %}
+{% if v4 %}
+    ip saddr { {{ v4 | join(', ') }} } {{ port.protocol }} dport {{ port.port }} accept
+{% endif %}
+{% if v6 %}
+    ip6 saddr { {{ v6 | join(', ') }} } {{ port.protocol }} dport {{ port.port }} accept
+{% endif %}
+{% endfor %}
   }
   # Nothing is forwarded except replies and what pods send. A NodePort, LoadBalancer or hostPort
   # that Kubernetes opens is forwarded to a pod, so this keeps it closed to the outside too.

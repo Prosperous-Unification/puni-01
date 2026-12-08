@@ -1,0 +1,288 @@
+#!/bin/bash
+# The proxy server's one mode command (proxy plan decision 23), installed by puni's agent_proxy
+# role. Do not edit here.
+#
+#   puni-agent-proxy modes                   each server's chosen mode, and what runs
+#   puni-agent-proxy set SERVER MODE [...]   choose modes: open, ask, read-only or off
+#   puni-agent-proxy stop-everything         block the WireGuard port and stop Clawpatrol
+#   puni-agent-proxy resume                  undo stop-everything
+#   puni-agent-proxy host-keys               check each server's pinned host key
+#
+# It is the only writer of the live policy and of the chosen modes, one run at a time. A change
+# renders the candidate outside the path Clawpatrol watches, validates it and replays its
+# fixtures with no network, then refuses new work, stops Clawpatrol, puts the candidate in place
+# and starts it again, since an open connection keeps its old policy: every session on every
+# server ends for a moment, and pending approvals are refused. Stop everything needs no render
+# and no lock, so it works while a run or the service hangs.
+set -euo pipefail
+
+config=${PUNI_AGENT_PROXY_CONFIG:-/etc/puni/agent-proxy/config}
+modes_known='open ask read-only off'
+
+die() {
+  echo "puni-agent-proxy: $*" >&2
+  exit 1
+}
+
+[ -r "$config" ] || die "no configuration in $config; the agentproxy playbook writes it"
+# shellcheck source=/dev/null
+. "$config"
+for setting in share servers reading state live clawpatrol service wireguard_port stop_rules \
+  model_gateway ask_timeout known_hosts keys approved probe; do
+  [ -n "${!setting+set}" ] || die "$config sets no $setting"
+done
+
+modes_file=$state/modes
+candidate=$state/candidate
+
+# The servers agents reach, one per line: name, address, port, and the server it is reached
+# through, if any.
+server_names() { awk 'NF && $1 !~ /^#/ { print $1 }' "$servers"; }
+
+# A server's chosen mode. A server never chosen is off, so nothing reaches it by default.
+mode_of() {
+  local chosen
+  chosen=$(awk -v n="$1" '$1 == n { print $2 }' "$modes_file" 2>/dev/null || true)
+  echo "${chosen:-off}"
+}
+
+build_approved() { [ -s "$approved" ]; }
+stopped_everything() { [ -e "$stop_rules" ]; }
+live_digest() {
+  if [ -e "$live" ]; then sha256sum "$live" | cut -d' ' -f1; else echo none; fi
+}
+
+say_live() {
+  echo "live policy: $(live_digest) ($live)"
+  if stopped_everything; then
+    echo "live: nothing; stop-everything is in force ($stop_rules)"
+  elif ! build_approved; then
+    echo "live: nothing; Clawpatrol has no approved build ($approved), so it stays off"
+  else
+    echo "clawpatrol: $(systemctl is-active "$service" 2>/dev/null || true)"
+  fi
+}
+
+# The reading commands as a CEL list. Each is one exact text naming its program by full path.
+reading_list() {
+  local line out='' sep=''
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in '' | '#'*) continue ;; esac
+    case $line in
+      /*) ;;
+      *) die "reading command '$line' in $reading does not name its program by full path" ;;
+    esac
+    case $line in
+      *"'"* | *\\* | *'"'* | *'|'*) die "reading command '$line' in $reading has a quote, backslash or bar" ;;
+    esac
+    out+="$sep'$line'"
+    sep=', '
+  done <"$reading"
+  echo "[$out]"
+}
+
+# Renders the policy for the modes in $1 into $candidate, with each server's fixtures for its mode.
+render() {
+  local chosen=$1 name address port via mode list fixture credentials='' sep=''
+  rm -rf "$candidate"
+  mkdir -p "$candidate/fixtures"
+  list=$(reading_list)
+  {
+    cat "$share/gateway.hcl"
+    sed -e "s|@MODEL_GATEWAY@|$model_gateway|g" -e "s|@ASK_TIMEOUT@|$ask_timeout|g" \
+      "$share/policy/web.hcl"
+    while read -r name address port via; do
+      case $name in '' | '#'*) continue ;; esac
+      mode=$(modes_file=$chosen mode_of "$name")
+      echo
+      sed -e "s|@NAME@|$name|g" -e "s|@HOST@|$address:$port|g" -e "s|@READING@|$list|g" \
+        "$share/policy/server-$mode.hcl"
+      if [ "$mode" != off ]; then
+        credentials+="${sep}ssh_key.$name-root"
+        sep=', '
+      fi
+    done <"$servers"
+    echo
+    echo '# What enrolled agents may use: the key of every server that is not off (decision 11).'
+    echo 'profile "agents" {'
+    echo "  credentials = [$credentials]"
+    echo '}'
+  } >"$candidate/policy.hcl"
+  for fixture in "$share"/fixtures/all/*.json; do
+    sed -e "s|@MODEL_GATEWAY@|$model_gateway|g" "$fixture" \
+      >"$candidate/fixtures/all-$(basename "$fixture")"
+  done
+  while read -r name address port via; do
+    case $name in '' | '#'*) continue ;; esac
+    mode=$(modes_file=$chosen mode_of "$name")
+    for fixture in "$share/fixtures/$mode"/*.json; do
+      sed -e "s|@NAME@|$name|g" -e "s|@HOST@|$address:$port|g" "$fixture" \
+        >"$candidate/fixtures/$name-$mode-$(basename "$fixture")"
+    done
+  done <"$servers"
+}
+
+# Validates the candidate and replays its fixtures with no network at all.
+check_candidate() {
+  unshare --net -- "$clawpatrol" validate "$candidate/policy.hcl" ||
+    die "the candidate in $candidate does not validate; nothing changed"
+  unshare --net -- "$clawpatrol" test "$candidate/policy.hcl" "$candidate/fixtures" ||
+    die "the candidate in $candidate fails its fixtures; nothing changed"
+}
+
+# Refuses new work while the policy changes: the WireGuard port is closed until Clawpatrol runs
+# the new one. Not kept across a reboot, unlike stop-everything.
+hold_new_work() {
+  nft -f - <<EOF
+table inet puni-agent-proxy-switch
+delete table inet puni-agent-proxy-switch
+table inet puni-agent-proxy-switch {
+  chain input {
+    type filter hook input priority filter - 10; policy accept;
+    udp dport $wireguard_port drop
+  }
+}
+EOF
+}
+release_new_work() { nft delete table inet puni-agent-proxy-switch 2>/dev/null || true; }
+
+# Starts Clawpatrol on the live policy and probes it from the probe device. Without a probe what
+# it allows can't be known, so Clawpatrol is stopped again and access stays closed.
+start_and_probe() {
+  if ! build_approved; then
+    echo "not started: Clawpatrol has no approved build ($approved)"
+    return 0
+  fi
+  if ! systemctl start "$service"; then
+    say_live
+    die "Clawpatrol did not start on policy $(live_digest); access is closed (journalctl -u $service)"
+  fi
+  if [ -z "$probe" ]; then
+    systemctl stop "$service"
+    die "Clawpatrol started on policy $(live_digest), but no probe device is set ($config: probe), so what it allows is unknown; it is stopped and access is closed"
+  fi
+  if ! "$probe" "$live"; then
+    systemctl stop "$service"
+    die "the probe failed on policy $(live_digest); Clawpatrol is stopped and access is closed"
+  fi
+  echo "probed: Clawpatrol runs policy $(live_digest)"
+}
+
+cmd_modes() {
+  local name
+  for name in $(server_names); do echo "$name $(mode_of "$name")"; done
+  say_live
+}
+
+cmd_set() {
+  [ $# -gt 0 ] && [ $(($# % 2)) -eq 0 ] || die "usage: puni-agent-proxy set SERVER MODE [SERVER MODE ...]"
+  exec 9>"$state/lock"
+  flock -n 9 || die "another mode run holds $state/lock; nothing changed"
+  if stopped_everything; then
+    die "stop-everything is in force; run 'puni-agent-proxy resume' first; nothing changed"
+  fi
+  local name mode
+  # Global, so the exit trap still sees it.
+  chosen=$(mktemp "$state/modes.XXXXXX")
+  trap 'rm -f "$chosen" "$chosen.new"; release_new_work' EXIT
+  for name in $(server_names); do echo "$name $(mode_of "$name")"; done >"$chosen"
+  while [ $# -gt 0 ]; do
+    name=$1 mode=$2
+    shift 2
+    server_names | grep -qx -- "$name" || die "no server '$name' in $servers; nothing changed"
+    case " $modes_known " in
+      *" $mode "*) ;;
+      *) die "no mode '$mode'; the modes are: $modes_known; nothing changed" ;;
+    esac
+    awk -v n="$name" -v m="$mode" '$1 == n { $2 = m } { print }' "$chosen" >"$chosen.new"
+    mv -f "$chosen.new" "$chosen"
+  done
+  render "$chosen"
+  check_candidate
+  hold_new_work
+  systemctl stop "$service"
+  install -m 0640 -o root -g clawpatrol "$candidate/policy.hcl" "$live.new"
+  mv -f "$live.new" "$live"
+  mv -f "$chosen" "$modes_file"
+  start_and_probe
+  cmd_modes
+}
+
+cmd_stop_everything() {
+  mkdir -p "$(dirname "$stop_rules")"
+  cat >"$stop_rules.new" <<EOF
+# Written by puni-agent-proxy stop-everything; 'puni-agent-proxy resume' removes it.
+table inet puni-agent-proxy-stop
+delete table inet puni-agent-proxy-stop
+table inet puni-agent-proxy-stop {
+  chain input {
+    type filter hook input priority filter - 20; policy accept;
+    udp dport $wireguard_port drop
+  }
+}
+EOF
+  mv -f "$stop_rules.new" "$stop_rules"
+  nft -f "$stop_rules"
+  systemctl kill --signal=SIGKILL "$service" 2>/dev/null || true
+  systemctl stop "$service" || true
+  say_live
+}
+
+cmd_resume() {
+  exec 9>"$state/lock"
+  flock -n 9 || die "another mode run holds $state/lock"
+  stopped_everything || die "stop-everything is not in force; nothing to resume"
+  rm -f "$stop_rules"
+  nft delete table inet puni-agent-proxy-stop
+  start_and_probe
+  cmd_modes
+}
+
+# Each server's pinned host key, checked by logging in with no way to authenticate: only a server
+# that proves it holds the pinned key gets as far as refusing the login. A server reached through
+# another is checked through that one with the jump key, so both hops' keys are checked.
+cmd_host_keys() {
+  local name address port via hop out failed=0
+  local ssh_args=(-F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes
+    -o UserKnownHostsFile="$known_hosts" -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=10)
+  while read -r name address port via; do
+    case $name in '' | '#'*) continue ;; esac
+    # As ssh writes it: the bare address for port 22, else [address]:port.
+    local pinned=$address
+    [ "$port" = 22 ] || pinned="[$address]:$port"
+    if [ -z "$(awk -v h="$pinned" '$1 == h' "$known_hosts")" ]; then
+      echo "$name: no pinned host key for $pinned in $known_hosts"
+      failed=1
+      continue
+    fi
+    local through=()
+    if [ -n "$via" ]; then
+      hop=$(awk -v n="$via" '$1 == n { print $2, $3 }' "$servers")
+      if [ -z "$hop" ]; then
+        echo "$name: reached through '$via', which is not in $servers"
+        failed=1
+        continue
+      fi
+      through=(-o "ProxyCommand=ssh ${ssh_args[*]} -o IdentitiesOnly=yes -i $keys/jump -p ${hop#* } -W %h:%p jump@${hop%% *}")
+    fi
+    out=$(ssh "${ssh_args[@]}" "${through[@]}" -o PreferredAuthentications=none -p "$port" \
+      "root@$address" true 2>&1 || true)
+    case $out in
+      *'Permission denied'*) echo "$name: shows its pinned host key${via:+, through $via}" ;;
+      *)
+        echo "$name: did not show its pinned host key${via:+ through $via}: $out"
+        failed=1
+        ;;
+    esac
+  done <"$servers"
+  [ "$failed" = 0 ] || die "a host key is missing or does not match its pin"
+}
+
+case ${1:-} in
+  modes) cmd_modes ;;
+  set) shift && cmd_set "$@" ;;
+  stop-everything) cmd_stop_everything ;;
+  resume) cmd_resume ;;
+  host-keys) cmd_host_keys ;;
+  *) die "usage: puni-agent-proxy modes | set SERVER MODE [...] | stop-everything | resume | host-keys" ;;
+esac

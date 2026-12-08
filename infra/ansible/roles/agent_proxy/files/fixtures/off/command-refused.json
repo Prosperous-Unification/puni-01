@@ -1,0 +1,7 @@
+{
+  "action": {
+    "host": "@HOST@",
+    "ssh": { "verb": "exec", "command": "/usr/bin/uptime", "user": "root" }
+  },
+  "match": { "verdict": "deny", "rule": "@NAME@-off", "endpoint": "ssh.@NAME@" }
+}

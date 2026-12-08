@@ -1,0 +1,7 @@
+{
+  "action": {
+    "host": "@HOST@",
+    "ssh": { "verb": "subsystem", "subsystem": "netconf", "user": "root" }
+  },
+  "match": { "verdict": "deny", "rule": "@NAME@-rest", "endpoint": "ssh.@NAME@" }
+}

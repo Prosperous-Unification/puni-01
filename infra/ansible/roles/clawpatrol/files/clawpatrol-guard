@@ -1,9 +1,13 @@
 #!/bin/sh
-# Refuses to let Clawpatrol start unless the owner approved this exact binary and a policy exists.
+# Refuses to let Clawpatrol start unless the owner approved this exact binary, a policy exists,
+# stop-everything is not in force and every server shows its pinned host key, since Clawpatrol
+# accepts any host key when none is given (proxy plan decision 7).
 # Written by puni's clawpatrol role. Do not edit.
 set -eu
 approved=/etc/clawpatrol/approved.sha256
 policy=/etc/clawpatrol/policy.hcl
+stop_rules=/etc/puni/nftables.d/agent-proxy-stop.nft
+modes=/usr/local/sbin/puni-agent-proxy
 if [ ! -s "$approved" ]; then
   echo "clawpatrol: no approved build in $approved; the owner's fork must be approved first" >&2
   exit 1
@@ -14,6 +18,15 @@ if [ "$actual" != "$(cat "$approved")" ]; then
   exit 1
 fi
 if [ ! -s "$policy" ]; then
-  echo "clawpatrol: no policy in $policy" >&2
+  echo "clawpatrol: no policy in $policy; 'puni-agent-proxy set' writes it" >&2
   exit 1
 fi
+if [ -e "$stop_rules" ]; then
+  echo "clawpatrol: stop-everything is in force ($stop_rules); 'puni-agent-proxy resume' ends it" >&2
+  exit 1
+fi
+if [ ! -x "$modes" ]; then
+  echo "clawpatrol: no $modes to check the servers' host keys with" >&2
+  exit 1
+fi
+"$modes" host-keys >&2
