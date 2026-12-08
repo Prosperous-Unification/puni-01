@@ -17,9 +17,11 @@ import type {
   PuniSessionHandle,
 } from '@puni-monorepo/shared-ports';
 import {
+  afterRepositoryInstructions,
   agentEnvironment,
   agentVariableNames,
   isRecord,
+  readRepositoryInstructions,
   roundPrompt,
   stopGroup,
   sessionVariables,
@@ -343,11 +345,14 @@ export async function performAcpRound(
     if (effort !== undefined) options = await choose(connection, options, 'thought_level', effort);
     if (profile.agent.mode !== undefined)
       options = await choose(connection, options, 'mode', profile.agent.mode);
-    const prompt = roundPrompt(
+    const asked = roundPrompt(
       session.fresh
         ? { ...round, conversation: { kind: 'opening', id: round.conversation.id } }
         : round,
     );
+    const prompt = session.fresh
+      ? afterRepositoryInstructions(asked, readRepositoryInstructions(round.workspace.directory))
+      : asked;
     if (signal.aborted) return { kind: 'cancelled' };
     turn.prompting = true;
     const response = await connection.request(methods.agent.session.prompt, {

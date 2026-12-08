@@ -16,6 +16,7 @@ import {
   agentVariableNames,
   allowedKinds,
   isRecord,
+  readRepositoryInstructions,
   roundPrompt,
   sessionHeaders,
   sessionNamed,
@@ -57,6 +58,14 @@ const variableOfUse: ReadonlyMap<PuniSecretUse, string> = new Map([
   ['subscriptionToken', 'CLAUDE_CODE_OAUTH_TOKEN'],
   ['bearerToken', 'ANTHROPIC_AUTH_TOKEN'],
 ]);
+
+/**
+ * `--setting-sources ''` keeps the operator's settings, hooks and CLAUDE.md out of a round, so the
+ * repository's AGENTS.md goes in as part of the system prompt instead.
+ */
+function appendedInstructions(agents: string | undefined): readonly string[] {
+  return agents === undefined ? [] : ['--append-system-prompt', agents];
+}
 
 function credentialVariables(
   profile: PuniAgentProfile,
@@ -324,6 +333,7 @@ export function createClaudeCliAgent(): PuniAgentAdapter<PuniClaudeCliAgentSpec>
         tools.join(','),
         '--setting-sources',
         '',
+        ...appendedInstructions(readRepositoryInstructions(round.workspace.directory)),
       ];
       const opening = async (ask: PuniAdapterRoundRequest['ask']) => {
         const session = claudeSessionOf(round.conversation.id);

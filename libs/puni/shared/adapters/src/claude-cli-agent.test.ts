@@ -223,6 +223,41 @@ describe('the Claude Code CLI agent', () => {
     expect(claude.env()).toBe('PUNI_PUSH=forbidden\n');
   });
 
+  test("gives the workspace's AGENTS.md as system prompt, since its own settings sources are off", async () => {
+    const claude = fakeClaude();
+    const directory = mkdtempSync(join(tmpdir(), 'puni-claude-agents-'));
+    directories.push(directory);
+    // The stand-in logs one argument a line, so this AGENTS.md is one line.
+    writeFileSync(join(directory, 'AGENTS.md'), 'Fail loudly.');
+    const { round } = roundOf(
+      profileOf(claude.command),
+      { PATH: process.env['PATH'] ?? '' },
+      {
+        workspace: { kind: 'workspace', directory, environment: {} },
+      },
+    );
+    claude.answer(success({ text: 'green tea' }));
+    await createClaudeCliAgent().performRound(round, new AbortController().signal);
+    const args = claude.args();
+    expect(args[args.indexOf('--append-system-prompt') + 1]).toBe('Fail loudly.');
+  });
+
+  test('a workspace without AGENTS.md appends no system prompt', async () => {
+    const claude = fakeClaude();
+    const directory = mkdtempSync(join(tmpdir(), 'puni-claude-agents-'));
+    directories.push(directory);
+    const { round } = roundOf(
+      profileOf(claude.command),
+      { PATH: process.env['PATH'] ?? '' },
+      {
+        workspace: { kind: 'workspace', directory, environment: {} },
+      },
+    );
+    claude.answer(success({ text: 'green tea' }));
+    await createClaudeCliAgent().performRound(round, new AbortController().signal);
+    expect(claude.args()).not.toContain('--append-system-prompt');
+  });
+
   test('its receipt names the model Claude Code says answered, not the alias the profile gave', async () => {
     const claude = fakeClaude();
     const { round } = roundOf(profileOf(claude.command), { PATH: process.env['PATH'] ?? '' });
