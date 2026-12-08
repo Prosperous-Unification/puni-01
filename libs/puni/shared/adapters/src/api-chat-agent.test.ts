@@ -6,7 +6,11 @@ import type {
   PuniConversationId,
   PuniExecutionKey,
 } from '@puni-monorepo/shared-ports';
-import { type PuniApiChatAgentSpec, createApiChatAgent } from './api-chat-agent.repository';
+import {
+  type PuniApiChatAgentSpec,
+  apiMessages,
+  createApiChatAgent,
+} from './api-chat-agent.repository';
 import { type PuniApiAgentName, chatModelOf } from './api-chat-models.repository';
 
 /** The secret the tests give a profile, which no outcome may carry. */
@@ -461,5 +465,24 @@ describe('the API chat-model agents', () => {
     expect(vertex).toMatchObject({ model: 'gemini-test' });
     expect(JSON.stringify(vertex)).toContain('"location":"europe-west4"');
     expect(JSON.stringify(vertex)).toContain('"endpoint":"https://vertex.gateway.test"');
+  });
+});
+
+describe('apiMessages', () => {
+  const round = {
+    ask: { kind: 'task' },
+    instructions: 'Name a green tea.',
+    input: {},
+    replySchema: { type: 'object' },
+  } as const;
+
+  test("opens the system message with the repository's AGENTS.md, then the instructions", () => {
+    expect(apiMessages(round, '# demo\n\nFail loudly.\n')[0]?.content).toBe(
+      'The AGENTS.md of the repository you work in, which binds this task:\n\n# demo\n\nFail loudly.\n\nName a green tea.',
+    );
+  });
+
+  test('without AGENTS.md the system message is the instructions alone', () => {
+    expect(apiMessages(round)[0]?.content).toBe('Name a green tea.');
   });
 });

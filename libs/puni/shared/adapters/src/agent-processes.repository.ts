@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type {
   PuniAgentProfile,
   PuniAdapterRoundRequest,
@@ -256,4 +258,20 @@ export function sessionNamed(id: string): PuniSessionHandle {
 
 export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The AGENTS.md of the directory an agent works in: what binds a person working there binds every
+ * agent puni starts there, whatever reads it. `undefined` where the directory holds none.
+ */
+export function readRepositoryInstructions(directory: string): string | undefined {
+  const path = join(directory, 'AGENTS.md');
+  return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+}
+
+/** `text` after the repository's AGENTS.md, for an agent that does not read that file itself. */
+export function afterRepositoryInstructions(text: string, agents: string | undefined): string {
+  return agents === undefined
+    ? text
+    : `The AGENTS.md of the repository you work in, which binds this task:\n\n${agents.trimEnd()}\n\n${text}`;
 }
