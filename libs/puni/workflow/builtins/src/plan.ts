@@ -93,7 +93,7 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
   return [
     createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof exploreReply>('explore', {
       profileHint: 'propose',
-      instructions: stepText(exploreStep),
+      instructions: stepText(exploreStep, ['readOnly', 'filePaths', 'privateReply']),
       input: (state) => ({
         goal: state.puniInputs['goal'],
         criteria: planCriteria,
@@ -154,7 +154,7 @@ function shapeProblem(state: PuniPlanRunState, { design, workItems }: PuniPlanFo
 function draftStepOf(puni: PuniPlanSdk): PuniPlanRunTask {
   return createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof draftReply>('draft', {
     profileHint: 'propose',
-    instructions: stepText(draftStep),
+    instructions: stepText(draftStep, ['readOnly', 'privateReply']),
     input: (state) => ({
       goal: state.puniInputs['goal'],
       facts: state.facts ?? [],
