@@ -11,6 +11,7 @@ import {
   findReplySchema,
   judgeCandidates,
   leakIn,
+  nextPointId,
   planCriteria,
   pointCandidateSchema,
   rankedPoints,
@@ -68,6 +69,7 @@ import {
   type PuniPlanRunUpdate,
   valuesOf,
 } from './plan-run';
+import { droppedPoints } from './plan-limits';
 import { planSizes } from './plan-size';
 import { performPoints } from './point-tasks';
 import { hostRoots, refusedReply } from './reply-round';
@@ -97,7 +99,7 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
       input: (state) => ({
         goal: state.puniInputs['goal'],
         criteria: planCriteria,
-        firstId: `f-${String(state.points.length + 1)}`,
+        firstId: nextPointId(state.points),
         ...(state.chosenSize === undefined ? {} : { size: state.chosenSize }),
       }),
       reply: {
@@ -127,9 +129,16 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
           if (scorer !== undefined) return refusedReply('scorer', scorer);
           const scored = scoredPoints(unscored(state), scores);
           if (scored.problem !== undefined) return refusedReply('scores', scored.problem);
-          const byId = new Map(scored.value.map((point) => [point.id, point]));
-          const points = state.points.map((point) => byId.get(point.id) ?? point);
-          return acceptReply({ points: settledPlanPoints(points, state) });
+          const { kept, dropped } = droppedPoints(scored.value, state);
+          const byId = new Map(kept.map((point) => [point.id, point]));
+          const gone = new Set(dropped.map(({ id }) => id));
+          const points = state.points.flatMap((point) =>
+            gone.has(point.id) ? [] : [byId.get(point.id) ?? point],
+          );
+          return acceptReply({
+            points: settledPlanPoints(points, state),
+            dropped: dropped.map(({ title }) => title),
+          });
         }),
       },
       then: 'route',
@@ -238,13 +247,24 @@ function checkSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
     }),
     createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof verifyReplySchema>('verify', {
       ...performPoints.verify,
-      input: (state) =>
-        verifyInput(subjectOf(state), criteriaOf(state), state.points, planRunDraftDigest(state)),
+      input: (state) => {
+        const given = verifyInput(
+          subjectOf(state),
+          criteriaOf(state),
+          state.points,
+          planRunDraftDigest(state),
+        );
+        return { ...given, known: [...given.known, ...state.dropped] };
+      },
       reply: {
         schema: verifyReplySchema,
         judge: judgeAtRunPin(puni, 'verify', (reply, state) => {
+          const gone = new Set(state.dropped.map((title) => title.trim().toLowerCase()));
+          const noticed = reply.noticed.filter(
+            ({ title }) => !gone.has(title.trim().toLowerCase()),
+          );
           const checked = takeChecks(
-            reply,
+            { ...reply, noticed },
             state.points,
             planRunDraftDigest(state),
             criteriaOf(state),
