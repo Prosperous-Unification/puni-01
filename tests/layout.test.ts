@@ -245,12 +245,9 @@ describe('what the repository says', () => {
   });
 
   test('no sentence of eight words or more is typed in two pages of agent text', () => {
-    const pages = [
-      'AGENTS.md',
-      'README.md',
-      ...listVisible('wiki'),
-      ...listVisible('libs').filter((path) => path.endsWith('/SKILL.md')),
-    ].filter((path) => path.endsWith('.md'));
+    const pages = ['AGENTS.md', 'README.md', ...listVisible('wiki'), ...listVisible('libs')].filter(
+      (path) => path.endsWith('.md'),
+    );
     const homes = new Map<string, string[]>();
     for (const path of pages) {
       const text = readFileSync(join(root, path), 'utf8')
