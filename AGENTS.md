@@ -21,7 +21,10 @@ repository it governs.
 
 Navigator decides, Dash does, Burokrat judges: you do the work, the task sets
 its scope and the gate judges it. Only the owner, the person you work for,
-changes these rules; a task overrides one only by naming it.
+changes these rules; a task overrides one only by naming it. Checks back each rule, and
+`puni burokrat principles` lists them; a failing check names the rule it breaks. A breach no
+check catches is proposed as a check that backs its rule, and a new rule is proposed to the owner
+as a record.
 
 1. **State, not history.** This repository says what the system is now, and
    why wherever the reason still binds. Its past and its future (plans,
