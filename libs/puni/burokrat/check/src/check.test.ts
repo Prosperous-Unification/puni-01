@@ -39,7 +39,6 @@ import { appliesAt, listEveryRule, type PuniRepositoryRule } from './finding';
 import { checkRules, codeRules, latestRulesEpoch } from './rule-set.rule';
 import {
   requireAgents,
-  requireAgentsIndexLine,
   requireAgentsMapLine,
   limitAgentsWords,
   requireClaudeLink,
@@ -49,7 +48,7 @@ import {
 } from './rules/entry.rule';
 import { judgeEntryKinds } from './rules/entries.rule';
 import { judgeStateDocTypes } from './rules/doc-types.rule';
-import { confineRecordsName, forbidDates, forbidTypedDates } from './rules/history.rule';
+import { confineRecordsName, forbidTypedDates } from './rules/history.rule';
 import {
   forbidGeneratedIndex,
   limitIndexWords,
@@ -57,29 +56,13 @@ import {
   requireReadFirst,
   requireReadWhen,
   requireScope,
-  requireSection,
 } from './rules/index.rule';
-import { resolveLinks, resolveReadLinks } from './rules/links.rule';
+import { resolveReadLinks } from './rules/links.rule';
 import { requireValidWorkflows } from './rules/workflows.rule';
-import {
-  judgeDocSymbols,
-  judgeReadDocSymbols,
-  judgeTypedDocSymbols,
-  limitPageWords,
-  limitTypedPageWords,
-} from './rules/wiki.rule';
-import {
-  judgeDocCommands,
-  judgeDocPaths,
-  judgeMarkdownCommands,
-  judgeMarkdownPaths,
-  judgeTypedDocCommands,
-  judgeTypedDocPaths,
-} from './rules/docs.rule';
+import { judgeTypedDocSymbols, limitTypedPageWords } from './rules/wiki.rule';
+import { judgeTypedDocCommands, judgeTypedDocPaths } from './rules/docs.rule';
 import {
   judgeDocLinks,
-  judgeDocReferences,
-  judgeDocSpans,
   judgeTypedDocReferences,
   judgeTypedDocSpans,
 } from './rules/references.rule';
@@ -87,13 +70,9 @@ import { judgeSourceReading } from './rules/sources.rule';
 import { requireProjectTargets } from './rules/project.rule';
 import { forbidFileHeaders } from './rules/code.rule';
 import { forbidPlaintextSecrets, forbidStateAddresses } from './rules/secrets.rule';
-import {
-  matchReadRecordsLocation,
-  matchRecordsLocation,
-  requireCiGate,
-} from './rules/workspace.rule';
+import { matchReadRecordsLocation, requireCiGate } from './rules/workspace.rule';
 import { credentialLookalikes, credentialSamples, forbiddenAddress } from './secrets.test-host';
-import { fixtureAgentsRules, makeRepository, writeEpochFiles } from './repository-pair.test-host';
+import { fixtureAgentsRules, makeRepository } from './repository-pair.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
@@ -228,14 +207,6 @@ const negatives: readonly (readonly [
       path: 'AGENTS.md',
       message: `has ${String(agentsWordBudget + 1)} words; at most ${String(agentsWordBudget)}`,
     },
-  ],
-  [
-    'AGENTS.md not naming the index, up to epoch 2',
-    requireAgentsIndexLine,
-    () => {
-      writeRepositoryFile(root, 'AGENTS.md', '# demo\n\nRun `puni burokrat wiki map`.\n');
-    },
-    { rule: 'agents.index', path: 'AGENTS.md', message: 'does not name wiki/index/index.md' },
   ],
   [
     'AGENTS.md not naming the map command',
@@ -444,7 +415,7 @@ const negatives: readonly (readonly [
   ],
   [
     'a broken link',
-    resolveLinks,
+    resolveReadLinks,
     () => {
       writeRepositoryFile(root, 'wiki/ops/deploy.md', 'See [the runbook](../runbook.md#steps).\n');
     },
@@ -657,41 +628,6 @@ const negatives: readonly (readonly [
     },
   ],
   [
-    'a page in a directory that is no section',
-    requireSection,
-    () => {
-      writeEpochFiles(root, 3);
-      writeRepositoryFile(
-        root,
-        'wiki/ops/deploy.md',
-        '---\npuni-doc-type: wiki-page\ntitle: Deploy\nread-when: deploying\n---\n',
-      );
-    },
-    {
-      rule: 'index.section',
-      path: 'wiki/ops/deploy.md',
-      message: 'lies in wiki/ops/, which is not wiki/ or a section (wiki/concepts/, wiki/how-to/)',
-    },
-  ],
-  [
-    'a page nested below a section',
-    requireSection,
-    () => {
-      writeEpochFiles(root, 3);
-      writeRepositoryFile(
-        root,
-        'wiki/how-to/ops/deploy.md',
-        '---\npuni-doc-type: wiki-page\ntitle: Deploy\nread-when: deploying\n---\n',
-      );
-    },
-    {
-      rule: 'index.section',
-      path: 'wiki/how-to/ops/deploy.md',
-      message:
-        'lies in wiki/how-to/ops/, which is not wiki/ or a section (wiki/concepts/, wiki/how-to/)',
-    },
-  ],
-  [
     'a page over budget',
     limitTypedPageWords,
     () => {
@@ -701,35 +637,6 @@ const negatives: readonly (readonly [
       rule: 'docs.words',
       path: 'wiki/how-to/deploy.md',
       message: `has ${String(pageWordBudget + 1)} words; at most ${String(pageWordBudget)}`,
-    },
-  ],
-  [
-    'a page naming a symbol no source file holds in an HTML comment, at epoch 3',
-    judgeReadDocSymbols,
-    () => {
-      writeRepositoryFile(root, 'libs/x/src/a.ts', 'export const renderNew = 1;\n');
-      writeRepositoryFile(
-        root,
-        'wiki/ops/one.md',
-        '<!-- Call `renderPages(pages)`. -->\n\n[`renderOld`](../../libs/x/src/a.ts#renderOld)\n',
-      );
-    },
-    {
-      rule: 'docs.symbols',
-      path: 'wiki/ops/one.md',
-      message: 'names renderPages, which no source file holds',
-    },
-  ],
-  [
-    'a page naming a symbol no source file holds, up to epoch 2',
-    judgeDocSymbols,
-    () => {
-      writeRepositoryFile(root, 'wiki/ops/one.md', 'Call `renderPages(pages)`.\n');
-    },
-    {
-      rule: 'docs.symbols',
-      path: 'wiki/ops/one.md',
-      message: 'names renderPages, which no source file holds',
     },
   ],
   [
@@ -891,14 +798,6 @@ const negatives: readonly (readonly [
     { rule: 'docs.paths', path: 'README.md', message: 'names the missing path bin/deploy.sh' },
   ],
   [
-    'a backticked path that does not exist, up to epoch 3',
-    judgeMarkdownPaths,
-    () => {
-      appendFileSync(join(root, 'README.md'), 'Deploy with `bin/deploy.sh`.\n');
-    },
-    { rule: 'docs.paths', path: 'README.md', message: 'names the missing path bin/deploy.sh' },
-  ],
-  [
     'a doc comment naming a path that does not exist',
     judgeTypedDocPaths,
     () => {
@@ -1043,7 +942,7 @@ const negatives: readonly (readonly [
   ],
   [
     'a link to a file git ignores, though it exists on this disk',
-    resolveLinks,
+    resolveReadLinks,
     () => {
       writeRepositoryFile(root, '.gitignore', 'dist/\n');
       writeRepositoryFile(root, 'dist/notes.md', 'built\n');
@@ -1058,19 +957,6 @@ const negatives: readonly (readonly [
   [
     'a bun run naming no script',
     judgeTypedDocCommands,
-    () => {
-      appendFileSync(join(root, 'README.md'), 'Then `bun run nope`.\n');
-    },
-    {
-      rule: 'docs.commands',
-      path: 'README.md',
-      message: 'runs the script nope, which package.json does not define',
-      remedy: 'name a script the root package.json defines, or add the script there',
-    },
-  ],
-  [
-    'a bun run naming no script, up to epoch 3',
-    judgeMarkdownCommands,
     () => {
       appendFileSync(join(root, 'README.md'), 'Then `bun run nope`.\n');
     },
@@ -1130,7 +1016,7 @@ const negatives: readonly (readonly [
   ],
   [
     'AGENTS.md giving another records checkout',
-    matchRecordsLocation,
+    matchReadRecordsLocation,
     () => {
       const path = join(root, 'AGENTS.md');
       writeFileSync(
@@ -1262,7 +1148,7 @@ const negatives: readonly (readonly [
   ],
   [
     'a link to a heading that does not exist',
-    resolveLinks,
+    resolveReadLinks,
     () => {
       writeRepositoryFile(
         root,
@@ -1300,78 +1186,6 @@ const negatives: readonly (readonly [
       rmSync(join(root, '.github'), { recursive: true });
     },
     { rule: 'ci.gate', path: '.github/workflows/ci.yml', message: 'is missing' },
-  ],
-  [
-    'a date in README.md, up to epoch 3',
-    forbidDates,
-    () => {
-      writeRepositoryFile(root, 'docs/guide.md', 'Since 2031-04-05.\n');
-    },
-    { rule: 'history.date', path: 'docs/guide.md', message: 'line 1 holds the date 2031-04-05' },
-  ],
-  [
-    'a backticked path that does not exist, at epoch 3',
-    judgeDocPaths,
-    () => {
-      writeRepositoryFile(root, 'wiki/ops/one.md', 'Run `bin/deploy.sh`.\n');
-    },
-    {
-      rule: 'docs.paths',
-      path: 'wiki/ops/one.md',
-      message: 'names the missing path bin/deploy.sh',
-    },
-  ],
-  [
-    'a bun run naming no script, at epoch 3',
-    judgeDocCommands,
-    () => {
-      writeRepositoryFile(root, 'wiki/ops/one.md', 'Then `bun run nope`.\n');
-    },
-    {
-      rule: 'docs.commands',
-      path: 'wiki/ops/one.md',
-      message: 'runs the script nope, which package.json does not define',
-      remedy: 'name a script the root package.json defines, or add the script there',
-    },
-  ],
-  [
-    'a page over budget, up to epoch 3',
-    limitPageWords,
-    () => {
-      writeRepositoryFile(root, 'wiki/how-to/deploy.md', words(pageWordBudget + 1));
-    },
-    {
-      rule: 'docs.words',
-      path: 'wiki/how-to/deploy.md',
-      message: `has ${String(pageWordBudget + 1)} words; at most ${String(pageWordBudget)}`,
-    },
-  ],
-  [
-    'a link naming a symbol its source file does not declare, from any .md file at epoch 3',
-    judgeDocReferences,
-    () => {
-      writeRepositoryFile(root, 'libs/x/src/a.ts', 'export const parse = 1;\n');
-      writeRepositoryFile(root, 'docs/guide.md', 'See [`gone`](../libs/x/src/a.ts#gone).\n');
-    },
-    {
-      rule: 'docs.references',
-      path: 'docs/guide.md',
-      message: 'line 1 links to ../libs/x/src/a.ts#gone, but libs/x/src/a.ts declares no gone',
-    },
-  ],
-  [
-    'a symbol in backticks outside a link, at epoch 3',
-    judgeDocSpans,
-    () => {
-      writeRepositoryFile(root, 'libs/x/src/a.ts', 'export function renderIndex() {}\n');
-      writeRepositoryFile(root, 'wiki/ops/one.md', 'Call `renderIndex()`.\n');
-    },
-    {
-      rule: 'docs.spans',
-      path: 'wiki/ops/one.md',
-      message:
-        'line 1 names the symbol renderIndex, which libs/x/src/a.ts exports, without linking it',
-    },
   ],
   [
     'a Markdown file declaring no type',
@@ -1520,19 +1334,12 @@ describe('documents by declared type, from rules epoch 4', () => {
   test('a product document is judged by none of the documentation rules', () => {
     writeBreaking('docs/guide.md', 'product');
     expect(typedRules.flatMap((rule) => judge(rule))).toEqual([]);
-    expect([...judge(judgeStateDocTypes), ...judge(resolveLinks)]).toEqual([]);
+    expect([...judge(judgeStateDocTypes), ...judge(resolveReadLinks)]).toEqual([]);
   });
 
   test('a wiki page is judged by every one, whatever its Markdown extension', () => {
     writeBreaking('wiki/how-to/guide.mdx', 'wiki-page');
     expect(typedRules.map((rule) => judge(rule).length)).toEqual([1, 1, 1, 1, 1, 1]);
-  });
-
-  test('before epoch 4 the path chose: a product document dated is a finding, an .mdx page is none', () => {
-    writeBreaking('docs/guide.md', 'product');
-    writeBreaking('wiki/how-to/guide.mdx', 'wiki-page');
-    expect(judge(forbidDates).map(({ path }) => path)).toEqual(['docs/guide.md']);
-    expect(judge(judgeDocSpans)).toEqual([]);
   });
 });
 
@@ -1611,7 +1418,7 @@ describe('rule boundaries', () => {
       'wiki/how-to/deploy.md',
       '---\npuni-doc-type: wiki-page\ntitle: Deploy\nread-when: deploying\n---\n\nSet `retryLimit`, `cacheKey` and `PUNI_HOME`.\n',
     );
-    expect(judge(judgeDocSymbols)).toEqual([]);
+    expect(judge(judgeTypedDocSymbols)).toEqual([]);
   });
 
   test('while the map sources have defects, index.words and unused purposes judge nothing', () => {
@@ -1853,7 +1660,7 @@ describe('rule boundaries', () => {
         '',
       ].join('\n'),
     );
-    expect(judge(resolveLinks)).toEqual([]);
+    expect(judge(resolveReadLinks)).toEqual([]);
   });
 });
 

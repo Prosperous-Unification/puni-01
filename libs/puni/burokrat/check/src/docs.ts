@@ -3,20 +3,10 @@ import {
   type PuniCheckoutFiles,
   type PuniDocTypeName,
   docTypes,
-  generatedIndexDirectory,
   isMarkdown,
   leavesRoot,
   readDocType,
 } from '@puni-monorepo/shared-checkout';
-
-export function isDocumentation(path: string): boolean {
-  if (path === 'AGENTS.md' || path === 'README.md') return true;
-  return (
-    path.startsWith('wiki/') &&
-    path.endsWith('.md') &&
-    !path.startsWith(`${generatedIndexDirectory}/`)
-  );
-}
 
 export function readDeclaredType(
   files: PuniCheckoutFiles,
@@ -32,16 +22,6 @@ export function isTypedDocumentation(files: PuniCheckoutFiles, path: string): bo
   return type !== undefined && docTypes[type].judgedAs === 'documentation';
 }
 
-export type PuniDocSelection = 'path' | 'type';
-
-export function selectsDocumentation(
-  files: PuniCheckoutFiles,
-  path: string,
-  selection: PuniDocSelection,
-): boolean {
-  return selection === 'path' ? isDocumentation(path) : isTypedDocumentation(files, path);
-}
-
 export function splitFences(text: string): { readonly prose: string[]; readonly fenced: string[] } {
   const prose: string[] = [];
   const fenced: string[] = [];
@@ -54,16 +34,6 @@ export function splitFences(text: string): { readonly prose: string[]; readonly 
     (inFence ? fenced : prose).push(line);
   }
   return { prose, fenced };
-}
-
-export function listInlineCode(text: string): string[] {
-  return splitFences(text).prose.flatMap((line) =>
-    [...line.matchAll(/`([^`]+)`/gu)].map((span) => span[1] ?? ''),
-  );
-}
-
-export function listCode(text: string): string[] {
-  return [...listInlineCode(text), ...splitFences(text).fenced];
 }
 
 export function readPathToken(span: string): string | undefined {

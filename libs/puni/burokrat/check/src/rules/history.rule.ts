@@ -24,14 +24,6 @@ function findDates(
 
 const datesRemedy = 'say what is true now without the date; history belongs in a record';
 
-export const forbidDates: PuniRepositoryRule = {
-  id: 'history.date',
-  since: 1,
-  until: 4,
-  remedy: datesRemedy,
-  judge: (reading) => findDates(reading, (path) => path.endsWith('.md')),
-};
-
 /** Only typed documentation: product documentation may date a release. */
 export const forbidTypedDates: PuniRepositoryRule = {
   id: 'history.date',

@@ -1,8 +1,4 @@
-import {
-  judgeRecordsLayout,
-  judgeSettingsLayout,
-  judgeStatusLayout,
-} from './rules/records-layout.rule';
+import { judgeSettingsLayout } from './rules/records-layout.rule';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import { appendFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
@@ -11,7 +7,6 @@ import { PuniCheckoutUnlistable, formatRegistry } from '@puni-monorepo/shared-ch
 import {
   formatReviewBody,
   isReviewRecordKind,
-  optionalRecordKeys,
   statusDirectory,
   recordStatuses,
   firstStatuses,
@@ -19,9 +14,6 @@ import {
   recordKinds,
   recordStatusEpoch,
   recordsTopLevel,
-  recordSummaryWordBudget,
-  recordTopicLimit,
-  requiredRecordKeys,
 } from '@puni-monorepo/shared-records';
 import {
   fixtureRemotes,
@@ -53,10 +45,8 @@ import { resolveAgentsLinks } from './rules/links.rule';
 import {
   judgeStatusFrontMatter,
   judgeRecordData,
-  judgeRecordFrontMatter,
   judgeRecordNames,
   judgeReviewRecords,
-  judgeSupersession,
   judgeSupersessionLists,
 } from './rules/records.rule';
 import {
@@ -83,7 +73,7 @@ const earlierRules = recordsRules.flatMap(({ rule }) =>
 );
 
 /** The records rules in force at the latest epoch. */
-const latestRules = recordsRules.flatMap(({ rule }) => (rule.until === undefined ? [rule] : []));
+const latestRules = recordsRules.map(({ rule }) => rule);
 
 const newerRecords =
   'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n';
@@ -102,6 +92,12 @@ afterAll(async () => {
 beforeEach(() => {
   root = makeRecordsRepository(scratchDirectories);
 });
+
+/** Removes the fixture's own two records, which lie where records without a status do. */
+function removeFlatRecords(): void {
+  rmSync(join(root, supersededRecord));
+  rmSync(join(root, supersedingRecord));
+}
 
 /** The system-state repository beside the records repository under test. */
 function stateRoot(): string {
@@ -123,10 +119,6 @@ function writeAdr(extra: Readonly<Record<string, string>> = {}, drop?: string): 
   const fields = describeRecord(record, extra);
   if (drop !== undefined) Reflect.deleteProperty(fields, drop);
   writeRecord(root, record, fields);
-}
-
-function frontMatterFinding(message: string): PuniTestFindingWithoutRemedy[] {
-  return [{ rule: 'records.front-matter', path: record, message }];
 }
 
 describe('the fixture records repository passes every records rule of records without a status', () => {
@@ -158,8 +150,9 @@ describe('the fixture records repository passes every records rule of records wi
   });
 
   test('an untracked, un-ignored record with bad front matter is still a finding', () => {
+    removeFlatRecords();
     writeRepositoryFile(root, 'nav/research/2031-04-07-notes.md', 'no front matter\n');
-    expect(judge(judgeRecordFrontMatter).map((finding) => finding.path)).toEqual([
+    expect(judge(judgeStatusFrontMatter).map((finding) => finding.path)).toEqual([
       'nav/research/2031-04-07-notes.md',
     ]);
   });
@@ -174,17 +167,15 @@ describe('document types in a records repository', () => {
   test('a record filed before records declared their type is a record by its place', () => {
     writeAdr();
     expect(judge(judgeRecordsDocTypes)).toEqual([]);
-    expect(judge(judgeRecordFrontMatter)).toEqual([]);
   });
 
-  test('a record declaring record passes the front-matter schema and its type', () => {
+  test('a record declaring record passes its type', () => {
     writeAdr({ 'puni-doc-type': 'record' });
-    expect([judge(judgeRecordsDocTypes), judge(judgeRecordFrontMatter)]).toEqual([[], []]);
+    expect(judge(judgeRecordsDocTypes)).toEqual([]);
   });
 
-  test('a record declaring another type, or none that exists, is a docs.type finding alone', () => {
+  test('a record declaring another type, or none that exists, is a docs.type finding', () => {
     writeAdr({ 'puni-doc-type': 'product' });
-    expect(judge(judgeRecordFrontMatter)).toEqual([]);
     expect(judge(judgeRecordsDocTypes)).toEqual([
       {
         rule: 'docs.type',
@@ -238,8 +229,9 @@ describe('files git ignores', () => {
   });
 
   test('the same file without the ignore rule is a records.layout finding', () => {
+    removeFlatRecords();
     writeRepositoryFile(root, '.idea/workspace.xml', '<project/>');
-    expect(judge(judgeRecordsLayout).map((finding) => finding.path)).toEqual(['.idea']);
+    expect(judge(judgeSettingsLayout).map((finding) => finding.path)).toEqual(['.idea']);
   });
 
   test('an ignored record is invisible to every records rule', () => {
@@ -251,17 +243,15 @@ describe('files git ignores', () => {
   test('a tracked record deleted from the working tree is skipped', () => {
     runGit(root, ['add', '-A']);
     rmSync(join(root, supersedingRecord));
-    expect(judge(judgeRecordsLayout)).toEqual([]);
-    expect(judge(judgeRecordFrontMatter)).toEqual([]);
     expect(judge(judgeRecordNames)).toEqual([]);
   });
 
   test.each([
-    ['records.layout', judgeRecordsLayout],
+    ['records.layout', judgeSettingsLayout],
     ['records.name', judgeRecordNames],
-    ['records.front-matter', judgeRecordFrontMatter],
+    ['records.front-matter', judgeStatusFrontMatter],
     ['records.review', judgeReviewRecords],
-    ['records.supersession', judgeSupersession],
+    ['records.supersession', judgeSupersessionLists],
   ] as const)(
     'git failing makes %s throw the repository.git defect, not pass',
     (_rule, judgeRule) => {
@@ -273,13 +263,15 @@ describe('files git ignores', () => {
 });
 
 describe('records.layout', () => {
+  beforeEach(removeFlatRecords);
+
   test('every allowed top-level name passes', () => {
     for (const [name, type] of Object.entries(recordsTopLevel)) {
       if (type === 'directory') mkdirSync(join(root, name), { recursive: true });
       else if (name !== 'CLAUDE.md')
         writeRepositoryFile(root, name, formatRegistry('system-records', fixtureRemotes, 1));
     }
-    expect(judge(judgeRecordsLayout)).toEqual([]);
+    expect(judge(judgeSettingsLayout)).toEqual([]);
   });
 
   test.each([
@@ -299,14 +291,9 @@ describe('records.layout', () => {
       'bur/plans',
       'is not a kind directory; bur/ holds only the directories adr, assessments, findings, assessment-reviews, archive',
     ],
-    [
-      'bur/adr/old/x.md',
-      'bur/adr/old',
-      'is not a regular file; a kind directory holds only record files',
-    ],
   ])('%s is a finding at %s', (file, path, message) => {
     writeRepositoryFile(root, file, 'x');
-    const findings = judge(judgeRecordsLayout);
+    const findings = judge(judgeSettingsLayout);
     expect(findings).toHaveLength(1);
     expect(findings[0]?.path).toBe(path);
     expect(findings[0]?.message).toStartWith(message);
@@ -314,11 +301,12 @@ describe('records.layout', () => {
 
   test.each(['nav/inspections', 'nav/intents'])('%s is no kind directory', (directory) => {
     writeRepositoryFile(root, `${directory}/2031-04-07-a.md`, 'x');
-    expect(judge(judgeRecordsLayout)).toEqual([
+    expect(judge(judgeSettingsLayout)).toEqual([
       {
         rule: 'records.layout',
         path: directory,
-        message: 'is not a kind directory; nav/ holds only the directories plans, research',
+        message:
+          'is not a kind directory; nav/ holds only the directories plans, research, settings',
       },
     ]);
   });
@@ -326,17 +314,19 @@ describe('records.layout', () => {
   test('a top-level name of the wrong type is a finding', () => {
     rmSync(join(root, 'dash'), { recursive: true });
     writeRepositoryFile(root, 'dash', 'a file, not a directory');
-    expect(judge(judgeRecordsLayout)).toEqual([
+    expect(judge(judgeSettingsLayout)).toEqual([
       { rule: 'records.layout', path: 'dash', message: 'must be a directory' },
     ]);
   });
 
   test('a symlink in a kind directory is a finding', () => {
-    symlinkSync('2031-04-05-first-plan.md', join(root, 'nav/research/2031-04-09-link.md'));
-    expect(judge(judgeRecordsLayout)).toEqual([
+    const directory = statusDirectory('research', firstStatuses.research);
+    mkdirSync(join(root, directory), { recursive: true });
+    symlinkSync('2031-04-05-first-plan.md', join(root, `${directory}/2031-04-09-link.md`));
+    expect(judge(judgeSettingsLayout)).toEqual([
       {
         rule: 'records.layout',
-        path: 'nav/research/2031-04-09-link.md',
+        path: `${directory}/2031-04-09-link.md`,
         message: 'is not a regular file; a kind directory holds only record files',
       },
     ]);
@@ -365,94 +355,6 @@ describe('records.name', () => {
   });
 });
 
-describe('records.front-matter', () => {
-  test('a record without front matter gets one finding stating the whole schema', () => {
-    writeRepositoryFile(root, record, '# A decision\n');
-    const findings = judge(judgeRecordFrontMatter);
-    expect(findings).toHaveLength(1);
-    const message = findings[0]?.message ?? '';
-    expect(message).toStartWith('does not open with front matter');
-    for (const [key, form] of Object.entries({ ...requiredRecordKeys, ...optionalRecordKeys })) {
-      expect(message).toContain(`${key}: ${form}`);
-    }
-  });
-
-  test('a malformed front matter line is a finding', () => {
-    writeRepositoryFile(root, record, '---\nkind adr\n---\n');
-    expect(judge(judgeRecordFrontMatter)).toEqual(
-      frontMatterFinding('has a malformed front matter line "kind adr"; each line is "key: value"'),
-    );
-  });
-
-  test.each(Object.keys(requiredRecordKeys))('a record without %s is a finding', (key) => {
-    writeAdr({}, key);
-    expect(judge(judgeRecordFrontMatter)).toEqual(
-      frontMatterFinding(
-        `has no ${key}; expected ${requiredRecordKeys[key as keyof typeof requiredRecordKeys]}`,
-      ),
-    );
-  });
-
-  const topics = Array.from(
-    { length: recordTopicLimit + 1 },
-    (_unused, index) => `t${String(index)}`,
-  );
-  test.each([
-    ['kind', 'plan', 'is plan'],
-    ['kind', 'decision', 'is decision'],
-    ['title', '', 'is empty'],
-    ['date', '2031-04-08', 'is 2031-04-08'],
-    ['commit', 'ABC1234', 'is ABC1234'],
-    ['commit', 'abc12', 'is abc12'],
-    ['topics', topics.join(', '), `has ${String(recordTopicLimit + 1)} entries`],
-    ['topics', 'good, Bad_topic', 'has invalid entries ["Bad_topic"]'],
-    ['topics', '', 'has invalid entries [""]'],
-    ['topics', 'same, same', 'repeats same'],
-    ['summary', '', 'is empty'],
-    [
-      'summary',
-      'w '.repeat(recordSummaryWordBudget + 1).trim(),
-      `has ${String(recordSummaryWordBudget + 1)} words`,
-    ],
-    ['supersedes', '../elsewhere.md', 'is "../elsewhere.md"'],
-    ['superseded-by', '/abs/path.md', 'is "/abs/path.md"'],
-  ] as const)('%s: %j is a finding', (key, value, problem) => {
-    writeAdr({ [key]: value });
-    const forms: Readonly<Record<string, string>> = {
-      ...requiredRecordKeys,
-      ...optionalRecordKeys,
-    };
-    expect(judge(judgeRecordFrontMatter)).toEqual(
-      frontMatterFinding(`${key} ${problem}; expected ${forms[key] ?? ''}`),
-    );
-  });
-
-  test('an unknown key is a finding naming the allowed keys', () => {
-    writeAdr({ status: 'done' });
-    const allowed = Object.keys({ ...requiredRecordKeys, ...optionalRecordKeys }).join(', ');
-    expect(judge(judgeRecordFrontMatter)).toEqual(
-      frontMatterFinding(`has the unknown key status; the keys are ${allowed}`),
-    );
-  });
-
-  test('a repeated key is a finding', () => {
-    writeRepositoryFile(
-      root,
-      record,
-      [
-        '---',
-        ...Object.entries(describeRecord(record)).map(([k, v]) => `${k}: ${v}`),
-        'title: again',
-        '---',
-        '',
-      ].join('\n'),
-    );
-    expect(judge(judgeRecordFrontMatter)).toEqual(
-      frontMatterFinding('repeats the key title; each key appears once'),
-    );
-  });
-});
-
 describe('records.supersession', () => {
   test.each([
     [{ supersedes: record }, `supersedes names the record itself`],
@@ -464,21 +366,17 @@ describe('records.supersession', () => {
       { 'superseded-by': 'dash/notes.md' },
       'superseded-by dash/notes.md is not a record in a kind directory',
     ],
-    [
-      { supersedes: supersededRecord },
-      `supersedes ${supersededRecord}, which does not say superseded-by: ${record}`,
-    ],
   ])('%j is a finding', (extra, message) => {
     writeRepositoryFile(root, 'dash/notes.md', 'x');
     writeAdr(extra);
-    expect(judge(judgeSupersession)).toEqual([
+    expect(judge(judgeSupersessionLists)).toEqual([
       { rule: 'records.supersession', path: record, message },
     ]);
   });
 
   test('a superseded-by the other record does not answer is a finding', () => {
     writeRecord(root, supersedingRecord, describeRecord(supersedingRecord));
-    expect(judge(judgeSupersession)).toEqual([
+    expect(judge(judgeSupersessionLists)).toEqual([
       {
         rule: 'records.supersession',
         path: supersededRecord,
@@ -508,7 +406,7 @@ describe('supersession cycles', () => {
         'superseded-by': supersededRecord,
       }),
     );
-    expect(host.judge(judgeSupersession, root, stateRoot())).toEqual([
+    expect(host.judge(judgeSupersessionLists, root, stateRoot())).toEqual([
       {
         rule: 'records.supersession',
         path: supersededRecord,
@@ -526,7 +424,7 @@ describe('supersession cycles', () => {
       const older = ring[(index + 1) % ring.length] ?? '';
       writeRecord(root, path, describeRecord(path, { supersedes: older, 'superseded-by': newer }));
     }
-    expect(judge(judgeSupersession)).toEqual([
+    expect(judge(judgeSupersessionLists)).toEqual([
       {
         rule: 'records.supersession',
         path: supersededRecord,
@@ -552,7 +450,7 @@ describe('supersession cycles', () => {
     pair(third, fourth);
     pair(supersedingRecord, supersededRecord);
 
-    expect(judge(judgeSupersession)).toEqual([
+    expect(judge(judgeSupersessionLists)).toEqual([
       {
         rule: 'records.supersession',
         path: supersededRecord,
@@ -573,7 +471,7 @@ describe('supersession cycles', () => {
       describeRecord(supersedingRecord, { supersedes: supersededRecord, 'superseded-by': third }),
     );
     writeRecord(root, third, describeRecord(third, { supersedes: supersedingRecord }));
-    expect(judge(judgeSupersession)).toEqual([]);
+    expect(judge(judgeSupersessionLists)).toEqual([]);
   });
 });
 
@@ -686,18 +584,6 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
     },
   ],
   [
-    judgeRecordsLayout,
-    () => {
-      writeRepositoryFile(root, 'notes.md', 'stray');
-    },
-  ],
-  [
-    judgeStatusLayout,
-    () => {
-      writePlan('nav/plans/2031-04-07-flat.md');
-    },
-  ],
-  [
     judgeSettingsLayout,
     () => {
       writeRepositoryFile(root, 'nav/settings/plan/Lean.json', '{}');
@@ -737,19 +623,7 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
       writeRecord(root, 'bur/adr/a-decision.md', describeRecord('bur/adr/2031-04-07-x.md'));
     },
   ],
-  [
-    judgeRecordFrontMatter,
-    () => {
-      writeRepositoryFile(root, record, 'no front matter\n');
-    },
-  ],
   [judgeReviewRecords, writeMalformedReview],
-  [
-    judgeSupersession,
-    () => {
-      writeAdr({ supersedes: record });
-    },
-  ],
   [
     judgeSupersessionLists,
     () => {
@@ -851,7 +725,7 @@ function writePlan(path: string, changes: Readonly<Record<string, string>> = {})
 describe('records from rules epoch 7', () => {
   const at = '2031-04-07T10:00:00Z';
   const problems = () =>
-    [...judge(judgeStatusFrontMatter), ...judge(judgeStatusLayout)].map(
+    [...judge(judgeStatusFrontMatter), ...judge(judgeSettingsLayout)].map(
       ({ path, message }) => `${path} ${message}`,
     );
 
@@ -877,7 +751,7 @@ describe('records from rules epoch 7', () => {
     (kind) => {
       writePlan(`${recordDirectories[kind]}/2031-04-07-a-note.md`);
       writeRepositoryFile(root, `${recordDirectories[kind]}/999-none/2031-04-07-b.md`, 'x');
-      expect(judge(judgeStatusLayout).map(({ path }) => path)).toEqual([
+      expect(judge(judgeSettingsLayout).map(({ path }) => path)).toEqual([
         `${recordDirectories[kind]}/2031-04-07-a-note.md`,
         `${recordDirectories[kind]}/999-none`,
       ]);
@@ -997,7 +871,6 @@ describe('records from rules epoch 7', () => {
   test('every kind of record is judged as YAML', () => {
     writeRecord(root, record, { ...describeRecord(record), summary: 'One: two.' });
     expect(judge(judgeStatusFrontMatter).map(({ path }) => path)).toContain(record);
-    expect(judge(judgeRecordFrontMatter)).toEqual([]);
   });
 
   test('a directory that is no status, a directory below one and a plan of two statuses are findings', () => {
@@ -1005,7 +878,7 @@ describe('records from rules epoch 7', () => {
     writeRepositoryFile(root, 'nav/plans/010-draft/deep/x.md', 'x');
     writePlan('nav/plans/010-draft/2031-04-08-b.md');
     writePlan('nav/plans/040-completed/2031-04-08-b.md');
-    expect(judge(judgeStatusLayout).map(({ path, message }) => [path, message])).toEqual([
+    expect(judge(judgeSettingsLayout).map(({ path, message }) => [path, message])).toEqual([
       [
         'nav/plans/010-draft/deep',
         'is not a regular file; a kind directory holds only record files',
@@ -1049,7 +922,6 @@ describe('records from rules epoch 11', () => {
     writeRepositoryFile(root, 'nav/settings/plan/lean.json', '{}');
     writeRepositoryFile(root, 'nav/settings/review/quick-one.json', '{}');
     expect(layout()).toEqual([]);
-    expect(judge(judgeStatusLayout).map(({ path }) => path)).toEqual(['nav/settings']);
   });
 
   test('a settings file named otherwise, or a directory below a workflow, is a finding', () => {

@@ -50,18 +50,6 @@ export const limitAgentsWords = limitWords('agents.words', 'AGENTS.md', agentsWo
 
 const indexFile = 'wiki/index/index.md';
 
-export const requireAgentsIndexLine: PuniRepositoryRule = {
-  id: 'agents.index',
-  since: 1,
-  until: 2,
-  remedy: `name ${indexFile} in AGENTS.md as the map to read first, or run \`${rulesUpgradeCommand}\` to take the rules of epoch 2`,
-  judge(reading) {
-    const text = readOptional(reading, 'AGENTS.md');
-    if (text === undefined || text.includes(indexFile)) return [];
-    return [{ path: 'AGENTS.md', message: `does not name ${indexFile}` }];
-  },
-};
-
 const mapCommand = formatMapCommand('puni');
 
 export const requireAgentsMapLine: PuniRepositoryRule = {

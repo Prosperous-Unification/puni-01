@@ -53,7 +53,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
     const records = runPuni(['burokrat', 'check', '--repo', 'system-records'], state);
     expect([records.code, records.stdout.split('\n')[0]]).toEqual([
       0,
-      'ok: system-records, 13 rules, no findings.',
+      'ok: system-records, 10 rules, no findings.',
     ]);
     const map = runPuni(['burokrat', 'wiki', 'map'], state);
     expect([map.code, map.stdout.split('\n').includes(mapLine)]).toEqual([0, true]);

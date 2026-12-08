@@ -1,8 +1,4 @@
-import {
-  judgeRecordsLayout,
-  judgeSettingsLayout,
-  judgeStatusLayout,
-} from './rules/records-layout.rule';
+import { judgeSettingsLayout } from './rules/records-layout.rule';
 import { requireBuildReports } from './rules/builds.rule';
 import { requireChangedDocs } from './rules/changes.rule';
 import { judgeFiledPlans } from './rules/plans.rule';
@@ -21,7 +17,6 @@ import { requireValidWorkflows } from './rules/workflows.rule';
 import {
   requireAgents,
   keepAgentsRules,
-  requireAgentsIndexLine,
   requireAgentsMapLine,
   limitAgentsWords,
   requireClaudeLink,
@@ -32,7 +27,7 @@ import {
 } from './rules/entry.rule';
 import { judgeEntryKinds } from './rules/entries.rule';
 import { judgeRecordsDocTypes, judgeStateDocTypes } from './rules/doc-types.rule';
-import { confineRecordsName, forbidDates, forbidTypedDates } from './rules/history.rule';
+import { confineRecordsName, forbidTypedDates } from './rules/history.rule';
 import {
   forbidGeneratedIndex,
   limitIndexWords,
@@ -40,37 +35,19 @@ import {
   requireReadFirst,
   requireReadWhen,
   requireScope,
-  requireSection,
 } from './rules/index.rule';
-import {
-  judgeDocSymbols,
-  judgeReadDocSymbols,
-  judgeTypedDocSymbols,
-  limitPageWords,
-  limitTypedPageWords,
-} from './rules/wiki.rule';
-import { resolveAgentsLinks, resolveLinks, resolveReadLinks } from './rules/links.rule';
+import { judgeTypedDocSymbols, limitTypedPageWords } from './rules/wiki.rule';
+import { resolveAgentsLinks, resolveReadLinks } from './rules/links.rule';
 import {
   judgeStatusFrontMatter,
   judgeRecordData,
-  judgeRecordFrontMatter,
   judgeRecordNames,
   judgeReviewRecords,
-  judgeSupersession,
   judgeSupersessionLists,
 } from './rules/records.rule';
-import {
-  judgeDocCommands,
-  judgeDocPaths,
-  judgeMarkdownCommands,
-  judgeMarkdownPaths,
-  judgeTypedDocCommands,
-  judgeTypedDocPaths,
-} from './rules/docs.rule';
+import { judgeTypedDocCommands, judgeTypedDocPaths } from './rules/docs.rule';
 import {
   judgeDocLinks,
-  judgeDocReferences,
-  judgeDocSpans,
   judgeTypedDocReferences,
   judgeTypedDocSpans,
 } from './rules/references.rule';
@@ -81,11 +58,7 @@ import {
   forbidRecordsAddresses,
   forbidStateAddresses,
 } from './rules/secrets.rule';
-import {
-  matchReadRecordsLocation,
-  matchRecordsLocation,
-  requireCiGate,
-} from './rules/workspace.rule';
+import { matchReadRecordsLocation, requireCiGate } from './rules/workspace.rule';
 
 const at =
   (level: PuniRuleLevel) =>
@@ -95,7 +68,6 @@ export const codeRules: readonly PuniLeveledRule[] = [
   ...[
     requireAgents,
     limitAgentsWords,
-    requireAgentsIndexLine,
     requireAgentsMapLine,
     ...keepAgentsRules,
     limitStateAgentsHeadings,
@@ -103,7 +75,6 @@ export const codeRules: readonly PuniLeveledRule[] = [
     requireReadme,
     limitReadmeWords,
     limitIndexWords,
-    matchRecordsLocation,
     matchReadRecordsLocation,
     requireCiGate,
     requirePurposes,
@@ -111,33 +82,21 @@ export const codeRules: readonly PuniLeveledRule[] = [
     requireReadWhen,
     requireReadFirst,
     requireScope,
-    requireSection,
     requireValidWorkflows,
   ].map(at('repository')),
   ...[
-    forbidDates,
     forbidTypedDates,
     confineRecordsName,
-    resolveLinks,
     resolveReadLinks,
     forbidPlaintextSecrets,
     forbidStateAddresses,
     forbidFileHeaders,
     requireProjectTargets,
-    judgeMarkdownPaths,
-    judgeDocPaths,
     judgeTypedDocPaths,
-    judgeMarkdownCommands,
-    judgeDocCommands,
     judgeTypedDocCommands,
-    limitPageWords,
     limitTypedPageWords,
-    judgeDocSymbols,
-    judgeReadDocSymbols,
     judgeTypedDocSymbols,
-    judgeDocReferences,
     judgeTypedDocReferences,
-    judgeDocSpans,
     judgeTypedDocSpans,
     judgeDocLinks,
     judgeSourceReading,
@@ -153,16 +112,12 @@ export const recordsRules: readonly PuniLeveledRule[] = [
   limitRecordsAgentsHeadings,
   judgeEntryKinds,
   resolveAgentsLinks,
-  judgeRecordsLayout,
-  judgeStatusLayout,
   judgeSettingsLayout,
   judgeRecordNames,
-  judgeRecordFrontMatter,
   judgeStatusFrontMatter,
   judgeRecordData,
   judgeFiledPlans,
   judgeReviewRecords,
-  judgeSupersession,
   judgeSupersessionLists,
   requireBuildReports,
   judgeRecordsDocTypes,
@@ -176,17 +131,10 @@ export const ruleSets: Readonly<Record<PuniRepositoryType, readonly PuniLeveledR
 };
 
 export const crossProjectRules: readonly PuniRepositoryRule[] = [
-  resolveLinks,
   resolveReadLinks,
-  judgeMarkdownPaths,
-  judgeDocPaths,
   judgeTypedDocPaths,
-  judgeDocSymbols,
-  judgeReadDocSymbols,
   judgeTypedDocSymbols,
-  judgeDocReferences,
   judgeTypedDocReferences,
-  judgeDocSpans,
   judgeTypedDocSpans,
   judgeDocLinks,
   judgeEntryKinds,
@@ -211,6 +159,6 @@ export const checkRules: PuniCheckRules = {
 };
 
 /** The only ids a verdict may lose when its pin rises. */
-export const retiredRules: Readonly<Record<string, number>> = { 'index.section': 4 };
+export const retiredRules: Readonly<Record<string, number>> = {};
 
 export const latestRulesEpoch = latestEpoch(listEveryRule(checkRules));

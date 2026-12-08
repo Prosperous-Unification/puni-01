@@ -4,7 +4,6 @@ import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   declareDocType,
-  docTypesEpoch,
   findOwner,
   formatRegistry,
   ownsPath,
@@ -46,12 +45,9 @@ function listProjects() {
   return host.container.resolve('checkoutProjectScope').list(openFiles());
 }
 
-/** The rules epoch the fixture repository is pinned at: the latest, unless a test walks another. */
-let pin = latestRulesEpoch;
-
-/** The fixture repository pinned at {@link pin}, with a second project, `two`. */
+/** The fixture repository pinned at the latest epoch, with a second project, `two`. */
 function makeTwoProjectRepository(): string {
-  const repository = makeRepository(scratchDirectories, pin);
+  const repository = makeRepository(scratchDirectories, latestRulesEpoch);
   writeProject(repository, 'libs/two', 'two', {
     readWhen: 'changing two',
     readFirst: 'src/index.ts',
@@ -60,7 +56,6 @@ function makeTwoProjectRepository(): string {
 }
 
 beforeEach(() => {
-  pin = latestRulesEpoch;
   root = makeTwoProjectRepository();
 });
 
@@ -94,9 +89,9 @@ function words(count: number): string {
   return `${'word '.repeat(count)}\n`;
 }
 
-/** `text` as a wiki page of the fixture's pin: declaring its type from the epoch that added types. */
+/** `text` as a wiki page. */
 function page(text: string): string {
-  return pin >= docTypesEpoch ? declareDocType(text, 'wiki-page') : text;
+  return declareDocType(text, 'wiki-page');
 }
 
 /** Defects for every code rule, spread over the root and both projects, in two compatible sets. */
@@ -189,7 +184,7 @@ const seeds: readonly (readonly [string, () => void])[] = [
       writeRepositoryFile(
         root,
         'puni.json',
-        formatRegistry('system-state', fixtureRemotes, pin, purposes),
+        formatRegistry('system-state', fixtureRemotes, latestRulesEpoch, purposes),
       );
     },
   ],
@@ -205,88 +200,82 @@ const seeds: readonly (readonly [string, () => void])[] = [
   ],
 ];
 
-describe.each([2, latestRulesEpoch])(
-  'at pin %d, every project check and the cross-project check are the whole check',
-  (at) => {
-    beforeEach(() => {
-      pin = at;
+describe('every project check and the cross-project check are the whole check', () => {
+  test.each(seeds)('%s', async (_name, seed) => {
+    seed();
+    const whole = await runIn();
+    const parts = await Promise.all([
+      ...projectNames.map((name) => runIn(name)),
+      runIn(undefined, undefined, true),
+    ]);
+    const union = parts.flatMap((part) => part.findings).sort();
+    expect(whole.code).toBe(1);
+    expect(union).toEqual([...whole.findings].sort());
+  });
+
+  test('each part finds something the others do not', async () => {
+    for (const [, seed] of seeds) seed();
+    const cross = (await runIn(undefined, undefined, true)).findings;
+    const projects = (await Promise.all(projectNames.map((name) => runIn(name)))).flatMap(
+      (part) => part.findings,
+    );
+    expect(cross.length).toBeGreaterThan(0);
+    expect(cross.filter((line) => projects.includes(line))).toEqual([]);
+  });
+
+  test('the seeds break every code rule', async () => {
+    const broken = new Set<string>();
+    for (const [, seed] of seeds) {
       root = makeTwoProjectRepository();
-    });
-
-    test.each(seeds)('%s', async (_name, seed) => {
       seed();
-      const whole = await runIn();
-      const parts = await Promise.all([
-        ...projectNames.map((name) => runIn(name)),
-        runIn(undefined, undefined, true),
-      ]);
-      const union = parts.flatMap((part) => part.findings).sort();
-      expect(whole.code).toBe(1);
-      expect(union).toEqual([...whole.findings].sort());
-    });
-
-    test('each part finds something the others do not', async () => {
-      for (const [, seed] of seeds) seed();
-      const cross = (await runIn(undefined, undefined, true)).findings;
-      const projects = (await Promise.all(projectNames.map((name) => runIn(name)))).flatMap(
-        (part) => part.findings,
-      );
-      expect(cross.length).toBeGreaterThan(0);
-      expect(cross.filter((line) => projects.includes(line))).toEqual([]);
-    });
-
-    test('the seeds break every code rule', async () => {
-      const broken = new Set<string>();
-      for (const [, seed] of seeds) {
-        root = makeTwoProjectRepository();
-        seed();
-        for (const line of (await runIn()).findings) broken.add(line.split(' ')[0] ?? '');
-      }
-      expect([...broken].sort()).toEqual(
-        [
-          'agents.exists',
-          'agents.headings',
-          'agents.index',
-          'claude.symlink',
-          'agents.words',
-          'history.date',
-          'history.records',
-          'index.purpose',
-          'index.leftover',
-          'index.read-first',
-          'index.read-when',
-          'index.scope',
-          ...(at < docTypesEpoch ? ['index.section'] : ['docs.type']),
-          'index.words',
-          'links.resolve',
-          'readme.exists',
-          'readme.words',
-          'secrets.plaintext',
-          'project.targets',
-          'docs.paths',
-          'docs.commands',
-          'docs.symbols',
-          ...(at < 3 ? [] : ['docs.references', 'docs.spans', 'docs.comment-links']),
-          'docs.words',
-          'agents.records',
-          'ci.gate',
-          'agents.rules',
-          'secrets.addresses',
-          'code.header',
-          'entries.kind',
-          ...(at < 5 ? [] : ['workflows.valid']),
-        ].sort(),
-      );
-      expect(broken).toEqual(
-        new Set(
-          codeRules
-            .filter(({ rule }) => appliesAt(rule, at) && !unseeded.has(rule.id))
-            .map(({ rule }) => rule.id),
-        ),
-      );
-    });
-  },
-);
+      for (const line of (await runIn()).findings) broken.add(line.split(' ')[0] ?? '');
+    }
+    expect([...broken].sort()).toEqual(
+      [
+        'agents.exists',
+        'agents.headings',
+        'agents.index',
+        'claude.symlink',
+        'agents.words',
+        'history.date',
+        'history.records',
+        'index.purpose',
+        'index.leftover',
+        'index.read-first',
+        'index.read-when',
+        'index.scope',
+        'docs.type',
+        'index.words',
+        'links.resolve',
+        'readme.exists',
+        'readme.words',
+        'secrets.plaintext',
+        'project.targets',
+        'docs.paths',
+        'docs.commands',
+        'docs.symbols',
+        'docs.references',
+        'docs.spans',
+        'docs.comment-links',
+        'docs.words',
+        'agents.records',
+        'ci.gate',
+        'agents.rules',
+        'secrets.addresses',
+        'code.header',
+        'entries.kind',
+        'workflows.valid',
+      ].sort(),
+    );
+    expect(broken).toEqual(
+      new Set(
+        codeRules
+          .filter(({ rule }) => appliesAt(rule, latestRulesEpoch) && !unseeded.has(rule.id))
+          .map(({ rule }) => rule.id),
+      ),
+    );
+  });
+});
 
 describe('project ownership', () => {
   test('a file belongs to the deepest enclosing project', () => {
@@ -331,7 +320,7 @@ describe('project ownership', () => {
 
 describe('check --project', () => {
   test('names the project and runs only project-level rules outside the root', async () => {
-    const pinned = codeRules.filter(({ rule }) => appliesAt(rule, pin));
+    const pinned = codeRules.filter(({ rule }) => appliesAt(rule, latestRulesEpoch));
     const projectRules = pinned.filter(({ level }) => level === 'project').length;
     const rootRules = pinned.length;
     expect(await runIn('two')).toEqual({
@@ -368,7 +357,7 @@ describe('check --project', () => {
     expect(await runIn(undefined, undefined, true)).toEqual({
       code: 0,
       findings: [],
-      summary: `ok: system-state, cross-project links, ${String(crossProjectRules.filter((rule) => appliesAt(rule, pin)).length)} rules, no findings.`,
+      summary: `ok: system-state, cross-project links, ${String(crossProjectRules.filter((rule) => appliesAt(rule, latestRulesEpoch)).length)} rules, no findings.`,
       errors: '',
     });
   });

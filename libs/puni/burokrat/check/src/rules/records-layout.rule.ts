@@ -10,40 +10,20 @@ import {
   recordNameOf,
   recordDirectories,
   recordKinds,
-  recordStatusEpoch,
   recordStatuses,
   recordsTopLevel,
   slugPattern,
 } from '@puni-monorepo/shared-records';
 import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 
-export const judgeRecordsLayout: PuniRepositoryRule = {
+export const judgeSettingsLayout: PuniRepositoryRule = {
   id: 'records.layout',
-  since: 1,
-  until: recordStatusEpoch,
-  remedy: 'move or remove it; the records AGENTS.md says where each kind of record goes',
-  judge: ({ files }) => judgeLayout(files.listVisibleEntries(), recordStatusEpoch - 1),
-};
-
-export const judgeStatusLayout: PuniRepositoryRule = {
-  id: judgeRecordsLayout.id,
-  since: recordStatusEpoch,
-  until: planningSettingsEpoch,
+  since: planningSettingsEpoch,
   remedy:
     'move or remove it; the records AGENTS.md says where each kind of record goes, and puni burokrat record status moves one',
   judge: ({ files }) => {
     const entries = files.listVisibleEntries();
-    return [...judgeLayout(entries, recordStatusEpoch), ...judgeRepeated(entries)];
-  },
-};
-
-export const judgeSettingsLayout: PuniRepositoryRule = {
-  id: judgeRecordsLayout.id,
-  since: planningSettingsEpoch,
-  remedy: judgeStatusLayout.remedy,
-  judge: ({ files }) => {
-    const entries = files.listVisibleEntries();
-    return [...judgeLayout(entries, planningSettingsEpoch), ...judgeRepeated(entries)];
+    return [...judgeLayout(entries), ...judgeRepeated(entries)];
   },
 };
 
@@ -72,7 +52,7 @@ const settingsGroup = planningSettingsDirectory;
 const settingsFileName = /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/u;
 const settingsMessage = `is not a settings file; ${planningSettingsDirectory}/ holds only <workflow>/<name>.json files, each name lower-case letters and digits joined by single hyphens`;
 
-function judgeLayout(entries: readonly PuniCheckoutEntry[], rules: number): PuniRuleBreach[] {
+function judgeLayout(entries: readonly PuniCheckoutEntry[]): PuniRuleBreach[] {
   const groups = groupDirectories();
   const found = new Map<string, string>();
   const allowedTop = Object.keys(recordsTopLevel).join(', ');
@@ -87,7 +67,7 @@ function judgeLayout(entries: readonly PuniCheckoutEntry[], rules: number): Puni
       found.set(top, `must be a ${expected}`);
       continue;
     }
-    const isSettings = rules >= planningSettingsEpoch && `${top}/${inner}` === settingsGroup;
+    const isSettings = `${top}/${inner}` === settingsGroup;
     if (isSettings) {
       const [workflow = '', name = '', ...below] = rest;
       if (!slugPattern.test(workflow) || below.length > 0 || kind !== 'file') {
@@ -97,7 +77,7 @@ function judgeLayout(entries: readonly PuniCheckoutEntry[], rules: number): Puni
     }
     const names = [
       ...(groups.get(top) ?? []),
-      ...(rules >= planningSettingsEpoch && `${top}/` === settingsTop ? [settingsInner] : []),
+      ...(`${top}/` === settingsTop ? [settingsInner] : []),
     ];
     if (names.length === 0) continue;
     if (rest.length === 0 || !names.includes(inner)) {
@@ -107,7 +87,7 @@ function judgeLayout(entries: readonly PuniCheckoutEntry[], rules: number): Puni
     }
     const message = 'is not a regular file; a kind directory holds only record files';
     const of = recordKinds.find((each) => recordDirectories[each] === `${top}/${inner}`);
-    if (rules >= recordStatusEpoch && of !== undefined) {
+    if (of !== undefined) {
       const [status = '', ...below] = rest;
       if (below.length === 0 || !isRecordStatus(status)) {
         const only = `${top}/${inner}/ holds only the directories ${recordStatuses.join(', ')}`;

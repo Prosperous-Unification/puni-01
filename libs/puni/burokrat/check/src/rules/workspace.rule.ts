@@ -6,13 +6,9 @@ import {
   readMarkdown,
 } from '@puni-monorepo/shared-checkout';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
-import { listInlineCode } from '../docs';
 import { readAsBefore } from '../links';
 
-function judgeRecordsLocation(
-  { files, registry }: PuniRuleReading,
-  listSpans: (text: string) => readonly string[],
-): PuniRuleBreach[] {
+function judgeRecordsLocation({ files, registry }: PuniRuleReading): PuniRuleBreach[] {
   {
     const path = 'AGENTS.md';
     if (!files.exists(path)) return [];
@@ -25,7 +21,8 @@ function judgeRecordsLocation(
     if (!text.includes(url)) {
       breaches.push({ path, message: `does not give the records repository URL ${url}`, remedy });
     }
-    const siblings = listSpans(text).filter((span) => /^\.\.\/[^/\s]+$/u.test(span));
+    const spans = readMarkdown(text, readAsBefore).spans.map(({ code }) => code);
+    const siblings = spans.filter((span) => /^\.\.\/[^/\s]+$/u.test(span));
     if (siblings.length === 0) {
       breaches.push({ path, message: `does not give the records checkout ${sibling}`, remedy });
     }
@@ -43,22 +40,11 @@ function judgeRecordsLocation(
 const recordsRemedy =
   'give the records repository in AGENTS.md as puni.json registers it: its system-records URL, and `../<name>` for its checkout';
 
-export const matchRecordsLocation: PuniRepositoryRule = {
-  id: 'agents.records',
-  since: 1,
-  until: 3,
-  remedy: recordsRemedy,
-  judge: (reading) => judgeRecordsLocation(reading, listInlineCode),
-};
-
 export const matchReadRecordsLocation: PuniRepositoryRule = {
   id: 'agents.records',
   since: 3,
   remedy: recordsRemedy,
-  judge: (reading) =>
-    judgeRecordsLocation(reading, (text) =>
-      readMarkdown(text, readAsBefore).spans.map(({ code }) => code),
-    ),
+  judge: judgeRecordsLocation,
 };
 
 const workflow = '.github/workflows/ci.yml';

@@ -10,7 +10,6 @@ import {
   judgeRecordValue,
   judgeReviewBody,
   listSuperseded,
-  hasStatus,
   recordNameOf,
   optionalRecordKeys,
   recordStatusEpoch,
@@ -53,20 +52,12 @@ export const judgeRecordNames: PuniRepositoryRule = {
     ),
 };
 
-export const judgeRecordFrontMatter: PuniRepositoryRule = {
-  id: 'records.front-matter',
-  since: 1,
-  until: recordStatusEpoch,
-  remedy: 'correct the front matter as the message says',
-  judge: (reading) => judgeFrontMatter(reading, recordStatusEpoch - 1),
-};
-
 export const judgeStatusFrontMatter: PuniRepositoryRule = {
-  id: judgeRecordFrontMatter.id,
+  id: 'records.front-matter',
   since: recordStatusEpoch,
-  remedy: judgeRecordFrontMatter.remedy,
+  remedy: 'correct the front matter as the message says',
   judge: (reading) => [
-    ...judgeFrontMatter(reading, recordStatusEpoch),
+    ...judgeFrontMatter(reading),
     ...judgeRecordFiles(reading, (recordFiles) =>
       recordFiles.flatMap((file) => judgeYaml(file, reading)),
     ),
@@ -94,7 +85,7 @@ function judgeYaml(
   });
 }
 
-function judgeFrontMatter(reading: PuniRuleReading, rules: number): PuniRuleBreach[] {
+function judgeFrontMatter(reading: PuniRuleReading): PuniRuleBreach[] {
   const { files, records } = reading;
   return judgeRecordFiles(reading, (recordFiles) =>
     recordFiles.flatMap((file) => {
@@ -113,7 +104,7 @@ function judgeFrontMatter(reading: PuniRuleReading, rules: number): PuniRuleBrea
       }
       const findings: PuniRuleBreach[] = [];
       const seen = new Set<string>();
-      const required = requiredKeysAt(rules);
+      const required = requiredKeysAt(recordStatusEpoch);
       const allowed = [...Object.keys(required), ...Object.keys(optionalRecordKeys)];
       for (const { key, value } of frontMatter.fields) {
         if (seen.has(key)) findings.push(finding(`repeats the key ${key}; each key appears once`));
@@ -130,10 +121,8 @@ function judgeFrontMatter(reading: PuniRuleReading, rules: number): PuniRuleBrea
       for (const [key, form] of Object.entries(required)) {
         if (!seen.has(key)) findings.push(finding(`has no ${key}; expected ${form}`));
       }
-      if (hasStatus(rules)) {
-        const held = new Map(frontMatter.fields.map(({ key, value }) => [key, value]));
-        findings.push(...judgeStatusFields(held).map(finding));
-      }
+      const held = new Map(frontMatter.fields.map(({ key, value }) => [key, value]));
+      findings.push(...judgeStatusFields(held).map(finding));
       return findings;
     }),
   );
@@ -187,13 +176,9 @@ function isSupersessionKey(key: string): key is SupersessionKey {
   return Object.hasOwn(opposite, key);
 }
 
-/** Whether a record supersedes one record at most, as before rules epoch 6, or a list of them. */
-type PuniSupersessionForm = 'one-each' | 'lists';
-
 function readSupersessions(
   reading: PuniRuleReading,
   recordFiles: readonly PuniRecordFile[],
-  form: PuniSupersessionForm,
 ): Map<string, { readonly key: SupersessionKey; readonly target: string }[]> {
   const { files, records } = reading;
   return new Map(
@@ -204,8 +189,7 @@ function readSupersessions(
         name,
         fields.flatMap(({ key, value }) => {
           if (!isSupersessionKey(key)) return [];
-          const targets =
-            form === 'lists' && key === 'supersedes' ? listSuperseded(value) : [value];
+          const targets = key === 'supersedes' ? listSuperseded(value) : [value];
           return targets.map((target) => ({ key, target: recordNameOf(posix.normalize(target)) }));
         }),
       ];
@@ -265,13 +249,10 @@ function judgeSupersededLists(
   return breaches;
 }
 
-function judgeSupersessionLinks(
-  reading: PuniRuleReading,
-  form: PuniSupersessionForm,
-): PuniRuleBreach[] {
+function judgeSupersessionLinks(reading: PuniRuleReading): PuniRuleBreach[] {
   return judgeRecordFiles(reading, (recordFiles) => {
     const paths = recordFiles.map((file) => file.name);
-    const supersessions = readSupersessions(reading, recordFiles, form);
+    const supersessions = readSupersessions(reading, recordFiles);
     const pairs = paths.flatMap((path) =>
       (supersessions.get(path) ?? []).flatMap(({ key, target }): PuniRuleBreach[] => {
         const finding = (message: string): PuniRuleBreach[] => [{ path, message }];
@@ -293,7 +274,7 @@ function judgeSupersessionLinks(
       message: `is in a supersession cycle: ${cycle.join(' → ')}`,
       remedy: 'break the cycle: a record supersedes only records older than itself',
     }));
-    const lists = form === 'lists' ? judgeSupersededLists(recordFiles, supersessions) : [];
+    const lists = judgeSupersededLists(recordFiles, supersessions);
     return [...pairs, ...lists, ...cycles];
   });
 }
@@ -301,17 +282,9 @@ function judgeSupersessionLinks(
 const supersessionRemedy =
   'make the newer record say supersedes and the older say superseded-by, each naming the other';
 
-export const judgeSupersession: PuniRepositoryRule = {
-  id: 'records.supersession',
-  since: 1,
-  until: supersedesListEpoch,
-  remedy: supersessionRemedy,
-  judge: (reading) => judgeSupersessionLinks(reading, 'one-each'),
-};
-
 export const judgeSupersessionLists: PuniRepositoryRule = {
   id: 'records.supersession',
   since: supersedesListEpoch,
   remedy: `${supersessionRemedy}; a record supersedes records of its own kind and has one successor`,
-  judge: (reading) => judgeSupersessionLinks(reading, 'lists'),
+  judge: judgeSupersessionLinks,
 };

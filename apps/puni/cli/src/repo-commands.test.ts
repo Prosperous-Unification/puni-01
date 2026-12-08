@@ -138,7 +138,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(await runPuni(checkRecords, state)).toEqual({
       code: 0,
       stdout:
-        'ok: system-records, 14 rules, no findings.\nnewer: puni.json pins rules epoch 5; later epochs add or change: records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n',
+        'ok: system-records, 11 rules, no findings.\nnewer: puni.json pins rules epoch 5; later epochs add or change: records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n',
       stderr: '',
     });
     const refused = await runPuni(['burokrat', 'repo', 'upgrade'], state);

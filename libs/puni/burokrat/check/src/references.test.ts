@@ -20,15 +20,19 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { createCheckServices } from './check-services.feature';
 import { type PuniTestCheckHost, dropRemedies, openCheckHost } from './check.test-host';
-import { appliesAt, type PuniRepositoryRule } from './finding';
+import type { PuniRepositoryRule } from './finding';
 import { checkCommandBindings } from './group';
 import { isGeneratedFile, readAttributes } from './generated-files';
-import { makeRepository, writeEpochFiles } from './repository-pair.test-host';
-import { codeRules, latestRulesEpoch } from './rule-set.rule';
-import { judgeDocCommands, judgeDocPaths } from './rules/docs.rule';
-import { judgeDocLinks, judgeDocReferences, judgeDocSpans } from './rules/references.rule';
+import { makeRepository } from './repository-pair.test-host';
+import { latestRulesEpoch } from './rule-set.rule';
+import { judgeTypedDocCommands, judgeTypedDocPaths } from './rules/docs.rule';
+import {
+  judgeDocLinks,
+  judgeTypedDocReferences,
+  judgeTypedDocSpans,
+} from './rules/references.rule';
 import { judgeSourceReading } from './rules/sources.rule';
-import { judgeReadDocSymbols } from './rules/wiki.rule';
+import { judgeTypedDocSymbols } from './rules/wiki.rule';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
@@ -108,7 +112,7 @@ function writePage(name: string, body: string): void {
   writeRepositoryFile(
     root,
     `wiki/${name}.md`,
-    `---\ntitle: Page\nread-when: reading the page\n---\n\n# Page\n\n${body}\n`,
+    `---\npuni-doc-type: wiki-page\ntitle: Page\nread-when: reading the page\n---\n# Page\n\n${body}\n`,
   );
 }
 
@@ -124,7 +128,7 @@ describe('docs.references', () => {
         '[m](../src/tool.cjs#listed), [n](../src/tool.cjs#other), [o](../src/cart.ts?raw#renderCart).',
       ].join('\n'),
     );
-    expect(judge(judgeDocReferences)).toEqual([]);
+    expect(judge(judgeTypedDocReferences)).toEqual([]);
   });
 
   test('judges no place fragment, empty fragment, Markdown heading, web anchor or ignored file', () => {
@@ -141,7 +145,7 @@ describe('docs.references', () => {
         '[k](https://example.org/a.ts#x).',
       ].join('\n'),
     );
-    expect(judge(judgeDocReferences)).toEqual([]);
+    expect(judge(judgeTypedDocReferences)).toEqual([]);
   });
 
   test('refuses what the file and its re-exports do not declare, naming the line and what it did not follow', () => {
@@ -150,7 +154,7 @@ describe('docs.references', () => {
       '[a](../src/cart.ts#default)\nand [b](../src/UP.TS#Bar), [c](../src/cart.ts#Remote.inherited), [d](../src/cart.ts#default.inside), [e](../src/UP.TS?raw#Baz).',
     );
     const unfollowed = '; it re-exports some-package, which this check does not follow';
-    expect(messages(judgeDocReferences)).toEqual([
+    expect(messages(judgeTypedDocReferences)).toEqual([
       `line 8 links to ../src/cart.ts#default, but src/cart.ts declares no default${unfollowed}`,
       'line 9 links to ../src/UP.TS#Bar, but src/UP.TS declares no Bar',
       `line 9 links to ../src/cart.ts#Remote.inherited, but src/cart.ts declares no Remote.inherited${unfollowed}`,
@@ -163,7 +167,7 @@ describe('docs.references', () => {
     for (const path of ['docs/a.mdx', 'docs/b.markdown', 'docs/C.MD', 'docs/d.md']) {
       writeRepositoryFile(root, path, '[a](gone.ts)\n');
     }
-    expect(judge(judgeDocReferences)).toEqual(
+    expect(judge(judgeTypedDocReferences)).toEqual(
       ['docs/C.MD', 'docs/a.mdx', 'docs/b.markdown'].map((path) => ({
         rule: 'docs.references',
         path,
@@ -187,20 +191,20 @@ describe('docs.references across projects and extensions', () => {
     writeRepositoryFile(
       root,
       'lib/README.md',
-      '[x](a.ts#fromOther), [y](a.ts#gone), [z](c.ts#nope), [w](c.ts#own).\n',
+      '---\npuni-doc-type: readme\n---\n[x](a.ts#fromOther), [y](a.ts#gone), [z](c.ts#nope), [w](c.ts#own).\n',
     );
     const lib = { kind: 'project', project: { name: 'lib', directory: 'lib' }, projects } as const;
-    const inProject = host.judge(judgeDocReferences, root, root, lib, {
+    const inProject = host.judge(judgeTypedDocReferences, root, root, lib, {
       kind: 'within-project',
       projects,
     });
-    const across = host.judge(judgeDocReferences, root, root, repositoryScope, {
+    const across = host.judge(judgeTypedDocReferences, root, root, repositoryScope, {
       kind: 'cross-project',
       projects,
     });
     expect([inProject, across].map((found) => found.map(({ message }) => message))).toEqual([
-      ['line 1 links to c.ts#nope, but lib/c.ts declares no nope'],
-      ['line 1 links to a.ts#gone, but lib/a.ts declares no gone'],
+      ['line 4 links to c.ts#nope, but lib/c.ts declares no nope'],
+      ['line 4 links to a.ts#gone, but lib/a.ts declares no gone'],
     ]);
   });
 
@@ -220,7 +224,7 @@ describe('docs.references across projects and extensions', () => {
     const names = ['fromMTs', 'fromMJs', 'fromNTsx', 'fromNDts', 'fromNJs', 'fromPDts', 'fromPJs'];
     writePage('order', names.map((name) => `[${name}](../src/order.ts#${name})`).join(',\n'));
     expect(
-      messages(judgeDocReferences).map((message) => message.split(' declares no ')[1]),
+      messages(judgeTypedDocReferences).map((message) => message.split(' declares no ')[1]),
     ).toEqual(['fromMJs', 'fromNDts', 'fromNJs', 'fromPJs']);
   });
 });
@@ -238,7 +242,7 @@ describe('docs.spans', () => {
         '[`goneSymbol`](https://example.org), [`render-map.ts`](../src/cart.ts).',
       ].join('\n'),
     );
-    expect(judge(judgeDocSpans)).toEqual([]);
+    expect(judge(judgeTypedDocSpans)).toEqual([]);
   });
 
   test('accepts an exported name only as text of its typed reference, in any link form', () => {
@@ -259,7 +263,7 @@ describe('docs.spans', () => {
         '[total]: ../src/cart.ts#Cart.total',
       ].join('\n'),
     );
-    expect(judge(judgeDocSpans)).toEqual([]);
+    expect(judge(judgeTypedDocSpans)).toEqual([]);
   });
 
   test('refuses an exported name unlinked or linked elsewhere, naming its line and declaring file, once per link', () => {
@@ -272,7 +276,7 @@ describe('docs.spans', () => {
         '[`Cart`](../src/cart.ts#Cart.total), [the `Cart` and `Pricing` types](../src/cart.ts#Cart).',
       ].join('\n'),
     );
-    expect(messages(judgeDocSpans)).toEqual([
+    expect(messages(judgeTypedDocSpans)).toEqual([
       'line 8 names the symbol renderCart, which src/cart.ts exports, without linking it',
       'line 8 names the symbol Cart.total, which src/cart.ts exports, without linking it',
       'line 8 names the symbol renderCart, which src/cart.ts exports, in a link to ../src/cart.ts',
@@ -288,7 +292,7 @@ describe('docs.spans', () => {
       'repeated',
       'Call `renderCart` and `renderCart` again.\n[`Cart` or `Pricing`](linked.md).',
     );
-    expect(messages(judgeDocSpans)).toEqual([
+    expect(messages(judgeTypedDocSpans)).toEqual([
       'line 8 names the symbol renderCart, which src/cart.ts exports, without linking it',
       'line 9 names the symbol Cart, which src/cart.ts exports, in a link to linked.md',
     ]);
@@ -304,13 +308,13 @@ describe('docs.spans', () => {
       'flags',
       '[`--project`](../src/cart.ts#renderCart), [`bun run gate`](../src/cart.ts#Cart), `renderAgain`.',
     );
-    expect(judge(judgeDocSpans)).toEqual([]);
+    expect(judge(judgeTypedDocSpans)).toEqual([]);
   });
 
   test('a stale typed reference whose text another file exports is one finding, of docs.references', () => {
     writeRepositoryFile(root, 'src/basket.ts', 'export function renderBasket() {}\n');
     writePage('stale', '[`renderBasket`](../src/cart.ts#renderBasket).');
-    expect([judge(judgeDocSpans), messages(judgeDocReferences)]).toEqual([
+    expect([judge(judgeTypedDocSpans), messages(judgeTypedDocReferences)]).toEqual([
       [],
       [
         'line 8 links to ../src/cart.ts#renderBasket, but src/cart.ts declares no renderBasket; it re-exports some-package, which this check does not follow',
@@ -336,7 +340,7 @@ describe('docs.spans', () => {
 
   test('judges nothing in a project check, which reads only its own files', () => {
     writePage('stale', 'Call `renderCart()`.');
-    const findings = host.judge(judgeDocSpans, root, root, repositoryScope, {
+    const findings = host.judge(judgeTypedDocSpans, root, root, repositoryScope, {
       kind: 'within-project',
       projects: [],
     });
@@ -361,7 +365,7 @@ describe('the doc comments the docs rules read', () => {
         'export const c = 1;',
       ].join('\n'),
     );
-    expect(judge(judgeDocPaths)).toEqual([
+    expect(judge(judgeTypedDocPaths)).toEqual([
       {
         rule: 'docs.paths',
         path: 'libs/x/src/a.ts',
@@ -380,7 +384,7 @@ describe('the doc comments the docs rules read', () => {
       '.gitattributes',
       '*.ts text\nlibs/x/src/gen.ts linguist-generated\nlibs/x/vendor/** linguist-vendored=true\n',
     );
-    for (const rule of [judgeDocPaths, judgeDocCommands]) {
+    for (const rule of [judgeTypedDocPaths, judgeTypedDocCommands]) {
       expect([rule.id, judge(rule).map(({ path }) => path)]).toEqual([
         rule.id,
         ['libs/x/src/own.ts'],
@@ -389,24 +393,24 @@ describe('the doc comments the docs rules read', () => {
   });
 });
 
-describe('docs.paths from epoch 3', () => {
+describe('docs.paths', () => {
   test('takes no heading in a code block for an anchor, a fence closing only on its own character', () => {
     writePage('target', '# Real\n\n```\n~~~\n# Fake\n```');
     writePage('naming', 'See `wiki/target.md#real` and `wiki/target.md#fake`.');
-    expect(messages(judgeDocPaths)).toEqual([
+    expect(messages(judgeTypedDocPaths)).toEqual([
       'names wiki/target.md#fake, but wiki/target.md has no heading with the anchor #fake',
     ]);
   });
 });
 
-describe('docs.symbols from epoch 3', () => {
+describe('docs.symbols', () => {
   test('finds a word in a file any reader reads, at any epoch', () => {
     writeRepositoryFile(root, 'src/later.foo', 'mySymbolName\n');
     writePage('later', 'Call `mySymbolName`.');
     const later: PuniSourceReader = { ...emptyReader, extensions: ['.foo'], since: 99 };
     const sources = openSourceRegistry([...host.container.resolve('sourceReaders'), later]);
     expect(
-      host.judge(judgeReadDocSymbols, root, root, repositoryScope, { kind: 'all' }, sources),
+      host.judge(judgeTypedDocSymbols, root, root, repositoryScope, { kind: 'all' }, sources),
     ).toEqual([]);
   });
 });
@@ -562,7 +566,7 @@ describe('sources.read', () => {
         message: 'cannot be read as source: stack exhausted',
       },
     ]);
-    expect([run(judgeDocPaths, reader), run(judgeDocLinks, reader)]).toEqual([[], []]);
+    expect([run(judgeTypedDocPaths, reader), run(judgeDocLinks, reader)]).toEqual([[], []]);
   });
 
   test('a reader that fails otherwise, as without its compiler, stops the judgement once, blaming no file', () => {
@@ -574,7 +578,7 @@ describe('sources.read', () => {
         problem: 'the typescript package is not installed beside puni',
       },
     });
-    for (const rule of [judgeSourceReading, judgeDocPaths, judgeDocLinks]) {
+    for (const rule of [judgeSourceReading, judgeTypedDocPaths, judgeDocLinks]) {
       throws(
         () => run(rule, failingReader(broken)),
         (caught) => caught === broken,
@@ -735,108 +739,6 @@ describe('isGeneratedFile', () => {
       expect(paths.map((path) => [path, isGeneratedFile(files, path)])).toEqual(
         paths.map((path) => [path, byGit.get(path) ?? false]),
       );
-    },
-  );
-});
-
-describe('the epoch contract', () => {
-  test('what epoch 3 refuses still passes at pin 2, and is named as newer there', async () => {
-    writeRepositoryFile(
-      root,
-      'libs/x/src/use.ts',
-      '/** Runs `apps/deploy.sh` and `bun run nope`, after {@link gone}. */\nexport const use = 1;\n',
-    );
-    writeRepositoryFile(
-      root,
-      'wiki/use.md',
-      '---\ntitle: Use\nread-when: using the cart\n---\n\n# Use\n\nCall `renderCart` from [`Cart`](../src/cart.ts#Gone).\n',
-    );
-    writeEpochFiles(root, 2);
-    const atTwo = await host.runCheck({}, root);
-    expect([atTwo.code, atTwo.stderr, atTwo.stdout.split('\n')[0]]).toEqual([
-      0,
-      '',
-      `ok: system-state, ${String(codeRules.filter(({ rule }) => appliesAt(rule, 2)).length)} rules, no findings.`,
-    ]);
-    writeEpochFiles(root, 3);
-    expect(
-      (await host.runCheck({}, root)).stdout
-        .split('\n')
-        .map((line) => line.split(' ')[0])
-        .filter((id) => id !== '' && id !== 'fail:' && id !== 'newer:'),
-    ).toEqual([
-      'docs.commands',
-      'docs.comment-links',
-      'docs.paths',
-      'docs.references',
-      'docs.spans',
-    ]);
-  });
-
-  /**
-   * Writes a page of stale names, paths, commands and links, in its prose, its front matter and
-   * an HTML comment, and returns the docs and links findings of a whole check at a pin.
-   */
-  const writeStalePage = (): ((pin: number) => Promise<string[]>) => {
-    writeRepositoryFile(
-      root,
-      'wiki/stale.md',
-      [
-        '---',
-        'puni-doc-type: wiki-page',
-        'title: Stale',
-        'read-when: reading the stale page',
-        'note: see `wiki/gone-front.md`, `bun run nope-front` and `goneFrontSymbol`',
-        '---',
-        '',
-        '# Stale',
-        '',
-        '<!-- `wiki/gone-comment.md`, `bun run nope-comment`, `goneCommentSymbol`, [x](gone-comment.md) -->',
-        '',
-        'Call `goneFunction(cart)`, `Cart.goneMember()` and `cart.goneMethod()`,',
-        '[`oldName`](../src/cart.ts#renderCart) and [`goneSymbol`](../src/cart.ts).',
-        '',
-        '```ts',
-        'goneFunction(new GoneClass());',
-        '```',
-      ].join('\n'),
-    );
-    return async (pin) => {
-      writeEpochFiles(root, pin);
-      return (await host.runCheck({}, root)).stdout
-        .split('\n')
-        .filter((line) => /^(?:docs|links)\.[\w-]+ wiki\/stale\.md:/u.test(line));
-    };
-  };
-
-  /**
-   * The findings of `earlier` that `later` lacks: none but a `docs.symbols` one whose name a
-   * finding of `later` names, as `docs.spans` names the stale text of a typed reference.
-   */
-  const lost = (earlier: readonly string[], later: readonly string[]): string[] =>
-    earlier.filter((line) => {
-      if (later.includes(line)) return false;
-      const name = /^docs\.symbols [^:]+: names (\S+),/u.exec(line)?.[1];
-      return name === undefined || !later.some((other) => other.includes(` ${name} `));
-    });
-
-  test.each([3, 4])(
-    'a page of stale names fails at pin %d wherever it fails at pin 2',
-    async (pin) => {
-      const findings = writeStalePage();
-      const atTwo = await findings(2);
-      const later = await findings(pin);
-      for (const stale of [
-        'gone-front',
-        'nope-front',
-        'goneFrontSymbol',
-        'gone-comment',
-        'nope-comment',
-      ]) {
-        expect([stale, atTwo.some((line) => line.includes(stale))]).toEqual([stale, true]);
-      }
-      expect(lost(atTwo, later)).toEqual([]);
-      expect(later.length).toBeGreaterThanOrEqual(atTwo.length);
     },
   );
 });

@@ -9,7 +9,7 @@ import {
 } from '@puni-monorepo/shared-checkout';
 
 const skipHidden: PuniMarkdownOptions = { frontMatter: 'skip', comments: 'skip' };
-import { type PuniDocSelection, isTypedDocumentation, selectsDocumentation } from '../docs';
+import { isTypedDocumentation } from '../docs';
 import {
   type PuniRuleBreach,
   reachesReference,
@@ -146,14 +146,6 @@ function judgeReferences(
 const referencesRemedy =
   'point the #fragment at a symbol the file declares, as Name or Name.member';
 
-export const judgeDocReferences: PuniRepositoryRule = {
-  id: 'docs.references',
-  since: 3,
-  until: 4,
-  remedy: referencesRemedy,
-  judge: (reading) => judgeReferences(reading, () => true),
-};
-
 export const judgeTypedDocReferences: PuniRepositoryRule = {
   id: 'docs.references',
   since: 4,
@@ -180,13 +172,13 @@ const symbolPath = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/u;
 
 const plainWord = /^[a-z][a-z0-9]*$/u;
 
-function judgeSpans(reading: PuniRuleReading, selection: PuniDocSelection): PuniRuleBreach[] {
+function judgeSpans(reading: PuniRuleReading): PuniRuleBreach[] {
   const { files, scope, references } = reading;
   if (references.kind === 'within-project') return [];
   const declaring = indexExports(reading);
   return files
     .listVisible(scope)
-    .filter((path) => selectsDocumentation(files, path, selection))
+    .filter((path) => isTypedDocumentation(files, path))
     .flatMap((path) => {
       const markdown = readMarkdown(files.readText(path), skipHidden);
       const typed = markdown.links.map((link) => readTypedLink(reading, path, link));
@@ -232,19 +224,11 @@ function judgeSpans(reading: PuniRuleReading, selection: PuniDocSelection): Puni
 const spansRemedy =
   'link the symbol to the file that declares it, as [`name`](path#name), its text the fragment';
 
-export const judgeDocSpans: PuniRepositoryRule = {
-  id: 'docs.spans',
-  since: 3,
-  until: 4,
-  remedy: spansRemedy,
-  judge: (reading) => judgeSpans(reading, 'path'),
-};
-
 export const judgeTypedDocSpans: PuniRepositoryRule = {
   id: 'docs.spans',
   since: 4,
   remedy: spansRemedy,
-  judge: (reading) => judgeSpans(reading, 'type'),
+  judge: judgeSpans,
 };
 
 function collectRepositoryNames(reading: PuniRuleReading): {

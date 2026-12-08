@@ -72,14 +72,6 @@ function judgeScopeLinks(
     );
 }
 
-export const resolveLinks: PuniRepositoryRule = {
-  id: 'links.resolve',
-  since: 1,
-  until: 3,
-  remedy,
-  judge: (reading) => judgeScopeLinks(reading, readEarlier),
-};
-
 export const resolveReadLinks: PuniRepositoryRule = {
   id: 'links.resolve',
   since: 3,

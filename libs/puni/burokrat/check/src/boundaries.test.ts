@@ -9,10 +9,11 @@ import { type PuniTestCheckHost, dropRemedies, openCheckHost } from './check.tes
 import type { PuniRepositoryRule } from './finding';
 import { listAnchors, slugHeading } from './links';
 import { forbidFileHeaders, opensWithHeader } from './rules/code.rule';
-import { judgeDocCommands, judgeDocPaths } from './rules/docs.rule';
-import { resolveLinks } from './rules/links.rule';
+import { judgeTypedDocCommands, judgeTypedDocPaths } from './rules/docs.rule';
+import { resolveReadLinks } from './rules/links.rule';
 import { forbidPlaintextSecrets, forbidStateAddresses } from './rules/secrets.rule';
-import { makeRepository } from './repository-pair.test-host';
+import { makeRepository, writeEpochFiles } from './repository-pair.test-host';
+import { latestRulesEpoch } from './rule-set.rule';
 import {
   configuredLookalikes,
   configuredSamples,
@@ -130,6 +131,10 @@ describe('code.header', () => {
 });
 
 describe('docs.commands judges Nx project names', () => {
+  beforeEach(() => {
+    writeEpochFiles(root, latestRulesEpoch);
+  });
+
   test('known projects, Nx commands, placeholders and other tools pass', () => {
     appendFileSync(
       join(root, 'README.md'),
@@ -140,7 +145,7 @@ describe('docs.commands judges Nx project names', () => {
         '',
       ].join('\n'),
     );
-    expect(judge(judgeDocCommands)).toEqual([]);
+    expect(judge(judgeTypedDocCommands)).toEqual([]);
   });
 
   test.each([
@@ -149,7 +154,7 @@ describe('docs.commands judges Nx project names', () => {
     ['an unknown project after --projects', '`nx run-many -t lint --projects=gone`', 'gone'],
   ])('%s is found', (_name, line, name) => {
     appendFileSync(join(root, 'README.md'), `${line}\n`);
-    expect(judge(judgeDocCommands)).toEqual([
+    expect(judge(judgeTypedDocCommands)).toEqual([
       { rule: 'docs.commands', path: 'README.md', message: `names no Nx project ${name}` },
     ]);
   });
@@ -172,18 +177,19 @@ describe('heading anchors', () => {
   });
 
   test('a link to an existing heading of another file, and a bare one to its own, pass', () => {
+    writeEpochFiles(root, latestRulesEpoch);
     writeRepositoryFile(
       root,
       'wiki/ops/run.md',
       '# Run\n\n## Run\n\n[a](../../README.md#demo) [b](#run-1) [c](../../AGENTS.md)\n',
     );
     appendFileSync(join(root, 'README.md'), 'See `wiki/ops/run.md#run`.\n');
-    expect([...judge(resolveLinks), ...judge(judgeDocPaths)]).toEqual([]);
+    expect([...judge(resolveReadLinks), ...judge(judgeTypedDocPaths)]).toEqual([]);
   });
 
   test('a bare fragment naming no heading of its own file is found', () => {
     writeRepositoryFile(root, 'wiki/ops/run.md', '# Run\n\n[b](#walk)\n');
-    expect(judge(resolveLinks)).toEqual([
+    expect(judge(resolveReadLinks)).toEqual([
       {
         rule: 'links.resolve',
         path: 'wiki/ops/run.md',
