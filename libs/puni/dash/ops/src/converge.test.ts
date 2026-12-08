@@ -9,10 +9,11 @@ import { controllerArguments, testVmSshArguments } from './controller-run';
 import { createConvergeController } from './converge-controller.resource';
 import { opsDefects } from './failures';
 import { createNodeInventory } from './node-inventory.resource';
+import type { PuniOpsNode } from './contract';
 import { testInventoryText } from './nodes';
 import { readVars, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
-import { isLoopbackAddress, readSshTarget } from './ssh-target';
+import { isLoopbackAddress, readKnownHost, readSshTarget } from './ssh-target';
 import { createTestVms, sshConfigText } from './test-vms.resource';
 
 const inputs = { commit: 'c1', varsSha256: 'v1' };
@@ -218,8 +219,41 @@ describe('[p20] where an alias connects', () => {
   test('refuses an address that is not loopback, saying test VMs are on 127.0.0.1', () => {
     expect(readSshTarget('t1bast1', 'user ops\nhostname 203.0.113.7\nport 22\n')).toEqual({
       refused:
-        'the SSH alias t1bast1 points at 203.0.113.7, which is not a loopback address; in this build changes are applied only to test VMs, which are always on 127.0.0.1',
+        'the SSH alias t1bast1 points at 203.0.113.7, which is not a loopback address, where every test VM is',
     });
+  });
+
+  test('a real node is pinned under its address, bracketed with any port but 22, in the known hosts ssh -G names', () => {
+    const files = 'userknownhostsfile /h/.ssh/known_hosts /h/.ssh/known_hosts2\n';
+    expect(
+      readKnownHost(
+        'm1plat1',
+        `user ops\nhostname 192.0.2.4\nport 22\nproxyjump m2bast1\n${files}`,
+      ),
+    ).toEqual({
+      target: { address: '192.0.2.4', port: 22, user: 'ops' },
+      host: '192.0.2.4',
+      files: ['/h/.ssh/known_hosts', '/h/.ssh/known_hosts2'],
+    });
+    expect(
+      readKnownHost('m1plat1', `user ops\nhostname 192.0.2.4\nport 2222\n${files}`),
+    ).toMatchObject({ host: '[192.0.2.4]:2222' });
+    expect(
+      readKnownHost(
+        'm1plat1',
+        `user ops\nhostname 192.0.2.4\nport 2222\nhostkeyalias plat\n${files}`,
+      ),
+    ).toMatchObject({ host: 'plat' });
+  });
+
+  test.each([
+    ['user ops\nhostname 192.0.2.4\n', 'ssh -G m1plat1 printed no hostname, port or user'],
+    [
+      'user ops\nhostname 192.0.2.4\nport 22\n',
+      "ssh -G m1plat1 names no known hosts file of the user's",
+    ],
+  ])('a real node whose ssh -G prints %j is refused', (sshG, refused) => {
+    expect(readKnownHost('m1plat1', sshG)).toEqual({ refused });
   });
 
   test.each([
@@ -311,6 +345,95 @@ describe('[p30] a vars file', () => {
   });
 });
 
+describe('[p10] the apply service', () => {
+  /**
+   * A controller whose records inventory holds only `node`, reached at 192.0.2.4, and which keeps
+   * every command it runs in `ran`.
+   */
+  const controllerOf = (node: PuniOpsNode) => {
+    const host = createMemoryHost({});
+    const fileSystem = host.services.fileSystem();
+    const sshG = 'user ops\nhostname 192.0.2.4\nport 22\nuserknownhostsfile /h/known_hosts\n';
+    const ran: string[] = [];
+    const run = (argv: readonly string[]) => {
+      ran.push(argv.join(' '));
+      return argv[0] === 'ssh' && argv[1] === '-G'
+        ? ({ kind: 'exited', exitCode: 0, stdout: sshG, stderr: '' } as const)
+        : ({ kind: 'unstarted', reason: 'not here' } as const);
+    };
+    const processRunner = {
+      run,
+      runAwaited: (argv: readonly string[]) => Promise.resolve(run(argv)),
+      runAttached: () => ({ kind: 'unstarted', reason: 'not here' }) as const,
+    };
+    const ambientEnvironment = { variables: () => ({ SSH_AUTH_SOCK: '/run/agent.sock' }) };
+    const controller = createConvergeController({
+      processRunner,
+      fileSystem,
+      hostConfiguration: { read: () => Promise.resolve(undefined) },
+      ambientEnvironment,
+      clock: host.services.clock(),
+      checkoutRegistry: {
+        locate: () => ({ root: '/w/demo', type: 'system-state' }),
+        resolve: () => ({ root: '/w/demo-records', type: 'system-records' }),
+      } as never,
+      checkoutFiles: { open: () => ({ describe: () => 'absent' }) } as never,
+      nodeInventory: { find: () => node, findByRole: () => node, findTestVm: () => node },
+      testVms: createTestVms({ processRunner, fileSystem, ambientEnvironment }),
+    });
+    const apply = (actor: 'person' | 'agent') =>
+      controller.play(
+        { node: node.name, inventory: 'records', cwd: '/w/demo' },
+        { mode: 'apply', commit: 'c1', telemetry: { endpoint: 'http://127.0.0.1:4318' } },
+        actor,
+      );
+    return { controller, ran, apply };
+  };
+
+  test.each(['bast', 'plat', 'agent', 'agentproxy'] as const)(
+    'refuses an unreleased real %s node before it runs anything but ssh -G',
+    async (type) => {
+      const { ran, apply } = controllerOf({ name: `m1${type}1`, ssh: 'alias', roles: [], type });
+      let caught: unknown;
+      await apply('person').catch((error: unknown) => {
+        caught = error;
+      });
+      expect(String(caught)).toContain(
+        `m1${type}1 is a real node whose live apply is not released`,
+      );
+      expect(ran).toEqual(['ssh -G alias']);
+    },
+  );
+
+  test('refuses an agentproxy node to a caller that is not a person, before it runs anything but ssh -G', async () => {
+    const { ran, apply } = controllerOf({
+      ...{ name: 'm1agentproxy1', ssh: 'alias', roles: [] },
+      ...{ type: 'agentproxy', released: true },
+    });
+    let caught: unknown;
+    await apply('agent').catch((error: unknown) => {
+      caught = error;
+    });
+    expect(String(caught)).toContain(
+      'm1agentproxy1 is an agentproxy node, which only the owner applies, and the caller is not a person (agent)',
+    );
+    expect(ran).toEqual(['ssh -G alias']);
+  });
+
+  test('lets a released node past, on to reading the playbooks', async () => {
+    const { ran, apply } = controllerOf({
+      ...{ name: 'm1bast1', ssh: 'alias', roles: [] },
+      ...{ type: 'bast', released: true },
+    });
+    let caught: unknown;
+    await apply('agent').catch((error: unknown) => {
+      caught = error;
+    });
+    expect(String(caught)).toContain('is not a directory; converge and the test VMs run from');
+    expect(ran).toEqual(['ssh -G alias']);
+  });
+});
+
 describe('[p30] the collector', () => {
   /** A controller over a memory host whose telemetry.json holds `file`. */
   const controllerWith = (file: unknown) => {
@@ -377,6 +500,20 @@ describe('[p20] the test VMs', () => {
       type: 'plat',
       test: true,
     });
+  });
+
+  test('a release is read where it is given, and absent reads as not released', () => {
+    const vm: PuniOpsNode = {
+      name: 't1bast1',
+      ssh: 't1bast1',
+      roles: [],
+      type: 'bast',
+      test: true,
+    };
+    const released: PuniOpsNode = { ...vm, released: true, proxyRootReleased: true };
+    expect(find(JSON.stringify({ nodes: [released] }), 't1bast1')).toEqual(released);
+    const absent = find(JSON.stringify({ nodes: [vm] }), 't1bast1');
+    expect([absent.released, absent.proxyRootReleased]).toEqual([undefined, undefined]);
   });
 
   test.each([

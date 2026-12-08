@@ -17,7 +17,7 @@ export function createConvergeHost({
     node: (target) => Promise.resolve().then(() => convergeController.node(target)),
     pin: (target) => Promise.resolve().then(() => convergeController.pin(target.cwd)),
     prepare: (target, commit, _env, signal) => convergeController.check(target, commit, signal),
-    play: (target, run) => convergeController.play(target, run),
+    play: (target, run, env) => convergeController.play(target, run, env.actor.kind),
     send: (endpoint, body) => traceSender.send(endpoint, body),
     now: () => clock.now(),
   };

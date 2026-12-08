@@ -15,6 +15,18 @@ export function testVmSshArguments(directory: string, port: number): string {
   ].join(' ');
 }
 
+/** Without `sharing`, no SSH connection outlives its use, as the owner's agentproxy run needs. */
+export function realNodeSshArguments(sharing: boolean): string {
+  return [
+    sharing
+      ? '-C -o ControlMaster=auto -o ControlPersist=60s'
+      : '-o ControlMaster=no -o ControlPath=none',
+    '-o StrictHostKeyChecking=yes',
+  ].join(' ');
+}
+
+export const agentSocketInContainer = '/run/puni/ssh-agent.sock';
+
 export function controllerArguments(run: {
   readonly image: string;
   readonly node: string;

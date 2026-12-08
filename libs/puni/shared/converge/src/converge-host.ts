@@ -11,6 +11,7 @@ export interface PuniConvergeNode {
   readonly name: string;
   readonly type: string;
   readonly isTestMachine: boolean;
+  readonly released: boolean;
   readonly ssh: string;
   readonly address: string;
   readonly addressRefusal?: string | undefined;
@@ -35,12 +36,15 @@ export interface PuniConvergePlayReport {
   readonly failed?: string | undefined;
   readonly log: string;
   readonly applied?: PuniAppliedMachine | undefined;
+  readonly machine?: PuniAppliedMachine | undefined;
+  readonly unpinned?: string | undefined;
 }
 
 export interface PuniConvergePlayOptions {
   readonly mode: 'preview' | 'apply';
   readonly commit: string;
   readonly telemetry: { readonly endpoint: string; readonly traceparent?: string | undefined };
+  /** The machine an apply must reach: the preview's, then the first apply's; another is refused. */
   readonly expected?: PuniAppliedMachine | undefined;
   readonly signal?: AbortSignal | undefined;
 }

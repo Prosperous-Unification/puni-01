@@ -1,5 +1,9 @@
 import type { PuniAuthorityName, PuniCertificateSpec, PuniIssuedCertificate } from './certificates';
-import type { PuniCallStop, PuniServiceTable } from '@puni-monorepo/shared-service';
+import type {
+  PuniCallStop,
+  PuniServiceCallActor,
+  PuniServiceTable,
+} from '@puni-monorepo/shared-service';
 import type { PuniTraceSender, PuniWorkflowCatalog } from '@puni-monorepo/shared-workflow';
 import type { PuniNodeType } from './nodes';
 import type {
@@ -31,13 +35,15 @@ export interface PuniOpsK3sRequest {
   readonly args: readonly string[];
 }
 
-/** Changes are applied only to a test machine: a real server is only ever previewed. */
+/** One node of an inventory. Each release is the owner's act, committed to the records. */
 export interface PuniOpsNode {
   readonly name: string;
   readonly ssh: string;
   readonly roles: readonly string[];
   readonly type?: PuniNodeType | undefined;
   readonly test?: true | undefined;
+  readonly released?: true | undefined;
+  readonly proxyRootReleased?: true | undefined;
 }
 
 export interface PuniOpsConvergeRequest {
@@ -95,8 +101,12 @@ export interface PuniConvergeControllerResource {
   pin(cwd: string): string;
   node(target: PuniConvergeTarget): PuniConvergeNode;
   check(target: PuniConvergeTarget, commit: string, signal?: AbortSignal): Promise<void>;
-  /** An apply re-reads the node and refuses any but a test VM at a loopback address. */
-  play(target: PuniConvergeTarget, run: PuniConvergePlayOptions): Promise<PuniConvergePlayReport>;
+  /** An apply re-reads the node and asks `refusalToApply` before Ansible starts. */
+  play(
+    target: PuniConvergeTarget,
+    run: PuniConvergePlayOptions,
+    actor: PuniServiceCallActor['kind'],
+  ): Promise<PuniConvergePlayReport>;
   newRunState(node: string): string;
 }
 

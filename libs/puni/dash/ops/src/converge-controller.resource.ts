@@ -14,18 +14,21 @@ import type {
 import { readTelemetryFile, sha256 } from '@puni-monorepo/shared-workflow';
 import { ansibleDirectoryOf } from './ansible-directory';
 import {
+  agentSocketInContainer,
   controllerArguments,
   controllerContainerOf,
   describeTarget,
+  realNodeSshArguments,
   sameTarget,
   testVmSshArguments,
 } from './controller-run';
 import { ensureImage, mustRun } from './container-images.resource';
-import type {
-  PuniAppliedMachine,
-  PuniConvergeNode,
-  PuniConvergeTarget,
-  PuniSshTarget,
+import {
+  type PuniAppliedMachine,
+  type PuniConvergeNode,
+  type PuniConvergeTarget,
+  ownerOnlyNodeType,
+  refusalToApply,
 } from '@puni-monorepo/shared-converge';
 import type {
   PuniConvergeControllerResource,
@@ -40,6 +43,7 @@ import {
 import { puniCacheDirectory } from './nodes';
 import { readVars, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
+import { createMachinePins } from './machine-pins.resource';
 import { hostnameOf, readSshTarget } from './ssh-target';
 
 export interface PuniConvergeControllerRequirements {
@@ -160,35 +164,7 @@ export function createConvergeController({
     }
   };
 
-  const appliedTargetOf = (node: PuniConvergeNode, inventory: PuniConvergeTarget['inventory']) => {
-    if (!node.isTestMachine) {
-      refuse(
-        `${node.name} is not a test machine (its inventory does not say test: true); changes are applied only to test machines, and a real server is only previewed`,
-      );
-    }
-    const read = readSshTarget(node.ssh, sshSettings(node.ssh, inventory));
-    if ('refused' in read) return refuse(read.refused);
-    const target: PuniSshTarget = read.target;
-    const host = target.port === 22 ? target.address : `[${target.address}]:${String(target.port)}`;
-    const known = processRunner.run(
-      ['ssh-keygen', '-F', host, '-f', join(testVms.directory(), 'known_hosts')],
-      { cwd: '/' },
-    );
-    const keys =
-      known.kind === 'exited'
-        ? known.stdout
-            .split('\n')
-            .filter((line) => line.trim() !== '' && !line.startsWith('#'))
-            .map((line) => line.split(' ').slice(1, 3).join(' '))
-            .toSorted()
-        : [];
-    if (keys.length === 0) {
-      refuse(
-        `the test VMs' known hosts hold no host key for ${host}; puni dash ops vm up learns it`,
-      );
-    }
-    return { ...target, hostKey: sha256(keys.join('\n')) };
-  };
+  const { testTargetOf, machineOf } = createMachinePins({ processRunner, testVms, sshSettings });
 
   const node = (target: PuniConvergeTarget): PuniConvergeNode => {
     let found;
@@ -203,14 +179,16 @@ export function createConvergeController({
     }
     if (found.type === undefined) throw new PuniNodeTypeMissing({ details: { name: found.name } });
     const settings = sshSettings(found.ssh, target.inventory);
-    const read = readSshTarget(found.ssh, settings);
+    const isTestMachine = found.test === true;
+    const read = isTestMachine ? readSshTarget(found.ssh, settings) : undefined;
     return {
       name: found.name,
       type: found.type,
-      isTestMachine: found.test === true,
+      isTestMachine,
+      released: found.released === true,
       ssh: found.ssh,
       address: hostnameOf(settings) ?? '',
-      ...('refused' in read ? { addressRefusal: read.refused } : {}),
+      ...(read !== undefined && 'refused' in read ? { addressRefusal: read.refused } : {}),
     };
   };
 
@@ -284,45 +262,76 @@ export function createConvergeController({
         }
       });
     },
-    async play(target, request) {
+    async play(target, request, actor) {
+      const guarded = () => {
+        const read = node(target);
+        if (request.mode === 'apply') {
+          const refusal = refusalToApply(read, { actor, given: false });
+          if (refusal !== undefined) refuse(refusal);
+        }
+        return read;
+      };
+      guarded();
       const vars = varsOf(target);
       return withTree(target.cwd, request.commit, async (directory, ansible) => {
-        const read = node(target);
+        const read = guarded();
         const vms = testVms.directory();
+        const pinned = machineOf(read, target.inventory);
         let applied: PuniAppliedMachine | undefined;
-        const reach = (checked: PuniSshTarget) => ({
-          connection: { ansible_host: checked.address, ansible_user: checked.user },
-          mounts: [[vms, vms] as const],
-          sshArgs: { ANSIBLE_SSH_ARGS: testVmSshArguments(vms, checked.port) },
-        });
-        let way: {
-          readonly connection: Readonly<Record<string, string>>;
-          readonly mounts: readonly (readonly [string, string])[];
-          readonly sshArgs: Readonly<Record<string, string>>;
-        };
         if (request.mode === 'apply') {
-          applied = appliedTargetOf(read, target.inventory);
+          if ('refused' in pinned) return refuse(pinned.refused);
+          applied = pinned.machine;
           const { expected } = request;
           if (expected !== undefined && !sameTarget(expected, applied)) {
             refuse(
-              `${read.name} is not the machine the apply changed: that was ${describeTarget(expected)}, and its alias now leads to ${describeTarget(applied)}`,
+              `${read.name} is not the machine this run reached before: that was ${describeTarget(expected)}, and its alias now leads to ${describeTarget(applied)}`,
             );
           }
-          way = reach(applied);
-        } else if (target.inventory === 'test-vms') {
+        }
+        let way: {
+          readonly connection: Readonly<Record<string, string>>;
+          readonly mounts: readonly (readonly [string, string])[];
+          readonly env: Readonly<Record<string, string>>;
+        };
+        if (read.isTestMachine) {
           // A preview of a test VM reaches it as its apply will, so the digest a person approves
           // is what the apply does.
-          const checked = readSshTarget(read.ssh, sshSettings(read.ssh, target.inventory));
+          const checked = testTargetOf(read, target.inventory);
           if ('refused' in checked) return refuse(checked.refused);
-          way = reach(checked.target);
+          way = {
+            connection: { ansible_host: checked.target.address, ansible_user: checked.target.user },
+            mounts: [[vms, vms]],
+            env: { ANSIBLE_SSH_ARGS: testVmSshArguments(vms, checked.target.port) },
+          };
         } else {
+          // A real node is reached by its alias, through the user's SSH configuration and jump
+          // host. Only the owner's own run of an agentproxy node gets the SSH agent socket, and
+          // keeps no connection open after it.
+          const ownerOnly = read.type === ownerOnlyNodeType;
+          const socket =
+            ownerOnly && actor === 'person'
+              ? (ambientEnvironment.variables()['SSH_AUTH_SOCK'] ?? '')
+              : '';
+          if (ownerOnly && request.mode === 'apply' && socket === '') {
+            refuse(
+              `${read.name} is applied with the owner's own SSH key, through the SSH agent socket, and SSH_AUTH_SOCK is not set; start ssh-agent and add the key`,
+            );
+          }
           way = {
             connection: { ansible_host: read.ssh },
-            mounts: [[join(home(), '.ssh'), '/home/controller/.ssh']],
-            sshArgs: {},
+            mounts: [
+              [join(home(), '.ssh'), '/home/controller/.ssh'],
+              ...(socket === '' ? [] : [[socket, agentSocketInContainer] as const]),
+            ],
+            env: {
+              ...(request.mode === 'apply' || ownerOnly
+                ? { ANSIBLE_SSH_ARGS: realNodeSshArguments(!ownerOnly) }
+                : {}),
+              ...(socket === '' ? {} : { SSH_AUTH_SOCK: agentSocketInContainer }),
+            },
           };
         }
-        const { connection, mounts, sshArgs } = way;
+        const { connection, mounts } = way;
         const files = join(directory, 'puni');
         fileSystem.write(
           join(files, 'inventory.yml'),
@@ -344,7 +353,7 @@ export function createConvergeController({
         const argv = controllerArguments({
           ...{ image, node: read.name, ansible, files, mounts },
           env: {
-            ...sshArgs,
+            ...way.env,
             ANSIBLE_STDOUT_CALLBACK: 'ansible.posix.json',
             PUNI_ANSIBLE_TRACING: 'true',
             OTEL_EXPORTER_OTLP_ENDPOINT: telemetry.endpoint,
@@ -373,6 +382,7 @@ export function createConvergeController({
             : { failed: `${report.failed}; Ansible's whole output is in ${log}` }),
           log,
           ...(applied === undefined ? {} : { applied }),
+          ...('refused' in pinned ? { unpinned: pinned.refused } : { machine: pinned.machine }),
         };
       });
     },

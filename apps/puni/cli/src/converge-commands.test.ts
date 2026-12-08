@@ -52,16 +52,18 @@ if [ -f "$FAKE/swap-key" ]; then echo AAAAother > "$FAKE/hostkey"; fi
 
 /**
  * A fake `ssh` that answers `ssh -G` with the user `ops`, the address in `$FAKE/address`, the
- * port 2204, and the lines in `$FAKE/ssh-extra`, if there are any.
+ * port 2204, the known hosts file `$FAKE/known_hosts`, and the lines in `$FAKE/ssh-extra`, if
+ * there are any.
  */
 const fakeSsh = `#!/bin/sh
-printf 'user ops\\nhostname %s\\nport 2204\\n' "$(cat "$FAKE/address")"
+printf 'user ops\\nhostname %s\\nport 2204\\nuserknownhostsfile %s\\n' "$(cat "$FAKE/address")" "$FAKE/known_hosts"
 cat "$FAKE/ssh-extra" 2>/dev/null
 exit 0
 `;
 
-/** A fake `ssh-keygen -F` that knows one host key, the one in `$FAKE/hostkey`. */
+/** A fake `ssh-keygen -F` that knows one host key, the one in `$FAKE/hostkey`, if it exists. */
 const fakeKeygen = `#!/bin/sh
+[ -f "$FAKE/hostkey" ] || exit 1
 echo "# Host found: line 1"
 echo "[127.0.0.1]:2204 ssh-ed25519 $(cat "$FAKE/hostkey")"
 `;
@@ -141,7 +143,7 @@ let root: string;
 let fake: string;
 let collector: ReturnType<typeof serveCollector>;
 const saved: Record<string, string | undefined> = {};
-const variables = ['PATH', 'FAKE', 'PUNI_CONFIG_HOME', 'XDG_CACHE_HOME'];
+const variables = ['PATH', 'FAKE', 'PUNI_CONFIG_HOME', 'XDG_CACHE_HOME', 'SSH_AUTH_SOCK'];
 
 beforeAll(() => {
   puni = openInProcessPuni();
@@ -159,8 +161,9 @@ const commit = () => {
 };
 
 /**
- * A state repository holding a committed `infra/ansible`; its records beside it, with two nodes
- * that are not test machines (`m1bast1`, and `alpha` with no type); a test VMs' inventory naming
+ * A state repository holding a committed `infra/ansible`; its records beside it, with real nodes:
+ * `m1bast1` not released, `m2bast1` and `m1agentproxy1` released, and `alpha` with no type; no
+ * SSH agent socket; a test VMs' inventory naming
  * `t1bast1`; a host configuration naming the local collector, which has received nothing yet;
  * and the fakes first on the `PATH`.
  */
@@ -170,6 +173,7 @@ beforeEach(() => {
   root = makeStateRepository(scratchDirectories);
   writeRepositoryFile(root, 'infra/ansible/controller/Containerfile', 'FROM scratch\n');
   writeRepositoryFile(root, 'infra/ansible/playbooks/bast.yml', '- hosts: bast\n');
+  writeRepositoryFile(root, 'infra/ansible/playbooks/agentproxy.yml', '- hosts: agentproxy\n');
   commit();
   const records = join(dirname(root), 'demo-records');
   writeRepositoryFile(records, 'AGENTS.md', '# records\n');
@@ -179,6 +183,14 @@ beforeEach(() => {
     JSON.stringify({
       nodes: [
         { name: 'm1bast1', ssh: 'm1bast1', roles: [], type: 'bast' },
+        { name: 'm2bast1', ssh: 'm2bast1', roles: [], type: 'bast', released: true },
+        {
+          name: 'm1agentproxy1',
+          ssh: 'm1agentproxy1',
+          roles: [],
+          type: 'agentproxy',
+          released: true,
+        },
         { name: 'alpha', ssh: 'alpha', roles: [] },
       ],
     }),
@@ -213,6 +225,7 @@ beforeEach(() => {
   process.env['FAKE'] = fake;
   process.env['PUNI_CONFIG_HOME'] = join(fake, 'config');
   process.env['XDG_CACHE_HOME'] = cache;
+  Reflect.deleteProperty(process.env, 'SSH_AUTH_SOCK');
 });
 afterEach(() => {
   for (const name of variables) {
@@ -423,13 +436,13 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
 
-  test('refuses to apply to a test VM whose alias points at an address that is not loopback', async () => {
+  test('refuses to apply to a test VM whose alias points at an address that is not loopback, before any run starts', async () => {
     plays('t1bast1', [true, false]);
     writeFileSync(join(fake, 'address'), '192.0.2.7');
     const run = await applyVm();
-    expect(run.code).toBe(1);
+    expect(run.code).toBe(2);
     expect(run.stderr).toContain(
-      'the SSH alias t1bast1 points at 192.0.2.7, which is not a loopback address; in this build changes are applied only to test VMs',
+      'the SSH alias t1bast1 points at 192.0.2.7, which is not a loopback address, where every test VM is',
     );
     expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
@@ -440,7 +453,7 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     const run = await applyVm();
     expect(run.code).toBe(1);
     expect(run.stderr).toContain(
-      'error: the run failed at verify: t1bast1 is not the machine the apply changed',
+      'error: the run failed at verify: t1bast1 is not the machine this run reached before',
     );
     expect(readFileSync(join(fake, 'applies'), 'utf8').trim()).toBe('1');
   });
@@ -462,31 +475,135 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     expect(existsSync(join(fake, 'applies'))).toBe(false);
   });
 
-  test('--yes never approves a node that is not a test machine, and its apply is refused once a person approves', async () => {
+  test('an unreleased real node is previewed, and its apply is refused before any run starts, by the command and by puni workflow run', async () => {
     plays('m1bast1', [true, false]);
-    const state = join(fake, 'records-run.sqlite');
-    const started = await converge('m1bast1', '--apply', '--yes', '--state', state);
-    expect([started.code, started.stderr]).toEqual([0, '']);
-    expect(started.stdout).toContain(
-      '--yes did not approve it: m1bast1 is not a test machine, so a person approves it\n',
-    );
-    const refused = await approve(state, started.stdout);
-    expect(refused.stdout).toContain('m1bast1 is not a test machine');
-    const resumed = await puni.run(['workflow', 'next', '--state', state], root);
-    expect(resumed.stdout).toContain('m1bast1 is not a test machine');
-    expect(existsSync(join(fake, 'applies'))).toBe(false);
-  });
-
-  test('a run started with puni workflow run refuses to apply to a node that is not a test machine', async () => {
-    plays('m1bast1', [true, false]);
+    const previewed = await converge('m1bast1');
+    expect([previewed.code, previewed.stderr]).toEqual([0, '']);
+    expect(previewed.stdout).toContain('m1bast1 would change 1 tasks');
+    const unreleased =
+      'm1bast1 is a real node whose live apply is not released (its inventory does not say released: true)';
+    for (const args of [['--apply'], ['--apply', '--yes']]) {
+      const refused = await converge('m1bast1', ...args);
+      expect(refused.code).toBe(2);
+      expect(refused.stderr).toContain(unreleased);
+    }
     const state = join(fake, 'direct.sqlite');
     const started = await puni.run(
       ['workflow', 'run', 'converge', '--state', state, '--input', 'node=m1bast1'],
       root,
     );
-    expect(started.code).toBe(0);
-    const refused = await approve(state, started.stdout);
-    expect(refused.stdout).toContain('m1bast1 is not a test machine');
+    expect(started.stdout).toContain('"task":"prepare"');
+    expect(started.stdout).toContain(unreleased);
+    expect(runs().map(({ mode }) => mode)).toEqual(['preview']);
     expect(existsSync(join(fake, 'applies'))).toBe(false);
+  });
+
+  test('a released real node is applied once a person approves, through its alias and pinned to its known host key', async () => {
+    plays('m2bast1', [true, false]);
+    const state = join(fake, 'released.sqlite');
+    const started = await converge('m2bast1', '--apply', '--yes', '--state', state);
+    expect([started.code, started.stderr]).toEqual([0, '']);
+    expect(started.stdout).toContain(
+      '--yes did not approve it: m2bast1 is a real node, so a person approves its preview by its digest\n',
+    );
+    const done = await approve(state, started.stdout);
+    expect(done.stdout).toContain('"status":"done"');
+    const reached = {
+      inventory: {
+        all: {
+          children: {
+            bast: { hosts: { m2bast1: { puni_node_type: 'bast', ansible_host: 'm2bast1' } } },
+          },
+        },
+      },
+      connection: { ansible_host: 'm2bast1' },
+    };
+    const pinned = '-C -o ControlMaster=auto -o ControlPersist=60s -o StrictHostKeyChecking=yes';
+    expect(runs()).toEqual([
+      { ...reached, mode: 'preview', sshArgs: '' },
+      { ...reached, mode: 'preview', sshArgs: '' },
+      { ...reached, mode: 'apply', sshArgs: pinned },
+      { ...reached, mode: 'apply', sshArgs: pinned },
+    ]);
+    const log = readFileSync(join(fake, 'docker.log'), 'utf8');
+    expect(log).toContain('/.ssh:/home/controller/.ssh:ro');
+    expect(log).not.toContain('SSH_AUTH_SOCK');
+  });
+
+  test('a real node whose host key changed since its preview is refused, and one with no known host key is only previewed', async () => {
+    plays('m2bast1', [true, false]);
+    const state = join(fake, 'moved.sqlite');
+    const started = await converge('m2bast1', '--apply', '--state', state);
+    writeFileSync(join(fake, 'hostkey'), 'AAAAother');
+    const moved = await approve(state, started.stdout);
+    expect(moved.stdout).toContain('"task":"apply"');
+    expect(moved.stdout).toContain('m2bast1 is not the machine this run reached before');
+    rmSync(join(fake, 'hostkey'));
+    const unknown = join(fake, 'unknown.sqlite');
+    const again = await converge('m2bast1', '--apply', '--state', unknown);
+    const refused = await approve(unknown, again.stdout);
+    expect(refused.stdout).toContain(
+      `the preview pinned no machine, so nothing it showed can be applied: your known hosts (${fake}/known_hosts) hold no host key for [127.0.0.1]:2204, where the SSH alias m2bast1 leads`,
+    );
+    expect(existsSync(join(fake, 'applies'))).toBe(false);
+  });
+
+  test('an agentproxy node refuses --yes and a caller that is not a person before any run starts', async () => {
+    plays('m1agentproxy1', [true, false]);
+    process.env['SSH_AUTH_SOCK'] = join(fake, 'agent.sock');
+    const given = await converge('m1agentproxy1', '--apply', '--yes');
+    expect(given.code).toBe(2);
+    expect(given.stderr).toContain(
+      'm1agentproxy1 is an agentproxy node, which only the owner applies, after reading its preview; an approval given in advance (--yes) is refused',
+    );
+    const kind = process.env['PUNI_ACTOR_KIND'];
+    process.env['PUNI_ACTOR_KIND'] = 'agent';
+    try {
+      const byAgent = await converge('m1agentproxy1', '--apply');
+      expect(byAgent.code).toBe(2);
+      expect(byAgent.stderr).toContain('and the caller is not a person (agent)');
+    } finally {
+      process.env['PUNI_ACTOR_KIND'] = kind;
+    }
+    expect(existsSync(join(fake, 'runs.log'))).toBe(false);
+  });
+
+  test("the owner's agentproxy run passes the SSH agent socket in and shares no connection; resumed by an agent, it is refused", async () => {
+    plays('m1agentproxy1', [true, false]);
+    const state = join(fake, 'owner.sqlite');
+    const started = await converge('m1agentproxy1', '--apply', '--state', state);
+    expect([started.code, started.stderr]).toEqual([0, '']);
+    const noSocket = await approve(state, started.stdout);
+    expect(noSocket.stdout).toContain('"task":"apply"');
+    expect(noSocket.stdout).toContain('SSH_AUTH_SOCK is not set');
+    const kind = process.env['PUNI_ACTOR_KIND'];
+    process.env['PUNI_ACTOR_KIND'] = 'agent';
+    process.env['SSH_AUTH_SOCK'] = join(fake, 'agent.sock');
+    try {
+      const resumed = await puni.run(['workflow', 'next', '--state', state], root);
+      expect(resumed.stdout).toContain('"task":"apply"');
+      expect(resumed.stdout).toContain('and the caller is not a person (agent)');
+    } finally {
+      process.env['PUNI_ACTOR_KIND'] = kind;
+    }
+    expect(existsSync(join(fake, 'applies'))).toBe(false);
+    const owners = await puni.run(['workflow', 'next', '--state', state], root);
+    expect(owners.stdout).toContain('"status":"done"');
+    const unshared = '-o ControlMaster=no -o ControlPath=none -o StrictHostKeyChecking=yes';
+    expect(runs().map(({ mode, sshArgs }) => [mode, sshArgs])).toEqual([
+      ['preview', unshared],
+      ['preview', unshared],
+      ['preview', unshared],
+      ['apply', unshared],
+      ['apply', unshared],
+    ]);
+    const lines = readFileSync(join(fake, 'docker.log'), 'utf8').trim().split('\n');
+    const withSocket = lines.filter((line) =>
+      line.includes(`--volume ${fake}/agent.sock:/run/puni/ssh-agent.sock:ro`),
+    );
+    expect(withSocket).toHaveLength(3);
+    for (const line of withSocket) {
+      expect(line).toContain('--env SSH_AUTH_SOCK=/run/puni/ssh-agent.sock');
+    }
   });
 });
