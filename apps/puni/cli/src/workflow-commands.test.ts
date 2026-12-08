@@ -5,10 +5,17 @@ import {
   removeScratchDirectoriesAfterEach,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
+import * as builtins from '@puni-monorepo/workflow-builtins';
 import { type PuniTestInProcessCli, openInProcessPuni } from './in-process.test-host';
 import { makeStateRepository } from './repository.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
+
+/** The name of every workflow the builtins library exports. */
+const shipped = Object.entries(builtins)
+  .filter(([key]) => key.endsWith('Workflow'))
+  .map(([, workflow]) => (workflow as { name: string }).name)
+  .toSorted();
 
 let puni: PuniTestInProcessCli;
 
@@ -21,7 +28,7 @@ afterAll(async () => {
 });
 
 describe('puni workflow in process, over the real composition', () => {
-  test('lists the four workflows this puni ships, and refuses one it does not', async () => {
+  test('lists every workflow the builtins library exports, and refuses one it does not', async () => {
     const cwd = scratchDirectories.createDirectory('puni-workflow-');
 
     const listed = await puni.run(['workflow', 'list', '--json'], cwd);
@@ -29,7 +36,8 @@ describe('puni workflow in process, over the real composition', () => {
 
     expect([listed.code, listed.stderr]).toEqual([0, '']);
     const names = (JSON.parse(listed.stdout) as { name: string }[]).map(({ name }) => name);
-    expect(names.toSorted()).toEqual(['build', 'converge', 'plan', 'review']);
+    expect(shipped).toContain('plan');
+    expect(names.toSorted()).toEqual(shipped);
     expect(refused).toMatchObject({ code: 2, stdout: '' });
     expect(refused.stderr).toStartWith('error: there is no workflow nope; the workflows: ');
   });

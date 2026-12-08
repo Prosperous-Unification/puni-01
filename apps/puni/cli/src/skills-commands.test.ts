@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { readDocType } from '@puni-monorepo/shared-checkout';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
 import { listCommands } from '@puni-monorepo/shared-command';
+import * as builtins from '@puni-monorepo/workflow-builtins';
 import { type PuniTestInProcessCli, openInProcessPuni } from './in-process.test-host';
 import { puniProgram } from './root-parser';
 import { makeStateRepository } from './repository.test-host';
@@ -134,7 +135,12 @@ test('every workflow puni ships is started by a skill of at most 300 words that 
   const workflows = [...listed.stdout.matchAll(/"name":\s*"([a-z-]+)","description"/gu)].map(
     ([, name]) => name ?? '',
   );
-  expect(workflows.toSorted()).toEqual(['build', 'converge', 'plan', 'review']);
+  expect(workflows.toSorted()).toEqual(
+    Object.entries(builtins)
+      .filter(([key]) => key.endsWith('Workflow'))
+      .map(([, workflow]) => (workflow as { name: string }).name)
+      .toSorted(),
+  );
   const wrappers = readdirSync(join(root, '.claude/skills'))
     .filter((skill) => skill !== 'puni-workflow')
     .map((skill) => ({

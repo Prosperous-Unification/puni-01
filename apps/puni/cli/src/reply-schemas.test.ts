@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { strictReplySchema } from '@puni-monorepo/shared-adapters';
 import type { PuniWorkflowDescription } from '@puni-monorepo/shared-workflow';
-import { buildHostReplies } from '@puni-monorepo/workflow-builtins';
+import * as builtins from '@puni-monorepo/workflow-builtins';
 import { cloudAgents, httpAgents, performApiRound } from './api-rounds.test-host';
 import { type PuniTestInProcessCli, openInProcessPuni } from './in-process.test-host';
 
@@ -12,7 +12,11 @@ let tasks: { readonly id: string; readonly schema: Record<string, unknown> }[];
 beforeAll(async () => {
   puni = openInProcessPuni();
   tasks = [];
-  for (const workflow of ['build', 'converge', 'plan', 'review']) {
+  const shipped = Object.entries(builtins)
+    .filter(([key]) => key.endsWith('Workflow'))
+    .map(([, workflow]) => (workflow as { name: string }).name);
+  expect(shipped).toContain('plan');
+  for (const workflow of shipped) {
     const run = await puni.run(['workflow', 'describe', workflow], '/');
     expect(run.stderr).toBe('');
     const described = JSON.parse(run.stdout) as PuniWorkflowDescription;
@@ -20,7 +24,7 @@ beforeAll(async () => {
       if (kind === 'agent') tasks.push({ id: `${workflow} ${id}`, schema: replySchema ?? {} });
     }
   }
-  for (const [id, schema] of Object.entries(buildHostReplies)) {
+  for (const [id, schema] of Object.entries(builtins.buildHostReplies)) {
     tasks.push({ id: `build host ${id}`, schema });
   }
 });

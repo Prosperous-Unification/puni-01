@@ -1,9 +1,9 @@
-import { type PuniCommandBindingTable, runCliCommandDirectly } from '@puni-monorepo/shared-command';
-import type {
-  PuniServiceCallEnv,
-  PuniCommandSignature,
-  PuniServiceTable,
-} from '@puni-monorepo/shared-service';
+import {
+  type PuniCommandBindingTable,
+  type PuniPathKindSignatures,
+  runCliCommandDirectly,
+} from '@puni-monorepo/shared-command';
+import type { PuniServiceCallEnv, PuniServiceTable } from '@puni-monorepo/shared-service';
 import { testEnv } from './call-env';
 
 export interface PuniTestCliCommandRun {
@@ -13,7 +13,7 @@ export interface PuniTestCliCommandRun {
 }
 
 export async function runTestCliCommand<
-  Signatures extends { readonly [Path in keyof Signatures]: PuniCommandSignature },
+  Signatures extends PuniPathKindSignatures<Signatures>,
   Path extends keyof Signatures,
 >(
   tables: {
