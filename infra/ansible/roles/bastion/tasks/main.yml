@@ -18,6 +18,26 @@
     fail_msg: bastion_jump_keys must list at least one key
     quiet: true
 
+# A jump key that another account also accepts would let a forward-only key open a shell.
+- name: Read the SSH keys every other account on the bastion accepts
+  ansible.builtin.shell: |
+    set -o pipefail
+    getent passwd | awk -F: '$1 != "jump" { print $6 }' | sort -u | while read -r home; do
+      cat "$home/.ssh/authorized_keys" "$home/.ssh/authorized_keys2" 2>/dev/null || true
+    done
+  args:
+    executable: /bin/bash
+  register: bastion_other_keys
+  changed_when: false
+  check_mode: false
+
+- name: Refuse a jump key that another account on the bastion also accepts
+  ansible.builtin.assert:
+    that: (item.split() | select('match', '^AAAA') | first) not in bastion_other_keys.stdout
+    fail_msg: 'a jump key ({{ item.split() | last }}) also opens another account on the bastion; give the jump user a key of its own'
+    quiet: true
+  loop: '{{ bastion_jump_keys }}'
+
 - name: Make the jump user, who has no shell
   ansible.builtin.user:
     name: jump
