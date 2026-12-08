@@ -222,6 +222,28 @@ describe('what the repository says', () => {
     expect(marked).toEqual([]);
   });
 
+  test('markdown under apps and libs is text that code imports, so no note or plan lives there', () => {
+    const code = [...listVisible('apps'), ...listVisible('libs')].filter((path) =>
+      /\.[cm]?ts$/u.test(path),
+    );
+    const imported = new Set(
+      code.flatMap((path) =>
+        [
+          ...readFileSync(join(root, path), 'utf8').matchAll(
+            /from '(\.{1,2}\/[^']+\.md)' with \{ type: 'text' \}/gu,
+          ),
+        ].map((match) => join(path, '..', match[1] ?? '')),
+      ),
+    );
+    const stray = [...listVisible('apps'), ...listVisible('libs')].filter(
+      (path) =>
+        path.endsWith('.md') &&
+        path !== 'apps/puni/cli/src/shipped/AGENTS.md' &&
+        !imported.has(path),
+    );
+    expect(stray).toEqual([]);
+  });
+
   test('no sentence of eight words or more is typed in two pages of agent text', () => {
     const pages = [
       'AGENTS.md',
