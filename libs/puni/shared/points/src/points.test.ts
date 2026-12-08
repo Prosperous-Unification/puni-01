@@ -14,6 +14,7 @@ import {
   mergedCandidates,
   mergeReplySchema,
   needsOwner,
+  pointsWith,
   ownerDecisionSchema,
   type PuniWorkflowPoint,
   type PuniWorkflowPointCandidate,
@@ -122,6 +123,18 @@ describe('finding points', () => {
     [{ candidate: 1, earlier: 1 }, 'must name an earlier candidate'],
   ])('the duplicate %p is refused', (duplicate, problem) => {
     expect(mergedCandidates([point()], [found('Tea')], [duplicate]).problem).toContain(problem);
+  });
+
+  test('a new point takes an id past the highest held, so a dropped one is never given again', () => {
+    const held = [point(), point({ id: 'f-3' })];
+    expect(pointsWith(held, [found('Milk'), found('Sugar')]).map(({ id }) => id)).toEqual([
+      'f-1',
+      'f-3',
+      'f-4',
+      'f-5',
+    ]);
+    const merged = valueOf(mergedCandidates(held, [found('Milk')], []));
+    expect(merged.map(({ id }) => id)).toEqual(['f-1', 'f-3', 'f-4']);
   });
 
   test('discovery ends after a later run with nothing new, or at the limit', () => {

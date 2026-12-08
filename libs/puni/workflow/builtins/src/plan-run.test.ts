@@ -55,6 +55,7 @@ const begun: PuniPlanRunState = {
   stressed: undefined,
   feedback: undefined,
   reviews: [],
+  dropped: [],
   rounds: [],
   reachedAt: undefined,
 };

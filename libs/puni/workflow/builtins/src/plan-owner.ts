@@ -40,6 +40,7 @@ import {
   type PuniPlanRunUpdate,
   valuesOf,
 } from './plan-run';
+import { isLastReview, reviewedPoints, reviewLimitsOf } from './plan-limits';
 import { askRoundsOf } from './plan-size';
 import { refusedReply } from './reply-round';
 
@@ -72,8 +73,27 @@ const reviewReply = type({
 export function reviewChoices(
   state: PuniPlanRunState,
 ): readonly ('accept' | 'revise' | 'abandon')[] {
+  if (isLastReview(state)) return ['accept', 'abandon'];
   const open = openPoints(state.points, planRunDraftDigest(state));
   return open.length === 0 ? ['accept', 'revise', 'abandon'] : ['revise', 'abandon'];
+}
+
+/** The state as its review shows it, with the points of {@link reviewedPoints}. */
+const shownAtReview = (state: PuniPlanRunState): PuniPlanRunState => ({
+  ...state,
+  points: reviewedPoints(state),
+});
+
+function limitsInput(state: PuniPlanRunState) {
+  const { lowImpactPointsAfter, lowImpactBelow, maxReviews } = reviewLimitsOf(state);
+  return {
+    review: state.reviews.length + 1,
+    maxReviews,
+    lastReview: isLastReview(state),
+    lowImpactPointsAfter,
+    lowImpactBelow,
+    droppedLowImpact: state.dropped.length,
+  };
 }
 
 export function createOwnerTasks(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
@@ -163,23 +183,34 @@ export function createReviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
   return createAgentTask<PuniPlanRunState, PuniPlanRunUpdate, typeof reviewReply>('review', {
     performer: 'person',
     instructions:
-      'Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points, relations to add (relate) or take away (unrelate), or any of them; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason.',
-    input: (state) => ({
-      ...(isDelegated(state) ? { budgetSpent: isBudgetSpent(state) } : {}),
-      toLookAtAgain: state.flagged ?? [],
-      decidedForYou: state.points
-        .filter(({ resolution }) => resolution?.by === 'delegate')
-        .map(({ id }) => id),
-      size: sizeNow(state),
-      confidence: planConfidence(state.points),
-      draft: state.proposal,
-      digest: digestOf(state),
-      choices: reviewChoices(state),
-      ...reviewInput(state.points, planRunDraftDigest(state)),
-    }),
+      'Read the draft, its size and its points, those that need you first, then those the run decided for you (decidedForYou), which your acceptance ratifies and a decision of yours replaces. Make one of the moves in choices, each with the digest shown: accept, with nothing else, which is offered once no point is open and every change is seen in the draft; revise, with notes, decisions on points, relations to add (relate) or take away (unrelate), or any of them; or abandon, with notes that say why. A decision chooses an option, gives another answer, dismisses the point or defers it, with a reason. limits says which review this is of maxReviews. droppedLowImpact counts the points found after lowImpactPointsAfter reviews with an impact below lowImpactBelow: they were dropped, and are not in the plan. Where lastReview is true, the hard limit of reviews is reached: revise is not offered, every point still open is deferred to you with a reason that says so, and accept is offered.',
+    input: (given) => {
+      const state = shownAtReview(given);
+      return {
+        limits: limitsInput(given),
+        ...(isDelegated(state) ? { budgetSpent: isBudgetSpent(state) } : {}),
+        toLookAtAgain: state.flagged ?? [],
+        decidedForYou: state.points
+          .filter(({ resolution }) => resolution?.by === 'delegate')
+          .map(({ id }) => id),
+        size: sizeNow(state),
+        confidence: planConfidence(state.points),
+        draft: state.proposal,
+        digest: digestOf(state),
+        choices: reviewChoices(state),
+        ...reviewInput(state.points, planRunDraftDigest(state)),
+      };
+    },
     reply: {
       schema: reviewReply,
-      judge: judgeAtRunPin(puni, 'review', async (reply, state, turn) => {
+      judge: judgeAtRunPin(puni, 'review', async (reply, given, turn) => {
+        if (reply.verdict === 'revise' && isLastReview(given)) {
+          return refusedReply(
+            'review-limit',
+            `this is review ${String(given.reviews.length + 1)}, the last the settings allow (review.maxReviews); accept or abandon`,
+          );
+        }
+        const state = shownAtReview(given);
         const { verdict, digest, notes = '', decisions = [] } = reply;
         const edits = (reply.relate ?? []).length + (reply.unrelate ?? []).length;
         if (verdict !== 'revise' && edits > 0) {
@@ -205,7 +236,7 @@ export function createReviewTask(puni: PuniPlanSdk): PuniPlanRunTask {
             state,
             documentOf(reviewed, turn.at, end, [turn.stamp]),
             turn.at,
-            { reviews: [review] },
+            { reviews: [review], points: state.points },
             turn.roots,
           );
         if (verdict === 'abandon') {

@@ -33,6 +33,7 @@ const committed = {
   'plan/lean.json': '{"stress":{"rounds":1,"minImpact":5,"minConfidence":0.5}}',
   'plan/delegated.json': '{"autonomy":{"mode":"delegate","budget":{"hours":8}}}',
   'plan/both.json': '{"acceptance":"waived","autonomy":{"mode":"delegate"}}',
+  'plan/limits.json': '{"review":{"lowImpactPointsAfter":1,"lowImpactBelow":5,"maxReviews":2}}',
   'plan/text.json': 'not json',
   'plan/list.json': '[]',
 };
@@ -114,6 +115,27 @@ describe('precedence', () => {
     expect(stress).toMatchObject({ rounds: 1, minImpact: 5, minConfidence: 0.5, ownerAt: 7 });
     expect(resolve({ definition: planSettings }).values.stress.minConfidence).toBeUndefined();
     refuses({ definition: planSettings, set: '{"stress":{"minConfidence":1.5}}' }, /minConfidence/);
+  });
+
+  test('a file sets the review limits, each checked and named when it is out of range', () => {
+    const settings = 'nav/settings/plan/limits.json';
+    expect(resolve({ definition: planSettings, settings }).values.review).toEqual({
+      lowImpactPointsAfter: 1,
+      lowImpactBelow: 5,
+      maxReviews: 2,
+    });
+    expect(resolve({ definition: planSettings }).values.review).toBeUndefined();
+    const bad = [
+      ['lowImpactPointsAfter', 0],
+      ['lowImpactPointsAfter', 1.5],
+      ['lowImpactBelow', 0],
+      ['lowImpactBelow', 11],
+      ['maxReviews', 0],
+    ] as const;
+    for (const [key, value] of bad) {
+      const set = JSON.stringify({ review: { [key]: value } });
+      refuses({ definition: planSettings, set }, new RegExp(`review\\.${key}`, 'u'));
+    }
   });
 
   test('quick makes changes once and keeps acceptance', () => {

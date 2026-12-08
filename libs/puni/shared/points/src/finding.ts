@@ -37,16 +37,19 @@ export function judgeCandidates(
   return problem === undefined ? { value: candidates } : { problem };
 }
 
+/** Past the highest `f-<n>` held, so the id of a point a run dropped is never given again. */
+export function nextPointId(points: readonly Pick<PuniWorkflowPoint, 'id'>[], offset = 0): string {
+  const numbers = points.map(({ id }) => Number(/^f-(\d+)$/u.exec(id)?.[1] ?? 0));
+  return `f-${String(Math.max(0, ...numbers) + offset + 1)}`;
+}
+
 export function pointsWith(
   points: readonly PuniWorkflowPoint[],
   candidates: readonly PuniWorkflowPointCandidate[],
 ): readonly PuniWorkflowPoint[] {
   return [
     ...points,
-    ...candidates.map((candidate, index) => ({
-      ...candidate,
-      id: `f-${String(points.length + index + 1)}`,
-    })),
+    ...candidates.map((candidate, index) => ({ ...candidate, id: nextPointId(points, index) })),
   ];
 }
 
@@ -87,7 +90,7 @@ export function mergedCandidates(
     const at = points.findIndex(({ id }) => id === target);
     const known = points[at];
     if (known === undefined) {
-      const id = `f-${String(points.length + 1)}`;
+      const id = nextPointId(points);
       points.push({ ...candidate, id });
       placed.push(id);
     } else {
