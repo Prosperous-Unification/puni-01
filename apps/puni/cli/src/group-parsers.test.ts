@@ -62,6 +62,7 @@ describe('[p10] burokratParser', () => {
     ],
     ['record versions', { kind: 'burokrat record versions' }],
     ['principles', { kind: 'burokrat principles' }],
+    ['priorities', { kind: 'burokrat priorities' }],
     ['assess templates --json', { kind: 'burokrat assess templates', json: true }],
 
     [

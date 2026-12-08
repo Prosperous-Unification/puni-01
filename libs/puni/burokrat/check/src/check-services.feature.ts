@@ -14,6 +14,7 @@ import {
 } from '@puni-monorepo/shared-service';
 import type { PuniCheckCommandSignatures, PuniRepositoryChecker } from './contract';
 import { listBackedPrinciples } from './principles';
+import { smokeTests, testPriorities, testPriorityMarking } from './test-priorities';
 import {
   PuniCommitRangeRefused,
   PuniMergedNeedsCommits,
@@ -53,5 +54,10 @@ export function createCheckServices({
       }
     }),
     'burokrat principles': serviceOf('burokrat principles', () => listBackedPrinciples()),
+    'burokrat priorities': serviceOf('burokrat priorities', () => ({
+      marking: testPriorityMarking,
+      levels: testPriorities,
+      smoke: smokeTests,
+    })),
   };
 }
