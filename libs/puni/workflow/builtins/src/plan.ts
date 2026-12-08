@@ -139,10 +139,17 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
 
 function shapeProblem(state: PuniPlanRunState, { design, workItems }: PuniPlanForm2Draft) {
   const size = sizeNow(state);
-  if (isDesignOnly(state) && workItems.length > 0) {
+  const isDesignOnlyNow = isDesignOnly(state);
+  if (isDesignOnlyNow && workItems.length > 0) {
     return refusedReply(
       'design-first',
       'a risky plan drafts its design alone first; its tasks follow once its owner approves it',
+    );
+  }
+  if (!isDesignOnlyNow && workItems.length === 0) {
+    return refusedReply(
+      'tasks-missing',
+      "this draft must carry the plan's work items in `workItems`; a draft with none is refused",
     );
   }
   const isThin = design.requirements.length === 0 || design.components.length === 0;
