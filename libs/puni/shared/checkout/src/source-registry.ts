@@ -51,14 +51,14 @@ export function openSourceRegistry(readers: readonly PuniSourceReader[]): PuniSo
     }
   }
   return {
-    extensions: (epoch) =>
+    extensions: (rulesVersion) =>
       [...byExtension]
-        .filter(([, reader]) => reader.since <= epoch)
+        .filter(([, reader]) => reader.since <= rulesVersion)
         .map(([extension]) => extension)
         .sort(compareBytes),
-    readerOf(path, epoch) {
+    readerOf(path, rulesVersion) {
       const reader = byExtension.get(posix.extname(path).toLowerCase());
-      return reader !== undefined && reader.since <= epoch ? reader : undefined;
+      return reader !== undefined && reader.since <= rulesVersion ? reader : undefined;
     },
   };
 }

@@ -1,6 +1,6 @@
 import { compareBytes } from './byte-order';
 import type { PuniCheckoutFiles, PuniProjectSource } from './contract';
-import { docTypes, docTypesEpoch, readDocType } from './doc-types';
+import { docTypes, docTypesRulesVersion, readDocType } from './doc-types';
 import { isMarkdown } from './markdown';
 import { parseFrontMatter } from './front-matter';
 import { repositoryScope } from './ownership';
@@ -14,7 +14,7 @@ export interface PuniMapSourceDefect {
   readonly remedy: string;
 }
 
-/** From rules epoch 2 a leftover the `index.leftover` rule reports; never a page or documentation. */
+/** From rules version 2 a leftover the `index.leftover` rule reports; never a page or documentation. */
 export const generatedIndexDirectory = 'wiki/index';
 
 export const readWhenRemedy =
@@ -83,13 +83,13 @@ function readPage(path: string, text: string): PageReading {
   return { page: { name: title, path, readWhen } };
 }
 
-/** Before `docTypesEpoch`, every `.md` under `wiki/` outside the generated index; from it, every `wiki-page` where that type lives. */
+/** Before `docTypesRulesVersion`, every `.md` under `wiki/` outside the generated index; from it, every `wiki-page` where that type lives. */
 function listPages(
   files: PuniCheckoutFiles,
-  epoch: number,
+  rulesVersion: number,
 ): { readonly path: string; readonly text: string }[] {
   const visible = files.listVisible(repositoryScope);
-  if (epoch < docTypesEpoch) {
+  if (rulesVersion < docTypesRulesVersion) {
     return visible
       .filter((path) => path.startsWith('wiki/') && path.endsWith('.md'))
       .filter((path) => !path.startsWith(`${generatedIndexDirectory}/`))
@@ -109,10 +109,10 @@ function listPages(
 export function readMapSources(
   files: PuniCheckoutFiles,
   projectSources: readonly PuniProjectSource[],
-  epoch: number,
+  rulesVersion: number,
 ): PuniMapSources {
-  const readings = listPages(files, epoch).map(({ path, text }) => readPage(path, text));
-  const projects = projectSources.map((source) => source.readProjects(files, epoch));
+  const readings = listPages(files, rulesVersion).map(({ path, text }) => readPage(path, text));
+  const projects = projectSources.map((source) => source.readProjects(files, rulesVersion));
   return {
     pages: readings.flatMap((reading) => ('page' in reading ? [reading.page] : [])),
     projects: projects.flatMap((reading) => reading.projects),

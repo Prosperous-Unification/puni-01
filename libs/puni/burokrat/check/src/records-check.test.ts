@@ -11,13 +11,13 @@ import { judgeForm2 } from '@puni-monorepo/shared-plan';
 import { recordDirectories } from '@puni-monorepo/shared-records';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
 import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
-import { latestRulesEpoch } from './rule-set.rule';
+import { latestRulesVersion } from './rule-set.rule';
 import {
   describeRecord,
   makeRepositoryPair,
   supersededRecord as first,
   supersedingRecord as second,
-  writeEpochFiles,
+  writeRulesVersionFiles,
   writeRecord,
 } from './repository-pair.test-host';
 
@@ -36,11 +36,11 @@ afterAll(async () => {
   await host.close();
 });
 
-/** A pair pinned at epoch 6, and a worktree of its records repository elsewhere. */
+/** A pair pinned at rules version 6, and a worktree of its records repository elsewhere. */
 beforeEach(() => {
   const pair = makeRepositoryPair(scratchDirectories, 5);
   state = pair.state;
-  writeEpochFiles(state, 6);
+  writeRulesVersionFiles(state, 6);
   runGit(pair.records, ['add', '-A']);
   runGit(pair.records, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'records']);
   worktree = join(scratchDirectories.createDirectory('puni-worktree-'), 'records');
@@ -74,11 +74,11 @@ describe('the check of a records worktree', () => {
     expect(judge()).toEqual([]);
   });
 
-  test('judges the worktree by the rules of the epoch the pair pins', () => {
+  test('judges the worktree by the rules version the pair pins', () => {
     const fields = { 'puni-doc-type': 'record', ...describeRecord(plan, {}) };
     writeRecord(worktree, plan, fields, '# A\n\n```json puni-data\n{}\n```');
     expect(judge()).toEqual([{ rule: 'records.data', path: plan, about: undefined }]);
-    writeEpochFiles(state, 5);
+    writeRulesVersionFiles(state, 5);
     expect(judge()).toEqual([]);
   });
 
@@ -185,7 +185,7 @@ describe('the check of a records worktree', () => {
       expect(rulesOfForm2(`At ${address}.`, whole2)).toEqual(['secrets.addresses']);
     });
 
-    test('from rules epoch 10 the check reports each problem of a form-2 plan, and at epoch 9 none', () => {
+    test('from rules version 10 the check reports each problem of a form-2 plan, and at rules version 9 none', () => {
       const confirmed = statusDirectory('research', '020-confirmed');
       for (const [from, links] of [
         [first, { 'superseded-by': second }],
@@ -203,9 +203,9 @@ describe('the check of a records worktree', () => {
         },
       };
       const unestimated = (of: string) => ({ ...leaf2(of), estimates: [] });
-      writeEpochFiles(state, 9);
+      writeRulesVersionFiles(state, 9);
       expect(rulesOfForm2('A.', [unestimated('010'), unestimated('020')], accepted)).toEqual([]);
-      writeEpochFiles(state, 10);
+      writeRulesVersionFiles(state, 10);
       expect(findings()).toEqual([
         { rule: 'records.plan', path: accepted.path, message: '010 has no estimate of build' },
         { rule: 'records.plan', path: accepted.path, message: '020 has no estimate of build' },
@@ -231,13 +231,13 @@ describe('the check of a records worktree', () => {
     expect(judge()).toEqual([{ rule: supersession, path: first, about: [first, second] }]);
   });
 
-  test('a pin later than every rule is refused, naming the latest epoch', () => {
-    writeEpochFiles(state, latestRulesEpoch + 1);
+  test('a pin later than every rule is refused, naming the latest rules version', () => {
+    writeRulesVersionFiles(state, latestRulesVersion + 1);
     throws(
       judge,
       (caught) =>
         caught instanceof PuniRulesPinAhead &&
-        caught.message.includes(`rules only up to epoch ${String(latestRulesEpoch)};`),
+        caught.message.includes(`only up to rules version ${String(latestRulesVersion)};`),
     );
   });
 });

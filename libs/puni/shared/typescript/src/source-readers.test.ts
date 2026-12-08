@@ -71,7 +71,7 @@ const source = [
 ].join('\n');
 
 describe('the TypeScript source readers', () => {
-  test('read TypeScript, TSX, JavaScript and JSX, each extension once, from epoch 3', () => {
+  test('read TypeScript, TSX, JavaScript and JSX, each extension once, from rules version 3', () => {
     const all = readers();
     expect(all.flatMap((reader) => reader.extensions).sort()).toEqual(
       ['.cjs', '.cts', '.js', '.jsx', '.mjs', '.mts', '.ts', '.tsx'].sort(),

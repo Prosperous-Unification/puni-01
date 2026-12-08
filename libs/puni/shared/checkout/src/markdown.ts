@@ -22,7 +22,7 @@ export interface PuniMarkdownReading {
   readonly prose: readonly PuniMarkdownLine[];
 }
 
-/** The rules of epochs 1 and 2 read HTML comments as `prose`. */
+/** Rules versions 1 and 2 read HTML comments as `prose`. */
 export interface PuniMarkdownOptions {
   readonly frontMatter: 'skip' | 'prose';
   readonly comments: 'skip' | 'prose';

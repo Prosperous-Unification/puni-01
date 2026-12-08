@@ -26,7 +26,7 @@ export function createRecordFiling({
           topics: input.topics,
           summary: input.summary,
           commit,
-          rules: found.registry.rules,
+          rules: found.registry.rulesVersion,
           body: input.body,
           bodyFile: input.bodyFile === undefined ? undefined : resolve(cwd, input.bodyFile),
           sections: shape.sections,

@@ -171,7 +171,7 @@ describe('recordsCatalog.file', () => {
     }
   });
 
-  test('files an epoch 6 plan in nav/plans', () => {
+  test('files a rules version 6 plan in nav/plans', () => {
     const path = 'nav/plans/2031-04-05-run-k3s-first-steps.md';
     const { host, file } = open();
     expect(file({ kind: 'plan', rules: 6 })).toBe(path);
@@ -358,7 +358,7 @@ describe('recordsCatalog.file', () => {
   const notes = '/r/nav/research/2031-04-02-notes.md';
   const both = 'nav/plans/2031-04-01-old-plan.md,nav/plans/2031-04-02-other-plan.md';
 
-  test('from epoch 6 a record supersedes several, each naming it', () => {
+  test('from rules version 6 a record supersedes several, each naming it', () => {
     const { host, file } = open({ [old]: oldText, [other]: oldText });
     const path = file({ supersedes: both, rules: 6 });
     expect(host.nodes.get(`/r/${path}`)).toContain(
@@ -370,10 +370,10 @@ describe('recordsCatalog.file', () => {
 
   test.each([
     [
-      'several at epoch 5',
+      'several at rules version 5',
       5,
       both,
-      `supersedes ${both} names several records, which rules epoch 6 allows; puni.json pins 5`,
+      `supersedes ${both} names several records, which rules version 6 allows; puni.json pins 5`,
     ],
     [
       'a mixed kind',
@@ -516,7 +516,7 @@ describe('recordsCatalog.file', () => {
     },
   );
 
-  test('at epoch 5 a record supersedes one of another kind', () => {
+  test('at rules version 5 a record supersedes one of another kind', () => {
     const { host, file } = open({ [notes]: oldText.replace('kind: plan', 'kind: research') });
     const path = file({ supersedes: 'nav/research/2031-04-02-notes.md' });
     expect(host.nodes.get(notes)).toContain(`\nsuperseded-by: ${path}\n---\n`);
@@ -530,7 +530,7 @@ function textAt(host: ReturnType<typeof createMemoryHost>, path: string): string
   return held;
 }
 
-describe('records from rules epoch 7', () => {
+describe('records from rules version 7', () => {
   const author = 'h_box/u_ann/w_none/h_claude-code/m_model-5/e_high';
   const other = 'h_lap/u_bob/w_plan/h_codex/m_model-6/e_low';
   const stamped = { rules: 7, author } as const;
@@ -614,7 +614,7 @@ describe('records from rules epoch 7', () => {
     );
   });
 
-  test('before epoch 7 a status and an author are left out', () => {
+  test('before rules version 7 a status and an author are left out', () => {
     const { host, file } = open({}, { now });
     expect(file({ rules: 6, author, status: '020-confirmed' })).toBe(name);
     expect(host.nodes.get(`/r/${name}`)).toContain(

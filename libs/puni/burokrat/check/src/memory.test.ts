@@ -83,7 +83,7 @@ describe('the repository check turns defect kinds into findings', () => {
           path: 'puni.json',
           message: '/r/puni.json is not a JSON object',
           remedy:
-            'correct puni.json as the message says: this-repo-type, rules (the rules epoch), all-repos listing every type once, and optionally this-repo-partition-read-when (each partition path to its purpose) and keys starting x-',
+            'correct puni.json as the message says: this-repo-type, rules-version (the rules version), all-repos listing every type once, and optionally this-repo-partition-read-when (each partition path to its purpose) and keys starting x-',
         },
       ],
     });

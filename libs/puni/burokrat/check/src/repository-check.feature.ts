@@ -27,7 +27,7 @@ import {
   findingsOfRule,
   type PuniCheckRules,
   formatFinding,
-  latestEpoch,
+  latestRulesVersionOf,
   type PuniLeveledRule,
   listEveryRule,
   type PuniReferenceReach,
@@ -182,7 +182,7 @@ function selectProjectRules(
 export function createRepositoryCheck(services: CheckServices): PuniRepositoryChecker {
   const { checkoutRegistry, checkoutFiles, checkoutProjectScope, programSource, checkRules } =
     services;
-  const latest = latestEpoch(listEveryRule(checkRules));
+  const latest = latestRulesVersionOf(listEveryRule(checkRules));
   const plan = (
     mode: Exclude<CheckMode, { kind: 'commits' }>,
     type: PuniRepositoryType,
@@ -233,7 +233,7 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
         summary = type;
         const { root, registry } = checkoutRegistry.resolve(found, type);
         requirePinReached(registry, latest, programSource.version);
-        const pin = registry.rules;
+        const pin = registry.rulesVersion;
         const pinned = (all: readonly PuniRepositoryRule[]): readonly PuniRepositoryRule[] => {
           const ids = [...(newer?.ids ?? []), ...listNewer(all, pin)];
           if (ids.length > 0) newer = { pin, ids };
@@ -282,7 +282,7 @@ export function createRepositoryCheck(services: CheckServices): PuniRepositoryCh
 
 export function createLatestRules(services: CheckServices): PuniLatestRules {
   const { checkoutRegistry, checkoutFiles, checkRules } = services;
-  const epoch = latestEpoch(listEveryRule(checkRules));
+  const rulesVersion = latestRulesVersionOf(listEveryRule(checkRules));
   const judgeType = (
     cwd: string,
     type: PuniRepositoryType,
@@ -297,14 +297,14 @@ export function createLatestRules(services: CheckServices): PuniLatestRules {
         Object.hasOwn(given, path) && files.exists(path)
           ? (given[path] ?? files.readText(path))
           : files.readText(path);
-      const reading = readWhole(services, { ...files, readText }, { ...registry, rules: epoch });
+      const reading = readWhole(services, { ...files, readText }, { ...registry, rulesVersion });
       return checkRules.sets[type]
         .map(({ rule }) => rule)
-        .filter((rule) => appliesAt(rule, epoch))
+        .filter((rule) => appliesAt(rule, rulesVersion))
         .flatMap((rule) => findingsOfRule(rule, reading));
     });
   return {
-    epoch,
+    rulesVersion,
     judge(cwd, texts) {
       return {
         'system-state': sortedFindings(judgeType(cwd, 'system-state', texts)),
@@ -319,7 +319,7 @@ export function createLatestRules(services: CheckServices): PuniLatestRules {
 
 export function createRecordsCheck(services: CheckServices): PuniRecordsCheck {
   const { checkoutRegistry, checkoutFiles, programSource, checkRules } = services;
-  const latest = latestEpoch(listEveryRule(checkRules));
+  const latest = latestRulesVersionOf(listEveryRule(checkRules));
   return {
     judge(cwd, root) {
       const { registry } = checkoutRegistry.locate(cwd);
@@ -327,7 +327,7 @@ export function createRecordsCheck(services: CheckServices): PuniRecordsCheck {
       const reading = readWhole(services, checkoutFiles.open(root, 'system-records'), registry);
       return sortedFindings(
         checkRules.sets['system-records']
-          .filter(({ rule }) => appliesAt(rule, registry.rules))
+          .filter(({ rule }) => appliesAt(rule, registry.rulesVersion))
           .flatMap(({ rule }) => findingsOfRule(rule, reading)),
       );
     },

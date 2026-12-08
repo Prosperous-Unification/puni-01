@@ -56,7 +56,8 @@ const entry = (kind: 'system-state' | 'system-records') => ({
 });
 const registry = {
   thisType: 'system-state',
-  rules: 1,
+  rulesVersion: 1,
+  rulesVersionKey: 'rules-version',
   repos: { 'system-state': entry('system-state'), 'system-records': entry('system-records') },
   partitionReadWhen: new Map<string, string>(),
 } as const;

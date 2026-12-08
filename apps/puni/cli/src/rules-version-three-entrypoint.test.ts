@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeScratchDirectoriesAfterEach } from '@puni-monorepo/shared-testing';
-import { epochOneRules } from './epoch-one.test-host';
-import { epochThreeAdded, makeEpochThreePair } from './epoch-three.test-host';
+import { rulesVersionOneRules } from './rules-version-one.test-host';
+import { rulesVersionThreeAdded, makeRulesVersionThreePair } from './rules-version-three.test-host';
 import { stampedRecord } from './stamped-record.test-host';
-import { latestRulesEpoch } from '@puni-monorepo/burokrat-check';
+import { latestRulesVersion } from '@puni-monorepo/burokrat-check';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
@@ -30,17 +30,17 @@ function readFindings(stdout: string): { readonly at: string; readonly remedy: s
 const mapLine = '- starting work on demo: [Start](wiki/start.md)';
 
 /**
- * A repository pinned at epoch 3 keeps the verdict the puni of epoch 3 gave it until it upgrades:
+ * A repository pinned at rules version 3 keeps the verdict the puni of rules version 3 gave it until it upgrades:
  * here the one `repo init` made then, with a wiki page, a guide and a record added, no Markdown
  * file declaring a document type.
  */
-describe('a repository as repo init made it at rules epoch 3', () => {
+describe('a repository as repo init made it at rules version 3', () => {
   test('passes both checks and prints its map unchanged', () => {
-    const { state } = makeEpochThreePair(scratchDirectories, epochOneRules);
+    const { state } = makeRulesVersionThreePair(scratchDirectories, rulesVersionOneRules);
     const check = runPuni(['burokrat', 'check'], state);
     expect([check.code, check.stderr]).toEqual([0, '']);
     expect(check.stdout).toMatch(
-      /^ok: system-state, \d+ rules, no findings\.\nnewer: puni\.json pins rules epoch 3; [^\n]*docs\.type[^\n]*\n$/u,
+      /^ok: system-state, \d+ rules, no findings\.\nnewer: puni\.json pins rules version 3; [^\n]*docs\.type[^\n]*\n$/u,
     );
     const records = runPuni(['burokrat', 'check', '--repo', 'system-records'], state);
     expect([records.code, records.stdout.split('\n')[0]]).toEqual([
@@ -52,7 +52,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
   });
 
   test('upgrades to 7: repo upgrade declares the entry files, the remedies name the rest', () => {
-    const { state, records } = makeEpochThreePair(scratchDirectories, epochOneRules);
+    const { state, records } = makeRulesVersionThreePair(scratchDirectories, rulesVersionOneRules);
     const refused = runPuni(['burokrat', 'repo', 'upgrade'], state);
     expect(refused.code).toBe(1);
     const record = 'nav/research/2031-04-05-first-note.md';
@@ -74,7 +74,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
     ]);
     expect(readFileSync(join(state, 'AGENTS.md'), 'utf8')).toStartWith('# demo\n');
     writeFileSync(join(state, 'docs/guide.md'), `---\npuni-doc-type: product\n---\n\n# Guide\n`);
-    const page = epochThreeAdded.state['wiki/start.md'] ?? '';
+    const page = rulesVersionThreeAdded.state['wiki/start.md'] ?? '';
     writeFileSync(
       join(state, 'wiki/start.md'),
       page.replace('---\n', '---\npuni-doc-type: wiki-page\n'),
@@ -84,7 +84,7 @@ describe('a repository as repo init made it at rules epoch 3', () => {
     writeFileSync(join(records, stamped), stampedRecord(stamped));
     expect(runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
-      stdout: `upgraded: rules epoch 3 -> ${String(latestRulesEpoch)}\n`,
+      stdout: `upgraded: rules version 3 -> ${String(latestRulesVersion)}\n`,
       stderr: '',
     });
     expect(

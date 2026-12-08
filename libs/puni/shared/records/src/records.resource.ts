@@ -44,7 +44,7 @@ import {
   hasStatus,
   isRecordStatus,
   recordStatuses,
-  supersedesListEpoch,
+  supersedesListRulesVersion,
 } from './records-schema';
 import { formatInstant, isCalendarDate, judgeRecordValue, recordKeyForms } from './record-values';
 import { judgeReviewBody } from './review-markdown';
@@ -128,7 +128,7 @@ function supersede(
   const record = locate(files, path);
   if (record === undefined) throw refuse('is not a record in a kind directory');
   const { kind } = record;
-  if (draft.rules >= supersedesListEpoch && kind !== draft.kind) {
+  if (draft.rules >= supersedesListRulesVersion && kind !== draft.kind) {
     throw refuse(`is of kind ${kind}, not ${draft.kind}`);
   }
   const read = files.readText(record.path);
@@ -155,8 +155,8 @@ function supersedeAll(
   const superseded = new Map<string, Superseding | undefined>();
   if (draft.supersedes === undefined) return superseded;
   const paths = listSuperseded(draft.supersedes).map(recordNameOf);
-  if (paths.length > 1 && draft.rules < supersedesListEpoch) {
-    const problem = `names several records, which rules epoch ${String(supersedesListEpoch)} allows; puni.json pins ${String(draft.rules)}`;
+  if (paths.length > 1 && draft.rules < supersedesListRulesVersion) {
+    const problem = `names several records, which rules version ${String(supersedesListRulesVersion)} allows; puni.json pins ${String(draft.rules)}`;
     throw new PuniSupersededRecordRefused({ details: { path: draft.supersedes, problem } });
   }
   for (const path of paths) {

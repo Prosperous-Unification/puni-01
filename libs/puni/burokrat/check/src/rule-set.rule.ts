@@ -6,7 +6,7 @@ import type { PuniRepositoryType } from '@puni-monorepo/shared-checkout';
 import { agentsRulesDigests } from './agents-rules';
 import {
   type PuniCheckRules,
-  latestEpoch,
+  latestRulesVersionOf,
   type PuniLeveledRule,
   listEveryRule,
   type PuniRepositoryRule,
@@ -161,7 +161,7 @@ export const checkRules: PuniCheckRules = {
 /** The only ids a verdict may lose when its pin rises. */
 export const retiredRules: Readonly<Record<string, number>> = {};
 
-export const latestRulesEpoch = latestEpoch(listEveryRule(checkRules));
+export const latestRulesVersion = latestRulesVersionOf(listEveryRule(checkRules));
 
 /** Every rule id of every rule set, once each, sorted. */
 export const ruleIds: readonly string[] = [

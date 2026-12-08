@@ -15,7 +15,7 @@ import type { PuniCheckInput } from './contract';
 import {
   appliesAt,
   type PuniCheckRules,
-  latestEpoch,
+  latestRulesVersionOf,
   type PuniLeveledRule,
   listEveryRule,
   type PuniRepositoryRule,
@@ -23,13 +23,13 @@ import {
 import {
   fixtureAgentsRules,
   makeRepositoryPair,
-  writeEpochFiles,
+  writeRulesVersionFiles,
 } from './repository-pair.test-host';
 import {
   checkRules,
   codeRules,
   crossProjectRules,
-  latestRulesEpoch,
+  latestRulesVersion,
   recordsRules,
   retiredRules,
 } from './rule-set.rule';
@@ -57,13 +57,13 @@ function shows(id: string, path: string, since: number): PuniRepositoryRule {
   };
 }
 
-/** The rules section the fixture's `AGENTS.md` must hold from epoch 2. */
+/** The rules section the fixture's `AGENTS.md` must hold from rules version 2. */
 const secondRules = '## Rules\n\n1. **The second rules.** Stricter than the first.\n';
 
-/** The last epoch this file walks; production rules from later epochs are left out. */
+/** The last rules version this file walks; production rules from later rules versions are left out. */
 const walked = 2;
 
-/** `rules` as epoch {@link walked} left them: none starting later, none stopping later. */
+/** `rules` as rules version {@link walked} left them: none starting later, none stopping later. */
 function capRules(rules: readonly PuniRepositoryRule[]): PuniRepositoryRule[] {
   return rules
     .filter((rule) => rule.since <= walked)
@@ -90,7 +90,7 @@ const fixture = fixtureCheckRules({
 });
 
 /**
- * The fixture rules capped at {@link walked}, so the epochs this file walks are those of the
+ * The fixture rules capped at {@link walked}, so the rules versions this file walks are those of the
  * rules it adds, however far the production rules reach.
  */
 const base: PuniCheckRules = {
@@ -109,8 +109,8 @@ const base: PuniCheckRules = {
 const project = (rule: PuniRepositoryRule): PuniLeveledRule => ({ level: 'project', rule });
 
 /**
- * The fixture rules with a later rule in every list, an epoch-2 rules text, and one rule that
- * stops applying at epoch 2.
+ * The fixture rules with a later rule in every list, a rules text of rules version 2, and one rule that
+ * stops applying at rules version 2.
  */
 const laterRules: PuniCheckRules = {
   ...base,
@@ -164,9 +164,9 @@ function git(root: string, ...args: string[]): string {
   return child.stdout.toString().trim();
 }
 
-/** Pins the fixture at `rules`; from epoch 2 its `AGENTS.md` holds {@link secondRules}. */
+/** Pins the fixture at `rules`; from rules version 2 its `AGENTS.md` holds {@link secondRules}. */
 function pin(rules: number): void {
-  writeEpochFiles(state, rules);
+  writeRulesVersionFiles(state, rules);
   if (rules < 2) return;
   const agents = join(state, 'AGENTS.md');
   writeFileSync(agents, readFileSync(agents, 'utf8').replace(fixtureAgentsRules, secondRules));
@@ -180,17 +180,19 @@ function withRules(section: string): PuniUpgradeTexts {
 }
 
 /** The production counts each mode applies at pin 1, before the later rules here. */
-/** How many system-state rules apply at the pin `epoch`, of every level or of `level`. */
+/** How many system-state rules apply at the pin `rulesVersion`, of every level or of `level`. */
 const cappedCode = capLeveled(codeRules);
-const stateAt = (epoch: number) => cappedCode.filter(({ rule }) => appliesAt(rule, epoch)).length;
-const projectAt = (epoch: number) =>
-  cappedCode.filter(({ level, rule }) => level === 'project' && appliesAt(rule, epoch)).length;
+const stateAt = (rulesVersion: number) =>
+  cappedCode.filter(({ rule }) => appliesAt(rule, rulesVersion)).length;
+const projectAt = (rulesVersion: number) =>
+  cappedCode.filter(({ level, rule }) => level === 'project' && appliesAt(rule, rulesVersion))
+    .length;
 const crossCount = capRules(crossProjectRules).length;
 const recordsCount = capLeveled(recordsRules).length;
 const n = String;
 
 const newer = (ids: string) =>
-  `newer: puni.json pins rules epoch 1; later epochs add or change: ${ids}; run puni burokrat repo upgrade\n`;
+  `newer: puni.json pins rules version 1; later rules versions add or change: ${ids}; run puni burokrat repo upgrade\n`;
 const later = (id: string) => `${id} later.md: exists; fix: remove later.md`;
 
 const modes: readonly (readonly [string, PuniCheckInput, string, string])[] = [
@@ -278,36 +280,36 @@ describe('check at a rules pin', () => {
     expect((await host.runCheck({}, state)).stdout).not.toContain('demo.retired');
   });
 
-  test('at pin 2 the epoch-1 rules text is an agents.rules finding naming the upgrade', async () => {
+  test('at pin 2 the rules text of rules version 1 is an agents.rules finding naming the upgrade', async () => {
     pin(2);
     const agents = join(state, 'AGENTS.md');
     writeFileSync(agents, readFileSync(agents, 'utf8').replace(secondRules, fixtureAgentsRules));
     expect((await host.runCheck({}, state)).stdout).toContain(
-      `agents.rules AGENTS.md: rules section digests to ${digestRulesSection(fixtureAgentsRules)}, not ${digestRulesSection(secondRules)}, the rules in force at epoch 2; fix: restore`,
+      `agents.rules AGENTS.md: rules section digests to ${digestRulesSection(fixtureAgentsRules)}, not ${digestRulesSection(secondRules)}, the rules in force at rules version 2; fix: restore`,
     );
   });
 
   test.each([{}, { repo: 'system-records' } as const])(
-    'a pin past the latest epoch is refused naming both epochs and the version, exit 2: %j',
+    'a pin past the latest rules version is refused naming both rules versions and the version, exit 2: %j',
     async (request) => {
       pin(3);
       expect(await host.runCheck(request, state)).toEqual({
         code: 2,
         stdout: '',
-        stderr: `error: puni.json pins rules epoch 3, but puni ${fixtureVersion} knows rules only up to epoch 2; upgrade puni\n`,
+        stderr: `error: puni.json pins rules version 3, but puni ${fixtureVersion} knows only up to rules version 2; upgrade puni\n`,
       });
     },
   );
 });
 
 describe('the latest rules', () => {
-  test('their epoch is the latest since or until of every injected list', () => {
-    expect(host.container.resolve('latestRules').epoch).toBe(2);
-    expect(latestEpoch([finds('a.b', 'x', 1, 4)])).toBe(4);
+  test('their rules version is the latest since or until of every injected list', () => {
+    expect(host.container.resolve('latestRules').rulesVersion).toBe(2);
+    expect(latestRulesVersionOf([finds('a.b', 'x', 1, 4)])).toBe(4);
   });
 
-  test('judge every repository at the latest epoch as if each file named held the given text', () => {
-    writeEpochFiles(state, 2);
+  test('judge every repository at the latest rules version as if each file named held the given text', () => {
+    writeRulesVersionFiles(state, 2);
     const judged = host.container.resolve('latestRules').judge(state, withRules(secondRules));
     expect(dropRemedies(judged['system-state'])).toEqual([
       { rule: 'demo.also', path: 'later.md', message: 'exists' },
@@ -325,7 +327,7 @@ describe('the latest rules', () => {
   });
 
   test('a records checkout that is not beside the state one is its one finding', () => {
-    writeEpochFiles(state, 2);
+    writeRulesVersionFiles(state, 2);
     rmSync(records, { recursive: true });
     const judged = host.container.resolve('latestRules').judge(state, withRules(secondRules));
     expect(judged['system-records'].map(({ rule, path }) => `${rule} ${path}`)).toEqual([
@@ -334,7 +336,7 @@ describe('the latest rules', () => {
     expect(judged['system-state']).toHaveLength(2);
   });
 
-  test('a section holds the rules of an epoch when its digest is the one in force there', () => {
+  test('a section holds the rules of a rules version when its digest is the one in force there', () => {
     const latest = host.container.resolve('latestRules');
     expect([
       latest.holdsRulesOf(secondRules, 2),
@@ -344,20 +346,20 @@ describe('the latest rules', () => {
   });
 });
 
-describe('agents.rules by epoch', () => {
+describe('agents.rules by rules version', () => {
   const digests = { 1: digestRulesSection(fixtureAgentsRules), 3: digestRulesSection(secondRules) };
   const [first, third] = pinAgentsRules(digests);
 
   test('is one rule per digest, each applying until the next', () => {
     expect([first?.since, first?.until, third?.since, third?.until]).toEqual([1, 3, 3, undefined]);
     expect(first?.remedy).toEndWith(
-      ', then run puni burokrat repo upgrade to take the rules of epoch 3',
+      ', then run puni burokrat repo upgrade to take rules version 3',
     );
-    expect(latestEpoch(pinAgentsRules(digests))).toBe(3);
+    expect(latestRulesVersionOf(pinAgentsRules(digests))).toBe(3);
   });
 
-  test('the digest in force is that of the largest epoch at or below the pin', () => {
-    expect([0, 1, 2, 3, 9].map((epoch) => rulesDigestAt(digests, epoch))).toEqual([
+  test('the digest in force is that of the largest rules version at or below the pin', () => {
+    expect([0, 1, 2, 3, 9].map((rulesVersion) => rulesDigestAt(digests, rulesVersion))).toEqual([
       undefined,
       digests[1],
       digests[1],
@@ -375,9 +377,9 @@ describe('the production rules', () => {
       ...Object.values(checkRules.secrets),
     ];
     for (const rules of lists) {
-      for (let at = 1; at < latestRulesEpoch; at += 1) {
-        const ids = (epoch: number) =>
-          new Set(rules.filter((rule) => appliesAt(rule, epoch)).map(({ id }) => id));
+      for (let at = 1; at < latestRulesVersion; at += 1) {
+        const ids = (rulesVersion: number) =>
+          new Set(rules.filter((rule) => appliesAt(rule, rulesVersion)).map(({ id }) => id));
         const next = ids(at + 1);
         const lost = [...ids(at)].filter((id) => !next.has(id) && retiredRules[id] !== at + 1);
         expect([at, lost]).toEqual([at, []]);
@@ -392,7 +394,7 @@ describe('the production rules', () => {
       ...Object.values(checkRules.secrets),
     ];
     for (const rules of lists) {
-      for (let at = 1; at <= latestRulesEpoch; at += 1) {
+      for (let at = 1; at <= latestRulesVersion; at += 1) {
         const ids = rules.filter((rule) => appliesAt(rule, at)).map(({ id }) => id);
         const twice = ids.filter((id, index) => ids.indexOf(id) !== index);
         expect([at, twice]).toEqual([at, []]);
@@ -400,19 +402,19 @@ describe('the production rules', () => {
     }
   });
 
-  test('every retirement is a rule whose until is its epoch', () => {
-    for (const [id, epoch] of Object.entries(retiredRules)) {
-      expect(listEveryRule(checkRules).some((rule) => rule.id === id && rule.until === epoch)).toBe(
-        true,
-      );
+  test('every retirement is a rule whose until is its rules version', () => {
+    for (const [id, rulesVersion] of Object.entries(retiredRules)) {
+      expect(
+        listEveryRule(checkRules).some((rule) => rule.id === id && rule.until === rulesVersion),
+      ).toBe(true);
     }
   });
 
-  test('the latest epoch is that of every rule', () => {
-    expect(latestRulesEpoch).toBe(latestEpoch(listEveryRule(checkRules)));
+  test('the latest rules version is that of every rule', () => {
+    expect(latestRulesVersion).toBe(latestRulesVersionOf(listEveryRule(checkRules)));
   });
 
-  test('the shorter rules section of epoch 12 is the latest epoch', () => {
-    expect(latestRulesEpoch).toBe(12);
+  test('the shorter rules section of rules version 12 is the latest rules version', () => {
+    expect(latestRulesVersion).toBe(12);
   });
 });

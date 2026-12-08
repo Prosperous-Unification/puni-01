@@ -23,15 +23,15 @@ export const recordKinds: readonly PuniRecordKind[] = [
   'archive',
 ];
 
-/** The rules epoch from which a planning run may file its records. */
-export const planningRecordsEpoch = 6;
+/** The rules version from which a planning run may file its records. */
+export const planningRecordsRulesVersion = 6;
 
-export const planningSettingsEpoch = 11;
+export const planningSettingsRulesVersion = 11;
 
 /** One directory per workflow, each holding only `<name>.json` files. */
 export const planningSettingsDirectory = 'nav/settings';
 
-export const recordStatusEpoch = 7;
+export const recordStatusRulesVersion = 7;
 
 export const recordStatuses = [
   '010-draft',

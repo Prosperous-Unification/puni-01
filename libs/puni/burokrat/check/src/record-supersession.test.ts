@@ -7,7 +7,7 @@ import {
   makeRepositoryPair,
   supersededRecord as first,
   supersedingRecord as merge,
-  writeEpochFiles,
+  writeRulesVersionFiles,
   writeRecord,
 } from './repository-pair.test-host';
 import { judgeSupersessionLists } from './rules/records.rule';
@@ -44,20 +44,20 @@ function writeMerge(other: string): void {
   write(other, { 'superseded-by': merge });
 }
 
-/** What the check command of a repository pinned at `epoch` answers. */
-function checkAt(epoch: number) {
-  writeEpochFiles(state, epoch);
+/** What the check command of a repository pinned at `rulesVersion` answers. */
+function checkAt(rulesVersion: number) {
+  writeRulesVersionFiles(state, rulesVersion);
   return host.runCheck({ repo: 'system-records' }, state);
 }
 
-/** Expects exactly `breaches`, each a path and its message, of epoch 6's rule. */
+/** Expects exactly `breaches`, each a path and its message, of rules version 6's rule. */
 function expectBreaches(...breaches: readonly (readonly [string, string])[]): void {
   expect(dropRemedies(host.judge(judgeSupersessionLists, records, state))).toEqual(
     breaches.map(([path, message]) => ({ rule: 'records.supersession', path, message })),
   );
 }
 
-describe('records.supersession at epoch 6', () => {
+describe('records.supersession at rules version 6', () => {
   test('a merge of two plans passes the check', async () => {
     writeMerge(second);
     expectBreaches();

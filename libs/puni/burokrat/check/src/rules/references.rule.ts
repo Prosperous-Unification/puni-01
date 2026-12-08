@@ -53,7 +53,7 @@ function resolveModule(
     (candidate) =>
       reading.files.describe(candidate) === 'file' &&
       reading.files.isShown(candidate) &&
-      reading.sources.readerOf(candidate, reading.registry.rules) !== undefined,
+      reading.sources.readerOf(candidate, reading.registry.rulesVersion) !== undefined,
   );
 }
 
@@ -259,7 +259,7 @@ export const judgeDocLinks: PuniRepositoryRule = {
     const breaches: PuniRuleBreach[] = [];
     const reported = new Set<PuniSourceReader>();
     for (const path of listCommentedFiles(reading)) {
-      const reader = reading.sources.readerOf(path, reading.registry.rules);
+      const reader = reading.sources.readerOf(path, reading.registry.rulesVersion);
       const read = readSourceFile(reading, path);
       if (reader === undefined || read === undefined) continue;
       for (const { target, line, head, resolved, memberMissing } of read.links) {

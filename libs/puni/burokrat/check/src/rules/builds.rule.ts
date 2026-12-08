@@ -14,7 +14,7 @@ import {
 import { posix } from 'node:path';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
-export const buildReportEpoch = 9;
+export const buildReportRulesVersion = 9;
 
 function documentOf({ path, kind }: PuniRecordFile, { files }: PuniRuleReading): unknown {
   const body = readRecordBody(files.readText(path));
@@ -56,7 +56,7 @@ function finalReviewProblem(
 
 export const requireBuildReports: PuniRepositoryRule = {
   id: 'records.build-report',
-  since: buildReportEpoch,
+  since: buildReportRulesVersion,
   remedy:
     'finish the build with puni workflow run build, which files the report, or move the plan back to 030-in-progress',
   judge: (reading) => {

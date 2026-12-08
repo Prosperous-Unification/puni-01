@@ -7,7 +7,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import { makeRepository } from './repository-pair.test-host';
-import { latestRulesEpoch } from './rule-set.rule';
+import { latestRulesVersion } from './rule-set.rule';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 const source = 'apps/one/src/tea.ts';
@@ -53,8 +53,8 @@ async function found(): Promise<readonly string[]> {
   );
 }
 
-function start(epoch = latestRulesEpoch): void {
-  root = makeRepository(scratchDirectories, epoch);
+function start(rulesVersion = latestRulesVersion): void {
+  root = makeRepository(scratchDirectories, rulesVersion);
   commit({ [source]: code('x: string'), [page]: '# Tea\n\nUse `brew`.\n\nMore.\n' });
   git('tag', 'base');
 }
@@ -163,7 +163,7 @@ describe('a commit that changes what a file offers', () => {
 
 describe("a commit that changes a command's options", () => {
   beforeEach(() => {
-    root = makeRepository(scratchDirectories, latestRulesEpoch);
+    root = makeRepository(scratchDirectories, latestRulesVersion);
     commit({ [source]: command('string'), [page]: '# Tea\n\nGive `--leaf`.\n\nMore.\n' });
     git('tag', 'base');
   });
@@ -240,7 +240,7 @@ describe("a commit that changes a command's options", () => {
   });
 });
 
-test('below its epoch the rule judges nothing', async () => {
+test('below its rules version the rule judges nothing', async () => {
   start(7);
   commit({ [source]: code('x: number') });
   expect(await found()).toEqual([]);

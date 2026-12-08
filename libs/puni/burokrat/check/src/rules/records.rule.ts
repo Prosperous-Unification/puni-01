@@ -12,7 +12,7 @@ import {
   listSuperseded,
   recordNameOf,
   optionalRecordKeys,
-  recordStatusEpoch,
+  recordStatusRulesVersion,
   readRecordBody,
   readRecordData,
   type PuniRecordDataSchemas,
@@ -21,7 +21,7 @@ import {
   recordKeyForms,
   recordNamePattern,
   requiredKeysAt,
-  supersedesListEpoch,
+  supersedesListRulesVersion,
 } from '@puni-monorepo/shared-records';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
@@ -54,7 +54,7 @@ export const judgeRecordNames: PuniRepositoryRule = {
 
 export const judgeStatusFrontMatter: PuniRepositoryRule = {
   id: 'records.front-matter',
-  since: recordStatusEpoch,
+  since: recordStatusRulesVersion,
   remedy: 'correct the front matter as the message says',
   judge: (reading) => [
     ...judgeFrontMatter(reading),
@@ -104,7 +104,7 @@ function judgeFrontMatter(reading: PuniRuleReading): PuniRuleBreach[] {
       }
       const findings: PuniRuleBreach[] = [];
       const seen = new Set<string>();
-      const required = requiredKeysAt(recordStatusEpoch);
+      const required = requiredKeysAt(recordStatusRulesVersion);
       const allowed = [...Object.keys(required), ...Object.keys(optionalRecordKeys)];
       for (const { key, value } of frontMatter.fields) {
         if (seen.has(key)) findings.push(finding(`repeats the key ${key}; each key appears once`));
@@ -284,7 +284,7 @@ const supersessionRemedy =
 
 export const judgeSupersessionLists: PuniRepositoryRule = {
   id: 'records.supersession',
-  since: supersedesListEpoch,
+  since: supersedesListRulesVersion,
   remedy: `${supersessionRemedy}; a record supersedes records of its own kind and has one successor`,
   judge: judgeSupersessionLinks,
 };

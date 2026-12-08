@@ -4,7 +4,7 @@ import {
   explainDefect,
   formatRegistry,
   githubUrlPattern,
-  recordStatusEpoch,
+  recordStatusRulesVersion,
   recordStatuses,
   recordDirectories,
   recordKinds,
@@ -48,7 +48,7 @@ function listNavDirectories(rules: number): string {
     .filter((directory) => directory.startsWith('nav/'))
     .map((directory) => `\`${directory.slice('nav/'.length)}/\``)
     .join(', ');
-  if (rules < recordStatusEpoch) return directories;
+  if (rules < recordStatusRulesVersion) return directories;
   const statuses = recordStatuses.map((status) => `\`${status}/\``).join(', ');
   return `${directories}. A record\n  lies in the directory of its status inside its kind's: ${statuses}`;
 }
@@ -69,7 +69,7 @@ export function createRepositoryPairSetup({
     const values = { name: request.name, recordsUrl: remotes.records };
     state.write(
       'puni.json',
-      `${formatRegistry('system-state', { 'system-state': remotes.state, 'system-records': remotes.records }, latestRules.epoch)}\n`,
+      `${formatRegistry('system-state', { 'system-state': remotes.state, 'system-records': remotes.records }, latestRules.rulesVersion)}\n`,
     );
     state.write('AGENTS.md', `${fillTemplate(templates.stateAgents, values)}\n${source.rules}`);
     state.link('CLAUDE.md', 'AGENTS.md');
@@ -79,7 +79,7 @@ export function createRepositoryPairSetup({
       'AGENTS.md',
       fillTemplate(templates.recordsAgents, {
         ...values,
-        navDirectories: listNavDirectories(latestRules.epoch),
+        navDirectories: listNavDirectories(latestRules.rulesVersion),
       }),
     );
     records.link('CLAUDE.md', 'AGENTS.md');

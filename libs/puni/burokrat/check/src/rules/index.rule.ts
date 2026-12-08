@@ -17,7 +17,7 @@ import {
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
 function readSources({ files, projectSources, registry }: PuniRuleReading): PuniMapSources {
-  return readMapSources(files, projectSources, registry.rules);
+  return readMapSources(files, projectSources, registry.rulesVersion);
 }
 
 function argumentOf(level: PuniMapLevel): string | undefined {

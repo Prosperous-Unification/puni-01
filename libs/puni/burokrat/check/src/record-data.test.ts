@@ -11,7 +11,7 @@ import {
 import {
   describeRecord,
   makeRepositoryPair,
-  writeEpochFiles,
+  writeRulesVersionFiles,
   writeRecord,
 } from './repository-pair.test-host';
 import { judgeRecordData, requireRecordData } from './rules/records.rule';
@@ -73,7 +73,7 @@ function file(body: string): void {
 
 describe('records.data', () => {
   test.each(bodies)('at pin 6, a %s block', async (_what, body, messages) => {
-    writeEpochFiles(state, 6);
+    writeRulesVersionFiles(state, 6);
     file(body);
     expect(dropRemedies(host.judge(rule, records, state))).toEqual(
       messages.map((message) => ({ rule: 'records.data', path, message })),
@@ -88,7 +88,7 @@ describe('records.data', () => {
     const { code, stdout } = await host.runCheck({ repo: 'system-records' }, state);
     expect(stdout).not.toContain(path);
     expect(stdout).toContain(
-      'later epochs add or change: records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; ',
+      'later rules versions add or change: records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; ',
     );
     expect(code).toBe(0);
   });

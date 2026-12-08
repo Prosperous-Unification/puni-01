@@ -33,6 +33,6 @@ export function readTypedLink(
   const resolved = resolveTarget(path, target);
   if (resolved === undefined) return undefined;
   if (files.describe(resolved) !== 'file' || !files.isShown(resolved)) return undefined;
-  if (sources.readerOf(resolved, registry.rules) === undefined) return undefined;
+  if (sources.readerOf(resolved, registry.rulesVersion) === undefined) return undefined;
   return { resolved, fragment, written: `${target}#${fragment}` };
 }

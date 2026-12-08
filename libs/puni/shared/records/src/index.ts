@@ -95,9 +95,9 @@ export {
   recordPlaceOf,
   statusDirectory,
   statusOfOutcome,
-  planningRecordsEpoch,
+  planningRecordsRulesVersion,
   type PuniRecordStatus,
-  recordStatusEpoch,
+  recordStatusRulesVersion,
   recordStatuses,
   type PuniRecordKind,
   recordDirectories,
@@ -109,7 +109,7 @@ export {
   requiredKeysAt,
   requiredRecordKeys,
   slugPattern,
-  supersedesListEpoch,
+  supersedesListRulesVersion,
 } from './records-schema';
 export {
   formatReviewBody,

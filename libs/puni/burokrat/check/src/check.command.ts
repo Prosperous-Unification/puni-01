@@ -33,7 +33,7 @@ export const checkParser = object({
 });
 
 function formatNewer({ pin, ids }: PuniNewerRules): string {
-  return `newer: puni.json pins rules epoch ${String(pin)}; later epochs add or change: ${ids.join(', ')}; run ${rulesUpgradeCommand}\n`;
+  return `newer: puni.json pins rules version ${String(pin)}; later rules versions add or change: ${ids.join(', ')}; run ${rulesUpgradeCommand}\n`;
 }
 
 export const checkCommandBinding: PuniCheckCommandBindings['burokrat check'] = {

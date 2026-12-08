@@ -13,7 +13,7 @@ export const repoParser = map(
         brief: message`Create a governed repository here and its records repository beside it.`,
       }),
       command('upgrade', repoUpgradeParser, {
-        brief: message`Raise this repository's rules pin to the latest epoch, if it passes them.`,
+        brief: message`Raise this repository's rules pin to the latest rules version, if it passes them.`,
       }),
     ),
   ),

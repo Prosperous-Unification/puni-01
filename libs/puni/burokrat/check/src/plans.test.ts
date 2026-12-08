@@ -15,10 +15,10 @@ import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
-  writeEpochFiles,
+  writeRulesVersionFiles,
   writeRecord,
 } from './repository-pair.test-host';
-import { judgeFiledPlans, planChecksEpoch } from './rules/plans.rule';
+import { judgeFiledPlans, planChecksRulesVersion } from './rules/plans.rule';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 const draft = statusDirectory('plan', '010-draft');
@@ -40,7 +40,7 @@ beforeEach(() => {
   const pair = makeRepositoryPair(scratchDirectories, 5);
   state = pair.state;
   records = pair.records;
-  writeEpochFiles(state, planChecksEpoch);
+  writeRulesVersionFiles(state, planChecksRulesVersion);
   runGit(records, ['add', '-A']);
   runGit(records, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'records']);
   written = [];

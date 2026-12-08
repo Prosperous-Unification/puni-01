@@ -2,7 +2,7 @@ import { posix } from 'node:path';
 import { leavesRoot, type PuniMarkdownOptions, readMarkdown } from '@puni-monorepo/shared-checkout';
 import { splitFences } from './docs';
 
-/** Epochs 1 and 2 read front matter and HTML comments as prose; later pins keep that so they read no less. */
+/** Rules versions 1 and 2 read front matter and HTML comments as prose; later pins keep that so they read no less. */
 export const readAsBefore: PuniMarkdownOptions = { frontMatter: 'prose', comments: 'prose' };
 
 export interface PuniLinkTarget {

@@ -12,7 +12,7 @@ import {
   firstStatuses,
   recordDirectories,
   recordKinds,
-  recordStatusEpoch,
+  recordStatusRulesVersion,
   recordsTopLevel,
 } from '@puni-monorepo/shared-records';
 import {
@@ -61,22 +61,22 @@ import { credentialSamples, forbiddenAddress } from './secrets.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
-/** How many records rules apply at the fixture's pin, epoch 1. */
+/** How many records rules apply at the fixture's pin, rules version 1. */
 const recordsAtPin = recordsRules.filter(({ rule }) => appliesAt(rule, 1)).length;
 
-/** The line naming the records rules of later epochs than the fixture's pin. */
+/** The line naming the records rules of later rules versions than the fixture's pin. */
 const plan = 'nav/plans/020-confirmed/2031-04-07-a-plan.md';
 
 /** The records rules that judge records without a status. */
 const earlierRules = recordsRules.flatMap(({ rule }) =>
-  rule.since < recordStatusEpoch ? [rule] : [],
+  rule.since < recordStatusRulesVersion ? [rule] : [],
 );
 
-/** The records rules in force at the latest epoch. */
+/** The records rules in force at the latest rules version. */
 const latestRules = recordsRules.map(({ rule }) => rule);
 
 const newerRecords =
-  'newer: puni.json pins rules epoch 1; later epochs add or change: docs.type, records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n';
+  'newer: puni.json pins rules version 1; later rules versions add or change: docs.type, records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n';
 
 let root = '';
 let host: PuniTestCheckHost;
@@ -722,7 +722,7 @@ function writePlan(path: string, changes: Readonly<Record<string, string>> = {})
   writeRecord(root, path, { ...describeRecord(path), ...changes });
 }
 
-describe('records from rules epoch 7', () => {
+describe('records from rules version 7', () => {
   const at = '2031-04-07T10:00:00Z';
   const problems = () =>
     [...judge(judgeStatusFrontMatter), ...judge(judgeSettingsLayout)].map(
@@ -907,7 +907,7 @@ describe('records from rules epoch 7', () => {
   });
 });
 
-describe('records from rules epoch 11', () => {
+describe('records from rules version 11', () => {
   const layout = () => judge(judgeSettingsLayout).map(({ path, message }) => [path, message]);
   const refused =
     'is not a settings file; nav/settings/ holds only <workflow>/<name>.json files, each name lower-case letters and digits joined by single hyphens';

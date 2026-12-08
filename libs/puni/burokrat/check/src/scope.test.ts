@@ -20,7 +20,7 @@ import {
 import { agentsWordBudget, pageWordBudget, readmeWordBudget } from './budgets';
 import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import { appliesAt } from './finding';
-import { codeRules, crossProjectRules, latestRulesEpoch } from './rule-set.rule';
+import { codeRules, crossProjectRules, latestRulesVersion } from './rule-set.rule';
 import { credentialSamples, forbiddenAddress } from './secrets.test-host';
 import { fixturePurposes, makeRepository } from './repository-pair.test-host';
 
@@ -45,9 +45,9 @@ function listProjects() {
   return host.container.resolve('checkoutProjectScope').list(openFiles());
 }
 
-/** The fixture repository pinned at the latest epoch, with a second project, `two`. */
+/** The fixture repository pinned at the latest rules version, with a second project, `two`. */
 function makeTwoProjectRepository(): string {
-  const repository = makeRepository(scratchDirectories, latestRulesEpoch);
+  const repository = makeRepository(scratchDirectories, latestRulesVersion);
   writeProject(repository, 'libs/two', 'two', {
     readWhen: 'changing two',
     readFirst: 'src/index.ts',
@@ -186,7 +186,7 @@ const seeds: readonly (readonly [string, () => void])[] = [
       writeRepositoryFile(
         root,
         'puni.json',
-        formatRegistry('system-state', fixtureRemotes, latestRulesEpoch, purposes),
+        formatRegistry('system-state', fixtureRemotes, latestRulesVersion, purposes),
       );
     },
   ],
@@ -272,7 +272,7 @@ describe('every project check and the cross-project check are the whole check', 
     expect(broken).toEqual(
       new Set(
         codeRules
-          .filter(({ rule }) => appliesAt(rule, latestRulesEpoch) && !unseeded.has(rule.id))
+          .filter(({ rule }) => appliesAt(rule, latestRulesVersion) && !unseeded.has(rule.id))
           .map(({ rule }) => rule.id),
       ),
     );
@@ -322,7 +322,7 @@ describe('project ownership', () => {
 
 describe('check --project', () => {
   test('names the project and runs only project-level rules outside the root', async () => {
-    const pinned = codeRules.filter(({ rule }) => appliesAt(rule, latestRulesEpoch));
+    const pinned = codeRules.filter(({ rule }) => appliesAt(rule, latestRulesVersion));
     const projectRules = pinned.filter(({ level }) => level === 'project').length;
     const rootRules = pinned.length;
     expect(await runIn('two')).toEqual({
@@ -359,7 +359,7 @@ describe('check --project', () => {
     expect(await runIn(undefined, undefined, true)).toEqual({
       code: 0,
       findings: [],
-      summary: `ok: system-state, cross-project links, ${String(crossProjectRules.filter((rule) => appliesAt(rule, latestRulesEpoch)).length)} rules, no findings.`,
+      summary: `ok: system-state, cross-project links, ${String(crossProjectRules.filter((rule) => appliesAt(rule, latestRulesVersion)).length)} rules, no findings.`,
       errors: '',
     });
   });

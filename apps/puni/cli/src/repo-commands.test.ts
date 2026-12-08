@@ -19,7 +19,7 @@ import {
 import cliPackage from '../package.json' with { type: 'json' };
 import { type PuniTestInProcessCli, openInProcessPuni } from './in-process.test-host';
 import { stampedRecord } from './stamped-record.test-host';
-import { latestRulesEpoch } from '@puni-monorepo/burokrat-check';
+import { latestRulesVersion } from '@puni-monorepo/burokrat-check';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
@@ -91,18 +91,18 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     ).toBe(0);
     runGit(state, ['init', '-q']);
     const pinned = readFileSync(join(state, 'puni.json'), 'utf8');
-    const { rules } = JSON.parse(pinned) as { rules: number };
-    expect(rules).toBe(latestRulesEpoch);
+    const { 'rules-version': rules } = JSON.parse(pinned) as { 'rules-version': number };
+    expect(rules).toBe(latestRulesVersion);
     expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
-      stdout: `ok: rules epoch ${String(rules)} is already the latest this puni knows\n`,
+      stdout: `ok: rules version ${String(rules)} is already the latest this puni knows\n`,
       stderr: '',
     });
     writeFileSync(
       join(state, 'puni.json'),
-      pinned.replace(`"rules":${String(rules)}`, '"rules":99'),
+      pinned.replace(`"rules-version":${String(rules)}`, '"rules-version":99'),
     );
-    const refusal = `error: puni.json pins rules epoch 99, but puni ${cliPackage.version} knows rules only up to epoch ${String(rules)}; upgrade puni\n`;
+    const refusal = `error: puni.json pins rules version 99, but puni ${cliPackage.version} knows only up to rules version ${String(rules)}; upgrade puni\n`;
     for (const args of [['check'], ['repo', 'upgrade']]) {
       expect(await runPuni(['burokrat', ...args], state)).toEqual({
         code: 2,
@@ -112,14 +112,14 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     }
   });
 
-  test('a pair at 5 upgrades to the latest epoch once a supersession across kinds, which 5 accepts, is undone and its records have statuses', async () => {
+  test('a pair at 5 upgrades to the latest rules version once a supersession across kinds, which 5 accepts, is undone and its records have statuses', async () => {
     await runPuni(['burokrat', 'repo', 'init', '--name', 'shop', '--owner', 'acme'], state);
     runGit(state, ['init', '-q']);
     runGit(records, ['init', '-q']);
     const pin = join(state, 'puni.json');
     const pinned = readFileSync(pin, 'utf8').replace(
-      `"rules":${String(latestRulesEpoch)}`,
-      '"rules":5',
+      `"rules-version":${String(latestRulesVersion)}`,
+      '"rules-version":5',
     );
     writeFileSync(pin, pinned);
     const agents = readFileSync(join(records, 'AGENTS.md'), 'utf8');
@@ -138,7 +138,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     expect(await runPuni(checkRecords, state)).toEqual({
       code: 0,
       stdout:
-        'ok: system-records, 11 rules, no findings.\nnewer: puni.json pins rules epoch 5; later epochs add or change: records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n',
+        'ok: system-records, 11 rules, no findings.\nnewer: puni.json pins rules version 5; later rules versions add or change: records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n',
       stderr: '',
     });
     const refused = await runPuni(['burokrat', 'repo', 'upgrade'], state);
@@ -148,7 +148,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     );
     expect(refused.stdout).toContain(`records.layout ${plan}: is not a status directory;`);
     expect(refused.stdout).toContain(`records.front-matter ${plan}: has no status;`);
-    expect(refused.stdout).toEndWith('puni.json stays at rules epoch 5.\n');
+    expect(refused.stdout).toEndWith('puni.json stays at rules version 5.\n');
     expect(readFileSync(pin, 'utf8')).toBe(pinned);
     rmSync(join(records, plan));
     rmSync(join(records, research));
@@ -160,7 +160,7 @@ describe('burokrat repo init in process, in an empty temporary directory', () =>
     }
     expect(await runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
-      stdout: `upgraded: rules epoch 5 -> ${String(latestRulesEpoch)}\n`,
+      stdout: `upgraded: rules version 5 -> ${String(latestRulesVersion)}\n`,
       stderr: '',
     });
     expect(readFileSync(join(records, 'AGENTS.md'), 'utf8')).toBe(agents);

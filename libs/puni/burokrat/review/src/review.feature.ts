@@ -115,7 +115,7 @@ export function createJournaledReview({
           topics: request.topics,
           summary: request.summary,
           commit: input.commit,
-          rules: found.registry.rules,
+          rules: found.registry.rulesVersion,
           author,
           body: formatReviewBody(run === undefined ? task : { ...task, run }),
         });

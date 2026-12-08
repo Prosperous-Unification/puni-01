@@ -37,7 +37,7 @@ import {
   openCheckHost,
 } from './check.test-host';
 import { appliesAt, listEveryRule, type PuniRepositoryRule } from './finding';
-import { checkRules, codeRules, latestRulesEpoch } from './rule-set.rule';
+import { checkRules, codeRules, latestRulesVersion } from './rule-set.rule';
 import {
   requireAgents,
   requireAgentsMapLine,
@@ -89,11 +89,11 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
-  root = makeRepository(scratchDirectories, latestRulesEpoch);
+  root = makeRepository(scratchDirectories, latestRulesVersion);
 });
 
-/** The system-state rules that apply at the fixture's pin, the latest epoch. */
-const pinnedCodeRules = codeRules.filter(({ rule }) => appliesAt(rule, latestRulesEpoch));
+/** The system-state rules that apply at the fixture's pin, the latest rules version. */
+const pinnedCodeRules = codeRules.filter(({ rule }) => appliesAt(rule, latestRulesVersion));
 
 function judge(rule: PuniRepositoryRule): PuniTestFindingWithoutRemedy[] {
   return dropRemedies(host.judge(rule, root));
@@ -118,7 +118,7 @@ function writePurposes(purposes: readonly (readonly [string, string])[]): void {
   writeRepositoryFile(
     root,
     'puni.json',
-    formatRegistry('system-state', fixtureRemotes, latestRulesEpoch, new Map(purposes)),
+    formatRegistry('system-state', fixtureRemotes, latestRulesVersion, new Map(purposes)),
   );
 }
 
@@ -399,7 +399,7 @@ const negatives: readonly (readonly [
     },
   ],
   [
-    'a broken link by reference, from epoch 3',
+    'a broken link by reference, from rules version 3',
     resolveReadLinks,
     () => {
       writeRepositoryFile(
@@ -1001,7 +1001,7 @@ const negatives: readonly (readonly [
     },
   ],
   [
-    'AGENTS.md giving another records checkout in an HTML comment, from epoch 3',
+    'AGENTS.md giving another records checkout in an HTML comment, from rules version 3',
     matchReadRecordsLocation,
     () => {
       const path = join(root, 'AGENTS.md');
@@ -1067,7 +1067,7 @@ const negatives: readonly (readonly [
           {
             rule: 'agents.rules',
             path: 'AGENTS.md',
-            message: `rules section digests to ${digestRulesSection(fixtureAgentsRules.replace(from, to))}, not ${digestRulesSection(fixtureAgentsRules)}, the rules in force at epoch ${String(latestRulesEpoch)}`,
+            message: `rules section digests to ${digestRulesSection(fixtureAgentsRules.replace(from, to))}, not ${digestRulesSection(fixtureAgentsRules)}, the rules in force at rules version ${String(latestRulesVersion)}`,
           },
         ] as const,
     ),
@@ -1309,7 +1309,7 @@ describe('each rule finds its breach', () => {
   });
 });
 
-describe('documents by declared type, from rules epoch 4', () => {
+describe('documents by declared type, from rules version 4', () => {
   /** Breaks every documentation rule in `path`: a date, a missing path, a script, a symbol, a reference. */
   function writeBreaking(path: string, type: string): void {
     writeRepositoryFile(
@@ -1715,7 +1715,7 @@ describe('the check command', () => {
     const run = await runIn(root);
     expect(run.code).toBe(1);
     expect(run.printed).toBe(
-      `repository.config puni.json: ${join(root, 'puni.json')} all-repos is []; expected a non-empty array; fix: correct puni.json as the message says: this-repo-type, rules (the rules epoch), all-repos listing every type once, and optionally this-repo-partition-read-when (each partition path to its purpose) and keys starting x-\nfail: no repository, 1 finding.\n`,
+      `repository.config puni.json: ${join(root, 'puni.json')} all-repos is []; expected a non-empty array; fix: correct puni.json as the message says: this-repo-type, rules-version (the rules version), all-repos listing every type once, and optionally this-repo-partition-read-when (each partition path to its purpose) and keys starting x-\nfail: no repository, 1 finding.\n`,
     );
   });
 });

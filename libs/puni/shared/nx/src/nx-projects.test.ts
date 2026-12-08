@@ -13,7 +13,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 import { nxModule } from './module';
-import { metadataIndexEpoch } from './nx-projects.resource';
+import { metadataIndexRulesVersion } from './nx-projects.resource';
 import {
   invalidJsonRemedy,
   missingDirectoryRemedy,
@@ -49,7 +49,7 @@ const one = {
   readFirst: 'apps/one/src/a.ts',
 };
 
-function readMemory(tree: PuniMemoryTree, epoch = 2) {
+function readMemory(tree: PuniMemoryTree, rulesVersion = 2) {
   const host = createMemoryHost(tree);
   const container = track(
     DiBag.createBuilder()
@@ -58,7 +58,7 @@ function readMemory(tree: PuniMemoryTree, epoch = 2) {
       .buildContainer(),
   );
   const files = container.resolve('checkoutFiles').open('/r', 'system-state');
-  return container.resolve('nxProjectSource').readProjects(files, epoch);
+  return container.resolve('nxProjectSource').readProjects(files, rulesVersion);
 }
 
 /** The defects of `one` when its `project.json` holds `metadata` and `tags`. */
@@ -84,7 +84,7 @@ describe('the Nx project source', () => {
     expect(placed).toEqual({ projects: [{ ...one, index: ['dash', 'ops'] }], defects: [] });
   });
 
-  test('below rules epoch 2 metadata.index is ignored, valid or not, as the puni of epoch 1 did', () => {
+  test('below rules version 2 metadata.index is ignored, valid or not, as the puni of rules version 1 did', () => {
     for (const index of [['dash', 'ops'], 'not an array']) {
       const tree = {
         ...workspace,
@@ -94,7 +94,10 @@ describe('the Nx project source', () => {
           index,
         }),
       };
-      expect(readMemory(tree, metadataIndexEpoch - 1)).toEqual({ projects: [one], defects: [] });
+      expect(readMemory(tree, metadataIndexRulesVersion - 1)).toEqual({
+        projects: [one],
+        defects: [],
+      });
     }
   });
 
