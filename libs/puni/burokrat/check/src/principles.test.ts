@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { principlesCommandBinding } from './principles.command';
-import { listBackedPrinciples, principles, ruleBacking } from './principles';
+import {
+  formatBrokenPrinciples,
+  listBackedPrinciples,
+  principles,
+  ruleBacking,
+} from './principles';
 import { ruleIds } from './rule-set.rule';
 
 describe('ruleBacking', () => {
@@ -40,5 +45,25 @@ describe('burokrat principles', () => {
       0,
       'state: State, not history\n  docs.type, history.date\nfail-loudly: Fail loudly\n  (no repository rule)\n',
     ]);
+  });
+});
+
+describe('formatBrokenPrinciples', () => {
+  test('names each principle the broken rules back once, in its order, and skips ids no rule set holds', () => {
+    expect(
+      formatBrokenPrinciples([
+        'links.resolve',
+        'repository.root',
+        'docs.type',
+        'docs.words',
+        'links.resolve',
+      ]),
+    ).toBe(
+      'breaks state (State, not history): docs.type\nbreaks one-home (One home for every fact): docs.words, links.resolve\n',
+    );
+  });
+
+  test('prints nothing when no finding names a rule', () => {
+    expect(formatBrokenPrinciples(['repository.root'])).toBe('');
   });
 });

@@ -2,6 +2,7 @@ import { choice, constant, message, object, option, optional, string } from '@op
 import { repositoryTypes, rulesUpgradeCommand } from '@puni-monorepo/shared-checkout';
 import type { PuniCheckCommandBindings, PuniNewerRules } from './contract';
 import { formatFinding } from './finding';
+import { formatBrokenPrinciples } from './principles';
 
 export const checkParser = object({
   kind: constant('burokrat check'),
@@ -52,8 +53,9 @@ export const checkCommandBinding: PuniCheckCommandBindings['burokrat check'] = {
       return 0;
     }
     const noun = lines.length === 1 ? 'finding' : 'findings';
+    const broken = formatBrokenPrinciples(verdict.findings.map(({ rule }) => rule));
     io.stdout(
-      `${lines.join('\n')}\nfail: ${verdict.summary}, ${String(lines.length)} ${noun}.\n${newer}`,
+      `${lines.join('\n')}\nfail: ${verdict.summary}, ${String(lines.length)} ${noun}.\n${broken}${newer}`,
     );
     return 1;
   },

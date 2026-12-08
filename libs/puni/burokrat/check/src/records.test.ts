@@ -538,7 +538,7 @@ describe('the check command on a records repository', () => {
     writeRepositoryFile(root, 'AGENTS.md', 'See [gone](bur/gone.md).\n');
     expect(await runIn(stateRoot())).toEqual({
       code: 1,
-      printed: `links.resolve AGENTS.md: links to missing bur/gone.md; fix: point the link at a path that exists, or remove it\nfail: system-records, ${String(recordsAtPin)} rules, 1 finding.\n${newerRecords}`,
+      printed: `links.resolve AGENTS.md: links to missing bur/gone.md; fix: point the link at a path that exists, or remove it\nfail: system-records, ${String(recordsAtPin)} rules, 1 finding.\nbreaks one-home (One home for every fact): links.resolve\n${newerRecords}`,
     });
   });
 });

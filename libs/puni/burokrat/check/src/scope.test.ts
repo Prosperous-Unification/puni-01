@@ -72,7 +72,9 @@ async function runIn(
   crossProjectLinks?: boolean,
 ): Promise<Run> {
   const { code, stdout, stderr } = await host.runCheck({ project, repo, crossProjectLinks }, root);
-  const lines = stdout.split('\n').filter((line) => line !== '' && !line.startsWith('newer: '));
+  const lines = stdout
+    .split('\n')
+    .filter((line) => line !== '' && !line.startsWith('newer: ') && !line.startsWith('breaks '));
   return { code, findings: lines.slice(0, -1), summary: lines.at(-1) ?? '', errors: stderr };
 }
 
@@ -425,7 +427,7 @@ describe('check --staged', () => {
     const run = await host.runCheck({ staged: true }, root);
     expect(run.code).toBe(1);
     expect(run.stdout).toBe(
-      'secrets.plaintext libs/two/src/env.ts: line 1 holds what looks like a GitHub token; fix: remove the credential from the file, rotate it, and read it from the environment or a secret store\nfail: system-state, staged files, 2 rules, 1 finding.\n',
+      'secrets.plaintext libs/two/src/env.ts: line 1 holds what looks like a GitHub token; fix: remove the credential from the file, rotate it, and read it from the environment or a secret store\nfail: system-state, staged files, 2 rules, 1 finding.\nbreaks public (Every commit, commit message and pull request here is public): secrets.plaintext\n',
     );
     expect((await host.runCheck({}, root)).code).toBe(0);
   });
@@ -434,7 +436,7 @@ describe('check --staged', () => {
     writeRepositoryFile(root, 'libs/two/hosts.txt', `host ${forbiddenAddress}\n`);
     runGit(root, ['add', 'libs/two/hosts.txt']);
     expect((await host.runCheck({ staged: true }, root)).stdout).toBe(
-      "secrets.addresses libs/two/hosts.txt: line 1 holds an IPv4 address; fix: move the address to the operator's SSH configuration or the records repository and name the host by its SSH alias; a test uses 192.0.2.0/24\nfail: system-state, staged files, 2 rules, 1 finding.\n",
+      "secrets.addresses libs/two/hosts.txt: line 1 holds an IPv4 address; fix: move the address to the operator's SSH configuration or the records repository and name the host by its SSH alias; a test uses 192.0.2.0/24\nfail: system-state, staged files, 2 rules, 1 finding.\nbreaks public (Every commit, commit message and pull request here is public): secrets.addresses\n",
     );
   });
 
