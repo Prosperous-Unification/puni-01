@@ -15,10 +15,7 @@ repository it governs.
 - Every commit, commit message and pull request here is public: no
   credentials, hostnames, addresses, personal data or record content.
 - Records live in <https://github.com/Prosperous-Unification/puni-01-records>,
-  cloned beside this repository as `../puni-01-records`; its `AGENTS.md` says
-  how to file one. File one when the task asks, or when you decide something
-  the code and its commit message cannot carry. Read a record only when a
-  task names it.
+  cloned beside this repository as `../puni-01-records`.
 
 ## Rules
 
