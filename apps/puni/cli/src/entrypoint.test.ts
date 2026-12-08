@@ -39,7 +39,7 @@ function runPuni(
 }
 
 describe('entrypoint', () => {
-  test('nope refuses with exit 2 and one error line', () => {
+  test('[p10] nope refuses with exit 2 and one error line', () => {
     expect(runPuni(['nope'])).toEqual({
       code: 2,
       stdout: '',
@@ -48,7 +48,7 @@ describe('entrypoint', () => {
   });
 
   test.each(['nav stray', '--bogus', 'b --bogus', 'b wiki nope', 'b wiki map --check'])(
-    '%s refuses with exit 2 and one error line',
+    '[p20] %s refuses with exit 2 and one error line',
     (line) => {
       const run = runPuni(line.split(' '));
       expect(run.code).toBe(2);
@@ -57,13 +57,13 @@ describe('entrypoint', () => {
     },
   );
 
-  test('a bare group prints its help on stdout and exits 0', () => {
+  test('[p20] a bare group prints its help on stdout and exits 0', () => {
     const run = runPuni(['n']);
     expect(run).toEqual({ code: 0, stdout: runPuni(['navigator', '--help']).stdout, stderr: '' });
     expect(run.stdout).toContain('Usage: puni navigator [(plan ');
   });
 
-  test('--version prints the version line and exits 0', () => {
+  test('[p10] --version prints the version line and exits 0', () => {
     expect(runPuni(['--version'])).toEqual({
       code: 0,
       stdout: `${cliPackage.version}\n`,
@@ -71,7 +71,7 @@ describe('entrypoint', () => {
     });
   });
 
-  describe('against a temporary project: demo (system-state) beside demo-records', () => {
+  describe('[p20] against a temporary project: demo (system-state) beside demo-records', () => {
     let parent = '';
     let state = '';
     let records = '';

@@ -81,16 +81,16 @@ function accepted(plan = work, bound = unbound): Accepted {
 const following = () =>
   accepted(successor, { ...unbound, replaces: [{ path: predecessor, digest: hash }] });
 
-test('the plans it judges are valid plans of form 2', () => {
+test('[p20] the plans it judges are valid plans of form 2', () => {
   expect(judgeForm2(accepted(), Infinity)).toEqual([]);
   expect(judgeForm2(following(), Infinity)).toEqual([]);
 });
 
-test('a plan its owner accepted as it is is accepted', () => {
+test('[p10] a plan its owner accepted as it is is accepted', () => {
   expect(judgeForm2Acceptance(accepted())).toBeUndefined();
 });
 
-test('a plan an agent accepted as its owner is not accepted', () => {
+test('[p10] a plan an agent accepted as its owner is not accepted', () => {
   const agent = { kind: 'agent', id: 'owner' } as const;
   const plan = accepted();
   const [round] = plan.rounds;
@@ -110,7 +110,7 @@ test.each<[string, Accepted]>([
   ['replaces another plan', { ...following(), replaces: [{ path: another, digest: hash }] }],
   ['is reshaped, which lets parts be missing', { ...following(), reshaped: true }],
   ['is of another size', { ...accepted(), size: 'small' }],
-])('a plan that %s after its owner accepted it is not accepted', (_what, changed) => {
+])('[p20] a plan that %s after its owner accepted it is not accepted', (_what, changed) => {
   expect(judgeForm2(changed, Infinity)).toEqual([]);
   const { acceptance, plan, points, replaces, reshaped, size } = changed;
   if (acceptance.kind !== 'owner') throw new Error('the fixture is not accepted by its owner');
@@ -120,7 +120,7 @@ test.each<[string, Accepted]>([
   );
 });
 
-test('a risky plan is not accepted under a waiver, whatever its waiver says', () => {
+test('[p20] a risky plan is not accepted under a waiver, whatever its waiver says', () => {
   const settings = {
     ...{ source: 'nav/settings/plan/waived.json', commit: 'c'.repeat(40), digest: hash },
     ...{ overrides: {}, values: { acceptance: 'waived' } },
@@ -167,7 +167,7 @@ test('a risky plan is not accepted under a waiver, whatever its waiver says', ()
   );
 });
 
-test('a plan whose points the run decided for its owner is not accepted under a waiver', () => {
+test('[p20] a plan whose points the run decided for its owner is not accepted under a waiver', () => {
   const settings = {
     ...{ source: 'nav/settings/plan/waived.json', commit: 'c'.repeat(40), digest: hash },
     ...{ overrides: {}, values: { acceptance: 'waived' } },
@@ -210,7 +210,7 @@ test('a plan whose points the run decided for its owner is not accepted under a 
   );
 });
 
-test('a point the run decided for its owner counts as undecided in the plan confidence', () => {
+test('[p30] a point the run decided for its owner counts as undecided in the plan confidence', () => {
   const owned = {
     id: 'f-1',
     kind: 'decision',

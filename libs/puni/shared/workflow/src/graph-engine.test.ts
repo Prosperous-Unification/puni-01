@@ -135,7 +135,7 @@ const refusal = (pattern: RegExp) => (caught: unknown) =>
   caught instanceof PuniWorkflowRefused && pattern.test(caught.message);
 
 describe('the LangGraph engine', () => {
-  test('runs ready tasks, the independent ones in one step, then pauses at a hand-out', async () => {
+  test('[p10] runs ready tasks, the independent ones in one step, then pauses at a hand-out', async () => {
     const { engine, env, sdk } = open();
 
     const answer = await engine.start(shipping, sdk, {
@@ -168,7 +168,7 @@ describe('the LangGraph engine', () => {
     });
   });
 
-  test('a reply to a task a person performs is refused from an agent', async () => {
+  test('[p20] a reply to a task a person performs is refused from an agent', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
     const agent = testEnv(env.workspace.root, { actor: { kind: 'agent', id: 'bot' } });
@@ -184,7 +184,7 @@ describe('the LangGraph engine', () => {
     );
   });
 
-  test('a reply to a task a person performs is refused from another person than the one it was handed to', async () => {
+  test('[p30] a reply to a task a person performs is refused from another person than the one it was handed to', async () => {
     const { engine, env, as, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
     const submitted = engine.submit(shipping, sdk, as('bob'), {
@@ -199,7 +199,7 @@ describe('the LangGraph engine', () => {
     );
   });
 
-  test('a refused reply ends its attempt failed and hands the task out again; an accepted one finishes the run', async () => {
+  test('[p10] a refused reply ends its attempt failed and hands the task out again; an accepted one finishes the run', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
 
@@ -245,7 +245,7 @@ describe('the LangGraph engine', () => {
     ]);
   });
 
-  test('a reply the judge takes as a round ends its attempt continued and hands it out with the next input', async () => {
+  test('[p20] a reply the judge takes as a round ends its attempt continued and hands it out with the next input', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
 
@@ -266,7 +266,7 @@ describe('the LangGraph engine', () => {
     ]);
   });
 
-  test('a failing task ends its attempt failed, and the next step runs it again', async () => {
+  test('[p20] a failing task ends its attempt failed, and the next step runs it again', async () => {
     const { engine, env, sdk } = open();
     sdk.failOnce();
 
@@ -291,7 +291,7 @@ describe('the LangGraph engine', () => {
     ]);
   });
 
-  test('a failing task answers beside the tickets ready in the same step', async () => {
+  test('[p30] a failing task answers beside the tickets ready in the same step', async () => {
     const { engine, env, sdk } = open();
     sdk.failOnce();
     const beside: PuniGraphWorkflow<Sdk> = {
@@ -333,7 +333,7 @@ describe('the LangGraph engine', () => {
     });
   });
 
-  test('a step its caller stops keeps the attempts of the tasks it ended', async () => {
+  test('[p20] a step its caller stops keeps the attempts of the tasks it ended', async () => {
     const { engine, env, sdk } = open();
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
@@ -389,7 +389,7 @@ describe('the LangGraph engine', () => {
     expect(done).toMatchObject({ status: 'done', outputs: { log: ['1', '2'] } });
   });
 
-  test('a cancelled run ends its open attempts cancelled and takes no further step', async () => {
+  test('[p20] a cancelled run ends its open attempts cancelled and takes no further step', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'shop' }, env, state: 'run.sqlite' });
 
@@ -410,7 +410,7 @@ describe('the LangGraph engine', () => {
     await rejects(engine.cancel(shipping, sdk, env, 'run.sqlite', 'again'), ended);
   });
 
-  test('a task that blocks ends its attempt blocked, and the next step tries it again', async () => {
+  test('[p20] a task that blocks ends its attempt blocked, and the next step tries it again', async () => {
     const { engine, env, sdk } = open();
     let cleared = false;
     const gated: PuniGraphWorkflow<Sdk> = {
@@ -444,7 +444,7 @@ describe('the LangGraph engine', () => {
     expect(done).toMatchObject({ status: 'done', outputs: { log: ['clean'] } });
   });
 
-  test('keeps the run identity, subject and starter, and syncs its steps to the WBS once', async () => {
+  test('[p20] keeps the run identity, subject and starter, and syncs its steps to the WBS once', async () => {
     const { engine, env, sdk } = open();
     const subject = { projectId: 'p', projectRevision: 1, workPackageId: 'wp', workItemId: 'wi' };
     await engine.start(shipping, sdk, {
@@ -489,7 +489,7 @@ describe('the LangGraph engine', () => {
   });
 });
 
-describe('a run kept before its graph started', () => {
+describe('[p20] a run kept before its graph started', () => {
   test('starts from its inputs at the next step', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });
@@ -516,7 +516,7 @@ describe('a run kept before its graph started', () => {
   });
 });
 
-describe('the LangGraph engine refuses', () => {
+describe('[p20] the LangGraph engine refuses', () => {
   test('a second run in one store, and a step of another workflow', async () => {
     const { engine, env, sdk } = open();
     await engine.start(shipping, sdk, { inputs: { name: 'x' }, env, state: 'run.sqlite' });

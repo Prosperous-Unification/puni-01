@@ -12,7 +12,7 @@ function spans(text: string): string[] {
   );
 }
 
-describe('readMarkdown', () => {
+describe('[p20] readMarkdown', () => {
   test('reads code spans in and out of link text, and links inline and by reference', () => {
     const text = [
       'Use `a` and [`b`](x.ts#b), [the `c` one](y.md) and ``d`` or `` e ``.',
@@ -130,7 +130,7 @@ describe('readMarkdown', () => {
   });
 });
 
-describe('readMarkdown, its block edges', () => {
+describe('[p30] readMarkdown, its block edges', () => {
   /** The code lines of `text`. */
   const code = (text: string) =>
     readMarkdown(text, skipBoth).codeLines.map(({ text: line }) => line);
@@ -178,7 +178,7 @@ describe('readMarkdown, its block edges', () => {
   });
 });
 
-describe('isMarkdown', () => {
+describe('[p20] isMarkdown', () => {
   test.each([
     ['a.md', true],
     ['a.markdown', true],

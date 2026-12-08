@@ -144,7 +144,7 @@ const cases: readonly (readonly [PuniPlanStageReason, Partial<PuniPlanRunState>]
   ['owner-accepts', { points: [kettle()], proposal: tasked }],
 ];
 
-describe('where a run of plan goes next', () => {
+describe('[p20] where a run of plan goes next', () => {
   test.each(cases)('is %s for its state', (reason, state) => {
     expect(nextStage({ ...begun, ...state })).toBe(reason);
   });

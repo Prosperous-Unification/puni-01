@@ -150,7 +150,7 @@ const replied = (text: string, usage?: PuniRoundReceipt['usage']): PuniAdapterRo
 const missing = { input: 'missing', output: 'missing' } as const;
 const tried = { strategy: 'cli', agent: 'fake', model: 'm-used', effort: 'high' } as const;
 
-describe('the stamp a judge is given with a reply', () => {
+describe('[p20] the stamp a judge is given with a reply', () => {
   test('names each try of a performed round, a failed one among them, with its tokens', async () => {
     const run = open([
       { kind: 'failed', reason: 'it fell over' },
@@ -250,7 +250,7 @@ describe('the stamp a judge is given with a reply', () => {
   });
 });
 
-test('the env of a run task and of a judge names the run, what it started from and is about, the task and its key', async () => {
+test('[p20] the env of a run task and of a judge names the run, what it started from and is about, the task and its key', async () => {
   const run = open();
   const subject = { projectId: 'p', projectRevision: 2, workPackageId: 'wp', workItemId: 'wi' };
 

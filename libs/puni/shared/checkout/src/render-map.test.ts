@@ -68,7 +68,7 @@ if (concepts === undefined || howTo === undefined) throw new Error('two wiki sec
 /** `count` words: `word` repeated, for a phrase of an exact length. */
 const words = (count: number) => Array.from({ length: count }, () => 'w').join(' ');
 
-describe('the partitions', () => {
+describe('[p20] the partitions', () => {
   test('are every project partition and every one above it, a parent right before its subtree', () => {
     const projects = ['a-b', 'a/b-c', 'a/b/d', 'a'].map((path, at) =>
       project(`p${String(at)}`, path.split('/')),
@@ -103,7 +103,7 @@ describe('the partitions', () => {
   });
 });
 
-describe('renderRootMap', () => {
+describe('[p30] renderRootMap', () => {
   test('lists the pages by section and each top-level partition with its command', () => {
     expect(renderRootMap(content)).toEqual({
       level: { kind: 'root' },
@@ -239,7 +239,7 @@ describe('renderRootMap', () => {
   });
 });
 
-describe('renderPartitionMap', () => {
+describe('[p30] renderPartitionMap', () => {
   test('prints its projects, then its whole subtree when that fits the budget', () => {
     expect(renderPartitionMap(content, 'dash').text).toBe(
       [
@@ -397,7 +397,7 @@ describe('renderPartitionMap', () => {
   });
 });
 
-describe('readInvocation', () => {
+describe('[p20] readInvocation', () => {
   function open(tree: PuniMemoryTree) {
     const host = createMemoryHost(tree);
     const container = track(

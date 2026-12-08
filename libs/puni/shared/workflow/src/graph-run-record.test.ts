@@ -17,20 +17,20 @@ const record = {
   paused: [],
 };
 
-test('a record keeps the commit its run started at, and one from before that has none', () => {
+test('[p20] a record keeps the commit its run started at, and one from before that has none', () => {
   const startCommit = 'a'.repeat(40);
   expect(readRecord({ ...record, startCommit }, 'x.sqlite').startCommit).toBe(startCommit);
   expect(readRecord(record, 'x.sqlite')).not.toHaveProperty('startCommit');
 });
 
-test.each([7, 'HEAD', 'abc1234'])('a start commit that is %p is refused', (startCommit) => {
+test.each([7, 'HEAD', 'abc1234'])('[p30] a start commit that is %p is refused', (startCommit) => {
   throws(
     () => readRecord({ ...record, startCommit }, 'x.sqlite'),
     /x\.sqlite has a start commit that is not the full hash of one/u,
   );
 });
 
-test('a version 4 record reads with no run digest, and one that claims a run digest is refused', () => {
+test('[p30] a version 4 record reads with no run digest, and one that claims a run digest is refused', () => {
   const runDigest = 'b'.repeat(64);
   expect(readRecord({ ...record, runDigest }, 'x.sqlite').runDigest).toBe(runDigest);
   expect(readRecord({ ...record, version: 4 }, 'x.sqlite')).not.toHaveProperty('runDigest');
@@ -40,7 +40,7 @@ test('a version 4 record reads with no run digest, and one that claims a run dig
   );
 });
 
-test('a version 5 record keeps how its run ended, and an older one that claims an end is refused', () => {
+test('[p20] a version 5 record keeps how its run ended, and an older one that claims an end is refused', () => {
   const ended = { at: '2031-04-05T07:00:00.000Z', by: env.actor, reason: 'not needed' };
   expect(readRecord({ ...record, ended }, 'x.sqlite').ended).toEqual(ended);
   throws(

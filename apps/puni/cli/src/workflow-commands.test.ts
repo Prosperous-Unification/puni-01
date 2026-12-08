@@ -27,7 +27,7 @@ afterAll(async () => {
   await puni.close();
 });
 
-describe('puni workflow in process, over the real composition', () => {
+describe('[p10] puni workflow in process, over the real composition', () => {
   test('lists every workflow the builtins library exports, and refuses one it does not', async () => {
     const cwd = scratchDirectories.createDirectory('puni-workflow-');
 

@@ -125,7 +125,7 @@ const successor: Fixture = {
 const research: Fixture = { day: '2031-04-08', kind: 'research' };
 
 describe(command, () => {
-  test('lists every record of the kind, and no other, by path', async () => {
+  test('[p10] lists every record of the kind, and no other, by path', async () => {
     const { run, list } = open(treeOf([superseded, first, research]));
     expect(await list()).toEqual([listed(first), listed(superseded)]);
     const { digest, path } = listed(research).ref;
@@ -138,7 +138,7 @@ describe(command, () => {
     expect(await list({ recordKind: 'adr' })).toEqual([]);
   });
 
-  test('--current leaves out a superseded record', async () => {
+  test('[p10] --current leaves out a superseded record', async () => {
     const { list } = open(treeOf([first, superseded, successor]));
     expect(await list({ current: true })).toEqual([listed(first), listed(successor)]);
   });
@@ -147,7 +147,7 @@ describe(command, () => {
     ['the older', [superseded, { day: '2031-04-07' }], 'superseded-by', 'supersedes'],
     ['the newer', [{ day: '2031-04-06' }, successor], 'supersedes', 'superseded-by'],
   ] as const)(
-    '--current names a supersession only %s record names, and a list of another kind does not',
+    '[p20] --current names a supersession only %s record names, and a list of another kind does not',
     async (_who, fixtures, says, answer) => {
       const { run, list } = open(treeOf([...fixtures, research]));
       const [path, other] = fixtures
@@ -163,7 +163,7 @@ describe(command, () => {
     },
   );
 
-  test('--current follows a supersession by a record of another kind, each of a list', async () => {
+  test('[p20] --current follows a supersession by a record of another kind, each of a list', async () => {
     const older = [
       { day: '2031-04-06', extra: `superseded-by: ${pathOf(research)}\n` },
       { day: '2031-04-07', extra: `superseded-by: ${pathOf(research)}\n` },
@@ -174,7 +174,7 @@ describe(command, () => {
   });
 
   test.each(['rejected', 'abandoned', 'conflict'])(
-    '--current leaves out a record whose outcome is %s, and keeps an accepted one',
+    '[p20] --current leaves out a record whose outcome is %s, and keeps an accepted one',
     async (outcome) => {
       const accepted: Fixture = { day: '2031-04-09', outcome: 'accepted' };
       const dead: Fixture = { day: '2031-04-10', outcome };
@@ -184,7 +184,7 @@ describe(command, () => {
     },
   );
 
-  test('every record that cannot be read is named, and nothing is listed', async () => {
+  test('[p20] every record that cannot be read is named, and nothing is listed', async () => {
     const { run } = open({
       ...treeOf([first, { ...superseded, extra: 'superseded-by:\n' }]),
       [`${records}/nav/plans/2031-04-11-note.md`]: 'no front matter\n',
@@ -199,7 +199,7 @@ describe(command, () => {
     );
   });
 
-  test('--current names a record whose data block cannot be read', async () => {
+  test('[p30] --current names a record whose data block cannot be read', async () => {
     const { fixture, run, list } = open(treeOf([research]));
     expect(await run({ recordKind: 'research', current: true }, fixture)).toEqual({
       code: 1,
@@ -209,7 +209,7 @@ describe(command, () => {
     expect(await list({ recordKind: 'research' }, fixture)).toEqual([listed(research)]);
   });
 
-  test('an unknown kind is refused, by the parser and by the service', async () => {
+  test('[p20] an unknown kind is refused, by the parser and by the service', async () => {
     expect(parse(recordParser, ['list', '--kind', 'plans']).success).toBe(false);
     expect(parse(recordParser, ['list']).success).toBe(false);
     const { code, stderr } = await open({}).run({ recordKind: 'plans' as PuniRecordKind });
@@ -218,7 +218,7 @@ describe(command, () => {
   });
 });
 
-describe('burokrat record versions', () => {
+describe('[p20] burokrat record versions', () => {
   const versions = 'burokrat record versions';
   /** A record of `kind` at `path` whose data block names `schema`. */
   const holding = (path: string, kind: string, schema: string) => ({

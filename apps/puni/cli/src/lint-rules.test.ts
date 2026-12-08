@@ -249,7 +249,7 @@ const allowed: readonly (readonly [string, string, string])[] = [
   ['a bare boolean among arguments in a test', `${check}/x.test.ts`, 'expect(1).toBe(1, true);'],
 ];
 
-describe('the repository lint rules', () => {
+describe('[p20] the repository lint rules', () => {
   test.each(refused)('%s is refused', async (_name, path, source, rule) => {
     expect(await lintRules(path, source)).toContain(rule);
   });
@@ -286,7 +286,7 @@ async function lintTyped(path: string, source: string): Promise<string[]> {
   return (report?.messages ?? []).map((entry) => entry.ruleId ?? `fatal: ${entry.message}`);
 }
 
-describe('the type-checked lint rules', () => {
+describe('[p20] the type-checked lint rules', () => {
   const assertion = "/** Parsed once. */\nexport const a = JSON.parse('{}') as { a: number };";
 
   test('an unchecked type assertion in production code is refused', async () => {
@@ -318,7 +318,7 @@ async function readAllowedTags(path: string, source: string): Promise<readonly s
  * tests may import it, so no core library comes to depend on a tool. The rule itself needs the
  * Nx project graph, which `nx run <project>:lint` gives; this pins what it is configured with.
  */
-describe('the plugin boundary', () => {
+describe('[p20] the plugin boundary', () => {
   test('a group or shared library may not import a plugin; its tests may', async () => {
     for (const tag of ['type:group', 'type:shared']) {
       expect(await readAllowedTags(`${check}/x.ts`, tag)).not.toContain('type:plugin');

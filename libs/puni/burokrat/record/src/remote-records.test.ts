@@ -22,7 +22,7 @@ function readers(root: string): string[] {
     .map((line) => line.slice(line.lastIndexOf('/') + 1));
 }
 
-test('a read removes its own worktree and the stale ones a killed reader left, and keeps a fresh one', () => {
+test('[p20] a read removes its own worktree and the stale ones a killed reader left, and keeps a fresh one', () => {
   const host = openCandidates(scratch, template);
   const head = plain(host.root, 'rev-parse', 'HEAD');
   const candidates = join(host.root, '.git', 'puni', 'candidates');

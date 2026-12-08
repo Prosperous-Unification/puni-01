@@ -47,7 +47,7 @@ function open(tree: PuniMemoryTree = {}) {
   };
 }
 
-describe('skills install', () => {
+describe('[p20] skills install', () => {
   test('installs every skill at the repository root in both discovery directories by default', async () => {
     const repo = open();
     const run = await repo.run();

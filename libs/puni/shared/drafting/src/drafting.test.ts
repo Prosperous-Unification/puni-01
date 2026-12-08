@@ -6,12 +6,12 @@ const hash = 'a'.repeat(64);
 const draft = { goal: 'Do it.', steps: ['a', 'b'] };
 const digest = digestOfDraft(draft);
 
-test('a digest names what a draft says, not the order of its fields', () => {
+test('[p20] a digest names what a draft says, not the order of its fields', () => {
   expect(digestOfDraft({ steps: ['a', 'b'], goal: 'Do it.' })).toBe(digest);
   expect(digestOfDraft({ ...draft, steps: ['b', 'a'] })).not.toBe(digest);
 });
 
-describe('the settings a document keeps', () => {
+describe('[p20] the settings a document keeps', () => {
   const shipped = {
     source: 'default',
     commit: null,

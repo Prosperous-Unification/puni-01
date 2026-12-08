@@ -35,7 +35,7 @@ function codeOf(text: string): string {
   return kept.join('').replace(/\s+/gu, '');
 }
 
-test.each(commentOnlyMerges)('the comment pass merge %s changed comments only', (merge) => {
+test.each(commentOnlyMerges)('[p30] the comment pass merge %s changed comments only', (merge) => {
   const changed = git('diff', '--name-only', `${merge}^1`, merge, '--', '*.ts')
     .split('\n')
     .filter((path) => path !== '');

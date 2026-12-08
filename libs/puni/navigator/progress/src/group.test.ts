@@ -2,7 +2,7 @@ import { parse } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
 import { navigatorProgressParser } from './group';
 
-describe('navigatorProgressParser', () => {
+describe('[p20] navigatorProgressParser', () => {
   test('a bare progress asks for its help', () => {
     expect(parse(navigatorProgressParser, [])).toEqual({
       success: true,

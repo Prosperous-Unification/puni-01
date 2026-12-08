@@ -13,7 +13,7 @@ const point = (id: string, confidence: number): PuniWorkflowPoint => ({
   confidence,
 });
 
-test('findings of equal impact keep the order the points rank in: the less sure first', () => {
+test('[p30] findings of equal impact keep the order the points rank in: the less sure first', () => {
   const ids = findingsOf([point('f-1', 2 / 3), point('f-2', 5 / 9)]).map(({ id }) => id);
   expect(ids).toEqual(['f-2', 'f-1']);
 });

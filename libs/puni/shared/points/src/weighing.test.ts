@@ -36,7 +36,7 @@ const blocker = { impact: 7, p: 0.7 };
 const tied = { recommended: undefined, confidence: undefined };
 const ids = (points: readonly PuniWorkflowPoint[]) => points.map(({ id }) => id);
 
-describe('the confidence of a plan', () => {
+describe('[p20] the confidence of a plan', () => {
   test('is the share of impact not at risk', () => {
     expect(planConfidence([point('f-1'), point('f-2', answered())])).toBeCloseTo(0.9);
   });
@@ -54,7 +54,7 @@ describe('the confidence of a plan', () => {
   });
 });
 
-describe('the order the owner is asked in', () => {
+describe('[p20] the order the owner is asked in', () => {
   test('is blockers, importance, then the lower id, without what is settled', () => {
     const points = [
       point('f-10'),
@@ -87,7 +87,7 @@ describe('the order the owner is asked in', () => {
   });
 });
 
-describe('forecasts held against the owner', () => {
+describe('[p30] forecasts held against the owner', () => {
   test('are measured over what the owner answered', () => {
     const points = [
       point('f-1', answered()),
@@ -114,7 +114,7 @@ describe('forecasts held against the owner', () => {
   });
 });
 
-describe('who scores', () => {
+describe('[p20] who scores', () => {
   const by = (...models: readonly string[]): PuniReplyOrigin => ({
     kind: 'performed',
     tries: models.map((model, index) => ({

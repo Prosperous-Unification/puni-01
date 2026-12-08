@@ -82,7 +82,7 @@ function open(tree: PuniMemoryTree, attached: Readonly<Record<string, number>> =
 
 const valid = JSON.stringify(nodes);
 
-describe('ops ssh', () => {
+describe('[p20] ops ssh', () => {
   test('a node with no command is an interactive ssh to its alias, from a nested directory', async () => {
     expect(
       await open(pair(valid), { 'ssh alpha-alias': 0 }).ssh('alpha', [], `${state}/sub`),
@@ -131,7 +131,7 @@ describe('ops ssh', () => {
   });
 });
 
-describe('the node inventory', () => {
+describe('[p20] the node inventory', () => {
   const node = (fields: Record<string, unknown>) =>
     JSON.stringify({ nodes: [{ name: 'alpha', ssh: 'alpha-alias', roles: [], ...fields }] });
 
@@ -260,7 +260,7 @@ describe('the node inventory', () => {
   });
 });
 
-describe('ops k3s', () => {
+describe('[p20] ops k3s', () => {
   test('runs k3s kubectl with the arguments on the k3s server, quoted', async () => {
     const vector = [
       'ssh',

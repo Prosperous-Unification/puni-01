@@ -186,7 +186,7 @@ async function runBothSteps(context: ReturnType<typeof open>): Promise<string> {
   return first.runId;
 }
 
-describe('the spans of a workflow run', () => {
+describe('[p20] the spans of a workflow run', () => {
   test('each step sends its attempts under its own span, under the run span, and the end sends the run span', async () => {
     const sender = createRecordingTraceSender();
     const context = open(sender);

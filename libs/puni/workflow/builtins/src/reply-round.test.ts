@@ -32,7 +32,7 @@ function stamped(actor: string, host: string, model: string) {
   );
 }
 
-test('a stamp withholds what no record may hold of who made the reply, where and how', () => {
+test('[p10] a stamp withholds what no record may hold of who made the reply, where and how', () => {
   expect(stamped(token, `at ${address}`, '/srv/run/model')).toEqual({
     ...{ node: 'ask', startedAt: at, endedAt: at, puni: '1.0.0' },
     ...{ head: 'abc1234', tree: 'a'.repeat(64) },
@@ -54,7 +54,7 @@ test('a stamp withholds what no record may hold of who made the reply, where and
   });
 });
 
-test('a stamp says everything else as it is', () => {
+test('[p30] a stamp says everything else as it is', () => {
   expect(stamped('ada', 'a-host', 'm-1')).toMatchObject({
     actor: { kind: 'person', id: 'ada' },
     host: 'a-host',

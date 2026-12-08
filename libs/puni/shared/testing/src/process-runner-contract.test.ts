@@ -15,7 +15,7 @@ const subjects: readonly (readonly [string, () => PuniProcessRunner])[] = [
   ['the memory fake', () => createMemoryProcessRunner({}, { [exitSeven.join(' ')]: 7 })],
 ];
 
-describe.each(subjects)('the ProcessRunner attached contract: %s', (_name, open) => {
+describe.each(subjects)('[p10] the ProcessRunner attached contract: %s', (_name, open) => {
   const runner = open();
 
   test('a child that exits returns its exit code', () => {
@@ -30,7 +30,7 @@ describe.each(subjects)('the ProcessRunner attached contract: %s', (_name, open)
   });
 });
 
-describe('the bun adapter run', () => {
+describe('[p20] the bun adapter run', () => {
   test('a child has the environment of this process with the one given added', () => {
     const argv = ['sh', '-c', 'echo "$PATH $PUNI_ADDED"'];
     const outcome = createBunProcessRunner().run(argv, {
@@ -54,7 +54,7 @@ describe('the bun adapter run', () => {
   });
 });
 
-describe('the bun adapter run awaited', () => {
+describe('[p20] the bun adapter run awaited', () => {
   test('a child runs while this process keeps working, and its output comes back', async () => {
     let beats = 0;
     const timer = setInterval(() => {
@@ -96,7 +96,7 @@ describe('the bun adapter run awaited', () => {
   });
 });
 
-describe('the bun adapter run attached', () => {
+describe('[p30] the bun adapter run attached', () => {
   test('a child a signal ended exits 128 plus the signal number', () => {
     const outcome = createBunProcessRunner().runAttached(['sh', '-c', 'kill -TERM $$'], {
       cwd: tmpdir(),

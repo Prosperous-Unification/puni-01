@@ -46,7 +46,7 @@ const digestOf = (
     digestInputs,
   ).digest;
 
-describe("a play's report", () => {
+describe("[p20] a play's report", () => {
   test('names the tasks that changed; only the changed items of a loop count', () => {
     const loop = (unchanged: string, changed: string) =>
       reportOf(
@@ -157,7 +157,7 @@ describe("a play's report", () => {
   });
 });
 
-describe("the controller's inventory and container", () => {
+describe("[p20] the controller's inventory and container", () => {
   test('writes the inventory as JSON, every value a string Ansible reads as it is', () => {
     const text = inventoryText({ name: 't1bast1', type: 'bast', host: '127.0.0.1' });
     expect(JSON.parse(text)).toEqual({
@@ -199,7 +199,7 @@ describe("the controller's inventory and container", () => {
   });
 });
 
-describe('where an alias connects', () => {
+describe('[p20] where an alias connects', () => {
   const settings = (extra: string) => `user ops\nhostname 127.0.0.1\nport 2204\n${extra}`;
 
   test('a loopback address is the target, with its port and user', () => {
@@ -238,7 +238,7 @@ describe('where an alias connects', () => {
   });
 });
 
-describe('what a playbook may not hold', () => {
+describe('[p20] what a playbook may not hold', () => {
   test.each([
     ['  check_mode: false', 'check_mode: false runs a task even in a preview'],
     ['    ansible.builtin.raw: reboot', 'raw and script run commands Ansible cannot preview'],
@@ -276,7 +276,7 @@ describe('what a playbook may not hold', () => {
   });
 });
 
-describe('a vars file', () => {
+describe('[p30] a vars file', () => {
   test('holding plain values is used as it is', () => {
     expect(readVars('/v.json', '{"bastion_jump_keys": ["ssh-ed25519 AAAA k"]}')).toEqual({
       vars: { bastion_jump_keys: ['ssh-ed25519 AAAA k'] },
@@ -311,7 +311,7 @@ describe('a vars file', () => {
   });
 });
 
-describe('the collector', () => {
+describe('[p30] the collector', () => {
   /** A controller over a memory host whose telemetry.json holds `file`. */
   const controllerWith = (file: unknown) => {
     const host = createMemoryHost({});
@@ -352,7 +352,7 @@ describe('the collector', () => {
   });
 });
 
-describe('the test VMs', () => {
+describe('[p20] the test VMs', () => {
   const directory = '/cache/puni/test-vms';
   const find = (text: string | undefined, name: string) => {
     const host = createMemoryHost(text === undefined ? {} : { [`${directory}/nodes.json`]: text });

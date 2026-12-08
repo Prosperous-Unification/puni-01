@@ -63,7 +63,7 @@ const described = (workflow: PuniGraphWorkflow<null>) => {
   return read.description;
 };
 
-describe('a workflow on LangGraph described as data', () => {
+describe('[p20] a workflow on LangGraph described as data', () => {
   test('lists tasks in the order a run reaches them, with steps, needs and routes', () => {
     const description = described(change());
 
@@ -274,7 +274,7 @@ describe('a workflow on LangGraph described as data', () => {
   });
 });
 
-describe('a workflow on LangGraph that puni cannot read is refused', () => {
+describe('[p20] a workflow on LangGraph that puni cannot read is refused', () => {
   const refusal = (build: (sdk: unknown) => unknown) => {
     const read = readGraphWorkflow({ name: 'odd', description: 'Odd.', inputs: {}, build });
     return 'problem' in read ? read.problem : 'read';

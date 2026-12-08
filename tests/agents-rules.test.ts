@@ -34,7 +34,7 @@ afterAll(async () => {
   await container.close();
 });
 
-describe("this repository's rules pin", () => {
+describe("[p20] this repository's rules pin", () => {
   test('is the latest rules version of the rules it ships', () => {
     expect(pin).toBe(container.resolve('latestRules').rulesVersion);
   });

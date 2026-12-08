@@ -47,7 +47,7 @@ function fakeBun(scratch: string) {
   return { env: { PATH: `${bin}:${process.env['PATH'] ?? ''}` }, note };
 }
 
-describe('the packages of a worktree', () => {
+describe('[p20] the packages of a worktree', () => {
   test('a worktree pinned like its checkout shares the checkout installed packages', async () => {
     const { scratch, root, worktree } = checkoutAndWorktree('pinned\n');
     const bun = fakeBun(scratch);

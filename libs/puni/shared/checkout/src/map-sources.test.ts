@@ -50,7 +50,7 @@ function openMemory(tree: PuniMemoryTree, options: Parameters<typeof createMemor
   return container.resolve('checkoutFiles').open('/r', 'system-state');
 }
 
-describe('readMapSources from rules version 4', () => {
+describe('[p30] readMapSources from rules version 4', () => {
   test('a page is a Markdown file declaring wiki-page where that type lives, nothing else', () => {
     const page = (title: string) =>
       `---\npuni-doc-type: wiki-page\ntitle: ${title}\nread-when: reading ${title}\n---\n`;
@@ -78,7 +78,7 @@ describe('readMapSources from rules version 4', () => {
   });
 });
 
-describe('readMapSources', () => {
+describe('[p20] readMapSources', () => {
   test('reads every page and the projects of every source in order, defects sorted by path', () => {
     const files = openMemory({
       '/r/wiki/deploy.md': '---\ntitle: Deploy\nread-when: deploying\n---\n',

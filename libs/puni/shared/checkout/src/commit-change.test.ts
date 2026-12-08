@@ -24,7 +24,7 @@ function changeOf(read: PuniGit['readCommittedText']) {
   return () => first?.readChange();
 }
 
-test('a text git cannot read fails the change, naming the path and the commit', () => {
+test('[p30] a text git cannot read fails the change, naming the path and the commit', () => {
   const read = changeOf((_root, at) =>
     at === parent ? { failure: 'bad object' } : { text: 'export const a = 1;\n' },
   );
@@ -36,7 +36,7 @@ test('a text git cannot read fails the change, naming the path and the commit', 
   );
 });
 
-test('a path that is no regular file, or not there, is absent', () => {
+test('[p20] a path that is no regular file, or not there, is absent', () => {
   const read = changeOf((_root, at) => (at === parent ? { irregular: true } : { absent: true }));
   expect(read()).toEqual({ message: 'm', files: [{ path: 'a.ts' }] });
 });

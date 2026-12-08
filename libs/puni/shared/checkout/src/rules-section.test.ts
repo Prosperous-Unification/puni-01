@@ -3,7 +3,7 @@ import { readRulesSection, replaceRulesSection } from './rules-section';
 
 const text = '# r\n\n## Working here\n\n- a\n\n## Rules\n\n1. Old.\n\n## After\n\nkept\n';
 
-describe('replaceRulesSection', () => {
+describe('[p30] replaceRulesSection', () => {
   test('replaces exactly the section readRulesSection reads, keeping what is around it', () => {
     expect(readRulesSection(text)).toBe('## Rules\n\n1. Old.\n\n');
     expect(replaceRulesSection(text, '## Rules\n\n1. New.\n\n')).toBe(

@@ -58,7 +58,7 @@ function open(
   return { host, run, services };
 }
 
-describe('the navigator plan add service', () => {
+describe('[p20] the navigator plan add service', () => {
   test('files from the workspace root of its env and answers the filed path', async () => {
     const { host, services } = open({ ...pair, [`${state}/notes/body.md`]: 'Steps.\n' });
     const service = services()['navigator plan add'];
@@ -111,7 +111,7 @@ describe('the navigator plan add service', () => {
 });
 
 describe('navigator plan add', () => {
-  test('files the plan against the state HEAD, prints its path and exits 0', async () => {
+  test('[p10] files the plan against the state HEAD, prints its path and exits 0', async () => {
     const { host, run } = open();
     expect(await run()).toEqual({ code: 0, stdout: `${filed}\n`, stderr: '' });
     expect(host.nodes.get(`${records}/${filed}`)).toBe(
@@ -119,7 +119,7 @@ describe('navigator plan add', () => {
     );
   });
 
-  test('the body file is found from the directory the command started in', async () => {
+  test('[p20] the body file is found from the directory the command started in', async () => {
     const { host, run } = open({ ...pair, [`${state}/notes/body.md`]: 'Steps.\n' });
     expect((await run({ bodyFile: 'body.md' }, `${state}/notes`)).code).toBe(0);
     expect(host.nodes.get(`${records}/${filed}`)).toEndWith('---\n\nSteps.\n');
@@ -136,13 +136,13 @@ describe('navigator plan add', () => {
       'error: topics has invalid entries ["Ops"]; expected 1 to 5 comma-separated topics, each lower-case letters and digits joined by single hyphens, no duplicates\n',
     ],
     [{ bodyFile: 'missing.md' }, `error: the body file ${state}/missing.md does not exist\n`],
-  ] as const)('%j is refused with one error line and exit 2', async (changes, stderr) => {
+  ] as const)('[p20] %j is refused with one error line and exit 2', async (changes, stderr) => {
     const { host, run } = open();
     expect(await run(changes)).toEqual({ code: 2, stdout: '', stderr });
     expect(host.nodes.has(`${records}/${filed}`)).toBe(false);
   });
 
-  test('an existing record is refused with exit 2 and kept', async () => {
+  test('[p20] an existing record is refused with exit 2 and kept', async () => {
     const { host, run } = open({ ...pair, [`${records}/${filed}`]: 'kept' });
     expect(await run()).toEqual({
       code: 2,
@@ -152,7 +152,7 @@ describe('navigator plan add', () => {
     expect(host.nodes.get(`${records}/${filed}`)).toBe('kept');
   });
 
-  test('a state repository with no commit is defective: one error line saying how to fix it, exit 1', async () => {
+  test('[p20] a state repository with no commit is defective: one error line saying how to fix it, exit 1', async () => {
     expect(await open(pair, {}).run()).toEqual({
       code: 1,
       stdout: '',
@@ -160,7 +160,7 @@ describe('navigator plan add', () => {
     });
   });
 
-  test('a body file that cannot be read is one error line and exit 1', async () => {
+  test('[p30] a body file that cannot be read is one error line and exit 1', async () => {
     const { run } = open({ ...pair, [`${state}/body`]: { directory: true } });
     expect(await run({ bodyFile: 'body' })).toEqual({
       code: 1,
@@ -169,7 +169,7 @@ describe('navigator plan add', () => {
     });
   });
 
-  test('a missing records checkout is one error line, exit 1', async () => {
+  test('[p20] a missing records checkout is one error line, exit 1', async () => {
     const run = await open({ [`${state}/puni.json`]: pair[`${state}/puni.json`] ?? '' }).run();
     expect([run.code, run.stdout]).toEqual([1, '']);
     expect(run.stderr).toStartWith(

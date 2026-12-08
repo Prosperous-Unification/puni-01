@@ -31,7 +31,7 @@ const tea = {
   },
 };
 
-describe('the strict form of a reply schema', () => {
+describe('[p20] the strict form of a reply schema', () => {
   test('closes every object, requires every property, and makes the optional ones nullable', () => {
     expect(strictReplySchema(tea)).toEqual({
       schema: {

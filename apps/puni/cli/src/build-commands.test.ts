@@ -170,7 +170,7 @@ function doLeaf(input: unknown): unknown {
   return { points: [] };
 }
 
-describe('puni workflow run build', () => {
+describe('[p10] puni workflow run build', () => {
   test('builds a valid plan of form 2', () => {
     const held = JSON.parse(JSON.stringify(planDocument())) as Parameters<typeof judgeForm2>[0];
     expect(judgeForm2(held, Infinity)).toEqual([]);

@@ -26,7 +26,7 @@ function openMemoryHost(
 
 const registry = formatRegistry('system-state', fixtureRemotes, 1);
 
-describe('a rule over a memory file system', () => {
+describe('[p20] a rule over a memory file system', () => {
   test('CLAUDE.md linking elsewhere is a claude.symlink finding', () => {
     const host = openMemoryHost({
       '/r/puni.json': registry,
@@ -56,7 +56,7 @@ describe('a rule over a memory file system', () => {
   });
 });
 
-describe('the repository check turns defect kinds into findings', () => {
+describe('[p10] the repository check turns defect kinds into findings', () => {
   function createCheck(host: PuniTestCheckHost) {
     const { container } = host;
     return createRepositoryCheck({

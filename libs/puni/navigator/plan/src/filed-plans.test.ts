@@ -63,7 +63,7 @@ function unattended(): PuniPlanForm2 {
   return filed(draft(), { resolved: waive(settings) });
 }
 
-test('a plan accepted as it is, by its owner or a waiver, is read', () => {
+test('[p10] a plan accepted as it is, by its owner or a waiver, is read', () => {
   for (const document of [accepted(draft()), unattended()]) {
     expect(read(document).plan.goal).toBe('Do it.');
   }
@@ -75,15 +75,18 @@ test.each([
   ['it', `superseded-by: ${newer}\n`, ''],
   ['the newer one', '', `supersedes: nav/plans/x.md, ${path}\n`],
   ['both', `superseded-by: ${newer}\n`, `supersedes: ${path}\n`],
-])('a superseded plan is refused, naming the newer one, when %s says so', (_what, own, theirs) => {
-  const text = planRecord().replace('\n---\n', `\n${theirs}---\n`);
-  throws(
-    () => read(accepted(draft()), own, { [newer]: text }),
-    (caught) =>
-      caught instanceof PuniServiceCallRefused &&
-      caught.message.startsWith(`${path} is superseded by ${newer}`),
-  );
-});
+])(
+  '[p20] a superseded plan is refused, naming the newer one, when %s says so',
+  (_what, own, theirs) => {
+    const text = planRecord().replace('\n---\n', `\n${theirs}---\n`);
+    throws(
+      () => read(accepted(draft()), own, { [newer]: text }),
+      (caught) =>
+        caught instanceof PuniServiceCallRefused &&
+        caught.message.startsWith(`${path} is superseded by ${newer}`),
+    );
+  },
+);
 
 test.each<[string, (document: Accepted) => object, () => PuniPlanForm2]>([
   [
@@ -94,7 +97,7 @@ test.each<[string, (document: Accepted) => object, () => PuniPlanForm2]>([
   ['no review that accepts it', () => ({ reviews: [] }), () => accepted(draft())],
   ['no stamp of that review', () => ({ rounds: [] }), () => accepted(draft())],
   ['a waiver of other settings', () => ({ settings: { ...settings, commit: null } }), unattended],
-])('a plan with %s is not exported', (_what, change, made) => {
+])('[p20] a plan with %s is not exported', (_what, change, made) => {
   const document = made() as Accepted;
   throws(
     () => read({ ...document, ...change(document) }),
@@ -104,11 +107,11 @@ test.each<[string, (document: Accepted) => object, () => PuniPlanForm2]>([
   );
 });
 
-test('a plan of form 2 its owner accepted as it is is read', () => {
+test('[p20] a plan of form 2 its owner accepted as it is is read', () => {
   expect(read(form2).plan.goal).toBe('Tea.');
 });
 
-test('a plan of form 2 that is not accepted is refused', () => {
+test('[p20] a plan of form 2 that is not accepted is refused', () => {
   throws(
     () => read({ ...form2, outcome: 'rejected', acceptance: undefined }),
     (caught) =>
@@ -117,7 +120,7 @@ test('a plan of form 2 that is not accepted is refused', () => {
   );
 });
 
-test('a plan of form 2 its owner accepted that fails its checks is not exported', () => {
+test('[p20] a plan of form 2 its owner accepted that fails its checks is not exported', () => {
   const points = [{ ...settled, confidence: 0.9 }];
   const scored = points as readonly PuniWorkflowPoint[];
   const failing = reaccepted({
@@ -139,7 +142,7 @@ test('a plan of form 2 its owner accepted that fails its checks is not exported'
   );
 });
 
-test('a plan of form 2 that holds other work than its owner accepted is not exported', () => {
+test('[p20] a plan of form 2 that holds other work than its owner accepted is not exported', () => {
   const resized = { ...form2, size: 'small' } as const;
   const held = readForm2(resized);
   expect(judgeForm2(held, Infinity)).toEqual([]);

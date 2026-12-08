@@ -28,7 +28,7 @@ function loadsCompiler(args: readonly string[]): boolean {
   return readFileSync(out, 'utf8') === 'true';
 }
 
-describe('the TypeScript compiler', () => {
+describe('[p20] the TypeScript compiler', () => {
   test.each([[['--version']], [['burokrat', 'wiki', 'map']]])(
     'is not loaded by puni %j',
     (args) => {

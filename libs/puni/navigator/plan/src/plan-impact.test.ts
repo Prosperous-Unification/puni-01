@@ -78,7 +78,7 @@ function run(request: Omit<PuniPlanImpactRequest, 'kind' | 'path'>) {
   );
 }
 
-test('shows what changing a decision reaches, through the points and the design to the leaves', async () => {
+test('[p20] shows what changing a decision reaches, through the points and the design to the leaves', async () => {
   const { code, stdout } = await run({ point: 'f-1', option: 'b', json: false });
   expect(code).toBe(0);
   expect(stdout).toBe(
@@ -94,13 +94,13 @@ test('shows what changing a decision reaches, through the points and the design 
   );
 });
 
-test('answers as JSON', async () => {
+test('[p30] answers as JSON', async () => {
   const { code, stdout } = await run({ point: 'f-1', json: true });
   expect(code).toBe(0);
   expect(JSON.parse(stdout)).toMatchObject({ point: 'f-1', leaves: ['1', '2'], design: ['R1'] });
 });
 
-test('refuses an option the point does not offer', async () => {
+test('[p20] refuses an option the point does not offer', async () => {
   const { code, stderr } = await run({ point: 'f-1', option: 'z', json: false });
   expect(code).not.toBe(0);
   expect(stderr).toContain('the point f-1 offers no option z');

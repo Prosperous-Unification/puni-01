@@ -53,7 +53,7 @@ function open(
   return { host, run };
 }
 
-describe('burokrat adr add', () => {
+describe('[p20] burokrat adr add', () => {
   test('files a adr record against the state HEAD, prints its path and exits 0', async () => {
     const { host, run } = open();
     expect(await run()).toEqual({ code: 0, stdout: `${filed}\n`, stderr: '' });

@@ -75,7 +75,7 @@ function buildHost(behaviour: (root: string) => Promise<{ output: { root: string
   return { host, graph, disposed };
 }
 
-describe('callService', () => {
+describe('[p10] callService', () => {
   test('answers with the output and the meta of the call', async () => {
     const { host } = buildHost((root) => Promise.resolve({ output: { root } }));
     const run = {
@@ -174,7 +174,7 @@ describe('callService', () => {
   });
 });
 
-describe('the env lifetime', () => {
+describe('[p20] the env lifetime', () => {
   test('a singleton that depends on the env is refused when it resolves', () => {
     const builder = DiBag.createBuilder()
       .withServices({
@@ -200,7 +200,7 @@ describe('the env lifetime', () => {
   });
 });
 
-describe('serviceOf', () => {
+describe('[p20] serviceOf', () => {
   test('serviceOf runs its work from the workspace root of the call', async () => {
     const service = serviceOf('test root', (root: string, input: { readonly name: string }) => ({
       at: `${root}/${input.name}`,
@@ -212,7 +212,7 @@ describe('serviceOf', () => {
   });
 });
 
-describe('parseEnv', () => {
+describe('[p20] parseEnv', () => {
   test('reads back every field of a full env, and refuses one with a part of the wrong kind', () => {
     const full: PuniServiceCallEnv = {
       host: { id: 'runner-3', platform: 'linux', labels: { pool: 'ci' } },

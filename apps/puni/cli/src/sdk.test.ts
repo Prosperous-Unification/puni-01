@@ -41,7 +41,7 @@ function listPaths(tree: object, prefix: readonly string[] = []): string[] {
   );
 }
 
-describe('the puni SDK', () => {
+describe('[p10] the puni SDK', () => {
   test('has one function for every command, at its command path, and those only workflows call', () => {
     const uncommanded = [
       ...['current', 'file', 'check', 'publish'].map((name) => `burokrat record ${name}`),

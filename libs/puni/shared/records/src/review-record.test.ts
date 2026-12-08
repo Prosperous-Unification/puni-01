@@ -28,7 +28,7 @@ const review = {
   findings: [finding],
 } as const;
 
-describe('review record', () => {
+describe('[p20] review record', () => {
   test('parses criteria and a candidate before it has a score', () => {
     const criteria = parseReviewCriteria(review.criteria);
     const candidate = {

@@ -42,7 +42,7 @@ function judge(rule: PuniRepositoryRule) {
   return dropRemedies(host.judge(rule, root));
 }
 
-describe('secrets.plaintext', () => {
+describe('[p10] secrets.plaintext', () => {
   test.each(configuredSamples)('a bare credential in %s is found', (file, line) => {
     writeRepositoryFile(root, `apps/one/${file}`, `name: one\n${line}\n`);
     expect(judge(forbidPlaintextSecrets)).toEqual([
@@ -67,7 +67,7 @@ describe('secrets.plaintext', () => {
   });
 });
 
-describe('secrets.addresses', () => {
+describe('[p10] secrets.addresses', () => {
   test('loopback, unspecified, broadcast and documentation addresses and non-addresses pass', () => {
     writeRepositoryFile(
       root,
@@ -103,7 +103,7 @@ describe('secrets.addresses', () => {
   });
 });
 
-describe('code.header', () => {
+describe('[p30] code.header', () => {
   test.each([
     ['a comment then a blank line', '// Restarts.\n\nexport const a = 1;\n'],
     ['a block comment then an import', "/* Ops. */\nimport { a } from './a';\n"],
@@ -130,7 +130,7 @@ describe('code.header', () => {
   });
 });
 
-describe('docs.commands judges Nx project names', () => {
+describe('[p30] docs.commands judges Nx project names', () => {
   beforeEach(() => {
     writeRulesVersionFiles(root, latestRulesVersion);
   });
@@ -160,7 +160,7 @@ describe('docs.commands judges Nx project names', () => {
   });
 });
 
-describe('heading anchors', () => {
+describe('[p30] heading anchors', () => {
   test.each([
     ['Gate failures', 'gate-failures'],
     ['`nx sync:check` fails', 'nx-synccheck-fails'],

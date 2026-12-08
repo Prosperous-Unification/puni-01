@@ -16,7 +16,7 @@ async function stubborn() {
   return child;
 }
 
-describe('createProcessStopper', () => {
+describe('[p20] createProcessStopper', () => {
   test('a process that ignores SIGTERM is killed, and stop waits until it has ended', async () => {
     const stopper = createProcessStopper();
     const child = await stubborn();

@@ -241,7 +241,7 @@ async function timed(work: () => Promise<unknown>): Promise<number> {
 }
 
 describe('a build over git, on a test remote', () => {
-  test('eight leaves, three at once, are delivered faster than one at a time', async () => {
+  test('[p10] eight leaves, three at once, are delivered faster than one at a time', async () => {
     const work = repository();
     let running = 0;
     let most = 0;
@@ -270,7 +270,7 @@ describe('a build over git, on a test remote', () => {
     expect(threeAtOnce).toBeLessThan(oneAtATime);
   }, 60_000);
 
-  test('a change that renames a path from outside its touches is refused', async () => {
+  test('[p20] a change that renames a path from outside its touches is refused', async () => {
     const work = repository();
     const ports = builds(work, (_, attempt, workspace) => {
       mkdirSync(join(workspace.directory, 'libs/010'), { recursive: true });
@@ -288,7 +288,7 @@ describe('a build over git, on a test remote', () => {
     expect(entry).toMatchObject({ reason: "the change goes beyond the leaf's touches: README.md" });
   }, 30_000);
 
-  test('a push is refused by the hook, and one forced past it fails the leaf', async () => {
+  test('[p20] a push is refused by the hook, and one forced past it fails the leaf', async () => {
     const work = repository();
     const refusals: string[] = [];
     const ports = builds(work, async (one, attempt, workspace) => {
@@ -311,7 +311,7 @@ describe('a build over git, on a test remote', () => {
     expect(built.report.owner).toEqual(['010']);
   }, 30_000);
 
-  test('a test that passes without the change is refused', async () => {
+  test('[p20] a test that passes without the change is refused', async () => {
     const work = repository();
     const built = await buildLeaves(
       planOf([
@@ -331,7 +331,7 @@ describe('a build over git, on a test remote', () => {
     expect(built.report.owner).toEqual(['010']);
   }, 30_000);
 
-  test('the worktree and branch of each attempt are removed once the attempt is over', async () => {
+  test('[p20] the worktree and branch of each attempt are removed once the attempt is over', async () => {
     const work = repository();
     const ports = builds(work, async (one, attempt, workspace) => {
       if (attempt === 1) return { points: [] };
@@ -346,7 +346,7 @@ describe('a build over git, on a test remote', () => {
     expect(git(work, ['worktree', 'list']).out).not.toMatch(/-010-\d/u);
   }, 30_000);
 
-  test('a delivered leaf is found again after a crash, and not done twice', async () => {
+  test('[p20] a delivered leaf is found again after a crash, and not done twice', async () => {
     const work = repository();
     const first = builds(work, honest(0));
     await buildLeaves(planOf([leaf('010')]), { atOnce: 1, login: 1 }, first);
@@ -368,7 +368,7 @@ describe('a build over git, on a test remote', () => {
     expect(built.report.done).toEqual(['010']);
   }, 30_000);
 
-  test('a plan that may not merge leaves the pull request pending until the owner merges it', async () => {
+  test('[p20] a plan that may not merge leaves the pull request pending until the owner merges it', async () => {
     const work = repository();
     const ports = builds(work, honest(0), false);
     const plan = planOf([leaf('010'), { ...leaf('020'), dependsOn: ['010'] }]);
@@ -388,7 +388,7 @@ describe('a build over git, on a test remote', () => {
     });
   }, 30_000);
 
-  test("a leaf's test and the gate run without the host's variables, may not push, and are killed when they hang", async () => {
+  test("[p20] a leaf's test and the gate run without the host's variables, may not push, and are killed when they hang", async () => {
     const work = repository();
     process.env['PUNI_HOST_SECRET'] = 'leaked';
     try {
@@ -416,7 +416,7 @@ describe('a build over git, on a test remote', () => {
     }
   }, 30_000);
 
-  test('an attempt started again after the base moved keeps the base it was made from, and its merge is checked again', async () => {
+  test('[p30] an attempt started again after the base moved keeps the base it was made from, and its merge is checked again', async () => {
     const work = repository();
     let tries = 0;
     const ports = builds(work, async (one, attempt, workspace) => {
@@ -443,7 +443,7 @@ describe('a build over git, on a test remote', () => {
     expect(rechecked).toEqual([git(work, ['rev-parse', 'HEAD']).out]);
   }, 30_000);
 
-  test('a leaf merged onto a moved base whose gate then fails is not pushed, and fails naming why', async () => {
+  test('[p20] a leaf merged onto a moved base whose gate then fails is not pushed, and fails naming why', async () => {
     const work = repository();
     const ports = builds(work, honest(0));
     const candidate = await ports.work.perform(leaf('010'), 1);
@@ -465,7 +465,7 @@ describe('a build over git, on a test remote', () => {
     expect(git(work, ['rev-parse', 'origin/main']).out).toBe(tip);
   }, 30_000);
 
-  test('a plan that may merge delivers each leaf through a pull request the forge merges once its checks pass', async () => {
+  test('[p20] a plan that may merge delivers each leaf through a pull request the forge merges once its checks pass', async () => {
     const work = repository();
     const forge = fakeForge();
     const ports = builds(work, honest(0), true, forge.options);
@@ -479,7 +479,7 @@ describe('a build over git, on a test remote', () => {
     );
   }, 30_000);
 
-  test('a check that fails, or checks that never end, fail the leaf with what CI said, and nothing merges', async () => {
+  test('[p20] a check that fails, or checks that never end, fail the leaf with what CI said, and nothing merges', async () => {
     const work = repository();
     const forge = fakeForge();
     forge.checks.set('puni/leaves/digest1/010', { failure: 'gate: 3 tests failed' });
@@ -504,7 +504,7 @@ describe('a build over git, on a test remote', () => {
     expect(git(work, ['rev-parse', 'origin/main']).out).toBe(tip);
   }, 30_000);
 
-  test('paths git would quote are read as they are named', async () => {
+  test('[p30] paths git would quote are read as they are named', async () => {
     const work = repository();
     const names = ['libs/010/tab\there.ts', 'libs/010/naïve.ts', 'libs/010/"quoted".ts'];
     const ports = builds(work, (_, attempt, workspace) => {
@@ -528,7 +528,7 @@ describe('a build over git, on a test remote', () => {
     );
   }, 30_000);
 
-  test('a push the remote refuses for another reason than a moved branch goes to the owner with what git said', async () => {
+  test('[p30] a push the remote refuses for another reason than a moved branch goes to the owner with what git said', async () => {
     const work = repository();
     const hook = join(scratch, 'remote.git', 'hooks', 'pre-receive');
     writeFileSync(hook, '#!/bin/sh\necho "the base branch is protected" >&2\nexit 1\n');
@@ -542,7 +542,7 @@ describe('a build over git, on a test remote', () => {
     expect('owner' in delivered ? delivered.owner : '').toContain('the base branch is protected');
   }, 30_000);
 
-  test('a pull request squashed and its branch deleted is found merged through the forge', async () => {
+  test('[p20] a pull request squashed and its branch deleted is found merged through the forge', async () => {
     const work = repository();
     const forge: { merged?: string } = {};
     const ports = builds(work, honest(0), false, {
@@ -560,7 +560,7 @@ describe('a build over git, on a test remote', () => {
     expect((await buildLeaves(plan, { atOnce: 1, login: 1 }, ports)).report.done).toEqual(['010']);
   }, 30_000);
 
-  test('a pull request closed without being merged leaves the leaf to the owner, with what the forge says', async () => {
+  test('[p30] a pull request closed without being merged leaves the leaf to the owner, with what the forge says', async () => {
     const work = repository();
     const forge: { closed?: string } = {};
     const ports = builds(work, honest(0), false, {

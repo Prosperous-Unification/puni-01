@@ -14,7 +14,7 @@ function run(argv: readonly string[], cwd: string) {
   return { code: child.exitCode, stdout: child.stdout.toString(), stderr: child.stderr.toString() };
 }
 
-describe('the @puni-01/puni package, packed and installed in a project of its own', () => {
+describe('[p20] the @puni-01/puni package, packed and installed in a project of its own', () => {
   const project = scratchDirectories.createDirectory('puni-package-');
   const packed = scratchDirectories.createDirectory('puni-tarball-');
 

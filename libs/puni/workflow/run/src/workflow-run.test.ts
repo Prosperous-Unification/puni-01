@@ -197,7 +197,7 @@ const startAda = {
   inputs: ['name=Ada'],
 } as const;
 
-describe('workflowParser', () => {
+describe('[p10] workflowParser', () => {
   test.each([
     ['', { kind: 'help', path: [] }],
     ['list', { kind: 'workflow list', json: false }],
@@ -338,7 +338,7 @@ describe('workflowParser', () => {
 });
 
 describe('puni workflow', () => {
-  test('list names each workflow with its description, or as JSON with its inputs', async () => {
+  test('[p20] list names each workflow with its description, or as JSON with its inputs', async () => {
     const { leaf } = open();
 
     expect(await leaf('workflow list', { kind: 'workflow list', json: false })).toEqual({
@@ -356,7 +356,7 @@ describe('puni workflow', () => {
     ]);
   });
 
-  test('next refuses a paused run whose workflow this host no longer ships, naming it', async () => {
+  test('[p20] next refuses a paused run whose workflow this host no longer ships, naming it', async () => {
     const before = open();
     expect((await before.leaf('workflow run', startAda)).code).toBe(0);
     const after = open({}, undefined, 0);
@@ -373,7 +373,7 @@ describe('puni workflow', () => {
     });
   });
 
-  test('run, next and submit carry a run from start to done, printing each answer as JSON', async () => {
+  test('[p10] run, next and submit carry a run from start to done, printing each answer as JSON', async () => {
     const { leaf } = open({ 'wrong.json': '{"nice": true}\n', 'reply.json': '{"kind": true}\n' });
 
     const started = await leaf('workflow run', startAda);
@@ -413,7 +413,7 @@ describe('puni workflow', () => {
     });
   });
 
-  test('a run for a work item reports its subject, its steps and every attempt, changing nothing', async () => {
+  test('[p20] a run for a work item reports its subject, its steps and every attempt, changing nothing', async () => {
     const { leaf, bytes } = open();
     await leaf('workflow run', { ...startAda, ...subject });
     const before = bytes('run.sqlite');
@@ -437,7 +437,7 @@ describe('puni workflow', () => {
     expect(bytes('run.sqlite')).toEqual(before);
   });
 
-  test('a subject given in part is refused with one error line and exit 2', async () => {
+  test('[p30] a subject given in part is refused with one error line and exit 2', async () => {
     const { leaf, root } = open();
 
     expect(await leaf('workflow run', { ...startAda, project: 'shop' })).toEqual({
@@ -449,7 +449,7 @@ describe('puni workflow', () => {
     expect(existsSync(join(root, 'run.sqlite'))).toBe(false);
   });
 
-  test('sync posts the run to its WBS work item once: attempt start and end, then done', async () => {
+  test('[p20] sync posts the run to its WBS work item once: attempt start and end, then done', async () => {
     const wbs = fakeWbs();
     const { leaf } = open({ 'reply.json': '{"kind": true}\n' }, undefined, 1, wbs);
     const started = await leaf('workflow run', { ...startAda, ...subject });
@@ -516,7 +516,7 @@ describe('puni workflow', () => {
       'the WBS refused the sync: 409 attempt_running',
     ],
   ] as const)(
-    'sync with %s prints one error line, posts and records nothing',
+    '[p20] sync with %s prints one error line, posts and records nothing',
     async (_name, options, code, message) => {
       const wbs = fakeWbs('steps' in options ? options.steps : undefined);
       if ('refusal' in options) wbs.refuse(options.refusal);
@@ -545,7 +545,7 @@ describe('puni workflow', () => {
     },
   );
 
-  test('match prints how the steps match a step manifest, exit 1 when they do not', async () => {
+  test('[p20] match prints how the steps match a step manifest, exit 1 when they do not', async () => {
     const steps = (codes: string[]) =>
       JSON.stringify({
         version: 1,
@@ -580,7 +580,7 @@ describe('puni workflow', () => {
     });
   });
 
-  test('describe prints a workflow as data, its steps in order', async () => {
+  test('[p20] describe prints a workflow as data, its steps in order', async () => {
     const { leaf } = open();
 
     const described = await leaf('workflow describe', { kind: 'workflow describe', name: 'greet' });
@@ -605,7 +605,7 @@ describe('puni workflow', () => {
     [{ name: 'greet', inputs: ['name'] }, 'error: --input name is not NAME=VALUE\n'],
     [{ name: 'greet', inputs: ['name=a', 'name=b'] }, 'error: --input name is given twice\n'],
     [{ name: 'greet', inputs: [] }, 'error: the workflow greet needs the input name\n'],
-  ])('run %j is refused with one error line and exit 2', async (changes, stderr) => {
+  ])('[p20] run %j is refused with one error line and exit 2', async (changes, stderr) => {
     const { leaf } = open();
 
     expect(
@@ -613,7 +613,7 @@ describe('puni workflow', () => {
     ).toEqual({ code: 2, stdout: '', stderr });
   });
 
-  test('a missing run, a state file of the earlier engine and an unreadable reply are each one error line', async () => {
+  test('[p20] a missing run, a state file of the earlier engine and an unreadable reply are each one error line', async () => {
     const { leaf, root } = open({ 'old.json': '{"workflow": "greet"}\n', 'bad.json': 'not json' });
     const started = await leaf('workflow run', startAda);
 
@@ -641,7 +641,7 @@ describe('puni workflow', () => {
     expect(unreadable.stderr).toStartWith(`error: the reply ${root}/bad.json `);
   });
 
-  test('a task that fails prints the failed answer and exits 1', async () => {
+  test('[p10] a task that fails prints the failed answer and exits 1', async () => {
     const { leaf } = open({}, () => Promise.reject(new Error('no greeting today')));
 
     const failed = await leaf('workflow run', startAda);
@@ -656,7 +656,7 @@ describe('puni workflow', () => {
     });
   });
 
-  test('a workflow the host lists twice is refused by name', async () => {
+  test('[p30] a workflow the host lists twice is refused by name', async () => {
     const { leaf } = open({}, undefined, 2);
 
     expect(await leaf('workflow run', startAda)).toEqual({

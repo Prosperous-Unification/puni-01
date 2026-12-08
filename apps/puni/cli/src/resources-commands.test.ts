@@ -21,7 +21,7 @@ function runPuni(args: readonly string[], cwd: string) {
   return puni.run(args, cwd);
 }
 
-describe('dash resources in process, in a committed demo repository', () => {
+describe('[p20] dash resources in process, in a committed demo repository', () => {
   let state = '';
 
   beforeEach(() => {

@@ -87,7 +87,7 @@ function commitFile(directory: string, path: string): string {
 
 const tipOf = (remote: string) => plain(remote, 'rev-parse', 'refs/heads/trunk');
 
-describe('the detached worktree', () => {
+describe('[p20] the detached worktree', () => {
   test('opens at the commit on no branch, and is removed', () => {
     const { root, work, first } = repositories();
     commitFile(work, 'b.txt');
@@ -103,7 +103,7 @@ describe('the detached worktree', () => {
   });
 });
 
-describe('a file at a commit', () => {
+describe('[p20] a file at a commit', () => {
   test('is read as the commit has it, whatever a later commit and the worktree have', () => {
     const { work, first } = repositories();
     commitFile(work, 'a.txt');
@@ -141,7 +141,7 @@ describe('a file at a commit', () => {
   });
 });
 
-describe('the remote', () => {
+describe('[p20] the remote', () => {
   test('its default branch and tip are what it has now, not at the last fetch', () => {
     const { remote, work, other } = repositories();
     const moved = commitFile(other, 'b.txt');
@@ -165,7 +165,7 @@ describe('the remote', () => {
   });
 });
 
-test('two fetches of one clone at once both answer the tip', async () => {
+test('[p30] two fetches of one clone at once both answer the tip', async () => {
   const { root, work, other } = repositories();
   const moved = commitFile(other, 'b.txt');
   plain(other, 'push', '-q', 'origin', 'HEAD:trunk');
@@ -198,7 +198,7 @@ process.stdout.write(JSON.stringify(git.fetchDefaultBranch(${JSON.stringify(work
   expect(plain(work, 'for-each-ref', '--format=%(refname)', 'refs/puni')).toBe('');
 });
 
-describe('committing paths', () => {
+describe('[p10] committing paths', () => {
   test('commits those alone: new and deleted, read literally', () => {
     const { work } = repositories();
     for (const path of ['gone.txt', 'kept.txt']) commitFile(work, path);
@@ -288,7 +288,7 @@ describe('committing paths', () => {
   });
 });
 
-describe('a commit a hook changed is refused, naming the path:', () => {
+describe('[p20] a commit a hook changed is refused, naming the path:', () => {
   test.each([
     ['a file rewritten and staged', 'echo other > b.txt\ngit add b.txt', 'bytes of b.txt'],
     [
@@ -322,7 +322,7 @@ describe('a commit a hook changed is refused, naming the path:', () => {
   });
 });
 
-test('a relative hooks path in a linked worktree runs the hooks of the main checkout', () => {
+test('[p30] a relative hooks path in a linked worktree runs the hooks of the main checkout', () => {
   const { root, work, first } = repositories();
   plain(work, 'config', 'core.hooksPath', '.git/hooks');
   script(join(work, '.git', 'hooks', 'pre-commit'), 'echo not this >&2\nexit 1');
@@ -334,7 +334,7 @@ test('a relative hooks path in a linked worktree runs the hooks of the main chec
   });
 });
 
-test('a file an attribute has git change on checkout is altered', () => {
+test('[p30] a file an attribute has git change on checkout is altered', () => {
   const { root, work } = repositories();
   mkdirSync(join(work, 'dir'));
   for (const path of ['.gitattributes', 'dir/c.txt']) {
@@ -348,7 +348,7 @@ test('a file an attribute has git change on checkout is altered', () => {
   expect(git.listAltered(linked, ['a.txt'])).toEqual({ files: [] });
 });
 
-describe('where a remote goes', () => {
+describe('[p10] where a remote goes', () => {
   // In two parts, so that no line holds a credential.
   const login = ['me', 'hush'].join(':');
   const read = (work: string) => {
@@ -401,7 +401,7 @@ describe('where a remote goes', () => {
   });
 });
 
-describe('pushing a commit', () => {
+describe('[p10] pushing a commit', () => {
   test('makes it the tip, and sends no later commit and no tag', () => {
     const { remote, work, first } = repositories();
     const commit = commitFile(work, 'b.txt');
@@ -515,7 +515,7 @@ describe('pushing a commit', () => {
   });
 });
 
-describe('a fast-forward', () => {
+describe('[p20] a fast-forward', () => {
   /** A commit the other clone made of `path`, fetched into the first. */
   function fetchedCommit(path: string) {
     const made = repositories();
@@ -572,7 +572,7 @@ describe('a fast-forward', () => {
   });
 });
 
-describe('in a hook of another repository', () => {
+describe('[p20] in a hook of another repository', () => {
   const inherited = (variables: Readonly<Record<string, string>>) =>
     createBunGit({
       processRunner: {
@@ -607,7 +607,7 @@ describe('in a hook of another repository', () => {
   });
 });
 
-test('what is staged is what the commit being made holds, when a hook asks', () => {
+test('[p30] what is staged is what the commit being made holds, when a hook asks', () => {
   const { work } = repositories();
   writeFileSync(join(work, 'a.txt'), 'changed\n');
   for (const path of ['b.txt', 'c.txt']) writeFileSync(join(work, path), 'x\n');
@@ -640,7 +640,7 @@ const server = Bun.serve({
 process.stdout.write(String(server.port));
 `;
 
-describe('a remote that wants a credential', () => {
+describe('[p20] a remote that wants a credential', () => {
   test('fails each remote operation, asking neither a program nor the terminal', async () => {
     const { root, work, first } = repositories();
     const asked = join(root, 'asked');

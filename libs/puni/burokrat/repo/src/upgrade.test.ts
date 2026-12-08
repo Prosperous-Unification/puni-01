@@ -100,7 +100,7 @@ function open({
 }
 
 describe('burokrat repo upgrade', () => {
-  test('with no findings at the latest rules version it rewrites the rules, repins puni.json and says so', async () => {
+  test('[p20] with no findings at the latest rules version it rewrites the rules, repins puni.json and says so', async () => {
     const { run, file, judged } = open();
     expect(await run()).toEqual({
       code: 0,
@@ -117,13 +117,13 @@ describe('burokrat repo upgrade', () => {
     expect(file('AGENTS.md')).toBe(agents(latestText));
   });
 
-  test('a source section that ends its file goes mid-file with one blank line before the next heading', async () => {
+  test('[p30] a source section that ends its file goes mid-file with one blank line before the next heading', async () => {
     const { run, file } = open({ target: agents(`${oldText}\n\n\n`, '## Later\n\nkept\n') });
     expect((await run()).code).toBe(0);
     expect(file('AGENTS.md')).toBe(agents(`${latestText}\n`, '## Later\n\nkept\n'));
   });
 
-  test('with findings in either repository it prints each, changes nothing and exits 1', async () => {
+  test('[p20] with findings in either repository it prints each, changes nothing and exits 1', async () => {
     const { host, run } = open({
       findings: {
         'system-state': [later('demo.a'), later('demo.b')],
@@ -147,7 +147,7 @@ describe('burokrat repo upgrade', () => {
     expect(host.nodes).toEqual(before);
   });
 
-  test('findings only in the records repository still refuse the upgrade', async () => {
+  test('[p20] findings only in the records repository still refuse the upgrade', async () => {
     const { run, file } = open({
       findings: { 'system-state': [], 'system-records': [later('demo.c')] },
     });
@@ -157,13 +157,13 @@ describe('burokrat repo upgrade', () => {
     expect(file('puni.json')).toBe(registry(1));
   });
 
-  test('a puni.json pinning under the older rules key is repinned under rules-version', async () => {
+  test('[p30] a puni.json pinning under the older rules key is repinned under rules-version', async () => {
     const { run, file } = open({ tree: { [`${here}/puni.json`]: legacyRegistry(1) } });
     expect((await run()).stdout).toBe('upgraded: rules version 1 -> 2\n');
     expect(file('puni.json')).toBe(registry(2));
   });
 
-  test('at the latest rules version under the older rules key it rewrites only that key, judging nothing', async () => {
+  test('[p30] at the latest rules version under the older rules key it rewrites only that key, judging nothing', async () => {
     const { run, file, judged } = open({
       pin: 2,
       tree: { [`${here}/puni.json`]: legacyRegistry(2) },
@@ -181,7 +181,7 @@ describe('burokrat repo upgrade', () => {
     ]);
   });
 
-  test('at the latest rules version it says so, judges nothing and exits 0', async () => {
+  test('[p20] at the latest rules version it says so, judges nothing and exits 0', async () => {
     const { host, run, judged } = open({ pin: 2 });
     const before = new Map(host.nodes);
     expect(await run()).toEqual({
@@ -199,7 +199,7 @@ describe('burokrat repo upgrade', () => {
       'error: puni.json pins rules version 5, but puni 9.8.7 knows only up to rules version 2; upgrade puni\n',
     ],
   ] as const)(
-    '%s is refused: exit 2, nothing judged or written',
+    '[p20] %s is refused: exit 2, nothing judged or written',
     async (_name, options, stderr) => {
       const { host, run, judged } = open(options);
       const before = new Map(host.nodes);
@@ -225,7 +225,7 @@ describe('burokrat repo upgrade', () => {
       `error: ${here}/AGENTS.md has no ## Rules section to rewrite\n`,
     ],
   ] as const)(
-    '%s is defective before judging: exit 1, nothing written',
+    '[p30] %s is defective before judging: exit 1, nothing written',
     async (_name, options, stderr) => {
       const { host, run, judged } = open(options);
       const before = new Map(host.nodes);
@@ -234,7 +234,7 @@ describe('burokrat repo upgrade', () => {
     },
   );
 
-  test('raised to rules version 4 it opens each entry file declaring no type with its front matter', async () => {
+  test('[p30] raised to rules version 4 it opens each entry file declaring no type with its front matter', async () => {
     const readme = '---\ntitle: Shop\n---\n\n# shop\n';
     const { run, file, judged } = open({
       pin: 3,
@@ -265,7 +265,7 @@ describe('burokrat repo upgrade', () => {
     ]);
   });
 
-  test('raised to rules version 4 it leaves an entry file that declares a type, and a missing one, alone', async () => {
+  test('[p30] raised to rules version 4 it leaves an entry file that declares a type, and a missing one, alone', async () => {
     const typed = `---\npuni-doc-type: agents\n---\n\n${agents(oldText)}`;
     const { run, file, judged } = open({
       pin: 3,
@@ -286,7 +286,7 @@ describe('burokrat repo upgrade', () => {
     ]);
   });
 
-  test('raised to rules version 4 with no records checkout beside it, it declares the state files and judges', async () => {
+  test('[p30] raised to rules version 4 with no records checkout beside it, it declares the state files and judges', async () => {
     const { run, judged } = open({
       pin: 3,
       rulesVersion: 4,
@@ -296,13 +296,13 @@ describe('burokrat repo upgrade', () => {
     expect(judged.map(({ texts }) => texts['system-records'])).toEqual([{}]);
   });
 
-  test('raised from 1 to 2 it declares no type: types start at rules version 4', async () => {
+  test('[p30] raised from 1 to 2 it declares no type: types start at rules version 4', async () => {
     const { run, file } = open({ tree: { [`${here}/README.md`]: '# shop\n' } });
     expect((await run()).code).toBe(0);
     expect(file('README.md')).toBe('# shop\n');
   });
 
-  test('no puni.json above the directory is defective: exit 1', async () => {
+  test('[p20] no puni.json above the directory is defective: exit 1', async () => {
     const { host, run } = open();
     host.nodes.delete(`${here}/puni.json`);
     const outcome = await run();

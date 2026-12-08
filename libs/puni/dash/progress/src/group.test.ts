@@ -2,7 +2,7 @@ import { parse } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
 import { dashProgressParser } from './group';
 
-describe('dashProgressParser', () => {
+describe('[p20] dashProgressParser', () => {
   test('a bare progress asks for its help', () => {
     expect(parse(dashProgressParser, [])).toEqual({
       success: true,

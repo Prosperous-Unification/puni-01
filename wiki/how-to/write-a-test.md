@@ -9,6 +9,11 @@ read-when: deciding which test proves a change, or how a test reaches a module a
 Prove a behaviour at the narrowest seam that shows it. A shared or group library's own tests are
 the model, and the helpers are the exports of `@puni-monorepo/shared-testing`.
 
+Every test carries a priority, `[p10]`, `[p20]` or `[p30]` at the start of its title or of one
+enclosing describe's. The `puni/test-priority` lint rule of
+[eslint.config.js](../../eslint.config.js) says what each level means and refuses a test without
+one. `bun run gate:smoke` runs the p10 tests of a few files, on every push to a branch.
+
 - **A library test**, beside the code, over a memory host, as
   `libs/puni/dash/ops/src/ops.test.ts`. Cover every outcome of the command.
 - **A parser test**, in `apps/puni/cli/src/group-parsers.test.ts`: the lines a command accepts and

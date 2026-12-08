@@ -34,7 +34,7 @@ const mapLine = '- starting work on demo: [Start](wiki/start.md)';
  * here the one `repo init` made then, with a wiki page, a guide and a record added, no Markdown
  * file declaring a document type.
  */
-describe('a repository as repo init made it at rules version 3', () => {
+describe('[p20] a repository as repo init made it at rules version 3', () => {
   test('passes both checks and prints its map unchanged', () => {
     const { state } = makeRulesVersionThreePair(scratchDirectories, rulesVersionOneRules);
     const check = runPuni(['burokrat', 'check'], state);

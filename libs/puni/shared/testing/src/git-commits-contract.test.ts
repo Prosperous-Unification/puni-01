@@ -140,7 +140,7 @@ function listCommits(git: PuniGit, root: string, base: string, head: string) {
 describe.each([
   ['the bun adapter', openBunGit],
   ['the memory fake', openMemoryGit],
-] as const)('the Git commits contract: %s', (_name, open) => {
+] as const)('[p10] the Git commits contract: %s', (_name, open) => {
   const { git, root } = open();
 
   test('every commit of the range, oldest first, with its message and added lines; a renamed file adds every line', () => {
@@ -156,7 +156,7 @@ describe.each([
   });
 });
 
-describe('the bun adapter lists the paths a commit changes', () => {
+describe('[p20] the bun adapter lists the paths a commit changes', () => {
   test('with its parents: a renamed file as its old path and its new one, a root against nothing', () => {
     const { root, git, commit, write } = makeRepository('puni-git-paths-');
     write('a b.txt', 'a\n');
@@ -181,7 +181,7 @@ describe('the bun adapter lists the paths a commit changes', () => {
   });
 });
 
-describe('the bun adapter reads what a commit adds, whatever the repository says', () => {
+describe('[p20] the bun adapter reads what a commit adds, whatever the repository says', () => {
   const token = 'secret-line';
 
   test.each([
@@ -243,7 +243,7 @@ function scriptRunner(answers: Readonly<Record<string, string>>) {
   return { runner, runs };
 }
 
-describe('the bun adapter, scripted', () => {
+describe('[p30] the bun adapter, scripted', () => {
   const fullHash = 'f'.repeat(40);
   const answers = (patch: string) => ({
     'rev-parse': `${fullHash}\n`,

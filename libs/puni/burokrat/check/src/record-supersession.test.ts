@@ -57,7 +57,7 @@ function expectBreaches(...breaches: readonly (readonly [string, string])[]): vo
   );
 }
 
-describe('records.supersession at rules version 6', () => {
+describe('[p20] records.supersession at rules version 6', () => {
   test('a merge of two plans passes the check', async () => {
     writeMerge(second);
     expectBreaches();

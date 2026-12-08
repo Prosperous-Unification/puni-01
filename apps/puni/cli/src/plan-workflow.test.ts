@@ -59,7 +59,7 @@ function opened() {
 const nodesOf = (stored: Record<string, unknown>) =>
   (stored['rounds'] as { node: string }[]).map(({ node }) => node);
 
-describe('plan, by size', () => {
+describe('[p10] plan, by size', () => {
   test('small: one round of asking, a design of one line, no stress review', async () => {
     const { host, reach, go } = opened();
     await reach(host.start(goal), 'explore');
@@ -200,7 +200,7 @@ describe('plan, by size', () => {
   });
 });
 
-describe('plan, left to itself', () => {
+describe('[p20] plan, left to itself', () => {
   test('a delegated run goes from its goal to review with nobody asked, and files once its owner accepts', async () => {
     const { host, reach, go } = opened();
     await reach(host.start({ ...goal, 'settings-preset': delegated }), 'explore');
@@ -238,7 +238,7 @@ describe('plan, left to itself', () => {
   });
 });
 
-describe('plan, as its draft goes', () => {
+describe('[p20] plan, as its draft goes', () => {
   test('a late choice that makes a normal plan risky sends it back for design approval', async () => {
     const { host, reach, go } = opened();
     await reach(host.start({ ...goal, size: 'normal' }), 'explore');
@@ -276,7 +276,7 @@ describe('plan, as its draft goes', () => {
   });
 });
 
-describe('plan, abandoned', () => {
+describe('[p20] plan, abandoned', () => {
   test('a draft abandoned with a point open is filed without its draft, and passes the closing check', async () => {
     const { host, reach, go } = opened();
     await reach(host.start(goal), 'explore');
@@ -301,7 +301,7 @@ describe('plan, abandoned', () => {
   });
 });
 
-describe('plan, performed', () => {
+describe('[p20] plan, performed', () => {
   test('another model scores the points: one that wrote them is refused, and the round is handed out', async () => {
     const answers = {
       explore: [{ facts, points: [candidate('Which cup?')] }],
@@ -319,7 +319,7 @@ describe('plan, performed', () => {
   });
 });
 
-describe('plan, resumed', () => {
+describe('[p20] plan, resumed', () => {
   test('from each step that waits for a person, and after a process died at review', async () => {
     const { host, reach, go } = opened();
     const resumed = async (answered: PuniTestWorkflowAnswer) => {
@@ -344,7 +344,7 @@ describe('plan, resumed', () => {
   });
 });
 
-describe('plan, over what it replaces and how it is set', () => {
+describe('[p20] plan, over what it replaces and how it is set', () => {
   afterEach(() => {
     setSystemTime();
   });

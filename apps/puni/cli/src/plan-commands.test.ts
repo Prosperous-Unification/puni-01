@@ -12,7 +12,7 @@ import { makeStateRepository } from './repository.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 
-test('navigator plan export writes the file of a plan a real records remote has, whatever the checkout holds, in process', async () => {
+test('[p20] navigator plan export writes the file of a plan a real records remote has, whatever the checkout holds, in process', async () => {
   const state = makeStateRepository(scratchDirectories);
   const records = join(dirname(state), 'demo-records');
   const path = 'nav/plans/2031-04-01-a.md';

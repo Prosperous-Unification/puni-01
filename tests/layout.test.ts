@@ -34,7 +34,7 @@ function guard(backing: PuniCheckBacking, name: string, run: () => void): void {
 
 const isTest = (path: string) => /\.test(-host)?\.ts$/u.test(path);
 
-describe('what the gate runs', () => {
+describe('[p10] what the gate runs', () => {
   guard('shape', 'no test is skipped, focused or left to do', () => {
     const marked = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
       .filter((path) => isTest(path))
@@ -62,7 +62,7 @@ describe('what the gate runs', () => {
   );
 });
 
-describe('how tests run the CLI', () => {
+describe('[p20] how tests run the CLI', () => {
   guard(
     'shape',
     'a test that spawns the entrypoint sets CLAUDECODE and AGENT to 0, since Bun changes its output under agents',
@@ -83,7 +83,7 @@ describe('how tests run the CLI', () => {
   );
 });
 
-describe('where code may live', () => {
+describe('[p20] where code may live', () => {
   guard('shape', 'the app holds only its wiring files besides tests', () => {
     const source = listVisible('apps/puni/cli/src').filter((path) => !isTest(path));
     expect(source.map((path) => path.replace('apps/puni/cli/src/', '')).sort()).toEqual([
@@ -225,7 +225,7 @@ describe('where code may live', () => {
   });
 });
 
-describe('what the repository says', () => {
+describe('[p20] what the repository says', () => {
   guard('state', 'no page, prompt or comment marks something as old instead of deleting it', () => {
     const history =
       /\b(?:formerly|previously|deprecated|renamed from|was renamed|legacy|obsolete)\b/iu;
@@ -303,7 +303,7 @@ describe('what the repository says', () => {
   );
 });
 
-describe('how code fails', () => {
+describe('[p20] how code fails', () => {
   guard(
     'fail-loudly',
     'no catch block is empty: it handles the failure or says in a comment why none is due',
@@ -318,7 +318,7 @@ describe('how code fails', () => {
   );
 });
 
-describe('how the rules and the checks fit', () => {
+describe('[p20] how the rules and the checks fit', () => {
   test("AGENTS.md's rules are the principles, in their order", () => {
     const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
     const section = agents.slice(agents.indexOf('## Rules'));
