@@ -101,25 +101,3 @@ describe('records.supersession at epoch 6', () => {
     expectBreaches([merge, 'supersedes dash/x.md is not a record in a kind directory']);
   });
 });
-
-describe('records.supersession at epoch 5', () => {
-  test('one record of another kind still passes', async () => {
-    write(rival, { supersedes: decision });
-    write(decision, { 'superseded-by': rival });
-    const { code, stdout } = await checkAt(5);
-    expect(stdout).toContain('no findings');
-    expect(code).toBe(0);
-    const later = await checkAt(6);
-    expect(later.code).toBe(1);
-    expect(later.stdout).toContain(`supersedes ${decision}, which is of kind adr, not research`);
-  });
-
-  test('a list is still one path that is no record', async () => {
-    writeMerge(second);
-    const { code, stdout } = await checkAt(5);
-    expect(code).toBe(1);
-    expect(stdout).toContain(
-      `${merge}: supersedes ${first}, ${second} is not a record in a kind directory`,
-    );
-  });
-});

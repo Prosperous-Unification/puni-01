@@ -209,7 +209,7 @@ const modes: readonly (readonly [string, PuniCheckInput, string, string])[] = [
   [
     '--cross-project-links',
     { crossProjectLinks: true },
-    `ok: system-state, cross-project links, ${n(crossCount)} rules, no findings.\n${newer('demo.cross')}`,
+    `ok: system-state, cross-project links, ${crossCount === 1 ? '1 rule' : `${n(crossCount)} rules`}, no findings.\n${newer('demo.cross')}`,
     `${later('demo.cross')}\nfail: system-state, cross-project links, ${n(crossCount + 1)} rules, 1 finding.\n`,
   ],
   [
@@ -410,5 +410,9 @@ describe('the production rules', () => {
 
   test('the latest epoch is that of every rule', () => {
     expect(latestRulesEpoch).toBe(latestEpoch(listEveryRule(checkRules)));
+  });
+
+  test('deleting the versions that ended before it keeps the latest epoch at 11', () => {
+    expect(latestRulesEpoch).toBe(11);
   });
 });

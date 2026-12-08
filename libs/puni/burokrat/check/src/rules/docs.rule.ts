@@ -14,13 +14,7 @@ import {
   type PuniRepositoryRule,
   type PuniRuleReading,
 } from '../finding';
-import {
-  type PuniDocSelection,
-  listCode,
-  listInlineCode,
-  readPathReference,
-  selectsDocumentation,
-} from '../docs';
+import { isTypedDocumentation, readPathReference } from '../docs';
 import { isGeneratedFile, readAttributes } from '../generated-files';
 import { readSourceFile } from '../source-files';
 import { listReadAnchors, readAsBefore } from '../links';
@@ -42,22 +36,8 @@ function placeIn({ line }: PuniCodePiece): string {
   return line === undefined ? '' : `line ${String(line)} `;
 }
 
-function listDocumentationFiles(
-  { files, scope }: PuniRuleReading,
-  selection: PuniDocSelection,
-): string[] {
-  return files.listVisible(scope).filter((path) => selectsDocumentation(files, path, selection));
-}
-
-function listEarlierDocumentationCode(reading: PuniRuleReading): PuniDocCode[] {
-  return listDocumentationFiles(reading, 'path').map((path) => {
-    const text = reading.files.readText(path);
-    const spans = listInlineCode(text).map((code) => ({ code }));
-    const blocks = listCode(text)
-      .slice(spans.length)
-      .map((code) => ({ code }));
-    return { path, inComment: false, spans, blocks };
-  });
+function listDocumentationFiles({ files, scope }: PuniRuleReading): string[] {
+  return files.listVisible(scope).filter((path) => isTypedDocumentation(files, path));
 }
 
 function readCode(text: string, shift: number | undefined) {
@@ -78,8 +58,8 @@ export function listCommentedFiles(reading: PuniRuleReading): string[] {
     );
 }
 
-function listEveryDocCode(reading: PuniRuleReading, selection: PuniDocSelection): PuniDocCode[] {
-  const documentation = listDocumentationFiles(reading, selection).map((path) => ({
+function listEveryDocCode(reading: PuniRuleReading): PuniDocCode[] {
+  const documentation = listDocumentationFiles(reading).map((path) => ({
     path,
     inComment: false,
     ...readCode(reading.files.readText(path), undefined),
@@ -143,27 +123,11 @@ function judgePaths(
 
 const pathsRemedy = 'correct the path to one that exists, or remove it';
 
-export const judgeMarkdownPaths: PuniRepositoryRule = {
-  id: 'docs.paths',
-  since: 1,
-  until: 3,
-  remedy: pathsRemedy,
-  judge: (reading) => judgePaths(reading, listEarlierDocumentationCode(reading)),
-};
-
-export const judgeDocPaths: PuniRepositoryRule = {
-  id: 'docs.paths',
-  since: 3,
-  until: 4,
-  remedy: pathsRemedy,
-  judge: (reading) => judgePaths(reading, listEveryDocCode(reading, 'path'), listReadAnchors),
-};
-
 export const judgeTypedDocPaths: PuniRepositoryRule = {
   id: 'docs.paths',
   since: 4,
   remedy: pathsRemedy,
-  judge: (reading) => judgePaths(reading, listEveryDocCode(reading, 'type'), listReadAnchors),
+  judge: (reading) => judgePaths(reading, listEveryDocCode(reading), listReadAnchors),
 };
 
 function readScripts({
@@ -302,25 +266,9 @@ function judgeCommands(reading: PuniRuleReading, docs: readonly PuniDocCode[]): 
 
 const commandsRemedy = 'name a command that `puni --help` lists, or remove it';
 
-export const judgeMarkdownCommands: PuniRepositoryRule = {
-  id: 'docs.commands',
-  since: 1,
-  until: 3,
-  remedy: commandsRemedy,
-  judge: (reading) => judgeCommands(reading, listEarlierDocumentationCode(reading)),
-};
-
-export const judgeDocCommands: PuniRepositoryRule = {
-  id: 'docs.commands',
-  since: 3,
-  until: 4,
-  remedy: commandsRemedy,
-  judge: (reading) => judgeCommands(reading, listEveryDocCode(reading, 'path')),
-};
-
 export const judgeTypedDocCommands: PuniRepositoryRule = {
   id: 'docs.commands',
   since: 4,
   remedy: commandsRemedy,
-  judge: (reading) => judgeCommands(reading, listEveryDocCode(reading, 'type')),
+  judge: (reading) => judgeCommands(reading, listEveryDocCode(reading)),
 };

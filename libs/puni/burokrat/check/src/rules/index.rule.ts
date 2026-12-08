@@ -12,7 +12,6 @@ import {
   readMapSources,
   readWhenRemedy,
   renderMapLevels,
-  sectionRemedy,
   type PuniMapSourceDefect,
 } from '@puni-monorepo/shared-checkout';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
@@ -142,12 +141,4 @@ export const requireScope: PuniRepositoryRule = {
   since: 1,
   remedy: 'give the project one partition of the map, as its project source says',
   judge: judgeSources('scope'),
-};
-
-export const requireSection: PuniRepositoryRule = {
-  id: 'index.section',
-  since: 1,
-  until: 4,
-  remedy: sectionRemedy,
-  judge: judgeSources('section'),
 };
