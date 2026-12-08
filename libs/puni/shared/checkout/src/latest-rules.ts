@@ -10,12 +10,12 @@ export type PuniUpgradeTexts = Readonly<
 
 /** The Burokrat check library supplies it, so a group that raises the pin needs none of that library. */
 export interface PuniLatestRules {
-  readonly epoch: number;
+  readonly rulesVersion: number;
   judge(
     cwd: string,
     texts: PuniUpgradeTexts,
   ): Readonly<Record<PuniRepositoryType, readonly PuniRuleFinding[]>>;
-  holdsRulesOf(section: string, epoch: number): boolean;
+  holdsRulesOf(section: string, rulesVersion: number): boolean;
 }
 
 export function requirePinReached(
@@ -23,7 +23,7 @@ export function requirePinReached(
   latest: number,
   version: string,
 ): void {
-  if (registry.rules > latest) {
-    throw new PuniRulesPinAhead({ details: { pin: registry.rules, latest, version } });
+  if (registry.rulesVersion > latest) {
+    throw new PuniRulesPinAhead({ details: { pin: registry.rulesVersion, latest, version } });
   }
 }

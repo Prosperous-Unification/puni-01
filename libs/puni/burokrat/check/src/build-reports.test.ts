@@ -6,11 +6,11 @@ import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import {
   describeRecord,
   makeRepositoryPair,
-  writeEpochFiles,
+  writeRulesVersionFiles,
   writeRecord,
 } from './repository-pair.test-host';
 import { acceptedPlan as accepted, completedPlanBody } from './build-reports.test-host';
-import { buildReportEpoch } from './rules/builds.rule';
+import { buildReportRulesVersion } from './rules/builds.rule';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 const plan = 'nav/plans/040-completed/2031-04-07-ship-it.md';
@@ -61,7 +61,7 @@ beforeEach(() => {
   const pair = makeRepositoryPair(scratchDirectories, 5);
   state = pair.state;
   records = pair.records;
-  writeEpochFiles(state, buildReportEpoch);
+  writeRulesVersionFiles(state, buildReportRulesVersion);
   fileReview('abcdef1', finalReviewBar - 1);
   runGit(records, ['add', '-A']);
   runGit(records, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'records']);
@@ -168,8 +168,8 @@ describe('records.build-report', () => {
     }
   });
 
-  test('an epoch before it does not judge it', () => {
-    writeEpochFiles(state, buildReportEpoch - 1);
+  test('a rules version before it does not judge it', () => {
+    writeRulesVersionFiles(state, buildReportRulesVersion - 1);
     write(plan, accepted);
     expect(judge()).toEqual([]);
   });

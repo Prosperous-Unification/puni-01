@@ -52,7 +52,7 @@ export interface PuniRuleBreach {
  * accepted ships as two objects, the old one with `until: N`, the new one (same id allowed) with
  * `since: N`. An `until` with no successor is listed in `retiredRules`; deleting a rule is a
  * loosening and is not listed. A version that ends at or before the oldest pin a governed
- * repository holds is deleted: a repository pinned below that epoch loses it without a finding.
+ * repository holds is deleted: a repository pinned below that rules version loses it without a finding.
  */
 export interface PuniRepositoryRule {
   readonly id: string;
@@ -88,7 +88,7 @@ export function listEveryRule(rules: PuniCheckRules): PuniRepositoryRule[] {
   ];
 }
 
-export function latestEpoch(rules: Iterable<PuniRepositoryRule>): number {
+export function latestRulesVersionOf(rules: Iterable<PuniRepositoryRule>): number {
   let latest = 1;
   for (const rule of rules) latest = Math.max(latest, rule.since, rule.until ?? 1);
   return latest;

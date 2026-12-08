@@ -1,7 +1,7 @@
 export { readRulesSection } from '@puni-monorepo/shared-checkout';
 
 /**
- * Only the owner adds a digest, after changing the rules: under the next epoch, with the digest
+ * Only the owner adds a digest, after changing the rules: under the next rules version, with the digest
  * `agents.rules` prints.
  */
 export const agentsRulesDigests: Readonly<Record<number, string>> = {
@@ -13,10 +13,10 @@ export function rulesDigestAt(
   digests: Readonly<Record<number, string>>,
   pin: number,
 ): string | undefined {
-  const epochs = Object.keys(digests)
+  const rulesVersions = Object.keys(digests)
     .map(Number)
-    .filter((epoch) => epoch <= pin);
-  return epochs.length === 0 ? undefined : digests[Math.max(...epochs)];
+    .filter((rulesVersion) => rulesVersion <= pin);
+  return rulesVersions.length === 0 ? undefined : digests[Math.max(...rulesVersions)];
 }
 
 const fnvOffset = 0xcbf29ce484222325n;

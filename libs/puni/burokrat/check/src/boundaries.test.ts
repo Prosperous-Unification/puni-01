@@ -12,8 +12,8 @@ import { forbidFileHeaders, opensWithHeader } from './rules/code.rule';
 import { judgeTypedDocCommands, judgeTypedDocPaths } from './rules/docs.rule';
 import { resolveReadLinks } from './rules/links.rule';
 import { forbidPlaintextSecrets, forbidStateAddresses } from './rules/secrets.rule';
-import { makeRepository, writeEpochFiles } from './repository-pair.test-host';
-import { latestRulesEpoch } from './rule-set.rule';
+import { makeRepository, writeRulesVersionFiles } from './repository-pair.test-host';
+import { latestRulesVersion } from './rule-set.rule';
 import {
   configuredLookalikes,
   configuredSamples,
@@ -132,7 +132,7 @@ describe('code.header', () => {
 
 describe('docs.commands judges Nx project names', () => {
   beforeEach(() => {
-    writeEpochFiles(root, latestRulesEpoch);
+    writeRulesVersionFiles(root, latestRulesVersion);
   });
 
   test('known projects, Nx commands, placeholders and other tools pass', () => {
@@ -177,7 +177,7 @@ describe('heading anchors', () => {
   });
 
   test('a link to an existing heading of another file, and a bare one to its own, pass', () => {
-    writeEpochFiles(root, latestRulesEpoch);
+    writeRulesVersionFiles(root, latestRulesVersion);
     writeRepositoryFile(
       root,
       'wiki/ops/run.md',

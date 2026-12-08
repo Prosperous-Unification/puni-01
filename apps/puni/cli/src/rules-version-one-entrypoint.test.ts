@@ -2,11 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeScratchDirectoriesAfterEach, runGit } from '@puni-monorepo/shared-testing';
-import { epochOneRules, makeEpochOnePair } from './epoch-one.test-host';
+import { rulesVersionOneRules, makeRulesVersionOnePair } from './rules-version-one.test-host';
 import {
   agentsRulesDigests,
   digestRulesSection,
-  latestRulesEpoch,
+  latestRulesVersion,
 } from '@puni-monorepo/burokrat-check';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -32,17 +32,19 @@ function readRemedies(stdout: string): Map<string, string> {
 }
 
 /**
- * A repository pinned at epoch 1 keeps the verdict the puni of epoch 1 gave it until it upgrades:
+ * A repository pinned at rules version 1 keeps the verdict the puni of rules version 1 gave it until it upgrades:
  * here the one `repo init` made then, its generated `wiki/index` committed and named by its
  * entry files.
  */
-describe('a repository as repo init made it at rules epoch 1', () => {
-  test('carries the rules section pinned at epoch 1', () => {
-    expect<string | undefined>(digestRulesSection(epochOneRules)).toBe(agentsRulesDigests[1]);
+describe('a repository as repo init made it at rules version 1', () => {
+  test('carries the rules section pinned at rules version 1', () => {
+    expect<string | undefined>(digestRulesSection(rulesVersionOneRules)).toBe(
+      agentsRulesDigests[1],
+    );
   });
 
   test('passes the check and prints its map unchanged', () => {
-    const state = makeEpochOnePair(scratchDirectories, epochOneRules);
+    const state = makeRulesVersionOnePair(scratchDirectories, rulesVersionOneRules);
     const check = runPuni(['burokrat', 'check'], state);
     expect([check.code, check.stderr]).toEqual([0, '']);
     expect(check.stdout).toMatch(/^ok: system-state, \d+ rules, no findings\.\nnewer: /u);
@@ -53,8 +55,8 @@ describe('a repository as repo init made it at rules epoch 1', () => {
     });
   });
 
-  test('upgrades to the latest epoch once its findings are fixed as their remedies say', () => {
-    const state = makeEpochOnePair(scratchDirectories, epochOneRules);
+  test('upgrades to the latest rules version once its findings are fixed as their remedies say', () => {
+    const state = makeRulesVersionOnePair(scratchDirectories, rulesVersionOneRules);
     const refused = runPuni(['burokrat', 'repo', 'upgrade'], state);
     expect(refused.code).toBe(1);
     const remedies = readRemedies(refused.stdout);
@@ -76,9 +78,12 @@ describe('a repository as repo init made it at rules epoch 1', () => {
     }
     expect(runPuni(['burokrat', 'repo', 'upgrade'], state)).toEqual({
       code: 0,
-      stdout: `upgraded: rules epoch 1 -> ${String(latestRulesEpoch)}\n`,
+      stdout: `upgraded: rules version 1 -> ${String(latestRulesVersion)}\n`,
       stderr: '',
     });
+    const pinned: unknown = JSON.parse(readFileSync(join(state, 'puni.json'), 'utf8'));
+    expect(pinned).toMatchObject({ 'rules-version': latestRulesVersion });
+    expect(pinned).not.toHaveProperty('rules');
     const check = runPuni(['burokrat', 'check'], state);
     expect(check.code).toBe(0);
     expect(check.stdout).toMatch(/^ok: [^\n]+\n$/u);

@@ -8,7 +8,15 @@ export const thisRepoTypeKey = 'this-repo-type';
 
 export const allReposKey = 'all-repos';
 
-export const rulesKey = 'rules';
+export const rulesVersionKey = 'rules-version';
+
+/**
+ * The key older puni pinned the rules version under. A puni.json holding only it is read as if it
+ * held `rules-version`; `puni burokrat repo upgrade` rewrites it, and holding both is refused.
+ */
+export const legacyRulesVersionKey = 'rules';
+
+export type PuniRulesVersionKey = typeof rulesVersionKey | typeof legacyRulesVersionKey;
 
 export const extensionKeyPrefix = 'x-';
 /** Each partition path the map shows, to the phrase completing "Read this when …" that sends an agent there. */
@@ -37,7 +45,9 @@ export interface PuniRepositoryEntry {
 export interface PuniRepositoryRegistry {
   readonly thisType: PuniRepositoryType;
   /** `puni burokrat check` applies only the rules introduced at or before it. */
-  readonly rules: number;
+  readonly rulesVersion: number;
+  /** The key puni.json pins {@link rulesVersion} under. */
+  readonly rulesVersionKey: PuniRulesVersionKey;
   readonly repos: Readonly<Record<PuniRepositoryType, PuniRepositoryEntry>>;
   readonly partitionReadWhen: ReadonlyMap<string, string>;
 }
@@ -134,7 +144,7 @@ function readRegistryDocument(
     Object.fromEntries(
       Object.entries(parsed).filter(([key]) => !key.startsWith(extensionKeyPrefix)),
     ),
-    [thisRepoTypeKey, rulesKey, allReposKey, partitionReadWhenKey],
+    [thisRepoTypeKey, rulesVersionKey, legacyRulesVersionKey, allReposKey, partitionReadWhenKey],
     '',
     (problem) =>
       refuse(
@@ -165,12 +175,20 @@ function readRegistryDocument(
       `${thisRepoTypeKey} is ${describeValue(thisType)}; expected a type listed in ${allReposKey}: ${[...byType.keys()].join(', ')}`,
     );
   }
-  const rules = parsed[rulesKey];
-  if (typeof rules !== 'number' || !Number.isSafeInteger(rules) || rules < 1) {
-    const keep =
-      rules === undefined ? ` ("${rulesKey}": 1 keeps the verdict the repository had)` : '';
+  if (rulesVersionKey in parsed && legacyRulesVersionKey in parsed) {
     return refuse(
-      `${rulesKey} is ${describeValue(rules)}; expected a positive integer of at most ${String(Number.MAX_SAFE_INTEGER)}${keep}`,
+      `holds both ${rulesVersionKey} and ${legacyRulesVersionKey}, the key older puni wrote; keep only ${rulesVersionKey}`,
+    );
+  }
+  const key = legacyRulesVersionKey in parsed ? legacyRulesVersionKey : rulesVersionKey;
+  const rulesVersion = parsed[key];
+  if (typeof rulesVersion !== 'number' || !Number.isSafeInteger(rulesVersion) || rulesVersion < 1) {
+    const keep =
+      rulesVersion === undefined
+        ? ` ("${rulesVersionKey}": 1 keeps the verdict the repository had)`
+        : '';
+    return refuse(
+      `${key} is ${describeValue(rulesVersion)}; expected a positive integer of at most ${String(Number.MAX_SAFE_INTEGER)}${keep}`,
     );
   }
   const listed = (type: PuniRepositoryType): PuniRepositoryEntry =>
@@ -179,7 +197,8 @@ function readRegistryDocument(
     document: parsed,
     registry: {
       thisType,
-      rules,
+      rulesVersion,
+      rulesVersionKey: key,
       repos: {
         'system-state': listed('system-state'),
         'system-records': listed('system-records'),
@@ -192,12 +211,12 @@ function readRegistryDocument(
 export function formatRegistry(
   thisType: PuniRepositoryType,
   remotes: Readonly<Record<PuniRepositoryType, string>>,
-  rules: number,
+  rulesVersion: number,
   partitionReadWhen: ReadonlyMap<string, string> = new Map(),
 ): string {
   return JSON.stringify({
     [thisRepoTypeKey]: thisType,
-    [rulesKey]: rules,
+    [rulesVersionKey]: rulesVersion,
     [allReposKey]: repositoryTypes.map((type) => ({
       type,
       remote: { type: 'github', url: remotes[type] },
@@ -208,7 +227,16 @@ export function formatRegistry(
   });
 }
 
-export function repinRegistry(text: string, file: string, rules: number): string {
+/** Pins `rulesVersion` under `rules-version`, which takes the place of the older `rules` key. */
+export function repinRegistry(text: string, file: string, rulesVersion: number): string {
   const { document } = readRegistryDocument(text, file);
-  return formatJson({ ...document, [rulesKey]: rules });
+  return formatJson(
+    Object.fromEntries(
+      Object.entries(document).map(([key, value]): [string, unknown] =>
+        key === rulesVersionKey || key === legacyRulesVersionKey
+          ? [rulesVersionKey, rulesVersion]
+          : [key, value],
+      ),
+    ),
+  );
 }

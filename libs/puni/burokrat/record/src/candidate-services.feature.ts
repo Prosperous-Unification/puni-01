@@ -130,7 +130,7 @@ export function createCandidateServices({
       return refuseCall(`the records repository here is ${places}, which the run started with`);
     }
     candidateGit.requireDestination(repository);
-    return found.registry.rules;
+    return found.registry.rulesVersion;
   };
   const open = (repository: PuniRecordsRepository, run: string, commit: string) =>
     checkoutFiles.open(candidateGit.open(repository, run, commit), 'system-records');

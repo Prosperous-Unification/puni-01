@@ -40,7 +40,7 @@ function offers(
   path: string,
   text: string,
 ): readonly PuniSourceOffering[] {
-  return sources.readerOf(path, registry.rules)?.read(text).signatures ?? [];
+  return sources.readerOf(path, registry.rulesVersion)?.read(text).signatures ?? [];
 }
 
 const occurrence = (signatures: readonly PuniSourceOffering[], at: number): number =>

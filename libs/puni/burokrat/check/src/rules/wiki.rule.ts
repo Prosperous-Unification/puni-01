@@ -54,7 +54,7 @@ function judgeSymbols(
 
 const symbolsRemedy = 'name the symbol as the code now spells it, or remove it';
 
-/** Readers of every epoch count: another file to find a word in only ever accepts more. */
+/** Readers of every rules version count: another file to find a word in only ever accepts more. */
 export const judgeTypedDocSymbols: PuniRepositoryRule = {
   id: 'docs.symbols',
   since: 4,

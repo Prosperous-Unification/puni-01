@@ -103,8 +103,8 @@ export interface PuniProjectScopeResource {
 }
 
 export interface PuniProjectSource {
-  /** A setting a later epoch introduced is ignored below it, as the puni of that epoch ignored it. */
-  readProjects(files: PuniCheckoutFiles, epoch: number): PuniMapProjectsReading;
+  /** A setting a later rules version introduced is ignored below it, as the puni of that rules version ignored it. */
+  readProjects(files: PuniCheckoutFiles, rulesVersion: number): PuniMapProjectsReading;
   readonly placementHint: string;
 }
 
@@ -183,8 +183,8 @@ export interface PuniMissingTypes {
 }
 
 export interface PuniSourceRegistry {
-  extensions(epoch: number): readonly string[];
-  readerOf(path: string, epoch: number): PuniSourceReader | undefined;
+  extensions(rulesVersion: number): readonly string[];
+  readerOf(path: string, rulesVersion: number): PuniSourceReader | undefined;
 }
 
 export interface PuniCheckoutExports {

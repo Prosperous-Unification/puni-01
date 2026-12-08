@@ -36,9 +36,9 @@ import { fixtureAgentsRulesDigest, fixtureCommands } from './repository-pair.tes
 import { checkRules } from './rule-set.rule';
 import { pinAgentsRules } from './rules/entry.rule';
 
-/** The fixture's own rules section, pinned at every epoch the real rules are. */
+/** The fixture's own rules section, pinned at every rules version the real rules are. */
 const fixtureDigests: Readonly<Record<number, string>> = Object.fromEntries(
-  Object.keys(agentsRulesDigests).map((epoch) => [epoch, fixtureAgentsRulesDigest]),
+  Object.keys(agentsRulesDigests).map((rulesVersion) => [rulesVersion, fixtureAgentsRulesDigest]),
 );
 
 export function fixtureCheckRules(
@@ -62,7 +62,7 @@ const fixtureRules = fixtureCheckRules();
 
 export const fixtureRuleSets = fixtureRules.sets;
 
-/** Every version of agents.rules in the fixture rule set, one per pinned epoch. */
+/** Every version of agents.rules in the fixture rule set, one per pinned rules version. */
 export const fixtureAgentsRulesVersions: readonly PuniRepositoryRule[] = fixtureRuleSets[
   'system-state'
 ]

@@ -6,7 +6,7 @@ import type {
   PuniRecordAddRequest,
   PuniRecordFiled,
 } from './contract';
-import { firstStatuses, recordStatuses, supersedesListEpoch } from './records-schema';
+import { firstStatuses, recordStatuses, supersedesListRulesVersion } from './records-schema';
 
 function describeDefaultBody(sections: readonly string[]): string {
   if (sections.length === 0) return 'a heading of the title';
@@ -53,7 +53,7 @@ export function createRecordAddParser<Kind extends string>(
       option('--supersedes', string({ metavar: 'PATH' }), {
         description: [
           text(
-            `The records-repository path of the record this ${addCommand.noun} replaces, or from rules epoch ${String(supersedesListEpoch)} of several, comma-separated; each gains superseded-by.`,
+            `The records-repository path of the record this ${addCommand.noun} replaces, or from rules version ${String(supersedesListRulesVersion)} of several, comma-separated; each gains superseded-by.`,
           ),
         ],
       }),

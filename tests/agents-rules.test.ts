@@ -14,8 +14,8 @@ import { nodeHostModule, testEnvServices } from '@puni-monorepo/shared-testing';
 import { DiBag } from 'di-bag';
 
 const root = new URL('../', import.meta.url).pathname;
-const { rules: pin } = JSON.parse(readFileSync(join(root, 'puni.json'), 'utf8')) as {
-  rules: number;
+const { 'rules-version': pin } = JSON.parse(readFileSync(join(root, 'puni.json'), 'utf8')) as {
+  'rules-version': number;
 };
 
 const container = DiBag.createBuilder()
@@ -35,15 +35,15 @@ afterAll(async () => {
 });
 
 describe("this repository's rules pin", () => {
-  test('is the latest epoch of the rules it ships', () => {
-    expect(pin).toBe(container.resolve('latestRules').epoch);
+  test('is the latest rules version of the rules it ships', () => {
+    expect(pin).toBe(container.resolve('latestRules').rulesVersion);
   });
 
-  test('reaches every epoch at which the rules text changed', () => {
+  test('reaches every rules version at which the rules text changed', () => {
     expect(
       Object.keys(agentsRulesDigests)
         .map(Number)
-        .filter((epoch) => epoch > pin),
+        .filter((rulesVersion) => rulesVersion > pin),
     ).toEqual([]);
   });
 

@@ -5,7 +5,7 @@ import { pageSectionOf, wikiSections } from './wiki-sections';
 
 export const docTypeKey = 'puni-doc-type';
 
-export const docTypesEpoch = 4;
+export const docTypesRulesVersion = 4;
 
 export type PuniDocJudging = 'documentation' | 'product' | 'record';
 

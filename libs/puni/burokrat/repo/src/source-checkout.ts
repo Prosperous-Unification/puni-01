@@ -18,8 +18,8 @@ export function readSourceCheckout({
   const file = `the AGENTS.md puni ${programSource.version} ships`;
   const rules = readRulesSection(programSource.agents);
   if (rules === undefined) throw new PuniSourceRulesMissing({ details: { file } });
-  if (!latestRules.holdsRulesOf(rules, latestRules.epoch)) {
-    throw new PuniSourceRulesStale({ details: { file, epoch: latestRules.epoch } });
+  if (!latestRules.holdsRulesOf(rules, latestRules.rulesVersion)) {
+    throw new PuniSourceRulesStale({ details: { file, rulesVersion: latestRules.rulesVersion } });
   }
   return { rules, owner: programSource.owner };
 }

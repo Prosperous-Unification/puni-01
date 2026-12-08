@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  latestRulesEpoch,
+  latestRulesVersion,
   principles,
   ruleBacking,
   type PuniCheckBacking,
@@ -48,10 +48,10 @@ describe('what the gate runs', () => {
 
   guard(
     'one-home',
-    'no test writes the latest rules epoch as a number, so a new epoch changes no fixture',
+    'no test writes the latest rules version as a number, so a new rules version changes no fixture',
     () => {
       const pin = new RegExp(
-        String.raw`(?:"rules"\s*:\s*|\brules:\s*|->\s*)${String(latestRulesEpoch)}\b`,
+        String.raw`(?:"rules(?:-version)?"\s*:\s*|\brules(?:Version)?:\s*|->\s*)${String(latestRulesVersion)}\b`,
         'u',
       );
       const pinned = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]

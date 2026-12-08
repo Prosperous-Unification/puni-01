@@ -7,7 +7,7 @@ import {
 } from '@puni-monorepo/shared-testing';
 import { type PuniTestCheckHost, openCheckHost } from './check.test-host';
 import { makeRepository } from './repository-pair.test-host';
-import { latestRulesEpoch } from './rule-set.rule';
+import { latestRulesVersion } from './rule-set.rule';
 import { credentialLookalikes, credentialSamples, forbiddenAddress } from './secrets.test-host';
 
 const scratchDirectories = removeScratchDirectoriesAfterEach();
@@ -23,7 +23,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
-  root = makeRepository(scratchDirectories, latestRulesEpoch);
+  root = makeRepository(scratchDirectories, latestRulesVersion);
   commit('base');
 });
 

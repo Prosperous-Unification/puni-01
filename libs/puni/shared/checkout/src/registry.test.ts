@@ -16,24 +16,41 @@ afterAll(() => {
 });
 
 describe('formatRegistry', () => {
-  test('writes the rules epoch, which parseRegistry reads back', () => {
+  test('writes the rules version, which parseRegistry reads back', () => {
     expect(
-      parseRegistry(formatRegistry('system-state', fixtureRemotes, 3), '/r/puni.json').rules,
+      parseRegistry(formatRegistry('system-state', fixtureRemotes, 3), '/r/puni.json').rulesVersion,
     ).toBe(3);
   });
 });
 
 describe('repinRegistry', () => {
-  test('sets the rules epoch, keeping every other key in its order', () => {
+  test('sets the rules version, keeping every other key in its order', () => {
     const text = formatRegistry('system-state', fixtureRemotes, 1).replace('{', '{"x-first":[1],');
     const repinned = repinRegistry(text, '/r/puni.json', 2);
     expect(repinned).toStartWith(
-      '{\n  "x-first": [1],\n  "this-repo-type": "system-state",\n  "rules": 2,\n  "all-repos": [\n    {\n',
+      '{\n  "x-first": [1],\n  "this-repo-type": "system-state",\n  "rules-version": 2,\n  "all-repos": [\n    {\n',
     );
     expect(repinned).toEndWith('\n  ]\n}\n');
     expect(parseRegistry(repinned, '/r/puni.json')).toEqual({
       ...parseRegistry(text, '/r/puni.json'),
-      rules: 2,
+      rulesVersion: 2,
+    });
+  });
+
+  test('rewrites the older rules key to rules-version, in its place', () => {
+    const text = formatRegistry('system-state', fixtureRemotes, 1).replace(
+      '"rules-version":1',
+      '"rules":1',
+    );
+    expect(parseRegistry(text, '/r/puni.json').rulesVersionKey).toBe('rules');
+    const repinned = repinRegistry(text, '/r/puni.json', 2);
+    expect(repinned).toStartWith(
+      '{\n  "this-repo-type": "system-state",\n  "rules-version": 2,\n  "all-repos": [\n',
+    );
+    expect(parseRegistry(repinned, '/r/puni.json')).toEqual({
+      ...parseRegistry(text, '/r/puni.json'),
+      rulesVersion: 2,
+      rulesVersionKey: 'rules-version',
     });
   });
 

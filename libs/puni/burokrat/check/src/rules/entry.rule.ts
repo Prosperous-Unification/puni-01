@@ -63,13 +63,13 @@ export const requireAgentsMapLine: PuniRepositoryRule = {
   },
 };
 
-/** One rule per keyed epoch, so a changed rules text is a later rule like any other. */
+/** One rule per keyed rules version, so a changed rules text is a later rule like any other. */
 export function pinAgentsRules(digests: Readonly<Record<number, string>>): PuniRepositoryRule[] {
-  const epochs = Object.keys(digests)
+  const rulesVersions = Object.keys(digests)
     .map(Number)
     .sort((left, right) => left - right);
-  return epochs.map((since, index): PuniRepositoryRule => {
-    const until = epochs[index + 1];
+  return rulesVersions.map((since, index): PuniRepositoryRule => {
+    const until = rulesVersions[index + 1];
     const digest = digests[since] ?? '';
     const restore = 'restore the rules section (git show origin/main:AGENTS.md)';
     return {
@@ -78,8 +78,8 @@ export function pinAgentsRules(digests: Readonly<Record<number, string>>): PuniR
       ...(until === undefined ? {} : { until }),
       remedy:
         until === undefined
-          ? `${restore}; if the owner changed the rules, add the digest printed here to agentsRulesDigests in the Burokrat check library under the next epoch`
-          : `${restore}, then run ${rulesUpgradeCommand} to take the rules of epoch ${String(until)}`,
+          ? `${restore}; if the owner changed the rules, add the digest printed here to agentsRulesDigests in the Burokrat check library under the next rules version`
+          : `${restore}, then run ${rulesUpgradeCommand} to take rules version ${String(until)}`,
       judge(reading) {
         const text = readOptional(reading, 'AGENTS.md');
         if (text === undefined) return [];
@@ -93,7 +93,7 @@ export function pinAgentsRules(digests: Readonly<Record<number, string>>): PuniR
           : [
               {
                 path: 'AGENTS.md',
-                message: `rules section digests to ${actual}, not ${digest}, the rules in force at epoch ${String(reading.registry.rules)}`,
+                message: `rules section digests to ${actual}, not ${digest}, the rules in force at rules version ${String(reading.registry.rulesVersion)}`,
               },
             ];
       },

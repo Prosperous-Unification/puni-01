@@ -2,7 +2,7 @@ import {
   type PuniCheckoutEntry,
   compareBytes,
   planningSettingsDirectory,
-  planningSettingsEpoch,
+  planningSettingsRulesVersion,
 } from '@puni-monorepo/shared-checkout';
 import {
   groupDirectories,
@@ -18,7 +18,7 @@ import type { PuniRuleBreach, PuniRepositoryRule } from '../finding';
 
 export const judgeSettingsLayout: PuniRepositoryRule = {
   id: 'records.layout',
-  since: planningSettingsEpoch,
+  since: planningSettingsRulesVersion,
   remedy:
     'move or remove it; the records AGENTS.md says where each kind of record goes, and puni burokrat record status moves one',
   judge: ({ files }) => {

@@ -5,7 +5,7 @@ import { createRunSandboxes, createRunStores } from '@puni-monorepo/shared-adapt
 import {
   formatRegistry,
   recordDirectories,
-  recordStatusEpoch,
+  recordStatusRulesVersion,
   statusDirectory,
 } from '@puni-monorepo/shared-checkout';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
@@ -34,7 +34,9 @@ const seeds = { planA: '2031-04-01-a.md', planB: '2031-04-01-b.md' } as const;
 
 export function seedAt(seed: keyof typeof seeds, rules: number): string {
   const directory =
-    rules < recordStatusEpoch ? recordDirectories.plan : statusDirectory('plan', '040-completed');
+    rules < recordStatusRulesVersion
+      ? recordDirectories.plan
+      : statusDirectory('plan', '040-completed');
   return `${directory}/${seeds[seed]}`;
 }
 
@@ -79,7 +81,7 @@ export function buildPairTemplate(
     writeRepositoryFile(
       records,
       path,
-      rules < recordStatusEpoch ? legacy(path) : stampedRecord(path),
+      rules < recordStatusRulesVersion ? legacy(path) : stampedRecord(path),
     );
   }
   for (const [path, text] of Object.entries(extra.state ?? {})) {

@@ -132,7 +132,7 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
       root: records.root,
       files: checkoutFiles.open(records.root, records.type),
       state: state.root,
-      rules: found.registry.rules,
+      rules: found.registry.rulesVersion,
     };
   };
   const dataOf = (env: PuniServiceCallEnv, path: string, kind: 'plan' | 'assessment'): unknown => {

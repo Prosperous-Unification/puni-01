@@ -27,7 +27,7 @@ const records = '/w/shop-records';
 function open(
   tree: PuniMemoryTree = { [here]: { directory: true } },
   agents = shippedAgents,
-  epoch = 3,
+  rulesVersion = 3,
 ) {
   const host = createMemoryHost(tree);
   const container = track(
@@ -37,9 +37,9 @@ function open(
       .withServices({
         programSource: () => ({ version: '9.8.7', agents, owner: 'acme' }),
         latestRules: () => ({
-          epoch,
+          rulesVersion,
           judge: () => ({ 'system-state': [], 'system-records': [] }),
-          holdsRulesOf: (section: string, pin: number) => section === rules && pin === epoch,
+          holdsRulesOf: (section: string, pin: number) => section === rules && pin === rulesVersion,
         }),
       })
       .buildContainer(),
@@ -167,8 +167,8 @@ describe('burokrat repo init', () => {
       7,
       "`plans/`, `research/`. A record\n  lies in the directory of its status inside its kind's: `010-draft/`, `020-confirmed/`, `030-in-progress/`, `040-completed/`",
     ],
-  ])('at rules epoch %p the records AGENTS.md names %s', async (epoch, directories) => {
-    const { host, run } = open(undefined, undefined, epoch);
+  ])('at rules version %p the records AGENTS.md names %s', async (rulesVersion, directories) => {
+    const { host, run } = open(undefined, undefined, rulesVersion);
     expect((await run()).code).toBe(0);
     expect(host.nodes.get(`${records}/AGENTS.md`)).toContain(
       `\n- \`nav/\`: what is intended or being weighed. ${directories}.\n`,
@@ -235,7 +235,7 @@ describe('burokrat repo init', () => {
     expect(created()).toEqual([]);
   });
 
-  test('a shipped AGENTS.md of an older epoch is defective: exit 1, nothing written', async () => {
+  test('a shipped AGENTS.md of an older rules version is defective: exit 1, nothing written', async () => {
     const { created, run } = open(
       { [here]: { directory: true } },
       '# demo\n\n## Rules\n\n1. Older.\n',
@@ -243,7 +243,7 @@ describe('burokrat repo init', () => {
     expect(await run()).toEqual({
       code: 1,
       stdout: '',
-      stderr: `error: the AGENTS.md puni 9.8.7 ships holds the rules of an older epoch than 3; build puni from a checkout that holds the rules of epoch 3\n`,
+      stderr: `error: the AGENTS.md puni 9.8.7 ships holds an older rules version than 3; build puni from a checkout that holds rules version 3\n`,
     });
     expect(created()).toEqual([]);
   });

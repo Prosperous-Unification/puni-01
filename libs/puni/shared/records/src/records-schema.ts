@@ -1,6 +1,6 @@
 import {
   docTypeKey,
-  recordStatusEpoch,
+  recordStatusRulesVersion,
   recordStatuses,
   recordDirectories,
   recordKinds,
@@ -12,9 +12,9 @@ export {
   recordNameOf,
   statusDirectory,
   statusOfOutcome,
-  planningRecordsEpoch,
+  planningRecordsRulesVersion,
   type PuniRecordStatus,
-  recordStatusEpoch,
+  recordStatusRulesVersion,
   recordStatuses,
   recordPlaceOf,
   type PuniRecordKind,
@@ -42,7 +42,7 @@ export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 export const recordNamePattern = /^(\d{4}-\d{2}-\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/u;
 
-export const supersedesListEpoch = 6;
+export const supersedesListRulesVersion = 6;
 
 export const requiredRecordKeys = {
   kind: `one of ${recordKinds.join(', ')}, matching its directory (${recordKinds
@@ -57,7 +57,7 @@ export const requiredRecordKeys = {
 
 /** The document type is optional: records filed before records declared it are records by their place. */
 export const optionalRecordKeys = {
-  supersedes: `the repository-relative path of the record this one replaces, or from rules epoch ${String(supersedesListEpoch)} of several, comma-separated`,
+  supersedes: `the repository-relative path of the record this one replaces, or from rules version ${String(supersedesListRulesVersion)} of several, comma-separated`,
   'superseded-by': 'the repository-relative path of the record that replaces this one',
   [docTypeKey]: 'record, the document type every record declares',
 } as const;
@@ -78,7 +78,7 @@ export const statusRecordKeys = {
 } as const;
 
 export function hasStatus(rules: number): boolean {
-  return rules >= recordStatusEpoch;
+  return rules >= recordStatusRulesVersion;
 }
 
 export function requiredKeysAt(rules: number): Readonly<Record<string, string>> {

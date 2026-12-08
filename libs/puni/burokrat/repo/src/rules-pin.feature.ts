@@ -3,8 +3,9 @@ import {
   type PuniCheckoutFiles,
   declareDocType,
   type PuniDocTypeName,
-  docTypesEpoch,
+  docTypesRulesVersion,
   explainDefect,
+  legacyRulesVersionKey,
   type PuniRegisteredRepository,
   repinRegistry,
   replaceRulesSection,
@@ -54,17 +55,26 @@ export function createRulesPinUpgrade({
   const upgrade = (cwd: string) => {
     const found = checkoutRegistry.locate(cwd);
     const { root, registry } = checkoutRegistry.resolve(found, 'system-state');
-    const from = registry.rules;
-    const to = latestRules.epoch;
+    const from = registry.rulesVersion;
+    const to = latestRules.rulesVersion;
     requirePinReached(registry, to, programSource.version);
-    if (from === to) return { kind: 'current', epoch: to } as const;
     const files = checkoutFiles.open(root, 'system-state');
+    if (from === to) {
+      const rekeyed = registry.rulesVersionKey === legacyRulesVersionKey;
+      if (rekeyed) {
+        files.write(
+          'puni.json',
+          repinRegistry(files.readText('puni.json'), join(root, 'puni.json'), to),
+        );
+      }
+      return { kind: 'current', rulesVersion: to, rekeyed } as const;
+    }
     const { rules } = readSourceCheckout({ programSource, latestRules });
     const agents = replaceRulesSection(files.readText('AGENTS.md'), rules);
     if (agents === undefined) {
       throw new PuniRulesSectionMissing({ details: { file: join(root, 'AGENTS.md') } });
     }
-    const declaring = from < docTypesEpoch && to >= docTypesEpoch;
+    const declaring = from < docTypesRulesVersion && to >= docTypesRulesVersion;
     const state = declaring
       ? { ...declareEntryTypes(files, 'system-state', { 'AGENTS.md': agents }) }
       : {};

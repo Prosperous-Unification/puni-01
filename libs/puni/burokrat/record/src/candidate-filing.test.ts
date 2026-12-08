@@ -284,11 +284,11 @@ describe('the check', () => {
   });
 });
 
-describe('filing at rules epoch 7', () => {
+describe('filing at rules version 7', () => {
   const place = (status: string) => filed.replace('plans/', `plans/${status}/`);
   const pinned = () => {
     const pin = join(host.state, 'puni.json');
-    writeFileSync(pin, readFileSync(pin, 'utf8').replace('"rules":6', '"rules":7'));
+    writeFileSync(pin, readFileSync(pin, 'utf8').replace('"rules-version":6', '"rules-version":7'));
   };
   const stamped = (id: string) => ({ ...planRequest(id), at: '2031-04-05T06:07:08.000Z' });
 

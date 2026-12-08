@@ -15,7 +15,7 @@ export function tryReadSourceFile(
   { files, sources, registry }: PuniRuleReading,
   path: string,
 ): PuniOrFailure<{ readonly reading: PuniSourceReading }> | undefined {
-  const reader = sources.readerOf(path, registry.rules);
+  const reader = sources.readerOf(path, registry.rulesVersion);
   if (reader === undefined) return undefined;
   const text = files.readText(path);
   try {

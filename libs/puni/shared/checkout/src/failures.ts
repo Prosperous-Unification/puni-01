@@ -23,7 +23,7 @@ export const PuniRegistryInvalid = defineException({
 export const PuniRulesPinAhead = defineException({
   tag: 'puni/shared-checkout/RulesPinAhead',
   message: ({ pin, latest, version }: { pin: number; latest: number; version: string }) =>
-    `puni.json pins rules epoch ${String(pin)}, but puni ${version} knows rules only up to epoch ${String(latest)}; upgrade puni`,
+    `puni.json pins rules version ${String(pin)}, but puni ${version} knows only up to rules version ${String(latest)}; upgrade puni`,
 });
 
 export const PuniCheckoutMissing = defineException({
@@ -104,7 +104,7 @@ export const checkoutDefects = [
   remedyDefect(
     PuniRegistryInvalid,
     () =>
-      'correct puni.json as the message says: this-repo-type, rules (the rules epoch), all-repos listing every type once, and optionally this-repo-partition-read-when (each partition path to its purpose) and keys starting x-',
+      'correct puni.json as the message says: this-repo-type, rules-version (the rules version), all-repos listing every type once, and optionally this-repo-partition-read-when (each partition path to its purpose) and keys starting x-',
   ),
   remedyDefect(PuniCheckoutMissing, ({ url, root }) => `clone it: git clone ${url} ${root}`),
   remedyDefect(

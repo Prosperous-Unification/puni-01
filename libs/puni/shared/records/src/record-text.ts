@@ -75,7 +75,7 @@ export const fieldOrder = ['kind', 'title', 'date', 'commit', 'topics', 'summary
 /** A status and its stamps stand where the date would. */
 export function formatRecord(fields: PuniRecordFields, body: string): string {
   const { stamps } = fields;
-  // Before the status epoch nothing is quoted: an older reader takes quotes as part of the text.
+  // Before the rules version that added statuses nothing is quoted: an older reader takes quotes as part of the text.
   const write = (value: string) => (fields.isYaml === true ? formatScalar(value) : value);
   const lines = [
     `${docTypeKey}: record`,

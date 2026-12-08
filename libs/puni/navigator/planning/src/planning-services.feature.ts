@@ -10,7 +10,7 @@ import {
   PuniPlanningSettingsUnreadable,
   type PuniAcceptanceSettings,
 } from '@puni-monorepo/shared-planning';
-import { planningRecordsEpoch } from '@puni-monorepo/shared-records';
+import { planningRecordsRulesVersion } from '@puni-monorepo/shared-records';
 import {
   defectCall,
   type PuniServiceTable,
@@ -139,10 +139,10 @@ export function createPlanningServices({
     (cwd: string, given: PuniPlanningPinInput): PuniPlanningPin<Values> =>
       inCall(() => {
         const { state, places } = locate(cwd);
-        const { rules } = state.registry;
-        if (rules < planningRecordsEpoch) {
+        const { rulesVersion } = state.registry;
+        if (rulesVersion < planningRecordsRulesVersion) {
           refuseCall(
-            `puni.json pins rules epoch ${String(rules)}, and ${definition.workflow} files records of epoch ${String(planningRecordsEpoch)}; pin that epoch first`,
+            `puni.json pins rules version ${String(rulesVersion)}, and ${definition.workflow} files records of rules version ${String(planningRecordsRulesVersion)}; pin that rules version first`,
           );
         }
         judgeRegistered('system-state', places.state);

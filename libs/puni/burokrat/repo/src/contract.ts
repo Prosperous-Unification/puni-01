@@ -37,7 +37,12 @@ export interface PuniRepoUpgradeRequest {
 
 export type PuniRepoUpgraded =
   | { readonly kind: 'upgraded'; readonly from: number; readonly to: number }
-  | { readonly kind: 'current'; readonly epoch: number }
+  | {
+      readonly kind: 'current';
+      readonly rulesVersion: number;
+      /** puni.json pinned it under the older `rules` key, now rewritten to `rules-version`. */
+      readonly rekeyed: boolean;
+    }
   | {
       readonly kind: 'failing';
       readonly from: number;

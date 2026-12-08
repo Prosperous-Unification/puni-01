@@ -7,7 +7,7 @@ import {
   writeProject,
   writeRepositoryFile,
 } from '@puni-monorepo/shared-testing';
-import { latestRulesEpoch } from '@puni-monorepo/burokrat-check';
+import { latestRulesVersion } from '@puni-monorepo/burokrat-check';
 
 export function makeStateRepository(scratchDirectories: PuniScratchDirectoryOwner): string {
   const root = join(scratchDirectories.createDirectory('puni-cli-'), 'demo');
@@ -15,7 +15,7 @@ export function makeStateRepository(scratchDirectories: PuniScratchDirectoryOwne
   writeRepositoryFile(
     root,
     'puni.json',
-    formatRegistry('system-state', fixtureRemotes, latestRulesEpoch, purposes),
+    formatRegistry('system-state', fixtureRemotes, latestRulesVersion, purposes),
   );
   writeProject(root, 'apps/one', 'one', { readWhen: 'changing one', readFirst: 'src/index.ts' });
   writeRepositoryFile(root, 'libs/.gitkeep', '');

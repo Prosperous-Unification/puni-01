@@ -24,7 +24,7 @@ import {
   scopeRemedy,
 } from './remedies';
 
-export const metadataIndexEpoch = 2;
+export const metadataIndexRulesVersion = 2;
 
 type Reading = { readonly project: PuniMapProject } | { readonly defect: PuniMapSourceDefect };
 
@@ -93,7 +93,11 @@ function readIndex(
   return { index: [scope] };
 }
 
-function readProject(files: PuniCheckoutFiles, file: PuniProjectFile, epoch: number): Reading[] {
+function readProject(
+  files: PuniCheckoutFiles,
+  file: PuniProjectFile,
+  rulesVersion: number,
+): Reading[] {
   const { path, directory } = file;
   if ('problem' in file) return [defectOf('read-when', path, file.problem, invalidJsonRemedy)];
   const name = projectNameOf(file);
@@ -119,7 +123,7 @@ function readProject(files: PuniCheckoutFiles, file: PuniProjectFile, epoch: num
       defectOf('read-first', path, `project ${name} metadata.readFirst ${readFirstProblem}`),
     );
   }
-  const declared = epoch >= metadataIndexEpoch ? metadata['index'] : undefined;
+  const declared = rulesVersion >= metadataIndexRulesVersion ? metadata['index'] : undefined;
   const index = readIndex(name, declared, file.json['tags']);
   if ('problem' in index) defects.push(defectOf('scope', path, index.problem));
   if (
@@ -144,7 +148,7 @@ function readProject(files: PuniCheckoutFiles, file: PuniProjectFile, epoch: num
 export function createNxProjectSource(): PuniProjectSource {
   return {
     placementHint: nxPlacementHint,
-    readProjects(files, epoch): PuniMapProjectsReading {
+    readProjects(files, rulesVersion): PuniMapProjectsReading {
       const readings: Reading[] = [];
       const projectFiles = readProjectFiles(files, repositoryScope);
       const isWorkspace = files.exists('nx.json');
@@ -158,7 +162,8 @@ export function createNxProjectSource(): PuniProjectSource {
           continue;
         }
         for (const file of projectFiles) {
-          if (file.path.startsWith(`${top}/`)) readings.push(...readProject(files, file, epoch));
+          if (file.path.startsWith(`${top}/`))
+            readings.push(...readProject(files, file, rulesVersion));
         }
       }
       return {

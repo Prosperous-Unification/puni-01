@@ -24,6 +24,6 @@ export const PuniRulesSectionMissing = defineException({
 
 export const PuniSourceRulesStale = defineException({
   tag: 'puni/burokrat-repo/SourceRulesStale',
-  message: ({ file, epoch }: { file: string; epoch: number }) =>
-    `${file} holds the rules of an older epoch than ${String(epoch)}; build puni from a checkout that holds the rules of epoch ${String(epoch)}`,
+  message: ({ file, rulesVersion }: { file: string; rulesVersion: number }) =>
+    `${file} holds an older rules version than ${String(rulesVersion)}; build puni from a checkout that holds rules version ${String(rulesVersion)}`,
 });

@@ -24,7 +24,7 @@ import type { PuniRepositoryRule } from './finding';
 import { checkCommandBindings } from './group';
 import { isGeneratedFile, readAttributes } from './generated-files';
 import { makeRepository } from './repository-pair.test-host';
-import { latestRulesEpoch } from './rule-set.rule';
+import { latestRulesVersion } from './rule-set.rule';
 import { judgeTypedDocCommands, judgeTypedDocPaths } from './rules/docs.rule';
 import {
   judgeDocLinks,
@@ -46,7 +46,7 @@ const emptyReading: PuniSourceReading = {
   augmented: [],
 };
 
-/** A reader of `.ts` from epoch 1 reading nothing, with no globals. */
+/** A reader of `.ts` from rules version 1 reading nothing, with no globals. */
 const emptyReader: PuniSourceReader = {
   extensions: ['.ts'],
   since: 1,
@@ -65,7 +65,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
-  root = makeRepository(scratchDirectories, latestRulesEpoch);
+  root = makeRepository(scratchDirectories, latestRulesVersion);
   writeRepositoryFile(
     root,
     'src/cart.ts',
@@ -404,7 +404,7 @@ describe('docs.paths', () => {
 });
 
 describe('docs.symbols', () => {
-  test('finds a word in a file any reader reads, at any epoch', () => {
+  test('finds a word in a file any reader reads, at any rules version', () => {
     writeRepositoryFile(root, 'src/later.foo', 'mySymbolName\n');
     writePage('later', 'Call `mySymbolName`.');
     const later: PuniSourceReader = { ...emptyReader, extensions: ['.foo'], since: 99 };

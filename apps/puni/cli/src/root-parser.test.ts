@@ -352,7 +352,7 @@ describe('listCommands', () => {
       },
       {
         path: 'puni burokrat repo upgrade',
-        brief: "Raise this repository's rules pin to the latest epoch, if it passes them.",
+        brief: "Raise this repository's rules pin to the latest rules version, if it passes them.",
       },
       { path: 'puni burokrat adr', brief: 'File architecture decision records.' },
       {

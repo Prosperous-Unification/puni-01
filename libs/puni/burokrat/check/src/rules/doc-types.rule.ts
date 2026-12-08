@@ -3,7 +3,7 @@ import {
   type PuniDocTypeName,
   docTypeNames,
   docTypes,
-  docTypesEpoch,
+  docTypesRulesVersion,
   isMarkdown,
   listPlacedTypes,
   readDocType,
@@ -39,7 +39,7 @@ function isUninspected(path: string, repository: PuniRepositoryType): boolean {
 export function judgeDocTypesOf(repository: PuniRepositoryType): PuniRepositoryRule {
   return {
     id: 'docs.type',
-    since: docTypesEpoch,
+    since: docTypesRulesVersion,
     remedy: `give the file ${declaring}`,
     judge: ({ files, scope }) =>
       files

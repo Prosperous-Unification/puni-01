@@ -9,7 +9,7 @@ import {
 } from '@puni-monorepo/shared-records';
 import type { PuniRuleBreach, PuniRepositoryRule, PuniRuleReading } from '../finding';
 
-export const planChecksEpoch = 10;
+export const planChecksRulesVersion = 10;
 
 function documentOf({ path, kind }: PuniRecordFile, { files }: PuniRuleReading): unknown {
   const body = readRecordBody(files.readText(path));
@@ -36,7 +36,7 @@ function isSuperseded(path: string, { files, records }: PuniRuleReading): boolea
 /** Whatever the status directory, for a status move changes no data; a superseded plan is left to its successor. */
 export const judgeFiledPlans: PuniRepositoryRule = {
   id: 'records.plan',
-  since: planChecksEpoch,
+  since: planChecksRulesVersion,
   remedy:
     'fix the plan data before the record is published; once it is filed, supersede it with a plan that passes, or remove it',
   judge: (reading) =>

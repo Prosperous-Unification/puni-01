@@ -166,7 +166,7 @@ describe('readMarkdown, its block edges', () => {
     ]);
   });
 
-  test('reads front matter and HTML comments as prose when asked, as epochs 1 and 2 do', () => {
+  test('reads front matter and HTML comments as prose when asked, as rules versions 1 and 2 do', () => {
     const text =
       '---\ntitle: `front`\n---\n\n<!-- `block`\nmore -->\n\nText <!-- `inline` [a](b.md) -->.';
     const asProse = readMarkdown(text, { frontMatter: 'prose', comments: 'prose' });
