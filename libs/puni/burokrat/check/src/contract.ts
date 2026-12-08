@@ -52,9 +52,9 @@ export interface PuniTestPriority {
   readonly examples: readonly string[];
 }
 
-/** How a test carries its priority, the levels highest first, and the smoke tests. */
+/** How a test carries its priority and how levels order, the levels highest first, and the smoke tests. */
 export interface PuniTestPriorityListing {
-  readonly marking: { readonly tag: string; readonly unsure: string };
+  readonly marking: { readonly tag: string; readonly order: string; readonly unsure: string };
   readonly levels: readonly PuniTestPriority[];
   readonly smoke: {
     readonly run: string;

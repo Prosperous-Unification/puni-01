@@ -1,6 +1,8 @@
-/** How a test carries its priority, and the level it takes when two seem to fit. */
+/** How a test carries its priority, how levels order, and the level it takes when two seem to fit. */
 export const testPriorityMarking = {
   tag: "a test's title, or one enclosing describe's, starts with its level, as `[p10] `; the puni/test-priority lint rule of eslint.config.js refuses a test under no level or under two",
+  order:
+    'pN is a higher priority than pM when N is less than M: p10 matters most and p30 least; numbers step by 10 so a new level can go between two',
   unsure: 'between two levels, take the lower priority, the higher number',
 } as const;
 

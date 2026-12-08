@@ -9,7 +9,7 @@ read-when: choosing the test that proves a change, its priority or the smoke tes
 Prove a behaviour at the narrowest seam that shows it. A shared or group library's own tests are
 the model, and the helpers are the exports of `@puni-monorepo/shared-testing`.
 
-Every test carries a priority. `puni burokrat priorities` prints how a test is tagged, what each
+Every test carries a priority. `puni burokrat priorities` prints how a test is tagged, that a lower number is a higher priority, what each
 level covers, how to run one level, and how the smoke tests are chosen; all of it is
 [`testPriorities`](../../libs/puni/burokrat/check/src/test-priorities.ts#testPriorities) and the
 constants beside it. The `puni/test-priority` lint rule of [eslint.config.js](../../eslint.config.js)
