@@ -86,6 +86,48 @@ test('every puni command line an installed skill names is a command of the comma
   ).toEqual([]);
 });
 
+test('every puni command and flag a skill or a workflow step prompt names exists', async () => {
+  await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
+  const checkout = new URL('../../../../', import.meta.url).pathname;
+  const builtins = join(checkout, 'libs/puni/workflow/builtins/src');
+  const texts = [
+    ...readdirSync(join(root, '.claude/skills')).map((skill) =>
+      readFileSync(join(root, '.claude/skills', skill, 'SKILL.md'), 'utf8'),
+    ),
+    ...readdirSync(builtins)
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => readFileSync(join(builtins, name), 'utf8')),
+  ];
+  const commands = listCommands(puniProgram).map(({ path }) => path);
+  const given = texts.flatMap((text) =>
+    [...text.matchAll(/(?:`|^)(puni(?: [a-z][a-z-]*)+)([^`\n]*)/gmu)].flatMap(
+      ([, words = '', rest = '']) => {
+        const command = commands
+          .filter((path) => `${words} `.startsWith(`${path} `))
+          .toSorted((a, b) => b.length - a.length)[0];
+        const isGroup = commands.some((path) => path.startsWith(`${String(command)} `));
+        return command === undefined || (isGroup && words !== command)
+          ? [{ command: words, flag: '' }]
+          : [...`${words}${rest}`.matchAll(/(?:^|\s)(--[a-z][a-z-]*)/gu)].map(([, flag = '']) => ({
+              command,
+              flag,
+            }));
+      },
+    ),
+  );
+  expect(given.length).toBeGreaterThan(0);
+  const unknown: string[] = [];
+  for (const { command, flag } of given) {
+    if (flag === '') {
+      unknown.push(command);
+      continue;
+    }
+    const help = await puni.run([...command.split(' ').slice(1), '--help'], root);
+    if (!help.stdout.includes(flag)) unknown.push(`${command} ${flag}`);
+  }
+  expect(unknown).toEqual([]);
+});
+
 test('every workflow puni ships is started by a skill of at most 300 words that leaves driving it to puni-workflow', async () => {
   await puni.run(['burokrat', 'skills', 'install', '--platform', 'claude'], root);
   const listed = await puni.run(['workflow', 'list', '--json'], root);
