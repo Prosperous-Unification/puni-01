@@ -15,6 +15,7 @@ import type {
 } from '@puni-monorepo/shared-checkout';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
 import type { PuniRecordsCatalog, PuniRecordsCheck } from '@puni-monorepo/shared-records';
+import type { PuniCheckBacking } from './principles';
 
 export interface PuniCheckRequest {
   readonly kind: 'burokrat check';
@@ -27,6 +28,17 @@ export interface PuniCheckRequest {
 }
 
 export type PuniCheckInput = Omit<PuniCheckRequest, 'kind'>;
+
+export interface PuniPrinciplesRequest {
+  readonly kind: 'burokrat principles';
+}
+
+/** One principle of AGENTS.md, or `public` or `shape`, with the repository rules that back it. */
+export interface PuniBackedPrinciple {
+  readonly id: PuniCheckBacking;
+  readonly title: string;
+  readonly rules: readonly string[];
+}
 
 export interface PuniNewerRules {
   readonly pin: number;
@@ -60,6 +72,11 @@ export interface PuniCheckCommandSignatures {
     readonly request: PuniCheckRequest;
     readonly input: PuniCheckInput;
     readonly output: PuniCheckVerdict;
+  };
+  readonly 'burokrat principles': {
+    readonly request: PuniPrinciplesRequest;
+    readonly input: Readonly<Record<string, never>>;
+    readonly output: readonly PuniBackedPrinciple[];
   };
 }
 

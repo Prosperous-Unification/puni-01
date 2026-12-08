@@ -63,6 +63,7 @@ export function createPuniSdk(host: PuniServiceHost<{ readonly puniServices: Pun
     },
     burokrat: {
       check: bind('burokrat check'),
+      principles: bind('burokrat principles'),
       wiki: { map: bind('burokrat wiki map') },
       repo: {
         init: bind('burokrat repo init'),

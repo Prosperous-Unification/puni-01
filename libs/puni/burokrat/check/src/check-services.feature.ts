@@ -13,6 +13,7 @@ import {
   serviceOf,
 } from '@puni-monorepo/shared-service';
 import type { PuniCheckCommandSignatures, PuniRepositoryChecker } from './contract';
+import { listBackedPrinciples } from './principles';
 import {
   PuniCommitRangeRefused,
   PuniMergedNeedsCommits,
@@ -51,5 +52,6 @@ export function createCheckServices({
         throw caught;
       }
     }),
+    'burokrat principles': serviceOf('burokrat principles', () => listBackedPrinciples()),
   };
 }

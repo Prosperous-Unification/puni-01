@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { latestRulesEpoch } from '@puni-monorepo/burokrat-check';
+import {
+  latestRulesEpoch,
+  principles,
+  ruleBacking,
+  type PuniCheckBacking,
+} from '@puni-monorepo/burokrat-check';
 
 const root = new URL('../', import.meta.url).pathname;
 
@@ -18,10 +23,19 @@ function listVisible(directory: string): string[] {
     .filter((path) => path !== '');
 }
 
+/** What each layout test backs, by its name; filled as the file's tests are declared. */
+const guardBacking = new Map<string, PuniCheckBacking>();
+
+/** A layout test that names the principle, the public line or the shape it backs. */
+function guard(backing: PuniCheckBacking, name: string, run: () => void): void {
+  guardBacking.set(name, backing);
+  test(name, run);
+}
+
 const isTest = (path: string) => /\.test(-host)?\.ts$/u.test(path);
 
 describe('what the gate runs', () => {
-  test('no test is skipped, focused or left to do', () => {
+  guard('shape', 'no test is skipped, focused or left to do', () => {
     const marked = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
       .filter((path) => isTest(path))
       .filter((path) =>
@@ -32,35 +46,45 @@ describe('what the gate runs', () => {
     expect(marked).toEqual([]);
   });
 
-  test('no test writes the latest rules epoch as a number, so a new epoch changes no fixture', () => {
-    const pin = new RegExp(
-      String.raw`(?:"rules"\s*:\s*|\brules:\s*|->\s*)${String(latestRulesEpoch)}\b`,
-      'u',
-    );
-    const pinned = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
-      .filter((path) => isTest(path))
-      .filter((path) => pin.test(readFileSync(join(root, path), 'utf8')));
-    expect(pinned).toEqual([]);
-  });
+  guard(
+    'one-home',
+    'no test writes the latest rules epoch as a number, so a new epoch changes no fixture',
+    () => {
+      const pin = new RegExp(
+        String.raw`(?:"rules"\s*:\s*|\brules:\s*|->\s*)${String(latestRulesEpoch)}\b`,
+        'u',
+      );
+      const pinned = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
+        .filter((path) => isTest(path))
+        .filter((path) => pin.test(readFileSync(join(root, path), 'utf8')));
+      expect(pinned).toEqual([]);
+    },
+  );
 });
 
 describe('how tests run the CLI', () => {
-  test('a test that spawns the entrypoint sets CLAUDECODE and AGENT to 0, since Bun changes its output under agents', () => {
-    const spawning = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
-      .filter((path) => isTest(path))
-      .map((path) => ({ path, text: readFileSync(join(root, path), 'utf8') }))
-      .filter(({ text }) => text.includes("new URL('./entrypoint.ts'") && /Bun\.spawn/u.test(text));
-    expect(spawning.length).toBeGreaterThan(0);
-    expect(
-      spawning
-        .filter(({ text }) => !(text.includes("CLAUDECODE: '0'") && text.includes("AGENT: '0'")))
-        .map(({ path }) => path),
-    ).toEqual([]);
-  });
+  guard(
+    'shape',
+    'a test that spawns the entrypoint sets CLAUDECODE and AGENT to 0, since Bun changes its output under agents',
+    () => {
+      const spawning = [...listVisible('apps'), ...listVisible('libs'), ...listVisible('tests')]
+        .filter((path) => isTest(path))
+        .map((path) => ({ path, text: readFileSync(join(root, path), 'utf8') }))
+        .filter(
+          ({ text }) => text.includes("new URL('./entrypoint.ts'") && /Bun\.spawn/u.test(text),
+        );
+      expect(spawning.length).toBeGreaterThan(0);
+      expect(
+        spawning
+          .filter(({ text }) => !(text.includes("CLAUDECODE: '0'") && text.includes("AGENT: '0'")))
+          .map(({ path }) => path),
+      ).toEqual([]);
+    },
+  );
 });
 
 describe('where code may live', () => {
-  test('the app holds only its wiring files besides tests', () => {
+  guard('shape', 'the app holds only its wiring files besides tests', () => {
     const source = listVisible('apps/puni/cli/src').filter((path) => !isTest(path));
     expect(source.map((path) => path.replace('apps/puni/cli/src/', '')).sort()).toEqual([
       'composition.check.ts',
@@ -78,7 +102,7 @@ describe('where code may live', () => {
     ]);
   });
 
-  test('every library with services has module.ts and module.check.ts', () => {
+  guard('shape', 'every library with services has module.ts and module.check.ts', () => {
     const files = listVisible('libs');
     const libraries = [
       ...new Set(files.flatMap((path) => /^libs\/[^/]+\/[^/]+\/[^/]+/u.exec(path) ?? [])),
@@ -100,21 +124,21 @@ describe('where code may live', () => {
     expect(missing).toEqual([]);
   });
 
-  test('the shipped AGENTS.md is the root AGENTS.md, as a symlink', () => {
+  guard('one-home', 'the shipped AGENTS.md is the root AGENTS.md, as a symlink', () => {
     const path = 'apps/puni/cli/src/shipped/AGENTS.md';
     const child = Bun.spawnSync(['git', 'ls-files', '-s', '--', path], { cwd: root });
     expect(child.stdout.toString().split(' ')[0]).toBe('120000');
     expect(readlinkSync(join(root, path))).toBe('../../../../../AGENTS.md');
   });
 
-  test('failure kinds are defined only in a failures.ts', () => {
+  guard('one-home', 'failure kinds are defined only in a failures.ts', () => {
     const defining = listVisible('libs')
       .filter((path) => path.endsWith('.ts') && !isTest(path) && !path.endsWith('/failures.ts'))
       .filter((path) => /\bdefineException\b/u.test(readFileSync(join(root, path), 'utf8')));
     expect(defining).toEqual([]);
   });
 
-  test("a module's label is its project's name", () => {
+  guard('one-home', "a module's label is its project's name", () => {
     const modules = listVisible('libs').filter((path) => path.endsWith('/src/module.ts'));
     expect(modules.length).toBeGreaterThan(0);
     const wrong = modules.flatMap((path) => {
@@ -126,7 +150,7 @@ describe('where code may live', () => {
     expect(wrong).toEqual([]);
   });
 
-  test("a failure's tag names its library's alias", () => {
+  guard('fail-loudly', "a failure's tag names its library's alias", () => {
     const { compilerOptions } = JSON.parse(
       readFileSync(join(root, 'tsconfig.base.json'), 'utf8'),
     ) as {
@@ -150,7 +174,7 @@ describe('where code may live', () => {
     expect(wrong).toEqual([]);
   });
 
-  test("a module's graph is checked at compile time", () => {
+  guard('fail-loudly', "a module's graph is checked at compile time", () => {
     const modules = listVisible('libs').filter((path) => path.endsWith('/src/module.ts'));
     expect(
       modules.filter((path) => {
@@ -163,7 +187,7 @@ describe('where code may live', () => {
     ).toEqual([]);
   });
 
-  test("a library's name, tags and alias follow from its path", () => {
+  guard('one-home', "a library's name, tags and alias follow from its path", () => {
     const { compilerOptions } = JSON.parse(
       readFileSync(join(root, 'tsconfig.base.json'), 'utf8'),
     ) as {
@@ -194,7 +218,7 @@ describe('where code may live', () => {
     expect(wrong).toEqual([]);
   });
 
-  test('every code file of a library lives in its src directory', () => {
+  guard('shape', 'every code file of a library lives in its src directory', () => {
     const code = listVisible('libs').filter((path) => /\.[cm]?[jt]s$/u.test(path));
     expect(code.length).toBeGreaterThan(0);
     expect(code.filter((path) => !/^libs\/[^/]+\/[^/]+\/[^/]+\/src\//u.test(path))).toEqual([]);
@@ -202,7 +226,7 @@ describe('where code may live', () => {
 });
 
 describe('what the repository says', () => {
-  test('no page, prompt or comment marks something as old instead of deleting it', () => {
+  guard('state', 'no page, prompt or comment marks something as old instead of deleting it', () => {
     const history =
       /\b(?:formerly|previously|deprecated|renamed from|was renamed|legacy|obsolete)\b/iu;
     const prose = [...listVisible('wiki'), 'AGENTS.md', ...listVisible('libs')].filter((path) =>
@@ -222,59 +246,88 @@ describe('what the repository says', () => {
     expect(marked).toEqual([]);
   });
 
-  test('markdown under apps and libs is text that code imports, so no note or plan lives there', () => {
-    const code = [...listVisible('apps'), ...listVisible('libs')].filter((path) =>
-      /\.[cm]?ts$/u.test(path),
-    );
-    const imported = new Set(
-      code.flatMap((path) =>
-        [
-          ...readFileSync(join(root, path), 'utf8').matchAll(
-            /from '(\.{1,2}\/[^']+\.md)' with \{ type: 'text' \}/gu,
-          ),
-        ].map((match) => join(path, '..', match[1] ?? '')),
-      ),
-    );
-    const stray = [...listVisible('apps'), ...listVisible('libs')].filter(
-      (path) =>
-        path.endsWith('.md') &&
-        path !== 'apps/puni/cli/src/shipped/AGENTS.md' &&
-        !imported.has(path),
-    );
-    expect(stray).toEqual([]);
-  });
+  guard(
+    'state',
+    'markdown under apps and libs is text that code imports, so no note or plan lives there',
+    () => {
+      const code = [...listVisible('apps'), ...listVisible('libs')].filter((path) =>
+        /\.[cm]?ts$/u.test(path),
+      );
+      const imported = new Set(
+        code.flatMap((path) =>
+          [
+            ...readFileSync(join(root, path), 'utf8').matchAll(
+              /from '(\.{1,2}\/[^']+\.md)' with \{ type: 'text' \}/gu,
+            ),
+          ].map((match) => join(path, '..', match[1] ?? '')),
+        ),
+      );
+      const stray = [...listVisible('apps'), ...listVisible('libs')].filter(
+        (path) =>
+          path.endsWith('.md') &&
+          path !== 'apps/puni/cli/src/shipped/AGENTS.md' &&
+          !imported.has(path),
+      );
+      expect(stray).toEqual([]);
+    },
+  );
 
-  test('no sentence of eight words or more is typed in two pages of agent text', () => {
-    const pages = ['AGENTS.md', 'README.md', ...listVisible('wiki'), ...listVisible('libs')].filter(
-      (path) => path.endsWith('.md'),
-    );
-    const homes = new Map<string, string[]>();
-    for (const path of pages) {
-      const text = readFileSync(join(root, path), 'utf8')
-        .replace(/^---\n[\s\S]*?\n---\n/u, '')
-        .replace(/```[\s\S]*?```/gu, '')
-        .replace(/\s+/gu, ' ');
-      for (const piece of text.split(/(?<=[.!?])\s+/u)) {
-        const sentence = piece
-          .replace(/^[-*\d.#>\s]+/u, '')
-          .trim()
-          .toLowerCase();
-        if (sentence.split(' ').length < 8) continue;
-        const found = homes.get(sentence) ?? [];
-        if (!found.includes(path)) homes.set(sentence, [...found, path]);
+  guard(
+    'one-home',
+    'no sentence of eight words or more is typed in two pages of agent text',
+    () => {
+      const pages = [
+        'AGENTS.md',
+        'README.md',
+        ...listVisible('wiki'),
+        ...listVisible('libs'),
+      ].filter((path) => path.endsWith('.md'));
+      const homes = new Map<string, string[]>();
+      for (const path of pages) {
+        const text = readFileSync(join(root, path), 'utf8')
+          .replace(/^---\n[\s\S]*?\n---\n/u, '')
+          .replace(/```[\s\S]*?```/gu, '')
+          .replace(/\s+/gu, ' ');
+        for (const piece of text.split(/(?<=[.!?])\s+/u)) {
+          const sentence = piece
+            .replace(/^[-*\d.#>\s]+/u, '')
+            .trim()
+            .toLowerCase();
+          if (sentence.split(' ').length < 8) continue;
+          const found = homes.get(sentence) ?? [];
+          if (!found.includes(path)) homes.set(sentence, [...found, path]);
+        }
       }
-    }
-    expect([...homes].filter(([, paths]) => paths.length > 1)).toEqual([]);
-  });
+      expect([...homes].filter(([, paths]) => paths.length > 1)).toEqual([]);
+    },
+  );
 });
 
 describe('how code fails', () => {
-  test('no catch block is empty: it handles the failure or says in a comment why none is due', () => {
-    const empty = [...listVisible('apps'), ...listVisible('libs')]
-      .filter((path) => /\.[cm]?ts$/u.test(path))
-      .filter((path) =>
-        /\bcatch\s*(?:\([^)]*\)\s*)?\{\s*\}/u.test(readFileSync(join(root, path), 'utf8')),
-      );
-    expect(empty).toEqual([]);
+  guard(
+    'fail-loudly',
+    'no catch block is empty: it handles the failure or says in a comment why none is due',
+    () => {
+      const empty = [...listVisible('apps'), ...listVisible('libs')]
+        .filter((path) => /\.[cm]?ts$/u.test(path))
+        .filter((path) =>
+          /\bcatch\s*(?:\([^)]*\)\s*)?\{\s*\}/u.test(readFileSync(join(root, path), 'utf8')),
+        );
+      expect(empty).toEqual([]);
+    },
+  );
+});
+
+describe('how the rules and the checks fit', () => {
+  test("AGENTS.md's rules are the principles, in their order", () => {
+    const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+    const section = agents.slice(agents.indexOf('## Rules'));
+    const titles = [...section.matchAll(/^\d+\. \*\*(.+?)\.\*\*/gmu)].map((match) => match[1]);
+    expect(titles).toEqual(Object.values(principles));
+  });
+
+  test('every principle is backed by a repository rule or a layout test', () => {
+    const backed = new Set([...Object.values(ruleBacking), ...guardBacking.values()]);
+    expect(Object.keys(principles).filter((id) => !backed.has(id as PuniCheckBacking))).toEqual([]);
   });
 });
