@@ -312,6 +312,122 @@ const compilerImports = {
   },
 };
 
+/**
+ * A test's priority tag. The levels and what each covers are `testPriorities` of
+ * libs/puni/burokrat/check/src/test-priorities.ts, which `puni burokrat priorities` prints; a test
+ * holds this pattern to them.
+ */
+const priorityTag = /^\[p(?:10|20|30)\] /u;
+
+/** The calls that return a suite function instead of declaring a suite, as `test.each(rows)`. */
+const suiteFactories = new Set(['each', 'if', 'skipIf', 'todoIf', 'runIf']);
+
+/** `test`, `it` or `describe` when `callee` declares a suite through it, as `test.each(rows)(…)`. */
+function readSuiteFunction(callee) {
+  let expression = callee;
+  if (expression.type === 'CallExpression') {
+    const factory = expression.callee;
+    if (factory.type !== 'MemberExpression' || !suiteFactories.has(factory.property.name)) {
+      return undefined;
+    }
+    expression = factory.object;
+  } else if (
+    expression.type === 'MemberExpression' &&
+    suiteFactories.has(expression.property.name)
+  ) {
+    return undefined;
+  }
+  while (expression.type === 'MemberExpression') expression = expression.object;
+  if (expression.type !== 'Identifier') return undefined;
+  return ['test', 'it', 'describe'].includes(expression.name) ? expression.name : undefined;
+}
+
+/** The literal text a title starts with: all of a string, the head of a template. */
+function readTitle(argument) {
+  if (argument?.type === 'Literal' && typeof argument.value === 'string') return argument.value;
+  if (argument?.type === 'TemplateLiteral') return argument.quasis[0]?.value.cooked ?? undefined;
+  return undefined;
+}
+
+/** Calls `visit` on `node` and each node below it. */
+function walk(node, keys, visit) {
+  visit(node);
+  for (const key of keys[node.type] ?? []) {
+    const children = [node[key]].flat();
+    for (const child of children) if (child?.type !== undefined) walk(child, keys, visit);
+  }
+}
+
+/**
+ * Every test is under exactly one priority. A function of the file that passes one of its
+ * parameters as a suite title, as `guard(backing, name, run)` calling `test(name, run)`, is itself
+ * a suite function, and its own suite call is judged at each call of it.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const testPriorityRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      missing:
+        "the test has no priority; start its or a describe's title with [p10], [p20] or [p30]; `puni burokrat priorities` says which",
+      computed: 'the test title is no string literal, so it carries no priority',
+      misplaced: "a priority tag is the title's start, one of [p10] [p20] [p30]",
+      twice: 'it is under more than one priority',
+    },
+  },
+  create(context) {
+    const keys = context.sourceCode.visitorKeys;
+    const wrappers = new Map();
+    const wrapped = new Set();
+    const suites = new Map();
+    const tagsAbove = (node) =>
+      context.sourceCode
+        .getAncestors(node)
+        .filter((ancestor) => suites.get(ancestor)?.tagged === true).length;
+    return {
+      Program(program) {
+        for (const statement of program.body) {
+          const declaration =
+            statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+          if (declaration?.type !== 'FunctionDeclaration' || declaration.id === null) continue;
+          const parameters = declaration.params.map((parameter) =>
+            parameter.type === 'Identifier' ? parameter.name : '',
+          );
+          walk(declaration.body, keys, (node) => {
+            if (node.type !== 'CallExpression') return;
+            const kind = readSuiteFunction(node.callee);
+            const title = node.arguments[0];
+            const index = title?.type === 'Identifier' ? parameters.indexOf(title.name) : -1;
+            if (kind === undefined || index < 0) return;
+            wrappers.set(declaration.id.name, { kind, index });
+            wrapped.add(node);
+          });
+        }
+      },
+      CallExpression(node) {
+        if (wrapped.has(node)) return;
+        const wrapper =
+          node.callee.type === 'Identifier' ? wrappers.get(node.callee.name) : undefined;
+        const found = wrapper?.kind ?? readSuiteFunction(node.callee);
+        if (found === undefined) return;
+        const title = readTitle(node.arguments[wrapper?.index ?? 0]);
+        const tagged = title !== undefined && priorityTag.test(title);
+        suites.set(node, { tagged });
+        const count = tagsAbove(node) + (tagged ? 1 : 0);
+        if (title !== undefined && /\[p\d+\]/u.test(title.replace(priorityTag, ''))) {
+          context.report({ node, messageId: 'misplaced' });
+        } else if (count > 1) {
+          context.report({ node, messageId: 'twice' });
+        } else if (found !== 'describe' && count === 0) {
+          context.report({ node, messageId: title === undefined ? 'computed' : 'missing' });
+        }
+      },
+    };
+  },
+};
+
 export default tseslint.config(
   { ignores: ['dist/', '.nx/', 'node_modules/', '.worktrees/', '.claude/worktrees/'] },
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
@@ -424,6 +540,11 @@ export default tseslint.config(
     },
   },
   { files: ['libs/**/*.ts'], ignores: tests, rules: { 'no-console': 'error' } },
+  {
+    files: ['**/*.test.ts'],
+    plugins: { puni: { rules: { 'test-priority': testPriorityRule } } },
+    rules: { 'puni/test-priority': 'error' },
+  },
   {
     files: tests,
     rules: {

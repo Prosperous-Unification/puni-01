@@ -34,7 +34,7 @@ function open() {
 const refusal = (pattern: RegExp) => (caught: unknown) =>
   caught instanceof PuniWorkflowRefused && pattern.test(caught.message);
 
-describe('finding the workflow of a run from its state file', () => {
+describe('[p20] finding the workflow of a run from its state file', () => {
   test('a run store goes to the LangGraph engine', async () => {
     const { root, asked, locator, env } = open();
     writeFileSync(join(root, 'run.sqlite'), 'SQLite format 3\0rest of the file');

@@ -9,7 +9,7 @@ import { makeStateRepository } from './repository.test-host';
 const scratchDirectories = removeScratchDirectoriesAfterEach();
 const at = '2031-04-05T06:07:08.000Z';
 
-test('the SDK files a record, checks it by the rules of this puni, and publishes it', async () => {
+test('[p20] the SDK files a record, checks it by the rules of this puni, and publishes it', async () => {
   const state = makeStateRepository(scratchDirectories);
   const records = join(dirname(state), 'demo-records');
   const remote = join(dirname(state), 'remote.git');

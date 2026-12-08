@@ -38,7 +38,7 @@ const problemsOf = (body: string, kind: 'adr' | 'plan' = 'adr') => {
   return reading.kind === 'invalid' ? reading.problems : reading;
 };
 
-describe('readRecordData', () => {
+describe('[p10] readRecordData', () => {
   test.each([
     ['alone', valid],
     ['after a generated body', `# Title\n\n\`\`\`json\n{}\n\`\`\`\n\n${valid}`],
@@ -115,7 +115,7 @@ describe('readRecordData', () => {
   });
 });
 
-describe('readDataSchemaNames', () => {
+describe('[p20] readDataSchemaNames', () => {
   test('names the schema of each block, whether or not a schema here reads it', () => {
     const old = fence('{"schema":"puni.adr/9","gone":true}');
     expect(readDataSchemaNames(`# Title\n\n${valid}${old}`)).toEqual({
@@ -136,7 +136,7 @@ describe('readDataSchemaNames', () => {
   });
 });
 
-describe('referToRecord', () => {
+describe('[p20] referToRecord', () => {
   const path = 'nav/plans/2031-04-05-first-plan.md';
   const head = '---\nkind: plan\ntitle: A plan\n---\n';
   const body = `\n# A plan — é\n\n---\n\n${valid}`;
@@ -176,7 +176,7 @@ const frozenSchemas = {
   'plan/6': 'aede6e833b37ec5fc82fd3522d1bcbc235f3a00156cb5f8bec975573006cb88d',
 };
 
-test('the schema of a data version never changes under its number', () => {
+test('[p10] the schema of a data version never changes under its number', () => {
   const digests = Object.entries(recordDataSchemas).flatMap(([kind, { versions }]) =>
     Object.entries(versions).map(([version, schema]) => [
       `${kind}/${version}`,
@@ -189,7 +189,7 @@ test('the schema of a data version never changes under its number', () => {
 /** Where one filed record of each data version keeps its data block, as `<kind>-<version>.json`. */
 const filedData = join(import.meta.dir, 'filed-data');
 
-test('a record filed under each data version still reads', () => {
+test('[p10] a record filed under each data version still reads', () => {
   const versions = Object.entries(recordDataSchemas).flatMap(([kind, { versions: byNumber }]) =>
     Object.keys(byNumber).map((version) => `${kind}-${version}`),
   );
@@ -205,7 +205,7 @@ test('a record filed under each data version still reads', () => {
   }
 });
 
-describe('unfiledVersionProblems', () => {
+describe('[p20] unfiledVersionProblems', () => {
   test('finds none in the schemas of this puni and the versions filed records hold', () => {
     const filed = JSON.parse(
       readFileSync(join(import.meta.dir, 'filed-versions.json'), 'utf8'),

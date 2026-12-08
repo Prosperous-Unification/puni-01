@@ -16,7 +16,7 @@ const playbooks = join(
   'playbooks',
 );
 
-describe('the playbooks', () => {
+describe('[p20] the playbooks', () => {
   test('every node type has a playbook for its hosts, and every playbook is a type', () => {
     const files = readdirSync(playbooks).filter((file) => file.endsWith('.yml'));
     expect(files.map((file) => file.replace(/\.yml$/u, '')).toSorted()).toEqual(

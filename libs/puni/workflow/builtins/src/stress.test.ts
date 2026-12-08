@@ -30,7 +30,7 @@ test.each([
   [`${home}/shop-records/nav/plans/tea.md`, 'records: nav/plans/tea.md'],
   [`${home}/shop-records/..tea.md`, 'records: ..tea.md'],
   [`${home}/shop`, 'code: .'],
-])('a record holds the subject %p as %p', (subject, text) => {
+])('[p20] a record holds the subject %p as %p', (subject, text) => {
   expect(recorded(subject)).toEqual({ text });
 });
 
@@ -46,6 +46,6 @@ test.each([
   '/srv/tea.md',
   `Follow ${home}/tea.md`,
   `Sell tea\nas ${home}/shop/tea.md says`,
-])('a record may not hold the subject %p', (subject) => {
+])('[p20] a record may not hold the subject %p', (subject) => {
   expect(recorded(subject)).toHaveProperty('problem');
 });

@@ -20,7 +20,7 @@ const fakeSsh = [
   '',
 ].join('\n');
 
-describe('dash ops through the entrypoint, demo beside demo-records, a fake ssh on PATH', () => {
+describe('[p20] dash ops through the entrypoint, demo beside demo-records, a fake ssh on PATH', () => {
   let state = '';
   let bin = '';
   let log = '';

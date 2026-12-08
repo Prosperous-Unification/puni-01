@@ -16,7 +16,7 @@ function readTests(): string {
     .join('\n');
 }
 
-describe('every command', () => {
+describe('[p20] every command', () => {
   test('has a test that parses a command line into its request', () => {
     const tests = readTests();
     expect(

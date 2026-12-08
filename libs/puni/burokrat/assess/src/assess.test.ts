@@ -255,7 +255,7 @@ function modelUsage(breakdown: PuniOutcomeBreakdown, model: string) {
 }
 
 describe('burokrat assess outcomes', () => {
-  test('prints the summary of the period and exits 0', async () => {
+  test('[p20] prints the summary of the period and exits 0', async () => {
     expect(await assess()).toEqual({
       code: 0,
       stderr: '',
@@ -278,14 +278,14 @@ describe('burokrat assess outcomes', () => {
     });
   });
 
-  test('a Claude request streamed in several lines counts once, at its last line', async () => {
+  test('[p20] a Claude request streamed in several lines counts once, at its last line', async () => {
     const usage = modelUsage(await readBreakdown(), 'claude-test');
     expect(usage?.rows).toBe(7);
     expect(usage?.tokens.input).toBe(1000);
     expect(usage?.tokens.output).toBe(100_000 + 200_000 + 50_000 + 30_000 + 10_000 + 21_000);
   });
 
-  test('a subagent transcript below its session directory is read, its cache writes split', async () => {
+  test('[p30] a subagent transcript below its session directory is read, its cache writes split', async () => {
     const usage = modelUsage(await readBreakdown(), 'claude-test');
     expect(usage?.tokens).toMatchObject({
       cacheWrite: 100_000,
@@ -294,7 +294,7 @@ describe('burokrat assess outcomes', () => {
     });
   });
 
-  test('a repeated request whose input counts differ is malformed: exit 1', async () => {
+  test('[p30] a repeated request whose input counts differ is malformed: exit 1', async () => {
     const repeated = {
       ...tree,
       [`${claudeProjects}/-w-demo/s9.jsonl`]: lines(
@@ -309,7 +309,7 @@ describe('burokrat assess outcomes', () => {
     );
   });
 
-  test('a synthetic entry without a requestId is dropped; one carrying usage is malformed', async () => {
+  test('[p30] a synthetic entry without a requestId is dropped; one carrying usage is malformed', async () => {
     expect((await readBreakdown()).models.map(({ model }) => model)).not.toContain('<synthetic>');
     const run = await assess(
       {},
@@ -324,7 +324,7 @@ describe('burokrat assess outcomes', () => {
     ]);
   });
 
-  test('Codex usage is the advance of its cumulative totals: repeats once, restarts from zero, cached input apart', async () => {
+  test('[p20] Codex usage is the advance of its cumulative totals: repeats once, restarts from zero, cached input apart', async () => {
     expect(modelUsage(await readBreakdown(), 'gpt-test')).toEqual({
       harness: 'codex',
       model: 'gpt-test',
@@ -340,7 +340,7 @@ describe('burokrat assess outcomes', () => {
     });
   });
 
-  test('a Codex count that falls while its total does not is malformed', async () => {
+  test('[p30] a Codex count that falls while its total does not is malformed', async () => {
     const falling = JSON.stringify({
       type: 'event_msg',
       timestamp: '2026-11-22T11:00:00.000Z',
@@ -365,14 +365,14 @@ describe('burokrat assess outcomes', () => {
     ]);
   });
 
-  test('torn lines are skipped and listed, never fatal', async () => {
+  test('[p30] torn lines are skipped and listed, never fatal', async () => {
     expect((await readBreakdown()).unreadableLines).toEqual([
       { path: `${claudeProjects}/-w-demo/s1.jsonl`, line: 6 },
       { path: `${codexSessions}/2026/11/22/rollout-1.jsonl`, line: 7 },
     ]);
   });
 
-  test('a log last modified before the period is not read', async () => {
+  test('[p30] a log last modified before the period is not read', async () => {
     const breakdown = await readBreakdown({}, tree, { merges });
     expect(breakdown.unreadableLines).toContainEqual({
       path: `${codexSessions}/2026/11/01/rollout-0.jsonl`,
@@ -381,7 +381,7 @@ describe('burokrat assess outcomes', () => {
     expect(breakdown.rows).toBe(12);
   });
 
-  test('an unknown model is reported unpriced, never priced at a default', async () => {
+  test('[p20] an unknown model is reported unpriced, never priced at a default', async () => {
     const breakdown = await readBreakdown();
     expect(breakdown.unpriced).toEqual([
       {
@@ -395,7 +395,7 @@ describe('burokrat assess outcomes', () => {
     expect(modelUsage(breakdown, 'claude-unknown')?.micros).toBeNull();
   });
 
-  test('a category the entry does not price leaves the row unpriced', async () => {
+  test('[p30] a category the entry does not price leaves the row unpriced', async () => {
     const extended = {
       ...tree,
       [`${codexSessions}/2026/11/22/rollout-1.jsonl`]: lines(codexMeta('c1', 'feat-c')),
@@ -415,7 +415,7 @@ describe('burokrat assess outcomes', () => {
     ]);
   });
 
-  test('each outcome is charged by pull request reference, head branch or member branch', async () => {
+  test('[p20] each outcome is charged by pull request reference, head branch or member branch', async () => {
     const outcomes = (await readBreakdown()).outcomes.map(
       ({
         pullRequest,
@@ -457,7 +457,7 @@ describe('burokrat assess outcomes', () => {
     ]);
   });
 
-  test('a branch two outcomes merged goes to the first merged at or after the row, else the last', async () => {
+  test('[p30] a branch two outcomes merged goes to the first merged at or after the row, else the last', async () => {
     const reused = {
       [state]: {
         ...merges[state],
@@ -486,7 +486,7 @@ describe('burokrat assess outcomes', () => {
     expect(sessions).toEqual([['s1'], ['late', 's2']]);
   });
 
-  test('the shipped list-price card is used when none is given', async () => {
+  test('[p20] the shipped list-price card is used when none is given', async () => {
     const shipped = {
       ...tree,
       [`${claudeProjects}/-w-demo/s1.jsonl`]: lines(
@@ -500,7 +500,7 @@ describe('burokrat assess outcomes', () => {
     ]);
   });
 
-  test('log directories given on the command line replace the defaults, relative ones read from the repository', async () => {
+  test('[p20] log directories given on the command line replace the defaults, relative ones read from the repository', async () => {
     const elsewhere = {
       [`${state}/puni.json`]: tree[`${state}/puni.json`] ?? '',
       [`${state}/card.json`]: JSON.stringify(card),
@@ -514,7 +514,7 @@ describe('burokrat assess outcomes', () => {
     expect(breakdown.rows).toBe(1);
   });
 
-  test('a period that is none is refused: exit 2', async () => {
+  test('[p20] a period that is none is refused: exit 2', async () => {
     expect(await assess({ until: period.since })).toEqual({
       code: 2,
       stdout: '',
@@ -564,7 +564,7 @@ describe('burokrat assess outcomes', () => {
       `error: no puni.json in ${state} or any directory above it; `,
     ],
   ] as const)(
-    '%s fails with one error async line: exit 1',
+    '[p30] %s fails with one error async line: exit 1',
     async (_name, changes, fixture, error) => {
       const run = await assess(changes, fixture);
       expect([run.code, run.stdout]).toEqual([1, '']);
@@ -572,7 +572,7 @@ describe('burokrat assess outcomes', () => {
     },
   );
 
-  test('a repository whose merges git cannot list fails: exit 1', async () => {
+  test('[p20] a repository whose merges git cannot list fails: exit 1', async () => {
     const run = await assess({}, tree, {});
     expect([run.code, run.stderr]).toEqual([
       1,

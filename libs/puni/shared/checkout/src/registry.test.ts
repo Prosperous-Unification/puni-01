@@ -15,7 +15,7 @@ afterAll(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-describe('formatRegistry', () => {
+describe('[p20] formatRegistry', () => {
   test('writes the rules version, which parseRegistry reads back', () => {
     expect(
       parseRegistry(formatRegistry('system-state', fixtureRemotes, 3), '/r/puni.json').rulesVersion,
@@ -23,7 +23,7 @@ describe('formatRegistry', () => {
   });
 });
 
-describe('repinRegistry', () => {
+describe('[p20] repinRegistry', () => {
   test('sets the rules version, keeping every other key in its order', () => {
     const text = formatRegistry('system-state', fixtureRemotes, 1).replace('{', '{"x-first":[1],');
     const repinned = repinRegistry(text, '/r/puni.json', 2);
@@ -64,7 +64,7 @@ describe('repinRegistry', () => {
 
 const longWords = Array.from({ length: 12 }, (_, index) => `word-number-${String(index)}`);
 
-describe('formatJson', () => {
+describe('[p30] formatJson', () => {
   const layouts: readonly (readonly [string, unknown, string])[] = [
     ['empty containers', { a: [], b: {} }, '{\n  "a": [],\n  "b": {}\n}\n'],
     ['a short array of numbers', { 'x-a': [1, 2] }, '{\n  "x-a": [1, 2]\n}\n'],

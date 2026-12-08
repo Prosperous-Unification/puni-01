@@ -191,7 +191,7 @@ const choose = (profile: string) => ({
 });
 
 describe('a run that performs its agent tasks', () => {
-  test('performs a task with its profile and logs the round against the attempt', async () => {
+  test('[p10] performs a task with its profile and logs the round against the attempt', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const { engine, env, journal } = open(fake.entry);
 
@@ -229,7 +229,7 @@ describe('a run that performs its agent tasks', () => {
     });
   });
 
-  test("a round's session names its run, workflow, starter, host, task and profile", async () => {
+  test("[p20] a round's session names its run, workflow, starter, host, task and profile", async () => {
     let session: Readonly<Record<string, string>> = {};
     const fake = fakeAdapter((round) => {
       session = round.session;
@@ -260,7 +260,7 @@ describe('a run that performs its agent tasks', () => {
     });
   });
 
-  test("a host's telemetry.json sends each round's telemetry to its collector, in the run's trace", async () => {
+  test("[p20] a host's telemetry.json sends each round's telemetry to its collector, in the run's trace", async () => {
     let seen: PuniAdapterRoundRequest | undefined;
     const fake = fakeAdapter((round) => {
       seen = round;
@@ -284,7 +284,7 @@ describe('a run that performs its agent tasks', () => {
     });
   });
 
-  test('a host without telemetry.json gives its rounds no telemetry', async () => {
+  test('[p20] a host without telemetry.json gives its rounds no telemetry', async () => {
     let seen: PuniAdapterRoundRequest | undefined;
     const fake = fakeAdapter((round) => {
       seen = round;
@@ -301,7 +301,7 @@ describe('a run that performs its agent tasks', () => {
     expect(seen?.telemetry).toEqual({ kind: 'off' });
   });
 
-  test('a telemetry.json puni cannot use refuses the run, naming the file and its problem', async () => {
+  test('[p20] a telemetry.json puni cannot use refuses the run, naming the file and its problem', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const { engine, env } = open(fake.entry, { profiles, telemetry: { endpoint: 4318 } });
 
@@ -319,7 +319,7 @@ describe('a run that performs its agent tasks', () => {
     );
   });
 
-  test('what a round reports while it runs reaches the observer of its step', async () => {
+  test('[p20] what a round reports while it runs reaches the observer of its step', async () => {
     const fake = fakeAdapter((round) => {
       round.reportProgress({ kind: 'text', text: 'brewing' });
       return Promise.resolve(replied('green tea'));
@@ -342,7 +342,7 @@ describe('a run that performs its agent tasks', () => {
     expect(heard).toEqual([{ task: 'write', kind: 'text', text: 'brewing' }]);
   });
 
-  test('an adapter is given only the host variables it names, at its login and its round', async () => {
+  test('[p20] an adapter is given only the host variables it names, at its login and its round', async () => {
     const seen: Readonly<Record<string, string>>[] = [];
     const fake = fakeAdapter((round) => {
       seen.push(round.ambient);
@@ -372,7 +372,7 @@ describe('a run that performs its agent tasks', () => {
     expect(seen).toEqual([{ FAKE_HOME: '/home/fake' }, { FAKE_HOME: '/home/fake' }]);
   });
 
-  test('a refused reply is asked again in the same session with the reason and that reply', async () => {
+  test('[p20] a refused reply is asked again in the same session with the reason and that reply', async () => {
     const fake = fakeAdapter((round) =>
       Promise.resolve(replied(round.ask.kind === 'refusal' ? 'oolong' : 'coffee')),
     );
@@ -399,7 +399,7 @@ describe('a run that performs its agent tasks', () => {
     expect(String(second?.conversation.id)).toBe(String(first?.conversation.id));
   });
 
-  test('a round whose reply was kept is not performed again when its task runs again', async () => {
+  test('[p20] a round whose reply was kept is not performed again when its task runs again', async () => {
     let judged = 0;
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const { engine, env } = open(fake.entry);
@@ -425,7 +425,7 @@ describe('a run that performs its agent tasks', () => {
     expect(fake.seen).toHaveLength(1);
   });
 
-  test('after its refusals run out, a task is handed out with the last reason; pinned to perform, it fails', async () => {
+  test('[p20] after its refusals run out, a task is handed out with the last reason; pinned to perform, it fails', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('coffee')));
     const refuse = (): PuniReplyVerdict<Update> => ({ kind: 'refused', reason: 'not tea' });
     const handed = open(fake.entry);
@@ -464,7 +464,7 @@ describe('a run that performs its agent tasks', () => {
     });
   });
 
-  test('a round that runs out of time ends its attempt timed out, and the next step tries again', async () => {
+  test('[p20] a round that runs out of time ends its attempt timed out, and the next step tries again', async () => {
     let calls = 0;
     const fake = fakeAdapter(async (_round, _seen, signal) => {
       calls += 1;
@@ -510,7 +510,7 @@ describe('a run that performs its agent tasks', () => {
     });
   });
 
-  test('a task pinned to be handed out is never performed; a run without a profile hands tasks out', async () => {
+  test('[p20] a task pinned to be handed out is never performed; a run without a profile hands tasks out', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const pinned = open(fake.entry);
     const unchosen = open(fake.entry);
@@ -547,7 +547,7 @@ describe('a run that performs its agent tasks', () => {
     ]);
   });
 
-  test('a task that cannot be performed is blocked naming why, and the tasks beside it go on', async () => {
+  test('[p20] a task that cannot be performed is blocked naming why, and the tasks beside it go on', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const accept = (reply: Reply): PuniReplyVerdict<Update> => ({
       kind: 'accepted',
@@ -602,7 +602,7 @@ describe('a run that performs its agent tasks', () => {
     expect(fake.seen).toHaveLength(0);
   });
 
-  test('a blocked task runs again on the next step, with the profile the run then chose', async () => {
+  test('[p20] a blocked task runs again on the next step, with the profile the run then chose', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const { engine, env, journal } = open(fake.entry);
     const workflow = writing({ pin: 'perform' }, (reply) => ({
@@ -621,7 +621,7 @@ describe('a run that performs its agent tasks', () => {
     ]);
   });
 
-  test('a round cut short by a lost step is adopted by the next step and asked for its final reply', async () => {
+  test('[p30] a round cut short by a lost step is adopted by the next step and asked for its final reply', async () => {
     let calls = 0;
     const fake = fakeAdapter(async (_round, _seen, signal) => {
       calls += 1;
@@ -664,7 +664,7 @@ describe('a run that performs its agent tasks', () => {
     expect(fake.seen.map((round) => round.ask)).toEqual([{ kind: 'task' }, { kind: 'unfinished' }]);
   });
 
-  test('a run given a profile works in its sandbox from then on, and keeps where it is', async () => {
+  test('[p20] a run given a profile works in its sandbox from then on, and keeps where it is', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const sandboxes = createWorkspaceSandboxes();
     const opened: string[] = [];
@@ -716,7 +716,7 @@ describe('a run that performs its agent tasks', () => {
     });
   });
 
-  test('a sandbox that cannot be opened refuses the step naming why', async () => {
+  test('[p20] a sandbox that cannot be opened refuses the step naming why', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const { engine, env } = open(
       fake.entry,
@@ -751,7 +751,7 @@ describe('a run that performs its agent tasks', () => {
     expect(fake.seen).toHaveLength(0);
   });
 
-  test('a round that pushes what its profile forbids fails naming the push, and every round is logged', async () => {
+  test('[p20] a round that pushes what its profile forbids fails naming the push, and every round is logged', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const log = createMemoryPerformanceLog();
     const push = { remote: 'origin', ref: 'refs/heads/puni/runs/r', to: 'def' };
@@ -817,7 +817,7 @@ describe('a run that performs its agent tasks', () => {
     });
   });
 
-  test('cancelling a run stops the process of a round it left running', async () => {
+  test('[p20] cancelling a run stops the process of a round it left running', async () => {
     const stopper = createRecordingStopper();
     let remembered: () => void = () => undefined;
     const running = new Promise<void>((resolve) => {
@@ -859,7 +859,7 @@ describe('a run that performs its agent tasks', () => {
     expect(stopper.stopped).toEqual([[4242, 'started 4242']]);
   });
 
-  test('cancelling a run that works in a worktree removes the worktree', async () => {
+  test('[p20] cancelling a run that works in a worktree removes the worktree', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const closed: { readonly runId: string; readonly root: string }[] = [];
     const { engine, env, journal } = open(
@@ -898,7 +898,7 @@ describe('a run that performs its agent tasks', () => {
     expect(closed).toEqual([{ runId: String(record['runId']), root: env.workspace.root }]);
   });
 
-  test('a run that works in a worktree and ends done removes its worktree, keeping work only its branch holds', async () => {
+  test('[p20] a run that works in a worktree and ends done removes its worktree, keeping work only its branch holds', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const closed: Parameters<PuniRunSandboxes['close']>[0][] = [];
     const { engine, env, journal } = open(
@@ -939,7 +939,7 @@ describe('a run that performs its agent tasks', () => {
     ]);
   });
 
-  test('a round waits for a slot of its login, and an adopted round has its process stopped first', async () => {
+  test('[p30] a round waits for a slot of its login, and an adopted round has its process stopped first', async () => {
     const slots = createMemorySlots();
     const stopper = createRecordingStopper();
     let calls = 0;
@@ -999,7 +999,7 @@ describe('a run that performs its agent tasks', () => {
     expect(stopper.stopped).toEqual([[4242, 'started 4242']]);
   });
 
-  test('a round blocked by its profile is decided again: another profile performs it, no profile hands it out', async () => {
+  test('[p30] a round blocked by its profile is decided again: another profile performs it, no profile hands it out', async () => {
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const accept = (reply: Reply): PuniReplyVerdict<Update> => ({
       kind: 'accepted',
@@ -1048,7 +1048,7 @@ describe('a run that performs its agent tasks', () => {
     ]);
   });
 
-  test('a round stopped before its agent named a session is asked the task again, not told to finish', async () => {
+  test('[p30] a round stopped before its agent named a session is asked the task again, not told to finish', async () => {
     let calls = 0;
     const asks: unknown[] = [];
     const quiet: PuniAgentAdapterEntry = {
@@ -1105,7 +1105,7 @@ describe('a run that performs its agent tasks', () => {
     ]);
   });
 
-  test('a task its judge takes through many rounds settles in one step', async () => {
+  test('[p20] a task its judge takes through many rounds settles in one step', async () => {
     let judged = 0;
     const fake = fakeAdapter(() => Promise.resolve(replied('green tea')));
     const { engine, env } = open(fake.entry);

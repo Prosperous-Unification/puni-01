@@ -8,13 +8,13 @@ import {
 } from './principles';
 import { ruleIds } from './rule-set.rule';
 
-describe('ruleBacking', () => {
+describe('[p20] ruleBacking', () => {
   test('names what every rule backs, and no rule the rule sets lack', () => {
     expect(Object.keys(ruleBacking).sort()).toEqual([...ruleIds]);
   });
 });
 
-describe('burokrat principles', () => {
+describe('[p20] burokrat principles', () => {
   test('lists the principles in their order, then public and shape, each rule under one', () => {
     const listing = listBackedPrinciples();
     expect(listing.map(({ id }): string => id)).toEqual([
@@ -48,7 +48,7 @@ describe('burokrat principles', () => {
   });
 });
 
-describe('formatBrokenPrinciples', () => {
+describe('[p30] formatBrokenPrinciples', () => {
   test('names each principle the broken rules back once, in its order, and skips ids no rule set holds', () => {
     expect(
       formatBrokenPrinciples([

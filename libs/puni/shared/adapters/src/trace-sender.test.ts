@@ -26,7 +26,7 @@ function serveCollector(status: number) {
   return { endpoint: `http://127.0.0.1:${String(server.port)}`, received };
 }
 
-describe("the host's trace sender", () => {
+describe("[p30] the host's trace sender", () => {
   test('posts the body as JSON to the collector at /v1/traces', async () => {
     const collector = serveCollector(200);
     await createTraceSender().send(collector.endpoint, { resourceSpans: [] });

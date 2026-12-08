@@ -21,7 +21,7 @@ function runPuni(
   return { code: child.exitCode, stdout: child.stdout.toString(), stderr: child.stderr.toString() };
 }
 
-describe('navigator plan add through the entrypoint, demo beside demo-records', () => {
+describe('[p20] navigator plan add through the entrypoint, demo beside demo-records', () => {
   let state = '';
   let records = '';
 

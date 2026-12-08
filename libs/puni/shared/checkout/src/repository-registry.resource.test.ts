@@ -74,7 +74,7 @@ function writeConfig(config: unknown): void {
   writeFileSync(join(pair.state, 'puni.json'), JSON.stringify(config));
 }
 
-describe('readRegistry', () => {
+describe('[p10] readRegistry', () => {
   test('reads this repository type and every listed repository', () => {
     const registry: unknown = readRegistry(pair.state);
     expect(registry).toEqual({
@@ -320,7 +320,7 @@ describe('readRegistry', () => {
   );
 });
 
-describe('findRepository', () => {
+describe('[p10] findRepository', () => {
   test('walks up to the nearest puni.json, the repository of this-repo-type', () => {
     mkdirSync(join(pair.state, 'a/b'), { recursive: true });
     expect(findRepository(join(pair.state, 'a/b'))).toEqual({
@@ -348,7 +348,7 @@ describe('findRepository', () => {
   });
 });
 
-describe('resolveRepository', () => {
+describe('[p20] resolveRepository', () => {
   test('its own type is the repository found; another is the checkout beside it', () => {
     const found = findRepository(pair.state);
     expect(resolveRepository(found, 'system-state')).toBe(found);

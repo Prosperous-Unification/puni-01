@@ -29,7 +29,7 @@ const point = (id: string, over: Partial<PuniWorkflowPoint> = {}): PuniWorkflowP
   ...over,
 });
 
-test('reads an older assumption as an assumes relation, once', () => {
+test('[p30] reads an older assumption as an assumes relation, once', () => {
   const held = point('f-2', {
     assumes: [
       { point: 'f-1', option: 'a' },
@@ -43,7 +43,7 @@ test('reads an older assumption as an assumes relation, once', () => {
   ]);
 });
 
-test('names each relation that does not hold together', () => {
+test('[p20] names each relation that does not hold together', () => {
   const points = [
     point('f-1'),
     point('f-2', {
@@ -85,7 +85,7 @@ const relate = (
 const ids = (reached: readonly PuniReachedPoint[]) =>
   reached.map(({ id, effect }) => `${id}:${effect}`);
 
-test('a change that keeps the chosen option reaches nothing', () => {
+test('[p20] a change that keeps the chosen option reaches nothing', () => {
   const points = [
     point('f-1', chosen('a')),
     point('f-2', { relations: [relate('assumes', 'f-1', { option: 'a' })] }),
@@ -93,7 +93,7 @@ test('a change that keeps the chosen option reaches nothing', () => {
   expect(affectedBy(points, 'f-1', 'a')).toEqual([]);
 });
 
-test('reopens what assumes an option that stops or starts being chosen, and only that', () => {
+test('[p20] reopens what assumes an option that stops or starts being chosen, and only that', () => {
   const points = [
     point('f-1', chosen('a')),
     point('f-2', { relations: [relate('assumes', 'f-1', { option: 'a' })] }),
@@ -103,7 +103,7 @@ test('reopens what assumes an option that stops or starts being chosen, and only
   expect(ids(affectedBy(points, 'f-1', 'b'))).toEqual(['f-2:reopen', 'f-3:reopen']);
 });
 
-test('follows reopening to its end, through a diamond, each point once', () => {
+test('[p30] follows reopening to its end, through a diamond, each point once', () => {
   const points = [
     point('f-1', chosen('a')),
     point('f-2', { ...chosen('a'), relations: [relate('assumes', 'f-1', { option: 'a' })] }),
@@ -118,7 +118,7 @@ test('follows reopening to its end, through a diamond, each point once', () => {
   expect(ids(affectedBy(points, 'f-1', 'b'))).toEqual(['f-2:reopen', 'f-3:reopen', 'f-4:reopen']);
 });
 
-test('flags what reviews a change one step away, and no further', () => {
+test('[p20] flags what reviews a change one step away, and no further', () => {
   const points = [
     point('f-1', chosen('a')),
     point('f-2', { ...chosen('a'), relations: [relate('informs', 'f-1')] }),
@@ -128,7 +128,7 @@ test('flags what reviews a change one step away, and no further', () => {
   expect(ids(affectedBy(points, 'f-1', 'b'))).toEqual(['f-2:review']);
 });
 
-test('flags a conflict by the option it names on the changed point', () => {
+test('[p20] flags a conflict by the option it names on the changed point', () => {
   const points = [
     point('f-1', chosen('a')),
     point('f-2', { relations: [relate('conflicts', 'f-1', { option: 'a', toOption: 'b' })] }),
@@ -137,7 +137,7 @@ test('flags a conflict by the option it names on the changed point', () => {
   expect(ids(affectedBy(points, 'f-1', 'b'))).toEqual(['f-2:review']);
 });
 
-test('a withdrawn answer that chose no option still reaches what rests on it', () => {
+test('[p30] a withdrawn answer that chose no option still reaches what rests on it', () => {
   const other = {
     resolution: {
       outcome: 'other' as const,
@@ -158,7 +158,7 @@ test('a withdrawn answer that chose no option still reaches what rests on it', (
   expect(ids(affectedBy(points, 'f-1'))).toEqual(['f-2:review', 'f-3:review']);
 });
 
-test('a cycle of reopening ends', () => {
+test('[p30] a cycle of reopening ends', () => {
   const points = [
     point('f-1', { ...chosen('a'), relations: [relate('assumes', 'f-2', { option: 'a' })] }),
     point('f-2', { ...chosen('a'), relations: [relate('assumes', 'f-1', { option: 'a' })] }),
@@ -174,7 +174,7 @@ const chose = (id: string, by: 'owner' | 'rule' = 'owner') => ({
   by,
 });
 
-test('a decision taken anew reopens what assumes it and flags what it informs', () => {
+test('[p20] a decision taken anew reopens what assumes it and flags what it informs', () => {
   const before = [
     point('f-1', { resolution: chose('a', 'rule') }),
     point('f-2', {
@@ -201,7 +201,7 @@ test('a decision taken anew reopens what assumes it and flags what it informs', 
   expect(flagged).toEqual([{ id: 'f-3', effect: 'review', from: 'f-1', kind: 'informs' }]);
 });
 
-test('a point decided in the same change keeps that decision', () => {
+test('[p20] a point decided in the same change keeps that decision', () => {
   const before = [
     point('f-1', { resolution: chose('a') }),
     point('f-2', {
@@ -216,7 +216,7 @@ test('a point decided in the same change keeps that decision', () => {
   expect(followChanges(before, after)).toEqual({ points: after, flagged: [] });
 });
 
-test('a decision taken again as it was reaches nothing', () => {
+test('[p30] a decision taken again as it was reaches nothing', () => {
   const before = [
     point('f-1', { resolution: chose('a') }),
     point('f-2', {
@@ -227,7 +227,7 @@ test('a decision taken again as it was reaches nothing', () => {
   expect(followChanges(before, before)).toEqual({ points: before, flagged: [] });
 });
 
-test('the owner adds and takes away relations, each checked', () => {
+test('[p20] the owner adds and takes away relations, each checked', () => {
   const first = point('f-1');
   const second = point('f-2', { assumes: [{ point: 'f-1', option: 'a' }] });
   const points = [first, second];
@@ -269,7 +269,7 @@ test('the owner adds and takes away relations, each checked', () => {
   });
 });
 
-describe('the decision-graphs page', () => {
+describe('[p30] the decision-graphs page', () => {
   test('its table has one row per relation kind, in order, with what the kind does when the other changes', () => {
     const page = readFileSync(
       new URL('../../../../../wiki/concepts/decision-graphs.md', import.meta.url),

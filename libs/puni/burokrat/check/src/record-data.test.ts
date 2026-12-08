@@ -71,7 +71,7 @@ function file(body: string): void {
   writeRecord(records, path, { 'puni-doc-type': 'record', ...describeRecord(path) }, body);
 }
 
-describe('records.data', () => {
+describe('[p20] records.data', () => {
   test.each(bodies)('at pin 6, a %s block', async (_what, body, messages) => {
     writeRulesVersionFiles(state, 6);
     file(body);

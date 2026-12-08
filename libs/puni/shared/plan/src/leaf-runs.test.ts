@@ -61,7 +61,7 @@ const nothingYet: PuniLeafProgress = {
 };
 const roomy = { atOnce: 4, login: 4 };
 
-describe('scheduleLeaves', () => {
+describe('[p20] scheduleLeaves', () => {
   test('a leaf waits for what its parent depends on', () => {
     const plan = planOf(
       workItem('010', { days: 1 }),
@@ -203,7 +203,7 @@ function memoryJournal(entries = new Map<string, PuniLeafJournalEntry>()): PuniL
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
 
-describe('runLeaves', () => {
+describe('[p10] runLeaves', () => {
   test('fake agents deliver every leaf, in order, never two that overlap at once', async () => {
     const plan = planOf(
       workItem('010', { days: 1, touches: ['libs/a'] }),
@@ -484,7 +484,7 @@ describe('runLeaves', () => {
   });
 });
 
-describe('scheduleLeaves holds the paths of', () => {
+describe('[p20] scheduleLeaves holds the paths of', () => {
   test('a leaf whose pull request is pending, and its dependents wait for the merge', () => {
     const plan = planOf(
       workItem('010', { days: 1, touches: ['libs/a'] }),

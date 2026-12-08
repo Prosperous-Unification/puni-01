@@ -70,11 +70,11 @@ function findings() {
 const supersession = 'records.supersession';
 
 describe('the check of a records worktree', () => {
-  test('passes a valid one, though it holds no puni.json', () => {
+  test('[p10] passes a valid one, though it holds no puni.json', () => {
     expect(judge()).toEqual([]);
   });
 
-  test('judges the worktree by the rules version the pair pins', () => {
+  test('[p10] judges the worktree by the rules version the pair pins', () => {
     const fields = { 'puni-doc-type': 'record', ...describeRecord(plan, {}) };
     writeRecord(worktree, plan, fields, '# A\n\n```json puni-data\n{}\n```');
     expect(judge()).toEqual([{ rule: 'records.data', path: plan, about: undefined }]);
@@ -82,12 +82,12 @@ describe('the check of a records worktree', () => {
     expect(judge()).toEqual([]);
   });
 
-  test('a link only one of two records names is about both', () => {
+  test('[p20] a link only one of two records names is about both', () => {
     write(second, {});
     expect(judge()).toEqual([{ rule: supersession, path: first, about: [first, second] }]);
   });
 
-  test('a second successor is about every one of them, and another kind about both', () => {
+  test('[p20] a second successor is about every one of them, and another kind about both', () => {
     write(third, { supersedes: first });
     expect(judge()).toEqual([
       { rule: supersession, path: first, about: [first, second, third] },
@@ -99,7 +99,7 @@ describe('the check of a records worktree', () => {
     expect(judge()).toEqual([{ rule: supersession, path: third, about: [third, decision] }]);
   });
 
-  describe('of a plan whose numbers look like addresses', () => {
+  describe('[p30] of a plan whose numbers look like addresses', () => {
     const number = ['010', '1', '1', '1'].join('.');
     const address = ['10', '1', '2', '3'].join('.');
     const work = (of: string, over: object = {}) => ({
@@ -225,13 +225,13 @@ describe('the check of a records worktree', () => {
     });
   });
 
-  test('a cycle is about every record in it', () => {
+  test('[p20] a cycle is about every record in it', () => {
     write(first, { supersedes: second, 'superseded-by': second });
     write(second, { supersedes: first, 'superseded-by': first });
     expect(judge()).toEqual([{ rule: supersession, path: first, about: [first, second] }]);
   });
 
-  test('a pin later than every rule is refused, naming the latest rules version', () => {
+  test('[p20] a pin later than every rule is refused, naming the latest rules version', () => {
     writeRulesVersionFiles(state, latestRulesVersion + 1);
     throws(
       judge,

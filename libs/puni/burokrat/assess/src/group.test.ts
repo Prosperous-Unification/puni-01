@@ -4,7 +4,7 @@ import { assessParser } from './group';
 
 const period = '--since 2026-11-22T00:00:00Z --until 2026-11-24T00:00:00Z';
 
-describe('assessParser', () => {
+describe('[p20] assessParser', () => {
   test('a bare assess asks for its help', () => {
     expect(parse(assessParser, [])).toEqual({
       success: true,

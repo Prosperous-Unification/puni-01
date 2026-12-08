@@ -167,7 +167,7 @@ function writeChildren(prefix: string, count: number): void {
 
 const fixtureCodeRules = fixtureRuleSets['system-state'];
 
-describe('every rule holds on the fixture repository', () => {
+describe('[p10] every rule holds on the fixture repository', () => {
   test.each(fixtureCodeRules.map(({ rule }) => [rule.id, rule] as const))('%s', (_name, rule) => {
     if (rule.until !== undefined) root = makeRepository(scratchDirectories, rule.until - 1);
     expect(judge(rule)).toEqual([]);
@@ -1285,7 +1285,7 @@ const negatives: readonly (readonly [
   ],
 ];
 
-describe('each rule finds its breach', () => {
+describe('[p10] each rule finds its breach', () => {
   test.each(negatives)('%s', (_name, rule, breach, finding, ...injected) => {
     const [sources] = injected;
     breach();
@@ -1309,7 +1309,7 @@ describe('each rule finds its breach', () => {
   });
 });
 
-describe('documents by declared type, from rules version 4', () => {
+describe('[p20] documents by declared type, from rules version 4', () => {
   /** Breaks every documentation rule in `path`: a date, a missing path, a script, a symbol, a reference. */
   function writeBreaking(path: string, type: string): void {
     writeRepositoryFile(
@@ -1346,7 +1346,7 @@ describe('documents by declared type, from rules version 4', () => {
   });
 });
 
-describe('rule boundaries', () => {
+describe('[p30] rule boundaries', () => {
   test('entries.kind passes CLAUDE.md to AGENTS.md and a relative symlink to a tracked file', () => {
     symlinkSync('../../README.md', join(root, 'apps/one/readme.md'));
     runGit(root, ['add', 'apps/one/readme.md']);
@@ -1667,7 +1667,7 @@ describe('rule boundaries', () => {
   });
 });
 
-describe('the check command', () => {
+describe('[p10] the check command', () => {
   async function runIn(cwd: string): Promise<{ code: number; printed: string }> {
     const run = await host.runCheck({}, cwd);
     if (run.stderr !== '') throw new Error(`unexpected stderr: ${run.stderr}`);
@@ -1720,7 +1720,7 @@ describe('the check command', () => {
   });
 });
 
-describe('a link target the file system cannot describe is missing, not a crash', () => {
+describe('[p30] a link target the file system cannot describe is missing, not a crash', () => {
   const finding = (path: string, target: string) =>
     `links.resolve ${path}: links to missing ${target}; fix: point the link at a path that exists, or remove it`;
 
@@ -1773,7 +1773,7 @@ describe('a link target the file system cannot describe is missing, not a crash'
   });
 });
 
-describe('a git that cannot list the checkout', () => {
+describe('[p20] a git that cannot list the checkout', () => {
   test.each([
     [
       'no repository',
@@ -1802,7 +1802,7 @@ describe('a git that cannot list the checkout', () => {
   });
 });
 
-describe('a file the check needs that cannot be read', () => {
+describe('[p20] a file the check needs that cannot be read', () => {
   test('a directory where AGENTS.md belongs is one error line and exit 1', async () => {
     rmSync(join(root, 'AGENTS.md'));
     mkdirSync(join(root, 'AGENTS.md'));

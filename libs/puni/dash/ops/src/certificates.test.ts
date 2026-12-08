@@ -51,7 +51,7 @@ function openssl(...args: string[]) {
 
 const modeOf = (path: string) => (statSync(path).mode & 0o777).toString(8);
 
-describe('the certificate authorities', () => {
+describe('[p20] the certificate authorities', () => {
   test('an authority is made private, and is never replaced', () => {
     const { root, certificates } = fresh();
 

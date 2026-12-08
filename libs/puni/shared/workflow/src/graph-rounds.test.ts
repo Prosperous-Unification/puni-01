@@ -134,7 +134,7 @@ function open(adapter: PuniAgentAdapterEntry) {
 
 const chosen = { profileChoice: { profile: 'writer' as PuniProfileName, byHint: {} } };
 
-describe('the rounds a task performs itself', () => {
+describe('[p20] the rounds a task performs itself', () => {
   test('a round in a workspace of its own works there, and may not push or open a pull request whatever its profile allows', async () => {
     const fake = fakeAdapter(() => replied({ text: 'green tea' }));
     const { engine, env } = open(fake.entry);

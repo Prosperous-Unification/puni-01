@@ -64,7 +64,7 @@ function open(
   return { host, run, created, service };
 }
 
-describe('the burokrat repo init service', () => {
+describe('[p20] the burokrat repo init service', () => {
   test('creates the pair in the workspace root of its env and answers the outcome as data', async () => {
     const { service } = open();
     const repoInit = service();
@@ -80,7 +80,7 @@ describe('the burokrat repo init service', () => {
 });
 
 describe('burokrat repo init', () => {
-  test('creates the system-state repository here and its records beside it, and says what is next', async () => {
+  test('[p10] creates the system-state repository here and its records beside it, and says what is next', async () => {
     const { host, run, created } = open();
     expect(await run()).toEqual({
       code: 0,
@@ -143,7 +143,7 @@ describe('burokrat repo init', () => {
     }
   });
 
-  test('the records repository ignores the state files of runs, and no other file of dash', async () => {
+  test('[p20] the records repository ignores the state files of runs, and no other file of dash', async () => {
     const { host, run } = open();
     expect((await run()).code).toBe(0);
     const root = scratch.createDirectory('puni-ignored-');
@@ -167,15 +167,18 @@ describe('burokrat repo init', () => {
       7,
       "`plans/`, `research/`. A record\n  lies in the directory of its status inside its kind's: `010-draft/`, `020-confirmed/`, `030-in-progress/`, `040-completed/`",
     ],
-  ])('at rules version %p the records AGENTS.md names %s', async (rulesVersion, directories) => {
-    const { host, run } = open(undefined, undefined, rulesVersion);
-    expect((await run()).code).toBe(0);
-    expect(host.nodes.get(`${records}/AGENTS.md`)).toContain(
-      `\n- \`nav/\`: what is intended or being weighed. ${directories}.\n`,
-    );
-  });
+  ])(
+    '[p30] at rules version %p the records AGENTS.md names %s',
+    async (rulesVersion, directories) => {
+      const { host, run } = open(undefined, undefined, rulesVersion);
+      expect((await run()).code).toBe(0);
+      expect(host.nodes.get(`${records}/AGENTS.md`)).toContain(
+        `\n- \`nav/\`: what is intended or being weighed. ${directories}.\n`,
+      );
+    },
+  );
 
-  test('a directory git already initialised needs no git init; --owner names the owner', async () => {
+  test('[p20] a directory git already initialised needs no git init; --owner names the owner', async () => {
     const { run } = open({ [`${here}/.git/HEAD`]: 'ref: refs/heads/main\n' });
     const { code, stdout } = await run({ owner: 'other' });
     expect(code).toBe(0);
@@ -216,7 +219,7 @@ describe('burokrat repo init', () => {
       'error: --owner "a/b" is refused; expected letters, digits and hyphens\n',
     ],
   ] as const)(
-    '%s is refused with one error line and exit 2, writing nothing',
+    '[p20] %s is refused with one error line and exit 2, writing nothing',
     async (_name, tree, changes, stderr) => {
       const { host, run } = open(tree);
       const before = new Map(host.nodes);
@@ -225,7 +228,7 @@ describe('burokrat repo init', () => {
     },
   );
 
-  test('a shipped AGENTS.md without its rules is defective: exit 1, nothing written', async () => {
+  test('[p20] a shipped AGENTS.md without its rules is defective: exit 1, nothing written', async () => {
     const { created, run } = open({ [here]: { directory: true } }, '# demo\n');
     expect(await run()).toEqual({
       code: 1,
@@ -235,7 +238,7 @@ describe('burokrat repo init', () => {
     expect(created()).toEqual([]);
   });
 
-  test('a shipped AGENTS.md of an older rules version is defective: exit 1, nothing written', async () => {
+  test('[p30] a shipped AGENTS.md of an older rules version is defective: exit 1, nothing written', async () => {
     const { created, run } = open(
       { [here]: { directory: true } },
       '# demo\n\n## Rules\n\n1. Older.\n',
@@ -248,7 +251,7 @@ describe('burokrat repo init', () => {
     expect(created()).toEqual([]);
   });
 
-  test('it reads nothing of a puni checkout: the host holds only the directory it sets up', async () => {
+  test('[p20] it reads nothing of a puni checkout: the host holds only the directory it sets up', async () => {
     const { created, run } = open({ [here]: { directory: true } });
     expect((await run()).code).toBe(0);
     expect(created()).toContain(`${here}/AGENTS.md`);

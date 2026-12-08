@@ -36,7 +36,7 @@ function readRemedies(stdout: string): Map<string, string> {
  * here the one `repo init` made then, its generated `wiki/index` committed and named by its
  * entry files.
  */
-describe('a repository as repo init made it at rules version 1', () => {
+describe('[p20] a repository as repo init made it at rules version 1', () => {
   test('carries the rules section pinned at rules version 1', () => {
     expect<string | undefined>(digestRulesSection(rulesVersionOneRules)).toBe(
       agentsRulesDigests[1],

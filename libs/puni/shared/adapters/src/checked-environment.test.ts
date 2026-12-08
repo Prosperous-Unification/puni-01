@@ -25,7 +25,7 @@ function git(directory: string, args: readonly string[], env: Record<string, str
   return { code: run.exitCode, out: run.stdout.toString().trim(), err: run.stderr.toString() };
 }
 
-describe('the variables a build test or gate runs with', () => {
+describe('[p10] the variables a build test or gate runs with', () => {
   test('a repository a test makes keeps its own hooks and may push to a path, but nothing has credentials', () => {
     const root = mkdtempSync(join(tmpdir(), 'puni-checked-'));
     made.push(root);

@@ -30,7 +30,7 @@ function caught(run: () => unknown): unknown {
   throw new Error('nothing was thrown');
 }
 
-describe('checkoutFiles.create', () => {
+describe('[p20] checkoutFiles.create', () => {
   test('a new system-state repository adds its entry files and its link, nothing else', () => {
     const { host, checkoutFiles } = openHost({ '/w/new/.git/HEAD': 'ref' });
     const state = checkoutFiles.create('/w/new', 'system-state', 'empty-directory');

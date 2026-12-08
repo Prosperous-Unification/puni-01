@@ -33,7 +33,7 @@ afterAll(async () => {
   await puni.close();
 });
 
-describe('the reply schemas of the shipped workflows', () => {
+describe('[p20] the reply schemas of the shipped workflows', () => {
   test('include the draft of plan and the rounds the build host performs', () => {
     const ids = tasks.map(({ id }) => id);
     for (const id of ['plan draft', 'build host leaf', 'build host score-leaf']) {

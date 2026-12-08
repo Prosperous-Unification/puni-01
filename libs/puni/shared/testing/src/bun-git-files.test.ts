@@ -12,7 +12,7 @@ beforeEach(() => {
   root = scratchDirectories.createDirectory('puni-bun-git-');
 });
 
-describe('createBunGit over a directory on disk', () => {
+describe('[p20] createBunGit over a directory on disk', () => {
   const git = createBunGit({ processRunner: createBunProcessRunner() });
 
   test('lists tracked and untracked files git does not ignore', () => {

@@ -68,7 +68,7 @@ type Refused =
 const reshapedFrom = { reshaped: true, replaces: [replaced] };
 const source = { ...reshapedFrom, plan: { ...document.plan, dispositions } };
 
-describe('a plan of form 2', () => {
+describe('[p20] a plan of form 2', () => {
   test('that says everything has nothing wrong', () => {
     expect(codes(document)).toEqual([]);
     expect(judgeBuildable(read(document))).toEqual([]);
@@ -405,12 +405,12 @@ describe('a plan of form 2', () => {
   });
 });
 
-test('a plan keeps points its run decided for its owner', () => {
+test('[p30] a plan keeps points its run decided for its owner', () => {
   const delegated = withPoints([{ ...point, resolution: { ...point.resolution, by: 'delegate' } }]);
   expect(read(delegated).points[0]?.resolution?.by).toBe('delegate');
 });
 
-describe('a plan', () => {
+describe('[p20] a plan', () => {
   const linked = (over: object) => withPoints([{ ...point, addedIn: 'S1', ...over }]);
 
   test('keeps each point with the status its fields make, and the rounds it names', () => {

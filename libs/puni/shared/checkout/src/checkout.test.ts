@@ -46,7 +46,7 @@ function caught(run: () => unknown): unknown {
 
 const registry = formatRegistry('system-state', fixtureRemotes, 1);
 
-describe('checkoutRegistry over a memory file system', () => {
+describe('[p10] checkoutRegistry over a memory file system', () => {
   test('an invalid puni.json is RegistryInvalid carrying its rule, path and cause', () => {
     const { container } = openHost({ '/r/puni.json': '{ not json' });
     const failure = caught(() => container.resolve('checkoutRegistry').locate('/r/a'));
@@ -93,7 +93,7 @@ describe('checkoutRegistry over a memory file system', () => {
   });
 });
 
-describe('checkoutFiles over a memory file system', () => {
+describe('[p10] checkoutFiles over a memory file system', () => {
   const tree: PuniMemoryTree = {
     '/r/project.json': '{"name":"workspace"}',
     '/r/README.md': 'r',
@@ -282,7 +282,7 @@ describe('checkoutFiles over a memory file system', () => {
   });
 });
 
-describe('the staged view of a checkout', () => {
+describe('[p10] the staged view of a checkout', () => {
   test('lists and reads what the index holds, and writes nothing', () => {
     const { container } = openHost(
       { '/r/a.md': 'working tree', '/r/b.md': 'unstaged' },

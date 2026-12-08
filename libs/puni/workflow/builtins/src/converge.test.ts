@@ -180,7 +180,7 @@ function openEngine() {
 /** How many plays of `host` were applies. */
 const appliesOf = (plays: readonly string[]) => plays.filter((play) => play.startsWith('apply'));
 
-describe('converge', () => {
+describe('[p20] converge', () => {
   test('a test node is previewed, approved by its digest, applied, applied again, and checked', async () => {
     const { puni, host } = fakeHost();
     const run = openEngine();

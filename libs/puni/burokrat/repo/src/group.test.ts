@@ -2,7 +2,7 @@ import { parse } from '@optique/core';
 import { describe, expect, test } from 'bun:test';
 import { repoParser } from './group';
 
-describe('repoParser', () => {
+describe('[p20] repoParser', () => {
   test('a bare repo asks for its help', () => {
     expect(parse(repoParser, [])).toEqual({
       success: true,

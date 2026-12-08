@@ -59,7 +59,7 @@ function start(rulesVersion = latestRulesVersion): void {
   git('tag', 'base');
 }
 
-describe('a commit that changes what a file offers', () => {
+describe('[p20] a commit that changes what a file offers', () => {
   beforeEach(() => {
     start();
   });
@@ -161,7 +161,7 @@ describe('a commit that changes what a file offers', () => {
   });
 });
 
-describe("a commit that changes a command's options", () => {
+describe("[p20] a commit that changes a command's options", () => {
   beforeEach(() => {
     root = makeRepository(scratchDirectories, latestRulesVersion);
     commit({ [source]: command('string'), [page]: '# Tea\n\nGive `--leaf`.\n\nMore.\n' });
@@ -240,7 +240,7 @@ describe("a commit that changes a command's options", () => {
   });
 });
 
-test('below its rules version the rule judges nothing', async () => {
+test('[p30] below its rules version the rule judges nothing', async () => {
   start(7);
   commit({ [source]: code('x: number') });
   expect(await found()).toEqual([]);

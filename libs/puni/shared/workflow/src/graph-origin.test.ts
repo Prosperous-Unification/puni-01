@@ -128,7 +128,7 @@ async function openRun(sandbox = 'one/run', withHead = true) {
   };
 }
 
-test('a run is not continued from a checkout with another records repository', async () => {
+test('[p20] a run is not continued from a checkout with another records repository', async () => {
   const { root, next } = await openRun();
 
   await rejects(next('two'), {
@@ -137,7 +137,7 @@ test('a run is not continued from a checkout with another records repository', a
   expect((await next('one')).status).toBe('needs_agent');
 });
 
-test('a run is continued where no other records repository can be told', async () => {
+test('[p30] a run is continued where no other records repository can be told', async () => {
   const run = await openRun();
   const inRecords = await openRun('one/records');
 
@@ -145,7 +145,7 @@ test('a run is continued where no other records repository can be told', async (
   expect((await inRecords.next('two')).status).toBe('needs_agent');
 });
 
-test('a later step gives the sandbox as it was first opened', async () => {
+test('[p20] a later step gives the sandbox as it was first opened', async () => {
   const { root, given, next } = await openRun();
 
   await next('bare');
@@ -156,7 +156,7 @@ test('a later step gives the sandbox as it was first opened', async () => {
   ]);
 });
 
-test('every sandbox is asked for at the commit the run started at, when there was one', async () => {
+test('[p20] every sandbox is asked for at the commit the run started at, when there was one', async () => {
   const { starts, next } = await openRun();
   const bare = await openRun('one/run', false);
 

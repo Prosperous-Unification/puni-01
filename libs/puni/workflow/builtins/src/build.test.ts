@@ -256,7 +256,7 @@ function run(puni: PuniBuildSdk, inputs: Record<string, string> = {}) {
   });
 }
 
-describe('build', () => {
+describe('[p20] build', () => {
   test('its plan is a valid plan of form 2', () => {
     expect(judgeForm2(acceptedPlan(), Infinity)).toEqual([]);
   });

@@ -72,7 +72,7 @@ function change(path: string, value: unknown): object {
   return copy;
 }
 
-describe('a plan', () => {
+describe('[p10] a plan', () => {
   test('a valid one is read whole', () => {
     const document: unknown = JSON.parse(JSON.stringify(plan));
     expect(read(plan)).toEqual({ kind: 'document', document });

@@ -84,7 +84,7 @@ async function readScratchRoot(stream: ReadableStream<Uint8Array>): Promise<stri
   throw new Error(`the child ended without naming its scratch root: ${printed}`);
 }
 
-describe('resolveRemovableScratchPath', () => {
+describe('[p20] resolveRemovableScratchPath', () => {
   const temporaryDirectory = tmpdir();
 
   test.each([
@@ -153,7 +153,7 @@ describe('resolveRemovableScratchPath', () => {
   });
 });
 
-describe('createScratchDirectoryOwner', () => {
+describe('[p20] createScratchDirectoryOwner', () => {
   test('an owner removes only its own directories, and the root goes with the last one', () => {
     const first = createScratchDirectoryOwner();
     const second = createScratchDirectoryOwner();
@@ -195,7 +195,7 @@ describe('createScratchDirectoryOwner', () => {
   });
 });
 
-describe('a test process using the owners', () => {
+describe('[p30] a test process using the owners', () => {
   test('a setup that throws before creating its fixture, then the teardown, removes nothing', () => {
     const workingDirectory = scratchDirectories.createDirectory('cwd-');
     writeFileSync(join(workingDirectory, 'sentinel'), 'must survive\n');

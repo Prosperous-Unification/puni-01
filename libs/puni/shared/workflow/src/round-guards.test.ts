@@ -24,7 +24,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-describe('the slot of a host login', () => {
+describe('[p20] the slot of a host login', () => {
   test('is held while its round runs, and lapses soon after a process holding it dies', async () => {
     jest.useFakeTimers();
     // The round's process dies when the timers are cleared: nothing renews its slot after.
@@ -59,7 +59,7 @@ describe('the slot of a host login', () => {
   });
 });
 
-describe('a round through its adapter', () => {
+describe('[p30] a round through its adapter', () => {
   const context = {
     workspace: { kind: 'workspace', directory: '/nowhere', environment: {} },
     ambient: {},

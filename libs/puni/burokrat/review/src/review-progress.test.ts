@@ -22,7 +22,7 @@ const finding = {
   improvement: 'Give the user a recovery step.',
 };
 
-test('a duplicate of an earlier candidate extends its evidence and criteria under one ID', () => {
+test('[p20] a duplicate of an earlier candidate extends its evidence and criteria under one ID', () => {
   const { progress, pool } = advanceReview(input, openReview(input), [], {
     kind: 'discover',
     run: 1,
@@ -49,7 +49,7 @@ test('a duplicate of an earlier candidate extends its evidence and criteria unde
   expect(fresh).toEqual({ ...input, kind: 'discover', run: 2 });
 });
 
-test('a comparison cannot refer to a later candidate and erase an unreviewed finding', () => {
+test('[p20] a comparison cannot refer to a later candidate and erase an unreviewed finding', () => {
   const { progress, pool } = advanceReview(input, openReview(input), [], {
     kind: 'discover',
     run: 1,

@@ -32,7 +32,7 @@ const tests = [
   '',
 ].join('\n');
 
-describe('readTestReport, of what Bun reports', () => {
+describe('[p20] readTestReport, of what Bun reports', () => {
   test('a named test that ran and failed on its assertion failed', () => {
     expect(runBun({ 'a.test.ts': tests }, 'a.test.ts', 'adds')).toEqual({ kind: 'failed' });
   });

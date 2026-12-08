@@ -78,7 +78,7 @@ const passOrFail = (reply: unknown): PuniReplyVerdict<Update> =>
     ? { kind: 'accepted', update: { verdict: 'passed' } }
     : { kind: 'refused', reason: 'it must pass' };
 
-describe('puni tasks on LangGraph', () => {
+describe('[p20] puni tasks on LangGraph', () => {
   test("a run task is given the step's signal", async () => {
     const stop = new AbortController();
     stop.abort();

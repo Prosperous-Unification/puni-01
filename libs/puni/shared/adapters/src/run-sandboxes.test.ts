@@ -83,7 +83,7 @@ function repository() {
   return { root, work, remote, log };
 }
 
-describe('the run sandboxes of this host', () => {
+describe('[p20] the run sandboxes of this host', () => {
   test('a worktree names the checkout it was opened from, in its own git directory', async () => {
     const { root, work } = repository();
     const before = process.env['PUNI_STATE_HOME'];

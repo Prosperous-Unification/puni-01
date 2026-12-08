@@ -158,7 +158,7 @@ const success = (reply: unknown) =>
     total_cost_usd: 0.01,
   });
 
-describe('the Claude Code CLI agent', () => {
+describe('[p20] the Claude Code CLI agent', () => {
   test('a conversation id that is not a UUID opens a session under one fixed UUID made from it', async () => {
     const claude = fakeClaude();
     const agent = createClaudeCliAgent();

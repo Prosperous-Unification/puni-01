@@ -75,7 +75,7 @@ async function review(oneModel?: true) {
   );
 }
 
-test('another model scores the findings: one that found them is refused, and the round is handed out', async () => {
+test('[p20] another model scores the findings: one that found them is refused, and the round is handed out', async () => {
   const scored = await review();
   expect(scored.status).toBe('done');
   const handed = await review(true);

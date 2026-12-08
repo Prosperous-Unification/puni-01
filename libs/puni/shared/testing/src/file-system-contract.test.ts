@@ -79,7 +79,7 @@ const subjects: readonly (readonly [string, () => Subject])[] = [
   ['the memory fake', writeMemoryTree],
 ];
 
-describe.each(subjects)('the FileSystem contract: %s', (_name, open) => {
+describe.each(subjects)('[p10] the FileSystem contract: %s', (_name, open) => {
   let fileSystem: PuniFileSystem;
   let root: string;
   beforeAll(() => {
@@ -280,7 +280,7 @@ describe.each(subjects)('the FileSystem contract: %s', (_name, open) => {
   });
 });
 
-describe('the node adapter where the memory fake cannot follow', () => {
+describe('[p30] the node adapter where the memory fake cannot follow', () => {
   let fileSystem: PuniFileSystem;
   let root: string;
   beforeAll(() => {
@@ -299,7 +299,7 @@ describe('the node adapter where the memory fake cannot follow', () => {
   });
 });
 
-describe('the node adapter on failures the memory fake cannot hold', () => {
+describe('[p30] the node adapter on failures the memory fake cannot hold', () => {
   let fileSystem: PuniFileSystem;
   let root: string;
   beforeAll(() => {

@@ -54,7 +54,7 @@ function open(
   return { host, run };
 }
 
-describe('runParser', () => {
+describe('[p20] runParser', () => {
   test('a bare run asks for its help', () => {
     expect(parse(dashRunParser, [])).toEqual({
       success: true,
@@ -68,7 +68,7 @@ describe('runParser', () => {
 });
 
 describe('dash run log', () => {
-  test('files an assessment with Command, Outcome and Evidence sections, prints its path, exits 0', async () => {
+  test('[p10] files an assessment with Command, Outcome and Evidence sections, prints its path, exits 0', async () => {
     const { host, run } = open();
     expect(await run()).toEqual({ code: 0, stdout: `${filed}\n`, stderr: '' });
     expect(host.nodes.get(`${records}/${filed}`)).toBe(
@@ -76,7 +76,7 @@ describe('dash run log', () => {
     );
   });
 
-  test('a bad topic is refused with one error line and exit 2', async () => {
+  test('[p20] a bad topic is refused with one error line and exit 2', async () => {
     const { host, run } = open();
     const refused = await run({ topics: 'Build' });
     expect([refused.code, refused.stdout]).toEqual([2, '']);
@@ -84,7 +84,7 @@ describe('dash run log', () => {
     expect(host.nodes.has(`${records}/${filed}`)).toBe(false);
   });
 
-  test('a state repository with no commit is defective: one error line, exit 1', async () => {
+  test('[p20] a state repository with no commit is defective: one error line, exit 1', async () => {
     const defective = await open(pair, {}).run();
     expect([defective.code, defective.stdout]).toEqual([1, '']);
     expect(defective.stderr).toStartWith(`error: the HEAD commit of ${state} cannot be read: `);

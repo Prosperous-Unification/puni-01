@@ -13,7 +13,7 @@ import {
   createBunProcessRunnerWithin,
 } from './bun-process-runner.repository';
 
-describe('createBunProcessRunner', () => {
+describe('[p10] createBunProcessRunner', () => {
   test('a program that cannot start is unstarted, not an exit', () => {
     expect(createBunProcessRunner().run(['puni-no-such-program'], { cwd: tmpdir() }).kind).toBe(
       'unstarted',
@@ -32,7 +32,7 @@ describe('createBunProcessRunner', () => {
   });
 });
 
-describe('runGit', () => {
+describe('[p20] runGit', () => {
   test('a run acts on the repository of its directory, though a hook set GIT_DIR, and is killed when it hangs', () => {
     const scratch = mkdtempSync(join(tmpdir(), 'puni-run-git-'));
     const [mine, hooks] = [join(scratch, 'mine'), join(scratch, 'hooks')];
@@ -56,7 +56,7 @@ describe('runGit', () => {
   });
 });
 
-describe('runGitAwaited', () => {
+describe('[p20] runGitAwaited', () => {
   test('a run acts on the repository of its directory, though a hook set GIT_DIR, and a hang is killed with what git started', async () => {
     const scratch = mkdtempSync(join(tmpdir(), 'puni-run-git-'));
     const [mine, hooks] = [join(scratch, 'mine'), join(scratch, 'hooks')];
@@ -82,7 +82,7 @@ describe('runGitAwaited', () => {
   });
 });
 
-describe('createWorkingTreeDigest', () => {
+describe('[p20] createWorkingTreeDigest', () => {
   test('lists the files of its own directory, though a hook set GIT_DIR to another repository', () => {
     const scratch = mkdtempSync(join(tmpdir(), 'puni-digest-'));
     const [mine, hooks] = [join(scratch, 'mine'), join(scratch, 'hooks')];
@@ -103,7 +103,7 @@ describe('createWorkingTreeDigest', () => {
   });
 });
 
-describe('createBunGit', () => {
+describe('[p20] createBunGit', () => {
   test('a git that cannot start is a failure', () => {
     const unstarted = createBunGit({
       processRunner: {
@@ -116,7 +116,7 @@ describe('createBunGit', () => {
   });
 });
 
-describe('createEnvSecretProvider', () => {
+describe('[p10] createEnvSecretProvider', () => {
   const provider = createEnvSecretProvider({ GITHUB_TOKEN: 'ghp-1', EMPTY: '' });
 
   test('resolves a variable by the name in the reference, with no lease', async () => {

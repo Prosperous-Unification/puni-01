@@ -40,7 +40,7 @@ function open() {
   };
 }
 
-describe('resourcesParser', () => {
+describe('[p20] resourcesParser', () => {
   test.each([
     ['', { kind: 'help', path: ['resources'] }],
     ['create --name probe', { kind: 'dash resources create', name: 'probe', from: 'HEAD' }],
@@ -67,7 +67,7 @@ describe('resourcesParser', () => {
   );
 });
 
-describe('dash resources over a temporary system-state repository', () => {
+describe('[p20] dash resources over a temporary system-state repository', () => {
   let parent = '';
   let state = '';
   let tables: ReturnType<typeof open>;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { isSymbolName } from './docs';
 
-describe('isSymbolName', () => {
+describe('[p30] isSymbolName', () => {
   test.each(['renderIndex', 'CommandExitCode', 'PUNI_FAILURE_REPORT', 'x2Y'])(
     '%s reads as a symbol',
     (word) => {
