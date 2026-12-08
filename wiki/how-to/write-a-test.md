@@ -1,7 +1,7 @@
 ---
 puni-doc-type: wiki-page
 title: Writing a test
-read-when: deciding which test proves a change, or how a test reaches a module and the host
+read-when: choosing the test that proves a change, its priority or the smoke tests, or how a test reaches the host
 ---
 
 # Writing a test
@@ -9,10 +9,11 @@ read-when: deciding which test proves a change, or how a test reaches a module a
 Prove a behaviour at the narrowest seam that shows it. A shared or group library's own tests are
 the model, and the helpers are the exports of `@puni-monorepo/shared-testing`.
 
-Every test carries a priority, `[p10]`, `[p20]` or `[p30]` at the start of its title or of one
-enclosing describe's. The `puni/test-priority` lint rule of
-[eslint.config.js](../../eslint.config.js) says what each level means and refuses a test without
-one. `bun run gate:smoke` runs the p10 tests of a few files, on every push to a branch.
+Every test carries a priority. `puni burokrat priorities` prints how a test is tagged, what each
+level covers, how to run one level, and how the smoke tests are chosen; all of it is
+[`testPriorities`](../../libs/puni/burokrat/check/src/test-priorities.ts#testPriorities) and the
+constants beside it. The `puni/test-priority` lint rule of [eslint.config.js](../../eslint.config.js)
+refuses a test under no level or under two.
 
 - **A library test**, beside the code, over a memory host, as
   `libs/puni/dash/ops/src/ops.test.ts`. Cover every outcome of the command.

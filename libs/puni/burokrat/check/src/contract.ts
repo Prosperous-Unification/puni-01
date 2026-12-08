@@ -40,6 +40,30 @@ export interface PuniBackedPrinciple {
   readonly rules: readonly string[];
 }
 
+export interface PuniPrioritiesRequest {
+  readonly kind: 'burokrat priorities';
+}
+
+/** A priority level of a test: its tag id, what it covers and examples of what it holds. */
+export interface PuniTestPriority {
+  readonly id: string;
+  readonly title: string;
+  readonly covers: string;
+  readonly examples: readonly string[];
+}
+
+/** How a test carries its priority, the levels highest first, and the smoke tests. */
+export interface PuniTestPriorityListing {
+  readonly marking: { readonly tag: string; readonly unsure: string };
+  readonly levels: readonly PuniTestPriority[];
+  readonly smoke: {
+    readonly run: string;
+    readonly runs: string;
+    readonly when: string;
+    readonly choose: string;
+  };
+}
+
 export interface PuniNewerRules {
   readonly pin: number;
   readonly ids: readonly string[];
@@ -77,6 +101,11 @@ export interface PuniCheckCommandSignatures {
     readonly request: PuniPrinciplesRequest;
     readonly input: Readonly<Record<string, never>>;
     readonly output: readonly PuniBackedPrinciple[];
+  };
+  readonly 'burokrat priorities': {
+    readonly request: PuniPrioritiesRequest;
+    readonly input: Readonly<Record<string, never>>;
+    readonly output: PuniTestPriorityListing;
   };
 }
 

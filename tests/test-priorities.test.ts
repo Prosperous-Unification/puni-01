@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { smokeTests, testPriorities } from '@puni-monorepo/burokrat-check';
 import { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { testPriorityRule } from '../eslint.config.js';
@@ -40,6 +41,15 @@ function readSmokeScript(): string {
 }
 
 describe('[p10] the test-priority lint rule', () => {
+  test('accepts the tag of each level of testPriorities, and no other', () => {
+    for (const { id } of testPriorities) {
+      expect([id, judgePriorities(`test('[${id}] a', () => {});`)]).toEqual([id, []]);
+    }
+    expect(judgePriorities("test('[p40] a', () => {});")).toEqual([
+      "1: a priority tag is the title's start, one of [p10] [p20] [p30]",
+    ]);
+  });
+
   test('a tag on the test, on a describe or through a title-passing function counts once', () => {
     const text = [
       "describe('[p10] a', () => { test('b', () => {}); });",
@@ -60,7 +70,7 @@ describe('[p10] the test-priority lint rule', () => {
       'test(title, () => {});',
     ].join('\n');
     expect(judgePriorities(text)).toEqual([
-      "1: the test has no priority; start its or a describe's title with [p10], [p20] or [p30]",
+      "1: the test has no priority; start its or a describe's title with [p10], [p20] or [p30]; `puni burokrat priorities` says which",
       '2: it is under more than one priority',
       "3: a priority tag is the title's start, one of [p10] [p20] [p30]",
       '5: the test title is no string literal, so it carries no priority',
@@ -103,6 +113,6 @@ describe('[p10] the smoke tests', () => {
     const runs = (Array.isArray(steps) ? steps : []).flatMap((step: unknown) =>
       typeof step === 'object' && step !== null && 'run' in step ? [step.run] : [],
     );
-    expect(runs).toEqual(['bun install --frozen-lockfile', 'bun run gate:smoke']);
+    expect(runs).toEqual(['bun install --frozen-lockfile', smokeTests.run]);
   });
 });

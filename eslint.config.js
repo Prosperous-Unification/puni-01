@@ -313,10 +313,9 @@ const compilerImports = {
 };
 
 /**
- * A test's priority: the leading `[p10] `, `[p20] ` or `[p30] ` of its title or of one enclosing
- * describe's title, so that `bun test -t '\[p10\] '` runs one level. p10 is the core, whose failure
- * leaves puni unusable or the gate unsound; p20 a command's or library's ordinary outcomes and
- * named failures; p30 the edges: rare paths, exact wording, budgets and limits.
+ * A test's priority tag. The levels and what each covers are `testPriorities` of
+ * libs/puni/burokrat/check/src/test-priorities.ts, which `puni burokrat priorities` prints; a test
+ * holds this pattern to them.
  */
 const priorityTag = /^\[p(?:10|20|30)\] /u;
 
@@ -372,7 +371,7 @@ export const testPriorityRule = {
     schema: [],
     messages: {
       missing:
-        "the test has no priority; start its or a describe's title with [p10], [p20] or [p30]",
+        "the test has no priority; start its or a describe's title with [p10], [p20] or [p30]; `puni burokrat priorities` says which",
       computed: 'the test title is no string literal, so it carries no priority',
       misplaced: "a priority tag is the title's start, one of [p10] [p20] [p30]",
       twice: 'it is under more than one priority',

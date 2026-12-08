@@ -173,6 +173,7 @@ describe('readInvocation', () => {
     expect(readListedNames(help)).toEqual([
       'check',
       'principles',
+      'priorities',
       'wiki',
       'repo',
       'adr',
@@ -336,6 +337,10 @@ describe('[p20] listCommands', () => {
       {
         path: 'puni burokrat principles',
         brief: 'List each rule of AGENTS.md with the repository rules that back it.',
+      },
+      {
+        path: 'puni burokrat priorities',
+        brief: 'List the test priorities, how to run each, and the smoke tests.',
       },
       { path: 'puni burokrat wiki', brief: 'Print the wiki map.' },
       {
