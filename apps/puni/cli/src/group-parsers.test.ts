@@ -56,6 +56,11 @@ describe('burokratParser', () => {
       'record list --kind adr --current --json',
       { kind: 'burokrat record list', recordKind: 'adr', current: true, json: true },
     ],
+    [
+      'record status nav/plans/x.md 040-completed',
+      { kind: 'burokrat record status', record: 'nav/plans/x.md', status: '040-completed' },
+    ],
+    ['record versions', { kind: 'burokrat record versions' }],
     ['assess templates --json', { kind: 'burokrat assess templates', json: true }],
 
     [
@@ -189,6 +194,26 @@ describe('navigatorParser', () => {
   test.each([
     ['', { kind: 'help', path: [] }],
     ['plan', { kind: 'help', path: ['plan'] }],
+    [
+      'plan impact --point f-3 nav/plans/x.md',
+      {
+        kind: 'navigator plan impact',
+        point: 'f-3',
+        option: undefined,
+        json: false,
+        path: 'nav/plans/x.md',
+      },
+    ],
+    [
+      'plan impact --point f-3 --option b --json nav/plans/x.md',
+      {
+        kind: 'navigator plan impact',
+        point: 'f-3',
+        option: 'b',
+        json: true,
+        path: 'nav/plans/x.md',
+      },
+    ],
     [
       'plan export --format wbs-plan nav/plans/x.md',
       {
@@ -333,6 +358,17 @@ describe('dashParser', () => {
     ['ops vm up t1bast1 2201', { kind: 'dash ops vm up', name: 't1bast1', port: 2201 }],
     ['ops vm down t1bast1', { kind: 'dash ops vm down', target: { name: 't1bast1' } }],
     ['ops vm down --all', { kind: 'dash ops vm down', target: { all: true } }],
+    ['ops certs ca platform', { kind: 'dash ops certs ca', authority: 'platform' }],
+    [
+      'ops certs issue m1plat1 --ca platform --use server --address a1 --address a2',
+      {
+        kind: 'dash ops certs issue',
+        name: 'm1plat1',
+        authority: 'platform',
+        use: 'server',
+        addresses: ['a1', 'a2'],
+      },
+    ],
     [
       'run log --title T --topics a,b --summary S',
       {

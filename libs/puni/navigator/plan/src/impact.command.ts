@@ -1,4 +1,4 @@
-import { argument, constant, flag, message, object, option, optional, string } from '@optique/core';
+import { argument, constant, message, object, option, optional, string } from '@optique/core';
 import type { PuniDecisionReach } from '@puni-monorepo/shared-plan';
 import type { PuniPlanCommandBindings } from './contract';
 
@@ -12,7 +12,7 @@ export const planImpactParser = object({
       description: message`The option it would take; left out, its decision is withdrawn.`,
     }),
   ),
-  json: flag('--json', { description: message`Print the answer as JSON.` }),
+  json: option('--json', { description: message`Print the answer as JSON.` }),
   path: argument(string({ metavar: 'PATH' }), {
     description: message`The plan, by its path in the records repository.`,
   }),
