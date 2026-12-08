@@ -347,6 +347,26 @@
   no_log: true
   notify: Restart the tunnel
 
+# The tunnel's service loads the marking itself before wg-quick runs. Not from wg0.conf (PreUp):
+# Ubuntu confines wg-quick with an AppArmor profile whose nft may read no file of puni's.
+- name: Make the directory for the tunnel service's settings
+  ansible.builtin.file:
+    path: /etc/systemd/system/wg-quick@wg0.service.d
+    state: directory
+    mode: '0755'
+  register: agent_host_tunnel_unit_directory
+
+- name: Make the tunnel's service load the firewall's marking before it starts
+  when: not (ansible_check_mode and agent_host_tunnel_unit_directory is changed)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/wg-quick@wg0.service.d/puni.conf
+    mode: '0644'
+    content: |
+      # Written by puni's agent_host role. Do not edit.
+      [Service]
+      ExecStartPre=/usr/sbin/nft -f /etc/puni/nftables.d/agent-tunnel.nft
+  notify: Restart the tunnel
+
 # The firewall must mark connections before the tunnel takes the host's traffic, or SSH replies
 # would go into the tunnel and the host would be cut off.
 - name: Load the firewall's marking before the tunnel starts
