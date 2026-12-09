@@ -26,7 +26,7 @@ import { testInventoryText } from './nodes';
 import { readVars, scanPlaybooks } from './play-guards';
 import { inventoryText, readPlayReport } from './play-report';
 import { isLoopbackAddress, readKnownHost, readKnownHostLines, readSshTarget } from './ssh-target';
-import { createTestVms, sshConfigText } from './test-vms.resource';
+import { createTestVms, sshConfigText, userDataText } from './test-vms.resource';
 
 const inputs = { commit: 'c1', varsSha256: 'v1' };
 
@@ -852,6 +852,19 @@ describe('[p20] the test VMs', () => {
     );
   });
 
+  test("a VM lets root log in by the VMs' key too, as a real node does, so a converge can confirm its change", () => {
+    expect(userDataText('t1bast1', 'ssh-ed25519 AAAAk puni-test-vm')).toBe(
+      [
+        ...['#cloud-config', 'hostname: t1bast1', 'disable_root: false', 'users:'],
+        ...['  - name: ops', '    shell: /bin/bash', '    sudo: ALL=(ALL) NOPASSWD:ALL'],
+        "    ssh_authorized_keys: ['ssh-ed25519 AAAAk puni-test-vm']",
+        '  - name: root',
+        "    ssh_authorized_keys: ['ssh-ed25519 AAAAk puni-test-vm']",
+        '',
+      ].join('\n'),
+    );
+  });
+
   test.each(['..', '../../x', 't9bast1', 'stray'])(
     'down refuses %j, which is not a VM up started, and removes nothing',
     (name) => {
@@ -935,13 +948,14 @@ describe('[p20] the test VMs', () => {
 
 describe('[p10] the confirmation of a change to SSH or the firewall', () => {
   test("runs the tree's confirm through the play's SSH configuration, with a test VM's jump key", () => {
-    const play = { alias: 't1bast1', user: 'ops', changeId: 't1bast1-x' };
+    const play = { alias: 't1bast1', changeId: 't1bast1-x' };
     expect(confirmRun({ ...play, jumpKey: '/v/jump_ed25519' })).toEqual({
-      env: { PUNI_SSH_ARGS: '-F /puni/ssh_config -i /v/jump_ed25519' },
-      command: ['controller/confirm', 't1bast1', 'ops', 't1bast1-x'],
+      env: { PUNI_SSH_ARGS: '-F /puni/ssh_config', PUNI_JUMP_ARGS: '-i /v/jump_ed25519' },
+      command: ['controller/confirm', 't1bast1', 't1bast1-x'],
     });
     expect(confirmRun({ ...play, jumpKey: '' }).env).toEqual({
       PUNI_SSH_ARGS: '-F /puni/ssh_config',
+      PUNI_JUMP_ARGS: '',
     });
   });
 
@@ -954,15 +968,25 @@ describe('[p10] the confirmation of a change to SSH or the firewall', () => {
   });
 
   test('is kept on exit 0, and otherwise fails with the last line confirm printed', () => {
-    const exited = (exitCode: number, stdout: string) =>
-      unconfirmedReason({ kind: 'exited', exitCode, stdout });
+    const exited = (exitCode: number, stdout: string, playFailed = false) =>
+      unconfirmedReason({ kind: 'exited', exitCode, stdout }, playFailed);
     expect(exited(0, 'confirmed c1\n')).toBeUndefined();
     expect(exited(1, "not confirmed: the jump user's forward to 127.0.0.1:22 failed\n")).toBe(
       "not confirmed: the jump user's forward to 127.0.0.1:22 failed",
     );
     expect(exited(255, '')).toContain("the node's timer reverts the change");
-    expect(unconfirmedReason({ kind: 'unstarted', reason: 'no docker' })).toBe(
+    expect(unconfirmedReason({ kind: 'unstarted', reason: 'no docker' }, false)).toBe(
       'the confirmation could not start: no docker',
     );
+  });
+
+  test('a node that knows no change by the id fails a play that succeeded, not one that failed before it', () => {
+    const unknown = {
+      kind: 'exited',
+      exitCode: 3,
+      stdout: 't1bast1 knows no change c1\n',
+    } as const;
+    expect(unconfirmedReason(unknown, true)).toBeUndefined();
+    expect(unconfirmedReason(unknown, false)).toBe('t1bast1 knows no change c1');
   });
 });

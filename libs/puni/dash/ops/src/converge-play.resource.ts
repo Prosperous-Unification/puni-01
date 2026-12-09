@@ -240,14 +240,15 @@ export function createConvergePlay(
           varsSha256: vars.sha256,
         });
         const unkept =
-          report.failed !== undefined || changeId === ''
+          changeId === ''
             ? undefined
             : await keptOrWhy({
                 container: { image, node: read.name, ansible, files, mounts },
                 play: {
-                  ...{ alias: read.ssh, user: machine.user, changeId },
+                  ...{ alias: read.ssh, changeId },
                   jumpKey: read.isTestMachine && fileSystem.exists(jumpKey) ? jumpKey : '',
                 },
+                playFailed: report.failed !== undefined,
                 run: (confirm) =>
                   tools.runContainer(
                     read.name,
@@ -258,12 +259,15 @@ export function createConvergePlay(
                   ),
                 log: (done) => tools.writeLog(read.name, `${what}-confirm`, done),
               });
+        const failed = [
+          ...(report.failed === undefined
+            ? []
+            : [`${report.failed}; Ansible's whole output is in ${log}`]),
+          ...(unkept === undefined ? [] : [unkept]),
+        ];
         return {
           ...report,
-          ...(report.failed === undefined
-            ? {}
-            : { failed: `${report.failed}; Ansible's whole output is in ${log}` }),
-          ...(unkept === undefined ? {} : { failed: unkept }),
+          ...(failed.length === 0 ? {} : { failed: failed.join('; and ') }),
           log,
           varsSha256: vars.sha256,
           isTestMachine: read.isTestMachine,

@@ -7,8 +7,8 @@
 # The VM must come from `puni dash ops vm up` (a bast name), have been converged with the bast
 # playbook with bastion_forward_to ["127.0.0.1:22"] and a jump key whose private half is
 # jump_ed25519 in the test VMs' directory, and let root log in with the VMs' key. Each case stages
-# a harmless SSH drop-in and a firewall table, or a change that cuts the jump user's forwarding,
-# and checks that what should be undone is undone and what should stay stays.
+# a change under an id of its own (`puni-guard stage`), makes it with `puni-guard change` as the
+# play would, and checks that what should be undone is undone and what should stay stays.
 set -euo pipefail
 vm=${1:?usage: cases.sh VM [CASE...]}
 shift
@@ -21,11 +21,17 @@ here=$(cd "$(dirname "$0")" && pwd)
 confirm=${PUNI_CONFIRM:-$here/../../controller/confirm}
 run=$(date +%s)
 fresh=(-F "$vms/ssh_config" -o ControlMaster=no -o ControlPath=none -o BatchMode=yes -o ConnectTimeout=10)
-export PUNI_SSH_ARGS="-F $vms/ssh_config -i $vms/jump_ed25519"
-next=/var/lib/puni/guard/next
-drop_in=/etc/ssh/sshd_config.d/90-guard-test.conf
+export PUNI_SSH_ARGS="-F $vms/ssh_config" PUNI_JUMP_ARGS="-i $vms/jump_ed25519"
+guard=/var/lib/puni/guard
+# Before the roles' drop-ins, as sshd takes the first value it reads.
+drop_in=/etc/ssh/sshd_config.d/05-guard-test.conf
 table=/etc/puni/nftables.d/90-guard-test.nft
+link=/etc/ssh/sshd_config.d/95-guard-link.conf
+link_target=/etc/ssh/guard-link-target
 jump_conf=/etc/ssh/sshd_config.d/20-puni-jump.conf
+jump_keys=/home/jump/.ssh/authorized_keys
+# What the bast play declares: the play user's login and the jump user's forward.
+paths=(--path='login ops' --path='jump 127.0.0.1:22')
 
 root() { ssh "${fresh[@]}" -l root "$vm" "$@"; }
 failures=0
@@ -38,27 +44,51 @@ check() {
   fi
 }
 
-# A harmless change: an SSH drop-in and a firewall table, both new.
+# Starts the staging tree of a change, as a play's guard role does.
+stage() { root "puni-guard stage $1" >/dev/null; }
+# Stages a harmless change: an SSH drop-in and a firewall table, both new.
 stage_harmless() {
-  root "printf 'MaxAuthTries 5\n' >$next$drop_in && printf 'table inet puni-guard-test {\n}\n' >$next$table"
+  stage "$1"
+  root "printf 'MaxAuthTries 5\n' >$guard/stage/$1$drop_in && printf 'table inet puni-guard-test {\n}\n' >$guard/stage/$1$table"
 }
+# Stages one SSH drop-in line.
+stage_ssh() {
+  stage "$1"
+  root "printf '%s\n' '$2' >$guard/stage/$1$drop_in"
+}
+change() { root "puni-guard change $1 $2 ${paths[*]@Q}"; }
 changed_live() { root "test -e $drop_in && nft list table inet puni-guard-test >/dev/null 2>&1"; }
 reverted_live() { root "test ! -e $drop_in && ! nft list table inet puni-guard-test >/dev/null 2>&1"; }
-no_marker() { root 'test ! -e /var/lib/puni/guard/marker'; }
+no_marker() { root "test ! -e $guard/marker"; }
 disarmed() {
   root "! systemctl is-enabled --quiet puni-guard-boot.service && test -z \"\$(systemctl list-units --plain --no-legend 'puni-guard-revert-*.timer')\""
 }
-logged() { root "grep -q ' $1\$' /var/lib/puni/guard/log"; }
-# Puts the VM back as the bast playbook left it: no test files staged or live, nothing waiting.
+outcome() { root "grep -qx '$2' $guard/outcomes/$1"; }
+logged() { root "grep -q ' $1\$' $guard/log"; }
+jump_works() {
+  [ "$( (sleep 5 | ssh "${fresh[@]}" -i "$vms/jump_ed25519" -l jump -W 127.0.0.1:22 "$vm" 2>/dev/null) | head -c 7)" = SSH-2.0 ]
+}
+confirm_fails() {
+  local said status=0
+  said=$("$confirm" "$vm" "$1") || status=$?
+  echo "    confirm said: $said"
+  [ "$status" -ne 0 ] && grep -q "$2" <<<"$said"
+}
+# Puts the VM back as the bast playbook left it: no test files, nothing waiting.
 clean() {
-  root "rm -f $next$drop_in $next$table $drop_in $table /var/lib/puni/guard/marker
-        systemctl stop 'puni-guard-revert-*.timer' 2>/dev/null; systemctl disable --quiet puni-guard-boot.service
-        nft destroy table inet puni-guard-test; systemctl reload ssh.service" >/dev/null 2>&1 || true
-  [ ! -e "$vms/guard-test-jump.conf" ] || {
-    root "cat >$next$jump_conf" <"$vms/guard-test-jump.conf"
-    root "cp -p $next$jump_conf $jump_conf && systemctl reload ssh.service"
-    rm -f "$vms/guard-test-jump.conf"
-  }
+  root "chattr -i $drop_in 2>/dev/null; rm -f $drop_in $table $link $link_target $guard/marker
+        systemctl stop 'puni-guard-revert-*.timer' 'puni-guard-revert-*.service' 2>/dev/null
+        systemctl disable --quiet puni-guard-boot.service
+        nft destroy table inet puni-guard-test; nft destroy table inet puni-runtime-test
+        nft destroy table inet k3s-guard-test
+        systemctl enable --quiet --now nftables.service; systemctl reload ssh.service" >/dev/null 2>&1 || true
+  for saved in jump-conf jump-keys; do
+    [ -e "$vms/guard-test-$saved" ] || continue
+    local live=$jump_conf
+    [ $saved = jump-conf ] || live=$jump_keys
+    root "cat >$live && systemctl reload ssh.service" <"$vms/guard-test-$saved"
+    rm -f "$vms/guard-test-$saved"
+  done
 }
 wait_for_ssh() {
   local tries=0
@@ -71,20 +101,20 @@ wait_for_ssh() {
 
 case_killed_before_login() {
   echo 'A controller killed before its fresh login: the timer reverts the change'
-  stage_harmless
-  root "puni-guard change killed1-$run 10" >/dev/null
+  stage_harmless "killed1-$run"
+  change "killed1-$run" 10 >/dev/null
   check 'the change is live before the timer ends' changed_live
   sleep 18
   check 'the change is undone and the firewall reloaded' reverted_live
   check 'the marker is gone' no_marker
   check 'the boot unit and timer are off' disarmed
-  check 'the log says the timer reverted it' logged "reverted killed1-$run"
+  check 'its outcome is reverted' outcome "killed1-$run" reverted
 }
 
 case_reboot_before_login() {
   echo 'A reboot before the fresh login: the boot unit reverts the change before SSH and the firewall start'
-  stage_harmless
-  root "puni-guard change reboot1-$run 600" >/dev/null
+  stage_harmless "reboot1-$run"
+  change "reboot1-$run" 600 >/dev/null
   check 'the change is live before the reboot' changed_live
   root 'systemctl reboot' || true
   sleep 15
@@ -92,28 +122,38 @@ case_reboot_before_login() {
   check 'the change is undone' reverted_live
   check 'the marker is gone' no_marker
   check 'the boot unit and timer are off' disarmed
-  check 'the log says it was reverted' logged "reverted reboot1-$run"
+  check 'its outcome is reverted' outcome "reboot1-$run" reverted
 }
 
 case_confirm_changes_nothing() {
-  echo 'A confirmation with nothing waiting leaves no boot unit enabled'
-  root 'systemctl enable --quiet puni-guard-boot.service'
+  echo 'A play that changes nothing, confirmed; and an id the node never saw'
+  stage "noop1-$run"
   local said
-  said=$("$confirm" "$vm" root noop1-$run)
+  said=$(change "noop1-$run" 60)
+  check "the change says unchanged ($said)" test "$said" = unchanged
+  said=$("$confirm" "$vm" "noop1-$run")
   check "confirm says nothing was changed ($said)" test "$said" = 'nothing to confirm: the play changed neither SSH nor the firewall'
   check 'the boot unit and timer are off' disarmed
-  echo 'A confirmed change leaves no boot unit enabled and no timer'
-  stage_harmless
-  root "puni-guard change confirmed1-$run 60" >/dev/null
-  said=$("$confirm" "$vm" root confirmed1-$run)
-  check "confirm keeps the change ($said)" changed_live
+  local status=0
+  said=$("$confirm" "$vm" "never1-$run") || status=$?
+  check "confirm of an id the node never saw exits 3 ($said)" test "$status" -eq 3
+  echo 'A confirmed change leaves no boot unit enabled and no timer, and its probes run at once'
+  stage_harmless "confirmed1-$run"
+  change "confirmed1-$run" 60 >/dev/null
+  check 'the marker lists the play user and the forward, up' \
+    root "printf 'confirmed1-$run\npath login ops\npath jump 127.0.0.1:22 up\n' | cmp -s - $guard/marker"
+  local started=$SECONDS
+  said=$("$confirm" "$vm" "confirmed1-$run")
+  check "confirm keeps the change within 10 seconds ($((SECONDS - started))s: $said)" test $((SECONDS - started)) -le 10
+  check 'the change is live' changed_live
   check 'the marker is gone' no_marker
   check 'the boot unit and timer are off' disarmed
+  check 'its outcome is kept' outcome "confirmed1-$run" kept
 }
 
 case_killed_after_arming() {
   echo 'A controller killed between arming and the marker: the host takes the next change'
-  stage_harmless
+  stage_harmless "armed1-$run"
   root "PUNI_GUARD_PAUSE_AT=armed PUNI_GUARD_PAUSE_SECONDS=5 puni-guard change armed1-$run 10" >/dev/null 2>&1 &
   local client=$!
   sleep 2
@@ -122,13 +162,14 @@ case_killed_after_arming() {
   sleep 20
   check 'the change the dead controller started is undone' reverted_live
   check 'no marker is left' no_marker
-  root "puni-guard change armed2-$run 60" >/dev/null
+  stage_harmless "armed2-$run"
+  change "armed2-$run" 60 >/dev/null
   check 'the next change is taken' changed_live
-  "$confirm" "$vm" root armed2-$run >/dev/null
+  "$confirm" "$vm" "armed2-$run" >/dev/null
   check 'and confirmed' no_marker
   clean
   echo 'The operation itself killed between arming and the marker: the host takes the next change'
-  stage_harmless
+  stage_harmless "armed3-$run"
   root "PUNI_GUARD_PAUSE_AT=armed PUNI_GUARD_PAUSE_SECONDS=30 puni-guard change armed3-$run 60" >/dev/null 2>&1 &
   client=$!
   sleep 3
@@ -136,50 +177,201 @@ case_killed_after_arming() {
   wait "$client" 2>/dev/null || true
   check 'no marker is left' no_marker
   check 'nothing changed' reverted_live
-  root "puni-guard change armed4-$run 60" >/dev/null
+  stage_harmless "armed4-$run"
+  change "armed4-$run" 60 >/dev/null
   check 'the next change is taken' changed_live
-  "$confirm" "$vm" root armed4-$run >/dev/null
+  "$confirm" "$vm" "armed4-$run" >/dev/null
   check 'and confirmed, with no timer of the killed one left' disarmed
 }
 
 timer_during() {
   local point=$1 id=$2
-  stage_harmless
+  stage_harmless "$id"
   root "PUNI_GUARD_PAUSE_AT=$point PUNI_GUARD_PAUSE_SECONDS=15 puni-guard change $id 5" >/dev/null
-  sleep 5
+  sleep 15
   check 'the change is undone once the operation lets go of the lock' reverted_live
   check 'the marker is gone' no_marker
   check 'the boot unit and timer are off' disarmed
   check 'the log says it was reverted after it was made' \
-    root "grep -E ' (changed|reverted) $id\$' /var/lib/puni/guard/log | awk '{print \$2}' | paste -sd, | grep -qx 'changed,reverted'"
+    root "grep -E ' (changed|reverted) $id\$' $guard/log | awk '{print \$2}' | paste -sd, | grep -qx 'changed,reverted'"
 }
 
 case_timer_before_marker() {
   echo 'The timer runs out before the marker is written: the old settings come back, the marker is cleared'
-  timer_during armed early1-$run
+  timer_during armed "early1-$run"
 }
 
 case_timer_before_change() {
   echo 'The timer runs out between the marker and the change: the old settings come back, the marker is cleared'
-  timer_during marked early2-$run
+  timer_during marked "early2-$run"
 }
 
 case_forward_lost() {
   echo "A change that keeps root's login but loses the bastion's forwarding is reverted at once"
-  root "cat $next$jump_conf" >"$vms/guard-test-jump.conf"
-  root "sed -i 's/AllowTcpForwarding local/AllowTcpForwarding no/' $next$jump_conf"
-  root "puni-guard change forward1-$run 120 'jump 127.0.0.1:22'" >/dev/null
-  local said status=0
-  said=$("$confirm" "$vm" root forward1-$run) || status=$?
-  check "confirm fails, naming the forward ($said)" test "$status" -ne 0 -a -n "$(grep -o "forward to 127.0.0.1:22" <<<"$said")"
+  root "cat $jump_conf" >"$vms/guard-test-jump-conf"
+  stage "forward1-$run"
+  root "sed -i 's/AllowTcpForwarding local/AllowTcpForwarding no/' $guard/stage/forward1-$run$jump_conf"
+  change "forward1-$run" 120 >/dev/null
+  check 'confirm fails, naming the forward' confirm_fails "forward1-$run" 'forward to 127.0.0.1:22'
   check 'the old jump settings are live again' root "grep -q 'AllowTcpForwarding local' $jump_conf"
   check 'the marker is gone' no_marker
   check 'the boot unit and timer are off' disarmed
-  check 'the forward works again' bash -c "(sleep 5 | ssh ${PUNI_SSH_ARGS} -o ControlPath=none -l jump -W 127.0.0.1:22 $vm 2>/dev/null) | head -c 7 | grep -qx SSH-2.0"
+  check 'the forward works again' jump_works
+}
+
+case_root_lost() {
+  echo "A change that keeps the play user's login but loses root's is reverted by the timer"
+  stage_ssh "root1-$run" 'PermitRootLogin no'
+  change "root1-$run" 20 >/dev/null
+  check 'confirm fails, naming the root login' confirm_fails "root1-$run" 'login as root'
+  sleep 25
+  check 'root logs in again' root true
+  check 'the drop-in is gone' root "test ! -e $drop_in"
+  check 'its outcome is reverted' outcome "root1-$run" reverted
+}
+
+case_operator_lost() {
+  echo "A change that keeps root's login but loses the play user's is reverted at once"
+  stage_ssh "operator1-$run" 'DenyUsers ops'
+  change "operator1-$run" 120 >/dev/null
+  check 'confirm fails, naming the login' confirm_fails "operator1-$run" 'login as ops failed'
+  check 'the drop-in is gone' root "test ! -e $drop_in"
+  check 'ops logs in again' ssh "${fresh[@]}" -l ops "$vm" true
+  check 'its outcome is reverted' outcome "operator1-$run" reverted
+}
+
+case_forward_refused() {
+  echo 'A firewall change that leaves the jump user unable to reach a target that was up is reverted at once'
+  stage "refused1-$run"
+  root "printf 'table inet puni-guard-test {\n  chain output {\n    type filter hook output priority filter; policy accept;\n    meta skuid \"jump\" tcp dport 22 reject with tcp reset\n  }\n}\n' >$guard/stage/refused1-$run$table"
+  change "refused1-$run" 120 >/dev/null
+  check 'the forward fails while the change is live' root "nft list table inet puni-guard-test >/dev/null"
+  check 'confirm fails: a connect failure does not pass for a forward that was up' confirm_fails "refused1-$run" 'forward to 127.0.0.1:22, up before the change'
+  check 'the table is gone' root '! nft list table inet puni-guard-test >/dev/null 2>&1'
+  check 'the forward works again' jump_works
+}
+
+case_loaded_firewall() {
+  echo "A revert puts back the firewall as it was loaded, not as its files say, and keeps others' tables"
+  root 'nft add table inet puni-runtime-test && nft add table inet k3s-guard-test'
+  stage_harmless "loaded1-$run"
+  change "loaded1-$run" 10 >/dev/null
+  check 'the change loads the files: the table only loaded before is gone' root '! nft list table inet puni-runtime-test >/dev/null 2>&1'
+  check "another program's table stays" root 'nft list table inet k3s-guard-test >/dev/null'
+  sleep 18
+  check 'the change is undone' reverted_live
+  check 'the table loaded before the change is loaded again' root 'nft list table inet puni-runtime-test >/dev/null'
+  check "another program's table still stays" root 'nft list table inet k3s-guard-test >/dev/null'
+}
+
+case_service_state() {
+  echo 'A firewall that is not running changes only under a revert, even when no file differs'
+  root 'systemctl disable --quiet nftables.service && systemctl stop nftables.service'
+  stage "service1-$run"
+  local said
+  said=$(change "service1-$run" 10)
+  check "the change is made under a revert ($said)" test "$said" = "changed service1-$run"
+  check 'the firewall runs' root 'systemctl is-active --quiet nftables.service'
+  sleep 18
+  check 'the revert stops it again' root '! systemctl is-active --quiet nftables.service'
+  check 'and disables it again' root '! systemctl is-enabled --quiet nftables.service'
+  check "puni's table is still loaded, as before the change" root 'nft list table inet puni >/dev/null'
+  check 'its outcome is reverted' outcome "service1-$run" reverted
+}
+
+case_key_only() {
+  echo "A change of the jump user's keys alone, which breaks the forward, is reverted at once"
+  root "cat $jump_keys" >"$vms/guard-test-jump-keys"
+  stage "keys1-$run"
+  root "sed -i 's/AAAA[^ ]*/AAAAC3NzaC1lZDI1NTE5AAAAIBXCv0Tg7CBRNs8mnkp6y5L6KbTznO6wNb0ldp+QcRA9/' $guard/stage/keys1-$run$jump_keys"
+  change "keys1-$run" 120 >/dev/null
+  check 'the new key file, without the jump key, is live' root "! grep -qF '$(cut -d' ' -f2 "$vms/jump_ed25519.pub")' $jump_keys"
+  check 'confirm fails, naming the forward' confirm_fails "keys1-$run" 'forward to 127.0.0.1:22'
+  check 'the old key works again' jump_works
+  rm -f "$vms/guard-test-jump-keys"
+}
+
+# Moves SSH to another port, then runs what follows in the same session, which the move ends.
+listener_change() {
+  stage_ssh "$1" 'Port 2222'
+  root "puni-guard change $1 $2 ${paths[*]@Q} >/dev/null${3:+ && $3}" || true
+}
+
+case_listener() {
+  echo 'A change that moves SSH to another port is reverted by the timer, and SSH listens where it did'
+  listener_change "listener1-$run" 20
+  check 'confirm fails: nothing answers where SSH was' confirm_fails "listener1-$run" 'login as root'
+  sleep 30
+  check 'SSH answers on its old port again' wait_for_ssh
+  check 'and not on the other' root '! ss -Htln "sport = :2222" | grep -q .'
+}
+
+case_listener_reboot() {
+  echo 'A change that moves SSH to another port, then a reboot: SSH listens where it did'
+  listener_change "listener2-$run" 600 'systemctl reboot'
+  sleep 15
+  check 'SSH answers on its old port after the reboot' wait_for_ssh
+  check 'and not on the other' root '! ss -Htln "sport = :2222" | grep -q .'
+  check 'its outcome is reverted' outcome "listener2-$run" reverted
+}
+
+case_revert_retried() {
+  echo 'A revert that cannot finish loads the old firewall, keeps the marker, and is tried again'
+  stage_harmless "retry1-$run"
+  change "retry1-$run" 10 >/dev/null
+  root "chattr +i $drop_in"
+  sleep 18
+  check 'the firewall is reverted though a file could not be' root '! nft list table inet puni-guard-test >/dev/null 2>&1'
+  check 'the marker stays' root "test -e $guard/marker"
+  check 'the log says the revert is incomplete' root "grep -q 'revert of retry1-$run incomplete' $guard/log"
+  root "chattr -i $drop_in"
+  sleep 15
+  check 'the next try finishes' reverted_live
+  check 'the marker is gone' no_marker
+  check 'its outcome is reverted' outcome "retry1-$run" reverted
+}
+
+case_foreign_marker() {
+  echo "No other play's change is taken, not even as unchanged, while a change waits"
+  stage_harmless "first1-$run"
+  change "first1-$run" 60 >/dev/null
+  stage "second1-$run"
+  local status=0
+  change "second1-$run" 60 >/dev/null 2>&1 || status=$?
+  check 'a play that would change nothing is refused' test "$status" -ne 0
+  "$confirm" "$vm" "first1-$run" >/dev/null
+  check 'the waiting change is confirmed' outcome "first1-$run" kept
+}
+
+case_symlink() {
+  echo 'A change to a path that is a link replaces the link; a revert puts the link back, its target untouched'
+  root "printf 'MaxSessions 10\n' >$link_target && ln -s $link_target $link"
+  stage "link1-$run"
+  root "printf 'MaxSessions 9\n' >$guard/stage/link1-$run$link"
+  change "link1-$run" 10 >/dev/null
+  check "the link's target is untouched by the change" root "grep -qx 'MaxSessions 10' $link_target"
+  sleep 18
+  check 'the link is back' root "test -L $link"
+  check "the link's target is untouched" root "grep -qx 'MaxSessions 10' $link_target"
+}
+
+case_revert_interrupted() {
+  echo 'A revert cut off after the marker went: confirm says reverted, not unchanged'
+  stage_harmless "cut1-$run"
+  change "cut1-$run" 120 >/dev/null
+  root "PUNI_GUARD_PAUSE_AT=unmarked PUNI_GUARD_PAUSE_SECONDS=30 puni-guard revert cut1-$run" >/dev/null 2>&1 &
+  local client=$!
+  sleep 8
+  root "pkill -KILL -f 'puni-guard revert cut1-$run'" || true
+  wait "$client" 2>/dev/null || true
+  check 'the marker is gone' no_marker
+  check 'confirm fails: the change was reverted' confirm_fails "cut1-$run" 'was reverted'
 }
 
 all=(killed_before_login reboot_before_login confirm_changes_nothing killed_after_arming
-  timer_before_marker timer_before_change forward_lost)
+  timer_before_marker timer_before_change forward_lost root_lost operator_lost forward_refused
+  loaded_firewall service_state key_only listener listener_reboot revert_retried foreign_marker
+  symlink revert_interrupted)
 [ $# -gt 0 ] || set -- "${all[@]}"
 for name in "$@"; do
   clean

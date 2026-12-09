@@ -80,22 +80,21 @@ export function playSshArguments(sharing: boolean): string {
 }
 
 /**
- * After a live play, `infra/ansible/controller/confirm` keeps a change the play made to SSH or the
- * firewall only if fresh logins work; the node reverts it otherwise. It reaches the node as the
- * play did, through the play's SSH configuration; on a test VM the VMs' jump key, when there is
- * one, lets it check the bastion's forwards.
+ * `infra/ansible/controller/confirm`, by the play's own SSH configuration (on a real node the
+ * user's, with their jump key), and on a test VM with the VMs' jump key for the forwards.
  */
 export function confirmRun(play: {
   readonly alias: string;
-  readonly user: string;
   readonly changeId: string;
   readonly jumpKey: string;
 }): { readonly env: Readonly<Record<string, string>>; readonly command: readonly string[] } {
-  const { alias, user, changeId, jumpKey } = play;
-  const args = ['-F /puni/ssh_config', ...(jumpKey === '' ? [] : [`-i ${jumpKey}`])];
+  const { alias, changeId, jumpKey } = play;
   return {
-    env: { PUNI_SSH_ARGS: args.join(' ') },
-    command: ['controller/confirm', alias, user, changeId],
+    env: {
+      PUNI_SSH_ARGS: '-F /puni/ssh_config',
+      PUNI_JUMP_ARGS: jumpKey === '' ? '' : `-i ${jumpKey}`,
+    },
+    command: ['controller/confirm', alias, changeId],
   };
 }
 
@@ -104,27 +103,31 @@ export function changeIdOf(node: string, stamp: string): string {
   return `${node}-${stamp}`.replaceAll(/[^A-Za-z0-9-]/gu, '-').slice(0, 64);
 }
 
-/** Why a change was not confirmed, from what `confirm` printed last; undefined when it was kept. */
-export function unconfirmedReason(done: ConfirmOutcome): string | undefined {
+/**
+ * Why a change was not kept, from confirm's last line; undefined when it was, or when a failed
+ * play stopped before its change (exit 3: the node knows no change by the id).
+ */
+export function unconfirmedReason(done: ConfirmOutcome, playFailed: boolean): string | undefined {
   if (done.kind === 'unstarted') return `the confirmation could not start: ${done.reason}`;
-  if (done.exitCode === 0) return undefined;
+  if (done.exitCode === 0 || (done.exitCode === 3 && playFailed)) return undefined;
   const last = done.stdout.trim().split('\n').at(-1) ?? '';
   return last === ''
     ? `the confirmation exited ${String(done.exitCode)} without saying why; the node's timer reverts the change`
     : last;
 }
 
-/** Runs `confirm` after a live play: the reason the change was not kept, or undefined when it was. */
+/** Runs confirm after a live play, failed or not: why its change was not kept, or undefined. */
 export async function keptOrWhy<Outcome extends ConfirmOutcome>(confirm: {
   readonly container: Omit<Parameters<typeof controllerArguments>[0], 'env' | 'command'>;
   readonly play: Parameters<typeof confirmRun>[0];
+  readonly playFailed: boolean;
   readonly run: (argv: readonly string[]) => Promise<Outcome>;
   readonly log: (done: Outcome) => string;
 }): Promise<string | undefined> {
   const done = await confirm.run(
     controllerArguments({ ...confirm.container, ...confirmRun(confirm.play) }),
   );
-  const reason = unconfirmedReason(done);
+  const reason = unconfirmedReason(done, confirm.playFailed);
   return reason === undefined
     ? undefined
     : `the change to SSH or the firewall was not kept: ${reason}; see ${confirm.log(done)}`;

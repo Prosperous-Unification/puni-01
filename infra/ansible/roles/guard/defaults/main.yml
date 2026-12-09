@@ -1,10 +1,20 @@
 ---
-# Where roles write the SSH and firewall files they want; guard installs them under its revert.
-# A role writes /etc/x as '{{ guard_next }}/etc/x', and reloads nothing itself.
-guard_next: /var/lib/puni/guard/next
+# Where roles write the files guard installs under its revert: SSH's settings, the firewall, the
+# keys that open SSH, and the settings of the services that carry it. A role writes /etc/x as
+# '{{ guard_next }}/etc/x', with the owner and mode it wants, and reloads nothing itself. A live
+# play stages under its own change id, so no other play's files mix in; a preview, which writes
+# nothing, compares with the live files themselves.
+guard_next: "{{ '' if ansible_check_mode else '/var/lib/puni/guard/stage/' ~ guard_change_id }}"
 # How long a change waits to be confirmed by fresh logins before it is reverted, in seconds.
 guard_timeout: 120
-# The logins the controller must make afresh before a change is kept, besides the play's own:
-# every list in a variable named <role>_guard_paths, which a role that sets up such a way defines.
-# Each is "jump host:port", a forward the bastion's jump user must still make.
-guard_paths: "{{ query('ansible.builtin.vars', *query('ansible.builtin.varnames', '^[a-z0-9_]+_guard_paths$')) | flatten }}"
+# The logins the controller must make afresh before a change is kept, besides root's: the play's
+# own user's, and every list in a variable named <role>_guard_paths, which a role that sets up such
+# a way defines. Each is "login USER", or "jump HOST:PORT", a forward the bastion's jump user must
+# still make.
+guard_paths: >-
+  {{ ([] if (ansible_user | default('root')) == 'root' else ['login ' ~ ansible_user])
+     + query('ansible.builtin.vars', *query('ansible.builtin.varnames', '^[a-z0-9_]+_guard_paths$')) | flatten }}
+# The services the change sets: every list in a variable named <role>_guard_units, each entry
+# 'NAME started|stopped enabled|disabled [FILE...]'. A service is restarted when one of its files
+# changes, and a revert puts it back as it was. The firewall's service is always one.
+guard_units: "{{ query('ansible.builtin.vars', *query('ansible.builtin.varnames', '^[a-z0-9_]+_guard_units$')) | flatten }}"

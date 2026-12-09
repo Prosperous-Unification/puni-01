@@ -486,8 +486,9 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     ]);
     expect(confirms()).toHaveLength(2);
     confirms().forEach((line, index) => {
-      expect(line).toContain(`--env PUNI_SSH_ARGS=-F /puni/ssh_config -i ${vms}/jump_ed25519`);
-      expect(line.endsWith(` controller/confirm t1bast1 ops ${ids[index + 2] ?? ''}`)).toBe(true);
+      expect(line).toContain('--env PUNI_SSH_ARGS=-F /puni/ssh_config');
+      expect(line).toContain(`--env PUNI_JUMP_ARGS=-i ${vms}/jump_ed25519`);
+      expect(line.endsWith(` controller/confirm t1bast1 ${ids[index + 2] ?? ''}`)).toBe(true);
     });
     const log = readFileSync(join(fake, 'docker.log'), 'utf8');
     expect(log).not.toContain('/home/controller/.ssh');
