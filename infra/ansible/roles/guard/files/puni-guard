@@ -260,7 +260,11 @@ set_enabled() {
 # Stops a service and checks it stopped; a WireGuard tunnel's interface must be gone too.
 stop_unit() {
   local unit=$1
-  bounded systemctl stop "$unit" || return 1
+  # A held service the play never wrote, as when it failed first, has nothing to stop; systemd
+  # refuses to stop a unit it has no file for.
+  if [ "$(systemctl show --property=LoadState --value -- "$unit")" != not-found ]; then
+    bounded systemctl stop "$unit" || return 1
+  fi
   ! unit_active "$unit" || return 1
   if [[ $unit =~ ^wg-quick@(.+)\.service$ ]]; then
     ! ip link show "${BASH_REMATCH[1]}" >/dev/null 2>&1 || return 1

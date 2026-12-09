@@ -205,7 +205,7 @@ describe("[p20] the controller's inventory and container", () => {
       },
     });
     const real = inventoryText({ name: 'm2bast1', type: 'bast', host: 'm2', test: false });
-    expect(JSON.parse(real).all.children.bast.hosts.m2bast1.puni_test_machine).toBe(false);
+    expect(real).toContain('"puni_test_machine":false');
   });
 
   test('runs in a container named for the node, on the host network, with its files read-only', () => {

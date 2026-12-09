@@ -118,11 +118,7 @@ export function readPlayReport(
   };
 }
 
-/**
- * Every value is a JSON string or boolean, so nothing in it is read as anything else.
- * `puni_test_machine` is whether the node is a test machine, which a vars file can't set (it
- * refuses `puni_*`), so a role may refuse a test value on a real node by it.
- */
+/** Every value is a JSON string or boolean; a vars file can't set `puni_test_machine`. */
 export function inventoryText(node: {
   readonly name: string;
   readonly type: string;
