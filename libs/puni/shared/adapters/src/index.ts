@@ -7,10 +7,6 @@ export { nodeHostModule } from './module';
 export { createSystemClock } from './system-clock.repository';
 export { createSystemTimers } from './system-timers.repository';
 export {
-  createEnvSecretProvider,
-  createHostSecretProviders,
-} from './env-secret-provider.repository';
-export {
   createAmbientEnvironment,
   createHostConfiguration,
   hostConfigurationDirectory,

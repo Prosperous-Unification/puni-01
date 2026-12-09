@@ -43,7 +43,13 @@ const subjects: readonly (readonly [string, () => Promise<Subject>])[] = [
   ...(postgresUrl === undefined ? [] : [['PostgreSQL', () => openPostgres(postgresUrl)] as const]),
 ];
 
-/** Milliseconds since the epoch: PostgreSQL leases by its own clock, so a term starts now. */
+/** Long past any skew between the test's clock and the database's. */
+const lapsed = 60_000;
+
+/**
+ * A lease from now for `milliseconds`, since PostgreSQL leases by its own clock; a negative term
+ * has lapsed already, so no test waits for one to.
+ */
 const term = (holder: string, milliseconds = 60_000) => {
   const now = Date.now();
   return { holder, now, until: now + milliseconds };
@@ -88,10 +94,10 @@ describe.each(subjects)('[p10] the run stores contract: %s', (_name, openSubject
     const { records } = store;
     await records.create('run', {});
 
-    expect(await records.lease('run', term('step-1', 30))).toBeUndefined();
-    expect(await records.lease('run', term('step-1', 30))).toBeUndefined();
+    expect(await records.lease('run', term('step-1'))).toBeUndefined();
+    expect(await records.lease('run', term('step-1'))).toBeUndefined();
     expect(await records.lease('run', term('step-2'))).toMatchObject({ heldBy: 'step-1' });
-    await Bun.sleep(60);
+    expect(await records.renew('run', term('step-1', -lapsed))).toBe(true);
     expect(await records.lease('run', term('step-2'))).toBeUndefined();
     expect(await records.renew('run', term('step-1'))).toBe(false);
     await records.release('run', 'step-1');
