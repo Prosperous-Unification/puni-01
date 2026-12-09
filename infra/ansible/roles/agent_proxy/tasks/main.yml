@@ -87,6 +87,7 @@
     dest: '{{ agent_proxy_etc }}/known_hosts'
     mode: '0644'
     content: |
+      # Written by puni's agent_proxy role: the pinned host key of each server agents reach.
       {% for server in agent_proxy_servers %}
       {{ server.address if server.port | int == 22 else '[' ~ server.address ~ ']:' ~ server.port }} {{ server.host_key }}
       {% endfor %}
@@ -109,6 +110,7 @@
     dest: '{{ agent_proxy_etc }}/reading-commands'
     mode: '0644'
     content: |
+      # Written by puni's agent_proxy role: the reading commands, one per line.
       {% for command in agent_proxy_reading_commands %}
       {{ command }}
       {% endfor %}

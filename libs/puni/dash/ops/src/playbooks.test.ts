@@ -252,6 +252,26 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  // The copy module refuses content that renders empty ("src (or content) is required"; a literal
+  // '' passes), so a file written from a list must still hold something when the list is empty.
+  test('every file a role copies from inline content holds a line outside its loops', () => {
+    const roles = join(playbooks, '..', 'roles');
+    const bare = readdirSync(roles, { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.yml'))
+      .flatMap((path) => {
+        const tasks: unknown = parse(readFileSync(join(roles, path), 'utf8'));
+        return (Array.isArray(tasks) ? tasks : []).flatMap(
+          (task: { 'ansible.builtin.copy'?: { dest?: string; content?: unknown } }) => {
+            const copy = task['ansible.builtin.copy'];
+            if (typeof copy?.content !== 'string' || !copy.content.includes('{% for')) return [];
+            const outside = copy.content.replace(/\{% for [\s\S]*?\{% endfor %\}/gu, '').trim();
+            return outside === '' ? [`${path}: ${String(copy.dest)}`] : [];
+          },
+        );
+      });
+    expect(bare).toEqual([]);
+  });
+
   // agentgateway refuses a configuration that names $OPENROUTER_API_KEY when its environment lacks
   // it, as the check does, which runs without the service's environment file.
   test("agentgateway's configuration check runs with the OpenRouter key's variable set", () => {
