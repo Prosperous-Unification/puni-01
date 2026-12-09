@@ -48,6 +48,7 @@ const begun: PuniPlanRunState = {
   stressCriteria: [],
   replaces: [],
   dueIdeas: undefined,
+  carries: undefined,
   ideasDue: undefined,
   facts: [],
   asked: undefined,

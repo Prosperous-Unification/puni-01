@@ -97,6 +97,7 @@ function pointSteps(puni: PuniPlanSdk): readonly PuniPlanRunTask[] {
         goal: state.puniInputs['goal'],
         criteria: planCriteria,
         firstId: nextPointId(state.points),
+        ...(state.carries === undefined ? {} : { idea: state.carries.path }),
         ...(state.dueIdeas === undefined || state.dueIdeas.length === 0
           ? {}
           : { dueIdeas: state.dueIdeas }),
@@ -320,6 +321,11 @@ export const planWorkflow: PuniGraphWorkflow<PuniPlanSdk> = {
     goal: { description: 'What the plan is for, with the artifacts it names.' },
     supersedes: {
       description: 'The comma-separated paths of the current plans this one replaces.',
+      optional: true,
+    },
+    idea: {
+      description:
+        'The path of an idea in nav/ideas/020-confirmed/ this plan carries out; filing an accepted plan moves it to 040-completed.',
       optional: true,
     },
     size: {

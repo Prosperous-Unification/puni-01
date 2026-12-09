@@ -68,7 +68,7 @@ export interface PuniPlanSdk {
         call: PuniServiceCall<{
           readonly repository: PuniRecordsRepository;
           readonly run: string;
-          readonly kind: 'plan';
+          readonly kind: 'plan' | 'idea';
         }>,
       ) => Promise<{
         readonly output: readonly { readonly ref: PuniRecordRef; readonly path: string }[];
@@ -126,6 +126,7 @@ export const PuniPlanRunStateAnnotation = Annotation.Root({
   stressCriteria: lastValueChannel<readonly PuniWorkflowPointCriterion[]>(),
   replaces: lastValueChannel<readonly PuniRecordRef[]>(),
   dueIdeas: lastValueChannel<readonly PuniPlanDueIdea[]>(),
+  carries: lastValueChannel<PuniRecordRef>(),
   ideasDue: lastValueChannel<string>(),
   facts: lastValueChannel<readonly string[]>(),
   asked: lastValueChannel<number>(),
@@ -306,6 +307,7 @@ export function filingOf(
     body: renderPlanForm2(document),
     document,
     predecessors: state.replaces ?? [],
+    ...(state.carries === undefined ? {} : { completes: [state.carries] }),
   };
 }
 

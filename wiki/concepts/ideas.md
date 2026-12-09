@@ -25,6 +25,10 @@ the plan's goal becomes a point, and the run's `ideasDue` output names the rest 
 ([`unraisedIdeasNote`](../../libs/puni/workflow/builtins/src/plan-ideas.ts#unraisedIdeasNote)).
 Filing an idea again with a later `--due` puts it off until then.
 
+An idea taken up moves to `020-confirmed`, and a plan run names it as its `idea` input. Filing the
+accepted plan moves the idea to `040-completed` in the same commit
+(the `completes` of [`PuniRunFiling`](../../libs/puni/shared/records/src/run-candidate.ts#PuniRunFiling)).
+
 An idea starts as a draft and waits there for its conditions. The `puni-plan` skill
 ([SKILL.md](../../libs/puni/burokrat/skills/src/bundled/puni-plan/SKILL.md)) tells agents how to
 file one, report which are a go, and move one through its [statuses](record-status.md) once the

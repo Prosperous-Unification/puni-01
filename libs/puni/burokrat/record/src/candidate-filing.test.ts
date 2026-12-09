@@ -2,7 +2,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { ok, rejects } from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { referToRecord, type PuniPublishOutcome } from '@puni-monorepo/shared-records';
+import {
+  type PuniPublishOutcome,
+  type PuniRecordFileInput,
+  referToRecord,
+} from '@puni-monorepo/shared-records';
 import { PuniServiceCallDefective, PuniServiceCallRefused } from '@puni-monorepo/shared-service';
 import {
   removeScratchDirectoriesAfterAll,
@@ -381,5 +385,87 @@ describe('[p30] filing at rules version 7', () => {
     host.pushOther({ [moved]: text });
     const candidate = await host.file(stamped('run-one'));
     expect(candidate.conflicts).toContain(`${planA} is superseded`);
+  });
+});
+
+describe('[p30] a plan that carries out an idea', () => {
+  const idea = 'nav/ideas/020-confirmed/2031-04-01-kettle.md';
+  const done = 'nav/ideas/040-completed/2031-04-01-kettle.md';
+  const place = 'nav/plans/020-confirmed/2031-04-05-new-thing.md';
+  const stamp = '2031-04-01T00:00:00Z';
+  const by = 'h_test/u_test/w_none/h_none/m_none/e_none';
+  const ideaText = [
+    '---',
+    'puni-doc-type: record',
+    'kind: idea',
+    'title: Kettle',
+    'status: 020-confirmed',
+    'prev-status: 010-draft',
+    `status-changed-at: ${stamp}`,
+    `status-changed-by: ${by}`,
+    `created-at: ${stamp}`,
+    `created-by: ${by}`,
+    `updated-at: ${stamp}`,
+    `updated-by: ${by}`,
+    'commit: abc1234',
+    'topics: fixtures',
+    'summary: A fixture.',
+    '---',
+    '',
+    '# Kettle',
+    '',
+  ].join('\n');
+  const pinned = () => {
+    const pin = join(host.state, 'puni.json');
+    writeFileSync(
+      pin,
+      readFileSync(pin, 'utf8').replace('"rules-version":6', '"rules-version":14'),
+    );
+    host.pushOther({ [idea]: ideaText });
+  };
+  const abandoned = (id: string) => {
+    const { schema, revision, run, replaces, reshaped, size, settings, ...scored } = plan(id, []);
+    const { points, confidence, calibration } = scored;
+    return {
+      ...{ schema, revision, run, replaces, reshaped, size, settings, rounds: [], reviews: [] },
+      ...{ points, confidence, calibration },
+      outcome: 'abandoned',
+      reason: 'No longer wanted.',
+    } as const;
+  };
+  const carrying = (run: string, document: PuniRecordFileInput['document'] = plan(run, [])) =>
+    host.requestOf(document, [], {
+      at: '2031-04-05T06:07:08.000Z',
+      completes: [{ path: idea, digest: 'a'.repeat(64) }],
+    });
+
+  test('filing it moves the idea to 040-completed in the same commit', async () => {
+    pinned();
+    const start = host.tip();
+    const candidate = await host.file(carrying('run-one'));
+    expectPublished(await host.publish(candidate));
+    const diff = ['diff', '--no-renames', '--name-only', start, candidate.commit];
+    expect(plain(host.remote, ...diff).split('\n')).toEqual([idea, done, place]);
+    expect(existsSync(join(host.root, idea))).toBe(false);
+    expect(host.held(done)).toContain('\nstatus: 040-completed\nprev-status: 020-confirmed\n');
+  });
+
+  test('an abandoned plan leaves the idea where it is', async () => {
+    pinned();
+    const candidate = await host.file(carrying('run-one', abandoned('run-one')));
+    expectPublished(await host.publish(candidate));
+    expect(host.held(idea)).toContain('\nstatus: 020-confirmed\n');
+  });
+
+  test('a record that is no idea is refused, and nothing is filed', async () => {
+    pinned();
+    const request = host.requestOf(plan('run-one', []), [], {
+      at: '2031-04-05T06:07:08.000Z',
+      completes: [host.refTo(planA)],
+    });
+    await rejects(
+      host.file(request),
+      (caught) => caught instanceof PuniServiceCallRefused && /is no idea/u.test(caught.message),
+    );
   });
 });

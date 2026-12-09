@@ -57,6 +57,10 @@ function fakeSdk(
   dueIdeas: readonly PuniPlanDueIdea[] = [],
 ) {
   const filed: PuniRunFiling[] = [];
+  const takenIdeas = [confirmedIdea, completedIdea].map((path) => ({
+    path,
+    ref: { path: path.replace(/\/0\d0-[a-z-]+\//u, '/'), digest: 'b'.repeat(64) },
+  }));
   const found = {
     root: '/srv/state',
     type: 'system-state',
@@ -90,7 +94,8 @@ function fakeSdk(
     },
     burokrat: {
       record: {
-        current: () => Promise.resolve({ output: [] }),
+        current: ({ input }) =>
+          Promise.resolve({ output: input.kind === 'idea' ? takenIdeas : [] }),
         file: ({ input }) => {
           filed.push(input);
           const path = `nav/plans/${input.date}-tea.md`;
@@ -210,6 +215,7 @@ async function atDraft(
   values?: PuniPlanSettings,
   exploration: unknown = explored,
   dueIdeas: readonly PuniPlanDueIdea[] = [],
+  inputs: Readonly<Record<string, string>> = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'puni-plan-'));
   roots.push(root);
@@ -233,7 +239,11 @@ async function atDraft(
   const reply = (task: string, given: unknown) =>
     engine.submit(definition, puni, env, { state, task, reply: given });
   const exploring = handedOut(
-    await engine.start(definition, puni, { inputs: { goal: 'Brew tea.' }, env, state }),
+    await engine.start(definition, puni, {
+      inputs: { goal: 'Brew tea.', ...inputs },
+      env,
+      state,
+    }),
     'explore',
   );
   const explore = await reply('explore', exploration);
@@ -251,8 +261,9 @@ async function atReview(
   values?: PuniPlanSettings,
   exploration: unknown = explored,
   dueIdeas: readonly PuniPlanDueIdea[] = [],
+  inputs: Readonly<Record<string, string>> = {},
 ) {
-  const run = await atDraft(definition, values, exploration, dueIdeas);
+  const run = await atDraft(definition, values, exploration, dueIdeas, inputs);
   const review = handedOut(await run.reply('draft', drafted), 'review');
   return { ...run, review };
 }
@@ -267,6 +278,9 @@ function fileOf(filed: readonly PuniRunFiling[]) {
 }
 
 const notes = 'The office closes before the kettle arrives.';
+
+const confirmedIdea = 'nav/ideas/020-confirmed/2030-11-01-tea-at-the-office.md';
+const completedIdea = 'nav/ideas/040-completed/2030-10-01-coffee.md';
 
 const kettleIdea: PuniPlanDueIdea = {
   path: 'nav/ideas/010-draft/2030-12-01-a-better-kettle.md',
@@ -297,6 +311,25 @@ describe('[p20] plan and the ideas due', () => {
     const done = await run.reply('review', { verdict: 'abandon', digest, notes });
     expect(done).toMatchObject({ status: 'done' });
     expect(done).not.toHaveProperty('outputs.ideasDue');
+  });
+
+  test('a plan that carries out an idea reads it in explore, and files it as completed', async () => {
+    const run = await atReview(planWorkflow, undefined, explored, [], { idea: confirmedIdea });
+    expect(run.exploring['idea']).toBe('nav/ideas/2030-11-01-tea-at-the-office.md');
+    const digest = run.review['digest'];
+    await run.reply('review', { verdict: 'abandon', digest, notes });
+    expect(run.filed[0]?.completes).toEqual([
+      { path: 'nav/ideas/2030-11-01-tea-at-the-office.md', digest: 'b'.repeat(64) },
+    ]);
+  });
+
+  test('an idea not taken up, or carried out already, is refused before explore', async () => {
+    for (const idea of [completedIdea, 'nav/ideas/010-draft/2030-12-01-a-better-kettle.md']) {
+      await rejects(
+        atDraft(planWorkflow, undefined, explored, [], { idea }),
+        /is no idea taken up; move it to 020-confirmed/u,
+      );
+    }
   });
 
   test('explore is given no ideas where none is due', async () => {

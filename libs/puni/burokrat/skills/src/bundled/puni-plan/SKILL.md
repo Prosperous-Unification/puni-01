@@ -25,6 +25,7 @@ a reader can check.
 Do not go looking for ideas. A plan run fetches the ideas due that day itself: one that bears on
 its goal becomes a point, and the run's output names the others in `ideasDue`. Only then, or when the
 user asks, run `puni navigator idea due`, which lists those in `nav/ideas/010-draft/` whose day has
-come. Say which conditions of each hold and ask the user once: take it up (a plan run whose goal
-names the idea's path), drop it (`puni burokrat record status PATH 040-completed`), or
-file it again with a later `--due` and `--supersedes PATH`.
+come. Say which conditions of each hold and ask the user once: take it up
+(`puni burokrat record status PATH 020-confirmed`, then a plan run with PATH as its `idea` input),
+drop it (`puni burokrat record status PATH 040-completed`), or file it again with a later `--due`
+and `--supersedes PATH`.

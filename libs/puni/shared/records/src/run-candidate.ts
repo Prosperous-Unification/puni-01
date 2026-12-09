@@ -24,6 +24,11 @@ export interface PuniRunFiling {
   readonly body: string;
   readonly document: PuniPlanningDocument;
   readonly predecessors: readonly PuniRecordRef[];
+  /**
+   * The ideas this record carries out: filing it moves each to `040-completed` in the same commit,
+   * unless it is filed dead or as a conflict.
+   */
+  readonly completes?: readonly PuniRecordRef[] | undefined;
 }
 
 export interface PuniRecordFileInput extends PuniRunFiling {
