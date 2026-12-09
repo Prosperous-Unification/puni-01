@@ -237,10 +237,10 @@ export function openCandidates(scratch: PuniScratchDirectoryOwner, template: str
     },
     file: async (request: PuniRecordFileInput, from = env) =>
       (await services['burokrat record file'].run({ input: request, env: from })).output,
-    check: async (candidate: PuniRecordCandidate) =>
-      (await services['burokrat record check'].run({ input: candidate, env })).output,
-    publish: async (candidate: PuniRecordCandidate) =>
-      (await services['burokrat record publish'].run({ input: candidate, env })).output,
+    check: async (candidate: PuniRecordCandidate, from = env) =>
+      (await services['burokrat record check'].run({ input: candidate, env: from })).output,
+    publish: async (candidate: PuniRecordCandidate, from = env) =>
+      (await services['burokrat record publish'].run({ input: candidate, env: from })).output,
     tip: () => plain(remote, 'rev-parse', 'refs/heads/trunk'),
     held: (path: string) => `${plain(remote, 'show', `refs/heads/trunk:${path}`)}\n`,
     listed: (directory: string) =>
