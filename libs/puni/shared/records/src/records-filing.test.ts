@@ -21,12 +21,20 @@ import {
   PuniRecordStatusMoveRefused,
   PuniRecordExists,
   PuniRecordTitleUnsluggable,
+  PuniRecordKindUnpinned,
   PuniRecordValueRefused,
   PuniSupersededRecordRefused,
 } from './failures';
 import { judgeRecordValue } from './record-values';
 import { recordKeyForms } from './record-values';
-import { firstStatuses, recordDirectories, recordKinds, recordStatuses } from './records-schema';
+import {
+  firstStatuses,
+  ideaRulesVersion,
+  kindRulesVersion,
+  recordDirectories,
+  recordKinds,
+  recordStatuses,
+} from './records-schema';
 import { isReviewRecordKind } from './review-markdown';
 import { slugifyTitle } from './record-text';
 import { recordsModule } from './module';
@@ -584,7 +592,17 @@ describe('records from rules version 7', () => {
     '[p20] a record of kind %s is filed in its first status, and in another one its kind has',
     (kind) => {
       const { host, file } = open({}, { now });
-      const first = file({ ...stamped, kind });
+      const at = {
+        ...stamped,
+        kind,
+        rules: Math.max(stamped.rules, kindRulesVersion(kind)),
+        ...(kind === 'idea'
+          ? {
+              body: '# First note\n\n## Idea\n\nOne.\n\n## Why not now\n\nTwo.\n\n## When it is a go\n\nThree.\n',
+            }
+          : {}),
+      };
+      const first = file(at);
       expect(first).toBe(
         `${recordDirectories[kind]}/${firstStatuses[kind]}/2031-04-05-run-k3s-first-steps.md`,
       );
@@ -592,11 +610,23 @@ describe('records from rules version 7', () => {
         `\nstatus: ${firstStatuses[kind]}\nprev-status: none\n`,
       );
       const last = recordStatuses.find((status) => status !== firstStatuses[kind]) ?? '010-draft';
-      expect(file({ ...stamped, kind, title: 'Other', status: last })).toBe(
+      expect(file({ ...at, title: 'Other', status: last })).toBe(
         `${recordDirectories[kind]}/${last}/2031-04-05-other.md`,
       );
     },
   );
+
+  test('[p20] an idea is refused, naming the rules version it needs, where puni.json pins an earlier one', () => {
+    const { host, file } = open({}, { now });
+    throws(
+      () => file({ ...stamped, kind: 'idea', rules: ideaRulesVersion - 1 }),
+      (caught) =>
+        caught instanceof PuniRecordKindUnpinned &&
+        caught.message ===
+          `idea records are filed from rules version ${String(ideaRulesVersion)}, and puni.json pins ${String(ideaRulesVersion - 1)}; fix: run puni burokrat repo upgrade, then rerun`,
+    );
+    expect([...host.nodes.keys()].some((path) => path.includes('nav/ideas'))).toBe(false);
+  });
 
   test('[p20] a plan made earlier is named and stamped by that time', () => {
     const { host, file } = open({}, { now });

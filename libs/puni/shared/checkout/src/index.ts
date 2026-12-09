@@ -91,6 +91,10 @@ export {
   recordDirectories,
   type PuniRecordKind,
   recordKinds,
+  recordKindsAt,
+  kindRulesVersion,
+  ideaRulesVersion,
+  ideaSections,
   recordPlaces,
 } from './record-directories';
 export { projectNameOf, type PuniProjectFile, readProjectFiles } from './project-files';

@@ -10,7 +10,7 @@ import {
   recordPlaceOf,
   statusRecordKeys,
   recordDirectories,
-  recordKinds,
+  recordKindsAt,
   recordNamePattern,
   recordSummaryWordBudget,
   recordTopicLimit,
@@ -29,9 +29,10 @@ export function isCalendarDate(text: string): boolean {
   );
 }
 
-export function groupDirectories(): ReadonlyMap<string, readonly string[]> {
+/** The kind directories of each group, `nav` and `bur`, at `rulesVersion`. */
+export function groupDirectories(rulesVersion: number): ReadonlyMap<string, readonly string[]> {
   const groups = new Map<string, string[]>();
-  for (const kind of recordKinds) {
+  for (const kind of recordKindsAt(rulesVersion)) {
     const directory = recordDirectories[kind];
     const [group, name] = directory.split('/');
     if (group === undefined || name === undefined) {

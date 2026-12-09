@@ -5,9 +5,17 @@ import {
   recordStatuses,
   recordDirectories,
   recordKinds,
+  kindRulesVersion,
+  recordKindsAt,
+  type PuniRecordKind,
 } from '@puni-monorepo/shared-checkout';
+import { PuniRecordKindUnpinned } from './failures';
 
 export {
+  ideaRulesVersion,
+  ideaSections,
+  kindRulesVersion,
+  recordKindsAt,
   firstStatuses,
   isRecordStatus,
   recordNameOf,
@@ -45,10 +53,13 @@ export const recordNamePattern = /^(\d{4}-\d{2}-\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*
 
 export const supersedesListRulesVersion = 6;
 
+function describeKinds(kinds: readonly PuniRecordKind[]): string {
+  const places = kinds.map((kind) => `${recordDirectories[kind]} → ${kind}`).join(', ');
+  return `one of ${kinds.join(', ')}, matching its directory (${places})`;
+}
+
 export const requiredRecordKeys = {
-  kind: `one of ${recordKinds.join(', ')}, matching its directory (${recordKinds
-    .map((kind) => `${recordDirectories[kind]} → ${kind}`)
-    .join(', ')})`,
+  kind: describeKinds(recordKinds),
   title: 'non-empty text on one line',
   date: 'the YYYY-MM-DD date in the file name',
   commit: 'the code repository commit it was written against: 7 to 40 lower-case hex characters',
@@ -111,12 +122,22 @@ export function hasStatus(rules: number): boolean {
   return rules >= recordStatusRulesVersion;
 }
 
+/** The keys a record needs at `rules`, the kind among those that rules version holds. */
 export function requiredKeysAt(rules: number): Readonly<Record<string, string>> {
-  if (!hasStatus(rules)) return requiredRecordKeys;
-  const others = Object.entries(requiredRecordKeys).filter(([key]) => key !== 'date');
+  const required = { ...requiredRecordKeys, kind: describeKinds(recordKindsAt(rules)) };
+  if (!hasStatus(rules)) return required;
+  const others = Object.entries(required).filter(([key]) => key !== 'date');
   return {
     [docTypeKey]: optionalRecordKeys[docTypeKey],
     ...Object.fromEntries(others),
     ...statusRecordKeys,
   };
+}
+
+/** Refuses a record of a kind that the pinned rules version does not hold yet. */
+export function requireKindAt(kind: PuniRecordKind, rulesVersion: number): void {
+  const since = kindRulesVersion(kind);
+  if (rulesVersion < since) {
+    throw new PuniRecordKindUnpinned({ details: { kind, since, pinned: rulesVersion } });
+  }
 }

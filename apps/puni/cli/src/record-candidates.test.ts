@@ -14,7 +14,10 @@ test('[p20] the SDK files a record, checks it by the rules of this puni, and pub
   const records = join(dirname(state), 'demo-records');
   const remote = join(dirname(state), 'remote.git');
   mkdirSync(records);
-  writeFileSync(join(records, 'AGENTS.md'), '---\npuni-doc-type: agents\n---\n\n# records\n');
+  writeFileSync(
+    join(records, 'AGENTS.md'),
+    '---\npuni-doc-type: agents\n---\n\n# records\n\nIdeas lie in `ideas/`.\n',
+  );
   symlinkSync('AGENTS.md', join(records, 'CLAUDE.md'));
   runGit(records, ['init', '-q', '-b', 'trunk']);
   for (const [key, value] of [
