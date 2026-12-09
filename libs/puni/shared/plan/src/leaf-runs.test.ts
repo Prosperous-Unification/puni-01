@@ -172,18 +172,58 @@ describe('[p20] scheduleLeaves', () => {
     });
   });
 
-  test('it refuses a dependency on no item, a cycle and a limit below one', () => {
-    const refused = (plan: PuniSchedulablePlan, limits = roomy) => {
-      throws(() => scheduleLeaves(plan, nothingYet, limits), PuniLeafScheduleRefused);
+  test('it refuses a dependency on no item, a cycle and a limit below one, naming them', () => {
+    const refused = (plan: PuniSchedulablePlan, reason: RegExp, limits = roomy) => {
+      throws(
+        () => scheduleLeaves(plan, nothingYet, limits),
+        (thrown: unknown) =>
+          thrown instanceof PuniLeafScheduleRefused && reason.test(thrown.details.reason),
+      );
     };
-    refused(planOf(workItem('010', { days: 1, dependsOn: ['099'] })));
+    refused(planOf(workItem('010', { days: 1, dependsOn: ['099'] })), /names 099, which no item/u);
     refused(
       planOf(
         workItem('010', { days: 1, dependsOn: ['020'] }),
         workItem('020', { days: 1, dependsOn: ['010'] }),
       ),
+      /010, 020 wait for each other/u,
     );
-    refused(planOf(workItem('010', { days: 1 })), { atOnce: 4, login: 0 });
+    refused(
+      planOf(workItem('010'), workItem('010.1', { days: 1, dependsOn: ['010'] })),
+      /wait for each other/u,
+    );
+    refused(planOf(workItem('010.1', { days: 1 })), /010.1 is under 010, which no item has/u);
+    refused(planOf(workItem('010', { days: 1 })), /not a whole number/u, { atOnce: 4, login: 0 });
+  });
+
+  test('each leaf it does not start says why: what it needs, whose paths, or no room', () => {
+    const plan = planOf(
+      workItem('010'),
+      workItem('010.1', { days: 1, touches: ['libs/a'] }),
+      workItem('010.2', { days: 1, touches: ['libs/a/b.ts'] }),
+      workItem('020', { days: 1, dependsOn: ['010'] }),
+      workItem('030', { days: 1, dependsOn: ['020'] }),
+      workItem('040', { days: 1 }),
+      workItem('050', { days: 1 }),
+    );
+    const running = { ...nothingYet, running: new Set(['010.1']) };
+    expect(scheduleLeaves(plan, running, { atOnce: 2, login: 2 })).toEqual({
+      start: ['040'],
+      owner: [],
+      blocked: [],
+      waiting: [
+        { number: '010.2', reason: 'paths', leaves: ['010.1'] },
+        { number: '020', reason: 'needs', leaves: ['010.1', '010.2'] },
+        { number: '030', reason: 'needs', leaves: ['010.1', '010.2'] },
+        { number: '050', reason: 'room' },
+      ],
+    });
+  });
+
+  test('a done leaf the plan no longer has is ignored', () => {
+    const plan = planOf(workItem('010', { days: 1 }));
+    const stale = { ...nothingYet, done: new Set(['099']) };
+    expect(scheduleLeaves(plan, stale, roomy).start).toEqual(['010']);
   });
 });
 
@@ -318,7 +358,7 @@ describe('[p10] runLeaves', () => {
     const findDelivery = () => Promise.resolve(undefined);
     const report = await runLeaves(plan, roomy, { start, findDelivery, journal });
     expect(report.blocked).toEqual([{ number: '010', reason: 'operation-end-unknown' }]);
-    expect(report.waiting).toEqual(['020']);
+    expect(report.waiting).toEqual([{ number: '020', reason: 'needs', leaves: ['010'] }]);
     expect(starts).toEqual(['030']);
   });
 
@@ -342,7 +382,7 @@ describe('[p10] runLeaves', () => {
       owner: ['010'],
       pending: [],
       blocked: [],
-      waiting: ['020'],
+      waiting: [{ number: '020', reason: 'needs', leaves: ['010'] }],
     });
     expect(journal.entries.get('010')).toEqual({
       state: 'failed',
@@ -386,7 +426,11 @@ describe('[p10] runLeaves', () => {
       findDelivery: () => Promise.resolve(undefined),
       journal,
     });
-    expect(first).toMatchObject({ done: [], pending: ['010: pr/1'], waiting: ['020'] });
+    expect(first).toMatchObject({
+      done: [],
+      pending: ['010: pr/1'],
+      waiting: [{ number: '020', reason: 'needs', leaves: ['010'] }],
+    });
     const merged = await runLeaves(plan, roomy, {
       start,
       findDelivery: ({ number }) => Promise.resolve(number === '010' ? 'merge-1' : undefined),

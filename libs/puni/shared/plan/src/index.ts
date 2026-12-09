@@ -23,6 +23,7 @@ export {
   type PuniLeafProgress,
   type PuniPlannedLeaf,
   scheduleLeaves,
+  waitingText,
   type PuniSchedulablePlan,
 } from './leaf-schedule';
 export type { PuniLeafCandidate, PuniTestRun, PuniUnplannedDecision } from './contract';

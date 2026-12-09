@@ -2,6 +2,7 @@ import type { PuniFailure } from '@puni-monorepo/shared-failures';
 import { leavesOf } from '@puni-monorepo/shared-records';
 import {
   type PuniBlockedLeaf,
+  type PuniWaitingLeaf,
   type PuniLeafLimits,
   type PuniPlannedLeaf,
   type PuniSchedulablePlan,
@@ -49,7 +50,7 @@ export interface PuniLeafRunReport {
   readonly blocked: readonly PuniBlockedLeaf[];
   /** Each as `number: pull request`. */
   readonly pending: readonly string[];
-  readonly waiting: readonly string[];
+  readonly waiting: readonly PuniWaitingLeaf[];
 }
 
 type Settled =
@@ -117,7 +118,6 @@ export async function runLeaves(
     if (running.size === 0) {
       if (crash !== undefined) throw crash.cause;
       const pending = pendingOf();
-      const ended = new Set([...done, ...schedule.owner, ...unknownEnds, ...pending]);
       return {
         done,
         owner: schedule.owner,
@@ -126,7 +126,7 @@ export async function runLeaves(
           return `${number}: ${entry?.state === 'pending' ? entry.delivery : ''}`;
         }),
         blocked: schedule.blocked,
-        waiting: [...leaves.keys()].filter((number) => !ended.has(number)),
+        waiting: schedule.waiting,
       };
     }
     const settled = await Promise.race(running.values());
