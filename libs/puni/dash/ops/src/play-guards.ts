@@ -109,7 +109,7 @@ const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
 /**
  * No `ansible_` key at any depth, and no `{{` or `{%`: a template runs even in a preview. No
  * top-level key that outranks what puni or a play sets itself: `puni_*`, `guard_*` but
- * `guard_timeout`, a role's `*_guard_paths|units|held` and its own `_*` names.
+ * `guard_timeout`, a role's `*_guard_paths|units|held|tables|dynamic_sets` and its own `_*` names.
  */
 export function readVars(
   file: string,
@@ -150,7 +150,7 @@ export function readVars(
       key.startsWith('_') ||
       key.startsWith('puni_') ||
       (key.startsWith('guard_') && key !== 'guard_timeout') ||
-      /_guard_(?:paths|units|held)$/u.test(key),
+      /_guard_(?:paths|units|held|tables|dynamic_sets)$/u.test(key),
   );
   if (own !== undefined) {
     return {

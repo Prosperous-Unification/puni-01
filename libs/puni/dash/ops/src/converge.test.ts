@@ -520,6 +520,15 @@ describe('[p30] a vars file', () => {
     ['{"guard_next": ""}', 'guard_next is set by puni or by the play itself'],
     ['{"guard_paths": []}', 'guard_paths is set by puni or by the play itself'],
     ['{"bastion_guard_paths": []}', 'bastion_guard_paths is set by puni or by the play itself'],
+    ['{"bastion_guard_tables": []}', 'bastion_guard_tables is set by puni or by the play itself'],
+    [
+      '{"agent_host_guard_dynamic_sets": ["inet puni_agent refused4"]}',
+      'agent_host_guard_dynamic_sets is set by puni or by the play itself',
+    ],
+    [
+      '{"agent_proxy_guard_tables": ["inet filter"]}',
+      'agent_proxy_guard_tables is set by puni or by the play itself',
+    ],
     [
       '{"agent_host_guard_units": []}',
       'agent_host_guard_units is set by puni or by the play itself',

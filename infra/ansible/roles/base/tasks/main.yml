@@ -52,7 +52,7 @@
 - name: Read dpkg's record of the installed packages, for a preview
   ansible.builtin.slurp:
     src: /var/lib/dpkg/status
-  register: base_dpkg_status
+  register: __base_dpkg_status
   when: ansible_check_mode
 
 - name: Read when the package lists were last refreshed, for a preview
@@ -60,17 +60,17 @@
     path: '{{ item }}'
     get_checksum: false
   loop: [/var/lib/apt/periodic/update-success-stamp, /var/lib/apt/lists]
-  register: base_apt_stamps
+  register: __base_apt_stamps
   when: ansible_check_mode
 
 # dpkg writes each package's Status line right after its Package line.
 - name: Note the packages the node lacks, for a preview
   ansible.builtin.set_fact:
     base_missing: >-
-      {{ base_packages | reject('in', base_dpkg_status.content | b64decode
+      {{ base_packages | reject('in', __base_dpkg_status.content | b64decode
          | regex_findall('^Package: (\S+)\nStatus: install ok installed$', multiline=True)) | list }}
     base_lists_refreshed: >-
-      {{ base_apt_stamps.results | selectattr('stat.exists') | map(attribute='stat.mtime')
+      {{ __base_apt_stamps.results | selectattr('stat.exists') | map(attribute='stat.mtime')
          | first | default(0) }}
   when: ansible_check_mode
 
@@ -131,7 +131,7 @@
     path: '{{ item }}'
     get_checksum: false
   loop: '{{ base_replaced_sshd_drop_ins }}'
-  register: base_replaced_found
+  register: __base_replaced_found
 
 # guard removes a path staged as PATH.puni-guard-absent; one already gone is not staged, so a
 # second apply stages nothing.
@@ -140,7 +140,7 @@
     dest: '{{ guard_next }}{{ item.item }}.puni-guard-absent'
     mode: '0600'
     content: ''
-  loop: "{{ base_replaced_found.results | selectattr('stat.exists') | list }}"
+  loop: "{{ __base_replaced_found.results | selectattr('stat.exists') | list }}"
   loop_control:
     label: '{{ item.item }}'
   when: not ansible_check_mode
@@ -151,7 +151,7 @@
   ansible.builtin.ping:
     data: 'remove {{ item.item }}'
   changed_when: true
-  loop: "{{ base_replaced_found.results | selectattr('stat.exists') | list }}"
+  loop: "{{ __base_replaced_found.results | selectattr('stat.exists') | list }}"
   loop_control:
     label: '{{ item.item }}'
   when: ansible_check_mode
@@ -166,22 +166,22 @@
     /usr/local/sbin/puni-guard sshd-settings {{ guard_change_id }}
     user={{ item }},host={{ base_session.client }},addr={{ base_session.client }},laddr={{ base_session.address }},lport={{ base_session.port }}
   loop: "{{ [base_session.user, 'root'] | unique }}"
-  register: base_sshd_effective
+  register: __base_sshd_effective
   changed_when: false
   when: not ansible_check_mode
 
 - name: Refuse an SSH server whose effective settings differ from base's
   ansible.builtin.assert:
-    that: (effective.get(item.1.key | lower) | default('(unset)')) in [item.1.value] + aliases
+    that: (__base_effective.get(item.1.key | lower) | default('(unset)')) in [item.1.value] + __base_aliases
     fail_msg: >-
       sshd would give {{ item.0.item }} on this connection {{ item.1.key | lower }}
-      {{ effective.get(item.1.key | lower, '(unset)') }}, not {{ item.1.value }}; a file under
+      {{ __base_effective.get(item.1.key | lower, '(unset)') }}, not {{ item.1.value }}; a file under
       /etc/ssh/sshd_config.d read before 10-puni.conf, or a Match block, sets it
     quiet: true
   vars:
-    effective: "{{ dict(item.0.stdout_lines | map('split', ' ', 1)) }}"
-    aliases: "{{ base_sshd_older_spellings | selectattr('current', 'equalto', item.1.value) | map(attribute='older') | list }}"
-  loop: '{{ base_sshd_effective.results | default([]) | product(base_sshd_settings | dict2items) | list }}'
+    __base_effective: "{{ dict(item.0.stdout_lines | map('split', ' ', 1)) }}"
+    __base_aliases: "{{ base_sshd_older_spellings | selectattr('current', 'equalto', item.1.value) | map(attribute='older') | list }}"
+  loop: '{{ __base_sshd_effective.results | default([]) | product(base_sshd_settings | dict2items) | list }}'
   loop_control:
     label: '{{ item.0.item }} {{ item.1.key }}'
   when: not ansible_check_mode

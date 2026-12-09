@@ -33,22 +33,22 @@
 - name: Refuse a public interface that this run's SSH session and the default route do not use
   ansible.builtin.assert:
     that:
-      - base_session.address in addresses
+      - base_session.address in __bastion_addresses
       - base_session.port | int == bastion_ssh_port
       - (ansible_facts.default_ipv4.interface | default('')) == bastion_public_interface
     fail_msg: >-
       this run reached {{ inventory_hostname }} at {{ base_session.address }} port
       {{ base_session.port }} and its default route leaves by
       {{ ansible_facts.default_ipv4.interface | default('no interface') }}, but
-      bastion_public_interface is {{ bastion_public_interface }} ({{ addresses | join(', ') or 'no address' }})
+      bastion_public_interface is {{ bastion_public_interface }} ({{ __bastion_addresses | join(', ') or 'no address' }})
       and SSH is admitted on port {{ bastion_ssh_port }} alone; are the interfaces swapped?
     quiet: true
   vars:
-    facts: "{{ ansible_facts[bastion_public_interface | replace('-', '_')] | default({}) }}"
-    addresses: >-
-      {{ ([facts.ipv4.address] if facts.ipv4 is defined else [])
-         + (facts.ipv4_secondaries | default([]) | map(attribute='address') | list)
-         + (facts.ipv6 | default([]) | map(attribute='address') | list) }}
+    __bastion_facts: "{{ ansible_facts[bastion_public_interface | replace('-', '_')] | default({}) }}"
+    __bastion_addresses: >-
+      {{ ([__bastion_facts.ipv4.address] if __bastion_facts.ipv4 is defined else [])
+         + (__bastion_facts.ipv4_secondaries | default([]) | map(attribute='address') | list)
+         + (__bastion_facts.ipv6 | default([]) | map(attribute='address') | list) }}
 
 - name: Refuse a bastion with nowhere to forward to
   ansible.builtin.assert:
@@ -72,30 +72,30 @@
     path: '{{ item }}'
     get_checksum: false
   loop: "{{ bastion_replaced_sshd_drop_ins + ['/etc/ssh/sshd_config.d/20-puni-jump.conf', '/home/jump/.ssh/authorized_keys'] }}"
-  register: bastion_forward_files
+  register: __bastion_forward_files
 
 - name: Read the files that say where the jump user forwards today
   ansible.builtin.slurp:
     src: '{{ item.stat.path }}'
-  loop: "{{ bastion_forward_files.results | selectattr('stat.exists') | list }}"
+  loop: "{{ __bastion_forward_files.results | selectattr('stat.exists') | list }}"
   loop_control:
     label: '{{ item.stat.path }}'
-  register: bastion_forward_texts
+  register: __bastion_forward_texts
 
 - name: Refuse to drop a forward the jump user makes today unless bastion_forward_removed names it
   ansible.builtin.assert:
-    that: dropped | length == 0
+    that: __bastion_dropped | length == 0
     fail_msg: >-
-      the jump user forwards today to {{ dropped | join(', ') }}, which bastion_forward_to
+      the jump user forwards today to {{ __bastion_dropped | join(', ') }}, which bastion_forward_to
       ({{ bastion_forward_to | join(', ') }}) leaves out; list each in bastion_forward_to to keep
       it, or in bastion_forward_removed to drop it
     quiet: true
   vars:
-    texts: "{{ bastion_forward_texts.results | map(attribute='content') | map('b64decode') | join('\n') }}"
-    allowed: >-
-      {{ (texts | regex_findall('^[ \t]*PermitOpen[ \t]+(.+)$', multiline=True, ignorecase=True) | join(' ')).split()
-         + texts | regex_findall('permitopen="([^"]+)"', ignorecase=True) }}
-    dropped: "{{ allowed | unique | reject('in', bastion_forward_to + bastion_forward_removed + ['none']) | list }}"
+    __bastion_texts: "{{ __bastion_forward_texts.results | map(attribute='content') | map('b64decode') | join('\n') }}"
+    __bastion_allowed: >-
+      {{ (__bastion_texts | regex_findall('^[ \t]*PermitOpen[ \t]+(.+)$', multiline=True, ignorecase=True) | join(' ')).split()
+         + __bastion_texts | regex_findall('permitopen="([^"]+)"', ignorecase=True) }}
+    __bastion_dropped: "{{ __bastion_allowed | unique | reject('in', bastion_forward_to + bastion_forward_removed + ['none']) | list }}"
 
 - name: Refuse a bastion with no jump keys, which would remove every key
   ansible.builtin.assert:
@@ -115,21 +115,21 @@
     {{ ansible_facts.getent_passwd | dict2items | rejectattr('key', 'equalto', 'jump')
        | map(attribute='value') | map(attribute=4) | unique
        | product(['/.ssh/authorized_keys', '/.ssh/authorized_keys2']) | map('join') | list }}
-  register: bastion_key_files
+  register: __bastion_key_files
 
 - name: Read those key files
   ansible.builtin.slurp:
     src: '{{ item.stat.path }}'
-  loop: "{{ bastion_key_files.results | selectattr('stat.exists') | list }}"
+  loop: "{{ __bastion_key_files.results | selectattr('stat.exists') | list }}"
   loop_control:
     label: '{{ item.stat.path }}'
-  register: bastion_other_keys
+  register: __bastion_other_keys
 
 - name: Refuse a jump key that another account on the bastion also accepts
   ansible.builtin.assert:
     that: >-
       (item.split() | select('match', '^AAAA') | first)
-      not in (bastion_other_keys.results | map(attribute='content') | map('b64decode') | join('\n'))
+      not in (__bastion_other_keys.results | map(attribute='content') | map('b64decode') | join('\n'))
     fail_msg: 'a jump key ({{ item.split() | last }}) also opens another account on the bastion; give the jump user a key of its own'
     quiet: true
   loop: '{{ bastion_jump_keys }}'
@@ -140,7 +140,7 @@
     home: /home/jump
     shell: /usr/sbin/nologin
     password: '!'
-  register: bastion_jump_user
+  register: __bastion_jump_user
 
 - name: Make the jump user's SSH directory, live and staged
   ansible.builtin.file:
@@ -190,7 +190,7 @@
     path: '{{ item }}'
     get_checksum: false
   loop: '{{ bastion_replaced_sshd_drop_ins }}'
-  register: bastion_replaced_found
+  register: __bastion_replaced_found
 
 # guard removes a path staged as PATH.puni-guard-absent; one already gone is not staged.
 - name: Remove the hand-written jump drop-in that bastion's own replaces, through guard
@@ -198,7 +198,7 @@
     dest: '{{ guard_next }}{{ item.item }}.puni-guard-absent'
     mode: '0600'
     content: ''
-  loop: "{{ bastion_replaced_found.results | selectattr('stat.exists') | list }}"
+  loop: "{{ __bastion_replaced_found.results | selectattr('stat.exists') | list }}"
   loop_control:
     label: '{{ item.item }}'
   when: not ansible_check_mode
@@ -207,7 +207,7 @@
   ansible.builtin.ping:
     data: 'remove {{ item.item }}'
   changed_when: true
-  loop: "{{ bastion_replaced_found.results | selectattr('stat.exists') | list }}"
+  loop: "{{ __bastion_replaced_found.results | selectattr('stat.exists') | list }}"
   loop_control:
     label: '{{ item.item }}'
   when: ansible_check_mode
@@ -221,20 +221,33 @@
   ansible.builtin.command: >-
     /usr/local/sbin/puni-guard sshd-settings {{ guard_change_id }}
     user=jump,host={{ base_session.client }},addr={{ base_session.client }},laddr={{ base_session.address }},lport={{ base_session.port }}
-  register: bastion_jump_sshd_effective
+  register: __bastion_jump_sshd_effective
   changed_when: false
+  when: not ansible_check_mode
+
+# With UseDNS a Match on a host name would weigh the name sshd looks up for the client, which the
+# read-back, given the address as the host, cannot see.
+- name: Refuse an SSH server that matches the jump user's connection by host name
+  ansible.builtin.assert:
+    that: __bastion_effective.get('usedns') != 'yes'
+    fail_msg: >-
+      sshd would give the jump user's connection usedns yes, so a Match on a host name could apply
+      that the read-back of its settings does not see; set UseDNS no
+    quiet: true
+  vars:
+    __bastion_effective: "{{ dict(__bastion_jump_sshd_effective.stdout_lines | map('split', ' ', 1)) }}"
   when: not ansible_check_mode
 
 - name: Refuse an SSH server that would let the jump user do more or other than the render says
   ansible.builtin.assert:
-    that: effective.get(item.key | lower) == item.value
+    that: __bastion_effective.get(item.key | lower) == item.value
     fail_msg: >-
-      sshd would give the jump user {{ item.key | lower }} {{ effective.get(item.key | lower, '(unset)') }},
+      sshd would give the jump user {{ item.key | lower }} {{ __bastion_effective.get(item.key | lower, '(unset)') }},
       not {{ item.value }}; a file under /etc/ssh/sshd_config.d read before 20-puni-jump.conf, or a
       Match block for this connection, sets it
     quiet: true
   vars:
-    effective: "{{ dict(bastion_jump_sshd_effective.stdout_lines | map('split', ' ', 1)) }}"
+    __bastion_effective: "{{ dict(__bastion_jump_sshd_effective.stdout_lines | map('split', ' ', 1)) }}"
   loop: '{{ bastion_jump_sshd_settings | dict2items }}'
   loop_control:
     label: '{{ item.key }}'
