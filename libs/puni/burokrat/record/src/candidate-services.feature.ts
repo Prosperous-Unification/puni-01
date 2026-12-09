@@ -163,6 +163,24 @@ export function createCandidateServices({
     }
   };
 
+  /** The paths an idea carried out leaves and takes as it moves to `040-completed`. */
+  const completeIdeas = (
+    files: PuniCheckoutFiles,
+    { completes = [] }: PuniRecordFileInput,
+    author: string,
+  ): readonly string[] =>
+    completes.flatMap(({ path }) => {
+      if (recordsCatalog.locate(files, path)?.kind !== 'idea') {
+        return refuseCall(`${path} is no idea, so a filed record cannot carry it out`);
+      }
+      const moved = recordsCatalog.changeStatus(files, {
+        record: path,
+        status: '040-completed',
+        author,
+      });
+      return [moved.from, moved.path];
+    });
+
   const file = (
     root: string,
     request: PuniRecordFileInput,
@@ -226,7 +244,8 @@ export function createCandidateServices({
       supersedes: replaced.length === 0 ? undefined : replaced.join(', '),
     });
     const places = replaced.map((name) => recordsCatalog.locate(files, name)?.path ?? name);
-    const commit = candidateGit.commit(files.root, [path, ...places], `file ${path}`);
+    const completed = isDead || isConflict ? [] : completeIdeas(files, request, author);
+    const commit = candidateGit.commit(files.root, [path, ...places, ...completed], `file ${path}`);
     return {
       outcome: isConflict || document.outcome === 'conflict' ? 'conflict' : 'filed',
       conflicts,
