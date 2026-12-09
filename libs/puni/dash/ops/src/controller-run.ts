@@ -40,16 +40,7 @@ export function playSshConfigText(play: {
   readonly reach: { readonly testVms: string } | { readonly agent: boolean };
 }): string {
   const { alias, machine, reach } = play;
-  const lines = [
-    'Host *',
-    '  ForwardAgent no',
-    '  ControlMaster no',
-    '  ControlPath none',
-    '  ControlPersist no',
-    'agent' in reach && reach.agent
-      ? `  IdentityAgent ${agentSocketInContainer}`
-      : '  IdentityAgent none',
-    `Host ${alias}`,
+  const route = [
     `  HostName ${machine.address}`,
     `  Port ${String(machine.port)}`,
     `  User ${machine.user}`,
@@ -62,6 +53,23 @@ export function playSshConfigText(play: {
     '  StrictHostKeyChecking yes',
     '  UpdateHostKeys no',
     '  CheckHostIP no',
+  ];
+  const lines = [
+    'Host *',
+    '  ForwardAgent no',
+    '  ControlMaster no',
+    '  ControlPath none',
+    '  ControlPersist no',
+    'agent' in reach && reach.agent
+      ? `  IdentityAgent ${agentSocketInContainer}`
+      : '  IdentityAgent none',
+    // The confirmation's logins as other users: the same route and host key, and only the key
+    // chosen for each login, so the user's own key for the alias is never offered for them.
+    `Host ${loginAliasOf(alias)}`,
+    ...route,
+    '  IdentitiesOnly yes',
+    `Host ${alias}`,
+    ...route,
     ...('testVms' in reach
       ? [`  IdentityFile ${join(reach.testVms, 'id_ed25519')}`, '  IdentitiesOnly yes']
       : ['Host *', '  Include /home/controller/.ssh/config']),
@@ -79,55 +87,77 @@ export function playSshArguments(sharing: boolean): string {
   ].join(' ');
 }
 
+// The name in a play's ssh_config that reaches the node as the alias does, offering no key itself.
+export const loginAliasOf = (alias: string) => `${alias}.puni-login`;
+
 /**
- * `infra/ansible/controller/confirm`, by the play's own SSH configuration (on a real node the
- * user's, with their jump key), and on a test VM with the VMs' jump key for the forwards.
+ * `infra/ansible/controller/confirm` by the play's own SSH configuration: each login by the key
+ * the node lists for it, from the key directories (or the agent), and each forward checked
+ * against the host keys in `jumpKnownHosts`. With `revert`, the node reverts the change instead.
  */
 export function confirmRun(play: {
   readonly alias: string;
   readonly changeId: string;
-  readonly jumpKey: string;
+  readonly keys: readonly string[];
+  readonly agent: boolean;
+  readonly jumpKnownHosts: string;
+  readonly revert: boolean;
 }): { readonly env: Readonly<Record<string, string>>; readonly command: readonly string[] } {
-  const { alias, changeId, jumpKey } = play;
+  const { alias, changeId } = play;
   return {
     env: {
       PUNI_SSH_ARGS: '-F /puni/ssh_config',
-      PUNI_JUMP_ARGS: jumpKey === '' ? '' : `-i ${jumpKey}`,
+      PUNI_LOGIN_HOST: loginAliasOf(alias),
+      PUNI_KEYS: play.keys.join(':'),
+      PUNI_JUMP_KNOWN_HOSTS: play.jumpKnownHosts,
+      ...(play.agent ? { SSH_AUTH_SOCK: agentSocketInContainer } : {}),
     },
-    command: ['controller/confirm', alias, changeId],
+    command: ['controller/confirm', ...(play.revert ? ['--revert'] : []), alias, changeId],
   };
 }
 
-/** A change id the node's `puni-guard` accepts: letters, digits and `-`. */
+// The stamp is kept whole and the node's name shortened, so two plays never share an id.
 export function changeIdOf(node: string, stamp: string): string {
-  return `${node}-${stamp}`.replaceAll(/[^A-Za-z0-9-]/gu, '-').slice(0, 64);
+  const clean = (text: string) => text.replaceAll(/[^A-Za-z0-9-]/gu, '-');
+  const suffix = clean(stamp).slice(-48);
+  return `${clean(node).slice(0, 63 - suffix.length)}-${suffix}`;
 }
 
-/**
- * Why a change was not kept, from confirm's last line; undefined when it was, or when a failed
- * play stopped before its change (exit 3: the node knows no change by the id).
- */
-export function unconfirmedReason(done: ConfirmOutcome, playFailed: boolean): string | undefined {
+// Why a change was not kept, from confirm's last line; undefined when it was.
+export function unconfirmedReason(done: ConfirmOutcome): string | undefined {
   if (done.kind === 'unstarted') return `the confirmation could not start: ${done.reason}`;
-  if (done.exitCode === 0 || (done.exitCode === 3 && playFailed)) return undefined;
+  if (done.exitCode === 0) return undefined;
   const last = done.stdout.trim().split('\n').at(-1) ?? '';
   return last === ''
     ? `the confirmation exited ${String(done.exitCode)} without saying why; the node's timer reverts the change`
     : last;
 }
 
-/** Runs confirm after a live play, failed or not: why its change was not kept, or undefined. */
+/**
+ * After a live play that succeeded, `beforeConfirm` (which refuses by throwing, leaving the node's
+ * timer to revert) and then confirm: why the change was not kept, or undefined. After one that
+ * failed, confirm --revert: what became of its change.
+ */
 export async function keptOrWhy<Outcome extends ConfirmOutcome>(confirm: {
   readonly container: Omit<Parameters<typeof controllerArguments>[0], 'env' | 'command'>;
-  readonly play: Parameters<typeof confirmRun>[0];
+  readonly play: Omit<Parameters<typeof confirmRun>[0], 'revert'>;
   readonly playFailed: boolean;
+  readonly beforeConfirm: () => void;
   readonly run: (argv: readonly string[]) => Promise<Outcome>;
   readonly log: (done: Outcome) => string;
 }): Promise<string | undefined> {
+  const revert = confirm.playFailed;
+  if (!revert) confirm.beforeConfirm();
   const done = await confirm.run(
-    controllerArguments({ ...confirm.container, ...confirmRun(confirm.play) }),
+    controllerArguments({ ...confirm.container, ...confirmRun({ ...confirm.play, revert }) }),
   );
-  const reason = unconfirmedReason(done, confirm.playFailed);
+  const reason = unconfirmedReason(done);
+  if (revert) {
+    const said = done.kind === 'exited' ? done.stdout.trim().split('\n').at(-1) : undefined;
+    return reason === undefined
+      ? `its change to SSH or the firewall is not kept (${said ?? 'reverted'})`
+      : `its change to SSH or the firewall was not reverted: ${reason}; see ${confirm.log(done)}`;
+  }
   return reason === undefined
     ? undefined
     : `the change to SSH or the firewall was not kept: ${reason}; see ${confirm.log(done)}`;

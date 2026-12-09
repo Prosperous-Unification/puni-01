@@ -194,7 +194,16 @@ export function createConvergePlay(
         ansible_user: machine.user,
         ansible_ssh_args: playSshArguments(!ownerOnly),
       };
-      const jumpKey = join(vms, 'jump_ed25519');
+      // The confirmation's keys and the forward targets' host keys: the test VMs' own, or the
+      // user's (an agentproxy node's keys are the agent's).
+      const confirmKeys = read.isTestMachine
+        ? { keys: [vms], jumpKnownHosts: join(vms, 'jump_known_hosts') }
+        : ownerOnly
+          ? { keys: [], jumpKnownHosts: '/home/controller/.ssh/known_hosts' }
+          : {
+              keys: ['/home/controller/.ssh'],
+              jumpKnownHosts: '/home/controller/.ssh/known_hosts',
+            };
       if (vars.vars !== undefined) {
         fileSystem.write(join(files, 'vars.json'), JSON.stringify(vars.vars));
       }
@@ -244,11 +253,12 @@ export function createConvergePlay(
             ? undefined
             : await keptOrWhy({
                 container: { image, node: read.name, ansible, files, mounts },
-                play: {
-                  ...{ alias: read.ssh, changeId },
-                  jumpKey: read.isTestMachine && fileSystem.exists(jumpKey) ? jumpKey : '',
-                },
+                play: { alias: read.ssh, changeId, agent: socket !== '', ...confirmKeys },
                 playFailed: report.failed !== undefined,
+                // The release and approval are decided again right before a change is kept.
+                beforeConfirm: () => {
+                  if (approval !== undefined) decide();
+                },
                 run: (confirm) =>
                   tools.runContainer(
                     read.name,

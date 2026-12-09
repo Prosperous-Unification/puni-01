@@ -15,11 +15,8 @@
   failed_when: false
   when: ansible_check_mode
 
-- name: Say which services the change would start, stop, enable or disable
-  ansible.builtin.debug:
-    msg: 'the change would set, under a revert: {{ guard_unit_changes | join(", ") }}'
-  changed_when: true
-  vars:
+- name: Work out which services the change would start, stop, enable or disable
+  ansible.builtin.set_fact:
     guard_unit_changes: >-
       {%- set out = [] -%}
       {%- for seen in guard_services.results -%}
@@ -33,17 +30,27 @@
       {%- endif -%}
       {%- endfor -%}
       {{ out }}
-  when: ansible_check_mode and guard_unit_changes | length > 0
+  when: ansible_check_mode
+
+# One changed item per service change, so each is in the preview's digest.
+- name: Say each service change the change would make, under a revert
+  ansible.builtin.debug:
+    msg: 'the change would set, under a revert: {{ item }}'
+  changed_when: true
+  loop: '{{ guard_unit_changes | default([]) }}'
+  when: ansible_check_mode
 
 # Files that are right on disk do not make a firewall that is right in the kernel.
 - name: Read whether puni's loaded firewall tables are what the firewall's files load
   puni_firewall_loaded:
   register: guard_firewall
 
-- name: Say which loaded firewall tables the change would reload
+# One changed item per table, so each is in the preview's digest.
+- name: Say each loaded firewall table the change would reload
   ansible.builtin.debug:
-    msg: 'the change would reload, under a revert: {{ guard_firewall.differs | join(", ") }}'
+    msg: 'the change would reload, under a revert: {{ item }}'
   changed_when: true
+  loop: '{{ guard_firewall.differs }}'
   when: ansible_check_mode and not guard_firewall.loaded
 
 - name: Change SSH and the firewall, reverted unless the controller confirms it

@@ -109,13 +109,41 @@
          | map('regex_replace', '^puni-', '')
          | reject('in', agent_host_operators | map(attribute='name') | list) | list }}
 
-# An operator taken off the list keeps their account and home, but loses sudo, their keys and
-# their login. Nothing they own is deleted.
-- name: Take away sudo from operators no longer listed
-  ansible.builtin.file:
-    path: '/etc/sudoers.d/puni-{{ item }}'
-    state: absent
+- name: Read where the operators no longer listed have their homes
+  ansible.builtin.getent:
+    database: passwd
+    key: '{{ item }}'
   loop: '{{ agent_host_removed_operators }}'
+  register: agent_host_removed_passwd
+
+- name: Note their homes
+  ansible.builtin.set_fact:
+    agent_host_removed_homes: >-
+      {{ agent_host_removed_passwd.results | map(attribute='ansible_facts.getent_passwd')
+         | map('dict2items') | map('first') | map(attribute='value') | map(attribute=4) | list }}
+
+# An operator taken off the list keeps their account and home, but loses sudo, their keys and
+# their login. Their sudo and keys go through guard, staged as removals, so the change that takes
+# them away is the one a failed confirmation reverts. Nothing they own is deleted.
+- name: Make the staged directories the removals go in
+  ansible.builtin.file:
+    path: '{{ guard_next }}{{ item }}'
+    state: directory
+    mode: '0755'
+  loop: >-
+    {{ (['/etc/sudoers.d'] if agent_host_removed_operators else [])
+       + agent_host_removed_homes | map('regex_replace', '$', '/.ssh') | list }}
+  # A preview stages nothing: these would be the live directories.
+  when: not ansible_check_mode
+
+- name: Stage taking away sudo, and the keys, from operators no longer listed
+  ansible.builtin.file:
+    path: '{{ guard_next }}{{ item }}.puni-guard-absent'
+    state: touch
+    mode: '0600'
+  loop: >-
+    {{ agent_host_removed_operators | map('regex_replace', '^', '/etc/sudoers.d/puni-') | list
+       + agent_host_removed_homes | map('regex_replace', '$', '/.ssh/authorized_keys') | list }}
 
 - name: Lock out operators no longer listed
   ansible.builtin.user:
@@ -123,13 +151,6 @@
     groups: []
     append: false
     password_lock: true
-    expires: 1
-  loop: '{{ agent_host_removed_operators }}'
-
-- name: Remove the keys of operators no longer listed
-  ansible.builtin.file:
-    path: '/home/{{ item }}/.ssh/authorized_keys'
-    state: absent
   loop: '{{ agent_host_removed_operators }}'
 
 - name: Make OpenClaw's account, with no sudo and no extra groups
@@ -154,7 +175,7 @@
         }
       }
     validate: /usr/sbin/nft -c -f %s
-  when: not (ansible_check_mode and guard_directories is changed)
+  when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)
 
 - name: Make the download directory
   ansible.builtin.file:
@@ -352,7 +373,7 @@
     dest: '{{ guard_next }}/etc/puni/nftables.d/agent-tunnel.nft'
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
-  when: not (ansible_check_mode and guard_directories is changed)
+  when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)
 
 # The tunnel's service loads the marking itself before wg-quick runs. Not from wg0.conf (PreUp):
 # Ubuntu confines wg-quick with an AppArmor profile whose nft may read no file of puni's. The

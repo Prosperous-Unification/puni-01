@@ -25,7 +25,7 @@ const scratchDirectories = removeScratchDirectoriesAfterEach();
  * inventory and connection settings to `$FAKE/runs.log`, and keeps the n-th play's SSH
  * configuration and known hosts as `$FAKE/ssh_config-<n>` and `$FAKE/known_hosts-<n>`. In place
  * of `confirm` it appends its arguments to `$FAKE/confirms.log` and confirms the change, or fails
- * as confirm does when `$FAKE/unconfirmed` exists.
+ * as confirm does when `$FAKE/unconfirmed` exists; `confirm --revert` says it reverted.
  */
 const fakeDocker = `#!/bin/sh
 echo "$*" >> "$FAKE/docker.log"
@@ -46,6 +46,7 @@ esac
 case "$*" in
   *controller/confirm*)
     echo "$*" >> "$FAKE/confirms.log"
+    case "$*" in *--revert*) echo 'reverted c1: the node put back what the play changed'; exit 0 ;; esac
     if [ -f "$FAKE/unconfirmed" ]; then echo 'not confirmed: a fresh login as root failed'; exit 1; fi
     echo 'confirmed'; exit 0 ;;
 esac
@@ -487,7 +488,10 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     expect(confirms()).toHaveLength(2);
     confirms().forEach((line, index) => {
       expect(line).toContain('--env PUNI_SSH_ARGS=-F /puni/ssh_config');
-      expect(line).toContain(`--env PUNI_JUMP_ARGS=-i ${vms}/jump_ed25519`);
+      expect(line).toContain('--env PUNI_LOGIN_HOST=t1bast1.puni-login');
+      expect(line).toContain(
+        `--env PUNI_KEYS=${vms} --env PUNI_JUMP_KNOWN_HOSTS=${vms}/jump_known_hosts`,
+      );
       expect(line.endsWith(` controller/confirm t1bast1 ${ids[index + 2] ?? ''}`)).toBe(true);
     });
     const log = readFileSync(join(fake, 'docker.log'), 'utf8');
@@ -504,6 +508,23 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       'the change to SSH or the firewall was not kept: not confirmed: a fresh login as root failed',
     );
     expect(confirms()).toHaveLength(1);
+  });
+
+  test('a live play that fails has the node revert its change instead of confirming it', async () => {
+    plays('t1bast1', [true]);
+    const failing = JSON.parse(report('t1bast1', true)) as {
+      plays: { tasks: { hosts: Record<string, Record<string, unknown>> }[] }[];
+    };
+    const task = failing.plays[0]?.tasks[0]?.hosts['t1bast1'];
+    if (task !== undefined) task['failed'] = true;
+    writeFileSync(join(fake, 'apply-1.json'), JSON.stringify(failing));
+    const run = await applyVm();
+    expect(run.code).not.toBe(0);
+    expect(run.stdout + run.stderr).toContain(
+      'its change to SSH or the firewall is not kept (reverted c1: the node put back what the play changed)',
+    );
+    expect(confirms()).toHaveLength(1);
+    expect(confirms()[0]).toContain(' controller/confirm --revert t1bast1 ');
   });
 
   test.each([
@@ -639,7 +660,7 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
       expect(sshOf(n).knownHosts).toBe('puni-pinned ssh-ed25519 AAAAfirst\n');
       expect(sshOf(n).config).toContain('  ForwardAgent no\n');
       expect(sshOf(n).config).toContain(
-        '  IdentityAgent none\nHost m2bast1\n  HostName 127.0.0.1\n',
+        '  IdentitiesOnly yes\nHost m2bast1\n  HostName 127.0.0.1\n',
       );
       expect(sshOf(n).config).toContain('Host *\n  Include /home/controller/.ssh/config\n');
     }
@@ -783,7 +804,7 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     expect(sshOf(1).config).toContain('  IdentityAgent none\n');
     for (const n of [2, 3, 4]) {
       expect(sshOf(n).config).toContain(
-        '  IdentityAgent /run/puni/ssh-agent.sock\nHost m1agentproxy1\n',
+        '  IdentityAgent /run/puni/ssh-agent.sock\nHost m1agentproxy1.puni-login\n',
       );
     }
     const lines = playLines();

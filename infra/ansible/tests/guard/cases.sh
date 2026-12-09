@@ -6,7 +6,8 @@
 #
 # The VM must come from `puni dash ops vm up` (a bast name), have been converged with the bast
 # playbook with bastion_forward_to ["127.0.0.1:22"] and a jump key whose private half is
-# jump_ed25519 in the test VMs' directory, and let root log in with the VMs' key. Each case stages
+# jump_ed25519 in the test VMs' directory, and let root log in with the VMs' key. It checks each
+# forward against the VM's own host key, which it writes to guard-test-known_hosts. Each case stages
 # a change under an id of its own (`puni-guard stage`), makes it with `puni-guard change` as the
 # play would, and checks that what should be undone is undone and what should stay stays.
 set -euo pipefail
@@ -21,7 +22,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 confirm=${PUNI_CONFIRM:-$here/../../controller/confirm}
 run=$(date +%s)
 fresh=(-F "$vms/ssh_config" -o ControlMaster=no -o ControlPath=none -o BatchMode=yes -o ConnectTimeout=10)
-export PUNI_SSH_ARGS="-F $vms/ssh_config" PUNI_JUMP_ARGS="-i $vms/jump_ed25519"
+known=$vms/guard-test-known_hosts
+export PUNI_SSH_ARGS="-F $vms/ssh_config" PUNI_KEYS=$vms PUNI_JUMP_KNOWN_HOSTS=$known
 guard=/var/lib/puni/guard
 # Before the roles' drop-ins, as sshd takes the first value it reads.
 drop_in=/etc/ssh/sshd_config.d/05-guard-test.conf
@@ -34,6 +36,9 @@ jump_keys=/home/jump/.ssh/authorized_keys
 paths=(--path='login ops' --path='jump 127.0.0.1:22')
 
 root() { ssh "${fresh[@]}" -l root "$vm" "$@"; }
+# The host key the forward to 127.0.0.1:22 must find: the VM's own.
+write_known() { echo "127.0.0.1 $(root 'cat /etc/ssh/ssh_host_ed25519_key.pub' | cut -d' ' -f1,2)" >"$known"; }
+write_known
 failures=0
 check() {
   local what=$1
@@ -113,6 +118,7 @@ case_killed_before_login() {
 
 case_reboot_before_login() {
   echo 'A reboot before the fresh login: the boot unit reverts the change before SSH and the firewall start'
+  root 'nft add table inet puni-runtime-test'
   stage_harmless "reboot1-$run"
   change "reboot1-$run" 600 >/dev/null
   check 'the change is live before the reboot' changed_live
@@ -123,6 +129,7 @@ case_reboot_before_login() {
   check 'the marker is gone' no_marker
   check 'the boot unit and timer are off' disarmed
   check 'its outcome is reverted' outcome "reboot1-$run" reverted
+  check 'the table loaded before the change, in no file, is loaded again' root 'nft list table inet puni-runtime-test >/dev/null'
 }
 
 case_confirm_changes_nothing() {
@@ -141,7 +148,7 @@ case_confirm_changes_nothing() {
   stage_harmless "confirmed1-$run"
   change "confirmed1-$run" 60 >/dev/null
   check 'the marker lists the play user and the forward, up' \
-    root "printf 'confirmed1-$run\npath login ops\npath jump 127.0.0.1:22 up\n' | cmp -s - $guard/marker"
+    root "printf 'confirmed1-$run\npath login ops\npath jump 127.0.0.1:22\n' | cmp -s - $guard/marker"
   local started=$SECONDS
   said=$("$confirm" "$vm" "confirmed1-$run")
   check "confirm keeps the change within 10 seconds ($((SECONDS - started))s: $said)" test $((SECONDS - started)) -le 10
@@ -234,7 +241,7 @@ case_operator_lost() {
   echo "A change that keeps root's login but loses the play user's is reverted at once"
   stage_ssh "operator1-$run" 'DenyUsers ops'
   change "operator1-$run" 120 >/dev/null
-  check 'confirm fails, naming the login' confirm_fails "operator1-$run" 'login as ops failed'
+  check 'confirm fails, naming the login' confirm_fails "operator1-$run" 'login as ops by their key failed'
   check 'the drop-in is gone' root "test ! -e $drop_in"
   check 'ops logs in again' ssh "${fresh[@]}" -l ops "$vm" true
   check 'its outcome is reverted' outcome "operator1-$run" reverted
@@ -246,7 +253,7 @@ case_forward_refused() {
   root "printf 'table inet puni-guard-test {\n  chain output {\n    type filter hook output priority filter; policy accept;\n    meta skuid \"jump\" tcp dport 22 reject with tcp reset\n  }\n}\n' >$guard/stage/refused1-$run$table"
   change "refused1-$run" 120 >/dev/null
   check 'the forward fails while the change is live' root "nft list table inet puni-guard-test >/dev/null"
-  check 'confirm fails: a connect failure does not pass for a forward that was up' confirm_fails "refused1-$run" 'forward to 127.0.0.1:22, up before the change'
+  check 'confirm fails: a forward refused is not one that works' confirm_fails "refused1-$run" 'forward to 127.0.0.1:22 did not reach'
   check 'the table is gone' root '! nft list table inet puni-guard-test >/dev/null 2>&1'
   check 'the forward works again' jump_works
 }
@@ -299,11 +306,15 @@ listener_change() {
 
 case_listener() {
   echo 'A change that moves SSH to another port is reverted by the timer, and SSH listens where it did'
+  local mode
+  mode=$(root 'systemctl is-enabled ssh.socket 2>/dev/null; systemctl is-active ssh.socket 2>/dev/null' | paste -sd,)
   listener_change "listener1-$run" 20
   check 'confirm fails: nothing answers where SSH was' confirm_fails "listener1-$run" 'login as root'
   sleep 30
   check 'SSH answers on its old port again' wait_for_ssh
   check 'and not on the other' root '! ss -Htln "sport = :2222" | grep -q .'
+  check "SSH is started as it was ($mode)" \
+    test "$(root 'systemctl is-enabled ssh.socket 2>/dev/null; systemctl is-active ssh.socket 2>/dev/null' | paste -sd,)" = "$mode"
 }
 
 case_listener_reboot() {
@@ -368,10 +379,99 @@ case_revert_interrupted() {
   check 'confirm fails: the change was reverted' confirm_fails "cut1-$run" 'was reverted'
 }
 
+case_forward_host_key() {
+  echo 'A forward that reaches an SSH server with another host key, or one with no host key known, fails'
+  echo "127.0.0.1 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBXCv0Tg7CBRNs8mnkp6y5L6KbTznO6wNb0ldp+QcRA9" >"$known"
+  stage_harmless "hostkey1-$run"
+  change "hostkey1-$run" 120 >/dev/null
+  check 'confirm fails, naming the forward' confirm_fails "hostkey1-$run" 'forward to 127.0.0.1:22 did not reach'
+  check 'the change is undone' reverted_live
+  : >"$known"
+  stage_harmless "hostkey2-$run"
+  change "hostkey2-$run" 120 >/dev/null
+  check 'confirm fails: no host key is known, so the forward cannot be checked' confirm_fails "hostkey2-$run" 'no host key is known for 127.0.0.1:22'
+  check 'the change is undone' reverted_live
+  write_known
+}
+
+case_no_key() {
+  echo "A login whose key the controller does not hold fails, rather than passing by another key"
+  stage_harmless "nokey1-$run"
+  change "nokey1-$run" 120 >/dev/null
+  local status=0 said
+  said=$(PUNI_KEYS=/nonexistent "$confirm" "$vm" "nokey1-$run") || status=$?
+  echo "    confirm said: $said"
+  check 'confirm fails, naming the key not held' test "$status" -ne 0 -a -n "$(grep 'no key of ops' <<<"$said")"
+  check 'the change is undone' reverted_live
+}
+
+case_unfinished() {
+  echo 'An operation killed after it installed the files, before it was whole: confirm reverts it, it does not keep it'
+  stage_harmless "unfinished1-$run"
+  root "PUNI_GUARD_PAUSE_AT=installed PUNI_GUARD_PAUSE_SECONDS=60 puni-guard change unfinished1-$run 600 ${paths[*]@Q}" >/dev/null 2>&1 &
+  local client=$!
+  sleep 8
+  root "pkill -KILL -f 'puni-guard change unfinished1-$run'" || true
+  wait "$client" 2>/dev/null || true
+  check 'the change is left applying' root "grep -qx 'applying unfinished1-$run' $guard/phase"
+  check 'confirm fails: the change was not whole' confirm_fails "unfinished1-$run" 'was not whole'
+  check 'the change is undone' reverted_live
+  check 'the marker is gone' no_marker
+  check 'the boot unit and timer are off' disarmed
+  check 'its outcome is reverted' outcome "unfinished1-$run" reverted
+}
+
+case_play_failed() {
+  echo 'After a play that failed, confirm --revert has the node revert its change, and says so only once it did'
+  stage_harmless "failed1-$run"
+  change "failed1-$run" 600 >/dev/null
+  local said
+  said=$("$confirm" --revert "$vm" "failed1-$run")
+  check "confirm --revert says reverted ($said)" grep -q "^reverted failed1-$run" <<<"$said"
+  check 'the change is undone' reverted_live
+  check 'the boot unit and timer are off' disarmed
+  stage_harmless "failed2-$run"
+  change "failed2-$run" 600 >/dev/null
+  root "chattr +i $drop_in"
+  local status=0
+  said=$("$confirm" --revert "$vm" "failed2-$run") || status=$?
+  root "chattr -i $drop_in"
+  check "a revert that could not finish is not reported as done ($said)" test "$status" -ne 0
+  check 'the marker stays for the timer' root "test -e $guard/marker"
+  root "puni-guard revert failed2-$run" >/dev/null
+}
+
+case_snapshot_failed() {
+  echo 'A change whose firewall snapshot fails is refused, and nothing is changed or armed'
+  stage_harmless "snapshot1-$run"
+  root "mkdir -p /run/guard-test-bin && printf '#!/bin/sh\ncase \"\$*\" in *\"list table\"*) exit 1 ;; esac\nexec /usr/sbin/nft \"\$@\"\n' >/run/guard-test-bin/nft && chmod +x /run/guard-test-bin/nft"
+  local status=0
+  root "PATH=/run/guard-test-bin:\$PATH puni-guard change snapshot1-$run 60 ${paths[*]@Q}" >/dev/null 2>&1 || status=$?
+  root 'rm -rf /run/guard-test-bin'
+  check 'the change is refused' test "$status" -ne 0
+  check 'nothing changed' reverted_live
+  check 'no marker is left' no_marker
+  check 'the boot unit and timer are off' disarmed
+}
+
+case_ssh_untouched() {
+  echo 'A change of the firewall alone neither reloads nor restarts SSH'
+  local before since
+  before=$(root 'systemctl show -p InvocationID --value ssh.service')
+  since=$(root 'date +%s')
+  stage "fwonly1-$run"
+  root "printf 'table inet puni-guard-test {\n}\n' >$guard/stage/fwonly1-$run$table"
+  change "fwonly1-$run" 60 >/dev/null
+  "$confirm" "$vm" "fwonly1-$run" >/dev/null
+  check 'SSH runs as the same invocation' test "$(root 'systemctl show -p InvocationID --value ssh.service')" = "$before"
+  check 'SSH was not reloaded' root "! journalctl -q -u ssh.service --since @$since | grep -qi reload"
+}
+
 all=(killed_before_login reboot_before_login confirm_changes_nothing killed_after_arming
   timer_before_marker timer_before_change forward_lost root_lost operator_lost forward_refused
   loaded_firewall service_state key_only listener listener_reboot revert_retried foreign_marker
-  symlink revert_interrupted)
+  symlink revert_interrupted forward_host_key no_key unfinished play_failed snapshot_failed
+  ssh_untouched)
 [ $# -gt 0 ] || set -- "${all[@]}"
 for name in "$@"; do
   clean

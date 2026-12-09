@@ -85,7 +85,7 @@
     dest: '{{ guard_next }}/etc/puni/nftables.d/platform-host.nft'
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
-  when: not (ansible_check_mode and guard_directories is changed)
+  when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)
 
 # Before k3s, Caddy and the collector start, so none of them is ever reachable without this
 # firewall; a revert stops each that was not running before (platform_host_guard_held).

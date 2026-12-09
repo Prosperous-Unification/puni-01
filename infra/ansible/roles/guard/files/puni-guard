@@ -3,22 +3,24 @@
 #
 # Changes SSH, the firewall, the keys that open SSH and the services that carry it, so that a
 # change that locks people out is undone. A play stages the files it wants under its own change id
-# (stage/ID: /etc/x as stage/ID/etc/x, with the owner and mode it wants), in a tree that `stage`
-# starts as a copy of the live files plays staged before, and declares the services that go with
-# them; `change` installs it all in one bounded operation, holding the lock from before it arms the
-# revert until the change is made:
+# (stage/ID: /etc/x as stage/ID/etc/x, with the owner and mode it wants; a path to remove as an
+# empty stage/ID/etc/x.puni-guard-absent), in a tree that `stage` starts as a copy of the live
+# files plays staged before, and declares the services that go with them; `change` installs it all
+# in one bounded operation, holding the lock throughout:
 #
-#   lock, arm a revert timer and enable a revert unit that runs at boot, save what it may change
-#   (each file, the loaded tables of puni's firewall, each service's state), write the marker,
-#   install the files, load the firewall, apply SSH's listeners and settings, set the services, and
-#   unlock.
+#   lock, save what it may change (each path, each loaded table of puni's firewall, the firewall's
+#   and each declared service's state, SSH's listeners and how SSH is started), arm a revert timer
+#   and enable a revert unit that runs at boot, write the marker, install the files, load the
+#   firewall, apply SSH's settings when they changed, set the services, and unlock.
 #
-# A revert, by the timer or at boot, takes the same lock and acts only while the marker names the
-# change it was armed for (at boot: any change). It puts the files and the loaded firewall back
-# first, then runs every other step even when one fails, and clears the marker only once all of
-# them worked; until then the timer's service runs it again. `confirm` takes the lock, says which
-# logins the controller must make afresh, and keeps the change only when the controller says they
-# all worked; `confirm` answered with `revert` reverts at once. Each change id ends with an
+# Each step of a change is a phase on disk: applying while it is made, applied once all of it
+# was, reverting once its revert began. `confirm` keeps only an applied change; one left applying
+# (its operation died) is reverted at once. A revert, by the timer, at boot or on request, takes
+# the same lock and acts only while the marker names the change it was armed for (at boot: any
+# change). It stops what the change started while its files are still there, puts the files back,
+# makes the saved firewall tables the loaded ones (last, too, and checks them), puts SSH and the
+# services back, and runs every step even when one fails; it clears the marker only once all of
+# them worked, and until then the timer's service runs it again. Each change id ends with an
 # outcome on disk (unchanged, kept or reverted), written before the marker goes, which `confirm`
 # answers from. No change is made, and no change id is taken as unchanged, while another change's
 # marker exists.
@@ -26,8 +28,8 @@
 # Usage:
 #   puni-guard stage ID
 #   puni-guard change ID TIMEOUT_SECONDS [--path=PATH]... [--unit=UNIT]... [--hold=UNIT]... [--reload]
-#     PATH  "jump HOST:PORT": a forward the bastion's jump user must still make, probed from here
-#           before the change and marked up or down; "login USER": a login by key that must work
+#     PATH  "login USER": a login by one of USER's keys that must work; "jump HOST:PORT": a forward
+#           to HOST:PORT that the jump user must still make, by one of the jump user's keys
 #     UNIT  "NAME.service started|stopped enabled|disabled [FILE...]": a service the change sets,
 #           restarted when one of its files changes; a revert puts it back as it was
 #   --hold=NAME.service: a service the play starts after the change, behind its firewall; a
@@ -46,10 +48,12 @@ saves=$state/saved
 outcomes=$state/outcomes
 expiring=$state/expiring
 marker=$state/marker
+phase_file=$state/phase
 log=$state/log
 lock=/run/puni-guard.lock
 boot_unit=puni-guard-boot.service
 timer_prefix=puni-guard-revert
+absent_suffix=.puni-guard-absent
 # A drop-in that keeps a service from starting during this boot, written by a revert at boot for a
 # service that was not enabled before the change; the next change removes it.
 held_drop_in=puni-guard-held.conf
@@ -79,26 +83,48 @@ valid_id() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,63}$ ]] || die "the change id '
 
 marked_id() { head -n 1 "$marker"; }
 
-# Writes a file whole, then syncs, so a crash leaves the old or the new one.
+# Writes a file whole, then syncs, so a crash leaves the old or the new one; fails when any step
+# does, even where the caller tests it.
 write_synced() {
   local path=$1
-  cat >"$path.new"
-  sync "$path.new"
-  mv -T "$path.new" "$path"
-  sync "$(dirname "$path")"
+  cat >"$path.new" || return 1
+  bounded sync "$path.new" || return 1
+  mv -T "$path.new" "$path" || return 1
+  bounded sync "$(dirname "$path")" || return 1
 }
 
 outcome_of() { cat "$outcomes/$1" 2>/dev/null || true; }
+phase_of() { cat "$phase_file" 2>/dev/null || true; }
+set_phase() { echo "$1 $2" | write_synced "$phase_file"; }
+
+# A user's home, as the password database says.
+home_of() { getent passwd "$1" | cut -d: -f6; }
 
 # ---- what a change would do -------------------------------------------------------------------
 
-# The staged files, as absolute paths.
-staged_files() { (cd "$1" && find . -type f -printf '/%P\n' | sort); }
+# Each staged entry, as "PATH" (a file to install) or "PATH absent" (a path to remove). A removal
+# staged at a path wins over a file staged there.
+staged_entries() {
+  (cd "$1" && find . -type f -printf '/%P\n') | sort | awk -v suffix="$absent_suffix" '
+    {
+      path = $0
+      if (length(path) > length(suffix) && substr(path, length(path) - length(suffix) + 1) == suffix) {
+        path = substr(path, 1, length(path) - length(suffix))
+        gone[path] = 1
+      }
+      if (!(path in seen)) { seen[path] = 1; order[++n] = path }
+    }
+    END { for (i = 1; i <= n; i++) print order[i] (order[i] in gone ? " absent" : "") }'
+}
 
-# A staged file is pending unless the live path is a plain file (not a link) with the same
-# content, mode, owner and group.
-file_pending() {
-  local stage=$1 path=$2
+# An entry is pending unless the live path is already as staged: absent, or a plain file (not a
+# link) with the same content, mode, owner and group.
+entry_pending() {
+  local stage=$1 path=$2 kind=$3
+  if [ "$kind" = absent ]; then
+    [ -e "$path" ] || [ -L "$path" ]
+    return
+  fi
   [ -f "$path" ] && [ ! -L "$path" ] || return 0
   cmp -s "$stage$path" "$path" || return 0
   [ "$(stat -c '%a %u %g' "$stage$path")" != "$(stat -c '%a %u %g' "$path")" ]
@@ -107,38 +133,107 @@ file_pending() {
 unit_active() { systemctl is-active --quiet "$1"; }
 unit_enabled() { systemctl is-enabled --quiet "$1" 2>/dev/null; }
 
+# ---- SSH ---------------------------------------------------------------------------------------
+
 # The SSH server's listeners as sshd and its socket unit say them, to see whether a change moves
 # them: the socket must then be bound again, as reloading sshd does not.
 ssh_listeners() {
   {
-    /usr/sbin/sshd -T 2>/dev/null | grep -E '^(port|listenaddress) ' | sort || true
+    bounded /usr/sbin/sshd -T 2>/dev/null | grep -E '^(port|listenaddress) ' | sort || true
     systemctl show -p Listen --value ssh.socket 2>/dev/null || true
   } | tr '\n' ' '
 }
 
+# How SSH is started: by its socket, or as a service listening itself.
+ssh_mode() { if unit_active ssh.socket; then echo socket; else echo service; fi; }
+
+# Whether SSH runs as the mode says and a listener is bound on every port its settings name.
+ssh_up() {
+  local mode=$1 ports port
+  if [ "$mode" = socket ]; then unit_active ssh.socket || return 1; else unit_active ssh.service || return 1; fi
+  ports=$(bounded /usr/sbin/sshd -T | awk '$1 == "port" { print $2 }' | sort -u) || return 1
+  [ -n "$ports" ] || return 1
+  for port in $ports; do
+    [ -n "$(ss -Htln "sport = :$port")" ] || return 1
+  done
+}
+
+# Binds SSH afresh in the mode given, from the settings on disk, and checks it listens. A socket
+# whose server runs is not bound again, so the server stops first; sessions stay, as each runs on
+# its own.
+rebind_ssh() {
+  local mode=$1
+  bounded systemctl daemon-reload || return 1
+  if [ "$mode" = socket ]; then
+    bounded systemctl stop ssh.service || return 1
+    bounded systemctl restart ssh.socket || return 1
+    bounded systemctl start ssh.service || return 1
+  else
+    bounded systemctl restart ssh.service || return 1
+  fi
+  ssh_up "$mode"
+}
+
+# Applies SSH's changed settings: bound again when the listeners moved, reloaded otherwise.
+apply_ssh() {
+  local before=$1 mode=$2
+  bounded systemctl daemon-reload || return 1
+  if [ "$before" != "$(ssh_listeners)" ]; then
+    rebind_ssh "$mode"
+    return
+  fi
+  if unit_active ssh.service; then bounded systemctl reload ssh.service || return 1; fi
+  ssh_up "$mode"
+}
+
 # ---- the firewall ----------------------------------------------------------------------------
 
-# The loaded tables of puni's, as "family name" lines.
-puni_tables() { nft list tables 2>/dev/null | awk '$3 ~ /^puni/ { print $2, $3 }'; }
+# The loaded tables of puni's, as "family name" lines; fails when nft cannot list them.
+puni_tables() {
+  local tables
+  tables=$(bounded nft list tables) || return 1
+  awk '$1 == "table" && $3 ~ /^puni/ { print $2, $3 }' <<<"$tables"
+}
 
+# Saves each loaded table of puni's, without its counters, as DIR/FAMILY NAME; fails when a
+# listing or a dump does.
 save_firewall() {
-  local family name
+  local dir=$1 tables family name
+  mkdir -p "$dir" || return 1
+  tables=$(puni_tables) || return 1
   while read -r family name; do
-    nft list table "$family" "$name"
-  done < <(puni_tables)
+    [ -n "$name" ] || continue
+    bounded nft -s list table "$family" "$name" >"$dir/$family $name" || return 1
+  done <<<"$tables"
 }
 
 # Replaces every loaded table of puni's with the given ruleset text in one transaction: no moment
 # passes without the rest, and tables that are not puni's (k3s's, say) are kept.
 replace_puni_tables() {
-  local script
-  script=$(mktemp)
-  puni_tables | awk '{ print "destroy table", $1, $2 }' >"$script"
+  local script tables status=0
+  tables=$(puni_tables) || return 1
+  script=$(mktemp) || return 1
+  awk 'NF == 2 { print "destroy table", $1, $2 }' <<<"$tables" >"$script"
   cat >>"$script"
-  local status=0
   bounded nft -f "$script" || status=$?
   rm -f "$script"
   return "$status"
+}
+
+# Makes the tables saved in DIR the loaded ones, and checks that they are, table by table.
+load_saved_firewall() {
+  local dir=$1 now table
+  [ -d "$dir" ] || return 1
+  for table in "$dir"/*; do
+    if [ -e "$table" ]; then cat "$table" || return 1; fi
+  done | replace_puni_tables || return 1
+  now=$(mktemp -d) || return 1
+  if save_firewall "$now" && diff -r "$dir" "$now" >/dev/null; then
+    rm -rf "$now"
+    return 0
+  fi
+  rm -rf "$now"
+  return 1
 }
 
 # Loads the firewall files and has the firewall run, from now and from boot.
@@ -148,27 +243,27 @@ load_firewall() {
   unit_enabled nftables.service || bounded systemctl enable --quiet nftables.service || return 1
 }
 
-# ---- SSH ---------------------------------------------------------------------------------------
+# ---- services ----------------------------------------------------------------------------------
 
-# systemd reads the units again (SSH's socket is generated from sshd_config); when the listeners
-# moved, the socket and server are bound again, so the listener and the firewall agree; otherwise
-# the server reloads its settings.
-apply_ssh() {
-  local before=$1 after
-  bounded systemctl daemon-reload || return 1
-  after=$(ssh_listeners)
-  if [ "$before" != "$after" ]; then
-    if unit_active ssh.socket; then
-      # A socket whose server runs is not bound again, so the server stops first; sessions
-      # stay, as each runs on its own.
-      bounded systemctl stop ssh.service || return 1
-      bounded systemctl restart ssh.socket || return 1
-      bounded systemctl start ssh.service || return 1
-    else
-      bounded systemctl restart ssh.service || return 1
-    fi
+# Enables or disables a service, and checks that it is. A unit systemd does not know is disabled.
+set_enabled() {
+  local unit=$1 want=$2
+  if [ "$want" = enabled ]; then
+    unit_enabled "$unit" || bounded systemctl enable --quiet --no-reload "$unit" || return 1
+    unit_enabled "$unit"
   else
-    bounded systemctl try-reload-or-restart ssh.service || return 1
+    if unit_enabled "$unit"; then bounded systemctl disable --quiet --no-reload "$unit" || return 1; fi
+    ! unit_enabled "$unit"
+  fi
+}
+
+# Stops a service and checks it stopped; a WireGuard tunnel's interface must be gone too.
+stop_unit() {
+  local unit=$1
+  bounded systemctl stop "$unit" || return 1
+  ! unit_active "$unit" || return 1
+  if [[ $unit =~ ^wg-quick@(.+)\.service$ ]]; then
+    ! ip link show "${BASH_REMATCH[1]}" >/dev/null 2>&1 || return 1
   fi
 }
 
@@ -179,7 +274,7 @@ make_parents() {
   local stage=$1 path=$2 dir
   dir=$(dirname "$path")
   [ -d "$dir" ] && return 0
-  make_parents "$stage" "$dir"
+  make_parents "$stage" "$dir" || return 1
   if [ -d "$stage$dir" ]; then
     install -d -m "$(stat -c %a "$stage$dir")" -o "$(stat -c %u "$stage$dir")" \
       -g "$(stat -c %g "$stage$dir")" "$dir"
@@ -197,25 +292,24 @@ replace_entry() {
 
 # ---- a change's saved state --------------------------------------------------------------------
 
-# Saves, for each staged file, the live entry or that it was absent; the firewall's loaded tables;
-# whether the firewall ran and was enabled; each declared service's state, a held one marked
-# "held"; and SSH's listeners.
+# Saves, for each staged path, the live entry or that it was absent; the firewall's loaded tables;
+# whether the firewall ran and was enabled; each declared service's state, a held one (given as
+# held:NAME) marked "held"; SSH's listeners and how SSH is started. Fails, saving nothing, when any of it cannot be read.
 save_state() {
   local stage=$1 save=$2
   shift 2
   rm -rf "$save.new"
-  mkdir -p "$save.new/files"
+  mkdir -p "$save.new/files" || return 1
   : >"$save.new/absent"
-  local path
-  while IFS= read -r path; do
+  local path _kind
+  while read -r path _kind; do
     if [ -e "$path" ] || [ -L "$path" ]; then
-      mkdir -p "$save.new/files$(dirname "$path")"
-      cp -a "$path" "$save.new/files$path"
+      mkdir -p "$save.new/files$(dirname "$path")" && cp -a "$path" "$save.new/files$path" || return 1
     else
       echo "$path" >>"$save.new/absent"
     fi
-  done < <(staged_files "$stage")
-  save_firewall >"$save.new/firewall.nft"
+  done < <(staged_entries "$stage")
+  save_firewall "$save.new/firewall" || return 1
   local unit held
   for unit in nftables.service "$@"; do
     held=''
@@ -226,7 +320,8 @@ save_state() {
     echo "$unit $(unit_active "$unit" && echo active || echo inactive) $(unit_enabled "$unit" && echo enabled || echo disabled)$held"
   done >"$save.new/units"
   ssh_listeners >"$save.new/listeners"
-  sync -f "$save.new"
+  ssh_mode >"$save.new/ssh-mode"
+  bounded sync -f "$save.new" || return 1
   rm -rf "$save"
   mv -T "$save.new" "$save"
 }
@@ -244,42 +339,37 @@ restore_files() {
   local save=$1 path failed=0
   while IFS= read -r path; do
     if [ -e "$save/files$path" ] || [ -L "$save/files$path" ]; then
-      replace_entry "$save/files$path" "$path" || failed=1
+      make_parents "$save/files" "$path" && replace_entry "$save/files$path" "$path" || failed=1
     fi
   done < <(cd "$save/files" && find . \( -type f -o -type l \) -printf '/%P\n')
   while IFS= read -r path; do
     [ -z "$path" ] || rm -f "$path" || failed=1
   done <"$save/absent"
-  sync
+  bounded sync || failed=1
   return "$failed"
 }
 
-restore_loaded_firewall() { replace_puni_tables <"$1/firewall.nft"; }
-
-# A service the change started is stopped; one it stopped or changed runs again as it was.
-restore_unit() {
-  local unit=$1 was=$2 enabled=$3
-  if [ "$was" = inactive ]; then
-    bounded systemctl stop "$unit" || return 1
-  else
-    bounded systemctl restart "$unit" || return 1
-  fi
-  if [ "$enabled" = enabled ]; then
-    bounded systemctl enable --quiet --no-reload "$unit" || return 1
-  else
-    bounded systemctl disable --quiet --no-reload "$unit" 2>/dev/null || true
-  fi
+# Stops each service that was not running before the change, while the change's files are still
+# there (a tunnel is taken down by its own configuration), and disables it if it was disabled.
+stop_started_units() {
+  local save=$1 unit was enabled held failed=0
+  while read -r unit was enabled held; do
+    [ "$unit" != nftables.service ] && [ "$was" = inactive ] || continue
+    stop_unit "$unit" || failed=1
+    set_enabled "$unit" "$enabled" || failed=1
+  done <"$save/units"
+  return "$failed"
 }
 
-restore_units() {
-  local save=$1 which=$2 unit was enabled held failed=0
+# Runs each service that ran before the change again, from the restored files, as it was enabled.
+# A held service that ran before is left as it is.
+restart_running_units() {
+  local save=$1 unit was enabled held failed=0
   while read -r unit was enabled held; do
-    [ "$unit" != nftables.service ] || continue
-    # A held service that ran before keeps running as it is.
-    [ -z "$held" ] || [ "$was" = inactive ] || continue
-    case $which:$was in
-      stopping:inactive | starting:active) restore_unit "$unit" "$was" "$enabled" || failed=1 ;;
-    esac
+    [ "$unit" != nftables.service ] && [ "$was" = active ] && [ -z "$held" ] || continue
+    bounded systemctl restart "$unit" || failed=1
+    unit_active "$unit" || failed=1
+    set_enabled "$unit" "$enabled" || failed=1
   done <"$save/units"
   return "$failed"
 }
@@ -287,24 +377,23 @@ restore_units() {
 # At boot this boot's start jobs are already queued: a service that was not enabled before the
 # change is held off for this boot and disabled; one that was is enabled.
 hold_boot_units() {
-  local save=$1 unit was enabled _ failed=0
-  while read -r unit was enabled _; do
+  local save=$1 unit was enabled held failed=0
+  while read -r unit was enabled held; do
     if [ "$enabled" = disabled ]; then
       mkdir -p "/run/systemd/system/$unit.d" &&
         printf '[Unit]\nConditionPathExists=/run/puni-guard-never\n' >"/run/systemd/system/$unit.d/$held_drop_in" || failed=1
-      bounded systemctl disable --quiet --no-reload "$unit" 2>/dev/null || true
-    else
-      bounded systemctl enable --quiet --no-reload "$unit" || failed=1
     fi
+    set_enabled "$unit" "$enabled" || failed=1
   done <"$save/units"
   return "$failed"
 }
 
 # A service enabled before the change, which the change disabled, starts once the boot allows.
 start_boot_units() {
-  local save=$1 unit was enabled _ failed=0
-  while read -r unit was enabled _; do
-    [ "$enabled" = disabled ] || bounded systemctl start --no-block "$unit" || failed=1
+  local save=$1 unit was enabled held failed=0
+  while read -r unit was enabled held; do
+    [ "$unit" != nftables.service ] && [ "$enabled" = enabled ] || continue
+    bounded systemctl start --no-block "$unit" || failed=1
   done <"$save/units"
   return "$failed"
 }
@@ -314,15 +403,19 @@ restore_firewall_unit() {
   read -r unit was enabled _ < <(grep '^nftables.service ' "$save/units") || return 1
   # Stopping the firewall flushes no tables (guard's drop-in), so the restored ones stay.
   if [ "$was" = inactive ] && unit_active "$unit"; then bounded systemctl stop "$unit" || return 1; fi
-  if [ "$enabled" = enabled ]; then
-    bounded systemctl enable --quiet "$unit"
-  else
-    bounded systemctl disable --quiet "$unit" 2>/dev/null || true
-  fi
+  set_enabled "$unit" "$enabled" && bounded systemctl daemon-reload
 }
 
-# Puts back what the change with this id saved. The firewall comes first; every step runs even
-# when an earlier one failed; it fails when any did.
+# SSH is put back only when the change applied SSH's settings: then it is bound afresh in the way
+# it was started before, from the restored settings, every time a revert runs.
+restore_ssh() {
+  local save=$1
+  [ -e "$save/ssh-applied" ] || return 0
+  rebind_ssh "$(cat "$save/ssh-mode")"
+}
+
+# Puts back what the change with this id saved; every step runs even when an earlier one failed,
+# and it fails when any did.
 restore_all() {
   local id=$1 boot=$2 save=$saves/$1
   revert_failures=()
@@ -331,21 +424,24 @@ restore_all() {
     return 1
   }
   if [ "$boot" = boot ]; then
-    # Nothing has started yet: the restored files and enablement are what starts. systemd reads
-    # the units again, so SSH's socket is generated from the restored sshd_config.
+    # The firewall loaded the change's files before this ran (puni-guard-boot.service runs after
+    # it); nothing that listens has started. The saved tables are loaded and checked, and systemd
+    # reads the units again, so SSH's socket is generated from the restored sshd_config.
     step 'restore the files' restore_files "$save"
     step 'put back which services start' hold_boot_units "$save"
     step 'have systemd read the restored units and SSH settings' bounded systemctl daemon-reload
+    step 'load the saved firewall tables' load_saved_firewall "$save/firewall"
+    step 'put the firewall service back' restore_firewall_unit "$save"
     step 'start the services that were enabled' start_boot_units "$save"
   else
-    local listeners
-    listeners=$(ssh_listeners)
+    step 'stop the services the change started' stop_started_units "$save"
     step 'restore the files' restore_files "$save"
-    step 'load the saved firewall' restore_loaded_firewall "$save"
+    step 'load the saved firewall tables' load_saved_firewall "$save/firewall"
     step 'put the firewall service back' restore_firewall_unit "$save"
-    step 'stop the services the change started' restore_units "$save" stopping
-    step 'apply the restored SSH settings' apply_ssh "$listeners"
-    step 'run the services as they were' restore_units "$save" starting
+    step 'apply the restored SSH settings' restore_ssh "$save"
+    step 'run the services as they were' restart_running_units "$save"
+    # A service started again may load a table of its own; the saved ones are what stays.
+    step 'load the saved firewall tables again' load_saved_firewall "$save/firewall"
   fi
   [ "${#revert_failures[@]}" -eq 0 ]
 }
@@ -353,29 +449,30 @@ restore_all() {
 disarm() {
   local id=$1
   bounded systemctl stop "$timer_prefix-$id.timer" 2>/dev/null || true
-  bounded systemctl disable --quiet --no-reload "$boot_unit" || true
+  bounded systemctl disable --quiet --no-reload "$boot_unit" || return 1
 }
 
-# Reverts the change with this id: on success the outcome is written before the marker goes.
+# Reverts the change with this id. Only once every step worked is the outcome written and then
+# the marker removed; otherwise the marker stays for the next try.
 revert_change() {
   local id=$1 boot=$2
+  set_phase reverting "$id" || return 1
   pause_at reverting
-  if restore_all "$id" "$boot"; then
-    echo reverted | write_synced "$outcomes/$id"
-    pause_at unmarking
-    rm -f "$marker"
-    sync "$state"
-    pause_at unmarked
-    disarm "$id"
-    rm -f "$expiring/$id"
-    note "reverted $id"
-    return 0
+  if ! restore_all "$id" "$boot"; then
+    local failures
+    failures=$(printf '%s; ' "${revert_failures[@]}")
+    note "revert of $id incomplete, tried again while the marker stays: ${failures%; }"
+    echo "the revert of $id is incomplete (${failures%; }); it is tried again" >&2
+    return 1
   fi
-  local failures
-  failures=$(printf '%s; ' "${revert_failures[@]}")
-  note "revert of $id incomplete, tried again while the marker stays: ${failures%; }"
-  echo "the revert of $id is incomplete (${failures%; }); it is tried again" >&2
-  return 1
+  echo reverted | write_synced "$outcomes/$id" || return 1
+  pause_at unmarking
+  rm -f "$marker" "$phase_file" || return 1
+  bounded sync "$state" || return 1
+  pause_at unmarked
+  disarm "$id" || note "the boot unit stayed enabled after reverting $id; it disables itself at boot"
+  rm -f "$expiring/$id"
+  note "reverted $id"
 }
 
 # ---- commands ----------------------------------------------------------------------------------
@@ -414,6 +511,7 @@ cmd_change() {
   if [ -e "$marker" ]; then
     waiting=$(marked_id)
     [ "$waiting" = "$id" ] || die "the change $waiting is waiting to be confirmed or reverted; no other change is made, or taken as unchanged, until it is"
+    [ "$(phase_of)" = "applied $id" ] || die "the change $id is $(phase_of | cut -d' ' -f1), not applied; it is reverted, by its timer or at once by confirm"
   fi
   case $(outcome_of "$id") in
     '' | unchanged) ;;
@@ -428,12 +526,15 @@ cmd_change() {
     bounded systemctl daemon-reload
   fi
 
-  local files=() path
-  while IFS= read -r path; do
-    if file_pending "$stage" "$path"; then files+=("$path"); fi
-  done < <(staged_files "$stage")
+  local entries=() path kind ssh_changed=''
+  while read -r path kind; do
+    if entry_pending "$stage" "$path" "$kind"; then
+      entries+=("$path${kind:+ $kind}")
+      [[ $path != /etc/ssh/* ]] || ssh_changed=yes
+    fi
+  done < <(staged_entries "$stage")
   local reasons=()
-  [ "${#files[@]}" -eq 0 ] || reasons+=("${files[@]}")
+  for path in "${entries[@]}"; do reasons+=("${path% absent}"); done
   unit_active nftables.service || reasons+=('the firewall is not running')
   unit_enabled nftables.service || reasons+=('the firewall is not enabled')
   [ -z "$reload" ] || reasons+=('the loaded firewall differs from its files')
@@ -444,7 +545,7 @@ cmd_change() {
     read -r -a unit_files <<<"${unit_files_line:-}"
     local touched=''
     for path in "${unit_files[@]}"; do
-      if printf '%s\n' "${files[@]}" | grep -qxF -- "$path"; then touched=yes; fi
+      if printf '%s\n' "${entries[@]}" | sed 's/ absent$//' | grep -qxF -- "$path"; then touched=yes; fi
     done
     if [ "$want" = started ] && { [ -n "$touched" ] || ! unit_active "$name"; }; then
       restart_units+=("$name")
@@ -459,7 +560,7 @@ cmd_change() {
     if [ -n "$waiting" ]; then
       echo "changed $id"
     else
-      echo unchanged | write_synced "$outcomes/$id"
+      echo unchanged | write_synced "$outcomes/$id" || die "could not write the outcome of $id"
       echo unchanged
     fi
     return 0
@@ -467,85 +568,67 @@ cmd_change() {
   # A play changes once: a second change under the same id would save over the first one's state.
   [ -z "$waiting" ] || die "the change $id is waiting already, and more is staged under it: ${reasons[*]}; a play stages everything before its change"
 
-  # Each forward is probed from here before the change: one that works now must work after it.
-  local marked_paths=() probes
-  probes=$(mktemp -d)
-  local i=0
-  for path in "${paths[@]}"; do
-    if [[ $path == jump\ * ]]; then
-      local target=${path#jump }
-      (
-        # shellcheck disable=SC2016 # the inner shell expands its own argument
-        if banner=$(timeout 5 bash -c 'exec 3<>"/dev/tcp/${1%:*}/${1##*:}" && head -c 7 <&3' _ "$target" 2>/dev/null) &&
-          [ "$banner" = SSH-2.0 ]; then echo up; else echo down; fi >"$probes/$i"
-      ) &
-    else
-      echo '' >"$probes/$i"
-    fi
-    i=$((i + 1))
-  done
-  wait
-  i=0
-  local status
-  for path in "${paths[@]}"; do
-    status=$(cat "$probes/$i")
-    marked_paths+=("$path${status:+ $status}")
-    i=$((i + 1))
-  done
-  rm -rf "$probes"
+  # Saved before anything is armed or changed: a change whose state cannot be saved is not made.
+  save_state "$stage" "$save" "${unit_names[@]}" "${held[@]}" || die "could not save what the change $id would replace (its files, the loaded firewall tables or the services' state); nothing was changed"
 
-  # Arm first, so whatever happens after this point is undone. The timer's service runs again
+  # Arm next, so whatever happens after this point is undone. The timer's service runs again
   # while its revert is incomplete. No change waits, so a timer left by one that died before its
   # marker has nothing to revert.
   bounded systemctl stop "$timer_prefix-*.timer" 2>/dev/null || true
   bounded systemd-run --quiet --collect --unit="$timer_prefix-$id" --on-active="${timeout}s" \
     --timer-property=AccuracySec=1s --property=Restart=on-failure --property=RestartSec=10 \
-    --property=StartLimitIntervalSec=0 /usr/local/sbin/puni-guard revert "$id"
-  bounded systemctl enable --quiet --no-reload "$boot_unit"
+    --property=StartLimitIntervalSec=0 /usr/local/sbin/puni-guard revert "$id" || die "could not arm the revert timer of $id; nothing was changed"
+  bounded systemctl enable --quiet --no-reload "$boot_unit" || die "could not enable the boot revert of $id; nothing was changed"
   note "armed $id"
   pause_at armed
-  save_state "$stage" "$save" "${unit_names[@]}" "${held[@]}"
   {
     echo "$id"
-    for path in "${marked_paths[@]}"; do echo "path $path"; done
-  } | write_synced "$marker"
+    for path in "${paths[@]}"; do echo "path $path"; done
+  } | write_synced "$marker" || die "could not write the marker of $id; nothing was changed, and its timer finds nothing to revert"
+  set_phase applying "$id" || die "could not write the phase of $id; its timer reverts it"
   note "marked $id"
   pause_at marked
 
   local listeners failed=''
   listeners=$(cat "$save/listeners")
-  for path in "${files[@]}"; do
-    make_parents "$stage" "$path" && replace_entry "$stage$path" "$path" || failed="installing $path failed"
+  [ -z "$ssh_changed" ] || : >"$save/ssh-applied" || failed="saving that SSH changes failed"
+  for path in "${entries[@]}"; do
+    if [[ $path == *\ absent ]]; then
+      rm -f "${path% absent}" || failed="removing ${path% absent} failed"
+    else
+      make_parents "$stage" "$path" && replace_entry "$stage$path" "$path" || failed="installing $path failed"
+    fi
   done
-  sync
+  bounded sync || failed=${failed:-syncing the installed files failed}
   pause_at installed
-  if [ -z "$failed" ]; then
-    /usr/sbin/sshd -t || failed="the staged SSH settings do not load"
+  if [ -z "$failed" ] && [ -n "$ssh_changed" ]; then
+    bounded /usr/sbin/sshd -t || failed="the staged SSH settings do not load"
   fi
   if [ -z "$failed" ]; then
-    nft -c -f /etc/nftables.conf || failed="the staged firewall does not load"
+    bounded nft -c -f /etc/nftables.conf || failed="the staged firewall does not load"
   fi
   [ -n "$failed" ] || load_firewall || failed="loading the firewall failed"
-  [ -n "$failed" ] || apply_ssh "$listeners" || failed="applying SSH's settings failed"
+  if [ -z "$failed" ] && [ -n "$ssh_changed" ]; then
+    apply_ssh "$listeners" "$(cat "$save/ssh-mode")" || failed="applying SSH's settings failed"
+  fi
   if [ -z "$failed" ]; then
     for spec in "${units[@]}"; do
       read -r name want enable _ <<<"$spec"
-      if [ "$enable" = enabled ]; then
-        bounded systemctl enable --quiet "$name" || failed="enabling $name failed"
-      else
-        bounded systemctl disable --quiet "$name" 2>/dev/null || true
-      fi
+      set_enabled "$name" "$enable" || failed="making $name $enable failed"
       if [ "$want" = stopped ]; then
-        bounded systemctl stop "$name" || failed="stopping $name failed"
+        stop_unit "$name" || failed="stopping $name failed"
       elif printf '%s\n' "${restart_units[@]}" | grep -qxF -- "$name"; then
-        bounded systemctl restart "$name" || failed="starting $name failed"
+        bounded systemctl restart "$name" && unit_active "$name" || failed="starting $name failed"
       fi
     done
   fi
+  if [ -z "$failed" ]; then
+    set_phase applied "$id" || failed="writing that $id is applied failed"
+  fi
   if [ -n "$failed" ]; then
-    revert_change "$id" live || true
     note "refused $id: $failed"
-    die "$failed; what was there before is back"
+    if revert_change "$id" live; then die "$failed; what was there before is back"; fi
+    die "$failed; its revert is incomplete, and its timer tries again"
   fi
   note "changed $id"
   echo "changed $id"
@@ -555,7 +638,7 @@ cmd_change() {
 # their live copies.
 record_staged() {
   local list=$state/staged-paths
-  { cat "$list" 2>/dev/null || true; (cd "$1" && find . -mindepth 1 -printf '/%P\n'); } | sort -u | write_synced "$list"
+  { cat "$list" 2>/dev/null || true; (cd "$1" && find . -mindepth 1 -printf '/%P\n'); } | sort -u | write_synced "$list" || die "could not record the staged paths"
 }
 
 # Starts a play's own staging tree with a copy of the live files and directories that plays
@@ -609,10 +692,18 @@ cmd_revert() {
     echo "the change waiting is $marked, not $id"
     return 0
   fi
-  # At boot, SSH, the firewall and the services have not started yet, and start from the restored
-  # files and enablement.
-  revert_change "$marked" "$([ "$id" = --boot ] && echo boot || echo live)"
+  if ! revert_change "$marked" "$([ "$id" = --boot ] && echo boot || echo live)"; then
+    echo "incomplete $marked"
+    return 1
+  fi
   echo "reverted $marked"
+}
+
+# The fingerprints of the keys in a user's authorized_keys, on one line.
+key_fingerprints() {
+  local home
+  home=$(home_of "$1") && [ -n "$home" ] && [ -f "$home/.ssh/authorized_keys" ] || return 0
+  ssh-keygen -l -f "$home/.ssh/authorized_keys" 2>/dev/null | awk '{ print $2 }' | tr '\n' ' '
 }
 
 cmd_confirm() {
@@ -645,8 +736,31 @@ cmd_confirm() {
     echo "expired $id"
     return 3
   fi
+  case $(phase_of) in
+    "applied $id") ;;
+    "applying $id")
+      # Its operation holds the lock while it runs, so it died before the change was whole.
+      echo "unfinished $id"
+      note "confirm found $id unfinished, and reverts it"
+      if revert_change "$id" live; then echo "reverted $id"; else echo "incomplete $id"; fi
+      return 3
+      ;;
+    *)
+      echo "reverting $id"
+      return 3
+      ;;
+  esac
   echo "pending $id"
-  sed -n '2,$p' "$marker"
+  local line path keys
+  while IFS= read -r line; do
+    path=${line#path }
+    case $path in
+      'login '*) keys=$(key_fingerprints "${path#login }") ;;
+      'jump '*) keys=$(key_fingerprints jump) ;;
+      *) keys='' ;;
+    esac
+    echo "path $path${keys:+ ${keys% }}"
+  done < <(sed -n '2,$p' "$marker")
   echo ready
   local reply=''
   read -r -t 300 reply || true
@@ -656,10 +770,10 @@ cmd_confirm() {
         echo "expired $id"
         return 3
       fi
-      echo kept | write_synced "$outcomes/$id"
-      rm -f "$marker"
-      sync "$state"
-      disarm "$id"
+      echo kept | write_synced "$outcomes/$id" || die "could not write that $id is kept; its timer reverts it"
+      rm -f "$marker" "$phase_file"
+      bounded sync "$state"
+      disarm "$id" || note "the boot unit stayed enabled after keeping $id; it disables itself at boot"
       note "confirmed $id"
       echo "confirmed $id"
       ;;
@@ -680,7 +794,7 @@ cmd_confirm() {
 }
 
 cmd_status() {
-  if [ -e "$marker" ]; then echo "waiting $(marked_id)"; else echo idle; fi
+  if [ -e "$marker" ]; then echo "waiting $(marked_id) ($(phase_of | cut -d' ' -f1))"; else echo idle; fi
 }
 
 [ "$(id -u)" -eq 0 ] || die 'runs as root only'
