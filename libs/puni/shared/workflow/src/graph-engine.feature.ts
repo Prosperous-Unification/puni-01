@@ -44,7 +44,7 @@ function workspaceOf(env: PuniServiceCallEnv): string {
 export function createGraphWorkflowEngine(
   host: PuniGraphEngineRequirements,
 ): PuniGraphWorkflowEngine {
-  const { runStores, clock, timers, hostConfiguration, runSandboxes } = host;
+  const { runStores, clock, timers, ids, hostConfiguration, runSandboxes } = host;
   const { processStopper, traceSender } = host;
   const now = () => clock.now().toISOString();
 
@@ -81,7 +81,7 @@ export function createGraphWorkflowEngine(
     store: PuniRunStore,
     runId: string,
     work: (lease: PuniRunStepLease) => Promise<Value>,
-  ): Promise<Value> => holdingLease({ records: store.records, clock, timers }, runId, work);
+  ): Promise<Value> => holdingLease({ records: store.records, clock, timers, ids }, runId, work);
 
   async function recordOf<Sdk>(
     store: PuniRunStore,
@@ -186,7 +186,7 @@ export function createGraphWorkflowEngine(
           {
             version: 5,
             ...(sandbox === undefined ? {} : { sandboxKind: sandbox }),
-            runId: crypto.randomUUID(),
+            runId: ids.unique(),
             workflow: workflow.name,
             definitionDigest: description.digest,
             runDigest: runDigestOf(description),

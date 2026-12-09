@@ -262,7 +262,7 @@ export function claimApplied(
   };
 }
 
-export function pointsToVerify(
+function pointsToVerify(
   points: readonly PuniWorkflowPoint[],
   digest: string,
 ): readonly PuniWorkflowPoint[] {

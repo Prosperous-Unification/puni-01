@@ -9,31 +9,25 @@ import type {
   PuniProfileName,
   PuniRoundLimits,
 } from './contract';
+import { PuniKeyEmpty } from './failures';
 
 export type {
   PuniAgentAdapter,
   PuniAgentAdapterEntry,
-  PuniAgentName,
   PuniAgentPermissions,
   PuniAgentProfile,
   PuniAdapterRoundRequest,
-  PuniAgentSpec,
   PuniCloudName,
-  PuniAgentContinuation,
   PuniAgentConversation,
   PuniConversationId,
   PuniCredentialSource,
-  PuniEffortId,
   PuniAgentEndpoint,
   PuniExecutionKey,
   PuniRoundImpediment,
   PuniJsonSchema,
   PuniLoginName,
-  PuniModelChoice,
-  PuniModelId,
   PuniObservedLogin,
   PuniPermissionSetting,
-  PuniAgentPermissionName,
   PuniProfileChoice,
   PuniProfileHint,
   PuniProfileName,
@@ -43,10 +37,8 @@ export type {
   PuniRoundProgress,
   PuniRoundReceipt,
   PuniRoundTelemetry,
-  PuniSecretUse,
   PuniSessionAttributes,
   PuniSessionHandle,
-  PuniStrategyName,
   PuniTaskPin,
   PuniToolPermissions,
 } from './contract';
@@ -90,7 +82,7 @@ function isConversationId(value: unknown): value is PuniConversationId {
 
 export function conversationOpenedBy(key: PuniExecutionKey): PuniConversationId {
   const id: string = key;
-  if (!isConversationId(id)) throw new Error('an execution key is never empty');
+  if (!isConversationId(id)) throw new PuniKeyEmpty({ details: { kind: 'an execution key' } });
   return id;
 }
 

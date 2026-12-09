@@ -118,14 +118,14 @@ describe('[p20] navigator plan add through the entrypoint, demo beside demo-reco
         PUNI_HOST_ID: 'other',
         PUNI_ACTOR: 'bob',
       });
-    expect(move(`nav/plans/${base}`, '030-in-progress')).toEqual({
+    expect(move(`nav/plans/${base}`, '020-confirmed')).toEqual({
       code: 0,
-      stdout: `nav/plans/010-draft/${base} -> nav/plans/030-in-progress/${base}\n`,
+      stdout: `nav/plans/010-draft/${base} -> nav/plans/020-confirmed/${base}\n`,
       stderr: '',
     });
     expect(existsSync(join(records, 'nav/plans/010-draft', base))).toBe(false);
-    const moved = readFileSync(join(records, 'nav/plans/030-in-progress', base), 'utf8');
-    expect(moved).toContain('\nstatus: 030-in-progress\nprev-status: 010-draft\n');
+    const moved = readFileSync(join(records, 'nav/plans/020-confirmed', base), 'utf8');
+    expect(moved).toContain('\nstatus: 020-confirmed\nprev-status: 010-draft\n');
     expect(moved).toContain('\nstatus-changed-by: h_other/u_bob/w_none/h_none/m_none/e_none\n');
     expect(moved).toContain('\nupdated-by: h_other/u_bob/w_none/h_none/m_none/e_none\n');
     expect(/^created-.*$/gmu.exec(moved)).toEqual(/^created-.*$/gmu.exec(draft));
@@ -133,10 +133,10 @@ describe('[p20] navigator plan add through the entrypoint, demo beside demo-reco
     expect(runPuni(['burokrat', 'check', '--repo', 'system-records'], state).stdout).toBe(
       'ok: system-records, 17 rules, no findings.\n',
     );
-    const again = move(`nav/plans/030-in-progress/${base}`, '030-in-progress');
+    const again = move(`nav/plans/020-confirmed/${base}`, '020-confirmed');
     expect([again.code, again.stderr]).toEqual([
       2,
-      `error: nav/plans/030-in-progress/${base} is 030-in-progress already\n`,
+      `error: nav/plans/020-confirmed/${base} is 020-confirmed already\n`,
     ]);
     const gone = move('nav/plans/none.md', '010-draft');
     expect([gone.code, gone.stderr]).toEqual([2, 'error: nav/plans/none.md is no record\n']);

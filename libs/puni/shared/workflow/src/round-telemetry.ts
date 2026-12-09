@@ -10,7 +10,7 @@ import { attemptSpanIds } from './run-spans';
 export type PuniTelemetrySettings =
   { readonly kind: 'off' } | { readonly kind: 'on'; readonly endpoint: string };
 
-export const telemetryOff: PuniTelemetrySettings = { kind: 'off' };
+const telemetryOff: PuniTelemetrySettings = { kind: 'off' };
 
 /** A trailing `/` is dropped, as agents add their own `/v1/...` paths. */
 export function readTelemetryFile(value: unknown): PuniValueOrProblem<PuniTelemetrySettings> {
@@ -20,12 +20,8 @@ export function readTelemetryFile(value: unknown): PuniValueOrProblem<PuniTeleme
   if (unknown.length > 0) return { problem: `it has keys it does not know: ${unknown.join(', ')}` };
   const endpoint = value['endpoint'];
   if (typeof endpoint !== 'string') return { problem: 'its endpoint is not a string' };
-  let address: URL;
-  try {
-    address = new URL(endpoint);
-  } catch {
-    return { problem: `its endpoint ${endpoint} is not an address` };
-  }
+  if (!URL.canParse(endpoint)) return { problem: `its endpoint ${endpoint} is not an address` };
+  const address = new URL(endpoint);
   if (address.protocol !== 'http:' && address.protocol !== 'https:') {
     return { problem: `its endpoint ${endpoint} is not an http or https address` };
   }

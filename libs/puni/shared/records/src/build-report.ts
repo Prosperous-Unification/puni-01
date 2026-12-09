@@ -73,6 +73,3 @@ export function buildReportInPercent(report: PuniBuildReport): PuniBuildReport {
     leaves: report.leaves.map((leaf) => ({ ...leaf, scores: leaf.scores.map(percentOfShare) })),
   };
 }
-
-/** What a build report keeps of one leaf. */
-export type PuniBuiltLeaf = PuniBuildReport['leaves'][number];

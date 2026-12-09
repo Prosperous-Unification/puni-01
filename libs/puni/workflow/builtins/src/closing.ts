@@ -1,6 +1,10 @@
 import { Annotation } from '@langchain/langgraph';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
-import type { PuniPlanningLook, PuniPlanningRunRepositories } from '@puni-monorepo/shared-planning';
+import {
+  type PuniPlanningLook,
+  type PuniPlanningRunRepositories,
+  publishRetriesLimit,
+} from '@puni-monorepo/shared-planning';
 import type {
   PuniPublishOutcome,
   PuniRecordCandidate,
@@ -15,6 +19,7 @@ import {
   type PuniGraphChannelsState,
   createTask,
 } from '@puni-monorepo/shared-workflow';
+import { PuniRunStateMissing } from './failures';
 
 export type PuniWorkflowSdkCall<Input, Output> = (
   call: PuniServiceCall<Input>,
@@ -91,7 +96,8 @@ export function filedIn({ records }: PuniPlanningRunRepositories): PuniRecordsRe
 }
 
 export function requireKept<Value>(value: Value | undefined, name: string): Value {
-  if (value === undefined) throw new Error(`the run kept no ${name}`);
+  if (value === undefined)
+    throw new PuniRunStateMissing({ details: { reason: `the run kept no ${name}` } });
   return value;
 }
 
@@ -159,6 +165,8 @@ export function createClosingTasks<State extends PuniClosingState>(
       },
     }),
     publish: createTask<State, ClosingUpdate>('publish', {
+      // A step publishes once more than its retries, and once more when it files again first.
+      visits: publishRetriesLimit + 2,
       run: async (state, env) => {
         await look(state, env, { branches: false });
         const candidate = requireKept(state.candidate, 'candidate');

@@ -20,14 +20,14 @@ import { readSourceFile } from '../source-files';
 import { listReadAnchors, readAsBefore } from '../links';
 import { findMissingAnchor } from './links.rule';
 
-export interface PuniDocCode {
+interface PuniDocCode {
   readonly path: string;
   readonly inComment: boolean;
   readonly spans: readonly PuniCodePiece[];
   readonly blocks: readonly PuniCodePiece[];
 }
 
-export interface PuniCodePiece {
+interface PuniCodePiece {
   readonly code: string;
   readonly line?: number;
 }

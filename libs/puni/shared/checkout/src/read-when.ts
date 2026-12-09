@@ -1,6 +1,6 @@
 import { countWords } from './word-count';
 
-export const readWhenWordBudget = 20;
+const readWhenWordBudget = 20;
 
 export function judgeReadWhen(text: string): string | undefined {
   const problems: string[] = [];

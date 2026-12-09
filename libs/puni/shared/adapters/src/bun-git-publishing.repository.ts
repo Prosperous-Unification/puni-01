@@ -21,7 +21,7 @@ const isNormalised = (path: string): boolean =>
 
 const pathsPerRun = 500;
 
-function digestDestination(url: string): string {
+export function digestDestination(url: string): string {
   const [, scheme = '', user = '', place = ''] =
     /^([a-z][a-z0-9+.-]*):\/\/(?:([^/?#]*)@)?(.*)$/isu.exec(url) ?? [];
   const isSsh = /^(?:git\+)?ssh(?:\+git)?$/iu.test(scheme);

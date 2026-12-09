@@ -34,7 +34,3 @@ export interface PuniPlanningSettingsResolver {
 export interface PuniPlanningRequirements {
   readonly git: PuniGit;
 }
-
-export interface PuniPlanningExports {
-  readonly planningSettings: PuniPlanningSettingsResolver;
-}

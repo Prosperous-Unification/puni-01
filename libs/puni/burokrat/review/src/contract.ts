@@ -13,18 +13,18 @@ import type {
   PuniReviewTemplates,
 } from '@puni-monorepo/shared-records';
 
-export interface PuniReviewStartRequest {
+interface PuniReviewStartRequest {
   readonly kind: 'burokrat review start';
   readonly request: string;
   readonly state: string;
 }
 
-export interface PuniReviewNextRequest {
+interface PuniReviewNextRequest {
   readonly kind: 'burokrat review next';
   readonly state: string;
 }
 
-export interface PuniReviewSubmitRequest {
+interface PuniReviewSubmitRequest {
   readonly kind: 'burokrat review submit';
   readonly state: string;
   readonly responseFile: string;
@@ -107,14 +107,14 @@ export interface PuniReviewRequirements {
   readonly reviewTemplates: PuniReviewTemplates;
 }
 
-export type PuniReviewStartInput =
+type PuniReviewStartInput =
   | { readonly state: string; readonly request: string }
   | { readonly state: string; readonly requested: unknown };
-export type PuniReviewNextInput = Omit<PuniReviewNextRequest, 'kind'>;
-export type PuniReviewSubmitInput =
+type PuniReviewNextInput = Omit<PuniReviewNextRequest, 'kind'>;
+type PuniReviewSubmitInput =
   | { readonly state: string; readonly responseFile: string }
   | { readonly state: string; readonly response: unknown };
-export type PuniReviewFileInput = Omit<PuniReviewFileRequest, 'kind'> & {
+type PuniReviewFileInput = Omit<PuniReviewFileRequest, 'kind'> & {
   readonly completed?:
     | { readonly runs: readonly number[]; readonly findings: PuniReviewRecord['findings'] }
     | undefined;

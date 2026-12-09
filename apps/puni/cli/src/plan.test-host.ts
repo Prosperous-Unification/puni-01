@@ -44,9 +44,9 @@ export const fullDesign = {
   leftOut: [],
 };
 
-export const lineDesign = { ...fullDesign, requirements: [], components: [] };
+const lineDesign = { ...fullDesign, requirements: [], components: [] };
 
-export const leaf = (number: string, over: object = {}) => ({
+const leaf = (number: string, over: object = {}) => ({
   number,
   name: `Tea ${number} is served`,
   type: null,

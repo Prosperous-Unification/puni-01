@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import {
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createPerformingHost,
   createRecordingTraceSender,
   testEnv,
 } from '@puni-monorepo/shared-testing';
+import { PuniRegistryMissing } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
 import type {
   PuniAgentAdapter,
@@ -117,6 +119,18 @@ const collector = 'http://127.0.0.1:4318';
  * `traceSender`, and has a `telemetry.json` naming {@link collector} unless `telemetry` is false.
  * Each call to `engine()` makes a new engine over the same store, as another process would.
  */
+/** A run continued from a copy of its workspace asks where both file records: neither is in a system. */
+const outsideAnySystem = {
+  locate: (cwd: string): never => {
+    throw new PuniRegistryMissing({ details: { rule: 'repository.root', path: '.', cwd } });
+  },
+  resolve: (): never => {
+    throw new PuniRegistryMissing({
+      details: { rule: 'repository.root', path: '.', cwd: 'the test' },
+    });
+  },
+};
+
 function open(traceSender: PuniTraceSender, telemetry = true) {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-spans-'));
   directories.push(root);
@@ -127,11 +141,13 @@ function open(traceSender: PuniTraceSender, telemetry = true) {
       runStores: createHostRunStores(),
       clock: { now: () => new Date(Date.UTC(2031, 0, 1, 0, minute++)) },
       timers: createManualTimers().timers,
+      ids: createCountingIds(),
       ...createPerformingHost({
         configuration: { profiles, ...(telemetry ? { telemetry: { endpoint: collector } } : {}) },
         agentAdapters: [agent.entry],
         traceSender,
       }),
+      checkoutRegistry: outsideAnySystem,
     });
   return { engine, env: testEnv(root), agent };
 }

@@ -36,7 +36,7 @@ export function splitFences(text: string): { readonly prose: string[]; readonly 
   return { prose, fenced };
 }
 
-export function readPathToken(span: string): string | undefined {
+function readPathToken(span: string): string | undefined {
   if (!span.includes('/') || /[\s*?[\]{}<>$]/u.test(span)) return undefined;
   if (/^(\.\.|\/|~|-)/u.test(span) || /^[A-Za-z][\w+.-]*:/u.test(span)) return undefined;
   const isDirectory = span.endsWith('/');

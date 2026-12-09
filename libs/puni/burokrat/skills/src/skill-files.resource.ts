@@ -7,6 +7,7 @@ import converge from './bundled/puni-converge/SKILL.md' with { type: 'text' };
 import workflow from './bundled/puni-workflow/SKILL.md' with { type: 'text' };
 import type { PuniCallStop } from '@puni-monorepo/shared-service';
 import type { PuniSkillFilesResource, PuniSkillsInstallRequest } from './contract';
+import { errnoOf } from '@puni-monorepo/shared-failures';
 
 const bundledSkills = [
   { name: 'puni-plan', text: plan },
@@ -98,7 +99,7 @@ function writeMissing(
     fileSystem.writeNew(target, file.text);
     return 'written';
   } catch (caught) {
-    if (!(caught instanceof Error && 'code' in caught && caught.code === 'EEXIST')) throw caught;
+    if (errnoOf(caught) !== 'EEXIST') throw caught;
     const concurrent = destination(fileSystem, root, file);
     return concurrent === 'current'
       ? 'current'

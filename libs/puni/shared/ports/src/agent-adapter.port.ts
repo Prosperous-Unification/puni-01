@@ -4,10 +4,10 @@ import type { PuniProcessWorkspace, PuniSandboxKind } from './run-sandboxes.port
 
 type Branded<Brand extends string> = string & { readonly [brand in `puni${Brand}`]: true };
 
-export type PuniStrategyName = string;
+type PuniStrategyName = string;
 export type PuniAgentName = string;
-export type PuniModelId = string;
-export type PuniEffortId = string;
+type PuniModelId = string;
+type PuniEffortId = string;
 export type PuniCloudName = string;
 export type PuniLoginName = string;
 export type PuniProfileName = Branded<'ProfileName'>;
@@ -21,7 +21,7 @@ export interface PuniAgentSpec {
   readonly agent: PuniAgentName;
 }
 
-export interface PuniModelChoice {
+interface PuniModelChoice {
   readonly model: PuniModelId;
   readonly effort?: PuniEffortId | undefined;
 }
@@ -52,7 +52,7 @@ export interface PuniAgentPermissions {
   readonly tools: PuniToolPermissions;
 }
 
-export type PuniAgentPermissionName = Exclude<keyof PuniAgentPermissions, 'tools'>;
+type PuniAgentPermissionName = Exclude<keyof PuniAgentPermissions, 'tools'>;
 
 export interface PuniRoundLimits {
   readonly refusals: number;
@@ -77,7 +77,13 @@ export interface PuniObservedLogin {
 }
 
 export type PuniRoundImpediment =
-  | { readonly kind: 'adapter'; readonly strategy: string; readonly agent: string }
+  | {
+      readonly kind: 'adapter';
+      readonly strategy: string;
+      readonly agent: string;
+      /** Why the installed adapter did not load; absent when none is installed. */
+      readonly problem?: string;
+    }
   | { readonly kind: 'agentCommand'; readonly command: string }
   | {
       readonly kind: 'login';
@@ -166,7 +172,7 @@ export type PuniAdapterRoundOutcome =
   | { readonly kind: 'timedOut'; readonly afterMs: number }
   | { readonly kind: 'cancelled' };
 
-export type PuniAgentContinuation = 'chosenId' | 'reportedId' | 'none';
+type PuniAgentContinuation = 'chosenId' | 'reportedId' | 'none';
 
 /** Reads no secret to observe a login; its agent's environment is an allow-list (`ambientNames`). */
 export interface PuniAgentAdapter<Spec extends PuniAgentSpec = PuniAgentSpec> {

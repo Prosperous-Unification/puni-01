@@ -1,6 +1,6 @@
 import { GraphRecursionError } from '@langchain/langgraph';
-import { isRecord } from '@puni-monorepo/shared-checkout';
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { isRecord, PuniCheckoutMissing, PuniRegistryMissing } from '@puni-monorepo/shared-checkout';
+import { describeCause, settled } from '@puni-monorepo/shared-failures';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
 import type { PuniSessionAttributes } from './agent-port';
 import { labelsOfAgent, type PuniProfilesFile } from './agent-profiles';
@@ -21,14 +21,15 @@ import type {
 import type { PuniCompiledWorkflowGraph } from './graph-description';
 import { isBlockage, recordTaskEvents } from './graph-attempts';
 import { isTicket } from './graph-run-record';
-import { envKey } from './graph-tasks';
-import { refuseWorkflow } from './failures';
+import { envKey, puniChannels } from './graph-tasks';
+import { refuseWorkflow, PuniSecretProviderMissing } from './failures';
 import { impedimentReason } from './impediments';
+import { visitGrantsKey, visitGrantsOf } from './task-visits';
 
 /** A performed task's rounds run in one LangGraph step, whose default limit of 25 would stop an honest task with many rounds. */
 const stepRoundLimit = 1000;
 
-const puniChannelNames = new Set(['puniInputs', 'puniTurns']);
+const puniChannelNames = new Set(Object.keys(puniChannels));
 
 export function attemptsAt(
   attempts: Readonly<Record<string, readonly PuniTaskAttempt[]>>,
@@ -53,8 +54,12 @@ function recordsOf(
 ): string | undefined {
   try {
     return registry.resolve(registry.locate(root), 'system-records').root;
-  } catch {
-    return undefined;
+  } catch (cause) {
+    // A directory outside any system, or one whose records are not checked out, files none here.
+    if (cause instanceof PuniRegistryMissing || cause instanceof PuniCheckoutMissing) {
+      return undefined;
+    }
+    throw cause;
   }
 }
 
@@ -199,6 +204,8 @@ export async function advanceStep(
     | 'processStopper'
     | 'traceSender'
     | 'clock'
+    | 'timers'
+    | 'ids'
   >,
   step: PuniRunStepContext,
 ): Promise<{ readonly answer: PuniWorkflowAnswer; readonly record: PuniGraphRunRecord }> {
@@ -254,9 +261,11 @@ export async function advanceStep(
     slots: host.roundSlots,
     log: host.performanceLog,
     stopper: host.processStopper,
+    timers: host.timers,
+    ids: host.ids,
     inSandbox<Value>(work: () => Promise<Value>): Promise<Value> {
       const next = turn.then(work, work);
-      turn = next.catch(() => undefined);
+      turn = settled(next);
       return next;
     },
     now,
@@ -264,7 +273,7 @@ export async function advanceStep(
     async resolveSecret(ref) {
       const provider = host.secretProviders.find((candidate) => candidate.name === ref.provider);
       if (provider === undefined) {
-        throw new Error(`the host installs no secret provider ${ref.provider}`);
+        throw new PuniSecretProviderMissing({ details: { provider: ref.provider } });
       }
       const { value, lease } = await provider.resolve(ref);
       return {
@@ -280,7 +289,7 @@ export async function advanceStep(
   let stopped: { readonly cause: unknown } | undefined;
   try {
     const events = await graph.stream(input, {
-      ...config,
+      configurable: { ...config.configurable, [visitGrantsKey]: visitGrantsOf(record.attempts) },
       streamMode: ['tasks', 'custom'],
       signal: lost,
       recursionLimit: stepRoundLimit,

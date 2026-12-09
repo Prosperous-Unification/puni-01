@@ -3,20 +3,17 @@ import { Pool } from 'pg';
 import { describeCause } from '@puni-monorepo/shared-failures';
 import type { PuniRunStoreLocation, PuniRunStores } from '@puni-monorepo/shared-ports';
 import { PuniBunSqliteCheckpointer } from './bun-sqlite-checkpointer.repository';
-import { PuniRunStoreUnopened } from './failures';
+import { PuniRunStoreUnopened, PuniRunStoreLocationInvalid } from './failures';
 import { PuniBunSqliteRoundJournal, PuniPostgresRoundJournal } from './round-journal.repository';
 import { PuniBunSqliteRunRecords, PuniPostgresRunRecords } from './run-records.repository';
 
 function nameOf(location: PuniRunStoreLocation): string {
   if (location.kind === 'sqlite') return location.path;
-  try {
-    const url = new URL(location.url);
-    url.password = '';
-    url.username = '';
-    return url.toString();
-  } catch {
-    return 'a PostgreSQL URL that is not a URL';
-  }
+  if (!URL.canParse(location.url)) return 'a PostgreSQL URL that is not a URL';
+  const url = new URL(location.url);
+  url.password = '';
+  url.username = '';
+  return url.toString();
 }
 
 export function createRunStores(): PuniRunStores {
@@ -24,7 +21,10 @@ export function createRunStores(): PuniRunStores {
     async open(location) {
       try {
         if (location.kind === 'sqlite') {
-          if (!location.path.startsWith('/')) throw new Error('the path is not absolute');
+          if (!location.path.startsWith('/'))
+            throw new PuniRunStoreLocationInvalid({
+              details: { reason: 'the path is not absolute' },
+            });
           const checkpointer = new PuniBunSqliteCheckpointer(location.path);
           const records = new PuniBunSqliteRunRecords(location.path);
           const journal = new PuniBunSqliteRoundJournal(location.path);
@@ -42,7 +42,9 @@ export function createRunStores(): PuniRunStores {
           };
         }
         if (!/^postgres(?:ql)?:\/\//u.test(location.url)) {
-          throw new Error('the URL is not postgres:// or postgresql://');
+          throw new PuniRunStoreLocationInvalid({
+            details: { reason: 'the URL is not postgres:// or postgresql://' },
+          });
         }
         const pool = new Pool({ connectionString: location.url });
         const checkpointer = new PostgresSaver(pool);

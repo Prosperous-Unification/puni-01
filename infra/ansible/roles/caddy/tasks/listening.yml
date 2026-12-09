@@ -7,7 +7,7 @@
 - name: Fail unless Caddy itself listens on each site's addresses
   ansible.builtin.shell:
     cmd: |
-      set -eu
+      set -euo pipefail
       listeners=$(ss -Htlnp 'sport = :443')
       for address in {% for site in caddy_sites %}{% if site.tls | default('') == 'internal' %}{% for bound in (site.bind | default('127.0.0.1')).split() %}{% set bare = bound.strip('[]') %}{{ ('[' ~ bare ~ ']' if ':' in bare else bare) | quote }}:443 {% endfor %}{% else %}'*:443' {% endif %}{% endfor %}; do
         printf '%s\n' "$listeners" | awk -v want="$address" '$4 == want && /"caddy"/ { found = 1 } END { exit !found }' \

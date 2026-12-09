@@ -1,4 +1,10 @@
 ---
+# Handlers run even after a play failed (force_handlers). This one comes first: once guard's change
+# is reverted it fails, and a failed handler stops the restart after it.
+- name: Refuse to restart Caddy once guard's change is reverted
+  ansible.builtin.include_tasks: '{{ role_path }}/../guard/tasks/applying.yml'
+  listen: Restart Caddy
+
 - name: Restart Caddy
   ansible.builtin.systemd_service:
     name: caddy

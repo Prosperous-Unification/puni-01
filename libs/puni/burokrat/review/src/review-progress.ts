@@ -15,6 +15,7 @@ import type {
 } from './contract';
 import { refuseReview } from './failures';
 import { reviewText } from './review-input';
+import { describeCause } from '@puni-monorepo/shared-failures';
 
 /** The first task always discovers independently. */
 export function openReview(input: PuniReviewBrief): PuniReviewProgress {
@@ -66,7 +67,7 @@ function parseCandidates(
     try {
       return parseReviewCandidate(candidate, criteria);
     } catch (cause) {
-      return refuseReview(cause instanceof Error ? cause.message : String(cause));
+      return refuseReview(describeCause(cause));
     }
   });
 }

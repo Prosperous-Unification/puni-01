@@ -1,7 +1,7 @@
-import type { PuniClock, PuniRunRecords, PuniRunStore, PuniTimers } from './contract';
+import type { PuniClock, PuniIds, PuniRunRecords, PuniRunStore, PuniTimers } from './contract';
 import type { PuniGraphWorkflow } from './graph-description';
 import { describeCause } from '@puni-monorepo/shared-failures';
-import { refuseWorkflow } from './failures';
+import { refuseWorkflow, PuniStepLeaseLost } from './failures';
 
 /** Renewed every third of this, so a step runs as long as its work while a dead process frees its run soon. */
 const leaseMs = 2 * 60 * 1000;
@@ -20,11 +20,17 @@ export async function holdingLease<Value>(
     records,
     clock,
     timers,
-  }: { readonly records: PuniRunRecords; readonly clock: PuniClock; readonly timers: PuniTimers },
+    ids,
+  }: {
+    readonly records: PuniRunRecords;
+    readonly clock: PuniClock;
+    readonly timers: PuniTimers;
+    readonly ids: PuniIds;
+  },
   runId: string,
   work: (lease: PuniRunStepLease) => Promise<Value>,
 ): Promise<Value> {
-  const holder = crypto.randomUUID();
+  const holder = ids.unique();
   const at = clock.now().getTime();
   const taken = await records.lease(runId, { holder, now: at, until: at + leaseMs });
   if (taken !== undefined) {
@@ -34,7 +40,7 @@ export async function holdingLease<Value>(
   }
   const lost = new AbortController();
   const lose = (why: string) => {
-    if (!lost.signal.aborted) lost.abort(new Error(why));
+    if (!lost.signal.aborted) lost.abort(new PuniStepLeaseLost({ details: { reason: why } }));
   };
   let until = at + leaseMs;
   let renewing = false;

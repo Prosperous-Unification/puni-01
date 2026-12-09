@@ -7,8 +7,10 @@ export const principlesCommandBinding: PuniCheckCommandBindings['burokrat princi
   input: () => ({}),
   print(listing, io) {
     const blocks = listing.map(
-      ({ id, title, rules }) =>
-        `${id}: ${title}\n  ${rules.length === 0 ? '(no repository rule)' : rules.join(', ')}\n`,
+      ({ id, title, rules, lintRules }) =>
+        `${id}: ${title}\n  ${rules.length === 0 ? '(no repository rule)' : rules.join(', ')}\n${
+          lintRules.length === 0 ? '' : `  lint: ${lintRules.join(', ')}\n`
+        }`,
     );
     io.stdout(blocks.join(''));
     return 0;

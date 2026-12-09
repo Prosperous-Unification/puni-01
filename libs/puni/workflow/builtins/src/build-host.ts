@@ -15,6 +15,7 @@ import {
   authorOf,
   isBuildReport,
   readFiledReview,
+  PuniReviewRecordInvalid,
   judgePlanForm2,
   readRecordBody,
   readRecordData,
@@ -28,6 +29,7 @@ import { type } from 'arktype';
 import type { PuniBuildHost, PuniBuildPlanRecord } from './build';
 import { buildLeafReplySchema, buildLeafScoreReplySchema } from './build-replies';
 import type { PuniLeafBuildOptions } from './leaf-build-options';
+import { PuniPlanUnbuildable, PuniBuildStepFailed } from './failures';
 
 export interface PuniBuildHostRequirements {
   readonly checkoutRegistry: PuniRepositoryRegistryResource;
@@ -106,7 +108,9 @@ function readJson<Schema extends type.Any>(
   if (text === undefined) return fallback;
   const read: unknown = schema(JSON.parse(text));
   if (read instanceof type.errors)
-    throw new Error(`${path} is not what a build keeps: ${read.summary}`);
+    throw new PuniPlanUnbuildable({
+      details: { reason: `${path} is not what a build keeps: ${read.summary}` },
+    });
   return read;
 }
 
@@ -147,15 +151,21 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
     readPlan(path, env) {
       const { files } = recordsOf(env);
       const file = recordsCatalog.locate(files, path);
-      if (file?.kind !== 'plan') throw new Error(`${path} is no plan record`);
+      if (file?.kind !== 'plan')
+        throw new PuniPlanUnbuildable({ details: { reason: `${path} is no plan record` } });
       const status = recordPlaceOf(file.path)?.status;
-      if (status === undefined) throw new Error(`${file.path} has no status`);
+      if (status === undefined)
+        throw new PuniPlanUnbuildable({ details: { reason: `${file.path} has no status` } });
       const judged = judgePlanForm2(dataOf(env, file.path, 'plan'));
       if ('problem' in judged)
-        throw new Error(`${file.path} holds no plan of form 2: ${judged.problem}`);
+        throw new PuniPlanUnbuildable({
+          details: { reason: `${file.path} holds no plan of form 2: ${judged.problem}` },
+        });
       const { document } = judged;
       if (document.plan === undefined || document.outcome !== 'accepted') {
-        throw new Error(`${file.path} holds no accepted plan`);
+        throw new PuniPlanUnbuildable({
+          details: { reason: `${file.path} holds no accepted plan` },
+        });
       }
       const read: PuniBuildPlanRecord = {
         path: file.path,
@@ -255,7 +265,10 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
           input: { leaf, base: candidate.base, commit: candidate.commit },
           replySchema: buildLeafScoreReplySchema,
         });
-        if ('failure' in round) throw new Error(`the leaf could not be scored: ${round.failure}`);
+        if ('failure' in round)
+          throw new PuniBuildStepFailed({
+            details: { reason: `the leaf could not be scored: ${round.failure}` },
+          });
         return round.reply;
       };
       const leavesFile = join(directory, 'leaves.json');
@@ -302,7 +315,9 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
     async review(plan, env) {
       const template = plan.plan.finalReview;
       if (template === undefined)
-        throw new Error('the plan names no template for its final review');
+        throw new PuniPlanUnbuildable({
+          details: { reason: 'the plan names no template for its final review' },
+        });
       const revision = await git.fetchTip(
         env.workspace.root,
         await git.baseBranch(env.workspace.root),
@@ -317,8 +332,9 @@ export function createBuildHost(needs: PuniBuildHostRequirements): PuniBuildHost
         .flatMap(({ path }) => {
           try {
             return [{ path, read: readFiledReview(files.readText(path)) }];
-          } catch {
-            return [];
+          } catch (cause) {
+            if (cause instanceof PuniReviewRecordInvalid) return [];
+            throw cause;
           }
         })
         .filter(

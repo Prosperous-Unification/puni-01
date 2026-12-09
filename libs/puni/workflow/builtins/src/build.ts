@@ -25,6 +25,12 @@ import {
   createTask,
 } from '@puni-monorepo/shared-workflow';
 import { lastValueChannel } from './closing';
+import {
+  PuniWorkflowInputInvalid,
+  PuniRunStateMissing,
+  PuniPlanUnbuildable,
+  PuniBuildStepFailed,
+} from './failures';
 
 type BuiltPlan = Extract<PuniPlanForm2, { plan: unknown }>;
 
@@ -82,29 +88,39 @@ function atOnceOf(inputs: Readonly<Record<string, string>>): number {
   const given = inputs['atOnce'] ?? String(defaultAtOnce);
   const atOnce = Number(given);
   if (!Number.isInteger(atOnce) || atOnce < 1) {
-    throw new Error(`the input atOnce is ${given}, not a whole number from 1`);
+    throw new PuniWorkflowInputInvalid({
+      details: { reason: `the input atOnce is ${given}, not a whole number from 1` },
+    });
   }
   return atOnce;
 }
 
 function inputOf(inputs: Readonly<Record<string, string>>, name: string): string {
   const value = (inputs[name] ?? '').trim();
-  if (value === '') throw new Error(`the input ${name} is missing`);
+  if (value === '')
+    throw new PuniWorkflowInputInvalid({ details: { reason: `the input ${name} is missing` } });
   return value;
 }
 
 function claimedPlan(state: Shape): NonNullable<Shape['plan']> {
-  if (state.plan === undefined) throw new Error('the plan was never claimed');
+  if (state.plan === undefined)
+    throw new PuniRunStateMissing({ details: { reason: 'the plan was never claimed' } });
   return state.plan;
 }
 
 function reachedRevision(state: Shape): string {
-  if (state.revision === undefined) throw new Error('the final gate left no revision to report');
+  if (state.revision === undefined)
+    throw new PuniRunStateMissing({
+      details: { reason: 'the final gate left no revision to report' },
+    });
   return state.revision;
 }
 
 function reviewedRecord(state: Shape): string {
-  if (state.reviewed === undefined) throw new Error('the final review left no record to report');
+  if (state.reviewed === undefined)
+    throw new PuniRunStateMissing({
+      details: { reason: 'the final review left no record to report' },
+    });
   return state.reviewed.record;
 }
 
@@ -116,7 +132,9 @@ async function planOf(
   const plan = claimedPlan(state);
   const read = await puni.build.readPlan(plan.path, env);
   if (buildDigest(read.document) !== plan.digest) {
-    throw new Error(`the plan at ${read.path} changed since the build claimed it`);
+    throw new PuniPlanUnbuildable({
+      details: { reason: `the plan at ${read.path} changed since the build claimed it` },
+    });
   }
   return read;
 }
@@ -140,22 +158,27 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
             atOnceOf(puniInputs);
             const read = await puni.build.readPlan(inputOf(puniInputs, 'plan'), env);
             const claimed = claimOf(read.document, read.status);
-            if ('problem' in claimed) throw new Error(claimed.problem);
+            if ('problem' in claimed)
+              throw new PuniPlanUnbuildable({ details: { reason: claimed.problem } });
             if (read.unbuildable.length > 0) {
-              throw new Error(`the plan cannot be built: ${read.unbuildable.join('; ')}`);
+              throw new PuniPlanUnbuildable({
+                details: { reason: `the plan cannot be built: ${read.unbuildable.join('; ')}` },
+              });
             }
             const digest = buildDigest(read.document);
             if (claimed.claim === 'answer') {
               const report = await puni.build.findReport(digest, env);
               if (report === undefined) {
-                throw new Error(
-                  `the plan at ${read.path} is completed, but no build report names its digest`,
-                );
+                throw new PuniPlanUnbuildable({
+                  details: {
+                    reason: `the plan at ${read.path} is completed, but no build report names its digest`,
+                  },
+                });
               }
               return { plan: { path: read.path, digest }, filed: report };
             }
             const held = await puni.build.claim(digest, inputOf(puniInputs, 'journal'), env);
-            if (held !== undefined) throw new Error(held);
+            if (held !== undefined) throw new PuniPlanUnbuildable({ details: { reason: held } });
             const path =
               claimed.claim === 'start'
                 ? await puni.build.moveTo(read.path, '030-in-progress', env)
@@ -201,6 +224,9 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
       )
       .addNode(
         ...createTask<Shape, Update>('review', {
+          // The gate sends the build back to review when the revision moved since the last one; a
+          // base that keeps moving blocks the run at the bound, and the next step reviews again.
+          visits: 100,
           run: async (state, env) => {
             const { document } = await planOf(puni, state, env);
             const review = await puni.build.review(document, env);
@@ -247,7 +273,9 @@ export const buildWorkflow: PuniGraphWorkflow<PuniBuildSdk> = {
             };
             const problem = judgeBuildReport(document, path, report);
             if (problem !== undefined)
-              throw new Error(`the build report is incomplete: ${problem}`);
+              throw new PuniBuildStepFailed({
+                details: { reason: `the build report is incomplete: ${problem}` },
+              });
             return { filed: await puni.build.complete(path, report, env) };
           },
         }),

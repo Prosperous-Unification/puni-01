@@ -20,6 +20,7 @@ import {
 } from './stress';
 import {
   createFindingTasks,
+  findVisits,
   pointChannels,
   readResolve,
   cutInputs,
@@ -37,6 +38,7 @@ import {
   recordValuesOf,
 } from './record-task';
 import { lastValueChannel } from './closing';
+import { PuniWorkflowInputInvalid, PuniReviewRefused, PuniReviewRunsExceeded } from './failures';
 
 /** `check` runs each time the node runs: before each paid agent round, each judged reply and each settling. */
 function checkedFirst<State, Update>(
@@ -56,14 +58,23 @@ function checkedFirst<State, Update>(
 
 const stressRuns = 3;
 
+function boundedRuns(maxRuns: number): number {
+  if (maxRuns > findVisits) {
+    throw new PuniReviewRunsExceeded({ details: { asked: maxRuns, most: findVisits } });
+  }
+  return maxRuns;
+}
+
 function readRuns(inputs: Readonly<Record<string, string>>): number | undefined {
   const text = inputs['runs'];
   if (text === undefined) return undefined;
   const runs = Number(text);
   if (text.trim() === '' || !Number.isInteger(runs) || runs < 1) {
-    throw new Error(`the input runs is ${text}, which is not a whole number of at least 1`);
+    throw new PuniWorkflowInputInvalid({
+      details: { reason: `the input runs is ${text}, which is not a whole number of at least 1` },
+    });
   }
-  return runs;
+  return boundedRuns(runs);
 }
 
 export type PuniReviewSdk = PuniFindingsSdk &
@@ -110,7 +121,7 @@ const isStress = (inputs: Readonly<Record<string, string>>): boolean =>
 
 const saves = (inputs: Readonly<Record<string, string>>): boolean => inputs['save'] !== 'off';
 
-export function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | undefined {
+function reviewInputProblem(inputs: Readonly<Record<string, string>>): string | undefined {
   readResolve(inputs);
   readCuts(inputs);
   readRuns(inputs);
@@ -147,7 +158,7 @@ export function reviewInputProblem(inputs: Readonly<Record<string, string>>): st
 const revisionWord = /^(?:[^\s.]\S*\.{2,3}\S+|[0-9a-f]{7,40})$/u;
 
 /** A goal that merely mentions a file is not code: every word must be a path, a commit id or a range. */
-export function codeIn(
+function codeIn(
   subject: string,
   places: readonly PuniRepositoryPlace[],
   exists: (path: string) => boolean,
@@ -189,13 +200,15 @@ function stressSubject(
   const exists = (path: string) => puni.fileSystem.exists(path);
   const code = codeIn(subject, places, exists);
   if (code !== undefined) {
-    throw new Error(
-      `the stress template is not for code, and the subject is code: ${code}; review code with another template, such as code-quality`,
-    );
+    throw new PuniReviewRefused({
+      details: {
+        reason: `the stress template is not for code, and the subject is code: ${code}; review code with another template, such as code-quality`,
+      },
+    });
   }
   if (!save) return subject;
   const recorded = recordedSubject(subject, places, exists);
-  if ('problem' in recorded) throw new Error(recorded.problem);
+  if ('problem' in recorded) throw new PuniReviewRefused({ details: { reason: recorded.problem } });
   return recorded.text;
 }
 
@@ -255,7 +268,8 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
         ...createTask<Shape, Update>('start', {
           run: async ({ puniInputs }, env) => {
             const problem = reviewInputProblem(puniInputs);
-            if (problem !== undefined) throw new Error(problem);
+            if (problem !== undefined)
+              throw new PuniReviewRefused({ details: { reason: problem } });
             const { id, version } = templateOf(puniInputs);
             if (isStress(puniInputs)) {
               const subject = stressSubject(puni, puniInputs['subject'] ?? '', env, {
@@ -264,7 +278,8 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
               const found = puni.checkoutRegistry.locate(env.workspace.root);
               const root = puni.checkoutRegistry.resolve(found, 'system-state').root;
               const { criteria } = puni.reviewTemplates.load(root, id, version);
-              return { subject, review: { criteria, maxRuns: readRuns(puniInputs) ?? stressRuns } };
+              const maxRuns = readRuns(puniInputs) ?? stressRuns;
+              return { subject, review: { criteria, maxRuns } };
             }
             const runs = readRuns(puniInputs);
             const request =
@@ -282,6 +297,7 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
               input: { ...request, state: puniInputs['journal'] ?? '' },
               env,
             });
+            boundedRuns(output.maxRuns ?? 1);
             return { review: output };
           },
         }),
@@ -306,6 +322,8 @@ export const reviewWorkflow: PuniGraphWorkflow<PuniReviewSdk> = {
       )
       .addNode(
         ...createTask<Shape, Update>('file', {
+          // A refused filing asks for the record's values again; ten refusals end the run.
+          visits: 10,
           run: (state, env) => {
             const values = recordValuesOf(state);
             if (!isStress(state.puniInputs)) {

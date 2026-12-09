@@ -7,6 +7,7 @@ import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { type } from 'arktype';
 import {
   createHostRunStores,
+  createCountingIds,
   createManualTimers,
   createMemoryPerformanceLog,
   createMemorySlots,
@@ -169,6 +170,7 @@ function open(
     runStores: createHostRunStores(),
     clock: { now: () => new Date(Date.UTC(2031, 0, 1)) },
     timers: createManualTimers().timers,
+    ids: createCountingIds(),
     ...createPerformingHost({ ...given, configuration, agentAdapters: [adapter] }),
   });
   const env = testEnv(root);

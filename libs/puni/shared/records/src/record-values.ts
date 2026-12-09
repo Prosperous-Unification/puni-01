@@ -3,9 +3,9 @@ import { countWords, leavesRoot } from '@puni-monorepo/shared-checkout';
 import { isAuthor } from './record-author';
 import type { PuniRecordFile } from './contract';
 import { PuniRecordDirectoryInvalid } from './failures';
-import { slugifyTitle } from './record-text';
 import {
   isRecordStatus,
+  isStatusMove,
   optionalRecordKeys,
   recordPlaceOf,
   statusRecordKeys,
@@ -16,6 +16,7 @@ import {
   recordTopicLimit,
   requiredRecordKeys,
   slugPattern,
+  statusMovesFrom,
 } from './records-schema';
 
 export function isCalendarDate(text: string): boolean {
@@ -50,7 +51,7 @@ export const recordKeyForms: Readonly<Record<PuniRecordKey, string>> = {
   ...optionalRecordKeys,
 };
 
-export function isInstant(text: string): boolean {
+function isInstant(text: string): boolean {
   const parts = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\dZ$/u.exec(text);
   return parts?.[1] !== undefined && isCalendarDate(parts[1]);
 }
@@ -129,34 +130,20 @@ export function judgeRecordValue(
 
 export function judgeStatusFields(fields: ReadonlyMap<string, string>): readonly string[] {
   const of = (key: keyof typeof statusRecordKeys) => fields.get(key) ?? '';
-  const [created, changed, updated] = [of('created-at'), of('status-changed-at'), of('updated-at')];
-  if (![created, changed, updated].every(isInstant)) return [];
   const problems: string[] = [];
+  const [from, to] = [of('prev-status'), of('status')];
+  if (to !== '' && from === to) problems.push('prev-status is the status it has now');
+  else if (isRecordStatus(from) && isRecordStatus(to) && !isStatusMove(from, to)) {
+    const allowed = statusMovesFrom(from).join(' or ');
+    problems.push(
+      `moved from ${from} to ${to}, which no record may; from ${from} it moves to ${allowed}`,
+    );
+  }
+  const [created, changed, updated] = [of('created-at'), of('status-changed-at'), of('updated-at')];
+  if (![created, changed, updated].every(isInstant)) return problems;
   if (changed < created) problems.push('status-changed-at is before created-at');
   if (updated < changed) problems.push('updated-at is before status-changed-at');
-  if (of('prev-status') === of('status')) problems.push('prev-status is the status it has now');
   return problems;
-}
-
-type FiledUnder = Readonly<Record<'title' | 'topics' | 'summary', string>>;
-
-export function judgeRecordValues(
-  kind: PuniRecordFile['kind'],
-  values: FiledUnder,
-): { readonly record: FiledUnder } | { readonly problems: readonly string[] } {
-  const record = {
-    title: values.title.trim(),
-    topics: values.topics.trim(),
-    summary: values.summary.trim(),
-  };
-  const problems = (['title', 'topics', 'summary'] as const).flatMap((key) => {
-    const why = judgeRecordValue({ kind, path: '' }, key, record[key]);
-    return why === undefined ? [] : [`the record's ${key} ${why}`];
-  });
-  if (record.title !== '' && slugifyTitle(record.title) === '') {
-    problems.push("the record's title has no ASCII letter or digit");
-  }
-  return problems.length === 0 ? { record } : { problems };
 }
 
 export function describeSchema(): string {

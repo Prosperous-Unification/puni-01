@@ -1,5 +1,6 @@
 import {
   docTypeKey,
+  type PuniRecordStatus,
   recordStatusRulesVersion,
   recordStatuses,
   recordDirectories,
@@ -76,6 +77,35 @@ export const statusRecordKeys = {
   'updated-at': `${instantForm}, when anything in the file last changed`,
   'updated-by': authorForm,
 } as const;
+
+/** The moves a status may make, for every kind, each with why it is allowed; `changeStatus` refuses others and the records check names them. */
+const statusMoves: {
+  readonly [From in PuniRecordStatus]: { readonly [To in PuniRecordStatus]?: string };
+} = {
+  '010-draft': {
+    '020-confirmed': 'its owner accepts the draft as what is to be done',
+    '040-completed': 'a draft another record replaces, or one dropped, closes unconfirmed',
+  },
+  '020-confirmed': {
+    '010-draft': 'its owner sends a confirmed record back for rework',
+    '030-in-progress': 'work on it starts, as a build claims a confirmed plan',
+    '040-completed': 'it is done without a tracked start, or another record replaces it',
+  },
+  '030-in-progress': {
+    '040-completed': 'its work is done, as a build files its report',
+  },
+  '040-completed': {
+    '030-in-progress': 'its work turns out unfinished, so it is reopened',
+  },
+};
+
+export function isStatusMove(from: PuniRecordStatus, to: PuniRecordStatus): boolean {
+  return statusMoves[from][to] !== undefined;
+}
+
+export function statusMovesFrom(from: PuniRecordStatus): readonly PuniRecordStatus[] {
+  return recordStatuses.filter((to) => isStatusMove(from, to));
+}
 
 export function hasStatus(rules: number): boolean {
   return rules >= recordStatusRulesVersion;

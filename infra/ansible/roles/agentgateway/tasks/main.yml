@@ -1,28 +1,10 @@
 ---
-- name: Refuse OpenRouter models without the OpenRouter key
-  ansible.builtin.assert:
-    that: >-
-      agentgateway_models | selectattr('openrouter', 'defined') | selectattr('openrouter')
-      | list | length == 0 or agentgateway_openrouter_key | length > 0
-    fail_msg: a model uses OpenRouter, so agentgateway_openrouter_key must be given
-    quiet: true
-
-- name: Refuse a profile key that is not a SHA-256
-  ansible.builtin.assert:
-    that: item.key_sha256 is match('^[0-9a-f]{64}$')
-    fail_msg: 'the profile {{ item.name }} needs key_sha256: the SHA-256 of its key, 64 hex digits'
-    quiet: true
-  loop: '{{ agentgateway_profiles }}'
-  loop_control:
-    label: '{{ item.name }}'
+# Its inputs are refused first, in inputs.yml, which a test runs alone.
+- name: Refuse inputs agentgateway cannot run with
+  ansible.builtin.import_tasks: inputs.yml
 
 - name: Make agentgateway's user
-  ansible.builtin.user:
-    name: agentgateway
-    system: true
-    home: /var/lib/agentgateway
-    shell: /usr/sbin/nologin
-  register: agentgateway_user
+  ansible.builtin.import_tasks: user.yml
 
 - name: Make agentgateway's data directory, which only it reads and writes
   ansible.builtin.file:
@@ -76,7 +58,9 @@
   failed_when: false
 
 # agentgateway writes a session key into its own configuration when it finds none, so the key is
-# made here and given to it, and the file is left read-only to agentgateway.
+# made here and given to it, and the file is left read-only to agentgateway. Its check refuses a
+# model whose key's variable is not set, and runs without the service's environment file, so it
+# gets a stand-in: the real key never reaches a command line.
 - name: Write agentgateway's configuration
   ansible.builtin.template:
     src: config.yaml.j2
@@ -84,7 +68,7 @@
     owner: root
     group: agentgateway
     mode: '0640'
-    validate: /usr/local/bin/agentgateway -f %s --validate-only
+    validate: env OPENROUTER_API_KEY=stand-in /usr/local/bin/agentgateway -f %s --validate-only
   no_log: true
   when: agentgateway_session_key.content is defined
   notify: Restart agentgateway

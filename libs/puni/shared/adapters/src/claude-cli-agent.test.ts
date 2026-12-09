@@ -546,3 +546,16 @@ describe('[p20] the Claude Code CLI agent', () => {
     });
   });
 });
+
+describe('[p20] an agent command that cannot run', () => {
+  test('a command that is there but not executable blocks the round naming it, as a missing one does', async () => {
+    const { command } = fakeClaude();
+    chmodSync(command, 0o644);
+    const { round } = roundOf(profileOf(command), {});
+
+    expect(await createClaudeCliAgent().performRound(round, new AbortController().signal)).toEqual({
+      kind: 'blocked',
+      by: { kind: 'agentCommand', command },
+    });
+  });
+});
