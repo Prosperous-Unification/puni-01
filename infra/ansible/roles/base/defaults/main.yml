@@ -1,11 +1,11 @@
 ---
+# Whether base's firewall guards inbound traffic. A type whose own role owns the inbound firewall,
+# as platform_host does on a plat node, turns it off; /etc/nftables.conf then only loads the
+# other roles' tables.
+base_inbound_firewall: true
 # TCP ports the firewall opens beside SSH, set by the roles a node's type adds.
 base_open_tcp_ports: []
 # UDP ports the firewall opens.
 base_open_udp_ports: []
-# The cluster's pod network interfaces on a k3s node, and the node's TCP ports pods may reach
-# through them. Nothing else on the node is open to pods.
-base_pod_interfaces: []
-base_pod_tcp_ports: []
 # The port this node's SSH server listens on, which the firewall keeps open.
 base_ssh_port: '{{ ansible_port | default(22) }}'

@@ -37,6 +37,17 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  test("the platform server's one inbound firewall is platform_host's; every other type keeps base's", () => {
+    for (const type of nodeTypes) {
+      const text = readFileSync(join(playbooks, `${type}.yml`), 'utf8');
+      expect([type, text.includes('    base_inbound_firewall: false\n')]).toEqual([
+        type,
+        type === 'plat',
+      ]);
+      expect([type, text.includes('    - platform_host\n')]).toEqual([type, type === 'plat']);
+    }
+  });
+
   test('no role writes SSH, firewall, tunnel or SSH key settings, or reloads them, except through guard', () => {
     const roles = join(playbooks, '..', 'roles');
     const found = readdirSync(roles, { recursive: true, encoding: 'utf8' })

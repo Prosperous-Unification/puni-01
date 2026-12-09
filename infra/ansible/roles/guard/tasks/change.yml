@@ -40,12 +40,27 @@
   loop: '{{ guard_unit_changes | default([]) }}'
   when: ansible_check_mode
 
+# Files that are right on disk do not make a firewall that is right in the kernel.
+- name: Read whether puni's loaded firewall tables are what the firewall's files load
+  puni_firewall_loaded:
+  register: guard_firewall
+
+# One changed item per table, so each is in the preview's digest.
+- name: Say each loaded firewall table the change would reload
+  ansible.builtin.debug:
+    msg: 'the change would reload, under a revert: {{ item }}'
+  changed_when: true
+  loop: '{{ guard_firewall.differs }}'
+  when: ansible_check_mode and not guard_firewall.loaded
+
 - name: Change SSH and the firewall, reverted unless the controller confirms it
   ansible.builtin.command:
     argv: >-
       {{ ['/usr/local/sbin/puni-guard', 'change', guard_change_id, guard_timeout | string]
          + guard_paths | map('regex_replace', '^', '--path=') | list
-         + guard_units | map('regex_replace', '^', '--unit=') | list }}
+         + guard_units | map('regex_replace', '^', '--unit=') | list
+         + guard_held | map('regex_replace', '^', '--hold=') | list
+         + ([] if guard_firewall.loaded else ['--reload']) }}
   register: guard_change
   changed_when: guard_change.stdout.startswith('changed')
   when: not ansible_check_mode

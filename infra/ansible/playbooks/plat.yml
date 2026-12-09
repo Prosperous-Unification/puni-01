@@ -1,16 +1,20 @@
 ---
-# The platform server: what every node has, then k3s with Traefik, and Caddy in front for TLS.
+# The platform server: what every node has, its own inbound firewall that admits SSH from the
+# bastion only, then k3s with Traefik, and Caddy in front for TLS.
 - name: Converge a plat node
   hosts: plat
   become: true
   vars:
-    base_open_tcp_ports: [80, 443]
-    base_pod_interfaces: [cni0, flannel.1]
-    # The Kubernetes API (6443), the kubelet (10250) and the cluster's collector (4317, 4318).
-    base_pod_tcp_ports: [6443, 10250, 4317, 4318]
+    # platform_host owns this server's one inbound firewall.
+    base_inbound_firewall: false
+    platform_host_public_tcp_ports: [80, 443]
+    # platform_host changes SSH and the firewall before k3s installs, and the controller confirms
+    # the change after the play, so its revert waits out the rest of the play.
+    guard_timeout: 900
   roles:
     - guard
     - base
+    - platform_host
     - otel_collector
     - k3s_server
     - caddy
@@ -19,7 +23,7 @@
       ansible.builtin.include_role:
         name: caddy
         tasks_from: listening
-    # Last, so every role has staged its SSH and firewall files: one change, confirmed after the play.
+    # platform_host made the change already; under the same id this fails if a later role staged more.
     - name: Change SSH and the firewall under a revert
       ansible.builtin.import_role:
         name: guard

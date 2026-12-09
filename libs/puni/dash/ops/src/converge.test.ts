@@ -505,6 +505,14 @@ describe('[p30] a vars file', () => {
     ],
     ['{"puni_node_type": "plat"}', 'puni_node_type is set by puni or by the play itself'],
     ['{"__x": 1}', '__x is set by puni or by the play itself'],
+    [
+      '{"__platform_host_connection": ["192.0.2.1"]}',
+      '__platform_host_connection is set by puni or by the play itself',
+    ],
+    [
+      '{"platform_host_guard_held": []}',
+      'platform_host_guard_held is set by puni or by the play itself',
+    ],
   ])('%s is refused, naming the key', (text, why) => {
     expect(readVars('/v.json', text)).toEqual({
       refused: `the vars file /v.json may not be used: ${why}`,
