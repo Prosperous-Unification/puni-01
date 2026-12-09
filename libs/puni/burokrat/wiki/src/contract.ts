@@ -6,7 +6,7 @@ import type {
   PuniRepositoryRegistryResource,
 } from '@puni-monorepo/shared-checkout';
 
-export interface PuniWikiMapRequest {
+interface PuniWikiMapRequest {
   readonly kind: 'burokrat wiki map';
   readonly partition?: string | undefined;
 }
@@ -31,7 +31,7 @@ export interface PuniWikiRequirements {
   readonly projectSources: readonly PuniProjectSource[];
 }
 
-export type PuniWikiMapInput = Omit<PuniWikiMapRequest, 'kind'>;
+type PuniWikiMapInput = Omit<PuniWikiMapRequest, 'kind'>;
 
 export interface PuniWikiMapPrinted {
   readonly text: string;

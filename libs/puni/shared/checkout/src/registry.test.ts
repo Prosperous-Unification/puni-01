@@ -37,23 +37,6 @@ describe('[p20] repinRegistry', () => {
     });
   });
 
-  test('rewrites the older rules key to rules-version, in its place', () => {
-    const text = formatRegistry('system-state', fixtureRemotes, 1).replace(
-      '"rules-version":1',
-      '"rules":1',
-    );
-    expect(parseRegistry(text, '/r/puni.json').rulesVersionKey).toBe('rules');
-    const repinned = repinRegistry(text, '/r/puni.json', 2);
-    expect(repinned).toStartWith(
-      '{\n  "this-repo-type": "system-state",\n  "rules-version": 2,\n  "all-repos": [\n',
-    );
-    expect(parseRegistry(repinned, '/r/puni.json')).toEqual({
-      ...parseRegistry(text, '/r/puni.json'),
-      rulesVersion: 2,
-      rulesVersionKey: 'rules-version',
-    });
-  });
-
   test('an invalid registry is refused as parseRegistry refuses it', () => {
     throws(
       () => repinRegistry('{}', '/r/puni.json', 2),

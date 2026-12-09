@@ -306,7 +306,7 @@ function resolvesMembers(
   return true;
 }
 
-export function nameOfTarget(target: string): string {
+function nameOfTarget(target: string): string {
   return /^[^<([]*/u.exec(target)?.[0] ?? '';
 }
 

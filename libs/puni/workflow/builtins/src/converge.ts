@@ -57,7 +57,7 @@ const ConvergeState = Annotation.Root({
 type Shape = typeof ConvergeState.State;
 type Update = typeof ConvergeState.Update;
 
-export function convergeTargetOf(
+function convergeTargetOf(
   inputs: Readonly<Record<string, string>>,
   env: PuniServiceCallEnv,
 ): PuniConvergeTarget {

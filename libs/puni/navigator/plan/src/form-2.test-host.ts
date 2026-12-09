@@ -80,7 +80,7 @@ export const acceptedDigestOf = (work: {
   acceptedForm2Digest(
     JSON.parse(JSON.stringify(work)) as Parameters<typeof acceptedForm2Digest>[0],
   );
-export const accepted = acceptedDigestOf({ plan, points: [point], ...bound });
+const accepted = acceptedDigestOf({ plan, points: [point], ...bound });
 export const document = {
   schema: 'puni.plan/7',
   revision: 0,

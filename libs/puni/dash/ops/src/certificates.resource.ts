@@ -22,10 +22,7 @@ function isIpAddress(address: string): boolean {
 }
 
 /** Unlike the cache, nothing here is thrown away. */
-export function puniDataDirectory(
-  variables: Readonly<Record<string, string>>,
-  home: string,
-): string {
+function puniDataDirectory(variables: Readonly<Record<string, string>>, home: string): string {
   const xdg = variables['XDG_DATA_HOME'];
   return join(xdg !== undefined && xdg !== '' ? xdg : join(home, '.local', 'share'), 'puni');
 }

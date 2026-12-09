@@ -28,9 +28,6 @@ const agents = (section: string, after = '') =>
 const registry = (rules: number) =>
   `${JSON.stringify(JSON.parse(formatRegistry('system-state', fixtureRemotes, rules)), null, 2)}\n`;
 
-/** puni.json as older puni wrote it, pinning `rules` under the key `rules`. */
-const legacyRegistry = (rules: number) => registry(rules).replace('"rules-version"', '"rules"');
-
 const later = (rule: string): PuniRuleFinding => ({
   rule,
   path: 'later.md',
@@ -155,30 +152,6 @@ describe('burokrat repo upgrade', () => {
       'demo.c later.md: exists; fix: remove later.md\nfail: system-records at rules version 2, 1 finding.\npuni.json stays at rules version 1.\n',
     );
     expect(file('puni.json')).toBe(registry(1));
-  });
-
-  test('[p30] a puni.json pinning under the older rules key is repinned under rules-version', async () => {
-    const { run, file } = open({ tree: { [`${here}/puni.json`]: legacyRegistry(1) } });
-    expect((await run()).stdout).toBe('upgraded: rules version 1 -> 2\n');
-    expect(file('puni.json')).toBe(registry(2));
-  });
-
-  test('[p30] at the latest rules version under the older rules key it rewrites only that key, judging nothing', async () => {
-    const { run, file, judged } = open({
-      pin: 2,
-      tree: { [`${here}/puni.json`]: legacyRegistry(2) },
-    });
-    expect(await run()).toEqual({
-      code: 0,
-      stdout:
-        'ok: rules version 2 is already the latest this puni knows; puni.json now pins it under rules-version, not rules\n',
-      stderr: '',
-    });
-    expect([judged, file('puni.json'), file('AGENTS.md')]).toEqual([
-      [],
-      registry(2),
-      agents(oldText),
-    ]);
   });
 
   test('[p20] at the latest rules version it says so, judges nothing and exits 0', async () => {

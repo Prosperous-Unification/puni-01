@@ -1,4 +1,4 @@
-export interface PuniRepeatingCall {
+interface PuniRepeatingCall {
   stop(): void;
 }
 

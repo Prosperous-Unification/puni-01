@@ -70,9 +70,7 @@ const reviewReply = type({
   }).array(),
 });
 
-export function reviewChoices(
-  state: PuniPlanRunState,
-): readonly ('accept' | 'revise' | 'abandon')[] {
+function reviewChoices(state: PuniPlanRunState): readonly ('accept' | 'revise' | 'abandon')[] {
   if (isLastReview(state)) return ['accept', 'abandon'];
   const open = openPoints(state.points, planRunDraftDigest(state));
   return open.length === 0 ? ['accept', 'revise', 'abandon'] : ['revise', 'abandon'];

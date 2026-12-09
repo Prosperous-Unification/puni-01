@@ -5,7 +5,6 @@ import {
   type PuniDocTypeName,
   docTypesRulesVersion,
   explainDefect,
-  legacyRulesVersionKey,
   type PuniRegisteredRepository,
   repinRegistry,
   replaceRulesSection,
@@ -59,16 +58,7 @@ export function createRulesPinUpgrade({
     const to = latestRules.rulesVersion;
     requirePinReached(registry, to, programSource.version);
     const files = checkoutFiles.open(root, 'system-state');
-    if (from === to) {
-      const rekeyed = registry.rulesVersionKey === legacyRulesVersionKey;
-      if (rekeyed) {
-        files.write(
-          'puni.json',
-          repinRegistry(files.readText('puni.json'), join(root, 'puni.json'), to),
-        );
-      }
-      return { kind: 'current', rulesVersion: to, rekeyed } as const;
-    }
+    if (from === to) return { kind: 'current', rulesVersion: to } as const;
     const { rules } = readSourceCheckout({ programSource, latestRules });
     const agents = replaceRulesSection(files.readText('AGENTS.md'), rules);
     if (agents === undefined) {

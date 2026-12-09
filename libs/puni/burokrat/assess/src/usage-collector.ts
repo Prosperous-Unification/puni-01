@@ -12,7 +12,7 @@ import { PuniHarnessLogInvalid } from './failures';
 import { isInPeriod, readInstant } from './period';
 import { isNoUsage } from './usage-tokens';
 
-export interface PuniCodexRolloutReader {
+interface PuniCodexRolloutReader {
   readLine(raw: string, at: PuniHarnessLogLocation): void;
   finish(): void;
 }

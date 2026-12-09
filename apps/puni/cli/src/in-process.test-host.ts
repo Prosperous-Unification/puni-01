@@ -2,7 +2,7 @@ import { afterAll, beforeAll } from 'bun:test';
 import { createPuniContainer, puniHostOf } from './composition';
 import { runPuni } from './main';
 
-export interface PuniTestInProcessCliRun {
+interface PuniTestInProcessCliRun {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;

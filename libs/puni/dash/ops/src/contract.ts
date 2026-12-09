@@ -47,7 +47,7 @@ export interface PuniOpsNode {
   readonly proxyRootReleased?: true | undefined;
 }
 
-export interface PuniOpsConvergeRequest {
+interface PuniOpsConvergeRequest {
   readonly kind: 'dash ops converge';
   readonly node: string;
   readonly testVms: boolean;
@@ -57,22 +57,22 @@ export interface PuniOpsConvergeRequest {
   readonly state?: string | undefined;
 }
 
-export interface PuniOpsVmUpRequest {
+interface PuniOpsVmUpRequest {
   readonly kind: 'dash ops vm up';
   readonly name: string;
   readonly port: number;
 }
 
-export interface PuniOpsCertsCaRequest {
+interface PuniOpsCertsCaRequest {
   readonly kind: 'dash ops certs ca';
   readonly authority: PuniAuthorityName;
 }
 
-export interface PuniOpsCertsIssueRequest extends PuniCertificateSpec {
+interface PuniOpsCertsIssueRequest extends PuniCertificateSpec {
   readonly kind: 'dash ops certs issue';
 }
 
-export interface PuniOpsVmDownRequest {
+interface PuniOpsVmDownRequest {
   readonly kind: 'dash ops vm down';
   readonly target: { readonly name: string } | { readonly all: true };
 }
@@ -129,9 +129,9 @@ export interface PuniOpsRequirements {
   readonly traceSender: PuniTraceSender;
 }
 
-export type PuniOpsSshInput = Omit<PuniOpsSshRequest, 'kind'>;
+type PuniOpsSshInput = Omit<PuniOpsSshRequest, 'kind'>;
 
-export type PuniOpsK3sInput = Omit<PuniOpsK3sRequest, 'kind'>;
+type PuniOpsK3sInput = Omit<PuniOpsK3sRequest, 'kind'>;
 
 export type PuniOpsConvergeInput = Omit<PuniOpsConvergeRequest, 'kind'>;
 
@@ -160,13 +160,13 @@ export type PuniOpsConvergeOutcome =
       readonly run: PuniConvergeRunStatus;
     };
 
-export type PuniOpsVmUpInput = Omit<PuniOpsVmUpRequest, 'kind'>;
+type PuniOpsVmUpInput = Omit<PuniOpsVmUpRequest, 'kind'>;
 
-export type PuniOpsVmDownInput = Omit<PuniOpsVmDownRequest, 'kind'>;
+type PuniOpsVmDownInput = Omit<PuniOpsVmDownRequest, 'kind'>;
 
-export type PuniOpsCertsCaInput = Omit<PuniOpsCertsCaRequest, 'kind'>;
+type PuniOpsCertsCaInput = Omit<PuniOpsCertsCaRequest, 'kind'>;
 
-export type PuniOpsCertsIssueInput = PuniCertificateSpec;
+type PuniOpsCertsIssueInput = PuniCertificateSpec;
 
 export interface PuniOpsCommandSignatures {
   readonly 'dash ops ssh': {

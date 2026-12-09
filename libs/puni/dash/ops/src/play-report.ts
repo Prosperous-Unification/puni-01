@@ -25,7 +25,7 @@ const temporaryFields = new Set(['before_header', 'after_header', 'src']);
 
 const temporaryPath = /(?:^|\/)(?:ansible-(?:tmp|local)-[^/]*|tmp[a-z0-9_]{6,})(?:\/|$)/u;
 
-export function withoutTemporaryPaths(value: unknown): unknown {
+function withoutTemporaryPaths(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutTemporaryPaths);
   if (!isJson(value)) return value;
   return Object.fromEntries(

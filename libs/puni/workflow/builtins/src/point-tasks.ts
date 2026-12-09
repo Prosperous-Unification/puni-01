@@ -7,7 +7,6 @@ import {
   findReplySchema,
   hostPathIn,
   isPercent,
-  mayRedo,
   mergeInput,
   mergeReplySchema,
   needsOwner,
@@ -21,13 +20,10 @@ import {
   scorerProblem,
   settledPoints,
   type PuniPointSettlingSettings,
-  takeChecks,
   takeFound,
   takeMerged,
   type PuniWorkflowPointStepResult,
   takeScores,
-  verifyInput,
-  verifyReplySchema,
 } from '@puni-monorepo/shared-points';
 import { type } from 'arktype';
 import type { PuniServiceCallEnv } from '@puni-monorepo/shared-service';
@@ -98,7 +94,7 @@ const verdict = (
       : refused(taken.code, taken.reason),
   );
 
-export function pathProblem(reply: object, env: PuniServiceCallEnv): string | undefined {
+function pathProblem(reply: object, env: PuniServiceCallEnv): string | undefined {
   const path = hostPathIn(reply, env.workspace.root);
   return path === undefined
     ? undefined
@@ -185,34 +181,6 @@ export function createFindingTasks<State extends PuniWorkflowPointState>(
       },
     }),
   };
-}
-
-export function createVerificationTask<State extends PuniWorkflowPointState>(
-  spec: PuniWorkflowPointSubject<State> & {
-    readonly digest: (state: State) => string;
-    readonly rounds: number;
-    readonly redo: string;
-    readonly done: string;
-  },
-): PuniGraphTask<State, PuniWorkflowPointUpdate | Partial<PuniGraphChannelsState>> {
-  const { subject, criteria, digest, rounds, redo, done } = spec;
-  return createAgentTask<State, PuniWorkflowPointUpdate, typeof verifyReplySchema>('verify', {
-    ...performPoints.verify,
-    input: (state) => verifyInput(subject(state), criteria(state), state.points, digest(state)),
-    reply: {
-      schema: verifyReplySchema,
-      judge: (reply, state, env) => {
-        const path = pathProblem(reply, env);
-        if (path !== undefined) return Promise.resolve(refused('host-path', path));
-        return verdict(takeChecks(reply, state.points, digest(state), criteria(state)));
-      },
-    },
-    then: {
-      targets: [redo, done],
-      route: ({ points = [] }, state) =>
-        mayRedo({ points, passes: state.passes }, digest(state), rounds) ? redo : done,
-    },
-  });
 }
 
 const resolveReply = type({

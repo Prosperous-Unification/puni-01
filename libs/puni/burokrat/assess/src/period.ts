@@ -1,7 +1,7 @@
 import type { PuniUsagePeriod } from './contract';
 import { PuniUsagePeriodRefused } from './failures';
 
-export const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/u;
+const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/u;
 
 /** Milliseconds since the epoch; `NaN` when `spelled` names no instant. */
 export function readInstant(spelled: string): number {

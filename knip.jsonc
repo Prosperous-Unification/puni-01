@@ -1,0 +1,22 @@
+// The dead-code gate (`bun run gate:dead-code`): every file is reached from an entry, and every
+// export is imported by another file.
+{
+  "$schema": "https://unpkg.com/knip@6.54.0/schema.json",
+  "entry": [
+    // The published package's API, imported by code outside this repository.
+    "apps/puni/cli/src/package-sdk.ts",
+    "apps/puni/cli/src/package-workflow.ts",
+    "**/*.test.ts",
+    // Type-only checks of each module's dependency graph, read by typecheck alone.
+    "**/*.check.ts",
+    // Test hosts a test starts by path, as a separate process.
+    "apps/puni/cli/src/lock-holder.test-host.ts",
+    "libs/puni/shared/adapters/src/acp-agent.test-host.ts",
+    "libs/puni/shared/adapters/src/bun-sqlite-checkpointer.resume.test-host.ts",
+  ],
+  "project": ["apps/**/*.ts", "libs/**/*.ts", "tests/**/*.ts"],
+  // Declarations of the text files a module imports, such as plan-draft.d.md.ts for plan-draft.md.
+  "ignore": ["**/*.d.*.ts"],
+  // `bun lint`, a Bun subcommand rather than a binary.
+  "ignoreBinaries": ["lint"],
+}

@@ -11,7 +11,7 @@ function exitCodeOfSignal(signalCode: string | number): number {
 }
 
 /** In milliseconds. */
-export const processTimeLimit = 600_000;
+const processTimeLimit = 600_000;
 
 export const createBunProcessRunner = (): PuniProcessRunner =>
   createBunProcessRunnerWithin(processTimeLimit);
