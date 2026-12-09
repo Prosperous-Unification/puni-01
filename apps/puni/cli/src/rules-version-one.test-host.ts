@@ -8,7 +8,7 @@ import {
 
 const rulesVersionOneStateFiles: Readonly<Record<string, string>> = {
   'puni.json':
-    '{"this-repo-type":"system-state","rules-version":1,"all-repos":[{"type":"system-state","remote":{"type":"github","url":"https://github.com/acme/demo"}},{"type":"system-records","remote":{"type":"github","url":"https://github.com/acme/demo-records"}}]}\n',
+    '{"this-repo-type":"system-state","rules":1,"all-repos":[{"type":"system-state","remote":{"type":"github","url":"https://github.com/acme/demo"}},{"type":"system-records","remote":{"type":"github","url":"https://github.com/acme/demo-records"}}]}\n',
   '.gitignore': '.DS_Store\n.idea/\n',
   'README.md':
     '# demo\n\nThe system-state repository of demo, governed by `puni`. Agents start at\n`AGENTS.md`; `wiki/index/index.md` maps a task to the file to read first.\n',

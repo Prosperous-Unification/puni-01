@@ -8,7 +8,7 @@ import {
 
 const rulesVersionThreeStateFiles: Readonly<Record<string, string>> = {
   'puni.json':
-    '{"this-repo-type":"system-state","rules-version":3,"all-repos":[{"type":"system-state","remote":{"type":"github","url":"https://github.com/acme/demo"}},{"type":"system-records","remote":{"type":"github","url":"https://github.com/acme/demo-records"}}]}\n',
+    '{"this-repo-type":"system-state","rules":3,"all-repos":[{"type":"system-state","remote":{"type":"github","url":"https://github.com/acme/demo"}},{"type":"system-records","remote":{"type":"github","url":"https://github.com/acme/demo-records"}}]}\n',
   '.gitignore': '.DS_Store\n.idea/\n',
   'README.md':
     '# demo\n\nThe system-state repository of demo, governed by `puni`. Agents start at\n`AGENTS.md`; `puni burokrat wiki map` prints the map from a task to the file to\nread first.\n',

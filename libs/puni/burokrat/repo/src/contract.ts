@@ -4,6 +4,7 @@ import type {
   PuniLatestRules,
   PuniRepositoryRegistryResource,
   PuniRepositoryType,
+  PuniRulesVersionKey,
 } from '@puni-monorepo/shared-checkout';
 import type { PuniCommandBindingTable, PuniProgramBuildFacts } from '@puni-monorepo/shared-command';
 import type { PuniRuleFinding } from '@puni-monorepo/shared-failures';
@@ -37,7 +38,11 @@ interface PuniRepoUpgradeRequest {
 
 type PuniRepoUpgraded =
   | { readonly kind: 'upgraded'; readonly from: number; readonly to: number }
-  | { readonly kind: 'current'; readonly rulesVersion: number }
+  | {
+      readonly kind: 'current';
+      readonly rulesVersion: number;
+      readonly rekeyedFrom?: PuniRulesVersionKey;
+    }
   | {
       readonly kind: 'failing';
       readonly from: number;

@@ -110,6 +110,8 @@ export {
   type PuniRepositoryRegistry,
   type PuniRepositoryType,
   repositoryTypes,
+  rulesVersionKey,
+  type PuniRulesVersionKey,
 } from './registry';
 export {
   formatMapCommand,

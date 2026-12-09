@@ -1,5 +1,5 @@
 import { constant, object } from '@optique/core';
-import { repositoryTypes } from '@puni-monorepo/shared-checkout';
+import { repositoryTypes, rulesVersionKey } from '@puni-monorepo/shared-checkout';
 import { formatFinding } from '@puni-monorepo/shared-failures';
 import type { PuniRepoCommandBindings } from './contract';
 
@@ -14,7 +14,7 @@ export const repoUpgradeCommandBinding: PuniRepoCommandBindings['burokrat repo u
         return 0;
       case 'current':
         io.stdout(
-          `ok: rules version ${String(outcome.rulesVersion)} is already the latest this puni knows\n`,
+          `ok: rules version ${String(outcome.rulesVersion)} is already the latest this puni knows${outcome.rekeyedFrom === undefined ? '' : `; puni.json now pins it under ${rulesVersionKey}, not ${outcome.rekeyedFrom}`}\n`,
         );
         return 0;
       case 'failing': {

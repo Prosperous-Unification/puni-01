@@ -80,6 +80,7 @@ describe('[p10] readRegistry', () => {
     expect(registry).toEqual({
       thisType: 'system-state',
       rulesVersion: 1,
+      rulesVersionKey: 'rules-version',
       repos: { 'system-state': state, 'system-records': records },
       partitionReadWhen: new Map(),
     });
@@ -97,6 +98,19 @@ describe('[p10] readRegistry', () => {
     expect(registry).toEqual({
       thisType: 'system-state',
       rulesVersion: 4,
+      rulesVersionKey: 'rules-version',
+      repos: { 'system-state': state, 'system-records': records },
+      partitionReadWhen: new Map(),
+    });
+  });
+
+  test('a puni.json older puni wrote, pinning under rules alone, pins the same rules version', () => {
+    writeConfig({ 'this-repo-type': 'system-state', rules: 7, 'all-repos': [state, records] });
+    const registry: unknown = readRegistry(pair.state);
+    expect(registry).toEqual({
+      thisType: 'system-state',
+      rulesVersion: 7,
+      rulesVersionKey: 'rules',
       repos: { 'system-state': state, 'system-records': records },
       partitionReadWhen: new Map(),
     });
@@ -125,12 +139,22 @@ describe('[p10] readRegistry', () => {
         'all-repos': [state, records],
         [key]: {},
       },
-      `has unknown keys ${key}; it holds only this-repo-type, rules-version, all-repos, this-repo-partition-read-when and keys starting x- (or upgrade puni, if a newer puni wrote them)`,
+      `has unknown keys ${key}; it holds only this-repo-type, rules-version, rules, all-repos, this-repo-partition-read-when and keys starting x- (or upgrade puni, if a newer puni wrote them)`,
     ]),
     [
       'rules-version missing',
       { 'this-repo-type': 'system-state', 'all-repos': [state, records] },
       `rules-version is missing; expected a positive integer of at most ${String(Number.MAX_SAFE_INTEGER)} ("rules-version": 1 keeps the verdict the repository had)`,
+    ],
+    [
+      'both rules-version and the older rules',
+      {
+        'this-repo-type': 'system-state',
+        'rules-version': 2,
+        rules: 2,
+        'all-repos': [state, records],
+      },
+      'holds both rules-version and rules, the key older puni wrote; keep only rules-version',
     ],
     ...[0, -1, 1.5, '1', null, Number.MAX_SAFE_INTEGER + 1].map(
       (rules): readonly [string, unknown, string] => [
@@ -264,7 +288,7 @@ describe('[p10] readRegistry', () => {
         'all-repos': [state, records],
         map: { dash: 'x' },
       },
-      'has unknown keys map; it holds only this-repo-type, rules-version, all-repos, this-repo-partition-read-when and keys starting x- (or upgrade puni, if a newer puni wrote them)',
+      'has unknown keys map; it holds only this-repo-type, rules-version, rules, all-repos, this-repo-partition-read-when and keys starting x- (or upgrade puni, if a newer puni wrote them)',
     ],
     [
       'this-repo-type missing',
