@@ -2,6 +2,8 @@ import {
   calibratePoints,
   needsOwner,
   planConfidence,
+  pointOptionsProblem,
+  recordedPointScoreProblem,
   type PuniWorkflowPoint,
   relationProblems,
   statusOf,
@@ -51,10 +53,9 @@ const isSameCalibration = (kept: Calibration, made: Calibration): boolean =>
     : made.brier.score !== null && isSame(kept.brier.score, made.brier.score)) &&
   JSON.stringify(kept.recommended) === JSON.stringify(made.recommended);
 
-function isForecastTrue(
-  { forecast, recommended, confidence }: Judgeable,
-  reshaped: boolean,
-): boolean {
+function isForecastTrue(point: Judgeable, reshaped: boolean, legacy: boolean): boolean {
+  if (!legacy && point.other !== undefined) return recordedPointScoreProblem(point) === undefined;
+  const { forecast, recommended, confidence } = point;
   if (forecast === undefined) {
     return reshaped || (recommended === undefined && confidence === undefined);
   }
@@ -113,10 +114,16 @@ function judgeLeaf(leaf: Item, reshaped: boolean): readonly PuniPlanDraftProblem
 
 /**
  * A draft in a run is judged before the run restamps its points, so it is given no `rounds`. A
- * `puni.plan/6` document is judged with its scores as percentages.
+ * `puni.plan/6` document is judged with its scores as percentages. Rules pins before scored record points check the
+ * option count and derive the other weight from the forecast.
  */
-export function judgeForm2(document: Judged, maxDays: number): readonly PuniPlanDraftProblem[] {
+export function judgeForm2(
+  document: Judged,
+  maxDays: number,
+  mode: 'current' | 'legacy' = 'current',
+): readonly PuniPlanDraftProblem[] {
   const { points, confidence } = inPercent(document);
+  const legacy = mode === 'legacy';
   const { plan, reshaped, calibration, replaces, rounds } = document;
   const { workItems, design, finalReview } = plan;
   const given = workItems.map(({ type, priority, ...entry }) => ({
@@ -190,8 +197,18 @@ export function judgeForm2(document: Judged, maxDays: number): readonly PuniPlan
     ),
     ...problemsOf(
       'point-without-options',
-      points.filter(({ options }) => !reshaped && (options.length < 2 || options.length > 5)),
-      ({ id }) => `the point ${id} needs 2 to 5 options`,
+      reshaped
+        ? []
+        : points.flatMap((point) => {
+            const count = point.options.length;
+            const problem = legacy
+              ? count < 2 || count > 5
+                ? 'needs 2 to 5 options'
+                : undefined
+              : pointOptionsProblem(point);
+            return problem === undefined ? [] : [{ id: point.id, problem }];
+          }),
+      ({ id, problem }) => `the point ${id} ${problem}`,
     ),
     ...problemsOf(
       'point-without-score',
@@ -200,7 +217,7 @@ export function judgeForm2(document: Judged, maxDays: number): readonly PuniPlan
     ),
     ...problemsOf(
       'point-forecast',
-      points.filter((point) => !isForecastTrue(point, reshaped)),
+      points.filter((point) => !isForecastTrue(point, reshaped, legacy)),
       ({ id }) =>
         `the forecast of the point ${id} adds to more than 100%, or its recommendation or confidence is not what its chances make`,
     ),

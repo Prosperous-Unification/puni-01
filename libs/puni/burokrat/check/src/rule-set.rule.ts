@@ -1,7 +1,7 @@
 import { judgeSettingsLayout } from './rules/records-layout.rule';
 import { requireBuildReports } from './rules/builds.rule';
 import { requireChangedDocs } from './rules/changes.rule';
-import { judgeFiledPlans } from './rules/plans.rule';
+import { judgeFiledPlans, judgeRecordPoints, judgeScoredFiledPlans } from './rules/plans.rule';
 import type { PuniRepositoryType } from '@puni-monorepo/shared-checkout';
 import { agentsRulesDigests } from './agents-rules';
 import {
@@ -117,6 +117,8 @@ export const recordsRules: readonly PuniLeveledRule[] = [
   judgeStatusFrontMatter,
   judgeRecordData,
   judgeFiledPlans,
+  judgeScoredFiledPlans,
+  judgeRecordPoints,
   judgeReviewRecords,
   judgeSupersessionLists,
   requireBuildReports,

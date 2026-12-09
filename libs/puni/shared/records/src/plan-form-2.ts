@@ -2,14 +2,12 @@ import {
   countFromOneSchemaText,
   percentOfShare,
   percentOfTenths,
-  percentSchema,
-  pointStatusNames,
   type PuniWorkflowPoint,
-  relationKindNames,
   roundedPercent,
 } from '@puni-monorepo/shared-points';
 import { isRecord } from '@puni-monorepo/shared-checkout';
-import { type, type Type } from 'arktype';
+import { type } from 'arktype';
+import { percentages, pointOf, type PuniPointScale, tenthsAndShares } from './point-schema';
 import {
   acceptanceSchema,
   countFromZeroSchemaText,
@@ -17,7 +15,6 @@ import {
   recordValuesSchema,
   draftReviewSchema,
   endedRunLinkSchema,
-  replyStampIdSchema,
   replyStampSchema,
   type PuniDeepReadonly,
   textSchemaText,
@@ -29,93 +26,6 @@ const number = type(/^\d+(?:\.\d+)*$/u);
 const numbers = number.array();
 const amount = 'number >= 0';
 
-const roundId = replyStampIdSchema;
-
-/** How a version writes its scores. */
-interface Scale {
-  readonly impact: Type<number>;
-  readonly share: Type<number>;
-}
-
-/** `puni.plan/6`: an impact from 1 to 10, and chances and confidences from 0 to 1. */
-const tenthsAndShares: Scale = {
-  impact: type('1 <= number.integer <= 10'),
-  share: type('0 <= number <= 1'),
-};
-
-/** `puni.plan/7`: every score a percentage. */
-const percentages: Scale = { impact: percentSchema, share: percentSchema };
-
-/** A relation a point holds to another: see `relationKinds` of `@puni-monorepo/shared-points`. */
-const relation = type({
-  '+': 'reject',
-  kind: type.enumerated(...relationKindNames),
-  to: textSchemaText,
-  'option?': type(textSchemaText).or('undefined'),
-  'toOption?': type(textSchemaText).or('undefined'),
-  why: textSchemaText,
-});
-
-/** Unlike the plan's other parts, it ignores a key it does not declare, as it did when plans of this version were filed. */
-const pointOf = ({ impact, share }: Scale) =>
-  type({
-    id: /^f-[1-9]\d*$/u,
-    kind: "'bug' | 'improvement' | 'decision' | 'question'",
-    title: textSchemaText,
-    criteria: texts,
-    evidence: texts,
-    options: type({
-      '+': 'reject',
-      id: textSchemaText,
-      text: textSchemaText,
-      consequences: textSchemaText,
-      effect: "'change' | 'none'",
-      reversible: 'boolean',
-    }).array(),
-    'impact?': impact.or('undefined'),
-    'rationale?': 'string | undefined',
-    'forecast?': type({ '+': 'reject', option: textSchemaText, chance: share })
-      .array()
-      .or('undefined'),
-    'recommended?': 'string | undefined',
-    'confidence?': share.or('undefined'),
-    'reopened?': 'string | undefined',
-    'verification?': type({
-      '+': 'reject',
-      holds: 'boolean',
-      evidence: textSchemaText,
-      draft: textSchemaText,
-    }).or('undefined'),
-    'assumes?': type({ '+': 'reject', point: textSchemaText, option: textSchemaText })
-      .array()
-      .or('undefined'),
-    'history?': type({
-      '+': 'reject',
-      impact,
-      forecast: type({ '+': 'reject', option: textSchemaText, chance: share }).array(),
-    })
-      .array()
-      .or('undefined'),
-    'reopenedBy?': 'string | undefined',
-    'relations?': relation.array().or('undefined'),
-    status: type.enumerated(...pointStatusNames),
-    'addedIn?': type(roundId).or('undefined'),
-    'draftChanges?': texts.or('undefined'),
-    'resolution?': type({
-      '+': 'reject',
-      outcome: "'chosen' | 'other' | 'dismissed' | 'deferred' | 'noted'",
-      'option?': 'string | undefined',
-      'text?': 'string | undefined',
-      effect: "'change' | 'none'",
-      'undo?': 'true | undefined',
-      'removed?': texts.or('undefined'),
-      'replaces?': texts.or('undefined'),
-      reason: textSchemaText,
-      by: "'owner' | 'rule' | 'delegate'",
-      'round?': type(roundId).or('undefined'),
-    }).or('undefined'),
-  });
-
 /** A test a leaf adds, and what it proves. */
 const test = type({ '+': 'reject', name: textSchemaText, proves: textSchemaText });
 
@@ -125,7 +35,7 @@ const tests = test.array().or(none);
 /** The homes a leaf changes, each as `path` or `path#symbol`, or why it changes none. */
 const docs = texts.or(none);
 
-const workItemOf = ({ share }: Scale) =>
+const workItemOf = ({ share }: PuniPointScale) =>
   type({
     '+': 'reject',
     number,
@@ -181,7 +91,7 @@ const draftedDesign = type({
   leftOut: texts,
 });
 
-const draftFieldsOf = (scale: Scale) =>
+const draftFieldsOf = (scale: PuniPointScale) =>
   ({
     '+': 'reject',
     record: recordValuesSchema,
@@ -213,7 +123,7 @@ export const planForm2DraftSchema = type({ ...draftFieldsOf(percentages), design
 
 const restsOn = { 'points?': texts.or('undefined') } as const;
 
-const filedDraftOf = (scale: Scale) =>
+const filedDraftOf = (scale: PuniPointScale) =>
   type({ ...draftFieldsOf(scale), design: draftedDesign }).merge({
     design: draftedDesign.merge({
       requirements: type({
@@ -235,7 +145,7 @@ const filedDraftOf = (scale: Scale) =>
 
 const filedDraft = filedDraftOf(percentages);
 
-const commonOf = (scale: Scale) =>
+const commonOf = (scale: PuniPointScale) =>
   ({
     '+': 'reject',
     revision: countFromZeroSchemaText,

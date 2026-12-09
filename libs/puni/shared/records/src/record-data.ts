@@ -52,11 +52,11 @@ export function unfiledVersionProblems(
 }
 
 /**
- * What a record's data block holds: its valid `document`; `none`, where its kind has no schema or may
- * go without a block; or every problem with it.
+ * A fenced block's decoded document, absence when the block may be omitted, or its problems.
+ * The type of the document is the one the block decoder validates.
  */
-export type PuniRecordDataReading =
-  | { readonly kind: 'document'; readonly document: unknown }
+export type PuniRecordDataReading<Document = unknown> =
+  | { readonly kind: 'document'; readonly document: Document }
   | { readonly kind: 'none' }
   | { readonly kind: 'invalid'; readonly problems: readonly string[] };
 
@@ -69,6 +69,8 @@ function nameSchema(kind: string, version: string): string {
 interface DataBlock {
   readonly text: string;
   readonly closed: boolean;
+  readonly start: number;
+  readonly end: number;
 }
 
 /**
@@ -76,49 +78,96 @@ interface DataBlock {
  * otherwise: with more or other words beside `puni-data`, or indented too far to be a fence. A fence
  * is indented at most three spaces, and one shown inside a longer fence is that fence's text.
  */
-function findDataBlocks(body: string): { blocks: DataBlock[]; misopened: string[] } {
+type RecordFence = 'puni-data' | 'puni-points';
+
+function findDataBlocks(
+  body: string,
+  name: RecordFence,
+): { blocks: DataBlock[]; misopened: string[] } {
   const blocks: DataBlock[] = [];
   const misopened: string[] = [];
-  let open: { marker: string; isData: boolean; lines: string[] } | undefined;
-  for (const line of body.split(/\r?\n/u)) {
+  let open: { marker: string; isData: boolean; lines: string[]; start: number } | undefined;
+  const lines = body.split(/\r?\n/u);
+  for (const [index, line] of lines.entries()) {
     const [, marker = '', info = ''] = /^ {0,3}(`{3,}(?!.*`)|~{3,})(.*)$/u.exec(line) ?? [];
     if (open === undefined) {
-      const isData = /^\s*json\s+puni-data\s*$/u.test(info);
-      const isOpener = /^\s*(?:`{3,}(?!.*`)|~{3,}).*puni-data/iu.test(line);
+      const isData = info.trim().split(/\s+/u).join(' ') === 'json ' + name;
+      const isOpener =
+        /^(?:`{3,}(?!.*`)|~{3,})/u.test(line.trimStart()) && line.toLowerCase().includes(name);
       if (isOpener && !isData) misopened.push(line.trim());
-      if (marker !== '') open = { marker, isData, lines: [] };
+      if (marker !== '') open = { marker, isData, lines: [], start: index };
     } else if (marker.startsWith(open.marker) && info.trim() === '') {
-      if (open.isData) blocks.push({ text: open.lines.join('\n'), closed: true });
+      if (open.isData) {
+        blocks.push({ text: open.lines.join('\n'), closed: true, start: open.start, end: index });
+      }
       open = undefined;
     } else {
       open.lines.push(line);
     }
   }
-  if (open?.isData === true) blocks.push({ text: open.lines.join('\n'), closed: false });
+  if (open?.isData === true) {
+    blocks.push({
+      text: open.lines.join('\n'),
+      closed: false,
+      start: open.start,
+      end: lines.length,
+    });
+  }
   return { blocks, misopened };
 }
 
-/** The document of `block`, valid against the one of `schemas` it names, or what is wrong with it. */
-function readBlock(
+type BlockReading<Document> = { readonly document: Document } | { readonly problem: string };
+
+function readBlock<Document>(
   block: DataBlock,
-  schemas: ReadonlyMap<unknown, arktype.Any<unknown>>,
-): { readonly document: unknown } | { readonly problem: string } {
-  if (!block.closed) return { problem: 'has a puni-data block whose fence never closes' };
+  name: RecordFence,
+  decode: (value: unknown) => BlockReading<Document>,
+): BlockReading<Document> {
+  if (!block.closed) return { problem: `has a ${name} block whose fence never closes` };
   let value: unknown;
   try {
     value = JSON.parse(block.text);
   } catch (cause) {
-    return { problem: `has a puni-data block that is not JSON: ${describeCause(cause)}` };
+    return { problem: `has a ${name} block that is not JSON: ${describeCause(cause)}` };
   }
-  const schema = isRecord(value) ? schemas.get(value['schema']) : undefined;
-  if (schema === undefined) {
-    const names = [...schemas.keys()].join(', ');
-    return { problem: `has a puni-data block whose schema is not one of ${names}` };
+  return decode(value);
+}
+
+export function readRecordFence<Document>(
+  body: string,
+  name: RecordFence,
+  presence: 'optional' | 'required',
+  decode: (value: unknown) => BlockReading<Document>,
+): PuniRecordDataReading<Document> {
+  const { blocks, misopened } = findDataBlocks(body, name);
+  if (blocks.length === 0 && misopened.length === 0 && presence === 'optional')
+    return { kind: 'none' };
+  const readings = blocks.map((block) => readBlock(block, name, decode));
+  const problems = readings.flatMap((reading) => ('problem' in reading ? [reading.problem] : []));
+  if (blocks.length !== 1 && (blocks.length > 1 || misopened.length === 0)) {
+    problems.unshift(`has ${String(blocks.length)} ${name} blocks; expected exactly one`);
   }
-  const document = schema(value);
-  return document instanceof arktype.errors
-    ? { problem: `has an invalid puni-data block: ${document.summary}` }
-    : { document };
+  problems.push(
+    ...misopened.map(
+      (line) =>
+        `has a ${name} block opened by ${JSON.stringify(line)}; expected a fence of \`json ${name}\` alone, indented at most three spaces`,
+    ),
+  );
+  const [only] = readings;
+  return problems.length === 0 && only !== undefined && 'document' in only
+    ? { kind: 'document', document: only.document }
+    : { kind: 'invalid', problems };
+}
+
+/** The Markdown before a single trailing fence of this kind, if there is one. */
+export function beforeTrailingRecordFence(body: string, name: RecordFence): string {
+  const { blocks, misopened } = findDataBlocks(body, name);
+  const [block] = blocks;
+  if (block?.closed !== true || blocks.length !== 1 || misopened.length > 0) return body;
+  const lines = body.split(/\r?\n/u);
+  return lines.slice(block.end + 1).some((line) => line.trim() !== '')
+    ? body
+    : lines.slice(0, block.start).join('\n');
 }
 
 /** Whatever version each block names, and whether or not the block is valid against it. */
@@ -127,7 +176,7 @@ export function readDataSchemaNames(
 ): { readonly names: readonly string[] } | { readonly problems: readonly string[] } {
   const names: string[] = [];
   const problems: string[] = [];
-  for (const block of findDataBlocks(body).blocks) {
+  for (const block of findDataBlocks(body, 'puni-data').blocks) {
     if (!block.closed) {
       problems.push('has a puni-data block whose fence never closes');
       continue;
@@ -159,25 +208,19 @@ export function readRecordData(
 ): PuniRecordDataReading {
   const known = schemas[kind];
   if (known === undefined) return { kind: 'none' };
-  const { blocks, misopened } = findDataBlocks(body);
-  if (blocks.length === 0 && misopened.length === 0 && known.presence === 'optional')
-    return { kind: 'none' };
   const byName = new Map(
     Object.entries(known.versions).map(([version, schema]) => [nameSchema(kind, version), schema]),
   );
-  const readings = blocks.map((block) => readBlock(block, byName));
-  const problems = readings.flatMap((reading) => ('problem' in reading ? [reading.problem] : []));
-  if (blocks.length !== 1 && (blocks.length > 1 || misopened.length === 0)) {
-    problems.unshift(`has ${String(blocks.length)} puni-data blocks; expected exactly one`);
-  }
-  problems.push(
-    ...misopened.map(
-      (line) =>
-        `has a puni-data block opened by ${JSON.stringify(line)}; expected a fence of \`json puni-data\` alone, indented at most three spaces`,
-    ),
-  );
-  const [only] = readings;
-  return problems.length === 0 && only !== undefined && 'document' in only
-    ? { kind: 'document', document: only.document }
-    : { kind: 'invalid', problems };
+  return readRecordFence(body, 'puni-data', known.presence, (value) => {
+    const name = isRecord(value) ? value['schema'] : undefined;
+    const schema = typeof name === 'string' ? byName.get(name) : undefined;
+    if (schema === undefined) {
+      const names = [...byName.keys()].join(', ');
+      return { problem: `has a puni-data block whose schema is not one of ${names}` };
+    }
+    const document = schema(value);
+    return document instanceof arktype.errors
+      ? { problem: `has an invalid puni-data block: ${document.summary}` }
+      : { document };
+  });
 }

@@ -69,3 +69,19 @@ test('[p20] a review asks for no more discovery runs than the visits of find, fr
   );
   expect(started).toHaveLength(1);
 });
+
+test('[p30] research verification refuses a missing report draft before handoff', async () => {
+  const verify = reviewWorkflow.build({} as PuniReviewSdk).nodes['verify'] as unknown as {
+    readonly runnable: { invoke(state: unknown, config: object): Promise<unknown> };
+  };
+  await rejects(
+    verify.runnable.invoke(
+      { puniInputs: {}, puniTurns: {}, points: [] },
+      { configurable: { [envKey]: env } },
+    ),
+    (caught) =>
+      caught instanceof Error &&
+      caught.cause instanceof Error &&
+      /the run kept no research report draft/u.test(caught.cause.message),
+  );
+});

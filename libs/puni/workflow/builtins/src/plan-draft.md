@@ -38,5 +38,5 @@ owner wants changed. Make every change in `changes`, and reply `applied` (each p
 you made its change) and `cannot` (the id of each whose change cannot be made, and why).
 
 A choice you make that the points do not settle is a point too: reply it in `choices`, in the form a
-finder gives, with 2 to 5 options. It is scored and settled like the others, and may come back to
-you.
+finder gives. Give 2 to 5 options unless the point is a question, which can have up to 5 known
+answers or none. It is scored and settled like the others, and may come back to you.

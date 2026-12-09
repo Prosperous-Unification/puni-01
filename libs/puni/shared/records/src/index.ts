@@ -115,3 +115,4 @@ export type {
   PuniRecordsRepository,
   PuniRunFiling,
 } from './run-candidate';
+export { formatRecordPoints, readRecordPoints } from './record-points';

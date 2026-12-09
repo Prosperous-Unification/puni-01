@@ -67,8 +67,8 @@ export type PuniWorkflowPointUpdate = Partial<PuniWorkflowPointProgress> & {
 export const performPoints = {
   find: { profileHint: 'propose', instructions: stepText(findStep, ['readOnly', 'filePaths']) },
   merge: { profileHint: 'propose', instructions: stepText(mergeStep) },
-  score: { profileHint: 'score', instructions: stepText(scoreStep) },
-  verify: { profileHint: 'score', instructions: stepText(verifyStep) },
+  score: { profileHint: 'score', instructions: stepText(scoreStep, ['readOnly', 'filePaths']) },
+  verify: { profileHint: 'score', instructions: stepText(verifyStep, ['readOnly', 'filePaths']) },
 } as const;
 
 export interface PuniWorkflowPointSubject<State> {

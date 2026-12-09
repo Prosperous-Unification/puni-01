@@ -2,6 +2,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { PuniCheckoutPathRefused } from '@puni-monorepo/shared-checkout';
 import {
   authorOf,
+  formatRecordPoints,
   formatReviewBody,
   PuniRecordExists,
   PuniRecordTitleUnsluggable,
@@ -108,6 +109,9 @@ export function createJournaledReview({
       if (task.kind !== 'complete')
         refuseReview(`finish the ${task.kind} step before filing this review`);
       const records = checkoutRegistry.resolve(found, 'system-records');
+      const review = formatReviewBody(run === undefined ? task : { ...task, run });
+      const points = completed?.points;
+      const body = points === undefined ? review : `${review}\n\n${formatRecordPoints(points)}`;
       try {
         const path = recordsCatalog.file(checkoutFiles.open(records.root, records.type), {
           kind: task.template === undefined ? 'finding' : 'assessment-review',
@@ -117,7 +121,7 @@ export function createJournaledReview({
           commit: input.commit,
           rules: found.registry.rulesVersion,
           author,
-          body: formatReviewBody(run === undefined ? task : { ...task, run }),
+          body,
         });
         return { path, findings: task.findings };
       } catch (cause) {

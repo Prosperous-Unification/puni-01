@@ -30,9 +30,9 @@ import {
 import type { PuniCheckInput } from './contract';
 import { appliesAt, type PuniRepositoryRule } from './finding';
 import { acceptedPlan, completedPlanBody } from './build-reports.test-host';
-import { recordsRules } from './rule-set.rule';
+import { latestRulesVersion, recordsRules } from './rule-set.rule';
 import { requireBuildReports } from './rules/builds.rule';
-import { judgeFiledPlans } from './rules/plans.rule';
+import { judgeFiledPlans, judgeRecordPoints, judgeScoredFiledPlans } from './rules/plans.rule';
 import {
   requireAgents,
   limitAgentsWords,
@@ -73,10 +73,12 @@ const earlierRules = recordsRules.flatMap(({ rule }) =>
 );
 
 /** The records rules in force at the latest rules version. */
-const latestRules = recordsRules.map(({ rule }) => rule);
+const latestRules = recordsRules
+  .map(({ rule }) => rule)
+  .filter((rule) => appliesAt(rule, latestRulesVersion));
 
 const newerRecords =
-  'newer: puni.json pins rules version 1; later rules versions add or change: docs.type, records.build-report, records.data, records.front-matter, records.layout, records.plan, records.supersession; run puni burokrat repo upgrade\n';
+  'newer: puni.json pins rules version 1; later rules versions add or change: docs.type, records.build-report, records.data, records.front-matter, records.layout, records.plan, records.points, records.supersession; run puni burokrat repo upgrade\n';
 
 let root = '';
 let host: PuniTestCheckHost;
@@ -141,7 +143,12 @@ describe('[p10] the fixture records repository passes every records rule of reco
             findings: [],
           })
         : undefined;
-      writeRecord(root, path, describeRecord(path), body);
+      writeRecord(
+        root,
+        path,
+        describeRecord(path),
+        kind === 'plan' ? completedPlanBody(acceptedPlan) : body,
+      );
     }
     // The fixture's own two records lie where records without a status do.
     rmSync(join(root, supersededRecord));
@@ -623,6 +630,19 @@ const breaches: readonly (readonly [PuniRepositoryRule, () => void])[] = [
       writeRecord(root, 'bur/adr/a-decision.md', describeRecord('bur/adr/2031-04-07-x.md'));
     },
   ],
+  [
+    judgeScoredFiledPlans,
+    () => {
+      writePlan(plan, {});
+    },
+  ],
+  [
+    judgeRecordPoints,
+    () => {
+      const draft = 'nav/research/010-draft/2031-04-07-unscored.md';
+      writeRecord(root, draft, describeRecord(draft), '# What should this do?');
+    },
+  ],
   [judgeReviewRecords, writeMalformedReview],
   [
     judgeSupersessionLists,
@@ -717,7 +737,7 @@ describe('[p10] every records rule has a breach it finds, and a remedy', () => {
   );
 });
 
-/** Writes a plan at `path` that passes every rule, with `changes` to its front matter. */
+/** Writes a plan at `path` with `changes` to its front matter. */
 function writePlan(path: string, changes: Readonly<Record<string, string>> = {}): void {
   writeRecord(root, path, { ...describeRecord(path), ...changes });
 }

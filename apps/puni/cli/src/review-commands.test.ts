@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isRecord } from '@puni-monorepo/shared-checkout';
+import { readRecordBody, readRecordPoints } from '@puni-monorepo/shared-records';
 import {
   removeScratchDirectoriesAfterEach,
   runGit,
@@ -427,8 +429,31 @@ test('[p20] a review asked to resolve ends with every point resolved, and files 
     { task: 'resolve', performer: 'person', input: { needsYou: [{ id: 'f-2' }] } },
   ]);
   expect(done.status).toBe('done');
-  expect(recordOf(done)).toContain('Resolution: deferred by owner: Next year.');
-  expect(recordOf(done)).toContain('Resolution: chosen a by rule: ');
+  const text = recordOf(done);
+  expect(text).toContain('Resolution: deferred by owner: Next year.');
+  expect(text).toContain('Resolution: chosen a by rule: ');
+  expect(readRecordPoints(readRecordBody(text) ?? '')).toMatchObject({
+    kind: 'document',
+    document: {
+      points: [
+        {
+          id: 'f-1',
+          other: 0,
+          resolution: { outcome: 'chosen', option: 'a', by: 'rule' },
+        },
+        {
+          id: 'f-2',
+          impact: 90,
+          forecast: [
+            { option: 'a', chance: 80 },
+            { option: 'b', chance: 20 },
+          ],
+          other: 0,
+          resolution: { outcome: 'deferred', by: 'owner', reason: 'Next year.' },
+        },
+      ],
+    },
+  });
 });
 
 test('[p20] a review record that cannot be filed asks for other values, and loses nothing', async () => {
@@ -721,6 +746,168 @@ test('[p20] a stress review files a research record whose points carry their con
   expect(done.outputs?.filed?.path).toMatch(/^nav\/research\//u);
   expect(recordOf(done)).toContain('## Subject\n\n> Sell tea');
   expect(recordOf(done)).toContain('- Option a: Say it. Clear. (recommended, confidence 80%)');
+});
+
+test('[p20] stress reads a research record, asks the owner a scored question, and files the answer', async () => {
+  const sourceBody = '# Tea service\n\nOpening time is undecided.\n';
+  const bodyFile = join(dirname(root), 'research.md');
+  writeFileSync(bodyFile, sourceBody);
+  const source = await puni.run(
+    [
+      'navigator',
+      'research',
+      'add',
+      '--title',
+      'Tea service',
+      '--topics',
+      'research',
+      '--summary',
+      'Opening time is undecided.',
+      '--body-file',
+      bodyFile,
+    ],
+    root,
+  );
+  expect(source.code).toBe(0);
+  const record = source.stdout.trim();
+  const { started, reply, recordOf } = await reviewing(
+    'review',
+    'template=stress',
+    `subject=records: ${record}`,
+    'resolve=owner',
+    'runs=1',
+  );
+  expect(started.tasks).toMatchObject([
+    { task: 'find', input: { subject: { record, body: '\n' + sourceBody } } },
+  ]);
+  await reply('find', {
+    run: 1,
+    candidates: [
+      {
+        ...pointOf('When should service begin?'),
+        kind: 'question',
+        criteria: ['fits-the-facts'],
+        options: [],
+      },
+    ],
+  });
+  await reply('merge', { duplicates: [] });
+  const question = {
+    id: 'f-1',
+    kind: 'question',
+    options: [],
+    impact: 75,
+    rationale: 'Opening time determines which customers can visit.',
+    forecast: [],
+    other: 100,
+  };
+  const asked = await reply('score', {
+    scores: [
+      {
+        point: question.id,
+        impact: question.impact,
+        rationale: question.rationale,
+        weights: [],
+        other: question.other,
+      },
+    ],
+  });
+  expect(asked.tasks).toMatchObject([
+    { task: 'resolve', performer: 'person', input: { needsYou: [question] } },
+  ]);
+  const verifying = await reply('resolve', {
+    decisions: [{ point: question.id, outcome: 'other', text: 'At noon.', reason: 'Demand.' }],
+  });
+  expect(verifying.tasks).toMatchObject([
+    { task: 'verify', performer: 'agent', input: { points: [question] } },
+  ]);
+  const { digest, subject } = verifying.tasks?.[0]?.input ?? {};
+  expect(digest).toBeString();
+  const report = isRecord(subject) ? subject['draft'] : undefined;
+  if (typeof report !== 'string') throw new Error('the verifier received no research report');
+  expect(report).toContain('At noon.');
+  const checks = [{ point: question.id, holds: true, evidence: 'The report records noon.' }];
+  const stale = await reply('verify', { digest: 'stale', checks, noticed: [] });
+  expect(stale.refused?.reason).toContain('the reply is of stale');
+  const done = await reply('verify', { digest, checks, noticed: [] });
+  expect(done.status).toBe('done');
+  const filed = recordOf(done);
+  expect(filed).toContain('## Points\n\n' + report + '\n\n');
+  expect(readRecordPoints(readRecordBody(filed) ?? '')).toMatchObject({
+    kind: 'document',
+    document: {
+      schema: 'puni.points/1',
+      points: [
+        {
+          ...question,
+          resolution: { outcome: 'other', text: 'At noon.', reason: 'Demand.', by: 'owner' },
+          verification: { holds: true, evidence: 'The report records noon.' },
+        },
+      ],
+    },
+  });
+  expect(readFileSync(join(records, record), 'utf8')).toContain(sourceBody);
+});
+
+test('[p20] stress files nothing when verification contradicts an owner decision in its report', async () => {
+  const { reply } = await reviewing(
+    'review',
+    'template=stress',
+    'subject=Sell tea',
+    'resolve=owner',
+    'runs=1',
+  );
+  await reply('find', {
+    run: 1,
+    candidates: [{ ...pointOf('Explain the cost'), criteria: ['fits-the-facts'] }],
+  });
+  await reply('merge', { duplicates: [] });
+  await reply('score', { scores: [scoreOf('f-1', 90)] });
+  const verifying = await reply('resolve', {
+    decisions: [{ point: 'f-1', outcome: 'chosen', option: 'a', reason: 'Explain it.' }],
+  });
+  expect(verifying.tasks).toMatchObject([{ task: 'verify' }]);
+  const digest = verifying.tasks?.[0]?.input['digest'];
+  const stopped = await reply('verify', {
+    digest,
+    checks: [{ point: 'f-1', holds: false, evidence: 'The report omits what the owner chose.' }],
+    noticed: [],
+  });
+
+  expect(stopped.status).toBe('blocked');
+  expect(JSON.stringify(stopped)).toContain('f-1');
+  expect(JSON.stringify(stopped)).toContain('The report omits what the owner chose.');
+  expect(readdirSync(records).toSorted()).toEqual(['.git', 'AGENTS.md', 'CLAUDE.md']);
+});
+
+test('[p20] stress files an explicit empty points block when it found nothing to ask', async () => {
+  const { reply, recordOf } = await reviewing(
+    'review',
+    'template=stress',
+    'subject=Sell tea',
+    'resolve=owner',
+    'runs=1',
+  );
+  const done = await reply('find', { run: 1, candidates: [] });
+
+  expect(done.status).toBe('done');
+  expect(readRecordPoints(readRecordBody(recordOf(done)) ?? '')).toEqual({
+    kind: 'document',
+    document: { schema: 'puni.points/1', points: [] },
+  });
+});
+
+test('[p30] stress refuses a named records path that is a symlink', async () => {
+  const record = 'nav/research/020-confirmed/tea.md';
+  const outside = join(dirname(root), 'outside.md');
+  writeFileSync(outside, '# Outside\n');
+  mkdirSync(join(records, dirname(record)), { recursive: true });
+  symlinkSync(outside, join(records, record));
+  const { started } = await reviewing('review', 'template=stress', `subject=records: ${record}`);
+
+  expect(started.status).toBe('failed');
+  expect(JSON.stringify(started)).toContain(record);
+  expect(JSON.stringify(started)).toContain('regular file');
 });
 
 test('[p20] a stress review refuses a subject that is code, and a review refuses unclear inputs', async () => {

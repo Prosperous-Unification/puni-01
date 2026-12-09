@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { throws } from 'node:assert/strict';
 import {
+  formatRecordPoints,
   formatReviewBody,
   judgeReviewBody,
   parseReviewCandidate,
@@ -70,6 +71,19 @@ describe('[p20] review record', () => {
     expect(body).toContain('- Evidence: The first line\\nThe second line');
     expect(judgeReviewBody('assessment-review', body)).toBeUndefined();
     expect(judgeReviewBody('finding', body)).toContain('template');
+  });
+
+  test('preserves the review when a valid shared points block follows its findings', () => {
+    const markdown = formatReviewBody(review);
+    const body = markdown + '\n\n' + formatRecordPoints([]);
+    expect(judgeReviewBody('finding', body)).toBeUndefined();
+    expect(readFiledReview('---\ncommit: abc\n---\n\n' + body).review).toEqual(
+      parseReviewRecord(review),
+    );
+    expect(judgeReviewBody('finding', body.replace('"points": []', '"points": [1]'))).toContain(
+      'puni-points',
+    );
+    expect(judgeReviewBody('finding', body + '\n\nExtra text.')).toBeDefined();
   });
 
   test('names the workflow run that filed it through its Markdown', () => {

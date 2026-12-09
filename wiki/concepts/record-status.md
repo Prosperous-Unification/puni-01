@@ -15,3 +15,20 @@ record may make, and why each is allowed: some skip a status, and a confirmed re
 a draft and a completed one back to in progress. `puni burokrat record status PATH STATUS` moves a
 record and commits nothing, and refuses any other move; the records check names a record whose
 `prev-status` and `status` are no such move.
+
+## Owner points
+
+A current research draft carries one `json puni-points` block. Use an empty
+`points` list only when the draft has no question or decision for the owner.
+The block can also accompany any other record kind. A plan of form 2 already
+carries its points inside the plan data. A completed plan filed before form 2
+can still be read without that data.
+
+To take questions from a research record through the owner queue, run the
+`review` workflow with `template=stress`, `resolve=owner`, and a subject
+of the form `records: <path in the records repository>`. The workflow
+finds and merges points, scores them in a fresh session, and hands the
+remaining points to the owner. When a resolution changes the report, the
+workflow verifies the report before filing it. The filed points keep the
+scores, answers, and any verification evidence. A question can carry all
+its weight on `other` when there are no known answers yet.
