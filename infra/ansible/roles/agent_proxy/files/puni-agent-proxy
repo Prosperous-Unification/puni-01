@@ -25,6 +25,8 @@ set -uo pipefail
 config=${PUNI_AGENT_PROXY_CONFIG:-/etc/puni/agent-proxy/config}
 modes_known='open ask read-only off'
 modes_prefix='# puni-agent-proxy modes:'
+# The tables this command loads are runtime state, named outside puni*, which guard replaces
+# with what the converge's files load.
 stop_lock=/run/puni-agent-proxy-stop.lock
 
 die() {
@@ -35,7 +37,7 @@ die() {
 # Blocks the WireGuard port and stops Clawpatrol, each attempted whatever the other does, and
 # says what it could not do. It needs no valid configuration: without one it uses the defaults.
 cmd_stop_everything() {
-  local wireguard_port=51820 service=clawpatrol stop_rules=/etc/puni/nftables.d/agent-proxy-stop.nft
+  local wireguard_port=51820 service=clawpatrol stop_rules=/etc/puni/agent-proxy/stop.nft
   local failed=0
   # shellcheck source=/dev/null
   [ -r "$config" ] && . "$config" 2>/dev/null
@@ -44,9 +46,9 @@ cmd_stop_everything() {
   mkdir -p "$(dirname "$stop_rules")"
   cat >"$stop_rules.new" <<EOF
 # Written by puni-agent-proxy stop-everything at $(date -u +%FT%TZ); 'puni-agent-proxy resume' removes it.
-table inet puni-agent-proxy-stop
-delete table inet puni-agent-proxy-stop
-table inet puni-agent-proxy-stop {
+table inet agent-proxy-stop
+delete table inet agent-proxy-stop
+table inet agent-proxy-stop {
   chain input {
     type filter hook input priority filter - 20; policy accept;
     udp dport $wireguard_port drop
@@ -56,7 +58,7 @@ EOF
   mv -f "$stop_rules.new" "$stop_rules" || failed=1
   nft -f "$stop_rules" || failed=1
   systemctl stop "$service"
-  if nft list table inet puni-agent-proxy-stop >/dev/null 2>&1; then
+  if nft list table inet agent-proxy-stop >/dev/null 2>&1; then
     echo "the WireGuard port is blocked ($stop_rules)"
   else
     echo "the WireGuard port is NOT blocked"
@@ -250,9 +252,9 @@ check_candidate() {
 # own probe. Not kept across a reboot; the closed mark is.
 hold_new_work() {
   nft -f - <<EOF
-table inet puni-agent-proxy-hold
-delete table inet puni-agent-proxy-hold
-table inet puni-agent-proxy-hold {
+table inet agent-proxy-hold
+delete table inet agent-proxy-hold
+table inet agent-proxy-hold {
   chain input {
     type filter hook input priority filter - 10; policy accept;
     udp dport $wireguard_port fib saddr type != local drop
@@ -260,7 +262,7 @@ table inet puni-agent-proxy-hold {
 }
 EOF
 }
-release_new_work() { nft delete table inet puni-agent-proxy-hold 2>/dev/null || true; }
+release_new_work() { nft delete table inet agent-proxy-hold 2>/dev/null || true; }
 
 close_access() { echo "$*" >"$closed"; }
 
@@ -348,7 +350,7 @@ cmd_resume() {
   stopped_everything || die "stop-everything is not in force; nothing to resume"
   close_access "resuming after stop-everything"
   rm -f "$stop_rules"
-  nft delete table inet puni-agent-proxy-stop
+  nft delete table inet agent-proxy-stop 2>/dev/null || true
   exec 7>&-
   start_and_probe
   cmd_modes

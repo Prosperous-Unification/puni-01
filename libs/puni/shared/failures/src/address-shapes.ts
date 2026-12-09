@@ -1,9 +1,7 @@
 const documentationRanges: readonly string[] = ['192.0.2', '198.51.100', '203.0.113'];
 
-/**
- * Special-purpose IPv4 blocks (IANA's registry, RFC 6890) written as whole networks, as a
- * firewall names what it refuses. They name no server, so they are not server facts.
- */
+// Special-purpose IPv4 blocks (IANA's registry, RFC 6890) written as whole networks, as a
+// firewall names what it refuses. They name no server, so they are not server facts.
 const specialPurposeBlocks: ReadonlySet<string> = new Set([
   '0.0.0.0/8',
   '10.0.0.0/8',
@@ -42,7 +40,7 @@ export function isPrivateAddress(octets: readonly number[]): boolean {
   );
 }
 
-/** A network literal inside a URL or a user@host is a host followed by a path, not a network. */
+// A network literal inside a URL or a user@host is a host followed by a path, not a network.
 function inAddress(line: string, start: number, length: number): boolean {
   const before = line.slice(0, start);
   return /(?:\/\/|@)$/u.test(before) || line[start + length] === '/';

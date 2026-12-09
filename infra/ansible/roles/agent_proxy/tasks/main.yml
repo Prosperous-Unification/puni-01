@@ -201,7 +201,7 @@
       database=/var/lib/clawpatrol/clawpatrol.db
       service=clawpatrol
       wireguard_port={{ agent_proxy_wireguard_port }}
-      stop_rules=/etc/puni/nftables.d/agent-proxy-stop.nft
+      stop_rules={{ agent_proxy_etc }}/stop.nft
       model_gateway={{ agent_proxy_model_gateway }}
       ask_timeout={{ agent_proxy_ask_timeout }}
       probe={{ agent_proxy_probe }}
@@ -277,22 +277,46 @@
 
 # Decision 9: Clawpatrol's user reaches public TCP 443, port 443 on the proxy's own private
 # address, each server it dials directly, the first collector and the local resolver, and
-# nothing else; other private, link-local and metadata addresses are refused. A fragment that
-# does not load would empty the whole firewall at boot, so it is checked before it is written.
+# nothing else; other private, link-local and metadata addresses are refused. Staged for guard,
+# which loads it with the rest of the firewall under a revert, and loads it again whenever the
+# kernel's tables differ from the files.
 - name: Limit what Clawpatrol's user may dial
   ansible.builtin.template:
     src: agent-proxy.nft.j2
-    dest: /etc/puni/nftables.d/agent-proxy.nft
+    dest: '{{ guard_next }}/etc/puni/nftables.d/agent-proxy.nft'
     mode: '0644'
     validate: /usr/sbin/nft -c -f %s
-  notify: Reload the firewall
+  when: not (ansible_check_mode and '/etc/puni/nftables.d' in guard_missing)
 
-# An apply cut short can leave the fragment written but not loaded; an unchanged one then
-# notifies nothing, so an apply loads it whenever it is missing from the kernel. A preview
-# skips this.
-- name: See whether that firewall is loaded
-  ansible.builtin.command: nft list table inet puni-agent-proxy
-  register: agent_proxy_table
-  changed_when: agent_proxy_table.rc != 0
-  failed_when: false
-  notify: Reload the firewall
+# stop-everything's table is the mode command's, not the converge's: its file lives outside the
+# firewall's files and guard's tables (guard keeps only tables named puni*), and this loads it
+# again at boot, after the firewall and before the network, while it is in force.
+- name: Load stop-everything's table again at boot while it is in force
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/puni-agent-proxy-stop.service
+    mode: '0644'
+    content: |
+      # Written by puni's agent_proxy role. Do not edit.
+      [Unit]
+      Description=Keep the WireGuard port blocked while puni-agent-proxy stop-everything is in force
+      DefaultDependencies=no
+      After=nftables.service
+      Before=network-pre.target clawpatrol.service
+      Wants=network-pre.target
+      ConditionPathExists={{ agent_proxy_etc }}/stop.nft
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft -f {{ agent_proxy_etc }}/stop.nft
+
+      [Install]
+      WantedBy=sysinit.target
+  register: agent_proxy_stop_unit
+
+- name: Run that unit at boot
+  ansible.builtin.systemd_service:
+    name: puni-agent-proxy-stop.service
+    enabled: true
+    daemon_reload: '{{ agent_proxy_stop_unit is changed }}'
+  when: not (ansible_check_mode and agent_proxy_stop_unit is changed)
