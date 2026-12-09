@@ -28,6 +28,7 @@ export type {
   PuniGitListing,
   PuniGitMerge,
   PuniGitMergesResult,
+  PuniGitNewCommit,
   PuniGitRemoteTip,
   PuniGitText,
   PuniGitWorktree,

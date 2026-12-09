@@ -69,7 +69,7 @@ type PuniGitRemoteDestinations = PuniOrFailure<{
   readonly push: readonly string[];
 }>;
 
-type PuniGitNewCommit = PuniOrFailure<{ readonly commit: string }>;
+export type PuniGitNewCommit = PuniOrFailure<{ readonly commit: string }>;
 
 type PuniGitPushResult = PuniOrFailure<{ readonly pushed: true } | { readonly moved: true }>;
 

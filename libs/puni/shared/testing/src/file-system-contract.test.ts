@@ -13,7 +13,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createNodeFileSystem } from '@puni-monorepo/shared-adapters';
 import type { PuniFileSystem } from '@puni-monorepo/shared-ports';
-import { createMemoryFileSystem, type PuniMemoryTree } from './memory-host';
+import { createMemoryFileSystem, type PuniMemoryTree } from './memory-file-system';
 import { removeScratchDirectoriesAfterAll } from './scratch-directories';
 import { errnoOf } from '@puni-monorepo/shared-failures';
 

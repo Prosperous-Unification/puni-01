@@ -3,7 +3,10 @@ import { rejects } from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createEnvSecretProvider } from './env-secret-provider.repository';
+import {
+  createEnvSecretProvider,
+  createHostSecretProviders,
+} from './env-secret-provider.repository';
 import { PuniEnvSecretMissing, PuniEnvSecretRefRefused } from './failures';
 import { createBunGit } from './bun-git.repository';
 import { runGit, runGitAwaited } from './bun-git-run.repository';
@@ -131,6 +134,20 @@ describe('[p10] createEnvSecretProvider', () => {
         provider.resolve({ provider: 'env', path }),
         (caught) => caught instanceof PuniEnvSecretMissing && caught.message.includes(path),
       );
+    }
+  });
+
+  test("the host installs it alone, reading the process's environment", async () => {
+    process.env['PUNI_TEST_HOST_SECRET'] = 'fixture value';
+    try {
+      const [provider, ...others] = createHostSecretProviders();
+      expect(others).toEqual([]);
+      expect(provider?.name).toBe('env');
+      expect(await provider?.resolve({ provider: 'env', path: 'PUNI_TEST_HOST_SECRET' })).toEqual({
+        value: 'fixture value',
+      });
+    } finally {
+      delete process.env['PUNI_TEST_HOST_SECRET'];
     }
   });
 

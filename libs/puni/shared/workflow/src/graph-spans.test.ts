@@ -11,6 +11,7 @@ import {
   createRecordingTraceSender,
   testEnv,
 } from '@puni-monorepo/shared-testing';
+import { PuniRegistryMissing } from '@puni-monorepo/shared-checkout';
 import { type } from 'arktype';
 import type {
   PuniAgentAdapter,
@@ -118,6 +119,18 @@ const collector = 'http://127.0.0.1:4318';
  * `traceSender`, and has a `telemetry.json` naming {@link collector} unless `telemetry` is false.
  * Each call to `engine()` makes a new engine over the same store, as another process would.
  */
+/** A run continued from a copy of its workspace asks where both file records: neither is in a system. */
+const outsideAnySystem = {
+  locate: (cwd: string): never => {
+    throw new PuniRegistryMissing({ details: { rule: 'repository.root', path: '.', cwd } });
+  },
+  resolve: (): never => {
+    throw new PuniRegistryMissing({
+      details: { rule: 'repository.root', path: '.', cwd: 'the test' },
+    });
+  },
+};
+
 function open(traceSender: PuniTraceSender, telemetry = true) {
   const root = mkdtempSync(join(tmpdir(), 'puni-graph-spans-'));
   directories.push(root);
@@ -134,6 +147,7 @@ function open(traceSender: PuniTraceSender, telemetry = true) {
         agentAdapters: [agent.entry],
         traceSender,
       }),
+      checkoutRegistry: outsideAnySystem,
     });
   return { engine, env: testEnv(root), agent };
 }

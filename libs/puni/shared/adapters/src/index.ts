@@ -1,4 +1,5 @@
 export { createBunGit } from './bun-git.repository';
+export { digestDestination } from './bun-git-publishing.repository';
 export { createTraceSender } from './trace-sender.repository';
 export { createBunProcessRunner } from './bun-process-runner.repository';
 export { createNodeFileSystem } from './node-file-system.repository';
