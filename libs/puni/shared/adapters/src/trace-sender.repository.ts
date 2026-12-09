@@ -1,8 +1,11 @@
-import { describeCause } from '@puni-monorepo/shared-failures';
+import { describeCause, scrubbedFields } from '@puni-monorepo/shared-failures';
 import type { PuniTraceSender } from '@puni-monorepo/shared-ports';
 import { PuniTraceUnsent } from './failures';
 
 const sendTimeoutMs = 5000;
+
+/** Where OTLP JSON holds text: each attribute's `value`, and a span status's `message`. */
+const otlpTextFields = ['value', 'message'];
 
 export function createTraceSender(): PuniTraceSender {
   return {
@@ -14,7 +17,7 @@ export function createTraceSender(): PuniTraceSender {
           method: 'POST',
           redirect: 'manual',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
+          body: JSON.stringify(scrubbedFields(body, otlpTextFields)),
           signal: AbortSignal.timeout(sendTimeoutMs),
         });
       } catch (cause) {

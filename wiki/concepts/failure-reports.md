@@ -33,6 +33,17 @@ on stderr. In every case the last stderr line is
 `error: unexpected failure, reference <id>, report <where>`, stdout gets nothing, and the report
 is one JSON line whose `occurrence_id` is the reference.
 
+## Sinks scrub
+
+Failure text is scrubbed where it is written, not only where it entered: every sink that persists
+or sends it (the run records, the round journal, the performed-round log, the leaf journal, the
+WBS commands, the trace sender) puts it through
+[`scrubbedFields`](../../libs/puni/shared/failures/src/scrubbed-fields.ts#scrubbedFields), which
+scrubs each field named in
+[`failureTextFields`](../../libs/puni/shared/failures/src/scrubbed-fields.ts#failureTextFields)
+and leaves a `report` as the maker made it. A converge log, plain text, is scrubbed whole. A `.repository.ts` file that writes JSON without it is
+refused by the `no-restricted-syntax` rule of `eslint.config.js`.
+
 ## Run records and checkpoints
 
 A workflow task's failure never reaches LangGraph as it was thrown:

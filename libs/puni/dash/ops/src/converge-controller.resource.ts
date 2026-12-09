@@ -125,7 +125,7 @@ export function createConvergeController({
     const path = join(directory, `${node}-${stamp()}-${what}.log`);
     fileSystem.write(
       path,
-      done.kind === 'unstarted' ? done.reason : corj.scrubText(`${done.stdout}\n${done.stderr}`),
+      corj.scrubText(done.kind === 'unstarted' ? done.reason : `${done.stdout}\n${done.stderr}`),
     );
     return path;
   };

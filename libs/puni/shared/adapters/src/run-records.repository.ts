@@ -5,6 +5,7 @@ import type {
   PuniStoredRunRecord,
 } from '@puni-monorepo/shared-ports';
 import type { Pool } from 'pg';
+import { scrubbedFields } from '@puni-monorepo/shared-failures';
 import { PuniRunMissing, PuniRunLeaseLost, PuniRunRevisionStale, PuniRunExists } from './failures';
 
 /** PostgreSQL's driver answers a BIGINT as a string. */
@@ -42,7 +43,7 @@ const createTable = `CREATE TABLE IF NOT EXISTS puni_runs (
   run_id TEXT PRIMARY KEY, record TEXT NOT NULL, revision INTEGER NOT NULL,
   lease_holder TEXT, lease_until BIGINT)`;
 
-/** Each change is one statement, so two processes never see half a change. */
+/** Each change is one statement, so two processes never see half a change; a record's failure text is scrubbed as it is written. */
 export class PuniBunSqliteRunRecords implements PuniRunRecords {
   readonly #db: Database;
 
@@ -67,7 +68,7 @@ export class PuniBunSqliteRunRecords implements PuniRunRecords {
         `INSERT INTO puni_runs (run_id, record, revision)
           SELECT ?, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM puni_runs)`,
       )
-      .run(runId, JSON.stringify(record));
+      .run(runId, JSON.stringify(scrubbedFields(record)));
     if (inserted.changes === 1) return Promise.resolve();
     return this.list().then(([held]) =>
       Promise.reject(new PuniRunExists({ details: { runId: held ?? runId } })),
@@ -87,7 +88,7 @@ export class PuniBunSqliteRunRecords implements PuniRunRecords {
         `UPDATE puni_runs SET record = ?, revision = revision + 1
           WHERE run_id = ? AND revision = ? AND (? IS NULL OR lease_holder = ?)`,
       )
-      .run(JSON.stringify(record), runId, revision, holder ?? null, holder ?? null);
+      .run(JSON.stringify(scrubbedFields(record)), runId, revision, holder ?? null, holder ?? null);
     if (updated.changes === 1) return Promise.resolve();
     const now = this.#db
       .query<{ revision: number; lease_holder: string | null }, [string]>(
@@ -168,7 +169,7 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
         `INSERT INTO puni_runs (run_id, record, revision)
           SELECT $1, $2, 1 WHERE NOT EXISTS (SELECT 1 FROM puni_runs)
           RETURNING run_id`,
-        [runId, JSON.stringify(record)],
+        [runId, JSON.stringify(scrubbedFields(record))],
       );
       if (answer.rowCount === 0) {
         const kept = await client.query<{ run_id: string }>('SELECT run_id FROM puni_runs LIMIT 1');
@@ -199,7 +200,7 @@ export class PuniPostgresRunRecords implements PuniRunRecords {
     const answer = await this.#pool.query(
       `UPDATE puni_runs SET record = $1, revision = revision + 1
         WHERE run_id = $2 AND revision = $3 AND ($4::text IS NULL OR lease_holder = $4)`,
-      [JSON.stringify(record), runId, revision, holder ?? null],
+      [JSON.stringify(scrubbedFields(record)), runId, revision, holder ?? null],
     );
     if (answer.rowCount === 1) return;
     const now = await this.#pool.query<{ revision: number | string; lease_holder: string | null }>(

@@ -231,6 +231,18 @@ const positionalBoolean = {
     'name what a bare true or false means: pass a string-literal value or an options field (wiki/concepts/naming.md)',
 };
 
+/**
+ * A repository is a sink: the JSON it hands a database statement, a file or the network goes
+ * through scrubbedFields of shared-failures, so failure text is scrubbed where it is written, not
+ * only where it entered (wiki/concepts/failure-reports.md).
+ */
+const unscrubbedWrite = {
+  selector:
+    "CallExpression:matches([callee.property.name=/^(?:run|query)$/], [callee.name=/^(?:appendFileSync|writeFileSync|fetch)$/]) CallExpression[callee.object.name='JSON'][callee.property.name='stringify']:not([arguments.0.callee.name='scrubbedFields'])",
+  message:
+    'a repository writes JSON as JSON.stringify(scrubbedFields(value)), so failure text in it is scrubbed (wiki/concepts/failure-reports.md)',
+};
+
 const toThrow = {
   selector: 'CallExpression[callee.property.name=/^toThrow/]',
   message:
@@ -267,7 +279,7 @@ function libraryRuntime(kind) {
       dynamicImport,
       localExportList,
       positionalBoolean,
-      ...(reachesRuntime ? [] : [metaRequire]),
+      ...(reachesRuntime ? [unscrubbedWrite] : [metaRequire]),
       ...(readsNoClock ? clock.syntax : []),
     ],
     'puni/host-through-ports': readsNoClock ? 'error' : 'off',

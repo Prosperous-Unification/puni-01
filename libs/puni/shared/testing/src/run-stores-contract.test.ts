@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { emptyCheckpoint } from '@langchain/langgraph-checkpoint';
 import { Pool } from 'pg';
+import { failureTextFields, isFailureReport, reportFailure } from '@puni-monorepo/shared-failures';
 import type { PuniRunStore, PuniRunStoreLocation } from '@puni-monorepo/shared-ports';
 import { closeAfterEach } from './containers';
 import { createHostRunStores } from './run-stores';
@@ -42,6 +43,9 @@ const subjects: readonly (readonly [string, () => Promise<Subject>])[] = [
   ['SQLite', openSqlite],
   ...(postgresUrl === undefined ? [] : [['PostgreSQL', () => openPostgres(postgresUrl)] as const]),
 ];
+
+/** A credential-shaped sample, built when the test runs so that no file holds one. */
+const githubToken = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
 
 /** Long past any skew between the test's clock and the database's. */
 const lapsed = 60_000;
@@ -155,6 +159,52 @@ describe.each(subjects)('[p10] the run stores contract: %s', (_name, openSubject
       'key-0',
     ]);
     expect(await reopened.journal.tries('other', 'key-1')).toEqual([]);
+  });
+
+  test('failure text in a run record is stored as [redacted]; its report is kept as made', async () => {
+    const { records } = store;
+    const reporting = reportFailure(new Error('the step threw'));
+    if (!reporting.reported) throw new Error(reporting.reason);
+    const report = reporting.reports.diagnostic;
+    const attempt = (key: string) => ({
+      [key]: `refused: ${githubToken}`,
+      report,
+      impediment: { kind: 'secret', problem: `no ${githubToken}` },
+    });
+    await records.create('run', { steps: failureTextFields.map(attempt) });
+    await records.replace('run', { steps: failureTextFields.map(attempt), at: 1 }, 1);
+
+    const read = await (await reopen()).records.read('run');
+    expect(JSON.stringify(read)).not.toContain(githubToken);
+    expect(read?.record).toEqual({
+      steps: failureTextFields.map((key) => ({
+        [key]: 'refused: [redacted]',
+        report,
+        impediment: { kind: 'secret', problem: 'no [redacted]' },
+      })),
+      at: 1,
+    });
+    const [first] = (read?.record as { steps: { report: unknown }[] }).steps;
+    expect(isFailureReport(first?.report)).toBe(true);
+  });
+
+  test("failure text in a round's journal entry is stored as [redacted]", async () => {
+    const { records, journal } = store;
+    await records.create('run', {});
+    await records.lease('run', term('step-1'));
+    const tryOne = { executionKey: 'key-1', tryNumber: 1, holder: 'step-1' };
+    const outcome = { kind: 'failed', reason: `codex: ${githubToken}` };
+
+    await journal.begin('run', { ...tryOne, entry: { outcome } });
+    await journal.begin('run', { ...tryOne, tryNumber: 2, entry: { outcome } });
+    await journal.write('run', { ...tryOne, entry: { outcome, said: githubToken } });
+
+    const tries = await (await reopen()).journal.tries('run', 'key-1');
+    expect(JSON.stringify(tries)).not.toContain(githubToken);
+    expect(tries.map((tried) => tried.entry)).toEqual([
+      { outcome: { kind: 'failed', reason: 'codex: [redacted]' }, said: '[redacted]' },
+      { outcome: { kind: 'failed', reason: 'codex: [redacted]' } },
+    ]);
   });
 
   test("the checkpointer and a holder's keep a thread's checkpoints and writes", async () => {

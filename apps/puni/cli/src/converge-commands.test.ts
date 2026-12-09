@@ -340,6 +340,19 @@ const approve = (state: string, said: string) => {
 const converge = (...args: string[]) => puni.run(['dash', 'ops', 'converge', ...args], root);
 const applyVm = () => converge('t1bast1', '--test-vms', '--apply', '--yes');
 
+describe('[p10] the converge log', () => {
+  test("a credential in Ansible's output is stored as [redacted]", async () => {
+    const githubToken = `${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+    plays('t1bast1', [], `new ${githubToken}`);
+    const run = await converge('t1bast1', '--test-vms');
+    expect([run.code, run.stderr]).toEqual([0, '']);
+    const path = /Ansible's whole output: (\S+)/u.exec(run.stdout)?.[1] ?? '';
+    const log = readFileSync(path, 'utf8');
+    expect(log).not.toContain(githubToken);
+    expect(log).toContain('new [redacted]');
+  });
+});
+
 describe('[p20] puni dash ops converge, over the real composition with a fake docker', () => {
   test('previews a test VM: the tasks that would change, their digest, and where the output is', async () => {
     plays('t1bast1', []);

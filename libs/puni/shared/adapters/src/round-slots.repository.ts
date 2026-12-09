@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { errnoOf, isMissingPath } from '@puni-monorepo/shared-failures';
+import { errnoOf, isMissingPath, scrubbedFields } from '@puni-monorepo/shared-failures';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -65,7 +65,7 @@ export function createPerformanceLog(): PuniPerformedRoundLog {
     append(entry) {
       const path = join(hostStateDirectory(process.env), 'rounds.jsonl');
       mkdirSync(dirname(path), { recursive: true });
-      appendFileSync(path, `${JSON.stringify(entry)}\n`);
+      appendFileSync(path, `${JSON.stringify(scrubbedFields(entry))}\n`);
       return Promise.resolve();
     },
   };
