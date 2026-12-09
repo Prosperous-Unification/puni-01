@@ -72,6 +72,103 @@ describe('[p20] the playbooks', () => {
     }
   });
 
+  test('no role limits who may log in with AllowUsers, which only the owner sets', () => {
+    const roles = join(playbooks, '..', 'roles');
+    const hits = readdirSync(roles, { recursive: true, encoding: 'utf8' })
+      .filter((path) => /\.(?:yml|j2)$/u.test(path))
+      .filter((path) => /^\s*AllowUsers\b/imu.test(readFileSync(join(roles, path), 'utf8')));
+    expect(hits).toEqual([]);
+  });
+
+  test('the bastion limits new SSH per source alike for IPv4 and IPv6, and admits only within the limit', () => {
+    const table = readFileSync(
+      join(playbooks, '..', 'roles', 'bastion', 'templates', 'bastion.nft.j2'),
+      'utf8',
+    );
+    for (const [set, source] of [
+      ['ssh_sources_v4', 'ip saddr'],
+      ['ssh_sources_v6', 'ip6 saddr & ffff:ffff:ffff:ffff::'],
+    ] as const) {
+      expect(table).toContain(
+        `update @${set} { ${source} limit rate 60/minute burst 20 packets } accept`,
+      );
+    }
+    // Any other accept of new SSH would admit a source the limit refused, or one a full set left out.
+    const rules = table.split('\n').filter((line) => /tcp dport/u.test(line));
+    expect(rules.length).toBe(2);
+  });
+
+  test('the bastion alone reboots itself after an upgrade', () => {
+    const rebooting = [...nodeTypes].filter((type) =>
+      /^\s*base_auto_reboot: true$/mu.test(readFileSync(join(playbooks, `${type}.yml`), 'utf8')),
+    );
+    expect(rebooting).toEqual(['bast']);
+    const defaults = readFileSync(
+      join(playbooks, '..', 'roles', 'base', 'defaults', 'main.yml'),
+      'utf8',
+    );
+    expect(defaults).toMatch(/^base_auto_reboot: false$/mu);
+  });
+
+  test('a DHCP reply is admitted over IPv4 alone', () => {
+    const roles = join(playbooks, '..', 'roles');
+    for (const file of ['base/templates/nftables.conf.j2', 'bastion/templates/bastion.nft.j2']) {
+      const rules = readFileSync(join(roles, file), 'utf8')
+        .split('\n')
+        .filter((line) => /udp sport 67/u.test(line));
+      expect(rules).toEqual(['    meta nfproto ipv4 udp sport 67 udp dport 68 accept']);
+    }
+  });
+
+  test("the bastion's hand table goes only with the bastion's own, in the one load guard makes", () => {
+    const roles = join(playbooks, '..', 'roles');
+    const mentions = (file: string) =>
+      readFileSync(join(roles, file), 'utf8')
+        .split('\n')
+        .filter((line) => /^\s*(?:table|delete table|destroy table) inet filter\b/u.test(line));
+    expect(mentions('base/templates/nftables.conf.j2')).toEqual([]);
+    expect(mentions('bastion/templates/bastion.nft.j2')).toEqual([
+      'table inet filter',
+      'delete table inet filter',
+    ]);
+  });
+
+  test("only the bastion's change owns a table besides puni's: the hand-made one its file deletes", () => {
+    const roles = join(playbooks, '..', 'roles');
+    const owners = readdirSync(roles, { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.yml'))
+      .flatMap((path) =>
+        readFileSync(join(roles, path), 'utf8')
+          .split('\n')
+          .filter((line) => /^[a-z0-9_]+_guard_tables:/u.test(line))
+          .map((line) => `${path}: ${line}`),
+      );
+    expect(owners).toEqual(['bastion/defaults/main.yml: bastion_guard_tables: [inet filter]']);
+  });
+
+  test('guard has SSH come up under the old firewall before it loads the new one', () => {
+    const guard = readFileSync(
+      join(playbooks, '..', 'roles', 'guard', 'files', 'puni-guard'),
+      'utf8',
+    );
+    const ssh = guard.indexOf('    apply_ssh "$listeners"');
+    const firewall = guard.indexOf('[ -n "$failed" ] || load_firewall ||');
+    expect(ssh).toBeGreaterThan(0);
+    expect(firewall).toBeGreaterThan(ssh);
+  });
+
+  test("a preview of a node without guard reads no field of guard's skipped SSH read", () => {
+    // Ansible renders an assert's message even when it holds; the read is skipped on a node whose
+    // guard the play installs, and a skipped result has none of the read's fields.
+    const change = readFileSync(
+      join(playbooks, '..', 'roles', 'guard', 'tasks', 'change.yml'),
+      'utf8',
+    );
+    const uses = [...change.matchAll(/__guard_ssh\.(\w+)(\s*\|\s*default\()?/gu)];
+    expect(uses.length).toBeGreaterThan(0);
+    expect(uses.filter((use) => use[2] === undefined).map((use) => use[0])).toEqual([]);
+  });
+
   test('every playbook installs guard first and changes SSH and the firewall through it last', () => {
     for (const type of nodeTypes) {
       const text = readFileSync(join(playbooks, `${type}.yml`), 'utf8');

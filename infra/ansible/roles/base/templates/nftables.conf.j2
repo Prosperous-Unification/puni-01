@@ -24,6 +24,8 @@ table inet puni {
 {% if not base_ssh_from %}
     tcp dport {{ base_ssh_port }} accept
 {% endif %}
+    # A DHCPv4 server's replies, which conntrack does not match to the broadcast that asked.
+    meta nfproto ipv4 udp sport 67 udp dport 68 accept
 {% if base_open_tcp_ports %}
     tcp dport { {{ base_open_tcp_ports | join(', ') }} } accept
 {% endif %}

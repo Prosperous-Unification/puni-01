@@ -433,6 +433,23 @@ describe('[p20] puni dash ops converge, over the real composition with a fake do
     expect(existsSync(join(fake, 'runs.log'))).toBe(false);
   });
 
+  test("refuses a vars file that sets a role's constant, which would outrank it, even for a preview", async () => {
+    writeRepositoryFile(
+      root,
+      'infra/ansible/roles/base/vars/main.yml',
+      '---\nbase_sshd_settings:\n  PermitRootLogin: prohibit-password\n',
+    );
+    commit();
+    const vars = join(fake, 'vars.json');
+    writeFileSync(vars, '{"base_sshd_settings": {"AllowUsers": "root"}}');
+    const run = await converge('t1bast1', '--test-vms', '--vars', vars);
+    expect(run).toMatchObject({
+      code: 2,
+      stderr: `error: the vars file ${vars} may not be used: base_sshd_settings is a role's constant, fixed in its vars/main.yml\n`,
+    });
+    expect(existsSync(join(fake, 'runs.log'))).toBe(false);
+  });
+
   test('--apply --yes reaches a test VM at its checked address, in its previews and applies alike, and sends every span', async () => {
     plays('t1bast1', [true, false]);
     const run = await applyVm();

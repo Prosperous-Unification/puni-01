@@ -100,19 +100,23 @@ login_works() {
 
 # The jump user's forward to TARGET, by KEY alone: SSH over the forward must find the host key the
 # known_hosts file has for TARGET. It offers no key there, so the server refusing it is the end.
+# The jump login's own messages go to ERRORS.jump, apart from the target's, so a refused jump
+# login never reads as the target refusing the probe: the target must have shown the host key
+# known for it, which SSH says only once it checked that key.
 forward_works() {
   local target=$1 key=$2 errors=$3 proxy=$4
   # shellcheck disable=SC2016 # the proxy expands its own arguments
-  printf '#!/bin/bash\nexec ssh %s -o IdentitiesOnly=yes -i %q -l jump -W "$1:$2" %q\n' \
-    "$(printf '%q ' "${fresh[@]}")" "$key" "$login_host" >"$proxy"
+  printf '#!/bin/bash\nexec ssh %s -o IdentitiesOnly=yes -i %q -l jump -W "$1:$2" %q 2>>%q\n' \
+    "$(printf '%q ' "${fresh[@]}")" "$key" "$login_host" "$errors.jump" >"$proxy"
   chmod +x "$proxy"
   local status=0
-  timeout 30 ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+  timeout 30 ssh -v -F /dev/null -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
     -o UserKnownHostsFile="$PUNI_JUMP_KNOWN_HOSTS" -o GlobalKnownHostsFile=/dev/null \
     -o UpdateHostKeys=no -o CheckHostIP=no -o IdentityAgent=none -o PreferredAuthentications=none \
     -o ProxyCommand="$proxy %h %p" -p "${target##*:}" -l puni-forward-probe "${target%:*}" true \
     </dev/null 2>"$errors" || status=$?
-  [ "$status" -eq 0 ] || grep -q 'Permission denied' "$errors"
+  grep -q "^debug1: Host '.*' is known and matches the .* host key\." "$errors" &&
+    { [ "$status" -eq 0 ] || grep -q 'Permission denied' "$errors"; }
 }
 
 # Runs one probe; its verdict, written whole at the end, lands in $work/N.verdict.
@@ -208,7 +212,7 @@ for ((n = 0; n < ${#paths[@]}; n++)); do
   wait "${probes[$n]}" || status=$?
   verdict=$(cat "$work/$n.verdict" 2>/dev/null || true)
   if [ "$status" -ne 0 ] || [ "$verdict" != ok ]; then
-    sed 's/^/  /' "$work/$n.errors" >&2 2>/dev/null || true
+    cat "$work/$n.errors.jump" "$work/$n.errors" 2>/dev/null | grep -v '^debug' | sed 's/^/  /' >&2 || true
     [ -n "$verdict" ] && [ "$status" -eq 0 ] || verdict="the probe of '${paths[$n]%% SHA256:*}' ended without a verdict (exit $status)"
     broken=${broken:+$broken; }$verdict
   fi

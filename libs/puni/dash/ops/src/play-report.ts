@@ -48,6 +48,8 @@ function changeOf(outcome: Json): unknown {
     args: invocation['module_args'] ?? null,
     diff: outcome['diff'] ?? null,
     looped: outcome['item'] ?? null,
+    // A preview's stand-in for a change it cannot make: a ping, whose echoed data says the change.
+    ...(outcome['ping'] === undefined ? {} : { ping: outcome['ping'] }),
   };
 }
 
